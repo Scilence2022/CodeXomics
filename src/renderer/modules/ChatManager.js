@@ -10213,7 +10213,11 @@ class ChatManager {
         }
       }
 
-      // Fallback implementation - directly query UniProt REST API
+      // Fallback implementation - directly query UniProt REST API. Requests go
+      // through the protein service's bounded fetch: a bare fetch() on a
+      // stalled connection never settles, and the round waits on it forever.
+      const protein = this.services?.protein;
+      if (!protein) throw new Error('Protein service not initialized');
       let accession = uniprot_id || parameters.uniprotId;
       const gene = geneName || parameters.gene_name;
       const includeCrossRefs = parameters.includeCrossRefs ?? parameters.include_cross_refs ?? false;
@@ -10227,11 +10231,14 @@ class ChatManager {
         if (organism) queryParts.push(`(organism_name:"${organism}")`);
         const searchUrl = `https://rest.uniprot.org/uniprotkb/search?query=${encodeURIComponent(queryParts.join(' AND '))}&fields=accession&size=1&format=json`;
 
-        const searchResponse = await fetch(searchUrl);
+        const searchResponse = await protein.fetchBounded(searchUrl, {
+          label: `UniProt search for ${gene}`,
+          bodyAs: 'json',
+        });
         if (!searchResponse.ok) {
           throw new Error(`UniProt search error: ${searchResponse.status} ${searchResponse.statusText}`);
         }
-        const searchData = await searchResponse.json();
+        const searchData = searchResponse.body;
         accession = searchData.results?.[0]?.primaryAccession;
         if (!accession) {
           throw new Error(`No UniProt entry found for gene "${gene}"${organism ? ` in ${organism}` : ''}`);
@@ -10239,11 +10246,14 @@ class ChatManager {
       }
 
       const entryUrl = `https://rest.uniprot.org/uniprotkb/${encodeURIComponent(accession)}.json`;
-      const response = await fetch(entryUrl);
+      const response = await protein.fetchBounded(entryUrl, {
+        label: `UniProt entry request for ${accession}`,
+        bodyAs: 'json',
+      });
       if (!response.ok) {
         throw new Error(`UniProt API error: ${response.status} ${response.statusText}`);
       }
-      const entry = await response.json();
+      const entry = response.body;
 
       const functionComment = (entry.comments || []).find(c => c.commentType === 'FUNCTION');
       const functionDescription = functionComment?.texts?.[0]?.value || '';

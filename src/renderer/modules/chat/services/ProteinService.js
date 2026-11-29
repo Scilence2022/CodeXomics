@@ -3,6 +3,18 @@
  * ProteinService - Extracted from ChatManager
  */
 class ProteinService {
+  // Cap for a single UniProt / EBI request, body included.
+  static REQUEST_TIMEOUT_MS = 30000;
+
+  // Whole budget for one analyze_interpro_domains call: sequence lookup,
+  // InterProScan submission, polling and result download. It matches the
+  // execution.timeout declared in tools_registry/database/analyze_interpro_domains.yaml.
+  // The poll used to allow 60 x 5 s on its own, as long as a whole benchmark
+  // test, so a busy EBI queue held the round until the test timed out.
+  static INTERPRO_ANALYSIS_TIMEOUT_MS = 120000;
+
+  static INTERPRO_POLL_INTERVAL_MS = 5000;
+
   constructor(app, chatManager) {
     this.app = app;
     this.chatManager = chatManager;
@@ -1423,6 +1435,54 @@ class ProteinService {
     });
   }
 
+  /**
+   * fetch() bounded by a per-request cap, an optional overall deadline and the
+   * running turn's abort signal, with the body read inside the same bound.
+   * A bare fetch() never settles on a stalled connection, and the round that
+   * dispatched the tool waits on it until the user or the benchmark gives up.
+   *
+   * Resolves to { ok, status, statusText, body }. The body is parsed JSON for
+   * an ok response when bodyAs is 'json', and text otherwise. A timeout throws
+   * a TimeoutError (isTimeout: true); cancellation of the turn throws an AbortError.
+   */
+  async fetchBounded(url, { deadline = null, label = 'Request', bodyAs = 'text', ...init } = {}) {
+    const turnSignal = this.getConversationAbortSignal();
+    const fail = (name, message) => Object.assign(new Error(message), { name, isTimeout: name === 'TimeoutError' });
+    if (turnSignal?.aborted) throw fail('AbortError', `${label} cancelled`);
+
+    const cap = ProteinService.REQUEST_TIMEOUT_MS;
+    const remaining = deadline === null ? cap : deadline - Date.now();
+    if (remaining <= 0) throw fail('TimeoutError', `${label} was not sent: the time budget is spent`);
+    const timeoutMs = Math.min(cap, remaining);
+
+    const controller = new AbortController();
+    const onTurnAbort = () => controller.abort();
+    turnSignal?.addEventListener?.('abort', onTurnAbort, { once: true });
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, { ...init, signal: controller.signal });
+      let body;
+      if (response.ok) {
+        body = bodyAs === 'json' ? await response.json() : await response.text();
+      } else {
+        // An error body is diagnostic only; failing to read it must not hide the status.
+        body = await Promise.resolve(response.text?.()).catch(error => {
+          if (controller.signal.aborted) throw error;
+          return '';
+        });
+        body ??= '';
+      }
+      return { ok: response.ok, status: response.status, statusText: response.statusText, body };
+    } catch (error) {
+      if (!controller.signal.aborted) throw error;
+      if (turnSignal?.aborted) throw fail('AbortError', `${label} cancelled`);
+      throw fail('TimeoutError', `${label} timed out after ${Math.round(timeoutMs / 1000)} s`);
+    } finally {
+      clearTimeout(timer);
+      turnSignal?.removeEventListener?.('abort', onTurnAbort);
+    }
+  }
+
   async analyzeInterProDomains(parameters) {
     const {
       sequence,
@@ -1441,6 +1501,11 @@ class ProteinService {
       geneName: geneName,
       organism: organism,
     });
+
+    // One budget for every request this call makes, so a slow UniProt lookup,
+    // a stalled connection or a long EBI queue ends as a tool failure the
+    // model can report, not as a round that never returns.
+    const deadline = Date.now() + ProteinService.INTERPRO_ANALYSIS_TIMEOUT_MS;
 
     try {
       // If we have MCP server available, try to use it first
@@ -1471,9 +1536,12 @@ class ProteinService {
         if (uniprot_id) {
           console.log('📋 [ChatManager] Retrieving sequence from UniProt:', uniprot_id);
           try {
-            const uniprotResponse = await fetch(`https://rest.uniprot.org/uniprotkb/${uniprot_id}.fasta`);
+            const uniprotResponse = await this.fetchBounded(`https://rest.uniprot.org/uniprotkb/${uniprot_id}.fasta`, {
+              deadline,
+              label: `UniProt sequence request for ${uniprot_id}`,
+            });
             if (uniprotResponse.ok) {
-              const fastaText = await uniprotResponse.text();
+              const fastaText = uniprotResponse.body;
               const lines = fastaText.split('\n');
               targetSequence = lines.slice(1).join('').replace(/\s/g, '');
               proteinInfo = {
@@ -1495,9 +1563,12 @@ class ProteinService {
           console.log('📋 [ChatManager] Searching UniProt for gene:', geneName, 'organism:', searchOrganism);
           try {
             const searchUrl = `https://rest.uniprot.org/uniprotkb/search?query=gene:${geneName}+AND+organism_name:${encodeURIComponent(searchOrganism)}&format=fasta&size=1`;
-            const searchResponse = await fetch(searchUrl);
+            const searchResponse = await this.fetchBounded(searchUrl, {
+              deadline,
+              label: `UniProt search for ${geneName}`,
+            });
             if (searchResponse.ok) {
-              const fastaText = await searchResponse.text();
+              const fastaText = searchResponse.body;
               if (fastaText.trim()) {
                 const lines = fastaText.split('\n');
                 targetSequence = lines.slice(1).join('').replace(/\s/g, '');
@@ -1600,7 +1671,9 @@ class ProteinService {
           pathways,
         });
 
-        const submitResponse = await fetch(submitUrl, {
+        const submitResponse = await this.fetchBounded(submitUrl, {
+          deadline,
+          label: 'InterProScan submission',
           method: 'POST',
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
@@ -1610,43 +1683,45 @@ class ProteinService {
         });
 
         if (!submitResponse.ok) {
-          const errorText = await submitResponse.text();
+          const errorText = submitResponse.body;
           console.error('❌ [ChatManager] InterPro API error response:', errorText);
           throw new Error(
             `InterPro API submission failed (${submitResponse.status}): ${errorText || submitResponse.statusText}`
           );
         }
 
-        const jobId = await submitResponse.text();
+        const jobId = String(submitResponse.body).trim();
         console.log(`✅ [ChatManager] InterPro job submitted: ${jobId}`);
 
-        // Poll for results (with timeout)
-        let attempts = 0;
-        const maxAttempts = 60; // 5 minutes max (5 second intervals)
-        let status = 'RUNNING';
-
-        // EBI legitimately reports QUEUED while a job waits in the service
-        // queue; treating it as terminal made the tool throw a spurious
+        // Poll until the job finishes or the budget leaves no room to download
+        // the result. EBI legitimately reports QUEUED while a job waits in the
+        // service queue; treating it as terminal made the tool throw a spurious
         // "timeout" a few seconds after submission whenever EBI was busy.
-        while ((status === 'RUNNING' || status === 'QUEUED') && attempts < maxAttempts) {
-          await this.waitUnlessAborted(5000); // Wait 5 seconds
+        const pollUntil = deadline - ProteinService.REQUEST_TIMEOUT_MS;
+        let attempts = 0;
+        let status = 'RUNNING';
+        while (status === 'RUNNING' || status === 'QUEUED') {
+          if (Date.now() >= pollUntil) break;
+          await this.waitUnlessAborted(Math.min(ProteinService.INTERPRO_POLL_INTERVAL_MS, pollUntil - Date.now()));
 
-          // This poll can outlast the turn that started it — five minutes is longer
-          // than a benchmark test is given — so give up as soon as the turn is
-          // cancelled rather than holding the queue until EBI answers.
+          // Give up as soon as the turn is cancelled rather than holding the
+          // round until EBI answers.
           if (this.isConversationAborted()) {
             throw new Error(`InterPro analysis cancelled while waiting for job ${jobId}`);
           }
 
           const statusUrl = `https://www.ebi.ac.uk/Tools/services/rest/iprscan5/status/${jobId}`;
-          const statusResponse = await fetch(statusUrl, { signal: this.getConversationAbortSignal() });
+          const statusResponse = await this.fetchBounded(statusUrl, {
+            deadline,
+            label: `InterProScan status request for job ${jobId}`,
+          });
           if (!statusResponse.ok) {
             throw new Error(`InterPro status request failed (HTTP ${statusResponse.status}) for job ${jobId}`);
           }
-          status = (await statusResponse.text()).trim();
-
-          console.log(`⏳ [ChatManager] InterPro job status: ${status} (attempt ${attempts + 1}/${maxAttempts})`);
+          status = String(statusResponse.body).trim();
           attempts++;
+
+          console.log(`⏳ [ChatManager] InterPro job status: ${status} (poll ${attempts})`);
 
           if (status === 'FINISHED') break;
           if (status !== 'RUNNING' && status !== 'QUEUED') {
@@ -1655,18 +1730,29 @@ class ProteinService {
         }
 
         if (status !== 'FINISHED') {
-          throw new Error('InterPro analysis timeout - sequence may be too long or service is busy');
+          const seconds = Math.round(ProteinService.INTERPRO_ANALYSIS_TIMEOUT_MS / 1000);
+          throw Object.assign(
+            new Error(
+              `InterPro analysis did not finish within ${seconds} s: EBI job ${jobId} is still ${status}. ` +
+                'The EBI queue may be busy; retry later.'
+            ),
+            { name: 'TimeoutError', isTimeout: true, jobId }
+          );
         }
 
         // Get results
         const resultUrl = `https://www.ebi.ac.uk/Tools/services/rest/iprscan5/result/${jobId}/json`;
-        const resultResponse = await fetch(resultUrl);
+        const resultResponse = await this.fetchBounded(resultUrl, {
+          deadline,
+          label: `InterProScan result download for job ${jobId}`,
+          bodyAs: 'json',
+        });
 
         if (!resultResponse.ok) {
           throw new Error('Failed to retrieve InterPro results');
         }
 
-        const interproData = await resultResponse.json();
+        const interproData = resultResponse.body;
         console.log('✅ [ChatManager] InterPro results retrieved successfully');
 
         // Parse InterPro results
@@ -1775,7 +1861,8 @@ class ProteinService {
           success: false,
           tool: 'analyze_interpro_domains',
           error: apiError.message,
-          error_type: 'API_ERROR',
+          error_type: apiError.isTimeout ? 'TIMEOUT' : 'API_ERROR',
+          ...(apiError.jobId && { job_id: apiError.jobId }),
           timestamp: new Date().toISOString(),
           user_message:
             'InterPro analysis failed. This tool requires a working internet connection and the EBI InterPro service must be available. Please check your connection and try again later.',

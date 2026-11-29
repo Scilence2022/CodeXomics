@@ -3538,6 +3538,27 @@ class LLMBenchmarkFramework {
   }
 
   /**
+   * One executed call as a function_call test reports it. The call id has to
+   * survive: the strict evaluator pairs each call with its own execution
+   * record by id, and evidence it reads from that record (the highlight a
+   * remove_highlight call actually removed) is only trusted for the same call.
+   */
+  toObservedExecutedCall(call) {
+    return {
+      tool_name: call.tool_name,
+      parameters: call.parameters,
+      id: call.id ?? call.call_id ?? call.tool_call_id ?? null,
+      executed: true,
+      round: call.round,
+      timestamp: call.timestamp,
+      confidence: 100, // Actual execution = 100% confidence
+      actualResult: true,
+      detectionMethod: 'chatmanager_execution',
+      error: call.error || undefined,
+    };
+  }
+
+  /**
    * Parse function call response
    */
   parseFunctionCallResponse(response, parsedResponse = null, options = {}) {
@@ -3557,16 +3578,7 @@ class LLMBenchmarkFramework {
         // Return the actual function call that was executed
         const executedCall = executionData.functionCalls[0]; // Get first executed function
         console.log('✅ Found actual executed function call:', executedCall);
-        return {
-          tool_name: executedCall.tool_name,
-          parameters: executedCall.parameters,
-          executed: true,
-          round: executedCall.round,
-          timestamp: executedCall.timestamp,
-          confidence: 100, // Actual execution = 100% confidence
-          actualResult: true,
-          error: executedCall.error || undefined,
-        };
+        return this.toObservedExecutedCall(executedCall);
       }
     }
 
@@ -3593,31 +3605,10 @@ class LLMBenchmarkFramework {
             );
 
             // Return array of all function calls for multiple tools evaluation
-            return currentExecutionData.functionCalls.map(call => ({
-              tool_name: call.tool_name,
-              parameters: call.parameters,
-              executed: true,
-              round: call.round,
-              timestamp: call.timestamp,
-              confidence: 100, // Actual execution = 100% confidence
-              actualResult: true,
-              detectionMethod: 'chatmanager_execution',
-              error: call.error || undefined,
-            }));
+            return currentExecutionData.functionCalls.map(call => this.toObservedExecutedCall(call));
           } else {
             // Single function call, return as single object
-            const latestCall = currentExecutionData.functionCalls[0];
-            return {
-              tool_name: latestCall.tool_name,
-              parameters: latestCall.parameters,
-              executed: true,
-              round: latestCall.round,
-              timestamp: latestCall.timestamp,
-              confidence: 100, // Actual execution = 100% confidence
-              actualResult: true,
-              detectionMethod: 'chatmanager_execution',
-              error: latestCall.error || undefined,
-            };
+            return this.toObservedExecutedCall(currentExecutionData.functionCalls[0]);
           }
         } else {
           console.log('⚠️ Ignoring stale ChatManager execution data:', {
@@ -6096,7 +6087,8 @@ class LLMBenchmarkFramework {
           partialCalls,
           partialResults,
           trackedExecutions,
-          error
+          error,
+          lastExecutionData
         );
       }
 
@@ -6112,8 +6104,20 @@ class LLMBenchmarkFramework {
    * Build interaction data from partial request-scoped executions recovered
    * after a timeout. The shape mirrors the normal execution-data capture so
    * the strict evaluator can still score whatever was actually submitted.
+   *
+   * Request-scoped calls are only written once their round finishes, so the
+   * round that was still executing at the timeout is known only from the
+   * tracker. Those entries keep their status and timing: they are the record
+   * of which tool held the turn.
    */
-  reconstructInteractionDataFromPartialExecution(test, functionCalls, toolResults, trackerExecutions, error) {
+  reconstructInteractionDataFromPartialExecution(
+    test,
+    functionCalls,
+    toolResults,
+    trackerExecutions,
+    error,
+    executionData = null
+  ) {
     const calls = (functionCalls || []).map(call => ({
       ...call,
       confidence: call.confidence || 100,
@@ -6121,9 +6125,31 @@ class LLMBenchmarkFramework {
       actualResult: true,
       detectionMethod: 'actual_execution',
     }));
-    const seenCalls = new Set(calls.map(call => `${call.tool_name}:${call.round ?? ''}:${call.id ?? ''}`));
+    // The tracker records every execution again, under its own id and without
+    // a round, so a call the request already reported is recognised by tool
+    // and arguments, falling back to tool order (arguments can differ once
+    // references are resolved). A request-scoped call belongs to a finished
+    // round, so it never pairs with a tracker entry that is still running.
+    const canonical = value =>
+      JSON.stringify(value ?? {}, (_key, item) =>
+        item && typeof item === 'object' && !Array.isArray(item)
+          ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
+          : item
+      );
+    const unpaired = calls.slice();
+    const now = Date.now();
     for (const execution of trackerExecutions || []) {
-      const call = {
+      const status = execution.status || null;
+      if (status !== 'running') {
+        const sameTool = unpaired.filter(call => call.tool_name === execution.toolName);
+        const paired =
+          sameTool.find(call => canonical(call.parameters) === canonical(execution.parameters)) || sameTool[0];
+        if (paired) {
+          unpaired.splice(unpaired.indexOf(paired), 1);
+          continue;
+        }
+      }
+      calls.push({
         tool_name: execution.toolName,
         parameters: execution.parameters || {},
         id: execution.executionId || null,
@@ -6131,13 +6157,17 @@ class LLMBenchmarkFramework {
         executed: true,
         actualResult: true,
         detectionMethod: 'tracker_execution',
-      };
-      const key = `${call.tool_name}:${call.round ?? ''}:${call.id ?? ''}`;
-      if (!seenCalls.has(key)) {
-        seenCalls.add(key);
-        calls.push(call);
-      }
+        status,
+        startedAt: execution.timestamp || null,
+        durationMs:
+          execution.duration ??
+          (status === 'running' && Number.isFinite(execution.startTime) ? now - execution.startTime : null),
+        ...(execution.error?.message && { error: String(execution.error.message).substring(0, 300) }),
+      });
     }
+    const roundsFromCalls = calls.map(call => call.round).filter(Number.isInteger);
+    const executionRounds = executionData?.rounds || (roundsFromCalls.length ? Math.max(...roundsFromCalls) : 0);
+    const elapsedMs = Number.isFinite(executionData?.startTime) ? now - executionData.startTime : null;
     const executions = (toolResults || []).map(execution => {
       const exec = execution.execution || execution;
       const preview =
@@ -6174,7 +6204,12 @@ class LLMBenchmarkFramework {
         functionCalls: calls,
         toolExecutions: executions,
         rawResponse: null,
-        responseTime: 0,
+        // No final response arrived. Report how long the turn ran instead of a
+        // response time of 0 ms, which the report would average as a real one.
+        responseTime: null,
+        executionRounds,
+        totalExecutionTime: elapsedMs,
+        pendingTools: calls.filter(call => call.status === 'running').map(call => call.tool_name),
         recovered: true,
       },
       analysis: {

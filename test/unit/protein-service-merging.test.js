@@ -523,9 +523,9 @@ describe('ProteinService - PDB & AlphaFold Merging', () => {
 });
 
 describe('ProteinService - cancelling long polls', () => {
-  // The InterPro job poll waits up to five minutes, longer than a benchmark test
-  // is given. When the turn is cancelled the poll has to stop, otherwise it keeps
-  // the tool queue busy well into whatever runs next.
+  // The InterPro job poll can wait up to two minutes. When the turn is cancelled
+  // the poll has to stop, otherwise it keeps the tool queue busy well into
+  // whatever runs next.
   let service;
   let mockChatManager;
   let controller;

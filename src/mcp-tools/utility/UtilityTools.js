@@ -5,7 +5,7 @@
 
 const analysisWindowDescriptions = {
   toggle_gel_electrophoresis:
-    'Open, close, or toggle the Gel Electrophoresis results window. Opening keeps the latest simulation available.',
+    'Open, close, or toggle the Gel Electrophoresis results window. Opening keeps the latest simulation available. simulate_gel_electrophoresis already opens this window with its gel, so call this only to reopen or close it later.',
   toggle_dna_marker_browser: 'Open, close, or toggle the DNA Marker / Ladder Browser.',
   toggle_restriction_enzyme_browser: 'Open, close, or toggle the Restriction Enzyme Browser.',
   toggle_circos_genome_plotter: 'Open, close, or toggle the Circos Genome Plotter for the target genome window.',

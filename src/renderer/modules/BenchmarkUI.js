@@ -3313,8 +3313,23 @@ class BenchmarkUI {
    * Render summary LLM interaction display from llmInteractionDataSummary.
    * Shows key metrics at a glance with a button to load full details from disk.
    */
+  /**
+   * A timed-out test has no response time: say how long it ran instead of
+   * showing 0 ms beside the calls it did make.
+   */
+  formatSummaryResponseTime(summary) {
+    if (Number.isFinite(summary?.responseTime) && summary.responseTime > 0) return `${summary.responseTime}ms`;
+    if (summary?.analysisErrorType === 'timeout') {
+      return Number.isFinite(summary.totalExecutionTime) && summary.totalExecutionTime > 0
+        ? `timed out after ${summary.totalExecutionTime}ms`
+        : 'timed out';
+    }
+    return 'N/A';
+  }
+
   _renderSummaryInteractionDisplay(testResult) {
     const s = testResult.llmInteractionDataSummary;
+    const responseTimeLabel = this.formatSummaryResponseTime(s);
     const diskPath = s.diskPath;
     const hasDiskData = !!diskPath;
     const uniqueId = `llm-detail-${testResult.testId || Date.now()}`;
@@ -3324,7 +3339,7 @@ class BenchmarkUI {
                 <div class="interaction-header" style="background: #34495e; color: white; padding: 10px; border-radius: 8px 8px 0 0;">
                     <h4 style="margin: 0; font-size: 14px;">🤖 LLM Interaction Summary</h4>
                     <div style="font-size: 11px; opacity: 0.8;">
-                        Provider: ${s.requestProvider || 'N/A'} | Model: ${s.requestModel || 'N/A'} | Response: ${s.responseTime || 0}ms
+                        Provider: ${s.requestProvider || 'N/A'} | Model: ${s.requestModel || 'N/A'} | Response: ${responseTimeLabel}
                     </div>
                 </div>
 
@@ -3340,7 +3355,7 @@ class BenchmarkUI {
                             <div style="font-size: 11px; color: #7f8c8d;">Model</div>
                         </div>
                         <div style="text-align: center; padding: 8px; background: white; border-radius: 4px; border-left: 3px solid #e67e22;">
-                            <div style="font-size: 14px; font-weight: bold;">${s.responseTime || 0}ms</div>
+                            <div style="font-size: 14px; font-weight: bold;">${responseTimeLabel}</div>
                             <div style="font-size: 11px; color: #7f8c8d;">Response Time</div>
                         </div>
                         <div style="text-align: center; padding: 8px; background: white; border-radius: 4px; border-left: 3px solid #9b59b6;">

@@ -96,7 +96,16 @@ class GelElectrophoresisService {
       estimatedRunTime: this._estimateRunTime(fragmentSizes, gelPercentage, voltage),
     };
 
-    this._showGelVisualization(result, ladderBands);
+    // The simulation opens the Gel Electrophoresis window itself. Say so in the
+    // result: without it a model reaches for toggle_gel_electrophoresis to
+    // show a gel that is already on screen.
+    if (this._showGelVisualization(result, ladderBands)) {
+      result.gelWindow = 'open';
+      result.message =
+        'Gel drawn in the Gel Electrophoresis window, which is now open. No separate window call is needed.';
+    } else {
+      result.gelWindow = 'unavailable';
+    }
 
     return result;
   }
@@ -284,7 +293,7 @@ class GelElectrophoresisService {
   }
 
   _showGelVisualization(result, ladderBands) {
-    if (!this.openGelWindow()) return;
+    if (!this.openGelWindow()) return false;
 
     const empty = document.getElementById('gelResultsEmpty');
     if (empty) empty.hidden = true;
@@ -303,6 +312,7 @@ class GelElectrophoresisService {
         `Sizes (bp): ${result.fragmentSizes.slice(0, 15).join(', ')}${result.totalFragments > 15 ? ', …' : ''}.`;
     }
     this._fitGelWindow(document.getElementById('gelElectrophoresisModal'));
+    return true;
   }
 
   _ensureDraggableResizable() {
