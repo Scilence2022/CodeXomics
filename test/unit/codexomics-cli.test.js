@@ -268,12 +268,16 @@ describe('codexomics CLI', () => {
   });
 
   it('times out, cancels the in-flight request on the server, and exits 5', async () => {
+    // The deadline also covers connecting, so a slow runner may abort before the call is sent.
     const hang = (_body, init) =>
-      new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+      new Promise((_, reject) => {
+        if (init.signal.aborted) reject(init.signal.reason);
+        else init.signal.addEventListener('abort', () => reject(init.signal.reason));
+      });
     const server = createServer({ onCall: hang });
     const run = createIo(server.fetchImpl);
 
-    const code = await main(['call', 'compute_gc', '--param', 'sequence=AT', '--timeout', '0.05', '--json'], run.io);
+    const code = await main(['call', 'compute_gc', '--param', 'sequence=AT', '--timeout', '0.5', '--json'], run.io);
 
     expect(code).toBe(5);
     expect(run.envelope().error.code).toBe('TIMEOUT');
