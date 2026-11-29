@@ -11,6 +11,8 @@ The CodeXomics Model Context Protocol (MCP) server lets external AI clients insp
 
 Tools mode is the default. Agent mode lets CodeXomics choose and sequence tools internally.
 
+MCP is one of three entry points to the same tools. To run tools from a shell or script on the same machine, the [command line](CLI.md) is simpler: it needs no server, port or key while the app is open, and it is not limited by the server's mode. `codexomics --url <server>` uses this MCP server instead, for example to reach CodeXomics on another machine.
+
 ## Start The Server
 
 Authentication is fail-closed. Configure either a master key or scoped API keys before starting the network server. The master key is an administrative credential with access to every tool:
@@ -95,6 +97,8 @@ CODEXOMICS_MCP_MODE=agent npm run start-with-mcp
 
 Agent mode requires a configured LLM provider in CodeXomics. If the ChatBox is already processing a request, agent mode returns a busy response instead of starting a second run.
 
+While `codexomics_chat` runs, the server sends the agent's progress (start, completion, errors) to the client as MCP logging notifications.
+
 ## Request deadlines and cancellation
 
 Tools mode gives a request up to 30 seconds. Agent mode allows up to 120
@@ -146,7 +150,7 @@ Analyze the operon around lacZ, collect supporting database evidence, and summar
 
 - Confirm the server process is running.
 - Confirm `CODEXOMICS_MCP_MASTER_KEY` or `CODEXOMICS_MCP_API_KEYS_JSON` was configured before startup and that the client sends `Authorization: Bearer <key>`.
-- Confirm ports `3002` and `3003` are available.
+- Confirm ports `3002` and `3003` are available. `GET /health` needs no key and reports `status`, `appVersion`, `mode` and whether a genome window is connected; `codexomics --url http://127.0.0.1:3002 status` shows the same and checks the key.
 - For agent mode, confirm CodeXomics has a saved and working LLM configuration.
 - If a tool needs genome state, keep the Electron app open and connected.
 - If tool lists look stale after changing modes, restart the client or ask it to refresh MCP tools.

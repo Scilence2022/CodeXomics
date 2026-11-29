@@ -110,6 +110,7 @@ let createProGenFixerWindow;
 let createBlastDownloaderWindow;
 let createBlastConfigWindow;
 let createMCPServerManagerWindow;
+let openCliConsoleWindow;
 let createGenomicDownloadWindow;
 let sendToCurrentMainWindow;
 let getCurrentMainWindow;
@@ -723,6 +724,72 @@ function createToolWindowMenu(toolWindow, toolName) {
   }
 }
 
+/**
+ * Menu for the Command Line window. The main menu binds Cmd/Ctrl+C, V and A
+ * to genome actions in the main window, so without its own menu those keys
+ * would act on the genome view instead of the console.
+ */
+function createCliConsoleMenu(consoleWindow) {
+  const send = action => {
+    if (!consoleWindow.isDestroyed()) consoleWindow.webContents.send('cli-console:menu', action);
+  };
+  const template = [
+    ...(process.platform === 'darwin'
+      ? [
+          {
+            label: 'CodeXomics',
+            submenu: [
+              { role: 'hide' },
+              { role: 'hideOthers' },
+              { role: 'unhide' },
+              { type: 'separator' },
+              { role: 'quit' },
+            ],
+          },
+        ]
+      : []),
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { type: 'separator' },
+        { label: 'Select All', accelerator: 'CmdOrCtrl+A', click: () => send('select-all') },
+        { label: 'Copy Last Command', accelerator: 'CmdOrCtrl+Shift+C', click: () => send('copy-last-command') },
+        { label: 'Copy Last Output', accelerator: 'CmdOrCtrl+Alt+C', click: () => send('copy-last-output') },
+        { type: 'separator' },
+        { label: 'Clear', accelerator: 'CmdOrCtrl+K', click: () => send('clear') },
+      ],
+    },
+    {
+      label: 'Window',
+      submenu: [{ role: 'minimize' }, { role: 'close' }],
+    },
+  ];
+  const menu = Menu.buildFromTemplate(template);
+  consoleWindow.on('focus', () => {
+    currentActiveWindow = consoleWindow;
+    Menu.setApplicationMenu(menu);
+  });
+  consoleWindow.on('blur', () => {
+    if (currentActiveWindow === consoleWindow) currentActiveWindow = null;
+    restoreMainMenuAfterToolWindow('Command Line', 'blur');
+  });
+  consoleWindow.on('closed', () => {
+    if (currentActiveWindow === consoleWindow) currentActiveWindow = null;
+    restoreMainMenuAfterToolWindow('Command Line', 'close');
+  });
+  if (consoleWindow.isFocused()) {
+    currentActiveWindow = consoleWindow;
+    Menu.setApplicationMenu(menu);
+  }
+  return menu;
+}
+
 function createMenu() {
   const template = [
     // Add the CodeXomics brand menu item (macOS only)
@@ -1327,6 +1394,13 @@ function createMenu() {
           },
         },
         { type: 'separator' },
+        {
+          label: 'Command Line…',
+          accelerator: 'CmdOrCtrl+Alt+Shift+C',
+          click: () => {
+            openCliConsoleWindow?.();
+          },
+        },
         {
           label: 'CodeXomics MCP Server Manager',
           accelerator: 'CmdOrCtrl+Alt+Shift+M',
@@ -2728,6 +2802,7 @@ function setMenuDependencies(deps) {
   if (deps.APP_NAME !== undefined) APP_NAME = deps.APP_NAME;
   if (deps.VERSION_INFO !== undefined) VERSION_INFO = deps.VERSION_INFO;
   if (deps.mainWindow !== undefined) mainWindow = deps.mainWindow;
+  if (deps.openCliConsoleWindow !== undefined) openCliConsoleWindow = deps.openCliConsoleWindow;
   if (deps.toolMenuTemplates !== undefined) toolMenuTemplates = deps.toolMenuTemplates;
   if (deps.currentActiveWindow !== undefined) currentActiveWindow = deps.currentActiveWindow;
   if (deps.sendToCurrentMainWindow !== undefined) sendToCurrentMainWindow = deps.sendToCurrentMainWindow;
@@ -2759,6 +2834,7 @@ function setMenuDependencies(deps) {
 }
 
 module.exports = {
+  createCliConsoleMenu,
   createCircosPlotterMenu,
   createToolWindowMenu,
   createMenu,

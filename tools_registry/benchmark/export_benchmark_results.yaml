@@ -3,6 +3,9 @@ description: 'Export the latest benchmark results to a file. Supports JSON, CSV,
 version: '1.0.0'
 author: 'CodeXomics'
 category: 'benchmark'
+# In-app LLM workflow aid; the CLI and MCP have their own equivalents.
+surfaces:
+  - chatbox
 intent: 'benchmark_management'
 priority: 1
 keywords: ['benchmark', 'export', 'save', 'download', 'report', 'json', 'csv', 'html', 'results']

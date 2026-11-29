@@ -1,0 +1,613 @@
+:root {
+  --bg: #f5f7fb;
+  --surface: #ffffff;
+  --border: #d9e0ea;
+  --text: #172033;
+  --text-secondary: #5d687a;
+  --accent: #126e75;
+  --accent-strong: #0c555b;
+  --accent-soft: #e5f4f4;
+  --danger: #b42318;
+
+  --term-bg: #0f1720;
+  --term-surface: #16212d;
+  --term-border: #24313f;
+  --term-text: #dbe4ee;
+  --term-muted: #8a99ab;
+  --term-prompt: #6fd3c6;
+  --term-error: #ff8a7a;
+  --term-warn: #f2c66d;
+  --term-ok: #7ad69a;
+  --term-key: #8ab8ff;
+  --term-string: #e8b48a;
+  --term-number: #c3a6ff;
+  --term-literal: #6fd3c6;
+
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  color: var(--text);
+  background: var(--bg);
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  font-size: 14px;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid rgba(18, 110, 117, 0.35);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100%;
+}
+
+/* Header ------------------------------------------------------------------ */
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 18px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.title-block h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.connection-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 3px 0 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  flex: none;
+}
+
+.status-dot.ok {
+  background: #2f9e5b;
+}
+
+.status-dot.error {
+  background: var(--danger);
+}
+
+.quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quick-button {
+  padding: 5px 11px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.quick-button:hover {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.quick-button.subtle {
+  color: var(--text-secondary);
+}
+
+/* Terminal ---------------------------------------------------------------- */
+
+.terminal {
+  overflow-y: auto;
+  padding: 16px 18px 8px;
+  background: var(--term-bg);
+  color: var(--term-text);
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.terminal:focus {
+  outline: none;
+}
+
+.welcome {
+  max-width: 760px;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--term-border);
+  border-radius: 10px;
+  background: var(--term-surface);
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+}
+
+.welcome-lead {
+  margin: 0 0 10px;
+}
+
+.welcome code {
+  font-family: var(--mono);
+  color: var(--term-prompt);
+}
+
+.examples {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.examples button {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--term-text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.examples button::before {
+  content: 'codexomics ';
+  color: var(--term-muted);
+}
+
+.examples button:hover {
+  background: rgba(111, 211, 198, 0.12);
+}
+
+.welcome-hint {
+  margin: 0;
+  color: var(--term-muted);
+  font-size: 12.5px;
+}
+
+.entry {
+  margin: 0 0 14px;
+}
+
+.entry-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.entry-command {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.entry-command .sigil {
+  color: var(--term-prompt);
+  user-select: none;
+}
+
+.entry-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  color: var(--term-muted);
+  font-size: 11.5px;
+}
+
+.exit-badge {
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  line-height: 18px;
+}
+
+.exit-badge.ok {
+  color: var(--term-ok);
+}
+
+.exit-badge.fail {
+  color: var(--term-error);
+}
+
+.exit-badge.running {
+  color: var(--term-warn);
+}
+
+.entry-action {
+  padding: 0 6px;
+  border: 1px solid var(--term-border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--term-muted);
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  font-size: 11px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.entry-action:hover {
+  color: var(--term-text);
+  border-color: var(--term-muted);
+}
+
+.entry-output {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.entry-output .stderr {
+  color: var(--term-error);
+}
+
+.entry-output .progress {
+  color: var(--term-muted);
+}
+
+.entry-output .warning {
+  color: var(--term-warn);
+}
+
+.json-key {
+  color: var(--term-key);
+}
+
+.json-string {
+  color: var(--term-string);
+}
+
+.json-number {
+  color: var(--term-number);
+}
+
+.json-literal {
+  color: var(--term-literal);
+}
+
+/* Composer ---------------------------------------------------------------- */
+
+.composer {
+  position: relative;
+  padding: 10px 18px 14px;
+  background: var(--term-bg);
+  border-top: 1px solid var(--term-border);
+}
+
+.command-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px 7px 12px;
+  border: 1px solid var(--term-border);
+  border-radius: 9px;
+  background: var(--term-surface);
+}
+
+.command-form:focus-within {
+  border-color: var(--term-prompt);
+}
+
+.prompt {
+  color: var(--term-prompt);
+  font-family: var(--mono);
+  font-size: 13px;
+  user-select: none;
+}
+
+.command-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--term-text);
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.command-input::placeholder {
+  color: #4f5e6f;
+}
+
+.command-input:focus-visible {
+  outline: none;
+}
+
+.run-button,
+.stop-button {
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.run-button {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.run-button:hover {
+  background: var(--accent-strong);
+}
+
+.run-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.stop-button {
+  background: #5a2a26;
+  color: #ffd9d3;
+}
+
+.suggestions {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: calc(100% - 6px);
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--term-border);
+  border-radius: 9px;
+  background: #1b2734;
+  box-shadow: 0 -12px 28px rgba(0, 0, 0, 0.35);
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.suggestion {
+  display: flex;
+  gap: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--term-text);
+  cursor: pointer;
+}
+
+.suggestion[aria-selected='true'],
+.suggestion:hover {
+  background: rgba(111, 211, 198, 0.16);
+}
+
+.suggestion-label {
+  flex: none;
+}
+
+.suggestion-detail {
+  overflow: hidden;
+  color: var(--term-muted);
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Copy on select ---------------------------------------------------------- */
+
+.copy-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.copy-toggle input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.terminal ::selection {
+  background: rgba(111, 211, 198, 0.35);
+}
+
+/* Inline suggestion ------------------------------------------------------- */
+
+.input-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.input-wrap .command-input {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+}
+
+.ghost {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: normal;
+  white-space: pre;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+}
+
+.ghost-typed {
+  color: transparent;
+}
+
+.ghost-rest {
+  color: #5d6d80;
+}
+
+/* Parameter checklist ----------------------------------------------------- */
+
+.param-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 2px 0;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.hint-tool {
+  color: var(--term-muted);
+  margin-right: 2px;
+}
+
+.hint-param {
+  padding: 0 7px;
+  border: 1px solid var(--term-border);
+  border-radius: 999px;
+  color: var(--term-muted);
+  line-height: 18px;
+}
+
+.hint-param.required {
+  border-color: rgba(242, 198, 109, 0.55);
+  color: var(--term-warn);
+}
+
+.hint-param.used {
+  border-color: rgba(122, 214, 154, 0.5);
+  color: var(--term-ok);
+}
+
+.queue-notice {
+  margin: 0 2px 8px;
+  color: var(--term-warn);
+  font-size: 12px;
+}
+
+/* Context menu and toast -------------------------------------------------- */
+
+.context-menu {
+  position: fixed;
+  z-index: 20;
+  min-width: 210px;
+  padding: 4px;
+  border: 1px solid var(--term-border);
+  border-radius: 9px;
+  background: #1b2734;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4);
+}
+
+.context-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--term-text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.context-item:hover:not(:disabled),
+.context-item:focus-visible {
+  outline: none;
+  background: rgba(111, 211, 198, 0.16);
+}
+
+.context-item:disabled {
+  color: #56677a;
+  cursor: default;
+}
+
+.context-shortcut {
+  color: var(--term-muted);
+  font-size: 12px;
+}
+
+.context-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--term-border);
+}
+
+.toast {
+  position: fixed;
+  z-index: 30;
+  right: 18px;
+  bottom: 86px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: #e8f6f4;
+  color: #0c3f43;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
+  font-size: 12.5px;
+}

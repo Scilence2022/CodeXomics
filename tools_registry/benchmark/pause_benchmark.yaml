@@ -3,6 +3,9 @@ description: 'Pause the currently running benchmark. The benchmark can be resume
 version: '1.0.0'
 author: 'CodeXomics'
 category: 'benchmark'
+# In-app LLM workflow aid; the CLI and MCP have their own equivalents.
+surfaces:
+  - chatbox
 intent: 'benchmark_management'
 priority: 1
 keywords: ['benchmark', 'pause', 'suspend', 'hold', 'freeze']

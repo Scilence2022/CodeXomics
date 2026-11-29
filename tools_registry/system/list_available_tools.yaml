@@ -2,6 +2,9 @@ name: list_available_tools
 version: 1.0.0
 description: 'List all available tools in the system, organized by category. Use this to discover what functionality is available or to get help with available commands.'
 category: system
+# In-app LLM workflow aid; the CLI and MCP have their own equivalents.
+surfaces:
+  - chatbox
 keywords:
   - list
   - show

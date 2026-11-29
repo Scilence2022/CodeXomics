@@ -99,6 +99,7 @@ nav:
       - Agents & Smart Execution: user-guides/AGENTS_COLLABORATION_GUIDE.md
       - Plugin Marketplace: user-guides/PLUGIN_MARKETPLACE_GUIDE.md
       - MCP Server Integration: user-guides/MCP_SERVER_GUIDE.md
+      - Command-Line Interface: user-guides/CLI.md
       - Evo 2 DNA Generation: user-guides/EVO2.md
       - FAQ: user-guides/FAQ.md
       - Troubleshooting: user-guides/TROUBLESHOOTING_GUIDE.md
@@ -118,6 +119,7 @@ nav:
       - Plugin System: architecture/PLUGIN_SYSTEM_DEEP_ANALYSIS.md
       - Track System: architecture/TRACK_SYSTEM_ANALYSIS.md
       - Workspace: architecture/WORKSPACE_ARCHITECTURE.md
+      - Tool Entry Points: architecture/TOOL_ENTRY_POINTS.md
   - Reference:
       - BLAST Guide: reference/BLAST_GUIDE.md
       - Smart Execution: reference/SMART_EXECUTION_GUIDE.md

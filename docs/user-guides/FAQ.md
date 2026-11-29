@@ -304,6 +304,7 @@ Common shortcuts:
 - **Ctrl+Shift+O**: Open project
 - **Ctrl+Shift+K**: KGML viewer
 - **F12**: Developer console (for debugging)
+- **Ctrl+Alt+Shift+C** (<kbd>⌘⌥⇧C</kbd> on macOS): Command Line window
 
 ### How do I view gene details?
 
@@ -354,6 +355,7 @@ Common shortcuts:
 
 Yes, through:
 
+- **The command line**: `codexomics call <tool> --json` runs any built-in tool from a shell script or workflow manager while the app is open, with stable exit codes. See the [Command-Line Interface](CLI.md).
 - **AI workflows**: Use AI to chain operations
 - **Plugin scripts**: Create automated analysis plugins
 - **Batch processing**: Process multiple files
@@ -366,6 +368,10 @@ Yes, through:
 3. **Print layout**: Optimize for publication
 4. **Multi-panel**: Combine multiple views
 5. **Annotations**: Add labels and captions
+
+### Should I use the command line or MCP?
+
+Use the command line for yourself and your scripts on the same computer: open the app and run `codexomics`, or use the Command Line window. Use MCP for AI clients such as Claude or Cursor, and for remote access with scoped keys. Both run the same tools.
 
 ### Can I integrate with other tools?
 

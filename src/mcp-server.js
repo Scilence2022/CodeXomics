@@ -40,6 +40,8 @@ const AuthenticationManager = require('./mcp-tools/AuthenticationManager.js');
 const ToolCategoryManager = require('./mcp-tools/ToolCategoryManager.js');
 const ConnectionHealthMonitor = require('./mcp-tools/ConnectionHealthMonitor.js');
 const { getMcpAuthConfig } = require('./main/mcp-auth-config.js');
+const { version: APP_VERSION } = require('./version.js');
+const { resolveWindowTarget, attachRoutingMeta } = require('./main/tool-gateway.js');
 
 const DEFAULT_MCP_JSON_PAYLOAD_LIMIT = '4mb';
 const DEFAULT_WS_MAX_PAYLOAD_BYTES = 4 * 1024 * 1024;
@@ -50,11 +52,17 @@ const DEFAULT_MAX_SSE_CONNECTIONS_PER_PRINCIPAL = 8;
 const MAX_SSE_MISSED_DRAINS = 3;
 
 class StandardClaudeMCPServer extends EventEmitter {
-  constructor(httpPort = 3002, wsPort = 3003, mainWindow = null, authConfig = {}) {
+  constructor(httpPort = 3002, wsPort = 3003, mainWindow = null, authConfig = {}, options = {}) {
     super(); // Initialize EventEmitter
     this.httpPort = httpPort;
     this.wsPort = wsPort;
     this.mainWindow = mainWindow;
+    // In the app, genome-window calls go through the shared main-process
+    // ToolGateway (also used by the CLI). Standalone servers have none.
+    this.toolGateway = options.toolGateway || null;
+    this._gatewayProgressForwarder = null;
+    // Aborted on stop so genome-window calls this server started do not outlive it.
+    this._gatewayLifetime = new AbortController();
     this.pendingRequests = new Map();
     this.activeConnections = new Set();
     this.sseTransports = new Map();
@@ -755,6 +763,8 @@ class StandardClaudeMCPServer extends EventEmitter {
 
       res.json({
         status: systemHealth.status,
+        appVersion: APP_VERSION,
+        mode: this.mode,
         serverReady: this.isInitialized,
         mainWindowReady: !!(this.mainWindow && !this.mainWindow.isDestroyed()),
         hasClientBridge: this.clientBridges.size > 0,
@@ -1842,10 +1852,16 @@ class StandardClaudeMCPServer extends EventEmitter {
 
     const { ipcMain } = require('electron');
 
-    // Listen for tool responses
-    ipcMain.on('mcp-tool-response', (event, response) => {
-      this.handleToolResponse(response, event.sender);
-    });
+    // The ToolGateway owns the renderer reply channels when it is present;
+    // registering here as well would log every gateway reply as unknown.
+    if (this.toolGateway) {
+      this._gatewayProgressForwarder = progress => this.sendAgentProgress(progress);
+      this.toolGateway.onUnroutedProgress = this._gatewayProgressForwarder;
+    } else {
+      ipcMain.on('mcp-tool-response', (event, response) => {
+        this.handleToolResponse(response, event.sender);
+      });
+    }
 
     // Listen for server status updates
     ipcMain.on('internal-mcp-server-ready', () => {
@@ -1858,9 +1874,11 @@ class StandardClaudeMCPServer extends EventEmitter {
 
     // Listen for agent progress notifications from renderer process
     // These are forwarded to MCP clients via sendLoggingMessage
-    ipcMain.on('mcp-agent-progress', (event, progress) => {
-      this.sendAgentProgress(progress);
-    });
+    if (!this.toolGateway) {
+      ipcMain.on('mcp-agent-progress', (event, progress) => {
+        this.sendAgentProgress(progress);
+      });
+    }
 
     this.serverLog('info', '✅ IPC communication configured');
   }
@@ -2007,12 +2025,30 @@ class StandardClaudeMCPServer extends EventEmitter {
       );
     }
 
-    const requestId = `mcp_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     const timeoutMs = this._executionHopTimeoutMs(executionContext);
 
     // Convert snake_case tool name to camelCase method name
     const methodName = toolName.replace(/_([a-z])/g, (match, letter) => letter.toUpperCase());
 
+    if (this.toolGateway) {
+      const result = await this.toolGateway.sendToWindow(targetWindow, {
+        toolName,
+        method: methodName,
+        parameters,
+        clientId,
+        executionContext,
+        timeoutMs,
+        timeoutMessage: `Tool execution timeout for ${toolName} (window: ${targetWindowId})`,
+        signal: (() => {
+          const requestSignal = this.toolExecutionScope?.getStore()?.signal;
+          const lifetime = this._gatewayLifetime.signal;
+          return requestSignal ? AbortSignal.any([requestSignal, lifetime]) : lifetime;
+        })(),
+      });
+      return this._attachRoutingMeta(result, resolvedWindowId, genomeName);
+    }
+
+    const requestId = `mcp_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     const result = await this._startDelegatedRequest(
       this.pendingRequests,
       requestId,
@@ -2277,6 +2313,7 @@ class StandardClaudeMCPServer extends EventEmitter {
 
       // A partially bound server is never left alive after a failed start.
       await this._cleanupResources();
+      this._releaseToolGateway();
       this.lifecycleState = 'closed';
       throw error;
     }
@@ -2444,6 +2481,7 @@ class StandardClaudeMCPServer extends EventEmitter {
       if (startInFlight) await startInFlight.catch(() => undefined);
 
       await this._cleanupResources();
+      this._releaseToolGateway();
       this.lifecycleState = 'closed';
       this.serverLog('info', '✅ Server stopped successfully');
       this.emit('stopped');
@@ -2452,6 +2490,13 @@ class StandardClaudeMCPServer extends EventEmitter {
       this.serverLog('error', '❌ Error stopping server:', error.message);
     });
     return this._stopPromise;
+  }
+
+  _releaseToolGateway() {
+    this._gatewayLifetime.abort(new Error('The MCP server stopped'));
+    if (this.toolGateway && this.toolGateway.onUnroutedProgress === this._gatewayProgressForwarder) {
+      this.toolGateway.onUnroutedProgress = null;
+    }
   }
 
   // Utility methods
@@ -2703,79 +2748,17 @@ class StandardClaudeMCPServer extends EventEmitter {
   // Resolve which BrowserWindow should receive a tool call via Electron IPC.
   // Returns { window, windowId, genomeName }. Same ambiguity rules as the WS path.
   resolveElectronTarget(toolName, targetWindowId) {
-    const registry = this.getEffectiveWindowRegistry();
-    if (targetWindowId) {
-      if (registry.has(targetWindowId)) {
-        const entry = registry.get(targetWindowId);
-        return { window: entry.window || entry, windowId: targetWindowId, genomeName: entry.genomeName || null };
-      }
-      throw new Error(
-        `Requested windowId '${targetWindowId}' is not a registered CodeXomics window. ` +
-          `Available: [${Array.from(registry.keys()).join(', ')}]. Call list_genome_windows to refresh.`
-      );
-    }
-
-    if (registry.size > 0) {
-      // Prefer the focused window.
-      for (const [wid, entry] of registry.entries()) {
-        const win = entry.window || entry;
-        if (win && !win.isDestroyed() && win.isFocused()) {
-          return { window: win, windowId: wid, genomeName: entry.genomeName || null };
-        }
-      }
-      // No focused window — collect live ones.
-      const live = [];
-      for (const [wid, entry] of registry.entries()) {
-        const win = entry.window || entry;
-        if (win && !win.isDestroyed()) live.push([wid, entry, win]);
-      }
-      if (live.length === 1) {
-        const [wid, entry, win] = live[0];
-        return { window: win, windowId: wid, genomeName: entry.genomeName || null };
-      }
-      if (live.length > 1 && !this.isWindowAgnosticTool(toolName)) {
-        // Last resort: the window most recently activated via switch_active_window.
-        if (this.activeWindowId && registry.has(this.activeWindowId)) {
-          const entry = registry.get(this.activeWindowId);
-          const win = entry.window || entry;
-          if (win && !win.isDestroyed()) {
-            return { window: win, windowId: this.activeWindowId, genomeName: entry.genomeName || null };
-          }
-        }
-        const names = live
-          .map(([wid, entry]) => `${wid}${entry.genomeName ? ` (${entry.genomeName})` : ''}`)
-          .join(', ');
-        throw new Error(
-          `Ambiguous target: ${live.length} CodeXomics windows are open and none is focused. ` +
-            `Pass an explicit windowId (call list_genome_windows), or call switch_active_window first. Available: [${names}]`
-        );
-      }
-      if (live.length >= 1) {
-        const [wid, entry, win] = live[0];
-        return { window: win, windowId: wid, genomeName: entry.genomeName || null };
-      }
-    }
-
-    if (this.mainWindow && !this.mainWindow.isDestroyed()) {
-      return { window: this.mainWindow, windowId: 'legacy', genomeName: null };
-    }
-    return { window: null, windowId: targetWindowId || 'focused', genomeName: null };
+    return resolveWindowTarget(this.getEffectiveWindowRegistry(), toolName, targetWindowId, {
+      activeWindowId: this.activeWindowId,
+      fallbackWindow: this.mainWindow,
+    });
   }
 
   // Attach routing metadata to a tool result so MCP clients can verify which
   // genome window actually answered. Object results get a merged `_meta`;
   // non-object results are wrapped so the metadata is still visible.
   _attachRoutingMeta(result, windowId, genomeName) {
-    const meta = { windowId: windowId || null, genomeName: genomeName || null };
-    try {
-      if (result && typeof result === 'object' && !Array.isArray(result)) {
-        const existing = result._meta && typeof result._meta === 'object' ? result._meta : {};
-        return { ...result, _meta: { ...existing, ...meta } };
-      }
-    } catch (e) {
-      // fall through to wrapping
-    }
-    return { _meta: meta, result };
+    return attachRoutingMeta(result, windowId, genomeName);
   }
 
   // Standing guidance sent to MCP clients at initialize time (MCP `instructions`

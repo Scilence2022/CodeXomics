@@ -121,6 +121,18 @@ Create a local BLAST database from the current genome.
 Run a virtual restriction digest with EcoRI and simulate an agarose gel.
 ```
 
+## Command Line
+
+The `codexomics` CLI runs the same tools as ChatBox from a shell or script whenever the app is open; it does not need the MCP server or a key. Add `--json` for machine-readable output with stable exit codes.
+
+```bash
+npm run cli -- status
+npm run cli -- call navigate_to_position --param chromosome=COLI-K12 --param start=360000 --param end=368000 --json
+npm run cli -- chat "Where is lacZ?"
+```
+
+See the [Command-Line Interface guide](docs/user-guides/CLI.md).
+
 ## MCP Server
 
 To give external clients access to the loaded genome, start Electron with its authenticated MCP listener.

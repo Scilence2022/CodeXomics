@@ -3,6 +3,9 @@
   "version": "0.723.0",
   "description": "An AI-native genome browser where conversational agents drive the visualization and run real bioinformatics analyses — BLAST, primer design, protein structures, and more — built with Electron.",
   "main": "src/main.js",
+  "bin": {
+    "codexomics": "bin/codexomics.js"
+  },
   "homepage": "https://github.com/Scilence2022/CodeXomics",
   "workspaces": [
     "packages/*"
@@ -11,6 +14,7 @@
     "start": "electron .",
     "dev": "electron . --dev",
     "mcp-server": "node scripts/start-mcp-server.js",
+    "cli": "node bin/codexomics.js",
     "codexomics-mcp-server": "node scripts/start-mcp-server.js",
     "start-with-mcp": "electron . --start-mcp",
     "start-with-claude-mcp": "electron . --start-mcp",

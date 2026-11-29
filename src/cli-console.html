@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    />
+    <title>CodeXomics Command Line</title>
+    <link rel="stylesheet" href="cli-console.css" />
+    <script src="cli-console-helpers.js" defer></script>
+    <script src="cli-console.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="app-header">
+        <div class="title-block">
+          <h1>Command Line</h1>
+          <p id="connectionLine" class="connection-line" role="status" aria-live="polite">
+            <span class="status-dot" id="statusDot" aria-hidden="true"></span>
+            <span id="connectionText">Connecting…</span>
+          </p>
+        </div>
+        <nav class="quick-actions" aria-label="Quick commands">
+          <button type="button" class="quick-button" data-command="status">Status</button>
+          <button type="button" class="quick-button" data-command="windows">Windows</button>
+          <button type="button" class="quick-button" data-command="tools list">Tools</button>
+          <button type="button" class="quick-button" data-command="help">Help</button>
+          <button type="button" class="quick-button subtle" id="clearButton" title="Clear output">Clear</button>
+          <label class="copy-toggle" title="Copy text to the clipboard as soon as you select it">
+            <input type="checkbox" id="copyOnSelect" checked />
+            <span>Copy on select</span>
+          </label>
+        </nav>
+      </header>
+
+      <main class="terminal" id="terminal" tabindex="-1" aria-label="Command output">
+        <section class="welcome" id="welcome">
+          <p class="welcome-lead">
+            Run CodeXomics tools by name. Commands here are the same as <code>codexomics</code> in a terminal.
+          </p>
+          <ul class="examples" aria-label="Example commands">
+            <li><button type="button" data-fill="status">status</button></li>
+            <li>
+              <button type="button" data-fill="tools describe navigate_to_position">
+                tools describe navigate_to_position
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                data-fill="call navigate_to_position --param chromosome= --param start=1 --param end=10000"
+              >
+                call navigate_to_position --param chromosome= --param start=1 --param end=10000
+              </button>
+            </li>
+            <li>
+              <button type="button" data-fill="call get_current_state --json">call get_current_state --json</button>
+            </li>
+            <li><button type="button" data-fill='chat "Where is lacZ?"'>chat "Where is lacZ?"</button></li>
+          </ul>
+          <p class="welcome-hint">
+            Tab completes commands, tool names, parameters and values; → accepts the grey suggestion. ↑ ↓ recall earlier
+            commands. Selecting output copies it; right-click for more. Ctrl+C stops a running command.
+          </p>
+        </section>
+        <div id="transcript" class="transcript"></div>
+      </main>
+
+      <footer class="composer">
+        <ul id="suggestions" class="suggestions" role="listbox" aria-label="Completions" hidden></ul>
+        <p id="queueNotice" class="queue-notice" role="status" hidden></p>
+        <form id="commandForm" class="command-form" autocomplete="off">
+          <label for="commandInput" class="prompt">codexomics</label>
+          <div class="input-wrap">
+            <div class="ghost" aria-hidden="true">
+              <span id="ghostTyped" class="ghost-typed"></span><span id="ghostRest" class="ghost-rest"></span>
+            </div>
+            <input
+              id="commandInput"
+              class="command-input"
+              type="text"
+              spellcheck="false"
+              autocapitalize="off"
+              aria-autocomplete="both"
+              aria-controls="suggestions"
+              placeholder="status"
+            />
+          </div>
+          <button type="submit" id="runButton" class="run-button">Run</button>
+          <button type="button" id="stopButton" class="stop-button" hidden>Stop</button>
+        </form>
+        <div id="paramHint" class="param-hint" aria-label="Parameters" hidden></div>
+      </footer>
+    </div>
+    <div id="contextMenu" class="context-menu" role="menu" hidden></div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>

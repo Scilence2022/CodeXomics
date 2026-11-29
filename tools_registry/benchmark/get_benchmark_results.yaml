@@ -3,6 +3,9 @@ description: 'Get the benchmark results history. Returns statistics from all pre
 version: '1.0.0'
 author: 'CodeXomics'
 category: 'benchmark'
+# In-app LLM workflow aid; the CLI and MCP have their own equivalents.
+surfaces:
+  - chatbox
 intent: 'benchmark_management'
 priority: 1
 keywords:

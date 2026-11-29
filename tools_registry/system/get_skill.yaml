@@ -2,6 +2,9 @@ name: get_skill
 version: 1.0.0
 description: 'Load the full workflow body of one Agent Skill by id. Call this before executing a multi-step task that matches a skill, then follow the returned workflow instead of improvising a tool chain.'
 category: system
+# In-app LLM workflow aid; the CLI and MCP have their own equivalents.
+surfaces:
+  - chatbox
 keywords:
   - skill
   - load skill

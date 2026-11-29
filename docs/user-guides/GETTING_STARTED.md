@@ -4,12 +4,12 @@ This guide gets CodeXomics `0.723.0` running, connected to an AI provider, and r
 
 ## Requirements
 
-| Resource | Minimum                               | Recommended                                                  |
-| -------- | ------------------------------------- | ------------------------------------------------------------ |
-| OS       | macOS, Windows, or Linux             | A current OS release and a package for your architecture    |
-| Memory   | 6 GB RAM                              | 12 GB RAM or more                                            |
-| Storage  | 1 GB for the app                      | Extra space for genomes, reads, BLAST databases, and plugins |
-| Network  | Optional for local workflows          | Required for cloud LLMs and biological databases             |
+| Resource | Minimum                      | Recommended                                                  |
+| -------- | ---------------------------- | ------------------------------------------------------------ |
+| OS       | macOS, Windows, or Linux     | A current OS release and a package for your architecture     |
+| Memory   | 6 GB RAM                     | 12 GB RAM or more                                            |
+| Storage  | 1 GB for the app             | Extra space for genomes, reads, BLAST databases, and plugins |
+| Network  | Optional for local workflows | Required for cloud LLMs and biological databases             |
 
 Optional tools:
 
@@ -68,15 +68,15 @@ Provider tabs include OpenAI, Anthropic, Google, DeepSeek, SiliconFlow, OpenRout
 
 Load the reference with **File → Load File → Genome File**, then choose the corresponding **Load File** entry for each supporting dataset.
 
-| Data type           | Formats and entry points                                                   |
-| ------------------- | -------------------------------------------------------------------------- |
+| Data type           | Formats and entry points                                                                                                     |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | Genome sequence     | Nucleotide FASTA (`.fa`, `.fasta`, `.fas`, `.fna`) or GenBank (`.gb`, `.gbk`, `.gbff`, `.genbank`). Either may end in `.gz`. |
-| Annotations         | GFF, GFF3, GTF, BED                                                        |
-| Variants            | VCF                                                                        |
-| Reads               | SAM or BAM. Keep the `.bai` or `.csi` index beside an indexed BAM.           |
-| Quantitative tracks | WIG or BigWig (`.bw`, `.bigwig`)                                            |
-| Pathways            | KGML in the pathway viewer                                                 |
-| Projects            | `.prj.GAI` via **File → Open Project**                                     |
+| Annotations         | GFF, GFF3, GTF, BED                                                                                                          |
+| Variants            | VCF                                                                                                                          |
+| Reads               | SAM or BAM. Keep the `.bai` or `.csi` index beside an indexed BAM.                                                           |
+| Quantitative tracks | WIG or BigWig (`.bw`, `.bigwig`)                                                                                             |
+| Pathways            | KGML in the pathway viewer                                                                                                   |
+| Projects            | `.prj.GAI` via **File → Open Project**                                                                                       |
 
 After loading data, use the browser controls to zoom, pan, search features, select genes, and toggle tracks.
 
@@ -96,6 +96,17 @@ List the currently loaded files.
 ```
 
 The assistant selects relevant tools dynamically from the registry. Complex requests can be routed through the multi-agent system when enabled.
+
+## Use The Command Line
+
+Click **CLI** at the right end of the genome toolbar, or choose **Tools → Command Line…**, to open the Command Line window. Type `status`, then try a tool:
+
+```text
+call navigate_to_position --param chromosome=COLI-K12 --param start=360000 --param end=368000
+chat "Where is lacZ?"
+```
+
+<kbd>Tab</kbd> completes commands, tool names, parameters and values. Each result has a **Copy command** button that gives the same command for a terminal, where `codexomics` (from `npm link`, or `npm run cli --`) works while the app is open. See the [Command-Line Interface](CLI.md) guide.
 
 ## Use MCP Clients
 
@@ -142,8 +153,9 @@ Common workflows:
 | ----------------------------- | --------------------------------------------------------- |
 | Learn the main interface      | [User Guide](USER_GUIDE.md)                               |
 | Configure external clients    | [MCP Server Guide](MCP_SERVER_GUIDE.md)                   |
+| Script tools from a shell     | [Command-Line Interface](CLI.md)                          |
 | Run local alignment workflows | [BLAST Guide](../reference/BLAST_GUIDE.md)                |
-| Run AI benchmarks             | [Benchmark Testing](USER_GUIDE.md#benchmark-testing)     |
+| Run AI benchmarks             | [Benchmark Testing](USER_GUIDE.md#benchmark-testing)      |
 | Install or develop plugins    | [Plugin Marketplace Guide](PLUGIN_MARKETPLACE_GUIDE.md)   |
 | Contribute to the codebase    | [Developer Guide](../developer-guides/DEVELOPER_GUIDE.md) |
 
@@ -152,6 +164,7 @@ Common workflows:
 - If AI calls fail, re-open `Options -> Configure LLM Providers`, test the provider, and verify the base URL.
 - If file loading fails, confirm the file format and path are accessible to the Electron app.
 - If MCP clients cannot connect, confirm the server is running and no other process is using ports `3002` or `3003`.
+- If `codexomics` reports `SERVER_UNREACHABLE`, open CodeXomics; the command line needs the app, not the MCP server.
 - If local BLAST is unavailable, use the built-in BLAST status/setup workflows.
 
 For more detail, see the [Troubleshooting Guide](TROUBLESHOOTING_GUIDE.md).

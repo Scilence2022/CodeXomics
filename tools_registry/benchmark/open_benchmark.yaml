@@ -3,6 +3,9 @@ description: 'Open the LLM benchmark interface in the main window. Use this to a
 version: '1.0.0'
 author: 'CodeXomics'
 category: 'benchmark'
+# In-app LLM workflow aid; the CLI and MCP have their own equivalents.
+surfaces:
+  - chatbox
 intent: 'benchmark_management'
 priority: 1
 keywords: ['benchmark', 'open', 'interface', 'panel', 'performance', 'test', 'evaluation', 'llm']

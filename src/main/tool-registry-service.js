@@ -45,6 +45,24 @@ function normalizeCategoryFromPath(registryRoot, filePath) {
   return parts.length > 1 ? parts[0] : null;
 }
 
+// Entry points that may expose a tool. A YAML `surfaces` list narrows a tool to
+// some of them; without one, a tool is available wherever it can run.
+const TOOL_SURFACES = Object.freeze(['chatbox', 'mcp', 'cli']);
+
+/** Entry points that offer a tool; a tool without a `surfaces` key is offered everywhere. */
+function toolSurfaces(tool) {
+  return Array.isArray(tool?.surfaces) ? tool.surfaces : [...TOOL_SURFACES];
+}
+
+function normalizeSurfaces(rawSurfaces) {
+  if (rawSurfaces === undefined || rawSurfaces === null) return [...TOOL_SURFACES];
+  const listed = Array.isArray(rawSurfaces) ? rawSurfaces : [rawSurfaces];
+  const known = TOOL_SURFACES.filter(surface => listed.includes(surface));
+  // A list with nothing recognisable (a typo) keeps the tool in-app only rather
+  // than exposing it everywhere.
+  return known.length > 0 ? known : ['chatbox'];
+}
+
 function hasJavaScriptImplementation(tool) {
   const implementation = tool.implementation || {};
   const execution = tool.execution || {};
@@ -477,6 +495,7 @@ class ToolRegistryService {
         const validation = this.validateTool(normalized, {
           source,
           relativeFile,
+          rawSurfaces: parsed.surfaces,
           disallowBuiltInCollisions: !!options.disallowBuiltInCollisions,
           disallowToolNames: options.disallowToolNames || new Set(),
           builtInToolsByName: options.builtInToolsByName || new Map(),
@@ -566,6 +585,10 @@ class ToolRegistryService {
           : { type: 'object', properties: {}, required: [] },
       sample_usages: Array.isArray(rawTool.sample_usages) ? cloneSerializable(rawTool.sample_usages) : [],
       builtin: builtInInfo ? cloneSerializable(builtInInfo) : null,
+      // Absent means "every entry point"; only tools that narrow it carry the key.
+      ...(rawTool.surfaces !== undefined && rawTool.surfaces !== null
+        ? { surfaces: normalizeSurfaces(rawTool.surfaces) }
+        : {}),
     };
   }
 
@@ -635,6 +658,21 @@ class ToolRegistryService {
       );
     }
 
+    if (options.rawSurfaces !== undefined && options.rawSurfaces !== null) {
+      const listed = Array.isArray(options.rawSurfaces) ? options.rawSurfaces : [options.rawSurfaces];
+      const unknown = listed.filter(surface => !TOOL_SURFACES.includes(surface));
+      if (unknown.length > 0) {
+        diagnostics.push(
+          createDiagnostic('warning', `Tool lists unknown surfaces: ${unknown.join(', ')}`, {
+            source: options.source,
+            file: options.relativeFile,
+            tool: tool.name,
+            allowed: [...TOOL_SURFACES],
+          })
+        );
+      }
+    }
+
     if (tool.isBuiltIn && tool.isExternal) {
       diagnostics.push(
         createDiagnostic('warning', 'Built-in tool was marked external; snapshot normalized it to built-in', {
@@ -668,4 +706,7 @@ module.exports = {
   SNAPSHOT_SCHEMA_VERSION,
   USER_TOOL_MAX_BYTES,
   hasJavaScriptImplementation,
+  TOOL_SURFACES,
+  normalizeSurfaces,
+  toolSurfaces,
 };

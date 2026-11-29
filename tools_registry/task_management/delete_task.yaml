@@ -3,6 +3,9 @@ name: 'delete_task'
 version: '1.0.0'
 description: 'Delete a task from the workspace tasks list.'
 category: 'task_management'
+# In-app LLM workflow aid; the CLI and MCP have their own equivalents.
+surfaces:
+  - chatbox
 keywords: ['task', 'todo', 'delete', 'remove', 'clear']
 priority: 1
 resident: true

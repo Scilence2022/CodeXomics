@@ -3,6 +3,9 @@ name: 'clear_tasks'
 version: '1.0.0'
 description: 'Remove all tasks from the workspace task tracking system.'
 category: 'task_management'
+# In-app LLM workflow aid; the CLI and MCP have their own equivalents.
+surfaces:
+  - chatbox
 keywords: ['tasks', 'todo', 'clear', 'reset', 'remove', 'delete']
 priority: 1
 resident: true

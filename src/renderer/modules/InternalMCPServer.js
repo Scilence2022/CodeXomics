@@ -55,8 +55,9 @@ class InternalMCPServer {
     this.pendingExecutions.get(requestId)?.abort(new DOMException('The MCP request was cancelled', 'AbortError'));
   }
 
-  async executeRequest({ requestId, method, parameters, executionContext }) {
+  async executeRequest({ requestId, method, toolName, parameters, executionContext }) {
     if (!requestId || this.pendingExecutions.has(requestId)) throw new Error('Invalid or duplicate MCP request ID');
+    this.assertNotBusyForCli(executionContext);
     const controller = new AbortController();
     const deadline = executionContext?.requestDeadline;
     const timer = Number.isFinite(deadline)
@@ -64,7 +65,14 @@ class InternalMCPServer {
       : null;
     this.pendingExecutions.set(requestId, controller);
     try {
-      const result = await this.executeMethod(method, parameters, executionContext, requestId, controller.signal);
+      const result = await this.executeMethod(
+        method,
+        parameters,
+        executionContext,
+        requestId,
+        controller.signal,
+        toolName
+      );
       controller.signal.throwIfAborted();
       return result;
     } finally {
@@ -73,9 +81,24 @@ class InternalMCPServer {
     }
   }
 
+  /**
+   * A command typed in a shell must not change the genome underneath a ChatBox
+   * turn that is reading it. Read-only CLI calls still run; the main process
+   * marks each CLI call `mutating` from its name (src/shared/tool-side-effects.js).
+   */
+  assertNotBusyForCli(executionContext) {
+    if (executionContext?.source !== 'cli' || !executionContext.mutating) return;
+    const chatManager = this.genomeStudio?.chatManager || window.chatManager;
+    if (chatManager?.conversationState?.isProcessing) {
+      throw new Error(
+        'CODEXOMICS_BUSY: ChatBox is running a turn in this window. Retry when it finishes, or use a read-only tool.'
+      );
+    }
+  }
+
   // Execute the requested method
   // Uses dynamic routing to support all 40+ tools via ChatManager delegation
-  async executeMethod(method, parameters, executionContext = null, requestId = null, signal) {
+  async executeMethod(method, parameters, executionContext = null, requestId = null, signal, requestedToolName = null) {
     signal?.throwIfAborted();
     if (!this.genomeStudio) {
       throw new Error('Genome Studio instance not available');
@@ -111,8 +134,9 @@ class InternalMCPServer {
       return await this.handleCodexomicsChat(parameters, executionContext, requestId, signal);
     }
 
-    // Convert camelCase method name back to snake_case tool name for ChatManager
-    const toolName = method.replace(/([A-Z])/g, '_$1').toLowerCase();
+    // Prefer the tool name the caller sent; rebuilding it from the camelCase
+    // method name loses digits next to underscores.
+    const toolName = requestedToolName || method.replace(/([A-Z])/g, '_$1').toLowerCase();
 
     // First, try to delegate to ChatManager for comprehensive tool support
     // ChatManager.executeToolByName() handles 70+ tools with priority routing via ToolExecutionService

@@ -730,6 +730,16 @@ Plugins → Marketplace
 3. Plugin automatically integrates
 4. Access through Tools menu
 
+### Command Line
+
+Every built-in tool can also be run by name, without the ChatBox and without an MCP server.
+
+- **In the app**: click **CLI** (`>_`) at the right end of the genome toolbar, choose **Tools → Command Line…**, or press <kbd>⌘⌥⇧C</kbd> (<kbd>Ctrl+Alt+Shift+C</kbd> on Windows and Linux). Type a command such as `call get_current_state`; <kbd>Tab</kbd> completes tool names, parameters and values, <kbd>↑</kbd>/<kbd>↓</kbd> recall history, and selecting output copies it. Right-click for Copy command, Copy output, Edit command and Run again.
+- **In a terminal or script**: the same commands work as `codexomics <command>` while the app is open. Add `--json` for one machine-readable result with a stable exit code.
+- **While the ChatBox is working** on a genome, the command line can read it but not change it; a changing tool reports `BUSY` (exit code 7) until the turn ends.
+
+[Command-Line Interface](CLI.md)
+
 ### MCP Integration
 
 Use the authenticated Electron MCP listener to let external clients call tools against the current workspace or send a prompt to the ChatBox. [MCP Server Guide](MCP_SERVER_GUIDE.md)

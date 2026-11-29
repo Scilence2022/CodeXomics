@@ -180,13 +180,17 @@ if (typeof window !== 'undefined') {
   };
 
   // Load modules in sequence (without benchmark modules - they will be loaded on demand)
-  loadFunctionCallsOrganizer()
+  const internalMCPServerModuleReady = loadFunctionCallsOrganizer()
     .then(() => loadPluginFunctionCallsIntegrator())
     .then(() => loadSmartExecutor())
     .then(() => loadModalDragManager())
     .then(() => loadResizableModalManager())
     .then(() => loadGenomeStudioRPCHandler())
-    .then(() => loadInternalMCPServer())
+    .then(() => loadInternalMCPServer());
+  // GenomeBrowser.initializeInternalMCPServer() waits on this. A fixed delay lost
+  // the race on a cold start, which left every MCP genome tool call unanswered.
+  window.internalMCPServerModuleReady = internalMCPServerModuleReady;
+  internalMCPServerModuleReady
     .then(() => {
       console.log('✅ Smart Execution System modules loaded successfully');
       // Initialize ModalDragManager and ResizableModalManager
@@ -882,30 +886,33 @@ class GenomeBrowser {
    */
   initializeInternalMCPServer() {
     // Initialize Internal MCP Server for direct communication with main process MCP server
-    setTimeout(() => {
-      try {
-        if (typeof InternalMCPServer !== 'undefined') {
-          this.internalMCPServer = new InternalMCPServer();
+    // once its script has loaded (see internalMCPServerModuleReady above).
+    Promise.resolve(window.internalMCPServerModuleReady)
+      .catch(() => {})
+      .then(() => {
+        try {
+          if (typeof InternalMCPServer !== 'undefined') {
+            this.internalMCPServer = new InternalMCPServer();
 
-          // Initialize with this Genome Studio instance
-          this.internalMCPServer.initialize(this);
+            // Initialize with this Genome Studio instance
+            this.internalMCPServer.initialize(this);
 
-          // Start the internal server
-          this.internalMCPServer.start();
+            // Start the internal server
+            this.internalMCPServer.start();
 
-          window.internalMCPServer = this.internalMCPServer; // Keep for debugging
-          console.log('✅ Internal MCP Server initialized and started');
+            window.internalMCPServer = this.internalMCPServer; // Keep for debugging
+            console.log('✅ Internal MCP Server initialized and started');
 
-          // Initialize MCPBridge for auto-connect to standalone MCP server once the
-          // persisted on/off toggle (preferences.json) has loaded
-          Promise.resolve(this.configManager?.waitForInit?.()).finally(() => this.initializeMCPBridge());
-        } else {
-          console.warn('⚠️ InternalMCPServer class not available');
+            // Initialize MCPBridge for auto-connect to standalone MCP server once the
+            // persisted on/off toggle (preferences.json) has loaded
+            Promise.resolve(this.configManager?.waitForInit?.()).finally(() => this.initializeMCPBridge());
+          } else {
+            console.warn('⚠️ InternalMCPServer class not available');
+          }
+        } catch (error) {
+          console.error('❌ Failed to initialize Internal MCP Server:', error);
         }
-      } catch (error) {
-        console.error('❌ Failed to initialize Internal MCP Server:', error);
-      }
-    }, 200); // Small delay to ensure modules are ready
+      });
   }
 
   /**
@@ -3742,13 +3749,14 @@ class GenomeBrowser {
             result,
           });
         } else {
-          // Not an action_ or utility_ function - let InternalMCPServer handle it
-          // InternalMCPServer also listens to 'mcp-tool-call' and handles other methods
-          // like openNewTab, navigateToPosition, etc.
-          console.log(
-            `📥 [Renderer] Method '${method}' not handled by renderer-modular, letting InternalMCPServer handle it`
-          );
-          return;
+          // Everything else belongs to InternalMCPServer. This listener only runs
+          // while it does not exist, so nothing else will answer: reply now rather
+          // than leave the MCP client waiting for its timeout.
+          ipcRenderer.send('mcp-tool-response', {
+            requestId,
+            success: false,
+            error: `CodeXomics is not ready to run ${method}: its internal MCP handler has not started. Retry shortly.`,
+          });
         }
       } catch (error) {
         console.error('Error handling MCP tool call:', error);
@@ -3756,62 +3764,6 @@ class GenomeBrowser {
         // Send error response
         ipcRenderer.send('mcp-tool-response', {
           requestId: data.requestId,
-          success: false,
-          error: error.message,
-        });
-      }
-    });
-
-    // CRITICAL: Handle tool execution requests from MCP server
-    // This is the missing bridge that forwards tools to ChatManager
-    ipcRenderer.on('execute-tool-request', async (event, data) => {
-      console.log('🔧 [Renderer] Received tool execution request:', {
-        toolName: data?.toolName,
-        parameterKeys: Object.keys(data?.parameters || {}).filter(
-          key => !['approvalToken', '__executionContext'].includes(key)
-        ),
-      });
-      const { requestId, toolName, parameters } = data;
-
-      try {
-        let result;
-
-        // Handle codexomics_chat agent mode
-        if (toolName === 'codexomics_chat') {
-          const chatManager = window.genomeBrowser?.chatManager || window.chatManager;
-          if (!chatManager) {
-            throw new Error('ChatManager not available for agent mode');
-          }
-          result = await chatManager.processAgentPrompt(parameters.prompt, {
-            activateMultiAgent: parameters.activate_multi_agent || false,
-            context: parameters.context || {},
-          });
-        }
-        // Use ChatManager's tool execution system
-        if (window.genomeBrowser && window.genomeBrowser.chatManager) {
-          console.log('📋 [Renderer] Executing tool via ChatManager:', toolName);
-          result = await window.genomeBrowser.chatManager.executeToolByName(toolName, parameters);
-        } else if (window.chatManager) {
-          console.log('📋 [Renderer] Executing tool via global ChatManager:', toolName);
-          result = await window.chatManager.executeToolByName(toolName, parameters);
-        } else {
-          throw new Error('ChatManager not available for tool execution');
-        }
-
-        console.log('✅ [Renderer] Tool executed successfully:', toolName, result);
-
-        // Send success response back to main process
-        ipcRenderer.send('tool-response', {
-          requestId,
-          success: true,
-          result,
-        });
-      } catch (error) {
-        console.error('❌ [Renderer] Tool execution failed:', error);
-
-        // Send error response back to main process
-        ipcRenderer.send('tool-response', {
-          requestId,
           success: false,
           error: error.message,
         });
@@ -9647,6 +9599,12 @@ class GenomeBrowser {
 
     document.getElementById('bookmarksBtn')?.addEventListener('click', () => {
       this.bookmarkPanelUI?.open();
+    });
+
+    document.getElementById('cliConsoleBtn')?.addEventListener('click', () => {
+      window.electronAPI
+        ?.openCliConsole?.()
+        .catch(error => notify(`Could not open the command line: ${error.message}`, 'error'));
     });
 
     document.getElementById('openPrimerLibraryBtn')?.addEventListener('click', () => {

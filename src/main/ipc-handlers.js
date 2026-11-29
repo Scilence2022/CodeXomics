@@ -1223,62 +1223,8 @@ function registerIpcHandlers(deps) {
   // 1. Tool Execution IPC
   // =====================================================================
 
-  // CRITICAL: IPC handler for MCP tool execution
-  // This is the missing bridge between MCP server and renderer process
-  ipcMain.on('tool-execution', async (event, data) => {
-    console.log('[Main] Received tool execution request:', data);
-    const { requestId, toolName, parameters, clientId } = data;
-
-    try {
-      const targetWindowId = parameters?.windowId || null;
-      let forwardedParameters = parameters || {};
-      let targetWindow = null;
-
-      if (targetWindowId && windowRegistry.has(targetWindowId)) {
-        const entry = windowRegistry.get(targetWindowId);
-        targetWindow = entry.window || entry;
-        forwardedParameters = { ...forwardedParameters };
-        delete forwardedParameters.windowId;
-      } else if (targetWindowId) {
-        throw new Error(`Target genome window '${targetWindowId}' was not found`);
-      }
-
-      if (!targetWindow && typeof getCurrentMainWindow === 'function') {
-        targetWindow = getCurrentMainWindow();
-      }
-
-      if (!targetWindow || targetWindow.isDestroyed()) {
-        throw new Error('Main window not available for tool execution');
-      }
-
-      // Forward the tool execution request to the renderer process
-      console.log('[Main] Forwarding tool execution to renderer:', toolName, targetWindow.windowId || 'active');
-      targetWindow.webContents.send('execute-tool-request', {
-        requestId,
-        toolName,
-        parameters: forwardedParameters,
-        clientId,
-      });
-    } catch (error) {
-      console.error('[Main] Tool execution forwarding failed:', error);
-      // Send error response back to MCP server
-      event.sender.send('tool-response', {
-        requestId,
-        success: false,
-        error: error.message,
-      });
-    }
-  });
-
-  // IPC handler for tool execution responses from renderer
-  ipcMain.on('tool-response', (event, response) => {
-    console.log('[Main] Received tool response from renderer:', response);
-    // Forward the response back to MCP server
-    const _mcpServer = getUnifiedMCPServer();
-    if (_mcpServer && _mcpServer.handleToolResponse) {
-      _mcpServer.handleToolResponse(response);
-    }
-  });
+  // Genome-window tool calls from the MCP server and the CLI go through the
+  // ToolGateway (src/main/tool-gateway.js) on the mcp-tool-call channel.
 
   // =====================================================================
   // 1a. Dynamic Tool Registry IPC

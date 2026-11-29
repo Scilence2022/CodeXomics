@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-11-23T01:00:58.559Z",
-  "registryHash": "7c8d9e64e37a0f66082bf8b7ba22e26acacddc3e0bcfcd40b0925097e8b5c3c1",
+  "generatedAt": "2026-11-29T03:13:19.814Z",
+  "registryHash": "31f0c9790e35effc8c21c0786882650504ea856d3a8b8769608183ba5fda085a",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -3183,6 +3183,9 @@
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "benchmark",
+      "surfaces": [
+        "chatbox"
+      ],
       "intent": "benchmark_management",
       "priority": 1,
       "keywords": [
@@ -3305,6 +3308,9 @@
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "benchmark",
+      "surfaces": [
+        "chatbox"
+      ],
       "intent": "benchmark_management",
       "priority": 1,
       "keywords": [
@@ -3447,6 +3453,9 @@
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "benchmark",
+      "surfaces": [
+        "chatbox"
+      ],
       "intent": "benchmark_management",
       "priority": 1,
       "keywords": [
@@ -3561,6 +3570,9 @@
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "benchmark",
+      "surfaces": [
+        "chatbox"
+      ],
       "intent": "benchmark_management",
       "priority": 1,
       "keywords": [
@@ -3653,6 +3665,9 @@
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "benchmark",
+      "surfaces": [
+        "chatbox"
+      ],
       "intent": "benchmark_management",
       "priority": 1,
       "keywords": [
@@ -3741,6 +3756,9 @@
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "benchmark",
+      "surfaces": [
+        "chatbox"
+      ],
       "intent": "benchmark_management",
       "priority": 1,
       "keywords": [
@@ -3829,6 +3847,9 @@
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "benchmark",
+      "surfaces": [
+        "chatbox"
+      ],
       "intent": "benchmark_management",
       "priority": 1,
       "keywords": [
@@ -4044,6 +4065,9 @@
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "benchmark",
+      "surfaces": [
+        "chatbox"
+      ],
       "intent": "benchmark_management",
       "priority": 1,
       "keywords": [
@@ -24353,6 +24377,9 @@
       "version": "1.0.0",
       "description": "Load the full workflow body of one Agent Skill by id. Call this before executing a multi-step task that matches a skill, then follow the returned workflow instead of improvising a tool chain.",
       "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
       "keywords": [
         "skill",
         "load skill",
@@ -24468,6 +24495,9 @@
       "version": "1.0.0",
       "description": "List all available tools in the system, organized by category. Use this to discover what functionality is available or to get help with available commands.",
       "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
       "keywords": [
         "list",
         "show",
@@ -24627,6 +24657,9 @@
       "version": "1.0.0",
       "description": "List available Agent Skills - expert, multi-step workflows that encode the correct tool chain for a domain task. Use this to discover which skills exist before choosing how to approach a complex request.",
       "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
       "keywords": [
         "skill",
         "skills",
@@ -26119,6 +26152,9 @@
       "version": "1.0.0",
       "description": "Add a new task to the workspace tasks list for tracking progress during complex operations.",
       "category": "task_management",
+      "surfaces": [
+        "chatbox"
+      ],
       "keywords": [
         "task",
         "todo",
@@ -26231,6 +26267,9 @@
       "version": "1.0.0",
       "description": "Remove all tasks from the workspace task tracking system.",
       "category": "task_management",
+      "surfaces": [
+        "chatbox"
+      ],
       "keywords": [
         "tasks",
         "todo",
@@ -26310,6 +26349,9 @@
       "version": "1.0.0",
       "description": "Delete a task from the workspace tasks list.",
       "category": "task_management",
+      "surfaces": [
+        "chatbox"
+      ],
       "keywords": [
         "task",
         "todo",
@@ -26391,6 +26433,9 @@
       "version": "1.0.0",
       "description": "List current tasks in the workspace task tracking system, optionally filtered by status.",
       "category": "task_management",
+      "surfaces": [
+        "chatbox"
+      ],
       "keywords": [
         "tasks",
         "todo",
@@ -26483,6 +26528,9 @@
       "version": "1.0.0",
       "description": "Update the status, title, or progress of an existing task in the tasks list.",
       "category": "task_management",
+      "surfaces": [
+        "chatbox"
+      ],
       "keywords": [
         "task",
         "todo",
@@ -29716,6 +29764,9 @@
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "benchmark",
+      "surfaces": [
+        "chatbox"
+      ],
       "intent": "benchmark_management",
       "priority": 1,
       "keywords": [
@@ -29838,6 +29889,9 @@
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "benchmark",
+      "surfaces": [
+        "chatbox"
+      ],
       "intent": "benchmark_management",
       "priority": 1,
       "keywords": [
@@ -29980,6 +30034,9 @@
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "benchmark",
+      "surfaces": [
+        "chatbox"
+      ],
       "intent": "benchmark_management",
       "priority": 1,
       "keywords": [
@@ -30094,6 +30151,9 @@
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "benchmark",
+      "surfaces": [
+        "chatbox"
+      ],
       "intent": "benchmark_management",
       "priority": 1,
       "keywords": [
@@ -30186,6 +30246,9 @@
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "benchmark",
+      "surfaces": [
+        "chatbox"
+      ],
       "intent": "benchmark_management",
       "priority": 1,
       "keywords": [
@@ -30274,6 +30337,9 @@
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "benchmark",
+      "surfaces": [
+        "chatbox"
+      ],
       "intent": "benchmark_management",
       "priority": 1,
       "keywords": [
@@ -30362,6 +30428,9 @@
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "benchmark",
+      "surfaces": [
+        "chatbox"
+      ],
       "intent": "benchmark_management",
       "priority": 1,
       "keywords": [
@@ -30577,6 +30646,9 @@
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "benchmark",
+      "surfaces": [
+        "chatbox"
+      ],
       "intent": "benchmark_management",
       "priority": 1,
       "keywords": [
@@ -50886,6 +50958,9 @@
       "version": "1.0.0",
       "description": "Load the full workflow body of one Agent Skill by id. Call this before executing a multi-step task that matches a skill, then follow the returned workflow instead of improvising a tool chain.",
       "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
       "keywords": [
         "skill",
         "load skill",
@@ -51001,6 +51076,9 @@
       "version": "1.0.0",
       "description": "List all available tools in the system, organized by category. Use this to discover what functionality is available or to get help with available commands.",
       "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
       "keywords": [
         "list",
         "show",
@@ -51160,6 +51238,9 @@
       "version": "1.0.0",
       "description": "List available Agent Skills - expert, multi-step workflows that encode the correct tool chain for a domain task. Use this to discover which skills exist before choosing how to approach a complex request.",
       "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
       "keywords": [
         "skill",
         "skills",
@@ -52652,6 +52733,9 @@
       "version": "1.0.0",
       "description": "Add a new task to the workspace tasks list for tracking progress during complex operations.",
       "category": "task_management",
+      "surfaces": [
+        "chatbox"
+      ],
       "keywords": [
         "task",
         "todo",
@@ -52764,6 +52848,9 @@
       "version": "1.0.0",
       "description": "Remove all tasks from the workspace task tracking system.",
       "category": "task_management",
+      "surfaces": [
+        "chatbox"
+      ],
       "keywords": [
         "tasks",
         "todo",
@@ -52843,6 +52930,9 @@
       "version": "1.0.0",
       "description": "Delete a task from the workspace tasks list.",
       "category": "task_management",
+      "surfaces": [
+        "chatbox"
+      ],
       "keywords": [
         "task",
         "todo",
@@ -52924,6 +53014,9 @@
       "version": "1.0.0",
       "description": "List current tasks in the workspace task tracking system, optionally filtered by status.",
       "category": "task_management",
+      "surfaces": [
+        "chatbox"
+      ],
       "keywords": [
         "tasks",
         "todo",
@@ -53016,6 +53109,9 @@
       "version": "1.0.0",
       "description": "Update the status, title, or progress of an existing task in the tasks list.",
       "category": "task_management",
+      "surfaces": [
+        "chatbox"
+      ],
       "keywords": [
         "task",
         "todo",

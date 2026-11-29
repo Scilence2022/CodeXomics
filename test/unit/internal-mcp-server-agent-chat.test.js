@@ -170,3 +170,70 @@ describe('InternalMCPServer agent chat routing', () => {
     );
   });
 });
+
+describe('InternalMCPServer CLI busy guard', () => {
+  let originalIpcRenderer;
+
+  beforeEach(() => {
+    originalIpcRenderer = window.ipcRenderer;
+    window.ipcRenderer = { on: vi.fn(), send: vi.fn() };
+    delete require.cache[modulePath];
+  });
+
+  afterEach(() => {
+    delete require.cache[modulePath];
+    window.ipcRenderer = originalIpcRenderer;
+  });
+
+  function serverWith(isProcessing) {
+    const InternalMCPServer = require(modulePath);
+    const executeToolByName = vi.fn(async () => ({ success: true }));
+    const server = new InternalMCPServer();
+    server.initialize({ chatManager: { executeToolByName, conversationState: { isProcessing } } });
+    return { server, executeToolByName };
+  }
+
+  it('refuses a mutating CLI call while a ChatBox turn runs', async () => {
+    const { server, executeToolByName } = serverWith(true);
+    await expect(
+      server.executeRequest({
+        requestId: 'r1',
+        method: 'navigateToPosition',
+        toolName: 'navigate_to_position',
+        parameters: {},
+        executionContext: { source: 'cli', mutating: true },
+      })
+    ).rejects.toThrow(/^CODEXOMICS_BUSY:/);
+    expect(executeToolByName).not.toHaveBeenCalled();
+  });
+
+  it('still runs read-only CLI calls and every MCP call during a turn', async () => {
+    const { server, executeToolByName } = serverWith(true);
+    await server.executeRequest({
+      requestId: 'r2',
+      method: 'getCurrentState',
+      toolName: 'get_current_state',
+      parameters: {},
+      executionContext: { source: 'cli', mutating: false },
+    });
+    await server.executeRequest({
+      requestId: 'r3',
+      method: 'navigateToPosition',
+      parameters: {},
+      executionContext: { source: 'mcp' },
+    });
+    expect(executeToolByName).toHaveBeenCalledTimes(2);
+  });
+
+  it('runs the exact tool name it was sent', async () => {
+    const { server, executeToolByName } = serverWith(false);
+    await server.executeRequest({
+      requestId: 'r4',
+      method: 'evo2Generate',
+      toolName: 'evo2_generate',
+      parameters: {},
+      executionContext: null,
+    });
+    expect(executeToolByName.mock.calls[0][0]).toBe('evo2_generate');
+  });
+});

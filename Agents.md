@@ -35,12 +35,14 @@ When adding a new AI-callable tool, update every relevant registry. Missing one 
 8. Add or update the category in `tools_registry/tool_categories.yaml`.
 9. If external MCP clients should see it, add the MCP definition under `src/mcp-tools/` and make sure `ToolsIntegrator` exposes/routes it.
 10. Add an explicit policy in `LLMContextService.shouldAllowToolExecution()` so repeated legitimate calls are not blocked by the default "allow once per same parameters" rule.
+11. Decide which entry points offer it. Without a `surfaces` key the tool is offered everywhere it can run; add `surfaces: [chatbox]` (or another subset of `chatbox`, `mcp`, `cli`) to its YAML to narrow that. The CLI lists built-in tools whose surfaces include `cli`. MCP does not read `surfaces` yet; its list still comes from `src/mcp-tools/`.
 
 Current local facts to keep in mind:
 
 - `tools_registry/` contains 218 tool schemas across 18 category directories. `tool_categories.yaml` is category metadata.
 - `builtInToolsMap` maps 185 built-in tools.
 - MCP tools mode advertises 134 tools to an administrator. Scoped credentials receive a filtered list.
+- The CLI offers 162 tools: the built-ins whose `surfaces` include `cli` (16 are ChatBox-only).
 - MCP agent mode exposes only `codexomics_chat`, `list_genome_windows`, and `switch_active_window`.
 
 ## 3. Keyword Regex Rules
@@ -249,6 +251,38 @@ names, and drops the fields the verification chain keys on.
 - `setMode()` must call `sendToolListChanged()` so clients refresh the exposed tool list.
 - When `conversationState.isProcessing` is true, agent prompt execution should return a busy error rather than starting a second ChatBox run.
 - Client-delegated MCP calls should use `chatManager.executeToolByName()`. Legacy category switch routing is obsolete.
+- In the app, genome-window calls go through the shared `ToolGateway` (section 7a); keep MCP-only state such as session window pins in the server.
+
+## 7a. Command-Line And ToolGateway Rules
+
+The CLI is an entry point of its own, parallel to ChatBox and MCP. See `docs/user-guides/CLI.md`.
+
+- Every call into a genome window from outside the renderer goes through `ToolGateway`
+  (`src/main/tool-gateway.js`): target resolution (`resolveWindowTarget()`), the `mcp-tool-call` /
+  `mcp-tool-response` round trip, deadlines, cancellation and agent progress. The MCP server keeps its
+  own window pins and active window but dispatches through the gateway. Do not add another
+  main-to-renderer tool channel.
+- The gateway owns the `mcp-tool-response` and `mcp-agent-progress` listeners. A second listener logs
+  every gateway reply as unknown. Progress for a request nobody asked about goes to
+  `onUnroutedProgress`, which the MCP server sets while running.
+- The CLI never depends on the MCP server. `CliControlServer` (`src/main/cli-control-server.js`)
+  starts with the app, listens on the socket from `src/shared/cli-control-paths.js`, and requires the
+  per-launch token. Keep the directory 0700 and the socket and token 0600. Do not add a TCP listener
+  or accept the token on the command line.
+- CLI calls carry `executionContext.source === 'cli'` and a `mutating` flag from
+  `isReadOnlyToolName()` (`src/shared/tool-side-effects.js`, also used by `run_on_windows`).
+  `InternalMCPServer.assertNotBusyForCli()` refuses mutating CLI calls while a ChatBox turn runs.
+  Unknown tool names count as mutating.
+- The LLM-only duplicate-call policy (`shouldAllowToolExecution()`) runs only in the ChatBox model
+  loop. Do not apply it to CLI calls: a typed command is deliberate.
+- The `--json` envelope, error codes and exit statuses are a public contract for scripts. Add codes;
+  do not rename or renumber them.
+- The Command Line window (`src/main/cli-console.js`, `src/cli-console.*`) runs the real CLI `main()`
+  in the main process against this app's socket; it must not grow its own command handling. It passes
+  only `CODEXOMICS_CLI_DIR` to the CLI, blocks user file reads, and refuses `--url` / `--key-file` so a
+  typed address can never receive the app's MCP key. Its IPC answers only its own window.
+- The CLI reads its token through `readToken`, separate from `readFile` (user-named files), so a
+  caller that blocks file reads still connects.
 
 ## 8. LLM Configuration Rules
 

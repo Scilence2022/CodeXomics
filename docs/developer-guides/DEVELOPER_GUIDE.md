@@ -34,6 +34,7 @@ npm run dev
 | `npm run dev`               | Launch with developer tools                   |
 | `npm run mcp-server`        | Start the standalone MCP server               |
 | `npm run start-with-mcp`    | Start Electron and MCP together               |
+| `npm run cli -- <command>`  | Run the `codexomics` CLI against the open app |
 | `npm run marketplace:start` | Start the plugin marketplace server           |
 | `npm run start-full`        | Start Electron, MCP, and marketplace together |
 | `npm test`                  | Run Vitest tests                              |
@@ -56,6 +57,9 @@ CodeXomics/
 │   ├── main/
 │   ├── preload.js
 │   ├── version.js
+│   ├── cli/                 # codexomics CLI client and tokenizer
+│   ├── cli-console.*        # in-app Command Line window
+│   ├── shared/              # modules shared by main, renderer and CLI
 │   ├── mcp-server.js
 │   ├── mcp-tools/
 │   ├── bioinformatics-tools/
@@ -64,6 +68,7 @@ CodeXomics/
 │       ├── renderer-modular.js
 │       ├── css/
 │       └── modules/
+├── bin/codexomics.js        # CLI entry point
 ├── tools_registry/
 ├── packages/marketplace-server/
 ├── docs/
@@ -79,7 +84,7 @@ CodeXomics/
 ### Electron Boundary
 
 - `src/main.js` owns app lifecycle and BrowserWindow creation.
-- `src/main/` contains extracted main-process modules for windows, menus, MCP lifecycle, IPC, and project IPC.
+- `src/main/` contains extracted main-process modules for windows, menus, MCP lifecycle, IPC, project IPC, the shared `tool-gateway.js`, the CLI control socket (`cli-control-server.js`), and the Command Line window (`cli-console.js`).
 - `src/preload.js` exposes safe APIs across the context bridge.
 - Renderer code should not reach directly into Node APIs when a preload or IPC path exists.
 
@@ -152,6 +157,12 @@ Tool modules live under `src/mcp-tools/`:
 
 Tools mode filters the MCP list by the authenticated key's permissions. Agent mode exposes only `codexomics_chat`, `list_genome_windows`, and `switch_active_window`. Use the Electron listener for tools that need genome state. [MCP Server Guide](../user-guides/MCP_SERVER_GUIDE.md)
 
+### Tool Entry Points
+
+Tools have three entry points: ChatBox (the in-app model), the MCP server (external AI clients), and the command line (people and scripts, in a terminal or the Command Line window). All of them end in `ChatManager.executeToolByName()` in a genome window; MCP and the CLI reach it through `src/main/tool-gateway.js`, which resolves the target window and owns the `mcp-tool-call` round trip, deadlines, cancellation and agent progress.
+
+The CLI does not depend on the MCP server. `src/main/cli-control-server.js` listens on a per-user socket whenever the app runs and lists the built-in tools whose YAML `surfaces` include `cli`. See [Tool Entry Points](../architecture/TOOL_ENTRY_POINTS.md) for the design and the [Command-Line Interface](../user-guides/CLI.md) for the user contract.
+
 ### Plugin System
 
 The plugin architecture is centered on:
@@ -178,7 +189,8 @@ Use the complete checklist in root `Agents.md`. The short version:
 6. Add FunctionCallsOrganizer categorization.
 7. Add MCP parity if external clients need it.
 8. Add an explicit policy in `LLMContextService.shouldAllowToolExecution()`.
-9. Add focused tests for registry, routing, and execution behavior.
+9. Decide the entry points: without `surfaces` in the YAML the tool reaches ChatBox, MCP and the CLI; add `surfaces: [chatbox]` for tools that only make sense to the in-app model. Name tools that only read with a read-only prefix (`get_`, `list_`, `search_`, …) so the CLI can run them during a ChatBox turn.
+10. Add focused tests for registry, routing, and execution behavior.
 
 ## Styling
 

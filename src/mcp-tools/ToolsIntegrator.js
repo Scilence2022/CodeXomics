@@ -18,6 +18,8 @@ const PrimerTools = require('./primer/PrimerTools');
 const AnnotationTools = require('./annotation/AnnotationTools');
 const AgentChatTools = require('./utility/AgentChatTools');
 
+const { isReadOnlyToolName } = require('../shared/tool-side-effects.js');
+
 class ToolsIntegrator {
   constructor(server) {
     this.server = server;
@@ -958,25 +960,7 @@ class ToolsIntegrator {
     if (!name) return false;
     const EXCLUDE = new Set(['list_genome_windows', 'switch_active_window', 'run_on_windows', 'codexomics_chat']);
     if (EXCLUDE.has(name)) return false;
-    const MUTATING =
-      /^(add_|create_|delete_|remove_|edit_|update_|set_|save_|write_|modify_|insert_|paste_|copy_|cut_|navigate_|jump_|goto_|go_to_|move_|zoom_|switch_|open_|close_|load_|import_|annotate_|apply_|export_|download_|generate_|design_|run_)/;
-    if (MUTATING.test(name)) return false;
-    const READONLY_PREFIXES = [
-      'get_',
-      'list_',
-      'search_',
-      'find_',
-      'compute_',
-      'calculate_',
-      'translate_',
-      'reverse_',
-      'analyze_',
-      'count_',
-      'fetch_',
-      'view_',
-      'describe_',
-    ];
-    return READONLY_PREFIXES.some(p => name.startsWith(p));
+    return isReadOnlyToolName(name);
   }
 
   /**

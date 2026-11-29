@@ -25,12 +25,19 @@ When adding or changing an AI-callable tool, update all relevant surfaces:
 8. Category metadata in `tools_registry/tool_categories.yaml`.
 9. MCP definition/routing under `src/mcp-tools/` when external clients should see it.
 10. Explicit execution policy in `LLMContextService.shouldAllowToolExecution()`.
+11. Entry points: add `surfaces: [chatbox]` to the YAML for tools only the in-app model should see; otherwise the CLI offers it too.
 
 ## Current Tool Facts
 
 See the [canonical tool inventory](https://github.com/Scilence2022/CodeXomics/blob/main/Agents.md#2-adding-or-changing-tools) for current registry and MCP counts.
 
 MCP agent mode intentionally exposes only `codexomics_chat`, `list_genome_windows`, and `switch_active_window`.
+
+## Entry Point Rules
+
+- ChatBox, MCP and the CLI share one executor. MCP and the CLI reach genome windows only through `src/main/tool-gateway.js`; do not add another main-to-renderer tool channel. [Tool Entry Points](../architecture/TOOL_ENTRY_POINTS.md)
+- The CLI must not depend on the MCP server, and its `--json` envelope, error codes and exit statuses are a public contract.
+- The Command Line window runs the real CLI and stays limited to it: no file reads, no `--url` or `--key-file`.
 
 ## Coding Rules
 
