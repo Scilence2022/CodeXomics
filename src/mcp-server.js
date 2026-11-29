@@ -40,6 +40,7 @@ const AuthenticationManager = require('./mcp-tools/AuthenticationManager.js');
 const ToolCategoryManager = require('./mcp-tools/ToolCategoryManager.js');
 const ConnectionHealthMonitor = require('./mcp-tools/ConnectionHealthMonitor.js');
 const { getMcpAuthConfig } = require('./main/mcp-auth-config.js');
+const { version: APP_VERSION } = require('./version.js');
 
 const DEFAULT_MCP_JSON_PAYLOAD_LIMIT = '4mb';
 const DEFAULT_WS_MAX_PAYLOAD_BYTES = 4 * 1024 * 1024;
@@ -755,6 +756,8 @@ class StandardClaudeMCPServer extends EventEmitter {
 
       res.json({
         status: systemHealth.status,
+        appVersion: APP_VERSION,
+        mode: this.mode,
         serverReady: this.isInitialized,
         mainWindowReady: !!(this.mainWindow && !this.mainWindow.isDestroyed()),
         hasClientBridge: this.clientBridges.size > 0,

@@ -121,6 +121,18 @@ Create a local BLAST database from the current genome.
 Run a virtual restriction digest with EcoRI and simulate an agarose gel.
 ```
 
+## Command Line
+
+The `codexomics` CLI calls the same tools from a shell or script through the MCP server. Add `--json` for machine-readable output with stable exit codes.
+
+```bash
+export CODEXOMICS_MCP_KEY='the-key-the-app-was-started-with'
+npm run cli -- status
+npm run cli -- call compute_gc --param sequence=ATGCGCGCAT --json
+```
+
+See the [Command-Line Interface guide](docs/user-guides/CLI.md).
+
 ## MCP Server
 
 To give external clients access to the loaded genome, start Electron with its authenticated MCP listener.

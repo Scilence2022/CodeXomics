@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add the `codexomics` command-line client (`bin/codexomics.js`). It drives a running CodeXomics instance through its MCP server: `status`, `tools list`, `tools describe`, `call <tool>` and `chat <prompt>`. `--json` prints one envelope with stable error codes and exit statuses, `--param key=value` is coerced and checked against the tool's schema before anything runs, and a timeout or Ctrl-C cancels the request on the server. The key is read from `CODEXOMICS_MCP_KEY` or `--key-file`, never from a flag. The MCP `/health` endpoint now reports `appVersion` and `mode`. See [Command-Line Interface](docs/user-guides/CLI.md).
 - Add a single **Settings** window for every preference, opened with <kbd>⌘,</kbd> / <kbd>Ctrl+,</kbd> or **Options → Settings…**. A sidebar groups sections under General, Genome View, AI Assistant, Tools and System, and a search box finds individual settings across all of them (English labels or Chinese keywords) and highlights the match. The existing panels move into the window unchanged; every older entry point (menus, toolbar, track gears, the `toggle_settings_modal` tool) opens the matching section. New sections cover Literature and the BLAST+ installation.
 - Export and import every setting from **System → Import, Export & Backup**. Exports never contain API keys, tokens or Authorization headers; importing keeps the credentials already stored on the computer. Older General Settings exports still import.
 
