@@ -3,6 +3,9 @@ name: 'list_tasks'
 version: '1.0.0'
 description: 'List current tasks in the workspace task tracking system, optionally filtered by status.'
 category: 'task_management'
+# In-app LLM workflow aid; the CLI and MCP have their own equivalents.
+surfaces:
+  - chatbox
 keywords: ['tasks', 'todo', 'list', 'show', 'get', 'status']
 priority: 1
 resident: true

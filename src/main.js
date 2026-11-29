@@ -23,6 +23,9 @@ const { registerRendererContentSecurityPolicy, rememberApprovedPath } = require(
 const { isGenomeSource } = require('./main/genome-source');
 const logging = require('./main/logging');
 const { initUpdater } = require('./main/updater');
+const { ToolGateway } = require('./main/tool-gateway');
+const { CliControlServer } = require('./main/cli-control-server');
+const { ToolRegistryService } = require('./main/tool-registry-service');
 
 // =============================================================================
 // Crash capture + structured logging — initialize as early as possible so that
@@ -56,6 +59,15 @@ const currentActiveWindow = null;
 
 // Queue for files opened before app is ready
 let fileOpenQueue = [];
+
+// Shared tool execution: the MCP server and the CLI control socket both reach
+// genome windows through this gateway (see src/main/tool-gateway.js).
+const toolGateway = new ToolGateway({
+  getWindowRegistry: () => wr.windowRegistry,
+  getFallbackWindow: () => wm.getCurrentMainWindow?.() || mainWindow,
+});
+let toolRegistryService = null;
+let cliControlServer = null;
 
 // =============================================================================
 // Stub window creation functions (registered but not yet implemented)
@@ -221,6 +233,10 @@ function buildModuleDeps() {
     fileOpenQueue,
     toolMenuTemplates,
 
+    // Shared tool execution
+    toolGateway,
+    toolRegistryService,
+
     // Mutable state getters (always return live value when called)
     getUnifiedMCPServer: () => unifiedMCPServer,
     setUnifiedMCPServer: v => {
@@ -376,6 +392,8 @@ app.whenReady().then(async () => {
   }
 
   // Wire all modules BEFORE creating windows (so deps like generateWindowId exist)
+  toolRegistryService = new ToolRegistryService({ app });
+  toolGateway.attachIpc(ipcMain);
   const deps = buildModuleDeps();
   mb.setMenuDependencies(deps);
   wm.setWindowMgmtDependencies(deps);
@@ -413,6 +431,19 @@ app.whenReady().then(async () => {
       wr.setDependencies({ mainWindow, unifiedMCPServer });
     }
   }
+
+  // The CLI is an entry point of its own: it listens whenever the app runs,
+  // whatever the MCP server is doing.
+  cliControlServer = new CliControlServer({
+    gateway: toolGateway,
+    toolRegistryService,
+    appVersion: VERSION_INFO.version,
+    getMcpStatus: () => ({ status: unifiedServerStatus, mode: unifiedMCPServer?.mode || null }),
+  });
+  cliControlServer
+    .start()
+    .then(result => console.log(`[Main] Command-line control: ${result.status} (${result.socketPath})`))
+    .catch(error => console.error('[Main] Command-line control failed to start:', error));
 
   // Process queued files from file associations
   processFileQueue();
@@ -476,6 +507,14 @@ app.on('window-all-closed', () => {
 
 // Clean up Unified MCP server when app is quitting
 app.on('before-quit', async () => {
+  if (cliControlServer) {
+    try {
+      await cliControlServer.stop();
+    } catch (error) {
+      console.error('[Main] Error stopping command-line control:', error);
+    }
+  }
+
   // Clean up Unified Claude MCP server
   if (unifiedMCPServer) {
     console.log('[Main] Shutting down Unified Claude MCP Server...');

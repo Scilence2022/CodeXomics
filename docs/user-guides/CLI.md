@@ -2,79 +2,114 @@
 
 `codexomics` drives a running CodeXomics instance from a shell, a script, a workflow manager, or a coding agent. Each command prints readable text by default. With `--json`, it prints one JSON envelope with stable error codes and exit statuses.
 
-The CLI connects to the app's [MCP server](MCP_SERVER_GUIDE.md) and does not define any tools of its own. Tool names, parameter schemas, key scopes, and execution policy all come from the server. A tool call from the CLI takes the same path as the same call from an MCP client.
+The CLI is one of three ways to reach CodeXomics tools:
+
+| Entry point | Who uses it                             | How it connects                                    |
+| ----------- | --------------------------------------- | -------------------------------------------------- |
+| ChatBox     | The language model inside the app       | In-process                                         |
+| MCP server  | External AI clients (Claude, Cursor, …) | Authenticated HTTP, started on demand              |
+| CLI         | People, scripts, workflow managers      | A local socket, available whenever the app is open |
+
+All three run tools through the same executor, so a tool call from the CLI does exactly what the same call from ChatBox does. The CLI does not need the MCP server or an MCP key.
 
 ## Setup
 
-Start CodeXomics with its MCP listener and a key:
+Open CodeXomics. That is all the app needs.
 
-```bash
-export CODEXOMICS_MCP_MASTER_KEY='replace-with-at-least-16-random-characters'
-npm run start-with-mcp
-```
-
-In the shell where you run the CLI, provide the key through the environment or a file. The CLI has no option for passing the key itself, so the key does not appear in shell history or process listings.
-
-```bash
-export CODEXOMICS_MCP_KEY='replace-with-at-least-16-random-characters'
-```
-
-To use the CLI from a repository checkout, run `npm link` once to put `codexomics` on your `PATH`, or call `node bin/codexomics.js` directly.
+From a repository checkout, run `npm link` once to put `codexomics` on your `PATH`, or call `node bin/codexomics.js` directly.
 
 ```bash
 codexomics status
 ```
 
+```text
+Connected     local app (/Users/you/.codexomics/cli.sock)
+App version   0.723.0
+CLI version   0.723.0
+Windows       1 open, focused: ECOLI.gbk
+Tools         162
+MCP server    stopped
+```
+
+### How the CLI finds the app
+
+While it runs, CodeXomics listens on a socket in `~/.codexomics` and writes a new random token to `~/.codexomics/cli-token` each time it starts. The directory is readable only by you (mode 0700), the token and socket by you alone (0600), and the CLI must present the token before anything else. Other user accounts cannot drive your app. On Windows the app uses a named pipe and the same token file.
+
+| Variable                     | Effect                                                                              |
+| ---------------------------- | ----------------------------------------------------------------------------------- |
+| `CODEXOMICS_CLI_DIR`         | Use another directory for the socket and token; set it for both the app and the CLI |
+| `CODEXOMICS_CLI_CONTROL=off` | Start the app without command-line control                                          |
+
+If two copies of CodeXomics run at once, the first one keeps command-line control; give the second its own `CODEXOMICS_CLI_DIR`.
+
 ## Commands
 
-| Command                                                | Purpose                                                                                                          |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `codexomics status`                                    | Server health, MCP mode, app and CLI versions, whether a genome window is connected, whether the key is accepted |
-| `codexomics tools list [--full]`                       | Tools this key may call; `--full` adds input schemas                                                             |
-| `codexomics tools describe <tool>`                     | One tool's description and parameters                                                                            |
-| `codexomics call <tool> [--args <json>] [--param k=v]` | Execute a tool                                                                                                   |
-| `codexomics chat <prompt...> [--multi-agent]`          | Send a natural-language request to the in-app agent (`codexomics_chat`)                                          |
+| Command                                                | Purpose                                                                 |
+| ------------------------------------------------------ | ----------------------------------------------------------------------- |
+| `codexomics status`                                    | App and CLI versions, open genome windows, tool count, MCP server state |
+| `codexomics windows`                                   | Open genome windows with their `windowId`s                              |
+| `codexomics tools list [--full]`                       | Tools the CLI can call; `--full` adds input schemas                     |
+| `codexomics tools describe <tool>`                     | One tool's description and parameters                                   |
+| `codexomics call <tool> [--args <json>] [--param k=v]` | Execute a tool                                                          |
+| `codexomics chat <prompt...> [--multi-agent]`          | Ask the in-app agent; progress lines go to stderr                       |
 
 Options that apply to every command:
 
-| Option              | Meaning                                                                                |
-| ------------------- | -------------------------------------------------------------------------------------- |
-| `--json`            | Print one JSON envelope on stdout                                                      |
-| `--pretty`          | Indent the JSON                                                                        |
-| `--url <url>`       | Server URL; also `CODEXOMICS_MCP_URL`. Default `http://127.0.0.1:3002`                 |
-| `--key-file <path>` | Read the key from a file instead of `CODEXOMICS_MCP_KEY` / `CODEXOMICS_MCP_MASTER_KEY` |
-| `--timeout <s>`     | Overall deadline in seconds (default 150)                                              |
-| `--window <id>`     | Target a genome window from `list_genome_windows`; sets the tool's `windowId` argument |
+| Option              | Meaning                                                                                               |
+| ------------------- | ----------------------------------------------------------------------------------------------------- |
+| `--json`            | Print one JSON envelope on stdout                                                                     |
+| `--pretty`          | Indent the JSON                                                                                       |
+| `--window <id>`     | Run in this genome window (from `codexomics windows`) instead of the focused one                      |
+| `--timeout <s>`     | Overall deadline in seconds (default 150; `chat` 330). The app is told to stop when it passes         |
+| `--url <url>`       | Use an MCP server instead of the local app (also `CODEXOMICS_MCP_URL`); see [Remote use](#remote-use) |
+| `--key-file <path>` | MCP key for `--url`, instead of `CODEXOMICS_MCP_KEY` / `CODEXOMICS_MCP_MASTER_KEY`                    |
 
 ### Passing tool arguments
 
 `--args` accepts a JSON object, `@path/to/args.json`, or `-` to read JSON from stdin. Each `--param key=value` is converted to the type the tool's schema declares: integers, numbers, booleans, JSON objects, and arrays (either JSON or comma-separated). `--param` values override `--args`.
 
-Before calling the tool, the CLI checks the tool name and parameter names against the server's schemas. A typo is reported with the closest match and the tool does not run.
+Before calling the tool, the CLI checks the tool name and parameter names against the app's schemas. A typo is reported with the closest match and the tool does not run.
 
 ```bash
 codexomics call compute_gc --param sequence=ATGCGCGCAT
-codexomics call navigate_to_position --param chromosome=chr1 --param start=10000 --param end=12000
+codexomics call navigate_to_position --param chromosome=COLI-K12 --param start=360000 --param end=368000
 echo '{"dna":"ATGAAATAG","genetic_code":11}' | codexomics call translate_dna --args - --json
 codexomics chat "Find lacZ and design primers for its CDS" --json
 ```
 
+### Which tools the CLI offers
+
+The CLI offers every built-in tool except the ones that only make sense for the in-app model: the benchmark controls, the task checklist, and the skill and tool-discovery helpers. A tool's YAML definition decides this with its optional `surfaces` list; a tool without one is available everywhere.
+
+### When ChatBox is busy
+
+A command typed in a shell must not change a genome while a ChatBox turn is working on it. While ChatBox is processing a turn in a window, the CLI can still run read-only tools there (names starting `get_`, `list_`, `search_`, `find_`, `compute_`, `calculate_`, `translate_`, …), but a tool that may change the view or the data returns `BUSY` with exit code 7. Retry when the turn finishes.
+
 ## JSON Output
 
-With `--json`, stdout carries exactly one envelope, on success or failure. Warnings and diagnostics are inside `meta` and never printed as separate lines.
+With `--json`, stdout carries exactly one envelope, on success or failure. Warnings are inside `meta` and never printed as separate lines; `chat` progress is not printed in JSON mode.
 
 ```json
 {
   "ok": true,
   "command": "call",
-  "tool": "compute_gc",
-  "data": { "gcContent": "60.00" },
+  "tool": "navigate_to_position",
+  "data": {
+    "success": true,
+    "result": { "chromosome": "COLI-K12", "start": 360000, "end": 368000 },
+    "_meta": { "windowId": "win_1_1795921758151", "genomeName": "ECOLI.gbk" }
+  },
   "error": null,
-  "meta": { "cliVersion": "0.723.0", "server": "http://127.0.0.1:3002", "durationMs": 48 }
+  "meta": {
+    "cliVersion": "0.723.0",
+    "transport": "local",
+    "endpoint": "/Users/you/.codexomics/cli.sock",
+    "durationMs": 62
+  }
 }
 ```
 
-`data` is the tool's result. When the server returns JSON text, the CLI parses it. When a result has several content items, such as a screenshot, `data` is `{ "content": [...] }` and every item is kept.
+`data` is the tool's result; `data._meta` names the window that answered. Over `--url`, when a result has several content items, such as a screenshot, `data` is `{ "content": [...] }` and every item is kept.
 
 On failure, `ok` is `false`, `data` is `null`, and `error` carries `code`, `message`, and, where available, `hint` and `details`:
 
@@ -86,10 +121,15 @@ On failure, `ok` is `false`, `data` is `null`, and `error` carries `code`, `mess
   "data": null,
   "error": {
     "code": "TOOL_NOT_FOUND",
-    "message": "Tool \"compute_gcc\" is not available to this credential",
+    "message": "Tool \"compute_gcc\" is not available to the command line",
     "hint": "Did you mean \"compute_gc\"?"
   },
-  "meta": { "cliVersion": "0.723.0", "server": "http://127.0.0.1:3002", "durationMs": 41 }
+  "meta": {
+    "cliVersion": "0.723.0",
+    "transport": "local",
+    "endpoint": "/Users/you/.codexomics/cli.sock",
+    "durationMs": 15
+  }
 }
 ```
 
@@ -99,15 +139,21 @@ On failure, `ok` is `false`, `data` is `null`, and `error` carries `code`, `mess
 | ---- | ------------------------------------------ | ------------------------------------------------------------------------------- |
 | 0    | —                                          | Success                                                                         |
 | 1    | `TOOL_ERROR`                               | The tool ran and reported a failure                                             |
-| 2    | `USAGE_ERROR`, `TOOL_NOT_FOUND`            | Bad command line, unknown or missing parameter, or a tool this key cannot see   |
-| 3    | `SERVER_UNREACHABLE`, `CLIENT_UNAVAILABLE` | No server at the URL, or the tool needs a genome window the server cannot reach |
-| 4    | `AUTH_FAILED`, `PERMISSION_DENIED`         | Key rejected, or the key's scopes or the server mode do not allow the tool      |
-| 5    | `TIMEOUT`                                  | The deadline passed; the CLI asks the server to cancel the request              |
-| 6    | `PROTOCOL_ERROR`                           | Unexpected response from the server                                             |
-| 130  | `INTERRUPTED`                              | Ctrl-C; the CLI asks the server to cancel the request                           |
+| 2    | `USAGE_ERROR`, `TOOL_NOT_FOUND`            | Bad command line, unknown or missing parameter, unknown window, or unknown tool |
+| 3    | `SERVER_UNREACHABLE`, `CLIENT_UNAVAILABLE` | CodeXomics is not running, or no genome window is open                          |
+| 4    | `AUTH_FAILED`, `PERMISSION_DENIED`         | Token or MCP key rejected, or an MCP key's scopes or mode do not allow the tool |
+| 5    | `TIMEOUT`                                  | The deadline passed; the app stops the work                                     |
+| 6    | `PROTOCOL_ERROR`                           | Unexpected response                                                             |
+| 7    | `BUSY`                                     | ChatBox is changing this genome; retry when its turn finishes                   |
+| 130  | `INTERRUPTED`                              | Ctrl-C; the app stops the work                                                  |
 
-## Which Tools Work Where
+## Remote use
 
-Most tools need a genome window, for example navigation, tracks, gene lookups, and annotation edits. Those tools work only when the MCP server runs inside the app (`npm run start-with-mcp` or the app's MCP menu). The standalone `npm run mcp-server` can run only the server-side tools, such as `compute_gc`, `translate_dna`, `codon_usage_analysis` on a raw sequence, and the UniProt, InterPro, and AlphaFold lookups. Any other tool returns `CLIENT_UNAVAILABLE`.
+`--url` (or `CODEXOMICS_MCP_URL`) sends the same commands to a CodeXomics [MCP server](MCP_SERVER_GUIDE.md) instead, for example one on another machine. That path follows MCP rules: it needs an MCP key, offers the MCP tool list, is limited by the key's scopes and the server's mode, and uses the server's 30-second (tools mode) or 120-second (agent mode) limits. `chat` over MCP returns only the final answer.
 
-`codexomics status` reports whether a genome window is connected. `chat` needs the in-app agent, so it also needs the app; start the server in agent mode (`CODEXOMICS_MCP_MODE=agent`) if you want the agent to choose the tools. If the app and CLI versions differ, `status` prints a warning, because tool schemas can change between releases.
+```bash
+export CODEXOMICS_MCP_KEY='the-key-the-server-was-started-with'
+codexomics --url http://127.0.0.1:3002 status
+```
+
+The MCP key is never accepted as a command-line flag, so it does not appear in shell history or process listings.

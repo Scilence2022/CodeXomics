@@ -35,6 +35,7 @@ When adding a new AI-callable tool, update every relevant registry. Missing one 
 8. Add or update the category in `tools_registry/tool_categories.yaml`.
 9. If external MCP clients should see it, add the MCP definition under `src/mcp-tools/` and make sure `ToolsIntegrator` exposes/routes it.
 10. Add an explicit policy in `LLMContextService.shouldAllowToolExecution()` so repeated legitimate calls are not blocked by the default "allow once per same parameters" rule.
+11. Decide which entry points offer it. Without a `surfaces` key the tool is offered everywhere it can run; add `surfaces: [chatbox]` (or another subset of `chatbox`, `mcp`, `cli`) to its YAML to narrow that. The CLI lists built-in tools whose surfaces include `cli`. MCP does not read `surfaces` yet; its list still comes from `src/mcp-tools/`.
 
 Current local facts to keep in mind:
 
@@ -249,6 +250,31 @@ names, and drops the fields the verification chain keys on.
 - `setMode()` must call `sendToolListChanged()` so clients refresh the exposed tool list.
 - When `conversationState.isProcessing` is true, agent prompt execution should return a busy error rather than starting a second ChatBox run.
 - Client-delegated MCP calls should use `chatManager.executeToolByName()`. Legacy category switch routing is obsolete.
+
+## 7a. Command-Line And ToolGateway Rules
+
+The CLI is an entry point of its own, parallel to ChatBox and MCP. See `docs/user-guides/CLI.md`.
+
+- Every call into a genome window from outside the renderer goes through `ToolGateway`
+  (`src/main/tool-gateway.js`): target resolution (`resolveWindowTarget()`), the `mcp-tool-call` /
+  `mcp-tool-response` round trip, deadlines, cancellation and agent progress. The MCP server keeps its
+  own window pins and active window but dispatches through the gateway. Do not add another
+  main-to-renderer tool channel.
+- The gateway owns the `mcp-tool-response` and `mcp-agent-progress` listeners. A second listener logs
+  every gateway reply as unknown. Progress for a request nobody asked about goes to
+  `onUnroutedProgress`, which the MCP server sets while running.
+- The CLI never depends on the MCP server. `CliControlServer` (`src/main/cli-control-server.js`)
+  starts with the app, listens on the socket from `src/shared/cli-control-paths.js`, and requires the
+  per-launch token. Keep the directory 0700 and the socket and token 0600. Do not add a TCP listener
+  or accept the token on the command line.
+- CLI calls carry `executionContext.source === 'cli'` and a `mutating` flag from
+  `isReadOnlyToolName()` (`src/shared/tool-side-effects.js`, also used by `run_on_windows`).
+  `InternalMCPServer.assertNotBusyForCli()` refuses mutating CLI calls while a ChatBox turn runs.
+  Unknown tool names count as mutating.
+- The LLM-only duplicate-call policy (`shouldAllowToolExecution()`) runs only in the ChatBox model
+  loop. Do not apply it to CLI calls: a typed command is deliberate.
+- The `--json` envelope, error codes and exit statuses are a public contract for scripts. Add codes;
+  do not rename or renumber them.
 
 ## 8. LLM Configuration Rules
 

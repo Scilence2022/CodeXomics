@@ -32,6 +32,7 @@ let setUnifiedServerStatus = value => {
   unifiedServerStatus = value;
 };
 let windowRegistry;
+let toolGateway = null;
 let updateMCPServerMenu;
 
 // Window registry external functions
@@ -99,7 +100,9 @@ async function startUnifiedMCPServer() {
     // Local bypass is opt-in. External agents must use a configured bearer key
     // so their principal can later be scoped to read/propose/commit actions.
     const MCPServer = loadUnifiedMCPServer();
-    const server = new MCPServer(settings.httpPort, settings.wsPort, getMainGenomeTarget(), getMcpAuthConfig());
+    const server = new MCPServer(settings.httpPort, settings.wsPort, getMainGenomeTarget(), getMcpAuthConfig(), {
+      toolGateway,
+    });
     setUnifiedMCPServer(server);
 
     // Forward server log events to the Manager window
@@ -353,6 +356,7 @@ function setMCPDependencies(deps) {
   if (typeof deps.getUnifiedServerStatus === 'function') getUnifiedServerStatus = deps.getUnifiedServerStatus;
   if (typeof deps.setUnifiedServerStatus === 'function') setUnifiedServerStatus = deps.setUnifiedServerStatus;
   if (deps.windowRegistry !== undefined) windowRegistry = deps.windowRegistry;
+  if (deps.toolGateway !== undefined) toolGateway = deps.toolGateway;
   if (deps.updateMCPServerMenu !== undefined) updateMCPServerMenu = deps.updateMCPServerMenu;
   if (deps.startWindowCleanupInterval !== undefined) startWindowCleanupInterval = deps.startWindowCleanupInterval;
   if (deps.stopWindowCleanupInterval !== undefined) stopWindowCleanupInterval = deps.stopWindowCleanupInterval;

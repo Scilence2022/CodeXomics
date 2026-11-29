@@ -97,7 +97,7 @@ function createIo(fetchImpl, extra = {}) {
     out,
     err,
     io: {
-      env: { CODEXOMICS_MCP_KEY: KEY },
+      env: { CODEXOMICS_MCP_KEY: KEY, CODEXOMICS_MCP_URL: 'http://127.0.0.1:3002' },
       stdout: { write: text => out.push(text) },
       stderr: { write: text => err.push(text) },
       stdin: null,
@@ -140,7 +140,7 @@ describe('codexomics CLI', () => {
       tool: 'navigate_to_position',
       data: { navigated: true },
       error: null,
-      meta: { cliVersion: CLI_VERSION, server: 'http://127.0.0.1:3002' },
+      meta: { cliVersion: CLI_VERSION, transport: 'mcp', endpoint: 'http://127.0.0.1:3002' },
     });
     const call = server.requests.find(request => request.body.method === 'tools/call');
     expect(call.body.params).toEqual({
@@ -248,7 +248,7 @@ describe('codexomics CLI', () => {
   it('reports authentication failures with exit code 4 and points at the missing key', async () => {
     const server = createServer({ status: 401 });
     const run = createIo(server.fetchImpl);
-    run.io.env = {};
+    run.io.env = { CODEXOMICS_MCP_URL: 'http://127.0.0.1:3002' };
 
     expect(await main(['tools', 'list', '--json'], run.io)).toBe(4);
     expect(run.envelope().error).toMatchObject({ code: 'AUTH_FAILED', message: 'Invalid API key' });
@@ -263,7 +263,7 @@ describe('codexomics CLI', () => {
     expect(await main(['tools', 'list', '--json', '--url', 'http://127.0.0.1:9/mcp'], run.io)).toBe(3);
     expect(run.envelope().error).toMatchObject({
       code: 'SERVER_UNREACHABLE',
-      message: 'Cannot reach CodeXomics at http://127.0.0.1:9 (ECONNREFUSED)',
+      message: 'Cannot reach the CodeXomics MCP server at http://127.0.0.1:9 (ECONNREFUSED)',
     });
   });
 
@@ -385,7 +385,7 @@ describe('codexomics CLI helpers', () => {
   });
 
   it('passes schema-less parameters through as strings', () => {
-    const args = buildToolArguments({ name: 'free', inputSchema: {} }, {}, ['anything=42'], null);
+    const args = buildToolArguments({ name: 'free', inputSchema: {} }, {}, ['anything=42']);
     expect(args).toEqual({ anything: '42' });
   });
 });

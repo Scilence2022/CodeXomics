@@ -3,6 +3,9 @@ name: 'update_task'
 version: '1.0.0'
 description: 'Update the status, title, or progress of an existing task in the tasks list.'
 category: 'task_management'
+# In-app LLM workflow aid; the CLI and MCP have their own equivalents.
+surfaces:
+  - chatbox
 keywords: ['task', 'todo', 'update', 'status', 'progress', 'complete', 'finish']
 priority: 1
 resident: true

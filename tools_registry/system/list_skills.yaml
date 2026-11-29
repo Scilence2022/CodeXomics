@@ -2,6 +2,9 @@ name: list_skills
 version: 1.0.0
 description: 'List available Agent Skills - expert, multi-step workflows that encode the correct tool chain for a domain task. Use this to discover which skills exist before choosing how to approach a complex request.'
 category: system
+# In-app LLM workflow aid; the CLI and MCP have their own equivalents.
+surfaces:
+  - chatbox
 keywords:
   - skill
   - skills

@@ -4,23 +4,28 @@
 /**
  * codexomics: command-line client for a running CodeXomics instance.
  *
- * The CLI is a thin adapter over the app's MCP HTTP endpoint (POST /mcp,
- * JSON-RPC 2.0). It keeps no tool registry of its own: tool names, input
- * schemas, credential scopes and execution policy all come from the server, so
- * ChatBox, external MCP clients and the CLI share one execution path.
+ * The CLI is one of three entry points to CodeXomics tools, next to ChatBox and
+ * the MCP server. By default it talks to the app over a local control socket
+ * that exists whenever the app runs (src/main/cli-control-server.js); `--url`
+ * switches to the MCP server for remote control. Either way the call runs
+ * through the same executor as ChatBox, and the CLI keeps no tool registry of
+ * its own: names and schemas come from the app.
  *
  * Output contract (`--json`): exactly one JSON envelope on stdout, success or
  * failure, and a documented exit code. Diagnostics go to stderr.
  */
 
 const fs = require('node:fs');
+const net = require('node:net');
 const { parseArgs } = require('node:util');
 const { version: CLI_VERSION } = require('../version.js');
+const { getCliControlPaths, CLI_CONTROL_PROTOCOL } = require('../shared/cli-control-paths.js');
 
-const DEFAULT_URL = 'http://127.0.0.1:3002';
-// The server's own limits are 30 s (tools mode) and 120 s (agent mode); the
-// client deadline sits above both so the server's timeout message wins.
 const DEFAULT_TIMEOUT_SECONDS = 150;
+const DEFAULT_CHAT_TIMEOUT_SECONDS = 330;
+// The app's own deadline is set a little inside the CLI's, so the app's
+// timeout (which also cancels the work) is what the user sees.
+const SERVER_DEADLINE_MARGIN_MS = 2000;
 const MCP_PROTOCOL_VERSION = '2024-11-05';
 const CANCEL_GRACE_MS = 2000;
 const AGENT_TOOL = 'codexomics_chat';
@@ -36,7 +41,13 @@ const EXIT_CODES = Object.freeze({
   PERMISSION_DENIED: 4,
   TIMEOUT: 5,
   PROTOCOL_ERROR: 6,
+  BUSY: 7,
   INTERRUPTED: 130,
+});
+
+const ERROR_HINTS = Object.freeze({
+  CLIENT_UNAVAILABLE: 'This tool runs in a genome window. Open one in CodeXomics and retry.',
+  BUSY: 'ChatBox is changing this genome right now. Retry when its turn finishes, or use a read-only tool.',
 });
 
 const HELP_TEXT = `codexomics ${CLI_VERSION} - drive a running CodeXomics instance from the shell
@@ -45,33 +56,36 @@ Usage:
   codexomics [options] <command> [arguments]
 
 Commands:
-  status                        Check the server, its mode and version, and the credential
-  tools list [--full]           List the tools this credential may call (--full adds schemas)
+  status                        App version, open genome windows, tool count, MCP server state
+  windows                       List open genome windows and their windowIds
+  tools list [--full]           List the tools the CLI can call (--full adds schemas)
   tools describe <tool>         Show one tool's description and parameters
   call <tool> [--args <json>] [--param key=value ...]
                                 Execute a tool. --args takes JSON, @file.json, or - for stdin;
                                 --param values are coerced using the tool's input schema
   chat <prompt...> [--multi-agent]
-                                Send a natural-language request to the in-app agent
+                                Ask the in-app agent; progress is printed to stderr
   help                          Show this help
 
 Options:
   --json                        Print one JSON envelope on stdout (machine-readable)
   --pretty                      Indent JSON output
-  --url <url>                   Server URL (env CODEXOMICS_MCP_URL, default ${DEFAULT_URL})
-  --key-file <path>             Read the API key from a file
+  --window <windowId>           Target a genome window (see \`codexomics windows\`)
+  --timeout <seconds>           Overall deadline (default ${DEFAULT_TIMEOUT_SECONDS}; chat ${DEFAULT_CHAT_TIMEOUT_SECONDS})
+  --url <url>                   Use a CodeXomics MCP server instead of the local app
+                                (env CODEXOMICS_MCP_URL); needs an MCP key
+  --key-file <path>             MCP key file for --url
                                 (otherwise env CODEXOMICS_MCP_KEY, then CODEXOMICS_MCP_MASTER_KEY)
-  --timeout <seconds>           Overall deadline (default ${DEFAULT_TIMEOUT_SECONDS})
-  --window <windowId>           Target a genome window (sets the windowId argument)
   -h, --help                    Show this help
   -V, --version                 Print the CLI version
 
 Exit codes:
-  0 ok  1 tool error  2 usage error or unknown tool  3 server or app window unavailable
-  4 authentication or permission  5 timeout  6 protocol error  130 interrupted
+  0 ok  1 tool error  2 usage error or unknown tool  3 app or genome window unavailable
+  4 authentication or permission  5 timeout  6 protocol error  7 busy (retry)  130 interrupted
 
-The API key is never accepted as a command-line flag, so it stays out of shell
-history and process listings.`;
+Locally the CLI needs no key: it reads a per-launch token that only your user
+account can read. An MCP key is never accepted as a flag, so it stays out of
+shell history and process listings.`;
 
 class CliError extends Error {
   /**
@@ -83,7 +97,7 @@ class CliError extends Error {
     super(message);
     this.name = 'CliError';
     this.code = code;
-    this.hint = extra.hint;
+    this.hint = extra.hint || ERROR_HINTS[code];
     this.details = extra.details;
   }
 }
@@ -121,7 +135,8 @@ function parseCliArgs(argv) {
 }
 
 function resolveServerUrl(options, env) {
-  const raw = String(options.url || env.CODEXOMICS_MCP_URL || DEFAULT_URL).trim();
+  const raw = String(options.url || env.CODEXOMICS_MCP_URL || '').trim();
+  if (!raw) return null;
   let url;
   try {
     url = new URL(raw);
@@ -151,8 +166,10 @@ function resolveApiKey(options, env, readFile) {
   return key || null;
 }
 
-function resolveTimeoutMs(options) {
-  if (options.timeout === undefined) return DEFAULT_TIMEOUT_SECONDS * 1000;
+function resolveTimeoutMs(options, verb) {
+  if (options.timeout === undefined) {
+    return (verb === 'chat' ? DEFAULT_CHAT_TIMEOUT_SECONDS : DEFAULT_TIMEOUT_SECONDS) * 1000;
+  }
   const seconds = Number(options.timeout);
   if (!Number.isFinite(seconds) || seconds <= 0) {
     throw new CliError('USAGE_ERROR', `--timeout must be a positive number of seconds, got "${options.timeout}"`);
@@ -252,8 +269,8 @@ function coerceParamValue(name, raw, propertySchema) {
   return raw;
 }
 
-/** Merge --args, --param and --window into one argument object, checked against the schema. */
-function buildToolArguments(tool, baseArgs, params, windowId) {
+/** Merge --args and --param into one argument object, checked against the schema. */
+function buildToolArguments(tool, baseArgs, params) {
   const schema = tool?.inputSchema && typeof tool.inputSchema === 'object' ? tool.inputSchema : {};
   const properties = schema.properties && typeof schema.properties === 'object' ? schema.properties : {};
   const knownNames = Object.keys(properties);
@@ -269,8 +286,6 @@ function buildToolArguments(tool, baseArgs, params, windowId) {
     }
     args[name] = coerceParamValue(name, value, properties[name]);
   }
-
-  if (windowId) args.windowId = windowId;
 
   const missing = (Array.isArray(schema.required) ? schema.required : []).filter(
     name => args[name] === undefined || args[name] === null || args[name] === ''
@@ -312,8 +327,183 @@ function closestName(name, candidates) {
   return best && bestScore <= Math.max(2, Math.floor(needle.length / 3)) ? best : null;
 }
 
+function deadlineSignal(timeoutMs, interruptSignal) {
+  const signals = [AbortSignal.timeout(timeoutMs)];
+  if (interruptSignal) signals.push(interruptSignal);
+  return AbortSignal.any(signals);
+}
+
+function abortError(signal, timeoutMs) {
+  const reason = signal.reason;
+  if (reason && reason.name === 'TimeoutError') {
+    return new CliError('TIMEOUT', `No response from CodeXomics within ${timeoutMs / 1000} s`);
+  }
+  return new CliError('INTERRUPTED', 'Interrupted');
+}
+
 // ---------------------------------------------------------------------------
-// MCP HTTP client
+// Local control socket client (default transport)
+// ---------------------------------------------------------------------------
+
+class LocalControlClient {
+  /**
+   * @param {{ paths: { dir: string, tokenPath: string, socketPath: string }, timeoutMs: number,
+   *   interruptSignal?: AbortSignal, readFile: (path: string) => string|Buffer }} options
+   */
+  constructor({ paths, timeoutMs, interruptSignal, readFile }) {
+    this.paths = paths;
+    this.timeoutMs = timeoutMs;
+    this.signal = deadlineSignal(timeoutMs, interruptSignal);
+    this.readFile = readFile;
+    this.socket = null;
+    this.pending = new Map();
+    this.nextId = 1;
+    this.appVersion = null;
+    this.failure = null;
+  }
+
+  /** Deadline to hand the app, slightly inside our own. */
+  serverTimeoutMs() {
+    return Math.max(1000, this.timeoutMs - SERVER_DEADLINE_MARGIN_MS);
+  }
+
+  _notRunning(detail) {
+    return new CliError('SERVER_UNREACHABLE', `CodeXomics is not running for this user (${detail})`, {
+      hint: 'Start CodeXomics; the command line works whenever the app is open. Use --url to reach an MCP server instead.',
+    });
+  }
+
+  async connect() {
+    let token;
+    try {
+      token = String(this.readFile(this.paths.tokenPath)).trim();
+    } catch (error) {
+      if (error && error.code === 'ENOENT') throw this._notRunning(`no ${this.paths.tokenPath}`);
+      throw new CliError('AUTH_FAILED', `Cannot read the CLI token at ${this.paths.tokenPath}: ${error.message}`);
+    }
+
+    await new Promise((resolve, reject) => {
+      const socket = net.createConnection(this.paths.socketPath);
+      this.socket = socket;
+      const onError = error => {
+        reject(
+          error && (error.code === 'ENOENT' || error.code === 'ECONNREFUSED')
+            ? this._notRunning(`${error.code} on ${this.paths.socketPath}`)
+            : new CliError('SERVER_UNREACHABLE', `Cannot connect to ${this.paths.socketPath}: ${error.message}`)
+        );
+      };
+      socket.once('error', onError);
+      socket.once('connect', () => {
+        socket.off('error', onError);
+        socket.on('error', error => this._fail(new CliError('PROTOCOL_ERROR', `Connection error: ${error.message}`)));
+        resolve();
+      });
+    });
+
+    let buffer = '';
+    this.socket.setEncoding('utf8');
+    this.socket.on('data', chunk => {
+      buffer += chunk;
+      let newline = buffer.indexOf('\n');
+      while (newline !== -1) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        if (line) this._onMessage(line);
+        newline = buffer.indexOf('\n');
+      }
+    });
+    this.socket.on('close', () =>
+      this._fail(new CliError('PROTOCOL_ERROR', 'CodeXomics closed the command-line connection'))
+    );
+    this.signal.addEventListener('abort', () => this._abortInFlight(), { once: true });
+
+    const result = await this.request('initialize', {
+      token,
+      clientInfo: { name: 'codexomics-cli', version: CLI_VERSION },
+    });
+    if (result?.protocol !== CLI_CONTROL_PROTOCOL) {
+      throw new CliError('PROTOCOL_ERROR', `Unsupported control protocol ${result?.protocol || 'unknown'}`, {
+        hint: `This CLI speaks ${CLI_CONTROL_PROTOCOL}; update the CLI or the app so they match.`,
+      });
+    }
+    this.appVersion = result.appVersion || null;
+    return result;
+  }
+
+  _onMessage(line) {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (message.method === 'notifications/progress') {
+      const pending = this.pending.get(message.params?.requestId);
+      try {
+        pending?.onNotification?.(message.params);
+      } catch {
+        // Progress output is advisory.
+      }
+      return;
+    }
+    const pending = this.pending.get(message.id);
+    if (!pending) {
+      if (message.error) this._fail(this._toCliError(message.error));
+      return;
+    }
+    this.pending.delete(message.id);
+    if (message.error) pending.reject(this._toCliError(message.error));
+    else pending.resolve(message.result);
+  }
+
+  _toCliError(error) {
+    const code =
+      error?.data?.code && Object.prototype.hasOwnProperty.call(EXIT_CODES, error.data.code)
+        ? error.data.code
+        : 'PROTOCOL_ERROR';
+    const hint =
+      code === 'AUTH_FAILED'
+        ? `The token in ${this.paths.tokenPath} belongs to a different CodeXomics launch. Restart the app, or check CODEXOMICS_CLI_DIR.`
+        : undefined;
+    return new CliError(code, error?.message || 'Request failed', { hint });
+  }
+
+  _fail(error) {
+    this.failure ||= error;
+    for (const pending of this.pending.values()) pending.reject(error);
+    this.pending.clear();
+  }
+
+  _abortInFlight() {
+    const error = abortError(this.signal, this.timeoutMs);
+    for (const id of this.pending.keys()) {
+      this._write({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } });
+    }
+    this._fail(error);
+  }
+
+  _write(message) {
+    if (this.socket && !this.socket.destroyed) this.socket.write(`${JSON.stringify(message)}\n`);
+  }
+
+  request(method, params = {}, { onNotification } = {}) {
+    if (this.signal.aborted) return Promise.reject(abortError(this.signal, this.timeoutMs));
+    if (this.failure) return Promise.reject(this.failure);
+    const id = this.nextId;
+    this.nextId += 1;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject, onNotification });
+      this._write({ jsonrpc: '2.0', id, method, params });
+    });
+  }
+
+  close() {
+    if (this.socket && !this.socket.destroyed) this.socket.end();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// MCP HTTP client (--url)
 // ---------------------------------------------------------------------------
 
 class McpHttpClient {
@@ -325,25 +515,17 @@ class McpHttpClient {
     this.baseUrl = baseUrl;
     this.apiKey = apiKey;
     this.fetch = fetchImpl || globalThis.fetch;
-    const signals = [AbortSignal.timeout(timeoutMs)];
-    if (interruptSignal) signals.push(interruptSignal);
-    this.signal = AbortSignal.any(signals);
+    this.signal = deadlineSignal(timeoutMs, interruptSignal);
     this.timeoutMs = timeoutMs;
     this.sessionId = null;
     this.nextId = 1;
   }
 
   _translateFetchError(error) {
-    if (this.signal.aborted) {
-      const reason = this.signal.reason;
-      if (reason && reason.name === 'TimeoutError') {
-        return new CliError('TIMEOUT', `No response from CodeXomics within ${this.timeoutMs / 1000} s`);
-      }
-      return new CliError('INTERRUPTED', 'Interrupted');
-    }
+    if (this.signal.aborted) return abortError(this.signal, this.timeoutMs);
     const cause = error && error.cause && error.cause.code ? ` (${error.cause.code})` : '';
-    return new CliError('SERVER_UNREACHABLE', `Cannot reach CodeXomics at ${this.baseUrl}${cause}`, {
-      hint: 'Start CodeXomics and its MCP server (MCP menu, `npm run start-with-mcp`, or `npm run mcp-server`), or set --url.',
+    return new CliError('SERVER_UNREACHABLE', `Cannot reach the CodeXomics MCP server at ${this.baseUrl}${cause}`, {
+      hint: 'Start the MCP server in CodeXomics (MCP menu or `npm run start-with-mcp`), or drop --url to use the local app.',
     });
   }
 
@@ -520,6 +702,10 @@ function toolErrorMessage(data) {
     if (typeof data.error === 'string') return data.error;
     if (data.error && typeof data.error.message === 'string') return data.error.message;
     if (typeof data.message === 'string') return data.message;
+    if (data.result && typeof data.result === 'object' && data.result !== data) {
+      const inner = toolErrorMessage(data.result);
+      if (inner !== 'Tool reported an error') return inner;
+    }
     const firstText = Array.isArray(data.content) ? data.content.find(item => item.type === 'text') : null;
     if (firstText) return firstText.text;
   }
@@ -535,11 +721,145 @@ function classifyToolError(message) {
   ) {
     return 'PERMISSION_DENIED';
   }
-  if (/requires a connected CodeXomics client|internal MCP handler has not started/.test(message)) {
+  if (
+    /requires a connected CodeXomics client|internal MCP handler has not started|requires an open CodeXomics genome window/.test(
+      message
+    )
+  ) {
     return 'CLIENT_UNAVAILABLE';
   }
   if (/\btimeout (after \d+|for \S+)/i.test(message)) return 'TIMEOUT';
   return 'TOOL_ERROR';
+}
+
+function assertToolSucceeded(data, isError) {
+  if (!isError) return data;
+  const message = toolErrorMessage(data);
+  throw new CliError(classifyToolError(message), message, { details: data === message ? undefined : data });
+}
+
+// ---------------------------------------------------------------------------
+// Transports: the commands below see one interface
+// ---------------------------------------------------------------------------
+
+function createLocalTransport(client) {
+  return {
+    kind: 'local',
+    endpoint: client.paths.socketPath,
+    async open() {
+      await client.connect();
+    },
+    async status() {
+      const status = await client.request('status');
+      return {
+        transport: 'local',
+        endpoint: client.paths.socketPath,
+        appVersion: status.appVersion || null,
+        windows: status.windows || [],
+        toolCount: status.toolCount ?? null,
+        mcp: status.mcp || null,
+      };
+    },
+    async listTools() {
+      return (await client.request('tools/list')).tools || [];
+    },
+    async listWindows() {
+      return (await client.request('windows/list')).windows || [];
+    },
+    async callTool(name, args, windowId) {
+      const { result } = await client.request('tools/call', {
+        name,
+        arguments: args,
+        windowId: windowId || undefined,
+        timeoutMs: client.serverTimeoutMs(),
+      });
+      return assertToolSucceeded(result, Boolean(result && typeof result === 'object' && result.success === false));
+    },
+    async chat(prompt, { multiAgent, windowId, onProgress }) {
+      const { result } = await client.request(
+        'chat',
+        {
+          prompt,
+          multiAgent: Boolean(multiAgent),
+          windowId: windowId || undefined,
+          timeoutMs: client.serverTimeoutMs(),
+        },
+        { onNotification: onProgress }
+      );
+      return assertToolSucceeded(result, Boolean(result && typeof result === 'object' && result.success === false));
+    },
+    close() {
+      client.close();
+    },
+  };
+}
+
+function createMcpTransport(client) {
+  let initialised = false;
+  const ensureInitialised = async () => {
+    if (!initialised) {
+      await client.initialize();
+      initialised = true;
+    }
+  };
+  const call = async (name, args) => {
+    await ensureInitialised();
+    const { data, isError } = decodeToolResult(await client.callTool(name, args));
+    return assertToolSucceeded(data, isError);
+  };
+  return {
+    kind: 'mcp',
+    endpoint: client.baseUrl,
+    async open() {},
+    async status(warnings) {
+      const health = await client.health();
+      const data = {
+        transport: 'mcp',
+        endpoint: client.baseUrl,
+        appVersion: health.appVersion || null,
+        mode: health.mode || null,
+        status: health.status || null,
+        mainWindowReady: health.mainWindowReady ?? null,
+        authenticated: null,
+        toolCount: null,
+      };
+      try {
+        await ensureInitialised();
+        data.toolCount = (await client.listTools()).length;
+        data.authenticated = true;
+      } catch (error) {
+        if (!(error instanceof CliError) || error.code !== 'AUTH_FAILED') throw error;
+        data.authenticated = false;
+        warnings.push(`${error.message}. ${error.hint || ''}`.trim());
+      }
+      return data;
+    },
+    async listTools() {
+      await ensureInitialised();
+      return client.listTools();
+    },
+    async listWindows() {
+      const data = await call('list_genome_windows', {});
+      return Array.isArray(data?.windows) ? data.windows : [];
+    },
+    async callTool(name, args, windowId) {
+      return call(name, windowId ? { ...args, windowId } : args);
+    },
+    async chat(prompt, { multiAgent, windowId }) {
+      await ensureInitialised();
+      const tools = await client.listTools();
+      if (!tools.some(tool => tool.name === AGENT_TOOL)) {
+        throw new CliError('TOOL_NOT_FOUND', `This MCP server does not expose ${AGENT_TOOL}`, {
+          hint: 'Use the local app (drop --url), or switch the MCP server to agent mode.',
+        });
+      }
+      const args = { prompt };
+      if (multiAgent) args.activate_multi_agent = true;
+      if (windowId) args.windowId = windowId;
+      return call(AGENT_TOOL, args);
+    },
+    close() {},
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -572,47 +892,30 @@ function findTool(tools, name) {
     name,
     tools.map(candidate => candidate.name)
   );
-  throw new CliError('TOOL_NOT_FOUND', `Tool "${name}" is not available to this credential`, {
-    hint: suggestion
-      ? `Did you mean "${suggestion}"?`
-      : 'Run `codexomics tools list` to see the tools this server exposes.',
+  throw new CliError('TOOL_NOT_FOUND', `Tool "${name}" is not available to the command line`, {
+    hint: suggestion ? `Did you mean "${suggestion}"?` : 'Run `codexomics tools list` to see the available tools.',
   });
 }
 
 async function commandStatus(context) {
-  const health = await context.client.health();
-  const data = {
-    server: context.baseUrl,
-    status: health.status || null,
-    mode: health.mode || null,
-    appVersion: health.appVersion || null,
-    cliVersion: CLI_VERSION,
-    versionMatch: health.appVersion ? health.appVersion === CLI_VERSION : null,
-    serverReady: health.serverReady ?? null,
-    mainWindowReady: health.mainWindowReady ?? null,
-    authenticated: null,
-    toolCount: null,
-  };
-  if (!health.appVersion) {
-    context.warnings.push('The server does not report its version; it predates this CLI.');
+  const data = await context.transport.status(context.warnings);
+  data.cliVersion = CLI_VERSION;
+  data.versionMatch = data.appVersion ? data.appVersion === CLI_VERSION : null;
+  if (!data.appVersion) {
+    context.warnings.push('The app does not report its version; it predates this CLI.');
   } else if (!data.versionMatch) {
-    context.warnings.push(`CLI ${CLI_VERSION} differs from CodeXomics ${health.appVersion}; tool schemas may differ.`);
-  }
-  try {
-    await context.client.initialize();
-    data.toolCount = (await context.client.listTools()).length;
-    data.authenticated = true;
-  } catch (error) {
-    if (!(error instanceof CliError) || error.code !== 'AUTH_FAILED') throw error;
-    data.authenticated = false;
-    context.warnings.push(`${error.message}. ${error.hint || ''}`.trim());
+    context.warnings.push(`CLI ${CLI_VERSION} differs from CodeXomics ${data.appVersion}; tool schemas may differ.`);
   }
   return { data };
 }
 
+async function commandWindows(context) {
+  const windows = await context.transport.listWindows();
+  return { data: { count: windows.length, windows } };
+}
+
 async function commandToolsList(context) {
-  await context.client.initialize();
-  const tools = await context.client.listTools();
+  const tools = await context.transport.listTools();
   const sorted = [...tools].sort((a, b) => a.name.localeCompare(b.name));
   return {
     data: {
@@ -624,51 +927,28 @@ async function commandToolsList(context) {
 
 async function commandToolsDescribe(context, name) {
   if (!name) throw new CliError('USAGE_ERROR', 'Usage: codexomics tools describe <tool>');
-  await context.client.initialize();
-  const tool = findTool(await context.client.listTools(), name);
+  const tool = findTool(await context.transport.listTools(), name);
   return { tool: name, data: tool };
-}
-
-async function runToolCall(context, toolName, args) {
-  const result = await context.client.callTool(toolName, args);
-  const { data, isError } = decodeToolResult(result);
-  if (isError) {
-    const message = toolErrorMessage(data);
-    const code = classifyToolError(message);
-    throw new CliError(code, message, {
-      details: data === message ? undefined : data,
-      hint:
-        code === 'CLIENT_UNAVAILABLE'
-          ? 'This tool runs inside the app. Launch CodeXomics, open a genome window, and start the MCP server from the app.'
-          : undefined,
-    });
-  }
-  return { tool: toolName, data };
 }
 
 async function commandCall(context, toolName) {
   if (!toolName) throw new CliError('USAGE_ERROR', 'Usage: codexomics call <tool> [--args <json>] [--param key=value]');
   const baseArgs = await loadArgsObject(context.options.args, context.io);
-  await context.client.initialize();
-  const tool = findTool(await context.client.listTools(), toolName);
-  const args = buildToolArguments(tool, baseArgs, context.options.param, context.options.window);
-  return runToolCall(context, toolName, args);
+  const tool = findTool(await context.transport.listTools(), toolName);
+  const args = buildToolArguments(tool, baseArgs, context.options.param);
+  const data = await context.transport.callTool(toolName, args, context.options.window);
+  return { tool: toolName, data };
 }
 
 async function commandChat(context, words) {
   const prompt = words.join(' ').trim();
   if (!prompt) throw new CliError('USAGE_ERROR', 'Usage: codexomics chat <prompt...>');
-  await context.client.initialize();
-  const tools = await context.client.listTools();
-  if (!tools.some(tool => tool.name === AGENT_TOOL)) {
-    throw new CliError('TOOL_NOT_FOUND', `This server does not expose ${AGENT_TOOL}`, {
-      hint: 'Switch the CodeXomics MCP server to agent mode, or use `codexomics call` for direct tool execution.',
-    });
-  }
-  const args = { prompt };
-  if (context.options['multi-agent']) args.activate_multi_agent = true;
-  if (context.options.window) args.windowId = context.options.window;
-  return runToolCall(context, AGENT_TOOL, args);
+  const data = await context.transport.chat(prompt, {
+    multiAgent: context.options['multi-agent'],
+    windowId: context.options.window,
+    onProgress: context.onProgress,
+  });
+  return { tool: AGENT_TOOL, data };
 }
 
 // ---------------------------------------------------------------------------
@@ -697,24 +977,52 @@ function formatJsonForHumans(value) {
   return typeof value === 'string' ? value : JSON.stringify(value, null, 2);
 }
 
+function describeWindows(windows) {
+  if (!windows || windows.length === 0) return 'none open';
+  const focused = windows.find(window => window.isFocused);
+  const label = focused ? `, focused: ${focused.genomeName || focused.windowId}` : '';
+  return `${windows.length} open${label}`;
+}
+
 function renderHuman(command, outcome) {
   const data = outcome.data;
   if (command === 'status') {
-    const rows = [
-      ['Server', `${data.server} (${data.status || 'unknown'})`],
-      ['Mode', data.mode || 'unknown'],
-      ['App version', data.appVersion || 'unknown'],
-      ['CLI version', data.cliVersion],
-      [
-        'Genome window',
-        data.mainWindowReady === null ? 'unknown' : data.mainWindowReady ? 'connected' : 'not connected',
-      ],
-      ['Credential', data.authenticated === true ? `accepted (${data.toolCount} tools)` : 'rejected or missing'],
-    ];
+    const rows =
+      data.transport === 'local'
+        ? [
+            ['Connected', `local app (${data.endpoint})`],
+            ['App version', data.appVersion || 'unknown'],
+            ['CLI version', data.cliVersion],
+            ['Windows', describeWindows(data.windows)],
+            ['Tools', String(data.toolCount ?? 'unknown')],
+            [
+              'MCP server',
+              data.mcp ? `${data.mcp.status}${data.mcp.mode ? ` (${data.mcp.mode} mode)` : ''}` : 'unknown',
+            ],
+          ]
+        : [
+            ['Connected', `MCP server ${data.endpoint} (${data.status || 'unknown'})`],
+            ['Mode', data.mode || 'unknown'],
+            ['App version', data.appVersion || 'unknown'],
+            ['CLI version', data.cliVersion],
+            [
+              'Genome window',
+              data.mainWindowReady === null ? 'unknown' : data.mainWindowReady ? 'connected' : 'not connected',
+            ],
+            ['Credential', data.authenticated === true ? `accepted (${data.toolCount} tools)` : 'rejected or missing'],
+          ];
     return rows.map(([label, value]) => `${label.padEnd(14)}${value}`).join('\n');
   }
+  if (command === 'windows') {
+    if (data.count === 0) return 'No genome windows are open.';
+    return data.windows
+      .map(
+        window => `${window.windowId}  ${window.genomeName || '(no genome)'}${window.isFocused ? '  [focused]' : ''}`
+      )
+      .join('\n');
+  }
   if (command === 'tools list') {
-    if (data.tools.length === 0) return 'No tools are available to this credential.';
+    if (data.tools.length === 0) return 'No tools are available.';
     if (data.tools[0] && data.tools[0].inputSchema) return formatJsonForHumans(data.tools);
     const width = Math.min(40, Math.max(...data.tools.map(tool => tool.name.length)) + 2);
     const lines = data.tools.map(tool => `${tool.name.padEnd(width)}${tool.description}`);
@@ -754,7 +1062,7 @@ function renderHuman(command, outcome) {
  *
  * @param {string[]} argv
  * @param {{ env?: Record<string, string|undefined>, stdout?: { write(s: string): unknown },
- *   stderr?: { write(s: string): unknown }, stdin?: AsyncIterable<Buffer|string>,
+ *   stderr?: { write(s: string): unknown }, stdin?: AsyncIterable<Buffer|string>|null,
  *   fetchImpl?: typeof fetch, readFile?: (path: string) => string|Buffer,
  *   interruptSignal?: AbortSignal }} [io]
  */
@@ -771,13 +1079,14 @@ async function main(argv, io = {}) {
   const pretty = argv.includes('--pretty');
   let command = null;
   let toolName = null;
-  let baseUrl = null;
+  let transport = null;
   const warnings = [];
 
   const emit = (outcome, error) => {
     const meta = {
       cliVersion: CLI_VERSION,
-      server: baseUrl,
+      transport: transport ? transport.kind : null,
+      endpoint: transport ? transport.endpoint : null,
       durationMs: Date.now() - startedAt,
       ...(warnings.length ? { warnings } : {}),
     };
@@ -820,39 +1129,59 @@ async function main(argv, io = {}) {
       return emit({ data: { usage: HELP_TEXT }, text: HELP_TEXT });
     }
 
-    baseUrl = resolveServerUrl(options, env);
-    const client = new McpHttpClient({
-      baseUrl,
-      apiKey: resolveApiKey(options, env, resolvedIo.readFile),
-      timeoutMs: resolveTimeoutMs(options),
-      fetchImpl: io.fetchImpl,
-      interruptSignal: io.interruptSignal,
-    });
-    const context = { client, options, io: resolvedIo, baseUrl, warnings };
-
-    let outcome;
-    if (verb === 'status') {
-      command = 'status';
-      outcome = await commandStatus(context);
-    } else if (verb === 'tools' && rest[0] === 'list') {
-      command = 'tools list';
-      outcome = await commandToolsList(context);
-    } else if (verb === 'tools' && rest[0] === 'describe') {
-      command = 'tools describe';
-      outcome = await commandToolsDescribe(context, rest[1]);
-    } else if (verb === 'call') {
-      command = 'call';
-      outcome = await commandCall(context, rest[0]);
-    } else if (verb === 'chat') {
-      command = 'chat';
-      outcome = await commandChat(context, rest);
-    } else {
-      command = verb;
+    const commands = {
+      status: () => commandStatus(context),
+      windows: () => commandWindows(context),
+      'tools list': () => commandToolsList(context),
+      'tools describe': () => commandToolsDescribe(context, rest[1]),
+      call: () => commandCall(context, rest[0]),
+      chat: () => commandChat(context, rest),
+    };
+    command = verb === 'tools' ? `tools ${rest[0] || ''}`.trim() : verb;
+    if (!commands[command]) {
       throw new CliError('USAGE_ERROR', `Unknown command: ${[verb, ...rest.slice(0, 1)].join(' ')}`, {
         hint: 'Run `codexomics help` for usage.',
       });
     }
-    return emit(outcome);
+
+    const timeoutMs = resolveTimeoutMs(options, verb);
+    const baseUrl = resolveServerUrl(options, env);
+    transport = baseUrl
+      ? createMcpTransport(
+          new McpHttpClient({
+            baseUrl,
+            apiKey: resolveApiKey(options, env, resolvedIo.readFile),
+            timeoutMs,
+            fetchImpl: io.fetchImpl,
+            interruptSignal: io.interruptSignal,
+          })
+        )
+      : createLocalTransport(
+          new LocalControlClient({
+            paths: getCliControlPaths({ env }),
+            timeoutMs,
+            interruptSignal: io.interruptSignal,
+            readFile: resolvedIo.readFile,
+          })
+        );
+    const context = {
+      transport,
+      options,
+      io: resolvedIo,
+      warnings,
+      onProgress: wantsJson
+        ? null
+        : progress => {
+            if (progress?.message) stderr.write(`… ${progress.message}\n`);
+          },
+    };
+
+    try {
+      await transport.open();
+      return emit(await commands[command]());
+    } finally {
+      transport.close();
+    }
   } catch (error) {
     const cliError =
       error instanceof CliError ? error : new CliError('PROTOCOL_ERROR', error?.message || String(error));
@@ -863,6 +1192,7 @@ async function main(argv, io = {}) {
 module.exports = {
   main,
   McpHttpClient,
+  LocalControlClient,
   CliError,
   EXIT_CODES,
   CLI_VERSION,

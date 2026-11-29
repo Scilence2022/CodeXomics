@@ -123,12 +123,12 @@ Run a virtual restriction digest with EcoRI and simulate an agarose gel.
 
 ## Command Line
 
-The `codexomics` CLI calls the same tools from a shell or script through the MCP server. Add `--json` for machine-readable output with stable exit codes.
+The `codexomics` CLI runs the same tools as ChatBox from a shell or script whenever the app is open; it does not need the MCP server or a key. Add `--json` for machine-readable output with stable exit codes.
 
 ```bash
-export CODEXOMICS_MCP_KEY='the-key-the-app-was-started-with'
 npm run cli -- status
-npm run cli -- call compute_gc --param sequence=ATGCGCGCAT --json
+npm run cli -- call navigate_to_position --param chromosome=COLI-K12 --param start=360000 --param end=368000 --json
+npm run cli -- chat "Where is lacZ?"
 ```
 
 See the [Command-Line Interface guide](docs/user-guides/CLI.md).

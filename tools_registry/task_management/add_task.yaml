@@ -3,6 +3,9 @@ name: 'add_task'
 version: '1.0.0'
 description: 'Add a new task to the workspace tasks list for tracking progress during complex operations.'
 category: 'task_management'
+# In-app LLM workflow aid; the CLI and MCP have their own equivalents.
+surfaces:
+  - chatbox
 keywords: ['task', 'todo', 'add', 'create', 'track', 'step']
 priority: 1
 resident: true
