@@ -73,7 +73,7 @@ Options:
   --window <windowId>           Target a genome window (see \`codexomics windows\`)
   --timeout <seconds>           Overall deadline (default ${DEFAULT_TIMEOUT_SECONDS}; chat ${DEFAULT_CHAT_TIMEOUT_SECONDS})
   --url <url>                   Use a CodeXomics MCP server instead of the local app
-                                (env CODEXOMICS_MCP_URL); needs an MCP key
+                                (env CODEXOMICS_CLI_URL); needs an MCP key
   --key-file <path>             MCP key file for --url
                                 (otherwise env CODEXOMICS_MCP_KEY, then CODEXOMICS_MCP_MASTER_KEY)
   -h, --help                    Show this help
@@ -135,7 +135,7 @@ function parseCliArgs(argv) {
 }
 
 function resolveServerUrl(options, env) {
-  const raw = String(options.url || env.CODEXOMICS_MCP_URL || '').trim();
+  const raw = String(options.url || env.CODEXOMICS_CLI_URL || '').trim();
   if (!raw) return null;
   let url;
   try {
@@ -384,9 +384,17 @@ class LocalControlClient {
       throw new CliError('AUTH_FAILED', `Cannot read the CLI token at ${this.paths.tokenPath}: ${error.message}`);
     }
 
+    if (this.signal.aborted) throw abortError(this.signal, this.timeoutMs);
     await new Promise((resolve, reject) => {
       const socket = net.createConnection(this.paths.socketPath);
       this.socket = socket;
+      const onDeadline = () => {
+        socket.destroy();
+        reject(abortError(this.signal, this.timeoutMs));
+      };
+      this.signal.addEventListener('abort', onDeadline, { once: true });
+      socket.once('connect', () => this.signal.removeEventListener('abort', onDeadline));
+      socket.once('error', () => this.signal.removeEventListener('abort', onDeadline));
       const onError = error => {
         reject(
           error && (error.code === 'ENOENT' || error.code === 'ECONNREFUSED')

@@ -65,6 +65,10 @@ describe('console completion', () => {
     expect(labels('call navigate_to_position --param start=')).toEqual([]);
     expect(labels('status --window w')).toEqual(['win_1']);
     expect(labels('status --timeout 3')).toEqual(['30', '300']);
+    const spaced = { ...context, chromosomes: ['chr 1'] };
+    expect(computeSuggestions('call navigate_to_position --param chromosome=c', spaced)[0].insert).toBe(
+      "chromosome='chr 1'"
+    );
   });
 });
 

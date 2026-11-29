@@ -97,7 +97,7 @@ function createIo(fetchImpl, extra = {}) {
     out,
     err,
     io: {
-      env: { CODEXOMICS_MCP_KEY: KEY, CODEXOMICS_MCP_URL: 'http://127.0.0.1:3002' },
+      env: { CODEXOMICS_MCP_KEY: KEY, CODEXOMICS_CLI_URL: 'http://127.0.0.1:3002' },
       stdout: { write: text => out.push(text) },
       stderr: { write: text => err.push(text) },
       stdin: null,
@@ -248,7 +248,7 @@ describe('codexomics CLI', () => {
   it('reports authentication failures with exit code 4 and points at the missing key', async () => {
     const server = createServer({ status: 401 });
     const run = createIo(server.fetchImpl);
-    run.io.env = { CODEXOMICS_MCP_URL: 'http://127.0.0.1:3002' };
+    run.io.env = { CODEXOMICS_CLI_URL: 'http://127.0.0.1:3002' };
 
     expect(await main(['tools', 'list', '--json'], run.io)).toBe(4);
     expect(run.envelope().error).toMatchObject({ code: 'AUTH_FAILED', message: 'Invalid API key' });
@@ -349,7 +349,7 @@ describe('codexomics CLI', () => {
 describe('codexomics CLI helpers', () => {
   it('normalises server URLs', () => {
     expect(resolveServerUrl({ url: 'http://localhost:4000/mcp/' }, {})).toBe('http://localhost:4000');
-    expect(resolveServerUrl({}, { CODEXOMICS_MCP_URL: 'https://host.test/base' })).toBe('https://host.test/base');
+    expect(resolveServerUrl({}, { CODEXOMICS_CLI_URL: 'https://host.test/base' })).toBe('https://host.test/base');
     expect(() => resolveServerUrl({ url: 'ftp://x' }, {})).toThrow(/http or https/);
   });
 

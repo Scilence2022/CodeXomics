@@ -61,6 +61,8 @@ class StandardClaudeMCPServer extends EventEmitter {
     // ToolGateway (also used by the CLI). Standalone servers have none.
     this.toolGateway = options.toolGateway || null;
     this._gatewayProgressForwarder = null;
+    // Aborted on stop so genome-window calls this server started do not outlive it.
+    this._gatewayLifetime = new AbortController();
     this.pendingRequests = new Map();
     this.activeConnections = new Set();
     this.sseTransports = new Map();
@@ -2037,7 +2039,11 @@ class StandardClaudeMCPServer extends EventEmitter {
         executionContext,
         timeoutMs,
         timeoutMessage: `Tool execution timeout for ${toolName} (window: ${targetWindowId})`,
-        signal: this.toolExecutionScope?.getStore()?.signal,
+        signal: (() => {
+          const requestSignal = this.toolExecutionScope?.getStore()?.signal;
+          const lifetime = this._gatewayLifetime.signal;
+          return requestSignal ? AbortSignal.any([requestSignal, lifetime]) : lifetime;
+        })(),
       });
       return this._attachRoutingMeta(result, resolvedWindowId, genomeName);
     }
@@ -2487,6 +2493,7 @@ class StandardClaudeMCPServer extends EventEmitter {
   }
 
   _releaseToolGateway() {
+    this._gatewayLifetime.abort(new Error('The MCP server stopped'));
     if (this.toolGateway && this.toolGateway.onUnroutedProgress === this._gatewayProgressForwarder) {
       this.toolGateway.onUnroutedProgress = null;
     }

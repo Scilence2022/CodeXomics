@@ -76,7 +76,7 @@ Options that apply to every command:
 | `--pretty`          | Indent the JSON                                                                                       |
 | `--window <id>`     | Run in this genome window (from `codexomics windows`) instead of the focused one                      |
 | `--timeout <s>`     | Overall deadline in seconds (default 150; `chat` 330). The app is told to stop when it passes         |
-| `--url <url>`       | Use an MCP server instead of the local app (also `CODEXOMICS_MCP_URL`); see [Remote use](#remote-use) |
+| `--url <url>`       | Use an MCP server instead of the local app (also `CODEXOMICS_CLI_URL`); see [Remote use](#remote-use) |
 | `--key-file <path>` | MCP key for `--url`, instead of `CODEXOMICS_MCP_KEY` / `CODEXOMICS_MCP_MASTER_KEY`                    |
 
 ### Passing tool arguments
@@ -164,7 +164,7 @@ On failure, `ok` is `false`, `data` is `null`, and `error` carries `code`, `mess
 
 ## Remote use
 
-`--url` (or `CODEXOMICS_MCP_URL`) sends the same commands to a CodeXomics [MCP server](MCP_SERVER_GUIDE.md) instead, for example one on another machine. That path follows MCP rules: it needs an MCP key, offers the MCP tool list, is limited by the key's scopes and the server's mode, and uses the server's 30-second (tools mode) or 120-second (agent mode) limits. `chat` over MCP returns only the final answer.
+`--url` (or `CODEXOMICS_CLI_URL`) sends the same commands to a CodeXomics [MCP server](MCP_SERVER_GUIDE.md) instead, for example one on another machine. That path follows MCP rules: it needs an MCP key, offers the MCP tool list, is limited by the key's scopes and the server's mode, and uses the server's 30-second (tools mode) or 120-second (agent mode) limits. `chat` over MCP returns only the final answer.
 
 ```bash
 export CODEXOMICS_MCP_KEY='the-key-the-server-was-started-with'

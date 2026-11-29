@@ -82,6 +82,11 @@
     return new Set(done.flatMap((word, index) => (done[index - 1] === '--param' ? [word.split('=')[0]] : [])));
   }
 
+  /** Quote a completed value the way the console tokenizer reads it back. */
+  function quoteValue(value) {
+    return /^[^\s'"\\]*$/.test(value) && value !== '' ? value : `'${value.replace(/'/g, `'\\''`)}'`;
+  }
+
   function valueSuggestions(spec, valuePrefix, context) {
     let values = [];
     if (spec?.enum?.length) values = spec.enum;
@@ -90,7 +95,7 @@
     const lowered = valuePrefix.toLowerCase();
     return values
       .filter(value => String(value).toLowerCase().startsWith(lowered))
-      .map(value => ({ label: String(value), detail: '', insert: `${spec.name}=${value}` }));
+      .map(value => ({ label: String(value), detail: '', insert: `${spec.name}=${quoteValue(String(value))}` }));
   }
 
   /**

@@ -116,7 +116,13 @@ class CliControlServer {
     }
     try {
       await this._prepareDirectory();
-      if (this.platform !== 'win32' && fs.existsSync(socketPath)) {
+      const socketExists =
+        this.platform !== 'win32' &&
+        (await fs.promises.access(socketPath).then(
+          () => true,
+          () => false
+        ));
+      if (socketExists) {
         if (await this._isSocketLive(socketPath)) {
           this.logger.warn?.(
             `[CLI] Another CodeXomics instance already serves ${socketPath}; command-line control stays with it.`
