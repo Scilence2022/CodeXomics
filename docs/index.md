@@ -40,6 +40,14 @@ This site documents the current source, version `0.723.0` (`v0.723` display). Se
 
   [:octicons-arrow-right-24: MCP Server](user-guides/MCP_SERVER_GUIDE.md)
 
+- :material-console:{ .lg .middle } **Command Line**
+
+  ***
+
+  Run the same tools from a shell, a script, or the in-app Command Line window, with JSON output.
+
+  [:octicons-arrow-right-24: Command Line](user-guides/CLI.md)
+
 - :material-code-tags:{ .lg .middle } **Developer Guide**
 
   ***
@@ -80,9 +88,15 @@ Load a genome with **File → Load File → Genome File**. To use the ChatBox, o
 - Expose plugin functions to AI tool calling.
 - Serve and test marketplace plugins through `packages/marketplace-server/`.
 
+### Command Line
+
+- Run any built-in tool from a shell or script with `codexomics call <tool>`, or ask the agent with `codexomics chat`. `--json` prints one envelope with stable exit codes. It works whenever the app is open, with no MCP server or key. [Command-Line Interface](user-guides/CLI.md)
+- Open the in-app **Command Line** window from the **CLI** toolbar button or **Tools → Command Line…** for completion, history, copy on select, and a shell command for every run. [Command Line Window](user-guides/CLI.md#command-line-window)
+
 ### MCP Integration
 
 - Start Electron with the authenticated MCP listener to give clients access to genome windows. Use tools mode for direct calls or agent mode to delegate natural-language prompts to the ChatBox. [MCP Server Guide](user-guides/MCP_SERVER_GUIDE.md)
+- ChatBox, MCP clients and the command line run tools through the same executor. [Tool Entry Points](architecture/TOOL_ENTRY_POINTS.md)
 
 ## Screenshots
 
@@ -121,6 +135,7 @@ Designed primers rendered directly on the sequence view.
 | New users            | [Getting Started](user-guides/GETTING_STARTED.md)                                           |
 | Daily usage          | [User Guide](user-guides/USER_GUIDE.md)                                                     |
 | MCP clients          | [MCP Server Guide](user-guides/MCP_SERVER_GUIDE.md)                                         |
+| Shell and scripts    | [Command-Line Interface](user-guides/CLI.md)                                                |
 | Plugin users         | [Plugin Marketplace Guide](user-guides/PLUGIN_MARKETPLACE_GUIDE.md)                         |
 | Developers           | [Developer Guide](developer-guides/DEVELOPER_GUIDE.md)                                      |
 | AI coding assistants | [AI Assistant Guidelines](developer-guides/AI_ASSISTANT_GUIDELINES.md)                      |

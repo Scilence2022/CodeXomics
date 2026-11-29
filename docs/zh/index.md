@@ -61,6 +61,27 @@ API key 仅应填写在本机应用的配置中，不要提交到源码仓库。
 
 助手会根据请求选择工具，更新当前视图，并在 ChatBox 中返回结果。复杂任务可以由多个专用 agent 协作完成。更多操作见英文 [User Guide](../user-guides/USER_GUIDE.md)。
 
+## 命令行（CLI）
+
+CodeXomics 的工具有三个并列入口：应用内的 ChatBox、供外部 AI 客户端使用的 MCP Server，以及面向用户和脚本的命令行。三者通过同一个执行器运行工具，同一条调用的结果一致。命令行只要应用在运行就可用，不需要启动 MCP Server，也不需要密钥。
+
+**在应用内使用**：点击基因组工具栏右端的 **CLI**（`>_`）按钮，或选择 **Tools → Command Line…**，快捷键 <kbd>⌘⌥⇧C</kbd>（Windows/Linux 为 <kbd>Ctrl+Alt+Shift+C</kbd>）。命令行窗口提供：
+
+- Tab 补全命令、工具名、参数名（必填项优先）和参数值（当前基因组的染色体、枚举值、`true`/`false`），灰色内联提示按 <kbd>→</kbd> 接受；
+- 历史记录（<kbd>↑</kbd> <kbd>↓</kbd>）、彩色 JSON 输出、每条命令的退出码与耗时；
+- 选中即复制、右键菜单（复制、粘贴、复制命令、复制输出、重新运行等）、中键粘贴；粘贴时自动去掉 `$ ` 和 `codexomics` 前缀；
+- **Stop** 或 <kbd>Ctrl+C</kbd> 取消正在运行的命令。
+
+**在终端或脚本中使用**（源码目录中先运行一次 `npm link`，或直接用 `node bin/codexomics.js`）：
+
+```bash
+codexomics status
+codexomics call navigate_to_position --param chromosome=COLI-K12 --param start=360000 --param end=368000 --json
+codexomics chat "lacZ 在哪里？"
+```
+
+加上 `--json` 后，标准输出只有一个 JSON 结果，并带固定的退出码（例如 `3` 表示应用或基因组窗口不可用，`7` 表示 ChatBox 正在修改该基因组，可稍后重试）。完整说明见 [Command-Line Interface](../user-guides/CLI.md)。
+
 ## MCP Server
 
 如果客户端需要操作已加载的基因组，请同时启动 Electron 和带认证的 MCP 服务。
@@ -83,6 +104,7 @@ Agent 模式提供 `codexomics_chat`、`list_genome_windows` 和 `switch_active_
 - [Getting Started](../user-guides/GETTING_STARTED.md)
 - [User Guide](../user-guides/USER_GUIDE.md)
 - [MCP Server Guide](../user-guides/MCP_SERVER_GUIDE.md)
+- [Command-Line Interface](../user-guides/CLI.md)
 - [BLAST Guide](../reference/BLAST_GUIDE.md)
 - [Developer Guide](../developer-guides/DEVELOPER_GUIDE.md)
 - [Benchmark Testing](../user-guides/USER_GUIDE.md#benchmark-testing)

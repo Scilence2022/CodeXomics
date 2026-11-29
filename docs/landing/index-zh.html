@@ -372,6 +372,17 @@ npm start</code></pre>
           </div>
         </div>
       </section>
+      <section id="cli">
+        <div class="wrap">
+          <h2>用命令行驱动 CodeXomics</h2>
+          <p class="intro">
+            应用运行时即可在终端、脚本或应用内的命令行窗口中调用与 ChatBox 相同的工具，无需启动 MCP 服务或配置密钥。命令行窗口支持补全、历史记录、选中即复制和 JSON 输出。
+          </p>
+          <pre><code>npm run cli -- status
+npm run cli -- call navigate_to_position --param chromosome=COLI-K12 --param start=1 --param end=10000 --json</code></pre>
+          <p>在应用中点击工具栏的 <code>CLI</code> 按钮或选择 <code>Tools → Command Line…</code>。<a href="../user-guides/CLI/">命令行指南</a></p>
+        </div>
+      </section>
       <section id="mcp">
         <div class="wrap">
           <h2>通过 MCP 连接外部客户端</h2>

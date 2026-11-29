@@ -119,6 +119,7 @@ nav:
       - Plugin System: architecture/PLUGIN_SYSTEM_DEEP_ANALYSIS.md
       - Track System: architecture/TRACK_SYSTEM_ANALYSIS.md
       - Workspace: architecture/WORKSPACE_ARCHITECTURE.md
+      - Tool Entry Points: architecture/TOOL_ENTRY_POINTS.md
   - Reference:
       - BLAST Guide: reference/BLAST_GUIDE.md
       - Smart Execution: reference/SMART_EXECUTION_GUIDE.md

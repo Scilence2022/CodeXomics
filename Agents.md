@@ -42,6 +42,7 @@ Current local facts to keep in mind:
 - `tools_registry/` contains 218 tool schemas across 18 category directories. `tool_categories.yaml` is category metadata.
 - `builtInToolsMap` maps 185 built-in tools.
 - MCP tools mode advertises 134 tools to an administrator. Scoped credentials receive a filtered list.
+- The CLI offers 162 tools: the built-ins whose `surfaces` include `cli` (16 are ChatBox-only).
 - MCP agent mode exposes only `codexomics_chat`, `list_genome_windows`, and `switch_active_window`.
 
 ## 3. Keyword Regex Rules
@@ -250,6 +251,7 @@ names, and drops the fields the verification chain keys on.
 - `setMode()` must call `sendToolListChanged()` so clients refresh the exposed tool list.
 - When `conversationState.isProcessing` is true, agent prompt execution should return a busy error rather than starting a second ChatBox run.
 - Client-delegated MCP calls should use `chatManager.executeToolByName()`. Legacy category switch routing is obsolete.
+- In the app, genome-window calls go through the shared `ToolGateway` (section 7a); keep MCP-only state such as session window pins in the server.
 
 ## 7a. Command-Line And ToolGateway Rules
 

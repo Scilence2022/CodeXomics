@@ -35,6 +35,11 @@ Core entry points:
   - `mcp-lifecycle.js`
   - `ipc-handlers.js`
   - `project-ipc.js`
+  - `tool-gateway.js` - the one main-process path into a genome window (MCP and CLI).
+  - `cli-control-server.js` - the CLI's local socket; starts with the app.
+  - `cli-console.js` - the in-app Command Line window.
+- `src/cli/` - the `codexomics` client (`codexomics-cli.js`) and command-line tokenizer; `bin/codexomics.js` is the entry point.
+- `src/shared/` - modules shared by main, renderer and CLI (`tool-side-effects.js`, `cli-control-paths.js`, …).
 - `src/renderer/modules/` - Renderer application logic.
   - `ChatManager.js` - LLM orchestration and dynamic tool injection.
   - `MultiAgentSystem.js` - Agent selection, scoring, and routing.
@@ -162,6 +167,14 @@ Modes:
 
 - Streamable HTTP uses `/mcp` and legacy SSE uses `/sse` on port `3002`. The WebSocket compatibility listener uses port `3003`.
 - Start with `npm run start-with-mcp` for access to Electron genome windows through main-process IPC. The standalone server supports server-side development.
+
+### Command Line And ToolGateway
+
+- Three entry points share one executor: ChatBox calls `executeToolByName()` directly; MCP and the CLI reach it through `ToolGateway` and the renderer's `InternalMCPServer`. See `docs/architecture/TOOL_ENTRY_POINTS.md`.
+- The CLI never needs the MCP server. `CliControlServer` listens on `~/.codexomics/cli.sock` (named pipe on Windows) with a per-launch token; over-long socket paths fall back to the user temp directory.
+- The CLI catalog is built-in tools whose YAML `surfaces` include `cli` (162). MCP still lists `src/mcp-tools/` (134).
+- CLI calls are marked `source: 'cli'` and `mutating`; mutating ones are refused (`BUSY`) during a ChatBox turn.
+- Fixed alongside: `InternalMCPServer` started after a fixed 200 ms delay and could miss its script on a cold start, leaving every MCP genome call to time out; it now waits for the script. The preload bridge blocked `mcp-agent-progress`, so agent progress never reached MCP clients. The dead `tool-execution` / `execute-tool-request` IPC route was removed.
 
 ## 7. LLM Configuration
 
@@ -361,6 +374,7 @@ npm start
 npm run dev
 npm run mcp-server
 npm run start-with-mcp
+npm run cli -- status
 npm run marketplace:start
 npm run start-full
 npm test

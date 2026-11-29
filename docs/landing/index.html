@@ -460,6 +460,11 @@
       <p>Connect a compatible client to the authenticated Electron MCP listener. Call individual tools or delegate a prompt to the ChatBox in agent mode.</p>
     </div>
     <div class="card reveal">
+      <div class="icon">⌨️</div>
+      <h3>Command Line</h3>
+      <p>Run the same tools from a shell, a script, or the in-app Command Line window, with completion, JSON output, and stable exit codes. No server or key needed while the app is open.</p>
+    </div>
+    <div class="card reveal">
       <div class="icon">🧩</div>
       <h3>Plugin Marketplace</h3>
       <p>VS Code-inspired extension architecture with activation events, contribution and command registries, marketplace support, and security validation.</p>
@@ -557,13 +562,16 @@
       <li><b>Configure an AI provider</b> and choose a default model under <code>Options → Configure LLM Providers</code>.</li>
       <li><b>Load a genome</b> via <code>File → Load File → Genome File</code> or open a <code>.prj.GAI</code> project.</li>
       <li><b>Ask the assistant</b> to navigate, visualize, and analyze — it executes real tools against your session.</li>
-      <li><b>Extend it</b> with plugins from the marketplace, or drive it from any MCP client.</li>
+      <li><b>Extend it</b> with plugins from the marketplace, drive it from any MCP client, or script it with the <code>codexomics</code> command line.</li>
     </ol>
     <div class="term reveal">
       <div><span class="c"># build from source</span></div>
       <div><span class="p">$</span> <span class="cmd">git clone https://github.com/Scilence2022/CodeXomics.git</span></div>
       <div><span class="p">$</span> <span class="cmd">cd CodeXomics && npm install</span></div>
       <div><span class="p">$</span> <span class="cmd">npm start</span></div>
+      <div>&nbsp;</div>
+      <div><span class="c"># drive the running app from a shell</span></div>
+      <div><span class="p">$</span> <span class="cmd">npm run cli -- call compute_gc --param sequence=ATGC --json</span></div>
       <div>&nbsp;</div>
       <div><span class="c"># standalone MCP server</span></div>
       <div><span class="p">$</span> <span class="cmd">npm run mcp-server</span></div>
