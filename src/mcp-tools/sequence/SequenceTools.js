@@ -291,7 +291,7 @@ class SequenceTools {
       simulate_gel_electrophoresis: {
         name: 'simulate_gel_electrophoresis',
         description:
-          'Simulate agarose gel electrophoresis to visualize restriction digest fragments. Visualization-only tool — call virtual_digest first and pass its fragmentDetails.',
+          'Simulate agarose gel electrophoresis to visualize restriction digest fragments and open the Gel Electrophoresis window to show the gel (no separate toggle_gel_electrophoresis call is needed). Visualization-only tool — call virtual_digest first and pass its fragmentDetails.',
         parameters: {
           type: 'object',
           properties: {

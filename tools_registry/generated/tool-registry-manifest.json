@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-11-29T03:13:19.814Z",
-  "registryHash": "31f0c9790e35effc8c21c0786882650504ea856d3a8b8769608183ba5fda085a",
+  "generatedAt": "2026-11-29T08:51:50.698Z",
+  "registryHash": "4f47ecf47db86af2d4cbb486ec2ddda025caa51cb8423d570ce0dc38d787981e",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -22505,7 +22505,7 @@
     },
     {
       "name": "simulate_gel_electrophoresis",
-      "description": "Simulate agarose gel electrophoresis to visualize restriction digest fragments. Renders DNA bands on a virtual gel. This is a visualization-only tool — it does NOT perform digestion. Call virtual_digest first and pass its fragmentDetails to this tool.",
+      "description": "Simulate agarose gel electrophoresis to visualize restriction digest fragments. Renders DNA bands on a virtual gel and opens the Gel Electrophoresis window to show it, so no separate toggle_gel_electrophoresis call is needed. This is a visualization-only tool — it does NOT perform digestion. Call virtual_digest first and pass its fragmentDetails to this tool.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -25556,7 +25556,7 @@
     {
       "name": "toggle_gel_electrophoresis",
       "version": "1.0.0",
-      "description": "Open, close, or toggle the Gel Electrophoresis results window. Opening keeps the latest simulation available.",
+      "description": "Open, close, or toggle the Gel Electrophoresis results window. Opening keeps the latest simulation available. simulate_gel_electrophoresis already opens this window with its gel, so call this only to reopen or close it later.",
       "category": "system",
       "subcategory": "interface_controls",
       "keywords": [
@@ -49086,7 +49086,7 @@
     },
     "simulate_gel_electrophoresis": {
       "name": "simulate_gel_electrophoresis",
-      "description": "Simulate agarose gel electrophoresis to visualize restriction digest fragments. Renders DNA bands on a virtual gel. This is a visualization-only tool — it does NOT perform digestion. Call virtual_digest first and pass its fragmentDetails to this tool.",
+      "description": "Simulate agarose gel electrophoresis to visualize restriction digest fragments. Renders DNA bands on a virtual gel and opens the Gel Electrophoresis window to show it, so no separate toggle_gel_electrophoresis call is needed. This is a visualization-only tool — it does NOT perform digestion. Call virtual_digest first and pass its fragmentDetails to this tool.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -52137,7 +52137,7 @@
     "toggle_gel_electrophoresis": {
       "name": "toggle_gel_electrophoresis",
       "version": "1.0.0",
-      "description": "Open, close, or toggle the Gel Electrophoresis results window. Opening keeps the latest simulation available.",
+      "description": "Open, close, or toggle the Gel Electrophoresis results window. Opening keeps the latest simulation available. simulate_gel_electrophoresis already opens this window with its gel, so call this only to reopen or close it later.",
       "category": "system",
       "subcategory": "interface_controls",
       "keywords": [

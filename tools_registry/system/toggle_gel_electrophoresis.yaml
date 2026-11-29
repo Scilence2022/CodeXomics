@@ -1,6 +1,6 @@
 name: 'toggle_gel_electrophoresis'
 version: '1.0.0'
-description: 'Open, close, or toggle the Gel Electrophoresis results window. Opening keeps the latest simulation available.'
+description: 'Open, close, or toggle the Gel Electrophoresis results window. Opening keeps the latest simulation available. simulate_gel_electrophoresis already opens this window with its gel, so call this only to reopen or close it later.'
 category: 'system'
 subcategory: 'interface_controls'
 keywords:

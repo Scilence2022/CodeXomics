@@ -118,6 +118,40 @@ describe('GelElectrophoresisService - simulateGelElectrophoresis', () => {
       expect(result).toMatchObject({ success: false, error: expect.stringContaining('Fragment 2') });
     }
   );
+
+  // gel_auto_03: the result said nothing about the window, so the model
+  // followed a successful simulation with toggle_gel_electrophoresis(open).
+  it('reports that the gel window is open after drawing the gel', async () => {
+    const shown = createService();
+    shown.openGelWindow = () => true;
+    shown._fitGelWindow = () => {};
+
+    const result = await shown.simulateGelElectrophoresis({ fragments: [{ length: 1000 }] });
+
+    expect(result.gelWindow).toBe('open');
+    expect(result.message).toContain('now open');
+  });
+
+  it('does not claim an open window when there is none', async () => {
+    const result = await service.simulateGelElectrophoresis({ fragments: [1000] });
+
+    expect(result.gelWindow).toBe('unavailable');
+    expect(result.message).toBeUndefined();
+  });
+
+  it('tells the model, in every registry, that the simulation opens the window', () => {
+    const read = relativePath => fs.readFileSync(path.join(process.cwd(), relativePath), 'utf-8');
+    const sources = [
+      read('tools_registry/sequence/simulate_gel_electrophoresis.yaml'),
+      read('src/mcp-tools/sequence/SequenceTools.js').match(
+        /simulate_gel_electrophoresis: \{[\s\S]*?description:[\s\S]*?',/
+      )[0],
+    ];
+    for (const source of sources) {
+      expect(source).toMatch(/open\w* the Gel Electrophoresis window/);
+      expect(source).toContain('no separate toggle_gel_electrophoresis call is needed');
+    }
+  });
 });
 
 describe('GelElectrophoresisService - listMarkers', () => {

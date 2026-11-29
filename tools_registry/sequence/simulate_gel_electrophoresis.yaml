@@ -1,5 +1,5 @@
 name: 'simulate_gel_electrophoresis'
-description: 'Simulate agarose gel electrophoresis to visualize restriction digest fragments. Renders DNA bands on a virtual gel. This is a visualization-only tool — it does NOT perform digestion. Call virtual_digest first and pass its fragmentDetails to this tool.'
+description: 'Simulate agarose gel electrophoresis to visualize restriction digest fragments. Renders DNA bands on a virtual gel and opens the Gel Electrophoresis window to show it, so no separate toggle_gel_electrophoresis call is needed. This is a visualization-only tool — it does NOT perform digestion. Call virtual_digest first and pass its fragmentDetails to this tool.'
 parameters:
   type: 'object'
   properties:

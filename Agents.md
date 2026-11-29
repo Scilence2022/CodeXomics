@@ -138,6 +138,10 @@ Skills are multi-step workflow documents, not tools. See `docs/developer-guides/
   re-create an AbortController mid-request; a missing controller means the turn was cancelled.
 - `sendToLLM()` rethrows `AbortError`. `sendMessage()`, `sendMessageProgrammatically()` and
   `processAgentPrompt()` each render their own cancellation message from it.
+- Tool requests are not provider requests, but a stalled `fetch()` inside a tool holds the whole
+  round just the same. Bound every request a network tool makes and honour the turn's abort
+  signal (`ProteinService.fetchBounded()` for UniProt and EBI calls), and keep a tool's total
+  wait, polling included, within the `execution.timeout` its YAML declares.
 
 ## 5c. Context Budget Rules
 
