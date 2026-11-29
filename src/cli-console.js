@@ -4,7 +4,9 @@
 
 (() => {
   const api = window.codexomicsConsole;
+  const helpers = window.CliConsoleHelpers;
   const HISTORY_KEY = 'codexomics.cliConsole.history';
+  const COPY_ON_SELECT_KEY = 'codexomics.cliConsole.copyOnSelect';
   const HISTORY_LIMIT = 200;
   const MAX_SUGGESTIONS = 60;
 
@@ -19,30 +21,6 @@
     130: 'stopped',
   };
 
-  const COMMANDS = [
-    { label: 'status', detail: 'App version, windows, tools, MCP state' },
-    { label: 'windows', detail: 'Open genome windows and their ids' },
-    { label: 'tools list', detail: 'Tools you can call' },
-    { label: 'tools describe', detail: "One tool's parameters" },
-    { label: 'call', detail: 'Run a tool' },
-    { label: 'chat', detail: 'Ask the in-app agent' },
-    { label: 'help', detail: 'Usage, options and exit codes' },
-  ];
-
-  const FLAGS = {
-    common: [
-      { label: '--json', detail: 'One JSON envelope' },
-      { label: '--window', detail: 'Target a genome window' },
-      { label: '--timeout', detail: 'Deadline in seconds' },
-    ],
-    call: [
-      { label: '--param', detail: 'key=value, typed from the schema' },
-      { label: '--args', detail: 'JSON object of arguments' },
-    ],
-    chat: [{ label: '--multi-agent', detail: 'Multi-agent coordination' }],
-    'tools list': [{ label: '--full', detail: 'Include input schemas' }],
-  };
-
   const $ = id => document.getElementById(id);
   const terminal = $('terminal');
   const transcript = $('transcript');
@@ -52,11 +30,19 @@
   const runButton = $('runButton');
   const stopButton = $('stopButton');
   const suggestionsList = $('suggestions');
+  const ghostTyped = $('ghostTyped');
+  const ghostRest = $('ghostRest');
+  const paramHint = $('paramHint');
+  const queueNotice = $('queueNotice');
+  const contextMenu = $('contextMenu');
+  const toast = $('toast');
+  const copyOnSelectToggle = $('copyOnSelect');
   const statusDot = $('statusDot');
   const connectionText = $('connectionText');
 
   let catalog = [];
   let info = null;
+  let chromosomes = [];
   let running = null;
   const earlyEvents = new Map();
   let history = loadHistory();
@@ -64,6 +50,11 @@
   let draft = '';
   let suggestions = [];
   let selectedSuggestion = -1;
+  let ghost = '';
+  let pasteQueue = [];
+  let lastEntry = null;
+  let lastCopiedSelection = '';
+  let toastTimer = null;
 
   // ---------------------------------------------------------------- helpers
 
@@ -102,12 +93,25 @@
     terminal.scrollTop = terminal.scrollHeight;
   }
 
-  function firstSentence(text) {
-    const line = String(text || '')
-      .split('\n')[0]
-      .trim();
-    const match = line.match(/^(.{1,140}?[.!?])(\s|$)/);
-    return match ? match[1] : line.slice(0, 140);
+  function showToast(message) {
+    toast.textContent = message;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toast.hidden = true;
+    }, 1400);
+  }
+
+  async function copyToClipboard(text, what = 'text') {
+    if (!text) return false;
+    try {
+      await api.copy(text);
+      showToast(`Copied ${what} (${text.length.toLocaleString()} characters)`);
+      return true;
+    } catch (error) {
+      showToast(`Could not copy: ${cleanIpcError(error)}`);
+      return false;
+    }
   }
 
   /** Append pretty JSON with syntax colouring, built from text nodes only. */
@@ -133,6 +137,11 @@
 
   // ------------------------------------------------------------- connection
 
+  function focusedWindowId() {
+    const windows = info?.windows || [];
+    return (windows.find(window => window.isFocused) || windows[0])?.windowId || null;
+  }
+
   async function refreshInfo() {
     try {
       info = await api.info();
@@ -152,6 +161,19 @@
     } catch (error) {
       statusDot.className = 'status-dot error';
       connectionText.textContent = cleanIpcError(error);
+    }
+  }
+
+  async function refreshChromosomes() {
+    const windowId = focusedWindowId();
+    if (!windowId) {
+      chromosomes = [];
+      return;
+    }
+    try {
+      chromosomes = await api.chromosomes(windowId);
+    } catch {
+      chromosomes = [];
     }
   }
 
@@ -183,8 +205,11 @@
     const output = element('pre', 'entry-output');
     entry.append(head, output);
     transcript.append(entry);
+    const view = { entry, meta, badge, output, stdout: '', line, shellCommand: `codexomics ${line}` };
+    entry.cliView = view;
+    lastEntry = view;
     scrollToEnd();
-    return { entry, meta, badge, output, stdout: '', shellCommand: `codexomics ${line}` };
+    return view;
   }
 
   function appendStderr(view, text) {
@@ -238,10 +263,10 @@
     const copyCommand = element('button', 'entry-action', 'Copy command');
     copyCommand.type = 'button';
     copyCommand.title = 'Copy as a shell command';
-    copyCommand.addEventListener('click', () => copyText(copyCommand, view.shellCommand));
+    copyCommand.addEventListener('click', () => copyToClipboard(view.shellCommand, 'command'));
     const copyOutput = element('button', 'entry-action', 'Copy output');
     copyOutput.type = 'button';
-    copyOutput.addEventListener('click', () => copyText(copyOutput, view.output.textContent));
+    copyOutput.addEventListener('click', () => copyToClipboard(view.output.textContent, 'output'));
     view.meta.append(copyCommand, copyOutput);
     if (!view.output.textContent) view.output.remove();
     scrollToEnd();
@@ -257,17 +282,19 @@
     running = null;
     setRunning(false);
     finishEntry(view, event.exitCode, event.durationMs);
-    refreshInfo();
+    refreshInfo().then(refreshChromosomes);
+    takeNextQueued();
     input.focus();
   }
 
   async function execute(rawLine) {
-    const line = rawLine.trim().replace(/^codexomics\s+/, '');
+    const [line] = helpers.normalizePastedCommands(rawLine);
     if (!line || running) return;
     remember(line);
     hideSuggestions();
     input.value = '';
     draft = '';
+    updateAssist();
     const view = createEntry(line);
     let started;
     try {
@@ -276,6 +303,7 @@
       view.output.append(element('span', 'stderr', `${cleanIpcError(error)}\n`));
       view.badge.className = 'exit-badge fail';
       view.badge.textContent = 'not run';
+      takeNextQueued();
       return;
     }
     view.shellCommand = started.shellCommand;
@@ -290,101 +318,226 @@
     if (running) await api.cancel(running.runId).catch(() => undefined);
   }
 
-  async function copyText(button, text) {
-    const label = button.textContent;
-    try {
-      await navigator.clipboard.writeText(text);
-      button.textContent = 'Copied';
-    } catch {
-      button.textContent = 'Copy failed';
-    }
-    setTimeout(() => {
-      button.textContent = label;
-    }, 1200);
-  }
-
   function clearTranscript() {
     transcript.replaceChildren();
     welcome.hidden = false;
+    lastEntry = null;
   }
 
-  // ------------------------------------------------------------ completion
+  // ------------------------------------------------------- paste and queue
 
-  function analyse(text) {
-    const words = text.split(/\s+/);
-    const current = words.pop() || '';
-    const done = words.filter(Boolean);
-    return { done, current };
+  function updateQueueNotice() {
+    if (pasteQueue.length === 0) {
+      queueNotice.hidden = true;
+      return;
+    }
+    queueNotice.textContent = `${pasteQueue.length} more pasted command${pasteQueue.length === 1 ? '' : 's'} will appear here one at a time. Esc discards them.`;
+    queueNotice.hidden = false;
   }
 
-  function commandOf(done) {
-    if (done[0] === 'tools') return done[1] ? `tools ${done[1]}` : 'tools';
-    return done[0] || '';
+  function takeNextQueued() {
+    if (pasteQueue.length === 0 || input.value.trim()) return;
+    input.value = pasteQueue.shift();
+    input.setSelectionRange(input.value.length, input.value.length);
+    updateQueueNotice();
+    updateAssist();
   }
 
-  function toolFor(done) {
-    const command = commandOf(done);
-    const name = command === 'call' ? done[1] : command === 'tools describe' ? done[2] : null;
-    return name ? catalog.find(tool => tool.name === name) : null;
+  function insertAtCursor(text) {
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? input.value.length;
+    input.value = `${input.value.slice(0, start)}${text}${input.value.slice(end)}`;
+    const position = start + text.length;
+    input.setSelectionRange(position, position);
+    input.focus();
+    updateAssist();
   }
 
-  function computeSuggestions(text) {
-    const { done, current } = analyse(text);
-    const command = commandOf(done);
-    const previous = done[done.length - 1];
-    const lowered = current.toLowerCase();
-    const byPrefix = items => items.filter(item => item.label.toLowerCase().startsWith(lowered));
-
-    if (done.length === 0) return byPrefix(COMMANDS).map(item => ({ ...item, insert: item.label }));
-    if (command === 'tools' && done.length === 1) {
-      return byPrefix([
-        { label: 'list', detail: 'Tools you can call' },
-        { label: 'describe', detail: "One tool's parameters" },
-      ]).map(item => ({ ...item, insert: item.label }));
+  /**
+   * Into an empty command line, pasted text is read as commands (prompts and
+   * the program name removed, one command at a time). Into a command being
+   * typed, it is inserted as a value (see flattenPastedValue).
+   */
+  function pasteText(text) {
+    if (!text) return;
+    if (input.value.trim() === '') {
+      const commands = helpers.normalizePastedCommands(text);
+      if (commands.length === 0) return;
+      input.value = '';
+      insertAtCursor(commands[0]);
+      pasteQueue = commands.slice(1);
+      updateQueueNotice();
+      return;
     }
+    insertAtCursor(helpers.flattenPastedValue(text));
+  }
 
-    const wantsTool = (command === 'call' && done.length === 1) || (command === 'tools describe' && done.length === 2);
-    if (wantsTool && !current.startsWith('-')) {
-      const starts = catalog.filter(tool => tool.name.startsWith(lowered));
-      const contains = catalog.filter(tool => !tool.name.startsWith(lowered) && tool.name.includes(lowered));
-      return [...starts, ...contains].map(tool => ({
-        label: tool.name,
-        detail: firstSentence(tool.description),
-        insert: tool.name,
-      }));
+  async function pasteFromClipboard() {
+    try {
+      pasteText(await api.paste());
+    } catch (error) {
+      showToast(`Could not paste: ${cleanIpcError(error)}`);
     }
+  }
 
-    if (previous === '--param') {
-      const tool = toolFor(done);
-      if (!tool || current.includes('=')) return [];
-      const used = new Set(done.flatMap((word, index) => (done[index - 1] === '--param' ? [word.split('=')[0]] : [])));
-      return tool.parameters
-        .filter(name => !used.has(name) && name.toLowerCase().startsWith(lowered))
-        .map(name => ({
-          label: `${name}=`,
-          detail: tool.required.includes(name) ? 'required' : '',
-          insert: `${name}=`,
-          keepOpen: true,
-        }));
-    }
+  input.addEventListener('paste', event => {
+    event.preventDefault();
+    pasteText(event.clipboardData?.getData('text/plain') || '');
+  });
 
-    if (previous === '--window') {
-      return (info?.windows || [])
-        .filter(window => window.windowId.toLowerCase().startsWith(lowered))
-        .map(window => ({ label: window.windowId, detail: window.genomeName || '', insert: window.windowId }));
-    }
+  // ------------------------------------------------------------- selection
 
-    if (current.startsWith('-')) {
-      const flags = [...FLAGS.common, ...(FLAGS[command] || [])].filter(flag => !done.includes(flag.label));
-      return byPrefix(flags).map(item => ({ ...item, insert: item.label }));
+  function terminalSelectionText() {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed) return '';
+    const range = selection.getRangeAt(0);
+    return terminal.contains(range.commonAncestorContainer) ? selection.toString() : '';
+  }
+
+  function selectTranscript() {
+    const target = transcript.childElementCount > 0 ? transcript : welcome;
+    const range = document.createRange();
+    range.selectNodeContents(target);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  terminal.addEventListener('mouseup', event => {
+    if (event.button !== 0) return;
+    // Let the selection settle (double and triple clicks extend it).
+    setTimeout(() => {
+      const text = terminalSelectionText();
+      if (!text) {
+        lastCopiedSelection = '';
+        if (!contextMenu.hidden) return;
+        if (!event.target.closest('button')) input.focus({ preventScroll: true });
+        return;
+      }
+      if (copyOnSelectToggle.checked && text !== lastCopiedSelection) {
+        lastCopiedSelection = text;
+        copyToClipboard(text, 'selection');
+      }
+    }, 0);
+  });
+
+  // Middle-click pastes into the command line, as in most terminals.
+  for (const target of [terminal, input]) {
+    target.addEventListener('auxclick', event => {
+      if (event.button !== 1) return;
+      event.preventDefault();
+      pasteFromClipboard();
+    });
+  }
+
+  copyOnSelectToggle.checked = localStorage.getItem(COPY_ON_SELECT_KEY) !== 'false';
+  copyOnSelectToggle.addEventListener('change', () => {
+    localStorage.setItem(COPY_ON_SELECT_KEY, String(copyOnSelectToggle.checked));
+    showToast(copyOnSelectToggle.checked ? 'Selecting output now copies it' : 'Copy on select is off');
+  });
+
+  // ---------------------------------------------------------- context menu
+
+  function closeContextMenu() {
+    contextMenu.hidden = true;
+    contextMenu.replaceChildren();
+  }
+
+  function openContextMenu(event, items) {
+    contextMenu.replaceChildren();
+    for (const item of items) {
+      if (item === '-') {
+        contextMenu.append(element('div', 'context-separator'));
+        continue;
+      }
+      const button = element('button', 'context-item');
+      button.type = 'button';
+      button.setAttribute('role', 'menuitem');
+      button.disabled = item.disabled === true;
+      button.append(element('span', '', item.label));
+      if (item.shortcut) button.append(element('span', 'context-shortcut', item.shortcut));
+      button.addEventListener('click', () => {
+        closeContextMenu();
+        item.action();
+      });
+      contextMenu.append(button);
     }
-    return [];
+    contextMenu.hidden = false;
+    const { innerWidth, innerHeight } = window;
+    const rect = contextMenu.getBoundingClientRect();
+    contextMenu.style.left = `${Math.min(event.clientX, innerWidth - rect.width - 8)}px`;
+    contextMenu.style.top = `${Math.min(event.clientY, innerHeight - rect.height - 8)}px`;
+    contextMenu.querySelector('.context-item:not(:disabled)')?.focus();
+  }
+
+  const isMac = navigator.platform.toUpperCase().includes('MAC');
+  const key = letter => (isMac ? `⌘${letter}` : `Ctrl+${letter}`);
+
+  document.addEventListener('contextmenu', event => {
+    event.preventDefault();
+    const inInput = event.target === input;
+    const selected = inInput ? input.value.slice(input.selectionStart, input.selectionEnd) : terminalSelectionText();
+    const entryView = event.target.closest?.('.entry')?.cliView || null;
+    const items = [
+      {
+        label: 'Copy',
+        shortcut: key('C'),
+        disabled: !selected,
+        action: () => copyToClipboard(selected, 'selection'),
+      },
+    ];
+    if (inInput) {
+      items.unshift({
+        label: 'Cut',
+        shortcut: key('X'),
+        disabled: !selected,
+        action: () => {
+          copyToClipboard(selected, 'selection');
+          insertAtCursor('');
+        },
+      });
+    }
+    items.push({ label: 'Paste', shortcut: key('V'), action: pasteFromClipboard });
+    if (entryView) {
+      items.push(
+        '-',
+        { label: 'Copy command', action: () => copyToClipboard(entryView.shellCommand, 'command') },
+        { label: 'Copy output', action: () => copyToClipboard(entryView.output.textContent, 'output') },
+        {
+          label: 'Edit command',
+          action: () => {
+            input.value = entryView.line;
+            input.focus();
+            updateAssist();
+          },
+        },
+        { label: 'Run again', disabled: Boolean(running), action: () => execute(entryView.line) }
+      );
+    }
+    items.push(
+      '-',
+      { label: 'Select all', shortcut: key('A'), action: () => (inInput ? input.select() : selectTranscript()) },
+      { label: 'Clear', shortcut: key('K'), action: clearTranscript }
+    );
+    openContextMenu(event, items);
+  });
+
+  document.addEventListener('mousedown', event => {
+    if (!contextMenu.hidden && !contextMenu.contains(event.target)) closeContextMenu();
+  });
+  window.addEventListener('blur', closeContextMenu);
+  terminal.addEventListener('scroll', closeContextMenu);
+
+  // ------------------------------------------------- completion and hints
+
+  function completionContext() {
+    return { catalog, windows: info?.windows || [], chromosomes };
   }
 
   function renderSuggestions() {
     suggestionsList.replaceChildren();
     if (suggestions.length === 0) {
-      hideSuggestions();
+      suggestionsList.hidden = true;
       return;
     }
     suggestions.slice(0, MAX_SUGGESTIONS).forEach((suggestion, index) => {
@@ -403,20 +556,51 @@
     suggestionsList.children[selectedSuggestion]?.scrollIntoView({ block: 'nearest' });
   }
 
-  function updateSuggestions() {
-    const text = input.value.slice(0, input.selectionStart ?? input.value.length);
-    suggestions = text.trim() ? computeSuggestions(text) : [];
-    // Hide a lone suggestion that is exactly what was typed.
-    const { current } = analyse(text);
-    if (suggestions.length === 1 && suggestions[0].insert === current) suggestions = [];
-    selectedSuggestion = -1;
-    renderSuggestions();
-  }
-
   function hideSuggestions() {
     suggestions = [];
     selectedSuggestion = -1;
     suggestionsList.hidden = true;
+  }
+
+  function cursorAtEnd() {
+    return input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+  }
+
+  function renderGhost() {
+    const fits = input.scrollWidth <= input.clientWidth + 1;
+    ghost = cursorAtEnd() && fits ? helpers.ghostText(input.value, suggestions, history) : '';
+    ghostTyped.textContent = input.value;
+    ghostRest.textContent = ghost;
+  }
+
+  function renderParamHint() {
+    const hint = helpers.parameterHint(input.value, catalog);
+    paramHint.replaceChildren();
+    if (!hint || hint.params.length === 0) {
+      paramHint.hidden = true;
+      return;
+    }
+    paramHint.append(element('span', 'hint-tool', hint.tool));
+    for (const param of hint.params) {
+      const chip = element('span', `hint-param${param.required ? ' required' : ''}${param.used ? ' used' : ''}`);
+      chip.textContent = `${param.name}${param.required ? '*' : ''}`;
+      chip.title = param.required ? 'Required parameter' : 'Optional parameter';
+      paramHint.append(chip);
+    }
+    paramHint.hidden = false;
+  }
+
+  /** Recompute completions, the inline hint and the parameter checklist. */
+  function updateAssist({ showList = true } = {}) {
+    const text = input.value.slice(0, input.selectionStart ?? input.value.length);
+    suggestions = text.trim() ? helpers.computeSuggestions(text, completionContext()) : [];
+    const { current } = helpers.analyse(text);
+    if (suggestions.length === 1 && suggestions[0].insert === current) suggestions = [];
+    selectedSuggestion = -1;
+    if (showList) renderSuggestions();
+    else suggestionsList.hidden = true;
+    renderGhost();
+    renderParamHint();
   }
 
   function applySuggestion(suggestion) {
@@ -429,26 +613,43 @@
     const position = start + suggestion.insert.length + spacer.length;
     input.setSelectionRange(position, position);
     input.focus();
-    updateSuggestions();
+    updateAssist();
+  }
+
+  function acceptGhost() {
+    if (!ghost) return false;
+    input.value += ghost;
+    input.setSelectionRange(input.value.length, input.value.length);
+    updateAssist();
+    return true;
   }
 
   // -------------------------------------------------------------- keyboard
 
   input.addEventListener('input', () => {
     historyIndex = history.length;
-    updateSuggestions();
+    updateAssist();
+  });
+  input.addEventListener('click', () => updateAssist({ showList: false }));
+  input.addEventListener('keyup', event => {
+    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) renderGhost();
   });
 
   input.addEventListener('keydown', event => {
     const open = !suggestionsList.hidden && suggestions.length > 0;
     if (event.key === 'Tab') {
       event.preventDefault();
-      if (!open) updateSuggestions();
+      if (!open) updateAssist();
       if (suggestions.length === 1) applySuggestion(suggestions[0]);
       else if (suggestions.length > 1) {
         selectedSuggestion = (selectedSuggestion + (event.shiftKey ? -1 : 1) + suggestions.length) % suggestions.length;
         renderSuggestions();
-      }
+      } else acceptGhost();
+      return;
+    }
+    if ((event.key === 'ArrowRight' || event.key === 'End') && cursorAtEnd() && ghost) {
+      event.preventDefault();
+      acceptGhost();
       return;
     }
     if (open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
@@ -464,7 +665,12 @@
       return;
     }
     if (event.key === 'Escape') {
-      hideSuggestions();
+      if (open) hideSuggestions();
+      else if (pasteQueue.length) {
+        pasteQueue = [];
+        updateQueueNotice();
+      }
+      renderGhost();
       return;
     }
     if (event.key === 'ArrowUp' && history.length > 0) {
@@ -472,25 +678,52 @@
       if (historyIndex === history.length) draft = input.value;
       historyIndex = Math.max(0, historyIndex - 1);
       input.value = history[historyIndex];
+      updateAssist({ showList: false });
       return;
     }
     if (event.key === 'ArrowDown' && historyIndex < history.length) {
       event.preventDefault();
       historyIndex += 1;
       input.value = historyIndex === history.length ? draft : history[historyIndex];
+      updateAssist({ showList: false });
     }
   });
 
   document.addEventListener('keydown', event => {
-    const modifier = event.ctrlKey || event.metaKey;
-    if (event.ctrlKey && event.key.toLowerCase() === 'c' && running && !window.getSelection()?.toString()) {
-      event.preventDefault();
-      stop();
-    } else if (modifier && event.key.toLowerCase() === 'l') {
+    if (event.key === 'Escape' && !contextMenu.hidden) {
+      closeContextMenu();
+      input.focus();
+      return;
+    }
+    // Ctrl+C stops a running command unless text is selected (then it copies).
+    if (event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'c' && running) {
+      const selected = terminalSelectionText() || input.value.slice(input.selectionStart, input.selectionEnd);
+      if (!selected) {
+        event.preventDefault();
+        stop();
+      }
+      return;
+    }
+    if (event.ctrlKey && event.key.toLowerCase() === 'l') {
       event.preventDefault();
       clearTranscript();
     }
   });
+
+  api.onMenu(action => {
+    if (action === 'select-all') {
+      if (document.activeElement === input) input.select();
+      else selectTranscript();
+    } else if (action === 'copy-last-command') {
+      if (lastEntry) copyToClipboard(lastEntry.shellCommand, 'command');
+    } else if (action === 'copy-last-output') {
+      if (lastEntry) copyToClipboard(lastEntry.output.textContent, 'output');
+    } else if (action === 'clear') {
+      clearTranscript();
+    }
+  });
+
+  // ---------------------------------------------------------------- wiring
 
   form.addEventListener('submit', event => {
     event.preventDefault();
@@ -507,12 +740,9 @@
       input.value = button.dataset.fill;
       input.focus();
       input.setSelectionRange(input.value.length, input.value.length);
-      updateSuggestions();
+      updateAssist();
     });
   }
-  terminal.addEventListener('click', () => {
-    if (!window.getSelection()?.toString()) input.focus();
-  });
 
   api.onOutput(handleOutput);
   api.onExit(handleExit);
@@ -523,5 +753,7 @@
     input.focus();
     await loadCatalog();
     await refreshInfo();
+    await refreshChromosomes();
+    renderGhost();
   })();
 })();

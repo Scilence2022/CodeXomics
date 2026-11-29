@@ -18,7 +18,8 @@ The quickest way in is from CodeXomics itself: click **CLI** (the `>_` button at
 
 The window runs the same `codexomics` program against this app, so every command below works there unchanged; you type it without the `codexomics` prefix. It adds:
 
-- **Tab completion** for commands, tool names, `--param` names from the tool's schema, flags, and window ids.
+- **Completion**: Tab completes commands, tool names, `--param` names (required first), parameter values (chromosomes of the open genome, enum values, `true`/`false`), flags, and window ids. A grey inline suggestion from history or the first completion is accepted with <kbd>→</kbd> or <kbd>End</kbd>. Under the input, `call <tool>` shows its parameters, required ones marked `*`, given ones in green.
+- **Copy and paste**: selecting output copies it (switch **Copy on select** off in the header), and the toast confirms it. Right-click offers Copy, Paste, Copy command, Copy output, Edit command, Run again, Select all and Clear; middle-click pastes. While the window has focus its own Edit menu handles <kbd>⌘/Ctrl</kbd>+<kbd>C</kbd>, <kbd>V</kbd>, <kbd>X</kbd>, <kbd>A</kbd>, plus Copy Last Command (<kbd>⇧</kbd>), Copy Last Output (<kbd>⌥</kbd>) and Clear (<kbd>K</kbd>). Pasting into an empty line removes `$ ` prompts and the `codexomics` name and joins `\` continuations; several pasted commands are offered one at a time. Pasted into a command being typed, a wrapped sequence becomes one argument.
 - **History** with <kbd>↑</kbd> and <kbd>↓</kbd>, kept between sessions.
 - **Coloured JSON** for `--json` output, and an exit badge with the code and duration for each command.
 - **Copy command** to get the exact shell command for a terminal or script, and **Copy output**.

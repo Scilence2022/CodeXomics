@@ -43,11 +43,14 @@ function registerCliConsole(deps) {
     getControlStatus,
     getCatalog,
     listWindows = () => [],
+    listChromosomes = async () => [],
+    onWindowCreated = () => {},
     appVersion,
     isGenomeWindowSender,
     env = process.env,
   } = deps;
   const runCli = deps.runCli || require('../cli/codexomics-cli.js').main;
+  const clipboard = deps.clipboard || require('electron').clipboard;
 
   let consoleWindow = null;
   let activeRun = null;
@@ -79,6 +82,7 @@ function registerCliConsole(deps) {
       }),
     });
     consoleWindow.setMenuBarVisibility(false);
+    onWindowCreated(consoleWindow);
     consoleWindow.once('ready-to-show', () => consoleWindow?.show());
     consoleWindow.on('closed', () => {
       activeRun?.controller.abort(new Error('Console closed'));
@@ -176,13 +180,47 @@ function registerCliConsole(deps) {
   ipcMain.handle('cli-console:catalog', async event => {
     if (!isConsoleSender(event)) throw new Error('Not the command-line console');
     const catalog = await getCatalog();
-    return catalog.map(tool => ({
-      name: tool.name,
-      description: tool.description || '',
-      readOnly: Boolean(tool.readOnly),
-      parameters: Object.keys(tool.inputSchema?.properties || {}),
-      required: Array.isArray(tool.inputSchema?.required) ? tool.inputSchema.required : [],
-    }));
+    return catalog.map(tool => {
+      const properties = tool.inputSchema?.properties || {};
+      const required = Array.isArray(tool.inputSchema?.required) ? tool.inputSchema.required : [];
+      return {
+        name: tool.name,
+        description: tool.description || '',
+        readOnly: Boolean(tool.readOnly),
+        parameters: Object.keys(properties),
+        required,
+        params: Object.entries(properties).map(([name, schema]) => ({
+          name,
+          type: Array.isArray(schema?.type) ? schema.type.join('|') : schema?.type || null,
+          enum: Array.isArray(schema?.enum) ? schema.enum.slice(0, 50).map(String) : null,
+          description: typeof schema?.description === 'string' ? schema.description.split('\n')[0].slice(0, 160) : '',
+          required: required.includes(name),
+        })),
+      };
+    });
+  });
+
+  ipcMain.handle('cli-console:chromosomes', async (event, windowId) => {
+    if (!isConsoleSender(event)) throw new Error('Not the command-line console');
+    try {
+      return await listChromosomes(typeof windowId === 'string' ? windowId : null);
+    } catch {
+      return [];
+    }
+  });
+
+  // The page is sandboxed, so the clipboard goes through here, for this window only.
+  ipcMain.handle('cli-console:clipboard-write', (event, text) => {
+    if (!isConsoleSender(event)) throw new Error('Not the command-line console');
+    const value = String(text ?? '');
+    if (value.length > 8 * 1024 * 1024) throw new Error('That is too much text to copy');
+    clipboard.writeText(value);
+    return { length: value.length };
+  });
+
+  ipcMain.handle('cli-console:clipboard-read', event => {
+    if (!isConsoleSender(event)) throw new Error('Not the command-line console');
+    return clipboard.readText();
   });
 
   ipcMain.handle('cli-console:run', (event, line) => {

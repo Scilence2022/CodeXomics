@@ -461,6 +461,19 @@ app.whenReady().then(async () => {
     getControlStatus: () => cliControlStatus,
     getCatalog: () => cliControlServer.getCatalog(),
     listWindows: () => toolGateway.listWindows(),
+    // Read-only lookup for `chromosome=` completion; it runs like any read-only CLI call.
+    listChromosomes: async windowId => {
+      const reply = await toolGateway.execute({
+        toolName: 'get_chromosome_list',
+        parameters: {},
+        windowId,
+        executionContext: { source: 'cli', authenticated: true, principal: 'cli:console', mutating: false },
+        timeoutMs: 5000,
+      });
+      const list = reply?.result?.chromosomes || reply?.chromosomes || [];
+      return list.map(entry => (typeof entry === 'string' ? entry : entry?.name)).filter(Boolean);
+    },
+    onWindowCreated: window => mb.createCliConsoleMenu(window),
     appVersion: VERSION_INFO.version,
     isGenomeWindowSender: event =>
       [...wr.windowRegistry.values()].some(entry => (entry.window || entry)?.webContents === event.sender),

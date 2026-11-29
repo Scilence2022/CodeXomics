@@ -39,6 +39,8 @@ describe('Command Line window runner', () => {
   let runCli;
   let control;
   let console_;
+  let clipboardText;
+  let chromosomesFail;
 
   const consoleSender = { id: 'console' };
 
@@ -62,6 +64,8 @@ describe('Command Line window runner', () => {
     vi.resetModules();
     handlers = new Map();
     sent = [];
+    clipboardText = '';
+    chromosomesFail = false;
     ipcMain = { handle: (channel, handler) => handlers.set(channel, handler) };
     control = { status: 'listening', socketPath: '/tmp/x.sock' };
     runCli = vi.fn(async (argv, io) => {
@@ -83,6 +87,16 @@ describe('Command Line window runner', () => {
         },
       ],
       listWindows: () => [{ windowId: 'w1', genomeName: 'ECOLI.gbk', isFocused: true }],
+      listChromosomes: async () => {
+        if (chromosomesFail) throw new Error('no window');
+        return ['COLI-K12'];
+      },
+      clipboard: {
+        writeText: text => {
+          clipboardText = text;
+        },
+        readText: () => clipboardText,
+      },
       appVersion: '0.723.0',
       isGenomeWindowSender: event => event.sender === 'genome',
       env: {
@@ -166,6 +180,22 @@ describe('Command Line window runner', () => {
     expect(sent.find(([channel]) => channel === 'cli-console:exit')[1].exitCode).toBe(3);
   });
 
+  it('bridges the clipboard for its own window only', async () => {
+    await call('open-cli-console', 'genome');
+    expect(call('cli-console:clipboard-write', consoleSender, 'codexomics status')).toEqual({ length: 17 });
+    expect(clipboardText).toBe('codexomics status');
+    expect(call('cli-console:clipboard-read', consoleSender)).toBe('codexomics status');
+    expect(() => call('cli-console:clipboard-read', 'stranger')).toThrow(/Not the command-line console/);
+    expect(() => call('cli-console:clipboard-write', 'stranger', 'x')).toThrow(/Not the command-line console/);
+  });
+
+  it('looks up chromosomes for value completion and never fails the page', async () => {
+    await call('open-cli-console', 'genome');
+    await expect(call('cli-console:chromosomes', consoleSender, 'w1')).resolves.toEqual(['COLI-K12']);
+    chromosomesFail = true;
+    await expect(call('cli-console:chromosomes', consoleSender, 'w1')).resolves.toEqual([]);
+  });
+
   it('gives the window status, windows and a completion catalog', async () => {
     await call('open-cli-console', 'genome');
     expect(call('cli-console:info', consoleSender)).toMatchObject({
@@ -174,7 +204,14 @@ describe('Command Line window runner', () => {
       windows: [{ windowId: 'w1' }],
     });
     await expect(call('cli-console:catalog', consoleSender)).resolves.toEqual([
-      { name: 'compute_gc', description: 'GC', readOnly: true, parameters: ['sequence'], required: ['sequence'] },
+      {
+        name: 'compute_gc',
+        description: 'GC',
+        readOnly: true,
+        parameters: ['sequence'],
+        required: ['sequence'],
+        params: [{ name: 'sequence', type: null, enum: null, description: '', required: true }],
+      },
     ]);
     expect(console_.isConsoleSender({ sender: consoleSender })).toBe(true);
   });

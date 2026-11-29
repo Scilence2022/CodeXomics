@@ -8,7 +8,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 function subscribe(channel, callback) {
   if (typeof callback !== 'function') throw new TypeError(`${channel} needs a callback`);
-  const listener = (_event, payload) => callback(Object.freeze({ ...payload }));
+  const listener = (_event, payload) =>
+    callback(payload && typeof payload === 'object' ? Object.freeze({ ...payload }) : payload);
   ipcRenderer.on(channel, listener);
   return () => ipcRenderer.removeListener(channel, listener);
 }
@@ -20,6 +21,10 @@ contextBridge.exposeInMainWorld(
     catalog: () => ipcRenderer.invoke('cli-console:catalog'),
     run: line => ipcRenderer.invoke('cli-console:run', String(line ?? '')),
     cancel: runId => ipcRenderer.invoke('cli-console:cancel', Number(runId)),
+    chromosomes: windowId => ipcRenderer.invoke('cli-console:chromosomes', windowId ? String(windowId) : null),
+    copy: text => ipcRenderer.invoke('cli-console:clipboard-write', String(text ?? '')),
+    paste: () => ipcRenderer.invoke('cli-console:clipboard-read'),
+    onMenu: callback => subscribe('cli-console:menu', callback),
     onOutput: callback => subscribe('cli-console:output', callback),
     onExit: callback => subscribe('cli-console:exit', callback),
   })
