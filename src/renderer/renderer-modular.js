@@ -3770,62 +3770,6 @@ class GenomeBrowser {
       }
     });
 
-    // CRITICAL: Handle tool execution requests from MCP server
-    // This is the missing bridge that forwards tools to ChatManager
-    ipcRenderer.on('execute-tool-request', async (event, data) => {
-      console.log('🔧 [Renderer] Received tool execution request:', {
-        toolName: data?.toolName,
-        parameterKeys: Object.keys(data?.parameters || {}).filter(
-          key => !['approvalToken', '__executionContext'].includes(key)
-        ),
-      });
-      const { requestId, toolName, parameters } = data;
-
-      try {
-        let result;
-
-        // Handle codexomics_chat agent mode
-        if (toolName === 'codexomics_chat') {
-          const chatManager = window.genomeBrowser?.chatManager || window.chatManager;
-          if (!chatManager) {
-            throw new Error('ChatManager not available for agent mode');
-          }
-          result = await chatManager.processAgentPrompt(parameters.prompt, {
-            activateMultiAgent: parameters.activate_multi_agent || false,
-            context: parameters.context || {},
-          });
-        }
-        // Use ChatManager's tool execution system
-        if (window.genomeBrowser && window.genomeBrowser.chatManager) {
-          console.log('📋 [Renderer] Executing tool via ChatManager:', toolName);
-          result = await window.genomeBrowser.chatManager.executeToolByName(toolName, parameters);
-        } else if (window.chatManager) {
-          console.log('📋 [Renderer] Executing tool via global ChatManager:', toolName);
-          result = await window.chatManager.executeToolByName(toolName, parameters);
-        } else {
-          throw new Error('ChatManager not available for tool execution');
-        }
-
-        console.log('✅ [Renderer] Tool executed successfully:', toolName, result);
-
-        // Send success response back to main process
-        ipcRenderer.send('tool-response', {
-          requestId,
-          success: true,
-          result,
-        });
-      } catch (error) {
-        console.error('❌ [Renderer] Tool execution failed:', error);
-
-        // Send error response back to main process
-        ipcRenderer.send('tool-response', {
-          requestId,
-          success: false,
-          error: error.message,
-        });
-      }
-    });
-
     // Handle notifications from main process
     ipcRenderer.on('show-notification', (event, notificationData) => {
       console.log('📢 Received notification from main process:', notificationData);
