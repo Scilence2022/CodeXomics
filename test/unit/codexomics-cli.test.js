@@ -378,6 +378,10 @@ describe('codexomics CLI helpers', () => {
       'PERMISSION_DENIED'
     );
     expect(classifyToolError('Tool execution timeout after 30 seconds')).toBe('TIMEOUT');
+    expect(classifyToolError('Tool execution timeout for get_genome_info (window: win_1)')).toBe('TIMEOUT');
+    expect(
+      classifyToolError('CodeXomics is not ready to run getCurrentState: its internal MCP handler has not started.')
+    ).toBe('CLIENT_UNAVAILABLE');
   });
 
   it('passes schema-less parameters through as strings', () => {

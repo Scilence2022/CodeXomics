@@ -535,8 +535,10 @@ function classifyToolError(message) {
   ) {
     return 'PERMISSION_DENIED';
   }
-  if (/requires a connected CodeXomics client/.test(message)) return 'CLIENT_UNAVAILABLE';
-  if (/timeout after \d+/i.test(message)) return 'TIMEOUT';
+  if (/requires a connected CodeXomics client|internal MCP handler has not started/.test(message)) {
+    return 'CLIENT_UNAVAILABLE';
+  }
+  if (/\btimeout (after \d+|for \S+)/i.test(message)) return 'TIMEOUT';
   return 'TOOL_ERROR';
 }
 
