@@ -26,6 +26,7 @@ const { initUpdater } = require('./main/updater');
 const { ToolGateway } = require('./main/tool-gateway');
 const { CliControlServer } = require('./main/cli-control-server');
 const { ToolRegistryService } = require('./main/tool-registry-service');
+const { registerCliConsole } = require('./main/cli-console');
 
 // =============================================================================
 // Crash capture + structured logging — initialize as early as possible so that
@@ -68,6 +69,8 @@ const toolGateway = new ToolGateway({
 });
 let toolRegistryService = null;
 let cliControlServer = null;
+let cliControlStatus = { status: 'starting', socketPath: null };
+let cliConsole = null;
 
 // =============================================================================
 // Stub window creation functions (registered but not yet implemented)
@@ -236,6 +239,7 @@ function buildModuleDeps() {
     // Shared tool execution
     toolGateway,
     toolRegistryService,
+    openCliConsoleWindow: () => cliConsole?.openCliConsoleWindow(),
 
     // Mutable state getters (always return live value when called)
     getUnifiedMCPServer: () => unifiedMCPServer,
@@ -442,8 +446,25 @@ app.whenReady().then(async () => {
   });
   cliControlServer
     .start()
-    .then(result => console.log(`[Main] Command-line control: ${result.status} (${result.socketPath})`))
-    .catch(error => console.error('[Main] Command-line control failed to start:', error));
+    .then(result => {
+      cliControlStatus = result;
+      console.log(`[Main] Command-line control: ${result.status} (${result.socketPath})`);
+    })
+    .catch(error => {
+      cliControlStatus = { status: 'failed', socketPath: null, error: error.message };
+      console.error('[Main] Command-line control failed to start:', error);
+    });
+  // The Command Line window runs the same CLI against this app's socket.
+  cliConsole = registerCliConsole({
+    ipcMain,
+    BrowserWindow,
+    getControlStatus: () => cliControlStatus,
+    getCatalog: () => cliControlServer.getCatalog(),
+    listWindows: () => toolGateway.listWindows(),
+    appVersion: VERSION_INFO.version,
+    isGenomeWindowSender: event =>
+      [...wr.windowRegistry.values()].some(entry => (entry.window || entry)?.webContents === event.sender),
+  });
 
   // Process queued files from file associations
   processFileQueue();

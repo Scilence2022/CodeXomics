@@ -9601,6 +9601,12 @@ class GenomeBrowser {
       this.bookmarkPanelUI?.open();
     });
 
+    document.getElementById('cliConsoleBtn')?.addEventListener('click', () => {
+      window.electronAPI
+        ?.openCliConsole?.()
+        .catch(error => notify(`Could not open the command line: ${error.message}`, 'error'));
+    });
+
     document.getElementById('openPrimerLibraryBtn')?.addEventListener('click', () => {
       this.hidePrimersDropdown();
       this.primerLibraryUI?.open();

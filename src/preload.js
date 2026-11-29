@@ -55,6 +55,7 @@ const allowedInvokeChannels = [
   'extract-plugin-zip',
   'get-plugin-file-info',
   'open-markdown-viewer',
+  'open-cli-console',
   'openFolderInExplorer',
   'download-internet-file',
   'cancel-internet-download',
@@ -657,6 +658,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   downloadInternetFile: options => ipcRenderer.invoke('download-internet-file', options),
   cancelInternetDownload: requestId => ipcRenderer.invoke('cancel-internet-download', requestId),
   openMarkdownViewer: options => ipcRenderer.invoke('open-markdown-viewer', options),
+  openCliConsole: () => ipcRenderer.invoke('open-cli-console'),
 
   // Dynamic tool registry APIs
   getToolRegistrySnapshot: () => ipcRenderer.invoke('tool-registry:get-snapshot'),

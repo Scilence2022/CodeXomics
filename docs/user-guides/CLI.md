@@ -12,9 +12,23 @@ The CLI is one of three ways to reach CodeXomics tools:
 
 All three run tools through the same executor, so a tool call from the CLI does exactly what the same call from ChatBox does. The CLI does not need the MCP server or an MCP key.
 
+## Command Line Window
+
+The quickest way in is from CodeXomics itself: click **CLI** (the `>_` button at the right end of the genome toolbar), choose **Tools → Command Line…**, or press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> (<kbd>⌘</kbd>+<kbd>⌥</kbd>+<kbd>⇧</kbd>+<kbd>C</kbd> on macOS).
+
+The window runs the same `codexomics` program against this app, so every command below works there unchanged; you type it without the `codexomics` prefix. It adds:
+
+- **Tab completion** for commands, tool names, `--param` names from the tool's schema, flags, and window ids.
+- **History** with <kbd>↑</kbd> and <kbd>↓</kbd>, kept between sessions.
+- **Coloured JSON** for `--json` output, and an exit badge with the code and duration for each command.
+- **Copy command** to get the exact shell command for a terminal or script, and **Copy output**.
+- **Stop** (or <kbd>Ctrl</kbd>+<kbd>C</kbd>) to cancel a running command; the app stops the work. <kbd>Ctrl</kbd>+<kbd>L</kbd> clears the window.
+
+The window only drives this app. It does not run other programs, cannot read files (`--args @file`; paste the JSON instead), and refuses `--url` and `--key-file`, which belong in a terminal.
+
 ## Setup
 
-Open CodeXomics. That is all the app needs.
+To use the CLI from a terminal, open CodeXomics. That is all the app needs.
 
 From a repository checkout, run `npm link` once to put `codexomics` on your `PATH`, or call `node bin/codexomics.js` directly.
 

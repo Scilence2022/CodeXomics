@@ -110,6 +110,7 @@ let createProGenFixerWindow;
 let createBlastDownloaderWindow;
 let createBlastConfigWindow;
 let createMCPServerManagerWindow;
+let openCliConsoleWindow;
 let createGenomicDownloadWindow;
 let sendToCurrentMainWindow;
 let getCurrentMainWindow;
@@ -1327,6 +1328,13 @@ function createMenu() {
           },
         },
         { type: 'separator' },
+        {
+          label: 'Command Line…',
+          accelerator: 'CmdOrCtrl+Alt+Shift+C',
+          click: () => {
+            openCliConsoleWindow?.();
+          },
+        },
         {
           label: 'CodeXomics MCP Server Manager',
           accelerator: 'CmdOrCtrl+Alt+Shift+M',
@@ -2728,6 +2736,7 @@ function setMenuDependencies(deps) {
   if (deps.APP_NAME !== undefined) APP_NAME = deps.APP_NAME;
   if (deps.VERSION_INFO !== undefined) VERSION_INFO = deps.VERSION_INFO;
   if (deps.mainWindow !== undefined) mainWindow = deps.mainWindow;
+  if (deps.openCliConsoleWindow !== undefined) openCliConsoleWindow = deps.openCliConsoleWindow;
   if (deps.toolMenuTemplates !== undefined) toolMenuTemplates = deps.toolMenuTemplates;
   if (deps.currentActiveWindow !== undefined) currentActiveWindow = deps.currentActiveWindow;
   if (deps.sendToCurrentMainWindow !== undefined) sendToCurrentMainWindow = deps.sendToCurrentMainWindow;

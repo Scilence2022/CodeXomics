@@ -348,13 +348,15 @@ function abortError(signal, timeoutMs) {
 class LocalControlClient {
   /**
    * @param {{ paths: { dir: string, tokenPath: string, socketPath: string }, timeoutMs: number,
-   *   interruptSignal?: AbortSignal, readFile: (path: string) => string|Buffer }} options
+   *   interruptSignal?: AbortSignal, readToken?: (path: string) => string|Buffer }} options
    */
-  constructor({ paths, timeoutMs, interruptSignal, readFile }) {
+  constructor({ paths, timeoutMs, interruptSignal, readToken = filePath => fs.readFileSync(filePath, 'utf8') }) {
     this.paths = paths;
     this.timeoutMs = timeoutMs;
     this.signal = deadlineSignal(timeoutMs, interruptSignal);
-    this.readFile = readFile;
+    // Separate from the user-file reader: the in-app console blocks reads of
+    // files a command names, but the CLI must still read its own token.
+    this.readToken = readToken;
     this.socket = null;
     this.pending = new Map();
     this.nextId = 1;
@@ -376,7 +378,7 @@ class LocalControlClient {
   async connect() {
     let token;
     try {
-      token = String(this.readFile(this.paths.tokenPath)).trim();
+      token = String(this.readToken(this.paths.tokenPath)).trim();
     } catch (error) {
       if (error && error.code === 'ENOENT') throw this._notRunning(`no ${this.paths.tokenPath}`);
       throw new CliError('AUTH_FAILED', `Cannot read the CLI token at ${this.paths.tokenPath}: ${error.message}`);
@@ -1161,7 +1163,6 @@ async function main(argv, io = {}) {
             paths: getCliControlPaths({ env }),
             timeoutMs,
             interruptSignal: io.interruptSignal,
-            readFile: resolvedIo.readFile,
           })
         );
     const context = {

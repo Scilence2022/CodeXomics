@@ -275,6 +275,12 @@ The CLI is an entry point of its own, parallel to ChatBox and MCP. See `docs/use
   loop. Do not apply it to CLI calls: a typed command is deliberate.
 - The `--json` envelope, error codes and exit statuses are a public contract for scripts. Add codes;
   do not rename or renumber them.
+- The Command Line window (`src/main/cli-console.js`, `src/cli-console.*`) runs the real CLI `main()`
+  in the main process against this app's socket; it must not grow its own command handling. It passes
+  only `CODEXOMICS_CLI_DIR` to the CLI, blocks user file reads, and refuses `--url` / `--key-file` so a
+  typed address can never receive the app's MCP key. Its IPC answers only its own window.
+- The CLI reads its token through `readToken`, separate from `readFile` (user-named files), so a
+  caller that blocks file reads still connects.
 
 ## 8. LLM Configuration Rules
 
