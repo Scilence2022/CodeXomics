@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Answer MCP genome tool calls after a slow start. The renderer created its internal MCP handler after a fixed 200 ms delay, while the handler's script loads at the end of a chain of seven; on a cold start the delay lost, the handler was never created, and every genome tool from every MCP client (`navigate_to_position`, `get_current_state`, `codexomics_chat`, ...) waited out its 30 s timeout. The handler now starts once its script has loaded, and a call that arrives before then gets an immediate "not ready" error.
 - Remove the System → Memory page. Its sequence-length and global rendering controls saved values that the genome loader and renderer never used. Tracks with a rendering mode expose it in their own settings.
 - Translate with the genetic code that was asked for. `translate_dna` advertised `genetic_code` and `include_stop_codons` but dropped both on every execution path, so a mitochondrial or Mycoplasma translation silently came back in the standard code. The ChatBox, the multi-agent route and MCP clients now share one implementation backed by 20 NCBI translation tables (`GeneticCodes.js`), addressed by id (`11`, `4`) or name (`bacterial`, `vertebrate_mitochondrial`, `mycoplasma`). An unknown code is an error instead of a fallback to the standard code.
 - Fix the Analysis agent's local fallback for `translate_dna`, which returned an empty protein in reading frame 1 because it passed the frame to a function that expects a strand.
