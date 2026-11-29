@@ -327,10 +327,23 @@ function closestName(name, candidates) {
   return best && bestScore <= Math.max(2, Math.floor(needle.length / 3)) ? best : null;
 }
 
+// A plain controller and timer rather than AbortSignal.any([AbortSignal.timeout()]):
+// on Node 20 the composed signal holds its sources weakly, so the timeout signal
+// can be collected and never fire, leaving the command waiting forever.
 function deadlineSignal(timeoutMs, interruptSignal) {
-  const signals = [AbortSignal.timeout(timeoutMs)];
-  if (interruptSignal) signals.push(interruptSignal);
-  return AbortSignal.any(signals);
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(new DOMException('The operation timed out.', 'TimeoutError')),
+    timeoutMs
+  );
+  if (typeof timer.unref === 'function') timer.unref();
+  const clear = () => clearTimeout(timer);
+  controller.signal.addEventListener('abort', clear, { once: true });
+  if (interruptSignal) {
+    if (interruptSignal.aborted) controller.abort(interruptSignal.reason);
+    else interruptSignal.addEventListener('abort', () => controller.abort(interruptSignal.reason), { once: true });
+  }
+  return controller.signal;
 }
 
 function abortError(signal, timeoutMs) {
