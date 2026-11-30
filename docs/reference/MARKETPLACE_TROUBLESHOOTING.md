@@ -74,7 +74,7 @@ curl http://localhost:3001/api/v1/plugins
 # Should return 4 sample plugins
 
 # Or check in UI:
-# Options → Plugin Marketplace
+# Plugins → Plugin Marketplace
 # Should display: Genomic Variant Caller, Protein Interaction Network, etc.
 ```
 

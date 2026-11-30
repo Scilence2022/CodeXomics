@@ -383,7 +383,7 @@ class LLMConfigManager {
    */
   hasRequiredUIElements() {
     // Check for key UI elements that LLMConfigManager expects
-    const requiredElements = ['optionsBtn', 'configureLLMBtn', 'saveLLMConfigBtn', 'testConnectionBtn'];
+    const requiredElements = ['saveLLMConfigBtn', 'testConnectionBtn'];
 
     return requiredElements.some(id => document.getElementById(id) !== null);
   }
@@ -584,17 +584,6 @@ class LLMConfigManager {
 
     console.log('Setting up LLM Config Manager event listeners...');
 
-    // Options menu dropdown - Handled by UIManager now
-
-    // Configure LLM button
-    const configureLLMBtn = document.getElementById('configureLLMBtn');
-    if (configureLLMBtn) {
-      configureLLMBtn.addEventListener('click', () => {
-        console.log('Configure LLM button clicked');
-        this.showConfigModal();
-      });
-    }
-
     // Provider tabs - ONLY select tabs in LLM config modal
     document.querySelectorAll('#llmConfigModal .tab-button').forEach(button => {
       button.addEventListener('click', () => {
@@ -770,14 +759,7 @@ class LLMConfigManager {
     this.refreshLocalSavedConfigs();
   }
 
-  hideOptionsDropdown() {
-    if (this.genomeBrowser && this.genomeBrowser.uiManager) {
-      this.genomeBrowser.uiManager.closeOptionsDropdown();
-    }
-  }
-
   showConfigModal() {
-    this.hideOptionsDropdown();
     this.loadConfigurationToUI();
 
     // Reset drag position so modal re-centers on open

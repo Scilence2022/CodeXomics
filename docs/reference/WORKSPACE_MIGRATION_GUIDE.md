@@ -359,7 +359,7 @@ pkill -f plugin-marketplace-server
 npm run start-full
 
 # In CodeXomics app:
-# 1. Open Plugin Marketplace (Options → Plugin Marketplace)
+# 1. Open Plugin Marketplace (Plugins → Plugin Marketplace)
 # 2. Search for plugins
 # 3. View plugin details
 # 4. Test submission workflow

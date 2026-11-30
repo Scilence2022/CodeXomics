@@ -387,46 +387,10 @@
                     <span class="annotation-review-badge" hidden>0</span>
                 </button>
 
-                <div class="file-menu-container">
-                    <button id="optionsBtn" class="btn btn-secondary dropdown-toggle">
-                        <i class="fas fa-cog"></i>
-                        Options
-                        <i class="fas fa-chevron-down"></i>
-                    </button>
-                    <div class="dropdown-menu" id="optionsDropdownMenu">
-                        <button class="dropdown-item" id="openSettingsCenterBtn">
-                            <i class="fas fa-gear"></i>
-                            Settings…
-                            <span class="dropdown-item-shortcut" data-shortcut-mac="⌘," data-shortcut-other="Ctrl+,"></span>
-                        </button>
-                        <div class="dropdown-divider"></div>
-                        <button class="dropdown-item" id="configureLLMBtn">
-                            <i class="fas fa-robot"></i>
-                            Configure LLM Providers
-                        </button>
-                        <button class="dropdown-item" id="multiAgentSettingsBtn">
-                            <i class="fas fa-users-cog"></i>
-                            Agent Settings
-                        </button>
-                        <button class="dropdown-item" id="mcpSettingsBtn">
-                            <i class="fas fa-server"></i>
-                            External MCP Servers
-                        </button>
-                        <button class="dropdown-item" id="settingsBtn">
-                            <i class="fas fa-sliders-h"></i>
-                            General Settings
-                        </button>
-                        <div class="dropdown-divider"></div>
-                        <button class="dropdown-item" id="benchmarkBtn">
-                            <i class="fas fa-vial"></i>
-                            LLM Benchmark
-                        </button>
-                        <button class="dropdown-item" id="debugToolsBtn">
-                            <i class="fas fa-bug"></i>
-                            Debug Tools
-                        </button>
-                    </div>
-                </div>
+                <button id="benchmarkBtn" class="btn btn-secondary" type="button" title="Open LLM Benchmark">
+                    <i class="fas fa-vial" aria-hidden="true"></i>
+                    Benchmark
+                </button>
 
                 <div class="file-menu-container">
                     <button id="openFileBtn" class="btn btn-primary dropdown-toggle">
@@ -526,6 +490,11 @@
                         </button>
                     </div>
                 </div>
+                <button id="openSettingsCenterBtn" class="btn btn-secondary" type="button"
+                    title="Open Settings" aria-haspopup="dialog" aria-controls="settingsCenterModal">
+                    <i class="fas fa-gear" aria-hidden="true"></i>
+                    Settings
+                </button>
             </div>
         </header>
 
@@ -5073,7 +5042,7 @@ Supported formats:
                             <div class="info-box">
                                 <p><strong>Which model answers:</strong> the selector beside the ChatBox input box.
                                     Its <em>Auto</em> entry follows the default below.</p>
-                                <p><strong>API keys, providers, default model:</strong> Options → Configure LLM Providers.</p>
+                                <p><strong>API keys, providers, default model:</strong> Settings → Model Providers.</p>
                                 <p><strong>Temperature, token limits, timeouts:</strong> the Generation tab here.</p>
                                 <p><strong>Chat display, history, window:</strong> ChatBox Settings.</p>
                             </div>
@@ -5087,7 +5056,7 @@ Supported formats:
                                 <h4>🎛️ Generation</h4>
                                 <p class="help-text">These apply to whichever model is active. Pick the model itself
                                     from the selector beside the ChatBox input box, or set the default in
-                                    <strong>Options → Configure LLM Providers</strong>.</p>
+                                    <strong>Settings → Model Providers</strong>.</p>
                                 <div class="form-group">
                                     <label for="chatboxLLMTemperature">Temperature:</label>
                                     <div class="slider-container">
@@ -5142,7 +5111,7 @@ Supported formats:
                             <div class="form-section">
                                 <h4>ℹ️ Configuration Info</h4>
                                 <div class="info-box">
-                                    <p><strong>Choosing a model:</strong> the selector beside the ChatBox input box switches the model for the current conversation; its <em>Auto</em> entry follows the default set in <strong>Options → Configure LLM Providers</strong>.</p>
+                                    <p><strong>Choosing a model:</strong> the selector beside the ChatBox input box switches the model for the current conversation; its <em>Auto</em> entry follows the default set in <strong>Settings → Model Providers</strong>.</p>
                                     <p><strong>API Keys:</strong> API keys are configured in the main LLM configuration.</p>
                                     <p><strong>Scope:</strong> These parameters apply to both single-agent and multi-agent mode.</p>
                                 </div>

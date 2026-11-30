@@ -389,7 +389,6 @@ class SettingsCenter {
     this.adoptAvailableModals();
     this.observeBody();
     this.bindEvents();
-    this.fillShortcutHints();
     this.registerWindowBehavior();
 
     this.initialized = true;
@@ -604,13 +603,6 @@ class SettingsCenter {
     });
   }
 
-  fillShortcutHints() {
-    const isMac = /mac/i.test(navigator.platform || '');
-    document.querySelectorAll('[data-shortcut-mac]').forEach(element => {
-      element.textContent = isMac ? element.dataset.shortcutMac : element.dataset.shortcutOther;
-    });
-  }
-
   /** Drag and resize managers load after this module; wait for them. */
   registerWindowBehavior(attempt = 0) {
     const dragManager = window.modalDragManager;
@@ -822,9 +814,11 @@ class SettingsCenter {
         case 'external':
           await gb?.showExternalToolsModal?.();
           break;
-        case 'plugins':
-          await window.pluginManagementUI?.showPluginModal?.();
+        case 'plugins': {
+          const pluginUI = window.pluginManagementUI || (await gb?.initializePluginManagementUI?.());
+          await pluginUI?.showPluginModal?.();
           break;
+        }
         case 'literature':
           this.renderLiterature();
           break;

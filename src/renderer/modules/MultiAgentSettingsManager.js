@@ -344,14 +344,6 @@ class MultiAgentSettingsManager {
       return;
     }
 
-    // Multi-Agent Settings button
-    const multiAgentSettingsBtn = document.getElementById('multiAgentSettingsBtn');
-    if (multiAgentSettingsBtn) {
-      multiAgentSettingsBtn.addEventListener('click', () => {
-        this.showModal();
-      });
-    }
-
     // Modal event listeners
     this.setupModalEventListeners();
   }
