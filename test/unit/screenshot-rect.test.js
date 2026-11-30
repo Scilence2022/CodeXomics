@@ -10,15 +10,43 @@ const {
 } = require('../../src/main/screenshot-rect.js');
 
 describe('screenshot rect conversion', () => {
-  it('sanitizes renderer supplied rects', () => {
-    expect(sanitizeScreenshotRect({ x: -5, y: 10.7, width: 100.2, height: 0 })).toEqual({
-      x: 0,
-      y: 10,
-      width: 101,
-      height: 1,
+  it('sanitizes renderer supplied rects without rounding them yet', () => {
+    expect(sanitizeScreenshotRect({ x: 4.25, y: 10.7, width: 100.2, height: 0 })).toEqual({
+      x: 4.25,
+      y: 10.7,
+      width: 100.2,
+      height: 0,
     });
     expect(sanitizeScreenshotRect(undefined)).toBeUndefined();
     expect(sanitizeScreenshotRect('nope')).toBeUndefined();
+    expect(sanitizeScreenshotRect({ x: Infinity, y: 0, width: 10, height: 10 })).toBeUndefined();
+  });
+
+  it('trims an off-screen origin instead of shifting the capture area', () => {
+    // The area spans x -5..95; moving the origin to 0 and keeping the width would capture 0..100.
+    expect(sanitizeScreenshotRect({ x: -5, y: -2, width: 100, height: 50 })).toEqual({
+      x: 0,
+      y: 0,
+      width: 95,
+      height: 48,
+    });
+  });
+
+  it('rounds edges in capture pixels so a fractional zoomed rect does not grab a neighbouring row', () => {
+    // getBoundingClientRect() under 150% zoom: 327.3333 * 1.5 is 490.99999…, which is pixel 491.
+    const rect = { x: 327.3333333, y: 263.6666667, width: 1401.6666667, height: 154 };
+    expect(resolveCaptureRect(rect, { getZoomFactor: () => 1.5 })).toEqual({
+      x: 491,
+      y: 395,
+      width: 2103,
+      height: 232, // 395.5..626.5 rounds outward to 395..627
+    });
+    expect(resolveCaptureRect({ x: 10.5, y: 3.25, width: 20, height: 4.5 }, { getZoomFactor: () => 1 })).toEqual({
+      x: 10,
+      y: 3,
+      width: 21,
+      height: 5,
+    });
   });
 
   it('keeps CSS pixels unchanged while the page is not zoomed', () => {
