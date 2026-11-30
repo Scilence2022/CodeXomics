@@ -185,6 +185,33 @@ async function verifyDownloadPublication(genomeView, fixtureDirectory) {
   }
 }
 
+async function verifyBenchmarkStyleIsolation(genomeView) {
+  await genomeView.evaluate(() => document.fonts.ready.then(() => undefined));
+  const toolbar = genomeView.locator('.header-right .btn');
+  const buttonStyles = () =>
+    toolbar.evaluateAll(buttons =>
+      buttons.map(button => {
+        const { padding, fontWeight } = getComputedStyle(button);
+        const { width, height } = button.getBoundingClientRect();
+        return { padding, fontWeight, width, height };
+      })
+    );
+  const before = await buttonStyles();
+
+  await genomeView.locator('#benchmarkBtn').evaluate(button => button.click());
+  const benchmark = genomeView.locator('#benchmarkInterface');
+  await expect(benchmark.locator('#startBenchmark')).toHaveCSS('padding-left', '24px');
+  expect(await buttonStyles()).toEqual(before);
+
+  await genomeView.waitForFunction(() => Boolean(window.benchmarkUI));
+  await benchmark.locator('.minimize-benchmark-btn').evaluate(button => button.click());
+  await expect(benchmark.locator('.benchmark-content')).toBeHidden();
+  expect(await buttonStyles()).toEqual(before);
+
+  await benchmark.locator('.close-benchmark-btn').evaluate(button => button.click());
+  await expect(benchmark).toHaveCount(0);
+}
+
 test('genome view opens compressed GenBank at launch and isolates companion data after replacement', async () => {
   const fixtureDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'codexomics-smoke-'));
   const outsideDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'codexomics-outside-'));
@@ -364,6 +391,7 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
     if (process.platform !== 'win32') expect((await fs.stat(exportPath)).mode & 0o777).toBe(0o640);
     await test.step('Controls analysis windows from the Tools menu and ChatBox', () =>
       verifyAnalysisWindowControls(app, genomeView));
+    await test.step('Keeps Benchmark styles inside its window', () => verifyBenchmarkStyleIsolation(genomeView));
     await verifyDownloadPublication(genomeView, fixtureDirectory);
 
     const pluginSource = path.join(fixtureDirectory, 'plugin-source');
