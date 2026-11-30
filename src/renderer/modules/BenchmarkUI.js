@@ -212,7 +212,8 @@ class BenchmarkUI {
     benchmarkInterface.className = 'benchmark-interface';
     benchmarkInterface.innerHTML = `
             <style>
-                .benchmark-interface {
+            @scope (#benchmarkInterface) {
+                :scope {
                     position: fixed;
                     top: 0;
                     left: 0;
@@ -322,7 +323,7 @@ class BenchmarkUI {
 
                
 
-                .benchmark-interface.collapsed .benchmark-container {
+                :scope.collapsed .benchmark-container {
                      /* Two lines now: the title and the run digest under it. */
                      height: 68px !important;
                      min-height: 68px !important;
@@ -341,25 +342,25 @@ class BenchmarkUI {
                  }
 
                 /* Hide content but keep header visible */
-                .benchmark-interface.collapsed .benchmark-content {
+                :scope.collapsed .benchmark-content {
                     display: none !important;
                 }
 
-                .benchmark-interface.collapsed .benchmark-header {
+                :scope.collapsed .benchmark-header {
                     margin-bottom: 0;
                     padding-bottom: 0;
                     border-bottom: none;
                     display: block !important; /* Ensure header stays visible */
                 }
 
-                .benchmark-interface.collapsed .benchmark-title {
+                :scope.collapsed .benchmark-title {
                     font-size: 20px;
                     margin-bottom: 0;
                 }
 
                 /* Collapsed, the run digest is worth more than the tagline, so
                    it takes the subtitle's place on the one visible line. */
-                .benchmark-interface.collapsed .benchmark-subtitle {
+                :scope.collapsed .benchmark-subtitle {
                     display: none;
                 }
 
@@ -367,7 +368,7 @@ class BenchmarkUI {
                     display: none;
                 }
 
-                .benchmark-interface.collapsed .benchmark-header-status {
+                :scope.collapsed .benchmark-header-status {
                     display: flex;
                     align-items: center;
                     justify-content: center;
@@ -445,7 +446,7 @@ class BenchmarkUI {
                     font-weight: 600;
                 }
 
-                .benchmark-interface.collapsed .expand-indicator {
+                :scope.collapsed .expand-indicator {
                     display: block;
                 }
 
@@ -711,7 +712,7 @@ class BenchmarkUI {
                         background: rgba(31, 41, 55, 0.98);
                         border-color: rgba(var(--primary-rgb), 0.4);
                     }
-                    .benchmark-interface.collapsed .benchmark-container {
+                    :scope.collapsed .benchmark-container {
                         background: rgba(31, 41, 55, 0.98) !important;
                     }
                     .benchmark-section {
@@ -723,6 +724,7 @@ class BenchmarkUI {
                         color: var(--text-primary);
                     }
                 }
+            }
             </style>
 
             <div class="benchmark-container modal-content resizable">
@@ -1334,6 +1336,7 @@ class BenchmarkUI {
       const style = document.createElement('style');
       style.id = 'benchmark-drag-styles'; // Add ID to prevent duplicates
       style.textContent = `
+            @scope (#benchmarkInterface) {
                 .benchmark-header.dragging {
                     cursor: grabbing !important;
                     user-select: none;
@@ -1350,9 +1353,10 @@ class BenchmarkUI {
                 }
                 
                 /* Ensure entire interface has maximum z-index during drag */
-                .benchmark-interface:has(.benchmark-header.dragging) {
+                :scope:has(.benchmark-header.dragging) {
                     z-index: 99999999 !important; /* ULTRA-HIGH z-index during dragging */
                 }
+            }
             `;
       document.head.appendChild(style);
     }
@@ -1755,7 +1759,8 @@ class BenchmarkUI {
 
     dialog.innerHTML = `
             <style>
-                .manual-test-dialog {
+            @scope {
+                :scope {
                     position: fixed;
                     top: 50px;
                     right: 50px;
@@ -1777,12 +1782,12 @@ class BenchmarkUI {
                     overflow-y: auto;
                     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
                     border: 3px solid #3498db;
-                    animation: modalAppear 0.3s ease;
+                    animation: benchmark-manual-test-appear 0.3s ease;
                     pointer-events: all;
                     position: relative;
                 }
                 
-                @keyframes modalAppear {
+                @keyframes benchmark-manual-test-appear {
                     from {
                         opacity: 0;
                         transform: scale(0.8) translateY(-50px);
@@ -2056,6 +2061,7 @@ class BenchmarkUI {
                     font-size: 13px;
                     color: #2c3e50;
                 }
+            }
             </style>
             
             <div class="manual-test-content">
