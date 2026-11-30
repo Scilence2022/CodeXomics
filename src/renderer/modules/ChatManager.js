@@ -10449,6 +10449,16 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
   activeTasks = new Map();
 
   /**
+   * Research task polling cadence. DGR documents 5 s; consecutive failures
+   * back off to the ceiling, and polling gives up only after the error budget
+   * spans several minutes, long enough for a DGR restart to recover its queue.
+   */
+  taskPollIntervalMs = 5000;
+  taskPollMaxBackoffMs = 60000;
+  taskPollMaxConsecutiveErrors = 8;
+  taskResumeStaggerMs = 500;
+
+  /**
    * Detect a Deep Gene Research task envelope in a tool result.
    *
    * The DGR server answers `deep-gene-research` immediately with
@@ -10527,10 +10537,11 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
    * blocked by policy anyway).
    */
   startDgrTaskPollingFromResults(successfulResults) {
+    const genomePath = this.services?.annotationWorkflow?.currentGenomePath?.() || null;
     for (const result of successfulResults || []) {
       const descriptor = this.extractDgrTaskDescriptor(result?.result, result?.parameters);
       if (!descriptor) continue;
-      this.startTaskPolling({
+      const taskInfo = {
         taskId: descriptor.taskId,
         serverId: this.resolveDgrTaskServerId(result.tool),
         toolName: result.tool,
@@ -10545,19 +10556,154 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
         lastUpdated: new Date().toISOString(),
         consecutiveErrors: 0,
         messageElement: null,
-      });
+        genomePath,
+      };
+      const alreadyTracked = this.activeTasks.has(taskInfo.taskId);
+      this.startTaskPolling(taskInfo);
+      const finished = ['completed', 'failed', 'cancelled', 'canceled'].includes(String(taskInfo.status).toLowerCase());
+      if (!alreadyTracked && taskInfo.kind === 'mcp' && !finished) {
+        this.rememberDirectResearchRun(taskInfo);
+      }
     }
   }
 
   /**
-   * Start polling for task status updates (idempotent per taskId)
+   * Record a direct run against the genome it was started on, so that opening
+   * the genome again, after a restart included, resumes tracking it. A workflow
+   * run needs no entry: its durable record says whether it is still going.
+   * Remembering is a convenience; failing to do so never stops the run.
    */
-  startTaskPolling(taskInfo) {
+  rememberDirectResearchRun(taskInfo) {
+    const workflowService = this.services?.annotationWorkflow;
+    if (!taskInfo.genomePath || typeof workflowService?.rememberDirectResearchRun !== 'function') return;
+    workflowService
+      .rememberDirectResearchRun(
+        {
+          taskId: taskInfo.taskId,
+          serverId: taskInfo.serverId,
+          toolName: taskInfo.toolName,
+          geneSymbol: taskInfo.geneSymbol,
+          createdAt: taskInfo.createdAt,
+        },
+        taskInfo.genomePath
+      )
+      .catch(error => console.warn(`Could not remember research task ${taskInfo.taskId} for resuming:`, error));
+  }
+
+  /** Drop a finished direct run from its genome's resume list. */
+  forgetDirectResearchRun(taskInfo) {
+    const workflowService = this.services?.annotationWorkflow;
+    if (taskInfo.kind !== 'mcp' || !taskInfo.genomePath) return;
+    if (typeof workflowService?.forgetDirectResearchRun !== 'function') return;
+    workflowService
+      .forgetDirectResearchRun(taskInfo.taskId, taskInfo.genomePath)
+      .catch(error => console.warn(`Could not forget finished research task ${taskInfo.taskId}:`, error));
+  }
+
+  /**
+   * Resume tracking research runs once a genome has finished loading.
+   *
+   * The genome import path calls this while it still holds the companion-file
+   * write guard, and a resumed poll writes the run's progress there, so the
+   * work starts on the next task, after the import has returned.
+   */
+  scheduleResearchTaskResume() {
+    clearTimeout(this.researchResumeTimer);
+    this.researchResumeTimer = setTimeout(() => {
+      this.researchResumeTimer = null;
+      this.resumeResearchTasksForLoadedGenome().catch(error =>
+        console.warn('Could not resume research runs for the loaded genome:', error)
+      );
+    }, 0);
+  }
+
+  /**
+   * A research run belongs to the genome that was open when it started: a
+   * workflow run's record lives in that genome's companion file, and a direct
+   * run's proposal can only become a ChangeSet against that genome. So runs of
+   * a genome that is no longer open are paused, and the open genome's runs
+   * that are still going (after a restart, say) are tracked again.
+   * @returns {Promise<{resumed: string[], paused: string[]}>}
+   */
+  async resumeResearchTasksForLoadedGenome() {
+    const workflowService = this.services?.annotationWorkflow;
+    if (typeof workflowService?.listResumableResearchRuns !== 'function') return { resumed: [], paused: [] };
+    const genomePath = workflowService.currentGenomePath() || null;
+    const paused = this.pauseResearchTasksForOtherGenomes(genomePath);
+    if (!genomePath) return { resumed: [], paused };
+
+    // Restoring the chat history appends to the transcript; a status bubble
+    // created before it would end up above the restored conversation.
+    await Promise.resolve(this.chatHistoryReady).catch(() => {});
+    const listing = await workflowService.listResumableResearchRuns();
+    if (listing.genomePath !== genomePath || workflowService.currentGenomePath() !== genomePath) {
+      return { resumed: [], paused };
+    }
+
+    const resumed = [];
+    for (const run of listing.runs) {
+      if (this.activeTasks.has(run.taskId)) continue;
+      this.startTaskPolling(
+        {
+          taskId: run.taskId,
+          serverId: run.serverId || 'deep-gene-research',
+          toolName: run.toolName,
+          kind: run.kind,
+          geneSymbol: run.geneSymbol || 'Unknown',
+          status: run.status || 'pending',
+          createdAt: run.createdAt || new Date().toISOString(),
+          taskUrl: '',
+          progressUrl: '',
+          progress: typeof run.progress === 'number' ? run.progress : undefined,
+          currentStep: run.step || undefined,
+          lastUpdated: new Date().toISOString(),
+          consecutiveErrors: 0,
+          messageElement: null,
+          genomePath,
+          resumed: true,
+        },
+        // Spread the first polls out: a batch of runs must not reach DGR at once.
+        { initialDelayMs: resumed.length * this.taskResumeStaggerMs }
+      );
+      resumed.push(run.taskId);
+    }
+    if (resumed.length > 0) console.log(`🔄 Resumed tracking ${resumed.length} research run(s) for ${genomePath}`);
+    return { resumed, paused };
+  }
+
+  /**
+   * Stop tracking the runs that belong to a genome other than the open one.
+   * DGR keeps running them; opening their genome again resumes tracking.
+   * @param {string|null} genomePath the genome now open
+   * @returns {string[]} the paused task ids
+   */
+  pauseResearchTasksForOtherGenomes(genomePath) {
+    const paused = [];
+    for (const taskInfo of [...this.activeTasks.values()]) {
+      if (!taskInfo.genomePath || taskInfo.genomePath === genomePath) continue;
+      this.stopTaskPolling(taskInfo.taskId);
+      this.services?.researchProgress?.dismiss(taskInfo.taskId);
+      const fileName = String(taskInfo.genomePath).split(/[\\/]/).pop();
+      taskInfo.pausedReason =
+        `Tracking paused because another genome was opened. The run continues on Deep Gene Research, ` +
+        `and tracking resumes when ${fileName} is open again.`;
+      this.updateTaskMessage(taskInfo, {});
+      paused.push(taskInfo.taskId);
+    }
+    return paused;
+  }
+
+  /**
+   * Start polling for task status updates (idempotent per taskId)
+   * @param {object} taskInfo
+   * @param {{initialDelayMs?: number}} [options]
+   */
+  startTaskPolling(taskInfo, options = {}) {
     const existing = this.activeTasks.get(taskInfo.taskId);
     if (existing) {
       // A second start request only contributes fresher metadata (e.g. the
       // message element once the task-started bubble exists); never run two
-      // polling intervals for the same task.
+      // poll loops for the same task.
       if (taskInfo.messageElement) existing.messageElement = taskInfo.messageElement;
       if (taskInfo.geneSymbol && (!existing.geneSymbol || existing.geneSymbol === 'Unknown')) {
         existing.geneSymbol = taskInfo.geneSymbol;
@@ -10580,18 +10726,51 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
     // progress dock above the composer.
     this.services?.researchProgress?.upsert(taskInfo);
 
-    // Start the polling interval (Deep Gene Research documents 5 seconds)
-    const pollInterval = setInterval(async () => {
+    // Check immediately so a fast task never waits a full interval; each poll
+    // schedules the next one when it finishes.
+    const initialDelayMs = Math.max(0, Number(options.initialDelayMs) || 0);
+    if (initialDelayMs > 0) {
+      taskInfo.pollTimer = setTimeout(() => this.runTaskPoll(taskInfo), initialDelayMs);
+    } else {
+      this.runTaskPoll(taskInfo);
+    }
+
+    console.log(`🔄 Started polling for task ${taskInfo.taskId} every ${this.taskPollIntervalMs / 1000} s`);
+  }
+
+  /**
+   * Run one status poll, then schedule the next.
+   *
+   * A fixed setInterval fired regardless of whether the previous poll had
+   * returned. A status request may take up to the 120 s proxy timeout, and the
+   * completing workflow poll archives a multi-megabyte report and creates the
+   * ChangeSet under the runs lock, so polls stacked up behind one another and
+   * multiplied the load on DGR exactly when it was slow. One poll is in flight
+   * per task at any time.
+   */
+  async runTaskPoll(taskInfo) {
+    if (taskInfo.pollInFlight || this.activeTasks.get(taskInfo.taskId) !== taskInfo) return;
+    taskInfo.pollInFlight = true;
+    try {
       await this.checkTaskStatus(taskInfo);
-    }, 5000);
+    } catch (error) {
+      console.error(`❌ Unexpected failure polling task ${taskInfo.taskId}:`, error);
+    } finally {
+      taskInfo.pollInFlight = false;
+    }
+    if (this.activeTasks.get(taskInfo.taskId) !== taskInfo) return;
+    clearTimeout(taskInfo.pollTimer);
+    taskInfo.pollTimer = setTimeout(() => this.runTaskPoll(taskInfo), this.nextTaskPollDelay(taskInfo));
+  }
 
-    // Store the interval ID for cleanup
-    taskInfo.pollInterval = pollInterval;
-
-    // Check immediately so a fast task never waits a full interval.
-    this.checkTaskStatus(taskInfo);
-
-    console.log(`🔄 Started polling for task ${taskInfo.taskId} with 5-second interval`);
+  /**
+   * @param {object} taskInfo
+   * @returns {number} milliseconds until the next poll
+   */
+  nextTaskPollDelay(taskInfo) {
+    const errors = Math.max(0, Number(taskInfo?.consecutiveErrors) || 0);
+    if (errors === 0) return this.taskPollIntervalMs;
+    return Math.min(this.taskPollIntervalMs * 2 ** errors, this.taskPollMaxBackoffMs);
   }
 
   /**
@@ -10615,6 +10794,7 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
 
       // Update task info
       taskInfo.consecutiveErrors = 0;
+      taskInfo.pollWarning = null;
       taskInfo.lastStatusResult = statusResult;
       const oldStatus = taskInfo.status;
       taskInfo.status = statusResult.status || taskInfo.status;
@@ -10626,7 +10806,7 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
       }
       taskInfo.currentStep = statusResult.step || statusResult.currentStep || taskInfo.currentStep;
       taskInfo.totalSteps = statusResult.totalSteps || taskInfo.totalSteps;
-      taskInfo.error = statusResult.error || null;
+      taskInfo.error = statusResult.error || statusResult.postProcessingError || null;
 
       // Always refresh the always-visible dock, even when nothing changed —
       // it is what carries the ticking elapsed time.
@@ -10650,6 +10830,7 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
       // If task is completed or failed, stop polling
       if (['completed', 'failed', 'cancelled'].includes(taskInfo.status)) {
         this.stopTaskPolling(taskInfo.taskId);
+        this.forgetDirectResearchRun(taskInfo);
 
         // If completed, get the final results
         if (taskInfo.status === 'completed') {
@@ -10663,11 +10844,37 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
       }
     } catch (error) {
       console.error(`❌ Error checking status for task ${taskInfo.taskId}:`, error);
+      // Paused or stopped while this poll was in flight.
+      if (!this.activeTasks.has(taskInfo.taskId)) return;
 
-      // Tolerate transient transport failures during long-running research;
-      // only give up after several consecutive errors.
+      // DGR no longer holds the run; no retry can bring it back. Workflow runs
+      // never get here: their service records the run as failed instead.
+      if (error?.code === 'TASK_NOT_FOUND') {
+        taskInfo.status = 'failed';
+        taskInfo.pollWarning = null;
+        taskInfo.error =
+          'Deep Gene Research no longer has this task. Its result expired, or it was created with a ' +
+          'different DGR access token. Start the research again.';
+        this.stopTaskPolling(taskInfo.taskId);
+        this.forgetDirectResearchRun(taskInfo);
+        this.services?.researchProgress?.upsert(taskInfo);
+        this.updateTaskMessage(taskInfo, { status: 'failed', error: taskInfo.error });
+        this.handleFailedResearchTask(taskInfo);
+        return;
+      }
+
+      // Tolerate transient transport failures during long-running research:
+      // the next poll backs off, and polling gives up only once the error
+      // budget is spent. Say so in the dock meanwhile — its ticking clock
+      // would otherwise make a run that cannot be reached look healthy.
       taskInfo.consecutiveErrors = (taskInfo.consecutiveErrors || 0) + 1;
-      if (taskInfo.consecutiveErrors < 5) return;
+      if (taskInfo.consecutiveErrors < this.taskPollMaxConsecutiveErrors) {
+        const retrySeconds = Math.round(this.nextTaskPollDelay(taskInfo) / 1000);
+        taskInfo.pollWarning = `Status check failed (${error.message}); retrying in ${retrySeconds} s`;
+        this.services?.researchProgress?.upsert(taskInfo);
+        return;
+      }
+      taskInfo.pollWarning = null;
 
       // Update message with error
       taskInfo.status = 'error';
@@ -10701,7 +10908,14 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
     if (!workflowService || typeof workflowService.getAnnotationResearchWorkflow !== 'function') {
       throw new Error('Annotation research workflow service is unavailable');
     }
-    const response = await workflowService.getAnnotationResearchWorkflow({ taskId: taskInfo.taskId });
+    let response;
+    try {
+      response = await workflowService.getAnnotationResearchWorkflow({ taskId: taskInfo.taskId });
+    } catch (error) {
+      const finalized = this.describeWorkflowPostProcessingFailure(taskInfo, error);
+      if (!finalized) throw error;
+      response = finalized;
+    }
     const workflow = response?.workflow || {};
     if (workflow.geneSymbol && (!taskInfo.geneSymbol || taskInfo.geneSymbol === 'Unknown')) {
       taskInfo.geneSymbol = workflow.geneSymbol;
@@ -10713,7 +10927,28 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
       error: workflow.error || undefined,
       workflow,
       result: response?.result ?? null,
+      postProcessingError: response?.postProcessingError || undefined,
     };
+  }
+
+  /**
+   * DGR finished, but CodeXomics could not archive the report or turn the
+   * proposal into a ChangeSet. The workflow service has already recorded the
+   * completed run and the reason; reporting it as an unreachable server after
+   * the poll's error budget ran out was simply wrong, and a validation failure
+   * will not change on retry. A report fetch can fail transiently, so the
+   * archive step gets a few attempts first.
+   *
+   * @returns {{workflow: object, result: null, postProcessingError: string}|null}
+   *   the completed outcome, or null to treat the error as a failed poll
+   */
+  describeWorkflowPostProcessingFailure(taskInfo, error) {
+    const stage = error?.researchPostProcessing;
+    const workflow = error?.researchWorkflow;
+    if (!stage || !workflow || typeof workflow !== 'object' || workflow.status !== 'completed') return null;
+    taskInfo.postProcessingAttempts = (taskInfo.postProcessingAttempts || 0) + 1;
+    if (stage === 'archive' && taskInfo.postProcessingAttempts < 3) return null;
+    return { workflow, result: null, postProcessingError: error.message || String(error) };
   }
 
   /**
@@ -10734,6 +10969,7 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
       content += `⏱️ **Started**: ${new Date(taskInfo.createdAt).toLocaleString()}\n`;
       if (typeof taskInfo.progress === 'number') content += `📈 **Progress**: ${taskInfo.progress}%\n`;
       if (taskInfo.currentStep) content += `🔢 **Current step**: \`${taskInfo.currentStep}\`\n`;
+      if (taskInfo.resumed) content += `↩️ **Resumed**: tracking picked up again when this genome was opened.\n`;
       content += `\n🔄 Research runs asynchronously (typically several minutes). This message updates automatically as the run progresses.`;
 
       this.addMessageToChat(content, 'assistant');
@@ -10788,9 +11024,11 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
       return;
     }
 
-    const statusLabel = String(taskInfo.status || 'unknown')
-      .replace(/_/g, ' ')
-      .toUpperCase();
+    const statusLabel = taskInfo.pausedReason
+      ? 'PAUSED'
+      : String(taskInfo.status || 'unknown')
+          .replace(/_/g, ' ')
+          .toUpperCase();
     let updatedContent = `🧬 **Deep Gene Research Task — ${statusLabel}**\n\n`;
     if (taskInfo.geneSymbol && taskInfo.geneSymbol !== 'Unknown') {
       updatedContent += `🧫 **Gene**: ${taskInfo.geneSymbol}\n`;
@@ -10808,13 +11046,19 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
       }
     }
 
+    if (taskInfo.resumed) {
+      updatedContent += `↩️ **Resumed**: tracking picked up again when this genome was opened.\n`;
+    }
+
     // Add error message if any
     if (taskInfo.error) {
       updatedContent += `\n❌ **Error**: ${taskInfo.error}\n`;
     }
 
     // Add final status messages
-    if (taskInfo.status === 'completed') {
+    if (taskInfo.pausedReason) {
+      updatedContent += `\n⏸️ ${taskInfo.pausedReason}\n`;
+    } else if (taskInfo.status === 'completed') {
       updatedContent += `\n🎉 Research completed — fetching the final report…\n`;
     } else if (taskInfo.status === 'failed' || taskInfo.status === 'error') {
       updatedContent += `\n❌ Research failed. You can resubmit the request or check the Deep Gene Research server.\n`;
@@ -10867,11 +11111,11 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
       const download = payload?.download || {};
 
       // Direct MCP tasks: save the markdown report locally (the server's
-      // download links live in process memory and expire after 24 h) and
-      // archive the full result in the main-process artifact store. Workflow
-      // tasks already archive the full report as a gene attachment during the
-      // completing poll, and their annotation projection carries no report
-      // text to save.
+      // download links need the DGR bearer token and expire after 24 h).
+      // A target-bound direct run archives its full report as a gene
+      // attachment in autoCreateResearchChangeSet. Workflow tasks already
+      // archive the full report during the completing poll, and their
+      // annotation projection carries no report text to save.
       let savedFileName = null;
       if (!isWorkflow && finalReport.trim()) {
         try {
@@ -10885,14 +11129,6 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
           }
         } catch (saveError) {
           console.warn('Deep Gene Research report save failed:', saveError);
-        }
-      }
-      if (!isWorkflow) {
-        try {
-          const archiver = window.electronAPI?.archiveDgrTaskResult;
-          if (typeof archiver === 'function') await archiver({ taskId: taskInfo.taskId });
-        } catch (archiveError) {
-          console.warn('Deep Gene Research artifact archival failed:', archiveError);
         }
       }
 
@@ -10915,9 +11151,11 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
         ? this.mcpServerManager.resolveServerUrl(taskInfo.serverId, download.detailsUrl)
         : '';
       if (reportUrl || detailsUrl) {
-        content += `\n📥 **Downloads** (server links expire after 24 h)\n\n`;
-        if (reportUrl) content += `- [Research report (Markdown)](${reportUrl})\n`;
-        if (detailsUrl) content += `- [Detailed research data — workflow, sources, metadata (JSON)](${detailsUrl})\n`;
+        // DGR serves these only to a request carrying its bearer token, which
+        // never leaves the main process, so a clickable link would open a 401.
+        content += `\n📥 **Server copies** (require the DGR access token; expire after 24 h)\n\n`;
+        if (reportUrl) content += `- Research report (Markdown): \`${reportUrl}\`\n`;
+        if (detailsUrl) content += `- Detailed research data (JSON): \`${detailsUrl}\`\n`;
       }
       if (savedFileName) {
         content += `\n💾 Report saved locally to \`reports/${savedFileName}\`\n`;
@@ -10943,8 +11181,6 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
         const operationCount = Array.isArray(proposal.operations) ? proposal.operations.length : 0;
         if (operationCount) content += `- **Operations**: ${operationCount}\n`;
         if (!isWorkflow) {
-          content +=
-            `\nThe full proposal JSON is in the detailed research data` + (detailsUrl ? ' download above' : '') + `.\n`;
           // Materialize the proposal now instead of leaving the curator to run
           // create_annotation_changeset by hand.
           content += await this.autoCreateResearchChangeSet(taskInfo, { geneSymbol, payload, proposal });
@@ -10953,9 +11189,15 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
 
       if (isWorkflow && workflowState) {
         if (workflowState.reportAttachment) {
-          content += `\n🧬 The full report has been archived as a gene attachment for ${geneSymbol} (see the gene's Attachments tab).\n`;
+          content += `\n🧬 The full report has been archived as a gene attachment for ${geneSymbol} (see the gene's Resources tab).\n`;
         }
-        if (workflowState.changeSetId) {
+        const postProcessingError = taskInfo.lastStatusResult?.postProcessingError;
+        if (postProcessingError) {
+          content +=
+            `\n⚠️ **CodeXomics could not finish processing this run**: ${postProcessingError}\n` +
+            `\nThe research itself completed and its record is kept. Once the cause is fixed, call ` +
+            `\`get_annotation_research_workflow\` for this task to retry; do not start a new research run.\n`;
+        } else if (workflowState.changeSetId) {
           content +=
             `\n📋 **Annotation ChangeSet**: \`${workflowState.changeSetId}\`` +
             (workflowState.changeSetStatus ? ` (${workflowState.changeSetStatus})` : '') +
@@ -11050,12 +11292,31 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
     const existing = await this.findResearchChangeSet(taskInfo.taskId);
     if (existing) return this.describeResearchChangeSet(label, existing, true);
 
+    // 'Unknown' is the placeholder for a run whose gene could not be read
+    // back; omitting it lets the merge fall back to the selected gene rather
+    // than searching the annotations for the literal word.
+    let identifier = geneSymbol && geneSymbol !== 'Unknown' ? geneSymbol : undefined;
+    let chromosome;
+    let archiveNote = '';
+    const boundTarget = this.researchProposalTarget(proposal);
+    if (boundTarget) {
+      // A DGR proposal bound to an exact CodeXomics feature becomes a ChangeSet
+      // only once its full report is archived, citation-verified and matched to
+      // the live annotation snapshot. Without that step every such proposal was
+      // rejected ("Archive DGR research task ... as a gene report"), so direct
+      // runs never produced a ChangeSet. Bind to the feature the proposal
+      // names, not the display symbol, which can match another feature.
+      identifier = boundTarget.identifier;
+      chromosome = boundTarget.chromosome;
+      const archived = await this.archiveDirectResearchRun(taskInfo, boundTarget);
+      if (archived.error) return `${label}not created — ${archived.error}\n`;
+      archiveNote = `\n🧬 The full report has been archived as a gene attachment for ${boundTarget.identifier} (see the gene's Resources tab).\n`;
+    }
+
     try {
       const result = await annotationService.mergeGeneResearchReport({
-        // 'Unknown' is the placeholder for a run whose gene could not be read
-        // back; omitting it lets the merge fall back to the selected gene
-        // rather than searching the annotations for the literal word.
-        identifier: geneSymbol && geneSymbol !== 'Unknown' ? geneSymbol : undefined,
+        identifier,
+        ...(chromosome ? { chromosome } : {}),
         report: payload,
         annotationProposal: proposal,
         researchRun: taskInfo.taskId,
@@ -11064,19 +11325,79 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
 
       const changeSet = result?.changeSet;
       if (!changeSet?.id) {
-        return `${label}not created — the annotation service returned no ChangeSet.\n`;
+        return `${archiveNote}${label}not created — the annotation service returned no ChangeSet.\n`;
       }
-      return this.describeResearchChangeSet(label, changeSet, result.duplicate === true);
+      return archiveNote + this.describeResearchChangeSet(label, changeSet, result.duplicate === true);
     } catch (error) {
       const noEffectiveChanges = window.AnnotationChangeSetService?.NO_EFFECTIVE_CHANGES;
       if (noEffectiveChanges && error?.code === noEffectiveChanges) {
-        return `${label}not needed — ${geneSymbol} already carries everything this research proposed.\n`;
+        return `${archiveNote}${label}not needed — ${identifier || geneSymbol} already carries everything this research proposed.\n`;
       }
       console.warn(`Automatic ChangeSet creation failed for task ${taskInfo.taskId}:`, error);
       return (
-        `${label}not created — ${error.message}\n` +
+        `${archiveNote}${label}not created — ${error.message}\n` +
         `\nA target-bound run (\`start_annotation_research\`) archives its report and creates the ChangeSet with full provenance.\n`
       );
+    }
+  }
+
+  /**
+   * The exact CodeXomics feature a v2 DGR proposal is bound to, when it has
+   * one. DGR copies the `target` it was given into the proposal; a run without
+   * one carries only `{ geneSymbol, organism }` and is `draft_requires_target`.
+   *
+   * @param {object} proposal
+   * @returns {{identifier: string, chromosome: string|undefined}|null}
+   */
+  researchProposalTarget(proposal) {
+    if (proposal?.schema !== 'codexomics.annotation-change-set.v2') return null;
+    const target = proposal.target;
+    if (!target || typeof target !== 'object' || !target.featureId) return null;
+    const identifier = [target.locusTag, target.proteinId, target.geneSymbol].find(
+      value => typeof value === 'string' && value.trim()
+    );
+    if (!identifier) return null;
+    return {
+      identifier: identifier.trim(),
+      chromosome: typeof target.chromosome === 'string' && target.chromosome ? target.chromosome : undefined,
+    };
+  }
+
+  /**
+   * Archive a completed direct run through archive_annotation_research — the
+   * path external DGR clients use — so the report is verified, stored as a
+   * gene attachment and bound to its target before a ChangeSet is proposed.
+   *
+   * @param {object} taskInfo
+   * @param {{identifier: string, chromosome: string|undefined}} boundTarget
+   * @returns {Promise<{error?: string}>}
+   */
+  async archiveDirectResearchRun(taskInfo, boundTarget) {
+    const workflowService = this.services?.annotationWorkflow;
+    if (typeof workflowService?.archiveAnnotationResearch !== 'function') {
+      return { error: 'the annotation research workflow service is unavailable to archive the report' };
+    }
+    // The annotation-mode status poll carries the task's parameters; the
+    // full result fetched on completion does not.
+    const correlationId = String(taskInfo.lastStatusResult?.parameters?.correlationId || '').trim();
+    if (!correlationId) {
+      return {
+        error:
+          'the research run has no correlationId, so its report cannot be bound to this genome. ' +
+          'Rerun it with `start_annotation_research`',
+      };
+    }
+    try {
+      await workflowService.archiveAnnotationResearch({
+        taskId: taskInfo.taskId,
+        correlationId,
+        identifier: boundTarget.identifier,
+        ...(boundTarget.chromosome ? { chromosome: boundTarget.chromosome } : {}),
+      });
+      return {};
+    } catch (error) {
+      console.warn(`Archiving direct research task ${taskInfo.taskId} failed:`, error);
+      return { error: `its full report could not be archived and verified: ${error?.message || error}` };
     }
   }
 
@@ -11206,8 +11527,10 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
   stopTaskPolling(taskId) {
     const taskInfo = this.activeTasks.get(taskId);
     if (taskInfo) {
-      // Clear the polling interval
-      clearInterval(taskInfo.pollInterval);
+      // Cancel the scheduled poll; a poll already in flight sees the task
+      // gone when it returns and does not reschedule.
+      clearTimeout(taskInfo.pollTimer);
+      taskInfo.pollTimer = null;
 
       // Remove from active tasks map
       this.activeTasks.delete(taskId);

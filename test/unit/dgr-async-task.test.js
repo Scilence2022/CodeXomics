@@ -180,6 +180,22 @@ describe('MCPServerManager DGR submission defaults', () => {
     expect(calls[0].params.arguments.returnDetailsAsUrl).toBe(true);
   });
 
+  it('stamps a correlationId on direct submissions so the run can be archived later', async () => {
+    const manager = createManager();
+    const calls = captureProxyCall(manager);
+
+    await manager._executeDgrProxyTool('deep-gene-research', { geneSymbol: 'sbmC', organism: 'Escherichia coli' });
+    await manager._executeDgrProxyTool('deep-gene-research', {
+      geneSymbol: 'lysC',
+      organism: 'Escherichia coli',
+      correlationId: 'curation:feature-1:1',
+    });
+
+    expect(calls[0].params.arguments.correlationId).toMatch(/^codexomics-chatbox:[A-Za-z0-9-]+$/);
+    expect(calls[0].params.arguments.correlationId.length).toBeLessThanOrEqual(256);
+    expect(calls[1].params.arguments.correlationId).toBe('curation:feature-1:1');
+  });
+
   it('does not add URL-mode flags to other DGR tools', async () => {
     const manager = createManager();
     const calls = captureProxyCall(manager, { taskId: 't1', status: 'in_progress', progress: 40 });
@@ -368,7 +384,19 @@ describe('ChatManager DGR async wiring (source contract)', () => {
   it('resolves download URLs and persists the outcome message on completion', () => {
     expect(chatManagerSource).toContain('resolveServerUrl(taskInfo.serverId');
     expect(chatManagerSource).toContain('persistTaskOutcomeMessage(content)');
-    expect(chatManagerSource).toContain('archiveDgrTaskResult');
+  });
+
+  it('archives a direct run through archive_annotation_research, not a target-less archive call', () => {
+    // The main-process archiver rejects a request without the bound target,
+    // so the old `archiveDgrTaskResult({ taskId })` call always failed and no
+    // direct run could ever become a ChangeSet.
+    expect(chatManagerSource).not.toContain('archiver({ taskId: taskInfo.taskId })');
+    expect(chatManagerSource).toContain('workflowService.archiveAnnotationResearch({');
+  });
+
+  it('does not render DGR server copies as links the browser cannot authenticate', () => {
+    expect(chatManagerSource).not.toContain('[Research report (Markdown)](');
+    expect(chatManagerSource).toContain('require the DGR access token');
   });
 
   it('renders a task-started card instead of saving the queued descriptor as a report', () => {

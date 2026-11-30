@@ -188,6 +188,27 @@ describe('ResearchProgressService - lifecycle', () => {
     expect(dock().style.display).toBe('none');
   });
 
+  it("shows DGR's cancel_requested state as cancelling and does not offer Cancel again", () => {
+    const service = createService();
+    service.upsert(makeTask({ status: 'cancel_requested' }));
+
+    const row = rows()[0];
+    expect(row.querySelector('.research-progress-status').textContent).toBe('Cancelling…');
+    expect(row.querySelector('[data-action="cancel"]')).toBeNull();
+    expect(service.hasRunningTasks()).toBe(true);
+  });
+
+  it('surfaces a status-check retry warning while the run cannot be reached', () => {
+    const service = createService();
+    const task = makeTask({ pollWarning: 'Status check failed (timed out); retrying in 20 s' });
+    service.upsert(task);
+    expect(rows()[0].querySelector('.research-progress-warning').textContent).toContain('retrying in 20 s');
+
+    task.pollWarning = null;
+    service.upsert(task);
+    expect(rows()[0].querySelector('.research-progress-warning')).toBeNull();
+  });
+
   it('keeps a failed run on screen until it is dismissed', () => {
     const service = createService();
     service.upsert(makeTask({ status: 'failed', error: 'server unreachable' }));

@@ -49,6 +49,7 @@ class ResearchProgressService {
       progress: typeof taskInfo.progress === 'number' ? taskInfo.progress : (existing?.progress ?? null),
       step: taskInfo.currentStep || existing?.step || null,
       error: taskInfo.error || null,
+      warning: taskInfo.pollWarning || null,
       startedAt,
       updatedAt: Date.now(),
       terminal: this.constructor.isTerminalStatus(status),
@@ -98,7 +99,15 @@ class ResearchProgressService {
    * @returns {boolean}
    */
   static isTerminalStatus(status) {
-    return ['completed', 'failed', 'error', 'cancelled'].includes(String(status || '').toLowerCase());
+    return ['completed', 'failed', 'error', 'cancelled', 'canceled'].includes(String(status || '').toLowerCase());
+  }
+
+  /**
+   * @param {string} status
+   * @returns {boolean} whether a cancellation was requested but has not landed
+   */
+  static isCancelPending(status) {
+    return ['cancelling', 'cancel_requested'].includes(String(status || '').toLowerCase());
   }
 
   // --- Rendering ----------------------------------------------------------
@@ -232,8 +241,11 @@ class ResearchProgressService {
     const metaParts = [];
     if (entry.step) metaParts.push(this._esc(this._humanizeStep(entry.step)));
     if (entry.error) metaParts.push(`<span class="research-progress-error">${this._esc(entry.error)}</span>`);
+    if (entry.warning) metaParts.push(`<span class="research-progress-warning">${this._esc(entry.warning)}</span>`);
 
-    const cancellable = !entry.terminal;
+    // DGR acknowledges a cancel as `cancel_requested` until the worker stops;
+    // offering Cancel again would only send a second request.
+    const cancellable = !entry.terminal && !this.constructor.isCancelPending(entry.status);
     return `
       <div class="research-progress-item ${state}" data-task-id="${this._esc(entry.taskId)}">
         <div class="research-progress-item-top">
@@ -409,6 +421,7 @@ class ResearchProgressService {
       case 'running':
         return 'Researching';
       case 'cancelling':
+      case 'cancel_requested':
         return 'Cancelling…';
       case 'completed':
         return 'Completed';
@@ -416,6 +429,7 @@ class ResearchProgressService {
       case 'error':
         return 'Failed';
       case 'cancelled':
+      case 'canceled':
         return 'Cancelled';
       default:
         return String(status || 'Unknown').replace(/_/g, ' ');
@@ -427,7 +441,7 @@ class ResearchProgressService {
     const value = String(status || '').toLowerCase();
     if (value === 'completed') return 'is-completed';
     if (value === 'failed' || value === 'error') return 'is-failed';
-    if (value === 'cancelled') return 'is-cancelled';
+    if (value === 'cancelled' || value === 'canceled') return 'is-cancelled';
     return 'is-running';
   }
 

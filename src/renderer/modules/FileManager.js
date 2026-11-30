@@ -768,6 +768,9 @@ class FileManager {
       ) {
         browser.sidecarManager?.clearCache?.(filePath, previousGenome.loadedGenomeSourceSha256 || null);
       }
+      // Research runs belong to the genome they were started on: pause the
+      // previous genome's and resume this one's (it runs after the import).
+      if (isGenome) browser.chatManager?.scheduleResearchTaskResume?.();
       return { success: true, status: 'loaded', filePath, warnings };
     } catch (error) {
       this.currentFile = previousFile;
