@@ -6,11 +6,19 @@
  * tool loop.
  */
 class AnnotationResearchWorkflowService {
+  /** The initiator recorded for runs the ChatBox starts on its own behalf. */
+  static CHATBOX_PRINCIPAL = 'codexomics-chatbox-workflow';
+
   constructor(app, chatManager) {
     this.app = app;
     this.chatManager = chatManager;
     this.memoryRuns = new Map();
+    this.memoryDirectRuns = new Map();
     this.runLocks = new Map();
+    // Direct runs the ChatBox remembers so it can resume tracking them. DGR
+    // keeps a finished run for a day; an entry older than that can only answer
+    // "not found".
+    this.directRunLimits = Object.freeze({ entries: 200, maxAgeMs: 48 * 60 * 60 * 1000 });
     this.runLimits = Object.freeze({
       total: 2000,
       activePerPrincipal: 100,
@@ -328,15 +336,19 @@ class AnnotationResearchWorkflowService {
     const snapshot = this._clone(runs);
     this._validateRunCollection(snapshot);
     if (path && this.app?.sidecarManager) {
-      if (typeof this.app.sidecarManager.setAndForceSave === 'function') {
-        await this.app.sidecarManager.setAndForceSave(path, 'annotationResearchRuns', snapshot);
-      } else {
-        await this.app.sidecarManager.set(path, 'annotationResearchRuns', snapshot);
-        await this.app.sidecarManager.forceSave(path);
-      }
+      await this._writeSidecarField(path, 'annotationResearchRuns', snapshot);
     }
     this._assertWorkspace(workspace);
     this.memoryRuns.set(workspace.key, this._clone(snapshot));
+  }
+
+  async _writeSidecarField(path, key, value) {
+    if (typeof this.app.sidecarManager.setAndForceSave === 'function') {
+      await this.app.sidecarManager.setAndForceSave(path, key, value);
+    } else {
+      await this.app.sidecarManager.set(path, key, value);
+      await this.app.sidecarManager.forceSave(path);
+    }
   }
 
   async _withRunsLock(operation) {
@@ -535,6 +547,178 @@ class AnnotationResearchWorkflowService {
       coveredCount: history.filter(entry => entry.effectiveCovered).length,
       history: this._clone(page),
     };
+  }
+
+  /** @returns {string|null} the genome file research runs are currently bound to */
+  currentGenomePath() {
+    return this._genomePath();
+  }
+
+  _isValidTaskId(value) {
+    return (
+      typeof value === 'string' &&
+      value.length > 0 &&
+      value.length <= this.runLimits.taskIdLength &&
+      /^[A-Za-z0-9._:-]+$/.test(value)
+    );
+  }
+
+  _isInFlightStatus(value) {
+    const status = String(value || '').toLowerCase();
+    return !this.terminalStatuses.has(status) && status !== 'skipped';
+  }
+
+  /**
+   * One remembered direct run, or null for an entry that is not one. The list
+   * only lets the ChatBox resume tracking, so a malformed entry is dropped
+   * rather than failing the genome.
+   */
+  _normaliseDirectRun(entry) {
+    if (!this._isPlainRecord(entry) || !this._isValidTaskId(entry.taskId)) return null;
+    const rememberedAt = Date.parse(entry.rememberedAt || '');
+    if (!Number.isFinite(rememberedAt)) return null;
+    const text = (value, maximumLength, fallback) =>
+      typeof value === 'string' && value.trim() && value.length <= maximumLength ? value : fallback;
+    return {
+      taskId: entry.taskId,
+      serverId: text(entry.serverId, 128, 'deep-gene-research'),
+      toolName: text(entry.toolName, 128, 'deep-gene-research'),
+      geneSymbol: text(entry.geneSymbol, 128, 'Unknown'),
+      createdAt: text(entry.createdAt, 64, new Date(rememberedAt).toISOString()),
+      rememberedAt: new Date(rememberedAt).toISOString(),
+    };
+  }
+
+  async _loadDirectRuns(workspace) {
+    this._assertWorkspace(workspace);
+    const path = workspace.genomePath;
+    let stored;
+    if (path && this.app?.sidecarManager) {
+      stored = await this.app.sidecarManager.get(path, 'directResearchRuns', { strict: true });
+      this._assertWorkspace(workspace);
+    } else {
+      stored = this.memoryDirectRuns.get(workspace.key);
+    }
+    const runs = this._createRunMap();
+    if (!this._isPlainRecord(stored)) return runs;
+    for (const value of Object.values(stored)) {
+      const entry = this._normaliseDirectRun(value);
+      if (entry) this._runMapSet(runs, entry.taskId, entry);
+    }
+    return runs;
+  }
+
+  async _saveDirectRuns(runs, workspace) {
+    this._assertWorkspace(workspace);
+    const snapshot = this._clone({ ...runs });
+    if (workspace.genomePath && this.app?.sidecarManager) {
+      await this._writeSidecarField(workspace.genomePath, 'directResearchRuns', snapshot);
+      this._assertWorkspace(workspace);
+    } else {
+      this.memoryDirectRuns.set(workspace.key, snapshot);
+    }
+  }
+
+  /**
+   * Drop remembered direct runs older than DGR keeps results, then the oldest
+   * beyond the entry ceiling.
+   * @returns {boolean} whether anything was dropped
+   */
+  _pruneDirectRuns(runs, now = Date.now()) {
+    const entries = Object.values(runs).sort(
+      (left, right) => Date.parse(right.rememberedAt) - Date.parse(left.rememberedAt)
+    );
+    let changed = false;
+    entries.forEach((entry, index) => {
+      const expired = now - Date.parse(entry.rememberedAt) > this.directRunLimits.maxAgeMs;
+      if (expired || index >= this.directRunLimits.entries) {
+        delete runs[entry.taskId];
+        changed = true;
+      }
+    });
+    return changed;
+  }
+
+  /**
+   * Remember a direct `deep-gene-research` run the ChatBox is tracking, so that
+   * opening this genome again, after a restart included, picks it up. Workflow
+   * runs need no such entry: their durable record already says whether they
+   * are still going.
+   * @param {{taskId: string, serverId?: string, toolName?: string, geneSymbol?: string, createdAt?: string}} run
+   * @param {string} genomePath the genome the run was started on
+   * @returns {Promise<boolean>} whether the run is remembered
+   */
+  async rememberDirectResearchRun(run, genomePath) {
+    return this._withRunsLock(async workspace => {
+      if (!workspace.genomePath || workspace.genomePath !== genomePath) return false;
+      const entry = this._normaliseDirectRun({ ...run, rememberedAt: new Date().toISOString() });
+      if (!entry) return false;
+      const runs = await this._loadDirectRuns(workspace);
+      if (this._runMapGet(runs, entry.taskId)) return true;
+      this._runMapSet(runs, entry.taskId, entry);
+      this._pruneDirectRuns(runs);
+      await this._saveDirectRuns(runs, workspace);
+      return Boolean(this._runMapGet(runs, entry.taskId));
+    });
+  }
+
+  /**
+   * Forget a direct run once it has finished. Only the genome it was started on
+   * holds its entry; with another genome open this does nothing.
+   * @param {string} taskId
+   * @param {string} genomePath
+   * @returns {Promise<boolean>} whether an entry was removed
+   */
+  async forgetDirectResearchRun(taskId, genomePath) {
+    return this._withRunsLock(async workspace => {
+      if (!workspace.genomePath || workspace.genomePath !== genomePath) return false;
+      const runs = await this._loadDirectRuns(workspace);
+      if (!this._runMapGet(runs, taskId)) return false;
+      delete runs[taskId];
+      await this._saveDirectRuns(runs, workspace);
+      return true;
+    });
+  }
+
+  /**
+   * The research runs the ChatBox started on the open genome that have not
+   * finished: workflow runs whose durable record is still in flight, and the
+   * direct runs it remembered. Runs that external MCP or CLI callers started
+   * are theirs to poll; finalizing one here would materialize its ChangeSet
+   * with the ChatBox's permissions instead of the caller's.
+   * @returns {Promise<{genomePath: string|null, runs: object[]}>}
+   */
+  async listResumableResearchRuns() {
+    return this._withRunsLock(async workspace => {
+      if (!workspace.genomePath) return { genomePath: null, runs: [] };
+      const runs = await this._loadRuns(workspace);
+      const resumable = Object.values(runs)
+        .filter(
+          workflow =>
+            workflow &&
+            this._isInFlightStatus(workflow.status) &&
+            (!workflow.initiatedBy || workflow.initiatedBy === AnnotationResearchWorkflowService.CHATBOX_PRINCIPAL)
+        )
+        .map(workflow => ({
+          kind: 'workflow',
+          taskId: workflow.taskId,
+          serverId: 'deep-gene-research',
+          toolName: 'start_annotation_research',
+          geneSymbol: workflow.geneSymbol || workflow.target?.geneSymbol || workflow.target?.locusTag || 'Unknown',
+          status: workflow.status,
+          progress: Number.isFinite(workflow.progress) ? workflow.progress : null,
+          step: typeof workflow.step === 'string' ? workflow.step : null,
+          createdAt: workflow.createdAt || null,
+        }));
+      const direct = await this._loadDirectRuns(workspace);
+      if (this._pruneDirectRuns(direct)) await this._saveDirectRuns(direct, workspace);
+      for (const entry of Object.values(direct)) {
+        if (resumable.some(run => run.taskId === entry.taskId)) continue;
+        resumable.push({ kind: 'mcp', ...entry, status: 'pending', progress: null, step: null });
+      }
+      resumable.sort((left, right) => (Date.parse(left.createdAt) || 0) - (Date.parse(right.createdAt) || 0));
+      return { genomePath: workspace.genomePath, runs: this._clone(resumable) };
+    });
   }
 
   _normaliseOrganism(value) {
@@ -966,7 +1150,7 @@ class AnnotationResearchWorkflowService {
       if (typeof idempotencyKey !== 'string' || !idempotencyKey.trim() || idempotencyKey.length > 256) {
         throw new Error('Research idempotencyKey must be a non-empty string of at most 256 characters');
       }
-      const initiatedBy = params.__executionContext?.principal || 'codexomics-chatbox-workflow';
+      const initiatedBy = params.__executionContext?.principal || AnnotationResearchWorkflowService.CHATBOX_PRINCIPAL;
       const persistedGeneSymbol = this._boundedPersistedString(String(geneSymbol), 'Research gene symbol', 128);
       const persistedOrganism = this._boundedPersistedString(String(organism), 'Research organism', 256);
       const persistedInitiatedBy = this._boundedPersistedString(String(initiatedBy), 'Research initiator', 512);
@@ -1088,7 +1272,26 @@ class AnnotationResearchWorkflowService {
       const workflow = this._runMapGet(runs, taskId);
       if (!workflow) throw new Error(`Research workflow ${taskId} is not associated with this genome`);
       await this._validatedWorkflowTargetBindingHash(workflow, workspace);
-      const status = await this._manager().checkTaskStatus('deep-gene-research', taskId);
+      let status;
+      try {
+        status = await this._manager().checkTaskStatus('deep-gene-research', taskId);
+      } catch (error) {
+        // A run DGR no longer holds can never report again. Left in flight,
+        // its record counts against the active-run limit, makes skip-covered
+        // treat the gene as being researched, and is resumed on every open.
+        // A finished record keeps its outcome; only its remote copy is gone.
+        if (error?.code !== 'TASK_NOT_FOUND' || !this._isInFlightStatus(workflow.status)) throw error;
+        this._assertWorkspace(workspace);
+        workflow.status = 'failed';
+        workflow.error =
+          'Deep Gene Research no longer has this task. Its result expired, or it was created with a ' +
+          'different DGR access token. Start the research again.';
+        workflow.updatedAt = new Date().toISOString();
+        workflow.remoteTaskMissingAt = workflow.updatedAt;
+        this._runMapSet(runs, taskId, workflow);
+        await this._saveRuns(runs, workspace);
+        return { success: true, workflow, result: null };
+      }
       this._assertWorkspace(workspace);
       if (!status || typeof status !== 'object' || typeof status.status !== 'string') {
         throw new Error(`Deep Gene Research returned an invalid status payload for task ${taskId}`);
@@ -1177,7 +1380,7 @@ class AnnotationResearchWorkflowService {
                 proposal.evidence || proposal.evidenceManifest?.sourceRecords?.map(record => record.label) || [],
               researchRun: taskId,
               idempotencyKey: `changeset:${workflow.idempotencyKey}`,
-              principal: workflow.initiatedBy || 'codexomics-chatbox-workflow',
+              principal: workflow.initiatedBy || AnnotationResearchWorkflowService.CHATBOX_PRINCIPAL,
               __executionContext: params.__executionContext,
             });
             this._assertWorkspace(workspace);

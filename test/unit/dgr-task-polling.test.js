@@ -28,7 +28,7 @@ function sliceMethods(startMarker, endMarker) {
   return chatManagerSource.slice(start, end).replace(/ {2}\/\*\*\s*$/, '');
 }
 
-const pollMethods = sliceMethods('  async runTaskPoll(taskInfo) {', '   * Create the dedicated status bubble');
+const pollMethods = sliceMethods('  rememberDirectResearchRun(taskInfo) {', '   * Create the dedicated status bubble');
 const stopMethod = sliceMethods('  stopTaskPolling(taskId) {', '   * Get detailed current state information');
 const PollingChatManager = new Function(`return class PollingChatManager { ${pollMethods}\n${stopMethod} };`)();
 
@@ -43,6 +43,9 @@ function createManager({ mcpServerManager, annotationWorkflow } = {}) {
     researchProgress: { upsert: vi.fn() },
     ...(annotationWorkflow ? { annotationWorkflow } : {}),
   };
+  manager.taskResumeStaggerMs = 500;
+  manager.chatHistoryReady = Promise.resolve();
+  manager.createTaskStatusBubble = vi.fn();
   manager.updateTaskMessage = vi.fn();
   manager.handleFailedResearchTask = vi.fn();
   manager.getFinalTaskResults = vi.fn(async () => undefined);

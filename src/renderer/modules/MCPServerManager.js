@@ -305,6 +305,23 @@ class MCPServerManager {
     return this.unwrapMcpToolResult(response);
   }
 
+  /**
+   * DGR answers a status request for a task it does not hold, because the
+   * result passed its retention window or the task belongs to another access
+   * token's workspace, with `Error: Task <id> not found`. That answer is final.
+   * Retrying it spends the poll budget and leaves the run looking active, so
+   * tag it for the callers that track runs.
+   * @param {Error} error
+   * @param {string} taskId
+   * @returns {Error}
+   */
+  _tagTaskNotFound(error, taskId) {
+    if (error?.isMcpError && String(error.message || '').includes(`Task ${taskId} not found`)) {
+      error.code = 'TASK_NOT_FOUND';
+    }
+    return error;
+  }
+
   _generateCorrelationSuffix() {
     const randomUUID = globalThis.crypto?.randomUUID;
     if (typeof randomUUID === 'function') return randomUUID.call(globalThis.crypto);
@@ -1702,7 +1719,11 @@ class MCPServerManager {
       // completed status legitimately contains a `result` property, and a
       // second unwrap would discard the task status/progress metadata in
       // favour of that nested result.
-      return await this.executeToolOnServer(serverId, 'get-task-status', { taskId, resultMode: 'annotation' });
+      try {
+        return await this.executeToolOnServer(serverId, 'get-task-status', { taskId, resultMode: 'annotation' });
+      } catch (error) {
+        throw this._tagTaskNotFound(error, taskId);
+      }
     }
 
     const connection = this.connections.get(serverId);

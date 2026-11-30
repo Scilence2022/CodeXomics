@@ -10456,6 +10456,7 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
   taskPollIntervalMs = 5000;
   taskPollMaxBackoffMs = 60000;
   taskPollMaxConsecutiveErrors = 8;
+  taskResumeStaggerMs = 500;
 
   /**
    * Detect a Deep Gene Research task envelope in a tool result.
@@ -10536,10 +10537,11 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
    * blocked by policy anyway).
    */
   startDgrTaskPollingFromResults(successfulResults) {
+    const genomePath = this.services?.annotationWorkflow?.currentGenomePath?.() || null;
     for (const result of successfulResults || []) {
       const descriptor = this.extractDgrTaskDescriptor(result?.result, result?.parameters);
       if (!descriptor) continue;
-      this.startTaskPolling({
+      const taskInfo = {
         taskId: descriptor.taskId,
         serverId: this.resolveDgrTaskServerId(result.tool),
         toolName: result.tool,
@@ -10554,14 +10556,149 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
         lastUpdated: new Date().toISOString(),
         consecutiveErrors: 0,
         messageElement: null,
-      });
+        genomePath,
+      };
+      const alreadyTracked = this.activeTasks.has(taskInfo.taskId);
+      this.startTaskPolling(taskInfo);
+      const finished = ['completed', 'failed', 'cancelled', 'canceled'].includes(String(taskInfo.status).toLowerCase());
+      if (!alreadyTracked && taskInfo.kind === 'mcp' && !finished) {
+        this.rememberDirectResearchRun(taskInfo);
+      }
     }
   }
 
   /**
-   * Start polling for task status updates (idempotent per taskId)
+   * Record a direct run against the genome it was started on, so that opening
+   * the genome again, after a restart included, resumes tracking it. A workflow
+   * run needs no entry: its durable record says whether it is still going.
+   * Remembering is a convenience; failing to do so never stops the run.
    */
-  startTaskPolling(taskInfo) {
+  rememberDirectResearchRun(taskInfo) {
+    const workflowService = this.services?.annotationWorkflow;
+    if (!taskInfo.genomePath || typeof workflowService?.rememberDirectResearchRun !== 'function') return;
+    workflowService
+      .rememberDirectResearchRun(
+        {
+          taskId: taskInfo.taskId,
+          serverId: taskInfo.serverId,
+          toolName: taskInfo.toolName,
+          geneSymbol: taskInfo.geneSymbol,
+          createdAt: taskInfo.createdAt,
+        },
+        taskInfo.genomePath
+      )
+      .catch(error => console.warn(`Could not remember research task ${taskInfo.taskId} for resuming:`, error));
+  }
+
+  /** Drop a finished direct run from its genome's resume list. */
+  forgetDirectResearchRun(taskInfo) {
+    const workflowService = this.services?.annotationWorkflow;
+    if (taskInfo.kind !== 'mcp' || !taskInfo.genomePath) return;
+    if (typeof workflowService?.forgetDirectResearchRun !== 'function') return;
+    workflowService
+      .forgetDirectResearchRun(taskInfo.taskId, taskInfo.genomePath)
+      .catch(error => console.warn(`Could not forget finished research task ${taskInfo.taskId}:`, error));
+  }
+
+  /**
+   * Resume tracking research runs once a genome has finished loading.
+   *
+   * The genome import path calls this while it still holds the companion-file
+   * write guard, and a resumed poll writes the run's progress there, so the
+   * work starts on the next task, after the import has returned.
+   */
+  scheduleResearchTaskResume() {
+    clearTimeout(this.researchResumeTimer);
+    this.researchResumeTimer = setTimeout(() => {
+      this.researchResumeTimer = null;
+      this.resumeResearchTasksForLoadedGenome().catch(error =>
+        console.warn('Could not resume research runs for the loaded genome:', error)
+      );
+    }, 0);
+  }
+
+  /**
+   * A research run belongs to the genome that was open when it started: a
+   * workflow run's record lives in that genome's companion file, and a direct
+   * run's proposal can only become a ChangeSet against that genome. So runs of
+   * a genome that is no longer open are paused, and the open genome's runs
+   * that are still going (after a restart, say) are tracked again.
+   * @returns {Promise<{resumed: string[], paused: string[]}>}
+   */
+  async resumeResearchTasksForLoadedGenome() {
+    const workflowService = this.services?.annotationWorkflow;
+    if (typeof workflowService?.listResumableResearchRuns !== 'function') return { resumed: [], paused: [] };
+    const genomePath = workflowService.currentGenomePath() || null;
+    const paused = this.pauseResearchTasksForOtherGenomes(genomePath);
+    if (!genomePath) return { resumed: [], paused };
+
+    // Restoring the chat history appends to the transcript; a status bubble
+    // created before it would end up above the restored conversation.
+    await Promise.resolve(this.chatHistoryReady).catch(() => {});
+    const listing = await workflowService.listResumableResearchRuns();
+    if (listing.genomePath !== genomePath || workflowService.currentGenomePath() !== genomePath) {
+      return { resumed: [], paused };
+    }
+
+    const resumed = [];
+    for (const run of listing.runs) {
+      if (this.activeTasks.has(run.taskId)) continue;
+      this.startTaskPolling(
+        {
+          taskId: run.taskId,
+          serverId: run.serverId || 'deep-gene-research',
+          toolName: run.toolName,
+          kind: run.kind,
+          geneSymbol: run.geneSymbol || 'Unknown',
+          status: run.status || 'pending',
+          createdAt: run.createdAt || new Date().toISOString(),
+          taskUrl: '',
+          progressUrl: '',
+          progress: typeof run.progress === 'number' ? run.progress : undefined,
+          currentStep: run.step || undefined,
+          lastUpdated: new Date().toISOString(),
+          consecutiveErrors: 0,
+          messageElement: null,
+          genomePath,
+          resumed: true,
+        },
+        // Spread the first polls out: a batch of runs must not reach DGR at once.
+        { initialDelayMs: resumed.length * this.taskResumeStaggerMs }
+      );
+      resumed.push(run.taskId);
+    }
+    if (resumed.length > 0) console.log(`🔄 Resumed tracking ${resumed.length} research run(s) for ${genomePath}`);
+    return { resumed, paused };
+  }
+
+  /**
+   * Stop tracking the runs that belong to a genome other than the open one.
+   * DGR keeps running them; opening their genome again resumes tracking.
+   * @param {string|null} genomePath the genome now open
+   * @returns {string[]} the paused task ids
+   */
+  pauseResearchTasksForOtherGenomes(genomePath) {
+    const paused = [];
+    for (const taskInfo of [...this.activeTasks.values()]) {
+      if (!taskInfo.genomePath || taskInfo.genomePath === genomePath) continue;
+      this.stopTaskPolling(taskInfo.taskId);
+      this.services?.researchProgress?.dismiss(taskInfo.taskId);
+      const fileName = String(taskInfo.genomePath).split(/[\\/]/).pop();
+      taskInfo.pausedReason =
+        `Tracking paused because another genome was opened. The run continues on Deep Gene Research, ` +
+        `and tracking resumes when ${fileName} is open again.`;
+      this.updateTaskMessage(taskInfo, {});
+      paused.push(taskInfo.taskId);
+    }
+    return paused;
+  }
+
+  /**
+   * Start polling for task status updates (idempotent per taskId)
+   * @param {object} taskInfo
+   * @param {{initialDelayMs?: number}} [options]
+   */
+  startTaskPolling(taskInfo, options = {}) {
     const existing = this.activeTasks.get(taskInfo.taskId);
     if (existing) {
       // A second start request only contributes fresher metadata (e.g. the
@@ -10591,7 +10728,12 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
 
     // Check immediately so a fast task never waits a full interval; each poll
     // schedules the next one when it finishes.
-    this.runTaskPoll(taskInfo);
+    const initialDelayMs = Math.max(0, Number(options.initialDelayMs) || 0);
+    if (initialDelayMs > 0) {
+      taskInfo.pollTimer = setTimeout(() => this.runTaskPoll(taskInfo), initialDelayMs);
+    } else {
+      this.runTaskPoll(taskInfo);
+    }
 
     console.log(`🔄 Started polling for task ${taskInfo.taskId} every ${this.taskPollIntervalMs / 1000} s`);
   }
@@ -10688,6 +10830,7 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
       // If task is completed or failed, stop polling
       if (['completed', 'failed', 'cancelled'].includes(taskInfo.status)) {
         this.stopTaskPolling(taskInfo.taskId);
+        this.forgetDirectResearchRun(taskInfo);
 
         // If completed, get the final results
         if (taskInfo.status === 'completed') {
@@ -10701,6 +10844,24 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
       }
     } catch (error) {
       console.error(`❌ Error checking status for task ${taskInfo.taskId}:`, error);
+      // Paused or stopped while this poll was in flight.
+      if (!this.activeTasks.has(taskInfo.taskId)) return;
+
+      // DGR no longer holds the run; no retry can bring it back. Workflow runs
+      // never get here: their service records the run as failed instead.
+      if (error?.code === 'TASK_NOT_FOUND') {
+        taskInfo.status = 'failed';
+        taskInfo.pollWarning = null;
+        taskInfo.error =
+          'Deep Gene Research no longer has this task. Its result expired, or it was created with a ' +
+          'different DGR access token. Start the research again.';
+        this.stopTaskPolling(taskInfo.taskId);
+        this.forgetDirectResearchRun(taskInfo);
+        this.services?.researchProgress?.upsert(taskInfo);
+        this.updateTaskMessage(taskInfo, { status: 'failed', error: taskInfo.error });
+        this.handleFailedResearchTask(taskInfo);
+        return;
+      }
 
       // Tolerate transient transport failures during long-running research:
       // the next poll backs off, and polling gives up only once the error
@@ -10808,6 +10969,7 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
       content += `⏱️ **Started**: ${new Date(taskInfo.createdAt).toLocaleString()}\n`;
       if (typeof taskInfo.progress === 'number') content += `📈 **Progress**: ${taskInfo.progress}%\n`;
       if (taskInfo.currentStep) content += `🔢 **Current step**: \`${taskInfo.currentStep}\`\n`;
+      if (taskInfo.resumed) content += `↩️ **Resumed**: tracking picked up again when this genome was opened.\n`;
       content += `\n🔄 Research runs asynchronously (typically several minutes). This message updates automatically as the run progresses.`;
 
       this.addMessageToChat(content, 'assistant');
@@ -10862,9 +11024,11 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
       return;
     }
 
-    const statusLabel = String(taskInfo.status || 'unknown')
-      .replace(/_/g, ' ')
-      .toUpperCase();
+    const statusLabel = taskInfo.pausedReason
+      ? 'PAUSED'
+      : String(taskInfo.status || 'unknown')
+          .replace(/_/g, ' ')
+          .toUpperCase();
     let updatedContent = `🧬 **Deep Gene Research Task — ${statusLabel}**\n\n`;
     if (taskInfo.geneSymbol && taskInfo.geneSymbol !== 'Unknown') {
       updatedContent += `🧫 **Gene**: ${taskInfo.geneSymbol}\n`;
@@ -10882,13 +11046,19 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
       }
     }
 
+    if (taskInfo.resumed) {
+      updatedContent += `↩️ **Resumed**: tracking picked up again when this genome was opened.\n`;
+    }
+
     // Add error message if any
     if (taskInfo.error) {
       updatedContent += `\n❌ **Error**: ${taskInfo.error}\n`;
     }
 
     // Add final status messages
-    if (taskInfo.status === 'completed') {
+    if (taskInfo.pausedReason) {
+      updatedContent += `\n⏸️ ${taskInfo.pausedReason}\n`;
+    } else if (taskInfo.status === 'completed') {
       updatedContent += `\n🎉 Research completed — fetching the final report…\n`;
     } else if (taskInfo.status === 'failed' || taskInfo.status === 'error') {
       updatedContent += `\n❌ Research failed. You can resubmit the request or check the Deep Gene Research server.\n`;
