@@ -1193,7 +1193,6 @@ class GenomeBrowser {
 
   setupEventListeners() {
     // Main banner dropdowns
-    document.getElementById('optionsBtn').addEventListener('click', () => this.uiManager.toggleOptionsDropdown());
     document.getElementById('openFileBtn').addEventListener('click', () => this.uiManager.toggleFileDropdown());
     document
       .getElementById('openGenomeBtn')
@@ -1492,22 +1491,7 @@ class GenomeBrowser {
       this.uiManager.toggleSidebarFromSplitter();
     });
 
-    // MCP Settings modal
-    document.getElementById('mcpSettingsBtn')?.addEventListener('click', () => this.showMCPSettingsModal());
-
-    // Settings window
-    document.getElementById('openSettingsCenterBtn')?.addEventListener('click', () => {
-      this.uiManager?.closeOptionsDropdown?.();
-      window.settingsCenter?.open();
-    });
-
-    // General Settings modal
-    document.getElementById('settingsBtn')?.addEventListener('click', () => this.showGeneralSettingsModal());
-
-    // Debug Tools modal
-    document.getElementById('debugToolsBtn')?.addEventListener('click', () => this.showDebugToolsModal());
-
-    // Benchmark button
+    document.getElementById('openSettingsCenterBtn')?.addEventListener('click', () => window.settingsCenter?.open());
     document.getElementById('benchmarkBtn')?.addEventListener('click', () => this.openBenchmarkInterface());
   }
 
@@ -1627,130 +1611,7 @@ class GenomeBrowser {
     this.dnaMarkerBrowser.open(this.chatManager?.services?.gel?.markerDb);
   }
 
-  showDebugToolsModal() {
-    // Create debug tools modal if it doesn't exist
-    let modal = document.getElementById('debugToolsModal');
-    if (!modal) {
-      modal = this.createDebugToolsModal();
-      document.body.appendChild(modal);
-    }
-
-    // Show modal
-    modal.classList.add('show');
-  }
-
-  createDebugToolsModal() {
-    const modal = document.createElement('div');
-    modal.id = 'debugToolsModal';
-    modal.className = 'modal';
-    modal.innerHTML = `
-            <div class="modal-content debug-tools-modal">
-                <div class="modal-header">
-                    <h2><i class="fas fa-bug"></i> Debug Tools</h2>
-                    <button class="modal-close">&times;</button>
-                </div>
-                <div class="modal-body">
-                    <div class="debug-tools-grid">
-                        <div class="debug-tool-card">
-                            <div class="debug-tool-icon">
-                                <i class="fas fa-chart-line"></i>
-                            </div>
-                            <h3>Performance Monitor</h3>
-                            <p>Monitor system performance and memory usage</p>
-                            <button class="btn btn-primary" onclick="window.genomeBrowser.openDebugTool('performance')">
-                                Open Tool
-                            </button>
-                        </div>
-                        
-                        <div class="debug-tool-card">
-                            <div class="debug-tool-icon">
-                                <i class="fas fa-list"></i>
-                            </div>
-                            <h3>Console Logger</h3>
-                            <p>Enhanced console logging and error tracking</p>
-                            <button class="btn btn-primary" onclick="window.genomeBrowser.openDebugTool('console')">
-                                Open Tool
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        `;
-
-    // Add styles
-    const style = document.createElement('style');
-    style.textContent = `
-            .debug-tools-modal {
-                max-width: 800px;
-                width: 90%;
-            }
-            
-            .debug-tools-grid {
-                display: grid;
-                grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-                gap: 20px;
-                margin-top: 20px;
-                justify-content: center;
-            }
-            
-            .debug-tool-card {
-                border: 1px solid #ddd;
-                border-radius: 8px;
-                padding: 20px;
-                text-align: center;
-                background: #f8f9fa;
-                transition: transform 0.2s, box-shadow 0.2s;
-            }
-            
-            .debug-tool-card:hover {
-                transform: translateY(-2px);
-                box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-            }
-            
-            .debug-tool-icon {
-                font-size: 48px;
-                color: #007bff;
-                margin-bottom: 15px;
-            }
-            
-            .debug-tool-card h3 {
-                margin: 10px 0;
-                color: #333;
-            }
-            
-            .debug-tool-card p {
-                color: #666;
-                margin-bottom: 15px;
-                font-size: 14px;
-            }
-            
-            .debug-tool-card .btn {
-                width: 100%;
-            }
-        `;
-    document.head.appendChild(style);
-
-    // Add event listeners
-    modal.querySelector('.modal-close').addEventListener('click', () => {
-      modal.classList.remove('show');
-    });
-
-    modal.addEventListener('click', e => {
-      if (e.target.classList.contains('modal-close')) {
-        modal.classList.remove('show');
-      }
-    });
-
-    return modal;
-  }
-
   async openBenchmarkInterface() {
-    // Close any open options dropdown
-    const optionsMenu = document.getElementById('optionsDropdownMenu');
-    if (optionsMenu) {
-      optionsMenu.classList.remove('show');
-    }
-
     try {
       console.log('🧪 Opening Benchmark Interface...');
 
@@ -1763,28 +1624,6 @@ class GenomeBrowser {
       console.error('❌ Failed to open benchmark interface:', error);
       notify('Failed to open benchmark interface. Please check the console for details.', 'error');
     }
-  }
-
-  async openDebugTool(toolType) {
-    // Close the debug tools modal
-    const modal = document.getElementById('debugToolsModal');
-    if (modal) {
-      modal.classList.remove('show');
-    }
-
-    // Handle built-in tools
-    if (toolType === 'performance') {
-      this.openPerformanceMonitor();
-      return;
-    }
-    if (toolType === 'console') {
-      this.openConsoleLogger();
-      return;
-    }
-
-    // Unknown tool type
-    console.error('Unknown debug tool:', toolType);
-    notify('Unknown debug tool: ' + toolType, 'warn');
   }
 
   openPerformanceMonitor() {
@@ -3257,12 +3096,8 @@ class GenomeBrowser {
       this.openResourceManager();
     });
 
-    // Handle options menu actions from main menu
     ipcRenderer.on('configure-llms', () => {
-      const configureLLMBtn = document.getElementById('configureLLMBtn');
-      if (configureLLMBtn) {
-        configureLLMBtn.click();
-      }
+      window.settingsCenter?.open('ai.providers');
     });
 
     ipcRenderer.on('configure-external-tools', () => {
@@ -3290,54 +3125,15 @@ class GenomeBrowser {
       this.navigationManager.showSearchSettingsModal();
     });
 
+    ipcRenderer.on('open-performance-monitor', () => this.openPerformanceMonitor());
+    ipcRenderer.on('open-console-logger', () => this.openConsoleLogger());
+
     ipcRenderer.on('mcp-settings', () => {
-      const mcpSettingsBtn = document.getElementById('mcpSettingsBtn');
-      if (mcpSettingsBtn) {
-        mcpSettingsBtn.click();
-      }
+      window.settingsCenter?.open('ai.mcp');
     });
 
     ipcRenderer.on('multi-agent-settings', () => {
-      console.log('🤖 Multi-Agent Settings requested from main menu');
-
-      // Try multiple approaches to open multi-agent settings
-      const multiAgentSettingsBtn = document.getElementById('multiAgentSettingsBtn');
-
-      if (multiAgentSettingsBtn) {
-        console.log('✅ Multi-Agent Settings button found, clicking...');
-        multiAgentSettingsBtn.click();
-      } else {
-        console.warn('⚠️ Multi-Agent Settings button not found, trying direct approach...');
-
-        // Try to show the modal directly if MultiAgentSettingsManager is available
-        if (window.multiAgentSettingsManager) {
-          console.log('✅ MultiAgentSettingsManager found globally, showing modal directly...');
-          window.multiAgentSettingsManager.showModal();
-        } else if (this.multiAgentSettingsManager) {
-          console.log('✅ MultiAgentSettingsManager found on instance, showing modal directly...');
-          this.multiAgentSettingsManager.showModal();
-        } else {
-          console.warn('⚠️ MultiAgentSettingsManager not yet initialized, retrying in 500ms...');
-          setTimeout(() => {
-            const retryBtn = document.getElementById('multiAgentSettingsBtn');
-            if (retryBtn) {
-              console.log('🔄 Retry: Multi-Agent Settings button found, clicking...');
-              retryBtn.click();
-            } else if (window.multiAgentSettingsManager) {
-              console.log('🔄 Retry: Showing modal directly...');
-              window.multiAgentSettingsManager.showModal();
-            } else {
-              // Fallback: show a simple notification
-              if (window.genomeBrowser && window.genomeBrowser.showNotification) {
-                window.genomeBrowser.showNotification(
-                  'Agent Settings is still initializing. Please try again in a moment.',
-                  'warning'
-                );
-              }
-            }
-          }, 500);
-        }
-      }
+      window.settingsCenter?.open('ai.agents');
     });
 
     // Settings window (Cmd/Ctrl+, and Options > Settings…); an optional pane id deep-links
@@ -3346,10 +3142,7 @@ class GenomeBrowser {
     });
 
     ipcRenderer.on('general-settings', () => {
-      const settingsBtn = document.getElementById('settingsBtn');
-      if (settingsBtn) {
-        settingsBtn.click();
-      }
+      window.settingsCenter?.open('general.appearance');
     });
 
     // Handle ChatBox settings

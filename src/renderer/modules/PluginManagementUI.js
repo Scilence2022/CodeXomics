@@ -502,64 +502,10 @@ class PluginManagementUI {
    * Initialize UI elements and event handlers
    */
   initializeUI() {
-    // Create marketplace button if it doesn't exist
-    this.createMarketplaceButton();
-
     // Setup event handlers
     this.setupModalHandlers();
     this.setupTabHandlers();
     this.setupPluginActions();
-  }
-
-  /**
-   * Create plugin management and marketplace buttons in options menu
-   */
-  createMarketplaceButton() {
-    const dropdownMenu = document.getElementById('optionsDropdownMenu');
-    if (!dropdownMenu) {
-      console.warn('⚠️ [PluginManagementUI] optionsDropdownMenu not found, retrying in 1s...');
-      setTimeout(() => this.createMarketplaceButton(), 1000);
-      return;
-    }
-
-    // Check if buttons already exist
-    if (
-      document.querySelector('[data-action="open-plugins"]') ||
-      document.querySelector('[data-action="open-marketplace"]')
-    ) {
-      return;
-    }
-
-    // Create divider
-    const divider = document.createElement('div');
-    divider.className = 'dropdown-divider';
-    dropdownMenu.appendChild(divider);
-
-    // Create Installed Plugins button
-    const pluginsButton = document.createElement('button');
-    pluginsButton.className = 'dropdown-item';
-    pluginsButton.setAttribute('data-action', 'open-plugins');
-    pluginsButton.innerHTML = '<i class="fas fa-plug"></i> Installed Plugins';
-    pluginsButton.addEventListener('click', () => {
-      this.showPluginModal();
-      // Close dropdown
-      dropdownMenu.classList.remove('show');
-    });
-    dropdownMenu.appendChild(pluginsButton);
-
-    // Create Plugin Marketplace button
-    const marketplaceButton = document.createElement('button');
-    marketplaceButton.className = 'dropdown-item';
-    marketplaceButton.setAttribute('data-action', 'open-marketplace');
-    marketplaceButton.innerHTML = '<i class="fas fa-store"></i> Plugin Marketplace';
-    marketplaceButton.addEventListener('click', () => {
-      this.openPluginMarketplace();
-      // Close dropdown
-      dropdownMenu.classList.remove('show');
-    });
-    dropdownMenu.appendChild(marketplaceButton);
-
-    console.log('✅ Plugin menu items added to Options dropdown');
   }
 
   /**

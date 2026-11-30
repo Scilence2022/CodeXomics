@@ -182,7 +182,6 @@ class Evo2UI {
   async open() {
     this.ensureModal();
     this.previousFocus = document.activeElement;
-    document.getElementById('optionsDropdownMenu')?.classList.remove('show');
     this.modal.classList.add('show');
     this.initDragResize();
     this.element('Close').focus();

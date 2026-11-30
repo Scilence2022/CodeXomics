@@ -662,6 +662,14 @@
     max-width: 400px;
   }
 
+  .header-right {
+    gap: 8px;
+  }
+
+  .header-right .btn {
+    padding-inline: 8px;
+  }
+
   .mcp-server-controls {
     margin-right: 12px;
   }
@@ -693,18 +701,27 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1640px) {
   .header {
-    padding: 0.6rem 1rem;
     flex-wrap: wrap;
-    gap: 10px;
+    row-gap: 10px;
   }
 
   .header-center {
     order: 3;
-    width: 100%;
-    margin: 10px 0 0 0;
+    flex: 0 0 100%;
+    margin: 0;
     max-width: none;
+  }
+
+  .header-right {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 768px) {
+  .header {
+    padding: 0.6rem 1rem;
   }
 
   .sidebar {

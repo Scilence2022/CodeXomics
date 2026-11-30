@@ -178,6 +178,8 @@ const allowedListenChannels = [
   'show-plugin-marketplace',
   'show-smart-execution-demo',
   'open-resource-manager',
+  'open-performance-monitor',
+  'open-console-logger',
   'configure-llms',
   'configure-external-tools',
   'open-enzyme-browser',

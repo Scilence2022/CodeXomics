@@ -641,14 +641,6 @@ body.settings-center-open > :is(.notification, .success-message, .error-message)
   animation: settings-center-flash 1.8s ease-out;
 }
 
-/* Keyboard shortcut hint in the Options menu */
-.dropdown-item-shortcut {
-  margin-left: auto;
-  padding-left: 16px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
-
 /* About > Documentation & Support */
 .support-links {
   display: flex;

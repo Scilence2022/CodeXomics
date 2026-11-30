@@ -188,14 +188,14 @@ describe('AnnotationReviewManager', () => {
     expect(showReviewCenter).toHaveBeenCalledOnce();
   });
 
-  it('keeps one labeled global Review entry beside Options in the header', () => {
+  it('keeps one labeled global Review entry in the header', () => {
     const html = fs.readFileSync(RENDERER_INDEX_PATH, 'utf8');
     const headerRightIndex = html.indexOf('<div class="header-right">');
     const reviewIndex = html.indexOf('id="annotationReviewHeaderBtn"');
-    const optionsIndex = html.indexOf('id="optionsBtn"');
+    const headerEndIndex = html.indexOf('</header>', headerRightIndex);
 
     expect(reviewIndex).toBeGreaterThan(headerRightIndex);
-    expect(reviewIndex).toBeLessThan(optionsIndex);
+    expect(reviewIndex).toBeLessThan(headerEndIndex);
     expect(html).toMatch(/id="annotationReviewHeaderBtn"[\s\S]*?<span>Review<\/span>/);
     expect(html).not.toContain('id="annotationReviewToolbarBtn"');
     expect(html).not.toContain('id="annotationReviewBtn"');

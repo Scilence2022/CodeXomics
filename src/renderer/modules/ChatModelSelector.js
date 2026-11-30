@@ -190,10 +190,7 @@ class ChatModelSelector {
 
     // Auto on its own is indistinguishable from a broken picker. Say why the list is empty.
     if (listed === 0) {
-      const hint = this.createOption(
-        'auto::auto',
-        'No models — configure a provider in Options → Configure LLM Providers'
-      );
+      const hint = this.createOption('auto::auto', 'No models — configure a provider in Settings → Model Providers');
       hint.disabled = true;
       this.select.appendChild(hint);
     }

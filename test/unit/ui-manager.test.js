@@ -29,13 +29,11 @@ describe('UIManager dropdown handlers', () => {
       <button id="openFileBtn"></button>
       <div id="fileDropdownMenu" class="show"></div>
       <div id="exportDropdownMenu" class="show"></div>
-      <div id="optionsDropdownMenu" class="show"></div>
     `;
 
     const manager = new UIManager({});
     vi.spyOn(manager, 'closeFileDropdown').mockImplementation(() => {});
     vi.spyOn(manager, 'closeExportDropdown').mockImplementation(() => {});
-    vi.spyOn(manager, 'closeOptionsDropdown').mockImplementation(() => {});
 
     expect(() => {
       document.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -43,7 +41,6 @@ describe('UIManager dropdown handlers', () => {
 
     expect(manager.closeFileDropdown).toHaveBeenCalled();
     expect(manager.closeExportDropdown).toHaveBeenCalled();
-    expect(manager.closeOptionsDropdown).toHaveBeenCalled();
   });
 });
 

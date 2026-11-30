@@ -91,9 +91,8 @@ When you first launch CodeXomics, you'll see the main interface with:
 
 ### Settings
 
-Every preference lives in one **Settings** window. Open it with <kbd>⌘,</kbd> on macOS or
-<kbd>Ctrl+,</kbd> on Windows and Linux, from **Options → Settings…** in the toolbar, or from the
-**Options** menu.
+Every preference lives in one **Settings** window. Click **Settings** at the far right of the
+header, or press <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Linux.
 
 - The sidebar groups the sections: **General** (Appearance, Navigation, Features, Tabs),
   **Genome View** (Visualization, Tracks, Gene Details, Search), **AI Assistant** (Model
@@ -145,7 +144,7 @@ display a warning. Previously saved keys remain available when the OS store reco
 **Configure Agent Settings:**
 
 - **Mode** — leave multi-agent mode off for a single assistant that plans and calls tools directly, or turn it on to route requests to the specialised agents; enable or disable individual agents here
-- **Generation** — temperature, token limit, and the default thinking level, applied in both modes. The model itself is chosen from the picker beside the ChatBox input box; its _Auto_ entry follows the default in **Options → Configure LLM Providers**
+- **Generation** — temperature, token limit, and the default thinking level, applied in both modes. The model itself is chosen from the picker beside the ChatBox input box; its _Auto_ entry follows the default in **Settings → Model Providers**
 - **Execution** — function-call rounds, early completion, tool-repetition limits, and timeouts
 - **Context** — system prompt composition and dynamic tool selection
 - **Memory** and **Skills** — memory system and installed agent skills
@@ -643,11 +642,8 @@ Tools → Bioinformatics Tools → STRING Networks
 
 The benchmark runs ChatBox tool-calling cases and records their calls, arguments, and execution results.
 
-### Opening Benchmark Interface
-
-```
-Options → LLM Benchmark
-```
+Click **Benchmark** in the header to open the LLM Benchmark window.
+**Tools → Debug Tools** in the main menu opens **Performance Monitor** and **Console Logger**.
 
 ### Test Suites
 

@@ -151,7 +151,7 @@ class BenchmarkManager {
   handleMenuAction(action, data) {
     switch (action) {
       case 'open-benchmark-runner':
-        console.warn('Benchmark runner should be accessed via Benchmark & Debug Tools');
+        console.warn('Open the benchmark runner from the Benchmark button');
         this.openBenchmarkRunner();
         break;
       default:

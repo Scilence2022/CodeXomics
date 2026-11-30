@@ -1415,6 +1415,20 @@ function createMenu() {
             sendToCurrentMainWindow('mcp-settings');
           },
         },
+        { type: 'separator' },
+        {
+          label: 'Debug Tools',
+          submenu: [
+            {
+              label: 'Performance Monitor',
+              click: () => sendToCurrentMainWindow('open-performance-monitor'),
+            },
+            {
+              label: 'Console Logger',
+              click: () => sendToCurrentMainWindow('open-console-logger'),
+            },
+          ],
+        },
       ],
     },
     {
