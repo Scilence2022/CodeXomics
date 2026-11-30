@@ -285,6 +285,13 @@ class MCPServerManager {
       // once the task completes; explicit caller values win.
       if (args.returnReportAsUrl === undefined) args.returnReportAsUrl = true;
       if (args.returnDetailsAsUrl === undefined) args.returnDetailsAsUrl = true;
+      // archive_annotation_research binds a direct run to its genome target
+      // by correlationId, and DGR leaves it unset unless the caller sends one.
+      // DGR excludes it from idempotency and cache matching, so a generated
+      // value never turns a retry into a conflicting request.
+      if (typeof args.correlationId !== 'string' || !args.correlationId.trim()) {
+        args.correlationId = `codexomics-chatbox:${this._generateCorrelationSuffix()}`;
+      }
     }
     const response = await this._requestDgrProxy(
       {
@@ -296,6 +303,24 @@ class MCPServerManager {
       Math.min((this.servers.get('deep-gene-research')?.timeout || 120) * 1000, 120000)
     );
     return this.unwrapMcpToolResult(response);
+  }
+
+  _generateCorrelationSuffix() {
+    const randomUUID = globalThis.crypto?.randomUUID;
+    if (typeof randomUUID === 'function') return randomUUID.call(globalThis.crypto);
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  }
+
+  /**
+   * Polls, result fetches and cancellations for a research run must survive an
+   * app restart, when DGR (autoConnect off) has not been connected yet. The
+   * connection is only a ping and a tool listing through the main-process
+   * proxy, the same step start_annotation_research already takes.
+   */
+  async _ensureDgrConnected() {
+    if (typeof this.ensureServerConnected === 'function') {
+      await this.ensureServerConnected('deep-gene-research');
+    }
   }
 
   /**
@@ -1295,13 +1320,32 @@ class MCPServerManager {
         }
       }
       if (candidate.isError) throw makeMcpError(parsedText?.error || parsedText || text || 'MCP tool failed');
-      if (parsedText?.error) throw makeMcpError(parsedText.error);
+      if (parsedText?.error && !this._isTaskStatusRecord(parsedText)) throw makeMcpError(parsedText.error);
       if (parsedText !== undefined) return parsedText;
       return text || candidate;
     }
     if (candidate?.isError) throw makeMcpError(candidate.error || candidate.message || candidate);
-    if (candidate?.error) throw makeMcpError(candidate.error);
+    if (candidate?.error && !this._isTaskStatusRecord(candidate)) throw makeMcpError(candidate.error);
     return candidate;
+  }
+
+  /**
+   * A queued-task status record, such as DGR's `get-task-status` answer. A
+   * failed run reports why in its own `error` field; that is the task's
+   * outcome, not a failed tool call. Treating it as one made every failed
+   * research run look like a broken connection, and left the durable workflow
+   * record believing the run was still active.
+   */
+  _isTaskStatusRecord(value) {
+    return (
+      Boolean(value) &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      typeof value.taskId === 'string' &&
+      value.taskId.trim() !== '' &&
+      typeof value.status === 'string' &&
+      value.status.trim() !== ''
+    );
   }
 
   // Execute tool on SSE-based MCP server
@@ -1384,16 +1428,17 @@ class MCPServerManager {
 
   // Execute tool on HTTP-based MCP server
   async executeHttpTool(serverId, toolName, parameters) {
+    if (serverId === 'deep-gene-research') {
+      await this._ensureDgrConnected();
+      return this._executeDgrProxyTool(toolName, parameters);
+    }
+
     const connection = this.connections.get(serverId);
     if (!connection || connection.type !== 'http') {
       throw new Error(`HTTP server ${serverId} not connected`);
     }
 
     const server = this.servers.get(serverId);
-
-    if (serverId === 'deep-gene-research') {
-      return this._executeDgrProxyTool(toolName, parameters);
-    }
 
     try {
       console.log(`🔧 Executing tool ${toolName} on HTTP server ${serverId}`);
@@ -1651,20 +1696,21 @@ class MCPServerManager {
 
   // Check task status on HTTP-based MCP server
   async checkTaskStatus(serverId, taskId) {
+    if (serverId === 'deep-gene-research') {
+      // executeHttpTool() connects DGR on demand and already normalises its
+      // MCP content envelope. Do not unwrap the returned status again: a
+      // completed status legitimately contains a `result` property, and a
+      // second unwrap would discard the task status/progress metadata in
+      // favour of that nested result.
+      return await this.executeToolOnServer(serverId, 'get-task-status', { taskId, resultMode: 'annotation' });
+    }
+
     const connection = this.connections.get(serverId);
     if (!connection || connection.type !== 'http') {
       throw new Error(`HTTP server ${serverId} not connected`);
     }
 
     const server = this.servers.get(serverId);
-
-    if (serverId === 'deep-gene-research') {
-      // executeHttpTool() already normalises DGR's MCP content envelope. Do
-      // not unwrap the returned status again: a completed status legitimately
-      // contains a `result` property, and a second unwrap would discard the
-      // task status/progress metadata in favour of that nested result.
-      return await this.executeToolOnServer(serverId, 'get-task-status', { taskId, resultMode: 'annotation' });
-    }
 
     try {
       console.log(`🔍 Checking status for task ${taskId} on server ${serverId}`);
@@ -1762,17 +1808,17 @@ class MCPServerManager {
 
   // Get task results from HTTP-based MCP server
   async getTaskResult(serverId, taskId) {
+    if (serverId === 'deep-gene-research') {
+      const status = await this.executeToolOnServer(serverId, 'get-task-status', { taskId });
+      return status.result || status;
+    }
+
     const connection = this.connections.get(serverId);
     if (!connection || connection.type !== 'http') {
       throw new Error(`HTTP server ${serverId} not connected`);
     }
 
     const server = this.servers.get(serverId);
-
-    if (serverId === 'deep-gene-research') {
-      const status = await this.executeToolOnServer(serverId, 'get-task-status', { taskId });
-      return status.result || status;
-    }
 
     try {
       console.log(`📥 Getting results for task ${taskId} on server ${serverId}`);

@@ -1542,6 +1542,10 @@
   color: var(--error-color);
 }
 
+.research-progress-warning {
+  color: var(--warning-color);
+}
+
 .research-progress-percent {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

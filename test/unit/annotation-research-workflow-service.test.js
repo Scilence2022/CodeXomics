@@ -639,9 +639,18 @@ describe('AnnotationResearchWorkflowService', () => {
     );
 
     await service.startAnnotationResearch({ identifier: 'b4024' });
-    await expect(service.getAnnotationResearchWorkflow({ taskId: 'task-archive-failure' })).rejects.toThrow(
-      'artifact disk unavailable'
-    );
+    const failure = await service.getAnnotationResearchWorkflow({ taskId: 'task-archive-failure' }).catch(e => e);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure.message).toBe('artifact disk unavailable');
+    // The ChatBox reports a finished run it could not finalize from this tag,
+    // rather than retrying it as an unreachable server.
+    expect(failure.researchPostProcessing).toBe('archive');
+    expect(failure.researchWorkflow).toMatchObject({
+      taskId: 'task-archive-failure',
+      status: 'completed',
+      reportArchiveError: 'artifact disk unavailable',
+    });
+    expect(Object.keys(failure)).not.toContain('researchWorkflow');
     expect(createAnnotationChangeset).not.toHaveBeenCalled();
     expect(service.memoryRuns.get('chr1')['task-archive-failure']).toMatchObject({
       status: 'completed',
@@ -831,9 +840,10 @@ describe('AnnotationResearchWorkflowService', () => {
     );
 
     await service.startAnnotationResearch({ identifier: 'b4024' });
-    await expect(service.getAnnotationResearchWorkflow({ taskId: 'task-proposal-mismatch' })).rejects.toThrow(
-      'does not match its archived full report'
-    );
+    const failure = await service.getAnnotationResearchWorkflow({ taskId: 'task-proposal-mismatch' }).catch(e => e);
+    expect(failure.message).toContain('does not match its archived full report');
+    expect(failure.researchPostProcessing).toBe('proposal');
+    expect(failure.researchWorkflow).toMatchObject({ status: 'completed', changeSetStatus: 'validation_failed' });
     expect(createAnnotationChangeset).not.toHaveBeenCalled();
     expect(service.memoryRuns.get('chr1')['task-proposal-mismatch']).toMatchObject({
       status: 'completed',

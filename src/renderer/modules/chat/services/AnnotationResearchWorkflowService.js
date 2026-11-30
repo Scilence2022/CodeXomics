@@ -1061,6 +1061,24 @@ class AnnotationResearchWorkflowService {
     });
   }
 
+  /**
+   * Mark an error raised after DGR reported completion. The run's completed
+   * status and the reason are already persisted; the tag lets the ChatBox
+   * report a finished run that CodeXomics could not finalize, instead of
+   * retrying it as an unreachable server. MCP callers see the same message.
+   *
+   * @param {unknown} error
+   * @param {'archive'|'proposal'} stage
+   * @param {object} workflow
+   * @returns {Error}
+   */
+  _postProcessingFailure(error, stage, workflow) {
+    const failure = error instanceof Error ? error : new Error(String(error));
+    Object.defineProperty(failure, 'researchPostProcessing', { value: stage, configurable: true });
+    Object.defineProperty(failure, 'researchWorkflow', { value: this._clone(workflow), configurable: true });
+    return failure;
+  }
+
   async getAnnotationResearchWorkflow(params = {}) {
     this._requireResearchPermission(params);
     return this._withRunsLock(async workspace => {
@@ -1128,7 +1146,7 @@ class AnnotationResearchWorkflowService {
           workflow.reportArchiveErrorAt = new Date().toISOString();
           this._runMapSet(runs, taskId, workflow);
           await this._saveRuns(runs, workspace);
-          throw error;
+          throw this._postProcessingFailure(error, 'archive', workflow);
         }
       }
 
@@ -1179,7 +1197,7 @@ class AnnotationResearchWorkflowService {
           workflow.proposalMaterializationErrorAt = new Date().toISOString();
           this._runMapSet(runs, taskId, workflow);
           await this._saveRuns(runs, workspace);
-          throw error;
+          throw this._postProcessingFailure(error, 'proposal', workflow);
         }
       }
       this._runMapSet(runs, taskId, workflow);
