@@ -400,6 +400,162 @@ describe('ScreenshotManager', () => {
     expect(manager.parsePseudoContent('attr(data-label)')).toBe('');
   });
 
+  it('reports visible_tracks captures as visible mode', () => {
+    const manager = createManager();
+    expect(manager.normalizeMode(undefined, 'visible_tracks')).toBe('visible');
+    expect(manager.normalizeMode('full', 'visible_tracks')).toBe('visible');
+    expect(manager.normalizeMode(undefined, 'track')).toBe('full');
+  });
+
+  it('never resolves a track to the hidden Settings tab that shares its data-track-type', () => {
+    const manager = createManager();
+    document.body.innerHTML = `
+      <div id="settingsCenterModal" class="modal">
+        <div class="settings-center-track-tabs">
+          <button data-track-type="genes"></button>
+          <button data-track-type="variants"></button>
+        </div>
+      </div>
+      <div id="genomeViewer">
+        <div class="gene-track" data-track-type="genes">
+          <div class="track-header" data-track-type="genes"></div>
+        </div>
+      </div>
+    `;
+    const genesTrack = document.querySelector('#genomeViewer .gene-track');
+    setRect(genesTrack, { left: 0, top: 10, right: 300, bottom: 110, width: 300, height: 100 });
+
+    expect(manager.getTrackElement('genes')).toBe(genesTrack);
+    expect(() => manager.getTrackElement('variants')).toThrow('Track "variants" is not displayed in the current view');
+  });
+
+  it('clips the visible capture rect to scrolling ancestors so neighbouring UI is not captured', () => {
+    const manager = createManager();
+    document.body.innerHTML = `
+      <div id="genomeViewer" style="overflow: hidden;">
+        <div class="gc-track" data-track-type="gc"></div>
+      </div>
+    `;
+    const viewer = document.getElementById('genomeViewer');
+    const track = viewer.querySelector('.gc-track');
+    setRect(viewer, { left: 26, top: 227.33, right: 830.33, bottom: 390.66, width: 804.33, height: 163.33 });
+    Object.defineProperty(viewer, 'clientWidth', { configurable: true, value: 802.33 });
+    Object.defineProperty(viewer, 'clientHeight', { configurable: true, value: 161.33 });
+    Object.defineProperty(viewer, 'clientLeft', { configurable: true, value: 1 });
+    Object.defineProperty(viewer, 'clientTop', { configurable: true, value: 1 });
+    setRect(track, { left: 27.33, top: 300, right: 829, bottom: 474, width: 801.67, height: 174 });
+
+    const rect = manager.getVisibleCaptureRect(track);
+
+    expect(rect.x).toBeCloseTo(27.33);
+    expect(rect.y).toBeCloseTo(300);
+    expect(rect.width).toBeCloseTo(829 - 27.33);
+    // Clipped at the viewer's padding box bottom (228.33 + 161.33), not the track's 474.
+    expect(rect.y + rect.height).toBeCloseTo(389.66);
+  });
+
+  it('restores every scroll position that bringing a track into view changed', async () => {
+    const manager = createManager();
+    document.body.innerHTML = `
+      <div id="genomeViewer">
+        <div class="gc-track" data-track-type="gc"></div>
+      </div>
+    `;
+    const viewer = document.getElementById('genomeViewer');
+    const track = viewer.querySelector('.gc-track');
+    setRect(track, { left: 10, top: 20, right: 210, bottom: 120, width: 200, height: 100 });
+    track.scrollIntoView = vi.fn(() => {
+      viewer.scrollTop = 194;
+    });
+    let scrollTopDuringCapture = null;
+    manager.captureNativeScreenshot = vi.fn(async options => {
+      scrollTopDuringCapture = viewer.scrollTop;
+      return { success: true, target: options.target, mode: options.mode };
+    });
+
+    await manager.captureElementScreenshot(track, { target: 'track', mode: 'visible', format: 'png' });
+
+    expect(track.scrollIntoView).toHaveBeenCalled();
+    expect(scrollTopDuringCapture).toBe(194);
+    expect(viewer.scrollTop).toBe(0);
+  });
+
+  it('restores scroll positions even when the native capture fails', async () => {
+    const manager = createManager();
+    document.body.innerHTML = '<div id="genomeViewer"><div class="gc-track"></div></div>';
+    const viewer = document.getElementById('genomeViewer');
+    const track = viewer.querySelector('.gc-track');
+    setRect(track, { left: 10, top: 20, right: 210, bottom: 120, width: 200, height: 100 });
+    track.scrollIntoView = vi.fn(() => {
+      viewer.scrollTop = 50;
+    });
+    manager.captureNativeScreenshot = vi.fn().mockRejectedValue(new Error('UnknownVizError'));
+
+    await expect(
+      manager.captureElementScreenshot(track, { target: 'track', mode: 'visible', format: 'png' })
+    ).rejects.toThrow('UnknownVizError');
+    expect(viewer.scrollTop).toBe(0);
+  });
+
+  it('carries inner scroll offsets into the composed clone', () => {
+    const manager = createManager();
+    const source = document.createElement('div');
+    source.innerHTML = `
+      <div class="sequence-header">Header</div>
+      <div id="sequenceContent"><div class="row" style="display: block;">row 1</div>loose text<span style="display: inline;">inline</span></div>
+    `;
+    document.body.appendChild(source);
+    const content = source.querySelector('#sequenceContent');
+    content.scrollTop = 400;
+    content.scrollLeft = 12;
+
+    const clone = source.cloneNode(true);
+    const scrolled = manager.collectScrollOffsets(source, clone);
+    expect(scrolled).toHaveLength(1);
+    expect(scrolled[0]).toMatchObject({ left: 12, top: 400 });
+
+    const cloneContent = clone.querySelector('#sequenceContent');
+    cloneContent.querySelector('.row').setAttribute('style', 'display:block;translate:none;');
+    cloneContent.querySelector('span').setAttribute('style', 'display:inline;position:static;');
+    manager.applyScrollOffsets(scrolled);
+
+    expect(manager.getInlineStyleValue(cloneContent.querySelector('.row'), 'translate')).toBe('-12px -400px');
+    const [, wrappedText, inlineSpan] = cloneContent.childNodes;
+    expect(wrappedText.textContent).toBe('loose text');
+    expect(wrappedText.getAttribute('style')).toContain('top:-400px');
+    expect(manager.getInlineStyleValue(inlineSpan, 'position')).toBe('relative');
+    expect(manager.getInlineStyleValue(inlineSpan, 'top')).toBe('-400px');
+    expect(manager.getInlineStyleValue(inlineSpan, 'left')).toBe('-12px');
+    // The header outside the scrolled container keeps its place.
+    expect(clone.querySelector('.sequence-header').getAttribute('style')).toBeNull();
+    source.remove();
+  });
+
+  it('composes the scroll shift with an existing translate', () => {
+    const manager = createManager();
+    expect(manager.composeTranslate('none', 5, 10)).toBe('-5px -10px');
+    expect(manager.composeTranslate('', 0, 10)).toBe('0px -10px');
+    expect(manager.composeTranslate('20px', 5, 10)).toBe('calc(20px - 5px) calc(0px - 10px)');
+    expect(manager.composeTranslate('calc(50% + 2px) 4px 1px', 5, 10)).toBe(
+      'calc(calc(50% + 2px) - 5px) calc(4px - 10px) 1px'
+    );
+  });
+
+  it('renders composites at the device pixel ratio unless a scale is requested', () => {
+    const manager = createManager();
+    const previousRatio = window.devicePixelRatio;
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 });
+    try {
+      expect(manager.resolveRenderScale(undefined, 1000 * 500, 64000000)).toBe(2);
+      expect(manager.resolveRenderScale(1, 1000 * 500, 64000000)).toBe(1);
+      // Shrinks toward 1x to stay within the pixel budget.
+      expect(manager.resolveRenderScale(undefined, 4000 * 4000, 32000000)).toBeCloseTo(Math.sqrt(2));
+      expect(manager.resolveRenderScale(undefined, 10000 * 10000, 32000000)).toBe(1);
+    } finally {
+      Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: previousRatio });
+    }
+  });
+
   it('reports the visible mode when full composition fell back to a native capture', () => {
     const manager = createManager();
 

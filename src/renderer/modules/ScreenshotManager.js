@@ -170,7 +170,8 @@ class ScreenshotManager {
   }
 
   normalizeMode(mode, target) {
-    if (target === 'full_application') return 'visible';
+    // Both are native captures of what is on screen; there is no "full" variant of them.
+    if (target === 'full_application' || target === 'visible_tracks') return 'visible';
     const normalized = String(mode || 'full')
       .trim()
       .toLowerCase()
@@ -391,11 +392,38 @@ class ScreenshotManager {
     ].filter(Boolean);
 
     for (const selector of selectors) {
-      const element = document.querySelector(selector);
+      // A reads track may still be drawing; waitForReadsTrackCaptureElement() decides later.
+      const element = this.findTrackElement(selector, { requireVisible: normalized !== 'reads' });
       if (element) return this.getPreferredTrackCaptureElement(normalized, element);
     }
 
-    throw new Error(`Track "${trackType}" was not found in the current view`);
+    throw new Error(`Track "${trackType}" is not displayed in the current view`);
+  }
+
+  /**
+   * Track selectors are not unique to the track area: the Settings window has a hidden
+   * `[data-track-type]` tab per track type, and every track header repeats the attribute.
+   * A document-wide first match captured a 0×0 settings button as a blank 1×1 "success"
+   * whenever the requested track was not displayed. Search the genome viewer first, never
+   * inside dialogs, and (unless asked otherwise) only accept a rendered element.
+   */
+  findTrackElement(selector, { requireVisible = true } = {}) {
+    const viewer = document.getElementById('genomeViewer');
+    const roots = viewer ? [viewer, document] : [document];
+
+    for (const root of roots) {
+      for (const candidate of Array.from(root.querySelectorAll(selector))) {
+        if (this.isOutsideTrackView(candidate)) continue;
+        if (requireVisible && !this.isElementVisible(candidate)) continue;
+        return candidate;
+      }
+    }
+
+    return null;
+  }
+
+  isOutsideTrackView(element) {
+    return Boolean(element?.closest?.('#settingsCenterModal, .modal, .settings-center-track-tabs'));
   }
 
   async getTrackElementForCapture(trackType, parameters = {}) {
@@ -420,7 +448,7 @@ class ScreenshotManager {
         : [`[data-track-type="${escaped}"]`, className ? `.${className}` : null, `.${escaped}-track`];
 
     for (const selector of selectors.filter(Boolean)) {
-      const element = document.querySelector(selector);
+      const element = this.findTrackElement(selector, { requireVisible: false });
       if (element) return element;
     }
 
@@ -723,20 +751,87 @@ class ScreenshotManager {
     return String(value).replace(/["\\]/g, '\\$&');
   }
 
+  /**
+   * The on-screen area of an element in CSS pixels. A native capture copies whatever is painted
+   * inside the rect, so the element box alone is not enough: the part of a track scrolled or
+   * clipped out of `#genomeViewer` is covered by other UI (sequence panel, splitter, toolbar),
+   * which used to end up in the screenshot. Intersect with every clipping ancestor and the
+   * viewport. The rect stays fractional; the main process rounds it in device pixels.
+   */
   getVisibleCaptureRect(element) {
     const rect = element.getBoundingClientRect();
-    const left = Math.max(0, Math.floor(rect.left));
-    const top = Math.max(0, Math.floor(rect.top));
-    const right = Math.min(window.innerWidth, Math.ceil(rect.right));
-    const bottom = Math.min(window.innerHeight, Math.ceil(rect.bottom));
+    let left = rect.left;
+    let top = rect.top;
+    let right = Number.isFinite(rect.right) ? rect.right : rect.left + rect.width;
+    let bottom = Number.isFinite(rect.bottom) ? rect.bottom : rect.top + rect.height;
+
+    for (const clip of this.getClippingAncestorRects(element)) {
+      if (clip.clipX) {
+        left = Math.max(left, clip.left);
+        right = Math.min(right, clip.right);
+      }
+      if (clip.clipY) {
+        top = Math.max(top, clip.top);
+        bottom = Math.min(bottom, clip.bottom);
+      }
+    }
+
+    left = Math.max(0, left);
+    top = Math.max(0, top);
+    right = Math.min(window.innerWidth, right);
+    bottom = Math.min(window.innerHeight, bottom);
     const width = right - left;
     const height = bottom - top;
 
-    if (width < 1 || height < 1) {
+    if (!(width >= 1) || !(height >= 1)) {
       throw new Error('Target screenshot area is outside the visible window');
     }
 
     return { x: left, y: top, width, height };
+  }
+
+  /**
+   * Padding boxes of the ancestors whose overflow clips `element`. Ancestors above a
+   * position:fixed box do not clip it, so the walk stops there.
+   */
+  getClippingAncestorRects(element) {
+    const clips = [];
+    const root = document.documentElement;
+    let node = element;
+
+    while (node && node !== root) {
+      const isFixed = window.getComputedStyle(node).position === 'fixed';
+      const parent = node.parentElement;
+      if (isFixed || !parent || parent === root) break;
+
+      const computed = window.getComputedStyle(parent);
+      const clipX = this.isClippingOverflow(computed.overflowX || computed.overflow);
+      const clipY = this.isClippingOverflow(computed.overflowY || computed.overflow);
+      if (clipX || clipY) {
+        const box = parent.getBoundingClientRect();
+        // clientWidth/clientHeight exclude borders and scrollbars; fall back to the border box
+        // where layout is unavailable (clientWidth 0 with a non-empty box).
+        const hasClientBox = parent.clientWidth > 0 || parent.clientHeight > 0 || !(box.width > 0);
+        const clipLeft = hasClientBox ? box.left + parent.clientLeft : box.left;
+        const clipTop = hasClientBox ? box.top + parent.clientTop : box.top;
+        clips.push({
+          clipX,
+          clipY,
+          left: clipLeft,
+          top: clipTop,
+          right: hasClientBox ? clipLeft + parent.clientWidth : box.right,
+          bottom: hasClientBox ? clipTop + parent.clientHeight : box.bottom,
+        });
+      }
+
+      node = parent;
+    }
+
+    return clips;
+  }
+
+  isClippingOverflow(value) {
+    return ['hidden', 'clip', 'auto', 'scroll', 'overlay'].includes(String(value || '').trim());
   }
 
   async captureNativeScreenshot(options) {
@@ -862,8 +957,8 @@ class ScreenshotManager {
     const rect = element.getBoundingClientRect();
     const width = Math.max(1, Math.ceil(options.mode === 'full' ? element.scrollWidth || rect.width : rect.width));
     const height = Math.max(1, Math.ceil(options.mode === 'full' ? element.scrollHeight || rect.height : rect.height));
-    const scale = this.normalizeScale(options.scale);
     const maxPixels = this.normalizeMaxPixels(options.maxPixels);
+    const scale = this.resolveRenderScale(options.scale, width * height, maxPixels);
     const totalPixels = width * height * scale * scale;
 
     if (totalPixels > maxPixels) {
@@ -873,11 +968,14 @@ class ScreenshotManager {
     }
 
     const clone = element.cloneNode(true);
+    // Collect scroll offsets while source and clone trees are still node-for-node aligned.
+    const scrolledNodes = this.collectScrollOffsets(element, clone, { includeRoot: options.mode !== 'full' });
     const canvasCopyResult = this.replaceCanvasWithImages(element, clone);
     if (canvasCopyResult.failed > 0) {
       throw new Error('Could not copy canvas into screenshot');
     }
     await this.embedFontFaces(this.inlineComputedStyles(element, clone), clone);
+    this.applyScrollOffsets(scrolledNodes);
     clone.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
     clone.style.width = `${width}px`;
     clone.style.height = `${height}px`;
@@ -908,6 +1006,143 @@ class ScreenshotManager {
       `image/${options.format}`,
       options.format === 'jpeg' ? this.normalizeQuality(options.quality) / 100 : undefined
     );
+  }
+
+  /**
+   * Composites used to be drawn at one pixel per CSS pixel while native captures come back in
+   * device pixels, so the same track was half resolution in "full" mode on a Retina display or
+   * a zoomed UI. Without an explicit scale, match the display, shrinking only to stay within
+   * the pixel budget (never below 1, where the caller's budget error still applies).
+   */
+  resolveRenderScale(requestedScale, cssPixelArea, maxPixels) {
+    if (requestedScale !== undefined && requestedScale !== null && requestedScale !== '') {
+      return this.normalizeScale(requestedScale);
+    }
+
+    const deviceScale = this.normalizeScale(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
+    if (!(cssPixelArea > 0) || cssPixelArea * deviceScale * deviceScale <= maxPixels) {
+      return deviceScale;
+    }
+    return Math.max(1, Math.min(deviceScale, Math.sqrt(maxPixels / cssPixelArea)));
+  }
+
+  /**
+   * A cloned subtree loses every scroll position, so a scrolled container inside the target
+   * (the bottom sequence panel, a reads viewport, the tracks viewport) was composed at offset
+   * 0 and showed different rows than the screen. Record them here, apply them after styles
+   * are inlined. In "full" mode the root itself is expanded to its scroll size instead.
+   */
+  collectScrollOffsets(sourceElement, cloneElement, { includeRoot = false } = {}) {
+    const sourceNodes = [sourceElement, ...sourceElement.querySelectorAll('*')];
+    const cloneNodes = [cloneElement, ...cloneElement.querySelectorAll('*')];
+    const count = Math.min(sourceNodes.length, cloneNodes.length);
+    const scrolled = [];
+
+    for (let index = includeRoot ? 0 : 1; index < count; index += 1) {
+      const left = Number(sourceNodes[index].scrollLeft) || 0;
+      const top = Number(sourceNodes[index].scrollTop) || 0;
+      if (left !== 0 || top !== 0) {
+        scrolled.push({ node: cloneNodes[index], left, top });
+      }
+    }
+
+    return scrolled;
+  }
+
+  applyScrollOffsets(scrolledNodes = []) {
+    for (const { node, left, top } of scrolledNodes) {
+      this.shiftChildrenForScroll(node, left, top);
+    }
+  }
+
+  /**
+   * Scrolling moves a container's content, not its box, by (-left, -top). Reproduce that by
+   * translating each child: the `translate` property composes with any existing transform as a
+   * pure pre-translation, inline boxes (which ignore transforms) are offset with relative
+   * positioning, and loose text is wrapped so it can be moved too.
+   */
+  shiftChildrenForScroll(container, left, top) {
+    if (!container || (!left && !top)) return;
+
+    for (const child of Array.from(container.childNodes || [])) {
+      if (child.nodeType === 3) {
+        if (!child.textContent.trim()) continue;
+        const wrapper = child.ownerDocument.createElement('span');
+        wrapper.setAttribute('style', `position:relative;left:${-left}px;top:${-top}px;`);
+        child.replaceWith(wrapper);
+        wrapper.appendChild(child);
+        continue;
+      }
+      if (child.nodeType !== 1) continue;
+
+      const display = this.getInlineStyleValue(child, 'display');
+      if (display === 'none') continue;
+      if (display === 'contents') {
+        this.shiftChildrenForScroll(child, left, top);
+        continue;
+      }
+
+      if (display === 'inline') {
+        const position = this.getInlineStyleValue(child, 'position') || 'static';
+        if (position === 'static' || position === 'relative') {
+          const offset = (value, delta) => (!value || value === 'auto' ? `${-delta}px` : `calc(${value} - ${delta}px)`);
+          const currentLeft = position === 'relative' ? this.getInlineStyleValue(child, 'left') : '';
+          const currentTop = position === 'relative' ? this.getInlineStyleValue(child, 'top') : '';
+          this.appendInlineStyle(
+            child,
+            `position:relative;left:${offset(currentLeft, left)};top:${offset(currentTop, top)};`
+          );
+          continue;
+        }
+      }
+
+      this.appendInlineStyle(
+        child,
+        `translate:${this.composeTranslate(this.getInlineStyleValue(child, 'translate'), left, top)};`
+      );
+    }
+  }
+
+  composeTranslate(current, left, top) {
+    const parts = [];
+    let depth = 0;
+    let token = '';
+    for (const character of String(current || '').trim()) {
+      if (character === '(') depth += 1;
+      if (character === ')') depth -= 1;
+      if (/\s/.test(character) && depth === 0) {
+        if (token) parts.push(token);
+        token = '';
+      } else {
+        token += character;
+      }
+    }
+    if (token) parts.push(token);
+
+    if (parts.length === 0 || parts[0] === 'none') {
+      return `${-left}px ${-top}px`;
+    }
+    const x = `calc(${parts[0]} - ${left}px)`;
+    const y = `calc(${parts[1] || '0px'} - ${top}px)`;
+    return parts[2] ? `${x} ${y} ${parts[2]}` : `${x} ${y}`;
+  }
+
+  /** Read the last declaration of a property from an element's inline style attribute. */
+  getInlineStyleValue(element, property) {
+    const style = element.getAttribute?.('style') || '';
+    const pattern = new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]*)`, 'gi');
+    let value = '';
+    let match;
+    while ((match = pattern.exec(style)) !== null) {
+      value = match[1].trim();
+    }
+    return value;
+  }
+
+  appendInlineStyle(element, declarations) {
+    const style = (element.getAttribute('style') || '').trim();
+    const separator = style && !style.endsWith(';') ? ';' : '';
+    element.setAttribute('style', `${style}${separator}${declarations}`);
   }
 
   /**
@@ -1101,7 +1336,7 @@ class ScreenshotManager {
       throw new Error('No rendered tracks are available to capture');
     }
 
-    const originalScrollState = this.captureScrollState();
+    const originalScrollState = this.captureScrollState(tracks.map(track => track.element));
     const capturedTracks = [];
     const failedTracks = [];
 
@@ -1182,12 +1417,7 @@ class ScreenshotManager {
 
   async captureElementScreenshot(element, options) {
     if (options.mode === 'visible') {
-      this.scrollElementIntoCaptureView(element);
-      await this.waitForPaint();
-      return this.captureNativeScreenshot({
-        ...options,
-        rect: this.getVisibleCaptureRect(element),
-      });
+      return this.captureVisibleElement(element, options);
     }
 
     try {
@@ -1211,13 +1441,27 @@ class ScreenshotManager {
       }
 
       console.warn('[ScreenshotManager] Full track composition failed; using native visible capture:', error);
+      return this.captureVisibleElement(element, { ...options, fallback: 'native_visible' });
+    }
+  }
+
+  /**
+   * Bring the element into view, capture its on-screen area natively, then put every scroll
+   * position back. scrollIntoView() also scrolls overflow:hidden containers such as
+   * #genomeViewer, which the user has no way to scroll back, so leaving them moved shifted
+   * the track view for good after a single screenshot.
+   */
+  async captureVisibleElement(element, options) {
+    const scrollState = this.captureScrollState([element]);
+    try {
       this.scrollElementIntoCaptureView(element);
       await this.waitForPaint();
-      return this.captureNativeScreenshot({
+      return await this.captureNativeScreenshot({
         ...options,
         rect: this.getVisibleCaptureRect(element),
-        fallback: 'native_visible',
       });
+    } finally {
+      this.restoreScrollState(scrollState);
     }
   }
 
@@ -1295,15 +1539,27 @@ class ScreenshotManager {
     }
   }
 
-  captureScrollState() {
-    const scrollElements = [
-      document.scrollingElement || document.documentElement,
-      document.getElementById('genomeViewerSection'),
-      document.getElementById('genomeViewer'),
-      document.getElementById('sequenceContent'),
-    ].filter(Boolean);
+  /**
+   * Record the scroll positions a capture may disturb: the known viewer containers plus every
+   * ancestor of the given elements (scrollIntoView() moves all of them).
+   */
+  captureScrollState(elements = []) {
+    const scrollElements = new Set(
+      [
+        document.scrollingElement || document.documentElement,
+        document.getElementById('genomeViewerSection'),
+        document.getElementById('genomeViewer'),
+        document.getElementById('sequenceContent'),
+      ].filter(Boolean)
+    );
 
-    return scrollElements.map(element => ({
+    for (const element of elements) {
+      for (let node = element?.parentElement; node; node = node.parentElement) {
+        scrollElements.add(node);
+      }
+    }
+
+    return Array.from(scrollElements, element => ({
       element,
       left: element.scrollLeft,
       top: element.scrollTop,
@@ -1312,10 +1568,10 @@ class ScreenshotManager {
 
   restoreScrollState(scrollState = []) {
     scrollState.forEach(({ element, left, top }) => {
-      if (element) {
-        element.scrollLeft = left;
-        element.scrollTop = top;
-      }
+      if (!element) return;
+      // Only write what moved: a scroll assignment fires scroll handlers and may re-render.
+      if (element.scrollLeft !== left) element.scrollLeft = left;
+      if (element.scrollTop !== top) element.scrollTop = top;
     });
   }
 
