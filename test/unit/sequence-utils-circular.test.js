@@ -513,15 +513,16 @@ describe('SequenceUtils circular bottom sequence track', () => {
   });
 
   it('renders primer manager bindings above and below the DNA rows by strand', () => {
-    utils.genomeBrowser.currentSequence.chr1 = 'ATGAAATGGCCCAAA';
+    const genomeSequence = 'ATGCNATGGCCCAAA';
+    utils.genomeBrowser.currentSequence.chr1 = genomeSequence;
     utils.genomeBrowser.currentAnnotations.chr1 = [];
     utils.genomeBrowser.primerManager = {
       getRenderableBindingSites: () => [
         {
           type: 'primer_binding',
           name: 'F-primer',
-          sequence: 'ATGAAA',
-          primerSequence: 'ATGAAA',
+          sequence: 'ATGCNA',
+          primerSequence: 'ATGCNA',
           chromosome: 'chr1',
           start: 1,
           end: 6,
@@ -545,7 +546,7 @@ describe('SequenceUtils circular bottom sequence track', () => {
     };
 
     const lineElement = utils.renderSequenceLine(
-      'ATGAAATGGCCCAAA',
+      genomeSequence,
       0,
       'chr1',
       [],
@@ -568,14 +569,19 @@ describe('SequenceUtils circular bottom sequence track', () => {
     expect(rows.indexOf(reverseRow)).toBeGreaterThan(rows.indexOf(lineElement.querySelector('.sequence-line')));
     // Primer letters are rendered as per-column cells (one per base) aligned to the
     // genome grid, with a separate background box and a direction arrow.
-    const forwardBases = Array.from(forwardRow.querySelectorAll('.sequence-primer-binding-base'))
-      .map(cell => cell.textContent)
-      .join('');
-    const reverseBases = Array.from(reverseRow.querySelectorAll('.sequence-primer-binding-base'))
-      .map(cell => cell.textContent)
-      .join('');
-    expect(forwardBases).toContain('ATGAAA');
-    expect(reverseBases).toContain('GGGTTT');
+    const forwardCells = Array.from(forwardRow.querySelectorAll('.sequence-primer-binding-base'));
+    const reverseCells = Array.from(reverseRow.querySelectorAll('.sequence-primer-binding-base'));
+    expect(forwardCells.map(cell => cell.textContent).join('')).toBe('ATGCNA');
+    expect(reverseCells.map(cell => cell.textContent).join('')).toBe('GGGTTT');
+    const genomeColors = new Map(
+      Array.from(lineElement.querySelectorAll('.main-strand-row .sequence-bases span'), base => [
+        base.textContent,
+        base.style.color,
+      ])
+    );
+    for (const cell of [...forwardCells, ...reverseCells]) {
+      expect(cell.style.color).toBe(genomeColors.get(cell.textContent));
+    }
     expect(forwardRow.querySelector('.sequence-primer-binding-box')).toBeTruthy();
     // The 3' terminus carries a solid CSS-triangle arrowhead oriented along the strand.
     expect(forwardRow.querySelector('.sequence-primer-direction.forward')).toBeTruthy();
@@ -592,12 +598,11 @@ describe('SequenceUtils circular bottom sequence track', () => {
 
     // Base cells must sit on a uniform per-column grid so primer letters align with
     // the genome bases above/below them.
-    const cells = Array.from(forwardRow.querySelectorAll('.sequence-primer-binding-base'));
-    const lefts = cells.map(cell => parseFloat(cell.style.left));
+    const lefts = forwardCells.map(cell => parseFloat(cell.style.left));
     const deltas = lefts.slice(1).map((value, i) => Number((value - lefts[i]).toFixed(3)));
     expect(new Set(deltas).size).toBe(1); // constant column pitch
-    expect(cells[0].style.width).toBe(cells[1].style.width); // one column wide each
-    expect(parseFloat(cells[0].style.width)).toBeCloseTo(deltas[0], 3); // pitch === cell width
+    expect(forwardCells[0].style.width).toBe(forwardCells[1].style.width); // one column wide each
+    expect(parseFloat(forwardCells[0].style.width)).toBeCloseTo(deltas[0], 3); // pitch === cell width
   });
 
   it('packs same-strand arrows and local captions into the rows reserved for scrolling', () => {

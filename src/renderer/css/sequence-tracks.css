@@ -929,10 +929,9 @@
 }
 
 .sequence-primer-binding-base.mismatch {
-  color: #dc2626 !important;
   background: rgba(220, 38, 38, 0.14);
   border-radius: 2px;
-  text-decoration: underline;
+  text-decoration: underline #dc2626;
   text-decoration-thickness: 2px;
 }
 

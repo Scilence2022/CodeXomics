@@ -2006,7 +2006,7 @@ class SequenceUtils {
     const { primer, name, start, end, visibleStart, startIndex, visibleLength, isReverse, is5PrimeEnd, is3PrimeEnd } =
       segment;
     const accentColor = primer.color || (isReverse ? '#0d9488' : '#7c3aed');
-    const letterColor = `color-mix(in srgb, ${accentColor} 60%, #0f172a)`;
+    const accentTextColor = `color-mix(in srgb, ${accentColor} 60%, #0f172a)`;
     const isFivePrimePhosphate = primer.fivePrimePhosphate === true;
     const title = `${name} primer ${primer.start}-${primer.end} (${isReverse ? '-' : '+'})${isFivePrimePhosphate ? " · 5' phosphorylated" : ''}`;
     const selectDataset = {
@@ -2030,7 +2030,7 @@ class SequenceUtils {
     labelElement.className = 'sequence-primer-label';
     labelElement.textContent = name;
     labelElement.title = title;
-    labelElement.style.color = letterColor;
+    labelElement.style.color = accentTextColor;
     labelElement.style.left = `${segment.labelLeft}px`;
     labelElement.style.width = `${segment.labelWidth}px`;
     markSelectable(labelElement);
@@ -2047,8 +2047,8 @@ class SequenceUtils {
     box.style.width = `${Math.max(charWidth, visibleLength * charWidth)}px`;
     box.style.borderColor = accentColor;
     box.style.background =
-      `linear-gradient(180deg, color-mix(in srgb, ${accentColor} 18%, transparent), ` +
-      `color-mix(in srgb, ${accentColor} 8%, transparent))`;
+      `linear-gradient(180deg, color-mix(in srgb, ${accentColor} 10%, transparent), ` +
+      `color-mix(in srgb, ${accentColor} 4%, transparent))`;
     if (isReverse) {
       // 5' end (rounded cap) is on the right; 3' end (arrowhead) on the left.
       box.style.borderRadius = is5PrimeEnd ? `0 ${RADIUS} ${RADIUS} 0` : '0';
@@ -2080,13 +2080,14 @@ class SequenceUtils {
     for (let i = 0; i < visibleLength; i++) {
       const position = visibleStart + i;
       const index = isReverse ? end - position : position - start;
+      const base = sequence[index];
       const mismatch = mismatchIndexes.has(index);
       const cell = document.createElement('span');
       cell.className = `sequence-primer-binding-base${mismatch ? ' mismatch' : ''}`;
-      cell.textContent = sequence[index] || (isReverse ? '<' : '>');
+      cell.textContent = base || (isReverse ? '<' : '>');
       cell.style.left = `${(startIndex + i) * charWidth}px`;
       cell.style.width = `${charWidth}px`;
-      if (!mismatch) cell.style.color = letterColor;
+      cell.style.color = base ? this.getBaseColor(base) : accentTextColor;
       basesElement.appendChild(cell);
     }
 
