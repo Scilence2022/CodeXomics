@@ -9,6 +9,7 @@ const {
   createExternalToolWebPreferences,
   parseExternalToolURL,
   restrictExternalToolContents,
+  isWindowAtFile,
 } = require('./security-utils');
 const workspaceHostManager = require('./workspace-host-manager');
 const { bindCircosSource } = require('./circos-ipc');
@@ -1626,7 +1627,7 @@ function createProjectManagerWindow() {
   try {
     // Check if Project Manager window already exists in this process
     const existingPMWindow = BrowserWindow.getAllWindows().find(
-      win => win.getTitle().includes('Project Manager') && !win.isDestroyed()
+      win => win.__codexomicsProjectManager || isWindowAtFile(win, 'project-manager.html')
     );
 
     if (existingPMWindow) {
@@ -1648,25 +1649,21 @@ function createProjectManagerWindow() {
       show: false,
     });
 
-    // ... existing code ...
+    projectManagerWindow.__codexomicsProjectManager = true;
 
-    // Create Project Manager specific menu
-    const projectManagerMenu = createProjectManagerMenu(projectManagerWindow);
-
-    // Set the menu immediately for this window
-    projectManagerWindow.setMenu(projectManagerMenu);
-
-    // Override application menu when this window is focused
-    projectManagerWindow.on('focus', () => {
-      console.log('Project Manager window focused - setting Project Manager menu');
-      Menu.setApplicationMenu(projectManagerMenu);
-    });
+    const refreshProjectMenu = (activate = false) => {
+      const menu = createProjectManagerMenu(projectManagerWindow);
+      projectManagerWindow.setMenu(menu);
+      if (activate) Menu.setApplicationMenu(menu);
+    };
+    refreshProjectMenu();
+    projectManagerWindow.on('focus', () => refreshProjectMenu(true));
 
     // Handle window focus lost - revert to main menu if main window exists
     projectManagerWindow.on('blur', () => {
       // Find any main window (including newly created ones)
       const mainWindows = BrowserWindow.getAllWindows().filter(
-        win => win.getTitle().includes('CodeXomics') && !win.getTitle().includes('Project Manager')
+        win => win.__codexomicsWorkspaceId && !win.isDestroyed()
       );
 
       if (mainWindows.length > 0) {
@@ -1696,11 +1693,7 @@ function createProjectManagerWindow() {
     // Show window when ready and ensure menu is set
     projectManagerWindow.once('ready-to-show', () => {
       projectManagerWindow.show();
-      // Force menu update after window is shown
-      setTimeout(() => {
-        console.log('Setting Project Manager menu after window ready');
-        Menu.setApplicationMenu(projectManagerMenu);
-      }, 500);
+      refreshProjectMenu(projectManagerWindow.isFocused());
 
       // Request current theme from main window and forward to PM
       setTimeout(() => {
@@ -1713,9 +1706,7 @@ function createProjectManagerWindow() {
     // Handle window closed - revert to main menu
     projectManagerWindow.on('closed', () => {
       console.log('Project Manager window closed - reverting to main menu');
-      const mainWindow = BrowserWindow.getAllWindows().find(
-        win => win.getTitle().includes('CodeXomics') && !win.getTitle().includes('Project Manager')
-      );
+      const mainWindow = BrowserWindow.getAllWindows().find(win => win.__codexomicsWorkspaceId && !win.isDestroyed());
       if (mainWindow && !mainWindow.isDestroyed()) {
         createMenu(); // Restore main window menu
       }
@@ -1746,7 +1737,9 @@ function getMainWindows() {
 
   const mainWindow = getCurrentMainWindow() || workspaceHostManager.getAllViewHandles()[0] || null;
 
-  const projectManagerWindow = allWindows.find(win => win.getTitle().includes('Project Manager') && !win.isDestroyed());
+  const projectManagerWindow = allWindows.find(
+    win => win.__codexomicsProjectManager || isWindowAtFile(win, 'project-manager.html')
+  );
 
   return { mainWindow, projectManagerWindow };
 }
@@ -2142,7 +2135,7 @@ function createGenomicDownloadWindow(downloadType) {
 
       // Try to get project info from Project Manager window first, then fallback to current active project
       const projectManagerWindows = BrowserWindow.getAllWindows().filter(window =>
-        window.getTitle().includes('Project Manager')
+        isWindowAtFile(window, 'project-manager.html')
       );
 
       if (projectManagerWindows.length > 0) {

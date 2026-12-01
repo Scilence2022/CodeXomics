@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Search NCBI Database - Professional Bioinformatics Tool</title>
+    <title data-i18n-copy>Search NCBI Database - Professional Bioinformatics Tool</title>
+    <script defer src="../renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="../renderer/vendor/fontawesome/css/all.min.css" />
     <style>
       :root {
@@ -472,27 +473,27 @@
       }
     </style>
     <link rel="stylesheet" href="../renderer/css/text-selection.css" />
-  </head>
+</head>
   <body>
     <div class="app-header">
       <div class="header-content">
         <div class="app-title">
           <i class="fas fa-database"></i>
           <div class="title-text">
-            <h1>Search NCBI Database</h1>
-            <p>Professional Bioinformatics Research Tool</p>
+            <h1 data-i18n-copy>Search NCBI Database</h1>
+            <p data-i18n-copy>Professional Bioinformatics Research Tool</p>
           </div>
         </div>
         <div class="header-controls">
-          <button class="header-btn" id="helpBtn">
+          <button class="header-btn" id="helpBtn" data-i18n-copy>
             <i class="fas fa-question-circle"></i>
             Help
           </button>
-          <button class="header-btn" id="historyBtn">
+          <button class="header-btn" id="historyBtn" data-i18n-copy>
             <i class="fas fa-history"></i>
             History
           </button>
-          <button class="header-btn" id="exportBtn">
+          <button class="header-btn" id="exportBtn" data-i18n-copy>
             <i class="fas fa-download"></i>
             Export
           </button>
@@ -502,101 +503,101 @@
 
     <div class="main-container">
       <div class="sidebar">
-        <div class="section-title">
+        <div class="section-title" data-i18n-copy>
           <i class="fas fa-search"></i>
           Database Search
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="database"> <i class="fas fa-database"></i> Select Database </label>
+          <label class="form-label" for="database" data-i18n-copy> <i class="fas fa-database"></i> Select Database </label>
           <select class="form-control" id="database">
-            <option value="pubmed">PubMed - Biomedical Literature</option>
-            <option value="nucleotide">Nucleotide - DNA/RNA Sequences</option>
-            <option value="protein">Protein - Protein Sequences</option>
-            <option value="structure">Structure - 3D Protein Structures</option>
-            <option value="genome">Genome - Complete Genomes</option>
-            <option value="taxonomy">Taxonomy - Organism Classifications</option>
-            <option value="gene">Gene - Gene Records</option>
-            <option value="pubchem">PubChem - Chemical Compounds</option>
-            <option value="clinvar">ClinVar - Genetic Variants</option>
-            <option value="omia">OMIA - Animal Genetic Disorders</option>
+            <option value="pubmed" data-i18n-copy>PubMed - Biomedical Literature</option>
+            <option value="nucleotide" data-i18n-copy>Nucleotide - DNA/RNA Sequences</option>
+            <option value="protein" data-i18n-copy>Protein - Protein Sequences</option>
+            <option value="structure" data-i18n-copy>Structure - 3D Protein Structures</option>
+            <option value="genome" data-i18n-copy>Genome - Complete Genomes</option>
+            <option value="taxonomy" data-i18n-copy>Taxonomy - Organism Classifications</option>
+            <option value="gene" data-i18n-copy>Gene - Gene Records</option>
+            <option value="pubchem" data-i18n-copy>PubChem - Chemical Compounds</option>
+            <option value="clinvar" data-i18n-copy>ClinVar - Genetic Variants</option>
+            <option value="omia" data-i18n-copy>OMIA - Animal Genetic Disorders</option>
           </select>
         </div>
 
         <div id="databaseInfo" class="database-info">
-          <h4>PubMed Database</h4>
-          <p>
+          <h4 data-i18n-copy>PubMed Database</h4>
+          <p data-i18n-copy>
             Search over 34 million biomedical literature citations from MEDLINE, life science journals, and online
             books.
           </p>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="searchQuery"> <i class="fas fa-edit"></i> Search Terms </label>
+          <label class="form-label" for="searchQuery" data-i18n-copy> <i class="fas fa-edit"></i> Search Terms </label>
           <input
             type="text"
             class="form-control"
             id="searchQuery"
             placeholder="e.g., p53 cancer mutation, BRCA1 breast cancer..."
-          />
+           data-i18n-copy-attrs="placeholder"/>
         </div>
 
         <div class="advanced-options">
-          <h4 style="font-size: 14px; margin-bottom: 10px; color: var(--text-primary)">
+          <h4 style="font-size: 14px; margin-bottom: 10px; color: var(--text-primary)" data-i18n-copy>
             <i class="fas fa-cog"></i> Advanced Options
           </h4>
 
           <div class="form-group">
-            <label class="form-label" for="maxResults">Results per page</label>
+            <label class="form-label" for="maxResults" data-i18n-copy>Results per page</label>
             <select class="form-control" id="maxResults">
-              <option value="20">20 results</option>
-              <option value="50" selected>50 results</option>
-              <option value="100">100 results</option>
-              <option value="200">200 results</option>
+              <option value="20" data-i18n-copy>20 results</option>
+              <option value="50" selected data-i18n-copy>50 results</option>
+              <option value="100" data-i18n-copy>100 results</option>
+              <option value="200" data-i18n-copy>200 results</option>
             </select>
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="sortOrder">Sort by</label>
+            <label class="form-label" for="sortOrder" data-i18n-copy>Sort by</label>
             <select class="form-control" id="sortOrder">
-              <option value="relevance">Relevance</option>
-              <option value="date">Publication Date</option>
-              <option value="author">First Author</option>
-              <option value="journal">Journal</option>
+              <option value="relevance" data-i18n-copy>Relevance</option>
+              <option value="date" data-i18n-copy>Publication Date</option>
+              <option value="author" data-i18n-copy>First Author</option>
+              <option value="journal" data-i18n-copy>Journal</option>
             </select>
           </div>
 
           <div class="filter-group">
             <div>
-              <label class="form-label" for="yearFrom">From Year</label>
+              <label class="form-label" for="yearFrom" data-i18n-copy>From Year</label>
               <input type="number" class="form-control" id="yearFrom" placeholder="2020" min="1950" max="2025" />
             </div>
             <div>
-              <label class="form-label" for="yearTo">To Year</label>
+              <label class="form-label" for="yearTo" data-i18n-copy>To Year</label>
               <input type="number" class="form-control" id="yearTo" placeholder="2024" min="1950" max="2025" />
             </div>
           </div>
         </div>
 
-        <button class="btn btn-primary" id="searchBtn">
+        <button class="btn btn-primary" id="searchBtn" data-i18n-copy>
           <i class="fas fa-search"></i>
           Search NCBI Database
         </button>
 
         <div style="margin-top: 15px; display: grid; gap: 10px">
-          <button class="btn btn-secondary" id="exampleBtn">
+          <button class="btn btn-secondary" id="exampleBtn" data-i18n-copy>
             <i class="fas fa-flask"></i>
             Load Example Query
           </button>
 
-          <button class="btn btn-info" id="clearBtn">
+          <button class="btn btn-info" id="clearBtn" data-i18n-copy>
             <i class="fas fa-eraser"></i>
             Clear Results
           </button>
         </div>
 
         <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--border-color)">
-          <h4 style="font-size: 14px; margin-bottom: 10px; color: var(--text-primary)">
+          <h4 style="font-size: 14px; margin-bottom: 10px; color: var(--text-primary)" data-i18n-copy>
             <i class="fas fa-bookmark"></i> Quick Searches
           </h4>
           <div style="display: grid; gap: 5px">
@@ -606,7 +607,7 @@
                 document.getElementById('searchQuery').value = 'COVID-19 vaccine';
                 document.getElementById('database').value = 'pubmed';
               "
-            >
+             data-i18n-copy>
               COVID-19 Research
             </button>
             <button
@@ -615,7 +616,7 @@
                 document.getElementById('searchQuery').value = 'BRCA1 BRCA2';
                 document.getElementById('database').value = 'gene';
               "
-            >
+             data-i18n-copy>
               BRCA Genes
             </button>
             <button
@@ -624,7 +625,7 @@
                 document.getElementById('searchQuery').value = 'Homo sapiens';
                 document.getElementById('database').value = 'genome';
               "
-            >
+             data-i18n-copy>
               Human Genome
             </button>
             <button
@@ -642,7 +643,7 @@
                 document.getElementById('searchQuery').value = 'insulin protein';
                 document.getElementById('database').value = 'protein';
               "
-            >
+             data-i18n-copy>
               Insulin Protein
             </button>
           </div>
@@ -653,9 +654,9 @@
         <div id="resultsContainer">
           <div class="empty-state">
             <i class="fas fa-database"></i>
-            <h3>Search NCBI Database</h3>
-            <p>Select a database and enter search terms to explore NCBI's comprehensive biological databases.</p>
-            <p style="font-size: 14px; margin-top: 15px; color: var(--text-muted)">
+            <h3 data-i18n-copy>Search NCBI Database</h3>
+            <p data-i18n-copy>Select a database and enter search terms to explore NCBI's comprehensive biological databases.</p>
+            <p style="font-size: 14px; margin-top: 15px; color: var(--text-muted)" data-i18n-copy>
               Access millions of sequences, structures, publications, and genomic data from the National Center for
               Biotechnology Information.
             </p>

@@ -775,9 +775,9 @@ class ProjectManagerWindow {
       container.innerHTML = `
                 <div class="empty-state">
                     <div class="empty-icon">📁</div>
-                    <h3>No files found</h3>
-                    <p>Add files to your project or try a different search term</p>
-                    ${this.currentProject ? '<button class="btn btn-primary" onclick="projectManagerWindow.addFiles()">Add Files</button>' : ''}
+                    <h3 data-i18n-copy>No files found</h3>
+                    <p data-i18n-copy>Add files to your project or try a different search term</p>
+                    ${this.currentProject ? '<button class="btn btn-primary" onclick="projectManagerWindow.addFiles()" data-i18n-copy>Add Files</button>' : ''}
                 </div>
             `;
       return;
@@ -1888,7 +1888,10 @@ class ProjectManagerWindow {
 
   updateStatusBar(message = 'Ready') {
     const statusText = document.getElementById('statusText');
-    if (statusText) statusText.textContent = message;
+    if (statusText) {
+      statusText.setAttribute('data-i18n-copy', '');
+      statusText.textContent = message;
+    }
 
     this.updateFileCountDisplay();
   }
@@ -1906,7 +1909,12 @@ class ProjectManagerWindow {
       text += ` (${this.selectedFiles.size} selected)`;
     }
 
-    fileCountElement.textContent = text;
+    const i18n = window.i18nManager;
+    if (!i18n) fileCountElement.textContent = text;
+    else {
+      const source = this.selectedFiles.size ? '{{count}} items ({{selected}} selected)' : '{{count}} items';
+      i18n.bindMessage(fileCountElement, source, { count: count || 0, selected: this.selectedFiles.size });
+    }
   }
 
   async refreshProjects() {
@@ -2658,9 +2666,9 @@ class ProjectManagerWindow {
       fileList.innerHTML = `
                 <div class="empty-state">
                     <div class="empty-icon">📁</div>
-                    <h3>No files found</h3>
-                    <p>Add files to your project or try a different search term</p>
-                    ${this.currentProject ? '<button class="btn btn-primary" onclick="projectManagerWindow.addFiles()">Add Files</button>' : ''}
+                    <h3 data-i18n-copy>No files found</h3>
+                    <p data-i18n-copy>Add files to your project or try a different search term</p>
+                    ${this.currentProject ? '<button class="btn btn-primary" onclick="projectManagerWindow.addFiles()" data-i18n-copy>Add Files</button>' : ''}
                 </div>
             `;
       return;
@@ -2720,9 +2728,9 @@ class ProjectManagerWindow {
       fileDetails.innerHTML = `
                 <div class="empty-state">
                     <div class="empty-icon">📁</div>
-                    <h3>No files found</h3>
-                    <p>Add files to your project or try a different search term</p>
-                    ${this.currentProject ? '<button class="btn btn-primary" onclick="projectManagerWindow.addFiles()">Add Files</button>' : ''}
+                    <h3 data-i18n-copy>No files found</h3>
+                    <p data-i18n-copy>Add files to your project or try a different search term</p>
+                    ${this.currentProject ? '<button class="btn btn-primary" onclick="projectManagerWindow.addFiles()" data-i18n-copy>Add Files</button>' : ''}
                 </div>
             `;
       return;
@@ -5634,6 +5642,8 @@ To view this file, click "Open in Main Window".`;
     const hasChanges = !!(this.currentProject && this.currentProject.hasUnsavedChanges);
 
     document.querySelectorAll('.btn-save-project').forEach(btn => {
+      btn.setAttribute('data-i18n-copy', '');
+      btn.setAttribute('data-i18n-copy-attrs', 'title');
       btn.textContent = hasChanges ? '💾 Save *' : '💾 Save';
       btn.title = hasChanges
         ? 'Save project - You have unsaved changes (Ctrl/Cmd+S)'
@@ -5643,6 +5653,7 @@ To view this file, click "Open in Main Window".`;
 
     const indicator = document.getElementById('saveStateIndicator');
     if (indicator) {
+      indicator.setAttribute('data-i18n-copy', '');
       indicator.textContent = hasChanges ? '● Unsaved changes' : '';
     }
   }

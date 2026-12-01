@@ -176,8 +176,8 @@ class SkillsSettingsManager {
         skill.isBuiltIn ? 'Built-in' : 'User'
       }</span>`,
       skill.category ? `<span class="skill-badge">${this.escapeHTML(skill.category)}</span>` : '',
-      skill.requiresGenome ? '<span class="skill-badge">needs genome</span>' : '',
-      skill.requiresNetwork ? '<span class="skill-badge">needs network</span>' : '',
+      skill.requiresGenome ? '<span class="skill-badge" data-i18n-copy>needs genome</span>' : '',
+      skill.requiresNetwork ? '<span class="skill-badge" data-i18n-copy>needs network</span>' : '',
     ]
       .filter(Boolean)
       .join('');

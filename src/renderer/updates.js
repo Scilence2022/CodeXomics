@@ -3,8 +3,11 @@
 (() => {
   const bridge = window.codeXomicsUpdater;
   const element = id => document.getElementById(id);
+  const copy = (source, values = {}) =>
+    window.i18nManager?.copy(source, values) ?? source.replace(/\{\{(\w+)\}\}/g, (match, name) => values[name] ?? match);
   let primaryAction = null;
   let revision = -1;
+  let lastState;
 
   function bytes(value) {
     if (!Number.isFinite(value) || value <= 0) return '0 B';
@@ -16,21 +19,22 @@
   function render(state) {
     if (state.revision < revision) return;
     revision = state.revision;
+    lastState = state;
     const titles = {
       idle: 'Ready to check for updates',
       checking: 'Checking for updates…',
       current: 'You’re up to date',
-      available: `Version ${state.version} is available`,
-      downloading: `Downloading ${state.version}…`,
+      available: 'Version {{version}} is available',
+      downloading: 'Downloading {{version}}…',
       cancelling: 'Cancelling download…',
       verifying: 'Verifying and preparing the update…',
-      ready: `Version ${state.version} is ready`,
+      ready: 'Version {{version}} is ready',
       installing: 'Preparing to restart…',
       error: 'Update could not be completed',
       unsupported: 'Updates for this installation',
     };
-    element('version').textContent = `Installed version ${state.currentVersion}`;
-    element('status').textContent = titles[state.phase] || 'CodeXomics Updates';
+    element('version').textContent = copy('Installed version {{version}}', { version: state.currentVersion });
+    element('status').textContent = copy(titles[state.phase] || 'CodeXomics Updates', { version: state.version });
     let message = state.message;
     if (!message && state.phase === 'available') {
       message = 'Download the update when you’re ready. You can continue working while it downloads.';
@@ -46,7 +50,7 @@
     if (!message && state.phase === 'verifying') {
       message = 'Please wait while the downloaded package is checked. Keep CodeXomics open.';
     }
-    element('message').textContent = message || '';
+    element('message').textContent = copy(message || '');
     const downloading = state.phase === 'downloading';
     element('downloadProgress').hidden = !downloading;
     element('cancel').hidden = !downloading;
@@ -56,13 +60,15 @@
         `${state.progress.percent.toFixed(0)}% · ${bytes(state.progress.transferred)} / ${bytes(state.progress.total)} · ${bytes(state.progress.bytesPerSecond)}/s`;
     } else {
       element('progress').removeAttribute('value');
-      element('transfer').textContent = 'Preparing download…';
+      element('transfer').textContent = copy('Preparing download…');
     }
     // Release notes are untrusted remote text. Never interpret them as HTML.
     element('notes').textContent = state.releaseNotes || '';
     element('notesSection').hidden = !state.releaseNotes;
     element('checked').textContent = state.lastChecked
-      ? `Last checked ${new Date(state.lastChecked).toLocaleString()}`
+      ? copy('Last checked {{date}}', {
+          date: new Date(state.lastChecked).toLocaleString(document.documentElement.lang),
+        })
       : '';
     primaryAction = ['idle', 'current', 'error'].includes(state.phase)
       ? 'check'
@@ -72,14 +78,15 @@
           ? 'install'
           : null;
     element('primary').hidden = !primaryAction;
-    element('primary').textContent =
+    element('primary').textContent = copy(
       primaryAction === 'download'
         ? 'Download Update'
         : primaryAction === 'install'
           ? 'Restart and Install'
           : state.phase === 'error'
             ? 'Try Again'
-            : 'Check for Updates';
+            : 'Check for Updates'
+    );
   }
 
   async function act(action) {
@@ -88,8 +95,6 @@
     try {
       render(await bridge.action(action));
     } catch (error) {
-      element('actionError').textContent =
-        'This action could not be completed. Close this window and open Help → Check for Updates to try again.';
       element('actionError').hidden = false;
     }
   }
@@ -102,6 +107,9 @@
     if (event.key === 'Escape') window.close();
   });
   const unsubscribe = bridge.onState(render);
+  window.addEventListener('app-language-changed', () => {
+    if (lastState) render(lastState);
+  });
   window.addEventListener('unload', unsubscribe, { once: true });
   void act('state');
 })();

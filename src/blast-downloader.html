@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>BLAST+ Tools Downloader - CodeXomics</title>
+    <title data-i18n-copy>BLAST+ Tools Downloader - CodeXomics</title>
+    <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <style>
       * {
         margin: 0;
@@ -411,15 +412,15 @@
     </style>
     <link rel="stylesheet" href="renderer/vendor/fontawesome/css/all.min.css" />
     <link rel="stylesheet" href="renderer/css/text-selection.css" />
-  </head>
+</head>
   <body>
     <div class="container">
       <div class="header app-header">
         <div>
-          <h1><i class="fas fa-download"></i> BLAST+ Tools Downloader</h1>
-          <p class="subtitle">Download NCBI BLAST+ tools for your system</p>
+          <h1 data-i18n-copy><i class="fas fa-download"></i> BLAST+ Tools Downloader</h1>
+          <p class="subtitle" data-i18n-copy>Download NCBI BLAST+ tools for your system</p>
         </div>
-        <div id="statusIndicator" class="status-indicator status-ready">
+        <div id="statusIndicator" class="status-indicator status-ready" data-i18n-copy>
           <i class="fas fa-circle"></i>
           Ready to Download
         </div>
@@ -427,62 +428,62 @@
 
       <!-- System Information Card -->
       <div class="card">
-        <h2><i class="fas fa-desktop"></i> System Information</h2>
+        <h2 data-i18n-copy><i class="fas fa-desktop"></i> System Information</h2>
         <div class="system-info">
           <div class="info-item">
-            <span class="info-label">Operating System:</span>
-            <span class="info-value" id="osInfo">Detecting...</span>
+            <span class="info-label" data-i18n-copy>Operating System:</span>
+            <span class="info-value" id="osInfo" data-i18n-copy>Detecting...</span>
           </div>
           <div class="info-item">
-            <span class="info-label">Architecture:</span>
-            <span class="info-value" id="archInfo">Detecting...</span>
+            <span class="info-label" data-i18n-copy>Architecture:</span>
+            <span class="info-value" id="archInfo" data-i18n-copy>Detecting...</span>
           </div>
           <div class="info-item">
-            <span class="info-label">Platform:</span>
-            <span class="info-value" id="platformInfo">Detecting...</span>
+            <span class="info-label" data-i18n-copy>Platform:</span>
+            <span class="info-value" id="platformInfo" data-i18n-copy>Detecting...</span>
           </div>
         </div>
       </div>
 
       <!-- Download Control Card -->
       <div class="card">
-        <h2><i class="fas fa-cloud-download-alt"></i> Download Control</h2>
+        <h2 data-i18n-copy><i class="fas fa-cloud-download-alt"></i> Download Control</h2>
 
         <div class="version-info">
-          <h4><i class="fas fa-tag"></i> BLAST+ Version Information</h4>
-          <p><strong>Latest Version:</strong> <span id="latestVersion">Checking...</span></p>
-          <p><strong>Release Date:</strong> <span id="releaseDate">Checking...</span></p>
-          <p><strong>Package Size:</strong> <span id="packageSize">Checking...</span></p>
+          <h4 data-i18n-copy><i class="fas fa-tag"></i> BLAST+ Version Information</h4>
+          <p><strong data-i18n-copy>Latest Version:</strong> <span id="latestVersion" data-i18n-copy>Checking...</span></p>
+          <p><strong data-i18n-copy>Release Date:</strong> <span id="releaseDate" data-i18n-copy>Checking...</span></p>
+          <p><strong data-i18n-copy>Package Size:</strong> <span id="packageSize" data-i18n-copy>Checking...</span></p>
         </div>
 
         <div class="download-info">
-          <h4><i class="fas fa-info-circle"></i> Download Information</h4>
-          <p><strong>Download URL:</strong> <span id="downloadUrl">Detecting optimal source...</span></p>
-          <p><strong>Save Location:</strong> <span id="savePath">Will be determined...</span></p>
+          <h4 data-i18n-copy><i class="fas fa-info-circle"></i> Download Information</h4>
+          <p><strong data-i18n-copy>Download URL:</strong> <span id="downloadUrl" data-i18n-copy>Detecting optimal source...</span></p>
+          <p><strong data-i18n-copy>Save Location:</strong> <span id="savePath" data-i18n-copy>Will be determined...</span></p>
         </div>
 
         <div class="control-actions">
-          <button id="downloadBtn" class="btn btn-success" onclick="startDownload()">
+          <button id="downloadBtn" class="btn btn-success" onclick="startDownload()" data-i18n-copy>
             <i class="fas fa-download"></i>
             Start Download
           </button>
 
-          <button id="pauseBtn" class="btn btn-warning" onclick="pauseDownload()" disabled style="display: none">
+          <button id="pauseBtn" class="btn btn-warning" onclick="pauseDownload()" disabled style="display: none" data-i18n-copy>
             <i class="fas fa-pause"></i>
             Pause Download
           </button>
 
-          <button id="resumeBtn" class="btn btn-primary" onclick="resumeDownload()" disabled style="display: none">
+          <button id="resumeBtn" class="btn btn-primary" onclick="resumeDownload()" disabled style="display: none" data-i18n-copy>
             <i class="fas fa-play"></i>
             Resume Download
           </button>
 
-          <button id="cancelBtn" class="btn btn-danger" onclick="cancelDownload()" disabled style="display: none">
+          <button id="cancelBtn" class="btn btn-danger" onclick="cancelDownload()" disabled style="display: none" data-i18n-copy>
             <i class="fas fa-times"></i>
             Cancel
           </button>
 
-          <button id="openFolderBtn" class="btn btn-secondary" onclick="openDownloadFolder()" disabled>
+          <button id="openFolderBtn" class="btn btn-secondary" onclick="openDownloadFolder()" disabled data-i18n-copy>
             <i class="fas fa-folder-open"></i>
             Open Download Folder
           </button>
@@ -490,26 +491,26 @@
 
         <!-- Progress Container -->
         <div id="progressContainer" style="display: none">
-          <h4><i class="fas fa-tasks"></i> Download Progress</h4>
+          <h4 data-i18n-copy><i class="fas fa-tasks"></i> Download Progress</h4>
 
           <div class="progress-bar">
             <div class="progress-fill" id="progressBar">0%</div>
           </div>
 
-          <div id="currentStep">Preparing download...</div>
+          <div id="currentStep" data-i18n-copy>Preparing download...</div>
         </div>
 
         <!-- Downloaded File Info -->
         <div id="downloadedFileInfo" style="display: none">
           <div class="alert alert-success">
-            <h4><i class="fas fa-check-circle"></i> Download Complete!</h4>
-            <p><strong>Downloaded file:</strong> <span id="downloadedFileName"></span></p>
-            <div class="download-location"><strong>Location:</strong> <span id="downloadedFilePath"></span></div>
+            <h4 data-i18n-copy><i class="fas fa-check-circle"></i> Download Complete!</h4>
+            <p><strong data-i18n-copy>Downloaded file:</strong> <span id="downloadedFileName"></span></p>
+            <div class="download-location"><strong data-i18n-copy>Location:</strong> <span id="downloadedFilePath"></span></div>
             <div class="control-actions">
-              <button class="btn btn-primary" onclick="openDownloadedFile()">
+              <button class="btn btn-primary" onclick="openDownloadedFile()" data-i18n-copy>
                 <i class="fas fa-external-link-alt"></i> Open Downloaded File
               </button>
-              <button class="btn btn-secondary" onclick="openDownloadFolder()">
+              <button class="btn btn-secondary" onclick="openDownloadFolder()" data-i18n-copy>
                 <i class="fas fa-folder-open"></i> Show in Folder
               </button>
             </div>
@@ -519,22 +520,22 @@
 
       <!-- Log Container -->
       <div class="card">
-        <h2><i class="fas fa-terminal"></i> Download Log</h2>
-        <div class="log-container" id="logContainer" data-selectable-text tabindex="0" aria-label="BLAST+ log" role="region">
+        <h2 data-i18n-copy><i class="fas fa-terminal"></i> Download Log</h2>
+        <div class="log-container" id="logContainer" data-selectable-text tabindex="0" aria-label="BLAST+ log" role="region" data-i18n-copy-attrs="aria-label">
           <div class="log-entry">
             <span class="log-timestamp">00:00:00</span>
-            <span class="log-level log-info">[INFO]</span>
-            <span>BLAST+ Downloader initialized</span>
+            <span class="log-level log-info" data-i18n-copy>[INFO]</span>
+            <span data-i18n-copy>BLAST+ Downloader initialized</span>
           </div>
         </div>
 
         <div class="log-actions">
-          <button class="btn btn-secondary" onclick="clearLog()">
+          <button class="btn btn-secondary" onclick="clearLog()" data-i18n-copy>
             <i class="fas fa-trash"></i>
             Clear Log
           </button>
 
-          <button class="btn btn-secondary" onclick="exportLog()">
+          <button class="btn btn-secondary" onclick="exportLog()" data-i18n-copy>
             <i class="fas fa-file-export"></i>
             Export Log
           </button>

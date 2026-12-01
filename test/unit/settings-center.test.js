@@ -99,6 +99,50 @@ describe('SettingsCenter structure', () => {
 });
 
 describe('SettingsCenter adoption and navigation', () => {
+  it('localizes lazy settings without rewriting user values, and updates bound messages in place', async () => {
+    center = mount();
+    const i18n = new I18nManager();
+    const messages = {
+      'Show coverage': '显示覆盖深度',
+      'Coverage for {{name}}': '{{name}} 的覆盖深度',
+      'Open report': '打开报告',
+    };
+    i18n.observeDOM(center.modal);
+    i18n.commitLanguage('zh-CN', { ui: { messages } }, {});
+    try {
+      const panel = center.modal.querySelector('#appearance-tab');
+      panel.insertAdjacentHTML(
+        'beforeend',
+        `
+        <label id="coverageTestLabel" data-i18n-copy><input type="checkbox" checked>Show coverage</label>
+        <span class="user-value">Show coverage</span>
+        <button data-i18n-copy-attrs="title" title="Open report"></button>
+        <span class="track-status"></span>
+      `
+      );
+      const label = panel.querySelector('#coverageTestLabel');
+      const control = label.querySelector('input');
+      const button = panel.querySelector('button[data-i18n-copy-attrs="title"]');
+      const userValue = panel.querySelector('.user-value');
+      const status = panel.querySelector('.track-status');
+      i18n.bindMessage(status, 'Coverage for {{name}}', { name: userValue.textContent });
+      await flush();
+      expect(label.textContent.trim()).toBe('显示覆盖深度');
+      expect(userValue.textContent).toBe('Show coverage');
+      expect(button.title).toBe('打开报告');
+      expect(status.textContent).toBe('Show coverage 的覆盖深度');
+      i18n.commitLanguage('en', { ui: { messages: {} } }, {});
+      expect(label.querySelector('input')).toBe(control);
+      expect(control.checked).toBe(true);
+      expect(label.textContent.trim()).toBe('Show coverage');
+      expect(button.title).toBe('Open report');
+      expect(status.textContent).toBe('Coverage for Show coverage');
+    } finally {
+      i18n.disconnect();
+      document.documentElement.lang = 'en';
+    }
+  });
+
   it('updates the open pane and its search index without replacing controls on language change', async () => {
     const previousAPI = window.electronAPI;
     const getLocaleData = async (language, namespace) => ({

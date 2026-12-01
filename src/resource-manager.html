@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Resource Manager - CodeXomics</title>
+    <title data-i18n-copy>Resource Manager - CodeXomics</title>
+    <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <style>
       body {
         font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -418,92 +419,92 @@
       }
     </style>
     <link rel="stylesheet" href="renderer/css/text-selection.css" />
-  </head>
+</head>
   <body>
     <div class="header app-header">
-      <h1>📁 Resource Manager</h1>
-      <p>Manage loaded data files and resources in CodeXomics</p>
+      <h1 data-i18n-copy>📁 Resource Manager</h1>
+      <p data-i18n-copy>Manage loaded data files and resources in CodeXomics</p>
     </div>
 
     <div class="main-container">
       <div class="sidebar">
         <div class="sidebar-section">
-          <div class="sidebar-header" onclick="toggleSidebarSection('sequence-data')">
+          <div class="sidebar-header" onclick="toggleSidebarSection('sequence-data')" data-i18n-copy>
             Sequence Data
             <span>▼</span>
           </div>
           <div class="sidebar-content active" id="sequence-data">
             <div class="sidebar-item active" onclick="showResourceType('fasta')">
-              <span>📄 FASTA Files</span>
+              <span data-i18n-copy>📄 FASTA Files</span>
               <span class="badge" id="fasta-count">0</span>
             </div>
           </div>
         </div>
 
         <div class="sidebar-section">
-          <div class="sidebar-header" onclick="toggleSidebarSection('annotation-data')">
+          <div class="sidebar-header" onclick="toggleSidebarSection('annotation-data')" data-i18n-copy>
             Annotation Data
             <span>▼</span>
           </div>
           <div class="sidebar-content active" id="annotation-data">
             <div class="sidebar-item" onclick="showResourceType('gff')">
-              <span>🗂️ GFF/GTF Files</span>
+              <span data-i18n-copy>🗂️ GFF/GTF Files</span>
               <span class="badge" id="gff-count">0</span>
             </div>
           </div>
         </div>
 
         <div class="sidebar-section">
-          <div class="sidebar-header" onclick="toggleSidebarSection('variant-data')">
+          <div class="sidebar-header" onclick="toggleSidebarSection('variant-data')" data-i18n-copy>
             Variant Data
             <span>▼</span>
           </div>
           <div class="sidebar-content active" id="variant-data">
             <div class="sidebar-item" onclick="showResourceType('vcf')">
-              <span>📊 VCF Files</span>
+              <span data-i18n-copy>📊 VCF Files</span>
               <span class="badge" id="vcf-count">0</span>
             </div>
           </div>
         </div>
 
         <div class="sidebar-section">
-          <div class="sidebar-header" onclick="toggleSidebarSection('reads-data')">
+          <div class="sidebar-header" onclick="toggleSidebarSection('reads-data')" data-i18n-copy>
             Sequencing Reads
             <span>▼</span>
           </div>
           <div class="sidebar-content active" id="reads-data">
             <div class="sidebar-item" onclick="showResourceType('bam')">
-              <span>🧬 BAM/SAM Files</span>
+              <span data-i18n-copy>🧬 BAM/SAM Files</span>
               <span class="badge" id="bam-count">0</span>
             </div>
             <div class="sidebar-item" onclick="showResourceType('fastq')">
-              <span>📄 FASTQ Files</span>
+              <span data-i18n-copy>📄 FASTQ Files</span>
               <span class="badge" id="fastq-count">0</span>
             </div>
           </div>
         </div>
 
         <div class="sidebar-section">
-          <div class="sidebar-header" onclick="toggleSidebarSection('track-data')">
+          <div class="sidebar-header" onclick="toggleSidebarSection('track-data')" data-i18n-copy>
             Track Data
             <span>▼</span>
           </div>
           <div class="sidebar-content active" id="track-data">
             <div class="sidebar-item" onclick="showResourceType('wig')">
-              <span>📈 WIG/BigWig Files</span>
+              <span data-i18n-copy>📈 WIG/BigWig Files</span>
               <span class="badge" id="wig-count">0</span>
             </div>
           </div>
         </div>
 
         <div class="sidebar-section">
-          <div class="sidebar-header" onclick="toggleSidebarSection('other-data')">
+          <div class="sidebar-header" onclick="toggleSidebarSection('other-data')" data-i18n-copy>
             Other Resources
             <span>▼</span>
           </div>
           <div class="sidebar-content active" id="other-data">
             <div class="sidebar-item" onclick="showResourceType('all')">
-              <span>📋 All Resources</span>
+              <span data-i18n-copy>📋 All Resources</span>
               <span class="badge" id="all-count">0</span>
             </div>
           </div>
@@ -513,13 +514,13 @@
       <div class="content-area">
         <div class="toolbar">
           <div class="toolbar-left">
-            <h3 id="content-title">FASTA Files</h3>
-            <span id="content-subtitle">Sequence data files</span>
+            <h3 id="content-title" data-i18n-copy>FASTA Files</h3>
+            <span id="content-subtitle" data-i18n-copy>Sequence data files</span>
           </div>
           <div class="toolbar-right">
-            <input type="text" class="search-box" placeholder="Search resources..." id="searchBox" />
-            <button class="btn btn-secondary" onclick="refreshResources()">🔄 Refresh</button>
-            <button class="btn btn-primary" onclick="loadNewResource()">➕ Load File</button>
+            <input type="text" class="search-box" placeholder="Search resources..." id="searchBox"  data-i18n-copy-attrs="placeholder"/>
+            <button class="btn btn-secondary" onclick="refreshResources()" data-i18n-copy>🔄 Refresh</button>
+            <button class="btn btn-primary" onclick="loadNewResource()" data-i18n-copy>➕ Load File</button>
           </div>
         </div>
 
@@ -533,15 +534,15 @@
     <div id="resourceModal" class="modal">
       <div class="modal-content">
         <div class="modal-header">
-          <h3 id="modalTitle">Resource Details</h3>
+          <h3 id="modalTitle" data-i18n-copy>Resource Details</h3>
           <button class="close" onclick="closeModal()">&times;</button>
         </div>
         <div class="modal-body" id="modalBody">
           <!-- Modal content will be populated here -->
         </div>
         <div class="modal-footer">
-          <button class="btn btn-secondary" onclick="closeModal()">Close</button>
-          <button class="btn btn-primary" onclick="openInBrowser()">Open in Browser</button>
+          <button class="btn btn-secondary" onclick="closeModal()" data-i18n-copy>Close</button>
+          <button class="btn btn-primary" onclick="openInBrowser()" data-i18n-copy>Open in Browser</button>
         </div>
       </div>
     </div>

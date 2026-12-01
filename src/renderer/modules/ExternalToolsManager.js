@@ -199,20 +199,20 @@ class ExternalToolsManager {
     const toolDiv = document.createElement('div');
     toolDiv.className = 'custom-tool-item';
     toolDiv.innerHTML = `
-            <button class="tool-remove-btn" data-tool-id="${index}" title="Remove Tool">
+            <button class="tool-remove-btn" data-tool-id="${index}" title="Remove Tool" data-i18n-copy-attrs="title">
                 <i class="fas fa-times"></i>
             </button>
             <div class="form-group">
-                <label for="customToolName${index}">Tool Name:</label>
+                <label for="customToolName${index}" data-i18n-copy>Tool Name:</label>
                 <input type="text" id="customToolName${index}" class="input-full" 
-                       value="${this.escapeHtml(tool.name)}" placeholder="e.g., My Custom Tool">
-                <small class="help-text">Name that will appear in the Tools menu</small>
+                       value="${this.escapeHtml(tool.name)}" placeholder="e.g., My Custom Tool" data-i18n-copy-attrs="placeholder">
+                <small class="help-text" data-i18n-copy>Name that will appear in the Tools menu</small>
             </div>
             <div class="form-group">
-                <label for="customToolUrl${index}">Tool URL:</label>
+                <label for="customToolUrl${index}" data-i18n-copy>Tool URL:</label>
                 <input type="url" id="customToolUrl${index}" class="input-full" 
                        value="${this.escapeHtml(tool.url)}" placeholder="https://example.com/tool">
-                <small class="help-text">URL to the external tool web interface</small>
+                <small class="help-text" data-i18n-copy>URL to the external tool web interface</small>
             </div>
         `;
     return toolDiv;

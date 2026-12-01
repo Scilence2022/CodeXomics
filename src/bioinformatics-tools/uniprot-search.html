@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Search UniProt Database - CodeXomics</title>
+    <title data-i18n-copy>Search UniProt Database - CodeXomics</title>
+    <script defer src="../renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="../renderer/vendor/fontawesome/css/all.min.css" />
     <style>
       :root {
@@ -341,23 +342,23 @@
       }
     </style>
     <link rel="stylesheet" href="../renderer/css/text-selection.css" />
-  </head>
+</head>
   <body>
     <div class="app-header">
       <div class="header-content">
         <div class="app-title">
           <i class="fas fa-database"></i>
           <div class="title-text">
-            <h1>Search UniProt Database</h1>
-            <p>Universal Protein Resource Database Query Tool</p>
+            <h1 data-i18n-copy>Search UniProt Database</h1>
+            <p data-i18n-copy>Universal Protein Resource Database Query Tool</p>
           </div>
         </div>
         <div>
-          <button class="header-btn" id="helpBtn">
+          <button class="header-btn" id="helpBtn" data-i18n-copy>
             <i class="fas fa-question-circle"></i>
             Help
           </button>
-          <button class="header-btn" id="exportBtn">
+          <button class="header-btn" id="exportBtn" data-i18n-copy>
             <i class="fas fa-download"></i>
             Export
           </button>
@@ -368,106 +369,106 @@
     <div class="main-container">
       <div class="search-panel">
         <div class="search-section">
-          <div class="section-title">
+          <div class="section-title" data-i18n-copy>
             <i class="fas fa-search"></i>
             Search Options
           </div>
 
           <div class="form-group">
-            <label class="form-label">Search Type</label>
+            <label class="form-label" data-i18n-copy>Search Type</label>
             <select class="form-control" id="searchType">
-              <option value="protein_name">Protein Name</option>
-              <option value="gene_name">Gene Name</option>
+              <option value="protein_name" data-i18n-copy>Protein Name</option>
+              <option value="gene_name" data-i18n-copy>Gene Name</option>
               <option value="uniprot_id">UniProt ID</option>
-              <option value="organism">Organism</option>
-              <option value="keyword">Keyword</option>
-              <option value="sequence">Sequence Similarity</option>
+              <option value="organism" data-i18n-copy>Organism</option>
+              <option value="keyword" data-i18n-copy>Keyword</option>
+              <option value="sequence" data-i18n-copy>Sequence Similarity</option>
             </select>
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="searchQuery">Search Query</label>
-            <input type="text" class="form-control" id="searchQuery" placeholder="Enter search terms..." />
+            <label class="form-label" for="searchQuery" data-i18n-copy>Search Query</label>
+            <input type="text" class="form-control" id="searchQuery" placeholder="Enter search terms..."  data-i18n-copy-attrs="placeholder"/>
           </div>
 
           <div class="form-group">
-            <label class="form-label">Organism Filter</label>
+            <label class="form-label" data-i18n-copy>Organism Filter</label>
             <select class="form-control" id="organismFilter">
-              <option value="">All organisms</option>
-              <option value="9606">Homo sapiens (Human)</option>
-              <option value="10090">Mus musculus (Mouse)</option>
+              <option value="" data-i18n-copy>All organisms</option>
+              <option value="9606" data-i18n-copy>Homo sapiens (Human)</option>
+              <option value="10090" data-i18n-copy>Mus musculus (Mouse)</option>
               <option value="83333">Escherichia coli K-12</option>
               <option value="196627">Corynebacterium glutamicum</option>
               <option value="559292">Saccharomyces cerevisiae</option>
               <option value="7227">Drosophila melanogaster</option>
               <option value="6239">Caenorhabditis elegans</option>
               <option value="3702">Arabidopsis thaliana</option>
-              <option value="custom">Custom organism...</option>
+              <option value="custom" data-i18n-copy>Custom organism...</option>
             </select>
           </div>
 
           <div class="form-group" id="customOrganismGroup" style="display: none">
-            <label class="form-label">Custom Organism Name</label>
+            <label class="form-label" data-i18n-copy>Custom Organism Name</label>
             <input
               type="text"
               class="form-control"
               id="customOrganism"
               placeholder="Enter organism name (e.g., Bacillus subtilis)"
-            />
-            <div style="font-size: 0.8rem; color: #666; margin-top: 5px">
+             data-i18n-copy-attrs="placeholder"/>
+            <div style="font-size: 0.8rem; color: #666; margin-top: 5px" data-i18n-copy>
               Enter the scientific name of the organism you want to search for.
             </div>
           </div>
 
-          <button class="btn btn-primary btn-block" id="searchBtn">
+          <button class="btn btn-primary btn-block" id="searchBtn" data-i18n-copy>
             <i class="fas fa-search"></i>
             Search UniProt
           </button>
         </div>
 
         <div class="search-section">
-          <div class="section-title">
+          <div class="section-title" data-i18n-copy>
             <i class="fas fa-filter"></i>
             Filters
           </div>
 
           <div class="form-group">
-            <label class="form-label">
+            <label class="form-label" data-i18n-copy>
               <input type="checkbox" id="reviewedOnly" checked /> Reviewed entries only
             </label>
           </div>
 
           <div class="form-group">
-            <label class="form-label">Protein Length</label>
+            <label class="form-label" data-i18n-copy>Protein Length</label>
             <div style="display: flex; gap: 10px">
-              <input type="number" class="form-control" id="minLength" placeholder="Min" style="width: 50%" />
-              <input type="number" class="form-control" id="maxLength" placeholder="Max" style="width: 50%" />
+              <input type="number" class="form-control" id="minLength" placeholder="Min" style="width: 50%"  data-i18n-copy-attrs="placeholder"/>
+              <input type="number" class="form-control" id="maxLength" placeholder="Max" style="width: 50%"  data-i18n-copy-attrs="placeholder"/>
             </div>
           </div>
 
           <div class="form-group">
-            <label class="form-label">Results Limit</label>
+            <label class="form-label" data-i18n-copy>Results Limit</label>
             <select class="form-control" id="resultLimit">
-              <option value="10">10 results</option>
-              <option value="25" selected>25 results</option>
-              <option value="50">50 results</option>
-              <option value="100">100 results</option>
+              <option value="10" data-i18n-copy>10 results</option>
+              <option value="25" selected data-i18n-copy>25 results</option>
+              <option value="50" data-i18n-copy>50 results</option>
+              <option value="100" data-i18n-copy>100 results</option>
             </select>
           </div>
         </div>
 
         <div class="search-section">
-          <div class="section-title">
+          <div class="section-title" data-i18n-copy>
             <i class="fas fa-bolt"></i>
             Quick Actions
           </div>
 
-          <button class="btn btn-success btn-block" id="exampleBtn">
+          <button class="btn btn-success btn-block" id="exampleBtn" data-i18n-copy>
             <i class="fas fa-flask"></i>
             Load Example
           </button>
 
-          <button class="btn btn-warning btn-block" id="clearBtn">
+          <button class="btn btn-warning btn-block" id="clearBtn" data-i18n-copy>
             <i class="fas fa-trash"></i>
             Clear Results
           </button>
@@ -480,14 +481,14 @@
         <div id="resultsContainer">
           <div class="loading" style="display: none" id="loadingIndicator">
             <i class="fas fa-spinner"></i>
-            <p>Searching UniProt database...</p>
+            <p data-i18n-copy>Searching UniProt database...</p>
           </div>
 
           <div id="searchResults">
             <div style="text-align: center; padding: 40px; color: #666">
               <i class="fas fa-database" style="font-size: 3rem; margin-bottom: 20px; opacity: 0.3"></i>
-              <h3>No Search Results</h3>
-              <p>Enter search terms and click "Search UniProt" to find proteins.</p>
+              <h3 data-i18n-copy>No Search Results</h3>
+              <p data-i18n-copy>Enter search terms and click "Search UniProt" to find proteins.</p>
             </div>
           </div>
         </div>

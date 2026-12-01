@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CodeXomics MCP Server Manager</title>
+    <title data-i18n-copy>CodeXomics MCP Server Manager</title>
+    <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <style>
       /* ===== CSS Custom Properties (Theme-aware) ===== */
       :root {
@@ -685,57 +686,57 @@
       }
     </style>
     <link rel="stylesheet" href="renderer/css/text-selection.css" />
-  </head>
+</head>
   <body>
     <div class="header app-header">
-      <h1><span class="header-icon">🛰️</span> MCP Server Manager</h1>
-      <span id="status-badge" class="status-badge stopped">Stopped</span>
+      <h1 data-i18n-copy><span class="header-icon">🛰️</span> MCP Server Manager</h1>
+      <span id="status-badge" class="status-badge stopped" data-i18n-copy>Stopped</span>
     </div>
 
     <div class="main-content">
       <!-- Control Panel -->
       <div class="control-panel">
-        <h2>Server Controls</h2>
+        <h2 data-i18n-copy>Server Controls</h2>
         <div class="button-group">
-          <button id="start-btn" class="btn btn-primary"><span>▶</span> Start Server</button>
-          <button id="stop-btn" class="btn btn-danger" disabled><span>⏹</span> Stop Server</button>
-          <button id="refresh-btn" class="btn btn-secondary"><span>⟳</span> Refresh Status</button>
+          <button id="start-btn" class="btn btn-primary" data-i18n-copy><span>▶</span> Start Server</button>
+          <button id="stop-btn" class="btn btn-danger" disabled data-i18n-copy><span>⏹</span> Stop Server</button>
+          <button id="refresh-btn" class="btn btn-secondary" data-i18n-copy><span>⟳</span> Refresh Status</button>
         </div>
       </div>
 
       <!-- Settings Panel -->
       <div class="settings-panel">
-        <h2>
+        <h2 data-i18n-copy>
           Server Settings
-          <button id="toggle-settings-btn" class="btn btn-secondary" style="padding: 6px 14px; font-size: 12px">
+          <button id="toggle-settings-btn" class="btn btn-secondary" style="padding: 6px 14px; font-size: 12px" data-i18n-copy>
             Configure
           </button>
         </h2>
         <div id="settings-content" class="settings-content collapsed">
           <div class="settings-form">
             <div class="form-group">
-              <label for="setting-http-port">HTTP Port</label>
+              <label for="setting-http-port" data-i18n-copy>HTTP Port</label>
               <input type="number" id="setting-http-port" min="1024" max="65535" value="3002" />
-              <span class="form-hint">SSE endpoint (default: 3002)</span>
+              <span class="form-hint" data-i18n-copy>SSE endpoint (default: 3002)</span>
             </div>
             <div class="form-group">
-              <label for="setting-ws-port">WebSocket Port</label>
+              <label for="setting-ws-port" data-i18n-copy>WebSocket Port</label>
               <input type="number" id="setting-ws-port" min="1024" max="65535" value="3003" />
-              <span class="form-hint">WebSocket server (default: 3003)</span>
+              <span class="form-hint" data-i18n-copy>WebSocket server (default: 3003)</span>
             </div>
             <div id="port-conflict-banner" class="port-conflict-banner">
               <span>⚠️</span>
-              <span id="port-conflict-message">Port conflict detected</span>
+              <span id="port-conflict-message" data-i18n-copy>Port conflict detected</span>
             </div>
-            <div id="restart-hint" class="restart-hint">⚡ Settings saved. Restart the server to apply changes.</div>
+            <div id="restart-hint" class="restart-hint" data-i18n-copy>⚡ Settings saved. Restart the server to apply changes.</div>
             <div class="settings-actions">
-              <button id="save-settings-btn" class="btn btn-primary" style="padding: 8px 16px; font-size: 12px">
+              <button id="save-settings-btn" class="btn btn-primary" style="padding: 8px 16px; font-size: 12px" data-i18n-copy>
                 Save Settings
               </button>
-              <button id="check-ports-btn" class="btn btn-secondary" style="padding: 8px 16px; font-size: 12px">
+              <button id="check-ports-btn" class="btn btn-secondary" style="padding: 8px 16px; font-size: 12px" data-i18n-copy>
                 Check Ports
               </button>
-              <button id="reset-settings-btn" class="btn btn-secondary" style="padding: 8px 16px; font-size: 12px">
+              <button id="reset-settings-btn" class="btn btn-secondary" style="padding: 8px 16px; font-size: 12px" data-i18n-copy>
                 Reset Defaults
               </button>
             </div>
@@ -749,28 +750,28 @@
         <div class="stat-item">
           <div class="stat-icon http">🌐</div>
           <div class="content">
-            <span class="label">HTTP Port</span>
+            <span class="label" data-i18n-copy>HTTP Port</span>
             <span id="http-port" class="value">-</span>
           </div>
         </div>
         <div class="stat-item">
           <div class="stat-icon ws">🔌</div>
           <div class="content">
-            <span class="label">WebSocket Port</span>
+            <span class="label" data-i18n-copy>WebSocket Port</span>
             <span id="ws-port" class="value">-</span>
           </div>
         </div>
         <div class="stat-item">
           <div class="stat-icon clients">👥</div>
           <div class="content">
-            <span class="label">Connected Clients</span>
+            <span class="label" data-i18n-copy>Connected Clients</span>
             <span id="client-count" class="value">0</span>
           </div>
         </div>
         <div class="stat-item">
           <div class="stat-icon uptime">⏱️</div>
           <div class="content">
-            <span class="label">Uptime</span>
+            <span class="label" data-i18n-copy>Uptime</span>
             <span id="uptime" class="value">-</span>
           </div>
         </div>
@@ -779,45 +780,45 @@
       <!-- Server Info -->
       <div class="info-grid">
         <div class="info-card">
-          <h3>Server Type</h3>
-          <div class="value">Unified Claude MCP</div>
-          <div class="sub-value">Multi-protocol support</div>
+          <h3 data-i18n-copy>Server Type</h3>
+          <div class="value" data-i18n-copy>Unified Claude MCP</div>
+          <div class="sub-value" data-i18n-copy>Multi-protocol support</div>
         </div>
         <div class="info-card">
-          <h3>Protocol Version</h3>
+          <h3 data-i18n-copy>Protocol Version</h3>
           <div class="value">2024-11-05</div>
-          <div class="sub-value">Model Context Protocol</div>
+          <div class="sub-value" data-i18n-copy>Model Context Protocol</div>
         </div>
         <div class="info-card">
-          <h3>Transport</h3>
+          <h3 data-i18n-copy>Transport</h3>
           <div class="value">HTTP + WebSocket</div>
-          <div class="sub-value">Dual transport mode</div>
+          <div class="sub-value" data-i18n-copy>Dual transport mode</div>
         </div>
       </div>
 
       <!-- Connection List -->
       <div class="connection-list">
-        <h2>Active Connections</h2>
+        <h2 data-i18n-copy>Active Connections</h2>
         <div id="connections-container">
           <div class="empty-state">
             <div class="empty-state-icon">📡</div>
-            <p>No active connections</p>
-            <p>Start the server to accept connections</p>
+            <p data-i18n-copy>No active connections</p>
+            <p data-i18n-copy>Start the server to accept connections</p>
           </div>
         </div>
       </div>
 
       <!-- Log Panel -->
       <div class="log-panel">
-        <h2>
+        <h2 data-i18n-copy>
           Server Logs
-          <button id="clear-logs-btn" class="clear-logs-btn">Clear Logs</button>
+          <button id="clear-logs-btn" class="clear-logs-btn" data-i18n-copy>Clear Logs</button>
         </h2>
-        <div id="log-container" class="log-container" data-selectable-text tabindex="0" role="region" aria-label="MCP server logs">
+        <div id="log-container" class="log-container" data-selectable-text tabindex="0" role="region" aria-label="MCP server logs" data-i18n-copy-attrs="aria-label">
           <div class="empty-state">
             <div class="empty-state-icon">📝</div>
-            <p>No logs yet</p>
-            <p>Server activity will appear here</p>
+            <p data-i18n-copy>No logs yet</p>
+            <p data-i18n-copy>Server activity will appear here</p>
           </div>
         </div>
       </div>
@@ -859,7 +860,7 @@
         serverStatus = status;
 
         statusBadge.className = `status-badge ${status}`;
-        statusBadge.textContent = status;
+        statusBadge.textContent = ({ running: 'Running', stopped: 'Stopped', starting: 'Starting', stopping: 'Stopping' })[status] || status;
 
         startBtn.disabled = status !== 'stopped';
         stopBtn.disabled = status !== 'running';
@@ -894,8 +895,8 @@
           connectionsContainer.innerHTML = `
             <div class="empty-state">
               <div class="empty-state-icon">📡</div>
-              <p>No active connections</p>
-              <p>Start the server to accept connections</p>
+              <p data-i18n-copy>No active connections</p>
+              <p data-i18n-copy>Start the server to accept connections</p>
             </div>`;
           return;
         }
@@ -908,7 +909,7 @@
                 <span class="connection-name">Client ${i + 1}</span>
                 <span class="connection-detail">WebSocket • Connected ${new Date().toLocaleTimeString()}</span>
               </div>
-              <span class="connection-status connected">Connected</span>
+              <span class="connection-status connected" data-i18n-copy>Connected</span>
             </div>`;
         }
         connectionsContainer.innerHTML = html;
@@ -932,8 +933,8 @@
           logContainer.innerHTML = `
             <div class="empty-state">
               <div class="empty-state-icon">📝</div>
-              <p>No logs yet</p>
-              <p>Server activity will appear here</p>
+              <p data-i18n-copy>No logs yet</p>
+              <p data-i18n-copy>Server activity will appear here</p>
             </div>`;
           return;
         }
@@ -970,6 +971,7 @@
       }
 
       function showSettingsMessage(msg, type) {
+        settingsMessage.setAttribute('data-i18n-copy', '');
         settingsMessage.textContent = msg;
         settingsMessage.className = `settings-message ${type}`;
         setTimeout(() => {

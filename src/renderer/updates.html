@@ -7,35 +7,38 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
     />
-    <title>CodeXomics Updates</title>
+    <title data-i18n-copy>CodeXomics Updates</title>
+    <script defer src="modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="css/updates.css" />
     <script src="updates.js" defer></script>
-  </head>
+</head>
   <body>
     <main>
       <div class="app-mark" aria-hidden="true">C</div>
-      <h1>CodeXomics Updates</h1>
+      <h1 data-i18n-copy>CodeXomics Updates</h1>
       <p id="version" class="muted"></p>
       <section aria-live="polite" aria-atomic="true">
-        <h2 id="status">Preparing update check…</h2>
+        <h2 id="status" data-i18n-copy>Preparing update check…</h2>
         <p id="message"></p>
       </section>
       <div id="downloadProgress" hidden>
-        <progress id="progress" max="100" aria-label="Update download progress"></progress>
+        <progress id="progress" max="100" aria-label="Update download progress" data-i18n-copy-attrs="aria-label"></progress>
         <p id="transfer" class="muted"></p>
       </div>
       <details id="notesSection" hidden>
-        <summary>Release notes</summary>
+        <summary data-i18n-copy>Release notes</summary>
         <pre id="notes"></pre>
       </details>
       <p id="checked" class="muted"></p>
-      <p id="actionError" role="alert" hidden></p>
+      <p id="actionError" role="alert" data-i18n-copy hidden>
+        This action could not be completed. Close this window and open Help → Check for Updates to try again.
+      </p>
       <div class="actions">
         <button id="primary" hidden></button>
-        <button id="cancel" hidden>Cancel Download</button>
-        <button id="close">Close</button>
+        <button id="cancel" hidden data-i18n-copy>Cancel Download</button>
+        <button id="close" data-i18n-copy>Close</button>
       </div>
-      <button id="releases" class="link">View Official Releases ↗</button>
+      <button id="releases" class="link" data-i18n-copy>View Official Releases ↗</button>
     </main>
   </body>
 </html>

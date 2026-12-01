@@ -746,7 +746,7 @@ class PluginManagementUI {
     const functionPlugins = this.pluginManager.pluginRegistry.function;
 
     if (!functionPlugins || functionPlugins.size === 0) {
-      container.innerHTML = '<div class="no-plugins">No function plugins installed</div>';
+      container.innerHTML = '<div class="no-plugins" data-i18n-copy>No function plugins installed</div>';
       return;
     }
 
@@ -768,7 +768,7 @@ class PluginManagementUI {
     const visualizationPlugins = this.pluginManager.pluginRegistry.visualization;
 
     if (!visualizationPlugins || visualizationPlugins.size === 0) {
-      container.innerHTML = '<div class="no-plugins">No visualization plugins installed</div>';
+      container.innerHTML = '<div class="no-plugins" data-i18n-copy>No visualization plugins installed</div>';
       return;
     }
 
@@ -815,12 +815,12 @@ class PluginManagementUI {
                     <span class="plugin-status status-${statusClass}">${statusText}</span>
                 </div>
                 <div class="plugin-actions">
-                    <button class="btn btn-sm btn-info" onclick="pluginManagementUI.showPluginDetails('${pluginId}', '${type}')">
+                    <button class="btn btn-sm btn-info" onclick="pluginManagementUI.showPluginDetails('${pluginId}', '${type}')" data-i18n-copy>
                         <i class="fas fa-info-circle"></i>
                         Details
                     </button>
                     <button class="btn btn-sm btn-primary" onclick="pluginManagementUI.runPluginTest('${pluginId}', '${type}')" 
-                            ${plugin.enabled === false ? 'disabled' : ''}>
+                            ${plugin.enabled === false ? 'disabled' : ''} data-i18n-copy>
                         <i class="fas fa-vial"></i>
                         Test
                     </button>
@@ -830,7 +830,7 @@ class PluginManagementUI {
                         ${statusClass === 'enabled' ? 'Disable' : 'Enable'}
                     </button>
                     <button class="btn btn-sm btn-danger" onclick="pluginManagementUI.uninstallPlugin('${pluginId}', '${type}')" 
-                            title="Uninstall plugin">
+                            title="Uninstall plugin" data-i18n-copy data-i18n-copy-attrs="title">
                         <i class="fas fa-trash"></i>
                         Uninstall
                     </button>
@@ -1248,7 +1248,7 @@ class PluginManagementUI {
             </div>
             
             <div class="details-tabs">
-                <button class="tab-btn active" data-tab="overview">
+                <button class="tab-btn active" data-tab="overview" data-i18n-copy>
                     <i class="fas fa-info-circle"></i>
                     Overview
                 </button>
@@ -1256,11 +1256,11 @@ class PluginManagementUI {
                     <i class="fas ${type === 'function' ? 'fa-code' : 'fa-chart-bar'}"></i>
                     ${type === 'function' ? 'Functions' : 'Visualizations'}
                 </button>
-                <button class="tab-btn" data-tab="usage">
+                <button class="tab-btn" data-tab="usage" data-i18n-copy>
                     <i class="fas fa-chart-line"></i>
                     Usage Stats
                 </button>
-                <button class="tab-btn" data-tab="technical">
+                <button class="tab-btn" data-tab="technical" data-i18n-copy>
                     <i class="fas fa-cog"></i>
                     Technical
                 </button>
@@ -1295,25 +1295,25 @@ class PluginManagementUI {
     return `
             <div class="info-grid">
                 <div class="info-card">
-                    <h3>Plugin Type</h3>
+                    <h3 data-i18n-copy>Plugin Type</h3>
                     <p><i class="fas ${type === 'function' ? 'fa-code' : 'fa-chart-bar'}"></i> ${type === 'function' ? 'Function' : 'Visualization'}</p>
                 </div>
                 <div class="info-card">
-                    <h3>Version</h3>
+                    <h3 data-i18n-copy>Version</h3>
                     <p>${plugin.version}</p>
                 </div>
                 <div class="info-card">
-                    <h3>Author</h3>
+                    <h3 data-i18n-copy>Author</h3>
                     <p>${plugin.author || 'Unknown'}</p>
                 </div>
                 <div class="info-card">
-                    <h3>Status</h3>
+                    <h3 data-i18n-copy>Status</h3>
                     <p><i class="fas fa-circle" style="color: ${plugin.enabled !== false ? '#48bb78' : '#f56565'}"></i> ${plugin.enabled !== false ? 'Enabled' : 'Disabled'}</p>
                 </div>
             </div>
             
             <div class="section">
-                <h2><i class="fas fa-file-alt"></i> Description</h2>
+                <h2 data-i18n-copy><i class="fas fa-file-alt"></i> Description</h2>
                 <p>${plugin.description || 'No description available'}</p>
             </div>
             
@@ -1321,7 +1321,7 @@ class PluginManagementUI {
               plugin.category
                 ? `
                 <div class="section">
-                    <h2><i class="fas fa-tag"></i> Category</h2>
+                    <h2 data-i18n-copy><i class="fas fa-tag"></i> Category</h2>
                     <p>${plugin.category}</p>
                 </div>
             `
@@ -1332,7 +1332,7 @@ class PluginManagementUI {
               plugin.tags && plugin.tags.length > 0
                 ? `
                 <div class="section">
-                    <h2><i class="fas fa-tags"></i> Tags</h2>
+                    <h2 data-i18n-copy><i class="fas fa-tags"></i> Tags</h2>
                     <p>${plugin.tags.join(', ')}</p>
                 </div>
             `
@@ -1343,7 +1343,7 @@ class PluginManagementUI {
               plugin.license
                 ? `
                 <div class="section">
-                    <h2><i class="fas fa-balance-scale"></i> License</h2>
+                    <h2 data-i18n-copy><i class="fas fa-balance-scale"></i> License</h2>
                     <p>${plugin.license}</p>
                 </div>
             `
@@ -1354,19 +1354,19 @@ class PluginManagementUI {
               plugin.homepage || plugin.repository
                 ? `
                 <div class="section">
-                    <h2><i class="fas fa-link"></i> Links</h2>
-                    ${plugin.homepage ? `<p><a href="${plugin.homepage}" target="_blank"><i class="fas fa-home"></i> Homepage</a></p>` : ''}
-                    ${plugin.repository ? `<p><a href="${plugin.repository}" target="_blank"><i class="fab fa-github"></i> Repository</a></p>` : ''}
+                    <h2 data-i18n-copy><i class="fas fa-link"></i> Links</h2>
+                    ${plugin.homepage ? `<p><a href="${plugin.homepage}" target="_blank" data-i18n-copy><i class="fas fa-home"></i> Homepage</a></p>` : ''}
+                    ${plugin.repository ? `<p><a href="${plugin.repository}" target="_blank" data-i18n-copy><i class="fab fa-github"></i> Repository</a></p>` : ''}
                 </div>
             `
                 : ''
             }
             
             <div class="action-buttons">
-                <button class="btn btn-primary" onclick="window.opener.pluginManagementUI.runPluginTest('${plugin.id || plugin.name}', '${type}'); window.close();">
+                <button class="btn btn-primary" onclick="window.opener.pluginManagementUI.runPluginTest('${plugin.id || plugin.name}', '${type}'); window.close();" data-i18n-copy>
                     <i class="fas fa-vial"></i> Run Tests
                 </button>
-                <button class="btn btn-secondary" onclick="window.close()">
+                <button class="btn btn-secondary" onclick="window.close()" data-i18n-copy>
                     <i class="fas fa-times"></i> Close
                 </button>
             </div>
@@ -1378,7 +1378,7 @@ class PluginManagementUI {
    */
   generateFunctionsTabContent(plugin) {
     if (!plugin.functions || Object.keys(plugin.functions).length === 0) {
-      return '<p class="no-dependencies">No functions defined</p>';
+      return '<p class="no-dependencies" data-i18n-copy>No functions defined</p>';
     }
 
     return `
@@ -1428,9 +1428,9 @@ class PluginManagementUI {
                             cmd => `
                             <li class="function-item">
                                 <h4><i class="fas fa-bolt"></i> ${cmd.command}</h4>
-                                <p><strong>Title:</strong> ${cmd.title}</p>
-                                <p><strong>Description:</strong> ${cmd.description || 'No description available'}</p>
-                                ${cmd.category ? `<p><strong>Category:</strong> <span style="color: #667eea;">${cmd.category}</span></p>` : ''}
+                                <p><strong data-i18n-copy>Title:</strong> ${cmd.title}</p>
+                                <p><strong data-i18n-copy>Description:</strong> ${cmd.description || 'No description available'}</p>
+                                ${cmd.category ? `<p><strong data-i18n-copy>Category:</strong> <span style="color: #667eea;">${cmd.category}</span></p>` : ''}
                             </li>
                         `
                           )
@@ -1453,12 +1453,12 @@ class PluginManagementUI {
                             ([vizId, viz]) => `
                             <li class="function-item">
                                 <h4><i class="fas fa-chart-area"></i> ${viz.name || vizId}</h4>
-                                <p><strong>ID:</strong> <code>${viz.id || vizId}</code></p>
-                                <p><strong>Description:</strong> ${viz.description || 'No description available'}</p>
+                                <p><strong data-i18n-copy>ID:</strong> <code>${viz.id || vizId}</code></p>
+                                <p><strong data-i18n-copy>Description:</strong> ${viz.description || 'No description available'}</p>
                                 ${
                                   viz.supportedDataTypes
                                     ? `
-                                    <p><strong>Supported Data Types:</strong></p>
+                                    <p><strong data-i18n-copy>Supported Data Types:</strong></p>
                                     <div class="params-code">${viz.supportedDataTypes.join(', ')}</div>
                                 `
                                     : ''
@@ -1485,14 +1485,14 @@ class PluginManagementUI {
                             dataType => `
                             <li class="data-type-item">
                                 <h4><i class="fas fa-file-code"></i> ${dataType}</h4>
-                                <p>Visualization support for <code>${dataType}</code> format data</p>
+                                <p data-i18n-copy>Visualization support for <code>${dataType}</code> format data</p>
                             </li>
                         `
                           )
                           .join('')}
                     </ul>
                 `
-                    : '<p class="no-dependencies">No supported data types defined</p>'
+                    : '<p class="no-dependencies" data-i18n-copy>No supported data types defined</p>'
                 }
             </div>
             
@@ -1500,10 +1500,10 @@ class PluginManagementUI {
               plugin.executor
                 ? `
                 <div class="section">
-                    <h2><i class="fas fa-play-circle"></i> Executor Function</h2>
+                    <h2 data-i18n-copy><i class="fas fa-play-circle"></i> Executor Function</h2>
                     <div class="info-card">
-                        <p>✅ Custom executor function is defined for rendering visualizations</p>
-                        <p style="margin-top: 8px; color: #718096;">This plugin can programmatically generate visual representations of data.</p>
+                        <p data-i18n-copy>✅ Custom executor function is defined for rendering visualizations</p>
+                        <p style="margin-top: 8px; color: #718096;" data-i18n-copy>This plugin can programmatically generate visual representations of data.</p>
                     </div>
                 </div>
             `
@@ -1515,21 +1515,21 @@ class PluginManagementUI {
               plugin.permissions
                 ? `
                 <div class="section">
-                    <h2><i class="fas fa-shield-alt"></i> Permissions</h2>
+                    <h2 data-i18n-copy><i class="fas fa-shield-alt"></i> Permissions</h2>
                     <div class="dependency-list">
-                        ${plugin.permissions.network ? '<div class="dependency-item"><span><i class="fas fa-network-wired"></i> Network Access</span><span style="color: #48bb78;"><i class="fas fa-check"></i> Granted</span></div>' : ''}
+                        ${plugin.permissions.network ? '<div class="dependency-item"><span data-i18n-copy><i class="fas fa-network-wired"></i> Network Access</span><span style="color: #48bb78;" data-i18n-copy><i class="fas fa-check"></i> Granted</span></div>' : ''}
                         ${
                           plugin.permissions['external-api']
                             ? `
                             <div class="dependency-item">
-                                <span><i class="fas fa-globe"></i> External API</span>
+                                <span data-i18n-copy><i class="fas fa-globe"></i> External API</span>
                                 <span style="color: #48bb78;"><i class="fas fa-check"></i> ${Array.isArray(plugin.permissions['external-api']) ? plugin.permissions['external-api'].length + ' endpoint(s)' : 'Enabled'}</span>
                             </div>
                             ${
                               Array.isArray(plugin.permissions['external-api'])
                                 ? `
                                 <div style="margin-top: 10px; padding: 12px; background: #f7fafc; border-radius: 6px;">
-                                    <p style="font-weight: bold; margin-bottom: 6px;">Allowed Endpoints:</p>
+                                    <p style="font-weight: bold; margin-bottom: 6px;" data-i18n-copy>Allowed Endpoints:</p>
                                     ${plugin.permissions['external-api'].map(url => `<p style="font-size: 12px; color: #718096; margin: 4px 0;">• <code>${url}</code></p>`).join('')}
                                 </div>
                             `
@@ -1559,19 +1559,19 @@ class PluginManagementUI {
             <div class="stats-grid">
                 <div class="stat-box">
                     <h3>${usageCount}</h3>
-                    <p>Times Used</p>
+                    <p data-i18n-copy>Times Used</p>
                 </div>
                 <div class="stat-box">
                     <h3>${errorCount}</h3>
-                    <p>Errors</p>
+                    <p data-i18n-copy>Errors</p>
                 </div>
                 <div class="stat-box">
                     <h3>${avgExecutionTime.toFixed(2)}ms</h3>
-                    <p>Avg Execution</p>
+                    <p data-i18n-copy>Avg Execution</p>
                 </div>
                 <div class="stat-box">
                     <h3>${usageCount > 0 ? (((usageCount - errorCount) / usageCount) * 100).toFixed(1) : '100'}%</h3>
-                    <p>Success Rate</p>
+                    <p data-i18n-copy>Success Rate</p>
                 </div>
             </div>
             
@@ -1579,11 +1579,11 @@ class PluginManagementUI {
               lastUsed
                 ? `
                 <div class="section">
-                    <h2><i class="fas fa-clock"></i> Last Used</h2>
+                    <h2 data-i18n-copy><i class="fas fa-clock"></i> Last Used</h2>
                     <p>${new Date(lastUsed).toLocaleString()}</p>
                 </div>
             `
-                : '<p class="no-dependencies" style="margin-top: 20px;">No usage data available yet</p>'
+                : '<p class="no-dependencies" style="margin-top: 20px;" data-i18n-copy>No usage data available yet</p>'
             }
         `;
   }
@@ -1594,12 +1594,12 @@ class PluginManagementUI {
   generateTechnicalTabContent(plugin, metadata, installPath) {
     return `
             <div class="installation-info">
-                <h3><i class="fas fa-folder"></i> Installation Path</h3>
+                <h3 data-i18n-copy><i class="fas fa-folder"></i> Installation Path</h3>
                 <p><code>${installPath}</code></p>
             </div>
             
             <div class="section">
-                <h2><i class="fas fa-puzzle-piece"></i> Dependencies</h2>
+                <h2 data-i18n-copy><i class="fas fa-puzzle-piece"></i> Dependencies</h2>
                 ${
                   plugin.dependencies && plugin.dependencies.length > 0
                     ? `
@@ -1609,14 +1609,14 @@ class PluginManagementUI {
                             dep => `
                             <div class="dependency-item">
                                 <span><i class="fas fa-cube"></i> ${dep}</span>
-                                <span style="color: #48bb78;"><i class="fas fa-check-circle"></i> Installed</span>
+                                <span style="color: #48bb78;" data-i18n-copy><i class="fas fa-check-circle"></i> Installed</span>
                             </div>
                         `
                           )
                           .join('')}
                     </div>
                 `
-                    : '<p class="no-dependencies">No dependencies</p>'
+                    : '<p class="no-dependencies" data-i18n-copy>No dependencies</p>'
                 }
             </div>
             
@@ -1624,7 +1624,7 @@ class PluginManagementUI {
               metadata.registeredAt
                 ? `
                 <div class="section">
-                    <h2><i class="fas fa-calendar-plus"></i> Registration Info</h2>
+                    <h2 data-i18n-copy><i class="fas fa-calendar-plus"></i> Registration Info</h2>
                     <p>Registered: ${new Date(metadata.registeredAt).toLocaleString()}</p>
                 </div>
             `
@@ -1632,7 +1632,7 @@ class PluginManagementUI {
             }
             
             <div class="section">
-                <h2><i class="fas fa-info-circle"></i> Plugin ID</h2>
+                <h2 data-i18n-copy><i class="fas fa-info-circle"></i> Plugin ID</h2>
                 <p><code>${plugin.id || plugin.name}</code></p>
             </div>
         `;
@@ -1790,7 +1790,7 @@ class PluginManagementUI {
     const container = document.getElementById('pluginDirectoryList');
     if (!container) return;
 
-    container.innerHTML = '<div class="loading">Scanning plugin directory...</div>';
+    container.innerHTML = '<div class="loading" data-i18n-copy>Scanning plugin directory...</div>';
 
     try {
       // Scan plugin directories for available plugins
@@ -1823,15 +1823,15 @@ class PluginManagementUI {
         container.innerHTML = `
                     <div class="no-plugins">
                         <i class="fas fa-folder-open" style="font-size: 48px; opacity: 0.3; margin-bottom: 10px;"></i>
-                        <p>No external plugins found in plugin directory</p>
-                        <small>Plugin directories:</small>
+                        <p data-i18n-copy>No external plugins found in plugin directory</p>
+                        <small data-i18n-copy>Plugin directories:</small>
                         <small style="display: block; margin-top: 5px; font-family: monospace;">${scanResult.paths?.builtinPluginsPath || 'N/A'}</small>
                         <small style="display: block; font-family: monospace;">${scanResult.paths?.userPluginsPath || 'N/A'}</small>
                         <div style="margin-top: 15px;">
-                            <p style="color: #666;">External plugins can be:</p>
+                            <p style="color: #666;" data-i18n-copy>External plugins can be:</p>
                             <ul style="text-align: left; display: inline-block; margin-top: 10px;">
-                                <li>Plugin directories with <code>plugin.json</code> manifest</li>
-                                <li>Standalone <code>.js</code> files with JSDoc metadata</li>
+                                <li data-i18n-copy>Plugin directories with <code>plugin.json</code> manifest</li>
+                                <li data-i18n-copy>Standalone <code>.js</code> files with JSDoc metadata</li>
                             </ul>
                         </div>
                     </div>
@@ -1844,7 +1844,7 @@ class PluginManagementUI {
                     <div class="info-message">
                         <i class="fas fa-check-circle" style="font-size: 48px; color: #4CAF50; margin-bottom: 10px;"></i>
                         <p>All ${availablePlugins.length} plugin(s) found in the directory are already loaded</p>
-                        <small>Check the "Installed Plugins" tab to manage them</small>
+                        <small data-i18n-copy>Check the "Installed Plugins" tab to manage them</small>
                     </div>
                 `;
         return;
@@ -1855,7 +1855,7 @@ class PluginManagementUI {
       statsDiv.className = 'plugin-scan-stats';
       statsDiv.innerHTML = `
                 <div style="background: #f5f5f5; padding: 10px; border-radius: 5px; margin-bottom: 15px;">
-                    <strong>Plugin Scan Results:</strong> 
+                    <strong data-i18n-copy>Plugin Scan Results:</strong>
                     Found ${availablePlugins.length} plugin(s) | 
                     ${unloadedPlugins.length} available to install | 
                     ${availablePlugins.length - unloadedPlugins.length} already loaded
@@ -1872,7 +1872,7 @@ class PluginManagementUI {
       container.innerHTML = `
                 <div class="error">
                     <i class="fas fa-exclamation-triangle" style="font-size: 48px; opacity: 0.5; margin-bottom: 10px;"></i>
-                    <p>Error loading available plugins</p>
+                    <p data-i18n-copy>Error loading available plugins</p>
                     <small>${error.message}</small>
                 </div>
             `;
@@ -1914,13 +1914,13 @@ class PluginManagementUI {
     // Prepare plugin type badge
     const typeBadge =
       plugin.type === 'builtin'
-        ? '<span class="badge" style="background: #2196F3; color: white; padding: 2px 8px; border-radius: 3px; font-size: 11px;">Built-in Path</span>'
-        : '<span class="badge" style="background: #4CAF50; color: white; padding: 2px 8px; border-radius: 3px; font-size: 11px;">User Plugin</span>';
+        ? '<span class="badge" style="background: #2196F3; color: white; padding: 2px 8px; border-radius: 3px; font-size: 11px;" data-i18n-copy>Built-in Path</span>'
+        : '<span class="badge" style="background: #4CAF50; color: white; padding: 2px 8px; border-radius: 3px; font-size: 11px;" data-i18n-copy>User Plugin</span>';
 
     // Prepare manifest status
     const manifestBadge = plugin.hasManifest
-      ? '<span style="color: #4CAF50; font-size: 12px;"><i class="fas fa-check-circle"></i> Has manifest</span>'
-      : '<span style="color: #FF9800; font-size: 12px;"><i class="fas fa-file-code"></i> Standalone file</span>';
+      ? '<span style="color: #4CAF50; font-size: 12px;" data-i18n-copy><i class="fas fa-check-circle"></i> Has manifest</span>'
+      : '<span style="color: #FF9800; font-size: 12px;" data-i18n-copy><i class="fas fa-file-code"></i> Standalone file</span>';
 
     card.innerHTML = `
             <div class="plugin-header">
@@ -1930,11 +1930,11 @@ class PluginManagementUI {
                         ${plugin.name}
                     </h5>
                     <span class="plugin-version">v${plugin.version}</span>
-                    <span class="plugin-status status-available">Available</span>
+                    <span class="plugin-status status-available" data-i18n-copy>Available</span>
                     ${typeBadge}
                 </div>
                 <div class="plugin-actions">
-                    <button class="btn btn-sm btn-success" onclick="pluginManagementUI.installPlugin('${plugin.id}', '${plugin.path}')">
+                    <button class="btn btn-sm btn-success" onclick="pluginManagementUI.installPlugin('${plugin.id}', '${plugin.path}')" data-i18n-copy>
                         <i class="fas fa-download"></i>
                         Install
                     </button>
@@ -2360,35 +2360,35 @@ class PluginManagementUI {
         storageInfoElement.className = 'settings-section';
 
         storageInfoElement.innerHTML = `
-                    <h4><i class="fas fa-database"></i> Storage Information & Auto-Save</h4>
+                    <h4 data-i18n-copy><i class="fas fa-database"></i> Storage Information & Auto-Save</h4>
                     <div class="storage-info-content">
                         <div class="storage-stats">
                             <div class="storage-stat">
-                                <span class="stat-label">Settings Status:</span>
+                                <span class="stat-label" data-i18n-copy>Settings Status:</span>
                                 <span class="stat-value" id="storage-status">
                                     <i class="fas fa-check-circle" style="color: #48bb78;"></i>
                                     ${storageInfo.exists ? 'Active' : 'Not Found'}
                                 </span>
                             </div>
                             <div class="storage-stat">
-                                <span class="stat-label">Storage Size:</span>
+                                <span class="stat-label" data-i18n-copy>Storage Size:</span>
                                 <span class="stat-value" id="storage-size">${storageInfo.sizeFormatted || '0 Bytes'}</span>
                             </div>
                             <div class="storage-stat">
-                                <span class="stat-label">Last Saved:</span>
+                                <span class="stat-label" data-i18n-copy>Last Saved:</span>
                                 <span class="stat-value" id="last-saved">${storageInfo.lastSaved ? new Date(storageInfo.lastSaved).toLocaleString() : 'Never'}</span>
                             </div>
                             <div class="storage-stat">
-                                <span class="stat-label">Tracked Plugins:</span>
+                                <span class="stat-label" data-i18n-copy>Tracked Plugins:</span>
                                 <span class="stat-value" id="tracked-plugins">${pluginCount}</span>
                             </div>
                             <div class="storage-stat">
-                                <span class="stat-label">Version:</span>
+                                <span class="stat-label" data-i18n-copy>Version:</span>
                                 <span class="stat-value">${storageInfo.version || '1.0.0'}</span>
                             </div>
                             <div class="storage-stat">
-                                <span class="stat-label">Auto-Save:</span>
-                                <span class="stat-value">
+                                <span class="stat-label" data-i18n-copy>Auto-Save:</span>
+                                <span class="stat-value" data-i18n-copy>
                                     <i class="fas fa-check-circle" style="color: #48bb78;"></i> Enabled
                                 </span>
                             </div>
@@ -2397,41 +2397,41 @@ class PluginManagementUI {
                         <div class="auto-save-config" style="margin: 16px 0; padding: 12px; background: #f8f9fa; border-radius: 8px; border-left: 4px solid #48bb78;">
                             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
                                 <i class="fas fa-cog" style="color: #48bb78;"></i>
-                                <strong>Auto-Save Configuration</strong>
+                                <strong data-i18n-copy>Auto-Save Configuration</strong>
                             </div>
                             <ul style="margin: 8px 0 0 0; padding-left: 24px; font-size: 13px; line-height: 1.8;">
-                                <li><i class="fas fa-clock" style="color: #6c757d; margin-right: 6px;"></i>Settings saved every <strong>30 seconds</strong></li>
-                                <li><i class="fas fa-window-close" style="color: #6c757d; margin-right: 6px;"></i>Settings saved when <strong>app closes</strong></li>
-                                <li><i class="fas fa-eye-slash" style="color: #6c757d; margin-right: 6px;"></i>Settings saved when tab becomes <strong>inactive</strong></li>
-                                <li><i class="fas fa-toggle-on" style="color: #6c757d; margin-right: 6px;"></i>Plugin states saved when <strong>toggled</strong></li>
+                                <li data-i18n-copy><i class="fas fa-clock" style="color: #6c757d; margin-right: 6px;"></i>Settings saved every <strong data-i18n-copy>30 seconds</strong></li>
+                                <li data-i18n-copy><i class="fas fa-window-close" style="color: #6c757d; margin-right: 6px;"></i>Settings saved when <strong data-i18n-copy>app closes</strong></li>
+                                <li data-i18n-copy><i class="fas fa-eye-slash" style="color: #6c757d; margin-right: 6px;"></i>Settings saved when tab becomes <strong data-i18n-copy>inactive</strong></li>
+                                <li data-i18n-copy><i class="fas fa-toggle-on" style="color: #6c757d; margin-right: 6px;"></i>Plugin states saved when <strong data-i18n-copy>toggled</strong></li>
                             </ul>
                         </div>
                         
-                        <small class="help-text">
+                        <small class="help-text" data-i18n-copy>
                             <i class="fas fa-info-circle"></i>
                             Plugin settings are automatically saved to local storage with multiple triggers to ensure data persistence
                         </small>
                         <div class="storage-actions">
-                            <label style="display: block; margin: 10px 0 8px 0; font-weight: 500;">Storage Actions:</label>
+                            <label style="display: block; margin: 10px 0 8px 0; font-weight: 500;" data-i18n-copy>Storage Actions:</label>
                             <div class="button-group">
-                                <button id="exportSettingsBtn" class="btn btn-info btn-sm">
+                                <button id="exportSettingsBtn" class="btn btn-info btn-sm" data-i18n-copy>
                                     <i class="fas fa-download"></i>
                                     Export Settings
                                 </button>
-                                <button id="importSettingsBtn" class="btn btn-secondary btn-sm">
+                                <button id="importSettingsBtn" class="btn btn-secondary btn-sm" data-i18n-copy>
                                     <i class="fas fa-upload"></i>
                                     Import Settings
                                 </button>
-                                <button id="resetSettingsBtn" class="btn btn-warning btn-sm">
+                                <button id="resetSettingsBtn" class="btn btn-warning btn-sm" data-i18n-copy>
                                     <i class="fas fa-undo"></i>
                                     Reset to Defaults
                                 </button>
-                                <button id="viewStorageDetailsBtn" class="btn btn-primary btn-sm">
+                                <button id="viewStorageDetailsBtn" class="btn btn-primary btn-sm" data-i18n-copy>
                                     <i class="fas fa-info-circle"></i>
                                     View Details
                                 </button>
                             </div>
-                            <small class="help-text" style="margin-top: 8px; display: block;">
+                            <small class="help-text" style="margin-top: 8px; display: block;" data-i18n-copy>
                                 Export settings to backup, import from backup file, or reset to factory defaults
                             </small>
                         </div>
@@ -2513,26 +2513,26 @@ class PluginManagementUI {
 
     const details = `
             <div class="storage-details">
-                <h4>📊 Storage Details</h4>
+                <h4 data-i18n-copy>📊 Storage Details</h4>
                 <table class="details-table">
-                    <tr><td><strong>Storage Status:</strong></td><td>${storageInfo.exists ? '✅ Active' : '❌ Not Found'}</td></tr>
-                    <tr><td><strong>Storage Size:</strong></td><td>${storageInfo.sizeFormatted}</td></tr>
-                    <tr><td><strong>Version:</strong></td><td>${storageInfo.version}</td></tr>
-                    <tr><td><strong>Plugins Tracked:</strong></td><td>${pluginCount}</td></tr>
-                    <tr><td><strong>Last Saved:</strong></td><td>${storageInfo.lastSaved ? new Date(storageInfo.lastSaved).toLocaleString() : 'Never'}</td></tr>
-                    <tr><td><strong>Last Loaded:</strong></td><td>${storageInfo.lastLoaded ? new Date(storageInfo.lastLoaded).toLocaleString() : 'Never'}</td></tr>
-                    <tr><td><strong>Auto-Save:</strong></td><td>✅ Every 30 seconds</td></tr>
-                    <tr><td><strong>Storage Key:</strong></td><td><code>${this.storageKey}</code></td></tr>
+                    <tr><td><strong data-i18n-copy>Storage Status:</strong></td><td>${storageInfo.exists ? '✅ Active' : '❌ Not Found'}</td></tr>
+                    <tr><td><strong data-i18n-copy>Storage Size:</strong></td><td>${storageInfo.sizeFormatted}</td></tr>
+                    <tr><td><strong data-i18n-copy>Version:</strong></td><td>${storageInfo.version}</td></tr>
+                    <tr><td><strong data-i18n-copy>Plugins Tracked:</strong></td><td>${pluginCount}</td></tr>
+                    <tr><td><strong data-i18n-copy>Last Saved:</strong></td><td>${storageInfo.lastSaved ? new Date(storageInfo.lastSaved).toLocaleString() : 'Never'}</td></tr>
+                    <tr><td><strong data-i18n-copy>Last Loaded:</strong></td><td>${storageInfo.lastLoaded ? new Date(storageInfo.lastLoaded).toLocaleString() : 'Never'}</td></tr>
+                    <tr><td><strong data-i18n-copy>Auto-Save:</strong></td><td data-i18n-copy>✅ Every 30 seconds</td></tr>
+                    <tr><td><strong data-i18n-copy>Storage Key:</strong></td><td><code>${this.storageKey}</code></td></tr>
                 </table>
                 
-                <h5>📋 Settings Categories</h5>
+                <h5 data-i18n-copy>📋 Settings Categories</h5>
                 <ul class="settings-categories">
-                    <li>🔧 System Settings (directory, sandbox, debug)</li>
-                    <li>🔌 Plugin States (enabled/disabled status)</li>
-                    <li>🎨 UI Preferences (tabs, sorting, view options)</li>
-                    <li>🛒 Marketplace Settings (updates, notifications)</li>
-                    <li>⚡ Performance Settings (caching, limits)</li>
-                    <li>🔒 Security Settings (validation, restrictions)</li>
+                    <li data-i18n-copy>🔧 System Settings (directory, sandbox, debug)</li>
+                    <li data-i18n-copy>🔌 Plugin States (enabled/disabled status)</li>
+                    <li data-i18n-copy>🎨 UI Preferences (tabs, sorting, view options)</li>
+                    <li data-i18n-copy>🛒 Marketplace Settings (updates, notifications)</li>
+                    <li data-i18n-copy>⚡ Performance Settings (caching, limits)</li>
+                    <li data-i18n-copy>🔒 Security Settings (validation, restrictions)</li>
                 </ul>
             </div>
         `;
@@ -2544,14 +2544,14 @@ class PluginManagementUI {
             <div class="modal-overlay">
                 <div class="modal-content" style="max-width: 600px;">
                     <div class="modal-header">
-                        <h3><i class="fas fa-database"></i> Plugin Storage Details</h3>
+                        <h3 data-i18n-copy><i class="fas fa-database"></i> Plugin Storage Details</h3>
                         <button class="modal-close">&times;</button>
                     </div>
                     <div class="modal-body">
                         ${details}
                     </div>
                     <div class="modal-footer">
-                        <button class="btn btn-primary modal-close">Close</button>
+                        <button class="btn btn-primary modal-close" data-i18n-copy>Close</button>
                     </div>
                 </div>
             </div>
@@ -2856,7 +2856,7 @@ class PluginManagementUI {
                     <div class="test-header">
                         <div class="header-content">
                             <div class="plugin-info">
-                                <h1><i class="fas fa-vial"></i> Plugin Test Suite</h1>
+                                <h1 data-i18n-copy><i class="fas fa-vial"></i> Plugin Test Suite</h1>
                                 <h2>${plugin.name} <span class="version">v${plugin.version}</span></h2>
                                 <p class="description">${plugin.description}</p>
                                 <div class="plugin-meta">
@@ -2887,19 +2887,19 @@ class PluginManagementUI {
                                 </div>
                             </div>
                             <div class="test-controls">
-                                <button class="btn btn-primary" id="runFullTestSuite">
+                                <button class="btn btn-primary" id="runFullTestSuite" data-i18n-copy>
                                     <i class="fas fa-play"></i>
                                     Run Full Test Suite
                                 </button>
-                                <button class="btn btn-secondary" id="runQuickTest">
+                                <button class="btn btn-secondary" id="runQuickTest" data-i18n-copy>
                                     <i class="fas fa-bolt"></i>
                                     Quick Test
                                 </button>
-                                <button class="btn btn-info" id="runPerformanceTest">
+                                <button class="btn btn-info" id="runPerformanceTest" data-i18n-copy>
                                     <i class="fas fa-tachometer-alt"></i>
                                     Performance Test
                                 </button>
-                                <button class="btn btn-success" id="generateReport">
+                                <button class="btn btn-success" id="generateReport" data-i18n-copy>
                                     <i class="fas fa-file-alt"></i>
                                     Generate Report
                                 </button>
@@ -2915,7 +2915,7 @@ class PluginManagementUI {
                                 </div>
                                 <div class="stat-content">
                                     <div class="stat-value" id="totalTests">0</div>
-                                    <div class="stat-label">Total Tests</div>
+                                    <div class="stat-label" data-i18n-copy>Total Tests</div>
                                 </div>
                             </div>
                             <div class="stat-card">
@@ -2924,7 +2924,7 @@ class PluginManagementUI {
                                 </div>
                                 <div class="stat-content">
                                     <div class="stat-value" id="passedTests">0</div>
-                                    <div class="stat-label">Passed</div>
+                                    <div class="stat-label" data-i18n-copy>Passed</div>
                                 </div>
                             </div>
                             <div class="stat-card">
@@ -2933,7 +2933,7 @@ class PluginManagementUI {
                                 </div>
                                 <div class="stat-content">
                                     <div class="stat-value" id="failedTests">0</div>
-                                    <div class="stat-label">Failed</div>
+                                    <div class="stat-label" data-i18n-copy>Failed</div>
                                 </div>
                             </div>
                             <div class="stat-card">
@@ -2942,7 +2942,7 @@ class PluginManagementUI {
                                 </div>
                                 <div class="stat-content">
                                     <div class="stat-value" id="testDuration">0ms</div>
-                                    <div class="stat-label">Duration</div>
+                                    <div class="stat-label" data-i18n-copy>Duration</div>
                                 </div>
                             </div>
                             <div class="stat-card">
@@ -2951,7 +2951,7 @@ class PluginManagementUI {
                                 </div>
                                 <div class="stat-content">
                                     <div class="stat-value" id="successRate">0%</div>
-                                    <div class="stat-label">Success Rate</div>
+                                    <div class="stat-label" data-i18n-copy>Success Rate</div>
                                 </div>
                             </div>
                         </div>
@@ -2959,11 +2959,11 @@ class PluginManagementUI {
 
                     <div class="test-content">
                         <div class="test-tabs">
-                            <button class="tab-btn active" data-tab="overview">
+                            <button class="tab-btn active" data-tab="overview" data-i18n-copy>
                                 <i class="fas fa-home"></i>
                                 Overview
                             </button>
-                            <button class="tab-btn" data-tab="results">
+                            <button class="tab-btn" data-tab="results" data-i18n-copy>
                                 <i class="fas fa-chart-line"></i>
                                 Test Results
                             </button>
@@ -2971,11 +2971,11 @@ class PluginManagementUI {
                                 <i class="fas fa-code"></i>
                                 ${type === 'function' ? 'Functions' : 'Visualizations'}
                             </button>
-                            <button class="tab-btn" data-tab="performance">
+                            <button class="tab-btn" data-tab="performance" data-i18n-copy>
                                 <i class="fas fa-tachometer-alt"></i>
                                 Performance
                             </button>
-                            <button class="tab-btn" data-tab="logs">
+                            <button class="tab-btn" data-tab="logs" data-i18n-copy>
                                 <i class="fas fa-terminal"></i>
                                 Logs
                             </button>
@@ -3229,51 +3229,51 @@ class PluginManagementUI {
             <body>
                 <div class="test-container">
                     <div class="test-header">
-                        <h1><i class="fas fa-vial"></i> Plugin Test Suite</h1>
+                        <h1 data-i18n-copy><i class="fas fa-vial"></i> Plugin Test Suite</h1>
                         <h2>${plugin.name} v${plugin.version}</h2>
-                        <p>Comprehensive testing and validation</p>
+                        <p data-i18n-copy>Comprehensive testing and validation</p>
                     </div>
                     
                     <div class="test-content">
                         <div class="test-stats">
                             <div class="stat-card">
                                 <div class="stat-value" id="totalTests">0</div>
-                                <div class="stat-label">Total Tests</div>
+                                <div class="stat-label" data-i18n-copy>Total Tests</div>
                             </div>
                             <div class="stat-card">
                                 <div class="stat-value" id="passedTests">0</div>
-                                <div class="stat-label">Passed</div>
+                                <div class="stat-label" data-i18n-copy>Passed</div>
                             </div>
                             <div class="stat-card">
                                 <div class="stat-value" id="failedTests">0</div>
-                                <div class="stat-label">Failed</div>
+                                <div class="stat-label" data-i18n-copy>Failed</div>
                             </div>
                             <div class="stat-card">
                                 <div class="stat-value" id="testDuration">0ms</div>
-                                <div class="stat-label">Duration</div>
+                                <div class="stat-label" data-i18n-copy>Duration</div>
                             </div>
                         </div>
 
                         <div class="test-section">
                             <div class="test-section-header">
-                                <span><i class="fas fa-info-circle"></i> Plugin Information</span>
+                                <span data-i18n-copy><i class="fas fa-info-circle"></i> Plugin Information</span>
                             </div>
                             <div class="test-section-content">
-                                <p><strong>Name:</strong> ${plugin.name}</p>
-                                <p><strong>Version:</strong> ${plugin.version}</p>
-                                <p><strong>Author:</strong> ${plugin.author || 'Unknown'}</p>
-                                <p><strong>Type:</strong> ${type === 'function' ? 'Function Plugin' : 'Visualization Plugin'}</p>
-                                <p><strong>Description:</strong> ${plugin.description}</p>
+                                <p><strong data-i18n-copy>Name:</strong> ${plugin.name}</p>
+                                <p><strong data-i18n-copy>Version:</strong> ${plugin.version}</p>
+                                <p><strong data-i18n-copy>Author:</strong> ${plugin.author || 'Unknown'}</p>
+                                <p><strong data-i18n-copy>Type:</strong> ${type === 'function' ? 'Function Plugin' : 'Visualization Plugin'}</p>
+                                <p><strong data-i18n-copy>Description:</strong> ${plugin.description}</p>
                             </div>
                         </div>
 
                         <div class="test-section">
                             <div class="test-section-header">
-                                <span><i class="fas fa-play-circle"></i> Test Controls</span>
+                                <span data-i18n-copy><i class="fas fa-play-circle"></i> Test Controls</span>
                                 <div>
-                                    <button class="btn" id="runAllTestsBtn">Run All Tests</button>
-                                    <button class="btn" id="runQuickTestBtn">Quick Test</button>
-                                    <button class="btn" id="runPerformanceTestBtn">Performance Test</button>
+                                    <button class="btn" id="runAllTestsBtn" data-i18n-copy>Run All Tests</button>
+                                    <button class="btn" id="runQuickTestBtn" data-i18n-copy>Quick Test</button>
+                                    <button class="btn" id="runPerformanceTestBtn" data-i18n-copy>Performance Test</button>
                                 </div>
                             </div>
                             <div class="test-section-content">
@@ -3283,10 +3283,10 @@ class PluginManagementUI {
 
                         <div class="test-section">
                             <div class="test-section-header">
-                                <span><i class="fas fa-list-check"></i> Test Results</span>
+                                <span data-i18n-copy><i class="fas fa-list-check"></i> Test Results</span>
                             </div>
                             <div class="test-section-content" id="testResults">
-                                <p>Click "Run All Tests" to start comprehensive testing.</p>
+                                <p data-i18n-copy>Click "Run All Tests" to start comprehensive testing.</p>
                             </div>
                         </div>
 
@@ -3294,7 +3294,7 @@ class PluginManagementUI {
 
                         <div class="test-section">
                             <div class="test-section-header">
-                                <span><i class="fas fa-terminal"></i> Test Log</span>
+                                <span data-i18n-copy><i class="fas fa-terminal"></i> Test Log</span>
                             </div>
                             <div class="test-section-content">
                                 <div class="test-log" id="testLog">Test log will appear here...\n</div>
@@ -3322,10 +3322,10 @@ class PluginManagementUI {
       return `
                 <div class="test-section">
                     <div class="test-section-header">
-                        <span><i class="fas fa-exclamation-triangle"></i> No Functions Available</span>
+                        <span data-i18n-copy><i class="fas fa-exclamation-triangle"></i> No Functions Available</span>
                     </div>
                     <div class="test-section-content">
-                        <p>This plugin does not expose any testable functions.</p>
+                        <p data-i18n-copy>This plugin does not expose any testable functions.</p>
                     </div>
                 </div>
             `;
@@ -3340,7 +3340,7 @@ class PluginManagementUI {
                 <div class="test-parameters">
                     Parameters: ${JSON.stringify(func.parameters || {}, null, 2)}
                 </div>
-                <button class="btn" onclick="testFunction('${funcName}')">Test Function</button>
+                <button class="btn" onclick="testFunction('${funcName}')" data-i18n-copy>Test Function</button>
             </div>
         `
       )
@@ -3349,7 +3349,7 @@ class PluginManagementUI {
     return `
             <div class="test-section">
                 <div class="test-section-header">
-                    <span><i class="fas fa-code"></i> Function Tests</span>
+                    <span data-i18n-copy><i class="fas fa-code"></i> Function Tests</span>
                 </div>
                 <div class="test-section-content">
                     ${functionsHTML}
@@ -3370,7 +3370,7 @@ class PluginManagementUI {
             <div class="function-test">
                 <div class="function-name">Visualization Test: ${dataType}</div>
                 <div class="function-desc">Test rendering with ${dataType} data</div>
-                <button class="btn" onclick="testVisualization('${dataType}')">Test Rendering</button>
+                <button class="btn" onclick="testVisualization('${dataType}')" data-i18n-copy>Test Rendering</button>
             </div>
         `
       )
@@ -3379,14 +3379,14 @@ class PluginManagementUI {
     return `
             <div class="test-section">
                 <div class="test-section-header">
-                    <span><i class="fas fa-chart-bar"></i> Visualization Tests</span>
+                    <span data-i18n-copy><i class="fas fa-chart-bar"></i> Visualization Tests</span>
                 </div>
                 <div class="test-section-content">
                     ${testsHTML}
                     <div class="function-test">
-                        <div class="function-name">Performance Test</div>
-                        <div class="function-desc">Test rendering performance with large datasets</div>
-                        <button class="btn" onclick="testVisualizationPerformance()">Test Performance</button>
+                        <div class="function-name" data-i18n-copy>Performance Test</div>
+                        <div class="function-desc" data-i18n-copy>Test rendering performance with large datasets</div>
+                        <button class="btn" onclick="testVisualizationPerformance()" data-i18n-copy>Test Performance</button>
                     </div>
                 </div>
             </div>
@@ -3758,7 +3758,7 @@ class PluginManagementUI {
                             detailsDiv.style.fontSize = '12px';
                             detailsDiv.style.color = '#666';
                             detailsDiv.innerHTML = \`
-                                <strong>Network Details:</strong><br>
+                                <strong data-i18n-copy>Network Details:</strong><br>
                                 • Node types: \${[...new Set(sampleData.nodes.map(n => n.type))].join(', ')}<br>
                                 • Edge types: \${[...new Set(sampleData.edges.map(e => e.type))].join(', ')}<br>
                                 • Network type: \${sampleData.networkType}
@@ -3779,7 +3779,7 @@ class PluginManagementUI {
                             detailsDiv.style.color = '#666';
                             const regulationTypes = [...new Set(sampleData.edges.map(e => e.type))];
                             detailsDiv.innerHTML = \`
-                                <strong>Regulatory Network Details:</strong><br>
+                                <strong data-i18n-copy>Regulatory Network Details:</strong><br>
                                 • Gene types: \${[...new Set(sampleData.nodes.map(n => n.type))].join(', ')}<br>
                                 • Regulation types: \${regulationTypes.join(', ')}<br>
                                 • Network complexity: \${regulationTypes.includes('activation') && regulationTypes.includes('repression') ? 'Mixed regulation' : 'Simple regulation'}
@@ -3792,13 +3792,13 @@ class PluginManagementUI {
                         controlsDiv.className = 'test-controls';
                         controlsDiv.style.marginTop = '10px';
                         controlsDiv.innerHTML = \`
-                            <button class="btn btn-sm btn-primary" onclick="testNetworkInteractivity('\${testContainer.id}')">
+                            <button class="btn btn-sm btn-primary" onclick="testNetworkInteractivity('\${testContainer.id}')" data-i18n-copy>
                                 <i class="fas fa-mouse-pointer"></i> Test Interactivity
                             </button>
-                            <button class="btn btn-sm btn-info" onclick="testNetworkZoom('\${testContainer.id}')">
+                            <button class="btn btn-sm btn-info" onclick="testNetworkZoom('\${testContainer.id}')" data-i18n-copy>
                                 <i class="fas fa-search-plus"></i> Test Zoom
                             </button>
-                            <button class="btn btn-sm btn-success" onclick="exportNetworkData('\${testContainer.id}')">
+                            <button class="btn btn-sm btn-success" onclick="exportNetworkData('\${testContainer.id}')" data-i18n-copy>
                                 <i class="fas fa-download"></i> Export Data
                             </button>
                         \`;

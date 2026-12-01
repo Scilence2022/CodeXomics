@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>KEGG Pathway Enrichment Analysis - CodeXomics</title>
+    <title data-i18n-copy>KEGG Pathway Enrichment Analysis - CodeXomics</title>
+    <script defer src="../renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="../renderer/vendor/fontawesome/css/all.min.css" />
     <style>
       :root {
@@ -493,23 +494,23 @@
       }
     </style>
     <link rel="stylesheet" href="../renderer/css/text-selection.css" />
-  </head>
+</head>
   <body>
     <div class="app-header">
       <div class="header-content">
         <div class="app-title">
           <i class="fas fa-sitemap"></i>
           <div class="title-text">
-            <h1>KEGG Pathway Enrichment Analysis</h1>
-            <p>Kyoto Encyclopedia of Genes and Genomes - Functional Pathway Analysis</p>
+            <h1 data-i18n-copy>KEGG Pathway Enrichment Analysis</h1>
+            <p data-i18n-copy>Kyoto Encyclopedia of Genes and Genomes - Functional Pathway Analysis</p>
           </div>
         </div>
         <div class="header-actions">
-          <button class="header-btn" id="llmInterpretBtn" style="display: none">
+          <button class="header-btn" id="llmInterpretBtn" style="display: none" data-i18n-copy>
             <i class="fas fa-brain"></i>
             AI Interpret
           </button>
-          <button class="header-btn" id="sendToChatBtn" style="display: none">
+          <button class="header-btn" id="sendToChatBtn" style="display: none" data-i18n-copy>
             <i class="fas fa-comments"></i>
             Analyze in ChatBox
           </button>
@@ -520,27 +521,27 @@
     <div class="main-container">
       <div class="sidebar">
         <div class="form-section">
-          <div class="section-title">
+          <div class="section-title" data-i18n-copy>
             <i class="fas fa-database"></i>
             Input Data
           </div>
 
           <div class="form-group">
-            <label class="form-label">Organism</label>
+            <label class="form-label" data-i18n-copy>Organism</label>
             <select class="form-control" id="organism">
-              <option value="hsa">Homo sapiens (Human)</option>
-              <option value="mmu">Mus musculus (Mouse)</option>
-              <option value="rno">Rattus norvegicus (Rat)</option>
-              <option value="dme">Drosophila melanogaster (Fruit fly)</option>
-              <option value="cel">Caenorhabditis elegans (Worm)</option>
-              <option value="sce">Saccharomyces cerevisiae (Yeast)</option>
+              <option value="hsa" data-i18n-copy>Homo sapiens (Human)</option>
+              <option value="mmu" data-i18n-copy>Mus musculus (Mouse)</option>
+              <option value="rno" data-i18n-copy>Rattus norvegicus (Rat)</option>
+              <option value="dme" data-i18n-copy>Drosophila melanogaster (Fruit fly)</option>
+              <option value="cel" data-i18n-copy>Caenorhabditis elegans (Worm)</option>
+              <option value="sce" data-i18n-copy>Saccharomyces cerevisiae (Yeast)</option>
               <option value="eco">Escherichia coli K-12</option>
-              <option value="ath">Arabidopsis thaliana (Plant)</option>
+              <option value="ath" data-i18n-copy>Arabidopsis thaliana (Plant)</option>
             </select>
           </div>
 
           <div class="form-group">
-            <label class="form-label">Gene List (one per line)</label>
+            <label class="form-label" data-i18n-copy>Gene List (one per line)</label>
             <textarea
               class="form-control"
               id="geneInput"
@@ -550,44 +551,44 @@ EGFR
 BRCA1
 MYC
 KRAS"
-            ></textarea>
+             data-i18n-copy-attrs="placeholder"></textarea>
           </div>
 
-          <button class="btn btn-primary" id="analyzeBtn">
+          <button class="btn btn-primary" id="analyzeBtn" data-i18n-copy>
             <i class="fas fa-play"></i>
             Analyze Pathways
           </button>
         </div>
 
         <div class="form-section">
-          <div class="section-title">
+          <div class="section-title" data-i18n-copy>
             <i class="fas fa-sliders-h"></i>
             Analysis Parameters
           </div>
 
           <div class="form-group">
-            <label class="form-label">P-value Threshold</label>
+            <label class="form-label" data-i18n-copy>P-value Threshold</label>
             <input type="number" class="form-control" id="pValueThreshold" value="0.05" step="0.01" min="0" max="1" />
           </div>
 
           <div class="form-group">
-            <label class="form-label">Minimum Gene Count</label>
+            <label class="form-label" data-i18n-copy>Minimum Gene Count</label>
             <input type="number" class="form-control" id="minGeneCount" value="2" min="1" />
           </div>
         </div>
 
         <div class="form-section">
-          <div class="section-title">
+          <div class="section-title" data-i18n-copy>
             <i class="fas fa-tools"></i>
             Quick Actions
           </div>
 
-          <button class="btn btn-secondary" id="exampleBtn" style="margin-bottom: 10px">
+          <button class="btn btn-secondary" id="exampleBtn" style="margin-bottom: 10px" data-i18n-copy>
             <i class="fas fa-flask"></i>
             Load Example
           </button>
 
-          <button class="btn btn-secondary" id="clearBtn">
+          <button class="btn btn-secondary" id="clearBtn" data-i18n-copy>
             <i class="fas fa-trash-alt"></i>
             Clear Results
           </button>
@@ -603,14 +604,14 @@ KRAS"
           <div class="loading-spinner">
             <i class="fas fa-spinner fa-spin"></i>
           </div>
-          <div class="loading-message">Analyzing KEGG pathways...</div>
+          <div class="loading-message" data-i18n-copy>Analyzing KEGG pathways...</div>
         </div>
 
         <div id="resultsContainer">
           <div class="empty-state">
             <i class="fas fa-sitemap"></i>
-            <h3>No Analysis Results</h3>
-            <p>Enter gene data and click "Analyze Pathways" to identify enriched KEGG pathways.</p>
+            <h3 data-i18n-copy>No Analysis Results</h3>
+            <p data-i18n-copy>Enter gene data and click "Analyze Pathways" to identify enriched KEGG pathways.</p>
           </div>
         </div>
       </div>

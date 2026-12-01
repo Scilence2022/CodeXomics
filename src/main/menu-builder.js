@@ -7,22 +7,68 @@ const workspaceHostManager = require('./workspace-host-manager');
 const { dispatchProjectManagerAction } = require('./project-manager-dispatch');
 let recentProjects = [];
 let i18n;
+const windowMenus = new WeakMap();
 
-function localizeGenomeMenu(template, customItems) {
+const ROLE_LABELS = {
+  appMenu: 'CodeXomics',
+  close: 'Close Window',
+  copy: 'Copy',
+  cut: 'Cut',
+  delete: 'Delete',
+  forceReload: 'Force Reload',
+  hide: 'Hide CodeXomics',
+  hideOthers: 'Hide Others',
+  minimize: 'Minimize',
+  paste: 'Paste',
+  quit: 'Quit CodeXomics',
+  redo: 'Redo',
+  reload: 'Reload',
+  resetZoom: 'Actual Size',
+  selectAll: 'Select All',
+  toggleDevTools: 'Toggle Developer Tools',
+  togglefullscreen: 'Toggle Fullscreen',
+  undo: 'Undo',
+  unhide: 'Show All',
+  zoomIn: 'Zoom In',
+  zoomOut: 'Zoom Out',
+};
+
+function localizeMenu(template, customItems = []) {
   // Catalog entries are keyed by the built-in labels. Custom tools and project names are data.
   if (!i18n?.isReady() || i18n.getCurrentLanguage() === i18n.DEFAULT_LANGUAGE) return template;
-  const labels = i18n?.t('menu:genomeLabels', { returnObjects: true });
-  if (!labels || typeof labels !== 'object') return template;
+  const labels = i18n.t('menu:genomeLabels', { returnObjects: true });
 
   const visit = items =>
     items.map(item => {
       if (customItems.includes(item)) return item;
       const localized = { ...item };
-      if (Object.hasOwn(labels, item.label)) localized.label = labels[item.label];
+      const label = item.label || ROLE_LABELS[item.role];
+      if (label) {
+        const translated = Object.hasOwn(labels, label) ? labels[label] : i18n.interfaceCopy(label);
+        if (item.label || translated !== label) localized.label = translated;
+      }
       if (Array.isArray(item.submenu) && item.id !== 'recent-projects') localized.submenu = visit(item.submenu);
       return localized;
     });
   return visit(template);
+}
+
+function createWindowMenu(window, template, { native = false } = {}) {
+  const build = () => Menu.buildFromTemplate(localizeMenu(template));
+  windowMenus.set(window, () => {
+    const menu = build();
+    if (native) window.setMenu(menu);
+    Menu.setApplicationMenu(menu);
+    return menu;
+  });
+  return build();
+}
+
+function refreshActiveMenu() {
+  const focused = BrowserWindow.getFocusedWindow();
+  const refresh = focused && windowMenus.get(focused);
+  if (refresh) refresh();
+  else createMenu();
 }
 
 async function loadRecentProjectsMenu() {
@@ -329,7 +375,7 @@ function createCircosPlotterMenu(circosWindow) {
     accelerator,
     click: () => circosWindow.webContents.send('circos-menu-action', command),
   });
-  const menu = Menu.buildFromTemplate([
+  const menu = createWindowMenu(circosWindow, [
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
     {
       label: 'File',
@@ -713,12 +759,12 @@ function createToolWindowMenu(toolWindow, toolName) {
   toolMenuTemplates.set(toolWindow.id, { template, toolName });
 
   // Create the menu (don't set it as the app menu immediately; set it when the window gains focus)
-  const menu = Menu.buildFromTemplate(template);
+  const menu = createWindowMenu(toolWindow, template);
 
   // Switch the menu when the window gains focus
   toolWindow.on('focus', () => {
     currentActiveWindow = toolWindow;
-    Menu.setApplicationMenu(menu);
+    windowMenus.get(toolWindow)();
     console.log(`Switched to ${toolName} menu`);
   });
 
@@ -793,10 +839,10 @@ function createCliConsoleMenu(consoleWindow) {
       submenu: [{ role: 'minimize' }, { role: 'close' }],
     },
   ];
-  const menu = Menu.buildFromTemplate(template);
+  const menu = createWindowMenu(consoleWindow, template);
   consoleWindow.on('focus', () => {
     currentActiveWindow = consoleWindow;
-    Menu.setApplicationMenu(menu);
+    windowMenus.get(consoleWindow)();
   });
   consoleWindow.on('blur', () => {
     if (currentActiveWindow === consoleWindow) currentActiveWindow = null;
@@ -1645,7 +1691,7 @@ function createMenu() {
     },
   ];
 
-  const menu = Menu.buildFromTemplate(localizeGenomeMenu(template, customItems));
+  const menu = Menu.buildFromTemplate(localizeMenu(template, customItems));
   Menu.setApplicationMenu(menu);
 }
 
@@ -1936,12 +1982,12 @@ function createDeepGeneResearchMenu(deepGeneResearchWindow) {
   toolMenuTemplates.set(deepGeneResearchWindow.id, { template, toolName: 'Deep Gene Research' });
 
   // Create menu and set as application menu
-  const menu = Menu.buildFromTemplate(template);
+  createWindowMenu(deepGeneResearchWindow, template);
 
   // Set window focus to switch menu
   deepGeneResearchWindow.on('focus', () => {
     currentActiveWindow = deepGeneResearchWindow;
-    Menu.setApplicationMenu(menu);
+    windowMenus.get(deepGeneResearchWindow)();
     console.log('Switched to Deep Gene Research menu');
   });
 
@@ -2713,7 +2759,7 @@ function createProjectManagerMenu(projectManagerWindow) {
     });
   }
 
-  return Menu.buildFromTemplate(template);
+  return createWindowMenu(projectManagerWindow, template, { native: true });
 }
 
 // Create specialized menu for MCP Server Manager window
@@ -2830,7 +2876,7 @@ function createMCPServerManagerMenu(mcpWindow) {
     },
   ];
 
-  const menu = Menu.buildFromTemplate(template);
+  const menu = createWindowMenu(mcpWindow, template);
   Menu.setApplicationMenu(menu);
   return menu;
 }
@@ -2877,6 +2923,7 @@ module.exports = {
   createCircosPlotterMenu,
   createToolWindowMenu,
   createMenu,
+  refreshActiveMenu,
   createDeepGeneResearchMenu,
   createProjectManagerMenu,
   createMCPServerManagerMenu,

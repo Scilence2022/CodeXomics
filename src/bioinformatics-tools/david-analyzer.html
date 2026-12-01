@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>DAVID Functional Analysis - CodeXomics</title>
+    <title data-i18n-copy>DAVID Functional Analysis - CodeXomics</title>
+    <script defer src="../renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="../renderer/vendor/fontawesome/css/all.min.css" />
     <style>
       :root {
@@ -124,15 +125,15 @@
       }
     </style>
     <link rel="stylesheet" href="../renderer/css/text-selection.css" />
-  </head>
+</head>
   <body>
     <div class="app-header">
       <div class="header-content">
         <div class="app-title">
           <i class="fas fa-chart-line"></i>
           <div class="title-text">
-            <h1>DAVID Functional Analysis</h1>
-            <p>Database for Annotation, Visualization and Integrated Discovery</p>
+            <h1 data-i18n-copy>DAVID Functional Analysis</h1>
+            <p data-i18n-copy>Database for Annotation, Visualization and Integrated Discovery</p>
           </div>
         </div>
       </div>
@@ -140,7 +141,7 @@
 
     <div class="main-container">
       <div class="sidebar">
-        <div class="section-title">
+        <div class="section-title" data-i18n-copy>
           <i class="fas fa-upload"></i>
           Gene List Input
         </div>
@@ -154,21 +155,21 @@ EGFR
 BRCA1
 MYC"
           rows="8"
-        ></textarea>
+         data-i18n-copy-attrs="placeholder"></textarea>
 
         <select class="form-control" id="species">
-          <option value="OFFICIAL_GENE_SYMBOL">Human Gene Symbol</option>
-          <option value="ENSEMBL_GENE_ID">Ensembl Gene ID</option>
-          <option value="ENTREZ_GENE_ID">Entrez Gene ID</option>
+          <option value="OFFICIAL_GENE_SYMBOL" data-i18n-copy>Human Gene Symbol</option>
+          <option value="ENSEMBL_GENE_ID" data-i18n-copy>Ensembl Gene ID</option>
+          <option value="ENTREZ_GENE_ID" data-i18n-copy>Entrez Gene ID</option>
         </select>
 
-        <button class="btn btn-primary" id="analyzeBtn">
+        <button class="btn btn-primary" id="analyzeBtn" data-i18n-copy>
           <i class="fas fa-play"></i>
           Run DAVID Analysis
         </button>
 
         <div style="margin-top: 20px">
-          <button class="btn btn-primary" id="exampleBtn" style="margin-bottom: 10px">
+          <button class="btn btn-primary" id="exampleBtn" style="margin-bottom: 10px" data-i18n-copy>
             <i class="fas fa-flask"></i>
             Load Example
           </button>
@@ -179,8 +180,8 @@ MYC"
         <div id="resultsContainer">
           <div style="text-align: center; padding: 40px; color: #666">
             <i class="fas fa-chart-line" style="font-size: 3rem; margin-bottom: 20px; opacity: 0.3"></i>
-            <h3>No Analysis Results</h3>
-            <p>Enter gene list and click "Run DAVID Analysis" to perform functional annotation.</p>
+            <h3 data-i18n-copy>No Analysis Results</h3>
+            <p data-i18n-copy>Enter gene list and click "Run DAVID Analysis" to perform functional annotation.</p>
           </div>
         </div>
       </div>

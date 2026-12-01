@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Gene Annotation Refine - CodeXomics</title>
+    <title data-i18n-copy>Gene Annotation Refine - CodeXomics</title>
+    <script defer src="../renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="../renderer/styles.css" />
     <link rel="stylesheet" href="../renderer/vendor/fontawesome/css/all.min.css" />
     <style>
@@ -770,16 +771,16 @@
       }
     </style>
     <link rel="stylesheet" href="../renderer/css/text-selection.css" />
-  </head>
+</head>
   <body>
     <div class="header app-header">
-      <h1>
+      <h1 data-i18n-copy>
         <i class="fas fa-dna"></i>
         Gene Annotation Refine
       </h1>
-      <div class="subtitle">Enhance gene annotations using Deep Research Reports and AI-powered analysis</div>
+      <div class="subtitle" data-i18n-copy>Enhance gene annotations using Deep Research Reports and AI-powered analysis</div>
       <div class="header-actions">
-        <button class="btn btn-sm" onclick="showHelp()" title="Show keyboard shortcuts (F1)">
+        <button class="btn btn-sm" onclick="showHelp()" title="Show keyboard shortcuts (F1)" data-i18n-copy data-i18n-copy-attrs="title">
           <i class="fas fa-keyboard"></i> Shortcuts
         </button>
       </div>
@@ -790,29 +791,29 @@
       <div class="card">
         <div class="card-header">
           <i class="fas fa-search"></i>
-          <h3>Gene Selection</h3>
+          <h3 data-i18n-copy>Gene Selection</h3>
         </div>
 
         <div class="form-group">
-          <label for="geneInput">Gene Name or Locus Tag</label>
-          <input type="text" id="geneInput" placeholder="e.g., lysC, b4024, or search for genes..." />
-          <button class="btn btn-sm" onclick="searchGene()" style="margin-top: 0.5rem">
+          <label for="geneInput" data-i18n-copy>Gene Name or Locus Tag</label>
+          <input type="text" id="geneInput" placeholder="e.g., lysC, b4024, or search for genes..."  data-i18n-copy-attrs="placeholder"/>
+          <button class="btn btn-sm" onclick="searchGene()" style="margin-top: 0.5rem" data-i18n-copy>
             <i class="fas fa-search"></i> Search Gene
           </button>
         </div>
 
         <div id="geneInfoDisplay" class="gene-info-display hidden">
-          <h4>Selected Gene Information</h4>
+          <h4 data-i18n-copy>Selected Gene Information</h4>
           <div id="geneInfoContent" class="gene-info-grid"></div>
         </div>
 
         <div class="form-group">
-          <label for="currentAnnotation">Current Annotation</label>
+          <label for="currentAnnotation" data-i18n-copy>Current Annotation</label>
           <textarea
             id="currentAnnotation"
             placeholder="Current gene annotation will appear here..."
             readonly
-          ></textarea>
+           data-i18n-copy-attrs="placeholder"></textarea>
         </div>
       </div>
 
@@ -820,30 +821,30 @@
       <div class="card">
         <div class="card-header">
           <i class="fas fa-file-upload"></i>
-          <h3>Deep Research Report</h3>
+          <h3 data-i18n-copy>Deep Research Report</h3>
         </div>
 
         <!-- Research Method Selection -->
         <div class="form-group">
-          <label>Research Method</label>
+          <label data-i18n-copy>Research Method</label>
           <div class="research-method-selection">
             <label class="radio-option">
               <input type="radio" name="researchMethod" value="upload" checked />
-              <span class="radio-label">
+              <span class="radio-label" data-i18n-copy>
                 <i class="fas fa-file-upload"></i>
                 Upload Report
               </span>
             </label>
             <label class="radio-option">
               <input type="radio" name="researchMethod" value="deep-research" />
-              <span class="radio-label">
+              <span class="radio-label" data-i18n-copy>
                 <i class="fas fa-search-plus"></i>
                 Deep Research Agent
               </span>
             </label>
             <label class="radio-option">
               <input type="radio" name="researchMethod" value="paste" />
-              <span class="radio-label">
+              <span class="radio-label" data-i18n-copy>
                 <i class="fas fa-paste"></i>
                 Paste Text
               </span>
@@ -855,9 +856,9 @@
         <div id="uploadSection" class="research-section">
           <div class="file-upload-area" id="fileUploadArea" onclick="document.getElementById('fileInput').click()">
             <i class="fas fa-cloud-upload-alt"></i>
-            <h4>Upload Research Report</h4>
-            <p>Click to select or drag and drop your Deep Research Report</p>
-            <p class="text-muted">Supported formats: PDF, TXT, DOC, DOCX</p>
+            <h4 data-i18n-copy>Upload Research Report</h4>
+            <p data-i18n-copy>Click to select or drag and drop your Deep Research Report</p>
+            <p class="text-muted" data-i18n-copy>Supported formats: PDF, TXT, DOC, DOCX</p>
             <input type="file" id="fileInput" accept=".pdf,.txt,.doc,.docx" style="display: none" />
           </div>
 
@@ -872,43 +873,43 @@
         <!-- Deep Research Section -->
         <div id="deepResearchSection" class="research-section hidden">
           <div class="form-group">
-            <label for="deepResearchQuery">Research Query</label>
+            <label for="deepResearchQuery" data-i18n-copy>Research Query</label>
             <textarea
               id="deepResearchQuery"
               placeholder="Enter your research query for the selected gene..."
-            ></textarea>
+             data-i18n-copy-attrs="placeholder"></textarea>
           </div>
 
           <div class="form-group">
-            <label for="researchLanguage">Language</label>
+            <label for="researchLanguage" data-i18n-copy>Language</label>
             <select id="researchLanguage">
-              <option value="English">English</option>
-              <option value="Chinese">Chinese</option>
-              <option value="Spanish">Spanish</option>
+              <option value="English" data-i18n-copy>English</option>
+              <option value="Chinese" data-i18n-copy>Chinese</option>
+              <option value="Spanish" data-i18n-copy>Spanish</option>
             </select>
           </div>
 
           <div class="form-group">
-            <label for="maxResults">Max Results</label>
+            <label for="maxResults" data-i18n-copy>Max Results</label>
             <input type="number" id="maxResults" value="5" min="1" max="20" />
           </div>
 
           <div class="form-group">
             <label class="checkbox-option">
               <input type="checkbox" id="enableCitations" checked />
-              <span>Include Citations</span>
+              <span data-i18n-copy>Include Citations</span>
             </label>
             <label class="checkbox-option">
               <input type="checkbox" id="enableReferences" checked />
-              <span>Include References</span>
+              <span data-i18n-copy>Include References</span>
             </label>
             <label class="checkbox-option">
               <input type="checkbox" id="enableImages" />
-              <span>Include Images</span>
+              <span data-i18n-copy>Include Images</span>
             </label>
           </div>
 
-          <button class="btn btn-lg" onclick="performDeepResearch()" id="deepResearchBtn">
+          <button class="btn btn-lg" onclick="performDeepResearch()" id="deepResearchBtn" data-i18n-copy>
             <i class="fas fa-search-plus"></i> Perform Deep Research
           </button>
         </div>
@@ -916,15 +917,15 @@
         <!-- Paste Text Section -->
         <div id="pasteSection" class="research-section hidden">
           <div class="form-group">
-            <label for="reportText">Paste Report Text</label>
-            <textarea id="reportText" placeholder="Paste your Deep Research Report text here..."></textarea>
-            <button class="btn btn-sm" onclick="loadSampleReport()" style="margin-top: 0.5rem">
+            <label for="reportText" data-i18n-copy>Paste Report Text</label>
+            <textarea id="reportText" placeholder="Paste your Deep Research Report text here..." data-i18n-copy-attrs="placeholder"></textarea>
+            <button class="btn btn-sm" onclick="loadSampleReport()" style="margin-top: 0.5rem" data-i18n-copy>
               <i class="fas fa-flask"></i> Load Sample Report
             </button>
           </div>
         </div>
 
-        <button class="btn btn-lg" onclick="processReport()" id="processBtn">
+        <button class="btn btn-lg" onclick="processReport()" id="processBtn" data-i18n-copy>
           <i class="fas fa-cogs"></i> Process Report
         </button>
       </div>
@@ -933,7 +934,7 @@
       <div id="processingStatus" class="card hidden">
         <div class="card-header">
           <i class="fas fa-cog fa-spin"></i>
-          <h3>Processing Report</h3>
+          <h3 data-i18n-copy>Processing Report</h3>
         </div>
 
         <div class="progress-bar">
@@ -942,7 +943,7 @@
 
         <div id="statusMessage" class="status-message status-info">
           <i class="fas fa-info-circle"></i>
-          <span id="statusText">Initializing...</span>
+          <span id="statusText" data-i18n-copy>Initializing...</span>
         </div>
       </div>
 
@@ -950,7 +951,7 @@
       <div id="extractedInfo" class="card hidden">
         <div class="card-header">
           <i class="fas fa-microscope"></i>
-          <h3>Extracted Information</h3>
+          <h3 data-i18n-copy>Extracted Information</h3>
         </div>
 
         <div id="extractedContent" class="extracted-info">
@@ -962,29 +963,29 @@
       <div id="annotationComparison" class="card hidden">
         <div class="card-header">
           <i class="fas fa-balance-scale"></i>
-          <h3>Annotation Comparison</h3>
+          <h3 data-i18n-copy>Annotation Comparison</h3>
         </div>
 
         <div class="annotation-comparison">
           <div class="annotation-section original">
-            <h4><i class="fas fa-file-alt"></i> Original Annotation</h4>
+            <h4 data-i18n-copy><i class="fas fa-file-alt"></i> Original Annotation</h4>
             <div id="originalAnnotation"></div>
           </div>
 
           <div class="annotation-section refined">
-            <h4><i class="fas fa-magic"></i> Refined Annotation</h4>
+            <h4 data-i18n-copy><i class="fas fa-magic"></i> Refined Annotation</h4>
             <div id="refinedAnnotation"></div>
           </div>
         </div>
 
         <div class="action-buttons">
-          <button class="btn btn-success" onclick="acceptRefinedAnnotation()">
+          <button class="btn btn-success" onclick="acceptRefinedAnnotation()" data-i18n-copy>
             <i class="fas fa-check"></i> Accept Refined Annotation
           </button>
-          <button class="btn btn-warning" onclick="editRefinedAnnotation()">
+          <button class="btn btn-warning" onclick="editRefinedAnnotation()" data-i18n-copy>
             <i class="fas fa-edit"></i> Edit Refined Annotation
           </button>
-          <button class="btn" onclick="rejectRefinedAnnotation()"><i class="fas fa-times"></i> Reject Changes</button>
+          <button class="btn" onclick="rejectRefinedAnnotation()" data-i18n-copy><i class="fas fa-times"></i> Reject Changes</button>
         </div>
       </div>
 
@@ -992,32 +993,32 @@
       <div id="editModal" class="modal hidden">
         <div class="modal-content">
           <div class="modal-header">
-            <h3>Edit Refined Annotation</h3>
+            <h3 data-i18n-copy>Edit Refined Annotation</h3>
             <button class="close-btn" onclick="closeEditModal()">&times;</button>
           </div>
           <div class="modal-body">
             <div class="form-group">
-              <label for="editProduct">Product/Function</label>
+              <label for="editProduct" data-i18n-copy>Product/Function</label>
               <textarea id="editProduct" rows="3"></textarea>
             </div>
             <div class="form-group">
-              <label for="editNote">Note</label>
+              <label for="editNote" data-i18n-copy>Note</label>
               <textarea id="editNote" rows="3"></textarea>
             </div>
             <div class="form-group">
-              <label for="editEC">EC Number</label>
+              <label for="editEC" data-i18n-copy>EC Number</label>
               <input type="text" id="editEC" />
             </div>
             <div class="form-group">
-              <label for="editGO">GO Terms</label>
+              <label for="editGO" data-i18n-copy>GO Terms</label>
               <input type="text" id="editGO" />
             </div>
           </div>
           <div class="modal-footer">
-            <button class="btn btn-success" onclick="saveEditedAnnotation()">
+            <button class="btn btn-success" onclick="saveEditedAnnotation()" data-i18n-copy>
               <i class="fas fa-save"></i> Save Changes
             </button>
-            <button class="btn" onclick="closeEditModal()">Cancel</button>
+            <button class="btn" onclick="closeEditModal()" data-i18n-copy>Cancel</button>
           </div>
         </div>
       </div>

@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Genomic Data Download</title>
+    <title data-i18n-copy>Genomic Data Download</title>
+    <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <style>
       body {
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
@@ -260,12 +261,12 @@
       }
     </style>
     <link rel="stylesheet" href="renderer/css/text-selection.css" />
-  </head>
+</head>
   <body>
     <div class="container">
       <div class="header app-header">
-        <h1 id="downloadTitle">🧬 Genomic Data Download</h1>
-        <p id="downloadDescription">Download genomic data from public databases</p>
+        <h1 id="downloadTitle" data-i18n-copy>🧬 Genomic Data Download</h1>
+        <p id="downloadDescription" data-i18n-copy>Download genomic data from public databases</p>
       </div>
 
       <div id="databaseInfo" class="database-info">
@@ -274,12 +275,12 @@
 
       <div class="main-content">
         <div class="panel">
-          <h2>🔍 Search Parameters</h2>
+          <h2 data-i18n-copy>🔍 Search Parameters</h2>
           <form id="searchForm">
             <div class="form-group">
-              <label class="form-label">Search Term</label>
-              <input type="text" id="searchTerm" class="form-input" placeholder="e.g., Escherichia coli, NC_000913" />
-              <div class="help-text">Enter organism name, accession number, or keywords</div>
+              <label class="form-label" data-i18n-copy>Search Term</label>
+              <input type="text" id="searchTerm" class="form-input" placeholder="e.g., Escherichia coli, NC_000913"  data-i18n-copy-attrs="placeholder"/>
+              <div class="help-text" data-i18n-copy>Enter organism name, accession number, or keywords</div>
             </div>
 
             <div class="form-group" id="databaseSpecificOptions">
@@ -287,66 +288,66 @@
             </div>
 
             <div class="form-group">
-              <label class="form-label">Results Limit</label>
+              <label class="form-label" data-i18n-copy>Results Limit</label>
               <select id="resultsLimit" class="form-select">
-                <option value="10">10 results</option>
-                <option value="25" selected>25 results</option>
-                <option value="50">50 results</option>
-                <option value="100">100 results</option>
+                <option value="10" data-i18n-copy>10 results</option>
+                <option value="25" selected data-i18n-copy>25 results</option>
+                <option value="50" data-i18n-copy>50 results</option>
+                <option value="100" data-i18n-copy>100 results</option>
               </select>
             </div>
 
-            <button type="submit" class="btn btn-success">🔍 Search Database</button>
-            <button type="button" id="clearBtn" class="btn btn-secondary">🗑️ Clear</button>
+            <button type="submit" class="btn btn-success" data-i18n-copy>🔍 Search Database</button>
+            <button type="button" id="clearBtn" class="btn btn-secondary" data-i18n-copy>🗑️ Clear</button>
           </form>
         </div>
 
         <div class="panel">
-          <h2>📁 Download Options</h2>
+          <h2 data-i18n-copy>📁 Download Options</h2>
           <div class="form-group">
-            <label class="form-label">Output Directory</label>
-            <input type="text" id="outputDir" class="form-input" readonly placeholder="Click to select directory" />
-            <button type="button" id="selectDirBtn" class="btn" style="margin-top: 10px">📂 Select Directory</button>
+            <label class="form-label" data-i18n-copy>Output Directory</label>
+            <input type="text" id="outputDir" class="form-input" readonly placeholder="Click to select directory"  data-i18n-copy-attrs="placeholder"/>
+            <button type="button" id="selectDirBtn" class="btn" style="margin-top: 10px" data-i18n-copy>📂 Select Directory</button>
           </div>
 
           <div class="form-group">
-            <label class="form-label">File Format & Organization</label>
+            <label class="form-label" data-i18n-copy>File Format & Organization</label>
             <select id="fileFormat" class="form-select">
               <option value="fasta">FASTA (.fasta) → genomes/ or proteins/</option>
               <option value="genbank" selected>GenBank (.gb) → genomes/</option>
               <option value="gff">GFF (.gff) → annotations/</option>
               <option value="embl">EMBL (.embl) → genomes/</option>
             </select>
-            <div class="help-text">
+            <div class="help-text" data-i18n-copy>
               Files will be automatically organized into appropriate project folders based on content type
             </div>
           </div>
 
           <div class="form-group">
-            <label class="form-label">Additional Options</label>
+            <label class="form-label" data-i18n-copy>Additional Options</label>
             <textarea
               id="additionalOptions"
               class="form-textarea"
               placeholder="Additional download parameters..."
-            ></textarea>
+             data-i18n-copy-attrs="placeholder"></textarea>
           </div>
 
-          <button type="button" id="downloadSelectedBtn" class="btn btn-success" disabled>📥 Download Selected</button>
-          <button type="button" id="downloadAllBtn" class="btn btn-warning" disabled>📥 Download All Results</button>
+          <button type="button" id="downloadSelectedBtn" class="btn btn-success" disabled data-i18n-copy>📥 Download Selected</button>
+          <button type="button" id="downloadAllBtn" class="btn btn-warning" disabled data-i18n-copy>📥 Download All Results</button>
         </div>
       </div>
 
       <div class="panel results-panel">
-        <h2>📊 Search Results</h2>
+        <h2 data-i18n-copy>📊 Search Results</h2>
         <div id="statusMessages"></div>
         <div id="downloadProgress" style="display: none">
           <div class="download-progress">
             <div id="progressBar" class="download-progress-bar"></div>
           </div>
-          <p id="progressText">Preparing download...</p>
+          <p id="progressText" data-i18n-copy>Preparing download...</p>
         </div>
         <div id="searchResults" class="search-results">
-          <p style="text-align: center; color: #6c757d; padding: 50px">
+          <p style="text-align: center; color: #6c757d; padding: 50px" data-i18n-copy>
             🔍 Enter search terms and click "Search Database" to find genomic data
           </p>
         </div>

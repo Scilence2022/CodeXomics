@@ -273,7 +273,7 @@ function buildModuleDeps() {
         }
       }
       try {
-        mb.createMenu();
+        mb.refreshActiveMenu();
       } catch (error) {
         console.error('[Main] Could not rebuild the localized menu:', error);
       }
@@ -461,6 +461,7 @@ app.whenReady().then(async () => {
     });
   // The Command Line window runs the same CLI against this app's socket.
   cliConsole = registerCliConsole({
+    registerReadOnlyLocale: i18n.registerReadOnlyWindow,
     ipcMain,
     BrowserWindow,
     getControlStatus: () => cliControlStatus,

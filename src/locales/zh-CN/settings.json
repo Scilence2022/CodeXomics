@@ -346,5 +346,8 @@
     "notSet": "未设置",
     "unknown": "未知",
     "never": "尚未检测"
+  },
+  "providers": {
+    "otherModel": "其他（请在下方填写）"
   }
 }

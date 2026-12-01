@@ -1217,6 +1217,7 @@ class SettingsCenter {
     }
 
     for (const [hostId, root] of roots) {
+      window.i18nManager?.updateDOM(root);
       root.querySelectorAll(SettingsCenter.TAB_LIST_SELECTOR).forEach(list => {
         if (SettingsCenter.HOSTS[hostId].hidesTabs) return;
         list.querySelectorAll(SettingsCenter.TAB_BUTTON_SELECTOR).forEach(button => {
@@ -1238,7 +1239,9 @@ class SettingsCenter {
         // A label wrapping its own .setting-label is indexed through that child
         if (element.matches('label') && element.querySelector('.setting-label, .form-label, .checkbox-label')) return;
         const text = SettingsCenter.labelText(element);
-        if (text.length < 3 || text.length > 90 || /^[\d\s.:%-]+$/.test(text)) return;
+        if ((text.length < 3 && !/\p{Script=Han}{2}/u.test(text)) || text.length > 90 || /^[\d\s.:%-]+$/.test(text)) {
+          return;
+        }
         const paneId = this.paneIdForElement(hostId, element);
         if (!paneId) return;
         const panel = element.closest(SettingsCenter.TAB_PANEL_SELECTOR);

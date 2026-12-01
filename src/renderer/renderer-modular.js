@@ -218,6 +218,7 @@ class GenomeBrowser {
     // Initialize ConfigManager first
     this.configManager = new ConfigManager();
     window.i18nManager = new window.I18nManager(this.configManager);
+    document.querySelectorAll('.modal').forEach(modal => window.i18nManager.observeDOM(modal));
     window.i18nManager.init().catch(error => console.warn('Could not initialize interface translations:', error));
 
     // Initialize SidecarManager for per-file metadata (notes, attachments)

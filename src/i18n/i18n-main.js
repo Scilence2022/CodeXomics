@@ -19,6 +19,7 @@ const DEFAULT_LANGUAGE = 'en';
 // Current language state
 let currentLanguage = DEFAULT_LANGUAGE;
 let isInitialized = false;
+const readOnlyContents = new Set();
 
 /**
  * Get the path to the locales directory
@@ -51,7 +52,7 @@ async function init(language = DEFAULT_LANGUAGE) {
       fallbackLng: DEFAULT_LANGUAGE,
       supportedLngs: SUPPORTED_LANGUAGES,
       preload: SUPPORTED_LANGUAGES,
-      ns: ['common', 'menu', 'dialogs', 'notifications'],
+      ns: ['common', 'menu', 'dialogs', 'notifications', 'ui'],
       defaultNS: 'common',
       backend: {
         loadPath: path.join(localesPath, '{{lng}}', '{{ns}}.json'),
@@ -143,6 +144,31 @@ function isReady() {
   return isInitialized;
 }
 
+function interfaceCopy(source) {
+  const copy = i18next.getResource?.(currentLanguage, 'ui', 'messages');
+  return copy && Object.hasOwn(copy, source) ? copy[source] : source;
+}
+
+function publishReadOnlyLocale(contents) {
+  if (contents.isDestroyed()) return;
+  try {
+    contents.send('interface-locale', {
+      language: currentLanguage,
+      messages: i18next.getResource?.(currentLanguage, 'ui', 'messages') || {},
+    });
+  } catch (error) {
+    console.warn('[i18n-main] Could not notify a viewer of the language change:', error);
+  }
+}
+
+/** Narrow viewers receive locale data without gaining invoke access in preload. */
+function registerReadOnlyWindow(window) {
+  const contents = window.webContents;
+  readOnlyContents.add(contents);
+  contents.on('did-finish-load', () => publishReadOnlyLocale(contents));
+  contents.once('destroyed', () => readOnlyContents.delete(contents));
+}
+
 /**
  * Setup IPC handlers for language-related events
  * @param {Object} options - Persistence and notification callbacks
@@ -157,6 +183,7 @@ function setupIPC({ onLanguageChange, persistLanguage }) {
       persistLanguage(event, lang);
       if (lang !== currentLanguage) {
         await changeLanguage(lang);
+        for (const contents of readOnlyContents) publishReadOnlyLocale(contents);
         onLanguageChange?.(currentLanguage);
       }
       return { success: true, language: currentLanguage };
@@ -191,6 +218,8 @@ module.exports = {
   getSupportedLanguages,
   isReady,
   setupIPC,
+  interfaceCopy,
+  registerReadOnlyWindow,
   SUPPORTED_LANGUAGES,
   DEFAULT_LANGUAGE,
 };

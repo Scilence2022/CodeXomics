@@ -644,7 +644,9 @@ class CircosPlotter {
   showDataStatus() {
     if (!this.data) return;
     const { totalChromosomes, totalGenes, totalLength, invalidFeatures } = this.data.metadata;
-    this.title.textContent = this.data.title || this.data.metadata.title || 'Circos Genome Plotter';
+    const dataTitle = this.data.title || this.data.metadata.title;
+    this.title.toggleAttribute('data-i18n-copy', !dataTitle);
+    this.title.textContent = dataTitle || 'Circos Genome Plotter';
     const label =
       this.source === 'genome' ? 'Genome browser' : this.source === 'sample' ? 'Example data' : 'Imported data';
     this.updateStatus(
@@ -1758,6 +1760,7 @@ class CircosPlotter {
     this.updateControls();
     this.updateChromosomeColors();
     this.createPlot();
+    this.title.setAttribute('data-i18n-copy', '');
     this.title.textContent = 'Circos Genome Plotter';
     this.updateStatus('Ready');
   }

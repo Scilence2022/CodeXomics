@@ -43,6 +43,11 @@
     return element;
   }
 
+  function message(element, source, values, attribute) {
+    window.i18nManager.bindMessage(element, source, values, attribute);
+    return element;
+  }
+
   function formatBytes(value) {
     const size = Number(value);
     if (!Number.isFinite(size) || size < 0) return 'Unknown size';
@@ -138,6 +143,7 @@
 
     if (!isLong) return;
     const toggle = createElement('button', 'string-toggle', 'Show full value');
+    toggle.setAttribute('data-i18n-copy', '');
     toggle.type = 'button';
     let expanded = false;
     toggle.addEventListener('click', () => {
@@ -151,13 +157,15 @@
   function createPager(page, pageCount, setPage) {
     const pager = createElement('div', 'pager');
     const previous = createElement('button', '', 'Previous 100');
+    previous.setAttribute('data-i18n-copy', '');
     previous.type = 'button';
     previous.disabled = page === 0;
     previous.addEventListener('click', () => setPage(page - 1));
 
-    const status = createElement('span', '', `Page ${page + 1} of ${pageCount}`);
+    const status = message(createElement('span'), 'Page {{page}} of {{count}}', { page: page + 1, count: pageCount });
 
     const next = createElement('button', '', 'Next 100');
+    next.setAttribute('data-i18n-copy', '');
     next.type = 'button';
     next.disabled = page >= pageCount - 1;
     next.addEventListener('click', () => setPage(page + 1));
@@ -184,10 +192,19 @@
     const toggle = createElement('button', 'json-toggle', '▸');
     toggle.type = 'button';
     toggle.setAttribute('aria-expanded', 'false');
-    toggle.setAttribute('aria-label', `Expand ${formatPath(pathSegments)}`);
+    const path = formatPath(pathSegments);
+    message(toggle, 'Expand {{path}}', { path }, 'aria-label');
     row.appendChild(toggle);
     appendKey(row, key, isRoot);
-    row.appendChild(createElement('span', 'json-summary', descriptor.summary));
+    const one = descriptor.count === 1;
+    const summary = Array.isArray(value)
+      ? one
+        ? '[{{count}} item]'
+        : '[{{count}} items]'
+      : one
+        ? '{{{count}} property}'
+        : '{{{count}} properties}';
+    row.appendChild(message(createElement('span', 'json-summary'), summary, { count: descriptor.count }));
 
     const children = createElement('div', 'json-children');
     children.hidden = true;
@@ -205,7 +222,7 @@
       const end = Math.min(start + PAGE_SIZE, descriptor.count);
 
       if (descriptor.count === 0) {
-        fragment.appendChild(createElement('div', 'json-empty', 'Empty collection'));
+        fragment.appendChild(message(createElement('div', 'json-empty'), 'Empty collection'));
       } else {
         for (let index = start; index < end; index += 1) {
           const entry = descriptor.getEntry(index);
@@ -232,7 +249,7 @@
       children.hidden = false;
       toggle.textContent = '▾';
       toggle.setAttribute('aria-expanded', 'true');
-      toggle.setAttribute('aria-label', `Collapse ${formatPath(pathSegments)}`);
+      message(toggle, 'Collapse {{path}}', { path }, 'aria-label');
     }
 
     function collapse() {
@@ -241,7 +258,7 @@
       children.hidden = true;
       toggle.textContent = '▸';
       toggle.setAttribute('aria-expanded', 'false');
-      toggle.setAttribute('aria-label', `Expand ${formatPath(pathSegments)}`);
+      message(toggle, 'Expand {{path}}', { path }, 'aria-label');
     }
 
     function showChild(segment) {
@@ -357,7 +374,7 @@
     elements.searchResults.replaceChildren();
 
     if (!query) {
-      elements.searchStatus.textContent = 'Enter a term to search the complete report.';
+      message(elements.searchStatus, 'Enter a term to search the complete report.');
       elements.searchButton.disabled = false;
       return;
     }
@@ -367,7 +384,7 @@
     let matchCount = 0;
     let inspectedCount = 0;
     elements.searchButton.disabled = true;
-    elements.searchStatus.textContent = `Searching for “${query}”…`;
+    message(elements.searchStatus, 'Searching for “{{query}}”…', { query });
 
     function processBatch() {
       if (token !== state.searchToken) return;
@@ -400,20 +417,25 @@
       }
 
       if (stack.length > 0 && matchCount < MAX_SEARCH_RESULTS) {
-        elements.searchStatus.textContent = `Searching… ${matchCount} matches found so far.`;
+        message(elements.searchStatus, 'Searching… {{count}} matches found so far.', { count: matchCount });
         window.setTimeout(processBatch, 0);
         return;
       }
 
       elements.searchButton.disabled = false;
       if (matchCount >= MAX_SEARCH_RESULTS) {
-        elements.searchStatus.textContent = `Showing the first ${MAX_SEARCH_RESULTS} matches. Refine the search for more specific results.`;
+        message(
+          elements.searchStatus,
+          'Showing the first {{count}} matches. Refine the search for more specific results.',
+          { count: MAX_SEARCH_RESULTS }
+        );
       } else if (matchCount === 0) {
-        elements.searchStatus.textContent = `No matches found after checking ${inspectedCount.toLocaleString()} values.`;
+        message(elements.searchStatus, 'No matches found after checking {{count}} values.', {
+          count: inspectedCount.toLocaleString(),
+        });
       } else {
-        elements.searchStatus.textContent = `${matchCount.toLocaleString()} ${
-          matchCount === 1 ? 'match' : 'matches'
-        } found.`;
+        const summary = matchCount === 1 ? '{{count}} match found.' : '{{count}} matches found.';
+        message(elements.searchStatus, summary, { count: matchCount.toLocaleString() });
       }
     }
 
@@ -445,7 +467,7 @@
 
       const title = payload.title || payload.fileName || 'DGR research report';
       elements.reportTitle.textContent = title;
-      document.title = `${title} — DGR JSON Viewer`;
+      message(document.querySelector('title'), '{{title}} — DGR JSON Viewer', { title });
       elements.fileMetadata.replaceChildren();
       addMetadataItem(payload.fileName || 'Archived JSON');
       addMetadataItem(formatBytes(payload.size));
@@ -475,7 +497,7 @@
       state.searchToken += 1;
       elements.searchInput.value = '';
       elements.searchResults.replaceChildren();
-      elements.searchStatus.textContent = 'Enter a term to search the complete report.';
+      message(elements.searchStatus, 'Enter a term to search the complete report.');
       elements.searchButton.disabled = false;
     }
   });

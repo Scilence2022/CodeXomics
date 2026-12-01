@@ -346,5 +346,8 @@
     "notSet": "Not set",
     "unknown": "Unknown",
     "never": "Never"
+  },
+  "providers": {
+    "otherModel": "Other (specify below)"
   }
 }

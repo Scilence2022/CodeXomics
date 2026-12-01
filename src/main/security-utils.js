@@ -153,6 +153,13 @@ function isMainFrameAtFile(event, filePath) {
   }
 }
 
+/** Match a local window by its source page so localized titles can change freely. */
+function isWindowAtFile(window, relativePath) {
+  if (!window || window.isDestroyed()) return false;
+  const sender = window.webContents;
+  return isMainFrameAtFile({ sender, senderFrame: sender?.mainFrame }, path.join(__dirname, '..', relativePath));
+}
+
 function rememberApprovedPath(filePath) {
   return permissionBroker.grantPath(filePath, {
     source: 'legacy',
@@ -533,6 +540,7 @@ module.exports = {
   RENDERER_CONTENT_SECURITY_POLICY,
   registerRendererContentSecurityPolicy,
   createSecureWebPreferences,
+  isWindowAtFile,
   createExternalToolWebPreferences,
   parseExternalToolURL,
   restrictExternalToolContents,
