@@ -17,7 +17,7 @@ const mb = require('./main/menu-builder');
 const wm = require('./main/window-management');
 const wt = require('./main/window-tabs');
 const mcp = require('./main/mcp-lifecycle');
-const { registerIpcHandlers } = require('./main/ipc-handlers');
+const { registerIpcHandlers, readInterfaceLanguage } = require('./main/ipc-handlers');
 const { registerProjectIpcHandlers } = require('./main/project-ipc');
 const { registerRendererContentSecurityPolicy, rememberApprovedPath } = require('./main/security-utils');
 const { isGenomeSource } = require('./main/genome-source');
@@ -258,6 +258,26 @@ function buildModuleDeps() {
     PROJECT_DIRECTORY_NAME,
     MCP_SETTINGS_DEFAULTS,
     i18n,
+    onLanguageChange: language => {
+      const windows = [
+        ...BrowserWindow.getAllWindows(),
+        ...Array.from(wr.windowRegistry.values(), entry => entry.window || entry),
+      ];
+      const contents = new Set(windows.map(win => win.webContents));
+      for (const target of contents) {
+        if (!target || target.isDestroyed()) continue;
+        try {
+          target.send('language-changed', language);
+        } catch (error) {
+          console.warn('[Main] Could not notify a window of the language change:', error);
+        }
+      }
+      try {
+        mb.createMenu();
+      } catch (error) {
+        console.error('[Main] Could not rebuild the localized menu:', error);
+      }
+    },
 
     // Window registry
     windowRegistry: wr.windowRegistry,
@@ -357,29 +377,14 @@ app.whenReady().then(async () => {
   setupEnvironmentVariables();
 
   // Initialize i18n system before creating windows
+  let language;
   try {
-    await i18n.init();
-    // Setup IPC handlers for language change events
-    i18n.setupIPC(newLang => {
-      // Notify all windows about language change
-      const notifiedWebContents = new Set();
-      BrowserWindow.getAllWindows().forEach(win => {
-        if (win.webContents && !win.webContents.isDestroyed()) {
-          win.webContents.send('language-changed', newLang);
-          notifiedWebContents.add(win.webContents.id);
-        }
-      });
-      for (const [, entry] of wr.windowRegistry.entries()) {
-        const win = entry.window || entry;
-        if (win?.webContents && !win.webContents.isDestroyed() && !notifiedWebContents.has(win.webContents.id)) {
-          win.webContents.send('language-changed', newLang);
-        }
-      }
-      // Rebuild menus with new language
-      mb.createMenu();
-      console.log(`[Main] Menus rebuilt for language: ${newLang}`);
-    });
-    console.log('[Main] i18n system initialized');
+    language = readInterfaceLanguage();
+  } catch (error) {
+    console.warn('[Main] Could not read the interface language:', error);
+  }
+  try {
+    await i18n.init(language);
   } catch (error) {
     console.error('[Main] i18n initialization failed:', error);
   }

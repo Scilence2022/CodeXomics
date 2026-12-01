@@ -68,4 +68,20 @@ describe('Locale Loading Integration', () => {
     expect(enCommon).toHaveProperty('buttons');
     expect(enCommon.buttons).toHaveProperty('save');
   });
+
+  it('ships both translations for every translation marker in the genome window', () => {
+    const markup = fs.readFileSync(path.join(process.cwd(), 'src/renderer/index.html'), 'utf8');
+    const keys = new Set(Array.from(markup.matchAll(/\bdata-i18n(?:-[\w-]+)?="([^"]+)"/g), match => match[1]));
+    for (const language of ['en', 'zh-CN']) {
+      const catalogs = new Map();
+      for (const key of keys) {
+        const [namespace, keyPath] = key.includes(':') ? key.split(':') : ['common', key];
+        if (!catalogs.has(namespace)) {
+          catalogs.set(namespace, JSON.parse(fs.readFileSync(path.join(LOCALES_PATH, language, `${namespace}.json`))));
+        }
+        const value = keyPath.split('.').reduce((entry, segment) => entry?.[segment], catalogs.get(namespace));
+        expect(typeof value === 'string' && value.trim().length > 0, `${language}: ${key}`).toBe(true);
+      }
+    }
+  });
 });

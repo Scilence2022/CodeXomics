@@ -43,12 +43,14 @@ async function init(language = DEFAULT_LANGUAGE) {
   }
 
   const localesPath = getLocalesPath();
+  if (!SUPPORTED_LANGUAGES.includes(language)) language = DEFAULT_LANGUAGE;
 
   try {
     await i18next.use(Backend).init({
       lng: language,
       fallbackLng: DEFAULT_LANGUAGE,
       supportedLngs: SUPPORTED_LANGUAGES,
+      preload: SUPPORTED_LANGUAGES,
       ns: ['common', 'menu', 'dialogs', 'notifications'],
       defaultNS: 'common',
       backend: {
@@ -96,8 +98,7 @@ function t(key, options = {}) {
  */
 async function changeLanguage(lang) {
   if (!SUPPORTED_LANGUAGES.includes(lang)) {
-    console.warn(`[i18n-main] Unsupported language: ${lang}, falling back to ${DEFAULT_LANGUAGE}`);
-    lang = DEFAULT_LANGUAGE;
+    throw new Error('Unsupported interface language');
   }
 
   if (!isInitialized) {
@@ -144,16 +145,24 @@ function isReady() {
 
 /**
  * Setup IPC handlers for language-related events
- * @param {function} onLanguageChange - Callback when language changes
+ * @param {Object} options - Persistence and notification callbacks
+ * @param {function} options.persistLanguage - Validate the sender and persist the preference
+ * @param {function} [options.onLanguageChange] - Update the application after a committed change
  */
-function setupIPC(onLanguageChange) {
-  // Handle language change requests from renderer
+function setupIPC({ onLanguageChange, persistLanguage }) {
+  let pendingChange = Promise.resolve();
   ipcMain.handle('i18n:changeLanguage', async (event, lang) => {
-    await changeLanguage(lang);
-    if (typeof onLanguageChange === 'function') {
-      onLanguageChange(lang);
-    }
-    return { success: true, language: lang };
+    const change = pendingChange.then(async () => {
+      if (!SUPPORTED_LANGUAGES.includes(lang)) throw new Error('Unsupported interface language');
+      persistLanguage(event, lang);
+      if (lang !== currentLanguage) {
+        await changeLanguage(lang);
+        onLanguageChange?.(currentLanguage);
+      }
+      return { success: true, language: currentLanguage };
+    });
+    pendingChange = change.catch(() => {});
+    return change;
   });
 
   // Handle language query from renderer

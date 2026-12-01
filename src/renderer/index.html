@@ -343,26 +343,26 @@
                 </h1>
             </div>
             <div class="header-center">
-                <button id="blastBtn" class="btn btn-primary" title="Open BLAST Search">
+                <button id="blastBtn" class="btn btn-primary" title="Open BLAST Search" data-i18n-title="common:workspace.openBlast">
                     <i class="fas fa-search"></i>
                     BLAST
                 </button>
                 <div class="search-container">
                     <input type="text" id="searchInput" placeholder="Search gene names or sequences..."
-                        class="search-input">
-                    <button id="searchBtn" class="search-btn" title="Search">
+                        class="search-input" data-i18n-placeholder="common:workspace.searchHint">
+                    <button id="searchBtn" class="search-btn" title="Search" data-i18n-title="common:workspace.search">
                         <i class="fas fa-search"></i>
                     </button>
                 </div>
                 <div class="advanced-search-container">
-                    <button id="advancedSearchBtn" class="btn btn-secondary" title="Advanced Search (Ctrl+Shift+F)">
+                    <button id="advancedSearchBtn" class="btn btn-secondary" title="Advanced Search (Ctrl+Shift+F)" data-i18n-title="common:workspace.advancedSearch" data-i18n="common:workspace.advanced">
                         <i class="fas fa-search-plus"></i>
                         Advanced
                     </button>
                 </div>
                 <div class="position-container">
-                    <input type="text" id="positionInput" placeholder="Chr:start-end" class="position-input">
-                    <button id="goToBtn" class="goto-btn">Go</button>
+                    <input type="text" id="positionInput" placeholder="Chr:start-end" class="position-input" data-i18n-placeholder="common:workspace.positionHint">
+                    <button id="goToBtn" class="goto-btn" data-i18n="common:workspace.go">Go</button>
                 </div>
             </div>
             <div class="header-right">
@@ -381,54 +381,54 @@
 
                 <button id="annotationReviewHeaderBtn"
                     class="btn btn-secondary annotation-review-launch-btn"
-                    title="Open Annotation Review">
+                    title="Open Annotation Review" data-i18n-title="common:workspace.annotationReview">
                     <i class="fas fa-clipboard-check"></i>
-                    <span>Review</span>
+                    <span data-i18n="common:workspace.review">Review</span>
                     <span class="annotation-review-badge" hidden>0</span>
                 </button>
 
-                <button id="benchmarkBtn" class="btn btn-secondary" type="button" title="Open LLM Benchmark">
+                <button id="benchmarkBtn" class="btn btn-secondary" type="button" title="Open LLM Benchmark" data-i18n-title="common:workspace.openBenchmark" data-i18n="common:workspace.benchmark">
                     <i class="fas fa-vial" aria-hidden="true"></i>
                     Benchmark
                 </button>
 
                 <div class="file-menu-container">
-                    <button id="openFileBtn" class="btn btn-primary dropdown-toggle">
+                    <button id="openFileBtn" class="btn btn-primary dropdown-toggle" data-i18n="common:workspace.load">
                         <i class="fas fa-folder-open"></i>
                         Load File
                         <i class="fas fa-chevron-down"></i>
                     </button>
                     <div class="dropdown-menu" id="fileDropdownMenu">
-                        <button class="dropdown-item" id="openGenomeBtn">
+                        <button class="dropdown-item" id="openGenomeBtn" data-i18n="common:workspace.genomeFile">
                             <i class="fas fa-dna"></i>
                             Genome File
                         </button>
-                        <button class="dropdown-item" id="openAnnotationBtn">
+                        <button class="dropdown-item" id="openAnnotationBtn" data-i18n="common:workspace.annotationFile">
                             <i class="fas fa-file"></i>
                             Annotation File
                         </button>
-                        <button class="dropdown-item" id="openVariantBtn">
+                        <button class="dropdown-item" id="openVariantBtn" data-i18n="common:workspace.variantFile">
                             <i class="fas fa-exclamation-triangle"></i>
                             Variant File
                         </button>
-                        <button class="dropdown-item" id="openReadsBtn">
+                        <button class="dropdown-item" id="openReadsBtn" data-i18n="common:workspace.readsFile">
                             <i class="fas fa-align-left"></i>
                             Reads File
                         </button>
-                        <button class="dropdown-item" id="openWIGBtn">
+                        <button class="dropdown-item" id="openWIGBtn" data-i18n="common:workspace.wigFile">
                             <i class="fas fa-chart-line"></i>
                             WIG/BigWig Tracks
                         </button>
-                        <button class="dropdown-item" id="openOperonBtn">
+                        <button class="dropdown-item" id="openOperonBtn" data-i18n="common:workspace.operonFile">
                             <i class="fas fa-sitemap"></i>
                             Operon File
                         </button>
-                        <button class="dropdown-item" id="openBlastBtn">
+                        <button class="dropdown-item" id="openBlastBtn" data-i18n="common:workspace.blastResults">
                             <i class="fas fa-search"></i>
                             Blast Results
                         </button>
                         <div class="dropdown-divider"></div>
-                        <button class="dropdown-item" id="openAnyBtn">
+                        <button class="dropdown-item" id="openAnyBtn" data-i18n="common:workspace.anyFile">
                             <i class="fas fa-file"></i>
                             Any Supported File
                         </button>
@@ -436,17 +436,17 @@
                 </div>
 
                 <div class="file-menu-container">
-                    <button id="exportFileBtn" class="btn btn-secondary dropdown-toggle">
+                    <button id="exportFileBtn" class="btn btn-secondary dropdown-toggle" data-i18n="common:workspace.export">
                         <i class="fas fa-download"></i>
                         Export As
                         <i class="fas fa-chevron-down"></i>
                     </button>
                     <div class="dropdown-menu" id="exportDropdownMenu">
-                        <button class="dropdown-item" id="exportFastaBtn" disabled>
+                        <button class="dropdown-item" id="exportFastaBtn" disabled data-i18n="common:workspace.fasta">
                             <i class="fas fa-dna"></i>
                             FASTA Sequence
                         </button>
-                        <button class="dropdown-item" id="exportGenbankBtn" disabled>
+                        <button class="dropdown-item" id="exportGenbankBtn" disabled data-i18n="common:workspace.genbank">
                             <i class="fas fa-file-alt"></i>
                             GenBank Format
                         </button>
@@ -460,38 +460,38 @@
                             Protein FASTA
                         </button>
                         <div class="dropdown-divider"></div>
-                        <button class="dropdown-item" id="exportGFFBtn" disabled>
+                        <button class="dropdown-item" id="exportGFFBtn" disabled data-i18n="common:workspace.gff">
                             <i class="fas fa-tags"></i>
                             GFF Annotations
                         </button>
-                        <button class="dropdown-item" id="exportBEDBtn" disabled>
+                        <button class="dropdown-item" id="exportBEDBtn" disabled data-i18n="common:workspace.bed">
                             <i class="fas fa-bed"></i>
                             BED Format
                         </button>
                         <div class="dropdown-divider"></div>
-                        <button class="dropdown-item" id="exportCurrentViewBtn" disabled>
+                        <button class="dropdown-item" id="exportCurrentViewBtn" disabled data-i18n="common:workspace.viewFasta">
                             <i class="fas fa-eye"></i>
                             Current View (FASTA)
                         </button>
                         <div class="dropdown-divider"></div>
-                        <button class="dropdown-item" id="captureFullScreenshotBtn">
+                        <button class="dropdown-item" id="captureFullScreenshotBtn" data-i18n="common:workspace.fullScreenshot">
                             <i class="fas fa-camera"></i>
                             Full Application Screenshot
                         </button>
-                        <button class="dropdown-item" id="captureTracksScreenshotBtn">
+                        <button class="dropdown-item" id="captureTracksScreenshotBtn" data-i18n="common:workspace.tracksScreenshot">
                             <i class="fas fa-image"></i>
                             Tracks Screenshot
                         </button>
                         <div class="dropdown-divider"></div>
                         <button class="dropdown-item" id="exportConfigBtn"
-                            onclick="if(window.genomeBrowser && window.genomeBrowser.exportManager) { window.genomeBrowser.exportManager.showExportConfigDialog(); } else { console.error('ExportManager not available'); }">
+                            onclick="if(window.genomeBrowser && window.genomeBrowser.exportManager) { window.genomeBrowser.exportManager.showExportConfigDialog(); } else { console.error('ExportManager not available'); }" data-i18n="common:workspace.configure">
                             <i class="fas fa-cog"></i>
                             Configure
                         </button>
                     </div>
                 </div>
                 <button id="openSettingsCenterBtn" class="btn btn-secondary" type="button"
-                    title="Open Settings" aria-haspopup="dialog" aria-controls="settingsCenterModal">
+                    title="Open Settings" aria-haspopup="dialog" aria-controls="settingsCenterModal" data-i18n-title="settings:window.open" data-i18n="settings:window.title">
                     <i class="fas fa-gear" aria-hidden="true"></i>
                     Settings
                 </button>
@@ -503,13 +503,13 @@
             <div class="tab-container" id="tabContainer">
                 <!-- Tabs will be dynamically added here -->
             </div>
-            <button class="new-tab-button" id="newTabButton" title="New Genome Analysis">
+            <button class="new-tab-button" id="newTabButton" title="New Genome Analysis" data-i18n-title="common:workspace.newTab">
                 <i class="fas fa-plus"></i>
             </button>
-            <button class="tab-settings-button" id="tabSettingsButton" title="Tab Settings">
+            <button class="tab-settings-button" id="tabSettingsButton" title="Tab Settings" data-i18n-title="common:workspace.tabSettings">
                 <i class="fas fa-cog"></i>
             </button>
-            <button class="banner-toggle-button" id="toggleBannerButton" title="Toggle Banner">
+            <button class="banner-toggle-button" id="toggleBannerButton" title="Toggle Banner" data-i18n-title="common:workspace.toggleBanner">
                 <i class="fas fa-chevron-up"></i>
             </button>
         </div>
@@ -517,46 +517,46 @@
         <!-- Toolbar -->
         <div class="toolbar">
             <div class="toolbar-section">
-                <label class="mac-toggle" data-tooltip="Show or hide the sidebar">
-                    <input type="checkbox" id="toggleSidebar" aria-label="Show sidebar">
+                <label class="mac-toggle" data-tooltip="Show or hide the sidebar" data-i18n-tooltip="common:workspace.sidebarToggle">
+                    <input type="checkbox" id="toggleSidebar" aria-label="Show sidebar" data-i18n-aria-label="common:workspace.showSidebar">
                     <span class="mac-toggle-slider"></span>
                 </label>
             </div>
             <div class="toolbar-section">
                 <!-- <label for="chromosomeSelect">Chromosome:</label> -->
                 <select id="chromosomeSelect" class="select">
-                    <option value="">Select chromosome...</option>
+                    <option value="" data-i18n="common:workspace.selectChromosome">Select chromosome...</option>
                 </select>
             </div>
             <div class="toolbar-section toolbar-navigation-section">
                 <!-- <label>Navigate:</label> -->
                 <button id="goToStartBtn" class="btn btn-sm" data-tooltip="Jump to start of sequence"
-                    aria-label="Jump to start of sequence">
+                    aria-label="Jump to start of sequence" data-i18n-tooltip="common:workspace.start" data-i18n-aria-label="common:workspace.start">
                     <i class="fas fa-fast-backward" aria-hidden="true"></i>
                 </button>
                 <button id="pagePrevBtn" class="btn btn-sm" data-tooltip="Previous page (one screen left)"
-                    aria-label="Previous page">
+                    aria-label="Previous page" data-i18n-tooltip="common:workspace.prevLong" data-i18n-aria-label="common:workspace.previous">
                     <i class="fas fa-chevron-left" aria-hidden="true"></i>
                 </button>
                 <button id="pageNextBtn" class="btn btn-sm" data-tooltip="Next page (one screen right)"
-                    aria-label="Next page">
+                    aria-label="Next page" data-i18n-tooltip="common:workspace.nextLong" data-i18n-aria-label="common:workspace.next">
                     <i class="fas fa-chevron-right" aria-hidden="true"></i>
                 </button>
                 <button id="goToEndBtn" class="btn btn-sm" data-tooltip="Jump to end of sequence"
-                    aria-label="Jump to end of sequence">
+                    aria-label="Jump to end of sequence" data-i18n-tooltip="common:workspace.end" data-i18n-aria-label="common:workspace.end">
                     <i class="fas fa-fast-forward" aria-hidden="true"></i>
                 </button>
             </div>
             <div class="toolbar-section toolbar-zoom-section">
                 <!-- <label>Zoom:</label> -->
-                <button id="zoomInBtn" class="btn btn-sm" data-tooltip="Zoom in" aria-label="Zoom in">
+                <button id="zoomInBtn" class="btn btn-sm" data-tooltip="Zoom in" aria-label="Zoom in" data-i18n-tooltip="common:workspace.zoomIn" data-i18n-aria-label="common:workspace.zoomIn">
                     <i class="fas fa-search-plus" aria-hidden="true"></i>
                 </button>
-                <button id="zoomOutBtn" class="btn btn-sm" data-tooltip="Zoom out" aria-label="Zoom out">
+                <button id="zoomOutBtn" class="btn btn-sm" data-tooltip="Zoom out" aria-label="Zoom out" data-i18n-tooltip="common:workspace.zoomOut" data-i18n-aria-label="common:workspace.zoomOut">
                     <i class="fas fa-search-minus" aria-hidden="true"></i>
                 </button>
                 <button id="resetZoomBtn" class="btn btn-sm" data-tooltip="Reset view to the first 10 kb"
-                    aria-label="Reset view to the first 10 kb">
+                    aria-label="Reset view to the first 10 kb" data-i18n-tooltip="common:workspace.resetZoom" data-i18n-aria-label="common:workspace.resetZoom">
                     <i class="fas fa-undo" aria-hidden="true"></i>
                 </button>
             </div>
@@ -571,41 +571,41 @@
 
             <div class="toolbar-section">
                 <button id="actionsMenuBtn" class="btn genome-toolbar-button" data-tooltip="Open sequence editing tools"
-                    aria-label="Sequence Editing">
+                    aria-label="Sequence Editing" data-i18n-tooltip="common:workspace.openSequenceEditing" data-i18n-aria-label="common:workspace.sequenceEditing">
                     <i class="fas fa-cut" aria-hidden="true"></i>
-                    <span>Sequence Editing</span>
+                    <span data-i18n="common:workspace.sequenceEditing">Sequence Editing</span>
                 </button>
                 <div class="actions-dropdown" id="actionsDropdown" style="display: none;">
                     <div class="dropdown-section">
-                        <div class="dropdown-section-title">
+                        <div class="dropdown-section-title" data-i18n="common:workspace.sequenceOperations">
                             <i class="fas fa-clipboard"></i>
                             Sequence Operations
                         </div>
-                        <button id="copySequenceBtn" class="dropdown-feature-btn" title="Copy Sequence">
+                        <button id="copySequenceBtn" class="dropdown-feature-btn" title="Copy Sequence" data-i18n-title="common:workspace.copySequence" data-i18n="buttons.copy">
                             <i class="fas fa-copy"></i>
                             Copy
                         </button>
-                        <button id="cutSequenceBtn" class="dropdown-feature-btn" title="Cut Sequence">
+                        <button id="cutSequenceBtn" class="dropdown-feature-btn" title="Cut Sequence" data-i18n-title="common:workspace.cutSequence">
                             <i class="fas fa-cut"></i>
                             Cut
                         </button>
-                        <button id="pasteSequenceBtn" class="dropdown-feature-btn" title="Paste Sequence">
+                        <button id="pasteSequenceBtn" class="dropdown-feature-btn" title="Paste Sequence" data-i18n-title="common:workspace.pasteSequence">
                             <i class="fas fa-paste"></i>
                             Paste
                         </button>
-                        <button id="pasteSequenceReverseBtn" class="dropdown-feature-btn" title="Paste Reverse Complement">
+                        <button id="pasteSequenceReverseBtn" class="dropdown-feature-btn" title="Paste Reverse Complement" data-i18n-title="common:workspace.pasteReverseComplement" data-i18n="common:workspace.pasteReverseComplement">
                             <i class="fas fa-exchange-alt"></i>
                             Paste Reverse Complement
                         </button>
-                        <button id="deleteSequenceBtn" class="dropdown-feature-btn" title="Delete Sequence">
+                        <button id="deleteSequenceBtn" class="dropdown-feature-btn" title="Delete Sequence" data-i18n-title="common:workspace.deleteSequence">
                             <i class="fas fa-trash"></i>
                             Delete
                         </button>
-                        <button id="insertSequenceBtn" class="dropdown-feature-btn" title="Insert Sequence">
+                        <button id="insertSequenceBtn" class="dropdown-feature-btn" title="Insert Sequence" data-i18n-title="common:workspace.insertSequence">
                             <i class="fas fa-plus-circle"></i>
                             Insert
                         </button>
-                        <button id="insertSequenceReverseBtn" class="dropdown-feature-btn" title="Insert Reverse Complement">
+                        <button id="insertSequenceReverseBtn" class="dropdown-feature-btn" title="Insert Reverse Complement" data-i18n-title="common:workspace.insertReverseComplement" data-i18n="common:workspace.insertReverseComplement">
                             <i class="fas fa-plus-circle"></i>
                             Insert Reverse Complement
                         </button>
@@ -618,11 +618,11 @@
                             <i class="fas fa-list"></i>
                             Edit Queue
                         </div>
-                        <button id="showActionListBtn" class="dropdown-feature-btn" title="Show Edit Queue">
+                        <button id="showActionListBtn" class="dropdown-feature-btn" title="Show Edit Queue" data-i18n-title="common:workspace.showEditQueue" data-i18n="common:workspace.showEditQueue">
                             <i class="fas fa-list"></i>
                             Show Edit Queue
                         </button>
-                        <button id="executeActionsBtn" class="dropdown-feature-btn" title="Run Edit Queue">
+                        <button id="executeActionsBtn" class="dropdown-feature-btn" title="Run Edit Queue" data-i18n-title="common:workspace.runEditQueue" data-i18n="common:workspace.runEditQueue">
                             <i class="fas fa-play"></i>
                             Run Edit Queue
                         </button>
@@ -635,11 +635,11 @@
                             <i class="fas fa-save"></i>
                             Session Checkpoints
                         </div>
-                        <button id="createCheckpointBtn" class="dropdown-feature-btn" title="Create Checkpoint">
+                        <button id="createCheckpointBtn" class="dropdown-feature-btn" title="Create Checkpoint" data-i18n-title="common:workspace.createCheckpoint" data-i18n="common:workspace.createCheckpoint">
                             <i class="fas fa-save"></i>
                             Create Checkpoint
                         </button>
-                        <button id="rollbackBtn" class="dropdown-feature-btn" title="Manage Session Checkpoints">
+                        <button id="rollbackBtn" class="dropdown-feature-btn" title="Manage Session Checkpoints" data-i18n-title="common:workspace.checkpoints">
                             <i class="fas fa-undo"></i>
                             Manage Checkpoints
                         </button>
@@ -649,42 +649,42 @@
 
             <div class="toolbar-section">
                 <button id="toggleTracks" class="btn genome-toolbar-button" data-tooltip="Choose which tracks to display"
-                    aria-label="Tracks">
+                    aria-label="Tracks" data-i18n-tooltip="common:workspace.chooseTracks" data-i18n-aria-label="common:workspace.tracks">
                     <i class="fas fa-layer-group" aria-hidden="true"></i>
-                    <span>Tracks</span>
+                    <span data-i18n="common:workspace.tracks">Tracks</span>
                 </button>
                 <div class="track-checkboxes" id="trackCheckboxes" style="display: none;">
-                    <label class="track-checkbox">
+                    <label class="track-checkbox" data-i18n="common:workspace.genesFeatures">
                         <input type="checkbox" id="trackGenes" value="genes" checked> Genes & Features
                     </label>
-                    <label class="track-checkbox">
+                    <label class="track-checkbox" data-i18n="common:workspace.gc">
                         <input type="checkbox" id="trackGC" value="gc" checked> GC Content
                     </label>
-                    <label class="track-checkbox">
+                    <label class="track-checkbox" data-i18n="common:workspace.vcf">
                         <input type="checkbox" id="trackVariants" value="variants"> VCF Variants
                     </label>
-                    <label class="track-checkbox">
+                    <label class="track-checkbox" data-i18n="common:workspace.alignedReads">
                         <input type="checkbox" id="trackReads" value="reads"> Aligned Reads
                     </label>
-                    <label class="track-checkbox">
+                    <label class="track-checkbox" data-i18n="common:workspace.wigTracks">
                         <input type="checkbox" id="trackWIG" value="wigTracks"> WIG Tracks
                     </label>
-                    <label class="track-checkbox">
+                    <label class="track-checkbox" data-i18n="common:workspace.proteins">
                         <input type="checkbox" id="trackProteins" value="proteins"> Proteins
                     </label>
-                    <label class="track-checkbox">
+                    <label class="track-checkbox" data-i18n="common:workspace.primers">
                         <input type="checkbox" id="trackPrimers" value="primers"> Primers
                     </label>
-                    <label class="track-checkbox">
+                    <label class="track-checkbox" data-i18n="common:workspace.sequenceBottom">
                         <input type="checkbox" id="trackSequence" value="sequence" checked> Bottom Sequence Panel
                     </label>
-                    <label class="track-checkbox">
+                    <label class="track-checkbox" data-i18n="common:workspace.sequenceLine">
                         <input type="checkbox" id="trackSequenceLine" value="sequenceLine"> Single-line Sequence Track
                     </label>
-                    <label class="track-checkbox">
+                    <label class="track-checkbox" data-i18n="common:workspace.sequenceEdits">
                         <input type="checkbox" id="trackActions" value="actions"> Sequence Edits
                     </label>
-                    <label class="track-checkbox">
+                    <label class="track-checkbox" data-i18n="common:workspace.blastResults">
                         <input type="checkbox" id="trackBlast" value="blast"> Blast Results
                     </label>
                 </div>
@@ -693,13 +693,13 @@
 
             <div class="toolbar-section">
                 <button id="toggleFeatureFilters" class="btn genome-toolbar-button" data-tooltip="Filter visible feature types"
-                    aria-label="Filter Features">
+                    aria-label="Filter Features" data-i18n-tooltip="common:workspace.filterFeaturesHelp" data-i18n-aria-label="common:workspace.filterFeatures">
                     <i class="fas fa-filter" aria-hidden="true"></i>
-                    <span>Filter Features</span>
+                    <span data-i18n="common:workspace.filterFeatures">Filter Features</span>
                 </button>
 
                 <div class="feature-filter-checkboxes" id="featureFilterCheckboxes" style="display: none;">
-                    <label class="feature-checkbox">
+                    <label class="feature-checkbox" data-i18n="common:workspace.genes">
                         <input type="checkbox" id="showGenes"> Genes
                     </label>
                     <label class="feature-checkbox">
@@ -714,28 +714,28 @@
                     <label class="feature-checkbox">
                         <input type="checkbox" id="showRRNA" checked> rRNA
                     </label>
-                    <label class="feature-checkbox">
+                    <label class="feature-checkbox" data-i18n="common:workspace.promoters">
                         <input type="checkbox" id="showPromoter" checked> Promoters
                     </label>
-                    <label class="feature-checkbox">
+                    <label class="feature-checkbox" data-i18n="common:workspace.terminators">
                         <input type="checkbox" id="showTerminator" checked> Terminators
                     </label>
-                    <label class="feature-checkbox">
+                    <label class="feature-checkbox" data-i18n="common:workspace.regulatory">
                         <input type="checkbox" id="showRegulatory" checked> Regulatory
                     </label>
-                    <label class="feature-checkbox">
+                    <label class="feature-checkbox" data-i18n="common:workspace.source">
                         <input type="checkbox" id="showSource"> Source
                     </label>
-                    <label class="feature-checkbox">
+                    <label class="feature-checkbox" data-i18n="common:workspace.miscFeature">
                         <input type="checkbox" id="showMiscFeature" checked> Misc Feature
                     </label>
-                    <label class="feature-checkbox">
+                    <label class="feature-checkbox" data-i18n="common:workspace.repeatRegion">
                         <input type="checkbox" id="showRepeatRegion" checked> Repeat Region
                     </label>
-                    <label class="feature-checkbox">
+                    <label class="feature-checkbox" data-i18n="common:workspace.bedFeature">
                         <input type="checkbox" id="showBedFeature" checked> BED Feature
                     </label>
-                    <label class="feature-checkbox">
+                    <label class="feature-checkbox" data-i18n="common:workspace.other">
                         <input type="checkbox" id="showOther" checked> Other
                     </label>
                 </div>
@@ -816,7 +816,7 @@
                             <i class="fas fa-tag"></i>
                             Miscellaneous Feature
                         </button>
-                        <button class="dropdown-feature-btn" data-type="repeat_region" title="Add Repeat Region">
+                        <button class="dropdown-feature-btn" data-type="repeat_region" title="Add Repeat Region" data-i18n="common:workspace.repeatRegion">
                             <i class="fas fa-sync"></i>
                             Repeat Region
                         </button>
@@ -830,13 +830,13 @@
 
             <div class="toolbar-section">
                 <button id="primerTrackBtn" class="btn genome-toolbar-button" data-tooltip="Open primer tools"
-                    aria-label="Primers" popovertarget="primersDropdown">
+                    aria-label="Primers" popovertarget="primersDropdown" data-i18n-aria-label="common:workspace.primers">
                     <svg class="primer-toolbar-icon" width="16" height="16" viewBox="0 0 20 20"
                         aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"
                         stroke-linecap="round" stroke-linejoin="round">
                         <path d="M2 6h13m-3-3 3 3-3 3M2 15h16M5 11v4m4-4v4m4-4v4m4-4v4" />
                     </svg>
-                    <span>Primers</span>
+                    <span data-i18n="common:workspace.primers">Primers</span>
                 </button>
                 <div class="actions-dropdown" id="primersDropdown" popover>
                     <button id="manualAddPrimerBtn" class="dropdown-feature-btn">
@@ -865,21 +865,21 @@
 
             <div class="toolbar-section">
                 <button id="bookmarksBtn" class="btn genome-toolbar-button" data-tooltip="Manage bookmarks"
-                    aria-label="Bookmarks">
+                    aria-label="Bookmarks" data-i18n-tooltip="common:workspace.manageBookmarks" data-i18n-aria-label="common:workspace.bookmarks">
                     <i class="fas fa-bookmark" aria-hidden="true"></i>
-                    <span>Bookmarks</span>
+                    <span data-i18n="common:workspace.bookmarks">Bookmarks</span>
                 </button>
             </div>
             <div class="toolbar-section">
                 <button id="highlightsBtn" class="btn genome-toolbar-button" data-tooltip="Manage highlights"
-                    aria-label="Highlights">
+                    aria-label="Highlights" data-i18n-tooltip="common:workspace.manageHighlights" data-i18n-aria-label="common:workspace.highlights">
                     <i class="fas fa-highlighter" aria-hidden="true"></i>
-                    <span>Highlights</span>
+                    <span data-i18n="common:workspace.highlights">Highlights</span>
                 </button>
             </div>
             <div class="toolbar-section">
                 <button id="cliConsoleBtn" class="btn genome-toolbar-button"
-                    data-tooltip="Run tools from the command line" aria-label="Command line">
+                    data-tooltip="Run tools from the command line" aria-label="Command line" data-i18n-tooltip="common:workspace.runCli" data-i18n-aria-label="common:workspace.cli">
                     <i class="fas fa-terminal" aria-hidden="true"></i>
                     <span>CLI</span>
                 </button>
@@ -889,26 +889,26 @@
         <!-- Main Content -->
         <main class="main-content sidebar-collapsed" id="mainContent">
             <!-- Sidebar view rail: switches between the grouped sidebar views below -->
-            <nav class="sidebar-rail" id="sidebarRail" role="tablist" aria-label="Sidebar views">
-                <button class="sidebar-rail-btn active" data-view="display" role="tab" title="Display: tracks and feature types">
+            <nav class="sidebar-rail" id="sidebarRail" role="tablist" aria-label="Sidebar views" data-i18n-aria-label="common:workspace.sidebarViews">
+                <button class="sidebar-rail-btn active" data-view="display" role="tab" title="Display: tracks and feature types" data-i18n-title="common:workspace.displayHelp">
                     <i class="fas fa-sliders"></i>
                 </button>
-                <button class="sidebar-rail-btn" data-view="inspect" role="tab" title="Inspect: details of the selected gene, primer, read or variant">
+                <button class="sidebar-rail-btn" data-view="inspect" role="tab" title="Inspect: details of the selected gene, primer, read or variant" data-i18n-title="common:workspace.inspectHelp">
                     <i class="fas fa-magnifying-glass-plus"></i>
                     <span class="sidebar-rail-dot" hidden></span>
                 </button>
-                <button class="sidebar-rail-btn" data-view="explore" role="tab" title="Explore: search results, operons and bookmarks">
+                <button class="sidebar-rail-btn" data-view="explore" role="tab" title="Explore: search results, operons and bookmarks" data-i18n-title="common:workspace.exploreHelp">
                     <i class="fas fa-compass"></i>
                     <span class="sidebar-rail-badge" hidden></span>
                 </button>
-                <button class="sidebar-rail-btn" data-view="info" role="tab" title="Info: file information and statistics">
+                <button class="sidebar-rail-btn" data-view="info" role="tab" title="Info: file information and statistics" data-i18n-title="common:workspace.infoHelp">
                     <i class="fas fa-circle-info"></i>
                 </button>
             </nav>
 
             <aside class="sidebar collapsed" id="sidebar">
-                <div class="sidebar-view active" data-view="display" id="sidebarViewDisplay" role="tabpanel" aria-label="Display">
-                    <div class="sidebar-view-title">Display</div>
+                <div class="sidebar-view active" data-view="display" id="sidebarViewDisplay" role="tabpanel" aria-label="Display" data-i18n-aria-label="common:workspace.display">
+                    <div class="sidebar-view-title" data-i18n="common:workspace.display">Display</div>
                     <div class="sidebar-section" id="tracksSection" data-restorable="true">
                         <div class="section-header">
                             <h3>Track Control</h3>
@@ -932,7 +932,7 @@
                             <div class="feature-group-title">Core</div>
                             <label class="feature-control-item">
                                 <input type="checkbox" id="sidebarShowGenes">
-                                <span>Genes</span>
+                                <span data-i18n="common:workspace.genes">Genes</span>
                             </label>
                             <label class="feature-control-item">
                                 <input type="checkbox" id="sidebarShowCDS" checked>
@@ -951,20 +951,20 @@
                                 <input type="checkbox" id="sidebarShowRRNA" checked>
                                 <span>rRNA</span>
                             </label>
-                            <div class="feature-group-title">Regulatory</div>
+                            <div class="feature-group-title" data-i18n="common:workspace.regulatory">Regulatory</div>
                             <label class="feature-control-item">
                                 <input type="checkbox" id="sidebarShowPromoter" checked>
-                                <span>Promoters</span>
+                                <span data-i18n="common:workspace.promoters">Promoters</span>
                             </label>
                             <label class="feature-control-item">
                                 <input type="checkbox" id="sidebarShowTerminator" checked>
-                                <span>Terminators</span>
+                                <span data-i18n="common:workspace.terminators">Terminators</span>
                             </label>
                             <label class="feature-control-item">
                                 <input type="checkbox" id="sidebarShowRegulatory" checked>
                                 <span>Regulatory Sites</span>
                             </label>
-                            <div class="feature-group-title">Other</div>
+                            <div class="feature-group-title" data-i18n="common:workspace.other">Other</div>
                             <label class="feature-control-item">
                                 <input type="checkbox" id="sidebarShowSource">
                                 <span>Source Features</span>
@@ -983,7 +983,7 @@
                             </label>
                             <label class="feature-control-item">
                                 <input type="checkbox" id="sidebarShowOther" checked>
-                                <span>Other</span>
+                                <span data-i18n="common:workspace.other">Other</span>
                             </label>
                         </div>
                     </div>
@@ -995,11 +995,11 @@
                     <div class="sidebar-view-restore" hidden></div>
                 </div>
 
-                <div class="sidebar-view" data-view="inspect" data-transient="true" id="sidebarViewInspect" role="tabpanel" aria-label="Inspect">
-                    <div class="sidebar-view-title">Inspect</div>
+                <div class="sidebar-view" data-view="inspect" data-transient="true" id="sidebarViewInspect" role="tabpanel" aria-label="Inspect" data-i18n-aria-label="common:workspace.inspect">
+                    <div class="sidebar-view-title" data-i18n="common:workspace.inspect">Inspect</div>
                     <div class="sidebar-section" id="geneDetailsSection" style="display: none;">
                         <div class="section-header">
-                            <h3>Gene Details</h3>
+                            <h3 data-i18n="common:workspace.geneDetails">Gene Details</h3>
                             <div class="section-header-buttons">
                                 <button class="annotation-review-panel-btn"
                                     onclick="window.genomeBrowser.showAnnotationReviewCenter()"
@@ -1023,14 +1023,14 @@
                         <div id="geneDetailsContent" class="gene-details-content">
                             <div class="no-gene-selected">
                                 <i class="fas fa-dna gene-icon"></i>
-                                <p>Click on a gene in the Genes & Features track to view details</p>
+                                <p data-i18n="tracks:sidebar.noGeneSelected">Click on a gene in the Genes & Features track to view details</p>
                             </div>
                         </div>
                     </div>
 
                     <div class="sidebar-section" id="primerDetailsSection" style="display: none;">
                         <div class="section-header">
-                            <h3>Primer Details</h3>
+                            <h3 data-i18n="common:workspace.primerDetails">Primer Details</h3>
                             <div class="section-header-buttons">
                                 <button class="close-panel-btn" data-panel="primerDetailsSection">
                                     <i class="fas fa-times"></i>
@@ -1047,7 +1047,7 @@
 
                     <div class="sidebar-section" id="readDetailsSection" style="display: none;">
                         <div class="section-header">
-                            <h3>Read Details</h3>
+                            <h3 data-i18n="common:workspace.readDetails">Read Details</h3>
                             <button class="close-panel-btn" data-panel="readDetailsSection">
                                 <i class="fas fa-times"></i>
                             </button>
@@ -1055,14 +1055,14 @@
                         <div id="readDetailsContent" class="read-details-content" data-selectable-text tabindex="0" role="region" aria-label="Read details">
                             <div class="no-read-selected">
                                 <i class="fas fa-align-left read-icon"></i>
-                                <p>Click on a read in the Aligned Reads track to view details</p>
+                                <p data-i18n="tracks:sidebar.noReadSelected">Click on a read in the Aligned Reads track to view details</p>
                             </div>
                         </div>
                     </div>
 
                     <div class="sidebar-section" id="variantDetailsSection" style="display: none;">
                         <div class="section-header">
-                            <h3>Variant Details</h3>
+                            <h3 data-i18n="common:workspace.variantDetails">Variant Details</h3>
                             <button class="close-panel-btn" data-panel="variantDetailsSection">
                                 <i class="fas fa-times"></i>
                             </button>
@@ -1070,7 +1070,7 @@
                         <div id="variantDetailsContent" class="variant-details-content" data-selectable-text tabindex="0" role="region" aria-label="Variant details">
                             <div class="no-variant-selected">
                                 <i class="fas fa-dna variant-icon"></i>
-                                <p>Click on a variant in the VCF track to view detailed analysis</p>
+                                <p data-i18n="tracks:sidebar.noVariantSelected">Click on a variant in the VCF track to view detailed analysis</p>
                             </div>
                         </div>
                     </div>
@@ -1082,11 +1082,11 @@
                     <div class="sidebar-view-restore" hidden></div>
                 </div>
 
-                <div class="sidebar-view" data-view="explore" id="sidebarViewExplore" role="tabpanel" aria-label="Explore">
-                    <div class="sidebar-view-title">Explore</div>
+                <div class="sidebar-view" data-view="explore" id="sidebarViewExplore" role="tabpanel" aria-label="Explore" data-i18n-aria-label="common:workspace.explore">
+                    <div class="sidebar-view-title" data-i18n="common:workspace.explore">Explore</div>
                     <div class="sidebar-section" id="searchResultsSection" style="display: none;">
                         <div class="section-header">
-                            <h3>Search Results</h3>
+                            <h3 data-i18n="common:workspace.searchResults">Search Results</h3>
                             <button class="close-panel-btn" data-panel="searchResultsSection">
                                 <i class="fas fa-times"></i>
                             </button>
@@ -1098,63 +1098,63 @@
 
                     <div class="sidebar-section" id="operonsSection" data-restorable="true">
                         <div class="section-header">
-                            <h3>Operons in View</h3>
+                            <h3 data-i18n="common:workspace.operons">Operons in View</h3>
                             <button class="close-panel-btn" data-panel="operonsSection">
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
                         <div id="operonsList" class="operons-list">
-                            <p class="no-operons">No operons detected in current view</p>
+                            <p class="no-operons" data-i18n="common:workspace.noOperons">No operons detected in current view</p>
                         </div>
                     </div>
 
                     <div class="sidebar-section" id="bookmarksSection" data-restorable="true" style="display: none;">
                         <div class="section-header">
-                            <h3>Bookmarks</h3>
+                            <h3 data-i18n="common:workspace.bookmarks">Bookmarks</h3>
                             <button class="close-panel-btn" data-panel="bookmarksSection">
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
                         <div id="bookmarksContent" class="bookmarks-panel">
-                            <p class="bookmarks-empty">No bookmarks saved</p>
+                            <p class="bookmarks-empty" data-i18n="common:workspace.noBookmarks">No bookmarks saved</p>
                         </div>
                     </div>
 
                     <div class="sidebar-view-empty">
                         <i class="fas fa-compass"></i>
-                        <p>Search results, operons and bookmarks appear here.</p>
+                        <p data-i18n="common:workspace.explorePlaceholder">Search results, operons and bookmarks appear here.</p>
                     </div>
                     <div class="sidebar-view-restore" hidden></div>
                 </div>
 
-                <div class="sidebar-view" data-view="info" id="sidebarViewInfo" role="tabpanel" aria-label="Info">
-                    <div class="sidebar-view-title">Info</div>
+                <div class="sidebar-view" data-view="info" id="sidebarViewInfo" role="tabpanel" aria-label="Info" data-i18n-aria-label="common:workspace.info">
+                    <div class="sidebar-view-title" data-i18n="common:workspace.info">Info</div>
                     <div class="sidebar-section" id="fileInfoSection" data-restorable="true">
                         <div class="section-header">
-                            <h3>File Information</h3>
+                            <h3 data-i18n="common:workspace.fileInfo">File Information</h3>
                             <button class="close-panel-btn" data-panel="fileInfoSection">
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
                         <div id="fileInfo" class="file-info" data-selectable-text tabindex="0" role="region" aria-label="File information">
-                            <p class="no-file">No file loaded</p>
+                            <p class="no-file" data-i18n="common:workspace.noFile">No file loaded</p>
                         </div>
                     </div>
 
                     <div class="sidebar-section" id="statisticsSection" data-restorable="true">
                         <div class="section-header">
-                            <h3>Statistics</h3>
+                            <h3 data-i18n="common:workspace.statistics">Statistics</h3>
                             <button class="close-panel-btn" data-panel="statisticsSection">
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
                         <div id="stats" class="stats" data-selectable-text tabindex="0" role="region" aria-label="Genome statistics">
                             <div class="stat-item">
-                                <span class="stat-label">Length:</span>
+                                <span class="stat-label" data-i18n="workspace.length">Length:</span>
                                 <span class="stat-value" id="sequenceLength">-</span>
                             </div>
                             <div class="stat-item">
-                                <span class="stat-label">GC Content:</span>
+                                <span class="stat-label" data-i18n="workspace.gcLabel">GC Content:</span>
                                 <span class="stat-value" id="gcContent">-</span>
                             </div>
                             <div class="stat-item">
@@ -1222,30 +1222,30 @@
                     <div class="welcome-content">
                         <div class="welcome-drop-zone" id="welcomeDropZone">
                             <i class="fas fa-cloud-upload-alt"></i>
-                            <span>Drag &amp; drop files here</span>
-                            <small>Supported formats: FASTA, GenBank, GFF, BED, VCF, SAM/BAM, WIG, BigWig</small>
+                            <span data-i18n="common:workspace.dropFiles">Drag &amp; drop files here</span>
+                            <small data-i18n="common:workspace.formats">Supported formats: FASTA, GenBank, GFF, BED, VCF, SAM/BAM, WIG, BigWig</small>
                         </div>
-                        <p class="welcome-or-hint">or choose a file type</p>
+                        <p class="welcome-or-hint" data-i18n="common:workspace.chooseFile">or choose a file type</p>
                         <div class="welcome-buttons">
                             <button id="welcomeOpenGenomeBtn" class="btn btn-primary btn-lg">
                                 <i class="fas fa-dna"></i>
-                                <span>Genome File</span>
+                                <span data-i18n="common:workspace.genomeFile">Genome File</span>
                             </button>
                             <button id="welcomeOpenAnnotationBtn" class="btn btn-secondary btn-lg">
                                 <i class="fas fa-file"></i>
-                                <span>Annotation File</span>
+                                <span data-i18n="common:workspace.annotationFile">Annotation File</span>
                             </button>
                             <button id="welcomeOpenVariantBtn" class="btn btn-secondary btn-lg">
                                 <i class="fas fa-exclamation-triangle"></i>
-                                <span>Variant File</span>
+                                <span data-i18n="common:workspace.variantFile">Variant File</span>
                             </button>
                             <button id="welcomeOpenReadsBtn" class="btn btn-secondary btn-lg">
                                 <i class="fas fa-align-left"></i>
-                                <span>Reads File</span>
+                                <span data-i18n="common:workspace.readsFile">Reads File</span>
                             </button>
                             <button id="welcomeOpenWIGBtn" class="btn btn-secondary btn-lg">
                                 <i class="fas fa-chart-line"></i>
-                                <span>WIG/BigWig Tracks</span>
+                                <span data-i18n="common:workspace.wigFile">WIG/BigWig Tracks</span>
                             </button>
                         </div>
                     </div>
@@ -1269,7 +1269,7 @@
                                 </button>
                                 <button id="togglePrimerSequenceBtn" class="track-btn sequence-header-btn" title="Show primer binding footprints aligned with the DNA sequence" data-tooltip="Show primer binding footprints aligned with the DNA sequence" aria-label="Show primer binding footprints aligned with the DNA sequence">
                                     <i class="fas fa-vial"></i>
-                                    <span>Primers</span>
+                                    <span data-i18n="common:workspace.primers">Primers</span>
                                 </button>
                                 <button id="toggleComplementaryStrandBtn" class="track-btn sequence-header-btn" title="Show the reverse-complement strand below the forward sequence" data-tooltip="Show the reverse-complement strand below the forward sequence" aria-label="Show the reverse-complement strand below the forward sequence">
                                     <i class="fas fa-align-justify"></i>
@@ -1281,11 +1281,11 @@
                                 </button>
                                 <button id="sequenceSettingsBtn" class="track-btn sequence-header-btn" title="Open sequence track settings (colors, indicators, line height &amp; spacing)" data-tooltip="Open sequence track settings (colors, indicators, line height &amp; spacing)" aria-label="Open sequence track settings (colors, indicators, line height &amp; spacing)">
                                     <i class="fas fa-cog"></i>
-                                    <span>Settings</span>
+                                    <span data-i18n="settings:window.title">Settings</span>
                                 </button>
                                 <button id="copySequenceHeaderBtn" class="track-btn sequence-header-btn" title="Copy the sequence currently in view to the clipboard" data-tooltip="Copy the sequence currently in view to the clipboard" aria-label="Copy the sequence currently in view to the clipboard">
                                     <i class="fas fa-copy"></i>
-                                    <span>Copy</span>
+                                    <span data-i18n="buttons.copy">Copy</span>
                                 </button>
                                 <button id="toggleSequenceCollapseBtn" class="track-btn sequence-header-btn sequence-collapse-btn" title="Collapse the sequence track (keep only the header visible)" data-tooltip="Collapse the sequence track (keep only the header visible)" aria-label="Collapse the sequence track (keep only the header visible)">
                                     <i class="fas fa-chevron-down"></i>
@@ -1324,9 +1324,9 @@
                 <span id="cursorStatus" style="display:none"></span>
             </div>
             <div class="status-right">
-                <div class="mcp-server-toggle-container" title="CodeXomics MCP Server Connection">
+                <div class="mcp-server-toggle-container" title="CodeXomics MCP Server Connection" data-i18n-title="common:workspace.mcpConnection">
                     <div id="mcpBridgeStatusDot" class="mcp-bridge-status-dot"></div>
-                    <span class="mcp-server-label">MCP Bridge</span>
+                    <span class="mcp-server-label" data-i18n="common:workspace.mcpBridge">MCP Bridge</span>
                     <label class="mac-toggle">
                         <input type="checkbox" id="mcpServerToggle">
                         <span class="mac-toggle-slider"></span>
@@ -1356,7 +1356,7 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button id="modalSearchBtn" class="btn btn-primary">Search</button>
+                <button id="modalSearchBtn" class="btn btn-primary" data-i18n="common:workspace.search">Search</button>
                 <button class="btn modal-close">Cancel</button>
             </div>
         </div>
@@ -1581,8 +1581,8 @@
                 <div class="search-settings-tabs">
                     <button class="tab-button active" data-tab="basic"><i class="fas fa-search"></i> Basic</button>
                     <button class="tab-button" data-tab="scope"><i class="fas fa-globe"></i> Scope</button>
-                    <button class="tab-button" data-tab="advanced"><i class="fas fa-cogs"></i> Advanced</button>
-                    <button class="tab-button" data-tab="display"><i class="fas fa-eye"></i> Display</button>
+                    <button class="tab-button" data-tab="advanced" data-i18n="common:workspace.advanced"><i class="fas fa-cogs"></i> Advanced</button>
+                    <button class="tab-button" data-tab="display" data-i18n="common:workspace.display"><i class="fas fa-eye"></i> Display</button>
                     <button class="tab-button" data-tab="history"><i class="fas fa-history"></i> History</button>
                 </div>
 
@@ -1760,7 +1760,7 @@
                 <p class="help-text">Examples: chr1:1000-2000, 1500, chr2:500000</p>
             </div>
             <div class="modal-footer">
-                <button id="modalGotoBtn" class="btn btn-primary">Go</button>
+                <button id="modalGotoBtn" class="btn btn-primary" data-i18n="common:workspace.go">Go</button>
                 <button class="btn modal-close">Cancel</button>
             </div>
         </div>
@@ -1786,7 +1786,7 @@
                         <option value="terminator">Terminator</option>
                         <option value="regulatory">Regulatory Element</option>
                         <option value="misc_feature">Miscellaneous Feature</option>
-                        <option value="repeat_region">Repeat Region</option>
+                        <option value="repeat_region" data-i18n="common:workspace.repeatRegion">Repeat Region</option>
                         <option value="comment">Comment/Note</option>
                     </select>
                 </div>
@@ -2997,7 +2997,7 @@ Supported formats:
             </div>
             <nav class="blast-workspace-tabs" aria-label="BLAST workspace">
                 <button type="button" class="active" data-tab="blast-search" aria-controls="blast-search-tab"
-                    aria-pressed="true"><i class="fas fa-search" aria-hidden="true"></i> Search</button>
+                    aria-pressed="true" data-i18n="common:workspace.search"><i class="fas fa-search" aria-hidden="true"></i> Search</button>
                 <button type="button" data-tab="db-management" aria-controls="db-management-tab"
                     aria-pressed="false"><i class="fas fa-database" aria-hidden="true"></i> Databases</button>
             </nav>
@@ -3509,14 +3509,14 @@ Supported formats:
         aria-labelledby="settingsCenterTitle" aria-hidden="true">
         <div class="modal-content resizable settings-center-window">
             <div class="modal-header settings-center-titlebar">
-                <h3 id="settingsCenterTitle"><i class="fas fa-gear"></i> Settings</h3>
+                <h3 id="settingsCenterTitle" data-i18n="settings:window.title"><i class="fas fa-gear"></i> Settings</h3>
                 <div class="modal-controls">
                     <button type="button" class="settings-center-reset-position" title="Reset Position &amp; Size"
-                        aria-label="Reset position and size">
+                        aria-label="Reset position and size" data-i18n-title="settings:window.resetPosition" data-i18n-aria-label="settings:window.resetPositionLabel">
                         <i class="fas fa-crosshairs"></i>
                     </button>
                     <button type="button" class="modal-close settings-center-close" title="Close Settings (Esc)"
-                        aria-label="Close settings">&times;</button>
+                        aria-label="Close settings" data-i18n-title="settings:window.close" data-i18n-aria-label="settings:window.closeLabel">&times;</button>
                 </div>
             </div>
             <div class="settings-center-layout">
@@ -3525,16 +3525,16 @@ Supported formats:
                         <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
                         <input type="search" id="settingsCenterSearch" placeholder="Search settings"
                             role="combobox" aria-label="Search settings" aria-controls="settingsCenterResults"
-                            aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false">
-                        <button type="button" class="settings-center-clear-search" aria-label="Clear settings search" hidden>
+                            aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false" data-i18n-placeholder="settings:window.search" data-i18n-aria-label="settings:window.search">
+                        <button type="button" class="settings-center-clear-search" aria-label="Clear settings search" hidden data-i18n-aria-label="settings:window.clearSearch">
                             <i class="fas fa-xmark" aria-hidden="true"></i>
                         </button>
                     </div>
-                    <select id="settingsCenterSection" aria-label="Settings section"></select>
-                    <nav class="settings-center-nav" id="settingsCenterNav" aria-label="Settings sections"></nav>
+                    <select id="settingsCenterSection" aria-label="Settings section" data-i18n-aria-label="settings:window.section"></select>
+                    <nav class="settings-center-nav" id="settingsCenterNav" aria-label="Settings sections" data-i18n-aria-label="settings:window.sections"></nav>
                     <span class="settings-center-sr-only" id="settingsCenterSearchStatus" role="status"></span>
                     <div class="settings-center-results" id="settingsCenterResults" role="listbox"
-                        aria-label="Matching settings" hidden></div>
+                        aria-label="Matching settings" hidden data-i18n-aria-label="settings:window.results"></div>
                 </aside>
                 <section class="settings-center-main" aria-labelledby="settingsCenterPaneTitle">
                     <header class="settings-center-pane-header">
@@ -3563,9 +3563,9 @@ Supported formats:
     <div id="generalSettingsModal" class="modal">
         <div class="modal-content resizable llm-config-modal" style="max-width: none; width: 1080px; min-width: 520px;">
             <div class="modal-header">
-                <h3><i class="fas fa-cog"></i> General Settings</h3>
+                <h3 data-i18n="settings:general.settings"><i class="fas fa-cog"></i> General Settings</h3>
                 <div class="modal-controls">
-                    <button class="reset-position-btn" title="Reset Position &amp; Size">
+                    <button class="reset-position-btn" title="Reset Position &amp; Size" data-i18n-title="settings:window.resetPosition">
                         <i class="fas fa-crosshairs"></i>
                     </button>
                     <button class="modal-close">&times;</button>
@@ -3573,28 +3573,28 @@ Supported formats:
             </div>
             <div class="modal-body">
                 <div class="llm-provider-tabs">
-                    <button class="tab-button active" data-tab="appearance">
+                    <button class="tab-button active" data-tab="appearance" data-i18n="settings:general.appearance">
                         <i class="fas fa-palette"></i> Appearance
                     </button>
-                    <button class="tab-button" data-tab="visualization">
+                    <button class="tab-button" data-tab="visualization" data-i18n="settings:general.visualization">
                         <i class="fas fa-chart-line"></i> Visualization
                     </button>
-                    <button class="tab-button" data-tab="navigation">
+                    <button class="tab-button" data-tab="navigation" data-i18n="settings:general.navigation">
                         <i class="fas fa-compass"></i> Navigation
                     </button>
-                    <button class="tab-button" data-tab="features">
+                    <button class="tab-button" data-tab="features" data-i18n="settings:general.features">
                         <i class="fas fa-toggle-on"></i> Features
                     </button>
-                    <button class="tab-button" data-tab="caching">
+                    <button class="tab-button" data-tab="caching" data-i18n="settings:general.caching">
                         <i class="fas fa-database"></i> Caching
                     </button>
-                    <button class="tab-button" data-tab="security">
+                    <button class="tab-button" data-tab="security" data-i18n="settings:general.security">
                         <i class="fas fa-shield-alt"></i> Security
                     </button>
-                    <button class="tab-button" data-tab="export">
+                    <button class="tab-button" data-tab="export" data-i18n="settings:general.exportImport">
                         <i class="fas fa-file-export"></i> Export/Import
                     </button>
-                    <button class="tab-button" data-tab="about">
+                    <button class="tab-button" data-tab="about" data-i18n="settings:general.about">
                         <i class="fas fa-info-circle"></i> About
                     </button>
                 </div>
@@ -3603,22 +3603,21 @@ Supported formats:
                     <!-- Appearance Tab -->
                     <div id="appearance-tab" class="tab-content active">
                         <div class="settings-section">
-                            <h4><i class="fas fa-globe"></i> Language</h4>
+                            <h4 data-i18n="settings:language.heading"><i class="fas fa-globe"></i> Language</h4>
                             <div class="form-group">
-                                <label for="languageSelect">Interface Language:</label>
+                                <label for="languageSelect" data-i18n="settings:language.interface">Interface Language:</label>
                                 <select id="languageSelect" class="input-full">
-                                    <option value="en">English</option>
-                                    <option value="zh-CN">简体中文 (Chinese Simplified)</option>
+                                    <option value="en" lang="en">English</option>
+                                    <option value="zh-CN" lang="zh-CN">简体中文</option>
                                 </select>
-                                <small class="help-text">Choose your preferred language (restart may be required for
-                                    full effect)</small>
+                                <small class="help-text" data-i18n="settings:language.help">The interface language changes immediately and is saved automatically.</small>
                             </div>
                         </div>
 
                         <div class="settings-section">
-                            <h4><i class="fas fa-palette"></i> Theme Settings</h4>
+                            <h4 data-i18n="settings:appearance.theme"><i class="fas fa-palette"></i> Theme Settings</h4>
                             <div class="form-group">
-                                <span class="settings-center-field-label" id="settingsStyleLabel">UI Style</span>
+                                <span class="settings-center-field-label" id="settingsStyleLabel" data-i18n="settings:appearance.uiStyle">UI Style</span>
                                 <div class="style-preset-cards" id="stylePresetCards" role="group"
                                     aria-labelledby="settingsStyleLabel">
                                     <button type="button" class="style-preset-card active" data-style="default" aria-pressed="true">
@@ -3626,8 +3625,8 @@ Supported formats:
                                             <i class="fas fa-wand-magic-sparkles"></i>
                                         </span>
                                         <span class="style-preset-info">
-                                            <span class="style-preset-name">AI Dynamic</span>
-                                            <span class="style-preset-desc">Vibrant blue-purple gradient style</span>
+                                            <span class="style-preset-name" data-i18n="settings:appearance.dynamic">AI Dynamic</span>
+                                            <span class="style-preset-desc" data-i18n="settings:appearance.dynamicDescription">Vibrant blue-purple gradient style</span>
                                         </span>
                                     </button>
                                     <button type="button" class="style-preset-card" data-style="professional" aria-pressed="false">
@@ -3635,8 +3634,8 @@ Supported formats:
                                             <i class="fas fa-flask"></i>
                                         </span>
                                         <span class="style-preset-info">
-                                            <span class="style-preset-name">Professional</span>
-                                            <span class="style-preset-desc">Clean teal-neutral tones for scientific work</span>
+                                            <span class="style-preset-name" data-i18n="settings:appearance.professional">Professional</span>
+                                            <span class="style-preset-desc" data-i18n="settings:appearance.professionalDescription">Clean teal-neutral tones for scientific work</span>
                                         </span>
                                     </button>
                                     <button type="button" class="style-preset-card" data-style="minimal" aria-pressed="false">
@@ -3644,8 +3643,8 @@ Supported formats:
                                             <i class="fas fa-feather"></i>
                                         </span>
                                         <span class="style-preset-info">
-                                            <span class="style-preset-name">Minimal</span>
-                                            <span class="style-preset-desc">Elegant warm-gray with amber accent</span>
+                                            <span class="style-preset-name" data-i18n="settings:appearance.minimal">Minimal</span>
+                                            <span class="style-preset-desc" data-i18n="settings:appearance.minimalDescription">Elegant warm-gray with amber accent</span>
                                         </span>
                                     </button>
                                     <button type="button" class="style-preset-card" data-style="pastel" aria-pressed="false">
@@ -3653,8 +3652,8 @@ Supported formats:
                                             <i class="fas fa-cloud"></i>
                                         </span>
                                         <span class="style-preset-info">
-                                            <span class="style-preset-name">Pastel</span>
-                                            <span class="style-preset-desc">Soft lavender-rose with light airy tones</span>
+                                            <span class="style-preset-name" data-i18n="settings:appearance.pastel">Pastel</span>
+                                            <span class="style-preset-desc" data-i18n="settings:appearance.pastelDescription">Soft lavender-rose with light airy tones</span>
                                         </span>
                                     </button>
                                     <button type="button" class="style-preset-card" data-style="amy" aria-pressed="false">
@@ -3663,7 +3662,7 @@ Supported formats:
                                         </span>
                                         <span class="style-preset-info">
                                             <span class="style-preset-name">Amy</span>
-                                            <span class="style-preset-desc">Bright pink-blue tones with a soft airy feel</span>
+                                            <span class="style-preset-desc" data-i18n="settings:appearance.amyDescription">Bright pink-blue tones with a soft airy feel</span>
                                         </span>
                                     </button>
                                     <button type="button" class="style-preset-card" data-style="red" aria-pressed="false">
@@ -3671,8 +3670,8 @@ Supported formats:
                                             <i class="fas fa-fire"></i>
                                         </span>
                                         <span class="style-preset-info">
-                                            <span class="style-preset-name">Red</span>
-                                            <span class="style-preset-desc">Focused crimson tones with warm light surfaces</span>
+                                            <span class="style-preset-name" data-i18n="settings:appearance.red">Red</span>
+                                            <span class="style-preset-desc" data-i18n="settings:appearance.redDescription">Focused crimson tones with warm light surfaces</span>
                                         </span>
                                     </button>
                                     <button type="button" class="style-preset-card" data-style="elegant" aria-pressed="false">
@@ -3680,8 +3679,8 @@ Supported formats:
                                             <i class="fas fa-gem"></i>
                                         </span>
                                         <span class="style-preset-info">
-                                            <span class="style-preset-name">Elegant Gray</span>
-                                            <span class="style-preset-desc">Sophisticated monochrome with silver accents</span>
+                                            <span class="style-preset-name" data-i18n="settings:appearance.elegantGray">Elegant Gray</span>
+                                            <span class="style-preset-desc" data-i18n="settings:appearance.elegantDescription">Sophisticated monochrome with silver accents</span>
                                         </span>
                                     </button>
                                     <button type="button" class="style-preset-card" data-style="midnight" aria-pressed="false">
@@ -3689,46 +3688,46 @@ Supported formats:
                                             <i class="fas fa-snowflake"></i>
                                         </span>
                                         <span class="style-preset-info">
-                                            <span class="style-preset-name">Midnight</span>
-                                            <span class="style-preset-desc">Deep navy with icy cyan-blue accents</span>
+                                            <span class="style-preset-name" data-i18n="settings:appearance.midnight">Midnight</span>
+                                            <span class="style-preset-desc" data-i18n="settings:appearance.midnightDescription">Deep navy with icy cyan-blue accents</span>
                                         </span>
                                     </button>
                                 </div>
-                                <small class="help-text">Choose the overall interface style preset</small>
+                                <small class="help-text" data-i18n="settings:appearance.chooseStyle">Choose the overall interface style preset</small>
                             </div>
                             <div class="form-group">
-                                <label for="accentColor">Accent Color:</label>
+                                <label for="accentColor" data-i18n="settings:appearance.accentColor">Accent Color:</label>
                                 <div class="color-picker-group">
                                     <input type="color" id="accentColor" value="#667eea">
-                                    <button id="resetAccentColor" class="btn btn-sm">Reset</button>
+                                    <button id="resetAccentColor" class="btn btn-sm" data-i18n="buttons.reset">Reset</button>
                                 </div>
-                                <small class="help-text">Customize the primary accent color (overridden by UI Style)</small>
+                                <small class="help-text" data-i18n="settings:appearance.accentHelp">Customize the primary accent color (overridden by UI Style)</small>
                             </div>
                         </div>
 
                         <div class="settings-section">
-                            <h4><i class="fas fa-text-height"></i> Typography</h4>
+                            <h4 data-i18n="settings:appearance.typography"><i class="fas fa-text-height"></i> Typography</h4>
                             <div class="settings-center-field-grid">
                                 <div class="form-group">
-                                    <label for="fontSize">Base Font Size:</label>
+                                    <label for="fontSize" data-i18n="settings:appearance.baseFontSize">Base Font Size:</label>
                                     <select id="fontSize" class="input-full">
-                                        <option value="small">Small (13px)</option>
-                                        <option value="medium" selected>Medium (14px)</option>
-                                        <option value="large">Large (16px)</option>
-                                        <option value="extra-large">Extra Large (18px)</option>
+                                        <option value="small" data-i18n="settings:appearance.smallFont">Small (13px)</option>
+                                        <option value="medium" selected data-i18n="settings:appearance.mediumFont">Medium (14px)</option>
+                                        <option value="large" data-i18n="settings:appearance.largeFont">Large (16px)</option>
+                                        <option value="extra-large" data-i18n="settings:appearance.extraLargeFont">Extra Large (18px)</option>
                                     </select>
                                 </div>
                                 <div class="form-group">
-                                    <label for="fontFamily">Interface Font:</label>
+                                    <label for="fontFamily" data-i18n="settings:appearance.interfaceFont">Interface Font:</label>
                                     <select id="fontFamily" class="input-full">
-                                        <option value="system">System Default</option>
-                                        <option value="inter">Inter (Recommended)</option>
+                                        <option value="system" data-i18n="settings:appearance.systemFont">System Default</option>
+                                        <option value="inter" data-i18n="settings:appearance.recommendedFont">Inter (Recommended)</option>
                                         <option value="roboto">Roboto</option>
                                         <option value="open-sans">Open Sans</option>
                                     </select>
                                 </div>
                                 <div class="form-group">
-                                    <label for="sequenceFont">Sequence Font:</label>
+                                    <label for="sequenceFont" data-i18n="settings:appearance.sequenceFont">Sequence Font:</label>
                                     <select id="sequenceFont" class="input-full">
                                         <option value="courier">Courier New</option>
                                         <option value="monaco">Monaco</option>
@@ -3740,33 +3739,33 @@ Supported formats:
                         </div>
 
                         <div class="settings-section">
-                            <h4><i class="fas fa-desktop"></i> Interface</h4>
+                            <h4 data-i18n="settings:appearance.interface"><i class="fas fa-desktop"></i> Interface</h4>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:appearance.iconsOnly">
                                     <input type="checkbox" id="genomeToolbarIconsOnly">
                                     Show Only Icons in the Genome Toolbar
                                 </label>
                             </div>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:appearance.compact">
                                     <input type="checkbox" id="compactMode">
                                     Compact Mode
                                 </label>
-                                <small class="help-text">Reduce spacing and padding for more content visibility</small>
+                                <small class="help-text" data-i18n="settings:appearance.compactHelp">Reduce spacing and padding for more content visibility</small>
                             </div>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:appearance.welcome">
                                     <input type="checkbox" id="showWelcomeScreen" checked>
                                     Show Welcome Screen
                                 </label>
-                                <small class="help-text">Display welcome screen when no file is loaded</small>
+                                <small class="help-text" data-i18n="settings:appearance.welcomeHelp">Display welcome screen when no file is loaded</small>
                             </div>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:appearance.animations">
                                     <input type="checkbox" id="enableAnimations" checked>
                                     Enable Animations
                                 </label>
-                                <small class="help-text">Interface transitions and animations: fades, slides, hover
+                                <small class="help-text" data-i18n="settings:appearance.animationsHelp">Interface transitions and animations: fades, slides, hover
                                     effects and pulsing highlights. Turn off for a calmer screen or on slower devices;
                                     loading spinners keep turning.</small>
                             </div>
@@ -3776,65 +3775,65 @@ Supported formats:
                     <!-- Visualization Tab -->
                     <div id="visualization-tab" class="tab-content">
                         <div class="settings-section">
-                            <h4><i class="fas fa-layer-group"></i> Tracks</h4>
+                            <h4 data-i18n="settings:visualization.tracks"><i class="fas fa-layer-group"></i> Tracks</h4>
                             <div class="form-group">
-                                <label for="maxGenesDisplay">Maximum Genes to Display:</label>
+                                <label for="maxGenesDisplay" data-i18n="settings:visualization.maxGenes">Maximum Genes to Display:</label>
                                 <input type="number" id="maxGenesDisplay" value="1000" min="100" max="10000"
                                     class="input-full">
-                                <small class="help-text">Limit gene display to improve performance</small>
+                                <small class="help-text" data-i18n="settings:visualization.maxGenesHelp">Limit gene display to improve performance</small>
                             </div>
                             <div class="form-group">
-                                <label for="trackHeight">Default Track Height:</label>
+                                <label for="trackHeight" data-i18n="settings:visualization.defaultTrackHeight">Default Track Height:</label>
                                 <select id="trackHeight" class="input-full">
-                                    <option value="compact">Compact (60px)</option>
-                                    <option value="normal" selected>Normal (80px)</option>
-                                    <option value="expanded">Expanded (120px)</option>
+                                    <option value="compact" data-i18n="settings:visualization.compactHeight">Compact (60px)</option>
+                                    <option value="normal" selected data-i18n="settings:visualization.normalHeight">Normal (80px)</option>
+                                    <option value="expanded" data-i18n="settings:visualization.expandedHeight">Expanded (120px)</option>
                                 </select>
                             </div>
                         </div>
 
                         <div class="settings-section">
-                            <h4><i class="fas fa-align-justify"></i> Sequence Display</h4>
+                            <h4 data-i18n="settings:visualization.sequence"><i class="fas fa-align-justify"></i> Sequence Display</h4>
                             <div class="form-group">
-                                <label for="minLineSpacing">Minimum Line Spacing (px):</label>
+                                <label for="minLineSpacing" data-i18n="settings:visualization.minSpacing">Minimum Line Spacing (px):</label>
                                 <input type="number" id="minLineSpacing" value="12" min="2" max="20" step="1"
                                     class="input-full">
-                                <small class="help-text">Minimum spacing between sequence lines to ensure readability
+                                <small class="help-text" data-i18n="settings:visualization.minSpacingHelp">Minimum spacing between sequence lines to ensure readability
                                     (default: 12px)</small>
                             </div>
                         </div>
 
                         <!-- Three independent parts of a drag: what is drawn, what moves, and the sequence panel -->
                         <div class="settings-section">
-                            <h4><i class="fas fa-arrows-alt-h"></i> Dragging the View</h4>
+                            <h4 data-i18n="settings:visualization.drag"><i class="fas fa-arrows-alt-h"></i> Dragging the View</h4>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:visualization.liveRender">
                                     <input type="checkbox" id="dragUpdateGeneFeatures">
                                     Live-Render New Region While Dragging
                                 </label>
-                                <small class="help-text">Draw the region scrolling into view while you drag: genes,
+                                <small class="help-text" data-i18n="settings:visualization.liveRenderHelp">Draw the region scrolling into view while you drag: genes,
                                     aligned reads, GC content and the other tracks fill in as you go. When off
                                     (default), the tracks slide as a picture and the new region is drawn once you
                                     release. Uses more CPU and reads I/O.</small>
                             </div>
                             <div class="form-group" id="enableGlobalDraggingGroup">
-                                <label>
+                                <label data-i18n="settings:visualization.moveTogether">
                                     <input type="checkbox" id="enableGlobalDragging" checked>
                                     Move All Tracks Together
                                 </label>
-                                <small class="help-text">Every track slides with the mouse while you drag. When off,
+                                <small class="help-text" data-i18n="settings:visualization.moveTogetherHelp">Every track slides with the mouse while you drag. When off,
                                     only the track you grab slides and the others jump to the new place on
                                     release.</small>
                                 <small class="help-text setting-override-note" id="enableGlobalDraggingOverride"
-                                    hidden>Not used while Live-Render New Region While Dragging is on: live rendering
+                                    hidden data-i18n="settings:visualization.liveMovesAll">Not used while Live-Render New Region While Dragging is on: live rendering
                                     always moves every track.</small>
                             </div>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:visualization.dragSequence">
                                     <input type="checkbox" id="dragRealtimeSequenceUpdate">
                                     Update Sequence Panel While Dragging
                                 </label>
-                                <small class="help-text">Redraw the bottom sequence panel during a drag. When off
+                                <small class="help-text" data-i18n="settings:visualization.dragSequenceHelp">Redraw the bottom sequence panel during a drag. When off
                                     (default), it is redrawn once when you release. Works with either setting
                                     above.</small>
                             </div>
@@ -3844,64 +3843,64 @@ Supported formats:
                     <!-- Navigation Tab -->
                     <div id="navigation-tab" class="tab-content">
                         <div class="settings-section">
-                            <h4><i class="fas fa-mouse"></i> Mouse Wheel Zoom</h4>
+                            <h4 data-i18n="settings:navigation.wheel"><i class="fas fa-mouse"></i> Mouse Wheel Zoom</h4>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:navigation.wheelEnabled">
                                     <input type="checkbox" id="enableWheelZoom" checked>
                                     Enable Mouse Wheel Zoom
                                 </label>
-                                <small class="help-text">Use mouse wheel to zoom in/out on the genome browser</small>
+                                <small class="help-text" data-i18n="settings:navigation.wheelHelp">Use mouse wheel to zoom in/out on the genome browser</small>
                             </div>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:navigation.cursor">
                                     <input type="checkbox" id="wheelZoomToCursor" checked>
                                     Zoom to Cursor Position
                                 </label>
-                                <small class="help-text">Zoom centered on cursor position instead of viewport
+                                <small class="help-text" data-i18n="settings:navigation.cursorHelp">Zoom centered on cursor position instead of viewport
                                     center</small>
                             </div>
                             <div class="form-group">
-                                <label for="wheelZoomSensitivity">Zoom Sensitivity:</label>
+                                <label for="wheelZoomSensitivity" data-i18n="settings:navigation.sensitivity">Zoom Sensitivity:</label>
                                 <input type="range" id="wheelZoomSensitivity" min="0.05" max="0.5" step="0.05"
                                     value="0.1" class="input-full">
-                                <small class="help-text">Adjust mouse wheel zoom sensitivity (0.05 = slow, 0.5 =
+                                <small class="help-text" data-i18n="settings:navigation.sensitivityHelp">Adjust mouse wheel zoom sensitivity (0.05 = slow, 0.5 =
                                     fast)</small>
-                                <div class="range-display">Current: <span id="wheelZoomSensitivityValue">0.1</span>
+                                <div class="range-display" data-i18n="settings:navigation.current">Current: <span id="wheelZoomSensitivityValue">0.1</span>
                                 </div>
                             </div>
                             <div class="settings-center-field-grid">
                                 <div class="form-group">
-                                    <label for="wheelZoomMinRange">Minimum Zoom Range (bp):</label>
+                                    <label for="wheelZoomMinRange" data-i18n="settings:navigation.minRange">Minimum Zoom Range (bp):</label>
                                     <input type="number" id="wheelZoomMinRange" value="100" min="10" max="10000"
                                         class="input-full">
-                                    <small class="help-text">Minimum genomic range when fully zoomed in</small>
+                                    <small class="help-text" data-i18n="settings:navigation.minRangeHelp">Minimum genomic range when fully zoomed in</small>
                                 </div>
                                 <div class="form-group">
-                                    <label for="wheelZoomMaxRange">Maximum Zoom Range (bp):</label>
+                                    <label for="wheelZoomMaxRange" data-i18n="settings:navigation.maxRange">Maximum Zoom Range (bp):</label>
                                     <input type="number" id="wheelZoomMaxRange" value="1000000" min="1000" max="10000000"
                                         class="input-full">
-                                    <small class="help-text">Maximum genomic range when fully zoomed out</small>
+                                    <small class="help-text" data-i18n="settings:navigation.maxRangeHelp">Maximum genomic range when fully zoomed out</small>
                                 </div>
                             </div>
                         </div>
 
                         <div class="settings-section">
-                            <h4><i class="fas fa-search"></i> Search</h4>
+                            <h4 data-i18n="settings:navigation.search"><i class="fas fa-search"></i> Search</h4>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:navigation.fuzzy">
                                     <input type="checkbox" id="enableFuzzySearch" checked>
                                     Enable Fuzzy Search
                                 </label>
-                                <small class="help-text">Allow approximate matches in search</small>
+                                <small class="help-text" data-i18n="settings:navigation.fuzzyHelp">Allow approximate matches in search</small>
                             </div>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:navigation.autocomplete">
                                     <input type="checkbox" id="enableAutoComplete" checked>
                                     Enable Search Auto-complete
                                 </label>
                             </div>
                             <div class="form-group">
-                                <label for="searchHistorySize">Search History Size:</label>
+                                <label for="searchHistorySize" data-i18n="settings:navigation.historySize">Search History Size:</label>
                                 <input type="number" id="searchHistorySize" value="50" min="10" max="200"
                                     class="input-full">
                             </div>
@@ -3911,65 +3910,65 @@ Supported formats:
                     <!-- Features Tab -->
                     <div id="features-tab" class="tab-content">
                         <div class="settings-section">
-                            <h4><i class="fas fa-dna"></i> Sequence Features</h4>
+                            <h4 data-i18n="settings:features.sequence"><i class="fas fa-dna"></i> Sequence Features</h4>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:features.gc">
                                     <input type="checkbox" id="enableGCContent" checked>
                                     Enable GC Content Analysis
                                 </label>
                             </div>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:features.translation">
                                     <input type="checkbox" id="enableProteinTranslation" checked>
                                     Enable Protein Translation
                                 </label>
                             </div>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:features.operon">
                                     <input type="checkbox" id="enableOperonPrediction" checked>
                                     Enable Operon Prediction
                                 </label>
-                                <small class="help-text">Automatically predict and group genes into operons</small>
+                                <small class="help-text" data-i18n="settings:features.operonHelp">Automatically predict and group genes into operons</small>
                             </div>
                         </div>
 
                         <div class="settings-section">
-                            <h4><i class="fas fa-robot"></i> AI Features</h4>
+                            <h4 data-i18n="settings:features.ai"><i class="fas fa-robot"></i> AI Features</h4>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:features.llm">
                                     <input type="checkbox" id="enableLLMIntegration" checked>
                                     Enable LLM Integration
                                 </label>
-                                <small class="help-text">Allow AI assistance for genomic analysis</small>
+                                <small class="help-text" data-i18n="settings:features.llmHelp">Allow AI assistance for genomic analysis</small>
                             </div>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:features.suggestions">
                                     <input type="checkbox" id="enableContextualSuggestions" checked>
                                     Enable Contextual Suggestions
                                 </label>
-                                <small class="help-text">Show relevant suggestions based on current context</small>
+                                <small class="help-text" data-i18n="settings:features.suggestionsHelp">Show relevant suggestions based on current context</small>
                             </div>
                         </div>
 
                         <div class="settings-section">
-                            <h4><i class="fas fa-external-link-alt"></i> External Tools</h4>
+                            <h4 data-i18n="settings:features.external"><i class="fas fa-external-link-alt"></i> External Tools</h4>
                             <div class="form-group">
-                                <label for="deepGeneResearchUrl">Deep Gene Research URL:</label>
+                                <label for="deepGeneResearchUrl" data-i18n="settings:features.dgr">Deep Gene Research URL:</label>
                                 <input type="url" id="deepGeneResearchUrl" value="http://localhost:3000/"
                                     class="input-full">
-                                <small class="help-text">URL for the Deep Gene Research web interface</small>
+                                <small class="help-text" data-i18n="settings:features.dgrHelp">URL for the Deep Gene Research web interface</small>
                             </div>
                             <div class="form-group">
-                                <label for="chopchopUrl">CHOPCHOP CRISPR Toolbox URL:</label>
+                                <label for="chopchopUrl" data-i18n="settings:features.chopchop">CHOPCHOP CRISPR Toolbox URL:</label>
                                 <input type="url" id="chopchopUrl" value="https://chopchop.cbu.uib.no/"
                                     class="input-full">
-                                <small class="help-text">URL for the CHOPCHOP CRISPR Toolbox web interface</small>
+                                <small class="help-text" data-i18n="settings:features.chopchopHelp">URL for the CHOPCHOP CRISPR Toolbox web interface</small>
                             </div>
                             <div class="form-group">
-                                <label for="progenFixerUrl">ProGenFixer URL:</label>
+                                <label for="progenFixerUrl" data-i18n="settings:features.progenfixer">ProGenFixer URL:</label>
                                 <input type="url" id="progenFixerUrl" value="https://progenfixer.biodesign.ac.cn"
                                     class="input-full">
-                                <small class="help-text">URL for the ProGenFixer web interface</small>
+                                <small class="help-text" data-i18n="settings:features.progenfixerHelp">URL for the ProGenFixer web interface</small>
                             </div>
                         </div>
                     </div>
@@ -3977,20 +3976,20 @@ Supported formats:
                     <!-- Caching Tab -->
                     <div id="caching-tab" class="tab-content">
                         <div class="settings-section">
-                            <h4><i class="fas fa-database"></i> Caching</h4>
+                            <h4 data-i18n="settings:general.caching"><i class="fas fa-database"></i> Caching</h4>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:system.cacheEnabled">
                                     <input type="checkbox" id="enableFileCache" checked>
                                     Enable File Caching
                                 </label>
-                                <small class="help-text">Cache processed files for faster loading</small>
+                                <small class="help-text" data-i18n="settings:system.cacheHelp">Cache processed files for faster loading</small>
                             </div>
                             <div class="form-group">
-                                <label for="cacheSize">Cache Size Limit (MB):</label>
+                                <label for="cacheSize" data-i18n="settings:system.cacheSize">Cache Size Limit (MB):</label>
                                 <input type="number" id="cacheSize" value="500" min="100" max="2000" class="input-full">
                             </div>
                             <div class="form-group">
-                                <button id="clearCacheBtn" class="btn btn-secondary">
+                                <button id="clearCacheBtn" class="btn btn-secondary" data-i18n="settings:system.clearCache">
                                     <i class="fas fa-trash"></i>
                                     Clear Cache
                                 </button>
@@ -4001,86 +4000,86 @@ Supported formats:
                     <!-- Security Tab -->
                     <div id="security-tab" class="tab-content">
                         <div class="settings-section">
-                            <h4><i class="fas fa-lock"></i> Runtime Protection</h4>
+                            <h4 data-i18n="settings:system.protection"><i class="fas fa-lock"></i> Runtime Protection</h4>
                             <div class="system-info">
                                 <div class="info-row">
-                                    <span class="info-label">Renderer Node.js Guard:</span>
-                                    <span class="info-value">Enabled</span>
+                                    <span class="info-label" data-i18n="settings:system.nodeGuard">Renderer Node.js Guard:</span>
+                                    <span class="info-value" data-i18n="settings:system.enabled">Enabled</span>
                                 </div>
                                 <div class="info-row">
-                                    <span class="info-label">File Permission Broker:</span>
-                                    <span class="info-value">Enabled</span>
+                                    <span class="info-label" data-i18n="settings:system.fileBroker">File Permission Broker:</span>
+                                    <span class="info-value" data-i18n="settings:system.enabled">Enabled</span>
                                 </div>
                                 <div class="info-row">
-                                    <span class="info-label">HTML Sanitization:</span>
-                                    <span class="info-value">Enabled</span>
+                                    <span class="info-label" data-i18n="settings:system.htmlSanitization">HTML Sanitization:</span>
+                                    <span class="info-value" data-i18n="settings:system.enabled">Enabled</span>
                                 </div>
                             </div>
                         </div>
 
                         <div class="settings-section">
-                            <h4><i class="fas fa-folder-shield"></i> File & AI Safety</h4>
+                            <h4 data-i18n="settings:system.fileAiSafety"><i class="fas fa-folder-shield"></i> File & AI Safety</h4>
                             <div class="form-group">
-                                <label for="securityProfile">Security Profile:</label>
+                                <label for="securityProfile" data-i18n="settings:system.securityProfile">Security Profile:</label>
                                 <select id="securityProfile" class="input-full">
-                                    <option value="balanced" selected>Balanced</option>
-                                    <option value="strict">Strict</option>
-                                    <option value="research">Research Workflow</option>
+                                    <option value="balanced" selected data-i18n="settings:system.balanced">Balanced</option>
+                                    <option value="strict" data-i18n="settings:system.strict">Strict</option>
+                                    <option value="research" data-i18n="settings:system.researchWorkflow">Research Workflow</option>
                                 </select>
-                                <small class="help-text">Sets the default posture for AI-assisted file and network actions</small>
+                                <small class="help-text" data-i18n="settings:system.profileHelp">Sets the default posture for AI-assisted file and network actions</small>
                             </div>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:system.disableAiSecurity">
                                     <input type="checkbox" id="disableAiSecurityRestrictions">
                                     Disable all AI security restrictions
                                 </label>
-                                <small class="help-text">Allows AI tools to bypass execution limits and approved-directory file checks</small>
+                                <small class="help-text" data-i18n="settings:system.disableAiSecurityHelp">Allows AI tools to bypass execution limits and approved-directory file checks</small>
                             </div>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:system.warnOnWrite">
                                     <input type="checkbox" id="warnBeforeAiFileWrites" checked>
                                     Warn before AI-initiated file writes
                                 </label>
-                                <small class="help-text">Show an explicit warning before AI tools create or overwrite files</small>
+                                <small class="help-text" data-i18n="settings:system.warnOnWriteHelp">Show an explicit warning before AI tools create or overwrite files</small>
                             </div>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:system.warnOnDownload">
                                     <input type="checkbox" id="warnBeforeInternetDownloads" checked>
                                     Warn before internet downloads
                                 </label>
-                                <small class="help-text">Require extra visibility before tools download files from URLs</small>
+                                <small class="help-text" data-i18n="settings:system.warnOnDownloadHelp">Require extra visibility before tools download files from URLs</small>
                             </div>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:system.securityNotifications">
                                     <input type="checkbox" id="showSecurityNotifications" checked>
                                     Show security notifications
                                 </label>
-                                <small class="help-text">Display notifications when CodeXomics blocks or reroutes unsafe access</small>
+                                <small class="help-text" data-i18n="settings:system.securityNotificationsHelp">Display notifications when CodeXomics blocks or reroutes unsafe access</small>
                             </div>
                         </div>
 
                         <div class="settings-section">
-                            <h4><i class="fas fa-puzzle-piece"></i> Plugin Safety</h4>
+                            <h4 data-i18n="settings:system.pluginSafety"><i class="fas fa-puzzle-piece"></i> Plugin Safety</h4>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:system.pluginValidation">
                                     <input type="checkbox" id="enablePluginSecurityValidation">
                                     Enable plugin security validation
                                 </label>
-                                <small class="help-text">Analyze plugin install plans before marketplace installation</small>
+                                <small class="help-text" data-i18n="settings:system.pluginValidationHelp">Analyze plugin install plans before marketplace installation</small>
                             </div>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:system.pluginSandbox">
                                     <input type="checkbox" id="enablePluginSandboxMode" checked>
                                     Enable plugin sandbox mode
                                 </label>
-                                <small class="help-text">Run plugins with restricted capabilities where supported</small>
+                                <small class="help-text" data-i18n="settings:system.pluginSandboxHelp">Run plugins with restricted capabilities where supported</small>
                             </div>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:system.blockSources">
                                     <input type="checkbox" id="blockUntrustedPluginSources" checked>
                                     Block untrusted plugin sources
                                 </label>
-                                <small class="help-text">Keep marketplace installs limited to configured trusted sources</small>
+                                <small class="help-text" data-i18n="settings:system.blockSourcesHelp">Keep marketplace installs limited to configured trusted sources</small>
                             </div>
                         </div>
                     </div>
@@ -4088,24 +4087,24 @@ Supported formats:
                     <!-- Export/Import Tab -->
                     <div id="export-tab" class="tab-content">
                         <div class="settings-section">
-                            <h4><i class="fas fa-file-export"></i> Export Settings</h4>
+                            <h4 data-i18n="settings:backup.export"><i class="fas fa-file-export"></i> Export Settings</h4>
                             <div class="form-group">
-                                <label for="defaultExportFormat">Default Export Format:</label>
+                                <label for="defaultExportFormat" data-i18n="settings:backup.format">Default Export Format:</label>
                                 <select id="defaultExportFormat" class="input-full">
-                                    <option value="png">PNG Image</option>
-                                    <option value="svg" selected>SVG Vector</option>
-                                    <option value="pdf">PDF Document</option>
-                                    <option value="json">JSON Data</option>
+                                    <option value="png" data-i18n="settings:backup.png">PNG Image</option>
+                                    <option value="svg" selected data-i18n="settings:backup.svg">SVG Vector</option>
+                                    <option value="pdf" data-i18n="settings:backup.pdf">PDF Document</option>
+                                    <option value="json" data-i18n="settings:backup.json">JSON Data</option>
                                 </select>
                             </div>
                             <div class="form-group">
-                                <label for="exportResolution">Export Resolution (DPI):</label>
+                                <label for="exportResolution" data-i18n="settings:backup.dpi">Export Resolution (DPI):</label>
                                 <input type="number" id="exportResolution" value="300" min="72" max="600"
                                     class="input-full">
-                                <small class="help-text">Higher values produce better quality but larger files</small>
+                                <small class="help-text" data-i18n="settings:backup.dpiHelp">Higher values produce better quality but larger files</small>
                             </div>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:backup.metadata">
                                     <input type="checkbox" id="includeMetadata" checked>
                                     Include Metadata in Exports
                                 </label>
@@ -4113,16 +4112,16 @@ Supported formats:
                         </div>
 
                         <div class="settings-section">
-                            <h4><i class="fas fa-file-import"></i> Import Settings</h4>
+                            <h4 data-i18n="settings:backup.import"><i class="fas fa-file-import"></i> Import Settings</h4>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:backup.validate">
                                     <input type="checkbox" id="validateFileFormat" checked>
                                     Validate File Format on Import
                                 </label>
-                                <small class="help-text">Check file integrity before processing</small>
+                                <small class="help-text" data-i18n="settings:backup.validateHelp">Check file integrity before processing</small>
                             </div>
                             <div class="form-group">
-                                <label>
+                                <label data-i18n="settings:backup.autoDetect">
                                     <input type="checkbox" id="autoDetectFormat" checked>
                                     Auto-detect File Format
                                 </label>
@@ -4130,30 +4129,30 @@ Supported formats:
                         </div>
 
                         <div class="settings-section">
-                            <h4><i class="fas fa-save"></i> Backup & Restore</h4>
+                            <h4 data-i18n="settings:backup.backupRestore"><i class="fas fa-save"></i> Backup & Restore</h4>
                             <div class="form-group">
-                                <button id="exportSettingsBtn" class="btn btn-primary">
+                                <button id="exportSettingsBtn" class="btn btn-primary" data-i18n="settings:backup.exportAll">
                                     <i class="fas fa-download"></i>
                                     Export All Settings
                                 </button>
-                                <small class="help-text">Save every setting to a file you can import on another
+                                <small class="help-text" data-i18n="settings:backup.exportHelp">Save every setting to a file you can import on another
                                     computer. API keys, tokens and passwords are not included.</small>
                             </div>
                             <div class="form-group">
                                 <input type="file" id="importSettingsFile" accept=".json" style="display: none;">
-                                <button id="importSettingsBtn" class="btn btn-secondary">
+                                <button id="importSettingsBtn" class="btn btn-secondary" data-i18n="settings:backup.import">
                                     <i class="fas fa-upload"></i>
                                     Import Settings
                                 </button>
-                                <small class="help-text">Load settings from an exported file. API keys already on this
+                                <small class="help-text" data-i18n="settings:backup.importHelp">Load settings from an exported file. API keys already on this
                                     computer are kept.</small>
                             </div>
                             <div class="form-group">
-                                <button id="resetAllSettingsBtn" class="btn btn-warning">
+                                <button id="resetAllSettingsBtn" class="btn btn-warning" data-i18n="settings:backup.reset">
                                     <i class="fas fa-undo"></i>
                                     Reset General Settings
                                 </button>
-                                <small class="help-text">Restore Appearance, Visualization, Navigation, Features,
+                                <small class="help-text" data-i18n="settings:backup.resetHelp">Restore Appearance, Visualization, Navigation, Features,
                                     Caching and Security to their defaults. Model providers, ChatBox, agents, MCP
                                     servers and tools keep their settings.</small>
                             </div>
@@ -4170,19 +4169,19 @@ Supported formats:
                                     <p id="about-version">Version unavailable</p>
                                 </div>
                             </div>
-                            <p class="settings-about-description">
+                            <p class="settings-about-description" data-i18n="settings:about.description">
                                 An AI-native desktop genome browser for exploring genomic tracks, running analyses
                                 from ChatBox, and reviewing annotation proposals. Extend the workspace with plugins
                                 and Model Context Protocol (MCP) integrations.
                             </p>
                             <div class="support-links">
                                 <button type="button" class="btn btn-secondary"
-                                    data-external-url="https://github.com/Scilence2022/CodeXomics/blob/main/CHANGELOG.md">
+                                    data-external-url="https://github.com/Scilence2022/CodeXomics/blob/main/CHANGELOG.md" data-i18n="settings:about.changelog">
                                     <i class="fas fa-list-ul" aria-hidden="true"></i>
                                     Changelog
                                 </button>
                                 <button type="button" class="btn btn-secondary"
-                                    data-external-url="https://github.com/Scilence2022/CodeXomics/releases">
+                                    data-external-url="https://github.com/Scilence2022/CodeXomics/releases" data-i18n="settings:about.releases">
                                     <i class="fas fa-download" aria-hidden="true"></i>
                                     Releases &amp; Downloads
                                 </button>
@@ -4190,20 +4189,20 @@ Supported formats:
                         </section>
 
                         <div class="settings-section">
-                            <h4><i class="fas fa-book" aria-hidden="true"></i> Documentation &amp; Support</h4>
+                            <h4 data-i18n="settings:about.docs"><i class="fas fa-book" aria-hidden="true"></i> Documentation &amp; Support</h4>
                             <div class="support-links">
                                 <button type="button" class="btn btn-secondary"
-                                    data-external-url="https://scilence2022.github.io/CodeXomics/user-guides/USER_GUIDE/">
+                                    data-external-url="https://scilence2022.github.io/CodeXomics/user-guides/USER_GUIDE/" data-i18n="settings:about.guide">
                                     <i class="fas fa-book-open"></i>
                                     User Guide
                                 </button>
                                 <button type="button" class="btn btn-secondary"
-                                    data-external-url="https://scilence2022.github.io/CodeXomics/user-guides/FAQ/">
+                                    data-external-url="https://scilence2022.github.io/CodeXomics/user-guides/FAQ/" data-i18n="settings:about.faq">
                                     <i class="fas fa-question-circle"></i>
                                     FAQ
                                 </button>
                                 <button type="button" class="btn btn-secondary"
-                                    data-external-url="https://github.com/Scilence2022/CodeXomics/issues">
+                                    data-external-url="https://github.com/Scilence2022/CodeXomics/issues" data-i18n="settings:about.report">
                                     <i class="fas fa-bug"></i>
                                     Report Issues
                                 </button>
@@ -4211,32 +4210,32 @@ Supported formats:
                         </div>
 
                         <div class="settings-section">
-                            <h4><i class="fas fa-desktop" aria-hidden="true"></i> System Information</h4>
+                            <h4 data-i18n="settings:about.system"><i class="fas fa-desktop" aria-hidden="true"></i> System Information</h4>
                             <dl class="system-info settings-about-system">
                                 <div class="info-row">
-                                    <dt class="info-label">Platform</dt>
+                                    <dt class="info-label" data-i18n="settings:about.platform">Platform</dt>
                                     <dd class="info-value" id="platformInfo">—</dd>
                                 </div>
                                 <div class="info-row">
-                                    <dt class="info-label">Runtime</dt>
+                                    <dt class="info-label" data-i18n="settings:about.runtime">Runtime</dt>
                                     <dd class="info-value" id="runtimeInfo">—</dd>
                                 </div>
                                 <div class="info-row">
-                                    <dt class="info-label">Renderer JavaScript heap</dt>
+                                    <dt class="info-label" data-i18n="settings:about.heap">Renderer JavaScript heap</dt>
                                     <dd class="info-value" id="memoryInfo">—</dd>
                                 </div>
                                 <div class="info-row">
-                                    <dt class="info-label">Language preference</dt>
+                                    <dt class="info-label" data-i18n="settings:about.language">Language preference</dt>
                                     <dd class="info-value" id="languageInfo">—</dd>
                                 </div>
                             </dl>
                         </div>
 
                         <div class="settings-section">
-                            <h4><i class="fas fa-users" aria-hidden="true"></i> Credits &amp; License</h4>
-                            <p class="settings-about-description">Developed by the CodeXomics team and contributors.</p>
+                            <h4 data-i18n="settings:about.credits"><i class="fas fa-users" aria-hidden="true"></i> Credits &amp; License</h4>
+                            <p class="settings-about-description" data-i18n="settings:about.team">Developed by the CodeXomics team and contributors.</p>
                             <button type="button" class="btn btn-secondary"
-                                data-external-url="https://github.com/Scilence2022/CodeXomics/blob/main/LICENSE">
+                                data-external-url="https://github.com/Scilence2022/CodeXomics/blob/main/LICENSE" data-i18n="settings:about.license">
                                 <i class="fas fa-scale-balanced" aria-hidden="true"></i>
                                 MIT License
                             </button>
@@ -4245,11 +4244,11 @@ Supported formats:
                 </div>
             </div>
             <div class="modal-footer">
-                <button id="saveGeneralSettings" class="btn btn-primary">
+                <button id="saveGeneralSettings" class="btn btn-primary" data-i18n="settings:general.save">
                     <i class="fas fa-save"></i>
                     Save Settings
                 </button>
-                <button class="btn modal-close">Cancel</button>
+                <button class="btn modal-close" data-i18n="buttons.cancel">Cancel</button>
             </div>
             <!-- Resize handles -->
             <div class="resize-handle resize-handle-n"></div>

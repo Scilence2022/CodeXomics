@@ -217,6 +217,8 @@ class GenomeBrowser {
   constructor() {
     // Initialize ConfigManager first
     this.configManager = new ConfigManager();
+    window.i18nManager = new window.I18nManager(this.configManager);
+    window.i18nManager.init().catch(error => console.warn('Could not initialize interface translations:', error));
 
     // Initialize SidecarManager for per-file metadata (notes, attachments)
     this.sidecarManager =

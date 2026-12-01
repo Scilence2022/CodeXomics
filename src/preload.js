@@ -474,6 +474,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getLocaleLanguages: () => ipcRenderer.invoke('get-locale-languages'),
   getCurrentLanguage: () => ipcRenderer.invoke('i18n:getCurrentLanguage'),
   changeLanguage: language => ipcRenderer.invoke('i18n:changeLanguage', language),
+  onLanguageChanged: callback => {
+    const listener = (_event, language) => callback(language);
+    ipcRenderer.on('language-changed', listener);
+    return () => ipcRenderer.removeListener('language-changed', listener);
+  },
   getWindowId: () => ipcRenderer.invoke('get-window-id'),
   getWindowTabs: () => ipcRenderer.invoke('window-tabs:list'),
   switchWindowTab: windowId => ipcRenderer.invoke('window-tabs:switch', windowId),

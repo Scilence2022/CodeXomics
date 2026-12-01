@@ -1,0 +1,350 @@
+{
+  "window": {
+    "title": "Settings",
+    "open": "Open Settings",
+    "resetPosition": "Reset Position & Size",
+    "resetPositionLabel": "Reset position and size",
+    "close": "Close Settings (Esc)",
+    "closeLabel": "Close settings",
+    "search": "Search settings",
+    "clearSearch": "Clear settings search",
+    "section": "Settings section",
+    "sections": "Settings sections",
+    "results": "Matching settings"
+  },
+  "language": {
+    "heading": "Language",
+    "interface": "Interface Language:",
+    "help": "The interface language changes immediately and is saved automatically.",
+    "saveFailed": "Could not save the interface language."
+  },
+  "appearance": {
+    "theme": "Theme Settings",
+    "uiStyle": "UI Style",
+    "dynamic": "AI Dynamic",
+    "dynamicDescription": "Vibrant blue-purple gradient style",
+    "professional": "Professional",
+    "professionalDescription": "Clean teal-neutral tones for scientific work",
+    "minimal": "Minimal",
+    "minimalDescription": "Elegant warm-gray with amber accent",
+    "pastel": "Pastel",
+    "pastelDescription": "Soft lavender-rose with light airy tones",
+    "amyDescription": "Bright pink-blue tones with a soft airy feel",
+    "red": "Red",
+    "redDescription": "Focused crimson tones with warm light surfaces",
+    "elegantGray": "Elegant Gray",
+    "elegantDescription": "Sophisticated monochrome with silver accents",
+    "midnight": "Midnight",
+    "midnightDescription": "Deep navy with icy cyan-blue accents",
+    "chooseStyle": "Choose the overall interface style preset",
+    "accentColor": "Accent Color:",
+    "accentHelp": "Customize the primary accent color (overridden by UI Style)",
+    "typography": "Typography",
+    "baseFontSize": "Base Font Size:",
+    "smallFont": "Small (13px)",
+    "mediumFont": "Medium (14px)",
+    "largeFont": "Large (16px)",
+    "extraLargeFont": "Extra Large (18px)",
+    "interfaceFont": "Interface Font:",
+    "systemFont": "System Default",
+    "recommendedFont": "Inter (Recommended)",
+    "sequenceFont": "Sequence Font:",
+    "interface": "Interface",
+    "iconsOnly": "Show Only Icons in the Genome Toolbar",
+    "compact": "Compact Mode",
+    "compactHelp": "Reduce spacing and padding for more content visibility",
+    "welcome": "Show Welcome Screen",
+    "welcomeHelp": "Display welcome screen when no file is loaded",
+    "animations": "Enable Animations",
+    "animationsHelp": "Interface transitions and animations: fades, slides, hover effects and pulsing highlights. Turn off for a calmer screen or on slower devices; loading spinners keep turning."
+  },
+  "general": {
+    "settings": "General Settings",
+    "appearance": "Appearance",
+    "visualization": "Visualization",
+    "navigation": "Navigation",
+    "features": "Features",
+    "caching": "Caching",
+    "security": "Security",
+    "exportImport": "Export/Import",
+    "about": "About",
+    "save": "Save Settings"
+  },
+  "visualization": {
+    "tracks": "Tracks",
+    "maxGenes": "Maximum Genes to Display:",
+    "maxGenesHelp": "Limit gene display to improve performance",
+    "defaultTrackHeight": "Default Track Height:",
+    "compactHeight": "Compact (60px)",
+    "normalHeight": "Normal (80px)",
+    "expandedHeight": "Expanded (120px)",
+    "sequence": "Sequence Display",
+    "minSpacing": "Minimum Line Spacing (px):",
+    "minSpacingHelp": "Minimum spacing between sequence lines to ensure readability (default: 12px)",
+    "drag": "Dragging the View",
+    "liveRender": "Live-Render New Region While Dragging",
+    "liveRenderHelp": "Draw the region scrolling into view while you drag: genes, aligned reads, GC content and the other tracks fill in as you go. When off (default), the tracks slide as a picture and the new region is drawn once you release. Uses more CPU and reads I/O.",
+    "moveTogether": "Move All Tracks Together",
+    "moveTogetherHelp": "Every track slides with the mouse while you drag. When off, only the track you grab slides and the others jump to the new place on release.",
+    "liveMovesAll": "Not used while Live-Render New Region While Dragging is on: live rendering always moves every track.",
+    "dragSequence": "Update Sequence Panel While Dragging",
+    "dragSequenceHelp": "Redraw the bottom sequence panel during a drag. When off (default), it is redrawn once when you release. Works with either setting above."
+  },
+  "navigation": {
+    "wheel": "Mouse Wheel Zoom",
+    "wheelEnabled": "Enable Mouse Wheel Zoom",
+    "wheelHelp": "Use mouse wheel to zoom in/out on the genome browser",
+    "cursor": "Zoom to Cursor Position",
+    "cursorHelp": "Zoom centered on cursor position instead of viewport center",
+    "sensitivity": "Zoom Sensitivity:",
+    "sensitivityHelp": "Adjust mouse wheel zoom sensitivity (0.05 = slow, 0.5 = fast)",
+    "current": "Current:",
+    "minRange": "Minimum Zoom Range (bp):",
+    "minRangeHelp": "Minimum genomic range when fully zoomed in",
+    "maxRange": "Maximum Zoom Range (bp):",
+    "maxRangeHelp": "Maximum genomic range when fully zoomed out",
+    "search": "Search",
+    "fuzzy": "Enable Fuzzy Search",
+    "fuzzyHelp": "Allow approximate matches in search",
+    "autocomplete": "Enable Search Auto-complete",
+    "historySize": "Search History Size:"
+  },
+  "features": {
+    "sequence": "Sequence Features",
+    "gc": "Enable GC Content Analysis",
+    "translation": "Enable Protein Translation",
+    "operon": "Enable Operon Prediction",
+    "operonHelp": "Automatically predict and group genes into operons",
+    "ai": "AI Features",
+    "llm": "Enable LLM Integration",
+    "llmHelp": "Allow AI assistance for genomic analysis",
+    "suggestions": "Enable Contextual Suggestions",
+    "suggestionsHelp": "Show relevant suggestions based on current context",
+    "external": "External Tools",
+    "dgr": "Deep Gene Research URL:",
+    "dgrHelp": "URL for the Deep Gene Research web interface",
+    "chopchop": "CHOPCHOP CRISPR Toolbox URL:",
+    "chopchopHelp": "URL for the CHOPCHOP CRISPR Toolbox web interface",
+    "progenfixer": "ProGenFixer URL:",
+    "progenfixerHelp": "URL for the ProGenFixer web interface"
+  },
+  "system": {
+    "cacheEnabled": "Enable File Caching",
+    "cacheHelp": "Cache processed files for faster loading",
+    "cacheSize": "Cache Size Limit (MB):",
+    "clearCache": "Clear Cache",
+    "protection": "Runtime Protection",
+    "nodeGuard": "Renderer Node.js Guard:",
+    "fileBroker": "File Permission Broker:",
+    "htmlSanitization": "HTML Sanitization:",
+    "enabled": "Enabled",
+    "fileAiSafety": "File & AI Safety",
+    "securityProfile": "Security Profile:",
+    "balanced": "Balanced",
+    "strict": "Strict",
+    "researchWorkflow": "Research Workflow",
+    "profileHelp": "Sets the default posture for AI-assisted file and network actions",
+    "disableAiSecurity": "Disable all AI security restrictions",
+    "disableAiSecurityHelp": "Allows AI tools to bypass execution limits and approved-directory file checks",
+    "warnOnWrite": "Warn before AI-initiated file writes",
+    "warnOnWriteHelp": "Show an explicit warning before AI tools create or overwrite files",
+    "warnOnDownload": "Warn before internet downloads",
+    "warnOnDownloadHelp": "Require extra visibility before tools download files from URLs",
+    "securityNotifications": "Show security notifications",
+    "securityNotificationsHelp": "Display notifications when CodeXomics blocks or reroutes unsafe access",
+    "pluginSafety": "Plugin Safety",
+    "pluginValidation": "Enable plugin security validation",
+    "pluginValidationHelp": "Analyze plugin install plans before marketplace installation",
+    "pluginSandbox": "Enable plugin sandbox mode",
+    "pluginSandboxHelp": "Run plugins with restricted capabilities where supported",
+    "blockSources": "Block untrusted plugin sources",
+    "blockSourcesHelp": "Keep marketplace installs limited to configured trusted sources"
+  },
+  "backup": {
+    "export": "Export Settings",
+    "format": "Default Export Format:",
+    "png": "PNG Image",
+    "svg": "SVG Vector",
+    "pdf": "PDF Document",
+    "json": "JSON Data",
+    "dpi": "Export Resolution (DPI):",
+    "dpiHelp": "Higher values produce better quality but larger files",
+    "metadata": "Include Metadata in Exports",
+    "import": "Import Settings",
+    "validate": "Validate File Format on Import",
+    "validateHelp": "Check file integrity before processing",
+    "autoDetect": "Auto-detect File Format",
+    "backupRestore": "Backup & Restore",
+    "exportAll": "Export All Settings",
+    "exportHelp": "Save every setting to a file you can import on another computer. API keys, tokens and passwords are not included.",
+    "importHelp": "Load settings from an exported file. API keys already on this computer are kept.",
+    "reset": "Reset General Settings",
+    "resetHelp": "Restore Appearance, Visualization, Navigation, Features, Caching and Security to their defaults. Model providers, ChatBox, agents, MCP servers and tools keep their settings."
+  },
+  "about": {
+    "description": "An AI-native desktop genome browser for exploring genomic tracks, running analyses from ChatBox, and reviewing annotation proposals. Extend the workspace with plugins and Model Context Protocol (MCP) integrations.",
+    "changelog": "Changelog",
+    "releases": "Releases & Downloads",
+    "docs": "Documentation & Support",
+    "guide": "User Guide",
+    "faq": "FAQ",
+    "report": "Report Issues",
+    "system": "System Information",
+    "platform": "Platform",
+    "runtime": "Runtime",
+    "heap": "Renderer JavaScript heap",
+    "language": "Language preference",
+    "credits": "Credits & License",
+    "team": "Developed by the CodeXomics team and contributors.",
+    "license": "MIT License",
+    "versionUnavailable": "Version unavailable",
+    "unavailable": "Unavailable"
+  },
+  "saveSuccess": "Settings saved successfully!",
+  "saveFailed": "Failed to save settings. Please try again.",
+  "loading": "Loading settings…",
+  "search": {
+    "matches": "{{count}} matching settings",
+    "noMatches": "No matching settings",
+    "empty": "No settings match “{{query}}”"
+  },
+  "trackPicker": {
+    "label": "Track type",
+    "genes": "Genes & Features",
+    "sequence": "Sequence",
+    "sequenceLine": "Single-line Sequence",
+    "gc": "GC Content & Skew",
+    "reads": "Aligned Reads",
+    "variants": "Variants",
+    "wigTracks": "WIG Tracks",
+    "primers": "Primers",
+    "actions": "Sequence Edits",
+    "fileScope": "These settings apply to one loaded file track only."
+  },
+  "groups": {
+    "general": "General",
+    "view": "Genome View",
+    "ai": "AI Assistant",
+    "tools": "Tools",
+    "system": "System"
+  },
+  "panes": {
+    "general": {
+      "appearance": {
+        "title": "Appearance",
+        "description": "Language, interface style, accent color, fonts and animations."
+      },
+      "navigation": {
+        "title": "Navigation",
+        "description": "Mouse wheel zoom and how the search box behaves."
+      },
+      "features": {
+        "title": "Features",
+        "description": "Sequence analysis, AI integration and shortcuts to external tools."
+      },
+      "tabs": {
+        "title": "Tabs",
+        "description": "Genome tab appearance, the position indicator and the tab cache."
+      }
+    },
+    "view": {
+      "visualization": {
+        "title": "Visualization",
+        "description": "Track heights, sequence display and what moves while you drag the view."
+      },
+      "tracks": {
+        "title": "Tracks",
+        "description": "Per-track display options. A track header gear opens the same settings."
+      },
+      "geneDetails": {
+        "title": "Gene Details",
+        "description": "The prompt Deep Gene Research uses from the gene details panel."
+      },
+      "search": {
+        "title": "Search",
+        "description": "Search scope, matching rules, result display and history."
+      }
+    },
+    "ai": {
+      "providers": {
+        "title": "Model Providers",
+        "description": "API keys, endpoints and the default model for each provider."
+      },
+      "chatbox": {
+        "title": "ChatBox",
+        "description": "What the chat shows, how it responds and the welcome examples."
+      },
+      "agents": {
+        "title": "Agents & Skills",
+        "description": "Agent mode, generation, execution limits, context, memory and skills."
+      },
+      "mcp": {
+        "title": "MCP Servers",
+        "description": "External MCP servers the assistant can call."
+      },
+      "literature": {
+        "title": "Literature",
+        "description": "How citations from literature searches are listed."
+      }
+    },
+    "tools": {
+      "external": {
+        "title": "External Tools",
+        "description": "Built-in web tools and your own tools in the Tools menu."
+      },
+      "blast": {
+        "title": "BLAST+",
+        "description": "The local BLAST+ installation used for sequence searches."
+      },
+      "plugins": {
+        "title": "Plugins",
+        "description": "Installed plugins, plugin sources and plugin options."
+      }
+    },
+    "system": {
+      "caching": {
+        "title": "Caching",
+        "description": "File caching and its size limit."
+      },
+      "security": {
+        "title": "Security",
+        "description": "File and AI safety, downloads and plugin restrictions."
+      },
+      "backup": {
+        "title": "Import, Export & Backup",
+        "description": "File export defaults, and moving your settings to another computer."
+      },
+      "about": {
+        "title": "About",
+        "description": "Version, releases, documentation and runtime information."
+      }
+    }
+  },
+  "retry": "Try Again",
+  "loadFailed": "This section could not be loaded.",
+  "loadingSection": "This section is still starting up.",
+  "literature": {
+    "heading": "Citation List",
+    "pageSize": "Citations per page",
+    "pageSizeHelp": "How many citations a literature result shows at a time (5–50). Changes apply immediately.",
+    "reset": "Reset to Default",
+    "saved": "Showing {{count}} citations per page.",
+    "restored": "Restored the default of {{count}} citations per page."
+  },
+  "blast": {
+    "installation": "BLAST+ Installation",
+    "executable": "Executable",
+    "detected": "Last detection",
+    "installHelp": "BLAST+ runs on this computer. Setup finds or verifies the installation; the download assistant installs it.",
+    "setup": "Set Up BLAST+…",
+    "download": "Download BLAST+…",
+    "databases": "Databases",
+    "databasesHelp": "Create and remove local BLAST databases from the BLAST tool.",
+    "manageDatabases": "Manage Databases…",
+    "configured": "Configured",
+    "notConfigured": "Not configured",
+    "notSet": "Not set",
+    "unknown": "Unknown",
+    "never": "Never"
+  }
+}

@@ -6,6 +6,24 @@ const { rememberApprovedDialogPaths } = require('./security-utils');
 const workspaceHostManager = require('./workspace-host-manager');
 const { dispatchProjectManagerAction } = require('./project-manager-dispatch');
 let recentProjects = [];
+let i18n;
+
+function localizeGenomeMenu(template, customItems) {
+  // Catalog entries are keyed by the built-in labels. Custom tools and project names are data.
+  if (!i18n?.isReady() || i18n.getCurrentLanguage() === i18n.DEFAULT_LANGUAGE) return template;
+  const labels = i18n?.t('menu:genomeLabels', { returnObjects: true });
+  if (!labels || typeof labels !== 'object') return template;
+
+  const visit = items =>
+    items.map(item => {
+      if (customItems.includes(item)) return item;
+      const localized = { ...item };
+      if (Object.hasOwn(labels, item.label)) localized.label = labels[item.label];
+      if (Array.isArray(item.submenu) && item.id !== 'recent-projects') localized.submenu = visit(item.submenu);
+      return localized;
+    });
+  return visit(template);
+}
 
 async function loadRecentProjectsMenu() {
   try {
@@ -27,7 +45,9 @@ async function loadRecentProjectsMenu() {
 }
 
 function buildRecentProjectsSubmenu() {
-  if (!recentProjects.length) return [{ label: 'No recent projects', enabled: false }];
+  if (!recentProjects.length) {
+    return [{ label: i18n?.t('menu:project.noRecent') || 'No recent projects', enabled: false }];
+  }
   return [
     ...recentProjects.slice(0, 10).map((project, index) => ({
       label: project.name.replace(/&/g, '&&'),
@@ -35,7 +55,10 @@ function buildRecentProjectsSubmenu() {
       click: () => sendToCurrentMainWindow('open-recent-project', project),
     })),
     { type: 'separator' },
-    { label: 'Clear Recent Projects', click: () => sendToCurrentMainWindow('clear-recent-projects') },
+    {
+      label: i18n?.t('menu:project.clearRecent') || 'Clear Recent Projects',
+      click: () => sendToCurrentMainWindow('clear-recent-projects'),
+    },
   ];
 }
 
@@ -791,6 +814,7 @@ function createCliConsoleMenu(consoleWindow) {
 }
 
 function createMenu() {
+  const customItems = getCustomExternalToolsMenuItems?.() || [];
   const template = [
     // Add the CodeXomics brand menu item (macOS only)
     ...(process.platform === 'darwin'
@@ -1384,7 +1408,7 @@ function createMenu() {
           },
         },
         // Add custom external tools dynamically
-        ...(getCustomExternalToolsMenuItems ? getCustomExternalToolsMenuItems() : []),
+        ...customItems,
         { type: 'separator' },
         {
           label: 'Configure External Tools',
@@ -1621,7 +1645,7 @@ function createMenu() {
     },
   ];
 
-  const menu = Menu.buildFromTemplate(template);
+  const menu = Menu.buildFromTemplate(localizeGenomeMenu(template, customItems));
   Menu.setApplicationMenu(menu);
 }
 
@@ -2813,6 +2837,7 @@ function createMCPServerManagerMenu(mcpWindow) {
 
 // Set all external dependencies at once
 function setMenuDependencies(deps) {
+  if (deps.i18n !== undefined) i18n = deps.i18n;
   if (deps.APP_NAME !== undefined) APP_NAME = deps.APP_NAME;
   if (deps.VERSION_INFO !== undefined) VERSION_INFO = deps.VERSION_INFO;
   if (deps.mainWindow !== undefined) mainWindow = deps.mainWindow;
