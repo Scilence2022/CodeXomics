@@ -17418,12 +17418,13 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       if (!resolved.success) return resolved;
 
       // Open the 3D viewer
-      window.proteinStructureViewer.openStructureViewer(
+      const opened = window.proteinStructureViewer.openStructureViewer(
         resolved.pdbData,
         resolved.proteinName,
         resolved.structureId,
         resolved.viewerOptions
       );
+      if (opened === false) return { success: false, error: 'Could not open the 3D viewer window.' };
 
       return {
         success: true,

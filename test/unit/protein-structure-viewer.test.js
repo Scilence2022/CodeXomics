@@ -96,6 +96,7 @@ describe('ProteinStructureViewer Theme Propagation', () => {
 
   it('should apply current theme immediately on window creation', () => {
     const mockDoc = {
+      getElementById: vi.fn(() => ({ textContent: '' })),
       write: vi.fn(),
       close: vi.fn(),
       body: {
@@ -119,6 +120,7 @@ describe('ProteinStructureViewer Theme Propagation', () => {
     };
 
     mockWindow.open.mockReturnValue(mockOpenWindow);
+    vi.spyOn(viewer, 'loadViewerLibrary').mockImplementation(() => new Promise(() => {}));
 
     // Call openStructureViewer
     viewer.openStructureViewer('PDB_DATA_HERE', '6CYZ', '6CYZ');
@@ -204,5 +206,125 @@ describe('ProteinStructureViewer Theme Propagation', () => {
     expect(viewer.structureWindows.has('closed-window')).toBe(false);
     expect(viewer.structureWindows.has('active-window')).toBe(true);
     expect(viewer.structureWindows.size).toBe(1);
+  });
+});
+
+describe('ProteinStructureViewer camera and model controls', () => {
+  let viewer;
+  let viewerWindow;
+  let camera;
+  let component;
+  let stage;
+  let doc;
+
+  beforeEach(() => {
+    const { ProteinStructureViewerClass } = loadProteinStructureViewer();
+    viewer = new ProteinStructureViewerClass();
+    doc = new DOMParser().parseFromString(viewer.getViewerHTML(), 'text/html');
+    let distance = 100;
+    let changed;
+    camera = {
+      signals: {
+        changed: {
+          add: fn => {
+            changed = fn;
+          },
+        },
+      },
+      getCameraDistance: () => distance,
+      distance: vi.fn(next => {
+        distance = next;
+        changed?.();
+      }),
+    };
+    component = {
+      structure: {
+        eachChain: callback => {
+          callback({ chainname: 'A' });
+          callback({ chainname: 'A' });
+        },
+        residueStore: { count: 2 },
+        atomCount: 3,
+        getAtomSet: vi.fn(() => ({ getSize: () => 1 })),
+      },
+      autoView: vi.fn(selection => camera.distance(selection === 'hetero and not water' ? 25 : 100)),
+      addRepresentation: vi.fn(() => ({ setVisibility: vi.fn(), setParameters: vi.fn() })),
+      removeRepresentation: vi.fn(),
+    };
+    stage = {
+      viewerControls: camera,
+      loadFile: vi.fn().mockResolvedValue(component),
+      setSpin: vi.fn(),
+      handleResize: vi.fn(),
+      dispose: vi.fn(),
+    };
+    viewerWindow = {
+      document: doc,
+      Blob,
+      ResizeObserver: class {
+        observe() {}
+        disconnect() {}
+      },
+      NGL: {
+        Stage: class {
+          constructor() {
+            return stage;
+          }
+        },
+        Selection: class {
+          constructor(selection) {
+            this.selection = selection;
+          }
+        },
+      },
+      getComputedStyle: () => ({ backgroundColor: 'rgb(0, 0, 0)' }),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+  });
+
+  const byId = (doc, id) => doc.getElementById(id);
+
+  it('zooms the camera with buttons, scroll, trackpad pinch and keyboard, then fits the model', async () => {
+    await viewer.initializeNGLViewer(viewerWindow, 'ATOM', 'TEST');
+    expect(byId(doc, 'structure-summary').textContent).toBe('Chains 1 · Residues 2 · Atoms 3');
+    const viewport = byId(doc, 'viewport');
+    const readout = byId(doc, 'zoom-level');
+    byId(doc, 'zoom-in').click();
+    expect(camera.getCameraDistance()).toBe(80);
+    expect(readout.textContent).toBe('125%');
+    const pinch = new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true });
+    viewport.dispatchEvent(pinch);
+    expect(pinch.defaultPrevented).toBe(true);
+    expect(camera.getCameraDistance()).toBeLessThan(80);
+    viewport.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, cancelable: true }));
+    expect(camera.getCameraDistance()).toBeCloseTo(80);
+    viewport.dispatchEvent(new KeyboardEvent('keydown', { key: '-' }));
+    expect(camera.getCameraDistance()).toBeCloseTo(100);
+    for (let i = 0; i < 20; i++) byId(doc, 'zoom-in').click();
+    expect(readout.textContent).toBe('800%');
+    viewport.dispatchEvent(new KeyboardEvent('keydown', { key: '0' }));
+    expect(readout.textContent).toBe('100%');
+  });
+
+  it('honors initial display options and refits to a ligand without replacing the model', async () => {
+    await viewer.initializeNGLViewer(viewerWindow, 'ATOM', 'TEST', { representation: 'surface', showLigands: false });
+    expect(component.addRepresentation).toHaveBeenCalledExactlyOnceWith('surface', {
+      colorScheme: 'chainid',
+      sele: 'polymer',
+    });
+    byId(doc, 'fit-ligand').click();
+    expect(byId(doc, 'show-ligands').checked).toBe(true);
+    expect(component.autoView).toHaveBeenLastCalledWith('hetero and not water', 0);
+    expect(component.removeRepresentation).not.toHaveBeenCalled();
+    byId(doc, 'fit-model').click();
+    expect(component.autoView).toHaveBeenLastCalledWith('polymer or (hetero and not water)', 0);
+  });
+
+  it('disposes the stage when loading fails and leaves the toolbar disabled', async () => {
+    stage.loadFile.mockRejectedValueOnce(new Error('parse error'));
+    await expect(viewer.initializeNGLViewer(viewerWindow, 'ATOM', 'TEST')).rejects.toThrow('parse error');
+    expect(stage.dispose).toHaveBeenCalledOnce();
+    expect(byId(doc, 'viewer-controls').disabled).toBe(true);
   });
 });

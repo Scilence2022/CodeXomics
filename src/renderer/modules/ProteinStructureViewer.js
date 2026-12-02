@@ -6,7 +6,6 @@
 class ProteinStructureViewer {
   constructor() {
     this.structureWindows = new Map(); // Track open structure windows
-    this.currentStructures = new Map(); // Track loaded structures
     this.webglSupported = this.checkWebGLSupport(); // Check WebGL support
     this.initializeModule();
   }
@@ -17,7 +16,7 @@ class ProteinStructureViewer {
   checkWebGLSupport() {
     try {
       const canvas = document.createElement('canvas');
-      const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+      const gl = canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
 
       if (!gl) {
         console.warn('WebGL not supported in this environment');
@@ -59,7 +58,7 @@ class ProteinStructureViewer {
 
     try {
       const canvas = document.createElement('canvas');
-      const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+      const gl = canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
 
       if (!gl) {
         return {
@@ -107,6 +106,11 @@ class ProteinStructureViewer {
     window.addEventListener('uiStyleChanged', event => {
       const { style, preset } = event.detail;
       this.applyThemeToAllWindows(style, preset);
+    });
+    window.addEventListener('app-language-changed', () => {
+      for (const viewerWindow of this.structureWindows.values()) {
+        if (!viewerWindow.closed) this.localizeViewer(viewerWindow.document);
+      }
     });
   }
 
@@ -376,71 +380,76 @@ class ProteinStructureViewer {
    * Open 3D protein structure viewer in new window
    */
   openStructureViewer(pdbData, proteinName, pdbId, options = {}) {
-    // Check WebGL support before opening viewer
     if (!this.webglSupported) {
       this.showWebGLErrorDialog(proteinName, pdbId);
-      return;
+      return false;
     }
 
-    const viewerOptions = this.normalizeViewerOptions(options);
-
-    const windowId = `protein-${pdbId}-${Date.now()}`;
-
-    console.log('Opening protein structure viewer for:', pdbId);
-    console.log('PDB data length:', pdbData ? pdbData.length : 'No data');
-    console.log('WebGL support status:', this.webglSupported);
-
-    // Create new window
-    const viewerWindow = window.open(
-      '',
-      windowId,
-      'width=800,height=600,scrollbars=yes,resizable=yes,status=yes,menubar=no,toolbar=no'
-    );
-
+    const windowId = `protein-${pdbId}-${crypto.randomUUID()}`;
+    const viewerWindow = window.open('', windowId, 'width=940,height=700,resizable=yes');
     if (!viewerWindow) {
       alert('Popup blocked. Please allow popups for this site.');
-      return;
+      return false;
     }
 
-    // Set up the viewer window content
-    viewerWindow.document.write(this.getViewerHTML(proteinName, pdbId));
-    viewerWindow.document.close();
-
-    // Apply current theme style immediately
-    if (window.themeManager) {
-      const currentStyle = window.themeManager.getCurrentStyle();
-      const preset = window.themeManager.stylePresets[currentStyle];
-      if (preset) {
-        this.applyThemeToWindow(viewerWindow, currentStyle, preset);
-      }
-    }
-
-    // Wait for window to load, then wait for NGL to load, then initialize
-    viewerWindow.onload = () => {
-      console.log('Viewer window loaded, waiting for NGL...');
-
-      // Check periodically if NGL is ready
-      const checkNGL = () => {
-        if (viewerWindow.nglReady && viewerWindow.NGL) {
-          console.log('NGL is ready, initializing viewer...');
-          viewerWindow.document.getElementById('loading').textContent = 'Loading protein structure...';
-          this.initializeNGLViewer(viewerWindow, pdbData, proteinName, pdbId, viewerOptions);
-        } else if (viewerWindow.closed) {
-          console.log('Viewer window was closed before NGL loaded');
-          return;
-        } else {
-          // Check again in 100ms
-          setTimeout(checkNGL, 100);
-        }
-      };
-
-      // Start checking after a short delay to allow the load event to fire
-      setTimeout(checkNGL, 100);
-    };
+    const doc = viewerWindow.document;
+    doc.write(this.getViewerHTML());
+    doc.close();
+    doc.getElementById('structure-name').textContent = proteinName;
+    doc.getElementById('structure-id').textContent = pdbId;
+    doc.title = `${proteinName} (${pdbId}) · CodeXomics`;
+    this.localizeViewer(doc);
 
     this.structureWindows.set(windowId, viewerWindow);
+    viewerWindow.addEventListener('pagehide', () => this.structureWindows.delete(windowId), { once: true });
+    const themeManager = window.themeManager;
+    if (themeManager) {
+      const style = themeManager.getCurrentStyle();
+      const preset = themeManager.stylePresets[style];
+      if (preset) this.applyThemeToWindow(viewerWindow, style, preset);
+    }
 
-    console.log('Protein viewer window created with ID:', windowId);
+    this.loadViewerLibrary(viewerWindow)
+      .then(() => {
+        if (!viewerWindow.closed) return this.initializeNGLViewer(viewerWindow, pdbData, pdbId, options);
+      })
+      .catch(error => {
+        console.error('Protein viewer initialization failed:', error);
+        if (!viewerWindow.closed) {
+          const message = error?.message ?? String(error);
+          const detail = window.i18nManager?.copy(message) ?? message;
+          this.setViewerStatus(doc, 'Could not open the 3D viewer: {{error}}', { error: detail });
+        }
+      });
+
+    return true;
+  }
+
+  localizeViewer(doc) {
+    const i18n = window.i18nManager;
+    if (!i18n) return;
+    doc.documentElement.lang = i18n.currentLanguage;
+    i18n.updateDOM(doc);
+  }
+
+  loadViewerLibrary(viewerWindow) {
+    const doc = viewerWindow.document;
+    return new Promise((resolve, reject) => {
+      const script = doc.createElement('script');
+      script.src = new URL('../../node_modules/ngl/dist/ngl.js', document.baseURI).href;
+      const fail = () => reject(new Error('The bundled NGL library could not be loaded.'));
+      script.addEventListener('error', fail, { once: true });
+      script.addEventListener('load', () => (viewerWindow.NGL?.Stage ? resolve() : fail()), { once: true });
+      doc.head.append(script);
+    });
+  }
+
+  setViewerStatus(doc, message, values = {}) {
+    const status = doc.getElementById('viewer-status');
+    status.hidden = !message;
+    if (!message) return;
+    status.textContent = message.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values[name] ?? ''));
+    window.i18nManager?.bindMessage(status, message, values);
   }
 
   normalizeViewerOptions(options = {}) {
@@ -753,188 +762,64 @@ class ProteinStructureViewer {
     }
   }
 
-  /**
-   * Handle NGL viewer errors with detailed feedback
-   */
-  handleNGLError(viewerWindow, errorMessage) {
-    const loadingElement = viewerWindow.document.getElementById('loading');
-    if (loadingElement) {
-      const webglInfo = this.getWebGLInfo();
-
-      loadingElement.innerHTML = `
-                <div style="text-align: left; max-width: 400px; margin: 0 auto;">
-                    <h3 style="color: #e74c3c; margin-bottom: 15px;">⚠️ 3D Viewer Error</h3>
-                    <p style="margin-bottom: 10px;"><strong>Error:</strong> ${errorMessage}</p>
-                    
-                    <div style="background: #f8f9fa; padding: 10px; border-radius: 4px; margin: 10px 0; font-size: 12px;">
-                        <strong>System Information:</strong><br>
-                        WebGL Support: ${webglInfo.supported ? '✓ Available' : '❌ Not Available'}<br>
-                        Browser: ${navigator.userAgent.split(' ').pop()}<br>
-                        Platform: ${navigator.platform}
-                    </div>
-                    
-                    <div style="margin-top: 15px;">
-                        <button onclick="window.close()" style="background: #6c757d; color: white; border: none; padding: 8px 16px; border-radius: 4px; margin-right: 10px; cursor: pointer;">Close Window</button>
-                        <button onclick="window.open('https://www.rcsb.org/structure/${viewerWindow.pdbId || 'unknown'}', '_blank')" style="background: #007bff; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">View on RCSB</button>
-                    </div>
-                </div>
-            `;
-    }
-  }
-
-  /**
-   * Get HTML template for protein viewer window
-   */
-  getViewerHTML(proteinName, pdbId) {
+  getViewerHTML() {
     return `
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <title>Protein Structure: ${proteinName} (${pdbId})</title>
-                <script>
-                    // Try multiple CDN sources for NGL viewer
-                    function loadNGL() {
-                        return new Promise((resolve, reject) => {
-                            const scripts = [
-                                'https://unpkg.com/ngl@2.3.1/dist/ngl.js',
-                                'https://cdn.jsdelivr.net/npm/ngl@2.3.1/dist/ngl.js',
-                                'https://unpkg.com/ngl@latest/dist/ngl.js'
-                            ];
-                            
-                            function tryScript(index) {
-                                if (index >= scripts.length) {
-                                    reject(new Error('Failed to load NGL from all CDN sources'));
-                                    return;
-                                }
-                                
-                                const script = document.createElement('script');
-                                script.src = scripts[index];
-                                script.onload = () => {
-                                    console.log('NGL loaded from:', scripts[index]);
-                                    resolve();
-                                };
-                                script.onerror = () => {
-                                    console.warn('Failed to load NGL from:', scripts[index]);
-                                    tryScript(index + 1);
-                                };
-                                document.head.appendChild(script);
-                            }
-                            
-                            tryScript(0);
-                        });
-                    }
-                    
-                    // Load NGL when page loads
-                    window.addEventListener('load', () => {
-                        loadNGL().then(() => {
-                            console.log('NGL library loaded successfully');
-                            window.nglReady = true;
-                        }).catch((error) => {
-                            console.error('Failed to load NGL:', error);
-                            document.getElementById('loading').textContent = 
-                                'Failed to load 3D viewer library. Please check your internet connection.';
-                        });
-                    });
-                </script>
-                <style>
-                    body {
-                        margin: 0;
-                        padding: 0;
-                        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-                        background: var(--bg-primary, #ffffff);
-                        color: var(--text-primary, #1f2937);
-                        transition: background-color 0.3s ease, color 0.3s ease;
-                    }
-                    .header {
-                        background: var(--modal-header-gradient, linear-gradient(135deg, #667eea 0%, #764ba2 100%));
-                        color: white;
-                        padding: 15px;
-                        text-align: center;
-                        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-                        transition: background 0.3s ease;
-                    }
-                    .header h1 {
-                        margin: 0;
-                        font-size: 1.5em;
-                        font-weight: 600;
-                        letter-spacing: -0.5px;
-                    }
-                    .header .pdb-id {
-                        font-size: 0.9em;
-                        opacity: 0.85;
-                        margin-top: 4px;
-                        font-weight: 500;
-                    }
-                    .viewer-container {
-                        height: calc(100vh - 80px);
-                        position: relative;
-                    }
-                    .controls {
-                        position: absolute;
-                        top: 15px;
-                        left: 15px;
-                        background: var(--bg-primary, #ffffff);
-                        border: 1px solid var(--border-color, #e5e7eb);
-                        padding: 10px;
-                        border-radius: 8px;
-                        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-                        z-index: 1000;
-                        display: flex;
-                        gap: 6px;
-                        transition: background-color 0.3s ease, border-color 0.3s ease;
-                    }
-                    .controls button {
-                        padding: 6px 12px;
-                        border: 1px solid var(--border-color, #e5e7eb);
-                        background: var(--bg-primary, #ffffff);
-                        color: var(--text-primary, #1f2937);
-                        border-radius: 6px;
-                        cursor: pointer;
-                        font-weight: 500;
-                        font-size: 0.85em;
-                        transition: all 0.2s ease;
-                    }
-                    .controls button:hover {
-                        background: var(--bg-tertiary, #f1f5f9);
-                        border-color: var(--border-hover, #d1d5db);
-                    }
-                    .controls button:active {
-                        transform: scale(0.97);
-                    }
-                    #viewport {
-                        width: 100%;
-                        height: 100%;
-                    }
-                    .loading {
-                        position: absolute;
-                        top: 50%;
-                        left: 50%;
-                        transform: translate(-50%, -50%);
-                        text-align: center;
-                        font-size: 1.1em;
-                        color: var(--text-secondary, #6b7280);
-                        font-weight: 500;
-                    }
-                </style>
-            </head>
-            <body>
-                <div class="header">
-                    <h1>${proteinName}</h1>
-                    <div class="pdb-id">PDB ID: ${pdbId}</div>
-                </div>
-                <div class="viewer-container">
-                    <div class="controls">
-                        <button onclick="resetView()">Reset View</button>
-                        <button onclick="toggleRepresentation()">Toggle Style</button>
-                        <button onclick="toggleSpin()">Auto Rotate</button>
-                        <button onclick="showInfo()">Info</button>
-                    </div>
-                    <div class="loading" id="loading">Loading 3D viewer library...</div>
-                    <div id="viewport"></div>
-                </div>
-            </body>
-            </html>
-        `;
+      <!doctype html>
+      <html lang="en">
+      <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="stylesheet" href="css/protein-viewer.css">
+      </head>
+      <body>
+        <header class="model-header">
+          <h1 id="structure-name"></h1>
+          <span id="structure-id" class="structure-id"></span>
+          <span id="structure-summary" class="structure-summary"></span>
+        </header>
+        <fieldset class="viewer-controls" id="viewer-controls" disabled>
+          <div class="camera-controls" role="group" aria-label="Camera controls" data-i18n-copy-attrs="aria-label">
+            <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (−)" data-i18n-copy-attrs="aria-label title">−</button>
+            <output id="zoom-level" aria-live="off" title="Magnification relative to the fitted view" data-i18n-copy-attrs="title">100%</output>
+            <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (+)" data-i18n-copy-attrs="aria-label title">+</button>
+            <button id="fit-model" type="button" title="Fit structure (0)" data-i18n-copy data-i18n-copy-attrs="title">Fit structure</button>
+            <button id="fit-ligand" type="button" data-i18n-copy>Focus ligand</button>
+          </div>
+          <label class="select-control"><span data-i18n-copy>Representation</span>
+            <select id="representation">
+              <option value="cartoon" data-i18n-copy>Cartoon</option>
+              <option value="ribbon" data-i18n-copy>Ribbon</option>
+              <option value="surface" data-i18n-copy>Surface</option>
+              <option value="licorice" data-i18n-copy>Stick</option>
+              <option value="ball+stick" data-i18n-copy>Ball and stick</option>
+              <option value="spacefill" data-i18n-copy>Space Fill</option>
+              <option value="backbone" data-i18n-copy>Backbone</option>
+            </select>
+          </label>
+          <label class="select-control"><span data-i18n-copy>Color by</span>
+            <select id="color-scheme">
+              <option value="chainid" data-i18n-copy>Chain</option>
+              <option value="sstruc" data-i18n-copy>Secondary Structure</option>
+              <option value="element" data-i18n-copy>Element</option>
+              <option value="residueindex" data-i18n-copy>Residue order</option>
+              <option value="bfactor" data-i18n-copy>B-factor / pLDDT</option>
+            </select>
+          </label>
+          <div class="model-options">
+            <label><input id="show-ligands" type="checkbox"><span data-i18n-copy>Ligands</span></label>
+            <label><input id="show-waters" type="checkbox"><span data-i18n-copy>Waters</span></label>
+            <label><input id="auto-rotate" type="checkbox"><span data-i18n-copy>Auto Rotate</span></label>
+          </div>
+          <button id="save-image" type="button" data-i18n-copy>Save PNG</button>
+        </fieldset>
+        <main class="viewer-surface">
+          <div id="viewport" role="region" aria-label="3D Structure Viewer" aria-describedby="viewer-help" data-i18n-copy-attrs="aria-label" tabindex="0"></div>
+          <p id="viewer-status" class="viewer-status" role="status" data-i18n-copy>Loading 3D viewer…</p>
+        </main>
+        <footer id="viewer-help" data-i18n-copy>Drag to rotate. Right-drag to pan. Scroll or pinch to zoom. With the view focused, use +, − or 0.</footer>
+      </body>
+      </html>
+    `;
   }
 
   /**
@@ -981,7 +866,7 @@ class ProteinStructureViewer {
         root.style.setProperty(key, value);
       });
 
-      console.log(`Successfully applied style '${styleName}' to viewer window`);
+      viewerWindow.updateProteinViewerBackground?.();
     } catch (error) {
       console.error('Error applying theme style to viewer window:', error);
     }
@@ -990,221 +875,179 @@ class ProteinStructureViewer {
   /**
    * Initialize NGL viewer in the protein window
    */
-  initializeNGLViewer(viewerWindow, pdbData, proteinName, pdbId, options = {}) {
+  async initializeNGLViewer(viewerWindow, pdbData, pdbId, options = {}) {
+    const doc = viewerWindow.document;
+    const get = id => doc.getElementById(id);
+    const viewport = get('viewport');
+    const NGL = viewerWindow.NGL;
+    const settings = this.normalizeViewerOptions(options);
+    if (!pdbData?.trim()) throw new Error('No structure data was received.');
+
+    this.setViewerStatus(doc, 'Loading protein structure…');
+    const backgroundColor = () => viewerWindow.getComputedStyle(doc.body).backgroundColor;
+    const stage = new NGL.Stage(viewport, { backgroundColor: backgroundColor() });
+    if (!stage.viewerControls) throw new Error('WebGL could not be initialized.');
+
+    const resize = new viewerWindow.ResizeObserver(() => stage.handleResize());
+    resize.observe(viewport);
+    const dispose = () => {
+      resize.disconnect();
+      delete viewerWindow.updateProteinViewerBackground;
+      stage.dispose();
+    };
+    viewerWindow.addEventListener('pagehide', dispose, { once: true });
+    viewerWindow.updateProteinViewerBackground = () => stage.setParameters({ backgroundColor: backgroundColor() });
+
     try {
-      console.log('Initializing NGL viewer for:', pdbId);
-      console.log('PDB data length:', pdbData ? pdbData.length : 'No data');
+      // Construct the Blob in NGL's window, where its loader performs the type check.
+      const blob = new viewerWindow.Blob([pdbData], { type: 'text/plain' });
+      const component = await stage.loadFile(blob, { ext: 'pdb', name: pdbId, defaultRepresentation: false });
+      if (viewerWindow.closed) return;
+      if (!component.structure.atomCount) throw new Error('The structure contains no atoms.');
 
-      // Check if NGL is available
-      if (!viewerWindow.NGL) {
-        console.error('NGL library not loaded');
-        this.handleNGLError(
-          viewerWindow,
-          'NGL library failed to load. This may be due to network issues or browser security restrictions.'
-        );
-        return;
-      }
+      const structure = component.structure;
+      const ligandSelection = 'hetero and not water';
+      const hasAtoms = selection => structure.getAtomSet(new NGL.Selection(selection)).getSize() > 0;
+      const hasPolymer = hasAtoms('polymer');
+      const hasLigands = hasPolymer && hasAtoms(ligandSelection);
+      const hasWaters = hasAtoms('water');
+      const containsOnlyWater = !hasPolymer && hasWaters && !hasAtoms('not water');
+      const mainSelection = hasPolymer ? 'polymer' : containsOnlyWater ? 'all' : 'not water';
+      const representation = get('representation');
+      const color = get('color-scheme');
+      const ligands = get('show-ligands');
+      const waters = get('show-waters');
+      const focusLigand = get('fit-ligand');
+      representation.value =
+        !hasPolymer && ['cartoon', 'ribbon', 'backbone'].includes(settings.representation)
+          ? 'ball+stick'
+          : settings.representation;
+      color.value = settings.colorScheme;
+      ligands.disabled = !hasLigands;
+      ligands.checked = hasLigands && settings.showLigands;
+      waters.disabled = !hasWaters || mainSelection === 'all';
+      waters.checked = !waters.disabled && settings.showWaters;
+      focusLigand.disabled = !hasLigands;
 
-      const NGL = viewerWindow.NGL;
-      console.log('NGL library loaded successfully');
-
-      // Check if viewport element exists
-      const viewportElement = viewerWindow.document.getElementById('viewport');
-      if (!viewportElement) {
-        console.error('Viewport element not found');
-        this.handleNGLError(viewerWindow, 'Viewport element not found in viewer window.');
-        return;
-      }
-
-      // Try to create NGL stage with error handling
-      let stage;
-      try {
-        stage = new NGL.Stage(viewportElement, {
-          backgroundColor: 'white',
-        });
-      } catch (stageError) {
-        console.error('Failed to create NGL stage:', stageError);
-        this.handleNGLError(
-          viewerWindow,
-          `Failed to create 3D viewer: ${stageError.message}. This may be due to WebGL limitations on your system.`
-        );
-        return;
-      }
-
-      console.log('NGL stage created successfully');
-
-      // Add representation controls
-      const viewerOptions = this.normalizeViewerOptions(options);
-      let currentRepresentation = viewerOptions.representation;
-      let spinning = false;
-      let component = null;
-
-      const addRepresentations = comp => {
-        comp.addRepresentation(currentRepresentation, {
-          colorScheme: viewerOptions.colorScheme,
-          sele: 'polymer',
-        });
-
-        if (viewerOptions.showLigands) {
-          comp.addRepresentation('ball+stick', {
-            colorScheme: 'element',
-            sele: 'hetero and not water',
-          });
+      let model;
+      let ligandLayer;
+      let waterLayer;
+      const updateModel = () => {
+        if (model) component.removeRepresentation(model);
+        model = component.addRepresentation(representation.value, { colorScheme: color.value, sele: mainSelection });
+      };
+      updateModel();
+      representation.addEventListener('change', updateModel);
+      color.addEventListener('change', () => model.setParameters({ colorScheme: color.value }));
+      const updateLigands = () => {
+        if (ligands.checked && !ligandLayer) {
+          ligandLayer = component.addRepresentation('ball+stick', { colorScheme: 'element', sele: ligandSelection });
         }
-
-        if (viewerOptions.showWaters) {
-          comp.addRepresentation('ball+stick', {
-            colorScheme: 'element',
-            sele: 'water',
-          });
+        ligandLayer?.setVisibility(ligands.checked);
+      };
+      const updateWaters = () => {
+        if (waters.checked && !waterLayer) {
+          waterLayer = component.addRepresentation('ball+stick', { colorScheme: 'element', sele: 'water' });
         }
+        waterLayer?.setVisibility(waters.checked);
       };
+      updateLigands();
+      updateWaters();
+      ligands.addEventListener('change', updateLigands);
+      waters.addEventListener('change', updateWaters);
 
-      // Validate PDB data
-      if (!pdbData || pdbData.length === 0) {
-        console.error('No PDB data provided');
-        this.handleNGLError(viewerWindow, 'No protein structure data received. Please try again or check the PDB ID.');
-        return;
-      }
-
-      console.log('Loading PDB data...');
-
-      // Load structure from PDB string data directly with enhanced error handling
-      // Use NGL's built-in string loading method
-      const stringBlob = new Blob([pdbData], { type: 'text/plain' });
-      const dataUrl = URL.createObjectURL(stringBlob);
-
-      stage
-        .loadFile(dataUrl, { ext: 'pdb' })
-        .then(comp => {
-          console.log('PDB structure loaded successfully');
-          component = comp;
-
-          // Clean up the object URL
-          URL.revokeObjectURL(dataUrl);
-
-          try {
-            // Add default representation with error handling
-            addRepresentations(comp);
-
-            console.log('Representation added');
-
-            // Auto view
-            if (viewerOptions.centerOnLigand && viewerOptions.showLigands) {
-              comp.autoView('hetero and not water');
-            } else {
-              comp.autoView();
-            }
-
-            console.log('Auto view applied');
-
-            // Hide loading
-            const loadingElement = viewerWindow.document.getElementById('loading');
-            if (loadingElement) {
-              loadingElement.style.display = 'none';
-            }
-
-            console.log('NGL viewer initialization completed successfully');
-          } catch (reprError) {
-            console.error('Error adding representation:', reprError);
-            const loadingElement = viewerWindow.document.getElementById('loading');
-            if (loadingElement) {
-              loadingElement.innerHTML = `
-                                <div style="color: #e74c3c; text-align: center;">
-                                    <h3>⚠️ Rendering Error</h3>
-                                    <p>Failed to render protein structure: ${reprError.message}</p>
-                                    <p>This may be due to WebGL limitations on your system.</p>
-                                    <button onclick="window.close()" style="background: #6c757d; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">Close</button>
-                                </div>
-                            `;
-            }
-          }
-        })
-        .catch(error => {
-          console.error('Error loading PDB structure:', error);
-
-          // Clean up the object URL in case of error
-          URL.revokeObjectURL(dataUrl);
-
-          // Provide detailed error message based on error type
-          let errorMessage = 'Failed to load protein structure.';
-          if (error.message) {
-            if (error.message.includes('WebGL')) {
-              errorMessage = 'WebGL error occurred while loading structure. Your graphics drivers may need updating.';
-            } else if (error.message.includes('parse') || error.message.includes('format')) {
-              errorMessage = 'Invalid PDB format or corrupted structure data.';
-            } else {
-              errorMessage = `Loading error: ${error.message}`;
-            }
-          }
-
-          const loadingElement = viewerWindow.document.getElementById('loading');
-          if (loadingElement) {
-            loadingElement.innerHTML = `
-                            <div style="text-align: center; color: #e74c3c;">
-                                <h3>⚠️ Loading Error</h3>
-                                <p><strong>Error:</strong> ${errorMessage}</p>
-                                <p><strong>PDB ID:</strong> ${pdbId}</p>
-                                <div style="margin-top: 15px;">
-                                    <button onclick="window.close()" style="background: #6c757d; color: white; border: none; padding: 8px 16px; border-radius: 4px; margin-right: 10px; cursor: pointer;">Close</button>
-                                    <button onclick="window.open('https://www.rcsb.org/structure/${pdbId}', '_blank')" style="background: #007bff; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">View on RCSB</button>
-                                    <button onclick="window.open('https://files.rcsb.org/download/${pdbId}.pdb', '_blank')" style="background: #28a745; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">Download PDB</button>
-                                </div>
-                            </div>
-                        `;
-          }
-        });
-
-      // Store pdbId in window for error handlers
-      viewerWindow.pdbId = pdbId;
-
-      // Add control functions to window
-      viewerWindow.resetView = () => {
-        if (component) {
-          console.log('Resetting view');
-          component.autoView();
-        }
+      const visibleSelection = () =>
+        [
+          mainSelection,
+          ...(ligands.checked ? [`(${ligandSelection})`] : []),
+          ...(waters.checked ? ['water'] : []),
+        ].join(' or ');
+      const camera = stage.viewerControls;
+      let fittedDistance;
+      const zoomLevel = get('zoom-level');
+      const updateZoom = () => {
+        if (!fittedDistance) return;
+        zoomLevel.value = `${Math.round((100 * fittedDistance) / camera.getCameraDistance())}%`;
       };
-
-      viewerWindow.toggleRepresentation = () => {
-        if (!component) return;
-
-        console.log('Toggling representation from:', currentRepresentation);
-        component.removeAllRepresentations();
-
-        const representations = ['cartoon', 'ball+stick', 'spacefill', 'surface', 'backbone'];
-        const currentIndex = representations.indexOf(currentRepresentation);
-        const nextIndex = (currentIndex + 1) % representations.length;
-        currentRepresentation = representations[nextIndex];
-
-        console.log('New representation:', currentRepresentation);
-
-        addRepresentations(component);
+      const fit = selection => {
+        component.autoView(selection, 0);
+        fittedDistance = camera.getCameraDistance();
+        updateZoom();
       };
-
-      viewerWindow.toggleSpin = () => {
-        spinning = !spinning;
-        console.log('Toggle spin:', spinning);
-        stage.setSpin(spinning);
+      const zoom = factor => {
+        const distance = camera.getCameraDistance() / factor;
+        camera.distance(Math.max(fittedDistance / 8, Math.min(fittedDistance * 4, distance)));
       };
-
-      viewerWindow.showInfo = () => {
-        alert(
-          `Protein: ${proteinName}\nPDB ID: ${pdbId}\nRepresentation: ${currentRepresentation}\nPDB Data Size: ${pdbData ? pdbData.length : 0} characters`
-        );
-      };
-
-      // Handle window resize
-      viewerWindow.addEventListener('resize', () => {
-        console.log('Window resized, handling stage resize');
-        stage.handleResize();
+      camera.signals.changed.add(updateZoom);
+      get('zoom-in').addEventListener('click', () => zoom(1.25));
+      get('zoom-out').addEventListener('click', () => zoom(1 / 1.25));
+      get('fit-model').addEventListener('click', () => fit(visibleSelection()));
+      focusLigand.addEventListener('click', () => {
+        ligands.checked = true;
+        updateLigands();
+        fit(ligandSelection);
       });
+
+      // Chromium reports trackpad pinch as Ctrl+wheel. Consume it along with
+      // wheel scrolling here before NGL's document-level handlers see it.
+      viewport.addEventListener(
+        'wheel',
+        event => {
+          if (!event.deltaY) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const unit = [1, 16, viewport.clientHeight][event.deltaMode] || 1;
+          const pixels = Math.max(-200, Math.min(200, event.deltaY * unit));
+          zoom(Math.exp(-pixels / 300));
+        },
+        { passive: false }
+      );
+      viewport.addEventListener('pointerdown', () => viewport.focus({ preventScroll: true }));
+      viewport.addEventListener('keydown', event => {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.key === '+' || event.key === '=') zoom(1.25);
+        else if (event.key === '-' || event.key === '−') zoom(1 / 1.25);
+        else if (event.key === '0') fit(visibleSelection());
+        else return;
+        event.preventDefault();
+      });
+      get('auto-rotate').addEventListener('change', event => stage.setSpin(event.target.checked));
+
+      const save = get('save-image');
+      save.addEventListener('click', async () => {
+        save.disabled = true;
+        try {
+          const image = await stage.makeImage({ factor: 2, antialias: true });
+          if (viewerWindow.closed) return;
+          NGL.download(image, `${String(pdbId).replace(/[^\w.-]/g, '_')}.png`);
+          this.setViewerStatus(doc, '');
+        } catch (error) {
+          this.setViewerStatus(doc, 'Could not save PNG: {{error}}', { error: error?.message ?? String(error) });
+        } finally {
+          save.disabled = false;
+        }
+      });
+
+      const summary = get('structure-summary');
+      const chainNames = new Set();
+      structure.eachChain(chain => chainNames.add(chain.chainname));
+      const counts = {
+        chains: chainNames.size,
+        residues: structure.residueStore.count,
+        atoms: structure.atomCount,
+      };
+      const summaryText = 'Chains {{chains}} · Residues {{residues}} · Atoms {{atoms}}';
+      summary.textContent = summaryText.replace(/\{\{(\w+)\}\}/g, (_, name) => counts[name]);
+      window.i18nManager?.bindMessage(summary, summaryText, counts);
+      fit(settings.centerOnLigand && ligands.checked ? ligandSelection : visibleSelection());
+      get('viewer-controls').disabled = false;
+      this.setViewerStatus(doc, '');
     } catch (error) {
-      console.error('Error initializing NGL viewer:', error);
-      const loadingElement = viewerWindow.document.getElementById('loading');
-      if (loadingElement) {
-        loadingElement.textContent = 'Error initializing 3D viewer: ' + error.message + ' (Check console for details)';
+      if (!viewerWindow.closed) {
+        viewerWindow.removeEventListener('pagehide', dispose);
+        dispose();
       }
+      throw error;
     }
   }
 
