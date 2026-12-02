@@ -43,10 +43,21 @@
 .header-center {
   flex: 1;
   display: flex;
+  align-items: center;
   justify-content: center;
   gap: 16px;
-  max-width: 600px;
+  min-width: 0;
   margin: 0 20px;
+}
+
+.header-center :is(.search-container, .position-container, .search-input, .position-input) {
+  min-width: 0;
+}
+
+.header-center :is(#blastBtn, .goto-btn) {
+  height: 32px;
+  padding-block: 0;
+  white-space: nowrap;
 }
 
 .header-right {
@@ -658,10 +669,6 @@
     width: 240px;
   }
 
-  .header-center {
-    max-width: 400px;
-  }
-
   .header-right {
     gap: 8px;
   }
@@ -682,11 +689,6 @@
 @media (max-width: 1200px) {
   .header {
     padding: 0.8rem 1.5rem;
-  }
-
-  .header-center {
-    margin: 0 15px;
-    max-width: 500px;
   }
 
   .chatbox {
@@ -711,7 +713,6 @@
     order: 3;
     flex: 0 0 100%;
     margin: 0;
-    max-width: none;
   }
 
   .header-right {
