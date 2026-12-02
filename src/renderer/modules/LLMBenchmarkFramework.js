@@ -11,6 +11,13 @@ class LLMBenchmarkFramework {
     this.benchmarkResults = [];
     this.currentTest = null;
     this.isRunning = false;
+    this.isPaused = false;
+    this.verboseLogging = false;
+    this._pauseWaiters = [];
+    this._delayCancelers = new Set();
+    this._currentExecution = null;
+    this._stoppedOnError = false;
+    this._activeOptions = null;
     this.testTimeout = 120000; // 2 minutes default timeout
     this.useIndividualTimeouts = false; // Default to using global timeout
     this.testDelay = 0; // default no delay every 10 tests to avoid rate limits
@@ -313,12 +320,24 @@ class LLMBenchmarkFramework {
     const harnessProfile = this.resolveHarnessProfile(options);
 
     this.isRunning = true;
+    this.isPaused = false;
+    this._stoppedOnError = false;
+    this._activeOptions = options;
+    this.verboseLogging = Boolean(options.verboseLogging);
     const startTime = Date.now();
     let benchmarkRunSessionId = null;
     const previousBenchmarkAutomationActive = this.chatManager?.benchmarkAutomationActive === true;
     const previousAgentSystemEnabled = this.chatManager?.agentSystemEnabled;
     const previousSmartExecutionEnabled = this.chatManager?.isSmartExecutionEnabled;
     const previousHarnessProfile = this.chatManager?.benchmarkHarnessProfile;
+
+    // Shared ChatManager/genome browser state requires sequential execution.
+    const requestedConcurrency = Number(options.concurrency || 1);
+    if (Number.isFinite(requestedConcurrency) && requestedConcurrency > 1) {
+      console.warn(
+        `⚠️ [Benchmark] Concurrency ${requestedConcurrency} is not supported on a shared browser/ChatManager session; running sequentially (concurrency = 1).`
+      );
+    }
 
     // Set timeout from options if provided
     // If timeout is null, it means use individual test timeouts
@@ -348,6 +367,26 @@ class LLMBenchmarkFramework {
     this.totalDelayTime = 0;
 
     try {
+      // Calculate total test count for accurate progress tracking
+      let totalTestCount = 0;
+      const suitesToRun = [];
+
+      for (const [suiteId, testSuite] of this.testSuites.entries()) {
+        if (options.suites && !options.suites.includes(suiteId)) {
+          continue; // Skip if specific suites requested and this isn't one
+        }
+
+        const suiteTests = this.getSelectedTestsForSuite(suiteId, testSuite, options);
+        if (suiteTests.length > 0) {
+          suitesToRun.push([suiteId, testSuite, suiteTests]);
+          totalTestCount += suiteTests.length;
+        }
+      }
+
+      if (totalTestCount === 0) {
+        throw new Error('No tests selected to run. Please select at least one test suite with active tests.');
+      }
+
       if (this.chatManager) {
         this.chatManager.benchmarkAutomationActive = true;
         this.chatManager.benchmarkHarnessProfile = harnessProfile;
@@ -372,7 +411,15 @@ class LLMBenchmarkFramework {
         duration: null,
         testSuiteResults: [],
         overallStats: null,
-        options: options,
+        stoppedByUser: false,
+        stoppedOnError: false,
+        options: {
+          ...options,
+          concurrency: 1,
+          onProgress: undefined,
+          onTestProgress: undefined,
+          onStateChange: undefined,
+        },
         harness: {
           run_id: benchmarkRunSessionId || `benchmark_run_${startTime}`,
           ...this.describeHarness(harnessProfile),
@@ -380,23 +427,8 @@ class LLMBenchmarkFramework {
       };
       this.harnessProfile = harnessProfile;
       console.log(`🔬 [Benchmark] Harness mode: ${harnessProfile.harness_mode}`, results.harness);
-
-      // Calculate total test count for accurate progress tracking
-      let totalTestCount = 0;
-
-      for (const [suiteId, testSuite] of this.testSuites.entries()) {
-        if (options.suites && !options.suites.includes(suiteId)) {
-          continue; // Skip if specific suites requested and this isn't one
-        }
-
-        let suiteTests = testSuite.getTests();
-        if (options.tests) {
-          suiteTests = suiteTests.filter(test => options.tests.includes(test.id));
-        }
-        totalTestCount += suiteTests.length;
-      }
-
       console.log(`📊 [Progress Tracking] Total tests to run: ${totalTestCount}`);
+      this._notifyStateChange('running', { totalTests: totalTestCount });
 
       // CRITICAL FIX: Initial cleanup before any suites run
       if (this.chatManager) {
@@ -427,19 +459,25 @@ class LLMBenchmarkFramework {
       const initialMemory = performance.memory ? performance.memory.usedJSHeapSize : 0;
       console.log(`🧠 Initial memory usage: ${Math.round(initialMemory / 1024 / 1024)} MB`);
 
+      const configuredWorkingDir = options.defaultDirectory || this.getDefaultWorkingDirectory();
+
       // Run each test suite with error handling
-      for (const [suiteId, testSuite] of this.testSuites.entries()) {
+      for (const [suiteId, testSuite] of suitesToRun) {
+        await this._waitWhilePaused();
+
         // Check if benchmark was stopped
         if (!this.isRunning) {
+          results.stoppedByUser = true;
           console.log('🛑 Benchmark stopped by user');
-          this.chatManager.updateThinkingMessage(
+          this.chatManager.updateThinkingMessage?.(
             '\n\n🛑 **Benchmark Stopped**\nBenchmark execution was stopped by user request.'
           );
           break;
         }
 
-        if (options.suites && !options.suites.includes(suiteId)) {
-          continue; // Skip if specific suites requested and this isn't one
+        if (this._stoppedOnError) {
+          results.stoppedOnError = true;
+          break;
         }
 
         console.log(`Running test suite: ${suiteId}`);
@@ -447,16 +485,19 @@ class LLMBenchmarkFramework {
         // Configure test suite with options (including default directory)
         if (testSuite.setConfiguration && typeof testSuite.setConfiguration === 'function') {
           testSuite.setConfiguration(options);
-          console.log(`🔧 Test suite ${suiteId} configured with options:`, {
-            defaultDirectory: options.defaultDirectory,
-            timeout: options.timeout,
-          });
+          if (this.verboseLogging) {
+            console.log(`🔧 Test suite ${suiteId} configured with options:`, {
+              defaultDirectory: configuredWorkingDir,
+              timeout: options.timeout,
+              stopOnError: Boolean(options.stopOnError),
+            });
+          }
         }
 
-        // CRITICAL: Set ChatBox working directory before starting ANY test suite
-        await this.setupBenchmarkWorkingDirectory(
-          options.defaultDirectory || '/Users/song/Documents/Genome-AI-Studio-Projects/test_data/'
-        );
+        // CRITICAL: Set ChatBox working directory before starting ANY test suite when configured
+        if (configuredWorkingDir) {
+          await this.setupBenchmarkWorkingDirectory(configuredWorkingDir);
+        }
 
         try {
           const suiteResult = await this.runTestSuite(suiteId, options);
@@ -472,6 +513,16 @@ class LLMBenchmarkFramework {
               `📊 [Progress Update] Suite '${suiteId}' completed: ${this.completedTestCount}/${this.totalTestCount} tests (${(testBasedProgress * 100).toFixed(1)}%)`
             );
             options.onProgress(testBasedProgress, suiteId, suiteResult);
+          }
+
+          if (this._stoppedOnError) {
+            results.stoppedOnError = true;
+            break;
+          }
+
+          if (!this.isRunning) {
+            results.stoppedByUser = true;
+            break;
           }
 
           // Memory monitoring
@@ -492,6 +543,7 @@ class LLMBenchmarkFramework {
           // Add error result instead of crashing
           results.testSuiteResults.push({
             suiteId: suiteId,
+            suiteName: testSuite.getName?.() || suiteId,
             startTime: Date.now(),
             endTime: Date.now(),
             duration: 0,
@@ -499,6 +551,13 @@ class LLMBenchmarkFramework {
             stats: { totalTests: 0, passedTests: 0, failedTests: 0, averageScore: 0 },
             error: suiteError.message,
           });
+
+          if (options.stopOnError) {
+            this._stoppedOnError = true;
+            results.stoppedOnError = true;
+            console.warn(`🛑 [Benchmark] Stopping remaining suites because stopOnError is enabled.`);
+            break;
+          }
 
           // Continue with next suite
           continue;
@@ -531,6 +590,11 @@ class LLMBenchmarkFramework {
       }
       this.harnessProfile = null;
       this.isRunning = false;
+      this.isPaused = false;
+      this._currentExecution = null;
+      this._activeOptions = null;
+      this._releasePauseWaiters();
+      this._cancelPendingDelays();
     }
   }
 
@@ -608,6 +672,146 @@ class LLMBenchmarkFramework {
   }
 
   /**
+   * Resolve default working directory without relying on a hardcoded user path.
+   */
+  getDefaultWorkingDirectory() {
+    try {
+      const configured = this.configManager?.get?.('benchmark.defaultDirectory');
+      if (configured && String(configured).trim()) {
+        return String(configured).trim();
+      }
+    } catch (_error) {
+      // ignore config lookup errors
+    }
+
+    if (this.chatManager?.currentWorkingDirectory) {
+      return String(this.chatManager.currentWorkingDirectory).trim();
+    }
+
+    return '';
+  }
+
+  /**
+   * Filter tests for a given suite, supporting suite-scoped `options.testsBySuite`
+   * as well as legacy flat `options.tests`.
+   */
+  getSelectedTestsForSuite(suiteId, testSuite, options = {}) {
+    const tests = testSuite?.getTests ? testSuite.getTests() : [];
+    if (options.testsBySuite && Object.prototype.hasOwnProperty.call(options.testsBySuite, suiteId)) {
+      const allowed = options.testsBySuite[suiteId];
+      if (Array.isArray(allowed)) {
+        const allowedSet = new Set(allowed);
+        return tests.filter(test => allowedSet.has(test.id));
+      }
+    }
+    if (Array.isArray(options.tests)) {
+      const allowedSet = new Set(options.tests);
+      return tests.filter(test => allowedSet.has(test.id));
+    }
+    return tests;
+  }
+
+  _notifyStateChange(state, detail = {}) {
+    const payload = {
+      state,
+      isRunning: this.isRunning,
+      isPaused: this.isPaused,
+      ...detail,
+    };
+    try {
+      this._activeOptions?.onStateChange?.(payload);
+    } catch (error) {
+      console.warn('⚠️ [Benchmark] onStateChange callback failed:', error?.message || error);
+    }
+    try {
+      if (
+        typeof window !== 'undefined' &&
+        typeof window.dispatchEvent === 'function' &&
+        typeof CustomEvent === 'function'
+      ) {
+        window.dispatchEvent(new CustomEvent('benchmark-state-changed', { detail: payload }));
+      }
+    } catch (_error) {
+      // Ignore in non-DOM environments
+    }
+  }
+
+  async _waitWhilePaused() {
+    while (this.isRunning && this.isPaused) {
+      await new Promise(resolve => {
+        if (!Array.isArray(this._pauseWaiters)) this._pauseWaiters = [];
+        this._pauseWaiters.push(resolve);
+      });
+    }
+  }
+
+  _releasePauseWaiters() {
+    if (!Array.isArray(this._pauseWaiters) || this._pauseWaiters.length === 0) return;
+    const waiters = this._pauseWaiters.splice(0, this._pauseWaiters.length);
+    waiters.forEach(resolve => {
+      try {
+        resolve();
+      } catch (_error) {
+        // ignore
+      }
+    });
+  }
+
+  async _interruptibleDelay(ms) {
+    const duration = Math.max(0, Number(ms) || 0);
+    if (duration === 0) {
+      return { interrupted: !this.isRunning, elapsedMs: 0 };
+    }
+
+    const startTime = Date.now();
+    let remaining = duration;
+
+    while (remaining > 0 && this.isRunning) {
+      if (this.isPaused) {
+        await this._waitWhilePaused();
+        if (!this.isRunning) break;
+      }
+
+      const sliceStart = Date.now();
+      const interrupted = await new Promise(resolve => {
+        if (!this._delayCancelers) this._delayCancelers = new Set();
+        let settled = false;
+        const finish = wasInterrupted => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          this._delayCancelers.delete(cancel);
+          resolve(wasInterrupted);
+        };
+        const cancel = () => finish(true);
+        const timer = setTimeout(() => finish(false), Math.min(remaining, 1000));
+        this._delayCancelers.add(cancel);
+      });
+
+      const sliceElapsed = Date.now() - sliceStart;
+      remaining -= sliceElapsed;
+      if (interrupted && !this.isRunning) {
+        return { interrupted: true, elapsedMs: Date.now() - startTime };
+      }
+    }
+
+    return { interrupted: !this.isRunning, elapsedMs: Date.now() - startTime };
+  }
+
+  _cancelPendingDelays() {
+    if (!this._delayCancelers || this._delayCancelers.size === 0) return;
+    const cancelers = Array.from(this._delayCancelers);
+    this._delayCancelers.clear();
+    cancelers.forEach(cancel => {
+      try {
+        cancel();
+      } catch (_error) {
+        // ignore
+      }
+    });
+  }
+
+  /**
    * Run a specific test suite
    */
   async runTestSuite(suiteId, options = {}) {
@@ -627,13 +831,12 @@ class LLMBenchmarkFramework {
       stats: null,
     };
 
-    const tests = testSuite.getTests();
-    const filteredTests = options.tests ? tests.filter(test => options.tests.includes(test.id)) : tests;
+    const filteredTests = this.getSelectedTestsForSuite(suiteId, testSuite, options);
 
     // CRITICAL FIX: Update current suite name at the beginning
     if (options.onProgress) {
-      // Call with 0 progress to indicate suite is starting
-      const initialProgress = this.framework ? this.framework.completedTestCount / this.framework.totalTestCount : 0;
+      // Call with overall progress so far to indicate suite is starting
+      const initialProgress = this.totalTestCount > 0 ? this.completedTestCount / this.totalTestCount : 0;
       console.log(`🚀 [Suite Progress START] Starting suite ${suiteId}`);
       options.onProgress(initialProgress, suiteId, null);
     }
@@ -668,10 +871,12 @@ class LLMBenchmarkFramework {
     for (let i = 0; i < filteredTests.length; i++) {
       const test = filteredTests[i];
 
+      await this._waitWhilePaused();
+
       // Check if benchmark was stopped
       if (!this.isRunning) {
         console.log('🛑 Test suite stopped by user');
-        this.chatManager.updateThinkingMessage(
+        this.chatManager?.updateThinkingMessage?.(
           '\n\n🛑 Test Suite Stopped\nTest suite execution was stopped by user request.'
         );
         break;
@@ -681,14 +886,15 @@ class LLMBenchmarkFramework {
 
       // CRITICAL FIX: Update test progress BEFORE starting the test to show current test name
       if (options.onTestProgress) {
-        const testProgress = i / filteredTests.length; // Use i (starting) instead of i+1 (completed)
-        const overallTestProgress = this.framework
-          ? (this.framework.completedTestCount + i) / this.framework.totalTestCount
-          : testProgress;
+        const testProgress = filteredTests.length > 0 ? i / filteredTests.length : 0;
+        const overallTestProgress =
+          this.totalTestCount > 0 ? (this.completedTestCount + i) / this.totalTestCount : testProgress;
 
-        console.log(
-          `📊 [Test Progress START] Starting test ${this.formatTestLabel(test, test.id)} (${i + 1}/${filteredTests.length} in suite), Overall: ${this.framework?.completedTestCount + i || i}/${this.framework?.totalTestCount || filteredTests.length}`
-        );
+        if (this.verboseLogging) {
+          console.log(
+            `📊 [Test Progress START] Starting test ${this.formatTestLabel(test, test.id)} (${i + 1}/${filteredTests.length} in suite), Overall: ${this.completedTestCount + i}/${this.totalTestCount || filteredTests.length}`
+          );
+        }
 
         // Call with null testResult to indicate test is starting
         options.onTestProgress(overallTestProgress, test.id, null, suiteId, test.number || null);
@@ -698,7 +904,9 @@ class LLMBenchmarkFramework {
       if (this.chatManager) {
         if (typeof this.chatManager.clearChat === 'function') {
           this.chatManager.clearChat();
-          console.log(`🧹 [Benchmark] Cleared chat history before test ${test.id}`);
+          if (this.verboseLogging) {
+            console.log(`🧹 [Benchmark] Cleared chat history before test ${test.id}`);
+          }
         }
         if (typeof this.chatManager.clearExecutionData === 'function') {
           this.chatManager.clearExecutionData();
@@ -708,14 +916,16 @@ class LLMBenchmarkFramework {
         // which is never cleared by clearChat() and grows unboundedly.
         if (this.chatManager.currentConversationData && this.chatManager.currentConversationData.events) {
           this.chatManager.currentConversationData.events.length = 0;
-          console.log(`🧹 [Benchmark] Cleared Evolution events before test ${test.id}`);
+          if (this.verboseLogging) {
+            console.log(`🧹 [Benchmark] Cleared Evolution events before test ${test.id}`);
+          }
         }
         // MEMORY OPTIMIZATION: Remove stale thinking process DOM elements.
         // addThinkingMessage() creates DOM nodes that are never cleaned up between tests.
         try {
           const staleThinking = document.querySelectorAll('[id^="thinkingProcess_"]');
           staleThinking.forEach(el => el.remove());
-          if (staleThinking.length > 0) {
+          if (this.verboseLogging && staleThinking.length > 0) {
             console.log(
               `🧹 [Benchmark] Removed ${staleThinking.length} stale thinking DOM elements before test ${test.id}`
             );
@@ -746,15 +956,32 @@ class LLMBenchmarkFramework {
 
       // Update test progress AFTER completion with result
       if (options.onTestProgress) {
-        const testProgress = (i + 1) / filteredTests.length;
-        const overallTestProgress = this.framework
-          ? (this.framework.completedTestCount + i + 1) / this.framework.totalTestCount
-          : testProgress;
+        const testProgress = filteredTests.length > 0 ? (i + 1) / filteredTests.length : 1;
+        const overallTestProgress =
+          this.totalTestCount > 0 ? (this.completedTestCount + i + 1) / this.totalTestCount : testProgress;
 
-        console.log(
-          `📊 [Test Progress COMPLETE] Test ${this.formatTestLabel(test, test.id)} (${i + 1}/${filteredTests.length} in suite), Overall: ${this.framework?.completedTestCount + i + 1 || i + 1}/${this.framework?.totalTestCount || filteredTests.length}`
-        );
+        if (this.verboseLogging) {
+          console.log(
+            `📊 [Test Progress COMPLETE] Test ${this.formatTestLabel(test, test.id)} (${i + 1}/${filteredTests.length} in suite), Overall: ${this.completedTestCount + i + 1}/${this.totalTestCount || filteredTests.length}`
+          );
+        }
         options.onTestProgress(overallTestProgress, test.id, testResult, suiteId, test.number || null);
+      }
+
+      // Honour Stop on Error immediately after a failed or errored test
+      if (
+        options.stopOnError === true &&
+        testResult.status !== 'cancelled' &&
+        (!testResult.success || testResult.status === 'error')
+      ) {
+        this._stoppedOnError = true;
+        console.warn(
+          `🛑 [Benchmark] Stop on Error triggered by test ${this.formatTestLabel(test, test.id)} (status: ${testResult.status})`
+        );
+        this.chatManager?.updateThinkingMessage?.(
+          `\n\n🛑 **Stop on Error Triggered**\nHalting benchmark after failed test: ${this.formatTestLabel(test, test.name || test.id)}`
+        );
+        break;
       }
 
       // MEMORY OPTIMIZATION: Force garbage collection every 5 tests AND check memory
@@ -765,22 +992,31 @@ class LLMBenchmarkFramework {
 
       // Add configurable delay every 10 tests to prevent rate limiting
       // Apply delay after tests 10, 20, 30, etc. (but not after the last test)
-      if (i < filteredTests.length - 1 && (i + 1) % 10 === 0) {
+      if (i < filteredTests.length - 1 && this.isRunning && (i + 1) % 10 === 0) {
         if (this.testDelay > 0) {
           const testsRemaining = filteredTests.length - (i + 1);
           console.log(
             `⏳ [Rate Limit Protection] Completed ${i + 1} tests. Waiting ${this.testDelay}ms (${this.testDelay / 1000}s) before continuing... (${testsRemaining} tests remaining)`
           );
-          await new Promise(resolve => setTimeout(resolve, this.testDelay));
-          suiteDelayTime += this.testDelay;
-          this.totalDelayTime += this.testDelay;
+          const delayOutcome = await this._interruptibleDelay(this.testDelay);
+          suiteDelayTime += delayOutcome.elapsedMs;
+          this.totalDelayTime += delayOutcome.elapsedMs;
+          if (delayOutcome.interrupted) {
+            break;
+          }
         } else {
           // Minimal delay to prevent overwhelming the system
-          await new Promise(resolve => setTimeout(resolve, 100));
+          const delayOutcome = await this._interruptibleDelay(100);
+          if (delayOutcome.interrupted) {
+            break;
+          }
         }
-      } else if (i < filteredTests.length - 1) {
+      } else if (i < filteredTests.length - 1 && this.isRunning) {
         // Small delay between tests for system stability
-        await new Promise(resolve => setTimeout(resolve, 100));
+        const delayOutcome = await this._interruptibleDelay(100);
+        if (delayOutcome.interrupted) {
+          break;
+        }
       }
     }
 
@@ -872,13 +1108,17 @@ class LLMBenchmarkFramework {
    * Display test suite completion summary
    */
   displayTestSuiteComplete(testSuite, results) {
-    const successRate = ((results.stats.passedTests / results.stats.totalTests) * 100).toFixed(1);
+    const totalTests = results.stats.totalTests || 0;
+    const passedRate = totalTests > 0 ? (results.stats.passedTests / totalTests) * 100 : 0;
+    const failedRate = totalTests > 0 ? (results.stats.failedTests / totalTests) * 100 : 0;
+    const errorRate = totalTests > 0 ? ((results.stats.errorTests || 0) / totalTests) * 100 : 0;
+    const successRate = passedRate.toFixed(1);
     const avgScore = (results.stats.scoreStats?.percentage?.mean || results.stats.scoreStats?.raw?.mean || 0).toFixed(
       1
     );
 
     // Calculate actual test execution time (excluding delays)
-    const actualDuration = results.duration - (results.delayTime || 0);
+    const actualDuration = Math.max(0, results.duration - (results.delayTime || 0));
     const totalDuration = results.duration;
     const delayTime = results.delayTime || 0;
 
@@ -892,16 +1132,16 @@ class LLMBenchmarkFramework {
     // Determine overall grade and certification
     let certification = '';
     let gradeEmoji = '';
-    if (successRate >= 95) {
+    if (passedRate >= 95) {
       certification = 'CERTIFIED FOR PRODUCTION ✅';
       gradeEmoji = '🏆';
-    } else if (successRate >= 85) {
+    } else if (passedRate >= 85) {
       certification = 'APPROVED WITH RECOMMENDATIONS ⚠️';
       gradeEmoji = '🥇';
-    } else if (successRate >= 70) {
+    } else if (passedRate >= 70) {
       certification = 'CONDITIONAL APPROVAL 🔍';
       gradeEmoji = '🥈';
-    } else if (successRate >= 50) {
+    } else if (passedRate >= 50) {
       certification = 'REQUIRES IMPROVEMENT ⚠️';
       gradeEmoji = '🥉';
     } else {
@@ -909,7 +1149,7 @@ class LLMBenchmarkFramework {
       gradeEmoji = '📊';
     }
 
-    this.chatManager.updateThinkingMessage(
+    this.chatManager?.updateThinkingMessage?.(
       `<br><br>👩‍🔬 CodeXomics Benchmark Tester - FINAL SUITE REPORT<br>` +
         `═══════════════════════════════════════════════════════════<br><br>` +
         `${gradeEmoji} **TEST SUITE COMPLETED: ${testSuite.getName()}**<br><br>` +
@@ -917,24 +1157,24 @@ class LLMBenchmarkFramework {
         `&nbsp;&nbsp;&nbsp;• Total Elapsed Time: ${totalMinutes} minutes (${totalSeconds}s)<br>` +
         `&nbsp;&nbsp;&nbsp;• Actual Test Time: ${actualMinutes} minutes (${actualSeconds}s)<br>` +
         (delayTime > 0 ? `&nbsp;&nbsp;&nbsp;• Rate Limit Delays: ${delayMinutes} minutes (${delaySeconds}s)<br>` : '') +
-        `&nbsp;&nbsp;&nbsp;• Success Rate: ${successRate}% (${results.stats.passedTests}/${results.stats.totalTests} tests)<br>` +
+        `&nbsp;&nbsp;&nbsp;• Success Rate: ${successRate}% (${results.stats.passedTests}/${totalTests} tests)<br>` +
         `&nbsp;&nbsp;&nbsp;• Average Performance Score: ${avgScore}/100 points<br>` +
         `&nbsp;&nbsp;&nbsp;• Quality Certification: ${certification}<br><br>` +
         `**📈 DETAILED BREAKDOWN:**<br>` +
-        `&nbsp;&nbsp;&nbsp;• ✅ Passed Tests: ${results.stats.passedTests} (${((results.stats.passedTests / results.stats.totalTests) * 100).toFixed(1)}%)<br>` +
-        `&nbsp;&nbsp;&nbsp;• ❌ Failed Tests: ${results.stats.failedTests} (${((results.stats.failedTests / results.stats.totalTests) * 100).toFixed(1)}%)<br>` +
-        `&nbsp;&nbsp;&nbsp;• ⚠️ Error Cases: ${results.stats.errorTests} (${((results.stats.errorTests / results.stats.totalTests) * 100).toFixed(1)}%)<br><br>` +
+        `&nbsp;&nbsp;&nbsp;• ✅ Passed Tests: ${results.stats.passedTests} (${passedRate.toFixed(1)}%)<br>` +
+        `&nbsp;&nbsp;&nbsp;• ❌ Failed Tests: ${results.stats.failedTests} (${failedRate.toFixed(1)}%)<br>` +
+        `&nbsp;&nbsp;&nbsp;• ⚠️ Error Cases: ${results.stats.errorTests || 0} (${errorRate.toFixed(1)}%)<br><br>` +
         `**🎯 PERFORMANCE METRICS:**<br>` +
-        `&nbsp;&nbsp;&nbsp;• Highest Score: ${results.stats.scoreStats?.raw?.max || results.stats.scoreStats?.max || 'N/A'}/100 (Peak Performance)<br>` +
-        `&nbsp;&nbsp;&nbsp;• Lowest Score: ${results.stats.scoreStats?.raw?.min || results.stats.scoreStats?.min || 'N/A'}/100 (Needs Review)<br>` +
+        `&nbsp;&nbsp;&nbsp;• Highest Score: ${results.stats.scoreStats?.raw?.max ?? results.stats.scoreStats?.max ?? 'N/A'}/100 (Peak Performance)<br>` +
+        `&nbsp;&nbsp;&nbsp;• Lowest Score: ${results.stats.scoreStats?.raw?.min ?? results.stats.scoreStats?.min ?? 'N/A'}/100 (Needs Review)<br>` +
         `&nbsp;&nbsp;&nbsp;• Score Distribution: σ = ${results.stats.scoreStats?.raw?.standardDeviation?.toFixed(1) || results.stats.scoreStats?.standardDeviation?.toFixed(1) || 'N/A'}<br>` +
         `&nbsp;&nbsp;&nbsp;• Average Response Time: ${results.stats.performanceStats?.averageResponseTime || 'N/A'}ms<br>` +
         `&nbsp;&nbsp;&nbsp;• Efficiency Rating: ${this.calculateSuiteEfficiency(results)}<br><br>` +
         `**📋 PROFESSIONAL RECOMMENDATION:**<br>` +
-        `&nbsp;&nbsp;&nbsp;${this.generateSuiteRecommendation(successRate, avgScore, testSuite.getName())}<br><br>` +
+        `&nbsp;&nbsp;&nbsp;${this.generateSuiteRecommendation(passedRate, avgScore, testSuite.getName())}<br><br>` +
         `───────────────────────────────────────────────────────────<br>` +
         `**Test Engineer:** | **Lab:** GenomeAI Testing | **Date:** ${new Date().toLocaleDateString()}<br>` +
-        `**Report Status:** ${successRate >= 70 ? 'APPROVED FOR REVIEW ✅' : 'REQUIRES IMMEDIATE ATTENTION ⚠️'}`
+        `**Report Status:** ${passedRate >= 70 ? 'APPROVED FOR REVIEW ✅' : 'REQUIRES IMMEDIATE ATTENTION ⚠️'}`
     );
   }
 
@@ -942,8 +1182,9 @@ class LLMBenchmarkFramework {
    * Calculate suite efficiency rating
    */
   calculateSuiteEfficiency(results) {
+    const totalTests = results.stats.totalTests || 0;
     const avgResponseTime = results.stats.performanceStats?.averageResponseTime || 0;
-    const successRate = (results.stats.passedTests / results.stats.totalTests) * 100;
+    const successRate = totalTests > 0 ? (results.stats.passedTests / totalTests) * 100 : 0;
 
     if (avgResponseTime === 0) return '⚡ Excellent'; // No timing data available
     if (avgResponseTime < 1500 && successRate >= 90) return '🚀 Exceptional';
@@ -1002,6 +1243,7 @@ class LLMBenchmarkFramework {
     const startTime = Date.now();
     this.currentTest = test;
     const execution = { controller: new AbortController(), conversation: null };
+    this._currentExecution = execution;
 
     const result = {
       testId: test.id,
@@ -1064,17 +1306,34 @@ class LLMBenchmarkFramework {
         // Manual tests don't have timeout - wait indefinitely for user input
         testResult = await executeTestWithProgress();
       } else {
-        // Automated tests have timeout
+        // Automated tests have timeout and honour user stop abort
         let timer;
+        let onAbort;
         try {
+          const abortPromise = new Promise((_, reject) => {
+            onAbort = () => {
+              const abortErr = new Error('Test cancelled by user');
+              abortErr.name = 'AbortError';
+              reject(abortErr);
+            };
+            if (execution.controller.signal.aborted) {
+              onAbort();
+            } else {
+              execution.controller.signal.addEventListener('abort', onAbort, { once: true });
+            }
+          });
           testResult = await Promise.race([
             executeTestWithProgress(),
             new Promise((_, reject) => {
               timer = setTimeout(() => reject(new Error(`Test timeout after ${timeoutMs}ms`)), timeoutMs);
             }),
+            abortPromise,
           ]);
         } finally {
           clearTimeout(timer);
+          if (onAbort) {
+            execution.controller.signal.removeEventListener('abort', onAbort);
+          }
         }
       }
 
@@ -1109,8 +1368,14 @@ class LLMBenchmarkFramework {
       // long-running tool (online BLAST against nt, makeblastdb over a whole
       // genome) must not fail the test it already satisfied. The normal
       // evaluation path never runs on timeout, so honour the flag here.
-      const submitted = this.findEarlyReturnSubmission(test, error);
-      if (submitted) {
+      const isUserStopAbort = !this.isRunning && error?.name === 'AbortError';
+      const submitted = isUserStopAbort ? null : this.findEarlyReturnSubmission(test, error);
+      if (isUserStopAbort) {
+        result.status = 'cancelled';
+        result.success = false;
+        result.score = 0;
+        result.errors.push('Test cancelled by user');
+      } else if (submitted) {
         result.status = 'passed';
         result.success = true;
         result.score = test.maxScore || 0;
@@ -1180,6 +1445,9 @@ class LLMBenchmarkFramework {
     result.endTime = Date.now();
     result.duration = result.endTime - result.startTime;
     this.currentTest = null;
+    if (this._currentExecution === execution) {
+      this._currentExecution = null;
+    }
 
     return result;
   }
@@ -1566,9 +1834,10 @@ class LLMBenchmarkFramework {
 
     try {
       // STEP 1: Send instruction to LLM first (like automatic tests)
+      const effectiveTimeout = this.useIndividualTimeouts ? test.timeout || this.testTimeout : this.testTimeout;
       const instructionOptions = {
         execution,
-        timeout: test.timeout || this.testTimeout,
+        timeout: effectiveTimeout,
         testInfo: {
           id: test.id,
           number: test.number || null,
@@ -1635,16 +1904,26 @@ class LLMBenchmarkFramework {
         };
       }
 
-      // STEP 4: Create comprehensive test result with both LLM and manual data
+      // STEP 4: Create comprehensive test result with both LLM and manual data.
+      // Always merge manual evaluation fields onto actualResult so parseTestResponse()
+      // output never shadows manual_score / manual_result during evaluation.
+      const baseActualResult =
+        actualResult && typeof actualResult === 'object'
+          ? actualResult
+          : {
+              tool_name: test.expectedResult?.tool_name || 'manual_verification',
+              parameters: test.expectedResult?.parameters || {},
+            };
+      const mergedActualResult = {
+        ...baseActualResult,
+        manual_result: manualResult.result,
+        manual_score: manualResult.manualScore,
+        verification_completion: manualResult.verificationCompletion,
+      };
+
       const testResult = {
         llmResponse: llmResponse,
-        actualResult: actualResult || {
-          tool_name: test.expectedResult?.tool_name || 'manual_verification',
-          parameters: test.expectedResult?.parameters || {},
-          manual_result: manualResult.result,
-          manual_score: manualResult.manualScore,
-          verification_completion: manualResult.verificationCompletion,
-        },
+        actualResult: mergedActualResult,
         metrics: {
           responseTime: Date.now() - startTime,
           manualScore: manualResult.manualScore,
@@ -2330,6 +2609,9 @@ class LLMBenchmarkFramework {
       error_recovery: 'Error Handling & Recovery Test',
       performance: 'Performance & Efficiency Test',
     };
+    if (!testType || typeof testType !== 'string') {
+      return 'Standard Test';
+    }
     return descriptions[testType] || `${testType.charAt(0).toUpperCase() + testType.slice(1)} Test`;
   }
 
@@ -4980,12 +5262,40 @@ class LLMBenchmarkFramework {
       return evaluation;
     }
 
-    // CRITICAL FIX: For manual tests, use the manual score directly
+    // CRITICAL FIX: For manual tests, honour the explicit Pass/Fail/Skip decision and score
     if (test.evaluation === 'manual' && testResult.actualResult.manual_score !== undefined) {
-      console.log('📋 [Test Evaluation] Processing manual test with score:', testResult.actualResult.manual_score);
-      evaluation.score = testResult.actualResult.manual_score;
+      const manualDecision = testResult.actualResult.manual_result;
+      const numericScore = Number(testResult.actualResult.manual_score);
+      const safeScore = Number.isFinite(numericScore) ? numericScore : 0;
+
+      console.log('📋 [Test Evaluation] Processing manual test:', {
+        decision: manualDecision,
+        score: safeScore,
+      });
+
       evaluation.maxScore = test.maxScore || 5; // Ensure correct maxScore for manual tests
-      evaluation.success = evaluation.score >= Math.ceil(evaluation.maxScore * 0.6); // 60% threshold
+      if (manualDecision === 'cancelled') {
+        evaluation.status = 'cancelled';
+        evaluation.score = 0;
+        evaluation.success = false;
+        evaluation.errors.push('Manual test cancelled by user');
+      } else if (manualDecision === 'skip') {
+        evaluation.status = 'skipped';
+        evaluation.score = 0;
+        evaluation.success = false;
+        evaluation.warnings.push('Manual test skipped by user');
+      } else if (manualDecision === 'fail') {
+        evaluation.status = 'failed';
+        evaluation.score = Math.min(Math.max(0, safeScore), evaluation.maxScore);
+        evaluation.success = false;
+      } else if (manualDecision === 'pass') {
+        evaluation.status = 'passed';
+        evaluation.score = Math.min(Math.max(0, safeScore), evaluation.maxScore);
+        evaluation.success = true;
+      } else {
+        evaluation.score = Math.min(Math.max(0, safeScore), evaluation.maxScore);
+        evaluation.success = evaluation.score >= Math.ceil(evaluation.maxScore * 0.6); // 60% threshold
+      }
 
       // Add manual test specific information
       if (testResult.actualResult.verification_completion !== undefined) {
@@ -5972,16 +6282,53 @@ class LLMBenchmarkFramework {
   stopBenchmark() {
     console.log('🛑 Stopping benchmark...');
     this.isRunning = false;
+    this.isPaused = false;
+    this._releasePauseWaiters();
+    this._cancelPendingDelays();
+
+    // Abort in-flight test execution and its ChatBox conversation immediately
+    if (this._currentExecution) {
+      try {
+        const abortErr = new Error('Test cancelled by user');
+        abortErr.name = 'AbortError';
+        this._currentExecution.controller?.abort(abortErr);
+
+        const requestId = this._currentExecution.conversation?.requestId;
+        if (
+          requestId &&
+          this.chatManager?.conversationState?.isProcessing &&
+          this.chatManager.conversationState.currentRequestId === requestId
+        ) {
+          if (typeof this.chatManager.abortCurrentConversation === 'function') {
+            this.chatManager.abortCurrentConversation();
+          } else {
+            this.chatManager.conversationState.abortController?.abort();
+          }
+        }
+      } catch (abortError) {
+        console.warn('⚠️ [Benchmark] Failed to abort active test during stop:', abortError);
+      }
+    }
+
+    // Cancel any open manual verification dialog so the runner does not deadlock
+    try {
+      if (typeof window !== 'undefined' && typeof window.benchmarkUI?.cancelActiveManualTest === 'function') {
+        window.benchmarkUI.cancelActiveManualTest();
+      }
+    } catch (_error) {
+      // ignore
+    }
 
     // Display stop message in ChatBox
-    if (this.chatManager) {
+    if (this.chatManager && typeof this.chatManager.updateThinkingMessage === 'function') {
       this.chatManager.updateThinkingMessage(
         '\n\n🛑 **Benchmark Stop Requested**\n' +
-          'Stopping benchmark execution gracefully...\n' +
-          'Current test will complete, then execution will halt.'
+          'Stopping benchmark execution...\n' +
+          'In-flight test has been signalled to cancel.'
       );
     }
 
+    this._notifyStateChange('stopped');
     console.log('✅ Benchmark stop signal sent');
   }
 
@@ -5989,16 +6336,21 @@ class LLMBenchmarkFramework {
    * Pause current benchmark
    */
   pauseBenchmark() {
+    if (!this.isRunning || this.isPaused) return;
     this.isPaused = true;
-    console.log('Benchmark paused');
+    this._notifyStateChange('paused');
+    console.log('⏸️ Benchmark paused (will pause before the next test)');
   }
 
   /**
    * Resume paused benchmark
    */
   resumeBenchmark() {
+    if (!this.isPaused) return;
     this.isPaused = false;
-    console.log('Benchmark resumed');
+    this._releasePauseWaiters();
+    this._notifyStateChange('running');
+    console.log('▶️ Benchmark resumed');
   }
 
   /**
@@ -6318,13 +6670,22 @@ class LLMBenchmarkFramework {
    * Export benchmark results
    */
   exportResults(format = 'json', options = {}) {
-    switch (format) {
+    const normalizedFormat = String(format || 'json').toLowerCase();
+    const targetRun = options.run || this.benchmarkResults[this.benchmarkResults.length - 1] || null;
+
+    switch (normalizedFormat) {
       case 'json':
-        return JSON.stringify(this.benchmarkResults, null, 2);
+        return JSON.stringify(options.run || this.benchmarkResults, this.getInteractionDataReplacer(), 2);
       case 'csv':
-        return this.reportGenerator.generateCSVReport(this.benchmarkResults);
+        if (!targetRun) {
+          throw new Error('No benchmark results available to export as CSV');
+        }
+        return this.reportGenerator.generateCSVReport(targetRun);
       case 'html':
-        return this.reportGenerator.generateHTMLReport(this.benchmarkResults, options);
+        if (!targetRun) {
+          throw new Error('No benchmark results available to export as HTML');
+        }
+        return this.reportGenerator.generateHTMLReport(targetRun, options);
       default:
         throw new Error(`Unsupported export format: ${format}`);
     }
@@ -6509,7 +6870,12 @@ class LLMBenchmarkFramework {
           ? result.llmResponse.substring(0, 500) + '...[TRUNCATED]'
           : result.llmResponse
         : null,
-      details: result.details ? { instruction: result.details.instruction } : null,
+      details: result.details
+        ? {
+            instruction: result.details.instruction,
+            ...(result.details.manualResult ? { manualResult: result.details.manualResult } : {}),
+          }
+        : null,
     };
 
     // Replace the massive llmInteractionData with a lightweight summary

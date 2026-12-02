@@ -9,11 +9,16 @@ class BenchmarkUI {
     this.isRunning = false;
     this.window = null;
     this.manualTestLock = false; // Prevent concurrent manual tests
+    this.activeManualTestId = null;
     this.manualTestResults = {};
+    this._dragMouseMoveHandler = null;
+    this._dragMouseUpHandler = null;
+    this._benchmarkStateChangedHandler = null;
     // Digest of the current run, rendered into the header when the interface is
     // collapsed. Kept separate from the progress panel's DOM counters so the
     // header reads correctly on a second run without depending on them.
     this.runStats = this.createEmptyRunStats();
+    window.benchmarkUI = this;
     this.setupEventHandlers();
     this._registerGlobalHandlers();
   }
@@ -25,13 +30,12 @@ class BenchmarkUI {
    * full interaction display.
    */
   _registerGlobalHandlers() {
-    if (window.__benchmarkLoadDiskData) return; // already registered
     window.__benchmarkLoadDiskData = async (diskPath, elementId) => {
       const container = document.getElementById(elementId);
       if (!container) return;
       try {
         container.innerHTML =
-          '<div style="padding: 15px; text-align: center; color: #7f8c8d;">⏳ Loading from disk...</div>';
+          '<div style="padding: 15px; text-align: center; color: var(--text-secondary, #7f8c8d);">⏳ Loading from disk...</div>';
         const framework = window.benchmarkFramework || this.framework;
         if (!framework || typeof framework.loadInteractionDataFromDisk !== 'function') {
           container.innerHTML =
@@ -46,7 +50,15 @@ class BenchmarkUI {
         }
         container.outerHTML = this._renderFullInteractionDisplay(data);
       } catch (err) {
-        container.innerHTML = `<div style="padding: 15px; color: #e74c3c;">❌ Error loading from disk: ${err.message}</div>`;
+        container.innerHTML = `<div style="padding: 15px; color: #e74c3c;">❌ Error loading from disk: ${this.escapeHtml(err.message)}</div>`;
+      }
+    };
+    window.__benchmarkLoadDiskDataFromButton = btn => {
+      if (!btn) return;
+      const diskPath = btn.getAttribute('data-disk-path');
+      const elementId = btn.getAttribute('data-element-id');
+      if (diskPath && elementId) {
+        window.__benchmarkLoadDiskData(diskPath, elementId);
       }
     };
   }
@@ -141,6 +153,8 @@ class BenchmarkUI {
         console.log('📊 Restoring previous benchmark results');
         this.displayMainWindowResults(this.currentResults);
       }
+      this.syncResultActionButtons();
+      this.syncRunControlButtons();
 
       // Verify interface is actually visible
       const isVisible =
@@ -414,6 +428,11 @@ class BenchmarkUI {
                     color: #c0392b;
                 }
 
+                .benchmark-header-status .status-chip.is-paused {
+                    background: rgba(243, 156, 18, 0.18);
+                    color: #d68910;
+                }
+
                 .benchmark-header-status .status-pass {
                     color: #27ae60;
                 }
@@ -483,12 +502,12 @@ class BenchmarkUI {
                 }
 
                 .benchmark-section {
-                    background: white;
+                    background: var(--bg-primary, #ffffff);
                     border-radius: 12px;
                     padding: 25px;
                     margin-bottom: 25px;
                     box-shadow: 0 4px 20px rgba(0,0,0,0.08);
-                    border: 1px solid rgba(var(--primary-rgb), 0.1);
+                    border: 1px solid rgba(var(--primary-rgb), 0.15);
                 }
 
                 .benchmark-section h2 {
@@ -569,9 +588,60 @@ class BenchmarkUI {
 
                 .btn-group {
                     display: flex;
+                    flex-wrap: wrap;
                     justify-content: center;
-                    gap: 15px;
+                    gap: 12px;
                     margin-top: 25px;
+                }
+
+                .btn-warning {
+                    background: linear-gradient(135deg, #f39c12 0%, #d68910 100%);
+                    color: white;
+                }
+
+                .form-item.is-disabled {
+                    opacity: 0.55;
+                    cursor: not-allowed;
+                }
+
+                .results-filter-btn {
+                    padding: 6px 12px;
+                    border: 1px solid var(--border-color, #d1d5db);
+                    border-radius: 4px;
+                    background: var(--bg-primary, #ffffff);
+                    color: var(--text-primary, #1f2937);
+                    cursor: pointer;
+                    font-size: 13px;
+                    font-weight: 500;
+                    transition: all 0.2s ease;
+                }
+
+                .results-filter-btn.active {
+                    background: var(--primary-color, #3498db);
+                    color: #ffffff;
+                    border-color: var(--primary-color, #3498db);
+                }
+
+                .result-test-card {
+                    padding: 12px;
+                    margin: 8px 0;
+                    border-radius: 6px;
+                    color: var(--text-primary, #1f2937);
+                }
+
+                .result-test-card.is-passed {
+                    background: rgba(39, 174, 96, 0.12);
+                    border-left: 4px solid #28a745;
+                }
+
+                .result-test-card.is-failed {
+                    background: rgba(231, 76, 60, 0.12);
+                    border-left: 4px solid #dc3545;
+                }
+
+                .result-test-card.is-skipped {
+                    background: rgba(243, 156, 18, 0.12);
+                    border-left: 4px solid #f39c12;
                 }
 
                 .btn {
@@ -719,9 +789,10 @@ class BenchmarkUI {
                         background: var(--bg-primary);
                         border-color: var(--border-color);
                     }
-                    .select {
+                    select, input[type="text"] {
                         background: var(--bg-secondary);
                         color: var(--text-primary);
+                        border-color: var(--border-color);
                     }
                 }
             }
@@ -851,7 +922,7 @@ class BenchmarkUI {
                                         </small>
                                     </div>
                                     <div>
-                                        <label style="display: block; margin-bottom: 8px; color: #34495e; font-weight: 500;">Batch Delay (Rate Limit):</label>
+                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;">Batch Delay (Rate Limit):</label>
                                         <select id="testDelay">
                                             <option value="0" selected>No delay</option>
                                             <option value="60000">1 minute</option>
@@ -860,33 +931,34 @@ class BenchmarkUI {
                                             <option value="240000">4 minutes</option>
                                             <option value="300000">5 minutes</option>
                                         </select>
-                                        <small style="color: #6c757d; font-size: 12px; margin-top: 4px; display: block;">
+                                        <small style="color: var(--text-secondary, #6c757d); font-size: 12px; margin-top: 4px; display: block;">
                                             ⏱️ Delay every 10 tests to avoid rate limits
                                         </small>
                                     </div>
                                     <div>
-                                        <label style="display: block; margin-bottom: 8px; color: #34495e; font-weight: 500;">Concurrency:</label>
-                                        <select id="concurrency">
-                                            <option value="1" selected>Sequential</option>
-                                            <option value="2">2 parallel tests</option>
-                                            <option value="3">3 parallel tests</option>
+                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;">Execution Mode:</label>
+                                        <select id="concurrency" disabled title="Tests share the active browser and ChatBox session and therefore run sequentially">
+                                            <option value="1" selected>Sequential (1 test at a time)</option>
                                         </select>
+                                        <small style="color: var(--text-secondary, #6c757d); font-size: 12px; margin-top: 4px; display: block;">
+                                            🔒 Sequential execution prevents cross-test state contamination
+                                        </small>
                                     </div>
                                     <div>
-                                        <label style="display: block; margin-bottom: 8px; color: #34495e; font-weight: 500;">📁 Default File Directory:</label>
+                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;">📁 Default File Directory:</label>
                                         <div style="display: flex; gap: 8px; align-items: center;">
-                                            <input type="text" id="defaultFileDirectory" 
-                                                   value="/Users/song/Documents/Genome-AI-Studio-Projects/test_data/" 
-                                                   style="flex: 1; padding: 8px 12px; border: 2px solid #e1e8ed; border-radius: 6px; font-size: 14px; background: white;"
-                                                   placeholder="Enter default directory path...">
-                                            <button type="button" id="browseDirectoryBtn" 
-                                                    style="padding: 8px 12px; border: 2px solid #3498db; background: #3498db; color: white; border-radius: 6px; cursor: pointer; font-size: 12px;"
+                                            <input type="text" id="defaultFileDirectory"
+                                                   value=""
+                                                   style="flex: 1; padding: 8px 12px; border: 2px solid var(--border-color, #e1e8ed); border-radius: 6px; font-size: 14px; background: var(--bg-primary, white); color: var(--text-primary, #1f2937);"
+                                                   placeholder="Leave empty to use current working directory...">
+                                            <button type="button" id="browseDirectoryBtn"
+                                                    style="padding: 8px 12px; border: 2px solid var(--primary-color, #3498db); background: var(--primary-color, #3498db); color: white; border-radius: 6px; cursor: pointer; font-size: 12px;"
                                                     title="Browse for directory">
                                                 📁
                                             </button>
                                         </div>
-                                        <small style="color: #6c757d; font-size: 12px; margin-top: 4px; display: block;">
-                                            💡 Default directory for file loading and export operations
+                                        <small style="color: var(--text-secondary, #6c757d); font-size: 12px; margin-top: 4px; display: block;">
+                                            💡 Working directory for benchmark file operations (optional)
                                         </small>
                                     </div>
                                 </div>
@@ -897,16 +969,25 @@ class BenchmarkUI {
                             <button class="btn btn-primary" id="startBenchmark">
                                 <span>▶️</span> Start Benchmark
                             </button>
+                            <button class="btn btn-warning" id="pauseBenchmark" disabled>
+                                <span>⏸️</span> Pause
+                            </button>
                             <button class="btn btn-danger" id="stopBenchmark" disabled>
                                 <span>⏹️</span> Stop
                             </button>
-                            <button class="btn btn-success" id="exportResults" disabled>
-                                <span>📊</span> Export Results
+                            <button class="btn btn-success" id="exportResults" disabled title="Export benchmark results as JSON">
+                                <span>📊</span> Export JSON
+                            </button>
+                            <button class="btn" id="exportCSVReport" disabled style="background: #16a085; color: white;" title="Export per-test benchmark table as CSV">
+                                <span>📄</span> Export CSV
+                            </button>
+                            <button class="btn" id="exportHTMLReport" disabled style="background: #2980b9; color: white;" title="Export standalone visual HTML report">
+                                <span>🌐</span> Export HTML Report
                             </button>
                             <button class="btn" id="viewDynamicToolsStats" disabled style="background: #2c7be5; color: white;">
                                 <span>🧰</span> Dynamic Tools Stats
                             </button>
-                            <button class="btn" id="exportLLMInteractions" disabled style="background: #9b59b6; color: white;">
+                            <button class="btn" id="exportLLMInteractions" disabled style="background: #9b59b6; color: white;" title="Export captured LLM interaction details">
                                 <span>🤖</span> Export LLM Interactions
                             </button>
                             <button class="btn" id="testManualDialog" style="background: #f39c12; color: white;" title="Test Manual Dialog System">
@@ -923,6 +1004,10 @@ class BenchmarkUI {
                                 <div class="progress-fill" id="progressFill"></div>
                             </div>
                             <div class="progress-info">
+                                <div class="progress-item">
+                                    <span class="progress-label">Progress:</span>
+                                    <span class="progress-value" id="progressPercentage">0.0%</span>
+                                </div>
                                 <div class="progress-item">
                                     <span class="progress-label">Current Suite:</span>
                                     <span class="progress-value" id="currentSuite">-</span>
@@ -983,23 +1068,23 @@ class BenchmarkUI {
             </div>
 
             <!-- Test Selection Modal -->
-            <div id="testSelectionModal" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 99999999; align-items: center; justify-content: center;">
-                <div class="modal-content resizable" style="background: white; border-radius: 12px; width: 80%; max-width: 800px; max-height: 80vh; display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,0.3); pointer-events: auto; position: relative;">
-                    <div class="modal-header">
-                        <h2 style="margin: 0; font-size: 20px; color: #333;" id="testSelectionTitle">Select Tests</h2>
-                        <button id="closeTestSelectionBtn" type="button" style="background: none; border: none; font-size: 24px; cursor: pointer; color: #666;">&times;</button>
+            <div id="testSelectionModal" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 99999999; align-items: center; justify-content: center; pointer-events: auto;">
+                <div class="modal-content resizable" style="background: var(--bg-primary, white); color: var(--text-primary, #1f2937); border-radius: 12px; width: 80%; max-width: 820px; max-height: 80vh; display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,0.3); pointer-events: auto; position: relative;">
+                    <div class="modal-header" style="display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--border-color, #eee);">
+                        <h2 style="margin: 0; font-size: 20px; color: var(--text-primary, #333);" id="testSelectionTitle">Select Tests</h2>
+                        <button id="closeTestSelectionBtn" type="button" style="background: none; border: none; font-size: 24px; cursor: pointer; color: var(--text-secondary, #666);">&times;</button>
                     </div>
-                    <div style="padding: 10px 20px; border-bottom: 1px solid #eee; display: flex; gap: 10px; background: #f9f9f9;">
-                        <button id="selectAllTestsBtn" type="button" class="btn btn-primary" style="padding: 6px 12px; font-size: 13px; margin: 0;">Select All</button>
-                        <button id="deselectAllTestsBtn" type="button" class="btn btn-danger" style="padding: 6px 12px; font-size: 13px; margin: 0;">Deselect All</button>
-                        <div style="flex: 1;"></div>
-                        <span id="testSelectionCount" style="font-size: 13px; color: #666; align-self: center;">0 selected</span>
+                    <div style="padding: 10px 20px; border-bottom: 1px solid var(--border-color, #eee); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--bg-secondary, #f9f9f9);">
+                        <input type="text" id="testSelectionSearch" placeholder="Filter tests by id, name, or description..." style="flex: 1; min-width: 200px; padding: 6px 10px; border: 1px solid var(--border-color, #d1d5db); border-radius: 6px; font-size: 13px; background: var(--bg-primary, white); color: var(--text-primary, #1f2937);">
+                        <button id="selectAllTestsBtn" type="button" class="btn btn-primary" style="padding: 6px 12px; font-size: 13px; margin: 0;">Select Visible</button>
+                        <button id="deselectAllTestsBtn" type="button" class="btn btn-danger" style="padding: 6px 12px; font-size: 13px; margin: 0;">Deselect Visible</button>
+                        <span id="testSelectionCount" style="font-size: 13px; color: var(--text-secondary, #666); align-self: center;">0 selected</span>
                     </div>
                     <div id="testSelectionList" style="padding: 20px; overflow-y: auto; flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px;">
                         <!-- Checkboxes injected here -->
                     </div>
-                    <div style="padding: 20px; border-top: 1px solid #eee; text-align: right; background: #f9f9f9; border-radius: 0 0 12px 12px;">
-                        <button id="saveTestSelectionBtn" type="button" class="btn btn-success" style="margin: 0;">Save Selection</button>
+                    <div style="padding: 16px 20px; border-top: 1px solid var(--border-color, #eee); text-align: right; background: var(--bg-secondary, #f9f9f9); border-radius: 0 0 12px 12px;">
+                        <button id="saveTestSelectionBtn" type="button" class="btn btn-success" style="margin: 0; display: inline-flex;">Save Selection</button>
                     </div>
                     
                     <!-- Resize handles -->
@@ -1055,6 +1140,14 @@ class BenchmarkUI {
   closeBenchmarkInterface() {
     console.log('📜 Closing benchmark interface...');
 
+    // Stop any running benchmark first while DOM/state is still intact
+    if (this.isRunning) {
+      this.stopMainWindowBenchmark();
+    }
+
+    // Remove global drag and manual test listeners to avoid leaks across re-opens
+    this._cleanupInterfaceListeners();
+
     // Remove benchmark interface
     const benchmarkInterface = document.getElementById('benchmarkInterface');
     if (benchmarkInterface) {
@@ -1070,12 +1163,30 @@ class BenchmarkUI {
     // Reset handlers flag to allow fresh setup next time
     this.handlersSetup = false;
 
-    // Stop any running benchmark
-    if (this.isRunning) {
-      this.stopMainWindowBenchmark();
-    }
-
     console.log('✅ Benchmark interface closed and cleaned up');
+  }
+
+  _cleanupInterfaceListeners() {
+    if (this._dragMouseMoveHandler) {
+      document.removeEventListener('mousemove', this._dragMouseMoveHandler);
+      this._dragMouseMoveHandler = null;
+    }
+    if (this._dragMouseUpHandler) {
+      document.removeEventListener('mouseup', this._dragMouseUpHandler);
+      this._dragMouseUpHandler = null;
+    }
+    if (this.manualTestRequiredHandler) {
+      document.removeEventListener('manualTestRequired', this.manualTestRequiredHandler);
+      this.manualTestRequiredHandler = null;
+    }
+    if (this.manualTestCompletedHandler) {
+      document.removeEventListener('manualTestCompleted', this.manualTestCompletedHandler);
+      this.manualTestCompletedHandler = null;
+    }
+    if (this._testSelectionKeydownHandler) {
+      document.removeEventListener('keydown', this._testSelectionKeydownHandler);
+      this._testSelectionKeydownHandler = null;
+    }
   }
 
   /**
@@ -1088,20 +1199,33 @@ class BenchmarkUI {
       return;
     }
 
+    window.benchmarkUI = this;
+
     // Button handlers
     const startBtn = document.getElementById('startBenchmark');
+    const pauseBtn = document.getElementById('pauseBenchmark');
     const stopBtn = document.getElementById('stopBenchmark');
     const exportBtn = document.getElementById('exportResults');
+    const exportCSVBtn = document.getElementById('exportCSVReport');
+    const exportHTMLBtn = document.getElementById('exportHTMLReport');
     const dynamicToolsBtn = document.getElementById('viewDynamicToolsStats');
+    const exportLLMBtn = document.getElementById('exportLLMInteractions');
     const testBtn = document.getElementById('testManualDialog');
     const browseBtn = document.getElementById('browseDirectoryBtn');
 
     if (startBtn) startBtn.onclick = () => this.startMainWindowBenchmark();
+    if (pauseBtn) pauseBtn.onclick = () => this.togglePauseMainWindowBenchmark();
     if (stopBtn) stopBtn.onclick = () => this.stopMainWindowBenchmark();
     if (exportBtn) exportBtn.onclick = () => this.exportMainWindowResults();
+    if (exportCSVBtn) exportCSVBtn.onclick = () => this.exportMainWindowCSV();
+    if (exportHTMLBtn) exportHTMLBtn.onclick = () => this.exportMainWindowHTMLReport();
     if (dynamicToolsBtn) dynamicToolsBtn.onclick = () => this.showDynamicToolsStats();
+    if (exportLLMBtn) exportLLMBtn.onclick = () => this.exportDetailedLLMInteractions();
     if (testBtn) testBtn.onclick = () => this.triggerTestManualDialog();
     if (browseBtn) browseBtn.onclick = () => this.browseDefaultDirectory();
+
+    // Wire dependent configuration option toggles
+    this.setupOptionDependencies();
 
     // Setup drag functionality for the title bar
     this.setupDragFunctionality();
@@ -1114,6 +1238,10 @@ class BenchmarkUI {
 
     // Setup Test Selection modal handlers
     this.setupTestSelectionHandlers();
+
+    // Sync button enabled states
+    this.syncResultActionButtons();
+    this.syncRunControlButtons();
 
     // Make Test Selection Modal resizable and draggable
     if (window.modalDragManager) {
@@ -1130,10 +1258,78 @@ class BenchmarkUI {
   }
 
   /**
+   * Keep dependent checkbox options in sync so inactive sub-options are clearly disabled.
+   */
+  setupOptionDependencies() {
+    const generateReportCb = document.getElementById('generateReport');
+    const includeChartsCb = document.getElementById('includeCharts');
+    const includeRawDataCb = document.getElementById('includeRawData');
+    const includeLLMCb = document.getElementById('includeLLMInteractions');
+    const failedOnlyCb = document.getElementById('llmInteractionsFailedOnly');
+
+    const syncReportDependents = () => {
+      const enabled = generateReportCb ? generateReportCb.checked : true;
+      [includeChartsCb, includeRawDataCb].forEach(cb => {
+        if (!cb) return;
+        cb.disabled = !enabled;
+        cb.closest('.form-item')?.classList.toggle('is-disabled', !enabled);
+      });
+    };
+
+    const syncLLMDependents = () => {
+      const enabled = includeLLMCb ? includeLLMCb.checked : true;
+      if (failedOnlyCb) {
+        failedOnlyCb.disabled = !enabled;
+        if (!enabled) failedOnlyCb.checked = false;
+        failedOnlyCb.closest('.form-item')?.classList.toggle('is-disabled', !enabled);
+      }
+    };
+
+    generateReportCb?.addEventListener('change', syncReportDependents);
+    includeLLMCb?.addEventListener('change', syncLLMDependents);
+    syncReportDependents();
+    syncLLMDependents();
+  }
+
+  /**
+   * Enable or disable result export & inspection buttons based on whether results exist.
+   */
+  syncResultActionButtons() {
+    const hasResults = Boolean(this.currentResults);
+    const ids = ['exportResults', 'exportCSVReport', 'exportHTMLReport', 'exportLLMInteractions'];
+    ids.forEach(id => {
+      const btn = document.getElementById(id);
+      if (btn) btn.disabled = !hasResults;
+    });
+    this.setDynamicToolsStatsButtonEnabled(hasResults);
+  }
+
+  /**
+   * Sync Start / Pause / Resume / Stop button states with framework & UI state.
+   */
+  syncRunControlButtons() {
+    const startBtn = document.getElementById('startBenchmark');
+    const pauseBtn = document.getElementById('pauseBenchmark');
+    const stopBtn = document.getElementById('stopBenchmark');
+    const isRunning = Boolean(this.isRunning || this.framework?.isRunning);
+    const isPaused = Boolean(this.framework?.isPaused);
+
+    if (startBtn) startBtn.disabled = isRunning;
+    if (stopBtn) stopBtn.disabled = !isRunning;
+    if (pauseBtn) {
+      pauseBtn.disabled = !isRunning;
+      pauseBtn.innerHTML = isPaused ? '<span>▶️</span> Resume' : '<span>⏸️</span> Pause';
+      pauseBtn.title = isPaused ? 'Resume benchmark execution' : 'Pause before the next test';
+    }
+  }
+
+  /**
    * Setup handlers for individual test selection modal
    */
   setupTestSelectionHandlers() {
     this.selectedTests = this.selectedTests || {};
+    const modal = document.getElementById('testSelectionModal');
+    const searchInput = document.getElementById('testSelectionSearch');
 
     // Add click event for configure buttons
     document.querySelectorAll('.configure-tests-btn').forEach(btn => {
@@ -1144,51 +1340,89 @@ class BenchmarkUI {
       });
     });
 
-    // Close button
-    document.getElementById('closeTestSelectionBtn')?.addEventListener('click', () => {
-      document.getElementById('testSelectionModal').style.display = 'none';
+    // Close button & backdrop click
+    const closeModal = () => {
+      if (modal) modal.style.display = 'none';
+    };
+    document.getElementById('closeTestSelectionBtn')?.addEventListener('click', closeModal);
+    modal?.addEventListener('click', e => {
+      if (e.target === modal) closeModal();
+    });
+    this._testSelectionKeydownHandler = e => {
+      if (e.key === 'Escape' && modal && modal.style.display !== 'none') {
+        closeModal();
+      }
+    };
+    document.addEventListener('keydown', this._testSelectionKeydownHandler);
+
+    // Live search filtering
+    searchInput?.addEventListener('input', () => {
+      const query = searchInput.value.trim().toLowerCase();
+      document.querySelectorAll('#testSelectionList label[data-search-text]').forEach(label => {
+        const haystack = label.getAttribute('data-search-text') || '';
+        label.style.display = !query || haystack.includes(query) ? 'flex' : 'none';
+      });
+      this.updateTestSelectionCount();
     });
 
-    // Select All / Deselect All
+    // Select All / Deselect All (applies to currently visible items)
     document.getElementById('selectAllTestsBtn')?.addEventListener('click', () => {
-      document.querySelectorAll('#testSelectionList input[type="checkbox"]').forEach(cb => (cb.checked = true));
+      document.querySelectorAll('#testSelectionList label').forEach(label => {
+        if (label.style.display !== 'none') {
+          const cb = label.querySelector('input[type="checkbox"]');
+          if (cb) cb.checked = true;
+        }
+      });
       this.updateTestSelectionCount();
     });
     document.getElementById('deselectAllTestsBtn')?.addEventListener('click', () => {
-      document.querySelectorAll('#testSelectionList input[type="checkbox"]').forEach(cb => (cb.checked = false));
+      document.querySelectorAll('#testSelectionList label').forEach(label => {
+        if (label.style.display !== 'none') {
+          const cb = label.querySelector('input[type="checkbox"]');
+          if (cb) cb.checked = false;
+        }
+      });
       this.updateTestSelectionCount();
     });
 
     // Save button
     document.getElementById('saveTestSelectionBtn')?.addEventListener('click', () => {
-      const suiteId = document.getElementById('testSelectionModal').getAttribute('data-current-suite');
+      const suiteId = modal?.getAttribute('data-current-suite');
       if (suiteId) {
         const checkboxes = Array.from(document.querySelectorAll('#testSelectionList input[type="checkbox"]'));
-        const allChecked = checkboxes.every(cb => cb.checked);
+        const checkedIds = checkboxes.filter(cb => cb.checked).map(cb => cb.value);
+        const allChecked = checkedIds.length === checkboxes.length;
 
         if (allChecked) {
-          delete this.selectedTests[suiteId]; // Use default
+          delete this.selectedTests[suiteId]; // Use default (all tests)
         } else {
-          this.selectedTests[suiteId] = checkboxes.filter(cb => cb.checked).map(cb => cb.value);
+          this.selectedTests[suiteId] = checkedIds;
+        }
+
+        // Sync parent suite checkbox when user selects 0 or re-selects tests
+        const suiteCheckbox = document.getElementById(`suite-${suiteId}`);
+        if (suiteCheckbox) {
+          suiteCheckbox.checked = checkedIds.length > 0;
         }
 
         // Update count text
         const total = checkboxes.length;
-        const selected = this.selectedTests[suiteId] ? this.selectedTests[suiteId].length : total;
+        const selected = checkedIds.length;
         const countSpan = document.getElementById(`count-${suiteId}`);
         if (countSpan) {
-          countSpan.textContent = `(${selected}/${total} tests)`;
+          countSpan.textContent = allChecked ? `(${total} tests)` : `(${selected}/${total} tests)`;
         }
       }
-      document.getElementById('testSelectionModal').style.display = 'none';
+      closeModal();
     });
   }
 
   updateTestSelectionCount() {
+    const allCheckboxes = document.querySelectorAll('#testSelectionList input[type="checkbox"]');
     const selected = document.querySelectorAll('#testSelectionList input[type="checkbox"]:checked').length;
     const countSpan = document.getElementById('testSelectionCount');
     if (countSpan) {
-      countSpan.textContent = `${selected} selected`;
+      countSpan.textContent = `${selected}/${allCheckboxes.length} selected`;
     }
   }
 
@@ -1196,6 +1430,7 @@ class BenchmarkUI {
     const modal = document.getElementById('testSelectionModal');
     const title = document.getElementById('testSelectionTitle');
     const list = document.getElementById('testSelectionList');
+    const searchInput = document.getElementById('testSelectionSearch');
 
     if (!modal || !title || !list || !this.framework || !this.framework.testSuites) return;
 
@@ -1210,6 +1445,7 @@ class BenchmarkUI {
       manual_complex: 'Manual Complex Tests',
     };
     title.textContent = `Select Tests - ${suiteNameMap[suiteId] || suiteId}`;
+    if (searchInput) searchInput.value = '';
 
     // Generate checkboxes
     const tests = suite.getTests();
@@ -1222,7 +1458,11 @@ class BenchmarkUI {
 
       const item = document.createElement('label');
       item.style.cssText =
-        'display: flex; align-items: flex-start; gap: 8px; cursor: pointer; padding: 8px; background: white; border: 1px solid #eee; border-radius: 6px;';
+        'display: flex; align-items: flex-start; gap: 8px; cursor: pointer; padding: 8px; background: var(--bg-secondary, #f8f9fa); color: var(--text-primary, #1f2937); border: 1px solid var(--border-color, #e5e7eb); border-radius: 6px;';
+      item.setAttribute(
+        'data-search-text',
+        `${test.number || ''} ${test.id || ''} ${test.name || ''} ${desc || ''}`.toLowerCase()
+      );
 
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
@@ -1232,7 +1472,14 @@ class BenchmarkUI {
       checkbox.addEventListener('change', () => this.updateTestSelectionCount());
 
       const textDiv = document.createElement('div');
-      textDiv.innerHTML = `<strong style="display: block; font-size: 13px;">${this.formatTestLabel(test, test.id)}</strong><span style="font-size: 11px; color: #666;">${desc}</span>`;
+      const strong = document.createElement('strong');
+      strong.style.cssText = 'display: block; font-size: 13px; color: var(--text-primary, #1f2937);';
+      strong.textContent = this.formatTestLabel(test, test.id);
+      const descSpan = document.createElement('span');
+      descSpan.style.cssText = 'font-size: 11px; color: var(--text-secondary, #666);';
+      descSpan.textContent = desc;
+      textDiv.appendChild(strong);
+      textDiv.appendChild(descSpan);
 
       item.appendChild(checkbox);
       item.appendChild(textDiv);
@@ -1248,9 +1495,17 @@ class BenchmarkUI {
    */
   setupDragFunctionality() {
     const header = document.getElementById('benchmarkHeader');
-    const container = header.closest('.benchmark-container');
+    const container = header?.closest('.benchmark-container');
 
     if (!header || !container) return;
+
+    // Remove any previously registered document-level drag handlers
+    if (this._dragMouseMoveHandler) {
+      document.removeEventListener('mousemove', this._dragMouseMoveHandler);
+    }
+    if (this._dragMouseUpHandler) {
+      document.removeEventListener('mouseup', this._dragMouseUpHandler);
+    }
 
     let isDragging = false;
     let startX;
@@ -1294,7 +1549,7 @@ class BenchmarkUI {
       e.preventDefault();
     });
 
-    document.addEventListener('mousemove', e => {
+    this._dragMouseMoveHandler = e => {
       if (!isDragging) return;
 
       const deltaX = e.clientX - startX;
@@ -1314,9 +1569,9 @@ class BenchmarkUI {
 
       container.style.left = boundedLeft + 'px';
       container.style.top = boundedTop + 'px';
-    });
+    };
 
-    document.addEventListener('mouseup', () => {
+    this._dragMouseUpHandler = () => {
       if (isDragging) {
         isDragging = false;
         header.classList.remove('dragging');
@@ -1328,7 +1583,10 @@ class BenchmarkUI {
         }
         container.style.zIndex = ''; // Remove inline z-index, let CSS take over
       }
-    });
+    };
+
+    document.addEventListener('mousemove', this._dragMouseMoveHandler);
+    document.addEventListener('mouseup', this._dragMouseUpHandler);
 
     // Add CSS styles for dragging state (prevent duplicates)
     const existingDragStyle = document.getElementById('benchmark-drag-styles');
@@ -1397,6 +1655,17 @@ class BenchmarkUI {
   }
 
   /**
+   * Normalize a directory path consistently across platforms.
+   */
+  normalizeDirectoryValue(dirPath) {
+    const trimmed = String(dirPath || '').trim();
+    if (!trimmed) return '';
+    if (trimmed.endsWith('/') || trimmed.endsWith('\\')) return trimmed;
+    const sep = trimmed.includes('\\') && !trimmed.includes('/') ? '\\' : '/';
+    return trimmed + sep;
+  }
+
+  /**
    * Initialize default directory field with saved value
    */
   initializeDefaultDirectory() {
@@ -1408,14 +1677,12 @@ class BenchmarkUI {
       // Add change event listener to save automatically
       directoryInput.addEventListener('change', e => {
         const newPath = e.target.value.trim();
-        if (newPath) {
-          const normalizedPath = newPath.endsWith('/') ? newPath : newPath + '/';
-          e.target.value = normalizedPath;
-          this.saveDefaultDirectory(normalizedPath);
-        }
+        const normalizedPath = this.normalizeDirectoryValue(newPath);
+        e.target.value = normalizedPath;
+        this.saveDefaultDirectory(normalizedPath);
       });
 
-      console.log('📁 Default directory initialized:', savedDirectory);
+      console.log('📁 Default directory initialized:', savedDirectory || '(current working directory)');
     }
   }
 
@@ -1429,19 +1696,19 @@ class BenchmarkUI {
       // Try to use Electron's IPC for directory selection
       if (window.electronAPI && window.electronAPI.showDirectoryDialog) {
         console.log('🔌 Using Electron IPC for directory dialog...');
+        const currentDir = this.getDefaultDirectory() || undefined;
 
         const result = await window.electronAPI.showDirectoryDialog({
           title: 'Select Default File Directory',
-          defaultPath: '/Users/song/Documents/Genome-AI-Studio-Projects/test_data/',
+          defaultPath: currentDir,
           properties: ['openDirectory'],
         });
 
-        if (!result.canceled && result.filePaths && result.filePaths.length > 0) {
+        if (result && !result.canceled && result.filePaths && result.filePaths.length > 0) {
           const selectedPath = result.filePaths[0];
           const directoryInput = document.getElementById('defaultFileDirectory');
           if (directoryInput) {
-            // Ensure path ends with /
-            const normalizedPath = selectedPath.endsWith('/') ? selectedPath : selectedPath + '/';
+            const normalizedPath = this.normalizeDirectoryValue(selectedPath);
             directoryInput.value = normalizedPath;
 
             // Save to configuration
@@ -1450,6 +1717,10 @@ class BenchmarkUI {
             console.log('✅ Default directory updated via IPC:', normalizedPath);
             return;
           }
+        }
+        // User explicitly cancelled the native dialog — do not pop up a second fallback dialog
+        if (result && result.canceled) {
+          return;
         }
       }
 
@@ -1484,13 +1755,12 @@ class BenchmarkUI {
             justify-content: center;
         `;
 
-    const currentValue =
-      document.getElementById('defaultFileDirectory')?.value ||
-      '/Users/song/Documents/Genome-AI-Studio-Projects/test_data/';
+    const currentValue = document.getElementById('defaultFileDirectory')?.value || this.loadDefaultDirectory() || '';
 
     dialogOverlay.innerHTML = `
             <div style="
-                background: white;
+                background: var(--bg-primary, white);
+                color: var(--text-primary, #2c3e50);
                 padding: 30px;
                 border-radius: 12px;
                 box-shadow: 0 10px 30px rgba(0,0,0,0.3);
@@ -1498,16 +1768,18 @@ class BenchmarkUI {
                 width: 90%;
                 font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
             ">
-                <h3 style="margin: 0 0 20px 0; color: #2c3e50; font-size: 18px; font-weight: 600;">
+                <h3 style="margin: 0 0 20px 0; color: var(--text-primary, #2c3e50); font-size: 18px; font-weight: 600;">
                     📁 Set Default File Directory
                 </h3>
-                <p style="margin: 0 0 15px 0; color: #6c757d; font-size: 14px;">
-                    Enter the path to your default directory for benchmark file operations:
+                <p style="margin: 0 0 15px 0; color: var(--text-secondary, #6c757d); font-size: 14px;">
+                    Enter the path to your default directory for benchmark file operations (leave empty to keep current working directory):
                 </p>
-                <input type="text" id="customDirectoryInput" value="${currentValue}" style="
+                <input type="text" id="customDirectoryInput" value="${this.escapeHtml(currentValue).replace(/"/g, '&quot;')}" style="
                     width: 100%;
                     padding: 12px;
-                    border: 2px solid #e1e8ed;
+                    border: 2px solid var(--border-color, #e1e8ed);
+                    background: var(--bg-secondary, white);
+                    color: var(--text-primary, #1f2937);
                     border-radius: 6px;
                     font-size: 14px;
                     font-family: monospace;
@@ -1517,9 +1789,9 @@ class BenchmarkUI {
                 <div style="display: flex; gap: 10px; justify-content: flex-end;">
                     <button id="cancelDirectoryDialog" style="
                         padding: 10px 20px;
-                        border: 2px solid #6c757d;
-                        background: white;
-                        color: #6c757d;
+                        border: 2px solid var(--border-color, #6c757d);
+                        background: transparent;
+                        color: var(--text-secondary, #6c757d);
                         border-radius: 6px;
                         cursor: pointer;
                         font-size: 14px;
@@ -1527,8 +1799,8 @@ class BenchmarkUI {
                     ">Cancel</button>
                     <button id="confirmDirectoryDialog" style="
                         padding: 10px 20px;
-                        border: 2px solid #3498db;
-                        background: #3498db;
+                        border: 2px solid var(--primary-color, #3498db);
+                        background: var(--primary-color, #3498db);
                         color: white;
                         border-radius: 6px;
                         cursor: pointer;
@@ -1549,20 +1821,18 @@ class BenchmarkUI {
     // Handle dialog actions
     const handleConfirm = () => {
       const newPath = input.value.trim();
-      if (newPath) {
-        const directoryInput = document.getElementById('defaultFileDirectory');
-        if (directoryInput) {
-          const normalizedPath = newPath.endsWith('/') ? newPath : newPath + '/';
-          directoryInput.value = normalizedPath;
-          this.saveDefaultDirectory(normalizedPath);
-          console.log('✅ Default directory updated via custom dialog:', normalizedPath);
-        }
+      const directoryInput = document.getElementById('defaultFileDirectory');
+      const normalizedPath = this.normalizeDirectoryValue(newPath);
+      if (directoryInput) {
+        directoryInput.value = normalizedPath;
       }
-      document.body.removeChild(dialogOverlay);
+      this.saveDefaultDirectory(normalizedPath);
+      console.log('✅ Default directory updated via custom dialog:', normalizedPath || '(empty)');
+      if (dialogOverlay.parentNode) document.body.removeChild(dialogOverlay);
     };
 
     const handleCancel = () => {
-      document.body.removeChild(dialogOverlay);
+      if (dialogOverlay.parentNode) document.body.removeChild(dialogOverlay);
     };
 
     // Event listeners
@@ -1592,15 +1862,21 @@ class BenchmarkUI {
   saveDefaultDirectory(directoryPath) {
     try {
       // Save to localStorage as fallback
-      localStorage.setItem('benchmarkDefaultDirectory', directoryPath);
+      if (directoryPath) {
+        localStorage.setItem('benchmarkDefaultDirectory', directoryPath);
+      } else {
+        localStorage.removeItem('benchmarkDefaultDirectory');
+      }
 
       // Try to save to app configuration if available
       if (window.configManager) {
         window.configManager.set('benchmark.defaultDirectory', directoryPath);
-        window.configManager.saveConfig();
+        if (typeof window.configManager.saveConfig === 'function') {
+          window.configManager.saveConfig();
+        }
       }
 
-      console.log('💾 Default directory saved to configuration:', directoryPath);
+      console.log('💾 Default directory saved to configuration:', directoryPath || '(cleared)');
     } catch (error) {
       console.error('❌ Failed to save default directory:', error);
     }
@@ -1625,11 +1901,16 @@ class BenchmarkUI {
         return storedPath;
       }
 
-      // Default path
-      return '/Users/song/Documents/Genome-AI-Studio-Projects/test_data/';
+      // Fall back to ChatManager's current working directory if set
+      const activeWorkingDir = this.framework?.chatManager?.currentWorkingDirectory;
+      if (activeWorkingDir) {
+        return this.normalizeDirectoryValue(activeWorkingDir);
+      }
+
+      return '';
     } catch (error) {
       console.error('❌ Failed to load default directory:', error);
-      return '/Users/song/Documents/Genome-AI-Studio-Projects/test_data/';
+      return '';
     }
   }
 
@@ -1638,7 +1919,7 @@ class BenchmarkUI {
    */
   getDefaultDirectory() {
     const directoryInput = document.getElementById('defaultFileDirectory');
-    if (directoryInput && directoryInput.value.trim()) {
+    if (directoryInput) {
       return directoryInput.value.trim();
     }
     return this.loadDefaultDirectory();
@@ -1694,6 +1975,7 @@ class BenchmarkUI {
 
     // Set lock to prevent concurrent manual tests
     this.manualTestLock = true;
+    this.activeManualTestId = testData.testId;
     console.log('🔒 Manual test lock acquired for:', testData.testId);
 
     try {
@@ -1718,6 +2000,9 @@ class BenchmarkUI {
 
           // Release the lock
           this.manualTestLock = false;
+          if (this.activeManualTestId === testData.testId) {
+            this.activeManualTestId = null;
+          }
           console.log('🔓 Manual test lock released for:', testData.testId);
 
           resolve(resultData);
@@ -1728,9 +2013,79 @@ class BenchmarkUI {
     } catch (error) {
       // Release lock on error
       this.manualTestLock = false;
+      this.activeManualTestId = null;
       console.error('❌ Error creating manual test dialog:', error);
       throw error;
     }
+  }
+
+  /**
+   * Cancel any active manual test dialog when benchmark execution is stopped.
+   */
+  cancelActiveManualTest() {
+    const testId = this.activeManualTestId;
+    if (!testId) return;
+    const dialog = document.getElementById(`manual-test-${testId}`);
+    if (dialog) {
+      dialog.remove();
+    }
+    const resolveFunction = window[`resolveManualTest_${testId}`];
+    if (resolveFunction) {
+      delete window[`resolveManualTest_${testId}`];
+      resolveFunction({
+        testId,
+        result: 'cancelled',
+        manualScore: 0,
+        automaticScore: 0,
+        verificationCompletion: 0,
+        completedVerifications: 0,
+        totalVerifications: 0,
+        timestamp: new Date().toISOString(),
+        scoringMethod: 'cancelled',
+        verificationDetails: [],
+      });
+    } else {
+      this.manualTestLock = false;
+      this.activeManualTestId = null;
+    }
+  }
+
+  /**
+   * Build `<option>` HTML for the manual score select so every auto-computed
+   * integer score is guaranteed to be a valid selectable value (no NaN).
+   */
+  buildManualScoreOptions(maxScore) {
+    const safeMax = Math.max(1, Math.round(Number(maxScore) || 5));
+    const options = [];
+    if (safeMax <= 20) {
+      for (let score = safeMax; score >= 0; score--) {
+        const label =
+          score === safeMax
+            ? `Full Score (${score} pts)`
+            : score === 0
+              ? 'Failed (0 pts)'
+              : `${score} / ${safeMax} pts`;
+        options.push(`<option value="${score}">${label}</option>`);
+      }
+      return options.join('');
+    }
+
+    const candidates = [
+      { value: safeMax, label: `Full Score (${safeMax} pts)` },
+      { value: Math.floor(safeMax * 0.75), label: `Good (${Math.floor(safeMax * 0.75)} pts)` },
+      { value: Math.floor(safeMax * 0.5), label: `Partial (${Math.floor(safeMax * 0.5)} pts)` },
+      { value: Math.floor(safeMax * 0.25), label: `Minimal (${Math.floor(safeMax * 0.25)} pts)` },
+      { value: 0, label: 'Failed (0 pts)' },
+    ];
+    const seen = new Set();
+    return candidates
+      .filter(c => {
+        if (seen.has(c.value)) return false;
+        seen.add(c.value);
+        return true;
+      })
+      .map(c => `<option value="${c.value}">${c.label}</option>`)
+      .join('');
   }
 
   /**
@@ -2068,15 +2423,15 @@ class BenchmarkUI {
                 <div class="manual-test-header">
                     <h2 class="manual-test-title">
                         <i class="fas fa-hand-paper"></i>
-                        ${this.formatTestLabel(testData, testData.testName)}
-                        <span class="test-category">${testData.category}</span>
-                        <span class="test-complexity">${testData.complexity}</span>
+                        ${this.escapeHtml(this.formatTestLabel(testData, testData.testName))}
+                        <span class="test-category">${this.escapeHtml(testData.category || 'manual')}</span>
+                        <span class="test-complexity">${this.escapeHtml(testData.complexity || 'standard')}</span>
                     </h2>
                 </div>
                 
                 <div class="manual-test-instruction">
                     <h4><i class="fas fa-play-circle"></i> Test Instruction</h4>
-                    <p>${testData.instruction}</p>
+                    <p>${this.escapeHtml(testData.instruction || '')}</p>
                 </div>
                 
                 ${
@@ -2097,11 +2452,11 @@ class BenchmarkUI {
                     ? `
                 <div class="expected-result">
                     <h4><i class="fas fa-bullseye"></i> Expected Tool & Parameters</h4>
-                    <p><strong>Tool:</strong> <code>${testData.expectedResult.tool_name || 'N/A'}</code></p>
+                    <p><strong>Tool:</strong> <code>${this.escapeHtml(testData.expectedResult.tool_name || 'N/A')}</code></p>
                     ${
                       testData.expectedResult.parameters
                         ? `
-                    <p><strong>Parameters:</strong> <code>${JSON.stringify(testData.expectedResult.parameters, null, 2)}</code></p>
+                    <p><strong>Parameters:</strong> <code>${this.escapeHtml(JSON.stringify(testData.expectedResult.parameters, null, 2))}</code></p>
                     `
                         : ''
                     }
@@ -2119,15 +2474,15 @@ class BenchmarkUI {
                         <strong>Automatic Scoring:</strong> Each item = ${itemScore} pts, Completion bonus = ${bonusScore} pt, Total possible = ${testData.maxScore} pts
                     </div>
                     <ul class="checklist-items">
-                        ${this.parseVerificationItems(testData.manualVerification)
+                        ${verificationItems
                           .map(
                             (item, index) => `
                             <li class="checklist-item">
-                                <input type="checkbox" id="check-${testData.testId}-${index}" 
+                                <input type="checkbox" id="check-${this.escapeHtml(testData.testId)}-${index}" 
                                        data-score="${itemScore}" 
-                                       onchange="window.benchmarkUI.updateAutomaticScore('${testData.testId}', ${itemScore}, ${bonusScore}, ${testData.maxScore})">
-                                <label for="check-${testData.testId}-${index}">
-                                    ${item} <span class="item-score">(${itemScore} pts)</span>
+                                       onchange="window.benchmarkUI.updateAutomaticScore('${this.escapeHtml(testData.testId).replace(/'/g, "\\'")}', ${itemScore}, ${bonusScore}, ${testData.maxScore})">
+                                <label for="check-${this.escapeHtml(testData.testId)}-${index}">
+                                    ${this.escapeHtml(item)} <span class="item-score">(${itemScore} pts)</span>
                                 </label>
                             </li>
                         `
@@ -2135,7 +2490,7 @@ class BenchmarkUI {
                           .join('')}
                     </ul>
                     <div class="auto-score-display" style="margin-top: 10px; padding: 8px; background: #f8f9fa; border-radius: 4px; text-align: center;">
-                        <strong>Current Score: <span id="auto-score-${testData.testId}">0</span> / ${testData.maxScore} pts</strong>
+                        <strong>Current Score: <span id="auto-score-${this.escapeHtml(testData.testId)}">0</span> / ${testData.maxScore} pts</strong>
                     </div>
                 </div>
                 `
@@ -2144,24 +2499,20 @@ class BenchmarkUI {
                 
                 <div class="test-actions">
                     <div class="test-score-input">
-                        <label for="manual-score-${testData.testId}">Manual Score:</label>
-                        <select id="manual-score-${testData.testId}">
-                            <option value="${testData.maxScore}">Full Score (${testData.maxScore} pts)</option>
-                            <option value="${Math.floor(testData.maxScore * 0.75)}">Good (${Math.floor(testData.maxScore * 0.75)} pts)</option>
-                            <option value="${Math.floor(testData.maxScore * 0.5)}">Partial (${Math.floor(testData.maxScore * 0.5)} pts)</option>
-                            <option value="${Math.floor(testData.maxScore * 0.25)}">Minimal (${Math.floor(testData.maxScore * 0.25)} pts)</option>
-                            <option value="0">Failed (0 pts)</option>
+                        <label for="manual-score-${this.escapeHtml(testData.testId)}">Manual Score:</label>
+                        <select id="manual-score-${this.escapeHtml(testData.testId)}" data-user-overridden="false" onchange="this.dataset.userOverridden='true'">
+                            ${this.buildManualScoreOptions(testData.maxScore)}
                         </select>
                     </div>
                     
                     <div class="test-action-buttons">
-                        <button class="btn-manual-test btn-pass" onclick="window.benchmarkUI.completeManualTest('${testData.testId}', 'pass')">
+                        <button class="btn-manual-test btn-pass" onclick="window.benchmarkUI.completeManualTest('${this.escapeHtml(testData.testId).replace(/'/g, "\\'")}', 'pass')">
                             <i class="fas fa-check"></i> Pass
                         </button>
-                        <button class="btn-manual-test btn-fail" onclick="window.benchmarkUI.completeManualTest('${testData.testId}', 'fail')">
+                        <button class="btn-manual-test btn-fail" onclick="window.benchmarkUI.completeManualTest('${this.escapeHtml(testData.testId).replace(/'/g, "\\'")}', 'fail')">
                             <i class="fas fa-times"></i> Fail
                         </button>
-                        <button class="btn-manual-test btn-skip" onclick="window.benchmarkUI.completeManualTest('${testData.testId}', 'skip')">
+                        <button class="btn-manual-test btn-skip" onclick="window.benchmarkUI.completeManualTest('${this.escapeHtml(testData.testId).replace(/'/g, "\\'")}', 'skip')">
                             <i class="fas fa-forward"></i> Skip
                         </button>
                     </div>
@@ -2198,10 +2549,19 @@ class BenchmarkUI {
       scoreDisplay.textContent = autoScore;
     }
 
-    // Update manual score select to match auto score
+    // Update manual score select to match auto score; ensure an option exists so value never becomes ''/NaN
     const scoreSelect = document.getElementById(`manual-score-${testId}`);
     if (scoreSelect) {
-      scoreSelect.value = autoScore;
+      const scoreStr = String(autoScore);
+      const hasOption = Array.from(scoreSelect.options).some(opt => opt.value === scoreStr);
+      if (!hasOption) {
+        const dynamicOption = document.createElement('option');
+        dynamicOption.value = scoreStr;
+        dynamicOption.textContent = `Checklist Score (${autoScore} pts)`;
+        scoreSelect.appendChild(dynamicOption);
+      }
+      scoreSelect.value = scoreStr;
+      scoreSelect.dataset.userOverridden = 'false';
     }
 
     // Visual feedback for completion
@@ -2239,7 +2599,7 @@ class BenchmarkUI {
         try {
           // Try to parse and pretty-print JSON
           const parsed = JSON.parse(response);
-          return JSON.stringify(parsed, null, 2);
+          return this.escapeHtml(JSON.stringify(parsed, null, 2));
         } catch (e) {
           // Not valid JSON, return as-is but escaped
           return this.escapeHtml(response);
@@ -2250,40 +2610,53 @@ class BenchmarkUI {
 
     // Handle object responses
     if (typeof response === 'object') {
-      return JSON.stringify(response, null, 2);
+      return this.escapeHtml(JSON.stringify(response, null, 2));
     }
 
     // Handle other types
-    return String(response);
+    return this.escapeHtml(String(response));
   }
 
   /**
    * Escape HTML characters to prevent XSS
    */
   escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    const str = String(text ?? '');
+    if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   parseVerificationItems(verificationText) {
     if (!verificationText) return [];
 
     // Remove "Please verify:" prefix if it exists
-    const cleanText = verificationText.replace(/^Please verify:\s*/i, '');
+    const cleanText = String(verificationText).replace(/^Please verify:\s*/i, '');
 
-    // Split by numbered items (1), 2), 3), etc.) or simple enumeration
-    const items = cleanText.split(/\d+\)\s*/).filter(item => item.trim());
+    // Split by numbered items: "1) ", "2) " or "1. ", "2. "
+    const items = cleanText.split(/(?:^|[\s,;]+)\d+[).]\s+/).filter(item => item.trim());
 
-    // If no numbered items found, try splitting by commas or line breaks
+    // If no numbered items found, try splitting by semicolons, line breaks, or commas
     if (items.length <= 1) {
-      const alternativeItems = cleanText.split(/[,;\n]/).filter(item => item.trim());
+      const alternativeItems = cleanText.split(/[;\n]/).filter(item => item.trim());
       if (alternativeItems.length > 1) {
         return alternativeItems.map(item => item.trim());
       }
+      const commaItems = cleanText.split(/,/).filter(item => item.trim());
+      if (commaItems.length > 1) {
+        return commaItems.map(item => item.trim());
+      }
     }
 
-    return items.map(item => item.trim()).filter(item => item.length > 0);
+    return items.map(item => item.replace(/[,;\s]+$/, '').trim()).filter(item => item.length > 0);
   }
 
   /**
@@ -2299,33 +2672,41 @@ class BenchmarkUI {
     }
 
     try {
-      // Get automatic score (already calculated by updateAutomaticScore)
-      const scoreSelect = document.getElementById(`manual-score-${testId}`);
-      const automaticScore = scoreSelect ? parseInt(scoreSelect.value) : 0;
-
       // Get verification checklist status
       const checkboxes = dialog.querySelectorAll('input[type="checkbox"]');
       const completedItems = Array.from(checkboxes).filter(cb => cb.checked).length;
       const totalItems = checkboxes.length;
 
+      // Determine final score based on decision and select/checklist state
+      const scoreSelect = document.getElementById(`manual-score-${testId}`);
+      const parsedSelectScore = scoreSelect ? Number.parseInt(scoreSelect.value, 10) : NaN;
+      const userOverridden = scoreSelect?.dataset?.userOverridden === 'true';
+      let finalScore = Number.isFinite(parsedSelectScore) ? parsedSelectScore : 0;
+
+      if (result === 'skip') {
+        finalScore = 0;
+      } else if (result === 'fail' && !userOverridden && completedItems === 0) {
+        finalScore = 0;
+      }
+
       // Calculate verification percentage
-      const verificationPercentage = totalItems > 0 ? completedItems / totalItems : 1;
+      const verificationPercentage = totalItems > 0 ? completedItems / totalItems : result === 'pass' ? 1 : 0;
 
       // Create result data with automatic scoring
       const resultData = {
         testId: testId,
         result: result,
-        manualScore: automaticScore, // Use automatic score
-        automaticScore: automaticScore,
+        manualScore: finalScore,
+        automaticScore: finalScore,
         verificationCompletion: verificationPercentage,
         completedVerifications: completedItems,
         totalVerifications: totalItems,
         timestamp: new Date().toISOString(),
-        scoringMethod: 'automatic',
-        verificationDetails: Array.from(checkboxes).map((cb, index) => ({
-          item: cb.nextElementSibling.textContent,
+        scoringMethod: userOverridden ? 'manual' : 'automatic',
+        verificationDetails: Array.from(checkboxes).map(cb => ({
+          item: cb.nextElementSibling?.textContent || '',
           completed: cb.checked,
-          score: cb.checked ? parseInt(cb.dataset.score || '0') : 0,
+          score: cb.checked ? parseInt(cb.dataset.score || '0', 10) : 0,
         })),
       };
 
@@ -2387,21 +2768,39 @@ class BenchmarkUI {
   async startMainWindowBenchmark() {
     if (this.isRunning) return;
 
+    // Validate configuration before mutating UI state
+    const options = this.getBenchmarkConfiguration();
+    if (!options.suites || options.suites.length === 0) {
+      alert('Please select at least one test suite before starting the benchmark.');
+      return;
+    }
+
+    if (options.testsBySuite) {
+      const selectedCount = options.suites.reduce((sum, suiteId) => {
+        if (Object.prototype.hasOwnProperty.call(options.testsBySuite, suiteId)) {
+          return sum + options.testsBySuite[suiteId].length;
+        }
+        const suite = this.framework?.testSuites?.get(suiteId);
+        return sum + (suite ? suite.getTestCount() : 0);
+      }, 0);
+      if (selectedCount === 0) {
+        alert('No individual tests are selected in the chosen test suites. Please select at least one test.');
+        return;
+      }
+    }
+
     try {
       this.isRunning = true;
-      this.startTime = Date.now(); // CRITICAL: Set startTime for elapsed timer
 
-      // A rerun starts from zero, so the collapsed header does not carry the
-      // previous run's tally forward. The total lands on the first progress
-      // callback, once the framework has counted the selected suites.
-      this.runStats = this.createEmptyRunStats();
+      // Reset progress panel counters & timers so reruns never accumulate onto prior runs
+      this.resetProgressCounters();
       this.setRunState('running');
 
-      // Update UI
-      document.getElementById('startBenchmark').disabled = true;
-      document.getElementById('stopBenchmark').disabled = false;
+      // Update UI controls
+      this.syncRunControlButtons();
       this.setDynamicToolsStatsButtonEnabled(false);
-      document.getElementById('progressSection').style.display = 'block';
+      const progressSection = document.getElementById('progressSection');
+      if (progressSection) progressSection.style.display = 'block';
 
       // Display current model information
       this.updateModelInfo();
@@ -2422,12 +2821,6 @@ class BenchmarkUI {
         new Date(this.startTime).toLocaleTimeString()
       );
 
-      // Update menu status
-      // Status update removed - no menu manager
-
-      // Get configuration
-      const options = this.getBenchmarkConfiguration();
-
       console.log('🧪 Starting benchmark in main window:', options);
 
       // Run benchmark
@@ -2435,8 +2828,6 @@ class BenchmarkUI {
 
       this.currentResults = results;
       this.displayMainWindowResults(results);
-
-      // Status update removed - no menu manager
     } catch (error) {
       console.error('❌ Benchmark failed:', error);
 
@@ -2454,13 +2845,15 @@ class BenchmarkUI {
           '5. Try running the benchmark again';
 
         // Also show in results area if available
+        const resultsSection = document.getElementById('resultsSection');
+        if (resultsSection) resultsSection.style.display = 'block';
         const resultsArea = document.getElementById('resultsContent');
         if (resultsArea) {
           resultsArea.innerHTML = `
                         <div style="text-align: center; padding: 40px; color: #e74c3c;">
                             <h3>❌ LLM Configuration Required</h3>
                             <p>Please configure an LLM provider before running benchmarks.</p>
-                            <div style="margin-top: 20px; padding: 15px; background: #f8f9fa; border-radius: 5px; text-align: left;">
+                            <div style="margin-top: 20px; padding: 15px; background: var(--bg-secondary, #f8f9fa); color: var(--text-primary, #1f2937); border-radius: 5px; text-align: left;">
                                 <strong>Setup Steps:</strong><br>
                                 1. Go to Settings → Model Providers<br>
                                 2. Choose a provider (OpenAI, Anthropic, Google, etc.)<br>
@@ -2478,7 +2871,9 @@ class BenchmarkUI {
       this.isRunning = false;
 
       // A manual stop already moved the digest to 'stopped'; don't relabel it.
-      if (this.runStats?.state === 'running') this.setRunState('completed');
+      if (this.runStats?.state === 'running' || this.runStats?.state === 'paused') {
+        this.setRunState(this.currentResults?.stoppedByUser ? 'stopped' : 'completed');
+      }
 
       // Clear elapsed time interval
       if (this.elapsedTimeInterval) {
@@ -2487,24 +2882,42 @@ class BenchmarkUI {
         console.log('⏱️ [UI Stop] Elapsed timer stopped');
       }
 
-      document.getElementById('startBenchmark').disabled = false;
-      document.getElementById('stopBenchmark').disabled = true;
-      document.getElementById('exportResults').disabled = false;
-      this.setDynamicToolsStatsButtonEnabled(!!this.currentResults);
-
-      // Enable LLM interaction export button
-      const exportLLMBtn = document.getElementById('exportLLMInteractions');
-      if (exportLLMBtn) {
-        exportLLMBtn.disabled = false;
-      }
+      this.syncRunControlButtons();
+      this.syncResultActionButtons();
     }
+  }
+
+  /**
+   * Toggle Pause / Resume for the active main-window benchmark run
+   */
+  togglePauseMainWindowBenchmark() {
+    if (!this.isRunning || !this.framework) return;
+    if (this.framework.isPaused) {
+      this.resumeMainWindowBenchmark();
+    } else {
+      this.pauseMainWindowBenchmark();
+    }
+  }
+
+  pauseMainWindowBenchmark() {
+    if (!this.isRunning || !this.framework) return;
+    this.framework.pauseBenchmark();
+    this.setRunState('paused');
+    this.syncRunControlButtons();
+  }
+
+  resumeMainWindowBenchmark() {
+    if (!this.isRunning || !this.framework) return;
+    this.framework.resumeBenchmark();
+    this.setRunState('running');
+    this.syncRunControlButtons();
   }
 
   /**
    * Stop benchmark in main window
    */
   stopMainWindowBenchmark() {
-    if (!this.isRunning) return;
+    if (!this.isRunning && !this.framework?.isRunning) return;
 
     this.isRunning = false;
     this.setRunState('stopped');
@@ -2521,10 +2934,7 @@ class BenchmarkUI {
     }
 
     // Update UI
-    document.getElementById('startBenchmark').disabled = false;
-    document.getElementById('stopBenchmark').disabled = true;
-
-    // Status update removed - no menu manager
+    this.syncRunControlButtons();
 
     console.log('⏹️ Benchmark stopped in main window');
   }
@@ -2595,7 +3005,20 @@ class BenchmarkUI {
   }
 
   /**
-   * Export results from main window
+   * Helper to trigger a browser file download cleanly
+   */
+  triggerFileDownload(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  /**
+   * Export results from main window (JSON)
    */
   exportMainWindowResults() {
     if (!this.currentResults) {
@@ -2605,18 +3028,70 @@ class BenchmarkUI {
 
     try {
       const safeJSON = this.safeJSONStringify(this.currentResults);
-      const blob = new Blob([safeJSON], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'benchmark-results-' + new Date().toISOString().slice(0, 19).replace(/:/g, '-') + '.json';
-      a.click();
-      URL.revokeObjectURL(url);
+      const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+      this.triggerFileDownload(safeJSON, `benchmark-results-${stamp}.json`, 'application/json');
 
-      console.log('📤 Results exported from main window');
+      console.log('📤 Results exported from main window (JSON)');
     } catch (error) {
       console.error('Failed to export results:', error);
       alert('Failed to export results: ' + error.message);
+    }
+  }
+
+  /**
+   * Export current benchmark results as CSV spreadsheet
+   */
+  exportMainWindowCSV() {
+    if (!this.currentResults) {
+      alert('No results to export');
+      return;
+    }
+
+    try {
+      const csv = this.framework?.exportResults
+        ? this.framework.exportResults('csv', { run: this.currentResults })
+        : this.framework?.reportGenerator?.generateCSVReport(this.currentResults);
+      if (!csv) {
+        throw new Error('CSV report generator is unavailable');
+      }
+      const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+      this.triggerFileDownload(csv, `benchmark-results-${stamp}.csv`, 'text/csv;charset=utf-8');
+      console.log('📤 Results exported from main window (CSV)');
+    } catch (error) {
+      console.error('Failed to export CSV:', error);
+      alert('Failed to export CSV: ' + error.message);
+    }
+  }
+
+  /**
+   * Export current benchmark results as standalone HTML report
+   */
+  exportMainWindowHTMLReport() {
+    if (!this.currentResults) {
+      alert('No results to export');
+      return;
+    }
+
+    try {
+      const options = {
+        run: this.currentResults,
+        includeCharts: document.getElementById('includeCharts')?.checked !== false,
+        includeRawData: document.getElementById('includeRawData')?.checked === true,
+        includeLLMInteractions: document.getElementById('includeLLMInteractions')?.checked !== false,
+        llmInteractionsFailedOnly: document.getElementById('llmInteractionsFailedOnly')?.checked === true,
+      };
+      const html = this.framework?.exportResults
+        ? this.framework.exportResults('html', options)
+        : this.framework?.reportGenerator?.generateHTMLReport(this.currentResults, options);
+      if (!html) {
+        throw new Error('HTML report generator is unavailable');
+      }
+      const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+      this.triggerFileDownload(html, `benchmark-report-${stamp}.html`, 'text/html;charset=utf-8');
+      console.log('📤 Results exported from main window (HTML Report)');
+    } catch (error) {
+      console.error('Failed to export HTML report:', error);
+      alert('Failed to export HTML report: ' + error.message);
     }
   }
 
@@ -2633,6 +3108,15 @@ class BenchmarkUI {
       // Extract all LLM interaction data
       const failedOnly = document.getElementById('llmInteractionsFailedOnly')?.checked === true;
       const detailedInteractions = this.extractAllLLMInteractionData(this.currentResults, { failedOnly });
+
+      if (detailedInteractions.length === 0) {
+        alert(
+          failedOnly
+            ? 'No failed LLM interactions found in the latest benchmark results.'
+            : 'No LLM interaction data found in the latest benchmark results.'
+        );
+        return;
+      }
 
       // Create comprehensive export data
       const exportData = {
@@ -2664,20 +3148,11 @@ class BenchmarkUI {
 
       // Create and download JSON file
       const jsonString = this.safeJSONStringify(exportData);
-      const blob = new Blob([jsonString], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-
-      const a = document.createElement('a');
-      a.href = url;
+      const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
       const filePrefix = failedOnly ? 'llm-interactions-failed-' : 'llm-interactions-detailed-';
-      a.download = filePrefix + new Date().toISOString().slice(0, 19).replace(/:/g, '-') + '.json';
-      a.click();
-      URL.revokeObjectURL(url);
+      this.triggerFileDownload(jsonString, `${filePrefix}${stamp}.json`, 'application/json');
 
-      console.log('📤 Detailed LLM interactions exported');
-
-      // Also offer HTML report export
-      this.exportDetailedHTMLReport(exportData);
+      console.log('📤 Detailed LLM interactions exported (JSON)');
     } catch (error) {
       console.error('Failed to export detailed interactions:', error);
       alert('Failed to export detailed interactions: ' + error.message);
@@ -3015,14 +3490,16 @@ class BenchmarkUI {
             interaction => `
             <div class="interaction">
                 <div class="interaction-header">
-                    <h3 style="margin: 0;">🧪 ${this.formatTestLabel(
-                      interaction.testInfo?.testNumber ?? interaction.testNumber,
-                      interaction.testInfo?.testName || interaction.testName
+                    <h3 style="margin: 0;">🧪 ${this.escapeHtml(
+                      this.formatTestLabel(
+                        interaction.testInfo?.testNumber ?? interaction.testNumber,
+                        interaction.testInfo?.testName || interaction.testName
+                      )
                     )}</h3>
                     <div style="font-size: 12px; opacity: 0.9;">
-                        Test ID: ${interaction.testInfo?.testId || interaction.testId} |
-                        Request ID: ${interaction.request?.requestId || 'N/A'} | 
-                        Score: ${interaction.testInfo?.score || 'N/A'}/${interaction.testInfo?.maxScore || 100}
+                        Test ID: ${this.escapeHtml(interaction.testInfo?.testId || interaction.testId)} |
+                        Request ID: ${this.escapeHtml(interaction.request?.requestId || 'N/A')} | 
+                        Score: ${this.escapeHtml(interaction.testInfo?.score ?? 'N/A')}/${this.escapeHtml(interaction.testInfo?.maxScore || 100)}
                     </div>
                 </div>
                 
@@ -3030,19 +3507,19 @@ class BenchmarkUI {
                     <!-- Request Section -->
                     <div class="section request-section">
                         <h4>📤 Request Information</h4>
-                        <div class="metric">Provider: ${interaction.request?.provider || 'N/A'}</div>
-                        <div class="metric">Model: ${interaction.request?.model || 'N/A'}</div>
-                        <div class="metric">Temperature: ${interaction.request?.temperature || 'N/A'}</div>
-                        <div class="metric">Max Tokens: ${interaction.request?.maxTokens || 'N/A'}</div>
+                        <div class="metric">Provider: ${this.escapeHtml(interaction.request?.provider || 'N/A')}</div>
+                        <div class="metric">Model: ${this.escapeHtml(interaction.request?.model || 'N/A')}</div>
+                        <div class="metric">Temperature: ${this.escapeHtml(interaction.request?.temperature ?? 'N/A')}</div>
+                        <div class="metric">Max Tokens: ${this.escapeHtml(interaction.request?.maxTokens ?? 'N/A')}</div>
                         <div class="metric">Timeout: ${interaction.request?.timeout ? interaction.request.timeout / 1000 + 's' : 'N/A'}</div>
                         
                         <details>
                             <summary>👤 User Prompt</summary>
-                            <pre>${interaction.request?.instruction || 'Not available'}</pre>
+                            <pre>${this.escapeHtml(interaction.request?.instruction || 'Not available')}</pre>
                         </details>
                         <details>
                             <summary>📝 Full Prompt</summary>
-                            <pre>System Prompt:\n${interaction.request?.systemPrompt || 'Not available'}\n\nUser Instruction:\n${interaction.request?.instruction || 'Not available'}</pre>
+                            <pre>${this.escapeHtml(`System Prompt:\n${interaction.request?.systemPrompt || 'Not available'}\n\nUser Instruction:\n${interaction.request?.instruction || 'Not available'}`)}</pre>
                         </details>
                     </div>
                     
@@ -3056,7 +3533,7 @@ class BenchmarkUI {
                         
                         <details>
                             <summary>🗨️ Raw Response</summary>
-                            <pre>${interaction.response?.rawResponse || 'Not available'}</pre>
+                            <pre>${this.escapeHtml(interaction.response?.rawResponse || 'Not available')}</pre>
                         </details>
                     </div>
                     
@@ -3066,7 +3543,7 @@ class BenchmarkUI {
                         ? `
                     <div class="section thinking-section">
                         <h4>🧠 LLM Thinking Process</h4>
-                        <pre>${interaction.detailedLogs.thinkingProcess.thinkingContent}</pre>
+                        <pre>${this.escapeHtml(interaction.detailedLogs.thinkingProcess.thinkingContent)}</pre>
                     </div>
                     `
                         : ''
@@ -3078,16 +3555,16 @@ class BenchmarkUI {
                         ? `
                     <div class="section debug-section">
                         <h4>🔍 Debug Information</h4>
-                        <div class="metric">Response Type: ${interaction.detailedLogs.llmRawResponse.responseType || 'N/A'}</div>
-                        <div class="metric">Original Length: ${interaction.detailedLogs.llmRawResponse.responseLength || 'N/A'}</div>
-                        <div class="metric">Trimmed Length: ${interaction.detailedLogs.llmRawResponse.trimmedLength || 'N/A'}</div>
+                        <div class="metric">Response Type: ${this.escapeHtml(interaction.detailedLogs.llmRawResponse.responseType || 'N/A')}</div>
+                        <div class="metric">Original Length: ${this.escapeHtml(interaction.detailedLogs.llmRawResponse.responseLength ?? 'N/A')}</div>
+                        <div class="metric">Trimmed Length: ${this.escapeHtml(interaction.detailedLogs.llmRawResponse.trimmedLength ?? 'N/A')}</div>
                         
                         ${
                           interaction.detailedLogs.llmRawResponse.hexDump
                             ? `
                         <details>
                             <summary>🔢 Hex Dump</summary>
-                            <pre>${interaction.detailedLogs.llmRawResponse.hexDump}</pre>
+                            <pre>${this.escapeHtml(interaction.detailedLogs.llmRawResponse.hexDump)}</pre>
                         </details>
                         `
                             : ''
@@ -3103,8 +3580,8 @@ class BenchmarkUI {
                         ? `
                     <div class="section error-section">
                         <h4>❌ Error Information</h4>
-                        <div class="metric">Error Type: ${interaction.analysis.errorType || 'Unknown'}</div>
-                        <div class="metric">Error Message: ${interaction.analysis.errorMessage || 'No details'}</div>
+                        <div class="metric">Error Type: ${this.escapeHtml(interaction.analysis.errorType || 'Unknown')}</div>
+                        <div class="metric">Error Message: ${this.escapeHtml(interaction.analysis.errorMessage || 'No details')}</div>
                     </div>
                     `
                         : ''
@@ -3121,8 +3598,8 @@ class BenchmarkUI {
                               .map(
                                 log => `
                                 <div class="log-entry">
-                                    <div style="font-size: 10px; color: #bdc3c7;">[${log.timestamp}]</div>
-                                    <pre style="margin: 2px 0; color: #ecf0f1;">${log.message}</pre>
+                                    <div style="font-size: 10px; color: #bdc3c7;">[${this.escapeHtml(log.timestamp)}]</div>
+                                    <pre style="margin: 2px 0; color: #ecf0f1;">${this.escapeHtml(log.message)}</pre>
                                 </div>
                             `
                               )
@@ -3199,41 +3676,41 @@ class BenchmarkUI {
                         <h5 style="color: #2c3e50; margin-bottom: 10px; border-bottom: 1px solid #bdc3c7; padding-bottom: 5px;">
                             📤 Request Information
                         </h5>
-                        <div class="request-details" style="background: white; padding: 10px; border-radius: 4px; border-left: 4px solid #3498db;">
+                        <div class="request-details" style="background: var(--bg-primary, white); color: var(--text-primary, #1f2937); padding: 10px; border-radius: 4px; border-left: 4px solid #3498db;">
                             <div style="margin-bottom: 8px;">
-                                <strong>Provider:</strong> ${requestData.provider || 'Not specified'} |
-                                <strong>Model:</strong> ${requestData.model || 'Not specified'} |
+                                <strong>Provider:</strong> ${this.escapeHtml(requestData.provider || 'Not specified')} |
+                                <strong>Model:</strong> ${this.escapeHtml(requestData.model || 'Not specified')} |
                                 <strong>Timeout:</strong> ${requestData.timeout ? requestData.timeout / 1000 + 's' : 'N/A'}
                             </div>
                             <div style="margin-bottom: 8px;">
-                                <strong>Temperature:</strong> ${requestData.temperature || 'N/A'} |
-                                <strong>Max Tokens:</strong> ${requestData.maxTokens || 'N/A'} |
+                                <strong>Temperature:</strong> ${this.escapeHtml(requestData.temperature ?? 'N/A')} |
+                                <strong>Max Tokens:</strong> ${this.escapeHtml(requestData.maxTokens ?? 'N/A')} |
                                 <strong>Context Length:</strong> ${requestData.contextLength || 0}
                             </div>
                             <div style="margin-bottom: 10px;">
-                                <strong>Available Tools:</strong> ${requestData.availableTools ? requestData.availableTools.join(', ') : 'None'}
+                                <strong>Available Tools:</strong> ${requestData.availableTools ? this.escapeHtml(requestData.availableTools.join(', ')) : 'None'}
                             </div>
                             <details style="margin-top: 10px;">
                                 <summary style="cursor: pointer; font-weight: bold; color: #2980b9;">👤 User Prompt (Click to expand)</summary>
-                                <pre style="background: #ecf0f1; padding: 10px; border-radius: 4px; font-size: 11px; overflow-x: auto; margin-top: 8px; white-space: pre-wrap;">${requestData.instruction || 'Not available'}</pre>
+                                <pre style="background: var(--bg-secondary, #ecf0f1); color: var(--text-primary, #1f2937); padding: 10px; border-radius: 4px; font-size: 11px; overflow-x: auto; margin-top: 8px; white-space: pre-wrap;">${this.escapeHtml(requestData.instruction || 'Not available')}</pre>
                             </details>
                             <details style="margin-top: 10px;">
                                 <summary style="cursor: pointer; font-weight: bold; color: #e67e22;">📝 Full Prompt (Click to expand)</summary>
-                                <pre style="background: #ecf0f1; padding: 10px; border-radius: 4px; font-size: 11px; overflow-x: auto; margin-top: 8px; white-space: pre-wrap;">System Prompt:\n${requestData.systemPrompt || 'Not available'}\n\nUser Instruction:\n${requestData.instruction || 'Not available'}</pre>
+                                <pre style="background: var(--bg-secondary, #ecf0f1); color: var(--text-primary, #1f2937); padding: 10px; border-radius: 4px; font-size: 11px; overflow-x: auto; margin-top: 8px; white-space: pre-wrap;">${this.escapeHtml(`System Prompt:\n${requestData.systemPrompt || 'Not available'}\n\nUser Instruction:\n${requestData.instruction || 'Not available'}`)}</pre>
                             </details>
                             <details style="margin-top: 10px;">
                                 <summary style="cursor: pointer; font-weight: bold; color: #8e44ad;">🔧 System Prompt (Click to expand)</summary>
-                                <pre style="background: #ecf0f1; padding: 10px; border-radius: 4px; font-size: 11px; overflow-x: auto; margin-top: 8px; white-space: pre-wrap;">${requestData.systemPrompt || 'Not available'}</pre>
+                                <pre style="background: var(--bg-secondary, #ecf0f1); color: var(--text-primary, #1f2937); padding: 10px; border-radius: 4px; font-size: 11px; overflow-x: auto; margin-top: 8px; white-space: pre-wrap;">${this.escapeHtml(requestData.systemPrompt || 'Not available')}</pre>
                             </details>
                         </div>
                     </div>
                     
                     <!-- Response Information -->
                     <div class="response-section" style="margin-bottom: 20px;">
-                        <h5 style="color: #2c3e50; margin-bottom: 10px; border-bottom: 1px solid #bdc3c7; padding-bottom: 5px;">
+                        <h5 style="color: var(--text-primary, #2c3e50); margin-bottom: 10px; border-bottom: 1px solid var(--border-color, #bdc3c7); padding-bottom: 5px;">
                             📥 Response Information
                         </h5>
-                        <div class="response-details" style="background: white; padding: 10px; border-radius: 4px; border-left: 4px solid #27ae60;">
+                        <div class="response-details" style="background: var(--bg-primary, white); color: var(--text-primary, #1f2937); padding: 10px; border-radius: 4px; border-left: 4px solid #27ae60;">
                             <div style="margin-bottom: 8px;">
                                 <strong>Response Time:</strong> ${responseData.responseTime || 0}ms |
                                 <strong>Response Length:</strong> ${responseData.rawResponse ? responseData.rawResponse.length : 0} chars |
@@ -3247,7 +3724,7 @@ class BenchmarkUI {
                             </div>
                             <details style="margin-top: 10px;">
                                 <summary style="cursor: pointer; font-weight: bold; color: #27ae60;">🗨️ Raw Response (Click to expand)</summary>
-                                <pre style="background: #ecf0f1; padding: 10px; border-radius: 4px; font-size: 11px; overflow-x: auto; margin-top: 8px; white-space: pre-wrap;">${responseData.rawResponse || 'Not available'}</pre>
+                                <pre style="background: var(--bg-secondary, #ecf0f1); color: var(--text-primary, #1f2937); padding: 10px; border-radius: 4px; font-size: 11px; overflow-x: auto; margin-top: 8px; white-space: pre-wrap;">${this.escapeHtml(responseData.rawResponse || responseData.content || 'Not available')}</pre>
                             </details>
                             ${
                               responseData.processedResponse &&
@@ -3255,7 +3732,7 @@ class BenchmarkUI {
                                 ? `
                             <details style="margin-top: 10px;">
                                 <summary style="cursor: pointer; font-weight: bold; color: #f39c12;">⚙️ Processed Response (Click to expand)</summary>
-                                <pre style="background: #ecf0f1; padding: 10px; border-radius: 4px; font-size: 11px; overflow-x: auto; margin-top: 8px; white-space: pre-wrap;">${responseData.processedResponse}</pre>
+                                <pre style="background: var(--bg-secondary, #ecf0f1); color: var(--text-primary, #1f2937); padding: 10px; border-radius: 4px; font-size: 11px; overflow-x: auto; margin-top: 8px; white-space: pre-wrap;">${this.escapeHtml(responseData.processedResponse)}</pre>
                             </details>
                             `
                                 : ''
@@ -3394,7 +3871,7 @@ class BenchmarkUI {
                         ? `
                     <details style="margin-top: 10px;">
                         <summary style="cursor: pointer; font-weight: bold; color: #2980b9;">🔄 Tool Call Rounds (${s.toolCallRounds.length})</summary>
-                        <pre style="background: white; padding: 10px; border-radius: 4px; font-size: 11px; overflow-x: auto; margin-top: 8px; white-space: pre-wrap;">${JSON.stringify(s.toolCallRounds, null, 2)}</pre>
+                        <pre style="background: var(--bg-primary, white); color: var(--text-primary, #1f2937); padding: 10px; border-radius: 4px; font-size: 11px; overflow-x: auto; margin-top: 8px; white-space: pre-wrap;">${this.escapeHtml(JSON.stringify(s.toolCallRounds, null, 2))}</pre>
                     </details>`
                         : ''
                     }
@@ -3403,7 +3880,7 @@ class BenchmarkUI {
                     ${
                       s.analysisConfidence != null
                         ? `
-                    <div style="background: white; padding: 8px; border-radius: 4px; margin-top: 10px; font-size: 12px;">
+                    <div style="background: var(--bg-primary, white); color: var(--text-primary, #1f2937); padding: 8px; border-radius: 4px; margin-top: 10px; font-size: 12px;">
                         <strong>Confidence:</strong> <span style="color: ${BenchmarkUI.getConfidenceColor(s.analysisConfidence)}; font-weight: bold;">${s.analysisConfidence.toFixed(1)}</span>
                     </div>`
                         : ''
@@ -3413,14 +3890,14 @@ class BenchmarkUI {
                     ${
                       hasDiskData
                         ? `
-                    <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #ddd;">
-                        <button onclick="window.__benchmarkLoadDiskData('${diskPath}', '${uniqueId}')" style="background: #3498db; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-size: 12px;">
+                    <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid var(--border-color, #ddd);">
+                        <button type="button" data-disk-path="${this.escapeHtml(diskPath).replace(/"/g, '&quot;')}" data-element-id="${this.escapeHtml(uniqueId).replace(/"/g, '&quot;')}" onclick="window.__benchmarkLoadDiskDataFromButton(this)" style="background: #3498db; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-size: 12px;">
                             📂 Load Full Details from Disk
                         </button>
-                        <span style="font-size: 10px; color: #95a5a6; margin-left: 8px;">Data persisted to: ${diskPath}</span>
+                        <span style="font-size: 10px; color: var(--text-secondary, #95a5a6); margin-left: 8px;">Data persisted to: ${this.escapeHtml(diskPath)}</span>
                     </div>`
                         : `
-                    <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #ddd; font-size: 11px; color: #95a5a6;">
+                    <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid var(--border-color, #ddd); font-size: 11px; color: var(--text-secondary, #95a5a6);">
                         ℹ️ Full interaction data was not persisted to disk (write failed or unavailable)
                     </div>`
                     }
@@ -3448,7 +3925,7 @@ class BenchmarkUI {
                 <details style="margin-bottom: 10px;">
                     <summary style="cursor: pointer; font-weight: bold; color: #9b59b6;">🧠 LLM Thinking Process (Click to expand)</summary>
                     <div style="background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 4px; padding: 12px; margin-top: 8px;">
-                        <pre style="background: #fff; padding: 10px; border-radius: 4px; font-size: 11px; white-space: pre-wrap; border: 1px solid #e9ecef;">${detailedLogs.thinkingProcess.thinkingContent}</pre>
+                        <pre style="background: #fff; padding: 10px; border-radius: 4px; font-size: 11px; white-space: pre-wrap; border: 1px solid #e9ecef;">${this.escapeHtml(detailedLogs.thinkingProcess.thinkingContent)}</pre>
                     </div>
                 </details>
                 `
@@ -3473,7 +3950,7 @@ class BenchmarkUI {
                             ? `
                         <div style="margin-bottom: 8px;">
                             <strong>First 100 chars:</strong>
-                            <pre style="background: #fff; padding: 8px; border-radius: 4px; font-size: 10px; border: 1px solid #e9ecef;">${detailedLogs.llmRawResponse.firstChars}</pre>
+                            <pre style="background: #fff; padding: 8px; border-radius: 4px; font-size: 10px; border: 1px solid #e9ecef;">${this.escapeHtml(detailedLogs.llmRawResponse.firstChars)}</pre>
                         </div>
                         `
                             : ''
@@ -3483,7 +3960,7 @@ class BenchmarkUI {
                             ? `
                         <div style="margin-bottom: 8px;">
                             <strong>Hex Dump (first 50 chars):</strong>
-                            <pre style="background: #fff; padding: 8px; border-radius: 4px; font-size: 10px; font-family: monospace; border: 1px solid #e9ecef;">${detailedLogs.llmRawResponse.hexDump}</pre>
+                            <pre style="background: #fff; padding: 8px; border-radius: 4px; font-size: 10px; font-family: monospace; border: 1px solid #e9ecef;">${this.escapeHtml(detailedLogs.llmRawResponse.hexDump)}</pre>
                         </div>
                         `
                             : ''
@@ -3650,8 +4127,8 @@ class BenchmarkUI {
                           .map(
                             log => `
                             <div style="margin-bottom: 8px; padding: 6px; background: rgba(255,255,255,0.1); border-radius: 3px;">
-                                <div style="font-size: 10px; color: #bdc3c7;">[${log.timestamp}]</div>
-                                <pre style="margin: 4px 0; font-size: 11px; white-space: pre-wrap;">${log.message}</pre>
+                                <div style="font-size: 10px; color: #bdc3c7;">[${this.escapeHtml(log.timestamp)}]</div>
+                                <pre style="margin: 4px 0; font-size: 11px; white-space: pre-wrap;">${this.escapeHtml(log.message)}</pre>
                             </div>
                         `
                           )
@@ -3718,43 +4195,58 @@ class BenchmarkUI {
     });
 
     let allSelectedTests = null;
+    let testsBySuite = null;
     if (this.selectedTests && Object.keys(this.selectedTests).length > 0) {
       allSelectedTests = [];
+      testsBySuite = {};
       selectedSuites.forEach(suiteId => {
-        if (this.selectedTests[suiteId]) {
+        if (Object.prototype.hasOwnProperty.call(this.selectedTests, suiteId)) {
+          testsBySuite[suiteId] = [...this.selectedTests[suiteId]];
           allSelectedTests.push(...this.selectedTests[suiteId]);
         } else {
           const suite = this.framework?.testSuites?.get(suiteId);
           if (suite) {
-            allSelectedTests.push(...suite.getTests().map(t => t.id));
+            const ids = suite.getTests().map(t => t.id);
+            testsBySuite[suiteId] = ids;
+            allSelectedTests.push(...ids);
           }
         }
       });
     }
 
-    const timeoutValue = parseInt(document.getElementById('testTimeout').value);
+    const timeoutRaw = parseInt(document.getElementById('testTimeout')?.value ?? '300000', 10);
+    const timeoutValue = Number.isFinite(timeoutRaw) ? timeoutRaw : 300000;
+    const testDelayRaw = parseInt(document.getElementById('testDelay')?.value || '0', 10);
+    const testDelayValue = Number.isFinite(testDelayRaw) && testDelayRaw >= 0 ? testDelayRaw : 0;
 
     const config = {
       suites: selectedSuites,
       tests: allSelectedTests,
-      generateReport: document.getElementById('generateReport').checked,
-      includeCharts: document.getElementById('includeCharts').checked,
+      testsBySuite,
+      generateReport: document.getElementById('generateReport')?.checked !== false,
+      includeCharts: document.getElementById('includeCharts')?.checked !== false,
       includeRawData: document.getElementById('includeRawData')?.checked || false,
       includeLLMInteractions: document.getElementById('includeLLMInteractions')?.checked !== false, // Default to true
       llmInteractionsFailedOnly: document.getElementById('llmInteractionsFailedOnly')?.checked === true,
-      stopOnError: document.getElementById('stopOnError').checked,
-      verboseLogging: document.getElementById('verboseLogging')?.checked || false,
+      stopOnError: document.getElementById('stopOnError')?.checked === true,
+      verboseLogging: document.getElementById('verboseLogging')?.checked === true,
       timeout: timeoutValue === -1 ? null : timeoutValue, // null means use individual test timeouts
       useIndividualTimeouts: timeoutValue === -1, // Flag to indicate individual timeout mode
-      testDelay: parseInt(document.getElementById('testDelay')?.value || '0'), // Delay every 10 tests to avoid rate limits
-      concurrency: parseInt(document.getElementById('concurrency')?.value || '1'),
-      defaultDirectory: this.getDefaultDirectory(), // CRITICAL: Include default directory
+      testDelay: testDelayValue, // Delay every 10 tests to avoid rate limits
+      concurrency: 1, // Shared browser/ChatBox state requires sequential execution
+      defaultDirectory: this.getDefaultDirectory(), // Optional working directory
       harnessMode: document.getElementById('benchmarkHarnessMode')?.value || 'production-parity',
       onProgress: (progress, suiteId, suiteResult) => {
         this.updateMainWindowProgress(progress, suiteId, suiteResult);
       },
       onTestProgress: (progress, testId, testResult, suiteId, testNumber) => {
         this.updateMainWindowTestProgress(progress, testId, testResult, suiteId, testNumber);
+      },
+      onStateChange: stateEvent => {
+        if (stateEvent?.state) {
+          this.setRunState(stateEvent.state);
+        }
+        this.syncRunControlButtons();
       },
     };
 
@@ -3907,18 +4399,25 @@ class BenchmarkUI {
     const completedElement = document.getElementById('completedTests');
     const passedElement = document.getElementById('passedTests');
     const failedElement = document.getElementById('failedTests');
+    const total = this.getRunTestTotal() || this.runStats?.total || 0;
 
     if (completedElement) {
-      const current = parseInt(completedElement.textContent || '0');
-      completedElement.textContent = current + 1;
+      const completed = this.runStats ? this.runStats.completed : parseInt(completedElement.textContent || '0', 10) + 1;
+      completedElement.textContent = total > 0 ? `${completed}/${total}` : String(completed);
     }
 
-    if (testResult.success && passedElement) {
-      const current = parseInt(passedElement.textContent || '0');
-      passedElement.textContent = current + 1;
-    } else if (!testResult.success && failedElement) {
-      const current = parseInt(failedElement.textContent || '0');
-      failedElement.textContent = current + 1;
+    if (passedElement) {
+      const passed = this.runStats
+        ? this.runStats.passed
+        : parseInt(passedElement.textContent || '0', 10) + (testResult.success ? 1 : 0);
+      passedElement.textContent = String(passed);
+    }
+
+    if (failedElement) {
+      const failed = this.runStats
+        ? this.runStats.failed
+        : parseInt(failedElement.textContent || '0', 10) + (testResult.success ? 0 : 1);
+      failedElement.textContent = String(failed);
     }
   }
 
@@ -3926,20 +4425,17 @@ class BenchmarkUI {
    * Update total test count display for better progress context
    */
   updateTotalTestDisplay() {
-    // Try to get total test count from benchmark framework
-    if (this.benchmarkManager && this.benchmarkManager.framework) {
-      const framework = this.benchmarkManager.framework;
-      const totalTests = framework.totalTestCount || framework.getTotalTestCount();
-
-      if (totalTests > 0) {
-        // Add total count display to completed tests if not already present
-        const completedElement = document.getElementById('completedTests');
-        if (completedElement && !completedElement.textContent.includes('/')) {
-          const currentCompleted = parseInt(completedElement.textContent || '0');
-          completedElement.textContent = `${currentCompleted}/${totalTests}`;
-        }
-
-        console.log(`📊 [UI Total] Total tests to run: ${totalTests}`);
+    const totalTests = this.getRunTestTotal() || this.getLoadedTestTotal();
+    if (totalTests > 0) {
+      if (this.runStats && !this.runStats.total) {
+        this.runStats.total = totalTests;
+      }
+      const completedElement = document.getElementById('completedTests');
+      if (completedElement) {
+        const currentCompleted = this.runStats
+          ? this.runStats.completed
+          : parseInt(completedElement.textContent || '0', 10);
+        completedElement.textContent = `${currentCompleted}/${totalTests}`;
       }
     }
   }
@@ -4009,6 +4505,7 @@ class BenchmarkUI {
     const chips = {
       idle: { label: 'Idle', icon: 'fa-circle' },
       running: { label: 'Running', icon: 'fa-spinner fa-spin' },
+      paused: { label: 'Paused', icon: 'fa-pause-circle' },
       completed: { label: 'Completed', icon: 'fa-check-circle' },
       stopped: { label: 'Stopped', icon: 'fa-stop-circle' },
     };
@@ -4205,14 +4702,18 @@ class BenchmarkUI {
 
     // Display detailed results with filter options
     if (resultsContent) {
+      const allTests = (results.testSuiteResults || []).flatMap(s => s.testResults || []);
+      const passedCount = allTests.filter(t => t.success).length;
+      const failedCount = allTests.length - passedCount;
+
       resultsContent.innerHTML = `
                 ${this.renderDynamicToolsAnalysis(results)}
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px;">
                     <h3 style="color: var(--text-primary); margin: 0;">📋 Detailed Results</h3>
-                    <div style="display: flex; gap: 10px;">
-                        <button id="filterAll" style="padding: 6px 12px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-primary); color: var(--text-primary); cursor: pointer;">All</button>
-                        <button id="filterPassed" style="padding: 6px 12px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-primary); color: var(--text-primary); cursor: pointer;">Passed</button>
-                        <button id="filterFailed" style="padding: 6px 12px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-primary); color: var(--text-primary); cursor: pointer;">Failed</button>
+                    <div style="display: flex; gap: 8px;">
+                        <button id="filterAll" type="button" class="results-filter-btn active">All (${allTests.length})</button>
+                        <button id="filterPassed" type="button" class="results-filter-btn">Passed (${passedCount})</button>
+                        <button id="filterFailed" type="button" class="results-filter-btn">Failed (${failedCount})</button>
                     </div>
                 </div>
                 <div id="filteredResults">
@@ -4220,19 +4721,21 @@ class BenchmarkUI {
                 </div>
             `;
 
-      // Add event listeners for filter buttons
-      document.getElementById('filterAll').addEventListener('click', () => {
-        document.getElementById('filteredResults').innerHTML = this.renderFilteredResults(results, 'all');
-      });
+      const applyFilter = (mode, activeId) => {
+        const container = document.getElementById('filteredResults');
+        if (container) {
+          container.innerHTML = this.renderFilteredResults(results, mode);
+        }
+        ['filterAll', 'filterPassed', 'filterFailed'].forEach(id => {
+          document.getElementById(id)?.classList.toggle('active', id === activeId);
+        });
+      };
 
-      document.getElementById('filterPassed').addEventListener('click', () => {
-        document.getElementById('filteredResults').innerHTML = this.renderFilteredResults(results, 'passed');
-      });
-
-      document.getElementById('filterFailed').addEventListener('click', () => {
-        document.getElementById('filteredResults').innerHTML = this.renderFilteredResults(results, 'failed');
-      });
+      document.getElementById('filterAll')?.addEventListener('click', () => applyFilter('all', 'filterAll'));
+      document.getElementById('filterPassed')?.addEventListener('click', () => applyFilter('passed', 'filterPassed'));
+      document.getElementById('filterFailed')?.addEventListener('click', () => applyFilter('failed', 'filterFailed'));
     }
+    this.syncResultActionButtons();
   }
 
   renderDynamicToolsAnalysis(results) {
@@ -4354,10 +4857,14 @@ class BenchmarkUI {
    * Render filtered results based on filter type
    */
   renderFilteredResults(results, filter) {
-    return results.testSuiteResults
+    const includeLLMInteractions = results?.options?.includeLLMInteractions !== false;
+    const failedOnlyInteractions = results?.options?.llmInteractionsFailedOnly === true;
+
+    const renderedSuites = (results?.testSuiteResults || [])
       .map(suite => {
+        const suiteTests = suite.testResults || [];
         // Filter tests based on filter type
-        const filteredTests = suite.testResults.filter(test => {
+        const filteredTests = suiteTests.filter(test => {
           if (filter === 'all') return true;
           if (filter === 'passed') return test.success;
           if (filter === 'failed') return !test.success;
@@ -4367,43 +4874,61 @@ class BenchmarkUI {
         // Skip suite if no tests match the filter
         if (filteredTests.length === 0) return '';
 
+        const totalTests = suite.stats?.totalTests || suiteTests.length || 0;
+        const passedTests = suite.stats?.passedTests || 0;
+        const passRate = totalTests > 0 ? ((passedTests / totalTests) * 100).toFixed(1) : '0.0';
+        const actualSec = Math.max(0, Math.round(((suite.duration || 0) - (suite.delayTime || 0)) / 1000));
+
         return `
                     <div style="border: 1px solid var(--border-color); border-radius: 8px; margin: 15px 0; overflow: hidden;">
-                        <div style="background: var(--bg-secondary); padding: 20px; font-weight: bold; cursor: pointer;" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'none' ? 'block' : 'none'">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span>${suite.suiteName}</span>
+                        <div style="background: var(--bg-secondary); padding: 16px 20px; font-weight: bold; cursor: pointer; color: var(--text-primary);" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'none' ? 'block' : 'none'">
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+                                <span>${this.escapeHtml(suite.suiteName || suite.suiteId)} (${filteredTests.length})</span>
                                 <span style="font-size: 14px; color: var(--text-secondary);">
-                                    ${((suite.stats.passedTests / suite.stats.totalTests) * 100).toFixed(1)}% pass rate | 
-                                    ${Math.round((suite.duration - (suite.delayTime || 0)) / 1000)}s actual
+                                    ${passRate}% pass rate | 
+                                    ${actualSec}s actual
                                     ${suite.delayTime > 0 ? ` (+${Math.round(suite.delayTime / 1000)}s delays)` : ''}
                                 </span>
                             </div>
                         </div>
-                        <div style="padding: 20px; display: none;">
+                        <div style="padding: 16px 20px; display: none;">
                             ${filteredTests
-                              .map(
-                                test => `
-                                <div style="padding: 12px; margin: 8px 0; border-radius: 6px; background: ${test.success ? '#d4edda' : '#f8d7da'}; border-left: 4px solid ${test.success ? '#28a745' : '#dc3545'};">
-                                    <div style="font-weight: bold; margin-bottom: 5px;">${this.formatTestLabel(test, test.testName)}</div>
+                              .map(test => {
+                                const cardClass = test.success
+                                  ? 'is-passed'
+                                  : test.status === 'skipped' || test.status === 'cancelled'
+                                    ? 'is-skipped'
+                                    : 'is-failed';
+                                const showInteraction =
+                                  includeLLMInteractions && (!failedOnlyInteractions || !test.success);
+                                const errorsList = Array.isArray(test.errors) ? test.errors : [];
+                                return `
+                                <div class="result-test-card ${cardClass}">
+                                    <div style="font-weight: bold; margin-bottom: 5px;">${this.escapeHtml(this.formatTestLabel(test, test.testName))}</div>
                                     <div style="font-size: 13px; color: var(--text-secondary);">
-                                        ${test.testId} |
+                                        ${this.escapeHtml(test.testId)} |
                                         Score: ${test.score}/${test.maxScore} |
                                         Duration: ${test.duration}ms | 
-                                        Status: ${test.status}
+                                        Status: ${this.escapeHtml(test.status)}
                                     </div>
-                                    ${test.errors.length > 0 ? `<div style="font-size: 12px; color: #dc3545; margin-top: 5px;">Errors: ${test.errors.join(', ')}</div>` : ''}
+                                    ${errorsList.length > 0 ? `<div style="font-size: 12px; color: #dc3545; margin-top: 5px;">Errors: ${this.escapeHtml(errorsList.join(', '))}</div>` : ''}
                                     
-                                    <!-- CRITICAL ENHANCEMENT: Add detailed LLM interaction display -->
-                                    ${this.generateLLMInteractionDisplay(test)}
+                                    ${showInteraction ? this.generateLLMInteractionDisplay(test) : ''}
                                 </div>
-                            `
-                              )
+                            `;
+                              })
                               .join('')}
                         </div>
                     </div>
                 `;
       })
+      .filter(Boolean)
       .join('');
+
+    if (!renderedSuites) {
+      return '<div style="padding: 20px; text-align: center; color: var(--text-secondary);">No tests match the selected filter.</div>';
+    }
+    return renderedSuites;
   }
 
   /**
@@ -4413,12 +4938,7 @@ class BenchmarkUI {
     console.log('🚪 Exiting benchmark mode...');
 
     try {
-      // Remove benchmark interface
-      const benchmarkInterface = document.getElementById('benchmarkInterface');
-      if (benchmarkInterface) {
-        benchmarkInterface.remove();
-      }
-
+      this.closeBenchmarkInterface();
       console.log('✅ Benchmark mode exited');
     } catch (error) {
       console.error('❌ Failed to exit benchmark mode:', error);
@@ -4437,6 +4957,16 @@ class BenchmarkUI {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CodeXomics Benchmark</title>
     <style>
+        :root {
+            --primary-color: #3498db;
+            --primary-hover: #2980b9;
+            --bg-primary: #ffffff;
+            --bg-secondary: #f8f9fa;
+            --border-color: #dee2e6;
+            --text-primary: #2c3e50;
+            --text-secondary: #6c757d;
+        }
+
         * { margin: 0; padding: 0; box-sizing: border-box; }
         
         body {
@@ -4518,8 +5048,10 @@ class BenchmarkUI {
             File
             <div class="dropdown-menu" id="fileMenu">
                 <div class="dropdown-item" onclick="benchmarkApp.newBenchmark()">🆕 New Benchmark</div>
-                <div class="dropdown-item" onclick="benchmarkApp.saveBenchmark()">💾 Save Results</div>
+                <div class="dropdown-item" onclick="benchmarkApp.saveBenchmark()">💾 Save Results (JSON)</div>
                 <div class="dropdown-item" onclick="benchmarkApp.exportResults()">📤 Export Detailed Results</div>
+                <div class="dropdown-item" onclick="benchmarkApp.exportCSV()">📄 Export CSV</div>
+                <div class="dropdown-item" onclick="benchmarkApp.exportHTMLReport()">🌐 Export HTML Report</div>
                 <div class="dropdown-item" onclick="benchmarkApp.exportBasicResults()">📄 Export Basic Results</div>
                 <div class="dropdown-item" onclick="benchmarkApp.exportDetailedLLMInteractions()">🤖 Export LLM Interactions Only</div>
                 <div class="dropdown-separator"></div>
@@ -4540,8 +5072,8 @@ class BenchmarkUI {
             Benchmark
             <div class="dropdown-menu" id="benchmarkMenu">
                 <div class="dropdown-item" onclick="benchmarkApp.runQuickBenchmark()">⚡ Quick Benchmark</div>
-                <div class="dropdown-item" onclick="benchmarkApp.runEditOperationsTest()">📝 Edit Operations Test</div>
                 <div class="dropdown-separator"></div>
+                <div class="dropdown-item" onclick="benchmarkApp.togglePauseBenchmark()" id="pauseBenchmarkMenu">⏸️ Pause / Resume</div>
                 <div class="dropdown-item" onclick="benchmarkApp.stopBenchmark()" id="stopBenchmarkMenu">⏹️ Stop Benchmark</div>
             </div>
         </div>
@@ -4588,9 +5120,6 @@ class BenchmarkUI {
                             <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px;">
                                 <input type="checkbox" id="suite-manual_complex"> 🧠 Manual Complex Tests <small id="count-manual_complex">(... tests)</small>
                             </label>
-                            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px;">
-                                <input type="checkbox" id="suite-comprehensive_genomic"> 📋 Comprehensive Tests
-                            </label>
                         </div>
                     </div>
                     <div>
@@ -4603,6 +5132,9 @@ class BenchmarkUI {
                                 <input type="checkbox" id="includeCharts" checked> Include Charts
                             </label>
                             <label style="display: flex; align-items: center; gap: 8px; font-size: 13px;">
+                                <input type="checkbox" id="includeRawData"> Include Raw Data
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 8px; font-size: 13px;">
                                 <input type="checkbox" id="includeLLMInteractions" checked> Include LLM Interactions
                             </label>
                             <label style="display: flex; align-items: center; gap: 8px; font-size: 13px;">
@@ -4611,34 +5143,65 @@ class BenchmarkUI {
                             <label style="display: flex; align-items: center; gap: 8px; font-size: 13px;">
                                 <input type="checkbox" id="stopOnError"> Stop on Error
                             </label>
+                            <label style="display: flex; align-items: center; gap: 8px; font-size: 13px;">
+                                <input type="checkbox" id="verboseLogging"> Verbose Logging
+                            </label>
                         </div>
-                        <div style="margin-top: 15px;">
-                            <label style="color: #34495e; font-size: 14px; margin-bottom: 8px; display: block;">Timeout:</label>
+                        <div style="margin-top: 12px;">
+                            <label style="color: #34495e; font-size: 13px; margin-bottom: 4px; display: block;">Timeout:</label>
                             <select id="testTimeout" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                                <option value="-1">Use Individual Test Timeouts</option>
                                 <option value="15000">15 seconds</option>
                                 <option value="30000">30 seconds</option>
                                 <option value="60000">60 seconds</option>
-                                <option value="120000" selected>2 minutes</option>
+                                <option value="120000">2 minutes</option>
+                                <option value="180000">3 minutes</option>
+                                <option value="240000">4 minutes</option>
+                                <option value="300000" selected>5 minutes</option>
+                                <option value="600000">10 minutes</option>
+                            </select>
+                        </div>
+                        <div style="margin-top: 10px;">
+                            <label style="color: #34495e; font-size: 13px; margin-bottom: 4px; display: block;">Harness Mode:</label>
+                            <select id="benchmarkHarnessMode" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                                <option value="production-parity" selected>Production parity (same pipeline as ChatBox)</option>
+                                <option value="oracle-assisted">Oracle-assisted (legacy controlled run)</option>
+                            </select>
+                        </div>
+                        <div style="margin-top: 10px;">
+                            <label style="color: #34495e; font-size: 13px; margin-bottom: 4px; display: block;">Batch Delay (Rate Limit):</label>
+                            <select id="testDelay" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                                <option value="0" selected>No delay</option>
+                                <option value="60000">1 minute</option>
+                                <option value="120000">2 minutes</option>
                                 <option value="180000">3 minutes</option>
                                 <option value="240000">4 minutes</option>
                                 <option value="300000">5 minutes</option>
-                                <option value="600000">10 minutes</option>
                             </select>
                         </div>
                     </div>
                 </div>
                 
-                <div style="margin-top: 20px; text-align: center;">
-                    <button id="startBenchmark" style="background: #3498db; color: white; border: none; padding: 12px 24px; border-radius: 6px; cursor: pointer; margin: 0 5px;">
+                <div style="margin-top: 20px; text-align: center; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;">
+                    <button id="startBenchmark" style="background: #3498db; color: white; border: none; padding: 12px 24px; border-radius: 6px; cursor: pointer;">
                         ▶️ Start Benchmark
                     </button>
-                    <button id="stopBenchmark" style="background: #e74c3c; color: white; border: none; padding: 12px 24px; border-radius: 6px; cursor: pointer; margin: 0 5px;" disabled>
+                    <button id="pauseBenchmark" style="background: #f39c12; color: white; border: none; padding: 12px 24px; border-radius: 6px; cursor: pointer;" disabled>
+                        ⏸️ Pause
+                    </button>
+                    <button id="stopBenchmark" style="background: #e74c3c; color: white; border: none; padding: 12px 24px; border-radius: 6px; cursor: pointer;" disabled>
                         ⏹️ Stop
                     </button>
-                    <button id="exportResults" style="background: #27ae60; color: white; border: none; padding: 12px 24px; border-radius: 6px; cursor: pointer; margin: 0 5px;" disabled>
-                        📊 Export Detailed Results
+                    <button id="exportResults" style="background: #27ae60; color: white; border: none; padding: 12px 24px; border-radius: 6px; cursor: pointer;" disabled>
+                        📊 Export JSON
                     </button>
-                    <button id="viewDynamicToolsStats" style="background: #2c7be5; color: white; border: none; padding: 12px 24px; border-radius: 6px; cursor: pointer; margin: 0 5px;" disabled title="Available after a benchmark run completes">
+                    <button id="exportCSVReport" style="background: #16a085; color: white; border: none; padding: 12px 24px; border-radius: 6px; cursor: pointer;" disabled>
+                        📄 Export CSV
+                    </button>
+                    <button id="exportHTMLReport" style="background: #2980b9; color: white; border: none; padding: 12px 24px; border-radius: 6px; cursor: pointer;" disabled>
+                        🌐 Export HTML Report
+                    </button>
+                    <button id="viewDynamicToolsStats" style="background: #2c7be5; color: white; border: none; padding: 12px 24px; border-radius: 6px; cursor: pointer;" disabled title="Available after a benchmark run completes">
                         🧰 Dynamic Tools Stats
                     </button>
                 </div>
@@ -4676,6 +5239,10 @@ class BenchmarkUI {
                     <div style="display: flex; justify-content: space-between; padding: 8px 12px; background: #e3f2fd; border-radius: 4px; border-left: 4px solid #2196f3;">
                         <span style="color: #1565c0; font-weight: 500;">Progress:</span>
                         <span id="progressPercentage" style="color: #1565c0; font-weight: 600;">0%</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; padding: 8px 12px; background: #f8f9fa; border-radius: 4px;">
+                        <span style="color: #6c757d;">Elapsed:</span>
+                        <span id="elapsedTime" style="color: #2c3e50; font-weight: 600;">00:00</span>
                     </div>
                     <div style="display: flex; justify-content: space-between; padding: 8px 12px; background: #e8f5e9; border-radius: 4px; border-left: 4px solid #4caf50;">
                         <span style="color: #2e7d32; font-weight: 500;">Provider:</span>
@@ -4756,9 +5323,21 @@ class BenchmarkUI {
 
                 // Button handlers
                 document.getElementById('startBenchmark').onclick = () => this.startBenchmark();
+                document.getElementById('pauseBenchmark').onclick = () => this.togglePauseBenchmark();
                 document.getElementById('stopBenchmark').onclick = () => this.stopBenchmark();
                 document.getElementById('exportResults').onclick = () => this.exportResults();
+                document.getElementById('exportCSVReport').onclick = () => this.exportCSV();
+                document.getElementById('exportHTMLReport').onclick = () => this.exportHTMLReport();
                 document.getElementById('viewDynamicToolsStats').onclick = () => this.showDynamicToolsStats();
+
+                // Receive results posted from BenchmarkManager.showBenchmarkResults()
+                window.addEventListener('message', (event) => {
+                    if (event?.data?.type === 'benchmark-results' && event.data.data) {
+                        this.currentResults = event.data.data;
+                        this.displayResults(this.currentResults);
+                        this.syncResultButtons();
+                    }
+                });
 
                 // Keyboard shortcuts
                 document.addEventListener('keydown', (e) => {
@@ -5285,11 +5864,64 @@ class BenchmarkUI {
                     return;
                 }
                 
-                const text = JSON.stringify(this.currentResults, null, 2);
+                const text = this.safeJSONStringify(this.currentResults, 2);
                 navigator.clipboard.writeText(text).then(() => {
                     this.updateStatus('ready', 'Results copied');
                     setTimeout(() => this.updateStatus('ready', 'System Ready'), 2000);
                 });
+            }
+
+            exportCSV() {
+                if (!this.currentResults || !this.benchmarkManager?.framework) {
+                    alert('No results to export');
+                    return;
+                }
+                try {
+                    const csv = this.benchmarkManager.framework.exportResults('csv', { run: this.currentResults });
+                    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'benchmark-results.csv';
+                    a.click();
+                    URL.revokeObjectURL(url);
+                } catch (error) {
+                    alert('Failed to export CSV: ' + error.message);
+                }
+            }
+
+            exportHTMLReport() {
+                if (!this.currentResults || !this.benchmarkManager?.framework) {
+                    alert('No results to export');
+                    return;
+                }
+                try {
+                    const html = this.benchmarkManager.framework.exportResults('html', {
+                        run: this.currentResults,
+                        includeCharts: document.getElementById('includeCharts')?.checked !== false,
+                        includeRawData: document.getElementById('includeRawData')?.checked === true,
+                        includeLLMInteractions: document.getElementById('includeLLMInteractions')?.checked !== false,
+                        llmInteractionsFailedOnly: document.getElementById('llmInteractionsFailedOnly')?.checked === true,
+                    });
+                    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'benchmark-report.html';
+                    a.click();
+                    URL.revokeObjectURL(url);
+                } catch (error) {
+                    alert('Failed to export HTML report: ' + error.message);
+                }
+            }
+
+            syncResultButtons() {
+                const hasResults = Boolean(this.currentResults);
+                ['exportResults', 'exportCSVReport', 'exportHTMLReport'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.disabled = !hasResults;
+                });
+                this.setDynamicToolsStatsButtonEnabled(hasResults);
             }
 
             selectAllTests() {
@@ -5313,13 +5945,31 @@ class BenchmarkUI {
                 this.startBenchmark();
             }
 
-            runEditOperationsTest() {
-                // Method removed as edit operations suite no longer exists
-                alert('Edit Operations test suite has been removed. Please use Quick Benchmark instead.');
+            togglePauseBenchmark() {
+                if (!this.isRunning || !this.benchmarkManager?.framework) return;
+                const pauseBtn = document.getElementById('pauseBenchmark');
+                if (this.benchmarkManager.framework.isPaused) {
+                    this.benchmarkManager.framework.resumeBenchmark();
+                    if (pauseBtn) pauseBtn.innerHTML = '⏸️ Pause';
+                    this.updateStatus('running', 'Running Benchmark');
+                } else {
+                    this.benchmarkManager.framework.pauseBenchmark();
+                    if (pauseBtn) pauseBtn.innerHTML = '▶️ Resume';
+                    this.updateStatus('running', 'Benchmark Paused');
+                }
             }
 
             async startBenchmark() {
                 if (this.isRunning || !this.benchmarkManager) return;
+
+                const selectedSuites = [];
+                document.querySelectorAll('input[id^="suite-"]:checked').forEach(cb => {
+                    selectedSuites.push(cb.id.replace('suite-', ''));
+                });
+                if (selectedSuites.length === 0) {
+                    alert('Please select at least one test suite before starting.');
+                    return;
+                }
 
                 try {
                     this.isRunning = true;
@@ -5327,6 +5977,8 @@ class BenchmarkUI {
                     
                     // Update UI
                     document.getElementById('startBenchmark').disabled = true;
+                    document.getElementById('pauseBenchmark').disabled = false;
+                    document.getElementById('pauseBenchmark').innerHTML = '⏸️ Pause';
                     document.getElementById('stopBenchmark').disabled = false;
                     this.setDynamicToolsStatsButtonEnabled(false);
                     document.getElementById('progressSection').style.display = 'block';
@@ -5338,21 +5990,31 @@ class BenchmarkUI {
                     this.updateModelInfo();
                     
                     this.updateStatus('running', 'Running Benchmark');
-                    
-                    // Get selected suites
-                    const selectedSuites = [];
-                    document.querySelectorAll('input[id^="suite-"]:checked').forEach(cb => {
-                        selectedSuites.push(cb.id.replace('suite-', ''));
-                    });
 
+                    this.elapsedInterval = setInterval(() => {
+                        const elapsedEl = document.getElementById('elapsedTime');
+                        if (elapsedEl && this.startTime && this.isRunning) {
+                            const elapsed = Date.now() - this.startTime;
+                            const m = Math.floor(elapsed / 60000);
+                            const s = Math.floor((elapsed % 60000) / 1000);
+                            elapsedEl.textContent = m.toString().padStart(2, '0') + ':' + s.toString().padStart(2, '0');
+                        }
+                    }, 1000);
+
+                    const timeoutRaw = parseInt(document.getElementById('testTimeout').value, 10);
                     const options = {
                         suites: selectedSuites,
                         generateReport: document.getElementById('generateReport').checked,
                         includeCharts: document.getElementById('includeCharts').checked,
+                        includeRawData: document.getElementById('includeRawData')?.checked === true,
                         includeLLMInteractions: document.getElementById('includeLLMInteractions')?.checked !== false,
                         llmInteractionsFailedOnly: document.getElementById('llmInteractionsFailedOnly')?.checked === true,
                         stopOnError: document.getElementById('stopOnError').checked,
-                        timeout: parseInt(document.getElementById('testTimeout').value),
+                        verboseLogging: document.getElementById('verboseLogging')?.checked === true,
+                        timeout: timeoutRaw === -1 ? null : timeoutRaw,
+                        useIndividualTimeouts: timeoutRaw === -1,
+                        testDelay: parseInt(document.getElementById('testDelay')?.value || '0', 10),
+                        harnessMode: document.getElementById('benchmarkHarnessMode')?.value || 'production-parity',
                         onProgress: (progress, suiteId, suiteResult) => this.updateMainWindowProgress(progress, suiteId, suiteResult),
                         onTestProgress: (progress, testId, testResult, suiteId, testNumber) => this.updateMainWindowTestProgress(progress, testId, testResult, suiteId, testNumber)
                     };
@@ -5362,7 +6024,7 @@ class BenchmarkUI {
                     
                     this.currentResults = results;
                     this.displayResults(results);
-                    this.updateStatus('ready', 'Benchmark Completed');
+                    this.updateStatus('ready', results.stoppedByUser ? 'Benchmark Stopped' : 'Benchmark Completed');
                     
                 } catch (error) {
                     console.error('❌ Benchmark failed:', error);
@@ -5370,10 +6032,15 @@ class BenchmarkUI {
                     alert('Benchmark failed: ' + error.message);
                 } finally {
                     this.isRunning = false;
+                    if (this.elapsedInterval) {
+                        clearInterval(this.elapsedInterval);
+                        this.elapsedInterval = null;
+                    }
                     document.getElementById('startBenchmark').disabled = false;
+                    document.getElementById('pauseBenchmark').disabled = true;
+                    document.getElementById('pauseBenchmark').innerHTML = '⏸️ Pause';
                     document.getElementById('stopBenchmark').disabled = true;
-                    document.getElementById('exportResults').disabled = false;
-                    this.setDynamicToolsStatsButtonEnabled(!!this.currentResults);
+                    this.syncResultButtons();
                 }
             }
 
@@ -5381,6 +6048,10 @@ class BenchmarkUI {
                 if (!this.isRunning) return;
                 
                 this.isRunning = false;
+                if (this.elapsedInterval) {
+                    clearInterval(this.elapsedInterval);
+                    this.elapsedInterval = null;
+                }
                 if (this.benchmarkManager && this.benchmarkManager.framework) {
                     this.benchmarkManager.framework.stopBenchmark();
                 }
@@ -5389,6 +6060,8 @@ class BenchmarkUI {
                 
                 // Update UI
                 document.getElementById('startBenchmark').disabled = false;
+                document.getElementById('pauseBenchmark').disabled = true;
+                document.getElementById('pauseBenchmark').innerHTML = '⏸️ Pause';
                 document.getElementById('stopBenchmark').disabled = true;
             }
 
@@ -5756,10 +6429,13 @@ class BenchmarkUI {
                             // Skip suite if no tests match the filter
                             if (filteredTests.length === 0) return '';
 
+                            const totalTests = suite.stats?.totalTests || suite.testResults.length || 0;
+                            const passRate = totalTests > 0 ? ((suite.stats.passedTests / totalTests) * 100).toFixed(1) : '0.0';
+
                             return \`
                                 <div style="border: 1px solid var(--border-color); border-radius: 6px; margin: 10px 0; overflow: hidden;">
                                     <div style="background: var(--bg-secondary); padding: 15px; font-weight: bold; cursor: pointer;" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'none' ? 'block' : 'none'">
-                                        \${suite.suiteName} - \${(suite.stats.passedTests / suite.stats.totalTests * 100).toFixed(1)}% pass rate
+                                        \${suite.suiteName} - \${passRate}% pass rate
                                     </div>
                                     <div style="padding: 15px; display: none;">
                                         \${filteredTests.map(test => \`
@@ -5781,7 +6457,8 @@ class BenchmarkUI {
                 // Get actual test counts from framework
                 var suiteInfo = '';
                 var totalTests = 0;
-                if (this.framework && this.framework.testSuites) {
+                var fw = this.benchmarkManager && this.benchmarkManager.framework;
+                if (fw && fw.testSuites) {
                     var suiteNames = {
                         'automatic_simple': 'Automatic Simple Tests',
                         'automatic_complex': 'Automatic Complex Tests',
@@ -5790,7 +6467,7 @@ class BenchmarkUI {
                     };
                     
                     for (var id in suiteNames) {
-                        var suite = this.framework.testSuites.get(id);
+                        var suite = fw.testSuites.get(id);
                         if (suite) {
                             var count = suite.getTestCount();
                             totalTests += count;
@@ -5842,7 +6519,7 @@ class BenchmarkUI {
     // Handle window close
     this.window.addEventListener('beforeunload', () => {
       if (this.isRunning) {
-        this.framework.stopBenchmark();
+        this.stopMainWindowBenchmark();
       }
     });
 
@@ -5868,6 +6545,15 @@ class BenchmarkUI {
       this.onBenchmarkError(event.detail);
     });
 
+    this._benchmarkStateChangedHandler = event => {
+      const detail = event?.detail || {};
+      if (detail.state) {
+        this.setRunState(detail.state);
+      }
+      this.syncRunControlButtons();
+    };
+    window.addEventListener('benchmark-state-changed', this._benchmarkStateChangedHandler);
+
     // Setup export button handlers when DOM is ready
     document.addEventListener('DOMContentLoaded', () => {
       this.setupExportButtonHandlers();
@@ -5886,23 +6572,9 @@ class BenchmarkUI {
    * Setup export button event handlers
    */
   setupExportButtonHandlers() {
-    // Main window export buttons
-    const exportResultsBtn = document.getElementById('exportResults');
-    const exportLLMBtn = document.getElementById('exportLLMInteractions');
-
-    if (exportResultsBtn) {
-      exportResultsBtn.addEventListener('click', () => {
-        this.exportMainWindowResults();
-      });
-    }
-
-    if (exportLLMBtn) {
-      exportLLMBtn.addEventListener('click', () => {
-        this.exportDetailedLLMInteractions();
-      });
-    }
-
-    // Make UI instance globally available for onclick handlers
+    // Export buttons are wired inside setupBenchmarkInterfaceHandlers() when the
+    // interface DOM is mounted. Keep this hook idempotent and ensure the global
+    // reference is available.
     window.benchmarkUI = this;
   }
 
@@ -5911,6 +6583,7 @@ class BenchmarkUI {
    */
   onBenchmarkComplete(results) {
     this.currentResults = results;
+    this.syncResultActionButtons();
     console.log('Benchmark completed:', results);
   }
 
@@ -5940,7 +6613,16 @@ class BenchmarkUI {
         const count = suite.getTestCount();
         const element = doc.getElementById(config.id);
         if (element) {
-          element.textContent = `(${count} tests)`;
+          // Preserve custom subset selection count if the user already configured this suite
+          const customSelection =
+            doc === document && this.selectedTests && Object.prototype.hasOwnProperty.call(this.selectedTests, suiteId)
+              ? this.selectedTests[suiteId]
+              : null;
+          if (Array.isArray(customSelection) && customSelection.length < count) {
+            element.textContent = `(${customSelection.length}/${count} tests)`;
+          } else {
+            element.textContent = `(${count} tests)`;
+          }
           console.log(`📋 [UI] Updated ${suiteId} count to ${count}`);
           updatedCount++;
         }

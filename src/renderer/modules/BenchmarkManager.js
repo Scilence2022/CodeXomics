@@ -68,7 +68,7 @@ class BenchmarkManager {
    * Load all test suites on demand
    */
   async loadTestSuites() {
-    const suites = ['AutomaticSimpleSuite', 'AutomaticComplexSuite', 'ManualSuite'];
+    const suites = ['AutomaticSimpleSuite', 'AutomaticComplexSuite', 'ManualSuite', 'ManualComplexSuite'];
 
     console.log('📦 Loading test suites...');
     let loadedCount = 0;
@@ -429,10 +429,12 @@ class BenchmarkManager {
             </div>
         `;
 
-    // Add styles
-    const style = document.createElement('style');
-    style.textContent = `
-            .benchmark-dialog {
+    // Add scoped styles once (never pollute global .btn classes or duplicate <style> tags)
+    if (!document.getElementById('custom-benchmark-dialog-styles')) {
+      const style = document.createElement('style');
+      style.id = 'custom-benchmark-dialog-styles';
+      style.textContent = `
+            #customBenchmarkDialog.benchmark-dialog {
                 position: fixed;
                 top: 0;
                 left: 0;
@@ -441,7 +443,7 @@ class BenchmarkManager {
                 z-index: 10000;
                 display: none;
             }
-            .dialog-overlay {
+            #customBenchmarkDialog .dialog-overlay {
                 position: absolute;
                 top: 0;
                 left: 0;
@@ -452,8 +454,9 @@ class BenchmarkManager {
                 align-items: center;
                 justify-content: center;
             }
-            .dialog-content {
-                background: white;
+            #customBenchmarkDialog .dialog-content {
+                background: var(--bg-primary, white);
+                color: var(--text-primary, #2c3e50);
                 border-radius: 8px;
                 width: 90%;
                 max-width: 600px;
@@ -461,72 +464,72 @@ class BenchmarkManager {
                 overflow-y: auto;
                 box-shadow: 0 10px 30px rgba(0,0,0,0.3);
             }
-            .dialog-header {
+            #customBenchmarkDialog .dialog-header {
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
                 padding: 20px;
-                border-bottom: 1px solid #e1e8ed;
+                border-bottom: 1px solid var(--border-color, #e1e8ed);
             }
-            .dialog-header h2 {
+            #customBenchmarkDialog .dialog-header h2 {
                 margin: 0;
-                color: #2c3e50;
+                color: var(--text-primary, #2c3e50);
             }
-            .close-btn {
+            #customBenchmarkDialog .close-btn {
                 background: none;
                 border: none;
                 font-size: 24px;
                 cursor: pointer;
-                color: #6c757d;
+                color: var(--text-secondary, #6c757d);
             }
-            .dialog-body {
+            #customBenchmarkDialog .dialog-body {
                 padding: 20px;
             }
-            .config-section {
+            #customBenchmarkDialog .config-section {
                 margin-bottom: 25px;
             }
-            .config-section h3 {
-                color: #34495e;
+            #customBenchmarkDialog .config-section h3 {
+                color: var(--text-primary, #34495e);
                 margin-bottom: 15px;
-                border-bottom: 2px solid #3498db;
+                border-bottom: 2px solid var(--primary-color, #3498db);
                 padding-bottom: 5px;
             }
-            .suite-checkboxes {
+            #customBenchmarkDialog .suite-checkboxes {
                 display: grid;
                 grid-template-columns: 1fr 1fr;
                 gap: 10px;
             }
-            .suite-checkboxes label {
+            #customBenchmarkDialog .suite-checkboxes label {
                 display: flex;
                 align-items: center;
                 gap: 8px;
                 cursor: pointer;
             }
-            .dialog-footer {
+            #customBenchmarkDialog .dialog-footer {
                 display: flex;
                 justify-content: flex-end;
                 gap: 10px;
                 padding: 20px;
-                border-top: 1px solid #e1e8ed;
+                border-top: 1px solid var(--border-color, #e1e8ed);
             }
-            .btn {
+            #customBenchmarkDialog .btn {
                 padding: 10px 20px;
                 border: none;
                 border-radius: 5px;
                 cursor: pointer;
                 font-weight: 500;
             }
-            .btn-primary {
-                background: #3498db;
+            #customBenchmarkDialog .btn-primary {
+                background: var(--primary-color, #3498db);
                 color: white;
             }
-            .btn-secondary {
+            #customBenchmarkDialog .btn-secondary {
                 background: #95a5a6;
                 color: white;
             }
         `;
-
-    document.head.appendChild(style);
+      document.head.appendChild(style);
+    }
     document.body.appendChild(dialog);
 
     return dialog;
@@ -581,7 +584,16 @@ class BenchmarkManager {
    * Display benchmark results
    */
   showBenchmarkResults(results) {
-    // Create results window or show in existing UI
+    // Prefer displaying in the main window benchmark interface when available
+    if (this.ui) {
+      this.ui.currentResults = results;
+      if (document.getElementById('benchmarkInterface')) {
+        this.ui.displayMainWindowResults(results);
+        return;
+      }
+    }
+
+    // Fallback: open separate benchmark runner window and post results
     this.openBenchmarkRunner();
 
     // The UI will handle displaying the results
@@ -629,6 +641,10 @@ class BenchmarkManager {
    */
   displayBenchmarkHistory(history) {
     const historyWindow = window.open('', 'BenchmarkHistory', 'width=800,height=600,scrollbars=yes,resizable=yes');
+    if (!historyWindow) {
+      this.showWarning('Unable to open benchmark history window (popup blocked).');
+      return;
+    }
 
     let historyHTML = `
             <!DOCTYPE html>
@@ -651,8 +667,9 @@ class BenchmarkManager {
     } else {
       history.forEach((result, index) => {
         const date = new Date(result.startTime).toLocaleString();
-        const duration = Math.round(result.duration / 1000);
-        const successRate = result.overallStats.overallSuccessRate.toFixed(1);
+        const duration = Math.round((result.duration || 0) / 1000);
+        const overall = result.overallStats || { overallSuccessRate: 0, passedTests: 0, totalTests: 0 };
+        const successRate = Number(overall.overallSuccessRate || 0).toFixed(1);
 
         historyHTML += `
                     <div class="history-item">
@@ -661,7 +678,7 @@ class BenchmarkManager {
                             Date: ${date}<br>
                             Duration: ${duration} seconds<br>
                             Success Rate: ${successRate}%<br>
-                            Tests: ${result.overallStats.passedTests}/${result.overallStats.totalTests} passed
+                            Tests: ${overall.passedTests || 0}/${overall.totalTests || 0} passed
                         </div>
                     </div>
                 `;

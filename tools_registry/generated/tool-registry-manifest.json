@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-02T07:54:20.375Z",
-  "registryHash": "21c52c7ba2f8924ca4594b79b505b6afceaf6354792d5856e689af8e35105f1e",
+  "generatedAt": "2026-12-02T14:10:56.647Z",
+  "registryHash": "25a62733193ba2aab25c8b87bb8e774d93292c9064ab606b1415bfe4efd3a9e0",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -3236,6 +3236,21 @@
             "message": {
               "type": "string",
               "example": "Benchmark results exported as json"
+            },
+            "format": {
+              "type": "string",
+              "description": "Export format that was written.",
+              "example": "json"
+            },
+            "filename": {
+              "type": "string",
+              "description": "Name of the downloaded file.",
+              "example": "benchmark-results-2026-12-02T08-30-00.json"
+            },
+            "bytes": {
+              "type": "number",
+              "description": "Size of the exported content in bytes.",
+              "example": 18420
             }
           }
         },
@@ -29878,6 +29893,21 @@
             "message": {
               "type": "string",
               "example": "Benchmark results exported as json"
+            },
+            "format": {
+              "type": "string",
+              "description": "Export format that was written.",
+              "example": "json"
+            },
+            "filename": {
+              "type": "string",
+              "description": "Name of the downloaded file.",
+              "example": "benchmark-results-2026-12-02T08-30-00.json"
+            },
+            "bytes": {
+              "type": "number",
+              "description": "Size of the exported content in bytes.",
+              "example": 18420
             }
           }
         },
