@@ -641,10 +641,6 @@
 }
 
 @media (max-width: 1024px) {
-  .header-center {
-    max-width: 400px;
-  }
-
   .search-input,
   .position-input {
     width: 150px;
