@@ -136,7 +136,7 @@ class UIManager {
       this.showSidebarIfHidden();
 
       // Update tab manager about sidebar panel state change
-      if (this.genomeBrowser.tabManager) {
+      if (panel.dataset.windowScoped !== 'true' && this.genomeBrowser.tabManager) {
         this.genomeBrowser.tabManager.updateCurrentTabSidebarPanel(
           panelId,
           true,
@@ -152,7 +152,7 @@ class UIManager {
       panel.style.display = 'none';
 
       // Update tab manager about sidebar panel state change
-      if (this.genomeBrowser.tabManager) {
+      if (panel.dataset.windowScoped !== 'true' && this.genomeBrowser.tabManager) {
         this.genomeBrowser.tabManager.updateCurrentTabSidebarPanel(panelId, false, null);
       }
 

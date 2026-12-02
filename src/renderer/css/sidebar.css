@@ -235,6 +235,147 @@
   padding: 0;
 }
 
+/* Protein structure search results */
+.protein-search-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.protein-search-tabs:empty {
+  display: none;
+}
+
+.protein-search-tab {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+}
+
+.protein-search-tab.active {
+  border-color: var(--primary-color);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.protein-search-tab button {
+  min-height: 26px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.protein-tab-button {
+  min-width: 0;
+  padding: 0 4px 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.protein-search-tab.active .protein-tab-button {
+  font-weight: 600;
+}
+
+.protein-tab-close {
+  flex: 0 0 24px;
+  opacity: 0.7;
+}
+
+.protein-tab-close:hover,
+.protein-tab-close:focus-visible {
+  opacity: 1;
+}
+
+.protein-results-list {
+  display: grid;
+  gap: 8px;
+}
+
+.protein-result-item {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  overflow-wrap: anywhere;
+}
+
+.protein-result-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+  font-size: 11px;
+}
+
+.protein-result-heading .structure-badge {
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.protein-result-heading .badge-pdb {
+  background: color-mix(in srgb, var(--success-color) 15%, var(--bg-primary));
+}
+
+.protein-result-heading .badge-alphafold {
+  background: color-mix(in srgb, var(--primary-color) 15%, var(--bg-primary));
+}
+
+.protein-result-heading .protein-id {
+  color: var(--text-secondary);
+  font-family: monospace;
+}
+
+.protein-result-item .protein-title {
+  margin-top: 5px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.protein-result-details {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 8px;
+  margin: 8px 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.protein-result-details dt {
+  font-weight: 600;
+}
+
+.protein-result-details dd {
+  margin: 0;
+}
+
+.protein-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.protein-result-actions .btn-sm {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
 /* Statistics Display */
 .stats {
   display: flex;

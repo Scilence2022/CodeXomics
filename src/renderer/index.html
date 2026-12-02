@@ -897,7 +897,7 @@
                     <i class="fas fa-magnifying-glass-plus"></i>
                     <span class="sidebar-rail-dot" hidden></span>
                 </button>
-                <button class="sidebar-rail-btn" data-view="explore" role="tab" title="Explore: search results, operons and bookmarks" data-i18n-title="common:workspace.exploreHelp">
+                <button class="sidebar-rail-btn" data-view="explore" role="tab" title="Explore: search results, protein structures, operons and bookmarks" data-i18n-title="common:workspace.exploreHelp">
                     <i class="fas fa-compass"></i>
                     <span class="sidebar-rail-badge" hidden></span>
                 </button>
@@ -1096,6 +1096,19 @@
                         </div>
                     </div>
 
+                    <div class="sidebar-section" id="proteinStructuresSection" data-window-scoped="true" style="display: none;">
+                        <div class="section-header">
+                            <h3 id="proteinStructuresHeading" data-i18n="common:workspace.proteinStructures">Protein Structures</h3>
+                            <button class="close-panel-btn" type="button" aria-label="Close panel" data-i18n-copy-attrs="aria-label" data-panel="proteinStructuresSection">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                        <div class="protein-search-tabs" role="group" aria-label="Protein structure searches" data-i18n-copy-attrs="aria-label"></div>
+                        <div id="proteinStructureResults" class="protein-results-list" data-selectable-text tabindex="0" role="region" aria-labelledby="proteinStructuresHeading">
+                            <p class="no-results" data-i18n-copy>No Structure Results</p>
+                        </div>
+                    </div>
+
                     <div class="sidebar-section" id="operonsSection" data-restorable="true">
                         <div class="section-header">
                             <h3 data-i18n="common:workspace.operons">Operons in View</h3>
@@ -1122,7 +1135,7 @@
 
                     <div class="sidebar-view-empty">
                         <i class="fas fa-compass"></i>
-                        <p data-i18n="common:workspace.explorePlaceholder">Search results, operons and bookmarks appear here.</p>
+                        <p data-i18n="common:workspace.explorePlaceholder">Search results, protein structures, operons and bookmarks appear here.</p>
                     </div>
                     <div class="sidebar-view-restore" hidden></div>
                 </div>
