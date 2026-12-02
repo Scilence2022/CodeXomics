@@ -16,6 +16,7 @@ class GelElectrophoresisService {
     this.app = app;
     this.chatManager = chatManager;
     this._markerDb = null;
+    this.gelWindows = new Map();
   }
 
   get markerDb() {
@@ -28,7 +29,10 @@ class GelElectrophoresisService {
     return this._markerDb;
   }
 
-  async simulateGelElectrophoresis(params = {}) {
+  async simulateGelElectrophoresis({ gelWindowId, ...changes } = {}) {
+    const existing = this.gelWindows.get(gelWindowId);
+    if (gelWindowId !== undefined && !existing) return this._unknownWindow(gelWindowId);
+
     const {
       fragments,
       gelPercentage = 1.0,
@@ -38,7 +42,7 @@ class GelElectrophoresisService {
       runTime = 45,
       showLadder = true,
       bandColorScheme = 'ethidium_bromide',
-    } = params;
+    } = { ...existing?.parameters, ...changes };
 
     if (!fragments || !Array.isArray(fragments) || fragments.length === 0) {
       return {
@@ -89,23 +93,36 @@ class GelElectrophoresisService {
         effectiveRange: gelConfig.effectiveRange,
       },
       totalFragments: fragmentSizes.length,
-      fragmentSizes: fragmentSizes.sort((a, b) => b - a),
+      fragmentSizes: fragmentSizes.slice().sort((a, b) => b - a),
       bands,
       ladderBands: showLadder ? ladderBands : [],
       ladderSizes: showLadder ? ladderData.sizes : [],
       estimatedRunTime: this._estimateRunTime(fragmentSizes, gelPercentage, voltage),
     };
 
-    // The simulation opens the Gel Electrophoresis window itself. Say so in the
-    // result: without it a model reaches for toggle_gel_electrophoresis to
-    // show a gel that is already on screen.
-    if (this._showGelVisualization(result, ladderBands)) {
-      result.gelWindow = 'open';
-      result.message =
-        'Gel drawn in the Gel Electrophoresis window, which is now open. No separate window call is needed.';
-    } else {
-      result.gelWindow = 'unavailable';
-    }
+    const entry = existing || this._createResultWindow();
+    if (!entry) return { ...result, gelWindow: 'unavailable' };
+
+    const parameters = {
+      fragments: fragmentSizes,
+      gelPercentage,
+      ladderType: ladderData.id,
+      laneLabel,
+      voltage,
+      runTime,
+      showLadder,
+      bandColorScheme,
+    };
+    this._showGelVisualization(entry, result, ladderBands);
+    entry.parameters = parameters;
+    this.gelWindows.set(entry.gelWindowId, entry);
+
+    result.gelWindowId = entry.gelWindowId;
+    result.windowNumber = entry.windowNumber;
+    result.gelWindow = 'open';
+    result.message =
+      `Gel Electrophoresis window #${entry.windowNumber} (${entry.gelWindowId}) is now open. ` +
+      'Pass its gelWindowId to change or control this gel later.';
 
     return result;
   }
@@ -279,48 +296,155 @@ class GelElectrophoresisService {
     return Math.round(30 * sizeFactor * gelFactor * voltageFactor);
   }
 
-  openGelWindow() {
-    if (typeof document === 'undefined') return false;
-    const modal = document.getElementById('gelElectrophoresisModal');
+  _unknownWindow(gelWindowId) {
+    return {
+      success: false,
+      error: `Gel window not found in this genome window: ${gelWindowId}`,
+      hint: "Use toggle_gel_electrophoresis(action='list') to find valid window IDs.",
+    };
+  }
+
+  listGelWindows(offset = 0, limit = 25) {
+    const entries = [...this.gelWindows.values()].reverse();
+    const windows = entries.slice(offset, offset + limit).map(({ gelWindowId, windowNumber, modal, parameters }) => ({
+      gelWindowId,
+      windowNumber,
+      state: modal.classList.contains('show') ? 'open' : 'closed',
+      laneLabel: String(parameters.laneLabel ?? '').slice(0, 120),
+      gelPercentage: parameters.gelPercentage,
+      voltage: parameters.voltage,
+      runTime: parameters.runTime,
+      ladderType: parameters.ladderType,
+      showLadder: parameters.showLadder,
+      bandColorScheme: parameters.bandColorScheme,
+      totalFragments: parameters.fragments.length,
+    }));
+    return { windows, total: entries.length, nextOffset: offset + limit < entries.length ? offset + limit : null };
+  }
+
+  setGelWindowVisibility({ action, gelWindowId, offset = 0 } = {}) {
+    if (action === 'list') {
+      if (!Number.isSafeInteger(offset) || offset < 0) {
+        return { success: false, error: 'The list offset must be a non-negative integer.' };
+      }
+      return { success: true, ...this.listGelWindows(offset) };
+    }
+    if (!['open', 'close', 'toggle'].includes(action)) {
+      return { success: false, error: 'Expected open, close, toggle, or list.' };
+    }
+
+    const modal = this._getGelModal(gelWindowId);
+    if (gelWindowId !== undefined && !modal) return this._unknownWindow(gelWindowId);
+    const open = action === 'open' || (action === 'toggle' && !modal?.classList.contains('show'));
+    if (open && !this.openGelWindow(gelWindowId)) {
+      return { success: false, error: 'The requested window could not be opened.' };
+    }
+    if (!open && modal) this._hideGelModal(modal);
+    return { success: true, new_state: open ? 'open' : 'closed', gelWindowId: modal?.dataset.gelWindowId };
+  }
+
+  _getGelModal(gelWindowId) {
+    if (gelWindowId !== undefined) return this.gelWindows.get(gelWindowId)?.modal;
+    return [...this.gelWindows.values()].at(-1)?.modal || this._emptyModal;
+  }
+
+  openGelWindow(gelWindowId) {
+    let modal = this._getGelModal(gelWindowId);
+    if (!modal && gelWindowId === undefined) {
+      this._emptyModal = modal = this._createGelModal();
+    }
     if (!modal) return false;
 
-    this._setGelModalCollapsed(modal, false);
-    modal.classList.add('show');
-    this._ensureDraggableResizable();
-    window.modalDragManager?.raiseFloatingWindow(modal);
-    this._fitGelWindow(modal);
+    this._openGelModal(modal);
     return true;
   }
 
-  _showGelVisualization(result, ladderBands) {
-    if (!this.openGelWindow()) return false;
+  _createResultWindow() {
+    const gelWindowId = `gel-${globalThis.crypto.randomUUID()}`;
+    const windowNumber = this.gelWindows.size + 1;
+    const modal = this._createGelModal(gelWindowId);
+    if (!modal) return null;
 
-    const empty = document.getElementById('gelResultsEmpty');
-    if (empty) empty.hidden = true;
-    const container = document.getElementById('gelResultsContainer');
-    const fallback = document.getElementById('gelResultsFallback');
+    const identifier = modal.querySelector('.gel-window-identifier');
+    identifier.textContent = `#${windowNumber}`;
+    identifier.title = gelWindowId;
+    identifier.hidden = false;
+    modal.querySelector('.gel-window-empty').hidden = true;
+    return { gelWindowId, windowNumber, modal };
+  }
+
+  _createGelModal(gelWindowId) {
+    if (typeof document === 'undefined') return null;
+    const template = document.getElementById('gelElectrophoresisTemplate');
+    const modal = template?.content.firstElementChild.cloneNode(true);
+    if (!modal) return null;
+
+    if (gelWindowId) {
+      modal.dataset.gelWindowId = gelWindowId;
+      // Keep label and accessibility references local to the cloned window.
+      for (const element of [modal, ...modal.querySelectorAll('[id]')]) {
+        element.id += `-${gelWindowId}`;
+      }
+      for (const attr of ['aria-labelledby', 'aria-describedby', 'aria-controls', 'for']) {
+        for (const element of modal.querySelectorAll(`[${attr}]`)) {
+          element.setAttribute(attr, `${element.getAttribute(attr)}-${gelWindowId}`);
+        }
+      }
+      modal.setAttribute('aria-labelledby', `${modal.getAttribute('aria-labelledby')}-${gelWindowId}`);
+    }
+    document.body.append(modal);
+    return modal;
+  }
+
+  _openGelModal(modal) {
+    this._setGelModalCollapsed(modal, false);
+    modal.classList.add('show');
+    this._ensureDraggableResizable(modal);
+    window.modalDragManager?.raiseFloatingWindow(modal);
+    this._fitGelWindow(modal);
+  }
+
+  _hideGelModal(modal) {
+    modal.classList.remove('show', 'is-front');
+  }
+
+  _showGelVisualization(entry, result, ladderBands) {
+    const { modal } = entry;
+    const container = modal.querySelector('.gel-results-container');
+    const fallback = modal.querySelector('.gel-results-fallback');
     if (window.GelRenderer) {
-      if (container) container.hidden = false;
-      if (fallback) fallback.hidden = true;
-      this._renderer ??= new window.GelRenderer();
-      this._renderer.render(result, ladderBands);
-    } else if (fallback) {
-      if (container) container.hidden = true;
+      container.hidden = false;
+      fallback.hidden = true;
+      entry.renderer ??= new window.GelRenderer(container, settings => Object.assign(entry.parameters, settings));
+      entry.renderer.render(result, ladderBands);
+    } else {
+      container.hidden = true;
       fallback.hidden = false;
       fallback.textContent =
         `Gel viewer unavailable. ${result.totalFragments.toLocaleString()} fragments simulated. ` +
         `Sizes (bp): ${result.fragmentSizes.slice(0, 15).join(', ')}${result.totalFragments > 15 ? ', …' : ''}.`;
     }
-    this._fitGelWindow(document.getElementById('gelElectrophoresisModal'));
-    return true;
+    const isNew = !this.gelWindows.has(entry.gelWindowId);
+    if (this._emptyModal) this._hideGelModal(this._emptyModal);
+    this._openGelModal(modal);
+
+    // Offset newly opened windows so the preceding window's title stays reachable.
+    if (isNew && [...this.gelWindows.values()].some(({ modal: other }) => other.classList.contains('show'))) {
+      const content = modal.querySelector('.modal-content');
+      const { left, top } = content.getBoundingClientRect();
+      const offset = (((entry.windowNumber - 2) % 4) + 1) * 24;
+      content.style.position = 'fixed';
+      content.style.left = `${left + offset}px`;
+      content.style.top = `${top + offset}px`;
+      this._fitGelWindow(modal);
+    }
   }
 
-  _ensureDraggableResizable() {
-    if (this._dragResizeInitialized) return;
-
-    const selector = '#gelElectrophoresisModal';
-    const modal = document.querySelector(selector);
-    if (!modal) return;
+  _ensureDraggableResizable(modal) {
+    this._initializedModals ??= new WeakSet();
+    if (this._initializedModals.has(modal)) return;
+    this._initializedModals.add(modal);
+    const selector = `#${modal.id}`;
 
     window.addEventListener('resize', () => this._fitGelWindow(modal));
     if (window.modalDragManager) {
@@ -343,14 +467,14 @@ class GelElectrophoresisService {
     modal.querySelectorAll('.modal-close').forEach(btn => {
       btn.addEventListener('click', e => {
         e.stopPropagation();
-        modal.classList.remove('show');
+        this._hideGelModal(modal);
       });
     });
 
     modal.addEventListener('keydown', event => {
       if (event.key === 'Escape' && !event.defaultPrevented) {
         event.stopPropagation();
-        modal.classList.remove('show');
+        this._hideGelModal(modal);
       }
     });
 
@@ -363,8 +487,6 @@ class GelElectrophoresisService {
         this._fitGelWindow(modal);
       });
     }
-
-    this._dragResizeInitialized = true;
   }
 
   _fitGelWindow(modal) {

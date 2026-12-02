@@ -1,13 +1,27 @@
 name: 'simulate_gel_electrophoresis'
-description: 'Simulate agarose gel electrophoresis to visualize restriction digest fragments. Renders DNA bands on a virtual gel and opens the Gel Electrophoresis window to show it, so no separate toggle_gel_electrophoresis call is needed. This is a visualization-only tool — it does NOT perform digestion. Call virtual_digest first and pass its fragmentDetails to this tool.'
+description: 'Visualize fragment sizes with a simulated agarose gel. Without gelWindowId, opens a new Gel Electrophoresis window and returns its handle. Provide gelWindowId and only the fields to change to update that window in place. Omitted update fields retain their current values. No separate toggle_gel_electrophoresis call is needed.'
+category: 'sequence'
+version: '1.0.0'
+priority: 1
 parameters:
   type: 'object'
   properties:
+    gelWindowId:
+      type: 'string'
+      description: 'Handle of an existing gel in the target genome window. Omit to create a new window. Find handles in simulation results or toggle_gel_electrophoresis(action=list).'
     fragments:
       type: 'array'
       items:
-        type: 'object'
-      description: 'Fragment details from virtual_digest result (array of objects with length property, or array of integers). REQUIRED. Obtain from virtual_digest output: result.fragmentDetails'
+        anyOf:
+          - type: 'integer'
+            minimum: 1
+          - type: 'object'
+            properties:
+              length:
+                type: 'integer'
+                minimum: 1
+            required: ['length']
+      description: 'Positive integer sizes in bp or fragment objects with a length field (e.g. virtual_digest.fragmentDetails). Required for a new gel.'
     gelPercentage:
       type: 'number'
       description: 'Agarose gel percentage (0.5-3.0). Lower % for large fragments, higher % for small fragments. Default 1.0.'
@@ -37,8 +51,9 @@ parameters:
       enum: ['ethidium_bromide', 'gel_red', 'sybr_safe', 'methylene_blue', 'uv_default']
       description: 'Band staining color scheme. ethidium_bromide=orange/red (default), gel_red=red, sybr_safe=green, methylene_blue=blue, uv_default=violet.'
       default: 'ethidium_bromide'
-  required:
-    - 'fragments'
+  anyOf:
+    - required: ['fragments']
+    - required: ['gelWindowId']
 keywords:
   - 'gel electrophoresis'
   - 'gel image'
@@ -50,15 +65,22 @@ keywords:
   - 'dna gel'
   - 'band pattern'
   - 'electrophoresis'
+  - 'update gel'
+  - 'gel stain'
+  - 'gel window'
+  - '凝胶电泳'
+  - '琼脂糖浓度'
 sample_usages:
   - 'Visualize digest fragments on a 1% agarose gel with 1kb ladder.'
   - 'Simulate a 1.5% agarose gel with 100bp ladder and SYBR Safe stain.'
   - 'Run a 0.8% gel for large fragments with lambda HindIII ladder.'
+  - 'Update the first gel to 2% agarose and keep its fragments.'
+returns:
+  gelWindowId: 'string - Stable handle of the gel window when displayed.'
+  windowNumber: 'integer - The number displayed in the window title.'
 relationships:
   enhances:
     - 'virtual_digest'
     - 'find_restriction_sites'
-  prerequisites:
-    - 'virtual_digest'
   follow_up:
     - 'export_data'

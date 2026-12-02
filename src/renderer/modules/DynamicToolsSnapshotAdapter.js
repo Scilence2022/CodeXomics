@@ -831,6 +831,13 @@ class DynamicToolsSnapshotAdapter {
 
     const selected = [];
     const selectedNames = new Set();
+    for (const clause of retrieval.clauses.length > 1 ? retrieval.clauses : [originalQueryText]) {
+      const gelTool = this.chatManager?.getRequestedGelOperation?.(clause)?.tool;
+      if (gelTool && selected.length < limit && this.toolsByName.has(gelTool) && !selectedNames.has(gelTool)) {
+        selected.push(this.toolsByName.get(gelTool));
+        selectedNames.add(gelTool);
+      }
+    }
 
     // Multi-step requests need at least one candidate from every clause before
     // the global ranking fills the remaining budget. This avoids a dominant

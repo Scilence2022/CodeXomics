@@ -291,15 +291,24 @@ class SequenceTools {
       simulate_gel_electrophoresis: {
         name: 'simulate_gel_electrophoresis',
         description:
-          'Simulate agarose gel electrophoresis to visualize restriction digest fragments and open the Gel Electrophoresis window to show the gel (no separate toggle_gel_electrophoresis call is needed). Visualization-only tool — call virtual_digest first and pass its fragmentDetails.',
+          'Visualize fragment sizes with a simulated agarose gel. Without gelWindowId, opens a new Gel Electrophoresis window and returns its handle. Provide gelWindowId and only the fields to change to update that window in place. Omitted update fields retain their current values. No separate toggle_gel_electrophoresis call is needed.',
         parameters: {
           type: 'object',
           properties: {
+            gelWindowId: {
+              type: 'string',
+              description: 'Handle of an existing gel in the target genome window. Omit to create a new window.',
+            },
             fragments: {
               type: 'array',
-              items: { type: 'object' },
+              items: {
+                anyOf: [
+                  { type: 'integer', minimum: 1 },
+                  { type: 'object', properties: { length: { type: 'integer', minimum: 1 } }, required: ['length'] },
+                ],
+              },
               description:
-                'Fragment details from virtual_digest result (array of {length, start, end, index}). REQUIRED.',
+                'Positive integer sizes in bp or fragment objects with a length field (e.g. virtual_digest.fragmentDetails). Required for a new gel.',
             },
             gelPercentage: {
               type: 'number',
@@ -322,7 +331,7 @@ class SequenceTools {
             },
             clientId: { type: 'string', description: 'Browser client ID' },
           },
-          required: ['fragments'],
+          anyOf: [{ required: ['fragments'] }, { required: ['gelWindowId'] }],
         },
       },
     };

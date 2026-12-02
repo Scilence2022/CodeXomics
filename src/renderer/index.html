@@ -3268,108 +3268,108 @@ Supported formats:
     </div>
 
     <!-- Gel Electrophoresis Modal -->
-    <div id="gelElectrophoresisModal" class="modal floating-tool-window" role="dialog" aria-labelledby="gelElectrophoresisTitle">
-        <div class="modal-content gel-results-content resizable" data-min-width="360" data-min-height="280">
-            <div class="modal-header">
-                <h3 id="gelElectrophoresisTitle" data-i18n-copy><i class="fas fa-grip-lines-vertical" aria-hidden="true"></i> Gel Electrophoresis</h3>
-                <div class="modal-controls">
-                    <button class="btn btn-ghost btn-sm btn-icon reset-position-btn" type="button" title="Reset position" aria-label="Reset position" data-i18n-copy-attrs="title aria-label">
-                        <i class="fas fa-crosshairs" aria-hidden="true"></i>
-                    </button>
-                    <button class="btn btn-ghost btn-sm btn-icon modal-collapse" type="button" aria-label="Collapse gel results" aria-expanded="true" aria-controls="gelResultsBody" data-i18n-copy-attrs="aria-label">
-                        <i class="fas fa-chevron-up" aria-hidden="true"></i>
-                    </button>
-                    <button class="modal-close" type="button" aria-label="Close gel results" data-i18n-copy-attrs="aria-label">&times;</button>
-                </div>
-            </div>
-            <div class="modal-body gel-results-body" id="gelResultsBody">
-                <div class="gel-window-empty" id="gelResultsEmpty">
-                    <h4 data-i18n-copy>No simulation results yet</h4>
-                    <p data-i18n-copy>Ask ChatBox to simulate a gel using fragment sizes or a virtual digest result.</p>
-                </div>
-                <p id="gelResultsFallback" hidden></p>
-                <div id="gelResultsContainer" hidden>
-                    <dl class="gel-summary">
-                        <div><dt data-i18n-copy>Sample</dt><dd data-gel="sample"></dd></div>
-                        <div><dt data-i18n-copy>Agarose</dt><dd data-gel="agarose"></dd></div>
-                        <div><dt data-i18n-copy>Fragments</dt><dd data-gel="total"></dd></div>
-                        <div><dt data-i18n-copy>Effective range</dt><dd data-gel="range"></dd></div>
-                    </dl>
-                    <div class="gel-results-grid">
-                        <section class="gel-panel" aria-labelledby="gelImageTitle">
-                            <div class="gel-panel-header">
-                                <h4 id="gelImageTitle" data-i18n-copy>Gel image</h4>
-                                <button id="exportGelBtn" class="btn btn-secondary btn-sm" type="button" aria-label="Export gel image as PNG" data-i18n-copy-attrs="aria-label">
-                                    <i class="fas fa-download" aria-hidden="true"></i> PNG
-                                </button>
-                            </div>
-                            <div class="gel-panel-controls" data-gel="image-controls">
-                                <label for="gelColorSchemeSelect" data-i18n-copy>Stain</label>
-                                <select id="gelColorSchemeSelect" class="form-select"></select>
-                                <label class="gel-ladder-toggle" data-i18n-copy><input type="checkbox" data-gel="ladder"> Ladder</label>
-                            </div>
-                            <div class="gel-image">
-                                <canvas class="gel-canvas" role="img" aria-label="Simulated electrophoresis gel" aria-describedby="gelImageDetail" data-i18n-copy-attrs="aria-label"></canvas>
-                            </div>
-                            <div class="gel-panel-footer">
-                                <p id="gelImageDetail" data-gel="detail" role="status"></p>
-                                <button class="btn btn-ghost btn-sm" type="button" data-gel="clear" hidden data-i18n-copy>Clear</button>
-                            </div>
-                        </section>
-                        <section class="gel-panel" aria-labelledby="gelFragmentsTitle">
-                            <div class="gel-panel-header">
-                                <h4 id="gelFragmentsTitle" data-i18n-copy>Fragments</h4>
-                                <button class="btn btn-secondary btn-sm" type="button" data-gel="csv" aria-label="Export all fragments as CSV" data-i18n-copy-attrs="aria-label">
-                                    <i class="fas fa-download" aria-hidden="true"></i> CSV
-                                </button>
-                            </div>
-                            <div class="gel-panel-controls">
-                                <label for="gelStatusFilter" data-i18n-copy>Status</label>
-                                <select id="gelStatusFilter" class="form-select" data-gel="filter">
-                                    <option value="all" data-i18n-copy>All</option>
-                                    <option value="in_gel" data-i18n-copy>In gel</option>
-                                    <option value="diffuse" data-i18n-copy>Diffuse</option>
-                                    <option value="in_well" data-i18n-copy>In well</option>
-                                    <option value="at_front" data-i18n-copy>At front</option>
-                                </select>
-                            </div>
-                            <div class="gel-table-scroll" data-gel="table-scroll">
-                                <table class="gel-fragment-table" aria-labelledby="gelFragmentsTitle">
-                                    <thead><tr>
-                                        <th scope="col" aria-sort="descending"><button class="gel-sort" type="button" data-gel="sort" data-i18n-copy>Size (bp) <span aria-hidden="true">↓</span></button></th>
-                                        <th scope="col" data-i18n-copy>Count</th>
-                                        <th scope="col" title="Distance from the well as a percentage of the gel" data-i18n-copy data-i18n-copy-attrs="title">Migration</th>
-                                        <th scope="col" data-i18n-copy>Status</th>
-                                    </tr></thead>
-                                    <tbody data-gel="rows"></tbody>
-                                </table>
-                                <p class="gel-empty" data-gel="empty" hidden data-i18n-copy>No fragments match this status.</p>
-                            </div>
-                            <div class="gel-panel-footer gel-pagination">
-                                <p data-gel="count" role="status"></p>
-                                <div class="gel-page-buttons">
-                                    <button class="btn btn-ghost btn-icon btn-sm" type="button" data-gel="previous" aria-label="Previous fragment page" data-i18n-copy-attrs="aria-label"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
-                                    <button class="btn btn-ghost btn-icon btn-sm" type="button" data-gel="next" aria-label="Next fragment page" data-i18n-copy-attrs="aria-label"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
-                                </div>
-                            </div>
-                        </section>
+    <template id="gelElectrophoresisTemplate">
+        <div id="gelElectrophoresisModal" class="modal floating-tool-window gel-results-window" role="dialog" aria-labelledby="gelElectrophoresisTitle">
+            <div class="modal-content gel-results-content resizable" data-min-width="360" data-min-height="280">
+                <div class="modal-header">
+                    <h3 id="gelElectrophoresisTitle" data-i18n-copy><i class="fas fa-grip-lines-vertical" aria-hidden="true"></i> Gel Electrophoresis <span class="gel-window-identifier" hidden></span></h3>
+                    <div class="modal-controls">
+                        <button class="btn btn-ghost btn-sm btn-icon reset-position-btn" type="button" title="Reset position" aria-label="Reset position" data-i18n-copy-attrs="title aria-label">
+                            <i class="fas fa-crosshairs" aria-hidden="true"></i>
+                        </button>
+                        <button class="btn btn-ghost btn-sm btn-icon modal-collapse" type="button" aria-label="Collapse gel results" aria-expanded="true" aria-controls="gelResultsBody" data-i18n-copy-attrs="aria-label">
+                            <i class="fas fa-chevron-up" aria-hidden="true"></i>
+                        </button>
+                        <button class="modal-close" type="button" aria-label="Close gel results" data-i18n-copy-attrs="aria-label">&times;</button>
                     </div>
-                    <p class="gel-export-status" role="status" data-gel="export-status" hidden></p>
                 </div>
+                <div class="modal-body gel-results-body" id="gelResultsBody">
+                    <div class="gel-window-empty" id="gelResultsEmpty">
+                        <h4 data-i18n-copy>No simulation results yet</h4>
+                        <p data-i18n-copy>Ask ChatBox to simulate a gel using fragment sizes or a virtual digest result.</p>
+                    </div>
+                    <p class="gel-results-fallback" hidden></p>
+                    <div class="gel-results-container" hidden>
+                        <dl class="gel-summary">
+                            <div><dt data-i18n-copy>Sample</dt><dd data-gel="sample"></dd></div>
+                            <div><dt data-i18n-copy>Agarose</dt><dd data-gel="agarose"></dd></div>
+                            <div><dt data-i18n-copy>Fragments</dt><dd data-gel="total"></dd></div>
+                            <div><dt data-i18n-copy>Effective range</dt><dd data-gel="range"></dd></div>
+                        </dl>
+                        <div class="gel-results-grid">
+                            <section class="gel-panel" aria-labelledby="gelImageTitle">
+                                <div class="gel-panel-header">
+                                    <h4 id="gelImageTitle" data-i18n-copy>Gel image</h4>
+                                    <button data-gel="png" class="btn btn-secondary btn-sm" type="button" aria-label="Export gel image as PNG" data-i18n-copy-attrs="aria-label">
+                                        <i class="fas fa-download" aria-hidden="true"></i> PNG
+                                    </button>
+                                </div>
+                                <div class="gel-panel-controls" data-gel="image-controls">
+                                    <label for="gelColorSchemeSelect" data-i18n-copy>Stain</label>
+                                    <select id="gelColorSchemeSelect" class="form-select" data-gel="scheme"></select>
+                                    <label class="gel-ladder-toggle" data-i18n-copy><input type="checkbox" data-gel="ladder"> Ladder</label>
+                                </div>
+                                <div class="gel-image">
+                                    <canvas class="gel-canvas" role="img" aria-label="Simulated electrophoresis gel" aria-describedby="gelImageDetail" data-i18n-copy-attrs="aria-label"></canvas>
+                                </div>
+                                <div class="gel-panel-footer">
+                                    <p id="gelImageDetail" data-gel="detail" role="status"></p>
+                                    <button class="btn btn-ghost btn-sm" type="button" data-gel="clear" hidden data-i18n-copy>Clear</button>
+                                </div>
+                            </section>
+                            <section class="gel-panel" aria-labelledby="gelFragmentsTitle">
+                                <div class="gel-panel-header">
+                                    <h4 id="gelFragmentsTitle" data-i18n-copy>Fragments</h4>
+                                    <button class="btn btn-secondary btn-sm" type="button" data-gel="csv" aria-label="Export all fragments as CSV" data-i18n-copy-attrs="aria-label">
+                                        <i class="fas fa-download" aria-hidden="true"></i> CSV
+                                    </button>
+                                </div>
+                                <div class="gel-panel-controls">
+                                    <label for="gelStatusFilter" data-i18n-copy>Status</label>
+                                    <select id="gelStatusFilter" class="form-select" data-gel="filter">
+                                        <option value="all" data-i18n-copy>All</option>
+                                        <option value="in_gel" data-i18n-copy>In gel</option>
+                                        <option value="diffuse" data-i18n-copy>Diffuse</option>
+                                        <option value="in_well" data-i18n-copy>In well</option>
+                                        <option value="at_front" data-i18n-copy>At front</option>
+                                    </select>
+                                </div>
+                                <div class="gel-table-scroll" data-gel="table-scroll">
+                                    <table class="gel-fragment-table" aria-labelledby="gelFragmentsTitle">
+                                        <thead><tr>
+                                            <th scope="col" aria-sort="descending"><button class="gel-sort" type="button" data-gel="sort" data-i18n-copy>Size (bp) <span aria-hidden="true">↓</span></button></th>
+                                            <th scope="col" data-i18n-copy>Count</th>
+                                            <th scope="col" title="Distance from the well as a percentage of the gel" data-i18n-copy data-i18n-copy-attrs="title">Migration</th>
+                                            <th scope="col" data-i18n-copy>Status</th>
+                                        </tr></thead>
+                                        <tbody data-gel="rows"></tbody>
+                                    </table>
+                                    <p class="gel-empty" data-gel="empty" hidden data-i18n-copy>No fragments match this status.</p>
+                                </div>
+                                <div class="gel-panel-footer gel-pagination">
+                                    <p data-gel="count" role="status"></p>
+                                    <div class="gel-page-buttons">
+                                        <button class="btn btn-ghost btn-icon btn-sm" type="button" data-gel="previous" aria-label="Previous fragment page" data-i18n-copy-attrs="aria-label"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
+                                        <button class="btn btn-ghost btn-icon btn-sm" type="button" data-gel="next" aria-label="Next fragment page" data-i18n-copy-attrs="aria-label"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+                                    </div>
+                                </div>
+                            </section>
+                        </div>
+                        <p class="gel-export-status" role="status" data-gel="export-status" hidden></p>
+                    </div>
+                </div>
+
+                <div class="resize-handle resize-handle-n"></div>
+                <div class="resize-handle resize-handle-s"></div>
+                <div class="resize-handle resize-handle-e"></div>
+                <div class="resize-handle resize-handle-w"></div>
+                <div class="resize-handle resize-handle-ne"></div>
+                <div class="resize-handle resize-handle-nw"></div>
+                <div class="resize-handle resize-handle-se"></div>
+                <div class="resize-handle resize-handle-sw"></div>
             </div>
-
-            <div class="resize-handle resize-handle-n"></div>
-            <div class="resize-handle resize-handle-s"></div>
-            <div class="resize-handle resize-handle-e"></div>
-            <div class="resize-handle resize-handle-w"></div>
-            <div class="resize-handle resize-handle-ne"></div>
-            <div class="resize-handle resize-handle-nw"></div>
-            <div class="resize-handle resize-handle-se"></div>
-            <div class="resize-handle resize-handle-sw"></div>
         </div>
-    </div>
-
-
+    </template>
 
     <!-- Plugin Management Modal -->
     <div id="pluginManagementModal" class="modal">

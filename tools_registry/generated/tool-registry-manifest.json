@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-11-29T08:51:50.698Z",
-  "registryHash": "4f47ecf47db86af2d4cbb486ec2ddda025caa51cb8423d570ce0dc38d787981e",
+  "generatedAt": "2026-12-02T04:00:36.785Z",
+  "registryHash": "006c4cdc254ca0382df2d5194c4a18f44ebafb60821d9fb41c427f6604f74c14",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -22505,16 +22505,40 @@
     },
     {
       "name": "simulate_gel_electrophoresis",
-      "description": "Simulate agarose gel electrophoresis to visualize restriction digest fragments. Renders DNA bands on a virtual gel and opens the Gel Electrophoresis window to show it, so no separate toggle_gel_electrophoresis call is needed. This is a visualization-only tool — it does NOT perform digestion. Call virtual_digest first and pass its fragmentDetails to this tool.",
+      "description": "Visualize fragment sizes with a simulated agarose gel. Without gelWindowId, opens a new Gel Electrophoresis window and returns its handle. Provide gelWindowId and only the fields to change to update that window in place. Omitted update fields retain their current values. No separate toggle_gel_electrophoresis call is needed.",
+      "category": "sequence",
+      "version": "1.0.0",
+      "priority": 1,
       "parameters": {
         "type": "object",
         "properties": {
+          "gelWindowId": {
+            "type": "string",
+            "description": "Handle of an existing gel in the target genome window. Omit to create a new window. Find handles in simulation results or toggle_gel_electrophoresis(action=list)."
+          },
           "fragments": {
             "type": "array",
             "items": {
-              "type": "object"
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "length": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "length"
+                  ]
+                }
+              ]
             },
-            "description": "Fragment details from virtual_digest result (array of objects with length property, or array of integers). REQUIRED. Obtain from virtual_digest output: result.fragmentDetails"
+            "description": "Positive integer sizes in bp or fragment objects with a length field (e.g. virtual_digest.fragmentDetails). Required for a new gel."
           },
           "gelPercentage": {
             "type": "number",
@@ -22565,8 +22589,17 @@
             "default": "ethidium_bromide"
           }
         },
-        "required": [
-          "fragments"
+        "anyOf": [
+          {
+            "required": [
+              "fragments"
+            ]
+          },
+          {
+            "required": [
+              "gelWindowId"
+            ]
+          }
         ]
       },
       "keywords": [
@@ -22579,26 +22612,32 @@
         "fragment gel",
         "dna gel",
         "band pattern",
-        "electrophoresis"
+        "electrophoresis",
+        "update gel",
+        "gel stain",
+        "gel window",
+        "凝胶电泳",
+        "琼脂糖浓度"
       ],
       "sample_usages": [
         "Visualize digest fragments on a 1% agarose gel with 1kb ladder.",
         "Simulate a 1.5% agarose gel with 100bp ladder and SYBR Safe stain.",
-        "Run a 0.8% gel for large fragments with lambda HindIII ladder."
+        "Run a 0.8% gel for large fragments with lambda HindIII ladder.",
+        "Update the first gel to 2% agarose and keep its fragments."
       ],
+      "returns": {
+        "gelWindowId": "string - Stable handle of the gel window when displayed.",
+        "windowNumber": "integer - The number displayed in the window title."
+      },
       "relationships": {
         "enhances": [
           "virtual_digest",
           "find_restriction_sites"
         ],
-        "prerequisites": [
-          "virtual_digest"
-        ],
         "follow_up": [
           "export_data"
         ]
       },
-      "category": "sequence",
       "source": "app_registry",
       "sourceFile": "sequence/simulate_gel_electrophoresis.yaml",
       "isBuiltIn": true,
@@ -22608,7 +22647,6 @@
         "type": "built-in",
         "method": "simulateGelElectrophoresis"
       },
-      "priority": 1,
       "builtin": {
         "name": "simulate_gel_electrophoresis",
         "method": "simulateGelElectrophoresis",
@@ -25556,7 +25594,7 @@
     {
       "name": "toggle_gel_electrophoresis",
       "version": "1.0.0",
-      "description": "Open, close, or toggle the Gel Electrophoresis results window. Opening keeps the latest simulation available. simulate_gel_electrophoresis already opens this window with its gel, so call this only to reopen or close it later.",
+      "description": "Open, close, toggle, or list Gel Electrophoresis windows in the target genome window. Use gelWindowId to address one gel. With no handle, visibility actions target the latest created gel or the empty viewer if none exists. Closing retains the simulation and its handle. List returns open and closed gels.",
       "category": "system",
       "subcategory": "interface_controls",
       "keywords": [
@@ -25564,7 +25602,9 @@
         "virtual gel window",
         "凝胶电泳窗口",
         "打开凝胶电泳",
-        "关闭凝胶电泳"
+        "关闭凝胶电泳",
+        "list gel windows",
+        "reopen gel window"
       ],
       "priority": 1,
       "execution": {
@@ -25580,12 +25620,22 @@
         "properties": {
           "action": {
             "type": "string",
-            "description": "Use 'open' or 'close' to set visibility, or 'toggle' to switch the current state.",
+            "description": "Use 'open', 'close', or 'toggle' for visibility. Use 'list' to discover gel windows and their handles.",
             "enum": [
               "open",
               "close",
-              "toggle"
+              "toggle",
+              "list"
             ]
+          },
+          "gelWindowId": {
+            "type": "string",
+            "description": "Handle returned by simulate_gel_electrophoresis or the list action."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "For list only. Use nextOffset from the prior page to see older gels."
           }
         },
         "required": [
@@ -25606,7 +25656,10 @@
       ],
       "returns": {
         "success": "boolean - Whether the window action succeeded",
-        "new_state": "string - Either 'open' or 'closed' after the action"
+        "new_state": "string - Either 'open' or 'closed' after the action",
+        "gelWindowId": "string - Handle of the gel addressed by a visibility action",
+        "windows": "array - For list, gel summaries with their handles and visibility",
+        "nextOffset": "integer or null - Offset for the next list page, if any"
       },
       "source": "app_registry",
       "sourceFile": "system/toggle_gel_electrophoresis.yaml",
@@ -49086,16 +49139,40 @@
     },
     "simulate_gel_electrophoresis": {
       "name": "simulate_gel_electrophoresis",
-      "description": "Simulate agarose gel electrophoresis to visualize restriction digest fragments. Renders DNA bands on a virtual gel and opens the Gel Electrophoresis window to show it, so no separate toggle_gel_electrophoresis call is needed. This is a visualization-only tool — it does NOT perform digestion. Call virtual_digest first and pass its fragmentDetails to this tool.",
+      "description": "Visualize fragment sizes with a simulated agarose gel. Without gelWindowId, opens a new Gel Electrophoresis window and returns its handle. Provide gelWindowId and only the fields to change to update that window in place. Omitted update fields retain their current values. No separate toggle_gel_electrophoresis call is needed.",
+      "category": "sequence",
+      "version": "1.0.0",
+      "priority": 1,
       "parameters": {
         "type": "object",
         "properties": {
+          "gelWindowId": {
+            "type": "string",
+            "description": "Handle of an existing gel in the target genome window. Omit to create a new window. Find handles in simulation results or toggle_gel_electrophoresis(action=list)."
+          },
           "fragments": {
             "type": "array",
             "items": {
-              "type": "object"
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "length": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "length"
+                  ]
+                }
+              ]
             },
-            "description": "Fragment details from virtual_digest result (array of objects with length property, or array of integers). REQUIRED. Obtain from virtual_digest output: result.fragmentDetails"
+            "description": "Positive integer sizes in bp or fragment objects with a length field (e.g. virtual_digest.fragmentDetails). Required for a new gel."
           },
           "gelPercentage": {
             "type": "number",
@@ -49146,8 +49223,17 @@
             "default": "ethidium_bromide"
           }
         },
-        "required": [
-          "fragments"
+        "anyOf": [
+          {
+            "required": [
+              "fragments"
+            ]
+          },
+          {
+            "required": [
+              "gelWindowId"
+            ]
+          }
         ]
       },
       "keywords": [
@@ -49160,26 +49246,32 @@
         "fragment gel",
         "dna gel",
         "band pattern",
-        "electrophoresis"
+        "electrophoresis",
+        "update gel",
+        "gel stain",
+        "gel window",
+        "凝胶电泳",
+        "琼脂糖浓度"
       ],
       "sample_usages": [
         "Visualize digest fragments on a 1% agarose gel with 1kb ladder.",
         "Simulate a 1.5% agarose gel with 100bp ladder and SYBR Safe stain.",
-        "Run a 0.8% gel for large fragments with lambda HindIII ladder."
+        "Run a 0.8% gel for large fragments with lambda HindIII ladder.",
+        "Update the first gel to 2% agarose and keep its fragments."
       ],
+      "returns": {
+        "gelWindowId": "string - Stable handle of the gel window when displayed.",
+        "windowNumber": "integer - The number displayed in the window title."
+      },
       "relationships": {
         "enhances": [
           "virtual_digest",
           "find_restriction_sites"
         ],
-        "prerequisites": [
-          "virtual_digest"
-        ],
         "follow_up": [
           "export_data"
         ]
       },
-      "category": "sequence",
       "source": "app_registry",
       "sourceFile": "sequence/simulate_gel_electrophoresis.yaml",
       "isBuiltIn": true,
@@ -49189,7 +49281,6 @@
         "type": "built-in",
         "method": "simulateGelElectrophoresis"
       },
-      "priority": 1,
       "builtin": {
         "name": "simulate_gel_electrophoresis",
         "method": "simulateGelElectrophoresis",
@@ -52137,7 +52228,7 @@
     "toggle_gel_electrophoresis": {
       "name": "toggle_gel_electrophoresis",
       "version": "1.0.0",
-      "description": "Open, close, or toggle the Gel Electrophoresis results window. Opening keeps the latest simulation available. simulate_gel_electrophoresis already opens this window with its gel, so call this only to reopen or close it later.",
+      "description": "Open, close, toggle, or list Gel Electrophoresis windows in the target genome window. Use gelWindowId to address one gel. With no handle, visibility actions target the latest created gel or the empty viewer if none exists. Closing retains the simulation and its handle. List returns open and closed gels.",
       "category": "system",
       "subcategory": "interface_controls",
       "keywords": [
@@ -52145,7 +52236,9 @@
         "virtual gel window",
         "凝胶电泳窗口",
         "打开凝胶电泳",
-        "关闭凝胶电泳"
+        "关闭凝胶电泳",
+        "list gel windows",
+        "reopen gel window"
       ],
       "priority": 1,
       "execution": {
@@ -52161,12 +52254,22 @@
         "properties": {
           "action": {
             "type": "string",
-            "description": "Use 'open' or 'close' to set visibility, or 'toggle' to switch the current state.",
+            "description": "Use 'open', 'close', or 'toggle' for visibility. Use 'list' to discover gel windows and their handles.",
             "enum": [
               "open",
               "close",
-              "toggle"
+              "toggle",
+              "list"
             ]
+          },
+          "gelWindowId": {
+            "type": "string",
+            "description": "Handle returned by simulate_gel_electrophoresis or the list action."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "For list only. Use nextOffset from the prior page to see older gels."
           }
         },
         "required": [
@@ -52187,7 +52290,10 @@
       ],
       "returns": {
         "success": "boolean - Whether the window action succeeded",
-        "new_state": "string - Either 'open' or 'closed' after the action"
+        "new_state": "string - Either 'open' or 'closed' after the action",
+        "gelWindowId": "string - Handle of the gel addressed by a visibility action",
+        "windows": "array - For list, gel summaries with their handles and visibility",
+        "nextOffset": "integer or null - Offset for the next list page, if any"
       },
       "source": "app_registry",
       "sourceFile": "system/toggle_gel_electrophoresis.yaml",

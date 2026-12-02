@@ -1,66 +1,66 @@
-#gelElectrophoresisModal .gel-results-content {
+.modal.gel-results-window .gel-results-content {
   display: flex;
   flex-direction: column;
-  width: min(1000px, calc(100vw - 32px));
+  width: min(1000px, calc(100vw - 64px));
   max-width: calc(100vw - 32px);
   min-width: 0;
   min-height: 0;
-  max-height: calc(100vh - 32px);
+  max-height: calc(100vh - 64px);
   margin: 0;
   overflow: hidden;
   color: var(--text-primary);
 }
 
-#gelElectrophoresisModal .gel-results-content.dragging {
+.modal.gel-results-window .gel-results-content.dragging {
   transform: none;
 }
 
-#gelElectrophoresisModal .gel-results-content::before,
-#gelElectrophoresisModal .gel-results-content::after {
+.modal.gel-results-window .gel-results-content::before,
+.modal.gel-results-window .gel-results-content::after {
   content: none;
 }
 
-#gelElectrophoresisModal .resize-handle:hover {
+.modal.gel-results-window .resize-handle:hover {
   background: var(--focus-ring);
 }
 
-#gelElectrophoresisModal .resize-handle::after {
+.modal.gel-results-window .resize-handle::after {
   background: var(--primary-color);
 }
 
 @media (pointer: fine) {
-  #gelElectrophoresisModal .resize-handle {
+  .modal.gel-results-window .resize-handle {
     display: block;
   }
 }
 
-#gelElectrophoresisModal :is(.resize-handle-n, .resize-handle-ne, .resize-handle-nw) {
+.modal.gel-results-window :is(.resize-handle-n, .resize-handle-ne, .resize-handle-nw) {
   top: 0;
 }
 
-#gelElectrophoresisModal :is(.resize-handle-s, .resize-handle-se, .resize-handle-sw) {
+.modal.gel-results-window :is(.resize-handle-s, .resize-handle-se, .resize-handle-sw) {
   bottom: 0;
 }
 
-#gelElectrophoresisModal :is(.resize-handle-e, .resize-handle-ne, .resize-handle-se) {
+.modal.gel-results-window :is(.resize-handle-e, .resize-handle-ne, .resize-handle-se) {
   right: 0;
 }
 
-#gelElectrophoresisModal :is(.resize-handle-w, .resize-handle-nw, .resize-handle-sw) {
+.modal.gel-results-window :is(.resize-handle-w, .resize-handle-nw, .resize-handle-sw) {
   left: 0;
 }
 
-#gelElectrophoresisModal .gel-results-content.is-collapsed {
+.modal.gel-results-window .gel-results-content.is-collapsed {
   height: auto !important;
   min-height: 0 !important;
 }
 
-#gelElectrophoresisModal .is-collapsed .resize-handle,
-#gelElectrophoresisModal [hidden] {
+.modal.gel-results-window .is-collapsed .resize-handle,
+.modal.gel-results-window [hidden] {
   display: none;
 }
 
-#gelElectrophoresisModal .modal-header {
+.modal.gel-results-window .modal-header {
   flex: none;
   gap: 8px;
   padding: 8px 14px;
@@ -68,11 +68,11 @@
   border-bottom: 1px solid var(--floating-window-border);
 }
 
-#gelElectrophoresisModal .modal-header::before {
+.modal.gel-results-window .modal-header::before {
   content: none;
 }
 
-#gelElectrophoresisModal .modal-header h3 {
+.modal.gel-results-window .modal-header h3 {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -81,20 +81,20 @@
   font-size: 15px;
 }
 
-#gelElectrophoresisModal .modal-header h3 i {
+.modal.gel-results-window .modal-header h3 i {
   color: var(--primary-color);
 }
 
-#gelElectrophoresisModal .modal-controls {
+.modal.gel-results-window .modal-controls {
   flex: none;
   gap: 3px;
 }
 
-#gelElectrophoresisModal .modal-controls .btn-icon {
+.modal.gel-results-window .modal-controls .btn-icon {
   border-radius: var(--radius-md);
 }
 
-#gelElectrophoresisModal .gel-results-body {
+.modal.gel-results-window .gel-results-body {
   flex: auto;
   min-height: 0;
   max-height: none;

@@ -7883,6 +7883,20 @@ class ChatManager {
   }
 
   getToolCallRequestMismatchReason(toolCall, originalMessage) {
+    if (
+      ['simulate_gel_electrophoresis', 'toggle_gel_electrophoresis'].includes(toolCall?.tool_name) &&
+      this.getSequentialRequestClauses(originalMessage).length === 1
+    ) {
+      const operation = this.getRequestedGelOperation(originalMessage);
+      const handle = toolCall.parameters?.gelWindowId;
+      if (
+        operation?.tool === toolCall.tool_name &&
+        toolCall.parameters?.action !== 'list' &&
+        ((operation.update && !handle) || (operation.gelWindowId && operation.gelWindowId !== handle))
+      ) {
+        return 'Pass the gelWindowId of the requested gel window.';
+      }
+    }
     if (toolCall?.tool_name !== 'select_gene') return null;
     const requestedSelection = this.getRequestedGeneSelection(originalMessage);
     if (!requestedSelection) {
@@ -7928,6 +7942,58 @@ class ChatManager {
     return '(?:select|highlight|choose|pick|activate|set|open|close|switch|navigate|jump|zoom|pan|scroll|search|find|locate|detect|identify|load|import|export|download|save|archive|delete|create|add|remove|clear|cut|edit|update|modify|rename|replace|apply|configure|calculate|compute|analy[sz]e|assess|predict|translate|align|run|execute|start|stop|pause|resume|show|hide|toggle|expand|collapse|view|check|change|fetch|get|list|retrieve|filter|sort|extract|annotate|compare|convert|summari[sz]e|generate|perform|design|simulate|copy|paste|insert|bookmark|restore|reset|capture|install|uninstall|enable|disable|validate|merge|rollback|reject|cancel|resolve|assign|decompose|balance|optimize|retry|take|display|render|plot|draw|visuali[sz]e|print|go|move|make)';
   }
 
+  getRequestedGelOperation(query) {
+    const message = String(query || '').toLowerCase();
+    const handles = new Set(message.match(/\bgel-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/g));
+    const gelWindowId = handles.size === 1 ? [...handles][0] : undefined;
+    const namesGel = handles.size > 0 || /\b(?:gels?|electrophoresis|agarose)\b|凝胶|电泳|琼脂糖/.test(message);
+    const displaySetting =
+      /\b(?:ladder|marker lane|stain(?:ing)?|colou?r scheme|concentration)\b|梯度|标准品|染色|颜色|浓度/.test(message);
+    const refersBack =
+      /\b(?:it|that one|(?:the )?(?:first|second|last|previous) one)\b|把它|(?:这|那|第[一二三四五\d]+)[个张]|上一[个张]/.test(
+        message
+      );
+    const followsGel = Boolean(
+      refersBack &&
+      this.services?.gel?.gelWindows?.size &&
+      (displaySetting ||
+        /\b(?:gels?|electrophoresis|agarose)\b|凝胶|电泳|琼脂糖/i.test(
+          String(this.chatHistory?.findLast(item => item.role === 'assistant')?.content || '')
+        ))
+    );
+    if (!namesGel && !followsGel) return null;
+
+    if (/\bsimulate(?:_gel_electrophoresis)?\b|模拟|\b(?:create|run|visuali[sz]e)\b.*?\bgels?\b/.test(message)) {
+      return { tool: 'simulate_gel_electrophoresis', update: handles.size > 0, gelWindowId };
+    }
+    if (
+      /\b(?:edit|update|modify|change|rename|replace|set|make|configure)\b|编辑|更新|修改|改[为成]|换[为成]|重命名|设置/.test(
+        message
+      ) ||
+      (displaySetting &&
+        /\b(?:show|hide|switch|use)\b|显示|隐藏|切换/.test(message) &&
+        !/\b(?:browser|list)\b|浏览器|列出/.test(message))
+    ) {
+      return { tool: 'simulate_gel_electrophoresis', update: true, gelWindowId };
+    }
+    if (/\b(?:list|which)\b|列出|有哪些/.test(message) && !displaySetting) {
+      return { tool: 'toggle_gel_electrophoresis', action: 'list' };
+    }
+    if (/\b(?:close|hide)\b|关闭|隐藏/.test(message)) {
+      return { tool: 'toggle_gel_electrophoresis', action: 'close', gelWindowId };
+    }
+    if (/\btoggle\b|切换/.test(message) && !displaySetting) {
+      return { tool: 'toggle_gel_electrophoresis', action: 'toggle', gelWindowId };
+    }
+    if (
+      /\b(?:reopen|open)\b|重新打开|打开/.test(message) ||
+      ((gelWindowId || followsGel || /\b(?:windows?|dialogs?)\b|窗口/.test(message)) && /\bshow\b|显示/.test(message))
+    ) {
+      return { tool: 'toggle_gel_electrophoresis', action: 'open', gelWindowId };
+    }
+    return null;
+  }
+
   requestRequiresToolExecution(originalMessage, responseText = '') {
     if (this.isInstructionalRequest(originalMessage)) return false;
     const message = String(originalMessage || '')
@@ -7971,6 +8037,7 @@ class ChatManager {
       ) ||
       /\b(?:please|could you)\s+(?:specify|provide|choose|clarify)\b/i.test(responseText) ||
       /(?:哪一个|哪个|什么|哪里|是否|请提供|请指定|请选择|需要您|需要你).*[？?]\s*$/.test(responseText);
+    if (!clarification && this.getRequestedGelOperation(message)) return true;
     return (
       actionRequest &&
       (!contextRequiredAction || genomicsOrAppContext) &&
@@ -8176,6 +8243,18 @@ class ChatManager {
       clause: text,
       count: this.getRequestedExecutionCountFallback(text, repeatToolName),
     });
+
+    const gel = this.getRequestedGelOperation(contextMessage);
+    if (gel) {
+      return requirement(gel.tool, (toolName, record) => {
+        if (toolName !== gel.tool) return false;
+        const parameters = record?.normalizedParameters || record?.parameters || {};
+        if (gel.gelWindowId && parameters.gelWindowId !== gel.gelWindowId) return false;
+        if (gel.update) return typeof parameters.gelWindowId === 'string';
+        if (gel.action) return parameters.action === gel.action;
+        return !parameters.gelWindowId;
+      });
+    }
 
     if (
       /^(?:(?:please|kindly)\s+)?(?:list|show)\s+(?:me\s+)?(?:the\s+)?(?:all\s+)?available\s+tools(?:\s+in\s+(?:the\s+)?(?:codexomics(?:\s+system)?|system))?[.!?]*$/.test(
@@ -8486,11 +8565,6 @@ class ChatManager {
     if (/\bdesign\b|设计/.test(message)) {
       return requirement('design', verbTool('design', 'create'), 'design_primers');
     }
-    if (
-      /\bsimulate_gel_electrophoresis\b|\bsimulate\s+(?:an?\s+)?(?:agarose\s+)?gel\s+electrophoresis\b/.test(message)
-    ) {
-      return requirement('simulate_gel_electrophoresis', toolName => toolName === 'simulate_gel_electrophoresis');
-    }
     if (/\bvirtual_digest\b|\b(?:virtual(?: restriction)?|restriction) digest\b|虚拟酶切/.test(message)) {
       return requirement('virtual_digest', toolName => toolName === 'virtual_digest');
     }
@@ -8542,6 +8616,7 @@ class ChatManager {
 
   getRequestObjectDomain(clause) {
     const message = String(clause || '').toLowerCase();
+    if (/\b(?:gels?|electrophoresis|agarose)\b|凝胶|电泳|琼脂糖/.test(message)) return 'gel';
     if (/\bannotations?\b|注释/.test(message)) return 'annotation';
     if (/\bsequences?\b|序列/.test(message)) return 'sequence';
     if (/\bprimers?\b|引物/.test(message)) return 'primer';
@@ -11723,6 +11798,7 @@ TOOL AVAILABILITY:
         'list_primer_annotations',
         'clear_primer_annotations',
       ],
+      'RESTRICTION DIGEST & GEL VISUALIZATION': ['virtual_digest', 'simulate_gel_electrophoresis'],
       'SYSTEM & FILE MANAGEMENT': [
         'set_working_directory',
         'list_available_tools',
@@ -13486,6 +13562,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       'toggle_sidebar_panel',
       'toggle_top_banner',
       'toggle_gel_electrophoresis',
+      'simulate_gel_electrophoresis',
       'toggle_dna_marker_browser',
       'toggle_restriction_enzyme_browser',
       'toggle_circos_genome_plotter',

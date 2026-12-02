@@ -2,7 +2,8 @@
  * Displays a simulated gel and its fragment data in the floating results window.
  */
 class GelRenderer {
-  constructor() {
+  constructor(container, onDisplayChange) {
+    this.onDisplayChange = onDisplayChange;
     this.colorSchemes = {
       ethidium_bromide: { name: 'Ethidium Bromide', rgb: '255, 117, 68' },
       gel_red: { name: 'Gel Red', rgb: '255, 77, 106' },
@@ -19,13 +20,10 @@ class GelRenderer {
     this.layout = { width: 560, height: 432, left: 70, right: 532, well: 56, start: 74, front: 398 };
     this.pageSize = 40;
     this.number = new Intl.NumberFormat();
+    this._bindControls(container);
   }
 
   render(result, ladderBands = result.ladderBands) {
-    const container = document.getElementById('gelResultsContainer');
-    if (!container) return;
-    if (this.container !== container) this._bindControls(container);
-
     this.result = result;
     this.ladderBands = ladderBands ?? [];
     this.selectedSize = null;
@@ -69,7 +67,7 @@ class GelRenderer {
     this.canvas.hidden = !this.ctx;
     this.fields['image-controls'].hidden = !this.ctx;
 
-    this.scheme = container.querySelector('#gelColorSchemeSelect');
+    this.scheme = this.fields.scheme;
     this.scheme.replaceChildren(
       ...Object.entries(this.colorSchemes).map(([value, { name }]) => {
         const option = new Option(name, value);
@@ -77,14 +75,15 @@ class GelRenderer {
         return option;
       })
     );
-    if (!this.redrawLocalizedImage) {
-      this.redrawLocalizedImage = () => {
-        if (this.result && this.container.isConnected) this._updateImage();
-      };
-      window.addEventListener('app-language-changed', this.redrawLocalizedImage);
-    }
-    this.scheme.addEventListener('change', () => this._updateImage());
-    this.fields.ladder.addEventListener('change', () => this._updateImage());
+    window.addEventListener('app-language-changed', () => {
+      if (this.result && container.isConnected) this._updateImage();
+    });
+    const updateDisplay = () => {
+      this.onDisplayChange({ bandColorScheme: this.scheme.value, showLadder: this.fields.ladder.checked });
+      this._updateImage();
+    };
+    this.scheme.addEventListener('change', updateDisplay);
+    this.fields.ladder.addEventListener('change', updateDisplay);
 
     this.fields.sort.addEventListener('click', () => {
       this.descending = !this.descending;
@@ -121,7 +120,7 @@ class GelRenderer {
     });
     this.canvas.addEventListener('click', event => this._selectFromImage(event));
 
-    const pngButton = container.querySelector('#exportGelBtn');
+    const pngButton = this.fields.png;
     pngButton.disabled = !this.ctx;
     pngButton.addEventListener('click', () => this._exportPNG());
     this.fields.csv.addEventListener('click', () => this._exportCSV());
