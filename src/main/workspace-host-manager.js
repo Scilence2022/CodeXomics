@@ -421,13 +421,19 @@ function updateDevToolsSplitterDrag(workspace, mouse) {
 function restoreDevToolsSplitterFocus(workspace, focusedWebContentsId) {
   if (!workspace || !isUsableWindow(workspace.window) || !workspace.window.isFocused()) return;
 
+  const activeHandle = viewHandles.get(workspace.activeViewId);
   const targetWebContents = focusedWebContentsId ? electronWebContents.fromId(focusedWebContentsId) : null;
-  if (targetWebContents && !targetWebContents.isDestroyed()) {
+  if (
+    targetWebContents &&
+    !targetWebContents.isDestroyed() &&
+    (targetWebContents === workspace.window.webContents ||
+      targetWebContents === activeHandle?.webContents ||
+      (shouldShowDevToolsForHandle(activeHandle) && targetWebContents === activeHandle.devToolsView.webContents))
+  ) {
     targetWebContents.focus();
     return;
   }
 
-  const activeHandle = viewHandles.get(workspace.activeViewId);
   if (activeHandle && !activeHandle.isDestroyed()) {
     activeHandle.webContents.focus();
   }
@@ -682,11 +688,6 @@ class GenomeViewHandle extends EventEmitter {
 
   focus() {
     activateGenomeView(this.windowId);
-    const hostWindow = this.getNativeWindow();
-    if (isUsableWindow(hostWindow)) {
-      hostWindow.focus();
-      this.webContents.focus();
-    }
   }
 
   close() {
@@ -705,8 +706,8 @@ class GenomeViewHandle extends EventEmitter {
     return this.webContents.loadURL(url, options);
   }
 
-  detachToNewHost(bounds = null) {
-    return detachGenomeViewToNewHost(this.windowId, bounds);
+  detachToNewHost(bounds = null, options = {}) {
+    return detachGenomeViewToNewHost(this.windowId, bounds, options);
   }
 
   attachToHostOf(anchorHandle, options = {}) {
@@ -807,43 +808,42 @@ function resolveWorkspaceForNewView(options = {}) {
   return createHostWindow(options);
 }
 
-function addHandleToWorkspace(handle, workspace, { activate = true } = {}) {
+function addHandleToWorkspace(handle, workspace, { activate = true, replacementWindowId } = {}) {
   if (!workspace || !isUsableWindow(workspace.window)) return;
 
   const currentWorkspace = getWorkspaceForHandle(handle);
-  if (currentWorkspace && currentWorkspace.workspaceId !== workspace.workspaceId) {
+  if (currentWorkspace === workspace && workspace.viewIds.includes(handle.windowId)) {
+    if (activate) activateGenomeView(handle.windowId);
+    return;
+  }
+
+  if (currentWorkspace && currentWorkspace !== workspace) {
     currentWorkspace.window.contentView.removeChildView(handle.view);
     if (handle.devToolsView && !handle.devToolsView.webContents.isDestroyed()) {
       currentWorkspace.window.contentView.removeChildView(handle.devToolsView);
     }
     currentWorkspace.viewIds = currentWorkspace.viewIds.filter(id => id !== handle.windowId);
     if (currentWorkspace.activeViewId === handle.windowId) {
-      currentWorkspace.activeViewId = currentWorkspace.viewIds[0] || null;
-      currentWorkspace.window.__codexomicsActiveGenomeViewId = currentWorkspace.activeViewId;
-      if (currentWorkspace.activeViewId) {
-        activateGenomeView(currentWorkspace.activeViewId, { focusHost: false });
-      }
-    }
-    if (!currentWorkspace.viewIds.length && isUsableWindow(currentWorkspace.window)) {
-      currentWorkspace.window.close();
+      selectReplacementView(currentWorkspace, replacementWindowId);
     }
   }
 
-  if (!workspace.viewIds.includes(handle.windowId)) {
-    workspace.viewIds.push(handle.windowId);
-  }
+  handle.view.setVisible(false);
+  workspace.viewIds.push(handle.windowId);
   handle.workspaceId = workspace.workspaceId;
   workspace.window.contentView.addChildView(handle.view);
   if (handle.devToolsView && !handle.devToolsView.webContents.isDestroyed()) {
     workspace.window.contentView.addChildView(handle.devToolsView);
     handle.devToolsView.setVisible(false);
   }
-  layoutWorkspace(workspace);
-
   if (activate) {
     activateGenomeView(handle.windowId);
   } else {
-    handle.view.setVisible(false);
+    handle.view.setBounds(getContentBounds(workspace.window));
+  }
+
+  if (currentWorkspace && !currentWorkspace.viewIds.length && isUsableWindow(currentWorkspace.window)) {
+    currentWorkspace.window.close();
   }
 }
 
@@ -875,9 +875,6 @@ function createGenomeView({ windowId, sourceHandle = null, activate = true, file
     }
   });
 
-  view.webContents.on('focus', () => {
-    activateGenomeView(windowId, { focusHost: false });
-  });
   view.webContents.on('page-title-updated', () => {
     const activeWorkspace = getWorkspaceForHandle(handle);
     if (activeWorkspace?.activeViewId === windowId && isUsableWindow(activeWorkspace.window)) {
@@ -901,6 +898,8 @@ function createGenomeView({ windowId, sourceHandle = null, activate = true, file
   return handle;
 }
 
+// Treat native focus as a consequence of selection. Delayed focus events can
+// still arrive from a view that was just hidden or moved to a different host.
 function activateGenomeView(windowId, options = {}) {
   const handle = viewHandles.get(windowId);
   if (!handle || handle.isDestroyed()) return null;
@@ -908,26 +907,41 @@ function activateGenomeView(windowId, options = {}) {
   const workspace = getWorkspaceForHandle(handle);
   if (!workspace || !isUsableWindow(workspace.window)) return null;
 
+  const changed = workspace.activeViewId !== windowId;
   workspace.activeViewId = windowId;
   workspace.window.__codexomicsActiveGenomeViewId = windowId;
-  workspace.window.setTitle(handle.getTitle());
-
-  for (const viewId of workspace.viewIds) {
-    const childHandle = viewHandles.get(viewId);
-    if (!childHandle || childHandle.isDestroyed()) continue;
-    childHandle.view.setVisible(viewId === windowId);
+  if (changed) {
+    workspace.window.setTitle(handle.getTitle());
+    layoutWorkspace(workspace);
   }
 
-  layoutWorkspace(workspace);
-  if (!workspace.window.isVisible()) {
-    workspace.window.show();
-  }
   if (options.focusHost !== false) {
-    workspace.window.focus();
-    handle.webContents.focus();
+    if (workspace.window.isMinimized()) workspace.window.restore();
+    if (!workspace.window.isVisible()) workspace.window.show();
+    if (!workspace.window.isFocused()) workspace.window.focus();
+    if (!handle.webContents.isFocused()) handle.webContents.focus();
+    if (changed) handle.emit('activated');
   }
 
   return handle;
+}
+
+function selectReplacementView(workspace, preferredWindowId) {
+  const isAvailable = id => {
+    const handle = viewHandles.get(id);
+    return handle && !handle.isDestroyed();
+  };
+  const replacementId =
+    workspace.viewIds.includes(preferredWindowId) && isAvailable(preferredWindowId)
+      ? preferredWindowId
+      : workspace.viewIds.find(isAvailable);
+  if (replacementId) {
+    activateGenomeView(replacementId, { focusHost: false });
+  } else {
+    workspace.activeViewId = null;
+    workspace.window.__codexomicsActiveGenomeViewId = null;
+    layoutWorkspace(workspace);
+  }
 }
 
 function moveGenomeViewToWorkspace(windowId, targetWorkspaceId, options = {}) {
@@ -941,11 +955,11 @@ function moveGenomeViewToWorkspace(windowId, targetWorkspaceId, options = {}) {
     return { success: false, error: 'Target workspace is not available' };
   }
 
-  addHandleToWorkspace(handle, targetWorkspace, { activate: options.activate !== false });
+  addHandleToWorkspace(handle, targetWorkspace, options);
   return { success: true, windowId, workspaceId: targetWorkspace.workspaceId };
 }
 
-function detachGenomeViewToNewHost(windowId, bounds = null) {
+function detachGenomeViewToNewHost(windowId, bounds = null, options = {}) {
   const handle = viewHandles.get(windowId);
   if (!handle || handle.isDestroyed()) {
     return { success: false, error: `Genome view '${windowId}' is not available` };
@@ -959,7 +973,7 @@ function detachGenomeViewToNewHost(windowId, bounds = null) {
     newWorkspace.window.setBounds(bounds, false);
   }
 
-  addHandleToWorkspace(handle, newWorkspace, { activate: true });
+  addHandleToWorkspace(handle, newWorkspace, options);
   return { success: true, windowId, workspaceId: newWorkspace.workspaceId };
 }
 
@@ -968,6 +982,8 @@ function removeGenomeView(windowId, options = {}) {
   if (!handle) return;
 
   const workspace = getWorkspaceForHandle(handle);
+  viewHandles.delete(windowId);
+  handle.workspaceId = null;
   if (workspace && isUsableWindow(workspace.window)) {
     try {
       workspace.window.contentView.removeChildView(handle.view);
@@ -979,9 +995,7 @@ function removeGenomeView(windowId, options = {}) {
     }
     workspace.viewIds = workspace.viewIds.filter(id => id !== windowId);
     if (workspace.activeViewId === windowId) {
-      workspace.activeViewId = workspace.viewIds[0] || null;
-      workspace.window.__codexomicsActiveGenomeViewId = workspace.activeViewId;
-      if (workspace.activeViewId) activateGenomeView(workspace.activeViewId);
+      selectReplacementView(workspace);
     }
 
     if (!workspace.viewIds.length && !workspace.window.isDestroyed()) {
@@ -989,7 +1003,6 @@ function removeGenomeView(windowId, options = {}) {
     }
   }
 
-  viewHandles.delete(windowId);
   if (handle.devToolsView && !handle.devToolsView.webContents.isDestroyed()) {
     handle.devToolsView.webContents.close({ waitForBeforeUnload: false });
   }

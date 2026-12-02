@@ -128,7 +128,23 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
     });
     const reply = view.locator('#selection-reply p');
     const strong = reply.locator('strong');
-    await dragBetween(view, reply, strong);
+    await reply.scrollIntoViewIfNeeded();
+    // A wrapped paragraph's bounding-box midpoint can land on the second line.
+    const dragStart = await reply.evaluate(paragraph => {
+      const firstCharacter = document.createRange();
+      firstCharacter.setStart(paragraph.firstChild, 0);
+      firstCharacter.setEnd(paragraph.firstChild, 1);
+      const rect = firstCharacter.getBoundingClientRect();
+      return { x: rect.left + 1, y: rect.top + rect.height / 2 };
+    });
+    const dragEnd = await strong.evaluate(element => {
+      const lastLine = Array.from(element.getClientRects()).at(-1);
+      return { x: lastLine.right - 2, y: lastLine.top + lastLine.height / 2 };
+    });
+    await view.mouse.move(dragStart.x, dragStart.y);
+    await view.mouse.down();
+    await view.mouse.move(dragEnd.x, dragEnd.y, { steps: 10 });
+    await view.mouse.up();
     await expect.poll(selectedText).toMatch(/^A .+/);
     await view.locator('#selection-reply').focus();
     await expect(view.locator('#selection-reply')).toBeFocused();

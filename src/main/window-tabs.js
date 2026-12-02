@@ -12,7 +12,9 @@ let setCurrentActiveWindow;
 
 const tabGroups = new Map(); // groupId -> { groupId, windowIds: string[], activeWindowId: string }
 const windowToGroup = new Map(); // windowId -> groupId
-const recentTabDropTimes = new Map(); // windowId -> timestamp
+const acceptedTabDrops = new Set();
+const DRAG_DROP_SETTLE_MS = 120;
+const DRAG_DROP_RETENTION_MS = 10000;
 let groupCounter = 0;
 let ipcHandlersRegistered = false;
 
@@ -53,6 +55,8 @@ function getNativeWindowForWindowId(windowId) {
 }
 
 function getWindowIdFromWebContents(webContents) {
+  if (!webContents || webContents.isDestroyed()) return null;
+
   if (windowRegistry) {
     for (const [windowId, entry] of windowRegistry.entries()) {
       const win = entry.window || entry;
@@ -78,21 +82,22 @@ function isValidGenomeWindow(windowId) {
 
 function pruneGroup(group) {
   if (!group) return null;
-  group.windowIds = group.windowIds.filter(isValidGenomeWindow);
+  group.windowIds = group.windowIds.filter(windowId => {
+    if (isValidGenomeWindow(windowId)) return true;
+    if (windowToGroup.get(windowId) === group.groupId) windowToGroup.delete(windowId);
+    return false;
+  });
 
   if (!group.windowIds.length) {
     tabGroups.delete(group.groupId);
     return null;
   }
 
-  if (!group.activeWindowId || !group.windowIds.includes(group.activeWindowId)) {
+  const hostActiveId = workspaceHostManager.getActiveWindowIdForHost(getNativeWindowForWindowId(group.windowIds[0]));
+  if (group.windowIds.includes(hostActiveId)) {
+    group.activeWindowId = hostActiveId;
+  } else if (!group.windowIds.includes(group.activeWindowId)) {
     group.activeWindowId = group.windowIds[0];
-  }
-
-  for (const windowId of Array.from(windowToGroup.keys())) {
-    if (windowToGroup.get(windowId) === group.groupId && !group.windowIds.includes(windowId)) {
-      windowToGroup.delete(windowId);
-    }
   }
 
   return group;
@@ -131,7 +136,8 @@ function getTitleForWindow(windowId) {
 }
 
 function getSnapshotForWindow(windowId) {
-  if (!windowRegistry || !windowId || !windowRegistry.has(windowId)) {
+  const group = getOrCreateGroupForWindow(windowId);
+  if (!group) {
     return {
       success: false,
       windowId: windowId || null,
@@ -141,7 +147,6 @@ function getSnapshotForWindow(windowId) {
     };
   }
 
-  const group = getOrCreateGroupForWindow(windowId);
   const visibleWindows = Array.from(windowRegistry.entries()).filter(([, entry]) => {
     const win = entry.window || entry;
     return win && !win.isDestroyed();
@@ -183,29 +188,41 @@ function sendSnapshotToWindow(windowId) {
   const win = getBrowserWindow(windowId);
   if (!win || win.isDestroyed()) return;
 
-  win.webContents.send('window-tabs-updated', getSnapshotForWindow(windowId));
-  if (typeof win.sendHostSnapshot === 'function') {
-    win.sendHostSnapshot(getSnapshotForWindow(windowId));
-  }
+  const snapshot = getSnapshotForWindow(windowId);
+  win.webContents.send('window-tabs-updated', snapshot);
+  win.sendHostSnapshot?.(snapshot);
 }
 
 function broadcastGroup(groupId) {
   const group = pruneGroup(tabGroups.get(groupId));
   if (!group) return;
-  group.windowIds.forEach(sendSnapshotToWindow);
+
+  const snapshot = getSnapshotForWindow(group.activeWindowId);
+  for (const windowId of group.windowIds) {
+    getBrowserWindow(windowId).webContents.send('window-tabs-updated', { ...snapshot, windowId });
+  }
+  getBrowserWindow(group.activeWindowId).sendHostSnapshot?.(snapshot);
 }
 
 function broadcastAllWindowTabs() {
   if (!windowRegistry) return;
+  const sentGroups = new Set();
   for (const [windowId, entry] of windowRegistry.entries()) {
     const win = entry.window || entry;
     if (win && !win.isDestroyed()) {
-      sendSnapshotToWindow(windowId);
+      const groupId = windowToGroup.get(windowId);
+      if (!groupId) {
+        sendSnapshotToWindow(windowId);
+      } else if (!sentGroups.has(groupId)) {
+        sentGroups.add(groupId);
+        broadcastGroup(groupId);
+      }
     }
   }
 }
 
 function setActiveWindow(win) {
+  if (getCurrentActiveWindow?.() === win) return;
   if (typeof setCurrentActiveWindow === 'function') {
     setCurrentActiveWindow(win);
   }
@@ -262,16 +279,8 @@ function moveWindowIdInGroup(group, windowId, targetIndex) {
   return group;
 }
 
-function markRecentTabDrop(windowId) {
-  recentTabDropTimes.set(windowId, Date.now());
-}
-
-function wasRecentlyDropped(windowId, maxAgeMs = 1000) {
-  const timestamp = recentTabDropTimes.get(windowId);
-  if (!timestamp) return false;
-  const isRecent = Date.now() - timestamp < maxAgeMs;
-  if (!isRecent) recentTabDropTimes.delete(windowId);
-  return isRecent;
+function getTabDragKey(windowId, dragId) {
+  return windowId && typeof dragId === 'string' && /^[a-f0-9-]{36}$/.test(dragId) ? `${windowId}:${dragId}` : null;
 }
 
 function activateWindowInGroup(windowId, options = {}) {
@@ -284,29 +293,33 @@ function activateWindowInGroup(windowId, options = {}) {
   }
 
   const previousActiveWindowId = group.activeWindowId;
-  const bounds = options.bounds || getBoundsForActivation(group, windowId);
+  const bounds = targetWindow.__isGenomeViewHandle ? null : options.bounds || getBoundsForActivation(group, windowId);
   group.activeWindowId = windowId;
 
-  for (const tabWindowId of group.windowIds) {
-    const win = getBrowserWindow(tabWindowId);
-    if (!win || win.isDestroyed()) continue;
+  if (targetWindow.__isGenomeViewHandle) {
+    targetWindow.show();
+  } else {
+    for (const tabWindowId of group.windowIds) {
+      const win = getBrowserWindow(tabWindowId);
+      if (!win || win.isDestroyed()) continue;
 
-    if (bounds) {
-      try {
-        win.setBounds(bounds, false);
-      } catch (error) {
-        console.warn(`[WindowTabs] Failed to set bounds for ${tabWindowId}:`, error.message);
+      if (bounds) {
+        try {
+          win.setBounds(bounds, false);
+        } catch (error) {
+          console.warn(`[WindowTabs] Failed to set bounds for ${tabWindowId}:`, error.message);
+        }
+      }
+
+      if (tabWindowId === windowId) {
+        win.show();
+      } else {
+        showWindowWithoutStealingFocus(win);
       }
     }
-
-    if (tabWindowId === windowId) {
-      win.show();
-    } else {
-      showWindowWithoutStealingFocus(win);
-    }
+    moveWindowToFront(targetWindow);
   }
 
-  moveWindowToFront(targetWindow);
   setActiveWindow(targetWindow);
   broadcastGroup(group.groupId);
 
@@ -324,12 +337,21 @@ function attachWindowToGroup(windowId, groupId, options = {}) {
     return { success: false, error: `Window '${windowId}' is not available` };
   }
 
-  let group = tabGroups.get(groupId);
+  let group = pruneGroup(tabGroups.get(groupId));
   if (!group) {
     group = getOrCreateGroupForWindow(windowId);
   }
 
   const existingGroupId = windowToGroup.get(windowId);
+  const win = getBrowserWindow(windowId);
+  const anchorWindow = getBrowserWindow(group.activeWindowId);
+  if (anchorWindow && win !== anchorWindow && typeof win.attachToHostOf === 'function') {
+    const existingGroup = tabGroups.get(existingGroupId);
+    const replacementWindowId = existingGroup?.windowIds.find(id => id !== windowId && isValidGenomeWindow(id));
+    const attachResult = win.attachToHostOf(anchorWindow, { activate: false, replacementWindowId });
+    if (attachResult?.success === false) return attachResult;
+  }
+
   if (existingGroupId && existingGroupId !== group.groupId) {
     const existingGroup = tabGroups.get(existingGroupId);
     if (existingGroup) {
@@ -346,22 +368,13 @@ function attachWindowToGroup(windowId, groupId, options = {}) {
     moveWindowIdInGroup(group, windowId, options.targetIndex);
   }
 
-  const win = getBrowserWindow(windowId);
-  const anchorWindow = getBrowserWindow(group.activeWindowId) || getBrowserWindow(group.windowIds[0]);
-  if (win && anchorWindow && win !== anchorWindow && typeof win.attachToHostOf === 'function') {
-    const attachResult = win.attachToHostOf(anchorWindow, { activate: options.activate !== false });
-    if (attachResult && attachResult.success === false) {
-      return attachResult;
-    }
-  }
-
   if (options.activate !== false) {
     return activateWindowInGroup(windowId, options);
   }
 
   const activeWindow = getBrowserWindow(group.activeWindowId);
   const activeBounds = activeWindow && !activeWindow.isDestroyed() ? activeWindow.getBounds() : null;
-  if (win && !win.isDestroyed()) {
+  if (!win.__isGenomeViewHandle && !win.isDestroyed()) {
     if (activeBounds) {
       try {
         win.setBounds(activeBounds, false);
@@ -371,8 +384,17 @@ function attachWindowToGroup(windowId, groupId, options = {}) {
     }
     showWindowWithoutStealingFocus(win);
   }
-  broadcastGroup(group.groupId);
+  if (options.broadcast !== false) broadcastGroup(group.groupId);
   return { success: true, windowId, groupId: group.groupId };
+}
+
+function watchNativeFullScreen(browserWindow) {
+  const nativeWindow = getNativeWindow(browserWindow);
+  if (nativeWindow && !nativeWindow.__codexomicsWindowTabsFullScreenHooked) {
+    nativeWindow.__codexomicsWindowTabsFullScreenHooked = true;
+    nativeWindow.on('enter-full-screen', broadcastAllWindowTabs);
+    nativeWindow.on('leave-full-screen', broadcastAllWindowTabs);
+  }
 }
 
 function registerWindowTab(browserWindow, options = {}) {
@@ -386,16 +408,18 @@ function registerWindowTab(browserWindow, options = {}) {
     browserWindow.on('closed', () => {
       unregisterWindowTab(windowId);
     });
+    browserWindow.on('activated', () => {
+      const group = tabGroups.get(windowToGroup.get(windowId));
+      if (group && group.activeWindowId !== windowId) {
+        group.activeWindowId = windowId;
+        broadcastGroup(group.groupId);
+      }
+    });
   }
 
-  const nativeWindow = getNativeWindow(browserWindow);
-  if (nativeWindow && !nativeWindow.__codexomicsWindowTabsFullScreenHooked) {
-    nativeWindow.__codexomicsWindowTabsFullScreenHooked = true;
-    nativeWindow.on('enter-full-screen', broadcastAllWindowTabs);
-    nativeWindow.on('leave-full-screen', broadcastAllWindowTabs);
-  }
+  watchNativeFullScreen(browserWindow);
 
-  let groupId = options.groupId || null;
+  let groupId = windowToGroup.get(windowId) || options.groupId || null;
   const sourceWindowId = normalizeWindowId(options.sourceWindow);
 
   if (!groupId && sourceWindowId && sourceWindowId !== windowId) {
@@ -412,7 +436,7 @@ function registerWindowTab(browserWindow, options = {}) {
   });
 }
 
-function unregisterWindowTab(windowId) {
+function unregisterWindowTab(windowId, { broadcast = true } = {}) {
   const groupId = windowToGroup.get(windowId);
   if (!groupId) return;
 
@@ -427,6 +451,7 @@ function unregisterWindowTab(windowId) {
   }
 
   const remainingGroup = pruneGroup(group);
+  if (!broadcast) return;
   if (remainingGroup) {
     broadcastGroup(remainingGroup.groupId);
   } else {
@@ -472,7 +497,6 @@ function reorderWindowTab(targetWindowId, targetIndex, senderWindowId = null) {
   }
 
   moveWindowIdInGroup(group, targetWindowId, targetIndex);
-  markRecentTabDrop(targetWindowId);
   broadcastGroup(group.groupId);
 
   return {
@@ -517,10 +541,6 @@ function detachWindowTab(targetWindowId, senderWindowId = null, options = {}) {
   if (!targetWindowId) {
     return { success: false, error: 'targetWindowId is required' };
   }
-  if (options.fromDrag && wasRecentlyDropped(targetWindowId)) {
-    return { success: true, windowId: targetWindowId, detached: false, message: 'Tab was already dropped' };
-  }
-
   const groupId = windowToGroup.get(targetWindowId);
   const group = pruneGroup(tabGroups.get(groupId));
   if (!group || group.windowIds.length <= 1) {
@@ -539,42 +559,26 @@ function detachWindowTab(targetWindowId, senderWindowId = null, options = {}) {
     getBoundsForActivation(group, targetWindowId);
 
   const wasActive = group.activeWindowId === targetWindowId;
-  group.windowIds = group.windowIds.filter(id => id !== targetWindowId);
-  windowToGroup.delete(targetWindowId);
-
-  if (wasActive) {
-    group.activeWindowId = group.windowIds[0] || null;
+  const detachedBounds = getDetachedBounds(baseBounds, options);
+  if (typeof targetWindow.detachToNewHost === 'function') {
+    const replacementWindowId = group.windowIds.find(id => id !== targetWindowId);
+    const detachResult = targetWindow.detachToNewHost(detachedBounds, { activate: false, replacementWindowId });
+    if (detachResult?.success === false) return detachResult;
+    watchNativeFullScreen(targetWindow);
   }
-  pruneGroup(group);
 
+  unregisterWindowTab(targetWindowId, { broadcast: false });
   const detachedGroup = getOrCreateGroupForWindow(targetWindowId);
-  detachedGroup.windowIds = [targetWindowId];
-  detachedGroup.activeWindowId = targetWindowId;
-  windowToGroup.set(targetWindowId, detachedGroup.groupId);
-
-  if (wasActive && group.windowIds.length > 0) {
+  if (!targetWindow.__isGenomeViewHandle && wasActive) {
     const replacementWindow = getBrowserWindow(group.activeWindowId);
     if (replacementWindow && !replacementWindow.isDestroyed()) {
       if (baseBounds) replacementWindow.setBounds(baseBounds);
       replacementWindow.show();
     }
   }
-
-  const detachedBounds = getDetachedBounds(baseBounds, options);
-  if (typeof targetWindow.detachToNewHost === 'function') {
-    const detachResult = targetWindow.detachToNewHost(detachedBounds);
-    if (detachResult && detachResult.success === false) {
-      return detachResult;
-    }
-  } else if (detachedBounds) {
-    targetWindow.setBounds(detachedBounds);
-  }
-  targetWindow.show();
-  targetWindow.focus();
-  setActiveWindow(targetWindow);
+  activateWindowInGroup(targetWindowId, { bounds: detachedBounds });
 
   broadcastGroup(group.groupId);
-  broadcastGroup(detachedGroup.groupId);
 
   return {
     success: true,
@@ -604,11 +608,9 @@ function attachWindowTabToWindow(targetWindowId, anchorWindowId, targetIndex = n
   });
 
   if (result?.success === false) return result;
-  markRecentTabDrop(targetWindowId);
   if (previousGroupId && previousGroupId !== anchorGroup.groupId) {
     broadcastGroup(previousGroupId);
   }
-  broadcastGroup(anchorGroup.groupId);
 
   return {
     success: true,
@@ -616,6 +618,23 @@ function attachWindowTabToWindow(targetWindowId, anchorWindowId, targetIndex = n
     groupId: anchorGroup.groupId,
     tabs: getSnapshotForWindow(targetWindowId).tabs,
   };
+}
+
+function dropWindowTab(targetWindowId, anchorWindowId, targetIndex, dragId) {
+  const dragKey = getTabDragKey(targetWindowId, dragId);
+  if (!dragKey || !anchorWindowId) return { success: false, error: 'Invalid window tab drop' };
+  if (acceptedTabDrops.has(dragKey)) return { success: true, windowId: targetWindowId };
+
+  const groupId = windowToGroup.get(anchorWindowId);
+  const result =
+    groupId && groupId === windowToGroup.get(targetWindowId)
+      ? reorderWindowTab(targetWindowId, targetIndex, anchorWindowId)
+      : attachWindowTabToWindow(targetWindowId, anchorWindowId, targetIndex);
+  if (result.success) {
+    acceptedTabDrops.add(dragKey);
+    setTimeout(() => acceptedTabDrops.delete(dragKey), DRAG_DROP_RETENTION_MS).unref?.();
+  }
+  return result;
 }
 
 function closeWindowTab(targetWindowId) {
@@ -635,14 +654,14 @@ function closeWindowTab(targetWindowId) {
       ? group.windowIds.find(windowId => windowId !== targetWindowId) || null
       : null;
 
-  unregisterWindowTab(targetWindowId);
+  unregisterWindowTab(targetWindowId, { broadcast: false });
   targetWindow.close();
 
   if (replacementWindowId && isValidGenomeWindow(replacementWindowId)) {
     activateWindowInGroup(replacementWindowId);
-  }
-
-  if (!groupId) {
+  } else if (tabGroups.has(groupId)) {
+    broadcastGroup(groupId);
+  } else {
     broadcastAllWindowTabs();
   }
 
@@ -673,15 +692,29 @@ function attachAllWindowsToGroup(anchorWindowId) {
 
   const anchorGroup = getOrCreateGroupForWindow(anchorWindowId);
   const anchorWindow = getBrowserWindow(anchorWindowId);
-  const bounds = anchorWindow && !anchorWindow.isDestroyed() ? anchorWindow.getBounds() : null;
+  const otherWindowIds = Array.from(windowRegistry.keys()).filter(
+    windowId => !anchorGroup.windowIds.includes(windowId) && isValidGenomeWindow(windowId)
+  );
 
-  for (const [windowId, entry] of windowRegistry.entries()) {
-    const win = entry.window || entry;
-    if (!win || win.isDestroyed() || !win.windowId) continue;
-    attachWindowToGroup(windowId, anchorGroup.groupId, { activate: false });
+  if (!otherWindowIds.length && anchorGroup.activeWindowId === anchorWindowId && anchorWindow.isFocused()) {
+    return {
+      success: true,
+      windowId: anchorWindowId,
+      previousActiveWindowId: anchorWindowId,
+      groupId: anchorGroup.groupId,
+      tabs: getSnapshotForWindow(anchorWindowId).tabs,
+    };
   }
 
-  return activateWindowInGroup(anchorWindowId, { bounds });
+  for (const windowId of otherWindowIds) {
+    const result = attachWindowToGroup(windowId, anchorGroup.groupId, { activate: false, broadcast: false });
+    if (!result.success) {
+      broadcastAllWindowTabs();
+      return result;
+    }
+  }
+
+  return activateWindowInGroup(anchorWindowId, { bounds: anchorWindow.getBounds() });
 }
 
 function createWindowLevelTab(senderWindowId) {
@@ -729,12 +762,27 @@ function registerWindowTabIpcHandlers() {
     return detachWindowTab(targetWindowId || senderWindowId, senderWindowId);
   });
 
-  ipcMain.handle('window-tabs:detach-at', async (event, targetWindowId, screenPoint) => {
+  ipcMain.handle('window-tabs:detach-at', async (event, targetWindowId, screenPoint, dragId) => {
     const senderWindowId = getWindowIdFromWebContents(event.sender);
-    return detachWindowTab(targetWindowId || senderWindowId, senderWindowId, {
-      screenPoint,
-      fromDrag: true,
-    });
+    const windowId = targetWindowId || senderWindowId;
+    const groupId = windowToGroup.get(senderWindowId);
+    if (!groupId || windowToGroup.get(windowId) !== groupId) {
+      return { success: true, windowId, detached: false };
+    }
+
+    const dragKey = getTabDragKey(windowId, dragId);
+    if (dragKey) {
+      // Source dragend and destination drop travel through separate renderers.
+      // Give a cross-window drop time to arrive before treating "none" as a tear-off.
+      if (!acceptedTabDrops.has(dragKey)) {
+        await new Promise(resolve => setTimeout(resolve, DRAG_DROP_SETTLE_MS));
+      }
+      if (acceptedTabDrops.has(dragKey) || windowToGroup.get(windowId) !== groupId) {
+        return { success: true, windowId, detached: false };
+      }
+    }
+
+    return detachWindowTab(windowId, senderWindowId, { screenPoint });
   });
 
   ipcMain.handle('window-tabs:attach-all', async event => {
@@ -745,8 +793,11 @@ function registerWindowTabIpcHandlers() {
     return reorderWindowTab(targetWindowId, targetIndex, getWindowIdFromWebContents(event.sender));
   });
 
-  ipcMain.handle('window-tabs:attach-to-window', async (event, targetWindowId, targetIndex) => {
-    return attachWindowTabToWindow(targetWindowId, getWindowIdFromWebContents(event.sender), targetIndex);
+  ipcMain.handle('window-tabs:attach-to-window', async (event, targetWindowId, targetIndex, dragId) => {
+    const anchorWindowId = getWindowIdFromWebContents(event.sender);
+    return dragId === undefined
+      ? attachWindowTabToWindow(targetWindowId, anchorWindowId, targetIndex)
+      : dropWindowTab(targetWindowId, anchorWindowId, targetIndex, dragId);
   });
 
   ipcMain.handle('window-tabs:close', async (event, targetWindowId) => {

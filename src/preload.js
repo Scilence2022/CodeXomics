@@ -483,10 +483,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getWindowTabs: () => ipcRenderer.invoke('window-tabs:list'),
   switchWindowTab: windowId => ipcRenderer.invoke('window-tabs:switch', windowId),
   detachWindowTab: windowId => ipcRenderer.invoke('window-tabs:detach', windowId),
-  detachWindowTabAt: (windowId, screenPoint) => ipcRenderer.invoke('window-tabs:detach-at', windowId, screenPoint),
+  detachWindowTabAt: (windowId, screenPoint, dragId) =>
+    ipcRenderer.invoke('window-tabs:detach-at', windowId, screenPoint, dragId),
   reorderWindowTab: (windowId, targetIndex) => ipcRenderer.invoke('window-tabs:reorder', windowId, targetIndex),
-  attachWindowTabToCurrent: (windowId, targetIndex) =>
-    ipcRenderer.invoke('window-tabs:attach-to-window', windowId, targetIndex),
+  attachWindowTabToCurrent: (windowId, targetIndex, dragId) =>
+    ipcRenderer.invoke('window-tabs:attach-to-window', windowId, targetIndex, dragId),
   closeWindowTab: windowId => ipcRenderer.invoke('window-tabs:close', windowId),
   toggleWindowTabFullScreen: () => ipcRenderer.invoke('window-tabs:toggle-fullscreen'),
   attachAllGenomeWindows: () => ipcRenderer.invoke('window-tabs:attach-all'),

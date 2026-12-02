@@ -67,12 +67,11 @@ function createWindow(options = {}) {
   // Generate a unique window ID for multi-window support
   const windowId = generateWindowId();
 
-  const effectiveSourceWindow = workspaceSourceWindow || currentActiveWindow;
   const sourceHandle =
-    effectiveSourceWindow && effectiveSourceWindow.__isGenomeViewHandle
-      ? effectiveSourceWindow
-      : effectiveSourceWindow?.windowId
-        ? workspaceHostManager.getViewHandle(effectiveSourceWindow.windowId)
+    workspaceSourceWindow && workspaceSourceWindow.__isGenomeViewHandle
+      ? workspaceSourceWindow
+      : workspaceSourceWindow?.windowId
+        ? workspaceHostManager.getViewHandle(workspaceSourceWindow.windowId)
         : null;
 
   const newWindow = workspaceHostManager.createGenomeView({
@@ -80,6 +79,7 @@ function createWindow(options = {}) {
     sourceHandle,
     activate: false,
   });
+  const initialHost = newWindow.getNativeWindow();
 
   // Update the module-level mainWindow to point to the newest genome view.
   mainWindow = newWindow;
@@ -95,8 +95,8 @@ function createWindow(options = {}) {
     if (typeof registerWindowTab === 'function') {
       registerWindowTab(newWindow, {
         groupId: workspaceTabGroupId,
-        sourceWindow: effectiveSourceWindow,
-        activate: true,
+        sourceWindow: workspaceSourceWindow,
+        activate: newWindow.getNativeWindow() === initialHost,
       });
     } else {
       newWindow.show();
@@ -123,7 +123,7 @@ function createWindow(options = {}) {
 
   // webContents focus covers clicking inside the active genome view.
   newWindow.webContents.on('focus', () => {
-    if (currentActiveWindow !== newWindow) {
+    if (newWindow.isFocused() && currentActiveWindow !== newWindow) {
       currentActiveWindow = newWindow;
       createMenu();
       console.log(`Switched to main genome view menu (windowId: ${windowId})`);

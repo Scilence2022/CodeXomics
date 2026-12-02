@@ -1,0 +1,266 @@
+import { randomUUID } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
+import { runInNewContext } from 'node:vm';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const require = createRequire(import.meta.url);
+
+function createWorkspace() {
+  const windows = new Set();
+  const handlers = new Map();
+  let focusedWindow;
+  let focusedContents;
+
+  class Contents extends EventEmitter {
+    send = vi.fn();
+    loadFile() {}
+    loadURL() {}
+    setDevToolsWebContents() {}
+    getTitle() {
+      return 'CodeXomics';
+    }
+    isDestroyed() {
+      return !!this.destroyed;
+    }
+    isFocused() {
+      return focusedContents === this;
+    }
+    focus() {
+      if (this.isFocused()) return;
+      focusedContents = this;
+      this.emit('focus');
+    }
+    close() {
+      this.destroyed = true;
+      this.emit('destroyed');
+    }
+  }
+
+  class View {
+    setVisible(visible) {
+      this.visible = visible;
+    }
+    setBounds() {}
+    setBackgroundColor() {}
+  }
+
+  class WebContentsView extends View {
+    webContents = new Contents();
+  }
+
+  class BrowserWindow extends EventEmitter {
+    webContents = new Contents();
+    contentView = { addChildView: vi.fn(), removeChildView: vi.fn() };
+    setBounds = vi.fn();
+    setTitle = vi.fn();
+    bounds = { x: 0, y: 0, width: 1400, height: 900 };
+
+    constructor() {
+      super();
+      this.id = windows.size + 1;
+      windows.add(this);
+    }
+
+    static fromWebContents(contents) {
+      return [...windows].find(win => win.webContents === contents && !win.isDestroyed());
+    }
+
+    loadFile() {}
+    getBounds() {
+      return this.bounds;
+    }
+    isDestroyed() {
+      return !!this.destroyed;
+    }
+    isFocused() {
+      return focusedWindow === this;
+    }
+    isFullScreen() {
+      return false;
+    }
+    isMinimized() {
+      return false;
+    }
+    isVisible() {
+      return !!this.visible;
+    }
+    show() {
+      this.visible = true;
+      this.focus();
+    }
+    focus() {
+      if (this.isFocused()) return;
+      focusedWindow = this;
+      this.emit('focus');
+    }
+    close() {
+      this.destroyed = true;
+      this.webContents.close();
+      this.emit('closed');
+    }
+  }
+
+  const electron = {
+    BrowserWindow,
+    View,
+    WebContentsView,
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+  };
+  function load(name, dependencies = {}) {
+    const source = resolve(process.cwd(), 'src/main', `${name}.js`);
+    const module = { exports: {} };
+    runInNewContext(readFileSync(source, 'utf8'), {
+      __dirname: dirname(source),
+      module,
+      process,
+      console,
+      setTimeout,
+      clearTimeout,
+      require: id => (id === 'electron' ? electron : dependencies[id] || require(id)),
+    });
+    return module.exports;
+  }
+
+  const hosts = load('workspace-host-manager', { './security-utils': { createSecureWebPreferences: () => ({}) } });
+  const tabs = load('window-tabs', { './workspace-host-manager': hosts });
+  const windowRegistry = new Map();
+  tabs.setWindowTabsDependencies({ windowRegistry });
+  tabs.registerWindowTabIpcHandlers();
+
+  function add(windowId, sourceHandle) {
+    const handle = hosts.createGenomeView({ windowId, sourceHandle, activate: false });
+    windowRegistry.set(windowId, { window: handle });
+    handle.once('closed', () => windowRegistry.delete(windowId));
+    tabs.registerWindowTab(handle, { sourceWindow: sourceHandle });
+    return handle;
+  }
+
+  function invoke(host, action, ...args) {
+    return handlers.get(`window-tabs:${action}`)({ sender: host.webContents }, ...args);
+  }
+
+  return { tabs, hosts, add, invoke };
+}
+
+describe('Genome workspace window transitions', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('keeps the visible and selected tab in sync after a direct activation and a delayed focus event', () => {
+    const { tabs, hosts, add } = createWorkspace();
+    const first = add('first');
+    const second = add('second', first);
+    const host = first.getNativeWindow();
+    host.webContents.send.mockClear();
+
+    first.show();
+    second.webContents.emit('focus');
+
+    expect(hosts.getActiveWindowIdForHost(host)).toBe('first');
+    expect(tabs.getSnapshotForWindow('first').group.activeWindowId).toBe('first');
+    expect(first.view.visible).toBe(true);
+    expect(second.view.visible).toBe(false);
+    expect(host.webContents.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('collects from alternating hosts without resizing the destination or publishing intermediate snapshots', async () => {
+    const { tabs, hosts, add, invoke } = createWorkspace();
+    const views = [add('first'), add('second'), add('third')];
+
+    for (const anchor of views) {
+      const host = anchor.getNativeWindow();
+      host.setBounds.mockClear();
+      host.webContents.send.mockClear();
+      expect(await invoke(host, 'attach-all')).toMatchObject({ success: true, windowId: anchor.windowId });
+
+      for (const view of views) {
+        expect(view.getNativeWindow()).toBe(host);
+        expect(view.isDestroyed()).toBe(false);
+        expect(view.view.visible).toBe(view === anchor);
+      }
+      expect(hosts.getActiveWindowIdForHost(host)).toBe(anchor.windowId);
+      expect(host.setBounds).not.toHaveBeenCalled();
+      expect(host.webContents.send).toHaveBeenCalledTimes(1);
+
+      await invoke(host, 'attach-all');
+      expect(host.webContents.send).toHaveBeenCalledTimes(1);
+
+      const next = views[(views.indexOf(anchor) + 1) % views.length];
+      expect(tabs.detachWindowTab(next.windowId)).toMatchObject({ detached: true });
+      expect(next.getNativeWindow()).not.toBe(host);
+    }
+  });
+
+  it('resolves dragend before a cross-window drop and allows a second drag of the same tab right away', async () => {
+    vi.useFakeTimers();
+    const { tabs, add, invoke } = createWorkspace();
+    const first = add('first');
+    const dragged = add('dragged', first);
+    const second = add('second');
+    const firstHost = first.getNativeWindow();
+    const secondHost = second.getNativeWindow();
+    const point = { x: 500, y: 400 };
+    const mergeId = randomUUID();
+
+    const dragEnd = invoke(firstHost, 'detach-at', 'dragged', point, mergeId);
+    expect(await invoke(secondHost, 'attach-to-window', 'dragged', 0, mergeId)).toMatchObject({ success: true });
+    await vi.advanceTimersByTimeAsync(120);
+    expect(await dragEnd).toMatchObject({ detached: false });
+    expect(dragged.getNativeWindow()).toBe(secondHost);
+    expect(tabs.getSnapshotForWindow('second').tabs.map(tab => tab.windowId)).toEqual(['dragged', 'second']);
+
+    await invoke(firstHost, 'attach-to-window', 'dragged', 0, mergeId);
+    expect(dragged.getNativeWindow()).toBe(secondHost);
+
+    const tearOff = invoke(secondHost, 'detach-at', 'dragged', point, randomUUID());
+    await vi.advanceTimersByTimeAsync(120);
+    expect(await tearOff).toMatchObject({ detached: true });
+    expect(dragged.getNativeWindow()).not.toBe(secondHost);
+    expect(second.view.visible).toBe(true);
+
+    expect(await invoke(firstHost, 'attach-to-window', 'dragged', 1, randomUUID())).toMatchObject({ success: true });
+    expect(dragged.getNativeWindow()).toBe(firstHost);
+    expect(tabs.getSnapshotForWindow('first').tabs.map(tab => tab.windowId)).toEqual(['first', 'dragged']);
+  });
+
+  it('keeps a same-window drop as a reorder and selects the first remaining tab after detaching the active one', async () => {
+    vi.useFakeTimers();
+    const { tabs, add, invoke } = createWorkspace();
+    const first = add('first');
+    const second = add('second', first);
+    const active = add('active', first);
+    const host = first.getNativeWindow();
+    const dragId = randomUUID();
+
+    expect(await invoke(host, 'attach-to-window', 'second', 0, dragId)).toMatchObject({ success: true });
+    expect(await invoke(host, 'detach-at', 'second', { x: 500, y: 400 }, dragId)).toMatchObject({ detached: false });
+    expect(tabs.getSnapshotForWindow('first').tabs.map(tab => tab.windowId)).toEqual(['second', 'first', 'active']);
+    expect(active.view.visible).toBe(true);
+
+    expect(tabs.detachWindowTab('active')).toMatchObject({ detached: true });
+    expect(second.getNativeWindow()).toBe(host);
+    expect(second.view.visible).toBe(true);
+    expect(tabs.getSnapshotForWindow('first').group.activeWindowId).toBe('second');
+  });
+
+  it('keeps tab membership intact when moving a view fails', () => {
+    const { tabs, add } = createWorkspace();
+    const first = add('first');
+    const dragged = add('dragged', first);
+    const second = add('second');
+    const sourceHost = first.getNativeWindow();
+
+    vi.spyOn(dragged, 'detachToNewHost').mockReturnValueOnce({ success: false, error: 'Detach failed' });
+    expect(tabs.detachWindowTab('dragged')).toEqual({ success: false, error: 'Detach failed' });
+    expect(dragged.getNativeWindow()).toBe(sourceHost);
+    expect(tabs.getSnapshotForWindow('first').tabs).toHaveLength(2);
+
+    vi.spyOn(dragged, 'attachToHostOf').mockReturnValueOnce({ success: false, error: 'Attach failed' });
+    expect(tabs.attachWindowTabToWindow('dragged', 'second')).toEqual({ success: false, error: 'Attach failed' });
+    expect(dragged.getNativeWindow()).toBe(sourceHost);
+    expect(tabs.getSnapshotForWindow('first').tabs).toHaveLength(2);
+    expect(tabs.getSnapshotForWindow(second.windowId).tabs).toHaveLength(1);
+  });
+});

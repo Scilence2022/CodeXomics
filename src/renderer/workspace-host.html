@@ -345,8 +345,10 @@
         const newTabButton = document.getElementById('newTabButton');
         const attachAllButton = document.getElementById('attachAllButton');
         const fullScreenButton = document.getElementById('fullScreenButton');
-        let currentSnapshot = null;
-        let draggingWindowId = null;
+        const TAB_DRAG_TYPE = 'application/x-codexomics-window-tab';
+        const TAB_DRAG_TEXT_PREFIX = 'codexomics-window-tab:';
+        let draggingTab = null;
+        let pendingSnapshot;
 
         const runtimePlatform =
           (typeof window.electronAPI?.platform === 'function'
@@ -372,25 +374,24 @@
           applyWorkspaceTheme(themeData || {});
         });
 
-        function getDraggedWindowId(event) {
-          if (draggingWindowId) return draggingWindowId;
-
-          const typedData = event.dataTransfer.getData('application/x-codexomics-window-tab');
-          if (typedData) {
-            try {
-              return JSON.parse(typedData).windowId || null;
-            } catch (error) {
-              return typedData;
-            }
+        function getDroppedTab(dataTransfer) {
+          const typedData = dataTransfer.getData(TAB_DRAG_TYPE);
+          const plainText = dataTransfer.getData('text/plain');
+          const payload =
+            typedData ||
+            (plainText.startsWith(TAB_DRAG_TEXT_PREFIX) ? plainText.slice(TAB_DRAG_TEXT_PREFIX.length) : null);
+          if (!payload) return null;
+          try {
+            const { windowId, dragId } = JSON.parse(payload);
+            return typeof windowId === 'string' && typeof dragId === 'string' ? { windowId, dragId } : null;
+          } catch {
+            return null;
           }
-          return event.dataTransfer.getData('text/plain') || null;
         }
 
         function isTabDragEvent(event) {
           const types = Array.from(event.dataTransfer && event.dataTransfer.types ? event.dataTransfer.types : []);
-          return (
-            !!draggingWindowId || types.includes('application/x-codexomics-window-tab') || types.includes('text/plain')
-          );
+          return !!draggingTab || types.includes(TAB_DRAG_TYPE) || types.includes('text/plain');
         }
 
         function getTabButtonsForDrop(draggedWindowId) {
@@ -431,11 +432,6 @@
           }
         }
 
-        function isTabInCurrentGroup(windowId) {
-          const tabs = Array.isArray(currentSnapshot && currentSnapshot.tabs) ? currentSnapshot.tabs : [];
-          return tabs.some(tab => tab.windowId === windowId);
-        }
-
         function updateFullScreenButton(isFullScreen) {
           if (!fullScreenButton) return;
           fullScreenButton.classList.toggle('active', !!isFullScreen);
@@ -446,31 +442,34 @@
         }
 
         async function handleTabDrop(event) {
+          clearDropIndicators();
+          const tab = getDroppedTab(event.dataTransfer);
+          if (!tab || !window.electronAPI) return;
+
           event.preventDefault();
           event.stopPropagation();
 
-          const draggedWindowId = getDraggedWindowId(event);
-          if (!draggedWindowId || !window.electronAPI) {
-            clearDropIndicators();
-            return;
-          }
-
-          const targetIndex = getDropIndex(event, draggedWindowId);
+          const targetIndex = getDropIndex(event, tab.windowId);
           event.dataTransfer.dropEffect = 'move';
-          clearDropIndicators();
-
-          const result = isTabInCurrentGroup(draggedWindowId)
-            ? await window.electronAPI.reorderWindowTab(draggedWindowId, targetIndex)
-            : await window.electronAPI.attachWindowTabToCurrent(draggedWindowId, targetIndex);
-
-          if (result && result.success === false) {
-            console.error('[WorkspaceHost] Tab drop failed:', result.error);
+          try {
+            const result = await window.electronAPI.attachWindowTabToCurrent(tab.windowId, targetIndex, tab.dragId);
+            if (result?.success === false) console.error('[WorkspaceHost] Tab drop failed:', result.error);
+          } catch (error) {
+            console.error('[WorkspaceHost] Tab drop failed:', error);
           }
         }
 
         function render(snapshot) {
-          currentSnapshot = snapshot || null;
           const tabs = Array.isArray(snapshot && snapshot.tabs) ? snapshot.tabs : [];
+          // Replacing the dragged button can prevent Chromium from delivering dragend to it.
+          if (draggingTab && tabs.some(tab => tab.windowId === draggingTab.windowId)) {
+            pendingSnapshot = snapshot;
+            return;
+          }
+          // A drop in another window can finish the move before the source sees dragend.
+          draggingTab = null;
+          pendingSnapshot = undefined;
+          document.body.classList.remove('dragging-tab');
           tabsElement.innerHTML = '';
           updateFullScreenButton(!!(snapshot && snapshot.isFullScreen));
 
@@ -540,39 +539,35 @@
               }
             });
             tabButton.addEventListener('dragstart', event => {
-              draggingWindowId = tab.windowId;
+              draggingTab = { windowId: tab.windowId, dragId: crypto.randomUUID() };
               tabButton.classList.add('dragging');
               document.body.classList.add('dragging-tab');
               event.dataTransfer.effectAllowed = 'move';
-              event.dataTransfer.setData(
-                'application/x-codexomics-window-tab',
-                JSON.stringify({
-                  windowId: tab.windowId,
-                  title: tab.title || tab.windowId,
-                })
-              );
-              event.dataTransfer.setData('text/plain', tab.windowId);
+              const payload = JSON.stringify(draggingTab);
+              event.dataTransfer.setData(TAB_DRAG_TYPE, payload);
+              event.dataTransfer.setData('text/plain', TAB_DRAG_TEXT_PREFIX + payload);
               if (typeof event.dataTransfer.setDragImage === 'function') {
                 event.dataTransfer.setDragImage(tabButton, 18, 14);
               }
             });
             tabButton.addEventListener('dragend', event => {
+              const endedTab = draggingTab;
+              if (endedTab?.windowId !== tab.windowId) return;
+              draggingTab = null;
               tabButton.classList.remove('dragging');
               document.body.classList.remove('dragging-tab');
               clearDropIndicators();
 
-              if (
-                draggingWindowId === tab.windowId &&
-                event.dataTransfer.dropEffect === 'none' &&
-                window.electronAPI &&
-                window.electronAPI.detachWindowTabAt
-              ) {
-                window.electronAPI.detachWindowTabAt(tab.windowId, {
-                  x: event.screenX,
-                  y: event.screenY,
-                });
+              if (event.dataTransfer.dropEffect === 'none') {
+                window.electronAPI
+                  ?.detachWindowTabAt(tab.windowId, { x: event.screenX, y: event.screenY }, endedTab.dragId)
+                  .catch(error => console.error('[WorkspaceHost] Tab detach failed:', error));
               }
-              draggingWindowId = null;
+              if (pendingSnapshot !== undefined) {
+                const snapshot = pendingSnapshot;
+                pendingSnapshot = undefined;
+                render(snapshot);
+              }
             });
 
             tabsElement.appendChild(tabButton);
@@ -600,7 +595,7 @@
         });
         tabsElement.addEventListener('dragover', event => {
           if (!isTabDragEvent(event)) return;
-          const draggedWindowId = getDraggedWindowId(event);
+          const draggedWindowId = draggingTab?.windowId;
           event.preventDefault();
           event.dataTransfer.dropEffect = 'move';
           updateDropIndicator(event, draggedWindowId);
