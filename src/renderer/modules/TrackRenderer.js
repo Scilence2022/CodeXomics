@@ -8913,10 +8913,8 @@ class TrackRenderer {
     const { track, trackContent } = this.createTrackBase('wigTracks', chromosome);
     const viewport = this.getCurrentViewport();
 
-    // Get WIG tracks data
     const wigTracks = this.genomeBrowser.currentWIGTracks || {};
 
-    // Check if we have any WIG data at all
     if (!wigTracks || Object.keys(wigTracks).length === 0) {
       const noDataMsg = this.createNoDataMessage(
         'Load a WIG, BigWig, or BedGraph file to see track data.',
@@ -8926,11 +8924,9 @@ class TrackRenderer {
       return track;
     }
 
-    // Create WIG track management header
     const managementHeader = this.createWIGManagementHeader(wigTracks);
     trackContent.appendChild(managementHeader);
 
-    // Create container for all WIG tracks
     const wigContainer = document.createElement('div');
     wigContainer.className = 'wig-tracks-container';
     wigContainer.style.cssText = `
@@ -8940,9 +8936,7 @@ class TrackRenderer {
         `;
 
     let trackOffset = 0;
-    // Get track settings
     const settings = this.getTrackSettings('wigTracks');
-    // Use track spacing from settings or default
     const trackSpacing = settings.trackSpacing || 5;
 
     // Ensure stable track order exists
@@ -8964,7 +8958,6 @@ class TrackRenderer {
       currentOffset += trackHeight + trackSpacing;
     });
 
-    // Render each visible WIG track using the stable pre-calculated offsets
     visibleTrackNames.forEach(async (trackName, index) => {
       const wigTrack = wigTracks[trackName];
       const trackHeight = settings.trackHeights?.[trackName] || 30;
@@ -8973,14 +8966,12 @@ class TrackRenderer {
       const trackData = wigTrack.data[chromosome] || [];
       let visibleData = [];
 
-      // Check if this is a BigWig track
       if (wigTrack.bigWigFile) {
         try {
           // Load BigWig data for the current viewport
           const { BigWig } = require('@gmod/bbi');
           const { LocalFile } = require('generic-filehandle2');
 
-          // Initialize the BigWig file
           const file = new BigWig({
             filehandle: new LocalFile(wigTrack.bigWigFile),
           });
@@ -9027,7 +9018,6 @@ class TrackRenderer {
       }
 
       if (visibleData.length === 0) {
-        // Create empty track placeholder
         const emptyTrack = document.createElement('div');
         emptyTrack.className = 'wig-track-empty';
         emptyTrack.style.cssText = `
@@ -9058,7 +9048,6 @@ class TrackRenderer {
         maxValue = Math.max(maxValue, value);
       }
 
-      // Create track element
       const trackElement = document.createElement('div');
       trackElement.className = 'wig-track-data';
       trackElement.setAttribute('data-track-name', trackName);
@@ -9074,7 +9063,6 @@ class TrackRenderer {
                 overflow: hidden;
             `;
 
-      // Create SVG for data visualization
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.style.cssText = `
                 width: 100%;
@@ -9082,10 +9070,8 @@ class TrackRenderer {
                 display: block;
             `;
 
-      // Parse track color
       const trackColor = this.parseWIGColor(wigTrack.color);
 
-      // Create data visualization
       if (wigTrack.type === 'bedGraph') {
         renderBedGraphTrackChart(svg, visibleData, viewport, minValue, maxValue, trackColor);
       } else {
@@ -9101,7 +9087,6 @@ class TrackRenderer {
         }
       }
 
-      // Add track label
       const label = document.createElement('div');
       label.className = 'wig-track-label';
       label.style.cssText = `
@@ -9140,7 +9125,6 @@ class TrackRenderer {
       trackElement.appendChild(label);
       trackElement.appendChild(rangeIndicator);
 
-      // Add interaction
       this.addWIGTrackInteraction(trackElement, wigTrack, visibleData, trackName);
 
       wigContainer.appendChild(trackElement);
