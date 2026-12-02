@@ -176,6 +176,17 @@ for (const platform of ['darwin', 'win32', 'linux']) {
       }
     });
 
+    it.each([
+      ['Restriction Enzymes', 'open-enzyme-browser'],
+      ['DNA Markers / Ladders', 'open-dna-marker-browser'],
+    ])('opens %s directly from the Tools menu', async (label, channel) => {
+      const h = harness(platform);
+      const item = h.find('Tools').submenu.items.find(item => item.label === label);
+      expect(item.submenu).toBeUndefined();
+      await item.click();
+      expect(h.send).toHaveBeenCalledExactlyOnceWith(channel);
+    });
+
     it('runs view commands on the selected genome view instead of the host page', async () => {
       const h = harness(platform);
       for (const label of ['Reload', 'Force Reload', 'Zoom In', 'Zoom Out', 'Actual Size']) await h.find(label).click();
