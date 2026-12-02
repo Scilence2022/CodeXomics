@@ -21579,6 +21579,24 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     // progress bar, and results display — avoiding the postMessage DataCloneError.
     setTimeout(() => {
       try {
+        const setSelectValueSafely = (selectEl, rawVal, labelPrefix) => {
+          if (!selectEl) return;
+          const strVal = String(rawVal);
+          const hasOption = Array.from(selectEl.options).some(opt => opt.value === strVal);
+          if (!hasOption) {
+            const customOpt = document.createElement('option');
+            customOpt.value = strVal;
+            customOpt.textContent = `${labelPrefix} (${strVal}ms)`;
+            selectEl.appendChild(customOpt);
+          }
+          selectEl.value = strVal;
+        };
+
+        // Clear any leftover per-suite manual test subset selection from prior UI sessions
+        if (bm.ui) {
+          bm.ui.selectedTests = {};
+        }
+
         // Suite checkboxes
         const allSuiteIds = ['automatic_simple', 'automatic_complex', 'manual_suite', 'manual_complex'];
         for (const id of allSuiteIds) {
@@ -21587,19 +21605,25 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
         }
         // Timeout (-1 signals individual-test timeouts)
         const timeoutEl = document.getElementById('testTimeout');
-        if (timeoutEl) timeoutEl.value = timeout === null ? '-1' : String(timeout);
+        setSelectValueSafely(timeoutEl, timeout === null ? '-1' : timeout, 'Custom timeout');
         // Delay between batches
         const testDelayEl = document.getElementById('testDelay');
-        if (testDelayEl) testDelayEl.value = String(testDelay);
+        setSelectValueSafely(testDelayEl, testDelay, 'Custom delay');
         // Report options
         const reportEl = document.getElementById('generateReport');
-        if (reportEl) reportEl.checked = generateReport;
+        if (reportEl) {
+          reportEl.checked = generateReport;
+          reportEl.dispatchEvent(new Event('change'));
+        }
         const chartsEl = document.getElementById('includeCharts');
         if (chartsEl) chartsEl.checked = includeCharts;
         const rawDataEl = document.getElementById('includeRawData');
         if (rawDataEl) rawDataEl.checked = includeRawData;
         const includeLLMEl = document.getElementById('includeLLMInteractions');
-        if (includeLLMEl) includeLLMEl.checked = includeLLMInteractions;
+        if (includeLLMEl) {
+          includeLLMEl.checked = includeLLMInteractions;
+          includeLLMEl.dispatchEvent(new Event('change'));
+        }
         const failedOnlyEl = document.getElementById('llmInteractionsFailedOnly');
         if (failedOnlyEl) failedOnlyEl.checked = llmInteractionsFailedOnly;
         const stopOnErrorEl = document.getElementById('stopOnError');
@@ -21653,7 +21677,11 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     if (!bm.framework.isRunning) {
       return { success: false, error: 'No benchmark is currently running' };
     }
-    bm.framework.stopBenchmark();
+    if (bm.ui && typeof bm.ui.stopMainWindowBenchmark === 'function') {
+      bm.ui.stopMainWindowBenchmark();
+    } else {
+      bm.framework.stopBenchmark();
+    }
     return { success: true, message: 'Benchmark stopped' };
   }
 
@@ -21668,7 +21696,11 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     if (!bm.framework.isRunning) {
       return { success: false, error: 'No benchmark is currently running' };
     }
-    bm.framework.pauseBenchmark();
+    if (bm.ui && typeof bm.ui.pauseMainWindowBenchmark === 'function') {
+      bm.ui.pauseMainWindowBenchmark();
+    } else {
+      bm.framework.pauseBenchmark();
+    }
     return { success: true, message: 'Benchmark paused' };
   }
 
@@ -21683,7 +21715,11 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     if (!bm.framework.isPaused) {
       return { success: false, error: 'No benchmark is paused' };
     }
-    bm.framework.resumeBenchmark();
+    if (bm.ui && typeof bm.ui.resumeMainWindowBenchmark === 'function') {
+      bm.ui.resumeMainWindowBenchmark();
+    } else {
+      bm.framework.resumeBenchmark();
+    }
     return { success: true, message: 'Benchmark resumed' };
   }
 
@@ -21800,8 +21836,33 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     }
 
     try {
-      await bm.framework.exportResults(format, { llmInteractionsFailedOnly });
-      return { success: true, message: `Benchmark results exported as ${format}` };
+      const exportedContent = await bm.framework.exportResults(format, { llmInteractionsFailedOnly });
+      const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+      const mimeMap = {
+        json: 'application/json',
+        csv: 'text/csv;charset=utf-8',
+        html: 'text/html;charset=utf-8',
+      };
+      const filename = `benchmark-results-${stamp}.${format}`;
+
+      // Trigger download in browser/Electron renderer context
+      if (typeof document !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined') {
+        const blob = new Blob([exportedContent], { type: mimeMap[format] || 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      return {
+        success: true,
+        format,
+        filename,
+        bytes: typeof exportedContent === 'string' ? new TextEncoder().encode(exportedContent).length : 0,
+        message: `Benchmark results exported as ${format} (${filename})`,
+      };
     } catch (err) {
       return { success: false, error: `Export failed: ${err.message}` };
     }

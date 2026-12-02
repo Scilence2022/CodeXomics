@@ -126,6 +126,21 @@ class BenchmarkReportGenerator {
     return report;
   }
 
+  escapeHtml(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  safeISOString(timestamp) {
+    if (timestamp === undefined || timestamp === null || timestamp === '') return '';
+    const date = new Date(timestamp);
+    return Number.isNaN(date.getTime()) ? '' : date.toISOString();
+  }
+
   /**
    * Generate report metadata
    */
@@ -137,11 +152,11 @@ class BenchmarkReportGenerator {
       version: '1.0.0',
       harness: benchmarkResults.harness || { harness_mode: 'unknown' },
       benchmarkSession: {
-        startTime: new Date(benchmarkResults.startTime).toISOString(),
-        endTime: new Date(benchmarkResults.endTime).toISOString(),
-        duration: this.formatDuration(benchmarkResults.duration),
-        totalTests: benchmarkResults.overallStats.totalTests,
-        totalSuites: benchmarkResults.overallStats.totalSuites,
+        startTime: this.safeISOString(benchmarkResults.startTime),
+        endTime: this.safeISOString(benchmarkResults.endTime),
+        duration: this.formatDuration(benchmarkResults.duration || 0),
+        totalTests: benchmarkResults.overallStats?.totalTests || 0,
+        totalSuites: benchmarkResults.overallStats?.totalSuites || 0,
       },
       options: options,
       systemInfo: this.getSystemInfo(),
@@ -384,8 +399,11 @@ class BenchmarkReportGenerator {
     };
 
     if (includeRawData) {
+      // Omit `report` from the snapshot to avoid creating a circular reference
+      // when `results.report = report` is attached back onto benchmarkResults.
+      const { report: _omittedReport, ...rawSnapshot } = benchmarkResults || {};
       appendices.rawData = {
-        benchmarkResults: benchmarkResults,
+        benchmarkResults: rawSnapshot,
         testResults: this.extractAllTestResults(benchmarkResults),
       };
     }
@@ -438,9 +456,12 @@ class BenchmarkReportGenerator {
     ]);
 
     // Data rows
-    for (const suiteResult of benchmarkResults.testSuiteResults) {
-      for (const testResult of suiteResult.testResults) {
+    for (const suiteResult of benchmarkResults.testSuiteResults || []) {
+      for (const testResult of suiteResult.testResults || []) {
         const request = testResult.llmInteractionData?.request || testResult.llmInteractionDataSummary || {};
+        const maxScore = Number(testResult.maxScore) || 0;
+        const score = Number(testResult.score) || 0;
+        const percentage = maxScore > 0 ? ((score / maxScore) * 100).toFixed(1) : '0.0';
         csvData.push([
           benchmarkResults.harness?.run_id || '',
           benchmarkResults.harness?.harness_mode || request.harnessMode || 'unknown',
@@ -451,16 +472,16 @@ class BenchmarkReportGenerator {
           testResult.testId,
           testResult.testName,
           testResult.success,
-          testResult.score,
-          testResult.maxScore,
-          ((testResult.score / testResult.maxScore) * 100).toFixed(1),
-          testResult.duration,
+          score,
+          maxScore,
+          percentage,
+          testResult.duration ?? '',
           testResult.metrics?.responseTime || '',
           testResult.metrics?.tokenCount || '',
           testResult.metrics?.instructionComplexity || '',
           testResult.metrics?.functionCallsCount || '',
-          testResult.errors.length,
-          testResult.warnings.length,
+          Array.isArray(testResult.errors) ? testResult.errors.length : 0,
+          Array.isArray(testResult.warnings) ? testResult.warnings.length : 0,
         ]);
       }
     }
@@ -472,7 +493,11 @@ class BenchmarkReportGenerator {
    * Generate HTML report
    */
   generateHTMLReport(benchmarkResults, options = {}) {
-    const report = this.generateReport(benchmarkResults, { ...options, includeCharts: true });
+    const includeCharts = options.includeCharts !== false;
+    const report = this.generateReport(benchmarkResults, { ...options, includeCharts });
+    const harnessMode = ['production-parity', 'oracle-assisted'].includes(report.metadata.harness?.harness_mode)
+      ? report.metadata.harness.harness_mode
+      : 'unknown';
 
     return `
 <!DOCTYPE html>
@@ -480,21 +505,21 @@ class BenchmarkReportGenerator {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${report.metadata.reportTitle}</title>
+    <title>${this.escapeHtml(report.metadata.reportTitle)}</title>
     <style>
         ${this.getReportCSS()}
     </style>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
     <div class="report-container">
         <header class="report-header">
-            <h1>${report.metadata.reportTitle}</h1>
-            <p>Harness mode: ${['production-parity', 'oracle-assisted'].includes(report.metadata.harness.harness_mode) ? report.metadata.harness.harness_mode : 'unknown'}</p>
+            <h1>${this.escapeHtml(report.metadata.reportTitle)}</h1>
+            <p>Harness mode: <strong>${this.escapeHtml(harnessMode)}</strong></p>
             <div class="report-meta">
-                <p>Generated: ${new Date(report.metadata.generatedAt).toLocaleString()}</p>
-                <p>Duration: ${report.metadata.benchmarkSession.duration}</p>
-                <p>Tests: ${report.metadata.benchmarkSession.totalTests}</p>
+                <p>Generated: ${this.escapeHtml(new Date(report.metadata.generatedAt).toLocaleString())}</p>
+                <p>Duration: ${this.escapeHtml(report.metadata.benchmarkSession.duration)}</p>
+                <p>Tests: ${this.escapeHtml(report.metadata.benchmarkSession.totalTests)}</p>
+                <p>Suites: ${this.escapeHtml(report.metadata.benchmarkSession.totalSuites)}</p>
             </div>
         </header>
 
@@ -503,10 +528,15 @@ class BenchmarkReportGenerator {
             ${this.renderExecutiveSummary(report.executiveSummary)}
         </section>
 
+        ${
+          includeCharts && report.charts
+            ? `
         <section class="charts">
             <h2>Performance Overview</h2>
             ${this.renderCharts(report.charts)}
-        </section>
+        </section>`
+            : ''
+        }
 
         <section class="detailed-analysis">
             <h2>Detailed Analysis</h2>
@@ -517,6 +547,16 @@ class BenchmarkReportGenerator {
             <h2>Statistical Analysis</h2>
             ${this.renderStatisticalAnalysis(report.statisticalAnalysis)}
         </section>
+
+        ${
+          report.llmInteractionAnalysis
+            ? `
+        <section class="llm-interaction-analysis">
+            <h2>LLM Interaction Analysis${options.llmInteractionsFailedOnly ? ' (Failed Only)' : ''}</h2>
+            ${this.renderLLMInteractionAnalysis(report.llmInteractionAnalysis)}
+        </section>`
+            : ''
+        }
 
         <section class="error-analysis">
             <h2>Error Analysis</h2>
@@ -530,7 +570,7 @@ class BenchmarkReportGenerator {
     </div>
 
     <script>
-        ${this.getReportJavaScript(report.charts)}
+        ${this.getReportJavaScript(report.charts || {})}
     </script>
 </body>
 </html>`;
@@ -743,10 +783,11 @@ class BenchmarkReportGenerator {
   }
 
   getSystemInfo() {
+    const nav = typeof navigator !== 'undefined' ? navigator : {};
     return {
-      userAgent: navigator.userAgent,
-      platform: navigator.platform,
-      language: navigator.language,
+      userAgent: nav.userAgent || 'unknown',
+      platform: nav.platform || 'unknown',
+      language: nav.language || 'en',
       timestamp: Date.now(),
     };
   }
@@ -816,99 +857,241 @@ class BenchmarkReportGenerator {
   // Additional methods for HTML report generation...
   getReportCSS() {
     return `
-            body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background: #f5f5f5; }
-            .report-container { max-width: 1200px; margin: 0 auto; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; margin: 0; padding: 20px; background: #f5f7fa; color: #1f2937; }
+            .report-container { max-width: 1200px; margin: 0 auto; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
             .report-header { border-bottom: 2px solid #007acc; padding-bottom: 20px; margin-bottom: 30px; }
-            .report-header h1 { color: #007acc; margin: 0; }
-            .report-meta { display: flex; gap: 20px; margin-top: 10px; font-size: 14px; color: #666; }
-            section { margin-bottom: 40px; }
-            h2 { color: #333; border-bottom: 1px solid #ddd; padding-bottom: 10px; }
-            .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin: 20px 0; }
-            .metric-card { background: #f9f9f9; padding: 15px; border-radius: 5px; border-left: 4px solid #007acc; }
-            .metric-value { font-size: 24px; font-weight: bold; color: #007acc; }
-            .metric-label { font-size: 14px; color: #666; margin-top: 5px; }
-            .chart-container { margin: 20px 0; height: 400px; }
-            .recommendation { background: #e8f4fd; padding: 15px; margin: 10px 0; border-radius: 5px; border-left: 4px solid #007acc; }
-            .critical-issue { background: #ffeaa7; border-left-color: #e17055; }
-            .success { color: #00b894; }
-            .warning { color: #fdcb6e; }
-            .error { color: #e17055; }
+            .report-header h1 { color: #007acc; margin: 0 0 8px 0; }
+            .report-meta { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 10px; font-size: 14px; color: #555; }
+            .report-meta p { margin: 0; }
+            section { margin-bottom: 36px; }
+            h2 { color: #1f2937; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; }
+            h3 { color: #374151; margin-top: 16px; }
+            .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 16px 0; }
+            .metric-card { background: #f8fafc; padding: 14px 16px; border-radius: 6px; border-left: 4px solid #007acc; }
+            .metric-value { font-size: 22px; font-weight: bold; color: #007acc; }
+            .metric-label { font-size: 13px; color: #4b5563; margin-top: 4px; }
+            .chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; margin: 16px 0; }
+            .chart-card { background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; }
+            .chart-card h3 { margin: 0 0 12px 0; font-size: 15px; }
+            .bar-row { display: grid; grid-template-columns: minmax(110px, 160px) 1fr 64px; gap: 10px; align-items: center; margin: 8px 0; font-size: 13px; }
+            .bar-track { background: #e5e7eb; height: 14px; border-radius: 7px; overflow: hidden; }
+            .bar-fill { height: 100%; border-radius: 7px; background: linear-gradient(90deg, #3b82f6, #10b981); }
+            .report-table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
+            .report-table th, .report-table td { border: 1px solid #e5e7eb; padding: 8px 10px; text-align: left; }
+            .report-table th { background: #f3f4f6; font-weight: 600; }
+            .recommendation { background: #eff6ff; padding: 14px; margin: 10px 0; border-radius: 6px; border-left: 4px solid #2563eb; }
+            .critical-issue { background: #fef2f2; border-left-color: #dc2626; }
+            .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; text-transform: uppercase; background: #e5e7eb; }
+            .badge-high { background: #fee2e2; color: #991b1b; }
+            .badge-medium { background: #fef3c7; color: #92400e; }
+            .success { color: #059669; }
+            .warning { color: #d97706; }
+            .error { color: #dc2626; }
         `;
   }
 
   renderExecutiveSummary(summary) {
     return `
             <div class="metric-grid">
-                ${summary.keyFindings
+                ${(summary.keyFindings || [])
                   .map(
                     finding => `
                     <div class="metric-card">
-                        <div class="metric-label">${finding}</div>
+                        <div class="metric-label">${this.escapeHtml(finding)}</div>
                     </div>
                 `
                   )
                   .join('')}
             </div>
             <div class="quality-assessment">
-                <h3>Overall Quality: ${summary.qualityAssessment.level}</h3>
-                <p>${summary.qualityAssessment.description}</p>
+                <h3>Overall Quality: ${this.escapeHtml(summary.qualityAssessment?.level || 'N/A')} (${this.escapeHtml(summary.qualityAssessment?.score || '0')})</h3>
+                <p>${this.escapeHtml(summary.qualityAssessment?.description || '')}</p>
             </div>
         `;
   }
 
   renderCharts(charts) {
+    if (!charts) return '<p>No chart data available.</p>';
+    const successLabels = charts.successRateChart?.data?.labels || [];
+    const successValues = charts.successRateChart?.data?.values || [];
+    const scoreLabels = charts.scoreDistributionChart?.data?.labels || [];
+    const scoreValues = charts.scoreDistributionChart?.data?.values || [];
+    const maxScoreBucket = Math.max(1, ...scoreValues);
+
+    const successBars =
+      successLabels.length > 0
+        ? successLabels
+            .map((label, idx) => {
+              const val = Math.min(100, Math.max(0, Number(successValues[idx]) || 0));
+              return `
+                <div class="bar-row">
+                    <span title="${this.escapeHtml(label)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${this.escapeHtml(label)}</span>
+                    <div class="bar-track"><div class="bar-fill" style="width:${val.toFixed(1)}%"></div></div>
+                    <span style="text-align:right;font-weight:600;">${val.toFixed(1)}%</span>
+                </div>`;
+            })
+            .join('')
+        : '<p>No suite data available.</p>';
+
+    const scoreBars =
+      scoreLabels.length > 0
+        ? scoreLabels
+            .map((label, idx) => {
+              const count = Number(scoreValues[idx]) || 0;
+              const pct = (count / maxScoreBucket) * 100;
+              return `
+                <div class="bar-row">
+                    <span>${this.escapeHtml(label)}</span>
+                    <div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%;background:linear-gradient(90deg,#6366f1,#8b5cf6);"></div></div>
+                    <span style="text-align:right;font-weight:600;">${count}</span>
+                </div>`;
+            })
+            .join('')
+        : '<p>No score distribution data available.</p>';
+
     return `
-            <div class="chart-container">
-                <canvas id="successRateChart"></canvas>
-            </div>
-            <div class="chart-container">
-                <canvas id="scoreDistributionChart"></canvas>
+            <div class="chart-grid">
+                <div class="chart-card">
+                    <h3>Suite Success Rate (%)</h3>
+                    ${successBars}
+                </div>
+                <div class="chart-card">
+                    <h3>Score Distribution (Tests per Bucket)</h3>
+                    ${scoreBars}
+                </div>
             </div>
         `;
   }
 
   getReportJavaScript(charts) {
-    return `
-            // Chart rendering code would go here
-            console.log('Charts data:', ${JSON.stringify(charts)});
-        `;
+    const safeJson = JSON.stringify(charts || {}).replace(/<\/script/gi, '<\\/script');
+    return `window.__benchmarkReportCharts = ${safeJson};`;
   }
 
-  // Placeholder methods for chart generation
   generateSuccessRateChart(benchmarkResults) {
-    return { type: 'bar', data: {}, options: {} };
+    const suites = benchmarkResults?.testSuiteResults || [];
+    const labels = suites.map(s => s.suiteName || s.suiteId || 'Unknown');
+    const values = suites.map(s => Number(this.getSuiteStats(s).successRate || 0));
+    return {
+      type: 'bar',
+      data: {
+        labels,
+        values,
+        datasets: [{ label: 'Success Rate (%)', data: values }],
+      },
+      options: { min: 0, max: 100 },
+    };
   }
 
   generateScoreDistributionChart(benchmarkResults) {
-    return { type: 'histogram', data: {}, options: {} };
+    const allTests = this.extractAllTestResults(benchmarkResults);
+    const buckets = [
+      { label: '0-20%', min: 0, max: 20, count: 0 },
+      { label: '21-40%', min: 20.0001, max: 40, count: 0 },
+      { label: '41-60%', min: 40.0001, max: 60, count: 0 },
+      { label: '61-80%', min: 60.0001, max: 80, count: 0 },
+      { label: '81-100%', min: 80.0001, max: 100, count: 0 },
+    ];
+    for (const test of allTests) {
+      const maxScore = Number(test.maxScore) || 0;
+      const pct = maxScore > 0 ? ((Number(test.score) || 0) / maxScore) * 100 : 0;
+      const bucket = buckets.find(b => pct >= b.min && pct <= b.max) || buckets[0];
+      bucket.count++;
+    }
+    return {
+      type: 'histogram',
+      data: {
+        labels: buckets.map(b => b.label),
+        values: buckets.map(b => b.count),
+        datasets: [{ label: 'Tests', data: buckets.map(b => b.count) }],
+      },
+      options: {},
+    };
   }
 
   generatePerformanceChart(benchmarkResults) {
-    return { type: 'line', data: {}, options: {} };
+    const allTests = this.extractAllTestResults(benchmarkResults);
+    const labels = allTests.map(t => t.testId || t.testName || 'test');
+    const durations = allTests.map(t => Number(t.duration) || 0);
+    return {
+      type: 'line',
+      data: {
+        labels,
+        values: durations,
+        datasets: [{ label: 'Duration (ms)', data: durations }],
+      },
+      options: {},
+    };
   }
 
   generateErrorAnalysisChart(benchmarkResults) {
-    return { type: 'pie', data: {}, options: {} };
+    const categories = benchmarkResults?.overallStats?.errorAnalysis?.errorCategories || {};
+    const labels = Object.keys(categories);
+    const values = Object.values(categories).map(v => Number(v) || 0);
+    return {
+      type: 'pie',
+      data: {
+        labels,
+        values,
+        datasets: [{ label: 'Errors', data: values }],
+      },
+      options: {},
+    };
   }
 
   generateTrendChart(benchmarkResults) {
-    return { type: 'line', data: {}, options: {} };
+    const allTests = this.extractAllTestResults(benchmarkResults);
+    const labels = allTests.map((_, idx) => `#${idx + 1}`);
+    const scores = allTests.map(t => {
+      const maxScore = Number(t.maxScore) || 0;
+      return maxScore > 0 ? Number((((Number(t.score) || 0) / maxScore) * 100).toFixed(1)) : 0;
+    });
+    return {
+      type: 'line',
+      data: {
+        labels,
+        values: scores,
+        datasets: [{ label: 'Score (%)', data: scores }],
+      },
+      options: { min: 0, max: 100 },
+    };
   }
 
   generateCorrelationMatrix(benchmarkResults) {
-    return { type: 'heatmap', data: {}, options: {} };
+    const correlations = benchmarkResults?.overallStats?.correlationAnalysis?.correlations || {};
+    return {
+      type: 'heatmap',
+      data: {
+        labels: Object.keys(correlations),
+        values: Object.values(correlations),
+      },
+      options: {},
+    };
   }
 
   generateComplexityAnalysisChart(benchmarkResults) {
-    return { type: 'scatter', data: {}, options: {} };
+    const allTests = this.extractAllTestResults(benchmarkResults);
+    const points = allTests.map(t => {
+      const maxScore = Number(t.maxScore) || 0;
+      return {
+        x: Number(t.metrics?.instructionComplexity) || 0,
+        y: maxScore > 0 ? Number((((Number(t.score) || 0) / maxScore) * 100).toFixed(1)) : 0,
+        label: t.testId || t.testName || '',
+      };
+    });
+    return {
+      type: 'scatter',
+      data: { points },
+      options: {},
+    };
   }
 
   // Additional helper methods...
   generateTestSuiteDetails(benchmarkResults) {
-    return benchmarkResults.testSuiteResults.map(suite => ({
+    return (benchmarkResults?.testSuiteResults || []).map(suite => ({
       name: suite.suiteName,
       id: suite.suiteId,
-      duration: this.formatDuration(suite.duration),
+      duration: this.formatDuration(suite.duration || 0),
       stats: suite.stats,
     }));
   }
@@ -942,54 +1125,339 @@ class BenchmarkReportGenerator {
 
   extractAllTestResults(benchmarkResults) {
     const allResults = [];
-    for (const suite of benchmarkResults.testSuiteResults) {
-      allResults.push(...suite.testResults);
+    for (const suite of benchmarkResults?.testSuiteResults || []) {
+      allResults.push(...(suite.testResults || []));
     }
     return allResults;
   }
 
-  // Placeholder methods for additional analysis
   calculateResponseTimePercentiles(benchmarkResults) {
-    return {};
+    const times = this.extractAllTestResults(benchmarkResults)
+      .map(t => Number(t.metrics?.responseTime || t.duration || 0))
+      .filter(v => Number.isFinite(v) && v > 0)
+      .sort((a, b) => a - b);
+
+    if (times.length === 0) {
+      return { p50: 0, p75: 0, p90: 0, p95: 0, p99: 0, min: 0, max: 0 };
+    }
+    const at = p => {
+      const idx = Math.min(times.length - 1, Math.max(0, Math.ceil((p / 100) * times.length) - 1));
+      return Math.round(times[idx]);
+    };
+    return {
+      p50: at(50),
+      p75: at(75),
+      p90: at(90),
+      p95: at(95),
+      p99: at(99),
+      min: Math.round(times[0]),
+      max: Math.round(times[times.length - 1]),
+    };
   }
+
   identifyPerformanceOutliers(benchmarkResults) {
-    return [];
+    const tests = this.extractAllTestResults(benchmarkResults);
+    const durations = tests.map(t => Number(t.duration) || 0).filter(v => v > 0);
+    if (durations.length < 3) return [];
+    const mean = durations.reduce((sum, v) => sum + v, 0) / durations.length;
+    const variance = durations.reduce((sum, v) => sum + (v - mean) ** 2, 0) / durations.length;
+    const threshold = mean + 2 * Math.sqrt(variance);
+    return tests
+      .filter(t => (Number(t.duration) || 0) > threshold)
+      .map(t => ({
+        testId: t.testId,
+        testName: t.testName,
+        duration: t.duration,
+        threshold: Math.round(threshold),
+      }))
+      .sort((a, b) => b.duration - a.duration)
+      .slice(0, 10);
   }
+
   identifyBottlenecks(benchmarkResults) {
-    return [];
+    return (benchmarkResults?.testSuiteResults || [])
+      .map(suite => ({
+        suiteId: suite.suiteId,
+        suiteName: suite.suiteName,
+        averageDuration: Math.round(this.getSuiteStats(suite).performanceStats?.duration?.mean || 0),
+        totalDuration: suite.duration || 0,
+      }))
+      .sort((a, b) => b.averageDuration - a.averageDuration)
+      .slice(0, 5);
   }
+
   analyzeScalability(benchmarkResults) {
-    return {};
+    const tests = this.extractAllTestResults(benchmarkResults);
+    const totalDurationSec = (benchmarkResults?.duration || 0) / 1000;
+    return {
+      totalTests: tests.length,
+      totalDurationSeconds: Number(totalDurationSec.toFixed(2)),
+      averageSecondsPerTest: tests.length > 0 ? Number((totalDurationSec / tests.length).toFixed(2)) : 0,
+    };
   }
-  estimateMemoryUsage(benchmarkResults) {
-    return {};
+
+  estimateMemoryUsage(_benchmarkResults) {
+    if (typeof performance !== 'undefined' && performance.memory) {
+      return {
+        available: true,
+        usedMB: Number((performance.memory.usedJSHeapSize / (1024 * 1024)).toFixed(2)),
+        totalMB: Number((performance.memory.totalJSHeapSize / (1024 * 1024)).toFixed(2)),
+      };
+    }
+    return { available: false };
   }
+
   performRootCauseAnalysis(benchmarkResults) {
-    return {};
+    const causes = {};
+    for (const test of this.extractAllTestResults(benchmarkResults)) {
+      for (const err of test.errors || []) {
+        const msg = String(err || '').toLowerCase();
+        const key = msg.includes('timeout')
+          ? 'timeout'
+          : msg.includes('network') || msg.includes('fetch')
+            ? 'network'
+            : msg.includes('parameter') || msg.includes('schema')
+              ? 'parameter_mismatch'
+              : msg.includes('tool')
+                ? 'tool_selection'
+                : 'other';
+        causes[key] = (causes[key] || 0) + 1;
+      }
+    }
+    return causes;
   }
+
   assessErrorSeverity(benchmarkResults) {
-    return {};
+    const tests = this.extractAllTestResults(benchmarkResults);
+    return {
+      errors: tests.filter(t => t.status === 'error').length,
+      failures: tests.filter(
+        t => !t.success && t.status !== 'error' && t.status !== 'skipped' && t.status !== 'cancelled'
+      ).length,
+      skipped: tests.filter(t => t.status === 'skipped').length,
+      cancelled: tests.filter(t => t.status === 'cancelled').length,
+    };
   }
+
   analyzeErrorRecovery(benchmarkResults) {
-    return {};
+    const tests = this.extractAllTestResults(benchmarkResults);
+    const failedWithPartial = tests.filter(
+      t => !t.success && (t.llmInteractionDataSummary?.functionCallCount > 0 || t.actualResult?.tool_name)
+    ).length;
+    return {
+      failedWithPartialProgress: failedWithPartial,
+      totalFailed: tests.filter(t => !t.success).length,
+    };
   }
+
   suggestPreventionStrategies(errorStats) {
-    return [];
+    const strategies = [];
+    if ((errorStats?.errorRate || 0) > 10) {
+      strategies.push('Inspect failing prompts and verify required tool schemas and parameter hints.');
+    }
+    if ((errorStats?.errorCategories?.timeout || 0) > 0) {
+      strategies.push('Increase test timeout or use individual test timeouts for long-running bioinformatics tools.');
+    }
+    if ((errorStats?.errorCategories?.network || 0) > 0) {
+      strategies.push('Verify LLM provider endpoint connectivity and enable batch rate-limit delays if throttled.');
+    }
+    return strategies;
   }
+
   analyzeWarningPatterns(benchmarkResults) {
-    return {};
+    const counts = {};
+    for (const test of this.extractAllTestResults(benchmarkResults)) {
+      for (const warning of test.warnings || []) {
+        const key = String(warning || '').slice(0, 80);
+        counts[key] = (counts[key] || 0) + 1;
+      }
+    }
+    return counts;
   }
+
   renderDetailedAnalysis(analysis) {
-    return '<p>Detailed analysis content</p>';
+    const suites = analysis?.testSuiteBreakdown || [];
+    if (suites.length === 0) {
+      return '<p>No test suite results recorded.</p>';
+    }
+    const rows = suites
+      .map(
+        s => `
+        <tr>
+            <td>${this.escapeHtml(s.suiteName || s.suiteId)}</td>
+            <td>${this.escapeHtml(s.summary?.totalTests ?? 0)}</td>
+            <td>${Number(s.summary?.successRate || 0).toFixed(1)}%</td>
+            <td>${Number(s.summary?.averageScore || 0).toFixed(1)}%</td>
+            <td>${Math.round(Number(s.summary?.averageDuration || 0))} ms</td>
+            <td>${this.escapeHtml((s.weaknesses || []).join('; ') || 'None')}</td>
+        </tr>`
+      )
+      .join('');
+    return `
+        <table class="report-table">
+            <thead>
+                <tr>
+                    <th>Suite</th>
+                    <th>Tests</th>
+                    <th>Success Rate</th>
+                    <th>Avg Score</th>
+                    <th>Avg Duration</th>
+                    <th>Noted Issues</th>
+                </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+        </table>
+    `;
   }
+
   renderStatisticalAnalysis(analysis) {
-    return '<p>Statistical analysis content</p>';
+    const scorePct = analysis?.descriptiveStatistics?.scoreDistribution?.percentage || {};
+    const duration = analysis?.descriptiveStatistics?.performanceDistribution?.duration || {};
+    const reliability = analysis?.descriptiveStatistics?.reliabilityMetrics || {};
+    return `
+        <div class="metric-grid">
+            <div class="metric-card">
+                <div class="metric-value">${Number(scorePct.mean || 0).toFixed(1)}%</div>
+                <div class="metric-label">Mean Score (σ = ${Number(scorePct.standardDeviation || 0).toFixed(1)})</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-value">${Number(scorePct.median || 0).toFixed(1)}%</div>
+                <div class="metric-label">Median Score</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-value">${Math.round(Number(duration.mean || 0))} ms</div>
+                <div class="metric-label">Mean Test Duration</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-value">${Number(reliability.scoreReliability || 0).toFixed(1)}%</div>
+                <div class="metric-label">Score Reliability</div>
+            </div>
+        </div>
+    `;
   }
+
+  renderLLMInteractionAnalysis(analysis) {
+    const summary = analysis?.summary || {};
+    const providerRows = Object.entries(analysis?.providerAnalysis || {})
+      .map(
+        ([provider, stats]) => `
+        <tr>
+            <td>${this.escapeHtml(provider)}</td>
+            <td>${stats.interactions || 0}</td>
+            <td>${stats.successful || 0}</td>
+            <td>${stats.failed || 0}</td>
+            <td>${stats.interactions > 0 ? Math.round((stats.totalResponseTime || 0) / stats.interactions) : 0} ms</td>
+            <td>${stats.totalTokens || 0}</td>
+        </tr>`
+      )
+      .join('');
+
+    return `
+        <div class="metric-grid">
+            <div class="metric-card">
+                <div class="metric-value">${summary.totalInteractions || 0}</div>
+                <div class="metric-label">Total Interactions</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-value">${summary.successfulInteractions || 0}</div>
+                <div class="metric-label">Successful</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-value">${summary.failedInteractions || 0}</div>
+                <div class="metric-label">Failed</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-value">${Math.round(Number(summary.averageResponseTime || 0))} ms</div>
+                <div class="metric-label">Avg Response Time</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-value">${Number(summary.totalTokensUsed || 0).toLocaleString()}</div>
+                <div class="metric-label">Total Tokens</div>
+            </div>
+        </div>
+        ${
+          providerRows
+            ? `
+        <table class="report-table">
+            <thead>
+                <tr>
+                    <th>Provider</th>
+                    <th>Interactions</th>
+                    <th>Successful</th>
+                    <th>Failed</th>
+                    <th>Avg Response Time</th>
+                    <th>Total Tokens</th>
+                </tr>
+            </thead>
+            <tbody>${providerRows}</tbody>
+        </table>`
+            : ''
+        }
+    `;
+  }
+
   renderErrorAnalysis(analysis) {
-    return '<p>Error analysis content</p>';
+    const overview = analysis?.errorOverview || {};
+    const rootCauses = analysis?.errorPatterns?.rootCauseAnalysis || {};
+    const causeRows = Object.entries(rootCauses)
+      .map(
+        ([cause, count]) => `
+        <tr>
+            <td>${this.escapeHtml(cause)}</td>
+            <td>${count}</td>
+        </tr>`
+      )
+      .join('');
+
+    return `
+        <div class="metric-grid">
+            <div class="metric-card">
+                <div class="metric-value">${overview.totalErrors || 0}</div>
+                <div class="metric-label">Total Errors</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-value">${Number(overview.errorRate || 0).toFixed(1)}%</div>
+                <div class="metric-label">Error Rate</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-value">${analysis?.warningAnalysis?.totalWarnings || 0}</div>
+                <div class="metric-label">Total Warnings</div>
+            </div>
+        </div>
+        ${
+          causeRows
+            ? `
+        <table class="report-table">
+            <thead><tr><th>Root Cause Category</th><th>Count</th></tr></thead>
+            <tbody>${causeRows}</tbody>
+        </table>`
+            : '<p>No errors recorded in this benchmark run.</p>'
+        }
+    `;
   }
+
   renderRecommendations(recommendations) {
-    return '<p>Recommendations content</p>';
+    const allItems = [
+      ...(recommendations?.immediate || []),
+      ...(recommendations?.shortTerm || []),
+      ...(recommendations?.longTerm || []),
+      ...(recommendations?.technical || []),
+      ...(recommendations?.process || []),
+    ];
+    if (allItems.length === 0) {
+      return '<p class="success">No critical issues detected. Current benchmark results meet quality thresholds.</p>';
+    }
+    return allItems
+      .map(
+        rec => `
+        <div class="recommendation ${rec.priority === 'high' ? 'critical-issue' : ''}">
+            <strong>${this.escapeHtml(rec.title || rec.category || 'Recommendation')}</strong>
+            ${rec.priority ? `<span class="badge badge-${this.escapeHtml(rec.priority)}">${this.escapeHtml(rec.priority)}</span>` : ''}
+            <p style="margin:6px 0 4px 0;">${this.escapeHtml(rec.description || '')}</p>
+            ${rec.action ? `<small><strong>Action:</strong> ${this.escapeHtml(rec.action)}</small>` : ''}
+        </div>`
+      )
+      .join('');
   }
 
   /**
@@ -1068,15 +1536,44 @@ class BenchmarkReportGenerator {
           averageConfidence: 0,
           averageComplexity: 0,
           averageAmbiguity: 0,
+          _confidenceSum: 0,
+          _confidenceCount: 0,
+          _complexitySum: 0,
+          _complexityCount: 0,
+          _ambiguitySum: 0,
+          _ambiguityCount: 0,
         };
       }
 
       modelStats[model].interactions++;
 
-      if (interaction.analysis?.confidence !== null) {
+      if (Number.isFinite(interaction.analysis?.confidence)) {
         totalConfidence += interaction.analysis.confidence;
         confidenceCount++;
+        modelStats[model]._confidenceSum += interaction.analysis.confidence;
+        modelStats[model]._confidenceCount++;
       }
+      if (Number.isFinite(interaction.analysis?.complexity)) {
+        modelStats[model]._complexitySum += interaction.analysis.complexity;
+        modelStats[model]._complexityCount++;
+      }
+      if (Number.isFinite(interaction.analysis?.ambiguity)) {
+        modelStats[model]._ambiguitySum += interaction.analysis.ambiguity;
+        modelStats[model]._ambiguityCount++;
+      }
+    });
+
+    // Finalize model averages and strip internal accumulators
+    Object.values(modelStats).forEach(stat => {
+      stat.averageConfidence = stat._confidenceCount > 0 ? stat._confidenceSum / stat._confidenceCount : 0;
+      stat.averageComplexity = stat._complexityCount > 0 ? stat._complexitySum / stat._complexityCount : 0;
+      stat.averageAmbiguity = stat._ambiguityCount > 0 ? stat._ambiguitySum / stat._ambiguityCount : 0;
+      delete stat._confidenceSum;
+      delete stat._confidenceCount;
+      delete stat._complexitySum;
+      delete stat._complexityCount;
+      delete stat._ambiguitySum;
+      delete stat._ambiguityCount;
     });
 
     // Calculate averages
@@ -1250,12 +1747,12 @@ class BenchmarkReportGenerator {
         promptLengths.push(interaction.request.fullPrompt.length);
       }
 
-      if (interaction.analysis?.complexity !== null) {
+      if (Number.isFinite(interaction.analysis?.complexity)) {
         totalComplexity += interaction.analysis.complexity;
         complexityCount++;
       }
 
-      if (interaction.analysis?.ambiguity !== null) {
+      if (Number.isFinite(interaction.analysis?.ambiguity)) {
         totalAmbiguity += interaction.analysis.ambiguity;
         ambiguityCount++;
       }

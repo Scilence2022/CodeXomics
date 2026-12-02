@@ -36,6 +36,18 @@ responses:
       message:
         type: 'string'
         example: 'Benchmark results exported as json'
+      format:
+        type: 'string'
+        description: 'Export format that was written.'
+        example: 'json'
+      filename:
+        type: 'string'
+        description: 'Name of the downloaded file.'
+        example: 'benchmark-results-2026-12-02T08-30-00.json'
+      bytes:
+        type: 'number'
+        description: 'Size of the exported content in bytes.'
+        example: 18420
   error:
     type: 'object'
     properties:

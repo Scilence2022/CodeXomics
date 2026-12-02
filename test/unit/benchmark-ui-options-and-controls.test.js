@@ -1,0 +1,492 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import fs from 'fs';
+import path from 'path';
+import '../../src/renderer/modules/BenchmarkStatistics.js';
+import '../../src/renderer/modules/BenchmarkReportGenerator.js';
+import '../../src/renderer/modules/benchmark-suites/BenchmarkEvaluatorBase.js';
+import '../../src/renderer/modules/benchmark-suites/StrictAutomaticEvaluator.js';
+import '../../src/renderer/modules/LLMBenchmarkFramework.js';
+import '../../src/renderer/modules/BenchmarkUI.js';
+import '../../src/renderer/modules/BenchmarkManager.js';
+
+function createMockSuite(suiteId, suiteName, tests) {
+  return {
+    suiteId,
+    suiteName,
+    getName: () => suiteName,
+    getTests: () => tests,
+    getTestCount: () => tests.length,
+  };
+}
+
+function createMockChatManager() {
+  return {
+    llmConfigManager: {
+      isConfigured: () => true,
+      providers: { openai: { name: 'OpenAI', enabled: true, model: 'gpt-4o' } },
+      getTemperature: () => 0.3,
+    },
+    getChatboxModelSelection: () => ({ providerKey: 'openai', model: 'gpt-4o' }),
+    agentSystemEnabled: false,
+    isSmartExecutionEnabled: false,
+    clearChat: vi.fn(),
+    clearExecutionData: vi.fn(),
+    addThinkingMessage: vi.fn(),
+    updateThinkingMessage: vi.fn(),
+    setWorkingDirectory: vi.fn().mockResolvedValue({ success: true, current_directory: '/tmp' }),
+    conversationState: { isProcessing: false, aborted: false, currentRequestId: null },
+  };
+}
+
+describe('BenchmarkUI options, controls, modals, and cleanup', () => {
+  let framework;
+  let ui;
+
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    localStorage.clear();
+    delete window.configManager;
+    delete window.electronAPI;
+    vi.spyOn(window, 'alert').mockImplementation(() => {});
+
+    framework = new window.LLMBenchmarkFramework(createMockChatManager());
+    framework.testSuites.clear();
+    framework.registerTestSuite(
+      'automatic_simple',
+      createMockSuite('automatic_simple', 'Automatic Simple Tests', [
+        { id: 'simple_1', number: 1, name: 'Find gene', description: 'Search lacZ gene', maxScore: 5 },
+        { id: 'simple_2', number: 2, name: 'Zoom region', description: 'Zoom to 1000-2000', maxScore: 5 },
+      ])
+    );
+    framework.registerTestSuite(
+      'automatic_complex',
+      createMockSuite('automatic_complex', 'Automatic Complex Tests', [
+        { id: 'complex_1', number: 1, name: 'Multi-step', description: 'Workflow test', maxScore: 10 },
+      ])
+    );
+
+    ui = new window.BenchmarkUI(framework);
+    ui.showBenchmarkInterface();
+  });
+
+  afterEach(() => {
+    if (ui) {
+      ui.closeBenchmarkInterface();
+    }
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  it('wires all export and run control buttons and keeps result actions disabled until results exist', () => {
+    expect(typeof document.getElementById('startBenchmark').onclick).toBe('function');
+    expect(typeof document.getElementById('pauseBenchmark').onclick).toBe('function');
+    expect(typeof document.getElementById('stopBenchmark').onclick).toBe('function');
+    expect(typeof document.getElementById('exportResults').onclick).toBe('function');
+    expect(typeof document.getElementById('exportCSVReport').onclick).toBe('function');
+    expect(typeof document.getElementById('exportHTMLReport').onclick).toBe('function');
+    expect(typeof document.getElementById('exportLLMInteractions').onclick).toBe('function');
+
+    expect(document.getElementById('pauseBenchmark').disabled).toBe(true);
+    expect(document.getElementById('stopBenchmark').disabled).toBe(true);
+    expect(document.getElementById('exportResults').disabled).toBe(true);
+    expect(document.getElementById('exportCSVReport').disabled).toBe(true);
+    expect(document.getElementById('exportHTMLReport').disabled).toBe(true);
+    expect(document.getElementById('exportLLMInteractions').disabled).toBe(true);
+    expect(document.getElementById('concurrency').disabled).toBe(true);
+    expect(document.getElementById('defaultFileDirectory').value).toBe('');
+  });
+
+  it('disables dependent checkboxes when parent options are unchecked', () => {
+    const generateReport = document.getElementById('generateReport');
+    const includeCharts = document.getElementById('includeCharts');
+    const includeRawData = document.getElementById('includeRawData');
+    const includeLLM = document.getElementById('includeLLMInteractions');
+    const failedOnly = document.getElementById('llmInteractionsFailedOnly');
+
+    generateReport.checked = false;
+    generateReport.dispatchEvent(new Event('change'));
+    expect(includeCharts.disabled).toBe(true);
+    expect(includeRawData.disabled).toBe(true);
+
+    failedOnly.checked = true;
+    includeLLM.checked = false;
+    includeLLM.dispatchEvent(new Event('change'));
+    expect(failedOnly.disabled).toBe(true);
+    expect(failedOnly.checked).toBe(false);
+  });
+
+  it('blocks starting a benchmark when no suites are selected and leaves export buttons disabled', async () => {
+    document.querySelectorAll('input[id^="suite-"]').forEach(cb => {
+      cb.checked = false;
+    });
+    const runSpy = vi.spyOn(framework, 'runAllBenchmarks');
+
+    await ui.startMainWindowBenchmark();
+
+    expect(runSpy).not.toHaveBeenCalled();
+    expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('select at least one test suite'));
+    expect(document.getElementById('exportResults').disabled).toBe(true);
+    expect(document.getElementById('exportLLMInteractions').disabled).toBe(true);
+  });
+
+  it('filters tests in Test Selection Modal, preserves custom subset counts, and passes testsBySuite', () => {
+    ui.openTestSelectionModal('automatic_simple');
+
+    const search = document.getElementById('testSelectionSearch');
+    search.value = 'lacz';
+    search.dispatchEvent(new Event('input'));
+
+    const labels = Array.from(document.querySelectorAll('#testSelectionList label'));
+    expect(labels.filter(l => l.style.display !== 'none')).toHaveLength(1);
+
+    // Deselect visible (only simple_1)
+    document.getElementById('deselectAllTestsBtn').click();
+    document.getElementById('saveTestSelectionBtn').click();
+
+    expect(ui.selectedTests.automatic_simple).toEqual(['simple_2']);
+    expect(document.getElementById('count-automatic_simple').textContent).toBe('(1/2 tests)');
+
+    // Subsequent dynamic count refresh must not clobber user subset selection
+    ui.updateDynamicSuiteCounts(document);
+    expect(document.getElementById('count-automatic_simple').textContent).toBe('(1/2 tests)');
+
+    const cfg = ui.getBenchmarkConfiguration();
+    expect(cfg.testsBySuite).toEqual({
+      automatic_simple: ['simple_2'],
+      automatic_complex: ['complex_1'],
+    });
+  });
+
+  it('passes current directory to showDirectoryDialog and does not open fallback when cancelled', async () => {
+    const dirInput = document.getElementById('defaultFileDirectory');
+    dirInput.value = '/custom/data/';
+    const showDirectoryDialog = vi.fn().mockResolvedValue({ success: true, canceled: true, filePaths: [] });
+    window.electronAPI = { showDirectoryDialog };
+    const fallbackSpy = vi.spyOn(ui, 'showCustomDirectoryDialog');
+
+    await ui.browseDefaultDirectory();
+
+    expect(showDirectoryDialog).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: '/custom/data/' }));
+    expect(fallbackSpy).not.toHaveBeenCalled();
+  });
+
+  it('supports every auto-computed manual score without NaN and handles Fail/Skip/Cancel cleanly', async () => {
+    const testData = {
+      testId: 'manual_01',
+      testName: 'Verify <script>alert(1)</script>',
+      category: 'ui',
+      complexity: 'simple',
+      instruction: 'Check <b>bold</b> tag escaping',
+      maxScore: 5,
+      manualVerification: '1) Item one 2) Item two 3) Item three 4) Item four',
+    };
+
+    const pending = ui.handleManualTest(testData);
+
+    // Check 3 out of 4 items => score 3, plus 4 items => score 5 (and 4 is selectable too)
+    const checkboxes = document.querySelectorAll('#manual-test-manual_01 input[type="checkbox"]');
+    expect(checkboxes).toHaveLength(4);
+    expect(document.querySelector('#manual-test-manual_01 script')).toBeNull();
+
+    // Simulate checklist auto-score of 4 (which used to fail against [5,3,2,1,0] select options)
+    ui.updateAutomaticScore('manual_01', 1, 1, 5);
+    checkboxes[0].checked = true;
+    checkboxes[1].checked = true;
+    checkboxes[2].checked = true;
+    ui.updateAutomaticScore('manual_01', 1, 1, 5);
+    expect(document.getElementById('manual-score-manual_01').value).toBe('3');
+
+    ui.completeManualTest('manual_01', 'skip');
+    const result = await pending;
+    expect(result.result).toBe('skip');
+    expect(result.manualScore).toBe(0);
+    expect(ui.manualTestLock).toBe(false);
+
+    // Verify cancelActiveManualTest unblocks a waiting dialog on Stop
+    const pending2 = ui.handleManualTest({ ...testData, testId: 'manual_02' });
+    expect(ui.manualTestLock).toBe(true);
+    ui.cancelActiveManualTest();
+    const cancelled = await pending2;
+    expect(cancelled.result).toBe('cancelled');
+    expect(ui.manualTestLock).toBe(false);
+  });
+
+  it('resets progress counters on a second run and renders safe disk-load attributes', async () => {
+    document.getElementById('completedTests').textContent = '9';
+    document.getElementById('passedTests').textContent = '7';
+    document.getElementById('failedTests').textContent = '2';
+
+    vi.spyOn(framework, 'runAllBenchmarks').mockImplementation(async options => {
+      framework.totalTestCount = 1;
+      options.onTestProgress?.(1, 'simple_1', { status: 'passed', success: true }, 'automatic_simple', 1);
+      return {
+        startTime: Date.now() - 1000,
+        endTime: Date.now(),
+        duration: 1000,
+        options,
+        overallStats: {
+          overallSuccessRate: 100,
+          passedTests: 1,
+          totalTests: 1,
+          scoreStats: { percentage: { mean: 100 } },
+        },
+        testSuiteResults: [
+          {
+            suiteId: 'automatic_simple',
+            suiteName: 'Automatic Simple Tests',
+            duration: 1000,
+            stats: { totalTests: 1, passedTests: 1, failedTests: 0 },
+            testResults: [
+              {
+                testId: 'simple_1',
+                testNumber: 1,
+                testName: 'Find <gene>',
+                score: 5,
+                maxScore: 5,
+                duration: 500,
+                status: 'passed',
+                success: true,
+                errors: [],
+                llmInteractionDataSummary: {
+                  requestProvider: 'openai',
+                  requestModel: 'gpt-4o',
+                  responseTime: 500,
+                  diskPath: "C:\\Users\\alice's\\bench\\interaction.json",
+                },
+              },
+            ],
+          },
+        ],
+      };
+    });
+
+    await ui.startMainWindowBenchmark();
+
+    expect(document.getElementById('completedTests').textContent).toBe('1/1');
+    expect(document.getElementById('passedTests').textContent).toBe('1');
+    expect(document.getElementById('failedTests').textContent).toBe('0');
+    expect(document.getElementById('exportResults').disabled).toBe(false);
+    expect(document.getElementById('exportCSVReport').disabled).toBe(false);
+    expect(document.getElementById('exportHTMLReport').disabled).toBe(false);
+    expect(document.getElementById('exportLLMInteractions').disabled).toBe(false);
+
+    const diskBtn = document.querySelector('button[data-disk-path]');
+    expect(diskBtn).not.toBeNull();
+    expect(diskBtn.getAttribute('data-disk-path')).toBe("C:\\Users\\alice's\\bench\\interaction.json");
+  });
+
+  it('cleans up drag listeners on closeBenchmarkInterface', () => {
+    const removeSpy = vi.spyOn(document, 'removeEventListener');
+    ui.closeBenchmarkInterface();
+
+    expect(removeSpy).toHaveBeenCalledWith('mousemove', expect.any(Function));
+    expect(removeSpy).toHaveBeenCalledWith('mouseup', expect.any(Function));
+    expect(ui._dragMouseMoveHandler).toBeNull();
+    expect(ui._dragMouseUpHandler).toBeNull();
+  });
+});
+
+describe('LLMBenchmarkFramework execution controls, manual evaluation, and exports', () => {
+  it('enforces stopOnError across tests and suites and computes multi-suite overall progress', async () => {
+    const framework = new window.LLMBenchmarkFramework(createMockChatManager());
+    framework.testSuites.clear();
+    framework.registerTestSuite(
+      'suite_a',
+      createMockSuite('suite_a', 'Suite A', [
+        { id: 'a1', name: 'A1', maxScore: 5 },
+        { id: 'a2', name: 'A2', maxScore: 5 },
+      ])
+    );
+    framework.registerTestSuite(
+      'suite_b',
+      createMockSuite('suite_b', 'Suite B', [{ id: 'b1', name: 'B1', maxScore: 5 }])
+    );
+
+    const executed = [];
+    const progressValues = [];
+    vi.spyOn(framework, 'runSingleTest').mockImplementation(async (test, suiteId) => {
+      executed.push(test.id);
+      const passed = test.id !== 'a1';
+      return {
+        testId: test.id,
+        testName: test.name,
+        suiteId,
+        startTime: Date.now(),
+        endTime: Date.now(),
+        duration: 10,
+        status: passed ? 'passed' : 'failed',
+        success: passed,
+        score: passed ? 5 : 0,
+        maxScore: 5,
+        errors: passed ? [] : ['Assertion failed'],
+        warnings: [],
+        metrics: {},
+      };
+    });
+
+    const results = await framework.runAllBenchmarks({
+      suites: ['suite_a', 'suite_b'],
+      stopOnError: true,
+      onTestProgress: p => progressValues.push(p),
+    });
+
+    expect(executed).toEqual(['a1']);
+    expect(results.stoppedOnError).toBe(true);
+    expect(results.testSuiteResults).toHaveLength(1);
+    expect(progressValues[progressValues.length - 1]).toBeCloseTo(1 / 3, 5);
+  });
+
+  it('pauses and resumes execution between tests', async () => {
+    const framework = new window.LLMBenchmarkFramework(createMockChatManager());
+    framework.testSuites.clear();
+    framework.registerTestSuite(
+      'suite_a',
+      createMockSuite('suite_a', 'Suite A', [
+        { id: 't1', name: 'T1', maxScore: 5 },
+        { id: 't2', name: 'T2', maxScore: 5 },
+      ])
+    );
+
+    const executed = [];
+    vi.spyOn(framework, 'runSingleTest').mockImplementation(async (test, suiteId) => {
+      executed.push(test.id);
+      if (test.id === 't1') {
+        framework.pauseBenchmark();
+      }
+      return {
+        testId: test.id,
+        testName: test.name,
+        suiteId,
+        startTime: Date.now(),
+        endTime: Date.now(),
+        duration: 5,
+        status: 'passed',
+        success: true,
+        score: 5,
+        maxScore: 5,
+        errors: [],
+        warnings: [],
+        metrics: {},
+      };
+    });
+
+    const runPromise = framework.runAllBenchmarks({ suites: ['suite_a'] });
+
+    // Give t1 time to complete and enter paused state before t2
+    await new Promise(resolve => setTimeout(resolve, 180));
+    expect(framework.isPaused).toBe(true);
+    expect(executed).toEqual(['t1']);
+
+    framework.resumeBenchmark();
+    const results = await runPromise;
+    expect(executed).toEqual(['t1', 't2']);
+    expect(results.overallStats.passedTests).toBe(2);
+  });
+
+  it('interrupts long batch delays immediately when stopBenchmark is called', async () => {
+    const framework = new window.LLMBenchmarkFramework(createMockChatManager());
+    framework.isRunning = true;
+
+    const start = Date.now();
+    const delayPromise = framework._interruptibleDelay(60000);
+    setTimeout(() => framework.stopBenchmark(), 30);
+
+    const outcome = await delayPromise;
+    expect(outcome.interrupted).toBe(true);
+    expect(Date.now() - start).toBeLessThan(1000);
+  });
+
+  it('preserves manual_score and respects Pass/Fail/Skip in manual test evaluation', async () => {
+    const framework = new window.LLMBenchmarkFramework(createMockChatManager());
+    framework.displayEvaluationStart = vi.fn();
+    framework.displayEvaluationResult = vi.fn();
+
+    const manualTest = { id: 'm1', name: 'Manual 1', evaluation: 'manual', maxScore: 5 };
+
+    const passEval = await framework.evaluateTestResult(manualTest, {
+      actualResult: { tool_name: 'navigate', manual_result: 'pass', manual_score: 4, verification_completion: 0.8 },
+    });
+    expect(passEval.success).toBe(true);
+    expect(passEval.status).toBe('passed');
+    expect(passEval.score).toBe(4);
+
+    const failEval = await framework.evaluateTestResult(manualTest, {
+      actualResult: { tool_name: 'navigate', manual_result: 'fail', manual_score: 0, verification_completion: 0 },
+    });
+    expect(failEval.success).toBe(false);
+    expect(failEval.status).toBe('failed');
+    expect(failEval.score).toBe(0);
+
+    const skipEval = await framework.evaluateTestResult(manualTest, {
+      actualResult: { tool_name: 'navigate', manual_result: 'skip', manual_score: 0, verification_completion: 0 },
+    });
+    expect(skipEval.success).toBe(false);
+    expect(skipEval.status).toBe('skipped');
+  });
+
+  it('exports JSON, CSV, and offline HTML reports without circular references or NaN', async () => {
+    const framework = new window.LLMBenchmarkFramework(createMockChatManager());
+    framework.testSuites.clear();
+    framework.registerTestSuite(
+      'automatic_simple',
+      createMockSuite('automatic_simple', 'Automatic Simple Tests', [
+        { id: 't1', number: 1, name: 'Test 1', maxScore: 5 },
+      ])
+    );
+
+    vi.spyOn(framework, 'runSingleTest').mockResolvedValue({
+      testId: 't1',
+      testNumber: 1,
+      testName: 'Test <1>',
+      suiteId: 'automatic_simple',
+      startTime: Date.now() - 200,
+      endTime: Date.now(),
+      duration: 200,
+      status: 'passed',
+      success: true,
+      score: 5,
+      maxScore: 5,
+      errors: [],
+      warnings: [],
+      metrics: { responseTime: 200 },
+      llmInteractionDataSummary: {
+        testId: 't1',
+        requestProvider: 'openai',
+        requestModel: 'gpt-4o',
+        responseTime: 200,
+        analysisIsError: false,
+      },
+    });
+
+    const results = await framework.runAllBenchmarks({
+      suites: ['automatic_simple'],
+      generateReport: true,
+      includeCharts: true,
+      includeRawData: true,
+    });
+
+    // Must serialize cleanly even with includeRawData: true
+    expect(() => JSON.stringify(results)).not.toThrow();
+
+    const json = framework.exportResults('json');
+    expect(() => JSON.parse(json)).not.toThrow();
+
+    const csv = framework.exportResults('csv');
+    expect(csv).toContain('"Test <1>"');
+    expect(csv).not.toContain('NaN');
+
+    const html = framework.exportResults('html', { includeCharts: true });
+    expect(html).not.toContain('cdn.jsdelivr.net');
+    expect(html).not.toContain('<p>Detailed analysis content</p>');
+    expect(html).toContain('Suite Success Rate (%)');
+    expect(html).toContain('Automatic Simple Tests');
+
+    const htmlNoCharts = framework.exportResults('html', { includeCharts: false });
+    expect(htmlNoCharts).not.toContain('Suite Success Rate (%)');
+  });
+
+  it('includes ManualComplexSuite in BenchmarkManager.loadTestSuites', () => {
+    const src = fs.readFileSync(path.join(process.cwd(), 'src/renderer/modules/BenchmarkManager.js'), 'utf8');
+    expect(src).toContain("'ManualComplexSuite'");
+  });
+});
