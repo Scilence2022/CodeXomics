@@ -601,7 +601,7 @@
           if (!downloadInProgress) return;
           downloadedBytes = data.downloadedBytes || downloadedBytes;
           totalBytes = data.totalBytes || totalBytes;
-          updateProgress(data.progress || 0, `Downloading: ${data.progress || 0}%`);
+          updateProgress(data.progress || 0);
         });
       }
 
@@ -875,13 +875,14 @@
 
         progressBar.style.width = percentage + '%';
         progressBar.textContent = Math.round(percentage) + '%';
-        currentStep.textContent = stepName;
+        currentStep.textContent = stepName ?? `Downloading: ${percentage}%`;
+        window.i18nManager?.bindMessage(currentStep, stepName ?? 'Downloading: {{percent}}%', { percent: percentage });
       }
 
       function updateStatus(message, status) {
         const statusIndicator = document.getElementById('statusIndicator');
         statusIndicator.className = `status-indicator status-${status}`;
-        statusIndicator.innerHTML = `<i class="fas fa-circle"></i> ${message}`;
+        statusIndicator.replaceChildren(statusIndicator.querySelector('i'), document.createTextNode(` ${message}`));
       }
 
       function logMessage(message, level = 'info') {

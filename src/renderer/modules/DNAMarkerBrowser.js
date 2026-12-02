@@ -24,69 +24,70 @@ class DNAMarkerBrowser {
     this.dialog.innerHTML = `
       <div class="modal-content">
         <header class="modal-header">
-          <h3 id="dnaMarkerBrowserTitle"><i class="fas fa-dna" aria-hidden="true"></i> DNA Marker / Ladder Browser</h3>
-          <button type="button" class="modal-close" aria-label="Close marker browser">&times;</button>
+          <h3 id="dnaMarkerBrowserTitle" data-i18n-copy><i class="fas fa-dna" aria-hidden="true"></i> DNA Marker / Ladder Browser</h3>
+          <button type="button" class="modal-close" aria-label="Close marker browser" data-i18n-copy-attrs="aria-label">&times;</button>
         </header>
         <div class="marker-browser-layout">
-          <section class="marker-browser-catalog" aria-label="Marker catalog">
+          <section class="marker-browser-catalog" aria-label="Marker catalog" data-i18n-copy-attrs="aria-label">
             <div class="marker-browser-filters">
-              <label for="dnaMarkerBrowserSearch">Search markers</label>
-              <input id="dnaMarkerBrowserSearch" type="search" placeholder="Name, brand, tag, or ID" autofocus>
+              <label for="dnaMarkerBrowserSearch" data-i18n-copy>Search markers</label>
+              <input id="dnaMarkerBrowserSearch" type="search" placeholder="Name, brand, tag, or ID" autofocus data-i18n-copy-attrs="placeholder">
               <div class="marker-browser-fields">
-                <label>Brand <select data-field="brand"><option value="">All brands</option></select></label>
-                <label>Type
+                <label data-i18n-copy>Brand <select data-field="brand"><option value="" data-i18n-copy>All brands</option></select></label>
+                <label data-i18n-copy>Type
                   <select data-field="category">
-                    <option value="">All types</option>
-                    <option value="ladder">DNA ladder</option>
-                    <option value="digest_marker">Digest marker</option>
+                    <option value="" data-i18n-copy>All types</option>
+                    <option value="ladder" data-i18n-copy>DNA ladder</option>
+                    <option value="digest_marker" data-i18n-copy>Digest marker</option>
                   </select>
                 </label>
               </div>
               <fieldset>
-                <legend>Cover fragment range (bp)</legend>
+                <legend data-i18n-copy>Cover fragment range (bp)</legend>
                 <div class="marker-browser-fields">
                   <input data-field="min" type="number" min="1" step="1" placeholder="From"
-                    aria-label="From (bp)" aria-describedby="dnaMarkerRangeError">
+                    aria-label="From (bp)" aria-describedby="dnaMarkerRangeError" data-i18n-copy-attrs="placeholder aria-label">
                   <input data-field="max" type="number" min="1" step="1" placeholder="To"
-                    aria-label="To (bp)" aria-describedby="dnaMarkerRangeError">
+                    aria-label="To (bp)" aria-describedby="dnaMarkerRangeError" data-i18n-copy-attrs="placeholder aria-label">
                 </div>
-                <p id="dnaMarkerRangeError" class="marker-browser-error" aria-live="polite"></p>
+                <p id="dnaMarkerRangeError" class="marker-browser-error" data-i18n-copy aria-live="polite"></p>
               </fieldset>
             </div>
             <div class="marker-browser-result-bar">
               <p data-field="count" role="status"></p>
-              <button type="button" class="btn marker-browser-button" data-action="clear">Clear filters</button>
+              <button type="button" class="btn marker-browser-button" data-action="clear" data-i18n-copy>Clear filters</button>
             </div>
-            <div class="marker-browser-results" role="radiogroup" aria-label="Matching markers"></div>
-            <p class="marker-browser-empty" hidden></p>
+            <div class="marker-browser-results" role="radiogroup" aria-label="Matching markers" data-i18n-copy-attrs="aria-label"></div>
+            <p class="marker-browser-empty" data-i18n-copy hidden></p>
           </section>
-          <section class="marker-browser-detail" aria-label="Marker details" hidden>
+          <section class="marker-browser-detail" aria-label="Marker details" hidden data-i18n-copy-attrs="aria-label">
             <div class="marker-browser-selection">
               <div class="marker-browser-identity">
                 <p data-field="summary"></p>
                 <h4 data-field="name"></h4>
               </div>
-              <label class="marker-browser-compare">Compare with
+              <label class="marker-browser-compare" data-i18n-copy>Compare with
                 <select data-field="compare"></select>
               </label>
             </div>
             <div class="marker-browser-profile">
               <figure class="marker-browser-figure">
                 <figcaption>
-                  <strong>Band profile</strong>
-                  <span>Log scale (bp) · schematic</span>
+                  <strong data-i18n-copy>Band profile</strong>
+                  <span data-i18n-copy>Log scale (bp) · schematic</span>
                 </figcaption>
                 <div class="marker-browser-chart" aria-hidden="true"></div>
                 <p class="marker-browser-shared-bands" hidden></p>
               </figure>
               <div class="marker-browser-band-details"></div>
             </div>
-            <p class="marker-browser-copy-status" role="status"></p>
+            <p class="marker-browser-copy-status" data-i18n-copy role="status"></p>
           </section>
         </div>
       </div>
     `;
     document.body.append(this.dialog);
+    window.i18nManager?.observeDOM(this.dialog);
 
     this.fields = Object.fromEntries(
       Array.from(this.dialog.querySelectorAll('[data-field]'), el => [el.dataset.field, el])
@@ -199,6 +200,11 @@ class DNAMarkerBrowser {
 
     this.clearButton.disabled = !search.value && !brand.value && !category.value && !range.lower && !range.invalid;
     count.textContent = range.invalid ? 'Check fragment range' : `${matches.length} of ${this.markers.length} markers`;
+    window.i18nManager?.bindMessage(
+      count,
+      range.invalid ? 'Check fragment range' : '{{matches}} of {{total}} markers',
+      { matches: matches.length, total: this.markers.length }
+    );
     this.empty.hidden = range.invalid || matches.length > 0;
     this.empty.textContent = this.markers.length
       ? 'No markers match these filters.'
@@ -235,7 +241,9 @@ class DNAMarkerBrowser {
     const options = this.markers
       .filter(marker => marker.id !== id)
       .map(marker => new Option(`${marker.name} · ${marker.brand}`, marker.id));
-    compare.replaceChildren(new Option('No comparison', ''), ...options);
+    const noComparison = new Option('No comparison', '');
+    noComparison.dataset.i18nCopy = '';
+    compare.replaceChildren(noComparison, ...options);
     compare.value = this.database?.has(comparisonId) ? comparisonId : '';
     this.renderDetails();
   }
@@ -245,16 +253,22 @@ class DNAMarkerBrowser {
     const comparison = this.database.get(this.fields.compare.value);
     const markers = comparison ? [primary, comparison] : [primary];
     this.fields.name.textContent = primary.name;
-    this.fields.summary.textContent = `${primary.brand} · ${DNAMarkerBrowser.categories[primary.category]}`;
+    const category = DNAMarkerBrowser.categories[primary.category];
+    this.fields.summary.textContent = `${primary.brand} · ${category}`;
+    window.i18nManager?.bindMessage(this.fields.summary, `{{brand}} · ${category}`, { brand: primary.brand });
     this.copyRequest++;
     this.copyStatus.textContent = '';
 
     this.sharedBands.hidden = !comparison;
     if (comparison) {
       const sizes = primary.sizes.filter(size => comparison.sizes.includes(size)).sort((a, b) => b - a);
-      this.sharedBands.textContent = sizes.length
-        ? `Shared sizes (bp) · ${sizes.map(size => this.format.format(size)).join(' · ')}`
-        : 'No shared band sizes';
+      const formattedSizes = sizes.map(size => this.format.format(size)).join(' · ');
+      this.sharedBands.textContent = sizes.length ? `Shared sizes (bp) · ${formattedSizes}` : 'No shared band sizes';
+      window.i18nManager?.bindMessage(
+        this.sharedBands,
+        sizes.length ? 'Shared sizes (bp) · {{sizes}}' : 'No shared band sizes',
+        { sizes: formattedSizes }
+      );
     }
 
     this.renderChart(markers);
@@ -312,13 +326,17 @@ class DNAMarkerBrowser {
 
     const heading = document.createElement('h5');
     heading.textContent = comparing ? `${['A', 'B'][index]} · ${marker.name}` : 'Band sizes';
+    if (!comparing) heading.dataset.i18nCopy = '';
     const metrics = document.createElement('p');
     metrics.className = 'marker-browser-metrics';
-    metrics.textContent = `${sizes.length} bands · ${this.formatRange(marker.sizeRange)}`;
+    const range = this.formatRange(marker.sizeRange);
+    metrics.textContent = `${sizes.length} bands · ${range}`;
+    window.i18nManager?.bindMessage(metrics, '{{count}} bands · {{range}}', { count: sizes.length, range });
 
     const bands = document.createElement('ul');
     bands.className = 'marker-browser-band-list';
     bands.setAttribute('aria-label', 'Band sizes in base pairs');
+    bands.dataset.i18nCopyAttrs = 'aria-label';
     bands.replaceChildren(
       ...sizes.map(size => {
         const item = document.createElement('li');
@@ -332,6 +350,7 @@ class DNAMarkerBrowser {
     const agarose = document.createElement('span');
     const [low, high] = marker.recommendedGel.map(value => value.toFixed(1));
     agarose.textContent = `Catalog agarose range ${low}–${high}%`;
+    window.i18nManager?.bindMessage(agarose, 'Catalog agarose range {{low}}–{{high}}%', { low, high });
     const id = document.createElement('code');
     id.textContent = marker.id;
     metadata.append(agarose, id);
@@ -348,7 +367,9 @@ class DNAMarkerBrowser {
       button.dataset.copy = kind;
       button.dataset.marker = marker.id;
       button.textContent = label;
+      button.dataset.i18nCopy = '';
       button.setAttribute('aria-label', `${label} for ${marker.name}`);
+      window.i18nManager?.bindMessage(button, `${label} for {{marker}}`, { marker: marker.name }, 'aria-label');
       actions.append(button);
     }
 

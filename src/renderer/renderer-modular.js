@@ -1643,11 +1643,13 @@ class GenomeBrowser {
         : 'Not available'
     );
 
-    // Show alert with basic performance info
+    const i18n = window.i18nManager;
+    const copy = text => i18n?.copy(text) ?? text;
+    const memory = performance.memory
+      ? `${Math.round(performance.memory.usedJSHeapSize / 1024 / 1024)} MB`
+      : copy('Not available');
     notify(
-      `Performance Monitor\n\nMemory Usage: ${
-        performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1024 / 1024) + ' MB' : 'Not available'
-      }\n\nCheck console for detailed information.`,
+      `${copy('Performance Monitor')}\n\n${copy('Memory Usage:')} ${memory}\n\n${copy('Check console for detailed information.')}`,
       'info'
     );
   }
@@ -1664,7 +1666,12 @@ class GenomeBrowser {
       readsManager: !!this.readsManager,
     });
 
-    notify('Console Logger activated!\n\nCheck the browser console for detailed logging information.', 'info');
+    const i18n = window.i18nManager;
+    const copy = text => i18n?.copy(text) ?? text;
+    notify(
+      `${copy('Console Logger activated!')}\n\n${copy('Check the browser console for detailed logging information.')}`,
+      'info'
+    );
   }
 
   setupMCPModalListeners() {

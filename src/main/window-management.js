@@ -19,6 +19,7 @@ const circosWindows = new WeakMap();
 let mainWindow;
 let currentActiveWindow;
 let toolMenuTemplates;
+let interfaceCopy = text => text;
 
 // External function references (set by main module)
 let generateWindowId;
@@ -43,6 +44,7 @@ function openDevToolsInDevelopment(browserWindow) {
 
 function setWindowMgmtDependencies(deps) {
   if (deps.mainWindow !== undefined) mainWindow = deps.mainWindow;
+  if (deps.i18n?.interfaceCopy) interfaceCopy = deps.i18n.interfaceCopy;
   if (deps.currentActiveWindow !== undefined) currentActiveWindow = deps.currentActiveWindow;
   if (deps.toolMenuTemplates !== undefined) toolMenuTemplates = deps.toolMenuTemplates;
   if (deps.generateWindowId !== undefined) generateWindowId = deps.generateWindowId;
@@ -201,6 +203,14 @@ function showSettingsError(title, message) {
       duration: 8000,
     });
   }
+}
+
+function reportExternalToolLoadError(tool, detail, modal = false) {
+  const title = interfaceCopy('Could not open {{tool}}').replace('{{tool}}', () => tool);
+  const hint = interfaceCopy('Check the configured URL in Settings → External Tools and try again.');
+  const message = detail ? `${hint}\n\n${detail}` : hint;
+  if (modal) dialog.showErrorBox(title, message);
+  else showSettingsError(title, message);
 }
 
 // Helper function to safely send message to current main window
@@ -863,45 +873,8 @@ async function createProGenFixerWindow() {
       console.log('🔒 ProGenFixer window closed');
     });
 
-    // Handle navigation errors
-    progenFixerWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
-      console.error('❌ ProGenFixer window failed to load:', errorDescription);
-      console.error('❌ Error code:', errorCode);
-      console.error('❌ Validated URL:', validatedURL);
-
-      // Show user-friendly error page
-      progenFixerWindow.loadURL(`data:text/html,
-        <html>
-          <head>
-            <title>ProGenFixer - Connection Error</title>
-            <style>
-              body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; 
-                     text-align: center; padding: 50px; background: #f5f5f5; color: #333; }
-              h1 { color: #e74c3c; }
-              .error-code { color: #7f8c8d; font-size: 14px; }
-              button { padding: 10px 20px; margin: 5px; border: none; border-radius: 5px; cursor: pointer; }
-            </style>
-          </head>
-          <body>
-            <h1>🔧 ProGenFixer Unavailable</h1>
-            <p>Could not connect to ProGenFixer at:</p>
-            <p><strong>${validatedURL}</strong></p>
-            <p class="error-code">Error ${errorCode}: ${errorDescription}</p>
-            <div style="margin-top: 30px;">
-              <button onclick="window.location.reload()" style="background: #3498db; color: white;">
-                🔄 Retry
-              </button>
-              <button onclick="window.close()" style="background: #95a5a6; color: white;">
-                ❌ Close
-              </button>
-            </div>
-            <div style="margin-top: 20px; font-size: 14px; color: #7f8c8d;">
-              <p>Please check if the ProGenFixer service is accessible.</p>
-              <p>You can configure the URL in General Settings → Features → External Tools.</p>
-            </div>
-          </body>
-        </html>
-      `);
+    progenFixerWindow.webContents.on('did-fail-load', (_event, errorCode, description, _url, isMainFrame) => {
+      if (isMainFrame && errorCode !== -3) reportExternalToolLoadError('ProGenFixer', description);
     });
 
     // Add additional event listeners for debugging
@@ -922,11 +895,7 @@ async function createProGenFixerWindow() {
     console.error('❌ Error creating ProGenFixer window:', error);
     console.error('❌ Error stack:', error.stack);
 
-    // Show error dialog
-    dialog.showErrorBox(
-      'Error Opening ProGenFixer',
-      `Failed to create ProGenFixer window: ${error.message}\n\nPlease check if the service is accessible at https://progenfixer.biodesign.ac.cn`
-    );
+    reportExternalToolLoadError('ProGenFixer', error.message, true);
   }
 }
 
@@ -1019,8 +988,6 @@ async function createDeepGeneResearchWindow(params = {}) {
       console.log('🎉 Deep Gene Research window ready to show');
       deepGeneResearchWindow.show();
       deepGeneResearchWindow.focus();
-      // Set specialized menu for Deep Gene Research window
-      createDeepGeneResearchMenu(deepGeneResearchWindow);
       console.log('✅ Deep Gene Research window opened successfully');
 
       // Enable keyboard shortcuts for copy/paste
@@ -1060,6 +1027,7 @@ async function createDeepGeneResearchWindow(params = {}) {
 
     // Also try to show immediately after load
     console.log('🚀 Attempting immediate show...');
+    createDeepGeneResearchMenu(deepGeneResearchWindow);
     deepGeneResearchWindow.show();
     deepGeneResearchWindow.focus();
 
@@ -1069,8 +1037,6 @@ async function createDeepGeneResearchWindow(params = {}) {
         console.log('⚠️ Deep Gene Research window ready-to-show timeout, forcing show');
         deepGeneResearchWindow.show();
         deepGeneResearchWindow.focus();
-        // Also set menu if it hasn't been set yet
-        createDeepGeneResearchMenu(deepGeneResearchWindow);
       }
     }, 3000);
 
@@ -1087,36 +1053,8 @@ async function createDeepGeneResearchWindow(params = {}) {
       console.log('Deep Gene Research window closed');
     });
 
-    // Handle navigation errors
-    deepGeneResearchWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
-      console.error('❌ Deep Gene Research window failed to load:', errorDescription);
-      console.error('❌ Error code:', errorCode);
-      console.error('❌ Validated URL:', validatedURL);
-
-      // Show error page
-      deepGeneResearchWindow.loadURL(`data:text/html,
-        <html>
-          <head><title>Deep Gene Research - Connection Error</title></head>
-          <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 40px; text-align: center;">
-            <h1 style="color: #e74c3c;">🔗 Connection Error</h1>
-            <p>Unable to connect to Deep Gene Research service.</p>
-            <p><strong>URL:</strong> ${deepGeneResearchUrl}</p>
-            <p><strong>Error:</strong> ${errorDescription}</p>
-            <div style="margin-top: 30px;">
-              <button onclick="window.location.reload()" style="padding: 10px 20px; background: #3498db; color: white; border: none; border-radius: 5px; cursor: pointer; margin: 5px;">
-                🔄 Retry
-              </button>
-              <button onclick="window.close()" style="padding: 10px 20px; background: #95a5a6; color: white; border: none; border-radius: 5px; cursor: pointer; margin: 5px;">
-                ❌ Close
-              </button>
-            </div>
-            <div style="margin-top: 20px; font-size: 14px; color: #7f8c8d;">
-              <p>Please check if the Deep Gene Research service is running at the configured URL.</p>
-              <p>You can configure the URL in General Settings → Features → External Tools.</p>
-            </div>
-          </body>
-        </html>
-      `);
+    deepGeneResearchWindow.webContents.on('did-fail-load', (_event, errorCode, description, _url, isMainFrame) => {
+      if (isMainFrame && errorCode !== -3) reportExternalToolLoadError('Deep Gene Research', description);
     });
 
     // Add additional event listeners for debugging
@@ -1162,11 +1100,7 @@ async function createDeepGeneResearchWindow(params = {}) {
   } catch (error) {
     console.error('Error creating Deep Gene Research window:', error);
 
-    // Show error dialog
-    dialog.showErrorBox(
-      'Error Opening Deep Gene Research',
-      `Failed to create Deep Gene Research window: ${error.message}\n\nPlease check if the service is running at http://localhost:3000/`
-    );
+    reportExternalToolLoadError('Deep Gene Research', error.message, true);
   }
 }
 
@@ -1268,15 +1202,8 @@ async function createChopchopWindow() {
       console.log('🔒 CHOPCHOP window closed');
     });
 
-    // Handle navigation errors
-    chopchopWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
-      console.error('❌ CHOPCHOP window failed to load:', errorDescription);
-      console.error('❌ Error code:', errorCode);
-      console.error('❌ Validated URL:', validatedURL);
-      showSettingsError(
-        'Failed to load CHOPCHOP CRISPR Toolbox',
-        `Could not load ${validatedURL}. Please check the URL in General Settings → Features → External Tools.`
-      );
+    chopchopWindow.webContents.on('did-fail-load', (_event, errorCode, description, _url, isMainFrame) => {
+      if (isMainFrame && errorCode !== -3) reportExternalToolLoadError('CHOPCHOP CRISPR Toolbox', description);
     });
 
     // Add additional event listeners for debugging
@@ -1323,7 +1250,7 @@ async function createChopchopWindow() {
   } catch (error) {
     console.error('❌ Error creating CHOPCHOP window:', error);
     console.error('❌ Error stack:', error.stack);
-    showSettingsError('Error opening CHOPCHOP CRISPR Toolbox', `Failed to open CHOPCHOP window: ${error.message}`);
+    reportExternalToolLoadError('CHOPCHOP CRISPR Toolbox', error.message);
   }
 }
 
@@ -1370,19 +1297,15 @@ async function createCustomExternalToolWindow(toolData) {
       console.log(`🔒 Custom external tool window closed: ${toolData.name}`);
     });
 
-    // Handle navigation errors
-    customToolWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
-      console.error(`❌ Custom external tool failed to load: ${errorDescription}`);
-      showSettingsError(
-        `Failed to load ${toolData.name}`,
-        `Could not load ${validatedURL}. Please check the URL configuration.`
-      );
+    customToolWindow.webContents.on('did-fail-load', (_event, errorCode, description, _url, isMainFrame) => {
+      if (isMainFrame && errorCode !== -3) reportExternalToolLoadError(toolData.name, description);
     });
 
     console.log(`✅ Custom external tool window created: ${toolData.name}`);
   } catch (error) {
-    console.error(`❌ Error creating custom external tool window for ${toolData.name}:`, error);
-    showSettingsError(`Error opening ${toolData.name}`, `Failed to open ${toolData.name}: ${error.message}`);
+    const name = toolData?.name || interfaceCopy('External tool');
+    console.error(`❌ Error creating custom external tool window for ${name}:`, error);
+    reportExternalToolLoadError(name, error.message);
   }
 }
 

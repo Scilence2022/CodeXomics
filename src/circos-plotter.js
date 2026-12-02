@@ -594,11 +594,13 @@ class CircosPlotter {
     select.parentElement.hidden = !this.wigNames?.length;
     select.replaceChildren(...(this.wigNames || []).map(name => new Option(name, name)));
     select.value = this.wigName || '';
-    document.getElementById('gcWindowHint').textContent = !canCalculate
-      ? this.data?.metadata.gcWindowSize
-        ? `Stored window: ${window.CircosScene.formatBp(this.data.metadata.gcWindowSize)}`
-        : 'Load a genome from the browser to calculate GC tracks.'
-      : 'Calculated from A, C, G and T. GC content omits windows without A/C/G/T. Skew omits windows without G/C.';
+    const windowSize = this.data?.metadata.gcWindowSize;
+    const gcHint = canCalculate
+      ? 'Calculated from A, C, G and T. GC content omits windows without A/C/G/T. Skew omits windows without G/C.'
+      : windowSize
+        ? 'Stored window: {{size}}'
+        : 'Load a genome from the browser to calculate GC tracks.';
+    this.setMessage('gcWindowHint', gcHint, windowSize ? { size: window.CircosScene.formatBp(windowSize) } : {});
     document.getElementById('wigTrackHint').hidden = Boolean(this.wigNames?.length || this.trackData.wig?.length);
     document.getElementById('themeSelect').value = this.currentTheme;
     document.getElementById('chromosomeOrderSelect').value = this.chromosomeOrder;
@@ -636,8 +638,17 @@ class CircosPlotter {
     }
   }
 
-  updateStatus(message, type = this.data ? 'connected' : '') {
-    document.getElementById('statusText').textContent = message;
+  setMessage(id, message, values = {}) {
+    const element = document.getElementById(id);
+    if (window.i18nManager) {
+      window.i18nManager.bindMessage(element, message, values);
+    } else {
+      element.textContent = message.replace(/\{\{(\w+)\}\}/g, (match, name) => values[name] ?? match);
+    }
+  }
+
+  updateStatus(message, type = this.data ? 'connected' : '', values) {
+    this.setMessage('statusText', message, values);
     document.getElementById('statusDot').className = `status-dot ${type}`;
   }
 
@@ -649,9 +660,13 @@ class CircosPlotter {
     this.title.textContent = dataTitle || 'Circos Genome Plotter';
     const label =
       this.source === 'genome' ? 'Genome browser' : this.source === 'sample' ? 'Example data' : 'Imported data';
-    this.updateStatus(
-      `${label} · ${totalChromosomes} seq · ${totalGenes.toLocaleString()} features · ${window.CircosScene.formatBp(totalLength)}${invalidFeatures ? ` · ${invalidFeatures} features skipped` : ''}`
-    );
+    const template = `${label} · {{sequences}} seq · {{features}} features · {{length}}`;
+    this.updateStatus(invalidFeatures ? template + ' · {{skipped}} features skipped' : template, 'connected', {
+      sequences: totalChromosomes,
+      features: totalGenes.toLocaleString(),
+      length: window.CircosScene.formatBp(totalLength),
+      skipped: invalidFeatures,
+    });
   }
 
   setData(input, source, wigNames = []) {
@@ -710,7 +725,7 @@ class CircosPlotter {
     delete this.trackData.gc_skew;
     this.trackWindowSize = null;
     this.redrawPlot();
-    document.getElementById('gcWindowHint').textContent = 'Calculating GC tracks…';
+    this.setMessage('gcWindowHint', 'Calculating GC tracks…');
     try {
       const result = await this.api.getCircosTracks({ windowSize });
       if (request !== this.gcRequest) return;
@@ -718,15 +733,19 @@ class CircosPlotter {
       this.trackData.gc_content = result.gc_content;
       this.trackData.gc_skew = result.gc_skew;
       this.trackWindowSize = result.windowSize;
-      document.getElementById('gcWindowHint').textContent =
+      this.setMessage(
+        'gcWindowHint',
         result.windowSize === windowSize
-          ? `Computed at ${window.CircosScene.formatBp(result.windowSize)} · A/C/G/T bases`
-          : `Computed at ${window.CircosScene.formatBp(result.windowSize)} to limit the number of windows.`;
+          ? 'Computed at {{size}} · A/C/G/T bases'
+          : 'Computed at {{size}} to limit the number of windows.',
+        { size: window.CircosScene.formatBp(result.windowSize) }
+      );
+
       this.redrawPlot();
     } catch (error) {
       if (request !== this.gcRequest) return;
       this.requestedGCWindow = null;
-      document.getElementById('gcWindowHint').textContent = error.message;
+      this.setMessage('gcWindowHint', error.message);
       this.updateStatus(error.message, 'error');
     }
   }
@@ -738,7 +757,7 @@ class CircosPlotter {
     delete this.trackData.wig;
     this.renderedWigName = null;
     this.redrawPlot();
-    this.updateStatus(`Loading WIG track ${wigName}…`, 'loading');
+    this.updateStatus('Loading WIG track {{name}}…', 'loading', { name: wigName });
     try {
       const result = await this.api.getCircosTracks({ wigName });
       if (request !== this.wigRequest || wigName !== this.wigName) return;

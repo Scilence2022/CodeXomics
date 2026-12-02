@@ -33,83 +33,83 @@ class RestrictionEnzymeBrowser {
     this.dialog.innerHTML = `
       <div class="modal-content">
         <header class="modal-header">
-          <h3 id="enzymeBrowserTitle"><i class="fas fa-cut" aria-hidden="true"></i> Restriction Enzyme Browser</h3>
-          <button type="button" class="modal-close" aria-label="Close enzyme browser">&times;</button>
+          <h3 id="enzymeBrowserTitle" data-i18n-copy><i class="fas fa-cut" aria-hidden="true"></i> Restriction Enzyme Browser</h3>
+          <button type="button" class="modal-close" aria-label="Close enzyme browser" data-i18n-copy-attrs="aria-label">&times;</button>
         </header>
         <div class="enzyme-browser-workspace">
-          <div class="enzyme-browser-filters" role="group" aria-label="Filter enzymes">
-            <label class="enzyme-browser-search">
+          <div class="enzyme-browser-filters" role="group" aria-label="Filter enzymes" data-i18n-copy-attrs="aria-label">
+            <label class="enzyme-browser-search" data-i18n-copy>
               Search enzymes
               <span>
                 <i class="fas fa-search" aria-hidden="true"></i>
                 <input id="enzymeBrowserSearch" data-field="search" type="search"
-                  placeholder="Name, alias, or recognition sequence" spellcheck="false" autofocus>
+                  placeholder="Name, alias, or recognition sequence" spellcheck="false" autofocus data-i18n-copy-attrs="placeholder">
               </span>
             </label>
-            <label>End type
-              <select data-field="end"><option value="">All ends</option></select>
+            <label data-i18n-copy>End type
+              <select data-field="end"><option value="" data-i18n-copy>All ends</option></select>
             </label>
-            <label>Site length
-              <select data-field="length"><option value="">Any length</option></select>
+            <label data-i18n-copy>Site length
+              <select data-field="length"><option value="" data-i18n-copy>Any length</option></select>
             </label>
-            <label>Enzyme set
+            <label data-i18n-copy>Enzyme set
               <select data-field="set">
-                <option value="">All enzymes</option>
-                <option value="commercial">Commercial listings</option>
-                <option value="nonredundant">Nonredundant commercial</option>
-                <option value="long">6+ bp cutters</option>
-                <option value="outside">Outside-site cutters</option>
-                <option value="typeIIs">Type IIS (verified)</option>
-                <option value="nicking">Nicking enzymes</option>
+                <option value="" data-i18n-copy>All enzymes</option>
+                <option value="commercial" data-i18n-copy>Commercial listings</option>
+                <option value="nonredundant" data-i18n-copy>Nonredundant commercial</option>
+                <option value="long" data-i18n-copy>6+ bp cutters</option>
+                <option value="outside" data-i18n-copy>Outside-site cutters</option>
+                <option value="typeIIs" data-i18n-copy>Type IIS (verified)</option>
+                <option value="nicking" data-i18n-copy>Nicking enzymes</option>
               </select>
             </label>
-            <label>Supplier
-              <select data-field="supplier"><option value="">All suppliers</option></select>
+            <label data-i18n-copy>Supplier
+              <select data-field="supplier"><option value="" data-i18n-copy>All suppliers</option></select>
             </label>
           </div>
           <div class="enzyme-browser-layout">
-            <section class="enzyme-browser-catalog" aria-label="Enzyme catalog">
+            <section class="enzyme-browser-catalog" aria-label="Enzyme catalog" data-i18n-copy-attrs="aria-label">
               <div class="enzyme-browser-result-bar">
                 <p data-field="count" role="status"></p>
-                <button type="button" class="btn enzyme-browser-button" data-action="clear">Clear filters</button>
+                <button type="button" class="btn enzyme-browser-button" data-action="clear" data-i18n-copy>Clear filters</button>
               </div>
-              <div id="enzymeBrowserResults" role="radiogroup" aria-label="Matching enzymes"></div>
-              <p class="enzyme-browser-empty" hidden></p>
+              <div id="enzymeBrowserResults" role="radiogroup" aria-label="Matching enzymes" data-i18n-copy-attrs="aria-label"></div>
+              <p class="enzyme-browser-empty" data-i18n-copy hidden></p>
             </section>
-            <section class="enzyme-browser-detail" aria-label="Enzyme details" hidden>
+            <section class="enzyme-browser-detail" aria-label="Enzyme details" hidden data-i18n-copy-attrs="aria-label">
               <div class="enzyme-browser-identity">
-                <p data-field="typeLabel"></p>
+                <p data-field="typeLabel" data-i18n-copy></p>
                 <h4 data-field="name"></h4>
               </div>
               <dl class="enzyme-browser-metrics">
-                <div><dt>Recognition sequence</dt><dd><code data-field="recognition"></code></dd></div>
-                <div><dt>Site length</dt><dd data-field="lengthLabel"></dd></div>
-                <div><dt>Cleavage end</dt><dd data-field="endLabel"></dd></div>
+                <div><dt data-i18n-copy>Recognition sequence</dt><dd><code data-field="recognition"></code></dd></div>
+                <div><dt data-i18n-copy>Site length</dt><dd data-field="lengthLabel"></dd></div>
+                <div><dt data-i18n-copy>Cleavage end</dt><dd data-field="endLabel"></dd></div>
               </dl>
               <figure class="enzyme-browser-cleavage" aria-labelledby="enzymeBrowserCleavageTitle">
                 <figcaption>
-                  <strong id="enzymeBrowserCleavageTitle">Cleavage pattern</strong>
-                  <button type="button" class="btn enzyme-browser-button" data-action="copy">
+                  <strong id="enzymeBrowserCleavageTitle" data-i18n-copy>Cleavage pattern</strong>
+                  <button type="button" class="btn enzyme-browser-button" data-action="copy" data-i18n-copy>
                     <i class="far fa-copy" aria-hidden="true"></i> Copy sequence
                   </button>
                 </figcaption>
                 <div class="enzyme-browser-strands" aria-hidden="true"></div>
                 <div class="enzyme-browser-offsets">
                   <dl>
-                    <div><dt>Top strand offset</dt><dd data-field="topCut"></dd></div>
-                    <div><dt>Bottom strand offset</dt><dd data-field="bottomCut"></dd></div>
+                    <div><dt data-i18n-copy>Top strand offset</dt><dd data-field="topCut" data-i18n-copy></dd></div>
+                    <div><dt data-i18n-copy>Bottom strand offset</dt><dd data-field="bottomCut" data-i18n-copy></dd></div>
                   </dl>
-                  <p data-field="offsetHint"></p>
+                  <p data-field="offsetHint" data-i18n-copy></p>
                 </div>
               </figure>
-              <p class="enzyme-browser-copy-status" role="status"></p>
+              <p class="enzyme-browser-copy-status" role="status" data-i18n-copy></p>
               <dl class="enzyme-browser-catalog-details">
-                <div><dt>Listed suppliers</dt><dd data-field="suppliers"></dd></div>
-                <div><dt>Data source</dt><dd data-field="source"></dd></div>
-                <div data-field="aliasesRow"><dt>Lookup aliases</dt><dd data-field="aliases"></dd></div>
+                <div><dt data-i18n-copy>Listed suppliers</dt><dd data-field="suppliers" data-i18n-copy></dd></div>
+                <div><dt data-i18n-copy>Data source</dt><dd data-field="source" data-i18n-copy></dd></div>
+                <div data-field="aliasesRow"><dt data-i18n-copy>Lookup aliases</dt><dd data-field="aliases"></dd></div>
               </dl>
               <section class="enzyme-browser-related" aria-labelledby="enzymeBrowserRelatedTitle" hidden>
-                <h5 id="enzymeBrowserRelatedTitle">Same recognition sequence</h5>
+                <h5 id="enzymeBrowserRelatedTitle" data-i18n-copy>Same recognition sequence</h5>
                 <ul></ul>
               </section>
             </section>
@@ -118,6 +118,7 @@ class RestrictionEnzymeBrowser {
       </div>
     `;
     document.body.append(this.dialog);
+    window.i18nManager?.observeDOM(this.dialog);
 
     this.fields = Object.fromEntries(
       Array.from(this.dialog.querySelectorAll('[data-field]'), element => [element.dataset.field, element])
@@ -163,7 +164,9 @@ class RestrictionEnzymeBrowser {
     });
 
     for (const [value, label] of Object.entries(RestrictionEnzymeBrowser.endLabels)) {
-      this.fields.end.add(new Option(label, value));
+      const option = new Option(label, value);
+      option.dataset.i18nCopy = '';
+      this.fields.end.add(option);
     }
   }
 
@@ -181,18 +184,19 @@ class RestrictionEnzymeBrowser {
       this.enzymes = (catalog?.getAll() ?? []).sort((a, b) => collator.compare(a.name, b.name));
       const lengths = [...new Set(this.enzymes.map(enzyme => enzyme.recognitionLength))].sort((a, b) => a - b);
       const previousLength = this.fields.length.value;
+      const anyLength = new Option('Any length', '');
+      anyLength.dataset.i18nCopy = '';
       this.fields.length.replaceChildren(
-        new Option('Any length', ''),
+        anyLength,
         ...lengths.map(length => new Option(`${length} bp`, String(length)))
       );
       this.fields.length.value = lengths.includes(Number(previousLength)) ? previousLength : '';
 
       const selectedSupplier = this.fields.supplier.value;
       const suppliers = Object.entries(catalog?.supplierNames ?? {}).sort((a, b) => collator.compare(a[1], b[1]));
-      this.fields.supplier.replaceChildren(
-        new Option('All suppliers', ''),
-        ...suppliers.map(([code, name]) => new Option(name, code))
-      );
+      const allSuppliers = new Option('All suppliers', '');
+      allSuppliers.dataset.i18nCopy = '';
+      this.fields.supplier.replaceChildren(allSuppliers, ...suppliers.map(([code, name]) => new Option(name, code)));
       this.fields.supplier.value = Object.hasOwn(catalog?.supplierNames ?? {}, selectedSupplier)
         ? selectedSupplier
         : '';
@@ -242,6 +246,10 @@ class RestrictionEnzymeBrowser {
 
     this.clearButton.disabled = !search.value && !end.value && !length.value && !set.value && !supplier.value;
     count.textContent = `${this.matches.length} of ${this.enzymes.length} enzymes`;
+    window.i18nManager?.bindMessage(count, '{{matches}} of {{total}} enzymes', {
+      matches: this.matches.length,
+      total: this.enzymes.length,
+    });
     this.results.hidden = this.matches.length === 0;
     this.empty.hidden = this.matches.length > 0;
     this.empty.textContent = this.enzymes.length
@@ -269,6 +277,7 @@ class RestrictionEnzymeBrowser {
     name.textContent = enzyme.name;
     const end = document.createElement('span');
     end.className = 'enzyme-browser-row-end';
+    end.dataset.i18nCopy = '';
     end.textContent = RestrictionEnzymeBrowser.endLabels[enzyme.overhangType];
     const recognition = document.createElement('code');
     recognition.textContent = enzyme.recognition;
@@ -295,6 +304,9 @@ class RestrictionEnzymeBrowser {
     fields.lengthLabel.textContent = `${enzyme.recognitionLength} bp`;
     const endLabel = RestrictionEnzymeBrowser.endLabels[enzyme.overhangType];
     fields.endLabel.textContent = enzyme.overhangLength ? `${endLabel} · ${enzyme.overhangLength} nt` : endLabel;
+    window.i18nManager?.bindMessage(fields.endLabel, enzyme.overhangLength ? `${endLabel} · {{length}} nt` : endLabel, {
+      length: enzyme.overhangLength,
+    });
     fields.topCut.textContent = enzyme.topCut === null ? 'No cut' : `${enzyme.topCut} nt`;
     fields.bottomCut.textContent = enzyme.bottomCut === null ? 'No cut' : `${enzyme.bottomCut} nt`;
     fields.suppliers.textContent = enzyme.suppliers.join(', ') || 'No supplier listed in the source';
@@ -361,7 +373,10 @@ class RestrictionEnzymeBrowser {
         button.dataset.enzyme = entry.name;
         button.textContent = entry.name;
         if (entry.cleavageKey !== enzyme.cleavageKey) {
-          button.textContent += ' · different cut';
+          const note = document.createElement('span');
+          note.append('different cut');
+          note.dataset.i18nCopy = '';
+          button.append(' · ', note);
         }
         item.append(button);
         return item;

@@ -15,6 +15,15 @@ class Evo2UI {
     return this.modal.querySelector(`#evo2${id}`);
   }
 
+  setMessage(id, template, values = {}) {
+    const element = this.element(id);
+    if (window.i18nManager) {
+      window.i18nManager.bindMessage(element, template, values);
+    } else {
+      element.textContent = template.replace(/\{\{(\w+)\}\}/g, (match, name) => values[name] ?? match);
+    }
+  }
+
   ensureModal() {
     if (this.modal) return;
     this.modal = document.createElement('div');
@@ -25,58 +34,58 @@ class Evo2UI {
     this.modal.setAttribute('aria-labelledby', 'evo2Title');
     this.modal.innerHTML = `
       <div class="modal-content large resizable">
-        <div class="modal-header"><h3 id="evo2Title">Evo 2 · DNA Generation</h3>
+        <div class="modal-header"><h3 id="evo2Title" data-i18n-copy>Evo 2 · DNA Generation</h3>
           <div class="modal-controls">
-            <button type="button" class="reset-position-btn" id="evo2ResetLayout" title="Reset Position" aria-label="Reset panel position and size"><i class="fas fa-crosshairs"></i></button>
-            <button type="button" class="modal-close" id="evo2Close" aria-label="Close Evo 2">&times;</button>
+            <button type="button" class="reset-position-btn" id="evo2ResetLayout" title="Reset Position" aria-label="Reset panel position and size" data-i18n-copy-attrs="title aria-label"><i class="fas fa-crosshairs"></i></button>
+            <button type="button" class="modal-close" id="evo2Close" aria-label="Close Evo 2" data-i18n-copy-attrs="aria-label">&times;</button>
           </div></div>
         <div class="modal-body">
-          <p class="help-text">arc/evo2-40b · NVIDIA NIM. Your input DNA is sent to NVIDIA when you generate.</p>
-          <details id="evo2Credentials"><summary>NVIDIA API key <span id="evo2Configured"></span></summary>
+          <p class="help-text" data-i18n-copy>arc/evo2-40b · NVIDIA NIM. Your input DNA is sent to NVIDIA when you generate.</p>
+          <details id="evo2Credentials"><summary data-i18n-copy>NVIDIA API key <span id="evo2Configured" data-i18n-copy></span></summary>
             <div class="evo2-actions">
-              <label for="evo2Key">API key</label><input id="evo2Key" type="password" autocomplete="off" spellcheck="false" placeholder="nvapi-…">
-              <button type="button" class="btn btn-secondary" id="evo2SaveKey">Save key</button>
-              <button type="button" class="btn btn-secondary" id="evo2RemoveKey">Remove key</button>
-            </div><p class="help-text">Saved with OS encryption on this computer.</p>
+              <label for="evo2Key" data-i18n-copy>API key</label><input id="evo2Key" type="password" autocomplete="off" spellcheck="false" placeholder="nvapi-…">
+              <button type="button" class="btn btn-secondary" id="evo2SaveKey" data-i18n-copy>Save key</button>
+              <button type="button" class="btn btn-secondary" id="evo2RemoveKey" data-i18n-copy>Remove key</button>
+            </div><p class="help-text" data-i18n-copy>Saved with OS encryption on this computer.</p>
           </details>
           <form id="evo2Form">
-            <label for="evo2Sequence">Input DNA or one FASTA record</label>
+            <label for="evo2Sequence" data-i18n-copy>Input DNA or one FASTA record</label>
             <textarea id="evo2Sequence" rows="5" required spellcheck="false" placeholder="ACGT…"></textarea>
             <div class="evo2-actions">
-              <button type="button" class="btn btn-secondary btn-sm" id="evo2Region">Use visible region</button>
-              <span id="evo2Source" class="help-text">A / C / G / T / N · up to 100,000 bases</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="evo2Region" data-i18n-copy>Use visible region</button>
+              <span id="evo2Source" class="help-text" data-i18n-copy>A / C / G / T / N · up to 100,000 bases</span>
             </div>
             <div class="evo2-grid">
-              <label for="evo2Tokens">New tokens<input id="evo2Tokens" type="number" min="1" max="1200" step="1" value="100" required></label>
-              <label for="evo2Temperature">Temperature<input id="evo2Temperature" type="number" min="0.01" max="1.3" step="any" value="0.7" required></label>
+              <label for="evo2Tokens" data-i18n-copy>New tokens<input id="evo2Tokens" type="number" min="1" max="1200" step="1" value="100" required></label>
+              <label for="evo2Temperature" data-i18n-copy>Temperature<input id="evo2Temperature" type="number" min="0.01" max="1.3" step="any" value="0.7" required></label>
               <label for="evo2TopK">Top K<input id="evo2TopK" type="number" min="0" max="6" step="1" value="3" required></label>
               <label for="evo2TopP">Top P<input id="evo2TopP" type="number" min="0" max="1" step="any" value="1" required></label>
-              <label for="evo2Seed">Random seed (optional)<input id="evo2Seed" type="number" step="1" placeholder="Automatic"></label>
+              <label for="evo2Seed" data-i18n-copy>Random seed (optional)<input id="evo2Seed" type="number" step="1" placeholder="Automatic" data-i18n-copy-attrs="placeholder"></label>
             </div>
-            <details><summary>Advanced options</summary>
-              <label for="evo2Taxonomy">Taxonomy prompt (optional)</label>
+            <details><summary data-i18n-copy>Advanced options</summary>
+              <label for="evo2Taxonomy" data-i18n-copy>Taxonomy prompt (optional)</label>
               <input id="evo2Taxonomy" type="text" placeholder="|k__…;p__…;c__…;o__…;g__…;s__…|">
               <div class="evo2-actions">
-                <label><input id="evo2Probs" type="checkbox" checked> Token probabilities</label>
-                <label><input id="evo2Logits" type="checkbox"> Logits (larger output)</label>
-                <label><input id="evo2Timing" type="checkbox"> Per-token timing</label>
+                <label data-i18n-copy><input id="evo2Probs" type="checkbox" checked> Token probabilities</label>
+                <label data-i18n-copy><input id="evo2Logits" type="checkbox"> Logits (larger output)</label>
+                <label data-i18n-copy><input id="evo2Timing" type="checkbox"> Per-token timing</label>
               </div>
             </details>
             <div class="evo2-actions">
-              <button type="submit" class="btn btn-primary" id="evo2Generate">Generate DNA</button>
-              <button type="button" class="btn btn-secondary" id="evo2Cancel" disabled>Cancel</button>
-              <button type="button" class="btn btn-secondary" id="evo2Refresh" hidden>Refresh result</button>
+              <button type="submit" class="btn btn-primary" id="evo2Generate" data-i18n-copy>Generate DNA</button>
+              <button type="button" class="btn btn-secondary" id="evo2Cancel" disabled data-i18n-copy>Cancel</button>
+              <button type="button" class="btn btn-secondary" id="evo2Refresh" hidden data-i18n-copy>Refresh result</button>
             </div>
           </form>
-          <p id="evo2Status" role="status" aria-live="polite">Ready.</p>
+          <p id="evo2Status" role="status" aria-live="polite" data-i18n-copy>Ready.</p>
           <section id="evo2Results" hidden>
-            <label for="evo2Output">Generated sequence</label>
+            <label for="evo2Output" data-i18n-copy>Generated sequence</label>
             <textarea id="evo2Output" rows="5" readonly spellcheck="false"></textarea>
             <p id="evo2Metrics" class="help-text"></p>
             <div class="evo2-actions">
-              <button type="button" class="btn btn-secondary" id="evo2Copy">Copy sequence</button>
-              <button type="button" class="btn btn-secondary" id="evo2Fasta">Export FASTA</button>
-              <button type="button" class="btn btn-secondary" id="evo2Json">Export JSON</button>
+              <button type="button" class="btn btn-secondary" id="evo2Copy" data-i18n-copy>Copy sequence</button>
+              <button type="button" class="btn btn-secondary" id="evo2Fasta" data-i18n-copy>Export FASTA</button>
+              <button type="button" class="btn btn-secondary" id="evo2Json" data-i18n-copy>Export JSON</button>
             </div>
           </section>
         </div>
@@ -90,6 +99,7 @@ class Evo2UI {
         <div class="resize-handle resize-handle-sw"></div>
       </div>`;
     document.body.appendChild(this.modal);
+    window.i18nManager?.observeDOM(this.modal);
     const on = (id, fn) => this.element(id).addEventListener('click', () => this.perform(fn));
     on('Close', () => this.close());
     this.element('ResetLayout').addEventListener('click', event => {
@@ -110,7 +120,7 @@ class Evo2UI {
     on('Fasta', () => this.exportResult('fasta'));
     on('Json', () => this.exportResult('json'));
     this.element('Sequence').addEventListener('input', () => {
-      this.element('Source').textContent = 'Custom input · up to 100,000 bases';
+      this.setMessage('Source', 'Custom input · up to 100,000 bases');
     });
     this.element('Form').addEventListener('submit', event => {
       event.preventDefault();
@@ -169,8 +179,8 @@ class Evo2UI {
     }
   }
 
-  status(message, error = false) {
-    this.element('Status').textContent = message;
+  status(message, error = false, values) {
+    this.setMessage('Status', message ?? '', values);
     this.element('Status').classList.toggle('evo2-error', error);
   }
 
@@ -224,8 +234,11 @@ class Evo2UI {
     }
     if (end - start > 100000) throw new Error('Zoom to a region of at most 100,000 bases first.');
     this.element('Sequence').value = sequence.slice(start, end);
-    this.element('Source').textContent =
-      `${chromosome}:${start + 1}-${Math.min(end, sequence.length)} (forward strand)`;
+    this.setMessage('Source', '{{chromosome}}:{{start}}-{{end}} (forward strand)', {
+      chromosome,
+      start: start + 1,
+      end: Math.min(end, sequence.length),
+    });
   }
 
   setBusy(busy) {
@@ -271,9 +284,9 @@ class Evo2UI {
     try {
       const job = await this.service.evo2GetResult({ job_id: this.jobId });
       if (job.status === 'running') {
-        this.status(
-          `Generating DNA… ${Math.floor(job.elapsed_ms / 1000)} s. You can close this panel and reopen it later.`
-        );
+        this.status('Generating DNA… {{seconds}} s. You can close this panel and reopen it later.', false, {
+          seconds: Math.floor(job.elapsed_ms / 1000),
+        });
         if (this.modal.classList.contains('show')) this.timer = setTimeout(() => this.perform(() => this.poll()), 2000);
         return;
       }
@@ -281,9 +294,13 @@ class Evo2UI {
       this.check(job);
       this.result = job;
       this.element('Output').value = job.result.sequence;
-      this.element('Metrics').textContent =
-        `${job.result.sequence.length} generated bases · NVIDIA processing ${(job.result.elapsed_ms / 1000).toFixed(2)} s` +
-        (job.result.sampled_probs ? ` · ${job.result.sampled_probs.length} token probabilities available in JSON` : '');
+      const count = job.result.sampled_probs?.length;
+      const template = '{{bases}} generated bases · NVIDIA processing {{seconds}} s';
+      this.setMessage(
+        'Metrics',
+        count === undefined ? template : template + ' · {{count}} token probabilities available in JSON',
+        { bases: job.result.sequence.length, seconds: (job.result.elapsed_ms / 1000).toFixed(2), count }
+      );
       this.element('Results').hidden = false;
       this.status('Generation complete. Export the result to keep it after closing the app.');
     } catch (error) {
