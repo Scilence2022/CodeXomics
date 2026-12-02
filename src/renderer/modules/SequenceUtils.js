@@ -992,6 +992,7 @@ class SequenceUtils {
       const label = copyFormatButton.querySelector('span');
       if (label) {
         label.textContent = copyAsFasta ? 'FASTA' : 'Clean';
+        window.i18nManager?.updateDOM(label);
       }
     }
   }
@@ -1084,7 +1085,10 @@ class SequenceUtils {
       const icon = button.querySelector('i');
       const label = button.querySelector('span');
       if (icon) icon.className = shouldCollapse ? 'fas fa-chevron-up' : 'fas fa-chevron-down';
-      if (label) label.textContent = shouldCollapse ? 'Expand' : 'Collapse';
+      if (label) {
+        label.textContent = shouldCollapse ? 'Expand' : 'Collapse';
+        window.i18nManager?.updateDOM(label);
+      }
       button.setAttribute('aria-expanded', (!shouldCollapse).toString());
       const hint = shouldCollapse
         ? 'Expand the sequence track to show the sequence content again'

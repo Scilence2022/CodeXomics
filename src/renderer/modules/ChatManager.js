@@ -308,15 +308,17 @@ class ChatManager {
     if (!manager) return;
 
     const categories = manager.getAll();
+    const defaults = typeof WelcomeExamplesManager === 'undefined' ? [] : WelcomeExamplesManager.DEFAULT_EXAMPLES;
     const escapeAttr = value => this.escapeHtml(String(value || '')).replace(/"/g, '&quot;');
 
     container.innerHTML = categories
-      .map(
-        cat => `
+      .map(cat => {
+        const builtIn = defaults.find(entry => entry.id === cat.id);
+        return `
       <div class="welcome-card ${escapeAttr(cat.cssClass || 'welcome-card-search')}">
         <div class="welcome-card-header">
           <span class="welcome-card-icon">${this.escapeHtml(cat.icon || '💬')}</span>
-          <span class="welcome-card-title">${this.escapeHtml(cat.title || '')}</span>
+          <span class="welcome-card-title"${builtIn?.title === cat.title ? ' data-i18n-copy' : ''}>${this.escapeHtml(cat.title || '')}</span>
         </div>
         <div class="welcome-card-examples">
           ${(cat.examples || [])
@@ -324,14 +326,16 @@ class ChatManager {
               // Handle both legacy string format and new object format gracefully
               const promptStr = typeof ex === 'string' ? ex : ex.prompt || '';
               const titleStr = typeof ex === 'string' ? ex : ex.title || promptStr;
-              return `<button class="welcome-example-btn" data-prompt="${escapeAttr(promptStr)}"><span>${this.escapeHtml(titleStr)}</span></button>`;
+              const shipped = builtIn?.examples.some(entry => entry.title === titleStr && entry.prompt === promptStr);
+              return `<button class="welcome-example-btn" data-prompt="${escapeAttr(promptStr)}"><span${shipped ? ' data-i18n-copy' : ''}>${this.escapeHtml(titleStr)}</span></button>`;
             })
             .join('')}
         </div>
       </div>
-    `
-      )
+    `;
+      })
       .join('');
+    window.i18nManager?.updateDOM(container);
   }
 
   /**
@@ -2122,8 +2126,9 @@ class ChatManager {
     popup.innerHTML = `
             <div class="mcp-server-list-container">
                 <div class="mcp-server-list-header">
-                    <h3>MCP Servers</h3>
-                    <button class="close-btn" onclick="document.getElementById('mcpServerListPopup').remove()">
+                    <h3 data-i18n="chat.mcpServers">MCP Servers</h3>
+                    <button class="close-btn" aria-label="Close" data-i18n-aria-label="buttons.close"
+                            onclick="document.getElementById('mcpServerListPopup').remove()">
                         <i class="fas fa-times"></i>
                     </button>
                 </div>
@@ -2131,7 +2136,8 @@ class ChatManager {
                     <div id="mcpServerListItems"></div>
                 </div>
                 <div class="mcp-server-list-footer">
-                    <button class="btn btn-sm btn-secondary" onclick="document.getElementById('mcpServerListPopup').remove()">
+                    <button class="btn btn-sm btn-secondary" data-i18n="buttons.close"
+                            onclick="document.getElementById('mcpServerListPopup').remove()">
                         Close
                     </button>
                 </div>
@@ -2143,6 +2149,7 @@ class ChatManager {
 
     // Populate server list
     this.populateMCPServerListPopup();
+    window.i18nManager?.updateDOM(popup);
   }
 
   /**
@@ -2152,15 +2159,11 @@ class ChatManager {
     const serverList = document.getElementById('mcpServerListItems');
     if (!serverList) return;
 
-    if (!this.mcpServerManager) {
-      serverList.innerHTML = '<div class="empty-state">MCPServerManager not available</div>';
-      return;
-    }
-
-    const servers = this.mcpServerManager.getServerStatus();
-
+    const servers = this.mcpServerManager?.getServerStatus() || [];
     if (servers.length === 0) {
-      serverList.innerHTML = '<div class="empty-state">No MCP servers configured</div>';
+      const message = this.mcpServerManager ? 'No MCP servers configured' : 'MCPServerManager not available';
+      serverList.innerHTML = `<div class="empty-state" data-i18n-copy>${message}</div>`;
+      window.i18nManager?.updateDOM(serverList);
       return;
     }
 
@@ -2174,7 +2177,7 @@ class ChatManager {
                     <div class="mcp-server-name">${this.escapeHtml(server.name)}</div>
                     <div class="mcp-server-details">
                         <span class="mcp-server-url">${this.escapeHtml(server.url)}</span>
-                        <span class="mcp-server-status ${server.connected ? 'connected' : 'disconnected'}">
+                        <span class="mcp-server-status ${server.connected ? 'connected' : 'disconnected'}" data-i18n-copy>
                             ${server.connected ? '● Connected' : '○ Disconnected'}
                         </span>
                     </div>
@@ -2186,9 +2189,9 @@ class ChatManager {
                                data-server-id="${server.id}" 
                                ${server.enabled ? 'checked' : ''}>
                         <span class="toggle-slider"></span>
-                        <span class="toggle-text">${server.enabled ? 'Enabled' : 'Disabled'}</span>
+                        <span class="toggle-text" data-i18n-copy>${server.enabled ? 'Enabled' : 'Disabled'}</span>
                     </label>
-                    <button class="btn btn-sm ${server.connected ? 'btn-secondary' : 'btn-primary'}" 
+                    <button class="btn btn-sm ${server.connected ? 'btn-secondary' : 'btn-primary'}" data-i18n-copy
                             onclick="genomeBrowser.chatManager.toggleMCPServerConnection('${server.id}')">
                         ${server.connected ? 'Disconnect' : 'Connect'}
                     </button>
@@ -2196,6 +2199,7 @@ class ChatManager {
             `;
       serverList.appendChild(serverItem);
     });
+    window.i18nManager?.updateDOM(serverList);
 
     // Add event listeners for enable/disable toggles
     const toggles = serverList.querySelectorAll('.mcp-server-toggle');
@@ -2204,7 +2208,9 @@ class ChatManager {
         const serverId = e.target.dataset.serverId;
         const enabled = e.target.checked;
         this.toggleMCPServerEnabled(serverId, enabled);
-        e.target.nextElementSibling.nextElementSibling.textContent = enabled ? 'Enabled' : 'Disabled';
+        const label = toggle.closest('label').querySelector('.toggle-text');
+        label.textContent = enabled ? 'Enabled' : 'Disabled';
+        window.i18nManager?.updateDOM(label);
       });
     });
   }
@@ -2274,10 +2280,13 @@ class ChatManager {
     toggleBtn.dataset.connected = isConnected.toString();
 
     // Update button title
-    if (isConnected) {
-      toggleBtn.title = `MCP Tools Enabled (${connectedCount} connection${connectedCount !== 1 ? 's' : ''})`;
+    const message =
+      connectedCount === 1 ? 'MCP Tools Enabled (1 connection)' : 'MCP Tools Enabled ({{count}} connections)';
+    const i18n = window.i18nManager;
+    if (i18n) {
+      i18n.bindMessage(toggleBtn, isConnected ? message : 'MCP Tools Disabled', { count: connectedCount }, 'title');
     } else {
-      toggleBtn.title = 'MCP Tools Disabled';
+      toggleBtn.title = isConnected ? message.replace('{{count}}', String(connectedCount)) : 'MCP Tools Disabled';
     }
   }
 
@@ -2309,6 +2318,7 @@ class ChatManager {
       if (textSpan) {
         textSpan.textContent = isEnabled ? 'ON' : 'OFF';
       }
+      window.i18nManager?.updateDOM(button);
 
       // Apply visual styling based on state
       if (isEnabled) {
@@ -4299,16 +4309,16 @@ class ChatManager {
                 <div class="chat-header" id="chatHeader">
                     <div class="chat-title">
                         <i class="fas fa-robot"></i>
-                        <button id="multiAgentToggleBtn" class="btn btn-sm chat-btn multi-agent-toggle" title="Enable Multi-Agent System" data-enabled="false">
+                        <button id="multiAgentToggleBtn" class="btn btn-sm chat-btn multi-agent-toggle" title="Enable Multi-Agent System" data-i18n-copy-attrs="title" data-enabled="false">
                             <i class="fas fa-users-cog"></i>
-                            <span class="toggle-text">OFF</span>
+                            <span class="toggle-text" data-i18n-copy>OFF</span>
                         </button>
                     </div>
                     <div class="chat-controls">
-                        <button id="toggleTasksPanelBtn" class="btn btn-sm chat-btn" title="Show Tasks panel" aria-pressed="false">
+                        <button id="toggleTasksPanelBtn" class="btn btn-sm chat-btn" title="Show Tasks panel" data-i18n-copy-attrs="title" aria-pressed="false">
                             <i class="fas fa-tasks"></i>
                         </button>
-                        <button id="dockChatBtn" class="btn btn-sm chat-btn" title="Dock to right side">
+                        <button id="dockChatBtn" class="btn btn-sm chat-btn" title="Dock to right side" data-i18n-copy-attrs="title">
                             <i class="fas fa-columns"></i>
                         </button>
                         <button id="chatBoxSettingsBtn" class="btn btn-sm chat-btn" title="ChatBox Settings" data-i18n-title="chat.settings">
@@ -4317,10 +4327,10 @@ class ChatManager {
                         <button id="resetChatPositionBtn" class="btn btn-sm chat-btn" title="Reset position and size" data-i18n-title="settings:window.resetPositionLabel">
                             <i class="fas fa-home"></i>
                         </button>
-                        <button id="minimizeChatBtn" class="btn btn-sm chat-btn">
+                        <button id="minimizeChatBtn" class="btn btn-sm chat-btn" title="Minimize window" data-i18n-copy-attrs="title">
                             <i class="fas fa-minus"></i>
                         </button>
-                        <button id="closeChatBtn" class="btn btn-sm chat-btn">
+                        <button id="closeChatBtn" class="btn btn-sm chat-btn" title="Hide ChatBox" data-i18n-copy-attrs="title">
                             <i class="fas fa-eye-slash"></i>
                         </button>
                     </div>
@@ -4342,7 +4352,7 @@ class ChatManager {
                                     </div>
                                     <div class="welcome-tip">
                                         <i class="fas fa-lightbulb"></i>
-                                        <span>Ask anything in natural language — e.g. <em>"Navigate to 2M"</em> or <em>"Design primers to amplify gene lysC"</em></span>
+                                        <span><span data-i18n-copy>Ask anything in natural language — e.g.</span> <em data-i18n-copy>"Navigate to 2M"</em> <span data-i18n-copy>or</span> <em data-i18n-copy>"Design primers to amplify gene lysC"</em></span>
                                     </div>
                                 </div>
                             </div>
@@ -4354,7 +4364,7 @@ class ChatManager {
                         <div class="chat-model-picker" title="Model used for this conversation" data-i18n-title="chat.model">
                             <i class="fas fa-microchip"></i>
                             <select id="chatModelSelect" class="chat-model-select" disabled>
-                                <option value="">Loading models…</option>
+                                <option value="" data-i18n-copy>Loading models…</option>
                             </select>
                         </div>
                         <div class="chat-model-picker chat-reasoning-picker" id="chatReasoningPicker" hidden>
@@ -4365,7 +4375,7 @@ class ChatManager {
                             <label class="toggle-label">
                                 <input type="checkbox" id="contextModeToggle" checked />
                                 <span class="toggle-slider"></span>
-                                <span class="toggle-text">Current message only</span>
+                                <span class="toggle-text" data-i18n-copy>Current message only</span>
                             </label>
                         </div>
                     </div>
@@ -4374,10 +4384,10 @@ class ChatManager {
                                 placeholder="Ask me anything about your genome data..." data-i18n-placeholder="chat.placeholder"
                                 rows="1"></textarea>
                         <div class="chat-send-controls">
-                            <button id="sendChatBtn" class="btn btn-primary">
+                            <button id="sendChatBtn" class="btn btn-primary" title="Send message" data-i18n-copy-attrs="title">
                                 <i class="fas fa-paper-plane"></i>
                             </button>
-                            <button id="abortChatBtn" class="btn btn-secondary chat-abort-btn" style="display: none;">
+                            <button id="abortChatBtn" class="btn btn-secondary chat-abort-btn" title="Stop response" data-i18n-copy-attrs="title" style="display: none;">
                                 <i class="fas fa-stop"></i>
                             </button>
                         </div>
@@ -4391,7 +4401,7 @@ class ChatManager {
                             <i class="fas fa-history"></i>
                             History
                         </button>
-                        <button id="mcpToggleBtn" class="btn btn-sm btn-secondary mcp-tools-btn" title="Toggle MCP Tools" data-connected="false">
+                        <button id="mcpToggleBtn" class="btn btn-sm btn-secondary mcp-tools-btn" title="Toggle MCP Tools" data-i18n-copy data-i18n-copy-attrs="title" data-connected="false">
                             <i class="fas fa-microchip"></i>
                             MCP Tools
                         </button>
@@ -4869,6 +4879,7 @@ class ChatManager {
     btn.classList.toggle('active', isVisible);
     btn.setAttribute('aria-pressed', String(isVisible));
     btn.title = isVisible ? 'Hide Tasks panel' : 'Show Tasks panel';
+    window.i18nManager?.updateDOM(btn);
   }
 
   /**
@@ -4926,6 +4937,7 @@ class ChatManager {
     // Update button icon and title
     if (dockBtn) {
       dockBtn.title = 'Undock to floating window';
+      window.i18nManager?.updateDOM(dockBtn);
       dockBtn.innerHTML = '<i class="fas fa-window-restore"></i>';
     }
 
@@ -4984,6 +4996,7 @@ class ChatManager {
     // Update button icon and title
     if (dockBtn) {
       dockBtn.title = 'Dock to right side';
+      window.i18nManager?.updateDOM(dockBtn);
       dockBtn.innerHTML = '<i class="fas fa-columns"></i>';
     }
 
@@ -5111,6 +5124,7 @@ class ChatManager {
         if (icon) {
           icon.className = 'fas fa-window-maximize';
           minimizeBtn.title = 'Expand window';
+          window.i18nManager?.updateDOM(minimizeBtn);
         }
       } else {
         // Expanding: restore original height
@@ -5119,6 +5133,7 @@ class ChatManager {
         if (icon) {
           icon.className = 'fas fa-minus';
           minimizeBtn.title = 'Minimize window';
+          window.i18nManager?.updateDOM(minimizeBtn);
         }
       }
 

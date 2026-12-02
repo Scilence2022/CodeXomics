@@ -2986,9 +2986,7 @@ class TabManager {
     const bookmarksPanel = document.getElementById('bookmarksSection');
     if (bookmarksPanel && tabState.sidebarPanels.bookmarksSection) {
       tabState.sidebarPanels.bookmarksSection.visible = bookmarksPanel.style.display !== 'none';
-      if (tabState.sidebarPanels.bookmarksSection.visible) {
-        tabState.sidebarPanels.bookmarksSection.content = bookmarksPanel.innerHTML;
-      }
+      tabState.sidebarPanels.bookmarksSection.content = null;
     }
 
     // Save which sidebar view (Display / Inspect / Explore / Info) the tab was on
@@ -3124,9 +3122,6 @@ class TabManager {
     const bookmarksPanel = document.getElementById('bookmarksSection');
     if (bookmarksPanel && tabState.sidebarPanels.bookmarksSection) {
       if (tabState.sidebarPanels.bookmarksSection.visible) {
-        if (tabState.sidebarPanels.bookmarksSection.content) {
-          bookmarksPanel.innerHTML = tabState.sidebarPanels.bookmarksSection.content;
-        }
         bookmarksPanel.style.display = 'block';
         this.genomeBrowser?.bookmarkPanelUI?.refresh?.();
       } else {

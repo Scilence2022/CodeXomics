@@ -173,22 +173,22 @@ class TrackRenderer {
       trackHeader.dataset.fileId = fileId;
     }
 
-    // Create title element
     const titleElement = document.createElement('span');
     titleElement.className = 'track-title';
+    titleElement.textContent = title;
 
     if (isRenameable && fileId) {
       // Create editable title for file-specific tracks
-      titleElement.textContent = title;
       titleElement.style.cursor = 'pointer';
       titleElement.title = 'Click to rename';
+      titleElement.setAttribute('data-i18n-copy-attrs', 'title');
 
       titleElement.addEventListener('click', e => {
         e.stopPropagation();
         this.makeTrackTitleEditable(titleElement, fileId);
       });
-    } else {
-      titleElement.textContent = title;
+    } else if (!fileId) {
+      window.i18nManager?.bindMessage(titleElement, title);
     }
 
     trackHeader.appendChild(titleElement);
@@ -214,6 +214,8 @@ class TrackRenderer {
       samplingInput.className = 'track-sampling-input';
       samplingInput.title = 'Choose the percentage of aligned reads to display';
       samplingInput.setAttribute('aria-label', 'Aligned reads sampling percentage');
+      samplingLabel.setAttribute('data-i18n-copy', '');
+      samplingInput.setAttribute('data-i18n-copy-attrs', 'title aria-label');
       samplingInput.style.cssText = `
                 width: 60px;
                 height: 20px;
@@ -413,7 +415,7 @@ class TrackRenderer {
     const settingsBtn = document.createElement('button');
     settingsBtn.className = 'track-btn track-settings-btn';
     settingsBtn.innerHTML = '<i class="fas fa-cog"></i>';
-    this.setTrackControlHint(settingsBtn, `Open ${title} track settings`);
+    this.setTrackControlHint(settingsBtn, 'Open track settings');
     settingsBtn.addEventListener('click', e => {
       e.stopPropagation();
       this.openTrackSettings(trackType, fileId);
@@ -458,7 +460,7 @@ class TrackRenderer {
     if (fileId) {
       // File-specific track - show remove icon and update functionality
       closeBtn.innerHTML = '<i class="fas fa-times"></i>';
-      this.setTrackControlHint(closeBtn, `Remove ${title} track`);
+      this.setTrackControlHint(closeBtn, 'Remove track: {{name}}', { name: title });
       closeBtn.addEventListener('click', e => {
         e.stopPropagation();
         this.removeFileTrack(fileId, trackType);
@@ -466,7 +468,7 @@ class TrackRenderer {
     } else {
       // Regular track - show hide icon
       closeBtn.innerHTML = '<i class="fas fa-eye-slash"></i>';
-      this.setTrackControlHint(closeBtn, `Hide ${title} track`);
+      this.setTrackControlHint(closeBtn, 'Hide this track');
       closeBtn.addEventListener('click', e => {
         e.stopPropagation();
         this.closeTrack(trackType);
@@ -475,15 +477,18 @@ class TrackRenderer {
     buttonsContainer.appendChild(closeBtn);
 
     trackHeader.appendChild(buttonsContainer);
-
+    window.i18nManager?.updateDOM(trackHeader);
     return trackHeader;
   }
 
-  setTrackControlHint(control, hint) {
+  setTrackControlHint(control, hint, values = {}) {
     if (!control || !hint) return;
-    control.title = hint;
-    control.dataset.tooltip = hint;
-    control.setAttribute('aria-label', hint);
+    const i18n = window.i18nManager;
+    const fallback = i18n ? '' : hint.replace('{{name}}', () => values.name ?? '{{name}}');
+    for (const attribute of ['title', 'data-tooltip', 'aria-label']) {
+      if (i18n) i18n.bindMessage(control, hint, values, attribute);
+      else control.setAttribute(attribute, fallback);
+    }
   }
 
   /**
@@ -507,6 +512,7 @@ class TrackRenderer {
     const noDataMsg = document.createElement('div');
     noDataMsg.className = className;
     noDataMsg.textContent = message;
+    window.i18nManager?.bindMessage(noDataMsg, message);
     noDataMsg.style.cssText = this.commonStyles.noDataMessage;
     return noDataMsg;
   }
@@ -3345,12 +3351,19 @@ class TrackRenderer {
     });
 
     // Create statistics text
-    let statsText = `${visibleGenesCount} features in ${Math.min(geneRows.length, layout.maxRows)} rows`;
+    const rows = Math.min(geneRows.length, layout.maxRows);
+    const statsText = rows === 1 ? '{{features}} features in {{rows}} row' : '{{features}} features in {{rows}} rows';
+    const statsElement = this.createStatsElement('', 'gene-stats', `top: ${layout.rulerHeight + 5}px;`);
+    const stats = document.createElement('span');
+    stats.textContent = `${visibleGenesCount} features in ${rows} ${rows === 1 ? 'row' : 'rows'}`;
+    window.i18nManager?.bindMessage(stats, statsText, { features: visibleGenesCount, rows });
+    statsElement.appendChild(stats);
     if (hiddenGenesCount > 0) {
-      statsText += ` (${hiddenGenesCount} hidden)`;
+      const hidden = document.createElement('span');
+      hidden.textContent = `(${hiddenGenesCount} hidden)`;
+      window.i18nManager?.bindMessage(hidden, '({{count}} hidden)', { count: hiddenGenesCount });
+      statsElement.append(' ', hidden);
     }
-
-    const statsElement = this.createStatsElement(statsText, 'gene-stats', `top: ${layout.rulerHeight + 5}px;`);
     container.appendChild(statsElement);
 
     // Update sidebar operons panel
@@ -7722,10 +7735,11 @@ class TrackRenderer {
     layer.className = 'gc-axis-labels';
     layer.style.cssText = 'position: absolute; inset: 0; pointer-events: none; z-index: 1;';
 
-    const skew = value => value.toFixed(value >= 0.1 ? 2 : 3);
-    const label = (text, position) => {
+    const maxSkew = data.skewMax.toFixed(data.skewMax >= 0.1 ? 2 : 3);
+    const label = (text, position, source, values) => {
       const element = document.createElement('span');
       element.textContent = text;
+      if (source) window.i18nManager?.bindMessage(element, source, values);
       element.style.cssText =
         'position: absolute; left: 6px; font-family: Inter, sans-serif; font-size: 10px; line-height: 1;' +
         ' color: #495057; font-variant-numeric: tabular-nums; white-space: nowrap;' +
@@ -7736,9 +7750,9 @@ class TrackRenderer {
 
     label(`GC ${data.gcMax.toFixed(1)}%`, 'top: 3px;');
     label(`${data.gcMin.toFixed(1)}%`, 'bottom: calc(50% + 3px);');
-    label(`Skew +${skew(data.skewMax)}`, 'top: calc(50% + 3px);');
+    label(`Skew +${maxSkew}`, 'top: calc(50% + 3px);', 'Skew +{{value}}', { value: maxSkew });
     label('0', 'top: 75%; transform: translateY(-50%);');
-    label(`−${skew(data.skewMax)}`, 'bottom: 3px;');
+    label(`−${maxSkew}`, 'bottom: 3px;');
 
     return layer;
   }
@@ -7777,15 +7791,16 @@ class TrackRenderer {
         const windowEnd = normalizePosition(viewStart + detail.windowEnd - 1) + 1;
 
         tooltip.innerHTML = `
-                    <div class="track-data-tooltip__title">Position: ${Math.round(absolutePos).toLocaleString()}</div>
+                    <div class="track-data-tooltip__title"><span data-i18n-copy>Position:</span> ${Math.round(absolutePos).toLocaleString()}</div>
                     <div><span class="track-data-tooltip__label" data-i18n-copy>GC Content:</span> ${detail.gcPercent.toFixed(2)}%</div>
                     <div><span class="track-data-tooltip__label" data-i18n-copy>GC Skew:</span> ${detail.gcSkew.toFixed(4)}</div>
                     <div><span class="track-data-tooltip__label" data-i18n-copy>AT Skew:</span> ${detail.atSkew.toFixed(4)}</div>
                     <div class="track-data-tooltip__meta">
-                        Window: ${windowStart.toLocaleString()}-${windowEnd.toLocaleString()}<br>
+                        <span data-i18n-copy>Window:</span> ${windowStart.toLocaleString()}-${windowEnd.toLocaleString()}<br>
                         G:${detail.gCount} C:${detail.cCount} A:${detail.aCount} T:${detail.tCount}
                     </div>
                 `;
+        window.i18nManager?.updateDOM(tooltip);
 
         tooltip.style.display = 'block';
 
@@ -8896,6 +8911,7 @@ class TrackRenderer {
       swatch.style.background = swatchBackground;
       const text = document.createElement('span');
       text.textContent = label;
+      window.i18nManager?.bindMessage(text, label);
       row.append(swatch, text);
       legend.appendChild(row);
     };

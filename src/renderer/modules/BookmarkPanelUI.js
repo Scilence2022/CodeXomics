@@ -15,7 +15,6 @@ class BookmarkPanelUI {
   }
 
   open() {
-    this.refresh();
     const section = document.getElementById(this.sectionId);
     if (!section) return;
 
@@ -46,16 +45,18 @@ class BookmarkPanelUI {
 
     content.innerHTML = `
       <div class="bookmarks-toolbar">
-        <button class="btn btn-primary btn-sm" data-action="add-current" title="Bookmark the current visible region">
+        <button class="btn btn-primary btn-sm" data-action="add-current" title="Bookmark the current visible region"
+          data-i18n-copy data-i18n-copy-attrs="title">
           <i class="fas fa-plus"></i> Current View
         </button>
-        <button class="btn btn-sm" data-action="refresh" title="Refresh bookmarks">
+        <button class="btn btn-sm" data-action="refresh" title="Refresh bookmarks" data-i18n-copy-attrs="title">
           <i class="fas fa-sync-alt"></i>
         </button>
       </div>
       ${this._renderGroup('Region Bookmarks', bookmarkEntries, 'bookmark')}
       ${this._renderGroup('Saved Views', viewEntries, 'viewState')}
     `;
+    window.i18nManager?.updateDOM(content);
   }
 
   _renderGroup(title, entries, kind) {
@@ -63,15 +64,15 @@ class BookmarkPanelUI {
       const emptyText = kind === 'bookmark' ? 'No region bookmarks saved' : 'No saved views available';
       return `
         <div class="bookmark-group">
-          <div class="bookmark-group-title">${this._esc(title)}</div>
-          <p class="bookmarks-empty">${emptyText}</p>
+          <div class="bookmark-group-title" data-i18n-copy>${this._esc(title)}</div>
+          <p class="bookmarks-empty" data-i18n-copy>${emptyText}</p>
         </div>
       `;
     }
 
     return `
       <div class="bookmark-group">
-        <div class="bookmark-group-title">${this._esc(title)}</div>
+        <div class="bookmark-group-title" data-i18n-copy>${this._esc(title)}</div>
         <div class="bookmark-list">
           ${entries.map(entry => this._entryHtml(entry)).join('')}
         </div>
@@ -83,26 +84,26 @@ class BookmarkPanelUI {
     const action = entry.kind === 'viewState' ? 'restore' : 'navigate';
     const actionIcon = entry.kind === 'viewState' ? 'fa-history' : 'fa-crosshairs';
     const actionTitle = entry.kind === 'viewState' ? 'Restore saved view' : 'Go to bookmark';
-    const coordinateText =
-      entry.chromosome && Number.isFinite(entry.start) && Number.isFinite(entry.end)
-        ? `${entry.chromosome}:${Number(entry.start).toLocaleString()}-${Number(entry.end).toLocaleString()}`
-        : 'Position unavailable';
+    const hasPosition = entry.chromosome && Number.isFinite(entry.start) && Number.isFinite(entry.end);
+    const coordinateText = hasPosition
+      ? `${entry.chromosome}:${Number(entry.start).toLocaleString()}-${Number(entry.end).toLocaleString()}`
+      : 'Position unavailable';
     const createdText = entry.created ? this._formatDate(entry.created) : '';
     const notesText = entry.notes || entry.description || '';
 
     return `
       <div class="bookmark-item" data-bookmark-kind="${entry.kind}" data-bookmark-key="${this._esc(entry.key)}">
         <div class="bookmark-main">
-          <div class="bookmark-title">${this._esc(entry.name || 'Untitled')}</div>
-          <div class="bookmark-position">${this._esc(coordinateText)}</div>
+          <div class="bookmark-title"${entry.name ? '' : ' data-i18n-copy'}>${this._esc(entry.name || 'Untitled')}</div>
+          <div class="bookmark-position"${hasPosition ? '' : ' data-i18n-copy'}>${this._esc(coordinateText)}</div>
           ${notesText ? `<div class="bookmark-notes">${this._esc(notesText)}</div>` : ''}
           ${createdText ? `<div class="bookmark-created">${this._esc(createdText)}</div>` : ''}
         </div>
         <div class="bookmark-actions">
-          <button class="btn btn-xs" data-action="${action}" title="${actionTitle}">
+          <button class="btn btn-xs" data-action="${action}" title="${actionTitle}" data-i18n-copy-attrs="title">
             <i class="fas ${actionIcon}"></i>
           </button>
-          <button class="btn btn-xs btn-danger" data-action="delete" title="Delete">
+          <button class="btn btn-xs btn-danger" data-action="delete" title="Delete" data-i18n-copy-attrs="title">
             <i class="fas fa-trash"></i>
           </button>
         </div>
@@ -189,14 +190,14 @@ class BookmarkPanelUI {
     dialog.setAttribute('aria-labelledby', 'bookmarkNameTitle');
     dialog.innerHTML = `
       <form method="dialog">
-        <div class="modal-header"><h3 id="bookmarkNameTitle">Bookmark Current View</h3></div>
+        <div class="modal-header"><h3 id="bookmarkNameTitle" data-i18n-copy>Bookmark Current View</h3></div>
         <div class="modal-body">
-          <label for="bookmarkNameInput">Bookmark name</label>
+          <label for="bookmarkNameInput" data-i18n-copy>Bookmark name</label>
           <input id="bookmarkNameInput" class="form-control" type="text" required autofocus>
         </div>
         <div class="modal-footer">
-          <button type="submit" class="btn btn-primary" value="save">Save</button>
-          <button type="submit" class="btn" value="cancel" formnovalidate>Cancel</button>
+          <button type="submit" class="btn btn-primary" value="save" data-i18n="buttons.save">Save</button>
+          <button type="submit" class="btn" value="cancel" formnovalidate data-i18n="buttons.cancel">Cancel</button>
         </div>
       </form>
     `;
@@ -204,6 +205,7 @@ class BookmarkPanelUI {
     input.value = defaultName;
     const closed = new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
     document.body.appendChild(dialog);
+    window.i18nManager?.updateDOM(dialog);
     try {
       dialog.showModal();
       input.select();

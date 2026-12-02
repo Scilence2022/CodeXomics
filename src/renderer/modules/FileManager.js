@@ -798,7 +798,9 @@ class FileManager {
       const { progress, totalRead, fileSize } = progressData;
       const readMB = (totalRead / (1024 * 1024)).toFixed(1);
       const totalMB = (fileSize / (1024 * 1024)).toFixed(1);
-      this.genomeBrowser.updateStatus(`Reading file... ${progress}% (${readMB}/${totalMB} MB)`);
+      this.genomeBrowser.updateStatus('Reading file... {{progress}}% ({{readMB}}/{{totalMB}} MB)', {
+        values: { progress, readMB, totalMB },
+      });
     };
 
     ipcRenderer.on('file-read-progress', progressHandler);
@@ -1052,7 +1054,7 @@ class FileManager {
       if (offset >= nextProgress) {
         nextProgress = offset + updateInterval;
         const progress = Math.min(100, Math.round((offset / data.length) * 100));
-        this.genomeBrowser.updateStatus(`Parsing GenBank file... ${progress}%`);
+        this.genomeBrowser.updateStatus('Parsing GenBank file... {{progress}}%', { values: { progress } });
 
         if (yieldDuringParsing) {
           await new Promise(resolve => setTimeout(resolve, 0));
@@ -1220,7 +1222,9 @@ class FileManager {
         }
 
         annotations[currentSeq] = features;
-        this.genomeBrowser.updateStatus(`Parsed ${features.length} features, reading sequence...`);
+        this.genomeBrowser.updateStatus('Parsed {{count}} features, reading sequence...', {
+          values: { count: features.length },
+        });
         continue;
       }
 
@@ -2076,7 +2080,7 @@ Original error: ${error.message}`;
       processedLines++;
       if (processedLines % updateInterval === 0) {
         const progress = Math.round((processedLines / totalLines) * 100);
-        this.genomeBrowser.updateStatus(`Parsing WIG file... ${progress}%`);
+        this.genomeBrowser.updateStatus('Parsing WIG file... {{progress}}%', { values: { progress } });
 
         // Allow UI to update for large files
         if (totalLines > 10000) {
@@ -2453,6 +2457,7 @@ Original error: ${error.message}`;
           row.className = 'file-detail';
           const heading = document.createElement('strong');
           heading.textContent = `${label}:`;
+          window.i18nManager?.bindMessage(heading, `${label}:`);
           row.append(heading, ` ${value}`);
           return row;
         })

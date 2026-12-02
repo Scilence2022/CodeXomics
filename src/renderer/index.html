@@ -911,8 +911,8 @@
                     <div class="sidebar-view-title" data-i18n="common:workspace.display">Display</div>
                     <div class="sidebar-section" id="tracksSection" data-restorable="true">
                         <div class="section-header">
-                            <h3>Track Control</h3>
-                            <button class="close-panel-btn" data-panel="tracksSection">
+                            <h3 data-i18n-copy>Track Control</h3>
+                            <button class="close-panel-btn" aria-label="Close panel" data-i18n-copy-attrs="aria-label" data-panel="tracksSection">
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
@@ -923,13 +923,13 @@
 
                     <div class="sidebar-section" id="featuresSection" data-restorable="true">
                         <div class="section-header">
-                            <h3>Show Features</h3>
-                            <button class="close-panel-btn" data-panel="featuresSection">
+                            <h3 data-i18n-copy>Show Features</h3>
+                            <button class="close-panel-btn" aria-label="Close panel" data-i18n-copy-attrs="aria-label" data-panel="featuresSection">
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
                         <div class="feature-controls">
-                            <div class="feature-group-title">Core</div>
+                            <div class="feature-group-title" data-i18n-copy>Core</div>
                             <label class="feature-control-item">
                                 <input type="checkbox" id="sidebarShowGenes">
                                 <span data-i18n="common:workspace.genes">Genes</span>
@@ -962,24 +962,24 @@
                             </label>
                             <label class="feature-control-item">
                                 <input type="checkbox" id="sidebarShowRegulatory" checked>
-                                <span>Regulatory Sites</span>
+                                <span data-i18n-copy>Regulatory Sites</span>
                             </label>
                             <div class="feature-group-title" data-i18n="common:workspace.other">Other</div>
                             <label class="feature-control-item">
                                 <input type="checkbox" id="sidebarShowSource">
-                                <span>Source Features</span>
+                                <span data-i18n-copy>Source Features</span>
                             </label>
                             <label class="feature-control-item">
                                 <input type="checkbox" id="sidebarShowMiscFeature" checked>
-                                <span>Misc Features</span>
+                                <span data-i18n-copy>Misc Features</span>
                             </label>
                             <label class="feature-control-item">
                                 <input type="checkbox" id="sidebarShowRepeatRegion" checked>
-                                <span>Repeat Regions</span>
+                                <span data-i18n-copy>Repeat Regions</span>
                             </label>
                             <label class="feature-control-item">
                                 <input type="checkbox" id="sidebarShowBedFeature" checked>
-                                <span>BED Features</span>
+                                <span data-i18n-copy>BED Features</span>
                             </label>
                             <label class="feature-control-item">
                                 <input type="checkbox" id="sidebarShowOther" checked>
@@ -990,7 +990,7 @@
 
                     <div class="sidebar-view-empty">
                         <i class="fas fa-sliders"></i>
-                        <p>All display panels are hidden.</p>
+                        <p data-i18n-copy>All display panels are hidden.</p>
                     </div>
                     <div class="sidebar-view-restore" hidden></div>
                 </div>
@@ -1003,19 +1003,19 @@
                             <div class="section-header-buttons">
                                 <button class="annotation-review-panel-btn"
                                     onclick="window.genomeBrowser.showAnnotationReviewCenter()"
-                                    title="Annotation ChangeSet Review">
+                                    title="Annotation ChangeSet Review" data-i18n-copy-attrs="title">
                                     <i class="fas fa-clipboard-check"></i>
                                     <span class="annotation-review-badge" hidden>0</span>
                                 </button>
                                 <button class="notes-panel-btn" onclick="window.genomeBrowser.toggleGeneNotes()"
-                                    title="Open User Notes (saved separately, not exported)" id="geneNotesBtn">
+                                    title="Open User Notes (saved separately, not exported)" data-i18n-copy-attrs="title" id="geneNotesBtn">
                                     <i class="fas fa-sticky-note"></i>
                                 </button>
                                 <button class="settings-panel-btn" onclick="window.genomeBrowser.showGeneDetailSettings()"
-                                    title="Gene Details Settings">
+                                    title="Gene Details Settings" data-i18n-copy-attrs="title">
                                     <i class="fas fa-cog"></i>
                                 </button>
-                                <button class="close-panel-btn" data-panel="geneDetailsSection">
+                                <button class="close-panel-btn" aria-label="Close panel" data-i18n-copy-attrs="aria-label" data-panel="geneDetailsSection">
                                     <i class="fas fa-times"></i>
                                 </button>
                             </div>
@@ -1032,15 +1032,15 @@
                         <div class="section-header">
                             <h3 data-i18n="common:workspace.primerDetails">Primer Details</h3>
                             <div class="section-header-buttons">
-                                <button class="close-panel-btn" data-panel="primerDetailsSection">
+                                <button class="close-panel-btn" aria-label="Close panel" data-i18n-copy-attrs="aria-label" data-panel="primerDetailsSection">
                                     <i class="fas fa-times"></i>
                                 </button>
                             </div>
                         </div>
-                        <div id="primerDetailsContent" class="primer-details-content" data-selectable-text tabindex="0" role="region" aria-label="Primer details">
+                        <div id="primerDetailsContent" class="primer-details-content" data-selectable-text tabindex="0" role="region" aria-label="Primer details" data-i18n-copy-attrs="aria-label">
                             <div class="no-primer-selected">
                                 <i class="fas fa-vial gene-icon"></i>
-                                <p>Click on a primer in the Primers track to view details</p>
+                                <p data-i18n-copy>Click on a primer in the Primers track to view details</p>
                             </div>
                         </div>
                     </div>
@@ -1048,11 +1048,11 @@
                     <div class="sidebar-section" id="readDetailsSection" style="display: none;">
                         <div class="section-header">
                             <h3 data-i18n="common:workspace.readDetails">Read Details</h3>
-                            <button class="close-panel-btn" data-panel="readDetailsSection">
+                            <button class="close-panel-btn" aria-label="Close panel" data-i18n-copy-attrs="aria-label" data-panel="readDetailsSection">
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
-                        <div id="readDetailsContent" class="read-details-content" data-selectable-text tabindex="0" role="region" aria-label="Read details">
+                        <div id="readDetailsContent" class="read-details-content" data-selectable-text tabindex="0" role="region" aria-label="Read details" data-i18n-copy-attrs="aria-label">
                             <div class="no-read-selected">
                                 <i class="fas fa-align-left read-icon"></i>
                                 <p data-i18n="tracks:sidebar.noReadSelected">Click on a read in the Aligned Reads track to view details</p>
@@ -1063,11 +1063,11 @@
                     <div class="sidebar-section" id="variantDetailsSection" style="display: none;">
                         <div class="section-header">
                             <h3 data-i18n="common:workspace.variantDetails">Variant Details</h3>
-                            <button class="close-panel-btn" data-panel="variantDetailsSection">
+                            <button class="close-panel-btn" aria-label="Close panel" data-i18n-copy-attrs="aria-label" data-panel="variantDetailsSection">
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
-                        <div id="variantDetailsContent" class="variant-details-content" data-selectable-text tabindex="0" role="region" aria-label="Variant details">
+                        <div id="variantDetailsContent" class="variant-details-content" data-selectable-text tabindex="0" role="region" aria-label="Variant details" data-i18n-copy-attrs="aria-label">
                             <div class="no-variant-selected">
                                 <i class="fas fa-dna variant-icon"></i>
                                 <p data-i18n="tracks:sidebar.noVariantSelected">Click on a variant in the VCF track to view detailed analysis</p>
@@ -1077,7 +1077,7 @@
 
                     <div class="sidebar-view-empty">
                         <i class="fas fa-magnifying-glass-plus"></i>
-                        <p>Click a gene, primer, read or variant in the tracks to inspect it here.</p>
+                        <p data-i18n-copy>Click a gene, primer, read or variant in the tracks to inspect it here.</p>
                     </div>
                     <div class="sidebar-view-restore" hidden></div>
                 </div>
@@ -1087,19 +1087,19 @@
                     <div class="sidebar-section" id="searchResultsSection" style="display: none;">
                         <div class="section-header">
                             <h3 data-i18n="common:workspace.searchResults">Search Results</h3>
-                            <button class="close-panel-btn" data-panel="searchResultsSection">
+                            <button class="close-panel-btn" aria-label="Close panel" data-i18n-copy-attrs="aria-label" data-panel="searchResultsSection">
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
-                        <div id="searchResultsList" class="search-results-list" data-selectable-text tabindex="0" role="region" aria-label="Search results">
-                            <p class="no-results">No search results</p>
+                        <div id="searchResultsList" class="search-results-list" data-selectable-text tabindex="0" role="region" aria-label="Search results" data-i18n-copy-attrs="aria-label">
+                            <p class="no-results" data-i18n-copy>No search results</p>
                         </div>
                     </div>
 
                     <div class="sidebar-section" id="operonsSection" data-restorable="true">
                         <div class="section-header">
                             <h3 data-i18n="common:workspace.operons">Operons in View</h3>
-                            <button class="close-panel-btn" data-panel="operonsSection">
+                            <button class="close-panel-btn" aria-label="Close panel" data-i18n-copy-attrs="aria-label" data-panel="operonsSection">
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
@@ -1111,7 +1111,7 @@
                     <div class="sidebar-section" id="bookmarksSection" data-restorable="true" style="display: none;">
                         <div class="section-header">
                             <h3 data-i18n="common:workspace.bookmarks">Bookmarks</h3>
-                            <button class="close-panel-btn" data-panel="bookmarksSection">
+                            <button class="close-panel-btn" aria-label="Close panel" data-i18n-copy-attrs="aria-label" data-panel="bookmarksSection">
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
@@ -1132,11 +1132,11 @@
                     <div class="sidebar-section" id="fileInfoSection" data-restorable="true">
                         <div class="section-header">
                             <h3 data-i18n="common:workspace.fileInfo">File Information</h3>
-                            <button class="close-panel-btn" data-panel="fileInfoSection">
+                            <button class="close-panel-btn" aria-label="Close panel" data-i18n-copy-attrs="aria-label" data-panel="fileInfoSection">
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
-                        <div id="fileInfo" class="file-info" data-selectable-text tabindex="0" role="region" aria-label="File information">
+                        <div id="fileInfo" class="file-info" data-selectable-text tabindex="0" role="region" aria-label="File information" data-i18n-copy-attrs="aria-label">
                             <p class="no-file" data-i18n="common:workspace.noFile">No file loaded</p>
                         </div>
                     </div>
@@ -1144,11 +1144,11 @@
                     <div class="sidebar-section" id="statisticsSection" data-restorable="true">
                         <div class="section-header">
                             <h3 data-i18n="common:workspace.statistics">Statistics</h3>
-                            <button class="close-panel-btn" data-panel="statisticsSection">
+                            <button class="close-panel-btn" aria-label="Close panel" data-i18n-copy-attrs="aria-label" data-panel="statisticsSection">
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
-                        <div id="stats" class="stats" data-selectable-text tabindex="0" role="region" aria-label="Genome statistics">
+                        <div id="stats" class="stats" data-selectable-text tabindex="0" role="region" aria-label="Genome statistics" data-i18n-copy-attrs="aria-label">
                             <div class="stat-item">
                                 <span class="stat-label" data-i18n="workspace.length">Length:</span>
                                 <span class="stat-value" id="sequenceLength">-</span>
@@ -1158,7 +1158,7 @@
                                 <span class="stat-value" id="gcContent">-</span>
                             </div>
                             <div class="stat-item">
-                                <span class="stat-label">Current Position:</span>
+                                <span class="stat-label" data-i18n-copy>Current Position:</span>
                                 <span class="stat-value" id="currentPosition">-</span>
                             </div>
                         </div>
@@ -1166,17 +1166,17 @@
 
                     <div class="sidebar-section" id="navigationSection" data-restorable="true" style="display: none;">
                         <div class="section-header">
-                            <h3>Navigation</h3>
-                            <button class="close-panel-btn" data-panel="navigationSection">
+                            <h3 data-i18n-copy>Navigation</h3>
+                            <button class="close-panel-btn" aria-label="Close panel" data-i18n-copy-attrs="aria-label" data-panel="navigationSection">
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
                         <div class="navigation-controls">
-                            <button id="prevBtn" class="btn btn-block">
+                            <button id="prevBtn" class="btn btn-block" data-i18n-copy>
                                 <i class="fas fa-chevron-left"></i>
                                 Previous
                             </button>
-                            <button id="nextBtn" class="btn btn-block">
+                            <button id="nextBtn" class="btn btn-block" data-i18n-copy>
                                 Next
                                 <i class="fas fa-chevron-right"></i>
                             </button>
@@ -1185,7 +1185,7 @@
 
                     <div class="sidebar-view-empty">
                         <i class="fas fa-circle-info"></i>
-                        <p>All info panels are hidden.</p>
+                        <p data-i18n-copy>All info panels are hidden.</p>
                     </div>
                     <div class="sidebar-view-restore" hidden></div>
                 </div>
@@ -1263,33 +1263,33 @@
                         <div class="sequence-header">
                             <h4 id="sequenceTitle" class="sequence-title">Sequence View</h4>
                             <div class="sequence-controls">
-                                <button id="toggleProteinSequenceBtn" class="track-btn sequence-header-btn" title="Show the translated protein sequence aligned beneath each visible CDS" data-tooltip="Show the translated protein sequence aligned beneath each visible CDS" aria-label="Show the translated protein sequence aligned beneath each visible CDS">
+                                <button id="toggleProteinSequenceBtn" class="track-btn sequence-header-btn" data-i18n-copy-attrs="title data-tooltip aria-label" title="Show the translated protein sequence aligned beneath each visible CDS" data-tooltip="Show the translated protein sequence aligned beneath each visible CDS" aria-label="Show the translated protein sequence aligned beneath each visible CDS">
                                     <i class="fas fa-dna"></i>
-                                    <span>Protein</span>
+                                    <span data-i18n-copy>Protein</span>
                                 </button>
-                                <button id="togglePrimerSequenceBtn" class="track-btn sequence-header-btn" title="Show primer binding footprints aligned with the DNA sequence" data-tooltip="Show primer binding footprints aligned with the DNA sequence" aria-label="Show primer binding footprints aligned with the DNA sequence">
+                                <button id="togglePrimerSequenceBtn" class="track-btn sequence-header-btn" data-i18n-copy-attrs="title data-tooltip aria-label" title="Show primer binding footprints aligned with the DNA sequence" data-tooltip="Show primer binding footprints aligned with the DNA sequence" aria-label="Show primer binding footprints aligned with the DNA sequence">
                                     <i class="fas fa-vial"></i>
                                     <span data-i18n="common:workspace.primers">Primers</span>
                                 </button>
-                                <button id="toggleComplementaryStrandBtn" class="track-btn sequence-header-btn" title="Show the reverse-complement strand below the forward sequence" data-tooltip="Show the reverse-complement strand below the forward sequence" aria-label="Show the reverse-complement strand below the forward sequence">
+                                <button id="toggleComplementaryStrandBtn" class="track-btn sequence-header-btn" data-i18n-copy-attrs="title data-tooltip aria-label" title="Show the reverse-complement strand below the forward sequence" data-tooltip="Show the reverse-complement strand below the forward sequence" aria-label="Show the reverse-complement strand below the forward sequence">
                                     <i class="fas fa-align-justify"></i>
-                                    <span>Complementary</span>
+                                    <span data-i18n-copy>Complementary</span>
                                 </button>
-                                <button id="toggleSequenceCopyFormatBtn" class="track-btn sequence-header-btn" title="Toggle whether Copy exports a clean sequence or FASTA with a header" data-tooltip="Toggle whether Copy exports a clean sequence or FASTA with a header" aria-label="Toggle whether Copy exports a clean sequence or FASTA with a header">
+                                <button id="toggleSequenceCopyFormatBtn" class="track-btn sequence-header-btn" data-i18n-copy-attrs="title data-tooltip aria-label" title="Toggle whether Copy exports a clean sequence or FASTA with a header" data-tooltip="Toggle whether Copy exports a clean sequence or FASTA with a header" aria-label="Toggle whether Copy exports a clean sequence or FASTA with a header">
                                     <i class="fas fa-file-alt"></i>
-                                    <span>Clean</span>
+                                    <span data-i18n-copy>Clean</span>
                                 </button>
-                                <button id="sequenceSettingsBtn" class="track-btn sequence-header-btn" title="Open sequence track settings (colors, indicators, line height &amp; spacing)" data-tooltip="Open sequence track settings (colors, indicators, line height &amp; spacing)" aria-label="Open sequence track settings (colors, indicators, line height &amp; spacing)">
+                                <button id="sequenceSettingsBtn" class="track-btn sequence-header-btn" data-i18n-copy-attrs="title data-tooltip aria-label" title="Open sequence track settings (colors, indicators, line height &amp; spacing)" data-tooltip="Open sequence track settings (colors, indicators, line height &amp; spacing)" aria-label="Open sequence track settings (colors, indicators, line height &amp; spacing)">
                                     <i class="fas fa-cog"></i>
                                     <span data-i18n="settings:window.title">Settings</span>
                                 </button>
-                                <button id="copySequenceHeaderBtn" class="track-btn sequence-header-btn" title="Copy the sequence currently in view to the clipboard" data-tooltip="Copy the sequence currently in view to the clipboard" aria-label="Copy the sequence currently in view to the clipboard">
+                                <button id="copySequenceHeaderBtn" class="track-btn sequence-header-btn" data-i18n-copy-attrs="title data-tooltip aria-label" title="Copy the sequence currently in view to the clipboard" data-tooltip="Copy the sequence currently in view to the clipboard" aria-label="Copy the sequence currently in view to the clipboard">
                                     <i class="fas fa-copy"></i>
                                     <span data-i18n="buttons.copy">Copy</span>
                                 </button>
-                                <button id="toggleSequenceCollapseBtn" class="track-btn sequence-header-btn sequence-collapse-btn" title="Collapse the sequence track (keep only the header visible)" data-tooltip="Collapse the sequence track (keep only the header visible)" aria-label="Collapse the sequence track (keep only the header visible)">
+                                <button id="toggleSequenceCollapseBtn" class="track-btn sequence-header-btn sequence-collapse-btn" data-i18n-copy-attrs="title data-tooltip aria-label" title="Collapse the sequence track (keep only the header visible)" data-tooltip="Collapse the sequence track (keep only the header visible)" aria-label="Collapse the sequence track (keep only the header visible)">
                                     <i class="fas fa-chevron-down"></i>
-                                    <span>Collapse</span>
+                                    <span data-i18n-copy>Collapse</span>
                                 </button>
                             </div>
                         </div>
@@ -1317,7 +1317,7 @@
         <!-- Status Bar -->
         <footer class="status-bar">
             <div class="status-left">
-                <span id="statusText">Ready</span>
+                <span id="statusText" data-i18n-copy>Ready</span>
             </div>
             <div class="status-center">
                 <!-- Cursor system removed: placeholder retained for layout stability -->
