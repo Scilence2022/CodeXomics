@@ -469,6 +469,10 @@
   background: var(--primary-hover);
 }
 
+.goto-btn {
+  white-space: nowrap;
+}
+
 /* MCP Server Button */
 #mcpServerBtn {
   min-width: 70px;

@@ -125,6 +125,8 @@ class UIManager {
   showPanel(panelId) {
     const panel = document.getElementById(panelId);
     if (panel) {
+      const isBookmarksPanel = panelId === 'bookmarksSection';
+      if (isBookmarksPanel) this.genomeBrowser.bookmarkPanelUI?.refresh();
       panel.style.display = 'block';
 
       // Switch the sidebar to the view that holds this panel
@@ -135,7 +137,11 @@ class UIManager {
 
       // Update tab manager about sidebar panel state change
       if (this.genomeBrowser.tabManager) {
-        this.genomeBrowser.tabManager.updateCurrentTabSidebarPanel(panelId, true, panel.innerHTML);
+        this.genomeBrowser.tabManager.updateCurrentTabSidebarPanel(
+          panelId,
+          true,
+          isBookmarksPanel ? null : panel.innerHTML
+        );
       }
     }
   }
@@ -291,6 +297,7 @@ class UIManager {
     const initialView =
       savedView && this.getSidebarViewElement(savedView) ? savedView : this.getActiveSidebarView() || 'display';
     this.setActiveSidebarView(initialView, { persist: false });
+    window.addEventListener('app-language-changed', () => this.refreshSidebarViews());
 
     if (typeof MutationObserver !== 'undefined') {
       this._sidebarViewObserver = new MutationObserver(mutations => {
@@ -436,7 +443,11 @@ class UIManager {
           : 0;
         badge.hidden = resultCount === 0;
         badge.textContent = resultCount > 99 ? '99+' : String(resultCount);
-        badge.title = resultCount ? `${resultCount} search result${resultCount === 1 ? '' : 's'}` : '';
+        const source = resultCount === 1 ? '{{count}} search result' : '{{count}} search results';
+        badge.title = resultCount
+          ? (window.i18nManager?.copy(source, { count: resultCount }) ??
+            source.replace('{{count}}', String(resultCount)))
+          : '';
       }
     }
 
@@ -452,7 +463,8 @@ class UIManager {
   }
 
   renderSidebarRestoreChips(container, closedSections) {
-    const key = closedSections.map(section => section.id).join(',');
+    const i18n = window.i18nManager;
+    const key = [i18n?.currentLanguage, ...closedSections.map(section => section.id)].join(',');
     if (container.dataset.panels === key) return;
     container.dataset.panels = key;
     container.hidden = closedSections.length === 0;
@@ -461,7 +473,7 @@ class UIManager {
 
     const label = document.createElement('span');
     label.className = 'sidebar-view-restore-label';
-    label.textContent = 'Hidden panels';
+    label.textContent = i18n?.copy('Hidden panels') ?? 'Hidden panels';
     container.appendChild(label);
 
     closedSections.forEach(section => {
@@ -470,7 +482,7 @@ class UIManager {
       chip.type = 'button';
       chip.className = 'sidebar-restore-chip';
       chip.dataset.panel = section.id;
-      chip.title = `Show ${name}`;
+      chip.title = i18n?.copy('Show panel: {{name}}', { name }) ?? `Show panel: ${name}`;
       const icon = document.createElement('i');
       icon.className = 'fas fa-plus';
       chip.append(icon, document.createTextNode(` ${name}`));
@@ -1390,13 +1402,21 @@ class UIManager {
     const tryUpdateStatus = () => {
       const statusElement = document.getElementById('statusText');
       if (statusElement) {
-        // Capture original text if we need to restore it
-        const originalText = statusElement.dataset.originalText || statusElement.textContent;
-        if (!statusElement.dataset.originalText && options.restore) {
-          statusElement.dataset.originalText = originalText;
-        }
-
-        statusElement.textContent = message;
+        const previous = this.statusMessage;
+        const current = { source: String(message ?? ''), values: options.values };
+        const original = previous?.restoreTo ?? previous ?? { source: 'Ready' };
+        if (options.restore && options.highlight) current.restoreTo = original;
+        const render = entry => {
+          this.statusMessage = entry;
+          const i18n = window.i18nManager;
+          if (i18n) i18n.bindMessage(statusElement, entry.source, entry.values);
+          else {
+            statusElement.textContent = entry.source.replace(/\{\{(\w+)\}\}/g, (match, name) =>
+              String(entry.values?.[name] ?? match)
+            );
+          }
+        };
+        render(current);
 
         // Handle highlighting options
         if (options.highlight) {
@@ -1408,17 +1428,14 @@ class UIManager {
           // Auto-remove highlighting after specified duration
           const duration = options.duration || 3000;
           setTimeout(() => {
-            if (statusElement.parentNode) {
+            if (statusElement.parentNode && this.statusMessage === current) {
               // Check if element still exists
               statusElement.style.color = ''; // Reset to default
               statusElement.style.fontWeight = '';
               statusElement.style.transition = '';
 
               // Restore text if requested and it hasn't been changed by something else
-              if (options.restore && statusElement.textContent === message) {
-                statusElement.textContent = originalText;
-                delete statusElement.dataset.originalText;
-              }
+              if (current.restoreTo) render(current.restoreTo);
             }
           }, duration);
         } else {
@@ -1497,6 +1514,7 @@ class UIManager {
     }
 
     notification.textContent = message;
+    window.i18nManager?.bindMessage(notification, String(message ?? ''), options.values);
     document.body.appendChild(notification);
 
     // Auto-remove after duration

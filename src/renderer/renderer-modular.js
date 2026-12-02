@@ -4688,7 +4688,8 @@ class GenomeBrowser {
       this.annotationTracks.forEach(track => {
         instances.push({
           id: `annotation_${track.id}`,
-          name: `Annotation: ${track.name || track.id}`,
+          name: 'Annotation: {{name}}',
+          values: { name: track.name || track.id },
           category: 'genes',
           isAnnotation: true,
         });
@@ -4708,7 +4709,7 @@ class GenomeBrowser {
       checkbox.checked = this.visibleTracks.has(instance.id);
 
       const span = document.createElement('span');
-      span.textContent = instance.name;
+      window.i18nManager.bindMessage(span, instance.name, instance.values);
 
       label.appendChild(checkbox);
       label.appendChild(span);
@@ -10519,6 +10520,7 @@ class GenomeBrowser {
     const trackHeader = document.createElement('div');
     trackHeader.className = 'track-header';
     trackHeader.textContent = 'GC Content & Skew';
+    window.i18nManager?.bindMessage(trackHeader, 'GC Content & Skew');
     track.appendChild(trackHeader);
 
     const trackContent = document.createElement('div');

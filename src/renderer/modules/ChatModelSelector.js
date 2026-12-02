@@ -75,6 +75,7 @@ class ChatModelSelector {
       // or the LLM configuration is saved.
       window.addEventListener('chatbox-settingsChanged', this.handleSettingsChanged);
       window.addEventListener('llmConfigurationChanged', this.handleSettingsChanged);
+      window.addEventListener('app-language-changed', this.handleSettingsChanged);
     }
   }
 
@@ -145,13 +146,18 @@ class ChatModelSelector {
 
   buildAutoOption() {
     const resolved = this.resolveAutoSelection();
-    if (!resolved) return this.createOption('auto::auto', 'Auto', 'Follows the default in Configure LLM Providers');
+    const i18n = window.i18nManager;
+    const auto = i18n?.copy('Auto') ?? 'Auto';
+    const hint = 'Follows the default in Configure LLM Providers';
+    if (!resolved) return this.createOption('auto::auto', auto, i18n?.copy(hint) ?? hint);
     const providerName = this.llmConfig?.providers?.[resolved.providerKey]?.name || resolved.providerKey;
     const { label, shortLabel } = this.describe(resolved.providerKey, resolved.model);
+    const resolvedHint = 'Auto follows the default in Configure LLM Providers — currently {{provider}} / {{model}}';
     return this.createOption(
       'auto::auto',
-      `Auto · ${shortLabel}`,
-      `Auto follows the default in Configure LLM Providers — currently ${providerName} / ${label}`
+      `${auto} · ${shortLabel}`,
+      i18n?.copy(resolvedHint, { provider: providerName, model: label }) ??
+        `Auto follows the default in Configure LLM Providers — currently ${providerName} / ${label}`
     );
   }
 
@@ -165,6 +171,7 @@ class ChatModelSelector {
     }
 
     const { provider, model } = this.getStoredSelection();
+    const i18n = window.i18nManager;
 
     this.select.innerHTML = '';
     this.select.appendChild(this.buildAutoOption());
@@ -181,7 +188,10 @@ class ChatModelSelector {
       group.label = entry.providerName;
       for (const item of entry.models) {
         const title = item.label === item.id ? item.id : `${item.label} — ${item.id}`;
-        const text = item.source === 'custom' ? `${item.shortLabel} (custom)` : item.shortLabel;
+        const text =
+          item.source === 'custom'
+            ? (i18n?.copy('{{model}} (custom)', { model: item.shortLabel }) ?? `${item.shortLabel} (custom)`)
+            : item.shortLabel;
         group.appendChild(this.createOption(`${entry.providerKey}::${item.id}`, text, title));
       }
       this.select.appendChild(group);
@@ -190,7 +200,8 @@ class ChatModelSelector {
 
     // Auto on its own is indistinguishable from a broken picker. Say why the list is empty.
     if (listed === 0) {
-      const hint = this.createOption('auto::auto', 'No models — configure a provider in Settings → Model Providers');
+      const message = 'No models — configure a provider in Settings → Model Providers';
+      const hint = this.createOption('auto::auto', i18n?.copy(message) ?? message);
       hint.disabled = true;
       this.select.appendChild(hint);
     }
@@ -225,14 +236,16 @@ class ChatModelSelector {
     if (!effective) return;
 
     const { shortLabel } = this.describe(effective.providerKey, effective.model);
+    const i18n = window.i18nManager;
     select.innerHTML = '';
     if (!profile) {
-      select.appendChild(this.createOption('default', 'Thinking: fixed'));
+      select.appendChild(this.createOption('default', i18n?.copy('Thinking: fixed') ?? 'Thinking: fixed'));
       select.value = 'default';
       select.disabled = true;
-      select.title =
-        `${shortLabel} has no thinking level CodeXomics can set: the model or endpoint decides ` +
-        'whether it thinks. Pick a model with a thinking control to adjust it.';
+      const hint =
+        '{{model}} has no thinking level CodeXomics can set: the model or endpoint decides whether it thinks. ' +
+        'Pick a model with a thinking control to adjust it.';
+      select.title = i18n?.copy(hint, { model: shortLabel }) ?? hint.replace('{{model}}', () => shortLabel);
       if (this.reasoningPicker) this.reasoningPicker.title = select.title;
       return;
     }
@@ -241,10 +254,10 @@ class ChatModelSelector {
 
     const stored = this.getStoredReasoningLevel();
     for (const [level, label] of Object.entries(REASONING_LEVEL_LABELS)) {
-      const option = this.createOption(level, label);
+      const option = this.createOption(level, i18n?.copy(label) ?? label);
       if (level !== 'default' && !profile.levels.includes(level)) {
         option.disabled = true;
-        option.title = 'Not available for this model';
+        option.title = i18n?.copy('Not available for this model') ?? 'Not available for this model';
       }
       select.appendChild(option);
     }
@@ -253,9 +266,13 @@ class ChatModelSelector {
     const applies = stored === 'default' || profile.levels.includes(stored);
     select.value = applies ? stored : 'default';
     select.title = [
-      `Thinking level for ${shortLabel}.`,
-      profile.note,
-      applies ? '' : `The saved level (${stored}) does not apply to this model.`,
+      i18n?.copy('Thinking level for {{model}}.', { model: shortLabel }) ?? `Thinking level for ${shortLabel}.`,
+      profile.note && (i18n?.copy(profile.note) ?? profile.note),
+      applies
+        ? ''
+        : (i18n?.copy('The saved level ({{level}}) does not apply to this model.', {
+            level: i18n.copy(REASONING_LEVEL_LABELS[stored]),
+          }) ?? `The saved level (${stored}) does not apply to this model.`),
     ]
       .filter(Boolean)
       .join(' ');

@@ -1309,7 +1309,9 @@ class NavigationManager {
     // Check for timeout
     const elapsedTime = Date.now() - startTime;
     if (elapsedTime > searchSettings.timeout * 1000) {
-      this.genomeBrowser.updateStatus(`Search timed out after ${searchSettings.timeout} seconds`);
+      this.genomeBrowser.updateStatus('Search timed out after {{seconds}} seconds', {
+        values: { seconds: searchSettings.timeout },
+      });
       return;
     }
 
@@ -1374,6 +1376,7 @@ class NavigationManager {
       this.searchResults = [];
       this.currentSearchIndex = 0;
       searchResultsList.innerHTML = '<p class="no-results" data-i18n-copy>No search results</p>';
+      window.i18nManager?.updateDOM(searchResultsList);
       searchResultsSection.style.display = 'none';
       // Restore original position when no results
       this.restoreSearchResultsPosition();
@@ -1409,11 +1412,17 @@ class NavigationManager {
       return element;
     };
     const queryLabel = searchQuery ? ` for "${searchQuery}"` : '';
-    addElement(
+    const summary = addElement(
       fragment,
       'div',
       'search-results-header',
       `Found ${results.length} match${results.length > 1 ? 'es' : ''}${queryLabel}`
+    );
+    const matchLabel = results.length > 1 ? 'matches' : 'match';
+    window.i18nManager?.bindMessage(
+      summary,
+      searchQuery ? `Found {{count}} ${matchLabel} for "{{query}}"` : `Found {{count}} ${matchLabel}`,
+      { count: results.length, query: searchQuery }
     );
     results.forEach((result, index) => {
       const item = addElement(fragment, 'div', 'search-result-item');
@@ -1423,7 +1432,16 @@ class NavigationManager {
       addElement(header, 'span', 'search-result-name', result.name);
       const badge = addElement(header, 'span', 'search-result-type', result.type);
       if (typeof result.type === 'string' && /^[a-z]+$/.test(result.type)) badge.classList.add(result.type);
-      addElement(item, 'div', 'search-result-position', `Position: ${result.position + 1}-${result.end}`);
+      const position = addElement(
+        item,
+        'div',
+        'search-result-position',
+        `Position: ${result.position + 1}-${result.end}`
+      );
+      window.i18nManager?.bindMessage(position, 'Position: {{start}}-{{end}}', {
+        start: result.position + 1,
+        end: result.end,
+      });
       addElement(item, 'div', 'search-result-details', result.details);
       item.addEventListener('click', () => {
         this.navigateToSearchResult(index);
@@ -1463,7 +1481,9 @@ class NavigationManager {
     this.currentSearchIndex = index;
 
     // Update status
-    this.genomeBrowser.updateStatus(`Showing result ${index + 1} of ${this.searchResults.length}: ${result.name}`);
+    this.genomeBrowser.updateStatus('Showing result {{index}} of {{count}}: {{name}}', {
+      values: { index: index + 1, count: this.searchResults.length, name: result.name },
+    });
   }
 
   // Highlight search matches in sequence tracks
@@ -2442,6 +2462,7 @@ class NavigationManager {
 
     if (searchResultsList) {
       searchResultsList.innerHTML = '<p class="no-results" data-i18n-copy>No search results</p>';
+      window.i18nManager?.updateDOM(searchResultsList);
     }
 
     // Restore original position
