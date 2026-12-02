@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-02T04:00:36.785Z",
-  "registryHash": "006c4cdc254ca0382df2d5194c4a18f44ebafb60821d9fb41c427f6604f74c14",
+  "generatedAt": "2026-12-02T07:54:20.375Z",
+  "registryHash": "21c52c7ba2f8924ca4594b79b505b6afceaf6354792d5856e689af8e35105f1e",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -11403,12 +11403,15 @@
     {
       "name": "load_wig_tracks",
       "version": "2.0.0",
-      "description": "Load WIG track files (single or multiple) directly with file path specification or via file dialog",
+      "description": "Load one or more WIG, BigWig, or BedGraph track files by path or through the file dialog",
       "category": "file_loading",
       "subcategory": "tracks_loading",
       "priority": 1,
       "keywords": [
         "wig",
+        "bigwig",
+        "bedgraph",
+        "bdg",
         "track",
         "tracks",
         "multiple",
@@ -11434,13 +11437,13 @@
             "items": {
               "type": "string"
             },
-            "description": "Direct file path(s) to WIG track files - can be single string or array of strings",
+            "description": "Path to one track file or an array of paths to WIG, BigWig, or BedGraph files",
             "required": false,
             "examples": [
               "/path/to/track.wig",
               [
-                "/path/to/track1.wig",
-                "/path/to/track2.wig"
+                "/path/to/signal.bedgraph",
+                "/path/to/coverage.bw"
               ]
             ]
           },
@@ -11458,7 +11461,7 @@
           },
           "filePath": {
             "type": "string",
-            "description": "Absolute path to track file (.wig, .bw, .bigwig)"
+            "description": "Absolute path to a .wig, .bw, .bigwig, .bedgraph, or .bdg file. BedGraph may end in .gz."
           }
         },
         "required": []
@@ -11493,6 +11496,11 @@
         }
       },
       "sample_usages": [
+        {
+          "user_query": "Open the BedGraph coverage track /path/to/coverage.bedgraph.gz",
+          "tool_call": "{\"tool_name\": \"load_wig_tracks\", \"parameters\": {\"filePath\": \"/path/to/coverage.bedgraph.gz\"}}",
+          "expected_result": "Loads the compressed BedGraph file as a quantitative track"
+        },
         {
           "user_query": "Load WIG track file at /path/to/gc_content.wig",
           "tool_call": "{\"tool_name\": \"load_wig_tracks\", \"parameters\": {\"filePaths\": \"/path/to/gc_content.wig\", \"showFileDialog\": false}}",
@@ -11558,7 +11566,7 @@
           },
           {
             "error": "Invalid file format",
-            "solution": "Ensure files are in WIG format"
+            "solution": "Ensure the file is valid WIG, BigWig, or BedGraph"
           },
           {
             "error": "FileManager not available",
@@ -11566,7 +11574,7 @@
           },
           {
             "error": "Multiple files parsing error",
-            "solution": "Check all files are valid WIG format"
+            "solution": "Check that each file is valid WIG, BigWig, or BedGraph"
           }
         ]
       },
@@ -38037,12 +38045,15 @@
     "load_wig_tracks": {
       "name": "load_wig_tracks",
       "version": "2.0.0",
-      "description": "Load WIG track files (single or multiple) directly with file path specification or via file dialog",
+      "description": "Load one or more WIG, BigWig, or BedGraph track files by path or through the file dialog",
       "category": "file_loading",
       "subcategory": "tracks_loading",
       "priority": 1,
       "keywords": [
         "wig",
+        "bigwig",
+        "bedgraph",
+        "bdg",
         "track",
         "tracks",
         "multiple",
@@ -38068,13 +38079,13 @@
             "items": {
               "type": "string"
             },
-            "description": "Direct file path(s) to WIG track files - can be single string or array of strings",
+            "description": "Path to one track file or an array of paths to WIG, BigWig, or BedGraph files",
             "required": false,
             "examples": [
               "/path/to/track.wig",
               [
-                "/path/to/track1.wig",
-                "/path/to/track2.wig"
+                "/path/to/signal.bedgraph",
+                "/path/to/coverage.bw"
               ]
             ]
           },
@@ -38092,7 +38103,7 @@
           },
           "filePath": {
             "type": "string",
-            "description": "Absolute path to track file (.wig, .bw, .bigwig)"
+            "description": "Absolute path to a .wig, .bw, .bigwig, .bedgraph, or .bdg file. BedGraph may end in .gz."
           }
         },
         "required": []
@@ -38127,6 +38138,11 @@
         }
       },
       "sample_usages": [
+        {
+          "user_query": "Open the BedGraph coverage track /path/to/coverage.bedgraph.gz",
+          "tool_call": "{\"tool_name\": \"load_wig_tracks\", \"parameters\": {\"filePath\": \"/path/to/coverage.bedgraph.gz\"}}",
+          "expected_result": "Loads the compressed BedGraph file as a quantitative track"
+        },
         {
           "user_query": "Load WIG track file at /path/to/gc_content.wig",
           "tool_call": "{\"tool_name\": \"load_wig_tracks\", \"parameters\": {\"filePaths\": \"/path/to/gc_content.wig\", \"showFileDialog\": false}}",
@@ -38192,7 +38208,7 @@
           },
           {
             "error": "Invalid file format",
-            "solution": "Ensure files are in WIG format"
+            "solution": "Ensure the file is valid WIG, BigWig, or BedGraph"
           },
           {
             "error": "FileManager not available",
@@ -38200,7 +38216,7 @@
           },
           {
             "error": "Multiple files parsing error",
-            "solution": "Check all files are valid WIG format"
+            "solution": "Check that each file is valid WIG, BigWig, or BedGraph"
           }
         ]
       },

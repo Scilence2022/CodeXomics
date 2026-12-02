@@ -1,10 +1,10 @@
 name: 'load_wig_tracks'
 version: '2.0.0'
-description: 'Load WIG track files (single or multiple) directly with file path specification or via file dialog'
+description: 'Load one or more WIG, BigWig, or BedGraph track files by path or through the file dialog'
 category: 'file_loading'
 subcategory: 'tracks_loading'
 priority: 1
-keywords: ['wig', 'track', 'tracks', 'multiple', 'visualization', 'load', 'file']
+keywords: ['wig', 'bigwig', 'bedgraph', 'bdg', 'track', 'tracks', 'multiple', 'visualization', 'load', 'file']
 execution_type: 'built-in'
 complexity: 'moderate'
 
@@ -21,11 +21,11 @@ parameters:
     filePaths:
       type: ['string', 'array']
       items: { type: string }
-      description: 'Direct file path(s) to WIG track files - can be single string or array of strings'
+      description: 'Path to one track file or an array of paths to WIG, BigWig, or BedGraph files'
       required: false
       examples:
         - '/path/to/track.wig'
-        - ['/path/to/track1.wig', '/path/to/track2.wig']
+        - ['/path/to/signal.bedgraph', '/path/to/coverage.bw']
     showFileDialog:
       type: 'boolean'
       description: 'Whether to show file dialog regardless of filePaths parameter'
@@ -38,7 +38,7 @@ parameters:
       default: true
     filePath:
       type: string
-      description: Absolute path to track file (.wig, .bw, .bigwig)
+      description: Absolute path to a .wig, .bw, .bigwig, .bedgraph, or .bdg file. BedGraph may end in .gz.
   required: []
 
 # Return value specification
@@ -66,6 +66,10 @@ returns:
 
 # Usage examples
 sample_usages:
+  - user_query: 'Open the BedGraph coverage track /path/to/coverage.bedgraph.gz'
+    tool_call: '{"tool_name": "load_wig_tracks", "parameters": {"filePath": "/path/to/coverage.bedgraph.gz"}}'
+    expected_result: 'Loads the compressed BedGraph file as a quantitative track'
+
   - user_query: 'Load WIG track file at /path/to/gc_content.wig'
     tool_call: '{"tool_name": "load_wig_tracks", "parameters": {"filePaths": "/path/to/gc_content.wig", "showFileDialog": false}}'
     expected_result: 'Successfully loads the single WIG track file directly'
@@ -116,8 +120,8 @@ error_handling:
     - error: 'File not found'
       solution: 'Check file paths exist and are accessible'
     - error: 'Invalid file format'
-      solution: 'Ensure files are in WIG format'
+      solution: 'Ensure the file is valid WIG, BigWig, or BedGraph'
     - error: 'FileManager not available'
       solution: 'Ensure genome browser is properly initialized'
     - error: 'Multiple files parsing error'
-      solution: 'Check all files are valid WIG format'
+      solution: 'Check that each file is valid WIG, BigWig, or BedGraph'

@@ -74,9 +74,11 @@ Load the reference with **File → Load File → Genome File**, then choose the 
 | Annotations         | GFF, GFF3, GTF, BED                                                                                                          |
 | Variants            | VCF                                                                                                                          |
 | Reads               | SAM or BAM. Keep the `.bai` or `.csi` index beside an indexed BAM.                                                           |
-| Quantitative tracks | WIG or BigWig (`.bw`, `.bigwig`)                                                                                             |
+| Quantitative tracks | WIG (`.wig`), BigWig (`.bw`, `.bigwig`), or BedGraph (`.bedgraph`, `.bdg`). BedGraph can also be gzip-compressed.            |
 | Pathways            | KGML in the pathway viewer                                                                                                   |
 | Projects            | `.prj.GAI` via **File → Open Project**                                                                                       |
+
+After loading a matching reference genome, open BedGraph through **Load File → WIG/BigWig/BedGraph Tracks** or drag it into the workspace. Each row specifies a chromosome, a zero-based start, an exclusive end, and a numeric value. The track keeps gaps and plots positive and negative values relative to zero. [UCSC BedGraph format](https://www.genome.ucsc.edu/goldenPath/help/bedgraph.html)
 
 After loading data, use the browser controls to zoom, pan, search features, select genes, and toggle tracks.
 

@@ -15,7 +15,7 @@
     "openAnnotationNew": "Annotation (New Track)",
     "openVariant": "Variant File",
     "openReads": "Reads File",
-    "openWIG": "WIG/BigWig Tracks",
+    "openWIG": "WIG/BigWig/BedGraph Tracks",
     "openOperon": "Operon File",
     "openBlast": "Blast Results",
     "openAny": "Any Supported File",

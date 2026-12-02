@@ -38,7 +38,7 @@ npm start
 
 ## 支持的数据格式
 
-CodeXomics 可加载核苷酸 FASTA 和 GenBank（含 `.gz`），并叠加 GFF/GTF、BED、VCF、SAM/BAM 和 WIG/BigWig 数据。加载 BAM 前先打开对应的参考基因组，并将 `.bai` 或 `.csi` 索引放在 BAM 文件旁。KGML 可在通路查看器中打开。完整列表见[数据格式表](../user-guides/GETTING_STARTED.md#load-data)。
+CodeXomics 可加载核苷酸 FASTA 和 GenBank（含 `.gz`），并叠加 GFF/GTF、BED、VCF、SAM/BAM 和 WIG、BigWig 和 BedGraph 数据。加载 BAM 前先打开对应的参考基因组，并将 `.bai` 或 `.csi` 索引放在 BAM 文件旁。KGML 可在通路查看器中打开。完整列表见[数据格式表](../user-guides/GETTING_STARTED.md#load-data)。
 
 ## 配置 AI provider
 

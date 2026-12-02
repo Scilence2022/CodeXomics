@@ -1,3 +1,6 @@
+const renderBedGraphTrackChart =
+  typeof module !== 'undefined' && module.exports ? require('./tracks/BedGraphChart') : globalThis.renderBedGraphChart;
+
 /**
  * TrackRenderer - Handles all track creation and visualization
  * Optimized with improved function calling structure and workflow
@@ -1050,17 +1053,18 @@ class TrackRenderer {
   /**
    * Filter features by current viewport with validation
    */
-  filterFeaturesByViewport(features, viewport) {
+  filterFeaturesByViewport(features, viewport, options = {}) {
     if (!Array.isArray(features)) return [];
 
     const circularViewport = this.getCircularFeatureViewport(viewport);
     if (!circularViewport) {
       return features.filter(
-        feature => feature && this.overlapsLinearViewport(Number(feature.start), Number(feature.end), viewport)
+        feature =>
+          feature &&
+          this.overlapsLinearViewport(Number(feature.start), Number(feature.end), viewport, options.includeZeroLength)
       );
     }
 
-    const options = {};
     return features.flatMap(feature =>
       feature ? this.getFeatureDisplaySegments(feature, viewport, options, circularViewport) : []
     );
@@ -8925,24 +8929,20 @@ class TrackRenderer {
     const { track, trackContent } = this.createTrackBase('wigTracks', chromosome);
     const viewport = this.getCurrentViewport();
 
-    // Get WIG tracks data
     const wigTracks = this.genomeBrowser.currentWIGTracks || {};
 
-    // Check if we have any WIG data at all
     if (!wigTracks || Object.keys(wigTracks).length === 0) {
       const noDataMsg = this.createNoDataMessage(
-        'No WIG file loaded. Load a WIG file to see track data.',
+        'Load a WIG, BigWig, or BedGraph file to see track data.',
         'no-wig-message'
       );
       trackContent.appendChild(noDataMsg);
       return track;
     }
 
-    // Create WIG track management header
     const managementHeader = this.createWIGManagementHeader(wigTracks);
     trackContent.appendChild(managementHeader);
 
-    // Create container for all WIG tracks
     const wigContainer = document.createElement('div');
     wigContainer.className = 'wig-tracks-container';
     wigContainer.style.cssText = `
@@ -8952,9 +8952,7 @@ class TrackRenderer {
         `;
 
     let trackOffset = 0;
-    // Get track settings
     const settings = this.getTrackSettings('wigTracks');
-    // Use track spacing from settings or default
     const trackSpacing = settings.trackSpacing || 5;
 
     // Ensure stable track order exists
@@ -8976,7 +8974,6 @@ class TrackRenderer {
       currentOffset += trackHeight + trackSpacing;
     });
 
-    // Render each visible WIG track using the stable pre-calculated offsets
     visibleTrackNames.forEach(async (trackName, index) => {
       const wigTrack = wigTracks[trackName];
       const trackHeight = settings.trackHeights?.[trackName] || 30;
@@ -8985,14 +8982,12 @@ class TrackRenderer {
       const trackData = wigTrack.data[chromosome] || [];
       let visibleData = [];
 
-      // Check if this is a BigWig track
       if (wigTrack.bigWigFile) {
         try {
           // Load BigWig data for the current viewport
           const { BigWig } = require('@gmod/bbi');
           const { LocalFile } = require('generic-filehandle2');
 
-          // Initialize the BigWig file
           const file = new BigWig({
             filehandle: new LocalFile(wigTrack.bigWigFile),
           });
@@ -9033,13 +9028,12 @@ class TrackRenderer {
           return;
         }
       } else {
-        // Regular WIG track - use pre-loaded data
-        // Filter data points in current viewport
-        visibleData = this.filterFeaturesByViewport(trackData, viewport);
+        visibleData = this.filterFeaturesByViewport(trackData, viewport, {
+          includeZeroLength: wigTrack.type !== 'bedGraph',
+        });
       }
 
       if (visibleData.length === 0) {
-        // Create empty track placeholder
         const emptyTrack = document.createElement('div');
         emptyTrack.className = 'wig-track-empty';
         emptyTrack.style.cssText = `
@@ -9070,7 +9064,6 @@ class TrackRenderer {
         maxValue = Math.max(maxValue, value);
       }
 
-      // Create track element
       const trackElement = document.createElement('div');
       trackElement.className = 'wig-track-data';
       trackElement.setAttribute('data-track-name', trackName);
@@ -9086,7 +9079,6 @@ class TrackRenderer {
                 overflow: hidden;
             `;
 
-      // Create SVG for data visualization
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.style.cssText = `
                 width: 100%;
@@ -9094,11 +9086,11 @@ class TrackRenderer {
                 display: block;
             `;
 
-      // Parse track color
       const trackColor = this.parseWIGColor(wigTrack.color);
 
-      // Create data visualization
-      if (visibleData.length > 0) {
+      if (wigTrack.type === 'bedGraph') {
+        renderBedGraphTrackChart(svg, visibleData, viewport, minValue, maxValue, trackColor);
+      } else {
         // Create area chart or bar chart based on data density
         const dataPointsPerPixel = visibleData.length / (trackElement.offsetWidth || 800);
 
@@ -9111,7 +9103,6 @@ class TrackRenderer {
         }
       }
 
-      // Add track label
       const label = document.createElement('div');
       label.className = 'wig-track-label';
       label.style.cssText = `
@@ -9150,7 +9141,6 @@ class TrackRenderer {
       trackElement.appendChild(label);
       trackElement.appendChild(rangeIndicator);
 
-      // Add interaction
       this.addWIGTrackInteraction(trackElement, wigTrack, visibleData, trackName);
 
       wigContainer.appendChild(trackElement);
@@ -10357,11 +10347,13 @@ Created: ${new Date(action.timestamp).toLocaleString()}`;
                     z-index: 1000;
                     white-space: nowrap;
                 `;
-        tooltip.innerHTML = `
-                    <div><strong>${trackName}</strong></div>
-                    <div>Position: ${closestPoint.start.toLocaleString()}-${closestPoint.end.toLocaleString()}</div>
-                    <div>Value: ${closestPoint.value.toFixed(3)}</div>
-                `;
+        const name = document.createElement('strong');
+        name.textContent = trackName;
+        const position = document.createElement('div');
+        position.textContent = `Position: ${closestPoint.start.toLocaleString()}-${closestPoint.end.toLocaleString()}`;
+        const value = document.createElement('div');
+        value.textContent = `Value: ${closestPoint.value.toFixed(3)}`;
+        tooltip.append(name, position, value);
         tooltip.style.left = `${e.clientX + 10}px`;
         tooltip.style.top = `${e.clientY - 10}px`;
 
@@ -12093,19 +12085,20 @@ This action cannot be undone.`;
         `;
 
     // Add height controls for each WIG track
-    Object.entries(wigTracks).forEach(([trackName, wigTrack], index) => {
+    Object.keys(wigTracks).forEach((trackName, index) => {
       const currentHeight = settings.trackHeights?.[trackName] || 30;
+      const safeTrackName = this.genomeBrowser.escapeHtml(trackName).replaceAll('"', '&quot;');
       html += `
                                 <div class="form-group">
-                                    <label for="wigTrackHeight-${index}">${trackName} Height (px):</label>
+                                    <label for="wigTrackHeight-${index}">${safeTrackName} Height (px):</label>
                                     <input type="number" 
                                            id="wigTrackHeight-${index}" 
                                            class="form-input wig-track-height-input"
-                                           data-track-name="${trackName}"
+                                           data-track-name="${safeTrackName}"
                                            min="15" 
                                            max="100" 
                                            value="${currentHeight}">
-                                    <div class="help-text">Height of the "${trackName}" track visualization.</div>
+                                    <div class="help-text">Height of the "${safeTrackName}" track visualization.</div>
                                 </div>
                             `;
     });

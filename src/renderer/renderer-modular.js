@@ -5256,12 +5256,8 @@ class GenomeBrowser {
       return;
     }
 
-    const wigExtensions = ['.wig', '.bw', '.bigwig'];
-    const isWigFile = filePath => wigExtensions.some(ext => filePath.toLowerCase().endsWith(ext));
-
     try {
-      if (filePaths.length > 1 && filePaths.every(isWigFile)) {
-        // Mirror the WIG/BigWig button: multiple track files load together
+      if (filePaths.length > 1 && filePaths.every(FileManager.isQuantitativeTrackFile)) {
         await this.fileManager.loadMultipleWIGFiles(filePaths);
       } else {
         // FileManager.loadFile() routes genome/annotation/variant/reads/track files by extension

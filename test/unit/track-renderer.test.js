@@ -143,6 +143,44 @@ describe('Viewport Filtering', () => {
   });
 });
 
+describe('BedGraph rendering', () => {
+  function renderTrack(data, viewport) {
+    const renderer = new TrackRenderer({
+      currentWIGTracks: { signal: { type: 'bedGraph', data: { chr1: data } } },
+    });
+    const track = document.createElement('div');
+    const trackContent = document.createElement('div');
+    track.append(trackContent);
+    renderer.createTrackBase = () => ({ track, trackContent });
+    renderer.getCurrentViewport = () => viewport;
+    renderer.getTrackSettings = () => ({});
+    renderer.getCircularFeatureViewport = () => null;
+    renderer.restoreHeaderState = () => {};
+    return renderer.createWIGTrack('chr1');
+  }
+
+  it('clips intervals to the viewport, preserves gaps, and draws signed values around zero', () => {
+    const track = renderTrack(
+      [
+        { start: 0, end: 5, value: 100 },
+        { start: 4, end: 8, value: 2 },
+        { start: 12, end: 20, value: -2 },
+        { start: 15, end: 16, value: 100 },
+      ],
+      { start: 5, end: 15 }
+    );
+    expect(track.querySelector('.wig-track-data path').getAttribute('d')).toBe(
+      'M 0 15 V 2 H 240 V 15 Z M 560 15 V 28 H 800 V 15 Z'
+    );
+    expect(track.querySelector('.wig-value-range').textContent).toBe('-2.00 - 2.00');
+  });
+
+  it('renders an all-zero interval with finite coordinates and keeps its extent', () => {
+    const track = renderTrack([{ start: 1, end: 2, value: 0 }], { start: 0, end: 4 });
+    expect(track.querySelector('.wig-track-data path').getAttribute('d')).toBe('M 200 28 V 27.5 H 400 V 28 Z');
+  });
+});
+
 describe('Circular Viewport Handling', () => {
   function createRenderer() {
     global.document = {

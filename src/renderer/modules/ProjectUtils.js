@@ -43,7 +43,11 @@
     sam: { icon: 'SAM', color: '#e83e8c', extensions: ['.sam'] },
     bam: { icon: 'BAM', color: '#dc3545', extensions: ['.bam', '.cram'] },
     fastq: { icon: 'FQ', color: '#20c997', extensions: ['.fastq', '.fq'] },
-    wig: { icon: 'WIG', color: '#6610f2', extensions: ['.wig', '.bw', '.bigwig', '.bedgraph'] },
+    wig: {
+      icon: 'WIG',
+      color: '#6610f2',
+      extensions: ['.wig', '.bw', '.bigwig', '.bedgraph', '.bdg', '.bedgraph.gz', '.bdg.gz'],
+    },
     txt: { icon: 'TXT', color: '#6c757d', extensions: ['.txt', '.md'] },
     csv: { icon: 'CSV', color: '#198754', extensions: ['.csv'] },
     tsv: { icon: 'TSV', color: '#198754', extensions: ['.tsv', '.tab'] },
@@ -82,7 +86,7 @@
     if (!fileName || typeof fileName !== 'string') {
       return 'unknown';
     }
-    const ext = getExtension(fileName);
+    const ext = fileName.toLowerCase().match(/\.(?:bedgraph|bdg)\.gz$/)?.[0] || getExtension(fileName);
     if (!ext) {
       return 'text';
     }

@@ -3694,6 +3694,8 @@ function registerIpcHandlers(deps) {
               'wig',
               'bw',
               'bigwig',
+              'bedgraph',
+              'bdg',
               'fastq',
               'fq',
             ],

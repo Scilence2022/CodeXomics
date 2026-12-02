@@ -1346,24 +1346,26 @@ class BuiltInToolsIntegration {
     return {
       // Direct file path patterns
       file_path:
-        /[\w\-\\./]+\.(fasta|fa|genbank|gbk|gb|gff|gff3|bed|gtf|vcf|sam|bam|wig|bigwig|bedgraph|json|csv|txt)$/i,
+        /[\w\-\\./]+\.(fasta|fa|genbank|gbk|gb|gff|gff3|bed|gtf|vcf|sam|bam|wig|bw|bigwig|(?:bedgraph|bdg)(?:\.gz)?|json|csv|txt)$/i,
 
       // Quoted file paths
-      quoted_path: /"[^"]*\.(fasta|fa|genbank|gbk|gb|gff|gff3|bed|gtf|vcf|sam|bam|wig|bigwig|bedgraph|json|csv|txt)"/i,
+      quoted_path:
+        /"[^"]*\.(fasta|fa|genbank|gbk|gb|gff|gff3|bed|gtf|vcf|sam|bam|wig|bw|bigwig|(?:bedgraph|bdg)(?:\.gz)?|json|csv|txt)"/i,
 
       // Load commands with file types
       load_genome: /(load|open|import)\s+(genome|fasta|genbank|gbk|gb)\s+(file)?/i,
-      load_annotation: /(load|open|import)\s+(annotation|gff|bed|gtf)\s+(file)?/i,
+      load_annotation: /\b(load|open|import)\s+.*?\b(annotations?|gff|bed|gtf)\b/i,
       load_variant: /(load|open|import)\s+(variant|vcf|mutation)\s+(file)?/i,
       load_reads: /(load|open|import)\s+(reads|sam|bam|alignment)\s+(file)?/i,
-      load_wig: /(load|open|import)\s+(wig|wiggle|bigwig|bedgraph|track)\s+(file)?/i,
+      load_wig: /\b(load|open|import)\s+.*?\b(wig|wiggle|bigwig|bedgraph|bdg|tracks?)\b/i,
       load_operon: /(load|open|import)\s+(operon|operons|regulatory)\s+(file)?/i,
 
       // Generic file loading
       load_file: /(load|open|import)\s+(file|data)/i,
 
       // File extensions in context
-      has_extension: /\.(fasta|fa|genbank|gbk|gb|gff|gff3|bed|gtf|vcf|sam|bam|wig|bigwig|bedgraph|json|csv|txt)/i,
+      has_extension:
+        /\.(fasta|fa|genbank|gbk|gb|gff|gff3|bed|gtf|vcf|sam|bam|wig|bw|bigwig|(?:bedgraph|bdg)(?:\.gz)?|json|csv|txt)/i,
     };
   }
 
@@ -1504,7 +1506,7 @@ class BuiltInToolsIntegration {
           });
         }
 
-        if (patternName.includes('annotation') || queryLower.includes('gff') || queryLower.includes('bed')) {
+        if (patternName.includes('annotation') || queryLower.includes('gff') || /\bbed\b/.test(queryLower)) {
           relevantTools.push({
             name: 'load_annotation_file',
             confidence: 0.95,
@@ -1528,11 +1530,11 @@ class BuiltInToolsIntegration {
           });
         }
 
-        if (patternName.includes('wig') || queryLower.includes('track')) {
+        if (patternName.includes('wig') || /\b(wig|bigwig|bedgraph|bdg|tracks?)\b/.test(queryLower)) {
           relevantTools.push({
             name: 'load_wig_tracks',
             confidence: 0.95,
-            reason: `WIG track pattern detected: ${patternName}`,
+            reason: `Quantitative track pattern detected: ${patternName}`,
           });
         }
 
@@ -3067,7 +3069,7 @@ ${fileLoadingTools.map(tool => `- **${tool.name}**: Built-in ${tool.category} to
 - Use load_annotation_file for annotation files (.gff, .gff3, .bed, .gtf)
 - Use load_variant_file for variant files (.vcf)
 - Use load_reads_file for read alignment files (.sam, .bam)
-- Use load_wig_tracks for track files (.wig, .bigwig, .bedgraph)
+- Use load_wig_tracks for track files (.wig, .bw, .bigwig, .bedgraph, .bdg)
 - Use load_operon_file for operon/regulatory files (.json, .csv, .txt)
 
 ## 🧭 Built-in Navigation & Tab Management Tools

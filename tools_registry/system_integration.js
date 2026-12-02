@@ -710,7 +710,7 @@ ${sampleUsages}
    - load_annotation_file: For GFF/BED/GTF annotation files
    - load_variant_file: For VCF variant files
    - load_reads_file: For SAM/BAM read alignment files
-   - load_wig_tracks: For WIG/BigWig track files
+   - load_wig_tracks: For WIG, BigWig, or BedGraph track files
    - load_operon_file: For operon/regulatory element files
 3. **Tool Chaining**: Combine tools for complex analyses
 4. **Error Handling**: Always check tool return values

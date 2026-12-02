@@ -32,7 +32,7 @@ Current source release: `0.723.0` (shown as `v0.723` in the app). See the [chang
 
 CodeXomics combines an interactive genome browser with executable AI analysis. Load a genome, ask a question in the ChatBox, and let the app navigate the view, call bioinformatics tools, and return results in the same workspace.
 
-- Browse FASTA and GenBank genomes, overlay annotations, variants, SAM/BAM alignments, WIG/BigWig tracks and operons, and organize work in `.prj.GAI` projects. [Supported inputs](docs/user-guides/GETTING_STARTED.md#load-data)
+- Browse FASTA and GenBank genomes, overlay annotations, variants, SAM/BAM alignments, WIG, BigWig, and BedGraph tracks and operons, and organize work in `.prj.GAI` projects. [Supported inputs](docs/user-guides/GETTING_STARTED.md#load-data)
 - Run BLAST, primer design, virtual restriction digest, gel simulation, and protein structure lookup from the ChatBox. [User Guide](docs/user-guides/USER_GUIDE.md)
 - Queue sequence edits and export a separate GenBank file. Run Deep Gene Research to create evidence-backed annotation ChangeSets for curator review. [Sequence editing](docs/user-guides/USER_GUIDE.md#sequence-editing) · [Annotation review](docs/developer-guides/AUTONOMOUS_ANNOTATION.md)
 - Choose a cloud or OpenAI-compatible local model, run the in-app benchmark, or extend the app through plugins and MCP. [Benchmark testing](docs/user-guides/USER_GUIDE.md#benchmark-testing) · [MCP Server Guide](docs/user-guides/MCP_SERVER_GUIDE.md)
@@ -109,7 +109,7 @@ npm run build:all
 1. Launch CodeXomics after [downloading a release](https://github.com/Scilence2022/CodeXomics/releases) or starting the source build.
 2. Open **Settings → Model Providers** (<kbd>⌘,</kbd> / <kbd>Ctrl+,</kbd>), save a provider, and choose the **Default Model**. The ChatBox model picker can override it for a conversation.
 3. Load a reference with **File → Load File → Genome File** or open a `.prj.GAI` project with **File → Open Project**.
-4. Add optional annotation, variant, reads, WIG, or operon files.
+4. Add optional annotation, variant, reads, quantitative track, or operon files.
 5. Ask the assistant to run concrete analyses, for example:
 
 ```text

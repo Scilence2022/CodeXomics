@@ -237,6 +237,88 @@ describe('file import outcomes', () => {
     }
   });
 
+  it('opens BedGraph through the normal file loader with named tracks and half-open intervals', async () => {
+    const { browser, manager } = createImportFixture(async channel =>
+      channel === 'get-file-info'
+        ? { success: true, info: { name: 'coverage.bedGraph', extension: '.bedGraph', size: 170 } }
+        : {
+            success: true,
+            data: [
+              'browser position chr1:1-20',
+              '# Comment',
+              'track type=bedGraph name="Coverage signal" color=12,34,56',
+              'chr1 10 20 -2.5',
+              'chr1\t0\t5\t1e-2',
+              'chr2 1 2 0',
+              'track type=bedGraph name="Coverage signal"',
+              'chr1 5 6 +3.5',
+            ].join('\r\n'),
+          }
+    );
+    browser.updateFileInfo = vi.fn();
+    browser.hideWelcomeScreen = vi.fn();
+    browser.updateVisibleTracks = vi.fn();
+    browser.visibleTracks = new Set();
+    browser.tabManager = { onAdditionalFileLoaded: vi.fn() };
+
+    await expect(manager.loadFile('/coverage.bedGraph', { reportErrors: false })).resolves.toMatchObject({
+      success: true,
+    });
+    expect(browser.wigTrackOrder).toEqual(['Coverage signal', 'Coverage signal_1']);
+    expect(browser.visibleTracks.has('wigTracks')).toBe(true);
+    expect(browser.currentWIGTracks['Coverage signal']).toMatchObject({
+      type: 'bedGraph',
+      color: '12,34,56',
+      data: {
+        chr1: [
+          { start: 0, end: 5, value: 0.01 },
+          { start: 10, end: 20, value: -2.5 },
+        ],
+        chr2: [{ start: 1, end: 2, value: 0 }],
+      },
+    });
+    expect(browser.currentWIGTracks['Coverage signal_1'].data.chr1).toEqual([{ start: 5, end: 6, value: 3.5 }]);
+    expect(browser.tabManager.onAdditionalFileLoaded).toHaveBeenCalledWith(
+      'wig',
+      browser.currentWIGTracks,
+      '/coverage.bedGraph'
+    );
+    expect(browser.loadedFiles).toMatchObject([{ name: 'coverage.bedGraph', type: 'BedGraph' }]);
+  });
+
+  it('mixes compressed BedGraph and WIG in a batch and keeps malformed BedGraph out of the workspace', async () => {
+    const files = {
+      '/signal.bdg.gz': 'chr1 0 10 -1',
+      '/signal.wig': 'track name=signal\nfixedStep chrom=chr1 start=1 step=1\n2',
+      '/invalid.bedgraph': 'chr1 0 1 3\nchr1 1 2 Infinity',
+    };
+    const { browser, manager, service } = createImportFixture(async (channel, filePath) =>
+      channel === 'get-file-info'
+        ? { success: true, info: { name: filePath.slice(1), extension: filePath.match(/\.[^.]+$/)[0], size: 32 } }
+        : { success: true, data: files[filePath] }
+    );
+    browser.updateFileInfo = vi.fn();
+    browser.hideWelcomeScreen = vi.fn();
+    manager.autoEnableTracksForFileType = vi.fn();
+
+    expect(Object.keys(files).every(FileManager.isQuantitativeTrackFile)).toBe(true);
+    await expect(service.loadWigTracks({ filePaths: Object.keys(files) })).resolves.toMatchObject({
+      success: false,
+      status: 'partial',
+      successCount: 2,
+      results: [
+        { file: 'signal.bdg.gz', status: 'success', tracks: 1 },
+        { file: 'signal.wig', status: 'success', tracks: 1 },
+        { file: 'invalid.bedgraph', status: 'error', error: expect.stringContaining('line 2') },
+      ],
+    });
+    expect(browser.wigTrackOrder).toEqual(['signal', 'signal_1']);
+    expect(browser.currentWIGTracks.signal.data.chr1).toEqual([{ start: 0, end: 10, value: -1 }]);
+    expect(browser.currentWIGTracks.signal_1.data.chr1).toEqual([{ start: 0, end: 1, value: 2 }]);
+    expect(manager.currentFile.path).toBe('/signal.wig');
+    expect(browser.loadedFiles).toMatchObject([{ type: 'BedGraph' }, { type: 'WIG' }]);
+  });
+
   it('reports malformed operon data and honors an explicit format for files with another extension', async () => {
     let data = '{bad json';
     const { browser, service } = createImportFixture(async channel =>

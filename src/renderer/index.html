@@ -417,7 +417,7 @@
                         </button>
                         <button class="dropdown-item" id="openWIGBtn" data-i18n="common:workspace.wigFile">
                             <i class="fas fa-chart-line"></i>
-                            WIG/BigWig Tracks
+                            WIG/BigWig/BedGraph Tracks
                         </button>
                         <button class="dropdown-item" id="openOperonBtn" data-i18n="common:workspace.operonFile">
                             <i class="fas fa-sitemap"></i>
@@ -1223,7 +1223,7 @@
                         <div class="welcome-drop-zone" id="welcomeDropZone">
                             <i class="fas fa-cloud-upload-alt"></i>
                             <span data-i18n="common:workspace.dropFiles">Drag &amp; drop files here</span>
-                            <small data-i18n="common:workspace.formats">Supported formats: FASTA, GenBank, GFF, BED, VCF, SAM/BAM, WIG, BigWig</small>
+                            <small data-i18n="common:workspace.formats">Supported formats: FASTA, GenBank, GFF, BED, VCF, SAM/BAM, WIG, BigWig, BedGraph</small>
                         </div>
                         <p class="welcome-or-hint" data-i18n="common:workspace.chooseFile">or choose a file type</p>
                         <div class="welcome-buttons">
@@ -1245,7 +1245,7 @@
                             </button>
                             <button id="welcomeOpenWIGBtn" class="btn btn-secondary btn-lg">
                                 <i class="fas fa-chart-line"></i>
-                                <span data-i18n="common:workspace.wigFile">WIG/BigWig Tracks</span>
+                                <span data-i18n="common:workspace.wigFile">WIG/BigWig/BedGraph Tracks</span>
                             </button>
                         </div>
                     </div>
@@ -5546,6 +5546,7 @@ Supported formats:
     <script defer src="modules/OperonLookupIndex.js"></script>
     <script defer src="modules/CanvasGenesRenderer.js"></script>
     <script defer src="modules/AlignmentCoverageRenderer.js"></script>
+    <script defer src="modules/tracks/BedGraphChart.js"></script>
     <script defer src="modules/TrackRenderer.js"></script>
     <script defer src="modules/tracks/GeneShapeCreators.js"></script>
     <script defer src="modules/tracks/FeatureGlyphLegend.js"></script>

@@ -108,18 +108,19 @@ class FileTools {
 
       load_wig_tracks: {
         name: 'load_wig_tracks',
-        description: 'Load WIG/BigWig track files for quantitative data visualization (coverage, expression)',
+        description:
+          'Load WIG, BigWig, or BedGraph track files for quantitative data visualization (coverage, expression)',
         parameters: {
           type: 'object',
           properties: {
             filePath: {
               type: 'string',
-              description: 'Absolute path to track file (.wig, .bw, .bigwig)',
+              description: 'Absolute path to a .wig, .bw, .bigwig, .bedgraph, or .bdg file. BedGraph may end in .gz.',
             },
             filePaths: {
               type: ['string', 'array'],
               items: { type: 'string' },
-              description: 'Direct file path(s) to WIG track files - can be single string or array of strings',
+              description: 'Path to one track file or an array of paths to WIG, BigWig, or BedGraph files',
             },
             showFileDialog: {
               type: 'boolean',

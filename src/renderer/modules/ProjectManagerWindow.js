@@ -1061,7 +1061,7 @@ class ProjectManagerWindow {
         const input = document.createElement('input');
         input.type = 'file';
         input.multiple = true;
-        input.accept = '.fasta,.fa,.gff,.gtf,.vcf,.bam,.sam,.wig,.bed,.gb,.gbk';
+        input.accept = '.fasta,.fa,.gff,.gtf,.vcf,.bam,.sam,.wig,.bedgraph,.bdg,.bedgraph.gz,.bdg.gz,.bed,.gb,.gbk';
         input.onchange = e => {
           const files = Array.from(e.target.files);
           this.processFileObjects(files);
@@ -3783,7 +3783,7 @@ For technical support, use Help → Report Issue
 📈 VISUALIZATION FILES:
 • WIG (.wig) - Wiggle format
 • BigWig (.bw, .bigwig) - Binary wiggle
-• BedGraph (.bedgraph) - Graph data
+• BedGraph (.bedgraph, .bdg, optionally .gz) - Quantitative intervals
 
 📄 OTHER FORMATS:
 • TSV (.tsv) - Tab-separated values
