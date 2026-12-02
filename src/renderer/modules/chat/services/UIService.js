@@ -9,9 +9,7 @@ class UIService {
   }
 
   toggleGelElectrophoresis(parameters) {
-    return this.setAnalysisDialogVisibility('gelElectrophoresisModal', parameters, () =>
-      this.chatManager.services.gel.openGelWindow()
-    );
+    return this.chatManager.services.gel.setGelWindowVisibility(parameters);
   }
 
   toggleDnaMarkerBrowser(parameters) {
@@ -44,7 +42,7 @@ class UIService {
     const open = action === 'open' || (action === 'toggle' && !isOpen(modal));
     try {
       if (open) {
-        if (!isOpen(modal) || id === 'gelElectrophoresisModal') show();
+        if (!isOpen(modal)) show();
         modal = document.getElementById(id);
         if (!isOpen(modal)) return { success: false, error: 'The requested window could not be opened.' };
       } else if (isOpen(modal)) {

@@ -32,9 +32,17 @@ it('delegates each MCP window control to the canonical renderer tool', async () 
   for (const [tool] of requests) {
     expect(integrator.getToolByName(tool).parameters.required).toEqual(['action']);
     const parameters = { action: 'close', windowId: 'target' };
+    if (tool === 'toggle_gel_electrophoresis') {
+      expect(integrator.getToolByName(tool).parameters.properties.action.enum).toContain('list');
+      parameters.gelWindowId = 'gel-target';
+    }
     await expect(integrator.executeTool(tool, parameters, 'client')).resolves.toMatchObject({ new_state: 'closed' });
     expect(executeToolOnClient).toHaveBeenLastCalledWith(tool, parameters, 'client');
   }
+
+  const parameters = { windowId: 'target', gelWindowId: 'gel-target', gelPercentage: 2 };
+  await integrator.executeTool('simulate_gel_electrophoresis', parameters, 'client');
+  expect(executeToolOnClient).toHaveBeenLastCalledWith('simulate_gel_electrophoresis', parameters, 'client');
 });
 
 it('resolves analysis window tools locally ahead of MCP and agents', async () => {

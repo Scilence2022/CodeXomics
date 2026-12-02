@@ -2248,7 +2248,8 @@ class BuiltInToolsIntegration {
     const visibilityVerb = /\b(open|close|show|hide|toggle|launch)\b|打开|关闭|显示|隐藏|切换/i;
     if (visibilityVerb.test(query)) {
       const analysisWindows = {
-        toggle_gel_electrophoresis: /\b(gel\s+electrophoresis|virtual\s+gel|gel\s+(windows?|dialogs?))\b|凝胶电泳/i,
+        toggle_gel_electrophoresis:
+          /\b(gel\s+electrophoresis|virtual\s+gel|gel\s+(windows?|dialogs?)|gel-[a-f0-9-]+)\b|凝胶电泳/i,
         toggle_dna_marker_browser:
           /\b(dna\s+markers?(?:\s*\/\s*ladders?)?|dna\s+ladders?|marker\s+browsers?)\b|DNA\s*标记|分子量标准浏览器/i,
         toggle_restriction_enzyme_browser:
@@ -2980,20 +2981,23 @@ class BuiltInToolsIntegration {
       });
     }
 
+    if (/\b(?:list|reopen)\s+.*?\bgels?\b|列出.*?凝胶/i.test(query)) {
+      relevantTools.push({
+        name: 'toggle_gel_electrophoresis',
+        confidence: 0.98,
+        reason: 'Gel window discovery or reopening requested',
+      });
+    }
+
     if (
       /\b(run|simulate|visualize)\s+.*?\b(gel|electrophoresis)\b/i.test(query) ||
       (!analysisWindowRequests.includes('toggle_gel_electrophoresis') &&
-        /\b(gel|electrophoresis|agarose)\b/i.test(query))
+        /\b(gel|electrophoresis|agarose)\b|凝胶电泳|琼脂糖/i.test(query))
     ) {
       relevantTools.push({
         name: 'simulate_gel_electrophoresis',
         confidence: 0.95,
         reason: 'Gel electrophoresis simulation keywords detected',
-      });
-      relevantTools.push({
-        name: 'virtual_digest',
-        confidence: 0.8,
-        reason: 'Virtual digest is prerequisite for gel simulation',
       });
     }
 

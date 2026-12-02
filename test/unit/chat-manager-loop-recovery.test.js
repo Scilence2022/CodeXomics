@@ -997,6 +997,29 @@ describe('ChatManager requirements read the action, not the goal', () => {
     ).toEqual([]);
   });
 
+  it('requires a targeted gel edit across turns and rejects a replacement simulation', () => {
+    const manager = new (loadLoopSupportClass())();
+    const gelWindowId = 'gel-1d076fc8-4898-4885-88e7-f6bfc9b8fe68';
+    manager.services = { gel: { gelWindows: new Map([[gelWindowId, {}]]) } };
+    manager.chatHistory = [{ role: 'assistant', content: 'The gel simulation is ready.' }];
+    const tool = 'simulate_gel_electrophoresis';
+    const update = '把第一张的浓度改成 2%';
+    expect(manager.requestRequiresToolExecution(update)).toBe(true);
+    expect(
+      manager.getToolCallRequestMismatchReason({ tool_name: tool, parameters: { fragments: [700] } }, update)
+    ).toContain('gelWindowId');
+    expect(
+      manager.getToolCallRequestMismatchReason({ tool_name: tool, parameters: { gelWindowId } }, update)
+    ).toBeNull();
+
+    const close = stateFor(manager, `Close ${gelWindowId}`, []);
+    const record = { status: 'success', tool: 'toggle_gel_electrophoresis', parameters: { action: 'close' } };
+    close.records.push(record);
+    expect(manager.getOutstandingRequestSteps(close)).toMatchObject([{ capability: 'toggle_gel_electrophoresis' }]);
+    record.parameters.gelWindowId = gelWindowId;
+    expect(manager.getOutstandingRequestSteps(close)).toEqual([]);
+  });
+
   it('requires both requested track changes and a separate confirmation read', () => {
     const manager = new (loadLoopSupportClass())();
     const workflow =

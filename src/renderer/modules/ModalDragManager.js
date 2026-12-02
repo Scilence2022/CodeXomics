@@ -216,7 +216,6 @@ class ModalDragManager {
       '#multiAgentSettingsModal',
       '#chatboxSettingsModal',
       '#advancedSearchModal',
-      '#gelElectrophoresisModal',
       '#enzymeBrowserModal',
       '#dnaMarkerBrowserModal',
     ];

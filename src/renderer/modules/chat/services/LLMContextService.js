@@ -200,6 +200,7 @@ class LLMContextService {
           return `⚠️ ${result.error}\n💡 ${result.hint || ''}`;
         }
         const gelHeader = `Gel Electrophoresis Simulation (${result.gelPercentage}% agarose):\n`;
+        const gelWindow = result.gelWindowId ? `• Window #${result.windowNumber}: ${result.gelWindowId}\n` : '';
         const gelStats =
           `• Lane: ${result.laneLabel || 'Digest'}\n` +
           `• Total fragments: ${result.totalFragments}\n` +
@@ -215,7 +216,7 @@ class LLMContextService {
                   '\n'
                 )}${result.fragmentSizes.length > 15 ? `\n  ... and ${result.fragmentSizes.length - 15} more` : ''}`
             : '';
-        return gelHeader + gelStats + gelFragments;
+        return gelHeader + gelWindow + gelStats + gelFragments;
       }
 
       case 'codon_usage_analysis':

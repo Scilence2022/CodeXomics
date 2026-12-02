@@ -11,6 +11,7 @@ import path from 'path';
 import GelRenderer from '../../src/renderer/modules/chat/services/GelRenderer.js';
 import I18nManager from '../../src/renderer/modules/I18nManager.js';
 import GelElectrophoresisService from '../../src/renderer/modules/chat/services/GelElectrophoresisService.js';
+import ConversationTranscriptService from '../../src/renderer/modules/chat/services/ConversationTranscriptService.js';
 
 const SERVICE_PATH = path.join(process.cwd(), 'src/renderer/modules/chat/services/GelRenderer.js');
 
@@ -59,8 +60,8 @@ describe('GelRenderer - fragment inspector', () => {
 
   beforeEach(() => {
     const index = fs.readFileSync(path.join(process.cwd(), 'src/renderer/index.html'), 'utf-8');
-    const modal = new DOMParser().parseFromString(index, 'text/html').getElementById('gelElectrophoresisModal');
-    document.body.replaceChildren(modal);
+    const template = new DOMParser().parseFromString(index, 'text/html').getElementById('gelElectrophoresisTemplate');
+    document.body.replaceChildren(template);
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     window.GelRenderer = GelRenderer;
     service = new GelElectrophoresisService();
@@ -93,15 +94,88 @@ describe('GelRenderer - fragment inspector', () => {
   });
 
   it('resets state on each simulation and binds the sort action once', async () => {
-    await service.simulateGelElectrophoresis({ fragments: Array.from({ length: 42 }, (_, index) => 1000 + index) });
+    const { gelWindowId } = await service.simulateGelElectrophoresis({
+      fragments: Array.from({ length: 42 }, (_, index) => 1000 + index),
+    });
     select('next').click();
     expect(select('rows').rows).toHaveLength(2);
 
-    await service.simulateGelElectrophoresis({ fragments: [1400, 1200, 1000] });
+    await service.simulateGelElectrophoresis({ gelWindowId, fragments: [1400, 1200, 1000] });
     expect(select('rows').querySelector('button').dataset.size).toBe('1400');
     expect(select('previous').disabled).toBe(true);
     select('sort').click();
     expect(select('rows').querySelector('button').dataset.size).toBe('1000');
+  });
+
+  it('keeps independent windows, controls and model handles across edits and visibility changes', async () => {
+    const first = await service.simulateGelElectrophoresis({
+      fragments: [1500, 500],
+      laneLabel: 'First',
+      voltage: 80,
+      gelPercentage: 1.5,
+    });
+    const second = await service.simulateGelElectrophoresis({ fragments: [1500, 500], laneLabel: 'Second' });
+    expect(first).toMatchObject({ gelWindow: 'open', windowNumber: 1, message: expect.stringContaining('now open') });
+    expect(second.windowNumber).toBe(2);
+    expect(first.gelWindowId).not.toBe(second.gelWindowId);
+    const find = result => document.querySelector(`[data-gel-window-id="${result.gelWindowId}"]`);
+    const firstModal = find(first);
+    const secondModal = find(second);
+    expect(firstModal.classList.contains('show')).toBe(true);
+    expect(secondModal.classList.contains('show')).toBe(true);
+    const firstFilter = firstModal.querySelector('[data-gel="filter"]');
+    const secondFilter = secondModal.querySelector('[data-gel="filter"]');
+    expect(firstFilter.labels[0]).not.toBe(secondFilter.labels[0]);
+    firstFilter.value = 'in_well';
+    firstFilter.dispatchEvent(new Event('change'));
+    expect(secondFilter.value).toBe('all');
+    const stain = firstModal.querySelector('[data-gel="scheme"]');
+    stain.value = 'sybr_safe';
+    stain.dispatchEvent(new Event('change'));
+
+    firstModal.querySelector('.modal-close').click();
+    const transcript = new ConversationTranscriptService(null, { services: { gel: service } });
+    const turn = transcript.createTurnStartMessage('Change the first gel to 2%');
+    expect(turn.content).toContain(first.gelWindowId);
+    expect(turn.content).toContain(second.gelWindowId);
+    expect(turn.content).toContain('"state":"closed","laneLabel":"First"');
+    expect(turn.content).toContain('"bandColorScheme":"sybr_safe"');
+    expect(turn.__codexomicsTurnStart).toBe(true);
+
+    const updated = await service.simulateGelElectrophoresis({ gelWindowId: first.gelWindowId, gelPercentage: 2 });
+    expect(updated).toMatchObject({
+      gelWindowId: first.gelWindowId,
+      gelWindow: 'open',
+      gelPercentage: 2,
+      voltage: 80,
+      laneLabel: 'First',
+      fragmentSizes: [1500, 500],
+      bandColorScheme: 'sybr_safe',
+    });
+    expect(find(first)).toBe(firstModal);
+    expect(secondModal.querySelector('[data-gel="agarose"]').textContent).toBe('1%');
+    expect(service.setGelWindowVisibility({ action: 'close', gelWindowId: first.gelWindowId })).toMatchObject({
+      gelWindowId: first.gelWindowId,
+      new_state: 'closed',
+    });
+    expect(secondModal.classList.contains('show')).toBe(true);
+    expect(service.setGelWindowVisibility({ action: 'list', offset: 1 }).windows).toMatchObject([
+      { gelWindowId: first.gelWindowId, state: 'closed', gelPercentage: 2 },
+    ]);
+    await expect(
+      service.simulateGelElectrophoresis({ gelWindowId: 'missing', fragments: [600] })
+    ).resolves.toMatchObject({
+      success: false,
+      error: expect.stringContaining('not found'),
+    });
+    await expect(
+      service.simulateGelElectrophoresis({ gelWindowId: first.gelWindowId, fragments: [] })
+    ).resolves.toMatchObject({
+      success: false,
+    });
+    expect(service.listGelWindows()).toMatchObject({ total: 2 });
+    expect(service.setGelWindowVisibility({ action: 'open', gelWindowId: first.gelWindowId }).new_state).toBe('open');
+    expect(firstModal.querySelector('[data-gel="agarose"]').textContent).toBe('2%');
   });
 
   it('switches result labels in place while preserving the selected band and sample name', async () => {

@@ -119,19 +119,6 @@ describe('GelElectrophoresisService - simulateGelElectrophoresis', () => {
     }
   );
 
-  // gel_auto_03: the result said nothing about the window, so the model
-  // followed a successful simulation with toggle_gel_electrophoresis(open).
-  it('reports that the gel window is open after drawing the gel', async () => {
-    const shown = createService();
-    shown.openGelWindow = () => true;
-    shown._fitGelWindow = () => {};
-
-    const result = await shown.simulateGelElectrophoresis({ fragments: [{ length: 1000 }] });
-
-    expect(result.gelWindow).toBe('open');
-    expect(result.message).toContain('now open');
-  });
-
   it('does not claim an open window when there is none', async () => {
     const result = await service.simulateGelElectrophoresis({ fragments: [1000] });
 
@@ -148,8 +135,9 @@ describe('GelElectrophoresisService - simulateGelElectrophoresis', () => {
       )[0],
     ];
     for (const source of sources) {
-      expect(source).toMatch(/open\w* the Gel Electrophoresis window/);
-      expect(source).toContain('no separate toggle_gel_electrophoresis call is needed');
+      expect(source).toContain('opens a new Gel Electrophoresis window');
+      expect(source).toContain('No separate toggle_gel_electrophoresis call is needed');
+      expect(source).toContain('Provide gelWindowId');
     }
   });
 });

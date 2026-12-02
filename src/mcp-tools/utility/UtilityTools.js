@@ -5,7 +5,7 @@
 
 const analysisWindowDescriptions = {
   toggle_gel_electrophoresis:
-    'Open, close, or toggle the Gel Electrophoresis results window. Opening keeps the latest simulation available. simulate_gel_electrophoresis already opens this window with its gel, so call this only to reopen or close it later.',
+    'Open, close, toggle, or list Gel Electrophoresis windows in the target genome window. Use gelWindowId to address one gel. With no handle, visibility actions target the latest created gel or the empty viewer if none exists. Closing retains the simulation and its handle. List returns open and closed gels.',
   toggle_dna_marker_browser: 'Open, close, or toggle the DNA Marker / Ladder Browser.',
   toggle_restriction_enzyme_browser: 'Open, close, or toggle the Restriction Enzyme Browser.',
   toggle_circos_genome_plotter: 'Open, close, or toggle the Circos Genome Plotter for the target genome window.',
@@ -18,7 +18,7 @@ class UtilityTools {
   }
 
   defineTools() {
-    return {
+    const tools = {
       ...Object.fromEntries(
         Object.entries(analysisWindowDescriptions).map(([name, description]) => [
           name,
@@ -244,6 +244,19 @@ class UtilityTools {
         },
       },
     };
+    const gelProperties = tools.toggle_gel_electrophoresis.parameters.properties;
+    gelProperties.action.enum.push('list');
+    gelProperties.action.description += " Use 'list' to discover gel windows and handles.";
+    gelProperties.gelWindowId = {
+      type: 'string',
+      description: 'Handle returned by simulate_gel_electrophoresis or the list action.',
+    };
+    gelProperties.offset = {
+      type: 'integer',
+      minimum: 0,
+      description: 'For list only. Use nextOffset from the prior page to see older gels.',
+    };
+    return tools;
   }
 
   getTools() {

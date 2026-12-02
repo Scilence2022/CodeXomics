@@ -12,10 +12,10 @@ const { test, expect, _electron: electron } = require('@playwright/test');
 const APP_ROOT = path.join(__dirname, '..', '..');
 
 async function verifyAnalysisWindowControls(app, genomeView) {
-  const action = (tool, state) =>
+  const action = (tool, state, gelWindowId) =>
     genomeView.evaluate(
-      ([name, visibility]) => window.genomeBrowser.chatManager.executeToolByName(name, { action: visibility }),
-      [tool, state]
+      ([name, parameters]) => window.genomeBrowser.chatManager.executeToolByName(name, parameters),
+      [tool, { action: state, ...(gelWindowId ? { gelWindowId } : {}) }]
     );
   const gel = genomeView.locator('#gelElectrophoresisModal');
   await app.evaluate(({ BrowserWindow, Menu }) => {
@@ -27,16 +27,56 @@ async function verifyAnalysisWindowControls(app, genomeView) {
   expect(await action('toggle_gel_electrophoresis', 'close')).toMatchObject({ new_state: 'closed' });
   await expect(gel).toBeHidden();
 
-  await genomeView.evaluate(() =>
-    window.genomeBrowser.chatManager.services.gel.simulateGelElectrophoresis({
-      fragments: [500, 800, 1100],
-      laneLabel: 'Smoke test',
-    })
-  );
-  await expect(gel.getByText('Smoke test', { exact: true })).toBeVisible();
+  const simulate = parameters =>
+    genomeView.evaluate(
+      args => window.genomeBrowser.chatManager.executeToolByName('simulate_gel_electrophoresis', args),
+      parameters
+    );
+  const first = await simulate({ fragments: [500, 800, 1100], laneLabel: 'First gel' });
+  const second = await simulate({ fragments: [500, 800, 1100], laneLabel: 'Second gel' });
+  const firstGel = genomeView.locator(`[data-gel-window-id="${first.gelWindowId}"]`);
+  const secondGel = genomeView.locator(`[data-gel-window-id="${second.gelWindowId}"]`);
+  await expect(firstGel.getByText('First gel', { exact: true })).toBeVisible();
+  await expect(secondGel.getByText('Second gel', { exact: true })).toBeVisible();
+  const firstBox = await firstGel.locator('.modal-content').boundingBox();
+  const secondBox = await secondGel.locator('.modal-content').boundingBox();
+  expect(secondBox.y).toBeGreaterThan(firstBox.y);
+
+  await expect(simulate({ gelWindowId: first.gelWindowId, gelPercentage: 2 })).resolves.toMatchObject({
+    gelWindowId: first.gelWindowId,
+    totalFragments: 3,
+  });
+  await expect(firstGel.getByText('2%', { exact: true })).toBeVisible();
+  await expect(secondGel.getByText('1%', { exact: true })).toBeVisible();
+  await action('toggle_gel_electrophoresis', 'close', first.gelWindowId);
+  await expect(firstGel).toBeHidden();
+  await expect(secondGel).toBeVisible();
+
+  const followUp = await genomeView.evaluate(async ({ gelWindowId }) => {
+    const manager = window.genomeBrowser.chatManager;
+    const query = '把第一张凝胶的浓度改成 2.5%';
+    const previous = manager.currentMessage;
+    manager.currentMessage = query;
+    try {
+      const history = await manager.buildConversationHistory(query);
+      const args = { gelWindowId, gelPercentage: 2.5 };
+      return {
+        context: history.at(-1).content,
+        tools: manager.currentNativeTools.map(tool => tool.function.name),
+        validation: manager.dynamicTools.validateToolCall('simulate_gel_electrophoresis', args),
+      };
+    } finally {
+      manager.currentMessage = previous;
+    }
+  }, first);
+  expect(followUp.context).toContain(`"gelWindowId":"${first.gelWindowId}","windowNumber":1,"state":"closed"`);
+  expect(followUp.context).toContain(second.gelWindowId);
+  expect(followUp.tools).toContain('simulate_gel_electrophoresis');
+  expect(followUp.validation.valid).toBe(true);
+
   await action('toggle_gel_electrophoresis', 'close');
   expect(await action('toggle_gel_electrophoresis', 'open')).toMatchObject({ new_state: 'open' });
-  await expect(gel.getByText('Smoke test', { exact: true })).toBeVisible();
+  await expect(secondGel.getByText('Second gel', { exact: true })).toBeVisible();
   await action('toggle_gel_electrophoresis', 'close');
 
   for (const [tool, dialog] of [

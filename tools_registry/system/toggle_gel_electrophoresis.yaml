@@ -1,6 +1,6 @@
 name: 'toggle_gel_electrophoresis'
 version: '1.0.0'
-description: 'Open, close, or toggle the Gel Electrophoresis results window. Opening keeps the latest simulation available. simulate_gel_electrophoresis already opens this window with its gel, so call this only to reopen or close it later.'
+description: 'Open, close, toggle, or list Gel Electrophoresis windows in the target genome window. Use gelWindowId to address one gel. With no handle, visibility actions target the latest created gel or the empty viewer if none exists. Closing retains the simulation and its handle. List returns open and closed gels.'
 category: 'system'
 subcategory: 'interface_controls'
 keywords:
@@ -9,6 +9,8 @@ keywords:
   - '凝胶电泳窗口'
   - '打开凝胶电泳'
   - '关闭凝胶电泳'
+  - 'list gel windows'
+  - 'reopen gel window'
 priority: 1
 execution:
   type: 'client'
@@ -22,8 +24,15 @@ parameters:
   properties:
     action:
       type: 'string'
-      description: "Use 'open' or 'close' to set visibility, or 'toggle' to switch the current state."
-      enum: ['open', 'close', 'toggle']
+      description: "Use 'open', 'close', or 'toggle' for visibility. Use 'list' to discover gel windows and their handles."
+      enum: ['open', 'close', 'toggle', 'list']
+    gelWindowId:
+      type: 'string'
+      description: 'Handle returned by simulate_gel_electrophoresis or the list action.'
+    offset:
+      type: 'integer'
+      minimum: 0
+      description: 'For list only. Use nextOffset from the prior page to see older gels.'
   required: ['action']
 sample_usages:
   - user_query: 'Open the Gel Electrophoresis window'
@@ -35,3 +44,6 @@ sample_usages:
 returns:
   success: 'boolean - Whether the window action succeeded'
   new_state: "string - Either 'open' or 'closed' after the action"
+  gelWindowId: 'string - Handle of the gel addressed by a visibility action'
+  windows: 'array - For list, gel summaries with their handles and visibility'
+  nextOffset: 'integer or null - Offset for the next list page, if any'
