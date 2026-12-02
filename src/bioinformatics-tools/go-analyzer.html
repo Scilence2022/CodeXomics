@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Gene Ontology Analyzer - CodeXomics</title>
+    <title data-i18n-copy>Gene Ontology Analyzer - CodeXomics</title>
+    <script defer src="../renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="../renderer/vendor/fontawesome/css/all.min.css" />
     <style>
       :root {
@@ -598,23 +599,23 @@
       }
     </style>
     <link rel="stylesheet" href="../renderer/css/text-selection.css" />
-  </head>
+</head>
   <body>
     <div class="app-header">
       <div class="header-content">
         <div class="app-title">
           <i class="fas fa-project-diagram"></i>
           <div class="title-text">
-            <h1>Gene Ontology Analyzer</h1>
-            <p>Functional Annotation and Enrichment Analysis</p>
+            <h1 data-i18n-copy>Gene Ontology Analyzer</h1>
+            <p data-i18n-copy>Functional Annotation and Enrichment Analysis</p>
           </div>
         </div>
         <div class="header-actions">
-          <button class="header-btn" id="llmInterpretBtn" style="display: none">
+          <button class="header-btn" id="llmInterpretBtn" style="display: none" data-i18n-copy>
             <i class="fas fa-brain"></i>
             AI Interpret
           </button>
-          <button class="header-btn" id="sendToChatBtn" style="display: none">
+          <button class="header-btn" id="sendToChatBtn" style="display: none" data-i18n-copy>
             <i class="fas fa-comments"></i>
             Analyze in ChatBox
           </button>
@@ -625,26 +626,26 @@
     <div class="main-container">
       <div class="sidebar">
         <div class="form-section">
-          <div class="section-title">
+          <div class="section-title" data-i18n-copy>
             <i class="fas fa-database"></i>
             Input Data
           </div>
 
           <div class="form-group">
-            <label class="form-label">Organism</label>
+            <label class="form-label" data-i18n-copy>Organism</label>
             <select class="form-control" id="organism">
-              <option value="9606">Homo sapiens (Human)</option>
-              <option value="10090">Mus musculus (Mouse)</option>
-              <option value="7955">Danio rerio (Zebrafish)</option>
-              <option value="7227">Drosophila melanogaster (Fruit fly)</option>
-              <option value="6239">Caenorhabditis elegans (Worm)</option>
-              <option value="3702">Arabidopsis thaliana (Plant)</option>
-              <option value="559292">Saccharomyces cerevisiae (Yeast)</option>
+              <option value="9606" data-i18n-copy>Homo sapiens (Human)</option>
+              <option value="10090" data-i18n-copy>Mus musculus (Mouse)</option>
+              <option value="7955" data-i18n-copy>Danio rerio (Zebrafish)</option>
+              <option value="7227" data-i18n-copy>Drosophila melanogaster (Fruit fly)</option>
+              <option value="6239" data-i18n-copy>Caenorhabditis elegans (Worm)</option>
+              <option value="3702" data-i18n-copy>Arabidopsis thaliana (Plant)</option>
+              <option value="559292" data-i18n-copy>Saccharomyces cerevisiae (Yeast)</option>
             </select>
           </div>
 
           <div class="form-group">
-            <label class="form-label">Gene List (one per line)</label>
+            <label class="form-label" data-i18n-copy>Gene List (one per line)</label>
             <textarea
               class="form-control"
               id="geneInput"
@@ -654,33 +655,33 @@ EGFR
 BRCA1
 MYC
 KRAS"
-            ></textarea>
+             data-i18n-copy-attrs="placeholder"></textarea>
           </div>
 
-          <button class="btn btn-primary" id="analyzeBtn">
+          <button class="btn btn-primary" id="analyzeBtn" data-i18n-copy>
             <i class="fas fa-play"></i>
             Analyze GO Terms
           </button>
         </div>
 
         <div class="form-section">
-          <div class="section-title">
+          <div class="section-title" data-i18n-copy>
             <i class="fas fa-filter"></i>
             Analysis Options
           </div>
 
           <div class="form-group">
-            <label class="form-label">GO Namespace</label>
+            <label class="form-label" data-i18n-copy>GO Namespace</label>
             <div class="checkbox-group">
-              <label>
+              <label data-i18n-copy>
                 <input type="checkbox" id="includeBP" checked />
                 Biological Process (BP)
               </label>
-              <label>
+              <label data-i18n-copy>
                 <input type="checkbox" id="includeMF" checked />
                 Molecular Function (MF)
               </label>
-              <label>
+              <label data-i18n-copy>
                 <input type="checkbox" id="includeCC" checked />
                 Cellular Component (CC)
               </label>
@@ -688,28 +689,28 @@ KRAS"
           </div>
 
           <div class="form-group">
-            <label class="form-label">P-value Threshold</label>
+            <label class="form-label" data-i18n-copy>P-value Threshold</label>
             <input type="number" class="form-control" id="pValueThreshold" value="0.05" step="0.01" min="0" max="1" />
           </div>
 
           <div class="form-group">
-            <label class="form-label">FDR Threshold</label>
+            <label class="form-label" data-i18n-copy>FDR Threshold</label>
             <input type="number" class="form-control" id="fdrThreshold" value="0.25" step="0.01" min="0" max="1" />
           </div>
         </div>
 
         <div class="form-section">
-          <div class="section-title">
+          <div class="section-title" data-i18n-copy>
             <i class="fas fa-tools"></i>
             Quick Actions
           </div>
 
-          <button class="btn btn-secondary" id="exampleBtn" style="margin-bottom: 10px">
+          <button class="btn btn-secondary" id="exampleBtn" style="margin-bottom: 10px" data-i18n-copy>
             <i class="fas fa-flask"></i>
             Load Example
           </button>
 
-          <button class="btn btn-secondary" id="clearBtn">
+          <button class="btn btn-secondary" id="clearBtn" data-i18n-copy>
             <i class="fas fa-trash-alt"></i>
             Clear Results
           </button>
@@ -725,14 +726,14 @@ KRAS"
           <div class="loading-spinner">
             <i class="fas fa-spinner fa-spin"></i>
           </div>
-          <div class="loading-message">Analyzing GO enrichment...</div>
+          <div class="loading-message" data-i18n-copy>Analyzing GO enrichment...</div>
         </div>
 
         <div id="resultsContainer">
           <div class="empty-state">
             <i class="fas fa-project-diagram"></i>
-            <h3>No Analysis Results</h3>
-            <p>Enter gene data and click "Analyze GO Terms" to perform functional enrichment analysis.</p>
+            <h3 data-i18n-copy>No Analysis Results</h3>
+            <p data-i18n-copy>Enter gene data and click "Analyze GO Terms" to perform functional enrichment analysis.</p>
           </div>
         </div>
       </div>

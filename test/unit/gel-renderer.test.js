@@ -9,6 +9,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vite
 import fs from 'fs';
 import path from 'path';
 import GelRenderer from '../../src/renderer/modules/chat/services/GelRenderer.js';
+import I18nManager from '../../src/renderer/modules/I18nManager.js';
 import GelElectrophoresisService from '../../src/renderer/modules/chat/services/GelElectrophoresisService.js';
 
 const SERVICE_PATH = path.join(process.cwd(), 'src/renderer/modules/chat/services/GelRenderer.js');
@@ -101,5 +102,26 @@ describe('GelRenderer - fragment inspector', () => {
     expect(select('previous').disabled).toBe(true);
     select('sort').click();
     expect(select('rows').querySelector('button').dataset.size).toBe('1000');
+  });
+
+  it('switches result labels in place while preserving the selected band and sample name', async () => {
+    const i18n = new I18nManager();
+    const previous = window.i18nManager;
+    window.i18nManager = i18n;
+    const catalog = JSON.parse(fs.readFileSync('src/locales/zh-CN/ui.json', 'utf8'));
+    try {
+      await service.simulateGelElectrophoresis({ fragments: [1000, 1000], laneLabel: 'Sample' });
+      const band = select('rows').querySelector('button');
+      band.click();
+      i18n.commitLanguage('zh-CN', { ui: catalog }, {});
+      expect(select('rows').querySelector('button')).toBe(band);
+      expect(band.getAttribute('aria-pressed')).toBe('true');
+      expect(select('sample').textContent).toBe('Sample');
+      expect(select('detail').textContent).toContain('2 个片段');
+      expect(select('rows').rows[0].cells[3].textContent).toBe('在凝胶内');
+    } finally {
+      i18n.commitLanguage('en', {}, {});
+      window.i18nManager = previous;
+    }
   });
 });

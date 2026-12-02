@@ -108,7 +108,7 @@ class BlastConfigManager {
 
     // Disable button and show loading
     detectBtn.disabled = true;
-    detectBtn.innerHTML = '<span class="spinner"></span><span>Detecting...</span>';
+    detectBtn.innerHTML = '<span class="spinner"></span><span data-i18n-copy>Detecting...</span>';
 
     this.showStatus('info', 'Searching for BLAST+ installation...', 'detectionStatus');
     resultsDiv.style.display = 'none';
@@ -137,7 +137,7 @@ class BlastConfigManager {
     } finally {
       // Re-enable button
       detectBtn.disabled = false;
-      detectBtn.innerHTML = '<span>Detect BLAST+ Tools</span>';
+      detectBtn.innerHTML = '<span data-i18n-copy>Detect BLAST+ Tools</span>';
     }
   }
 
@@ -194,23 +194,23 @@ class BlastConfigManager {
     // Update UI
     resultsDiv.innerHTML = `
             <div class="detection-item">
-                <span class="detection-label">Detection Method:</span>
+                <span class="detection-label" data-i18n-copy>Detection Method:</span>
                 <span class="detection-value">${detection.method}</span>
             </div>
             <div class="detection-item">
-                <span class="detection-label">BLAST+ Version:</span>
+                <span class="detection-label" data-i18n-copy>BLAST+ Version:</span>
                 <span class="detection-value">v${detection.version}</span>
             </div>
             <div class="detection-item">
-                <span class="detection-label">Executable Path:</span>
+                <span class="detection-label" data-i18n-copy>Executable Path:</span>
                 <span class="detection-value">${blastExecutablePath}</span>
             </div>
             <div class="detection-item">
-                <span class="detection-label">Directory:</span>
+                <span class="detection-label" data-i18n-copy>Directory:</span>
                 <span class="detection-value">${directory}</span>
             </div>
             <div class="detection-item">
-                <span class="detection-label">Other Tools Found:</span>
+                <span class="detection-label" data-i18n-copy>Other Tools Found:</span>
                 <span class="detection-value">${otherTools.join(', ')}</span>
             </div>
         `;
@@ -309,7 +309,7 @@ class BlastConfigManager {
 
     const verifyBtn = document.getElementById('verifyBtn');
     verifyBtn.disabled = true;
-    verifyBtn.innerHTML = '<span class="spinner"></span><span>Verifying...</span>';
+    verifyBtn.innerHTML = '<span class="spinner"></span><span data-i18n-copy>Verifying...</span>';
 
     try {
       const result = await window.electronAPI?.blast?.verifyExecutable?.(path);
@@ -322,13 +322,17 @@ class BlastConfigManager {
         this.config.blastVersion = version;
         this.config.lastDetection = new Date().toISOString();
       } else {
-        this.showStatus('error', result?.error || 'File does not appear to be a valid BLAST+ executable.', 'verifyStatus');
+        this.showStatus(
+          'error',
+          result?.error || 'File does not appear to be a valid BLAST+ executable.',
+          'verifyStatus'
+        );
       }
     } catch (error) {
       this.showStatus('error', `Verification failed: ${error.message}`, 'verifyStatus');
     } finally {
       verifyBtn.disabled = false;
-      verifyBtn.innerHTML = '<span>Verify Path</span>';
+      verifyBtn.innerHTML = '<span data-i18n-copy>Verify Path</span>';
     }
   }
 
@@ -372,10 +376,10 @@ class BlastConfigManager {
     if (this.config.blastExecutablePath) {
       // Update the Current Configuration display
       configDiv.innerHTML = `
-                <div class="config-row"><strong>Executable Path:</strong> ${this.config.blastExecutablePath}</div>
-                ${this.config.blastVersion ? `<div class="config-row"><strong>Version:</strong> v${this.config.blastVersion}</div>` : ''}
-                ${this.config.lastDetection ? `<div class="config-row"><strong>Last Detection:</strong> ${new Date(this.config.lastDetection).toLocaleString()}</div>` : ''}
-                ${this.config.detectedPaths?.directory ? `<div class="config-row"><strong>Installation Directory:</strong> ${this.config.detectedPaths.directory}</div>` : ''}
+                <div class="config-row"><strong data-i18n-copy>Executable Path:</strong> ${this.config.blastExecutablePath}</div>
+                ${this.config.blastVersion ? `<div class="config-row"><strong data-i18n-copy>Version:</strong> v${this.config.blastVersion}</div>` : ''}
+                ${this.config.lastDetection ? `<div class="config-row"><strong data-i18n-copy>Last Detection:</strong> ${new Date(this.config.lastDetection).toLocaleString()}</div>` : ''}
+                ${this.config.detectedPaths?.directory ? `<div class="config-row"><strong data-i18n-copy>Installation Directory:</strong> ${this.config.detectedPaths.directory}</div>` : ''}
             `;
 
       // Populate the manual input field with saved path
@@ -384,7 +388,7 @@ class BlastConfigManager {
       }
     } else {
       configDiv.innerHTML =
-        '<div class="no-config">No BLAST+ configuration found. Please detect or configure manually.</div>';
+        '<div class="no-config" data-i18n-copy>No BLAST+ configuration found. Please detect or configure manually.</div>';
       // Clear the input field if no config
       if (pathInput) {
         pathInput.value = '';
@@ -398,6 +402,7 @@ class BlastConfigManager {
   showStatus(type, message, elementId) {
     const statusDiv = document.getElementById(elementId);
     statusDiv.className = `status-box ${type}`;
+    statusDiv.setAttribute('data-i18n-copy', '');
     statusDiv.textContent = message;
     statusDiv.style.display = 'block';
   }

@@ -37,6 +37,7 @@ class GelRenderer {
     this.sampleName = result.laneLabel || 'Digest';
     this.ladderName = result.ladderName || result.ladderType;
     this.fields.sample.textContent = this.sampleName;
+    this.fields.sample.toggleAttribute('data-i18n-copy', !result.laneLabel);
     this.fields.agarose.textContent = `${result.gelPercentage}%`;
     this.fields.total.textContent = this.number.format(result.totalFragments);
     this.fields.range.textContent = `${result.gelConfig.effectiveRange.map(size => this.number.format(size)).join('–')} bp`;
@@ -70,8 +71,18 @@ class GelRenderer {
 
     this.scheme = container.querySelector('#gelColorSchemeSelect');
     this.scheme.replaceChildren(
-      ...Object.entries(this.colorSchemes).map(([value, { name }]) => new Option(name, value))
+      ...Object.entries(this.colorSchemes).map(([value, { name }]) => {
+        const option = new Option(name, value);
+        option.dataset.i18nCopy = '';
+        return option;
+      })
     );
+    if (!this.redrawLocalizedImage) {
+      this.redrawLocalizedImage = () => {
+        if (this.result && this.container.isConnected) this._updateImage();
+      };
+      window.addEventListener('app-language-changed', this.redrawLocalizedImage);
+    }
     this.scheme.addEventListener('change', () => this._updateImage());
     this.fields.ladder.addEventListener('change', () => this._updateImage());
 
@@ -152,6 +163,15 @@ class GelRenderer {
     this.fields.count.textContent = rows.length
       ? `${this.number.format(start + 1)}–${this.number.format(end)} of ${this.number.format(rows.length)} sizes`
       : '0 sizes';
+    window.i18nManager?.bindMessage(
+      this.fields.count,
+      rows.length ? '{{start}}–{{end}} of {{count}} sizes' : '0 sizes',
+      {
+        start: this.number.format(start + 1),
+        end: this.number.format(end),
+        count: this.number.format(rows.length),
+      }
+    );
     this.fields.previous.disabled = this.page === 0;
     this.fields.next.disabled = end === rows.length;
     this.fields['table-scroll'].scrollTop = 0;
@@ -171,6 +191,7 @@ class GelRenderer {
     row.insertCell().textContent = `${(band.normalizedPosition * 100).toFixed(1)}%`;
     const statusCell = row.insertCell();
     statusCell.dataset.status = status;
+    statusCell.dataset.i18nCopy = '';
     statusCell.textContent = this.statusLabels[status];
     return row;
   }
@@ -229,14 +250,27 @@ class GelRenderer {
     this.fields.clear.hidden = !selected;
     if (selected) {
       const { band, count, status } = selected;
-      const fragments = count === 1 ? '1 fragment' : `${this.number.format(count)} fragments`;
-      this.fields.detail.textContent = `${this.number.format(band.size)} bp · ${fragments} · ${this.statusLabels[status]}`;
+      const fragments =
+        count === 1
+          ? this._copy('1 fragment')
+          : this._copy('{{count}} fragments', { count: this.number.format(count) });
+      const end = this._copy(this.statusLabels[status]);
+      this.fields.detail.textContent = `${this.number.format(band.size)} bp · ${fragments} · ${end}`;
     } else {
-      this.fields.detail.textContent = this.ctx
-        ? 'Select a band or a size to inspect it.'
-        : 'Gel image is unavailable. Fragment data is available in the table.';
+      this.fields.detail.textContent = this._copy(
+        this.ctx
+          ? 'Select a band or a size to inspect it.'
+          : 'Gel image is unavailable. Fragment data is available in the table.'
+      );
     }
     if (this.ctx) this._drawGel(selected);
+  }
+
+  _copy(template, values = {}) {
+    return (
+      window.i18nManager?.copy(template, values) ??
+      template.replace(/\{\{(\w+)\}\}/g, (match, name) => values[name] ?? match)
+    );
   }
 
   _bandY(band) {
@@ -264,7 +298,7 @@ class GelRenderer {
     const ladderLane = { x: left + (right - left) * 0.27, width: laneWidth };
     this.sampleLane = { x: left + (right - left) * (showLadder ? 0.72 : 0.5), width: laneWidth };
     if (showLadder) this._drawLadder(ladderLane, rgb);
-    this._drawLane(this.sampleLane, this.sampleName);
+    this._drawLane(this.sampleLane, this.result.laneLabel || this._copy('Digest'));
     this._drawSample(rgb);
     if (selected) this._drawSelection(selected);
 
@@ -272,9 +306,10 @@ class GelRenderer {
     ctx.fillStyle = '#a8b7cd';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    if (!showLadder) ctx.fillText('Well', left - 10, start - 11);
-    ctx.fillText('Front', left - 10, front);
-    ctx.fillText(`${this.result.gelPercentage}% agarose`, right, height - 15);
+    if (!showLadder) ctx.fillText(this._copy('Well'), left - 10, start - 11);
+    ctx.fillText(this._copy('Front'), left - 10, front);
+    const concentration = this.result.gelPercentage;
+    ctx.fillText(this._copy('{{percent}}% agarose', { percent: concentration }), right, height - 15);
   }
 
   _drawLane({ x, width }, label) {
@@ -408,6 +443,7 @@ class GelRenderer {
     console.error(`GelRenderer: Failed to export ${label}`, error);
     const status = this.fields['export-status'];
     status.textContent = `Could not export ${label}.`;
+    status.dataset.i18nCopy = '';
     status.hidden = false;
   }
 }

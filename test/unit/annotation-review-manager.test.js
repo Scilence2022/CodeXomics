@@ -196,7 +196,7 @@ describe('AnnotationReviewManager', () => {
 
     expect(reviewIndex).toBeGreaterThan(headerRightIndex);
     expect(reviewIndex).toBeLessThan(headerEndIndex);
-    expect(html).toMatch(/id="annotationReviewHeaderBtn"[\s\S]*?<span>Review<\/span>/);
+    expect(html).toMatch(/id="annotationReviewHeaderBtn"[\s\S]*?<span\b[^>]*>Review<\/span>/);
     expect(html).not.toContain('id="annotationReviewToolbarBtn"');
     expect(html).not.toContain('id="annotationReviewBtn"');
   });

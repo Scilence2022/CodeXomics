@@ -4311,10 +4311,10 @@ class ChatManager {
                         <button id="dockChatBtn" class="btn btn-sm chat-btn" title="Dock to right side">
                             <i class="fas fa-columns"></i>
                         </button>
-                        <button id="chatBoxSettingsBtn" class="btn btn-sm chat-btn" title="ChatBox Settings">
+                        <button id="chatBoxSettingsBtn" class="btn btn-sm chat-btn" title="ChatBox Settings" data-i18n-title="chat.settings">
                             <i class="fas fa-cog"></i>
                         </button>
-                        <button id="resetChatPositionBtn" class="btn btn-sm chat-btn" title="Reset position and size">
+                        <button id="resetChatPositionBtn" class="btn btn-sm chat-btn" title="Reset position and size" data-i18n-title="settings:window.resetPositionLabel">
                             <i class="fas fa-home"></i>
                         </button>
                         <button id="minimizeChatBtn" class="btn btn-sm chat-btn">
@@ -4333,8 +4333,8 @@ class ChatManager {
                                     <div class="welcome-hero">
                                         <div class="welcome-hero-icon">🧬</div>
                                         <div class="welcome-hero-text">
-                                            <h3>Welcome to CodeXomics AI</h3>
-                                            <p>Your intelligent genomics assistant — click any example below to get started</p>
+                                            <h3 data-i18n="chat.welcome">Welcome to CodeXomics AI</h3>
+                                            <p data-i18n="chat.welcomeHelp">Your intelligent genomics assistant — click any example below to get started</p>
                                         </div>
                                     </div>
                                     <div class="welcome-cards-grid" id="welcomeCardsGrid">
@@ -4351,7 +4351,7 @@ class ChatManager {
                 </div>
                 <div class="chat-input-container">
                     <div class="chat-input-options">
-                        <div class="chat-model-picker" title="Model used for this conversation">
+                        <div class="chat-model-picker" title="Model used for this conversation" data-i18n-title="chat.model">
                             <i class="fas fa-microchip"></i>
                             <select id="chatModelSelect" class="chat-model-select" disabled>
                                 <option value="">Loading models…</option>
@@ -4359,7 +4359,7 @@ class ChatManager {
                         </div>
                         <div class="chat-model-picker chat-reasoning-picker" id="chatReasoningPicker" hidden>
                             <i class="fas fa-lightbulb"></i>
-                            <select id="chatReasoningSelect" class="chat-model-select" aria-label="Thinking level"></select>
+                            <select id="chatReasoningSelect" class="chat-model-select" aria-label="Thinking level" data-i18n-aria-label="chat.thinkingLevel"></select>
                         </div>
                         <div class="context-mode-toggle">
                             <label class="toggle-label">
@@ -4371,7 +4371,7 @@ class ChatManager {
                     </div>
                     <div class="chat-input-wrapper">
                         <textarea id="chatInput" 
-                                placeholder="Ask me anything about your genome data..." 
+                                placeholder="Ask me anything about your genome data..." data-i18n-placeholder="chat.placeholder"
                                 rows="1"></textarea>
                         <div class="chat-send-controls">
                             <button id="sendChatBtn" class="btn btn-primary">
@@ -4383,11 +4383,11 @@ class ChatManager {
                         </div>
                     </div>
                     <div class="chat-actions">
-                        <button id="newChatBtn" class="btn btn-sm btn-primary">
+                        <button id="newChatBtn" class="btn btn-sm btn-primary" data-i18n="chat.new">
                             <i class="fas fa-plus"></i>
                             New Chat
                         </button>
-                        <button id="chatHistoryBtn" class="btn btn-sm btn-secondary">
+                        <button id="chatHistoryBtn" class="btn btn-sm btn-secondary" data-i18n="chat.history">
                             <i class="fas fa-history"></i>
                             History
                         </button>
@@ -4396,19 +4396,19 @@ class ChatManager {
                             MCP Tools
                         </button>
                         <div class="chat-more-menu-container">
-                            <button id="chatMoreBtn" class="btn btn-sm btn-secondary" title="More actions">
+                            <button id="chatMoreBtn" class="btn btn-sm btn-secondary" title="More actions" data-i18n-title="chat.more">
                                 <i class="fas fa-ellipsis-h"></i>
                             </button>
                             <div class="dropdown-menu chat-more-menu" id="chatMoreMenu">
-                                <button class="dropdown-item" id="chatSkillsBtn" title="Agent Skills — expert workflows the assistant can load">
+                                <button class="dropdown-item" id="chatSkillsBtn" title="Agent Skills — expert workflows the assistant can load" data-i18n="chat.skills" data-i18n-title="chat.skillsHelp">
                                     <i class="fas fa-book"></i>
                                     Skills
                                 </button>
-                                <button class="dropdown-item" id="exportChatBtn">
+                                <button class="dropdown-item" id="exportChatBtn" data-i18n="buttons.export">
                                     <i class="fas fa-download"></i>
                                     Export
                                 </button>
-                                <button class="dropdown-item" id="mcpServerMgmtBtn" title="External MCP Servers">
+                                <button class="dropdown-item" id="mcpServerMgmtBtn" title="External MCP Servers" data-i18n="chat.mcpServers" data-i18n-title="chat.externalMcpServers">
                                     <i class="fas fa-server"></i>
                                     MCP Servers
                                 </button>
@@ -4442,6 +4442,7 @@ class ChatManager {
     // Ensure ChatBox is visible by default
     const chatPanel = document.getElementById('llmChatPanel');
     if (chatPanel) {
+      window.i18nManager?.updateDOM(chatPanel);
       chatPanel.style.display = 'flex';
       this.ensureChatPanelInViewport(chatPanel);
       this.configManager.set('chat.visible', true);

@@ -7,40 +7,41 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     />
-    <title>CodeXomics Command Line</title>
+    <title data-i18n-copy>CodeXomics Command Line</title>
+    <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="cli-console.css" />
     <script src="cli-console-helpers.js" defer></script>
     <script src="cli-console.js" defer></script>
-  </head>
+</head>
   <body>
     <div class="app-shell">
       <header class="app-header">
         <div class="title-block">
-          <h1>Command Line</h1>
+          <h1 data-i18n-copy>Command Line</h1>
           <p id="connectionLine" class="connection-line" role="status" aria-live="polite">
             <span class="status-dot" id="statusDot" aria-hidden="true"></span>
-            <span id="connectionText">Connecting…</span>
+            <span id="connectionText" data-i18n-copy>Connecting…</span>
           </p>
         </div>
-        <nav class="quick-actions" aria-label="Quick commands">
-          <button type="button" class="quick-button" data-command="status">Status</button>
-          <button type="button" class="quick-button" data-command="windows">Windows</button>
-          <button type="button" class="quick-button" data-command="tools list">Tools</button>
-          <button type="button" class="quick-button" data-command="help">Help</button>
-          <button type="button" class="quick-button subtle" id="clearButton" title="Clear output">Clear</button>
-          <label class="copy-toggle" title="Copy text to the clipboard as soon as you select it">
+        <nav class="quick-actions" aria-label="Quick commands" data-i18n-copy-attrs="aria-label">
+          <button type="button" class="quick-button" data-command="status" data-i18n-copy>Status</button>
+          <button type="button" class="quick-button" data-command="windows" data-i18n-copy>Windows</button>
+          <button type="button" class="quick-button" data-command="tools list" data-i18n-copy>Tools</button>
+          <button type="button" class="quick-button" data-command="help" data-i18n-copy>Help</button>
+          <button type="button" class="quick-button subtle" id="clearButton" title="Clear output" data-i18n-copy data-i18n-copy-attrs="title">Clear</button>
+          <label class="copy-toggle" title="Copy text to the clipboard as soon as you select it" data-i18n-copy-attrs="title">
             <input type="checkbox" id="copyOnSelect" checked />
-            <span>Copy on select</span>
+            <span data-i18n-copy>Copy on select</span>
           </label>
         </nav>
       </header>
 
-      <main class="terminal" id="terminal" tabindex="-1" aria-label="Command output">
+      <main class="terminal" id="terminal" tabindex="-1" aria-label="Command output" data-i18n-copy-attrs="aria-label">
         <section class="welcome" id="welcome">
-          <p class="welcome-lead">
+          <p class="welcome-lead" data-i18n-copy>
             Run CodeXomics tools by name. Commands here are the same as <code>codexomics</code> in a terminal.
           </p>
-          <ul class="examples" aria-label="Example commands">
+          <ul class="examples" aria-label="Example commands" data-i18n-copy-attrs="aria-label">
             <li><button type="button" data-fill="status">status</button></li>
             <li>
               <button type="button" data-fill="tools describe navigate_to_position">
@@ -60,7 +61,7 @@
             </li>
             <li><button type="button" data-fill='chat "Where is lacZ?"'>chat "Where is lacZ?"</button></li>
           </ul>
-          <p class="welcome-hint">
+          <p class="welcome-hint" data-i18n-copy>
             Tab completes commands, tool names, parameters and values; → accepts the grey suggestion. ↑ ↓ recall earlier
             commands. Selecting output copies it; right-click for more. Ctrl+C stops a running command.
           </p>
@@ -69,7 +70,7 @@
       </main>
 
       <footer class="composer">
-        <ul id="suggestions" class="suggestions" role="listbox" aria-label="Completions" hidden></ul>
+        <ul id="suggestions" class="suggestions" role="listbox" aria-label="Completions" hidden data-i18n-copy-attrs="aria-label"></ul>
         <p id="queueNotice" class="queue-notice" role="status" hidden></p>
         <form id="commandForm" class="command-form" autocomplete="off">
           <label for="commandInput" class="prompt">codexomics</label>
@@ -88,10 +89,10 @@
               placeholder="status"
             />
           </div>
-          <button type="submit" id="runButton" class="run-button">Run</button>
-          <button type="button" id="stopButton" class="stop-button" hidden>Stop</button>
+          <button type="submit" id="runButton" class="run-button" data-i18n-copy>Run</button>
+          <button type="button" id="stopButton" class="stop-button" hidden data-i18n-copy>Stop</button>
         </form>
-        <div id="paramHint" class="param-hint" aria-label="Parameters" hidden></div>
+        <div id="paramHint" class="param-hint" aria-label="Parameters" hidden data-i18n-copy-attrs="aria-label"></div>
       </footer>
     </div>
     <div id="contextMenu" class="context-menu" role="menu" hidden></div>

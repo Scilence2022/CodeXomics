@@ -148,5 +148,9 @@
     "jsonFiles": "JSON Files",
     "textFiles": "Text Files",
     "excelFiles": "Excel Files"
+  },
+  "project": {
+    "noRecent": "No recent projects",
+    "clearRecent": "Clear Recent Projects"
   }
 }

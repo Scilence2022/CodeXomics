@@ -1373,7 +1373,7 @@ class NavigationManager {
     if (results.length === 0) {
       this.searchResults = [];
       this.currentSearchIndex = 0;
-      searchResultsList.innerHTML = '<p class="no-results">No search results</p>';
+      searchResultsList.innerHTML = '<p class="no-results" data-i18n-copy>No search results</p>';
       searchResultsSection.style.display = 'none';
       // Restore original position when no results
       this.restoreSearchResultsPosition();
@@ -2441,7 +2441,7 @@ class NavigationManager {
     }
 
     if (searchResultsList) {
-      searchResultsList.innerHTML = '<p class="no-results">No search results</p>';
+      searchResultsList.innerHTML = '<p class="no-results" data-i18n-copy>No search results</p>';
     }
 
     // Restore original position

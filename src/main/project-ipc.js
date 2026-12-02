@@ -15,7 +15,12 @@ const path = require('path');
 const fs = require('fs');
 const { updateRecentProjectsMenu } = require('./menu-builder');
 const { dispatchProjectManagerAction } = require('./project-manager-dispatch');
-const { rememberApprovedPath, rememberApprovedDialogPaths, assertAllowedFileAccess } = require('./security-utils');
+const {
+  rememberApprovedPath,
+  rememberApprovedDialogPaths,
+  assertAllowedFileAccess,
+  isWindowAtFile,
+} = require('./security-utils');
 
 function assertSafeProjectSegment(value, label = 'name') {
   if (typeof value !== 'string' || !value.trim()) {
@@ -1791,11 +1796,7 @@ function registerProjectIpcHandlers(deps) {
                   if (projectInfo && projectInfo.dataFolderPath) {
                     // Send file addition notification to project manager
                     const allWindows = BrowserWindow.getAllWindows();
-                    const projectManagerWindow = allWindows.find(
-                      win =>
-                        win.getTitle().includes('Project Manager') ||
-                        win.webContents.getURL().includes('project-manager')
-                    );
+                    const projectManagerWindow = allWindows.find(win => isWindowAtFile(win, 'project-manager.html'));
 
                     if (projectManagerWindow) {
                       const relativePath = path.relative(projectInfo.dataFolderPath, finalOutputPath);
@@ -1860,10 +1861,7 @@ function registerProjectIpcHandlers(deps) {
               if (projectInfo && projectInfo.dataFolderPath) {
                 // Send file addition notification to project manager
                 const allWindows = BrowserWindow.getAllWindows();
-                const projectManagerWindow = allWindows.find(
-                  win =>
-                    win.getTitle().includes('Project Manager') || win.webContents.getURL().includes('project-manager')
-                );
+                const projectManagerWindow = allWindows.find(win => isWindowAtFile(win, 'project-manager.html'));
 
                 if (projectManagerWindow) {
                   const relativePath = path.relative(projectInfo.dataFolderPath, finalOutputPath);

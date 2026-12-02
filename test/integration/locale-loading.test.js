@@ -68,4 +68,62 @@ describe('Locale Loading Integration', () => {
     expect(enCommon).toHaveProperty('buttons');
     expect(enCommon.buttons).toHaveProperty('save');
   });
+
+  it('ships both translations for every translation marker in the genome window', () => {
+    const markup = fs.readFileSync(path.join(process.cwd(), 'src/renderer/index.html'), 'utf8');
+    const keys = new Set(
+      Array.from(
+        markup.matchAll(/\bdata-i18n(?:-(?:placeholder|title|aria-label|tooltip))?="([^"]+)"/g),
+        match => match[1]
+      )
+    );
+    for (const language of ['en', 'zh-CN']) {
+      const catalogs = new Map();
+      for (const key of keys) {
+        const [namespace, keyPath] = key.includes(':') ? key.split(':') : ['common', key];
+        if (!catalogs.has(namespace)) {
+          catalogs.set(namespace, JSON.parse(fs.readFileSync(path.join(LOCALES_PATH, language, `${namespace}.json`))));
+        }
+        const value = keyPath.split('.').reduce((entry, segment) => entry?.[segment], catalogs.get(namespace));
+        expect(typeof value === 'string' && value.trim().length > 0, `${language}: ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it('boots localization in each bundled tool window and backs its copy markers with reviewed strings', () => {
+    const src = path.join(process.cwd(), 'src');
+    const htmlFiles = directory =>
+      fs
+        .readdirSync(directory)
+        .filter(file => file.endsWith('.html'))
+        .map(file => path.join(directory, file));
+    const files = [
+      ...htmlFiles(src),
+      ...htmlFiles(path.join(src, 'bioinformatics-tools')),
+      path.join(src, 'renderer', 'workspace-host.html'),
+      path.join(src, 'renderer', 'updates.html'),
+    ];
+    const { messages } = JSON.parse(fs.readFileSync(path.join(LOCALES_PATH, 'zh-CN', 'ui.json'), 'utf8'));
+    const hasTranslation = source => Object.hasOwn(messages, String(source).trim().replace(/\s+/g, ' '));
+
+    for (const file of files) {
+      const markup = new DOMParser().parseFromString(fs.readFileSync(file, 'utf8'), 'text/html');
+      const script = markup.querySelector('script[data-i18n-standalone]');
+      expect(script, file).not.toBeNull();
+      expect(fs.existsSync(path.resolve(path.dirname(file), script.getAttribute('src'))), file).toBe(true);
+      for (const element of markup.querySelectorAll('[data-i18n-copy]')) {
+        const text = Array.from(element.childNodes).filter(node => node.nodeType === Node.TEXT_NODE);
+        expect(
+          text.some(node => hasTranslation(node.textContent)),
+          `${file}: ${element.outerHTML}`
+        ).toBe(true);
+        if (element.tagName === 'OPTION') expect(element.hasAttribute('value'), element.outerHTML).toBe(true);
+      }
+      for (const element of markup.querySelectorAll('[data-i18n-copy-attrs]')) {
+        for (const attr of element.getAttribute('data-i18n-copy-attrs').split(' ')) {
+          expect(hasTranslation(element.getAttribute(attr)), `${file}: ${element.outerHTML}`).toBe(true);
+        }
+      }
+    }
+  });
 });

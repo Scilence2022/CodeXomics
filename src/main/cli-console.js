@@ -45,6 +45,7 @@ function registerCliConsole(deps) {
     listWindows = () => [],
     listChromosomes = async () => [],
     onWindowCreated = () => {},
+    registerReadOnlyLocale = () => {},
     appVersion,
     isGenomeWindowSender,
     env = process.env,
@@ -82,6 +83,7 @@ function registerCliConsole(deps) {
       }),
     });
     consoleWindow.setMenuBarVisibility(false);
+    registerReadOnlyLocale(consoleWindow);
     onWindowCreated(consoleWindow);
     consoleWindow.once('ready-to-show', () => consoleWindow?.show());
     consoleWindow.on('closed', () => {

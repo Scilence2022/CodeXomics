@@ -148,21 +148,37 @@
       const ok = info.control.status === 'listening';
       statusDot.className = `status-dot ${ok ? 'ok' : 'error'}`;
       if (!ok) {
-        connectionText.textContent = `Command-line control is ${info.control.status}`;
+        window.i18nManager.bindMessage(connectionText, 'Command-line control is {{status}}', {
+          status: info.control.status,
+        });
         return;
       }
-      const windows = info.windows || [];
-      const focused = windows.find(window => window.isFocused) || windows[0];
-      const windowText =
-        windows.length === 0
-          ? 'no genome window open'
-          : `${windows.length} window${windows.length === 1 ? '' : 's'}${focused?.genomeName ? ` · ${focused.genomeName}` : ''}`;
-      connectionText.textContent = `This app · v${info.appVersion} · ${windowText} · ${catalog.length || '…'} tools`;
+      renderConnection();
     } catch (error) {
+      info = null;
       statusDot.className = 'status-dot error';
-      connectionText.textContent = cleanIpcError(error);
+      window.i18nManager.bindMessage(connectionText, '{{error}}', { error: cleanIpcError(error) });
     }
   }
+
+  function renderConnection() {
+    if (info?.control.status !== 'listening') return;
+    const i18n = window.i18nManager;
+    const windows = info.windows || [];
+    const focused = windows.find(window => window.isFocused) || windows[0];
+    const count = windows.length;
+    const windowText =
+      count === 0
+        ? i18n.copy('no genome window open')
+        : i18n.copy(count === 1 ? '{{count}} window' : '{{count}} windows', { count });
+    i18n.bindMessage(connectionText, 'This app · v{{version}} · {{windows}} · {{count}} tools', {
+      version: info.appVersion,
+      windows: focused?.genomeName ? `${windowText} · ${focused.genomeName}` : windowText,
+      count: catalog.length || '…',
+    });
+  }
+
+  window.addEventListener('app-language-changed', renderConnection);
 
   async function refreshChromosomes() {
     const windowId = focusedWindowId();
@@ -261,10 +277,13 @@
     if (Number.isFinite(durationMs)) view.meta.prepend(element('span', 'duration', `${durationMs} ms`));
 
     const copyCommand = element('button', 'entry-action', 'Copy command');
+    copyCommand.setAttribute('data-i18n-copy', '');
+    copyCommand.setAttribute('data-i18n-copy-attrs', 'title');
     copyCommand.type = 'button';
     copyCommand.title = 'Copy as a shell command';
     copyCommand.addEventListener('click', () => copyToClipboard(view.shellCommand, 'command'));
     const copyOutput = element('button', 'entry-action', 'Copy output');
+    copyOutput.setAttribute('data-i18n-copy', '');
     copyOutput.type = 'button';
     copyOutput.addEventListener('click', () => copyToClipboard(view.output.textContent, 'output'));
     view.meta.append(copyCommand, copyOutput);
@@ -454,7 +473,9 @@
       button.type = 'button';
       button.setAttribute('role', 'menuitem');
       button.disabled = item.disabled === true;
-      button.append(element('span', '', item.label));
+      const label = element('span', '', item.label);
+      label.setAttribute('data-i18n-copy', '');
+      button.append(label);
       if (item.shortcut) button.append(element('span', 'context-shortcut', item.shortcut));
       button.addEventListener('click', () => {
         closeContextMenu();

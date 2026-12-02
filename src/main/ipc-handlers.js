@@ -24,6 +24,7 @@ const workspaceHostManager = require('./workspace-host-manager');
 const {
   createSecureWebPreferences,
   isMainFrameAtFile,
+  isWindowAtFile,
   permissionBroker,
   ALL_FILE_CAPABILITIES,
   FILE_CAPABILITIES,
@@ -67,7 +68,7 @@ const FILE_LOAD_TOOLS = new Set([
   'load_wig_tracks',
   'load_operon_file',
 ]);
-const LOCALE_NAMESPACES = new Set(['common', 'menu', 'dialogs', 'notifications', 'tracks']);
+const LOCALE_NAMESPACES = new Set(['common', 'menu', 'dialogs', 'notifications', 'tracks', 'settings', 'ui']);
 const LOCALE_CODE_PATTERN = /^[A-Za-z]{2}(?:-[A-Za-z0-9]+)?$/;
 const CONFIG_FILES = Object.freeze({
   main: 'config.json',
@@ -319,6 +320,14 @@ function writeJsonFile(filePath, data) {
   } finally {
     fs.rmSync(temporaryPath, { force: true });
   }
+}
+
+function readInterfaceLanguage() {
+  const paths = getConfigStoragePaths();
+  const appSettings = readConfigFileIfPresent(paths.app);
+  if (appSettings?.language) return appSettings.language;
+  const legacy = readConfigFileIfPresent(paths.main);
+  return legacy?.app?.language || legacy?.general?.language;
 }
 
 function readGeneralSettingsIfPresent() {
@@ -2754,16 +2763,26 @@ function registerIpcHandlers(deps) {
     }
   });
 
-  // i18n handlers are registered by i18n-main.js setupIPC() — do not duplicate here
+  const genomePage = path.join(__dirname, '..', 'renderer', 'index.html');
+  const workspacePage = path.join(__dirname, '..', 'renderer', 'workspace-host.html');
+
+  // Language changes update just app.language, independently of each window's config snapshot.
+  deps.i18n?.setupIPC({
+    onLanguageChange: deps.onLanguageChange,
+    persistLanguage(event, language) {
+      if (!isMainFrameAtFile(event, genomePage)) throw new Error('Untrusted language settings IPC sender');
+      const paths = getConfigStoragePaths();
+      const current = readConfigFileIfPresent(paths.app) ?? readConfigFileIfPresent(paths.main)?.app;
+      fs.mkdirSync(getConfigStorageDir(), { recursive: true });
+      writeJsonFile(paths.app, { ...current, language });
+    },
+  });
 
   ipcMain.handle('get-sanitizer-config', async () => ({
     success: true,
     allowDataAttributes: true,
     allowAriaAttributes: true,
   }));
-
-  const genomePage = path.join(__dirname, '..', 'renderer', 'index.html');
-  const workspacePage = path.join(__dirname, '..', 'renderer', 'workspace-host.html');
 
   ipcMain.handle('config:load', async event => {
     if (!isMainFrameAtFile(event, genomePage) && !isMainFrameAtFile(event, workspacePage)) {
@@ -2817,7 +2836,12 @@ function registerIpcHandlers(deps) {
       for (const [section, filePath] of Object.entries(paths)) {
         if (section === 'main' || config[section] === undefined) continue;
         const previous = readConfigFileIfPresent(filePath) ?? legacyConfig?.[section];
-        const result = prepareConfigForStorage(config[section], previous);
+        // A save from another genome tab can carry an older language preference.
+        const incoming =
+          section === 'app' && deps.i18n?.isReady()
+            ? { ...config.app, language: previous?.language ?? deps.i18n.getCurrentLanguage() }
+            : config[section];
+        const result = prepareConfigForStorage(incoming, previous);
         writeJsonFile(filePath, result.config);
         credentialsPersisted = credentialsPersisted && result.credentialsPersisted;
       }
@@ -3213,30 +3237,21 @@ function registerIpcHandlers(deps) {
         show: false,
       });
 
-      // Load markdown viewer HTML
-      const viewerPath = path.join(__dirname, 'markdown-viewer.html');
-
-      if (fs.existsSync(viewerPath)) {
-        viewerWindow.loadFile(viewerPath);
-      } else {
-        // Create inline HTML if viewer file doesn't exist
-        const inlineHTML = createMarkdownViewerHTML(content, windowTitle);
-        viewerWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(inlineHTML)}`);
-      }
-
       // Send markdown content once window is ready
       viewerWindow.webContents.on('did-finish-load', () => {
         viewerWindow.webContents.send('load-markdown', {
           content: content,
           filePath: safeFilePath,
           fileName: fileName,
-          title: windowTitle,
+          title,
         });
       });
 
       viewerWindow.once('ready-to-show', () => {
         viewerWindow.show();
       });
+
+      await viewerWindow.loadFile(path.join(__dirname, '..', 'markdown-viewer.html'));
 
       console.log(`[Markdown Viewer] Window opened for: ${fileName}`);
 
@@ -3252,131 +3267,6 @@ function registerIpcHandlers(deps) {
     }
   });
 
-  /**
-   * Helper function to create inline markdown viewer HTML
-   */
-  function createMarkdownViewerHTML(content, title) {
-    // Escape content for embedding in HTML
-    const escapedContent = content
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-
-    return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${title}</title>
-  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-  <style>
-    :root {
-      --primary-color: #3b82f6;
-      --primary-hover: #2563eb;
-      --primary-rgb: 59, 130, 246;
-      --bg-primary: #ffffff;
-      --bg-secondary: #f8fafc;
-      --bg-tertiary: #f1f5f9;
-      --text-primary: #1f2937;
-      --text-secondary: #6b7280;
-      --text-muted: #9ca3af;
-      --border-color: #e5e7eb;
-      --border-hover: #d1d5db;
-      --header-gradient: linear-gradient(135deg, #2c3e50 0%, #3498db 50%, #667eea 80%);
-      --focus-ring: rgba(59, 130, 246, 0.3);
-      --selection-bg: #3b82f6;
-      --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
-      background-color: var(--bg-secondary);
-      color: var(--text-primary);
-      line-height: 1.6;
-      padding: 68px 40px 40px;
-      max-width: 900px;
-      margin: 0 auto;
-      min-height: 100vh;
-      box-shadow: var(--shadow-md);
-    }
-    ::selection { background: var(--selection-bg); color: white; }
-    h1, h2, h3, h4, h5, h6 { color: var(--text-primary); margin: 1.5em 0 0.5em; }
-    h1 { font-size: 2em; border-bottom: 2px solid var(--primary-color); padding-bottom: 0.3em; }
-    h2 { font-size: 1.5em; border-bottom: 1px solid var(--border-color); padding-bottom: 0.3em; }
-    a { color: var(--primary-color); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    code {
-      background-color: var(--bg-tertiary);
-      padding: 0.2em 0.4em;
-      border-radius: 4px;
-      font-family: 'Fira Code', 'Consolas', monospace;
-    }
-    pre {
-      background-color: var(--bg-secondary);
-      padding: 16px;
-      border: 1px solid var(--border-color);
-      border-radius: 8px;
-      overflow-x: auto;
-      margin: 1em 0;
-    }
-    pre code { background: none; padding: 0; }
-    blockquote {
-      border-left: 4px solid var(--primary-color);
-      padding-left: 16px;
-      margin: 1em 0;
-      color: var(--text-secondary);
-      background: rgba(var(--primary-rgb), 0.08);
-    }
-    ul, ol { padding-left: 2em; margin: 1em 0; }
-    table { border-collapse: collapse; width: 100%; margin: 1em 0; }
-    th, td { border: 1px solid var(--border-color); padding: 8px 12px; text-align: left; }
-    th { background-color: var(--bg-tertiary); }
-    img { max-width: 100%; height: auto; }
-    hr { border: none; border-top: 1px solid var(--border-color); margin: 2em 0; }
-    #content { padding-bottom: 40px; }
-    .toolbar {
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      background: var(--header-gradient);
-      padding: 12px 20px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.18);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      z-index: 100;
-    }
-    .toolbar-title { font-weight: 500; color: white; }
-  </style>
-</head>
-<body>
-  <div class="toolbar">
-    <span class="toolbar-title">${title}</span>
-  </div>
-  <div id="content"></div>
-  <script>
-    const rawContent = "${escapedContent.replace(/\n/g, '\\n').replace(/\r/g, '')}";
-    const decodedContent = rawContent
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
-      .replace(/&#039;/g, "'")
-      .replace(/&amp;/g, '&');
-    
-    if (typeof marked !== 'undefined') {
-      document.getElementById('content').innerHTML = marked.parse(decodedContent);
-    } else {
-      document.getElementById('content').innerHTML = '<pre>' + decodedContent + '</pre>';
-    }
-  </script>
-</body>
-</html>`;
-  }
-
-  // Handle directory selection for benchmark default directory
   ipcMain.handle('show-directory-dialog', async (event, options = {}) => {
     try {
       const { dialog } = require('electron');
@@ -3493,6 +3383,7 @@ function registerIpcHandlers(deps) {
       }),
     });
     viewerWindow.setMenuBarVisibility(false);
+    deps.i18n?.registerReadOnlyWindow(viewerWindow);
     viewerWindow.webContents.once('did-finish-load', () => {
       if (!viewerWindow.isDestroyed()) {
         viewerWindow.webContents.send('json-viewer:data', {
@@ -3850,35 +3741,29 @@ function registerIpcHandlers(deps) {
       let sent = false;
 
       // Forward to Project Manager window
-      const pmWindow = BrowserWindow.getAllWindows().find(
-        win => win.getTitle().includes('Project Manager') && !win.isDestroyed()
-      );
+      const pmWindow = BrowserWindow.getAllWindows().find(win => isWindowAtFile(win, 'project-manager.html'));
       if (pmWindow) {
         pmWindow.webContents.send('sync-theme', themeData);
         sent = true;
       }
 
       // Also forward to MCP Server Manager window
-      const mcpWindow = BrowserWindow.getAllWindows().find(
-        win => win.getTitle().includes('MCP Server Manager') && !win.isDestroyed()
-      );
+      const mcpWindow = BrowserWindow.getAllWindows().find(win => isWindowAtFile(win, 'mcp-server-manager.html'));
       if (mcpWindow) {
         mcpWindow.webContents.send('sync-theme', themeData);
         sent = true;
       }
 
       // Also forward to Circos Genome Plotter window
-      const circosWindows = BrowserWindow.getAllWindows().filter(
-        win => win.getTitle().includes('Circos Genome Plotter') && !win.isDestroyed()
-      );
+      const circosWindows = BrowserWindow.getAllWindows().filter(win => isWindowAtFile(win, 'circos-plotter.html'));
       for (const circosWindow of circosWindows) {
         circosWindow.webContents.send('sync-theme', themeData);
         sent = true;
       }
 
       // Forward to BLAST+ Downloader window
-      const blastDownloaderWindow = BrowserWindow.getAllWindows().find(
-        win => win.getTitle().includes('BLAST+ Tools Downloader') && !win.isDestroyed()
+      const blastDownloaderWindow = BrowserWindow.getAllWindows().find(win =>
+        isWindowAtFile(win, 'blast-downloader.html')
       );
       if (blastDownloaderWindow) {
         blastDownloaderWindow.webContents.send('sync-theme', themeData);
@@ -3886,17 +3771,15 @@ function registerIpcHandlers(deps) {
       }
 
       // Forward to BLAST Configuration window
-      const blastConfigWindow = BrowserWindow.getAllWindows().find(
-        win => win.getTitle().includes('Configure BLAST Tools') && !win.isDestroyed()
-      );
+      const blastConfigWindow = BrowserWindow.getAllWindows().find(win => isWindowAtFile(win, 'blast-config.html'));
       if (blastConfigWindow) {
         blastConfigWindow.webContents.send('sync-theme', themeData);
         sent = true;
       }
 
       // Forward to BLAST Installer window
-      const blastInstallerWindow = BrowserWindow.getAllWindows().find(
-        win => win.getTitle().includes('BLAST') && win.getTitle().includes('Installer') && !win.isDestroyed()
+      const blastInstallerWindow = BrowserWindow.getAllWindows().find(win =>
+        isWindowAtFile(win, 'blast-installer.html')
       );
       if (blastInstallerWindow) {
         blastInstallerWindow.webContents.send('sync-theme', themeData);
@@ -4642,4 +4525,4 @@ function registerIpcHandlers(deps) {
   };
 }
 
-module.exports = { registerIpcHandlers };
+module.exports = { registerIpcHandlers, readInterfaceLanguage };

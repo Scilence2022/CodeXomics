@@ -389,6 +389,8 @@ class SettingsCenter {
     this.adoptAvailableModals();
     this.observeBody();
     this.bindEvents();
+    this.listen(window, 'app-language-changed', () => this.updateLanguage());
+    this.updateLanguage();
     this.registerWindowBehavior();
 
     this.initialized = true;
@@ -404,6 +406,7 @@ class SettingsCenter {
 
       const section = document.createElement('div');
       const options = document.createElement('optgroup');
+      section.dataset.group = options.dataset.group = group.id;
       options.label = group.label;
       section.className = 'settings-center-nav-group';
       section.setAttribute('role', 'group');
@@ -431,6 +434,40 @@ class SettingsCenter {
     this.nav.replaceChildren(fragment);
   }
 
+  t(key, defaultValue, options) {
+    return window.i18nManager?.t(`settings:${key}`, { ...options, defaultValue }) || defaultValue;
+  }
+
+  paneLabel(pane) {
+    return this.t(`panes.${pane.id}.title`, pane.label);
+  }
+
+  updateLanguage() {
+    for (const group of SettingsCenter.GROUPS) {
+      const label = this.t(`groups.${group.id}`, group.label);
+      const section = this.nav.querySelector(`[data-group="${group.id}"]`);
+      const options = this.sectionSelect.querySelector(`[data-group="${group.id}"]`);
+      if (options) options.label = label;
+      if (!section) continue;
+      section.setAttribute('aria-label', label);
+      section.querySelector('.settings-center-nav-heading').textContent = label;
+    }
+    for (const pane of SettingsCenter.PANES) {
+      const label = this.paneLabel(pane);
+      this.nav.querySelector(`[data-pane="${pane.id}"] .settings-center-nav-label`).textContent = label;
+      this.sectionSelect.querySelector(`option[value="${pane.id}"]`).textContent = label;
+    }
+    const tracks = this.hostElements.get('tracks');
+    for (const { type, label } of SettingsCenter.TRACK_TYPES) {
+      tracks.querySelector(`[data-track-type="${type}"]`).textContent = this.t(`trackPicker.${type}`, label);
+    }
+    const pane = this.activePaneId && this.getPane(this.activePaneId);
+    if (pane) this.renderPaneHeader(pane);
+    if (this.activeHost === 'blast') this.renderBlastStatus();
+    this.searchIndex = null;
+    if (!this.results.hidden && this.searchInput.value.trim()) this.runSearch(this.searchInput.value);
+  }
+
   createHosts() {
     for (const [hostId, host] of Object.entries(SettingsCenter.HOSTS)) {
       const element = document.createElement('div');
@@ -448,6 +485,7 @@ class SettingsCenter {
 
       const loading = document.createElement('div');
       loading.className = 'settings-center-loading';
+      loading.dataset.i18n = 'settings:loading';
       loading.textContent = 'Loading settings…';
       element.appendChild(loading);
       this.hostsContainer.appendChild(element);
@@ -479,6 +517,7 @@ class SettingsCenter {
     this.adoptedModals.set(hostId, modal);
     this.hideDismissButtons(modal);
     this.syncHostTabs(modal);
+    window.i18nManager?.updateDOM(modal);
     this.searchIndex = null;
 
     const observer = new MutationObserver(mutations => {
@@ -912,8 +951,8 @@ class SettingsCenter {
 
   renderPaneHeader(pane) {
     const group = SettingsCenter.GROUPS.find(entry => entry.id === pane.group);
-    this.paneTitle.textContent = pane.label;
-    this.paneDescription.textContent = pane.description || '';
+    this.paneTitle.textContent = this.paneLabel(pane);
+    this.paneDescription.textContent = this.t(`panes.${pane.id}.description`, pane.description || '');
     this.paneIcon.style.setProperty('--settings-center-icon-bg', group?.color || '#64748b');
     this.paneIcon.innerHTML = `<i class="fas ${pane.icon}" aria-hidden="true"></i>`;
   }
@@ -933,7 +972,8 @@ class SettingsCenter {
       const retry = document.createElement('button');
       retry.type = 'button';
       retry.className = 'btn btn-secondary';
-      retry.textContent = 'Try Again';
+      retry.dataset.i18n = 'settings:retry';
+      retry.textContent = this.t('retry', 'Try Again');
       retry.addEventListener('click', () => {
         this.visitedHosts.delete(hostId);
         const pane = this.getPane(this.activePaneId);
@@ -945,9 +985,13 @@ class SettingsCenter {
       notice.remove();
     }
     if (missing) {
-      notice.querySelector('p').textContent = failed
-        ? 'This section could not be loaded.'
-        : 'This section is still starting up.';
+      const message = notice.querySelector('p');
+      const key = failed ? 'loadFailed' : 'loadingSection';
+      message.dataset.i18n = `settings:${key}`;
+      message.textContent = this.t(
+        key,
+        failed ? 'This section could not be loaded.' : 'This section is still starting up.'
+      );
     }
     return !missing;
   }
@@ -1142,9 +1186,17 @@ class SettingsCenter {
       add({
         kind: 'pane',
         paneId: pane.id,
-        text: pane.label,
+        text: this.paneLabel(pane),
         context: '',
-        haystack: SettingsCenter.normalize([pane.label, pane.description, ...(pane.keywords || [])].join(' ')),
+        haystack: SettingsCenter.normalize(
+          [
+            pane.label,
+            this.paneLabel(pane),
+            pane.description,
+            this.t(`panes.${pane.id}.description`, ''),
+            ...(pane.keywords || []),
+          ].join(' ')
+        ),
       });
     }
 
@@ -1152,10 +1204,10 @@ class SettingsCenter {
       add({
         kind: 'tab',
         paneId: 'view.tracks',
-        text: label,
+        text: this.t(`trackPicker.${type}`, label),
         trackType: type,
         context: '',
-        haystack: SettingsCenter.normalize(`${label} tracks`),
+        haystack: SettingsCenter.normalize(`${label} tracks ${this.t(`trackPicker.${type}`, label)}`),
       });
     }
 
@@ -1165,6 +1217,7 @@ class SettingsCenter {
     }
 
     for (const [hostId, root] of roots) {
+      window.i18nManager?.updateDOM(root);
       root.querySelectorAll(SettingsCenter.TAB_LIST_SELECTOR).forEach(list => {
         if (SettingsCenter.HOSTS[hostId].hidesTabs) return;
         list.querySelectorAll(SettingsCenter.TAB_BUTTON_SELECTOR).forEach(button => {
@@ -1186,7 +1239,9 @@ class SettingsCenter {
         // A label wrapping its own .setting-label is indexed through that child
         if (element.matches('label') && element.querySelector('.setting-label, .form-label, .checkbox-label')) return;
         const text = SettingsCenter.labelText(element);
-        if (text.length < 3 || text.length > 90 || /^[\d\s.:%-]+$/.test(text)) return;
+        if ((text.length < 3 && !/\p{Script=Han}{2}/u.test(text)) || text.length > 90 || /^[\d\s.:%-]+$/.test(text)) {
+          return;
+        }
         const paneId = this.paneIdForElement(hostId, element);
         if (!paneId) return;
         const panel = element.closest(SettingsCenter.TAB_PANEL_SELECTOR);
@@ -1292,13 +1347,13 @@ class SettingsCenter {
     this.searchInput.setAttribute('aria-expanded', 'true');
     this.searchInput.removeAttribute('aria-activedescendant');
     this.searchStatus.textContent = this.searchResults.length
-      ? `${this.searchResults.length} matching settings`
-      : 'No matching settings';
+      ? this.t('search.matches', '{{count}} matching settings', { count: this.searchResults.length })
+      : this.t('search.noMatches', 'No matching settings');
 
     if (this.searchResults.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'settings-center-no-results';
-      empty.textContent = `No settings match “${trimmed}”`;
+      empty.textContent = this.t('search.empty', 'No settings match “{{query}}”', { query: trimmed });
       this.results.replaceChildren(empty);
       return;
     }
@@ -1318,7 +1373,9 @@ class SettingsCenter {
       button.innerHTML = `<span class="settings-center-icon"><i class="fas ${pane.icon}" aria-hidden="true"></i></span><span class="settings-center-result-text"><span class="settings-center-result-title"></span><span class="settings-center-result-crumb"></span></span>`;
       button.querySelector('.settings-center-result-title').textContent = entry.text;
       button.querySelector('.settings-center-result-crumb').textContent =
-        entry.kind === 'pane' ? group?.label || '' : [pane.label, entry.context].filter(Boolean).join(' › ');
+        entry.kind === 'pane'
+          ? this.t(`groups.${group?.id}`, group?.label || '')
+          : [this.paneLabel(pane), entry.context].filter(Boolean).join(' › ');
       fragment.appendChild(button);
     });
     this.results.replaceChildren(fragment);
@@ -1413,6 +1470,7 @@ class SettingsCenter {
     list.className = 'settings-center-track-tabs';
     list.setAttribute('role', 'tablist');
     list.setAttribute('aria-label', 'Track type');
+    list.setAttribute('data-i18n-aria-label', 'settings:trackPicker.label');
     bar.appendChild(list);
     for (const { type, label } of SettingsCenter.TRACK_TYPES) {
       const button = document.createElement('button');
@@ -1465,7 +1523,9 @@ class SettingsCenter {
     const note = host.querySelector('.settings-center-track-note');
     if (note) {
       note.hidden = !fileId;
-      note.textContent = fileId ? 'These settings apply to one loaded file track only.' : '';
+      note.textContent = fileId
+        ? this.t('trackPicker.fileScope', 'These settings apply to one loaded file track only.')
+        : '';
     }
   }
 
@@ -1479,14 +1539,14 @@ class SettingsCenter {
     if (hostId === 'literature') {
       body.innerHTML = `
         <div class="settings-section">
-          <h4><i class="fas fa-list-ol"></i> Citation List</h4>
+          <h4 data-i18n="settings:literature.heading"><i class="fas fa-list-ol"></i> Citation List</h4>
           <div class="form-group">
-            <label for="settingsLiteraturePageSize">Citations per page</label>
+            <label for="settingsLiteraturePageSize" data-i18n="settings:literature.pageSize">Citations per page</label>
             <input type="number" id="settingsLiteraturePageSize" class="input-full" min="5" max="50" step="1">
-            <small class="help-text">How many citations a literature result shows at a time (5–50). Changes apply immediately.</small>
+            <small class="help-text" data-i18n="settings:literature.pageSizeHelp">How many citations a literature result shows at a time (5–50). Changes apply immediately.</small>
           </div>
           <div class="form-group">
-            <button type="button" class="btn btn-secondary" id="settingsLiteratureReset">
+            <button type="button" class="btn btn-secondary" id="settingsLiteratureReset" data-i18n="settings:literature.reset">
               <i class="fas fa-undo"></i> Reset to Default
             </button>
           </div>
@@ -1500,34 +1560,38 @@ class SettingsCenter {
         literature.setPageSize(input.value);
         input.value = literature.getPageSize();
         window.enhancedCitationDisplay?.onSettingsChanged?.();
-        status.textContent = `Showing ${input.value} citations per page.`;
+        status.textContent = this.t('literature.saved', 'Showing {{count}} citations per page.', {
+          count: input.value,
+        });
       });
       body.querySelector('#settingsLiteratureReset').addEventListener('click', () => {
         window.literatureSettings?.resetToDefaults();
         this.renderLiterature();
-        status.textContent = `Restored the default of ${input.value} citations per page.`;
+        status.textContent = this.t('literature.restored', 'Restored the default of {{count}} citations per page.', {
+          count: input.value,
+        });
       });
     } else if (hostId === 'blast') {
       body.innerHTML = `
         <div class="settings-section">
-          <h4><i class="fas fa-terminal"></i> BLAST+ Installation</h4>
+          <h4 data-i18n="settings:blast.installation"><i class="fas fa-terminal"></i> BLAST+ Installation</h4>
           <div class="system-info settings-center-blast-status">
-            <div class="info-row"><span class="info-label">Status</span><span class="info-value" data-blast="status" role="status">—</span></div>
-            <div class="info-row"><span class="info-label">Executable</span><span class="info-value" data-blast="path">—</span></div>
-            <div class="info-row"><span class="info-label">Version</span><span class="info-value" data-blast="version">—</span></div>
-            <div class="info-row"><span class="info-label">Last detection</span><span class="info-value" data-blast="detected">—</span></div>
+            <div class="info-row"><span class="info-label" data-i18n="labels.status">Status</span><span class="info-value" data-blast="status" role="status">—</span></div>
+            <div class="info-row"><span class="info-label" data-i18n="settings:blast.executable">Executable</span><span class="info-value" data-blast="path">—</span></div>
+            <div class="info-row"><span class="info-label" data-i18n="labels.version">Version</span><span class="info-value" data-blast="version">—</span></div>
+            <div class="info-row"><span class="info-label" data-i18n="settings:blast.detected">Last detection</span><span class="info-value" data-blast="detected">—</span></div>
           </div>
-          <small class="help-text">BLAST+ runs on this computer. Setup finds or verifies the installation; the download assistant installs it.</small>
+          <small class="help-text" data-i18n="settings:blast.installHelp">BLAST+ runs on this computer. Setup finds or verifies the installation; the download assistant installs it.</small>
           <div class="settings-center-button-row">
-            <button type="button" class="btn btn-primary" data-blast-action="configure"><i class="fas fa-sliders"></i> Set Up BLAST+…</button>
-            <button type="button" class="btn btn-secondary" data-blast-action="download"><i class="fas fa-download"></i> Download BLAST+…</button>
+            <button type="button" class="btn btn-primary" data-blast-action="configure" data-i18n="settings:blast.setup"><i class="fas fa-sliders"></i> Set Up BLAST+…</button>
+            <button type="button" class="btn btn-secondary" data-blast-action="download" data-i18n="settings:blast.download"><i class="fas fa-download"></i> Download BLAST+…</button>
           </div>
         </div>
         <div class="settings-section">
-          <h4><i class="fas fa-database"></i> Databases</h4>
-          <small class="help-text">Create and remove local BLAST databases from the BLAST tool.</small>
+          <h4 data-i18n="settings:blast.databases"><i class="fas fa-database"></i> Databases</h4>
+          <small class="help-text" data-i18n="settings:blast.databasesHelp">Create and remove local BLAST databases from the BLAST tool.</small>
           <div class="settings-center-button-row">
-            <button type="button" class="btn btn-secondary" data-blast-action="databases"><i class="fas fa-database"></i> Manage Databases…</button>
+            <button type="button" class="btn btn-secondary" data-blast-action="databases" data-i18n="settings:blast.manageDatabases"><i class="fas fa-database"></i> Manage Databases…</button>
           </div>
         </div>`;
       body.addEventListener('click', event => {
@@ -1563,10 +1627,15 @@ class SettingsCenter {
       if (element) element.textContent = text;
     };
     const path = config?.blastExecutablePath;
-    set('status', path ? 'Configured' : 'Not configured');
-    set('path', path || 'Not set');
-    set('version', config?.blastVersion || 'Unknown');
-    set('detected', config?.lastDetection ? new Date(config.lastDetection).toLocaleString() : 'Never');
+    set('status', path ? this.t('blast.configured', 'Configured') : this.t('blast.notConfigured', 'Not configured'));
+    set('path', path || this.t('blast.notSet', 'Not set'));
+    set('version', config?.blastVersion || this.t('blast.unknown', 'Unknown'));
+    set(
+      'detected',
+      config?.lastDetection
+        ? new Date(config.lastDetection).toLocaleString(document.documentElement.lang || undefined)
+        : this.t('blast.never', 'Never')
+    );
     host.querySelector('[data-blast="status"]')?.classList.toggle('settings-center-status-ok', !!path);
 
     // Keep the persisted copy current for export and other computers

@@ -8,31 +8,32 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     />
-    <title>DGR JSON Viewer</title>
+    <title data-i18n-copy>DGR JSON Viewer</title>
+    <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="json-viewer.css" />
     <script src="json-viewer.js" defer></script>
-  </head>
+</head>
   <body>
     <div id="loadingState" class="center-state" role="status" aria-live="polite">
       <div class="loading-spinner" aria-hidden="true"></div>
-      <p>Loading and verifying the archived research report…</p>
+      <p data-i18n-copy>Loading and verifying the archived research report…</p>
     </div>
 
     <div id="errorState" class="center-state error-state" role="alert" hidden>
-      <h1>Unable to display this report</h1>
+      <h1 data-i18n-copy>Unable to display this report</h1>
       <p id="errorMessage"></p>
     </div>
 
     <div id="appShell" class="app-shell" hidden>
       <header class="app-header">
         <div class="title-block">
-          <p class="eyebrow">Deep Gene Research archive</p>
-          <h1 id="reportTitle">Research report</h1>
-          <div id="fileMetadata" class="file-metadata" aria-label="Artifact metadata"></div>
+          <p class="eyebrow" data-i18n-copy>Deep Gene Research archive</p>
+          <h1 id="reportTitle" data-i18n-copy>Research report</h1>
+          <div id="fileMetadata" class="file-metadata" aria-label="Artifact metadata" data-i18n-copy-attrs="aria-label"></div>
         </div>
 
         <div class="header-actions">
-          <div class="view-switcher" role="tablist" aria-label="Report view">
+          <div class="view-switcher" role="tablist" aria-label="Report view" data-i18n-copy-attrs="aria-label">
             <button
               id="treeViewButton"
               class="view-button active"
@@ -40,7 +41,7 @@
               role="tab"
               aria-selected="true"
               aria-controls="treeView"
-            >
+             data-i18n-copy>
               Tree
             </button>
             <button
@@ -50,22 +51,22 @@
               role="tab"
               aria-selected="false"
               aria-controls="rawView"
-            >
+             data-i18n-copy>
               Raw JSON
             </button>
           </div>
-          <button id="resetTreeButton" class="secondary-button" type="button">Reset tree</button>
+          <button id="resetTreeButton" class="secondary-button" type="button" data-i18n-copy>Reset tree</button>
         </div>
       </header>
 
       <main class="workspace">
-        <section class="viewer-panel" aria-label="JSON report">
+        <section class="viewer-panel" aria-label="JSON report" data-i18n-copy-attrs="aria-label">
           <div id="treeView" class="view-pane" role="tabpanel" aria-labelledby="treeViewButton">
             <div class="tree-help">
-              <span>Expand only the sections you need.</span>
-              <span>Large collections are displayed 100 entries at a time.</span>
+              <span data-i18n-copy>Expand only the sections you need.</span>
+              <span data-i18n-copy>Large collections are displayed 100 entries at a time.</span>
             </div>
-            <div id="jsonTree" class="json-tree" aria-label="JSON tree"></div>
+            <div id="jsonTree" class="json-tree" aria-label="JSON tree" data-i18n-copy-attrs="aria-label"></div>
           </div>
 
           <div
@@ -75,20 +76,20 @@
             aria-labelledby="rawViewButton"
             hidden
           >
-            <div class="raw-warning">
+            <div class="raw-warning" data-i18n-copy>
               The complete raw document is rendered only after this view is opened and may be large.
             </div>
-            <pre id="rawOutput" tabindex="0" aria-label="Raw JSON document"></pre>
+            <pre id="rawOutput" tabindex="0" aria-label="Raw JSON document" data-i18n-copy-attrs="aria-label"></pre>
           </div>
         </section>
 
         <aside class="search-panel" aria-labelledby="searchHeading">
           <div class="search-header">
-            <h2 id="searchHeading">Search report</h2>
-            <p>Search property names and scalar values. Results reveal their location in the tree.</p>
+            <h2 id="searchHeading" data-i18n-copy>Search report</h2>
+            <p data-i18n-copy>Search property names and scalar values. Results reveal their location in the tree.</p>
           </div>
           <div class="search-controls">
-            <label class="sr-only" for="searchInput">Search JSON</label>
+            <label class="sr-only" for="searchInput" data-i18n-copy>Search JSON</label>
             <input
               id="searchInput"
               type="search"
@@ -96,13 +97,13 @@
               autocomplete="off"
               spellcheck="false"
               placeholder="e.g. PMID, catalytic activity"
-            />
-            <button id="searchButton" type="button">Search</button>
+             data-i18n-copy-attrs="placeholder"/>
+            <button id="searchButton" type="button" data-i18n-copy>Search</button>
           </div>
-          <p id="searchStatus" class="search-status" role="status" aria-live="polite">
+          <p id="searchStatus" class="search-status" role="status" aria-live="polite" data-i18n-copy>
             Enter a term to search the complete report.
           </p>
-          <div id="searchResults" class="search-results" aria-label="Search results"></div>
+          <div id="searchResults" class="search-results" aria-label="Search results" data-i18n-copy-attrs="aria-label"></div>
         </aside>
       </main>
     </div>

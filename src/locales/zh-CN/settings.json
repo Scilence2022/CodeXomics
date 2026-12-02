@@ -1,0 +1,353 @@
+{
+  "window": {
+    "title": "设置",
+    "open": "打开设置",
+    "resetPosition": "重置位置和大小",
+    "resetPositionLabel": "重置位置和大小",
+    "close": "关闭设置（Esc）",
+    "closeLabel": "关闭设置",
+    "search": "搜索设置",
+    "clearSearch": "清除设置搜索",
+    "section": "设置分类",
+    "sections": "设置分类",
+    "results": "匹配的设置"
+  },
+  "language": {
+    "heading": "语言",
+    "interface": "界面语言",
+    "help": "界面语言会立即切换并自动保存。",
+    "saveFailed": "无法保存界面语言。"
+  },
+  "appearance": {
+    "theme": "主题设置",
+    "uiStyle": "界面风格",
+    "dynamic": "AI 动感",
+    "dynamicDescription": "明快的蓝紫渐变",
+    "professional": "专业",
+    "professionalDescription": "清爽的青绿色与中性色，适合科研",
+    "minimal": "极简",
+    "minimalDescription": "暖灰底色搭配琥珀色强调",
+    "pastel": "柔和",
+    "pastelDescription": "淡雅的薰衣草紫与玫瑰色",
+    "amyDescription": "明亮柔和的粉蓝色调",
+    "red": "红色",
+    "redDescription": "深红强调色搭配暖色浅底",
+    "elegantGray": "雅致灰",
+    "elegantDescription": "精致的单色搭配银色强调",
+    "midnight": "午夜",
+    "midnightDescription": "深海军蓝搭配冰青色强调",
+    "chooseStyle": "选择整体界面风格",
+    "accentColor": "强调色",
+    "accentHelp": "自定义主要强调色（界面风格可能覆盖此设置）",
+    "typography": "字体",
+    "baseFontSize": "基础字号",
+    "smallFont": "小（13 px）",
+    "mediumFont": "中（14 px）",
+    "largeFont": "大（16 px）",
+    "extraLargeFont": "特大（18 px）",
+    "interfaceFont": "界面字体",
+    "systemFont": "系统默认",
+    "recommendedFont": "Inter（推荐）",
+    "sequenceFont": "序列字体",
+    "interface": "界面",
+    "iconsOnly": "基因组工具栏仅显示图标",
+    "compact": "紧凑模式",
+    "compactHelp": "缩小间距以显示更多内容",
+    "welcome": "显示欢迎页",
+    "welcomeHelp": "未加载文件时显示欢迎页",
+    "animations": "启用动画",
+    "animationsHelp": "启用淡入淡出、滑动、悬停及脉冲高亮等动画。需要减少动态效果或设备较慢时，可关闭此设置。加载指示器仍会转动。"
+  },
+  "general": {
+    "settings": "常规设置",
+    "appearance": "外观",
+    "visualization": "可视化",
+    "navigation": "导航",
+    "features": "功能",
+    "caching": "缓存",
+    "security": "安全",
+    "exportImport": "导出和导入",
+    "about": "关于",
+    "save": "保存设置"
+  },
+  "visualization": {
+    "tracks": "轨道",
+    "maxGenes": "最多显示的基因数",
+    "maxGenesHelp": "限制显示的基因数以提高性能",
+    "defaultTrackHeight": "默认轨道高度",
+    "compactHeight": "紧凑（60 px）",
+    "normalHeight": "常规（80 px）",
+    "expandedHeight": "展开（120 px）",
+    "sequence": "序列显示",
+    "minSpacing": "最小行间距（px）",
+    "minSpacingHelp": "设置序列行之间的最小间距以便阅读（默认 12 px）",
+    "drag": "拖动视图",
+    "liveRender": "拖动时实时渲染新区域",
+    "liveRenderHelp": "拖动时逐步绘制进入视野的基因、比对读段、GC 含量等轨道内容。关闭时（默认），拖动期间只移动已有画面，松开后再绘制新区域。开启会增加 CPU 使用和磁盘读取。",
+    "moveTogether": "一起移动所有轨道",
+    "moveTogetherHelp": "拖动时所有轨道均随鼠标移动。关闭时，仅拖动的轨道随鼠标移动，其余轨道在松开后跳到新位置。",
+    "liveMovesAll": "启用实时渲染时，所有轨道都会一起移动。",
+    "dragSequence": "拖动时更新序列面板",
+    "dragSequenceHelp": "拖动时重绘底部序列面板。关闭时（默认），只在松开后重绘。适用于上述两种拖动方式。"
+  },
+  "navigation": {
+    "wheel": "鼠标滚轮缩放",
+    "wheelEnabled": "启用滚轮缩放",
+    "wheelHelp": "在基因组浏览器中滚动鼠标滚轮以缩放",
+    "cursor": "以光标位置为缩放中心",
+    "cursorHelp": "缩放围绕光标位置进行",
+    "sensitivity": "缩放灵敏度",
+    "sensitivityHelp": "调整滚轮缩放速度（0.05 为慢，0.5 为快）",
+    "current": "当前值：",
+    "minRange": "最小显示范围（bp）",
+    "minRangeHelp": "放大到最大时显示的基因组范围",
+    "maxRange": "最大显示范围（bp）",
+    "maxRangeHelp": "缩小到最小时显示的基因组范围",
+    "search": "搜索",
+    "fuzzy": "启用模糊搜索",
+    "fuzzyHelp": "允许搜索近似匹配",
+    "autocomplete": "启用搜索自动补全",
+    "historySize": "搜索历史记录上限"
+  },
+  "features": {
+    "sequence": "序列功能",
+    "gc": "启用 GC 含量分析",
+    "translation": "启用蛋白质翻译",
+    "operon": "启用操纵子预测",
+    "operonHelp": "自动预测操纵子并对基因分组",
+    "ai": "AI 功能",
+    "llm": "启用大语言模型集成",
+    "llmHelp": "在基因组分析中启用 AI 辅助",
+    "suggestions": "启用上下文建议",
+    "suggestionsHelp": "根据当前上下文显示相关建议",
+    "external": "外部工具",
+    "dgr": "Deep Gene Research 网址",
+    "dgrHelp": "Deep Gene Research 的网页地址",
+    "chopchop": "CHOPCHOP CRISPR 工具箱网址",
+    "chopchopHelp": "CHOPCHOP CRISPR 工具箱的网页地址",
+    "progenfixer": "ProGenFixer 网址",
+    "progenfixerHelp": "ProGenFixer 的网页地址"
+  },
+  "system": {
+    "cacheEnabled": "启用文件缓存",
+    "cacheHelp": "缓存已处理的文件以加快加载",
+    "cacheSize": "缓存大小上限（MB）",
+    "clearCache": "清除缓存",
+    "protection": "运行时保护",
+    "nodeGuard": "渲染进程 Node.js 防护",
+    "fileBroker": "文件访问权限管理",
+    "htmlSanitization": "HTML 清理",
+    "enabled": "已启用",
+    "fileAiSafety": "文件与 AI 安全",
+    "securityProfile": "安全模式",
+    "balanced": "均衡",
+    "strict": "严格",
+    "researchWorkflow": "科研工作流",
+    "profileHelp": "设置 AI 文件与网络操作的默认安全级别",
+    "disableAiSecurity": "关闭所有 AI 安全限制",
+    "disableAiSecurityHelp": "允许 AI 工具跳过执行限制和目录权限检查",
+    "warnOnWrite": "AI 写入文件前发出警告",
+    "warnOnWriteHelp": "AI 工具创建或覆写文件前显示警告",
+    "warnOnDownload": "从互联网下载前发出警告",
+    "warnOnDownloadHelp": "工具从网址下载文件前显示提示",
+    "securityNotifications": "显示安全通知",
+    "securityNotificationsHelp": "CodeXomics 阻止或重定向不安全的访问时显示通知",
+    "pluginSafety": "插件安全",
+    "pluginValidation": "启用插件安全检查",
+    "pluginValidationHelp": "从插件市场安装前检查安装计划",
+    "pluginSandbox": "启用插件沙盒模式",
+    "pluginSandboxHelp": "在支持的环境中限制插件的运行权限",
+    "blockSources": "阻止不受信任的插件来源",
+    "blockSourcesHelp": "仅允许从已配置的受信任来源安装插件"
+  },
+  "backup": {
+    "export": "导出设置",
+    "format": "默认导出格式",
+    "png": "PNG 图像",
+    "svg": "SVG 矢量图",
+    "pdf": "PDF 文档",
+    "json": "JSON 数据",
+    "dpi": "导出分辨率（DPI）",
+    "dpiHelp": "分辨率越高，图像越清晰，文件也越大",
+    "metadata": "导出时包含元数据",
+    "import": "导入设置",
+    "validate": "导入时验证文件格式",
+    "validateHelp": "处理前检查文件完整性",
+    "autoDetect": "自动检测文件格式",
+    "backupRestore": "备份与恢复",
+    "exportAll": "导出所有设置",
+    "exportHelp": "将设置保存为可在另一台电脑上导入的文件。文件不包含 API 密钥、令牌或密码。",
+    "importHelp": "从导出的文件加载设置，并保留此电脑上的 API 密钥。",
+    "reset": "重置常规设置",
+    "resetHelp": "恢复外观、可视化、导航、功能、缓存和安全的默认设置。模型提供商、ChatBox、智能体、MCP 服务器和工具的设置将保留。"
+  },
+  "about": {
+    "description": "在桌面基因组浏览器中浏览轨道、使用 ChatBox 运行分析并审核注释提案。可通过插件和模型上下文协议（MCP）集成扩展工作区。",
+    "changelog": "更新日志",
+    "releases": "版本与下载",
+    "docs": "文档与支持",
+    "guide": "用户指南",
+    "faq": "常见问题",
+    "report": "报告问题",
+    "system": "系统信息",
+    "platform": "平台",
+    "runtime": "运行环境",
+    "heap": "渲染进程 JavaScript 堆内存",
+    "language": "界面语言",
+    "credits": "致谢与许可证",
+    "team": "由 CodeXomics 团队与贡献者开发。",
+    "license": "MIT 许可证",
+    "versionUnavailable": "版本信息不可用",
+    "unavailable": "不可用"
+  },
+  "saveSuccess": "设置已保存。",
+  "saveFailed": "无法保存设置，请重试。",
+  "loading": "正在加载设置…",
+  "search": {
+    "matches": "找到 {{count}} 项匹配的设置",
+    "noMatches": "没有匹配的设置",
+    "empty": "没有与“{{query}}”匹配的设置"
+  },
+  "trackPicker": {
+    "label": "轨道类型",
+    "genes": "基因与特征",
+    "sequence": "序列",
+    "sequenceLine": "单行序列",
+    "gc": "GC 含量与偏斜度",
+    "reads": "比对读段",
+    "variants": "变异",
+    "wigTracks": "WIG 轨道",
+    "primers": "引物",
+    "actions": "序列编辑",
+    "fileScope": "这些设置仅适用于当前文件的轨道。"
+  },
+  "groups": {
+    "general": "常规",
+    "view": "基因组视图",
+    "ai": "AI 助手",
+    "tools": "工具",
+    "system": "系统"
+  },
+  "panes": {
+    "general": {
+      "appearance": {
+        "title": "外观",
+        "description": "语言、界面风格、强调色、字体与动画。"
+      },
+      "navigation": {
+        "title": "导航",
+        "description": "鼠标滚轮缩放与搜索框行为。"
+      },
+      "features": {
+        "title": "功能",
+        "description": "序列分析、AI 集成与外部工具快捷入口。"
+      },
+      "tabs": {
+        "title": "标签页",
+        "description": "基因组标签页外观、位置指示器和标签页缓存。"
+      }
+    },
+    "view": {
+      "visualization": {
+        "title": "可视化",
+        "description": "轨道高度、序列显示与拖动视图时的行为。"
+      },
+      "tracks": {
+        "title": "轨道",
+        "description": "各轨道的显示选项。也可以点击轨道标题旁的齿轮打开。"
+      },
+      "geneDetails": {
+        "title": "基因详情",
+        "description": "从基因详情面板启动 Deep Gene Research 时使用的提示词。"
+      },
+      "search": {
+        "title": "搜索",
+        "description": "搜索范围、匹配规则、结果显示与历史记录。"
+      }
+    },
+    "ai": {
+      "providers": {
+        "title": "模型提供商",
+        "description": "各提供商的 API 密钥、端点和默认模型。"
+      },
+      "chatbox": {
+        "title": "ChatBox",
+        "description": "聊天显示、回复方式和欢迎示例。"
+      },
+      "agents": {
+        "title": "智能体与技能",
+        "description": "智能体模式、生成、执行限制、上下文、记忆与技能。"
+      },
+      "mcp": {
+        "title": "MCP 服务器",
+        "description": "助手可调用的外部 MCP 服务器。"
+      },
+      "literature": {
+        "title": "文献",
+        "description": "文献搜索结果的引文显示方式。"
+      }
+    },
+    "tools": {
+      "external": {
+        "title": "外部工具",
+        "description": "工具菜单中的内置网页工具和自定义工具。"
+      },
+      "blast": {
+        "title": "BLAST+",
+        "description": "用于序列搜索的本地 BLAST+ 安装。"
+      },
+      "plugins": {
+        "title": "插件",
+        "description": "已安装的插件、插件来源和插件选项。"
+      }
+    },
+    "system": {
+      "caching": {
+        "title": "缓存",
+        "description": "文件缓存与缓存大小上限。"
+      },
+      "security": {
+        "title": "安全",
+        "description": "文件与 AI 安全、下载及插件限制。"
+      },
+      "backup": {
+        "title": "导入、导出与备份",
+        "description": "文件导出的默认设置，以及在电脑之间迁移设置。"
+      },
+      "about": {
+        "title": "关于",
+        "description": "版本、发布、文档与运行环境信息。"
+      }
+    }
+  },
+  "retry": "重试",
+  "loadFailed": "无法加载此设置页面。",
+  "loadingSection": "此设置页面仍在加载。",
+  "literature": {
+    "heading": "引文列表",
+    "pageSize": "每页引文数",
+    "pageSizeHelp": "设置文献结果每页显示的引文数（5–50）。更改立即生效。",
+    "reset": "恢复默认值",
+    "saved": "每页显示 {{count}} 条引文。",
+    "restored": "已恢复默认值，每页 {{count}} 条引文。"
+  },
+  "blast": {
+    "installation": "BLAST+ 安装",
+    "executable": "可执行文件",
+    "detected": "上次检测",
+    "installHelp": "BLAST+ 在本机运行。可通过设置查找或验证现有安装，也可使用下载助手安装。",
+    "setup": "设置 BLAST+…",
+    "download": "下载 BLAST+…",
+    "databases": "数据库",
+    "databasesHelp": "可在 BLAST 工具中创建或删除本地数据库。",
+    "manageDatabases": "管理数据库…",
+    "configured": "已配置",
+    "notConfigured": "未配置",
+    "notSet": "未设置",
+    "unknown": "未知",
+    "never": "尚未检测"
+  },
+  "providers": {
+    "otherModel": "其他（请在下方填写）"
+  }
+}

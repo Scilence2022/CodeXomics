@@ -12,6 +12,7 @@ import fs from 'fs';
 import path from 'path';
 import NavigationManager from '../../src/renderer/modules/NavigationManager.js';
 import SettingsCenter from '../../src/renderer/modules/SettingsCenter.js';
+import I18nManager from '../../src/renderer/modules/I18nManager.js';
 
 const indexHtml = fs.readFileSync(path.join(process.cwd(), 'src/renderer/index.html'), 'utf8');
 const parsedIndex = new DOMParser().parseFromString(indexHtml, 'text/html');
@@ -98,6 +99,104 @@ describe('SettingsCenter structure', () => {
 });
 
 describe('SettingsCenter adoption and navigation', () => {
+  it('localizes lazy settings without rewriting user values, and updates bound messages in place', async () => {
+    center = mount();
+    const i18n = new I18nManager();
+    const messages = {
+      'Show coverage': '显示覆盖深度',
+      'Coverage for {{name}}': '{{name}} 的覆盖深度',
+      'Open report': '打开报告',
+    };
+    i18n.observeDOM(center.modal);
+    i18n.commitLanguage('zh-CN', { ui: { messages } }, {});
+    try {
+      const panel = center.modal.querySelector('#appearance-tab');
+      panel.insertAdjacentHTML(
+        'beforeend',
+        `
+        <label id="coverageTestLabel" data-i18n-copy><input type="checkbox" checked>Show coverage</label>
+        <span class="user-value">Show coverage</span>
+        <button data-i18n-copy-attrs="title" title="Open report"></button>
+        <span class="track-status"></span>
+      `
+      );
+      const label = panel.querySelector('#coverageTestLabel');
+      const control = label.querySelector('input');
+      const button = panel.querySelector('button[data-i18n-copy-attrs="title"]');
+      const userValue = panel.querySelector('.user-value');
+      const status = panel.querySelector('.track-status');
+      i18n.bindMessage(status, 'Coverage for {{name}}', { name: userValue.textContent });
+      await flush();
+      expect(label.textContent.trim()).toBe('显示覆盖深度');
+      expect(userValue.textContent).toBe('Show coverage');
+      expect(button.title).toBe('打开报告');
+      expect(status.textContent).toBe('Show coverage 的覆盖深度');
+      i18n.commitLanguage('en', { ui: { messages: {} } }, {});
+      expect(label.querySelector('input')).toBe(control);
+      expect(control.checked).toBe(true);
+      expect(label.textContent.trim()).toBe('Show coverage');
+      expect(button.title).toBe('Open report');
+      expect(status.textContent).toBe('Coverage for Show coverage');
+    } finally {
+      i18n.disconnect();
+      document.documentElement.lang = 'en';
+    }
+  });
+
+  it('updates the open pane and its search index without replacing controls on language change', async () => {
+    const previousAPI = window.electronAPI;
+    const getLocaleData = async (language, namespace) => ({
+      success: true,
+      data: JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/locales', language, `${namespace}.json`), 'utf8')),
+    });
+    let onLanguageChanged;
+    const changeLanguage = vi.fn(async language => {
+      onLanguageChanged(language);
+      return { success: true, language };
+    });
+    window.electronAPI = {
+      getLocaleData,
+      getCurrentLanguage: async () => 'en',
+      changeLanguage,
+      onLanguageChanged: callback => (onLanguageChanged = callback),
+    };
+
+    try {
+      center = mount();
+      const i18n = (window.i18nManager = new I18nManager());
+      await i18n.init();
+      center.open('general.appearance');
+      const checkbox = document.getElementById('compactMode');
+      const appearance = center.nav.querySelector('[data-pane="general.appearance"]');
+      checkbox.checked = true;
+      center.search('Interface Language');
+
+      await i18n.changeLanguage('zh-CN');
+
+      expect(document.documentElement.lang).toBe('zh-CN');
+      expect(center.paneTitle.textContent).toBe('外观');
+      expect(appearance.textContent.trim()).toBe('外观');
+      expect(appearance.getAttribute('aria-current')).toBe('page');
+      expect(center.search('界面语言').some(entry => entry.text === '界面语言')).toBe(true);
+      expect(document.getElementById('compactMode')).toBe(checkbox);
+      expect(checkbox.checked).toBe(true);
+      expect(document.querySelector('#appearance-tab h4 i')).not.toBeNull();
+
+      changeLanguage.mockRejectedValueOnce(new Error('Could not write the preference'));
+      await expect(i18n.changeLanguage('en')).rejects.toThrow('Could not write the preference');
+      expect(center.paneTitle.textContent).toBe('外观');
+
+      await i18n.changeLanguage('en');
+      expect(document.documentElement.lang).toBe('en');
+      expect(center.paneTitle.textContent).toBe('Appearance');
+      expect(center.search('Interface Language').some(entry => entry.text === 'Interface Language')).toBe(true);
+    } finally {
+      window.electronAPI = previousAPI;
+      delete window.i18nManager;
+      document.documentElement.lang = 'en';
+    }
+  });
+
   it('moves the settings modals into the window without changing their ids', () => {
     center = mount();
     for (const id of STATIC_MODALS) {

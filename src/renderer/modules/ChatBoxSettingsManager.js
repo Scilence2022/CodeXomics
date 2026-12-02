@@ -581,9 +581,9 @@ class ChatBoxSettingsManager {
     modal.innerHTML = `
             <div class="modal-content resizable llm-config-modal" style="max-width: 800px;">
                 <div class="modal-header">
-                    <h3><i class="fas fa-comments"></i> ChatBox Settings</h3>
+                    <h3 data-i18n-copy><i class="fas fa-comments"></i> ChatBox Settings</h3>
                     <div class="modal-controls">
-                        <button class="reset-position-btn" title="Reset Position">
+                        <button class="reset-position-btn" title="Reset Position" data-i18n-copy-attrs="title">
                             <i class="fas fa-crosshairs"></i>
                         </button>
                         <button class="modal-close" onclick="this.closest('.modal').style.display='none'; this.closest('.modal').classList.remove('show');">
@@ -594,16 +594,16 @@ class ChatBoxSettingsManager {
                 
                 <div class="modal-body">
                     <div class="llm-provider-tabs">
-                        <button class="tab-button active" data-tab="display">
+                        <button class="tab-button active" data-tab="display" data-i18n-copy>
                             <i class="fas fa-eye"></i> Display
                         </button>
-                        <button class="tab-button" data-tab="behavior">
+                        <button class="tab-button" data-tab="behavior" data-i18n-copy>
                             <i class="fas fa-comments"></i> Chat
                         </button>
-                        <button class="tab-button" data-tab="advanced">
+                        <button class="tab-button" data-tab="advanced" data-i18n-copy>
                             <i class="fas fa-tools"></i> Advanced
                         </button>
-                        <button class="tab-button" data-tab="welcome-examples">
+                        <button class="tab-button" data-tab="welcome-examples" data-i18n-copy>
                             <i class="fas fa-list"></i> Examples
                         </button>
                     </div>
@@ -612,106 +612,106 @@ class ChatBoxSettingsManager {
                         <!-- Display Tab -->
                         <div id="display-tab" class="tab-content active">
                             <div class="form-section">
-                                <h4>Agent Activity</h4>
+                                <h4 data-i18n-copy>Agent Activity</h4>
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="showThinkingProcess" class="setting-checkbox">
                                         Show agent activity
                                     </label>
-                                    <small class="help-text">Display the agent's rounds, tool calls, and reasoning</small>
+                                    <small class="help-text" data-i18n-copy>Display the agent's rounds, tool calls, and reasoning</small>
                                 </div>
 
                                 <div class="form-group">
-                                    <label for="activityDetailLevel">Detail level:</label>
+                                    <label for="activityDetailLevel" data-i18n-copy>Detail level:</label>
                                     <select id="activityDetailLevel" class="select">
-                                        <option value="compact">Compact — tool calls and outcomes</option>
-                                        <option value="detailed">Detailed — every step</option>
+                                        <option value="compact" data-i18n-copy>Compact — tool calls and outcomes</option>
+                                        <option value="detailed" data-i18n-copy>Detailed — every step</option>
                                     </select>
-                                    <small class="help-text">Compact hides transport chatter (sending/receiving, history size, parameter keys). The full trace is still exported either way.</small>
+                                    <small class="help-text" data-i18n-copy>Compact hides transport chatter (sending/receiving, history size, parameter keys). The full trace is still exported either way.</small>
                                 </div>
 
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="activityAutoCollapse" class="setting-checkbox">
                                         Collapse activity when a request finishes
                                     </label>
-                                    <small class="help-text">Leave only the summary line once the run ends; a run with a failed tool stays expanded. Clicking a finished panel's header also updates this setting.</small>
+                                    <small class="help-text" data-i18n-copy>Leave only the summary line once the run ends; a run with a failed tool stays expanded. Clicking a finished panel's header also updates this setting.</small>
                                 </div>
 
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="showAvailableTools" class="setting-checkbox">
                                         Show available tools
                                     </label>
-                                    <small class="help-text">List the tools from the Dynamic Tool registry in the activity panel before the first LLM round</small>
+                                    <small class="help-text" data-i18n-copy>List the tools from the Dynamic Tool registry in the activity panel before the first LLM round</small>
                                 </div>
 
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="hideThinkingAfterConversation" class="setting-checkbox">
                                         Remove activity panel after conversation ends
                                     </label>
-                                    <small class="help-text">Discard the panel entirely when the conversation completes, rather than collapsing it</small>
+                                    <small class="help-text" data-i18n-copy>Discard the panel entirely when the conversation completes, rather than collapsing it</small>
                                 </div>
 
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="preserveThinkingHistory" class="setting-checkbox">
                                         Preserve activity history
                                     </label>
-                                    <small class="help-text">Keep activity panels in chat records</small>
+                                    <small class="help-text" data-i18n-copy>Keep activity panels in chat records</small>
                                 </div>
                                 
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="showToolCalls" class="setting-checkbox">
                                         Show tool calls
                                     </label>
-                                    <small class="help-text">Display detailed information about tool execution</small>
+                                    <small class="help-text" data-i18n-copy>Display detailed information about tool execution</small>
                                 </div>
                                 
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="showToolCallSource" class="setting-checkbox">
                                         Show tool call source
                                     </label>
-                                    <small class="help-text">Display the specific source of each tool call (MCP Server or internal function)</small>
+                                    <small class="help-text" data-i18n-copy>Display the specific source of each tool call (MCP Server or internal function)</small>
                                 </div>
                                 
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="showDetailedToolData" class="setting-checkbox">
                                         Show detailed tool data
                                     </label>
-                                    <small class="help-text">Display detailed data content returned by tool calls</small>
+                                    <small class="help-text" data-i18n-copy>Display detailed data content returned by tool calls</small>
                                 </div>
                             </div>
                             
                             <div class="form-section">
-                                <h4>Interface</h4>
+                                <h4 data-i18n-copy>Interface</h4>
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="showTimestamps" class="setting-checkbox">
                                         Show message timestamps
                                     </label>
-                                    <small class="help-text">Display when each message was sent</small>
+                                    <small class="help-text" data-i18n-copy>Display when each message was sent</small>
                                 </div>
                                 
                                 <div class="form-group">
-                                    <label for="fontSize">Font size:</label>
+                                    <label for="fontSize" data-i18n-copy>Font size:</label>
                                     <select id="fontSize" class="select">
-                                        <option value="small">Small</option>
-                                        <option value="medium">Medium</option>
-                                        <option value="large">Large</option>
+                                        <option value="small" data-i18n-copy>Small</option>
+                                        <option value="medium" data-i18n-copy>Medium</option>
+                                        <option value="large" data-i18n-copy>Large</option>
                                     </select>
                                 </div>
                                 
                                 <div class="form-group">
-                                    <label for="theme">Theme:</label>
+                                    <label for="theme" data-i18n-copy>Theme:</label>
                                     <select id="theme" class="select">
-                                        <option value="auto">Auto</option>
-                                        <option value="light">Light</option>
-                                        <option value="dark">Dark</option>
+                                        <option value="auto" data-i18n-copy>Auto</option>
+                                        <option value="light" data-i18n-copy>Light</option>
+                                        <option value="dark" data-i18n-copy>Dark</option>
                                     </select>
                                 </div>
                             </div>
@@ -720,46 +720,46 @@ class ChatBoxSettingsManager {
                         <!-- Behavior Tab -->
                         <div id="behavior-tab" class="tab-content">
                             <div class="form-section">
-                                <h4>Interaction</h4>
+                                <h4 data-i18n-copy>Interaction</h4>
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="autoScrollToBottom" class="setting-checkbox">
                                         Auto-scroll to bottom
                                     </label>
-                                    <small class="help-text">Automatically scroll to show new messages</small>
+                                    <small class="help-text" data-i18n-copy>Automatically scroll to show new messages</small>
                                 </div>
 
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="enableStreaming" class="setting-checkbox">
                                         Stream responses
                                     </label>
-                                    <small class="help-text">Show the AI's reply as it is generated instead of waiting for the full response</small>
+                                    <small class="help-text" data-i18n-copy>Show the AI's reply as it is generated instead of waiting for the full response</small>
                                 </div>
 
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="enableAbortButton" class="setting-checkbox">
                                         Enable abort button
                                     </label>
-                                    <small class="help-text">Show button to stop ongoing conversations</small>
+                                    <small class="help-text" data-i18n-copy>Show button to stop ongoing conversations</small>
                                 </div>
                             </div>
                             
                             <div class="form-section">
-                                <h4>History</h4>
+                                <h4 data-i18n-copy>History</h4>
                                 <div class="form-group">
-                                    <label for="maxHistoryMessages">Max history messages:</label>
+                                    <label for="maxHistoryMessages" data-i18n-copy>Max history messages:</label>
                                     <input type="number" id="maxHistoryMessages" class="input-full" min="10" max="10000" step="10">
-                                    <small class="help-text">Maximum number of messages to keep in history</small>
+                                    <small class="help-text" data-i18n-copy>Maximum number of messages to keep in history</small>
                                 </div>
                                 
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="enableHistorySearch" class="setting-checkbox">
                                         Enable history search
                                     </label>
-                                    <small class="help-text">Allow searching through chat history</small>
+                                    <small class="help-text" data-i18n-copy>Allow searching through chat history</small>
                                 </div>
                             </div>
                         </div>
@@ -769,129 +769,129 @@ class ChatBoxSettingsManager {
                         
                         <div id="advanced-tab" class="tab-content">
                             <div class="form-section">
-                                <h4>Animation & Effects</h4>
+                                <h4 data-i18n-copy>Animation & Effects</h4>
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="animateThinking" class="setting-checkbox">
                                         Animate thinking process
                                     </label>
-                                    <small class="help-text">Show animations for thinking process updates</small>
+                                    <small class="help-text" data-i18n-copy>Show animations for thinking process updates</small>
                                 </div>
                                 
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="compactMode" class="setting-checkbox">
                                         Compact mode
                                     </label>
-                                    <small class="help-text">Use more compact message layout</small>
+                                    <small class="help-text" data-i18n-copy>Use more compact message layout</small>
                                 </div>
                             </div>
                             
                             <div class="form-section">
-                                <h4>Window Management</h4>
+                                <h4 data-i18n-copy>Window Management</h4>
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="rememberPosition" class="setting-checkbox">
                                         Remember window position
                                     </label>
-                                    <small class="help-text">Save and restore chat window position</small>
+                                    <small class="help-text" data-i18n-copy>Save and restore chat window position</small>
                                 </div>
                                 
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="rememberSize" class="setting-checkbox">
                                         Remember window size
                                     </label>
-                                    <small class="help-text">Save and restore chat window size</small>
+                                    <small class="help-text" data-i18n-copy>Save and restore chat window size</small>
                                 </div>
                                 
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="startMinimized" class="setting-checkbox">
                                         Start minimized
                                     </label>
-                                    <small class="help-text">Start chat window in minimized state</small>
+                                    <small class="help-text" data-i18n-copy>Start chat window in minimized state</small>
                                 </div>
                             </div>
                             
                             <div class="form-section">
-                                <h4>Tool Selection Priority</h4>
+                                <h4 data-i18n-copy>Tool Selection Priority</h4>
                                 <div class="form-group">
-                                    <label>Configure tool selection priority order:</label>
+                                    <label data-i18n-copy>Configure tool selection priority order:</label>
                                     <div id="toolPriorityContainer" class="priority-container">
                                         <div class="priority-item" data-type="builtIn" draggable="true">
                                             <div class="priority-drag-handle">⋮⋮</div>
                                             <div class="priority-info">
-                                                <span class="priority-label">Built-in Tools</span>
-                                                <span class="priority-description">Core application features (navigation, file loading)</span>
+                                                <span class="priority-label" data-i18n-copy>Built-in Tools</span>
+                                                <span class="priority-description" data-i18n-copy>Core application features (navigation, file loading)</span>
                                             </div>
                                             <div class="priority-controls">
-                                                <button type="button" class="priority-btn up" title="Move up" onclick="movePriorityUp(this)">↑</button>
-                                                <button type="button" class="priority-btn down" title="Move down" onclick="movePriorityDown(this)">↓</button>
+                                                <button type="button" class="priority-btn up" title="Move up" onclick="movePriorityUp(this)" data-i18n-copy-attrs="title">↑</button>
+                                                <button type="button" class="priority-btn down" title="Move down" onclick="movePriorityDown(this)" data-i18n-copy-attrs="title">↓</button>
                                             </div>
                                         </div>
                                         <div class="priority-item" data-type="genomics" draggable="true">
                                             <div class="priority-drag-handle">⋮⋮</div>
                                             <div class="priority-info">
-                                                <span class="priority-label">Genomics Tools</span>
-                                                <span class="priority-description">Specialized analysis tools</span>
+                                                <span class="priority-label" data-i18n-copy>Genomics Tools</span>
+                                                <span class="priority-description" data-i18n-copy>Specialized analysis tools</span>
                                             </div>
                                             <div class="priority-controls">
-                                                <button type="button" class="priority-btn up" title="Move up" onclick="movePriorityUp(this)">↑</button>
-                                                <button type="button" class="priority-btn down" title="Move down" onclick="movePriorityDown(this)">↓</button>
+                                                <button type="button" class="priority-btn up" title="Move up" onclick="movePriorityUp(this)" data-i18n-copy-attrs="title">↑</button>
+                                                <button type="button" class="priority-btn down" title="Move down" onclick="movePriorityDown(this)" data-i18n-copy-attrs="title">↓</button>
                                             </div>
                                         </div>
                                         <div class="priority-item" data-type="plugins" draggable="true">
                                             <div class="priority-drag-handle">⋮⋮</div>
                                             <div class="priority-info">
-                                                <span class="priority-label">Plugin Tools</span>
-                                                <span class="priority-description">Third-party extensions</span>
+                                                <span class="priority-label" data-i18n-copy>Plugin Tools</span>
+                                                <span class="priority-description" data-i18n-copy>Third-party extensions</span>
                                             </div>
                                             <div class="priority-controls">
-                                                <button type="button" class="priority-btn up" title="Move up" onclick="movePriorityUp(this)">↑</button>
-                                                <button type="button" class="priority-btn down" title="Move down" onclick="movePriorityDown(this)">↓</button>
+                                                <button type="button" class="priority-btn up" title="Move up" onclick="movePriorityUp(this)" data-i18n-copy-attrs="title">↑</button>
+                                                <button type="button" class="priority-btn down" title="Move down" onclick="movePriorityDown(this)" data-i18n-copy-attrs="title">↓</button>
                                             </div>
                                         </div>
                                         <div class="priority-item" data-type="mcp" draggable="true">
                                             <div class="priority-drag-handle">⋮⋮</div>
                                             <div class="priority-info">
-                                                <span class="priority-label">MCP Server Tools</span>
-                                                <span class="priority-description">External server tools</span>
+                                                <span class="priority-label" data-i18n-copy>MCP Server Tools</span>
+                                                <span class="priority-description" data-i18n-copy>External server tools</span>
                                             </div>
                                             <div class="priority-controls">
-                                                <button type="button" class="priority-btn up" title="Move up" onclick="movePriorityUp(this)">↑</button>
-                                                <button type="button" class="priority-btn down" title="Move down" onclick="movePriorityDown(this)">↓</button>
+                                                <button type="button" class="priority-btn up" title="Move up" onclick="movePriorityUp(this)" data-i18n-copy-attrs="title">↑</button>
+                                                <button type="button" class="priority-btn down" title="Move down" onclick="movePriorityDown(this)" data-i18n-copy-attrs="title">↓</button>
                                             </div>
                                         </div>
                                     </div>
                                     <div class="priority-help">
-                                        <small class="help-text">
-                                            <strong>How it works:</strong> When the AI assistant needs to use tools, it will prefer tools from higher priority categories first. 
+                                        <small class="help-text" data-i18n-copy>
+                                            <strong data-i18n-copy>How it works:</strong> When the AI assistant needs to use tools, it will prefer tools from higher priority categories first.
                                             You can drag items or use the arrow buttons to reorder the priority.
                                         </small>
                                         <div class="priority-status" id="priorityStatus">
-                                            <small>Current order will be applied to conversations</small>
+                                            <small data-i18n-copy>Current order will be applied to conversations</small>
                                         </div>
                                     </div>
                                 </div>
                             </div>
                             
                             <div class="form-section">
-                                <h4>Debug</h4>
+                                <h4 data-i18n-copy>Debug</h4>
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="debugMode" class="setting-checkbox">
                                         Debug mode
                                     </label>
-                                    <small class="help-text">Show detailed debug information in console</small>
+                                    <small class="help-text" data-i18n-copy>Show detailed debug information in console</small>
                                 </div>
                                 
                                 <div class="form-group">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="logToolCalls" class="setting-checkbox">
                                         Log tool calls
                                     </label>
-                                    <small class="help-text">Log all tool calls to console for debugging</small>
+                                    <small class="help-text" data-i18n-copy>Log all tool calls to console for debugging</small>
                                 </div>
                             </div>
                         </div>
@@ -900,12 +900,12 @@ class ChatBoxSettingsManager {
                         <div id="welcome-examples-tab" class="tab-content">
                             <div class="form-section">
                                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                                    <h4 style="margin: 0;">Welcome Screen Example Prompts</h4>
-                                    <button type="button" class="btn btn-sm btn-primary" id="addWelcomeCategoryBtn">
+                                    <h4 style="margin: 0;" data-i18n-copy>Welcome Screen Example Prompts</h4>
+                                    <button type="button" class="btn btn-sm btn-primary" id="addWelcomeCategoryBtn" data-i18n-copy>
                                         <i class="fas fa-plus"></i> Add Category
                                     </button>
                                 </div>
-                                <p class="help-text" style="margin-top: -10px; margin-bottom: 15px;">
+                                <p class="help-text" style="margin-top: -10px; margin-bottom: 15px;" data-i18n-copy>
                                     Configure the clickable example cards shown on the initial ChatBox screen.
                                 </p>
                                 
@@ -918,10 +918,10 @@ class ChatBoxSettingsManager {
                 </div>
                 
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary settings-center-actions-end" id="chatboxResetSettingsBtn">
+                    <button type="button" class="btn btn-secondary settings-center-actions-end" id="chatboxResetSettingsBtn" data-i18n-copy>
                         <i class="fas fa-undo"></i> Reset to Defaults
                     </button>
-                    <button class="btn btn-primary" id="chatboxSaveSettingsBtn">
+                    <button class="btn btn-primary" id="chatboxSaveSettingsBtn" data-i18n-copy>
                         <i class="fas fa-save"></i> Save Settings
                     </button>
                 </div>
@@ -1099,7 +1099,7 @@ class ChatBoxSettingsManager {
 
     statusElement.innerHTML = `
             <small>
-                <strong>Current Order:</strong> ${priorityList.join(' → ')}
+                <strong data-i18n-copy>Current Order:</strong> ${priorityList.join(' → ')}
             </small>
         `;
   }
@@ -1236,10 +1236,10 @@ class ChatBoxSettingsManager {
 
     let statusHtml = '<small>';
     if (enabledSections.length > 0) {
-      statusHtml += `<strong>Enabled:</strong> ${enabledSections.join(' → ')}`;
+      statusHtml += `<strong data-i18n-copy>Enabled:</strong> ${enabledSections.join(' → ')}`;
     }
     if (disabledSections.length > 0) {
-      statusHtml += `${enabledSections.length > 0 ? '<br>' : ''}<strong>Disabled:</strong> ${disabledSections.join(', ')}`;
+      statusHtml += `${enabledSections.length > 0 ? '<br>' : ''}<strong data-i18n-copy>Disabled:</strong> ${disabledSections.join(', ')}`;
     }
     statusHtml += '</small>';
     statusElement.innerHTML = statusHtml;
@@ -1409,7 +1409,7 @@ class ChatBoxSettingsManager {
       <div class="modal" id="systemPromptConfigPreviewModal" style="z-index: 10001;">
         <div class="modal-content resizable" style="max-width: 900px; width: 85vw; max-height: 85vh;">
           <div class="modal-header">
-            <h3><i class="fas fa-eye"></i> System Prompt Preview</h3>
+            <h3 data-i18n-copy><i class="fas fa-eye"></i> System Prompt Preview</h3>
             <span style="font-size: 12px; color: #6b7280; margin-left: auto; margin-right: 12px;">
               ~${charCount.toLocaleString()} chars / ~${estimatedTokens.toLocaleString()} tokens
             </span>
@@ -1419,10 +1419,10 @@ class ChatBoxSettingsManager {
             <div style="background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 6px; padding: 15px; font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace; font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-wrap: break-word; color: #374151;">${escapedContent}</div>
           </div>
           <div class="modal-footer">
-            <button class="btn btn-secondary" type="button" id="copySystemPromptBtn" style="margin-right: auto;">
+            <button class="btn btn-secondary" type="button" id="copySystemPromptBtn" style="margin-right: auto;" data-i18n-copy>
               <i class="fas fa-copy"></i> Copy
             </button>
-            <button class="btn modal-close" type="button">Close</button>
+            <button class="btn modal-close" type="button" data-i18n-copy>Close</button>
           </div>
         </div>
       </div>
@@ -1906,7 +1906,7 @@ class ChatBoxSettingsManager {
     const manager = window.welcomeExamplesManager;
     if (!manager) {
       container.innerHTML =
-        '<div style="color: #ef4444; padding: 10px;">Welcome Examples Manager not loaded yet.</div>';
+        '<div style="color: #ef4444; padding: 10px;" data-i18n-copy>Welcome Examples Manager not loaded yet.</div>';
       return;
     }
 
@@ -1914,7 +1914,7 @@ class ChatBoxSettingsManager {
 
     if (categories.length === 0) {
       container.innerHTML = `
-        <div style="text-align: center; padding: 30px; color: #6b7280; background: #f8fafc; border: 1px dashed #e2e8f0; border-radius: 6px; width: 100%;">
+        <div style="text-align: center; padding: 30px; color: #6b7280; background: #f8fafc; border: 1px dashed #e2e8f0; border-radius: 6px; width: 100%;" data-i18n-copy>
           <i class="fas fa-folder-open" style="font-size: 24px; margin-bottom: 8px; display: block; color: #94a3b8;"></i>
           No categories defined. Click "Add Category" above to create one.
         </div>
@@ -1927,22 +1927,22 @@ class ChatBoxSettingsManager {
         (cat, catIdx) => `
       <div class="welcome-editor-card" data-id="${cat.id}" style="border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px; background: #ffffff; box-shadow: 0 1px 2px rgba(0,0,0,0.02); display: flex; flex-direction: column; gap: 8px;">
         <div style="display: flex; gap: 8px; align-items: center; border-bottom: 1px solid #f1f5f9; padding-bottom: 8px;">
-          <input type="text" class="cat-icon-input" value="${cat.icon || '💬'}" placeholder="Emoji" title="Category Emoji" style="width: 40px; text-align: center; font-size: 14px; padding: 4px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; color: #1e293b;">
-          <input type="text" class="cat-title-input" value="${(cat.title || '').replace(/"/g, '&quot;')}" placeholder="Category Title" title="Category Title" style="flex: 1; font-weight: 600; font-size: 13px; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; color: #1e293b;">
-          <select class="cat-style-select" title="Card Theme Color" style="width: 140px; padding: 4px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; color: #1e293b; font-size: 12px;">
-            <option value="welcome-card-search" ${cat.cssClass === 'welcome-card-search' ? 'selected' : ''}>🔍 Blue (Search)</option>
-            <option value="welcome-card-molbio" ${cat.cssClass === 'welcome-card-molbio' ? 'selected' : ''}>🧪 Green (Mol Bio)</option>
-            <option value="welcome-card-analysis" ${cat.cssClass === 'welcome-card-analysis' ? 'selected' : ''}>📊 Purple (Analysis)</option>
-            <option value="welcome-card-export" ${cat.cssClass === 'welcome-card-export' ? 'selected' : ''}>🔖 Orange (Export)</option>
+          <input type="text" class="cat-icon-input" value="${cat.icon || '💬'}" placeholder="Emoji" title="Category Emoji" style="width: 40px; text-align: center; font-size: 14px; padding: 4px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; color: #1e293b;" data-i18n-copy-attrs="placeholder title">
+          <input type="text" class="cat-title-input" value="${(cat.title || '').replace(/"/g, '&quot;')}" placeholder="Category Title" title="Category Title" style="flex: 1; font-weight: 600; font-size: 13px; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; color: #1e293b;" data-i18n-copy-attrs="placeholder title">
+          <select class="cat-style-select" title="Card Theme Color" style="width: 140px; padding: 4px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; color: #1e293b; font-size: 12px;" data-i18n-copy-attrs="title">
+            <option value="welcome-card-search" ${cat.cssClass === 'welcome-card-search' ? 'selected' : ''} data-i18n-copy>🔍 Blue (Search)</option>
+            <option value="welcome-card-molbio" ${cat.cssClass === 'welcome-card-molbio' ? 'selected' : ''} data-i18n-copy>🧪 Green (Mol Bio)</option>
+            <option value="welcome-card-analysis" ${cat.cssClass === 'welcome-card-analysis' ? 'selected' : ''} data-i18n-copy>📊 Purple (Analysis)</option>
+            <option value="welcome-card-export" ${cat.cssClass === 'welcome-card-export' ? 'selected' : ''} data-i18n-copy>🔖 Orange (Export)</option>
           </select>
           <div style="display: flex; gap: 2px;">
-            <button type="button" class="btn btn-sm btn-secondary move-cat-up-btn" title="Move category up" ${catIdx === 0 ? 'disabled' : ''} style="padding: 4px 8px;">
+            <button type="button" class="btn btn-sm btn-secondary move-cat-up-btn" title="Move category up" ${catIdx === 0 ? 'disabled' : ''} style="padding: 4px 8px;" data-i18n-copy-attrs="title">
               <i class="fas fa-arrow-up" style="font-size: 11px;"></i>
             </button>
-            <button type="button" class="btn btn-sm btn-secondary move-cat-down-btn" title="Move category down" ${catIdx === categories.length - 1 ? 'disabled' : ''} style="padding: 4px 8px;">
+            <button type="button" class="btn btn-sm btn-secondary move-cat-down-btn" title="Move category down" ${catIdx === categories.length - 1 ? 'disabled' : ''} style="padding: 4px 8px;" data-i18n-copy-attrs="title">
               <i class="fas fa-arrow-down" style="font-size: 11px;"></i>
             </button>
-            <button type="button" class="btn btn-sm btn-secondary delete-cat-btn" title="Delete Category" style="padding: 4px 8px; color: #ef4444; border-color: #fee2e2; background: #fef2f2;">
+            <button type="button" class="btn btn-sm btn-secondary delete-cat-btn" title="Delete Category" style="padding: 4px 8px; color: #ef4444; border-color: #fee2e2; background: #fef2f2;" data-i18n-copy-attrs="title">
               <i class="fas fa-trash-alt" style="font-size: 11px;"></i>
             </button>
           </div>
@@ -1957,27 +1957,27 @@ class ChatBoxSettingsManager {
             <div class="editor-prompt-item" data-index="${prIdx}" style="display: flex; flex-direction: column; gap: 4px; padding: 6px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px;">
               <div style="display: flex; gap: 6px; align-items: center;">
                 <span style="color: #94a3b8; font-size: 10px; width: 14px; text-align: right; font-weight: 500;">${prIdx + 1}</span>
-                <input type="text" class="prompt-title-input" value="${titleStr.replace(/"/g, '&quot;')}" placeholder="Button Title (e.g. Navigate to Gene)" title="Text displayed on the button" style="flex: 1; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px; background: #ffffff; color: #1e293b;">
+                <input type="text" class="prompt-title-input" value="${titleStr.replace(/"/g, '&quot;')}" placeholder="Button Title (e.g. Navigate to Gene)" title="Text displayed on the button" style="flex: 1; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px; background: #ffffff; color: #1e293b;" data-i18n-copy-attrs="placeholder title">
                 <div style="display: flex; gap: 2px;">
-                  <button type="button" class="btn btn-sm btn-secondary move-prompt-up-btn" title="Move up" ${prIdx === 0 ? 'disabled' : ''} style="padding: 2px 6px; font-size: 10px;">
+                  <button type="button" class="btn btn-sm btn-secondary move-prompt-up-btn" title="Move up" ${prIdx === 0 ? 'disabled' : ''} style="padding: 2px 6px; font-size: 10px;" data-i18n-copy-attrs="title">
                     <i class="fas fa-caret-up"></i>
                   </button>
-                  <button type="button" class="btn btn-sm btn-secondary move-prompt-down-btn" title="Move down" ${prIdx === cat.examples.length - 1 ? 'disabled' : ''} style="padding: 2px 6px; font-size: 10px;">
+                  <button type="button" class="btn btn-sm btn-secondary move-prompt-down-btn" title="Move down" ${prIdx === cat.examples.length - 1 ? 'disabled' : ''} style="padding: 2px 6px; font-size: 10px;" data-i18n-copy-attrs="title">
                     <i class="fas fa-caret-down"></i>
                   </button>
-                  <button type="button" class="btn btn-sm btn-secondary delete-prompt-btn" title="Delete Example" style="padding: 2px 6px; font-size: 10px; color: #ef4444; border-color: #fee2e2; background: #fef2f2;">
+                  <button type="button" class="btn btn-sm btn-secondary delete-prompt-btn" title="Delete Example" style="padding: 2px 6px; font-size: 10px; color: #ef4444; border-color: #fee2e2; background: #fef2f2;" data-i18n-copy-attrs="title">
                     <i class="fas fa-times"></i>
                   </button>
                 </div>
               </div>
               <div style="display: flex; gap: 6px; align-items: center; padding-left: 20px;">
-                <input type="text" class="prompt-text-input" value="${promptStr.replace(/"/g, '&quot;')}" placeholder="Actual prompt sent to AI (e.g. Find genes near position 123)" title="Prompt sent to the AI when clicked" style="flex: 1; padding: 4px 8px; border: 1px dashed #cbd5e1; border-radius: 4px; font-size: 11px; background: #ffffff; color: #475569;">
+                <input type="text" class="prompt-text-input" value="${promptStr.replace(/"/g, '&quot;')}" placeholder="Actual prompt sent to AI (e.g. Find genes near position 123)" title="Prompt sent to the AI when clicked" style="flex: 1; padding: 4px 8px; border: 1px dashed #cbd5e1; border-radius: 4px; font-size: 11px; background: #ffffff; color: #475569;" data-i18n-copy-attrs="placeholder title">
               </div>
             </div>
           `;
             })
             .join('')}
-          <button type="button" class="btn btn-sm btn-secondary add-prompt-btn" style="align-self: flex-start; margin-top: 4px; border-style: dashed; padding: 2px 8px; font-size: 11px; background: #ffffff; border-color: #cbd5e1;">
+          <button type="button" class="btn btn-sm btn-secondary add-prompt-btn" style="align-self: flex-start; margin-top: 4px; border-style: dashed; padding: 2px 8px; font-size: 11px; background: #ffffff; border-color: #cbd5e1;" data-i18n-copy>
             <i class="fas fa-plus" style="font-size: 9px; margin-right: 3px;"></i> Add Example
           </button>
         </div>

@@ -582,6 +582,7 @@ class ConfigManager {
     }
 
     this.applyPreferencesSection(loadedConfig.preferences);
+    if (this.interfaceLanguage) this.rememberInterfaceLanguage(this.interfaceLanguage);
 
     // Keep the BLAST+ setup (owned by its own window, in localStorage) and its
     // persisted copy in step: whichever exists fills in the other.
@@ -1240,6 +1241,12 @@ class ConfigManager {
     }
   }
 
+  /** Mirror the language already persisted by the main process for settings exports. */
+  rememberInterfaceLanguage(language) {
+    this.interfaceLanguage = language;
+    if (this.config.app && typeof this.config.app === 'object') this.config.app.language = language;
+  }
+
   /**
    * Set configuration value
    */
@@ -1494,7 +1501,14 @@ class ConfigManager {
 
     if (imported.includes('blastTools')) this.restoreBlastToolsToStorage();
     await this.saveConfig();
+    await this.applyImportedInterfaceLanguage(sections.app?.language ?? sections.general?.language);
     return imported;
+  }
+
+  async applyImportedInterfaceLanguage(language) {
+    const i18n = window.i18nManager;
+    if (i18n?.isLanguageSupported(language)) await i18n.changeLanguage(language);
+    if (i18n) this.rememberInterfaceLanguage(i18n.getCurrentLanguage());
   }
 
   /**
@@ -1578,6 +1592,7 @@ class ConfigManager {
       if (data.config) {
         this.config = this.mergeConfig(this.getDefaultConfig(), data.config);
         await this.saveConfig();
+        await this.applyImportedInterfaceLanguage(data.config.app?.language ?? data.config.general?.language);
         console.log('Configuration imported successfully');
         return true;
       } else {

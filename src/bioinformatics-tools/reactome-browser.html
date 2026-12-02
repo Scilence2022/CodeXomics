@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Reactome Pathway Browser</title>
+    <title data-i18n-copy>Reactome Pathway Browser</title>
+    <script defer src="../renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <style>
       :root {
         --primary-color: #2196f3;
@@ -338,23 +339,23 @@
       }
     </style>
     <link rel="stylesheet" href="../renderer/css/text-selection.css" />
-  </head>
+</head>
   <body>
     <div class="container">
       <div class="header app-header">
-        <h1>🧬 Reactome Pathway Browser</h1>
-        <p>Explore biological pathways and biochemical reactions</p>
+        <h1 data-i18n-copy>🧬 Reactome Pathway Browser</h1>
+        <p data-i18n-copy>Explore biological pathways and biochemical reactions</p>
       </div>
 
       <div class="main-content">
         <div class="search-panel">
           <div class="form-group">
-            <label for="organism">Organism</label>
+            <label for="organism" data-i18n-copy>Organism</label>
             <select id="organism" class="form-control">
-              <option value="9606">Homo sapiens (Human)</option>
-              <option value="10090">Mus musculus (Mouse)</option>
-              <option value="10116">Rattus norvegicus (Rat)</option>
-              <option value="7955">Danio rerio (Zebrafish)</option>
+              <option value="9606" data-i18n-copy>Homo sapiens (Human)</option>
+              <option value="10090" data-i18n-copy>Mus musculus (Mouse)</option>
+              <option value="10116" data-i18n-copy>Rattus norvegicus (Rat)</option>
+              <option value="7955" data-i18n-copy>Danio rerio (Zebrafish)</option>
               <option value="7227">Drosophila melanogaster</option>
               <option value="6239">Caenorhabditis elegans</option>
               <option value="3702">Arabidopsis thaliana</option>
@@ -363,52 +364,52 @@
           </div>
 
           <div class="form-group">
-            <label for="searchType">Search Type</label>
+            <label for="searchType" data-i18n-copy>Search Type</label>
             <select id="searchType" class="form-control">
-              <option value="pathway">Pathway Name</option>
-              <option value="gene">Gene Symbol</option>
-              <option value="protein">Protein Name</option>
-              <option value="compound">Small Molecule</option>
-              <option value="reaction">Reaction</option>
+              <option value="pathway" data-i18n-copy>Pathway Name</option>
+              <option value="gene" data-i18n-copy>Gene Symbol</option>
+              <option value="protein" data-i18n-copy>Protein Name</option>
+              <option value="compound" data-i18n-copy>Small Molecule</option>
+              <option value="reaction" data-i18n-copy>Reaction</option>
             </select>
           </div>
 
           <div class="form-group">
-            <label for="searchQuery">Search Term</label>
+            <label for="searchQuery" data-i18n-copy>Search Term</label>
             <input
               type="text"
               id="searchQuery"
               class="form-control"
               placeholder="Enter pathway name, gene, or protein..."
-            />
+             data-i18n-copy-attrs="placeholder"/>
           </div>
 
           <div class="form-group">
-            <label for="category">Pathway Category</label>
+            <label for="category" data-i18n-copy>Pathway Category</label>
             <select id="category" class="form-control">
-              <option value="all">All Categories</option>
-              <option value="metabolism">Metabolism</option>
-              <option value="signaling">Signal Transduction</option>
-              <option value="transport">Transport</option>
-              <option value="dna_repair">DNA Repair</option>
-              <option value="immune">Immune System</option>
-              <option value="development">Development</option>
-              <option value="disease">Disease</option>
-              <option value="apoptosis">Apoptosis</option>
+              <option value="all" data-i18n-copy>All Categories</option>
+              <option value="metabolism" data-i18n-copy>Metabolism</option>
+              <option value="signaling" data-i18n-copy>Signal Transduction</option>
+              <option value="transport" data-i18n-copy>Transport</option>
+              <option value="dna_repair" data-i18n-copy>DNA Repair</option>
+              <option value="immune" data-i18n-copy>Immune System</option>
+              <option value="development" data-i18n-copy>Development</option>
+              <option value="disease" data-i18n-copy>Disease</option>
+              <option value="apoptosis" data-i18n-copy>Apoptosis</option>
             </select>
           </div>
 
-          <button class="btn" onclick="searchPathways()"><span id="searchIcon">🔍</span> Search Pathways</button>
-          <button class="btn btn-secondary" onclick="loadSampleData()">📊 Load Sample Data</button>
-          <button class="btn btn-success" onclick="browseTopLevelPathways()">🌳 Browse Hierarchy</button>
+          <button class="btn" onclick="searchPathways()" data-i18n-copy><span id="searchIcon">🔍</span> Search Pathways</button>
+          <button class="btn btn-secondary" onclick="loadSampleData()" data-i18n-copy>📊 Load Sample Data</button>
+          <button class="btn btn-success" onclick="browseTopLevelPathways()" data-i18n-copy>🌳 Browse Hierarchy</button>
         </div>
 
         <div class="results-panel">
           <div class="results-header">
-            <span id="resultsTitle">Reactome Pathway Search Results</span>
+            <span id="resultsTitle" data-i18n-copy>Reactome Pathway Search Results</span>
           </div>
           <div class="results-content" id="resultsContent">
-            <div class="status-message">Enter search terms or load sample data to explore Reactome pathways</div>
+            <div class="status-message" data-i18n-copy>Enter search terms or load sample data to explore Reactome pathways</div>
           </div>
         </div>
       </div>

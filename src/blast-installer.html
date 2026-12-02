@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>BLAST+ Tools Installer - CodeXomics</title>
+    <title data-i18n-copy>BLAST+ Tools Installer - CodeXomics</title>
+    <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <style>
       * {
         margin: 0;
@@ -520,13 +521,13 @@
     </style>
     <link rel="stylesheet" href="renderer/vendor/fontawesome/css/all.min.css" />
     <link rel="stylesheet" href="renderer/css/text-selection.css" />
-  </head>
+</head>
   <body>
     <div class="container">
       <div class="header app-header">
-        <h1><i class="fas fa-download"></i> BLAST+ Tools Installer</h1>
-        <p class="subtitle">Automated installation of NCBI BLAST+ tools for your system</p>
-        <div id="statusIndicator" class="status-indicator status-ready">
+        <h1 data-i18n-copy><i class="fas fa-download"></i> BLAST+ Tools Installer</h1>
+        <p class="subtitle" data-i18n-copy>Automated installation of NCBI BLAST+ tools for your system</p>
+        <div id="statusIndicator" class="status-indicator status-ready" data-i18n-copy>
           <i class="fas fa-circle"></i>
           Ready to Install
         </div>
@@ -535,69 +536,69 @@
       <div class="main-content">
         <!-- System Information Card -->
         <div class="card">
-          <h2><i class="fas fa-desktop"></i> System Information</h2>
+          <h2 data-i18n-copy><i class="fas fa-desktop"></i> System Information</h2>
           <div class="system-info">
             <div class="info-item">
-              <span class="info-label">Operating System:</span>
-              <span class="info-value" id="osInfo">Detecting...</span>
+              <span class="info-label" data-i18n-copy>Operating System:</span>
+              <span class="info-value" id="osInfo" data-i18n-copy>Detecting...</span>
             </div>
             <div class="info-item">
-              <span class="info-label">Architecture:</span>
-              <span class="info-value" id="archInfo">Detecting...</span>
+              <span class="info-label" data-i18n-copy>Architecture:</span>
+              <span class="info-value" id="archInfo" data-i18n-copy>Detecting...</span>
             </div>
             <div class="info-item">
-              <span class="info-label">Platform:</span>
-              <span class="info-value" id="platformInfo">Detecting...</span>
+              <span class="info-label" data-i18n-copy>Platform:</span>
+              <span class="info-value" id="platformInfo" data-i18n-copy>Detecting...</span>
             </div>
             <div class="info-item">
-              <span class="info-label">Node.js Version:</span>
-              <span class="info-value" id="nodeVersion">Detecting...</span>
+              <span class="info-label" data-i18n-copy>Node.js Version:</span>
+              <span class="info-value" id="nodeVersion" data-i18n-copy>Detecting...</span>
             </div>
             <div class="info-item">
-              <span class="info-label">Available Memory:</span>
-              <span class="info-value" id="memoryInfo">Detecting...</span>
+              <span class="info-label" data-i18n-copy>Available Memory:</span>
+              <span class="info-value" id="memoryInfo" data-i18n-copy>Detecting...</span>
             </div>
           </div>
 
           <div class="alert alert-info">
-            <strong><i class="fas fa-info-circle"></i> System Requirements:</strong>
+            <strong data-i18n-copy><i class="fas fa-info-circle"></i> System Requirements:</strong>
             <ul style="margin: 10px 0; padding-left: 20px">
-              <li>Minimum 2GB free disk space</li>
-              <li>Internet connection for download</li>
-              <li>Administrative privileges may be required</li>
+              <li data-i18n-copy>Minimum 2GB free disk space</li>
+              <li data-i18n-copy>Internet connection for download</li>
+              <li data-i18n-copy>Administrative privileges may be required</li>
             </ul>
           </div>
         </div>
 
         <!-- Installation Control Card -->
         <div class="card">
-          <h2><i class="fas fa-cog"></i> Installation Control</h2>
+          <h2 data-i18n-copy><i class="fas fa-cog"></i> Installation Control</h2>
 
           <div class="version-info">
-            <h4><i class="fas fa-tag"></i> BLAST+ Version Information</h4>
-            <p><strong>Latest Version:</strong> <span id="latestVersion">Checking...</span></p>
-            <p><strong>Release Date:</strong> <span id="releaseDate">Checking...</span></p>
-            <p><strong>Package Size:</strong> <span id="packageSize">Checking...</span></p>
+            <h4 data-i18n-copy><i class="fas fa-tag"></i> BLAST+ Version Information</h4>
+            <p><strong data-i18n-copy>Latest Version:</strong> <span id="latestVersion" data-i18n-copy>Checking...</span></p>
+            <p><strong data-i18n-copy>Release Date:</strong> <span id="releaseDate" data-i18n-copy>Checking...</span></p>
+            <p><strong data-i18n-copy>Package Size:</strong> <span id="packageSize" data-i18n-copy>Checking...</span></p>
           </div>
 
           <div class="download-info">
-            <h4><i class="fas fa-cloud-download-alt"></i> Download Information</h4>
-            <p><strong>Download URL:</strong> <span id="downloadUrl">Detecting optimal source...</span></p>
-            <p><strong>Installation Path:</strong> <span id="installPath">Will be determined...</span></p>
+            <h4 data-i18n-copy><i class="fas fa-cloud-download-alt"></i> Download Information</h4>
+            <p><strong data-i18n-copy>Download URL:</strong> <span id="downloadUrl" data-i18n-copy>Detecting optimal source...</span></p>
+            <p><strong data-i18n-copy>Installation Path:</strong> <span id="installPath" data-i18n-copy>Will be determined...</span></p>
           </div>
 
           <div style="margin: 20px 0">
-            <button id="checkBtn" class="btn btn-primary" onclick="checkBlastInstallation()">
+            <button id="checkBtn" class="btn btn-primary" onclick="checkBlastInstallation()" data-i18n-copy>
               <i class="fas fa-search"></i>
               Check Current Installation
             </button>
 
-            <button id="installBtn" class="btn btn-success" onclick="startInstallation()">
+            <button id="installBtn" class="btn btn-success" onclick="startInstallation()" data-i18n-copy>
               <i class="fas fa-download"></i>
               Start Installation
             </button>
 
-            <button id="testBtn" class="btn btn-secondary" onclick="runTests()" disabled>
+            <button id="testBtn" class="btn btn-secondary" onclick="runTests()" disabled data-i18n-copy>
               <i class="fas fa-vial"></i>
               Run Tests
             </button>
@@ -606,42 +607,42 @@
 
         <!-- Progress Container -->
         <div class="card progress-container" id="progressContainer" style="display: none">
-          <h2><i class="fas fa-tasks"></i> Installation Progress</h2>
+          <h2 data-i18n-copy><i class="fas fa-tasks"></i> Installation Progress</h2>
 
           <div class="progress-bar">
             <div class="progress-fill" id="progressBar">0%</div>
           </div>
 
-          <div id="currentStep" style="text-align: center; margin: 10px 0; font-weight: 600; color: #007bff">
+          <div id="currentStep" style="text-align: center; margin: 10px 0; font-weight: 600; color: #007bff" data-i18n-copy>
             Waiting to start...
           </div>
 
           <ul class="installation-steps">
-            <li id="step1">System requirements check</li>
-            <li id="step2">Download BLAST+ package</li>
-            <li id="step3">Extract and prepare files</li>
-            <li id="step4">Install BLAST+ tools</li>
-            <li id="step5">Configure environment variables</li>
-            <li id="step6">Verify installation</li>
-            <li id="step7">Run comprehensive tests</li>
+            <li id="step1" data-i18n-copy>System requirements check</li>
+            <li id="step2" data-i18n-copy>Download BLAST+ package</li>
+            <li id="step3" data-i18n-copy>Extract and prepare files</li>
+            <li id="step4" data-i18n-copy>Install BLAST+ tools</li>
+            <li id="step5" data-i18n-copy>Configure environment variables</li>
+            <li id="step6" data-i18n-copy>Verify installation</li>
+            <li id="step7" data-i18n-copy>Run comprehensive tests</li>
           </ul>
         </div>
 
         <!-- Test Results -->
         <div class="card test-results" id="testResults">
-          <h2><i class="fas fa-clipboard-check"></i> Installation Test Results</h2>
+          <h2 data-i18n-copy><i class="fas fa-clipboard-check"></i> Installation Test Results</h2>
 
           <div class="test-grid" id="testGrid">
             <!-- Test results will be populated here -->
           </div>
 
           <div style="margin-top: 20px">
-            <button class="btn btn-primary" onclick="generateReport()">
+            <button class="btn btn-primary" onclick="generateReport()" data-i18n-copy>
               <i class="fas fa-file-alt"></i>
               Generate Installation Report
             </button>
 
-            <button class="btn btn-secondary" onclick="exportReport()">
+            <button class="btn btn-secondary" onclick="exportReport()" data-i18n-copy>
               <i class="fas fa-download"></i>
               Export Report
             </button>
@@ -651,22 +652,22 @@
 
       <!-- Log Container -->
       <div class="card">
-        <h2><i class="fas fa-terminal"></i> Installation Log</h2>
-        <div class="log-container" id="logContainer" data-selectable-text tabindex="0" aria-label="BLAST+ log" role="region">
+        <h2 data-i18n-copy><i class="fas fa-terminal"></i> Installation Log</h2>
+        <div class="log-container" id="logContainer" data-selectable-text tabindex="0" aria-label="BLAST+ log" role="region" data-i18n-copy-attrs="aria-label">
           <div class="log-entry">
             <span class="log-timestamp">00:00:00</span>
-            <span class="log-level log-info">[INFO]</span>
-            <span>BLAST+ Installer initialized</span>
+            <span class="log-level log-info" data-i18n-copy>[INFO]</span>
+            <span data-i18n-copy>BLAST+ Installer initialized</span>
           </div>
         </div>
 
         <div style="margin-top: 15px">
-          <button class="btn btn-secondary" onclick="clearLog()">
+          <button class="btn btn-secondary" onclick="clearLog()" data-i18n-copy>
             <i class="fas fa-trash"></i>
             Clear Log
           </button>
 
-          <button class="btn btn-secondary" onclick="exportLog()">
+          <button class="btn btn-secondary" onclick="exportLog()" data-i18n-copy>
             <i class="fas fa-file-export"></i>
             Export Log
           </button>

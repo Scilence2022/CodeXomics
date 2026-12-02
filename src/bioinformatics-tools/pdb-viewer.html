@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PDB Structure Viewer - CodeXomics</title>
+    <title data-i18n-copy>PDB Structure Viewer - CodeXomics</title>
+    <script defer src="../renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="../renderer/vendor/fontawesome/css/all.min.css" />
     <style>
       :root {
@@ -140,15 +141,15 @@
       }
     </style>
     <link rel="stylesheet" href="../renderer/css/text-selection.css" />
-  </head>
+</head>
   <body>
     <div class="app-header">
       <div class="header-content">
         <div class="app-title">
           <i class="fas fa-cube"></i>
           <div class="title-text">
-            <h1>PDB Structure Viewer</h1>
-            <p>Protein Data Bank Structure Analysis</p>
+            <h1 data-i18n-copy>PDB Structure Viewer</h1>
+            <p data-i18n-copy>Protein Data Bank Structure Analysis</p>
           </div>
         </div>
       </div>
@@ -156,50 +157,50 @@
 
     <div class="main-container">
       <div class="sidebar">
-        <div class="section-title">
+        <div class="section-title" data-i18n-copy>
           <i class="fas fa-search"></i>
           Structure Search
         </div>
 
-        <input type="text" class="form-control" id="pdbQuery" placeholder="Enter PDB ID or protein name..." />
+        <input type="text" class="form-control" id="pdbQuery" placeholder="Enter PDB ID or protein name..."  data-i18n-copy-attrs="placeholder"/>
 
         <select class="form-control" id="searchType">
           <option value="pdb_id">PDB ID</option>
-          <option value="protein_name">Protein Name</option>
-          <option value="molecule_name">Molecule Name</option>
-          <option value="author">Author</option>
+          <option value="protein_name" data-i18n-copy>Protein Name</option>
+          <option value="molecule_name" data-i18n-copy>Molecule Name</option>
+          <option value="author" data-i18n-copy>Author</option>
         </select>
 
-        <button class="btn btn-primary" id="searchBtn">
+        <button class="btn btn-primary" id="searchBtn" data-i18n-copy>
           <i class="fas fa-search"></i>
           Search PDB
         </button>
 
         <div style="margin-top: 20px">
-          <button class="btn btn-primary" id="exampleBtn" style="margin-bottom: 10px">
+          <button class="btn btn-primary" id="exampleBtn" style="margin-bottom: 10px" data-i18n-copy>
             <i class="fas fa-flask"></i>
             Load Example
           </button>
         </div>
 
         <div style="margin-top: 20px">
-          <div class="section-title">
+          <div class="section-title" data-i18n-copy>
             <i class="fas fa-cog"></i>
             Viewer Options
           </div>
 
           <select class="form-control" id="representation">
-            <option value="cartoon">Cartoon</option>
-            <option value="surface">Surface</option>
-            <option value="ribbon">Ribbon</option>
-            <option value="spacefill">Space Fill</option>
+            <option value="cartoon" data-i18n-copy>Cartoon</option>
+            <option value="surface" data-i18n-copy>Surface</option>
+            <option value="ribbon" data-i18n-copy>Ribbon</option>
+            <option value="spacefill" data-i18n-copy>Space Fill</option>
           </select>
 
           <select class="form-control" id="colorScheme">
-            <option value="chain">By Chain</option>
-            <option value="structure">By Structure</option>
-            <option value="rainbow">Rainbow</option>
-            <option value="hydrophobicity">Hydrophobicity</option>
+            <option value="chain" data-i18n-copy>By Chain</option>
+            <option value="structure" data-i18n-copy>By Structure</option>
+            <option value="rainbow" data-i18n-copy>Rainbow</option>
+            <option value="hydrophobicity" data-i18n-copy>Hydrophobicity</option>
           </select>
         </div>
       </div>
@@ -208,16 +209,16 @@
         <div id="resultsContainer">
           <div style="text-align: center; padding: 40px; color: #666">
             <i class="fas fa-cube" style="font-size: 3rem; margin-bottom: 20px; opacity: 0.3"></i>
-            <h3>No Structure Results</h3>
-            <p>Search for PDB structures to view protein 3D models.</p>
+            <h3 data-i18n-copy>No Structure Results</h3>
+            <p data-i18n-copy>Search for PDB structures to view protein 3D models.</p>
           </div>
         </div>
 
         <div class="viewer-container" id="structureViewer" style="display: none">
           <div style="text-align: center; color: #666">
             <i class="fas fa-cube" style="font-size: 3rem; margin-bottom: 15px"></i>
-            <p>3D Structure Viewer</p>
-            <p><small>Real PDB viewer would be integrated here (e.g., Mol* or NGL Viewer)</small></p>
+            <p data-i18n-copy>3D Structure Viewer</p>
+            <p><small data-i18n-copy>Real PDB viewer would be integrated here (e.g., Mol* or NGL Viewer)</small></p>
           </div>
         </div>
       </div>

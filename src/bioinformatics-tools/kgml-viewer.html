@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>KGML Pathway Viewer - CodeXomics</title>
+    <title data-i18n-copy>KGML Pathway Viewer - CodeXomics</title>
+    <script defer src="../renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="../renderer/vendor/fontawesome/css/all.min.css" />
     <style>
       :root {
@@ -616,23 +617,23 @@
       }
     </style>
     <link rel="stylesheet" href="../renderer/css/text-selection.css" />
-  </head>
+</head>
   <body>
     <div class="app-header">
       <div class="header-title">
         <i class="fas fa-project-diagram"></i>
-        <h1>KGML Pathway Viewer</h1>
+        <h1 data-i18n-copy>KGML Pathway Viewer</h1>
       </div>
       <div class="header-controls">
-        <button class="btn" id="fitToScreen">
+        <button class="btn" id="fitToScreen" data-i18n-copy>
           <i class="fas fa-expand-arrows-alt"></i>
           Fit to Screen
         </button>
-        <button class="btn" id="exportSVG">
+        <button class="btn" id="exportSVG" data-i18n-copy>
           <i class="fas fa-download"></i>
           Export SVG
         </button>
-        <button class="btn" id="toggleMinimap">
+        <button class="btn" id="toggleMinimap" data-i18n-copy>
           <i class="fas fa-map"></i>
           Minimap
         </button>
@@ -642,17 +643,17 @@
     <div class="main-container">
       <div class="sidebar">
         <div class="sidebar-section">
-          <h3>KEGG Pathway Browser</h3>
+          <h3 data-i18n-copy>KEGG Pathway Browser</h3>
           <div class="kegg-browser">
             <div class="browser-tabs">
-              <button class="tab-btn active" id="searchTab">Search</button>
-              <button class="tab-btn" id="organismTab">Organisms</button>
-              <button class="tab-btn" id="fileTab">File</button>
+              <button class="tab-btn active" id="searchTab" data-i18n-copy>Search</button>
+              <button class="tab-btn" id="organismTab" data-i18n-copy>Organisms</button>
+              <button class="tab-btn" id="fileTab" data-i18n-copy>File</button>
             </div>
 
             <div class="tab-content active" id="searchContent">
               <div class="search-controls">
-                <input type="text" id="pathwaySearch" placeholder="Search pathways..." class="search-input" />
+                <input type="text" id="pathwaySearch" placeholder="Search pathways..." class="search-input"  data-i18n-copy-attrs="placeholder"/>
                 <button class="btn btn-primary" id="searchBtn">
                   <i class="fas fa-search"></i>
                 </button>
@@ -663,7 +664,7 @@
             <div class="tab-content" id="organismContent">
               <div class="organism-controls">
                 <select id="organismSelect" class="search-input">
-                  <option value="">Select organism...</option>
+                  <option value="" data-i18n-copy>Select organism...</option>
                 </select>
               </div>
               <div class="organism-results" id="organismPathways"></div>
@@ -672,7 +673,7 @@
             <div class="tab-content" id="fileContent">
               <div class="file-input" id="fileInput">
                 <i class="fas fa-upload"></i>
-                <p>Click to select or drag KGML file here</p>
+                <p data-i18n-copy>Click to select or drag KGML file here</p>
                 <input type="file" accept=".xml,.kgml" style="display: none" id="fileInputHidden" />
               </div>
             </div>
@@ -680,75 +681,75 @@
         </div>
 
         <div class="sidebar-section">
-          <h3>Search Nodes</h3>
+          <h3 data-i18n-copy>Search Nodes</h3>
           <div class="search-container">
-            <input type="text" class="search-input" id="searchInput" placeholder="Search nodes..." />
+            <input type="text" class="search-input" id="searchInput" placeholder="Search nodes..."  data-i18n-copy-attrs="placeholder"/>
             <div class="search-results" id="searchResults"></div>
           </div>
         </div>
 
         <div class="sidebar-section">
-          <h3>Pathway Statistics</h3>
+          <h3 data-i18n-copy>Pathway Statistics</h3>
           <div class="stats-grid" id="statsGrid">
             <div class="stat-item">
               <div class="stat-value" id="nodeCount">0</div>
-              <div class="stat-label">Nodes</div>
+              <div class="stat-label" data-i18n-copy>Nodes</div>
             </div>
             <div class="stat-item">
               <div class="stat-value" id="relationCount">0</div>
-              <div class="stat-label">Relations</div>
+              <div class="stat-label" data-i18n-copy>Relations</div>
             </div>
             <div class="stat-item">
               <div class="stat-value" id="geneCount">0</div>
-              <div class="stat-label">Genes</div>
+              <div class="stat-label" data-i18n-copy>Genes</div>
             </div>
             <div class="stat-item">
               <div class="stat-value" id="compoundCount">0</div>
-              <div class="stat-label">Compounds</div>
+              <div class="stat-label" data-i18n-copy>Compounds</div>
             </div>
           </div>
         </div>
 
         <div class="sidebar-section">
-          <h3>Pathway History</h3>
+          <h3 data-i18n-copy>Pathway History</h3>
           <div class="pathway-history" id="pathwayHistory">
-            <p class="info-value" style="color: var(--text-secondary)">No pathways loaded</p>
+            <p class="info-value" style="color: var(--text-secondary)" data-i18n-copy>No pathways loaded</p>
           </div>
         </div>
 
         <div class="sidebar-section pathway-info">
-          <h3>Pathway Information</h3>
+          <h3 data-i18n-copy>Pathway Information</h3>
           <div id="pathwayInfo">
-            <p class="info-value" style="color: var(--text-secondary)">No pathway loaded</p>
+            <p class="info-value" style="color: var(--text-secondary)" data-i18n-copy>No pathway loaded</p>
           </div>
         </div>
 
         <div class="sidebar-section">
           <div class="legend" id="legend">
-            <h4 style="margin-bottom: 0.75rem; font-size: 0.875rem">Node Types</h4>
+            <h4 style="margin-bottom: 0.75rem; font-size: 0.875rem" data-i18n-copy>Node Types</h4>
             <div class="legend-item">
               <div class="legend-color" style="background: #4ade80"></div>
-              <span>Gene</span>
+              <span data-i18n-copy>Gene</span>
             </div>
             <div class="legend-item">
               <div class="legend-color" style="background: #f59e0b"></div>
-              <span>Compound</span>
+              <span data-i18n-copy>Compound</span>
             </div>
             <div class="legend-item">
               <div class="legend-color" style="background: #8b5cf6"></div>
-              <span>Enzyme</span>
+              <span data-i18n-copy>Enzyme</span>
             </div>
             <div class="legend-item">
               <div class="legend-color" style="background: #ef4444"></div>
-              <span>Pathway</span>
+              <span data-i18n-copy>Pathway</span>
             </div>
             <div class="legend-item">
               <div class="legend-color" style="background: #3b82f6"></div>
-              <span>Ortholog</span>
+              <span data-i18n-copy>Ortholog</span>
             </div>
             <div class="legend-item">
               <div class="legend-color" style="background: #6b7280"></div>
-              <span>Group</span>
+              <span data-i18n-copy>Group</span>
             </div>
           </div>
         </div>
@@ -756,13 +757,13 @@
 
       <div class="canvas-container">
         <div class="canvas-toolbar">
-          <button class="toolbar-btn" id="zoomIn" title="Zoom In">
+          <button class="toolbar-btn" id="zoomIn" title="Zoom In" data-i18n-copy-attrs="title">
             <i class="fas fa-plus"></i>
           </button>
-          <button class="toolbar-btn" id="zoomOut" title="Zoom Out">
+          <button class="toolbar-btn" id="zoomOut" title="Zoom Out" data-i18n-copy-attrs="title">
             <i class="fas fa-minus"></i>
           </button>
-          <button class="toolbar-btn" id="resetZoom" title="Reset Zoom">
+          <button class="toolbar-btn" id="resetZoom" title="Reset Zoom" data-i18n-copy-attrs="title">
             <i class="fas fa-home"></i>
           </button>
         </div>
@@ -778,7 +779,7 @@
 
         <div class="loading hidden" id="loading">
           <div class="spinner"></div>
-          <p>Processing KGML file...</p>
+          <p data-i18n-copy>Processing KGML file...</p>
         </div>
 
         <div class="minimap hidden" id="minimap">

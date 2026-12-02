@@ -3,8 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Markdown Viewer</title>
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <title data-i18n-copy>Markdown Viewer</title>
+    <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
+    <script src="../node_modules/marked/marked.min.js"></script>
+    <script src="../node_modules/dompurify/dist/purify.min.js"></script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.7.0/styles/github.min.css" />
     <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.7.0/build/highlight.min.js"></script>
     <script>
@@ -560,19 +562,19 @@
         }
       }
     </style>
-  </head>
+</head>
 
   <body>
     <div class="toolbar">
-      <span class="toolbar-title" id="title">Markdown Viewer</span>
+      <span class="toolbar-title" id="title" data-i18n-copy>Markdown Viewer</span>
       <div class="toolbar-actions">
-        <button class="toolbar-btn" onclick="printDocument()">Print</button>
-        <button class="toolbar-btn" onclick="copyToClipboard()">Copy Raw</button>
+        <button class="toolbar-btn" onclick="printDocument()" data-i18n-copy>Print</button>
+        <button class="toolbar-btn" onclick="copyToClipboard()" data-i18n-copy>Copy Raw</button>
       </div>
     </div>
 
     <div class="content" id="content">
-      <div class="loading">Loading markdown...</div>
+      <div class="loading" data-i18n-copy>Loading markdown...</div>
     </div>
 
     <script>
@@ -616,18 +618,26 @@
         // Update title
         const titleEl = document.getElementById('title');
         if (data.fileName) {
-          titleEl.textContent = data.fileName;
-          document.title = `${data.fileName} - Markdown Viewer`;
+          titleEl.textContent = data.title || data.fileName;
+          const documentTitle = document.querySelector('title');
+          if (data.title) {
+            documentTitle.removeAttribute('data-i18n-copy');
+            documentTitle.textContent = data.title;
+          } else window.i18nManager.bindMessage(
+            documentTitle,
+            '{{filename}} - Markdown Viewer',
+            { filename: data.fileName }
+          );
         }
 
         const contentEl = document.getElementById('content');
 
-        if (typeof marked !== 'undefined') {
+        if (typeof marked !== 'undefined' && typeof window.DOMPurify !== 'undefined') {
           // Render markdown to HTML
-          const html = marked.parse(rawMarkdownContent);
+          const html = window.DOMPurify.sanitize(marked.parse(rawMarkdownContent));
 
           // Add file info footer
-          const fileInfo = currentFilePath ? `<div class="file-info">File: ${escapeHtml(currentFilePath)}</div>` : '';
+          const fileInfo = currentFilePath ? `<div class="file-info"><span data-i18n-copy>File:</span> ${escapeHtml(currentFilePath)}</div>` : '';
 
           contentEl.innerHTML = html + fileInfo;
 
@@ -658,7 +668,7 @@
           navigator.clipboard
             .writeText(rawMarkdownContent)
             .then(() => {
-              showNotification('Copied to clipboard!');
+              showNotification(window.i18nManager.copy('Copied to clipboard!'));
             })
             .catch(err => {
               console.error('Failed to copy:', err);

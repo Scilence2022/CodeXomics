@@ -2458,7 +2458,8 @@ Original error: ${error.message}`;
         })
       );
     } else {
-      fileInfo.innerHTML = '<p class="no-file">No file loaded</p>';
+      fileInfo.innerHTML = '<p class="no-file" data-i18n="workspace.noFile">No file loaded</p>';
+      window.i18nManager?.updateDOM(fileInfo);
     }
   }
 

@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CodeXomics Workspace</title>
+    <title data-i18n-copy>CodeXomics Workspace</title>
+    <script defer src="modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css" />
     <link rel="stylesheet" href="css/text-selection.css" />
     <style>
@@ -230,14 +231,14 @@
         border: 1px solid rgba(100, 116, 139, 0.22);
       }
     </style>
-  </head>
+</head>
   <body>
     <div class="workspace-titlebar">
       <div class="workspace-tabs" id="workspaceTabs"></div>
       <div class="workspace-actions">
-        <button class="workspace-action" id="attachAllButton" title="Group all genome windows">[]</button>
-        <button class="workspace-action" id="newTabButton" title="New genome tab">+</button>
-        <button class="workspace-action" id="fullScreenButton" title="Enter full screen">
+        <button class="workspace-action" id="attachAllButton" title="Group all genome windows" data-i18n-copy-attrs="title">[]</button>
+        <button class="workspace-action" id="newTabButton" title="New genome tab" data-i18n-copy-attrs="title">+</button>
+        <button class="workspace-action" id="fullScreenButton" title="Enter full screen" data-i18n-copy-attrs="title">
           <i class="fas fa-expand"></i>
         </button>
       </div>

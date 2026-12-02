@@ -418,7 +418,7 @@ class LLMConfigManager {
     const provider = this.providers[selectedProvider];
 
     // Clear existing options
-    modelSelect.innerHTML = '<option value="auto">Auto (Use provider default)</option>';
+    modelSelect.innerHTML = '<option value="auto" data-i18n-copy>Auto (Use provider default)</option>';
 
     // Check if provider is enabled
     if (selectedProvider !== 'auto' && (!provider || !provider.enabled)) {
@@ -4535,7 +4535,7 @@ Current context summary:
                         <div style="background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 6px; padding: 15px; font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace; font-size: 13px; line-height: 1.4; white-space: pre-wrap; color: #374151;">${prompt}</div>
                     </div>
                     <div class="modal-footer">
-                        <button class="btn modal-close" type="button">Close</button>
+                        <button class="btn modal-close" type="button" data-i18n-copy>Close</button>
                     </div>
                 </div>
             </div>
@@ -4803,7 +4803,7 @@ Current context summary:
     // Update the saved configurations list dropdown
     const listSelect = document.getElementById('localSavedConfigsList');
     if (listSelect) {
-      listSelect.innerHTML = '<option value="">-- Select a saved configuration --</option>';
+      listSelect.innerHTML = '<option value="" data-i18n-copy>-- Select a saved configuration --</option>';
       names.forEach(name => {
         const option = document.createElement('option');
         option.value = name;

@@ -316,7 +316,7 @@ class AnnotationReviewManager {
       list.innerHTML = `
         <div class="annotation-review-empty">
           <i class="fas fa-dna"></i>
-          <p>No annotations have been applied yet.</p>
+          <p data-i18n-copy>No annotations have been applied yet.</p>
           <small>Genes appear here once an approved ChangeSet is committed to the genome.</small>
         </div>`;
       return;
@@ -562,7 +562,12 @@ class AnnotationReviewManager {
   _renderQueue(result) {
     const queue = document.getElementById('annotationReviewQueue');
     const total = document.getElementById('annotationReviewTotal');
-    if (total) total.textContent = `${result.total || 0} ChangeSet${result.total === 1 ? '' : 's'}`;
+    if (total) {
+      const count = result.total || 0;
+      const source = count === 1 ? '{{count}} ChangeSet' : '{{count}} ChangeSets';
+      if (window.i18nManager) window.i18nManager.bindMessage(total, source, { count });
+      else total.textContent = source.replace('{{count}}', count);
+    }
     if (!queue) return;
     const changeSets = result.changeSets || [];
     this.duplicateTargetCounts = changeSets
@@ -576,7 +581,7 @@ class AnnotationReviewManager {
       queue.innerHTML = `
         <div class="annotation-review-empty">
           <i class="fas fa-clipboard-check"></i>
-          <p>No ChangeSets match the current filters.</p>
+          <p data-i18n-copy>No ChangeSets match the current filters.</p>
           <small>Agent proposals appear here after they are validated and stored in the genome sidecar.</small>
         </div>`;
       this._updateActionState();
@@ -605,7 +610,7 @@ class AnnotationReviewManager {
     return `
       <article class="annotation-review-item${this.activeChangeSetId === changeSet.id ? ' is-active' : ''}"
         data-changeset-id="${this._escape(changeSet.id)}">
-        <label class="annotation-review-select" title="Select this ChangeSet for review, archive, or restore">
+        <label class="annotation-review-select" data-i18n-copy-attrs="title" title="Select this ChangeSet for review, archive, or restore">
           <input type="checkbox" class="annotation-review-checkbox" value="${this._escape(changeSet.id)}"
             aria-label="Select ${this._escape(label)} ChangeSet">
         </label>
@@ -620,8 +625,8 @@ class AnnotationReviewManager {
               <span class="annotation-review-feature">${this._escape(target.featureType || '')}</span>
             </div>
             <div class="annotation-review-badges">
-              ${changeSet.archivedAt ? '<span class="annotation-review-status status-archived">Archived</span>' : ''}
-              <span class="annotation-review-status status-${this._escape(changeSet.status)}">${this._escape(this._statusLabel(changeSet.status))}</span>
+              ${changeSet.archivedAt ? '<span class="annotation-review-status status-archived" data-i18n-copy>Archived</span>' : ''}
+              <span class="annotation-review-status status-${this._escape(changeSet.status)}" data-i18n-copy>${this._escape(this._statusLabel(changeSet.status))}</span>
               <span class="annotation-review-risk risk-${this._escape(changeSet.riskLevel || 'unknown')}">${this._escape(changeSet.riskLevel || 'unknown')} risk</span>
             </div>
           </div>
@@ -844,7 +849,7 @@ class AnnotationReviewManager {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'btn btn-secondary gene-action-btn';
-      button.innerHTML = '<i class="fas fa-file-alt"></i> View Research Report';
+      button.innerHTML = '<i class="fas fa-file-alt"></i> <span data-i18n-copy>View Research Report</span>';
       if (reports.size > 1) button.append(` (${++index})`);
       button.title = `Open archived research report DGR-${taskId}`;
       button.addEventListener('click', () => this.openResearchReport(taskId, sha256));
@@ -1023,7 +1028,10 @@ class AnnotationReviewManager {
   _updateActionState() {
     const selected = this._selectedChangeSets();
     const count = document.getElementById('annotationReviewSelectedCount');
-    if (count) count.textContent = `${selected.length} selected`;
+    if (count) {
+      if (window.i18nManager) window.i18nManager.bindMessage(count, '{{count}} selected', { count: selected.length });
+      else count.textContent = `${selected.length} selected`;
+    }
     const selectionReason = this._batchSelectionReason(selected);
     const busyReason = this.isActing ? 'A review action is in progress.' : this.isLoading ? 'Loading records…' : '';
     const commonReason = busyReason || selectionReason;
@@ -1533,7 +1541,7 @@ class AnnotationReviewManager {
       const changeSets = result.changeSets || [];
       if (changeSets.length === 0) {
         container.innerHTML =
-          '<div class="gene-tab-empty">No annotation ChangeSets are associated with this gene.</div>';
+          '<div class="gene-tab-empty" data-i18n-copy>No annotation ChangeSets are associated with this gene.</div>';
         return;
       }
       container.innerHTML = `

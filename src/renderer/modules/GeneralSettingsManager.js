@@ -189,22 +189,32 @@ class GeneralSettingsManager {
     // Language change handler
     const languageSelect = document.getElementById('languageSelect');
     if (languageSelect) {
-      languageSelect.addEventListener('change', async e => {
-        const newLang = e.target.value;
-        console.log(`🌐 [GeneralSettings] Language changed to: ${newLang}`);
-
-        // Update I18nManager if available
-        if (window.i18nManager) {
-          await window.i18nManager.changeLanguage(newLang);
-        } else if (window.ipcRenderer) {
-          // Fallback: notify main process directly
-          await window.ipcRenderer.invoke('i18n:changeLanguage', newLang);
+      const syncLanguage = () => {
+        const language = window.i18nManager?.getCurrentLanguage();
+        if (language) languageSelect.value = language;
+        const languageInfo = document.getElementById('languageInfo');
+        if (languageInfo && language) languageInfo.textContent = language;
+        this.updateGenomeToolbarLanguage();
+        if (document.getElementById('about-tab')?.classList.contains('active')) this.updateSystemInfo();
+      };
+      window.addEventListener('app-language-changed', syncLanguage);
+      syncLanguage();
+      languageSelect.addEventListener('change', async () => {
+        const i18n = window.i18nManager;
+        languageSelect.disabled = true;
+        try {
+          await i18n.changeLanguage(languageSelect.value);
+        } catch (error) {
+          console.error('Could not change the interface language:', error);
+          this.showNotification(
+            i18n?.t('settings:language.saveFailed', { defaultValue: 'Could not save the interface language.' }) ||
+              'Could not save the interface language.',
+            'error'
+          );
+        } finally {
+          syncLanguage();
+          languageSelect.disabled = false;
         }
-
-        this.showNotification(
-          `Language changed to ${e.target.options[e.target.selectedIndex].text}. Some changes may require a restart.`,
-          'success'
-        );
       });
     }
 
@@ -821,12 +831,15 @@ class GeneralSettingsManager {
       }
 
       // Show success notification
-      this.showNotification('Settings saved successfully!', 'success');
+      this.showNotification(window.i18nManager?.t('settings:saveSuccess') || 'Settings saved successfully!', 'success');
 
       console.log('✅ [GeneralSettings] All settings saved successfully');
     } catch (error) {
       console.error('❌ [GeneralSettings] Failed to save settings:', error);
-      this.showNotification('Failed to save settings. Please try again.', 'error');
+      this.showNotification(
+        window.i18nManager?.t('settings:saveFailed') || 'Failed to save settings. Please try again.',
+        'error'
+      );
     }
   }
 
@@ -1039,8 +1052,19 @@ class GeneralSettingsManager {
     const toggle = document.getElementById('toggleGenomeToolbarDisplay');
     if (toggle) {
       toggle.setAttribute('aria-pressed', String(enabled));
-      toggle.dataset.tooltip = enabled ? 'Show toolbar icons and labels' : 'Show only toolbar icons';
     }
+    this.updateGenomeToolbarLanguage();
+  }
+
+  updateGenomeToolbarLanguage() {
+    const toggle = document.getElementById('toggleGenomeToolbarDisplay');
+    if (!toggle) return;
+    const iconsOnly = toggle.getAttribute('aria-pressed') === 'true';
+    const key = iconsOnly ? 'workspace.toolbarLabels' : 'workspace.toolbarIcons';
+    const defaultValue = iconsOnly ? 'Show toolbar icons and labels' : 'Show only toolbar icons';
+    const label = window.i18nManager?.t(key, { defaultValue }) || defaultValue;
+    toggle.dataset.tooltip = label;
+    toggle.setAttribute('aria-label', label);
   }
 
   /**
@@ -1336,6 +1360,9 @@ class GeneralSettingsManager {
    */
   async restoreDefaultSettings() {
     try {
+      if (window.i18nManager && window.i18nManager.getCurrentLanguage() !== 'en') {
+        await window.i18nManager.changeLanguage('en');
+      }
       this.settings = { ...this.defaultSettings };
 
       if (this.configManager) {
@@ -1398,13 +1425,18 @@ class GeneralSettingsManager {
     const runtime = [electron && `Electron ${electron}`, chromium && `Chromium ${chromium}`, node && `Node.js ${node}`]
       .filter(Boolean)
       .join(' · ');
+    const i18n = window.i18nManager;
+    const unavailable = i18n?.t('settings:about.unavailable', { defaultValue: 'Unavailable' }) || 'Unavailable';
     const heap = performance.memory;
     const memory = heap
       ? `${Math.round(heap.usedJSHeapSize / 1048576)} MiB used / ${Math.round(heap.jsHeapSizeLimit / 1048576)} MiB limit`
-      : 'Unavailable';
-    setText('about-version', appVersion ? `Version ${appVersion}` : 'Version unavailable');
-    setText('platformInfo', platformDetails.join(' · ') || 'Unavailable');
-    setText('runtimeInfo', runtime || 'Unavailable');
+      : unavailable;
+    const version = appVersion
+      ? i18n?.t('app.version', { version: appVersion, defaultValue: 'Version {{version}}' }) || `Version ${appVersion}`
+      : i18n?.t('settings:about.versionUnavailable', { defaultValue: 'Version unavailable' }) || 'Version unavailable';
+    setText('about-version', version);
+    setText('platformInfo', platformDetails.join(' · ') || unavailable);
+    setText('runtimeInfo', runtime || unavailable);
     setText('memoryInfo', memory);
 
     try {
@@ -1412,10 +1444,10 @@ class GeneralSettingsManager {
         window.i18nManager?.getCurrentLanguage?.() ||
         (await window.electronAPI?.getCurrentLanguage?.()) ||
         document.documentElement.lang;
-      setText('languageInfo', language || 'Unavailable');
+      setText('languageInfo', language || unavailable);
     } catch (error) {
       console.warn('Could not read the application language:', error);
-      setText('languageInfo', 'Unavailable');
+      setText('languageInfo', unavailable);
     }
   }
 

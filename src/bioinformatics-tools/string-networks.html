@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>STRING Protein Networks - CodeXomics</title>
+    <title data-i18n-copy>STRING Protein Networks - CodeXomics</title>
+    <script defer src="../renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="../renderer/vendor/fontawesome/css/all.min.css" />
     <script src="https://d3js.org/d3.v7.min.js"></script>
     <script
@@ -355,23 +356,23 @@
       }
     </style>
     <link rel="stylesheet" href="../renderer/css/text-selection.css" />
-  </head>
+</head>
   <body>
     <div class="app-header">
       <div class="header-content">
         <div class="app-title">
           <i class="fas fa-project-diagram"></i>
           <div class="title-text">
-            <h1>STRING Protein Networks</h1>
-            <p>Protein-Protein Interaction Network Analysis</p>
+            <h1 data-i18n-copy>STRING Protein Networks</h1>
+            <p data-i18n-copy>Protein-Protein Interaction Network Analysis</p>
           </div>
         </div>
         <div>
-          <button class="header-btn" id="helpBtn">
+          <button class="header-btn" id="helpBtn" data-i18n-copy>
             <i class="fas fa-question-circle"></i>
             Help
           </button>
-          <button class="header-btn" id="exportBtn">
+          <button class="header-btn" id="exportBtn" data-i18n-copy>
             <i class="fas fa-download"></i>
             Export Network
           </button>
@@ -382,28 +383,28 @@
     <div class="main-container">
       <div class="control-panel">
         <div class="control-section">
-          <div class="section-title">
+          <div class="section-title" data-i18n-copy>
             <i class="fas fa-upload"></i>
             Input Proteins
           </div>
 
           <div class="form-group">
-            <label class="form-label">Organism</label>
+            <label class="form-label" data-i18n-copy>Organism</label>
             <select class="form-control" id="organism">
-              <option value="9606">Homo sapiens (Human)</option>
-              <option value="10090">Mus musculus (Mouse)</option>
+              <option value="9606" data-i18n-copy>Homo sapiens (Human)</option>
+              <option value="10090" data-i18n-copy>Mus musculus (Mouse)</option>
               <option value="511145">Escherichia coli K-12 substr. MG1655</option>
               <option value="196627">Corynebacterium glutamicum ATCC 13032</option>
-              <option value="559292">Saccharomyces cerevisiae S288C (Baker's yeast)</option>
-              <option value="7227">Drosophila melanogaster (Fruit fly)</option>
-              <option value="6239">Caenorhabditis elegans (Roundworm)</option>
-              <option value="3702">Arabidopsis thaliana (Thale cress)</option>
-              <option value="4932">Saccharomyces cerevisiae (Baker's yeast - general)</option>
+              <option value="559292" data-i18n-copy>Saccharomyces cerevisiae S288C (Baker's yeast)</option>
+              <option value="7227" data-i18n-copy>Drosophila melanogaster (Fruit fly)</option>
+              <option value="6239" data-i18n-copy>Caenorhabditis elegans (Roundworm)</option>
+              <option value="3702" data-i18n-copy>Arabidopsis thaliana (Thale cress)</option>
+              <option value="4932" data-i18n-copy>Saccharomyces cerevisiae (Baker's yeast - general)</option>
             </select>
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="proteinInput">Protein/Gene List (one per line)</label>
+            <label class="form-label" for="proteinInput" data-i18n-copy>Protein/Gene List (one per line)</label>
             <textarea
               class="form-control"
               id="proteinInput"
@@ -414,54 +415,54 @@ BRCA1
 MYC
 KRAS"
               rows="6"
-            ></textarea>
+             data-i18n-copy-attrs="placeholder"></textarea>
           </div>
 
-          <button class="btn btn-primary btn-block" id="buildNetworkBtn">
+          <button class="btn btn-primary btn-block" id="buildNetworkBtn" data-i18n-copy>
             <i class="fas fa-play"></i>
             Build Network
           </button>
         </div>
 
         <div class="control-section">
-          <div class="section-title">
+          <div class="section-title" data-i18n-copy>
             <i class="fas fa-sliders-h"></i>
             Network Parameters
           </div>
 
           <div class="form-group">
-            <label class="form-label">Confidence Score</label>
+            <label class="form-label" data-i18n-copy>Confidence Score</label>
             <select class="form-control" id="confidenceScore">
-              <option value="0.15">Low confidence (0.15)</option>
-              <option value="0.4" selected>Medium confidence (0.4)</option>
-              <option value="0.7">High confidence (0.7)</option>
-              <option value="0.9">Highest confidence (0.9)</option>
+              <option value="0.15" data-i18n-copy>Low confidence (0.15)</option>
+              <option value="0.4" selected data-i18n-copy>Medium confidence (0.4)</option>
+              <option value="0.7" data-i18n-copy>High confidence (0.7)</option>
+              <option value="0.9" data-i18n-copy>Highest confidence (0.9)</option>
             </select>
           </div>
 
           <div class="form-group">
-            <label class="form-label">Maximum Interactions</label>
+            <label class="form-label" data-i18n-copy>Maximum Interactions</label>
             <select class="form-control" id="maxInteractions">
-              <option value="10">10 interactions</option>
-              <option value="50" selected>50 interactions</option>
-              <option value="100">100 interactions</option>
-              <option value="200">200 interactions</option>
+              <option value="10" data-i18n-copy>10 interactions</option>
+              <option value="50" selected data-i18n-copy>50 interactions</option>
+              <option value="100" data-i18n-copy>100 interactions</option>
+              <option value="200" data-i18n-copy>200 interactions</option>
             </select>
           </div>
 
           <div class="form-group">
-            <label class="form-label">Evidence Types</label>
+            <label class="form-label" data-i18n-copy>Evidence Types</label>
             <div style="margin-top: 8px">
-              <label style="display: block; margin-bottom: 5px">
+              <label style="display: block; margin-bottom: 5px" data-i18n-copy>
                 <input type="checkbox" id="experimental" checked /> Experimental
               </label>
-              <label style="display: block; margin-bottom: 5px">
+              <label style="display: block; margin-bottom: 5px" data-i18n-copy>
                 <input type="checkbox" id="database" checked /> Database
               </label>
-              <label style="display: block; margin-bottom: 5px">
+              <label style="display: block; margin-bottom: 5px" data-i18n-copy>
                 <input type="checkbox" id="textmining" checked /> Text mining
               </label>
-              <label style="display: block; margin-bottom: 5px">
+              <label style="display: block; margin-bottom: 5px" data-i18n-copy>
                 <input type="checkbox" id="coexpression" checked /> Co-expression
               </label>
             </div>
@@ -469,7 +470,7 @@ KRAS"
         </div>
 
         <div class="control-section">
-          <div class="section-title">
+          <div class="section-title" data-i18n-copy>
             <i class="fas fa-chart-bar"></i>
             Network Statistics
           </div>
@@ -478,73 +479,73 @@ KRAS"
             <div class="stat-grid">
               <div class="stat-item">
                 <span class="stat-value" id="nodeCount">0</span>
-                <span class="stat-label">Nodes</span>
+                <span class="stat-label" data-i18n-copy>Nodes</span>
               </div>
               <div class="stat-item">
                 <span class="stat-value" id="edgeCount">0</span>
-                <span class="stat-label">Interactions</span>
+                <span class="stat-label" data-i18n-copy>Interactions</span>
               </div>
               <div class="stat-item">
                 <span class="stat-value" id="avgDegree">0</span>
-                <span class="stat-label">Avg Degree</span>
+                <span class="stat-label" data-i18n-copy>Avg Degree</span>
               </div>
               <div class="stat-item">
                 <span class="stat-value" id="clustering">0</span>
-                <span class="stat-label">Clustering</span>
+                <span class="stat-label" data-i18n-copy>Clustering</span>
               </div>
             </div>
           </div>
         </div>
 
         <div class="control-section">
-          <div class="section-title">
+          <div class="section-title" data-i18n-copy>
             <i class="fas fa-bolt"></i>
             Quick Actions
           </div>
 
-          <button class="btn btn-success btn-block" id="exampleBtn">
+          <button class="btn btn-success btn-block" id="exampleBtn" data-i18n-copy>
             <i class="fas fa-flask"></i>
             Human Cancer Pathway
           </button>
 
-          <button class="btn btn-primary btn-block" id="ecoliBtn">
+          <button class="btn btn-primary btn-block" id="ecoliBtn" data-i18n-copy>
             <i class="fas fa-bacteria"></i>
             E. coli K12 Example
           </button>
 
-          <button class="btn btn-primary btn-block" id="corynebacteriumBtn">
+          <button class="btn btn-primary btn-block" id="corynebacteriumBtn" data-i18n-copy>
             <i class="fas fa-dna"></i>
             C. glutamicum Example
           </button>
 
-          <button class="btn btn-info btn-block" id="yeastBtn">
+          <button class="btn btn-info btn-block" id="yeastBtn" data-i18n-copy>
             <i class="fas fa-circle"></i>
             S. cerevisiae Example
           </button>
 
-          <button class="btn btn-warning btn-block" id="clearBtn">
+          <button class="btn btn-warning btn-block" id="clearBtn" data-i18n-copy>
             <i class="fas fa-trash"></i>
             Clear Network
           </button>
         </div>
 
         <div class="evidence-legend">
-          <h4 style="margin-bottom: 10px; font-size: 0.9rem">Evidence Types:</h4>
+          <h4 style="margin-bottom: 10px; font-size: 0.9rem" data-i18n-copy>Evidence Types:</h4>
           <div class="legend-item">
             <div class="legend-color" style="background: #ff4444"></div>
-            <span>Experimental</span>
+            <span data-i18n-copy>Experimental</span>
           </div>
           <div class="legend-item">
             <div class="legend-color" style="background: #4444ff"></div>
-            <span>Database</span>
+            <span data-i18n-copy>Database</span>
           </div>
           <div class="legend-item">
             <div class="legend-color" style="background: #44ff44"></div>
-            <span>Text mining</span>
+            <span data-i18n-copy>Text mining</span>
           </div>
           <div class="legend-item">
             <div class="legend-color" style="background: #ffaa44"></div>
-            <span>Co-expression</span>
+            <span data-i18n-copy>Co-expression</span>
           </div>
         </div>
       </div>
@@ -554,15 +555,15 @@ KRAS"
 
         <div class="loading" style="display: none" id="loadingIndicator">
           <i class="fas fa-spinner"></i>
-          <p>Building protein interaction network...</p>
+          <p data-i18n-copy>Building protein interaction network...</p>
         </div>
 
         <div id="networkVisualization">
           <div style="display: flex; align-items: center; justify-content: center; height: 100%; color: #666">
             <div style="text-align: center">
               <i class="fas fa-project-diagram" style="font-size: 4rem; margin-bottom: 20px; opacity: 0.3"></i>
-              <h3>No Network Loaded</h3>
-              <p>Enter protein names and click "Build Network" to visualize interactions.</p>
+              <h3 data-i18n-copy>No Network Loaded</h3>
+              <p data-i18n-copy>Enter protein names and click "Build Network" to visualize interactions.</p>
             </div>
           </div>
         </div>

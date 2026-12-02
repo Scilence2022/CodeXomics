@@ -39,6 +39,8 @@ class UpdateService {
     this.readFile = options.readFile || fs.readFile;
     this.loadUpdater = options.loadUpdater || (() => require('electron-updater').autoUpdater);
     this.makeToken = options.makeToken || (() => new (require('builder-util-runtime').CancellationToken)());
+    this.registerReadOnlyLocale = options.registerReadOnlyLocale;
+    this.translate = options.translate || (text => text);
     this.logger = options.logger || console;
     this.window = null;
     this.updater = null;
@@ -364,11 +366,15 @@ class UpdateService {
     try {
       const options = {
         type: 'warning',
-        title: 'Restart to Install Update',
-        message: `Install CodeXomics ${this.state.version} and restart?`,
-        detail:
-          'Save your work in all CodeXomics windows before continuing. All application windows will close. The installer may request administrator permission.',
-        buttons: ['Restart and Install', 'Cancel'],
+        title: this.translate('Restart to Install Update'),
+        message: this.translate('Install CodeXomics {{version}} and restart?').replace(
+          '{{version}}',
+          this.state.version
+        ),
+        detail: this.translate(
+          'Save your work in all CodeXomics windows before continuing. All application windows will close. The installer may request administrator permission.'
+        ),
+        buttons: ['Restart and Install', 'Cancel'].map(label => this.translate(label)),
         defaultId: 1,
         cancelId: 1,
       };
@@ -421,6 +427,7 @@ class UpdateService {
         },
       });
       this.window = window;
+      this.registerReadOnlyLocale?.(window);
       window.setMenu(null);
       const page = path.join(__dirname, '../renderer/updates.html');
       const pageUrl = pathToFileURL(page).href;

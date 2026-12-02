@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Configure BLAST Tools - CodeXomics</title>
+    <title data-i18n-copy>Configure BLAST Tools - CodeXomics</title>
+    <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <style>
       * {
         margin: 0;
@@ -476,27 +477,27 @@
       }
     </style>
     <link rel="stylesheet" href="renderer/css/text-selection.css" />
-  </head>
+</head>
   <body>
     <div class="shell">
       <header class="topbar">
         <div class="title-block">
-          <div class="eyebrow">External Tools</div>
-          <h1>Configure BLAST Tools</h1>
-          <p class="subtitle">BLAST+ executable detection and local tool verification</p>
+          <div class="eyebrow" data-i18n-copy>External Tools</div>
+          <h1 data-i18n-copy>Configure BLAST Tools</h1>
+          <p class="subtitle" data-i18n-copy>BLAST+ executable detection and local tool verification</p>
         </div>
-        <button class="btn btn-secondary" id="closeBtn">Close</button>
+        <button class="btn btn-secondary" id="closeBtn" data-i18n-copy>Close</button>
       </header>
 
       <main class="content">
         <div class="layout">
           <aside class="status-panel">
             <div class="status-head">
-              <h2>Current Configuration</h2>
-              <p>Saved BLAST+ executable and installation metadata</p>
+              <h2 data-i18n-copy>Current Configuration</h2>
+              <p data-i18n-copy>Saved BLAST+ executable and installation metadata</p>
             </div>
             <div class="status-body">
-              <div id="currentConfig" class="current-config version-info" data-selectable-text tabindex="0" role="region" aria-label="Current BLAST+ configuration">Loading current configuration...</div>
+              <div id="currentConfig" class="current-config version-info" data-selectable-text tabindex="0" role="region" aria-label="Current BLAST+ configuration" data-i18n-copy data-i18n-copy-attrs="aria-label">Loading current configuration...</div>
             </div>
           </aside>
 
@@ -506,22 +507,22 @@
                 <div class="panel-title">
                   <span class="panel-index">1</span>
                   <div>
-                    <h2>Auto Detection</h2>
-                    <p>Search PATH and known installation locations</p>
+                    <h2 data-i18n-copy>Auto Detection</h2>
+                    <p data-i18n-copy>Search PATH and known installation locations</p>
                   </div>
                 </div>
               </div>
               <div class="panel-body">
                 <div class="button-group">
                   <button class="btn btn-primary" id="detectBtn">
-                    <span>Detect BLAST+ Tools</span>
+                    <span data-i18n-copy>Detect BLAST+ Tools</span>
                   </button>
                   <button class="btn btn-secondary" id="clearBtn">
-                    <span>Clear Detection</span>
+                    <span data-i18n-copy>Clear Detection</span>
                   </button>
                 </div>
                 <div id="detectionStatus" class="status-box"></div>
-                <div id="detectionResults" class="detection-results" data-selectable-text tabindex="0" role="region" aria-label="BLAST+ detection results"></div>
+                <div id="detectionResults" class="detection-results" data-selectable-text tabindex="0" role="region" aria-label="BLAST+ detection results" data-i18n-copy-attrs="aria-label"></div>
               </div>
             </div>
 
@@ -530,14 +531,14 @@
                 <div class="panel-title">
                   <span class="panel-index">2</span>
                   <div>
-                    <h2>Manual Path</h2>
-                    <p>Use a specific blastn executable</p>
+                    <h2 data-i18n-copy>Manual Path</h2>
+                    <p data-i18n-copy>Use a specific blastn executable</p>
                   </div>
                 </div>
               </div>
               <div class="panel-body">
                 <div class="form-group">
-                  <label class="form-label" for="blastPathInput">BLAST+ Executable Path</label>
+                  <label class="form-label" for="blastPathInput" data-i18n-copy>BLAST+ Executable Path</label>
                   <div class="path-preview">
                     <input
                       type="text"
@@ -546,19 +547,19 @@
                       placeholder="e.g., /usr/local/bin/blastn or C:\Program Files\NCBI\blast+\bin\blastn.exe"
                     />
                     <button class="btn btn-secondary" id="browseBtn">
-                      <span>Browse...</span>
+                      <span data-i18n-copy>Browse...</span>
                     </button>
                   </div>
-                  <p class="help-text">
+                  <p class="help-text" data-i18n-copy>
                     Use the full path to blastn. Companion tools are resolved from the same directory.
                   </p>
                 </div>
                 <div class="button-group">
                   <button class="btn btn-success" id="verifyBtn">
-                    <span>Verify Path</span>
+                    <span data-i18n-copy>Verify Path</span>
                   </button>
                   <button class="btn btn-primary" id="saveBtn">
-                    <span>Save Configuration</span>
+                    <span data-i18n-copy>Save Configuration</span>
                   </button>
                 </div>
                 <div id="verifyStatus" class="status-box"></div>
@@ -569,7 +570,7 @@
       </main>
 
       <footer class="actions">
-        <button class="btn btn-secondary" id="closeBtnFooter">Close</button>
+        <button class="btn btn-secondary" id="closeBtnFooter" data-i18n-copy>Close</button>
       </footer>
     </div>
 

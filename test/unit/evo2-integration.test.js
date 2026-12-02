@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRequire } from 'module';
 import fs from 'fs';
 import yaml from 'js-yaml';
+import I18nManager from '../../src/renderer/modules/I18nManager.js';
 const require = createRequire(import.meta.url);
 const Evo2UI = require('../../src/renderer/modules/Evo2UI');
 const Evo2Service = require('../../src/renderer/modules/chat/services/Evo2Service');
@@ -81,6 +82,27 @@ describe('Evo 2 GUI', () => {
     expect(ui.element('Sequence').value).toBe('GTAC');
     expect(ui.element('Source').textContent).toBe('test:3-6 (forward strand)');
   });
+  it('localizes a lazily opened panel and retains its input on switching back', async () => {
+    const i18n = new I18nManager();
+    const previous = window.i18nManager;
+    window.i18nManager = i18n;
+    const catalog = JSON.parse(fs.readFileSync('src/locales/zh-CN/ui.json', 'utf8'));
+    try {
+      i18n.commitLanguage('zh-CN', { ui: catalog }, {});
+      await ui.open();
+      expect(ui.element('Title').textContent).toBe('Evo 2 · DNA 生成');
+      ui.useRegion();
+      expect(ui.element('Source').textContent).toBe('test:3-6（正向链）');
+      i18n.commitLanguage('en', {}, {});
+      expect(ui.element('Source').textContent).toBe('test:3-6 (forward strand)');
+      expect(ui.element('Sequence').value).toBe('GTAC');
+      expect(invoke).toHaveBeenCalledTimes(1);
+    } finally {
+      i18n.disconnect();
+      window.i18nManager = previous;
+      document.documentElement.lang = 'en';
+    }
+  });
   it('submits parameters, polls, and renders provider data as text', async () => {
     await ui.open();
     ui.element('Sequence').value = 'ACGT';
@@ -121,14 +143,12 @@ describe('Evo 2 GUI', () => {
     invoke.mockResolvedValueOnce({ success: true, status: 'running', job_id: 'job', elapsed_ms: 1 });
     await ui.poll();
     ui.close();
-    invoke
-      .mockResolvedValueOnce({ success: true, configured: true })
-      .mockResolvedValueOnce({
-        success: true,
-        status: 'completed',
-        job_id: 'job',
-        result: { sequence: 'ACGT', elapsed_ms: 12 },
-      });
+    invoke.mockResolvedValueOnce({ success: true, configured: true }).mockResolvedValueOnce({
+      success: true,
+      status: 'completed',
+      job_id: 'job',
+      result: { sequence: 'ACGT', elapsed_ms: 12 },
+    });
     await ui.open();
     expect(ui.element('Output').value).toBe('ACGT');
     expect(invoke.mock.calls.filter(([channel]) => channel === 'evo2:generate')).toHaveLength(0);

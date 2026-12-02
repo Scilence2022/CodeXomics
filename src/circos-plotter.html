@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Circos Genome Plotter - CodeXomics</title>
+    <title data-i18n-copy>Circos Genome Plotter - CodeXomics</title>
+    <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
 
     <!-- Synchronous Theme Loading -->
     <script>
@@ -827,7 +828,7 @@
       }
     </style>
     <link rel="stylesheet" href="renderer/css/text-selection.css" />
-  </head>
+</head>
   <body>
     <div class="container">
       <!-- Main Circos Plot Panel -->
@@ -835,40 +836,40 @@
         <div class="header app-header">
           <div class="header-title">
             <i class="fas fa-chart-pie"></i>
-            <h1 id="circosDataTitle">Circos Genome Plotter</h1>
+            <h1 id="circosDataTitle" data-i18n-copy>Circos Genome Plotter</h1>
           </div>
           <div class="status-indicator" role="status">
             <div class="status-dot" id="statusDot"></div>
-            <span id="statusText">Ready</span>
+            <span id="statusText" data-i18n-copy>Ready</span>
           </div>
         </div>
 
         <div class="toolbar">
-          <button class="btn btn-primary" id="loadDataBtn">
+          <button class="btn btn-primary" id="loadDataBtn" data-i18n-copy>
             <i class="fas fa-upload"></i>
             Load Data
           </button>
-          <button class="btn btn-secondary" id="exampleDataBtn">
+          <button class="btn btn-secondary" id="exampleDataBtn" data-i18n-copy>
             <i class="fas fa-flask"></i>
             Load Example
           </button>
-          <button class="btn btn-primary" id="loadCurrentBtn">
+          <button class="btn btn-primary" id="loadCurrentBtn" data-i18n-copy>
             <i class="fas fa-dna"></i>
             Load Current Genome
           </button>
-          <button class="btn btn-secondary" id="exportBtn">
+          <button class="btn btn-secondary" id="exportBtn" data-i18n-copy>
             <i class="fas fa-download"></i>
             Export SVG
           </button>
-          <button class="btn btn-secondary" id="resetBtn">
+          <button class="btn btn-secondary" id="resetBtn" data-i18n-copy>
             <i class="fas fa-refresh"></i>
             Reset
           </button>
-          <button class="btn btn-secondary" id="helpBtn">
+          <button class="btn btn-secondary" id="helpBtn" data-i18n-copy>
             <i class="fas fa-question-circle"></i>
             Help
           </button>
-          <button class="btn btn-secondary" id="resetZoomBtn">
+          <button class="btn btn-secondary" id="resetZoomBtn" data-i18n-copy>
             <i class="fas fa-search-minus"></i>
             Reset Zoom
           </button>
@@ -877,7 +878,7 @@
         <div class="circos-container" id="circosContainer">
           <div class="loading" id="loadingIndicator">
             <div class="spinner"></div>
-            <span>Initializing Circos Plot...</span>
+            <span data-i18n-copy>Initializing Circos Plot...</span>
           </div>
         </div>
       </div>
@@ -886,14 +887,14 @@
       <div class="panel-splitter" id="panelSplitter"></div>
 
       <!-- Parameters Panel -->
-      <button class="panel-expand-btn" id="panelExpandBtn" title="Expand panel">
+      <button class="panel-expand-btn" id="panelExpandBtn" title="Expand panel" data-i18n-copy-attrs="title">
         <i class="fas fa-chevron-left"></i>
       </button>
       <div class="parameters-panel" id="parametersPanel">
         <div class="panel-header">
           <i class="fas fa-sliders-h"></i>
-          <h3>Plot Parameters</h3>
-          <button class="panel-toggle-btn" id="panelToggleBtn" title="Collapse panel">
+          <h3 data-i18n-copy>Plot Parameters</h3>
+          <button class="panel-toggle-btn" id="panelToggleBtn" title="Collapse panel" data-i18n-copy-attrs="title">
             <i class="fas fa-chevron-right"></i>
           </button>
         </div>
@@ -901,19 +902,19 @@
         <div class="panel-content" id="panelContent">
           <!-- Basic Settings -->
           <div class="parameter-section">
-            <div class="section-title">
+            <div class="section-title" data-i18n-copy>
               <i class="fas fa-cog"></i>
               Basic Settings
             </div>
 
             <div class="parameter-group">
-              <label for="radiusSlider">Plot Radius</label>
+              <label for="radiusSlider" data-i18n-copy>Plot Radius</label>
               <input type="range" class="range-input" id="radiusSlider" min="150" max="500" value="250" step="10" />
               <div class="range-value" id="radiusValue">250px</div>
             </div>
 
             <div class="parameter-group">
-              <label for="innerRadiusSlider">Inner Radius Ratio</label>
+              <label for="innerRadiusSlider" data-i18n-copy>Inner Radius Ratio</label>
               <input
                 type="range"
                 class="range-input"
@@ -927,16 +928,16 @@
             </div>
 
             <div class="parameter-group">
-              <label for="renderingModeSelect">Rendering Mode</label>
+              <label for="renderingModeSelect" data-i18n-copy>Rendering Mode</label>
               <select class="select-input" id="renderingModeSelect">
-                <option value="canvas">Canvas (High Performance)</option>
-                <option value="svg">SVG (High Quality)</option>
+                <option value="canvas" data-i18n-copy>Canvas (High Performance)</option>
+                <option value="svg" data-i18n-copy>SVG (High Quality)</option>
               </select>
-              <div class="parameter-description">Canvas mode offers better performance for large datasets</div>
+              <div class="parameter-description" data-i18n-copy>Canvas mode offers better performance for large datasets</div>
             </div>
 
             <div class="parameter-group">
-              <label for="startAngleSlider">Start Angle</label>
+              <label for="startAngleSlider" data-i18n-copy>Start Angle</label>
               <input
                 type="range"
                 class="range-input"
@@ -952,35 +953,35 @@
 
           <!-- Chromosome Settings -->
           <div class="parameter-section">
-            <div class="section-title">
+            <div class="section-title" data-i18n-copy>
               <i class="fas fa-dna"></i>
               Chromosomes
             </div>
 
             <div class="parameter-group">
-              <label for="chrWidthSlider">Chromosome Width</label>
+              <label for="chrWidthSlider" data-i18n-copy>Chromosome Width</label>
               <input type="range" class="range-input" id="chrWidthSlider" min="5" max="30" value="12" step="1" />
               <div class="range-value" id="chrWidthValue">12px</div>
             </div>
 
             <div class="parameter-group">
-              <label for="gapSlider">Gap Between Chromosomes</label>
+              <label for="gapSlider" data-i18n-copy>Gap Between Chromosomes</label>
               <input type="range" class="range-input" id="gapSlider" min="0" max="15" value="3" step="0.5" />
               <div class="range-value" id="gapValue">3°</div>
             </div>
 
             <div class="checkbox-group">
               <input type="checkbox" class="checkbox-input" id="showLabelsCheck" checked />
-              <label class="checkbox-label" for="showLabelsCheck">Show Labels</label>
+              <label class="checkbox-label" for="showLabelsCheck" data-i18n-copy>Show Labels</label>
             </div>
 
             <div class="checkbox-group">
               <input type="checkbox" class="checkbox-input" id="showTicksCheck" checked />
-              <label class="checkbox-label" for="showTicksCheck">Show Ticks</label>
+              <label class="checkbox-label" for="showTicksCheck" data-i18n-copy>Show Ticks</label>
             </div>
 
             <div class="parameter-group">
-              <label for="labelDistanceSlider">Label Distance</label>
+              <label for="labelDistanceSlider" data-i18n-copy>Label Distance</label>
               <input type="range" class="range-input" id="labelDistanceSlider" min="10" max="50" value="25" step="5" />
               <div class="range-value" id="labelDistanceValue">25px</div>
             </div>
@@ -992,37 +993,37 @@
 
           <!-- Color Settings -->
           <div class="parameter-section">
-            <div class="section-title">
+            <div class="section-title" data-i18n-copy>
               <i class="fas fa-palette"></i>
               Colors
             </div>
 
             <div class="parameter-group">
-              <label for="themeSelect">Color Theme</label>
+              <label for="themeSelect" data-i18n-copy>Color Theme</label>
               <select class="parameter-input" id="themeSelect">
-                <option value="scientific">Scientific</option>
-                <option value="nature">Nature</option>
-                <option value="ocean">Ocean</option>
-                <option value="sunset">Sunset</option>
-                <option value="arctic">Arctic</option>
-                <option value="cosmic">Cosmic</option>
-                <option value="forest">Forest</option>
-                <option value="monochrome">Monochrome</option>
+                <option value="scientific" data-i18n-copy>Scientific</option>
+                <option value="nature" data-i18n-copy>Nature</option>
+                <option value="ocean" data-i18n-copy>Ocean</option>
+                <option value="sunset" data-i18n-copy>Sunset</option>
+                <option value="arctic" data-i18n-copy>Arctic</option>
+                <option value="cosmic" data-i18n-copy>Cosmic</option>
+                <option value="forest" data-i18n-copy>Forest</option>
+                <option value="monochrome" data-i18n-copy>Monochrome</option>
               </select>
             </div>
 
             <div class="parameter-group">
-              <label for="backgroundColorPicker">Background Color</label>
+              <label for="backgroundColorPicker" data-i18n-copy>Background Color</label>
               <input type="color" class="color-input" id="backgroundColorPicker" value="#ffffff" />
             </div>
 
             <div class="parameter-group">
-              <label for="strokeColorPicker">Stroke Color</label>
+              <label for="strokeColorPicker" data-i18n-copy>Stroke Color</label>
               <input type="color" class="color-input" id="strokeColorPicker" value="#ffffff" />
             </div>
 
             <div class="parameter-group">
-              <label for="strokeWidthSlider">Stroke Width</label>
+              <label for="strokeWidthSlider" data-i18n-copy>Stroke Width</label>
               <input type="range" class="range-input" id="strokeWidthSlider" min="0" max="3" value="1" step="0.5" />
               <div class="range-value" id="strokeWidthValue">1px</div>
             </div>
@@ -1030,29 +1031,29 @@
 
           <!-- Track Settings -->
           <div class="parameter-section">
-            <div class="section-title">
+            <div class="section-title" data-i18n-copy>
               <i class="fas fa-layer-group"></i>
               Tracks
             </div>
 
             <div class="checkbox-group">
               <input type="checkbox" class="checkbox-input" id="showGenesCheck" checked />
-              <label class="checkbox-label" for="showGenesCheck">Show Genes</label>
+              <label class="checkbox-label" for="showGenesCheck" data-i18n-copy>Show Genes</label>
             </div>
 
             <div class="parameter-group">
-              <label for="geneHeightSlider">Gene Track Height</label>
+              <label for="geneHeightSlider" data-i18n-copy>Gene Track Height</label>
               <input type="range" class="range-input" id="geneHeightSlider" min="3" max="20" value="8" step="1" />
               <div class="range-value" id="geneHeightValue">8px</div>
             </div>
 
             <div class="checkbox-group">
               <input type="checkbox" class="checkbox-input" id="showLinksCheck" checked />
-              <label class="checkbox-label" for="showLinksCheck">Show Links</label>
+              <label class="checkbox-label" for="showLinksCheck" data-i18n-copy>Show Links</label>
             </div>
 
             <div class="parameter-group">
-              <label for="linkOpacitySlider">Link Opacity</label>
+              <label for="linkOpacitySlider" data-i18n-copy>Link Opacity</label>
               <input type="range" class="range-input" id="linkOpacitySlider" min="0.1" max="1" value="0.6" step="0.1" />
               <div class="range-value" id="linkOpacityValue">60%</div>
             </div>
@@ -1061,31 +1062,31 @@
           <!-- Data Tracks -->
           <!-- Gene Track Controls -->
           <div class="parameter-section" id="controls">
-            <div class="section-title">
+            <div class="section-title" data-i18n-copy>
               <i class="fas fa-dna"></i>
               Gene Track Controls
             </div>
             <div class="parameter-group">
-              <label for="cds-density-tracks">Lanes for dense protein-coding tracks</label>
+              <label for="cds-density-tracks" data-i18n-copy>Lanes for dense protein-coding tracks</label>
               <input class="parameter-input" type="number" id="cds-density-tracks" min="1" max="5" value="3" />
             </div>
           </div>
 
           <div class="parameter-section">
-            <div class="section-title">
+            <div class="section-title" data-i18n-copy>
               <i class="fas fa-chart-line"></i>
               Data Tracks
             </div>
 
             <div class="checkbox-group">
               <input type="checkbox" class="checkbox-input" id="showGCContentCheck" />
-              <label class="checkbox-label" for="showGCContentCheck">
+              <label class="checkbox-label" for="showGCContentCheck" data-i18n-copy>
                 <span
                   class="track-color track-color-btn"
                   id="gcContentColorBtn"
                   style="background-color: #27ae60"
                   title="Change GC Content color"
-                ></span>
+                 data-i18n-copy-attrs="title"></span>
                 Show GC Content
               </label>
               <input type="color" class="hidden-color-input" id="gcContentColorPicker" value="#27ae60" />
@@ -1093,13 +1094,13 @@
 
             <div class="checkbox-group">
               <input type="checkbox" class="checkbox-input" id="showGCSkewCheck" />
-              <label class="checkbox-label" for="showGCSkewCheck">
+              <label class="checkbox-label" for="showGCSkewCheck" data-i18n-copy>
                 <span
                   class="track-color track-color-btn"
                   id="gcSkewColorBtn"
                   style="background-color: #e74c3c"
                   title="Change GC Skew color"
-                ></span>
+                 data-i18n-copy-attrs="title"></span>
                 Show GC Skew
               </label>
               <input type="color" class="hidden-color-input" id="gcSkewColorPicker" value="#e74c3c" />
@@ -1107,28 +1108,28 @@
 
             <div class="checkbox-group">
               <input type="checkbox" class="checkbox-input" id="showWigDataCheck" />
-              <label class="checkbox-label" for="showWigDataCheck">
+              <label class="checkbox-label" for="showWigDataCheck" data-i18n-copy>
                 <span
                   class="track-color track-color-btn"
                   id="wigDataColorBtn"
                   style="background-color: #9b59b6"
                   title="Change WIG Data color"
-                ></span>
+                 data-i18n-copy-attrs="title"></span>
                 Show WIG Data
               </label>
               <input type="color" class="hidden-color-input" id="wigDataColorPicker" value="#9b59b6" />
             </div>
 
             <div class="parameter-group" hidden>
-              <label for="wigTrackSelect">WIG track</label>
+              <label for="wigTrackSelect" data-i18n-copy>WIG track</label>
               <select class="parameter-input" id="wigTrackSelect"></select>
             </div>
-            <p class="parameter-description" id="wigTrackHint">
+            <p class="parameter-description" id="wigTrackHint" data-i18n-copy>
               Load a WIG file in the genome browser, then reload its data here.
             </p>
 
             <div class="parameter-group">
-              <label for="gcWindowSlider">GC Window Size</label>
+              <label for="gcWindowSlider" data-i18n-copy>GC Window Size</label>
               <input
                 type="range"
                 class="range-input"
@@ -1143,7 +1144,7 @@
             </div>
 
             <div class="parameter-group">
-              <label for="wigHeightSlider">Track Height</label>
+              <label for="wigHeightSlider" data-i18n-copy>Track Height</label>
               <input type="range" class="range-input" id="wigHeightSlider" min="10" max="60" value="30" step="5" />
               <div class="range-value" id="wigHeightValue">30px</div>
             </div>
@@ -1151,25 +1152,25 @@
 
           <!-- Chromosome Order -->
           <div class="parameter-section">
-            <div class="section-title">
+            <div class="section-title" data-i18n-copy>
               <i class="fas fa-sort"></i>
               Chromosome Order
             </div>
 
             <div class="parameter-group">
-              <label for="chromosomeOrderSelect">Sort Order</label>
+              <label for="chromosomeOrderSelect" data-i18n-copy>Sort Order</label>
               <select class="parameter-input" id="chromosomeOrderSelect">
-                <option value="default">Default</option>
-                <option value="size">By Size (Large to Small)</option>
-                <option value="size_asc">By Size (Small to Large)</option>
-                <option value="name">By Name (Alphabetical)</option>
-                <option value="reverse">Reverse Default</option>
-                <option value="shuffled" disabled>Shuffled</option>
+                <option value="default" data-i18n-copy>Default</option>
+                <option value="size" data-i18n-copy>By Size (Large to Small)</option>
+                <option value="size_asc" data-i18n-copy>By Size (Small to Large)</option>
+                <option value="name" data-i18n-copy>By Name (Alphabetical)</option>
+                <option value="reverse" data-i18n-copy>Reverse Default</option>
+                <option value="shuffled" disabled data-i18n-copy>Shuffled</option>
               </select>
             </div>
 
             <div class="button-group">
-              <button class="btn btn-small btn-secondary" id="shuffleOrderBtn">
+              <button class="btn btn-small btn-secondary" id="shuffleOrderBtn" data-i18n-copy>
                 <i class="fas fa-random"></i>
                 Shuffle
               </button>
@@ -1178,13 +1179,13 @@
 
           <!-- Example Data -->
           <div class="parameter-section">
-            <div class="section-title">
+            <div class="section-title" data-i18n-copy>
               <i class="fas fa-database"></i>
               Sample Data
             </div>
 
             <div class="button-group">
-              <button class="btn btn-small btn-secondary" id="loadHumanBtn">
+              <button class="btn btn-small btn-secondary" id="loadHumanBtn" data-i18n-copy>
                 <i class="fas fa-user"></i>
                 Human
               </button>
@@ -1195,22 +1196,22 @@
             </div>
 
             <div class="button-group">
-              <button class="btn btn-small btn-secondary" id="loadYeastBtn">
+              <button class="btn btn-small btn-secondary" id="loadYeastBtn" data-i18n-copy>
                 <i class="fas fa-circle"></i>
                 Yeast
               </button>
-              <button class="btn btn-small btn-secondary" id="loadDrosaBtn">
+              <button class="btn btn-small btn-secondary" id="loadDrosaBtn" data-i18n-copy>
                 <i class="fas fa-bug"></i>
                 Drosophila
               </button>
             </div>
 
             <div class="button-group">
-              <button class="btn btn-small btn-secondary" id="loadPlantBtn">
+              <button class="btn btn-small btn-secondary" id="loadPlantBtn" data-i18n-copy>
                 <i class="fas fa-leaf"></i>
                 Plant
               </button>
-              <button class="btn btn-small btn-secondary" id="loadVirusBtn">
+              <button class="btn btn-small btn-secondary" id="loadVirusBtn" data-i18n-copy>
                 <i class="fas fa-virus"></i>
                 Virus
               </button>
@@ -1219,7 +1220,7 @@
 
           <!-- Export Options -->
           <div class="parameter-section">
-            <div class="section-title">
+            <div class="section-title" data-i18n-copy>
               <i class="fas fa-download"></i>
               Export
             </div>
@@ -1235,43 +1236,43 @@
               </button>
             </div>
 
-            <button class="btn btn-small btn-secondary" id="exportDataBtn">Save JSON</button>
+            <button class="btn btn-small btn-secondary" id="exportDataBtn" data-i18n-copy>Save JSON</button>
 
             <div class="parameter-group">
-              <label for="exportResolutionSelect">Export Resolution</label>
+              <label for="exportResolutionSelect" data-i18n-copy>Export Resolution</label>
               <select class="parameter-input" id="exportResolutionSelect">
-                <option value="1">Standard (1x)</option>
-                <option value="2">High (2x)</option>
-                <option value="3">Very High (3x)</option>
-                <option value="4">Ultra (4x)</option>
+                <option value="1" data-i18n-copy>Standard (1x)</option>
+                <option value="2" data-i18n-copy>High (2x)</option>
+                <option value="3" data-i18n-copy>Very High (3x)</option>
+                <option value="4" data-i18n-copy>Ultra (4x)</option>
               </select>
             </div>
           </div>
 
           <!-- Legend Settings -->
           <div class="parameter-section">
-            <div class="section-title">
+            <div class="section-title" data-i18n-copy>
               <i class="fas fa-info-circle"></i>
               Legend & Annotations
             </div>
 
             <div class="checkbox-group">
               <input type="checkbox" class="checkbox-input" id="showLegendCheck" checked />
-              <label class="checkbox-label" for="showLegendCheck">Show Legend</label>
+              <label class="checkbox-label" for="showLegendCheck" data-i18n-copy>Show Legend</label>
             </div>
 
             <div class="parameter-group">
-              <label for="legendPositionSelect">Legend Position</label>
+              <label for="legendPositionSelect" data-i18n-copy>Legend Position</label>
               <select class="parameter-input" id="legendPositionSelect">
-                <option value="top-right">Top Right</option>
-                <option value="top-left">Top Left</option>
-                <option value="bottom-right">Bottom Right</option>
-                <option value="bottom-left">Bottom Left</option>
+                <option value="top-right" data-i18n-copy>Top Right</option>
+                <option value="top-left" data-i18n-copy>Top Left</option>
+                <option value="bottom-right" data-i18n-copy>Bottom Right</option>
+                <option value="bottom-left" data-i18n-copy>Bottom Left</option>
               </select>
             </div>
 
             <div class="parameter-group">
-              <label for="legendOpacitySlider">Legend Opacity</label>
+              <label for="legendOpacitySlider" data-i18n-copy>Legend Opacity</label>
               <input
                 type="range"
                 class="range-input"
@@ -1295,25 +1296,25 @@
     <template id="circosEmptyState">
       <div class="circos-empty">
         <i class="fas fa-chart-pie" aria-hidden="true"></i>
-        <h2>No genome plot</h2>
-        <p>Load the current genome, import a Circos data file, or explore an example.</p>
+        <h2 data-i18n-copy>No genome plot</h2>
+        <p data-i18n-copy>Load the current genome, import a Circos data file, or explore an example.</p>
       </div>
     </template>
     <dialog id="circosHelp">
-      <h2>Circos Genome Plotter</h2>
-      <p>
-        Load FASTA, GenBank, or annotations in the genome browser, then choose <strong>Load Current Genome</strong>.
+      <h2 data-i18n-copy>Circos Genome Plotter</h2>
+      <p data-i18n-copy>
+        Load FASTA, GenBank, or annotations in the genome browser, then choose <strong data-i18n-copy>Load Current Genome</strong>.
       </p>
-      <p>
+      <p data-i18n-copy>
         Import Circos JSON or a table with <code>chromosome,start,end</code> columns. Table coordinates are zero-based
         and end-exclusive.
       </p>
-      <p>Scroll to zoom and drag to pan. Click a chromosome or feature from the browser to navigate to its source.</p>
-      <p>
+      <p data-i18n-copy>Scroll to zoom and drag to pan. Click a chromosome or feature from the browser to navigate to its source.</p>
+      <p data-i18n-copy>
         SVG and PNG exports include the full fitted plot and legend. JSON saves plot data, computed tracks, and display
         settings.
       </p>
-      <form method="dialog"><button class="btn btn-primary">Close</button></form>
+      <form method="dialog"><button class="btn btn-primary" data-i18n-copy>Close</button></form>
     </dialog>
 
     <script>

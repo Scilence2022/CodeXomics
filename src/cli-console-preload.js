@@ -29,3 +29,13 @@ contextBridge.exposeInMainWorld(
     onExit: callback => subscribe('cli-console:exit', callback),
   })
 );
+
+// A one-way locale snapshot for this window's interface.
+contextBridge.exposeInMainWorld('electronAPI', {
+  onInterfaceLocale(callback) {
+    if (typeof callback !== 'function') throw new TypeError('Locale listener must be a function');
+    const listener = (_event, locale) => callback(locale);
+    ipcRenderer.on('interface-locale', listener);
+    return () => ipcRenderer.removeListener('interface-locale', listener);
+  },
+});

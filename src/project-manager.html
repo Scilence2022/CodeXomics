@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Project Manager - CodeXomics</title>
+    <title data-i18n-copy>Project Manager - CodeXomics</title>
+    <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <style>
       /* ===== CSS Custom Properties (synced with ThemeManager) ===== */
       :root {
@@ -2645,57 +2646,57 @@
       }
     </style>
     <link rel="stylesheet" href="renderer/css/text-selection.css" />
-  </head>
+</head>
 
   <body>
     <div class="header app-header">
       <div class="header-left">
-        <h1>📁 Project Manager</h1>
+        <h1 data-i18n-copy>📁 Project Manager</h1>
         <!-- Toggle Switch for Compact Mode -->
         <div class="compact-mode-toggle">
-          <label class="toggle-switch" title="Toggle Compact Mode">
+          <label class="toggle-switch" title="Toggle Compact Mode" data-i18n-copy-attrs="title">
             <input type="checkbox" id="compactModeToggle" />
             <span class="toggle-slider"></span>
-            <span class="toggle-label">Simple Mode</span>
+            <span class="toggle-label" data-i18n-copy>Simple Mode</span>
           </label>
         </div>
       </div>
       <div class="header-center">
-        <input type="text" class="search-box" placeholder="Search files..." id="searchBox" />
+        <input type="text" class="search-box" placeholder="Search files..." id="searchBox"  data-i18n-copy-attrs="placeholder"/>
       </div>
       <div class="header-actions" id="headerActions">
-        <button class="btn btn-primary" onclick="projectManagerWindow.createNewProject()">📂 New Project</button>
-        <button class="btn btn-primary" onclick="projectManagerWindow.openProject()">📖 Open Project</button>
+        <button class="btn btn-primary" onclick="projectManagerWindow.createNewProject()" data-i18n-copy>📂 New Project</button>
+        <button class="btn btn-primary" onclick="projectManagerWindow.openProject()" data-i18n-copy>📖 Open Project</button>
         <button
           class="btn btn-primary btn-save-project"
           onclick="projectManagerWindow.saveCurrentProject()"
           title="Save current project (Ctrl/Cmd+S)"
-        >
+         data-i18n-copy data-i18n-copy-attrs="title">
           💾 Save
         </button>
         <button
           class="btn btn-secondary"
           onclick="projectManagerWindow.saveProjectAs()"
           title="Save project as... (Ctrl/Cmd+Shift+S)"
-        >
+         data-i18n-copy data-i18n-copy-attrs="title">
           💾 Save As
         </button>
-        <button class="btn btn-primary" onclick="projectManagerWindow.showSettings()">⚙️ Settings</button>
+        <button class="btn btn-primary" onclick="projectManagerWindow.showSettings()" data-i18n-copy>⚙️ Settings</button>
       </div>
 
       <!-- Compact Mode Actions (hidden by default) -->
       <div class="header-actions-compact" id="headerActionsCompact" style="display: none">
-        <button class="btn btn-primary btn-compact" onclick="projectManagerWindow.openProject()" title="Open Project">
+        <button class="btn btn-primary btn-compact" onclick="projectManagerWindow.openProject()" title="Open Project" data-i18n-copy data-i18n-copy-attrs="title">
           📖 Open
         </button>
         <button
           class="btn btn-primary btn-compact btn-save-project"
           onclick="projectManagerWindow.saveCurrentProject()"
           title="Save Project"
-        >
+         data-i18n-copy data-i18n-copy-attrs="title">
           💾 Save
         </button>
-        <button class="btn btn-secondary btn-compact" onclick="projectManagerWindow.saveProjectAs()" title="Save As...">
+        <button class="btn btn-secondary btn-compact" onclick="projectManagerWindow.saveProjectAs()" title="Save As..." data-i18n-copy data-i18n-copy-attrs="title">
           💾 Save As
         </button>
       </div>
@@ -2704,13 +2705,13 @@
     <div class="main-container">
       <div class="sidebar">
         <div class="sidebar-header">
-          <h3>Projects & Workspaces</h3>
+          <h3 data-i18n-copy>Projects & Workspaces</h3>
           <div class="sidebar-header-actions">
             <button
               class="sidebar-action-btn refresh-btn"
               onclick="projectManagerWindow.refreshProjects()"
               title="Refresh projects"
-            >
+             data-i18n-copy-attrs="title">
               <svg class="btn-icon" viewBox="0 0 16 16" fill="currentColor">
                 <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z" />
                 <path
@@ -2723,7 +2724,7 @@
               id="headerToggle"
               onclick="projectManagerWindow.toggleHeaderCollapse()"
               title="Toggle header visibility"
-            >
+             data-i18n-copy-attrs="title">
               <svg class="btn-icon" viewBox="0 0 16 16" fill="currentColor">
                 <path
                   d="m7.247 4.86-4.796 5.481c-.566.647-.106 1.659.753 1.659h9.592a1 1 0 0 0 .753-1.659l-4.796-5.48a1 1 0 0 0-1.506 0z"
@@ -2739,7 +2740,7 @@
             <input type="checkbox" id="compactTreeToggle" onchange="projectManagerWindow.toggleCompactTreeMode()" />
             <span class="toggle-slider"></span>
           </label>
-          <label for="compactTreeToggle">Compact View</label>
+          <label for="compactTreeToggle" data-i18n-copy>Compact View</label>
         </div>
 
         <div class="sidebar-content">
@@ -2765,7 +2766,7 @@
                 onclick="projectManagerWindow.setViewMode('grid')"
                 data-mode="grid"
                 title="Grid View"
-              >
+               data-i18n-copy-attrs="title">
                 ⋮⋮⋮
               </button>
               <button
@@ -2773,7 +2774,7 @@
                 onclick="projectManagerWindow.setViewMode('list')"
                 data-mode="list"
                 title="List View"
-              >
+               data-i18n-copy-attrs="title">
                 ☰
               </button>
               <button
@@ -2781,23 +2782,23 @@
                 onclick="projectManagerWindow.setViewMode('details')"
                 data-mode="details"
                 title="Details View"
-              >
+               data-i18n-copy-attrs="title">
                 📋
               </button>
             </div>
 
-            <button class="btn btn-sm btn-secondary" onclick="projectManagerWindow.addFiles()">📄 Add Files</button>
+            <button class="btn btn-sm btn-secondary" onclick="projectManagerWindow.addFiles()" data-i18n-copy>📄 Add Files</button>
             <button
               class="btn btn-sm btn-secondary"
               onclick="projectManagerWindow.createFolder()"
               title="Create new data type folder"
-            >
+             data-i18n-copy data-i18n-copy-attrs="title">
               🗂️ New Data Folder
             </button>
 
             <!-- Toggle Switch for Statistics Panel -->
             <div class="toggle-switch-container" style="margin-left: auto">
-              <label class="toggle-switch" title="Toggle Statistics Panel">
+              <label class="toggle-switch" title="Toggle Statistics Panel" data-i18n-copy-attrs="title">
                 <input
                   type="checkbox"
                   id="statsPanelToggle"
@@ -2805,16 +2806,16 @@
                   onchange="projectManagerWindow.toggleStatsPanel()"
                 />
                 <span class="toggle-slider"></span>
-                <span class="toggle-label">Statistics</span>
+                <span class="toggle-label" data-i18n-copy>Statistics</span>
               </label>
             </div>
 
             <!-- Toggle Switch for Details Panel -->
             <div class="toggle-switch-container">
-              <label class="toggle-switch" title="Toggle Details Panel (F9)">
+              <label class="toggle-switch" title="Toggle Details Panel (F9)" data-i18n-copy-attrs="title">
                 <input type="checkbox" id="detailsPanelToggle" onchange="projectManagerWindow.toggleDetailsPanel()" />
                 <span class="toggle-slider"></span>
-                <span class="toggle-label">Details Panel</span>
+                <span class="toggle-label" data-i18n-copy>Details Panel</span>
               </label>
             </div>
           </div>
@@ -2825,9 +2826,9 @@
             <div id="projectOverview">
               <div class="empty-state">
                 <div class="empty-state-icon">📂</div>
-                <h3>No Project Selected</h3>
-                <p>Create a new project or select an existing one to get started.</p>
-                <button class="btn btn-primary" onclick="projectManagerWindow.createNewProject()">
+                <h3 data-i18n-copy>No Project Selected</h3>
+                <p data-i18n-copy>Create a new project or select an existing one to get started.</p>
+                <button class="btn btn-primary" onclick="projectManagerWindow.createNewProject()" data-i18n-copy>
                   Create New Project
                 </button>
               </div>
@@ -2846,65 +2847,65 @@
           <!-- Details panel -->
           <div class="details-panel" id="detailsPanel" style="display: none">
             <div class="details-header">
-              <h4>📊 Details Panel</h4>
+              <h4 data-i18n-copy>📊 Details Panel</h4>
               <button
                 class="details-close-btn"
                 onclick="projectManagerWindow.toggleDetailsPanel()"
                 title="Close Details Panel"
-              >
+               data-i18n-copy-attrs="title">
                 ×
               </button>
             </div>
             <div class="details-content" id="detailsContent">
               <div class="details-section">
-                <h5>📁 Selection Info</h5>
+                <h5 data-i18n-copy>📁 Selection Info</h5>
                 <div id="selectionInfo">
-                  <p>No files selected</p>
+                  <p data-i18n-copy>No files selected</p>
                 </div>
               </div>
 
               <div class="details-section">
-                <h5>📊 Project Statistics</h5>
+                <h5 data-i18n-copy>📊 Project Statistics</h5>
                 <div id="projectDetailStats">
                   <div class="detail-stat">
-                    <span class="stat-label">Total Files:</span>
+                    <span class="stat-label" data-i18n-copy>Total Files:</span>
                     <span class="stat-value" id="totalFilesCount">0</span>
                   </div>
                   <div class="detail-stat">
-                    <span class="stat-label">Total Size:</span>
+                    <span class="stat-label" data-i18n-copy>Total Size:</span>
                     <span class="stat-value" id="totalSizeValue">0 B</span>
                   </div>
                   <div class="detail-stat">
-                    <span class="stat-label">File Types:</span>
+                    <span class="stat-label" data-i18n-copy>File Types:</span>
                     <span class="stat-value" id="fileTypesCount">0</span>
                   </div>
                 </div>
               </div>
 
               <div class="details-section">
-                <h5>🏷️ File Type Distribution</h5>
+                <h5 data-i18n-copy>🏷️ File Type Distribution</h5>
                 <div id="fileTypeDistribution">
-                  <p>No data available</p>
+                  <p data-i18n-copy>No data available</p>
                 </div>
               </div>
 
               <div class="details-section">
-                <h5>📝 Recent Activity</h5>
+                <h5 data-i18n-copy>📝 Recent Activity</h5>
                 <div id="recentActivity">
-                  <p>No recent activity</p>
+                  <p data-i18n-copy>No recent activity</p>
                 </div>
               </div>
 
               <div class="details-section">
-                <h5>🔧 Quick Actions</h5>
+                <h5 data-i18n-copy>🔧 Quick Actions</h5>
                 <div class="quick-actions">
-                  <button class="btn btn-sm btn-secondary" onclick="projectManagerWindow.selectAllFiles()">
+                  <button class="btn btn-sm btn-secondary" onclick="projectManagerWindow.selectAllFiles()" data-i18n-copy>
                     Select All
                   </button>
-                  <button class="btn btn-sm btn-secondary" onclick="projectManagerWindow.clearSelection()">
+                  <button class="btn btn-sm btn-secondary" onclick="projectManagerWindow.clearSelection()" data-i18n-copy>
                     Clear Selection
                   </button>
-                  <button class="btn btn-sm btn-primary" onclick="projectManagerWindow.analyzeProject()">
+                  <button class="btn btn-sm btn-primary" onclick="projectManagerWindow.analyzeProject()" data-i18n-copy>
                     Analyze Project
                   </button>
                 </div>
@@ -2916,92 +2917,92 @@
     </div>
 
     <div class="status-bar">
-      <span id="statusText">Ready</span>
-      <span id="saveStateIndicator" title="Project save state"></span>
-      <span id="fileCount">0 items</span>
+      <span id="statusText" data-i18n-copy>Ready</span>
+      <span id="saveStateIndicator" title="Project save state" data-i18n-copy-attrs="title"></span>
+      <span id="fileCount" data-i18n-copy>0 items</span>
     </div>
 
     <!-- New Project Modal -->
     <div id="newProjectModal" class="modal">
       <div class="modal-content">
         <div class="modal-header">
-          <h3>Create New Project</h3>
+          <h3 data-i18n-copy>Create New Project</h3>
           <button class="modal-close" onclick="projectManagerWindow.closeModal('newProjectModal')">&times;</button>
         </div>
         <div class="modal-body">
           <div class="form-group">
-            <label class="form-label">Project Name</label>
-            <input type="text" class="form-input" id="projectName" placeholder="Enter project name" />
+            <label class="form-label" data-i18n-copy>Project Name</label>
+            <input type="text" class="form-input" id="projectName" placeholder="Enter project name"  data-i18n-copy-attrs="placeholder"/>
           </div>
           <div class="form-group">
-            <label class="form-label">Description</label>
+            <label class="form-label" data-i18n-copy>Description</label>
             <textarea
               class="form-textarea"
               id="projectDescription"
               placeholder="Enter project description (optional)"
-            ></textarea>
+             data-i18n-copy-attrs="placeholder"></textarea>
           </div>
           <div class="form-group">
-            <label class="form-label">Location</label>
-            <input type="text" class="form-input" id="projectLocation" placeholder="Select project location" readonly />
+            <label class="form-label" data-i18n-copy>Location</label>
+            <input type="text" class="form-input" id="projectLocation" placeholder="Select project location" readonly  data-i18n-copy-attrs="placeholder"/>
             <button
               class="btn btn-secondary btn-sm"
               onclick="projectManagerWindow.selectProjectLocation()"
               style="margin-top: 8px"
-            >
+             data-i18n-copy>
               📁 Browse...
             </button>
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('newProjectModal')">Cancel</button>
-          <button class="btn btn-success" onclick="projectManagerWindow.createProject()">Create Project</button>
+          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('newProjectModal')" data-i18n-copy>Cancel</button>
+          <button class="btn btn-success" onclick="projectManagerWindow.createProject()" data-i18n-copy>Create Project</button>
         </div>
       </div>
     </div>
 
     <!-- Context Menus -->
     <div id="projectContextMenu" class="context-menu">
-      <div class="context-menu-item" onclick="projectManagerWindow.renameProject()">
+      <div class="context-menu-item" onclick="projectManagerWindow.renameProject()" data-i18n-copy>
         <span class="menu-icon">✏️</span>
         Rename Project
       </div>
-      <div class="context-menu-item" onclick="projectManagerWindow.duplicateProject()">
+      <div class="context-menu-item" onclick="projectManagerWindow.duplicateProject()" data-i18n-copy>
         <span class="menu-icon">📋</span>
         Duplicate Project
       </div>
-      <div class="context-menu-item" onclick="projectManagerWindow.exportProjectAs()">
+      <div class="context-menu-item" onclick="projectManagerWindow.exportProjectAs()" data-i18n-copy>
         <span class="menu-icon">📤</span>
         Export Project
       </div>
-      <div class="context-menu-item" onclick="projectManagerWindow.showProjectProperties()">
+      <div class="context-menu-item" onclick="projectManagerWindow.showProjectProperties()" data-i18n-copy>
         <span class="menu-icon">ℹ️</span>
         Properties
       </div>
-      <div class="context-menu-item danger" onclick="projectManagerWindow.deleteProject()">
+      <div class="context-menu-item danger" onclick="projectManagerWindow.deleteProject()" data-i18n-copy>
         <span class="menu-icon">🗑️</span>
         Delete Project
       </div>
     </div>
 
     <div id="folderContextMenu" class="context-menu">
-      <div class="context-menu-item" onclick="projectManagerWindow.addFilesToFolder()">
+      <div class="context-menu-item" onclick="projectManagerWindow.addFilesToFolder()" data-i18n-copy>
         <span class="menu-icon">📁</span>
         Add Files
       </div>
-      <div class="context-menu-item" onclick="projectManagerWindow.addSubfolder()">
+      <div class="context-menu-item" onclick="projectManagerWindow.addSubfolder()" data-i18n-copy>
         <span class="menu-icon">📂</span>
         New Subfolder
       </div>
-      <div class="context-menu-item" onclick="projectManagerWindow.renameFolder()">
+      <div class="context-menu-item" onclick="projectManagerWindow.renameFolder()" data-i18n-copy>
         <span class="menu-icon">✏️</span>
         Rename Folder
       </div>
-      <div class="context-menu-item" onclick="projectManagerWindow.openFolderInExplorer()">
+      <div class="context-menu-item" onclick="projectManagerWindow.openFolderInExplorer()" data-i18n-copy>
         <span class="menu-icon">🔍</span>
         Open in Explorer
       </div>
-      <div class="context-menu-item danger" onclick="projectManagerWindow.deleteFolder()">
+      <div class="context-menu-item danger" onclick="projectManagerWindow.deleteFolder()" data-i18n-copy>
         <span class="menu-icon">🗑️</span>
         Delete Folder
       </div>
@@ -3011,25 +3012,25 @@
     <div id="addFilesModal" class="modal">
       <div class="modal-content">
         <div class="modal-header">
-          <h3>Add Files to Project</h3>
+          <h3 data-i18n-copy>Add Files to Project</h3>
           <button class="modal-close" onclick="projectManagerWindow.closeModal('addFilesModal')">&times;</button>
         </div>
         <div class="modal-body">
           <div class="form-group">
-            <label class="form-label">File Management Options</label>
+            <label class="form-label" data-i18n-copy>File Management Options</label>
             <div style="margin: 15px 0">
-              <label class="radio-option" style="display: block; margin: 10px 0; cursor: pointer">
+              <label class="radio-option" style="display: block; margin: 10px 0; cursor: pointer" data-i18n-copy>
                 <input type="radio" name="fileHandling" value="copy" checked style="margin-right: 8px" />
-                <strong>Copy files to project data folder</strong> (Recommended)
-                <div style="margin-left: 24px; font-size: 0.9em; color: var(--pm-text-secondary); margin-top: 4px">
+                <strong data-i18n-copy>Copy files to project data folder</strong> (Recommended)
+                <div style="margin-left: 24px; font-size: 0.9em; color: var(--pm-text-secondary); margin-top: 4px" data-i18n-copy>
                   Files will be copied to: <code>[Project]/data/[folder]/</code><br />
                   This ensures files are always available with the project.
                 </div>
               </label>
               <label class="radio-option" style="display: block; margin: 10px 0; cursor: pointer">
                 <input type="radio" name="fileHandling" value="reference" style="margin-right: 8px" />
-                <strong>Reference files at original location</strong>
-                <div style="margin-left: 24px; font-size: 0.9em; color: var(--pm-text-secondary); margin-top: 4px">
+                <strong data-i18n-copy>Reference files at original location</strong>
+                <div style="margin-left: 24px; font-size: 0.9em; color: var(--pm-text-secondary); margin-top: 4px" data-i18n-copy>
                   Files will remain at their current location.<br />
                   Project will reference the original file paths.
                 </div>
@@ -3037,7 +3038,7 @@
             </div>
           </div>
           <div class="form-group">
-            <label class="form-label">Selected Files</label>
+            <label class="form-label" data-i18n-copy>Selected Files</label>
             <div
               id="selectedFilesList"
               style="
@@ -3054,8 +3055,8 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('addFilesModal')">Cancel</button>
-          <button class="btn btn-success" onclick="projectManagerWindow.processFilesWithOptions()">Add Files</button>
+          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('addFilesModal')" data-i18n-copy>Cancel</button>
+          <button class="btn btn-success" onclick="projectManagerWindow.processFilesWithOptions()" data-i18n-copy>Add Files</button>
         </div>
       </div>
     </div>
@@ -3068,7 +3069,7 @@
           projectManagerWindow.previewFile(projectManagerWindow.currentContextFileId);
           projectManagerWindow.hideFileContextMenu();
         "
-      >
+       data-i18n-copy>
         <span class="menu-icon">👁️</span>
         Preview File
       </div>
@@ -3078,7 +3079,7 @@
           projectManagerWindow.renameFile(projectManagerWindow.currentContextFileId);
           projectManagerWindow.hideFileContextMenu();
         "
-      >
+       data-i18n-copy>
         <span class="menu-icon">✏️</span>
         Rename File
       </div>
@@ -3088,7 +3089,7 @@
           projectManagerWindow.duplicateFile(projectManagerWindow.currentContextFileId);
           projectManagerWindow.hideFileContextMenu();
         "
-      >
+       data-i18n-copy>
         <span class="menu-icon">📋</span>
         Duplicate File
       </div>
@@ -3099,7 +3100,7 @@
           projectManagerWindow.deleteFile(projectManagerWindow.currentContextFileId);
           projectManagerWindow.hideFileContextMenu();
         "
-      >
+       data-i18n-copy>
         <span class="menu-icon">🗑️</span>
         Delete File
       </div>
@@ -3109,39 +3110,39 @@
     <div id="createSubfolderModal" class="modal">
       <div class="modal-content">
         <div class="modal-header">
-          <h3>📁 Create New Subfolder</h3>
+          <h3 data-i18n-copy>📁 Create New Subfolder</h3>
           <span class="close" onclick="projectManagerWindow.closeModal('createSubfolderModal')">&times;</span>
         </div>
         <div class="modal-body">
           <div class="form-group">
-            <label for="subfolderName">Subfolder Name:</label>
-            <input type="text" id="subfolderName" placeholder="Enter subfolder name..." />
+            <label for="subfolderName" data-i18n-copy>Subfolder Name:</label>
+            <input type="text" id="subfolderName" placeholder="Enter subfolder name..."  data-i18n-copy-attrs="placeholder"/>
           </div>
           <div class="form-group">
-            <label for="subfolderIcon">Icon:</label>
+            <label for="subfolderIcon" data-i18n-copy>Icon:</label>
             <select id="subfolderIcon">
-              <option value="📁">📁 Default Folder</option>
-              <option value="🧬">🧬 Genomes</option>
-              <option value="📋">📋 Annotations</option>
-              <option value="🔄">🔄 Variants</option>
-              <option value="📊">📊 Reads</option>
-              <option value="📈">📈 Analysis</option>
-              <option value="🔬">🔬 Experiments</option>
-              <option value="📚">📚 Documentation</option>
-              <option value="⚙️">⚙️ Tools</option>
-              <option value="🎯">🎯 Results</option>
+              <option value="📁" data-i18n-copy>📁 Default Folder</option>
+              <option value="🧬" data-i18n-copy>🧬 Genomes</option>
+              <option value="📋" data-i18n-copy>📋 Annotations</option>
+              <option value="🔄" data-i18n-copy>🔄 Variants</option>
+              <option value="📊" data-i18n-copy>📊 Reads</option>
+              <option value="📈" data-i18n-copy>📈 Analysis</option>
+              <option value="🔬" data-i18n-copy>🔬 Experiments</option>
+              <option value="📚" data-i18n-copy>📚 Documentation</option>
+              <option value="⚙️" data-i18n-copy>⚙️ Tools</option>
+              <option value="🎯" data-i18n-copy>🎯 Results</option>
             </select>
           </div>
           <div class="form-group">
-            <label for="subfolderDescription">Description (optional):</label>
+            <label for="subfolderDescription" data-i18n-copy>Description (optional):</label>
             <textarea
               id="subfolderDescription"
               placeholder="Brief description of this folder's purpose..."
               rows="2"
-            ></textarea>
+             data-i18n-copy-attrs="placeholder"></textarea>
           </div>
           <div class="form-group">
-            <label>Location:</label>
+            <label data-i18n-copy>Location:</label>
             <div
               id="currentFolderPath"
               style="
@@ -3158,10 +3159,10 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('createSubfolderModal')">
+          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('createSubfolderModal')" data-i18n-copy>
             Cancel
           </button>
-          <button class="btn btn-primary" onclick="projectManagerWindow.createSubfolderFromModal()">
+          <button class="btn btn-primary" onclick="projectManagerWindow.createSubfolderFromModal()" data-i18n-copy>
             Create Subfolder
           </button>
         </div>
@@ -3172,21 +3173,21 @@
     <div id="renameFileModal" class="modal">
       <div class="modal-content">
         <div class="modal-header">
-          <h3>✏️ Rename File</h3>
+          <h3 data-i18n-copy>✏️ Rename File</h3>
           <span class="close" onclick="projectManagerWindow.closeModal('renameFileModal')">&times;</span>
         </div>
         <div class="modal-body">
           <div class="form-group">
-            <label for="renameFileName">New File Name:</label>
+            <label for="renameFileName" data-i18n-copy>New File Name:</label>
             <input
               type="text"
               id="renameFileName"
               placeholder="Enter new file name..."
               onkeypress="if (event.key === 'Enter') projectManagerWindow.confirmRenameFile();"
-            />
+             data-i18n-copy-attrs="placeholder"/>
           </div>
           <div class="form-group">
-            <label>Current Name:</label>
+            <label data-i18n-copy>Current Name:</label>
             <div
               id="currentFileName"
               style="
@@ -3203,8 +3204,8 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('renameFileModal')">Cancel</button>
-          <button class="btn btn-primary" onclick="projectManagerWindow.confirmRenameFile()">Rename</button>
+          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('renameFileModal')" data-i18n-copy>Cancel</button>
+          <button class="btn btn-primary" onclick="projectManagerWindow.confirmRenameFile()" data-i18n-copy>Rename</button>
         </div>
       </div>
     </div>

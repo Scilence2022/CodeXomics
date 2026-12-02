@@ -19,6 +19,7 @@ const DEFAULT_LANGUAGE = 'en';
 // Current language state
 let currentLanguage = DEFAULT_LANGUAGE;
 let isInitialized = false;
+const readOnlyContents = new Set();
 
 /**
  * Get the path to the locales directory
@@ -43,13 +44,15 @@ async function init(language = DEFAULT_LANGUAGE) {
   }
 
   const localesPath = getLocalesPath();
+  if (!SUPPORTED_LANGUAGES.includes(language)) language = DEFAULT_LANGUAGE;
 
   try {
     await i18next.use(Backend).init({
       lng: language,
       fallbackLng: DEFAULT_LANGUAGE,
       supportedLngs: SUPPORTED_LANGUAGES,
-      ns: ['common', 'menu', 'dialogs', 'notifications'],
+      preload: SUPPORTED_LANGUAGES,
+      ns: ['common', 'menu', 'dialogs', 'notifications', 'ui'],
       defaultNS: 'common',
       backend: {
         loadPath: path.join(localesPath, '{{lng}}', '{{ns}}.json'),
@@ -96,8 +99,7 @@ function t(key, options = {}) {
  */
 async function changeLanguage(lang) {
   if (!SUPPORTED_LANGUAGES.includes(lang)) {
-    console.warn(`[i18n-main] Unsupported language: ${lang}, falling back to ${DEFAULT_LANGUAGE}`);
-    lang = DEFAULT_LANGUAGE;
+    throw new Error('Unsupported interface language');
   }
 
   if (!isInitialized) {
@@ -142,18 +144,52 @@ function isReady() {
   return isInitialized;
 }
 
+function interfaceCopy(source) {
+  const copy = i18next.getResource?.(currentLanguage, 'ui', 'messages');
+  return copy && Object.hasOwn(copy, source) ? copy[source] : source;
+}
+
+function publishReadOnlyLocale(contents) {
+  if (contents.isDestroyed()) return;
+  try {
+    contents.send('interface-locale', {
+      language: currentLanguage,
+      messages: i18next.getResource?.(currentLanguage, 'ui', 'messages') || {},
+    });
+  } catch (error) {
+    console.warn('[i18n-main] Could not notify a viewer of the language change:', error);
+  }
+}
+
+/** Narrow viewers receive locale data without gaining invoke access in preload. */
+function registerReadOnlyWindow(window) {
+  const contents = window.webContents;
+  readOnlyContents.add(contents);
+  contents.on('did-finish-load', () => publishReadOnlyLocale(contents));
+  contents.once('destroyed', () => readOnlyContents.delete(contents));
+}
+
 /**
  * Setup IPC handlers for language-related events
- * @param {function} onLanguageChange - Callback when language changes
+ * @param {Object} options - Persistence and notification callbacks
+ * @param {function} options.persistLanguage - Validate the sender and persist the preference
+ * @param {function} [options.onLanguageChange] - Update the application after a committed change
  */
-function setupIPC(onLanguageChange) {
-  // Handle language change requests from renderer
+function setupIPC({ onLanguageChange, persistLanguage }) {
+  let pendingChange = Promise.resolve();
   ipcMain.handle('i18n:changeLanguage', async (event, lang) => {
-    await changeLanguage(lang);
-    if (typeof onLanguageChange === 'function') {
-      onLanguageChange(lang);
-    }
-    return { success: true, language: lang };
+    const change = pendingChange.then(async () => {
+      if (!SUPPORTED_LANGUAGES.includes(lang)) throw new Error('Unsupported interface language');
+      persistLanguage(event, lang);
+      if (lang !== currentLanguage) {
+        await changeLanguage(lang);
+        for (const contents of readOnlyContents) publishReadOnlyLocale(contents);
+        onLanguageChange?.(currentLanguage);
+      }
+      return { success: true, language: currentLanguage };
+    });
+    pendingChange = change.catch(() => {});
+    return change;
   });
 
   // Handle language query from renderer
@@ -182,6 +218,8 @@ module.exports = {
   getSupportedLanguages,
   isReady,
   setupIPC,
+  interfaceCopy,
+  registerReadOnlyWindow,
   SUPPORTED_LANGUAGES,
   DEFAULT_LANGUAGE,
 };
