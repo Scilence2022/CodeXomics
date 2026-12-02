@@ -2,9 +2,17 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
+import I18nManager from '../../src/renderer/modules/I18nManager.js';
+import UIManager from '../../src/renderer/modules/UIManager.js';
+import common from '../../src/locales/zh-CN/common.json';
+import ui from '../../src/locales/zh-CN/ui.json';
 
 const SERVICE_PATH = path.join(process.cwd(), 'src/renderer/modules/chat/services/ProteinService.js');
 const CHAT_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/ChatManager.js');
+const WORKSPACE = new DOMParser().parseFromString(
+  fs.readFileSync(path.join(process.cwd(), 'src/renderer/index.html'), 'utf-8'),
+  'text/html'
+);
 const TEST_PDB = [
   'HEADER    TEST PROTEIN',
   'ATOM      1  CA  ALA A   1      11.104  13.207   9.447  1.00 95.00           C',
@@ -32,31 +40,29 @@ describe('ProteinService - PDB & AlphaFold Merging', () => {
   let mockChatManager;
 
   beforeEach(() => {
-    // Clean up DOM between tests
-    const existing = document.querySelector('.protein-results-sidebar');
-    if (existing) {
-      existing.remove();
+    localStorage.clear();
+    document.body.innerHTML = '<main class="main-content sidebar-collapsed"></main>';
+    const main = document.querySelector('main');
+    for (const id of ['sidebarRail', 'sidebar', 'sidebarSplitter']) {
+      main.appendChild(WORKSPACE.getElementById(id).cloneNode(true));
     }
-    const style = document.getElementById('protein-sidebar-styles');
-    if (style) {
-      style.remove();
-    }
-
-    mockApp = {};
+    mockApp = { tabManager: { updateCurrentTabSidebarPanel: vi.fn() } };
+    mockApp.uiManager = new UIManager(mockApp);
+    clearTimeout(mockApp.uiManager._uiInitializationTimer);
+    mockApp.uiManager.initializeSidebarViews();
     mockChatManager = {
       performAlphaFoldSearch: vi.fn(),
       openProteinViewer: vi.fn().mockResolvedValue({ success: true }),
-      services: {
-        ui: {
-          addAlphaFoldSidebarStyles: vi.fn(),
-        },
-      },
+      services: {},
     };
 
     service = createService(mockApp, mockChatManager);
   });
 
   afterEach(() => {
+    mockApp.uiManager._sidebarViewObserver?.disconnect();
+    document.body.replaceChildren();
+    document.documentElement.lang = 'en';
     delete window.electronAPI;
     delete window.proteinStructureViewer;
     vi.unstubAllGlobals();
@@ -279,10 +285,11 @@ describe('ProteinService - PDB & AlphaFold Merging', () => {
     expect(service.tabs[0].results[0].structureType).toBe('AlphaFold');
     expect(service.activeTabId).toBe(service.tabs[0].id);
 
-    // Sidebar DOM should be visible
-    const sidebar = document.querySelector('.protein-results-sidebar');
-    expect(sidebar).not.toBeNull();
-    expect(sidebar.classList.contains('visible')).toBe(true);
+    const panel = document.querySelector('#sidebarViewExplore > #proteinStructuresSection');
+    expect(panel.style.display).toBe('block');
+    expect(mockApp.uiManager.getActiveSidebarView()).toBe('explore');
+    expect(document.getElementById('sidebar').classList.contains('collapsed')).toBe(false);
+    expect(mockApp.tabManager.updateCurrentTabSidebarPanel).not.toHaveBeenCalled();
   });
 
   it('should create a new tab for PDB results if no tab exists', async () => {
@@ -378,8 +385,7 @@ describe('ProteinService - PDB & AlphaFold Merging', () => {
     expect(badge.textContent).toContain('PDB');
 
     // Switch to AlphaFold tab
-    service.activeTabId = service.tabs[0].id;
-    service.refreshSidebarUI();
+    document.querySelector('.protein-tab-button').click();
     resultItems = document.querySelectorAll('.protein-result-item');
     expect(resultItems.length).toBe(1);
     badge = resultItems[0].querySelector('.structure-badge');
@@ -448,13 +454,13 @@ describe('ProteinService - PDB & AlphaFold Merging', () => {
     expect(service.activeTabId).toBe(tab1Id);
 
     // Close remaining tab
-    service.closeProteinSidebarTab(tab1Id);
+    document.querySelector('.protein-tab-close').click();
     expect(service.tabs.length).toBe(0);
     expect(service.activeTabId).toBeNull();
 
-    // Sidebar should not be visible anymore
-    const sidebar = document.querySelector('.protein-results-sidebar');
-    expect(sidebar.classList.contains('visible')).toBe(false);
+    const panel = document.getElementById('proteinStructuresSection');
+    expect(panel.style.display).toBe('none');
+    expect(panel.dataset.restorable).toBe('false');
   });
 
   it('should display different genes as separate tabs in the same sidebar', async () => {
@@ -472,15 +478,55 @@ describe('ProteinService - PDB & AlphaFold Merging', () => {
       geneName: 'BRCA1',
     });
 
-    // Assert that we have exactly 1 sidebar in the document body
-    const sidebars = document.querySelectorAll('.protein-results-sidebar');
-    expect(sidebars.length).toBe(1);
-
-    // Assert that both tabs are rendered in the sidebar's tab bar
-    const tabButtons = sidebars[0].querySelectorAll('.tab-button');
+    const tabButtons = document.querySelectorAll('#proteinStructuresSection .protein-tab-button');
     expect(tabButtons.length).toBe(2);
     expect(tabButtons[0].textContent).toContain('TP53');
     expect(tabButtons[1].textContent).toContain('BRCA1');
+  });
+
+  it('restores the closed panel with the selected search and its database action', async () => {
+    const pdbUrl = 'https://www.rcsb.org/structure/1TUP';
+    await service.renderProteinStructureResults({
+      results: [{ pdbId: '1TUP', pdbUrl }],
+      searchType: 'PDB',
+      geneName: 'TP53',
+    });
+    const activeTabId = service.activeTabId;
+    const panel = document.getElementById('proteinStructuresSection');
+    mockApp.uiManager.closePanel(panel.id);
+    await Promise.resolve();
+
+    expect(panel.style.display).toBe('none');
+    document.querySelector('.sidebar-restore-chip[data-panel="proteinStructuresSection"]').click();
+    expect(panel.style.display).toBe('block');
+    expect(service.activeTabId).toBe(activeTabId);
+    expect(mockApp.tabManager.updateCurrentTabSidebarPanel).not.toHaveBeenCalled();
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    panel.querySelector('.view-page-btn').click();
+    expect(open).toHaveBeenCalledWith(pdbUrl, '_blank', 'noopener,noreferrer');
+  });
+
+  it('updates panel text in Chinese while preserving search data and existing controls', async () => {
+    const i18n = new I18nManager();
+    vi.stubGlobal('i18nManager', i18n);
+    const title = '<p>Example structure</p>';
+    await service.renderProteinStructureResults({
+      results: [{ pdbId: '1TUP', title }],
+      searchType: 'PDB',
+      geneName: 'TP53',
+    });
+    const panel = document.getElementById('proteinStructuresSection');
+    const viewerButton = panel.querySelector('.view-structure');
+
+    i18n.commitLanguage('zh-CN', { ui, common }, {});
+
+    expect(panel.querySelector('h3').textContent).toBe('蛋白质结构');
+    expect(panel.querySelector('.protein-title').textContent).toBe(title);
+    expect(panel.querySelector('.protein-title p')).toBeNull();
+    expect(panel.querySelector('.protein-tab-close').getAttribute('aria-label')).toBe('关闭搜索：TP53 (PDB)');
+    expect(viewerButton.textContent).toContain('查看三维结构');
+    viewerButton.click();
+    expect(mockChatManager.openProteinViewer).toHaveBeenCalledWith({ geneName: '1TUP', pdbId: '1TUP' });
   });
 
   it('should reuse persistent ProteinService instance inside ToolExecutionService', async () => {
@@ -645,7 +691,7 @@ describe('ProteinService - PDB search with no hits', () => {
   let service;
 
   beforeEach(() => {
-    service = createService({}, { services: { ui: { addAlphaFoldSidebarStyles: vi.fn() } } });
+    service = createService({}, {});
   });
 
   afterEach(() => {
