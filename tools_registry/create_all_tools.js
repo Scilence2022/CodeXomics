@@ -417,8 +417,8 @@ class ToolDefinitionCreator {
       },
       load_wig_tracks: {
         category: 'file_operations',
-        description: 'Load WIG track files (multiple files supported) directly by file paths',
-        keywords: ['load', 'wig', 'tracks', 'multiple', 'coverage'],
+        description: 'Load WIG, BigWig, or BedGraph track files by path',
+        keywords: ['load', 'wig', 'bigwig', 'bedgraph', 'tracks', 'multiple', 'coverage'],
         priority: 1,
       },
       load_operon_file: {

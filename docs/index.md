@@ -73,7 +73,7 @@ Load a genome with **File → Load File → Genome File**. To use the ChatBox, o
 
 ### Genome Visualization
 
-- Browse FASTA and GenBank genomes with annotations, variants, SAM/BAM alignments, and WIG/BigWig tracks. [Supported inputs](user-guides/GETTING_STARTED.md#load-data)
+- Browse FASTA and GenBank genomes with annotations, variants, SAM/BAM alignments, and WIG, BigWig, and BedGraph tracks. [Supported inputs](user-guides/GETTING_STARTED.md#load-data)
 - Queue sequence edits and export a separate GenBank file. [Sequence editing](user-guides/USER_GUIDE.md#sequence-editing)
 
 ### AI-Assisted Analysis

@@ -224,6 +224,9 @@ function registerProjectIpcHandlers(deps) {
               'wig',
               'bw',
               'bigwig',
+              'bedgraph',
+              'bdg',
+              'gz',
               'bed',
               'gb',
               'gbk',
@@ -930,6 +933,7 @@ function registerProjectIpcHandlers(deps) {
 
   // Helper function to determine file type from extension
   function getFileTypeFromExtension(fileName) {
+    if (/\.(bedgraph|bdg)(?:\.gz)?$/i.test(fileName)) return 'wig';
     const ext = fileName.toLowerCase().split('.').pop();
     const typeMap = {
       fasta: ['fasta', 'fa', 'fas'],
@@ -1591,6 +1595,7 @@ function registerProjectIpcHandlers(deps) {
     }
 
     // Extension-based categorization (medium priority)
+    if (/\.(bedgraph|bdg)(?:\.gz)?$/i.test(fileName)) return 'tracks';
     switch (extension) {
       case '.fasta':
       case '.fa':

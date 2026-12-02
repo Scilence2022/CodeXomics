@@ -720,6 +720,7 @@ class LLMContextService {
       'load variant',
       'load reads',
       'load wig',
+      'load bedgraph',
       'load operon',
       // UI action patterns
       'open new tab',
@@ -1172,8 +1173,8 @@ The genome file has been loaded and is ready for analysis.`;
 
       case 'load_wig_tracks':
         return result.result?.success
-          ? `✅ WIG tracks loaded successfully. ${result.result.count || 1} file(s) processed.`
-          : 'WIG tracks loading completed with potential issues.';
+          ? `✅ Quantitative tracks loaded successfully. ${result.result.count || 1} file(s) processed.`
+          : 'Quantitative track loading completed with potential issues.';
 
       case 'load_operon_file':
         return result.result?.success

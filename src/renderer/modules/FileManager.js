@@ -11,8 +11,10 @@ const fileManagerImportExtensions = {
   annotation: ['.gff', '.gff3', '.gtf', '.bed'],
   variant: ['.vcf'],
   reads: ['.sam', '.bam'],
-  track: ['.wig', '.bw', '.bigwig'],
+  track: ['.wig', '.bw', '.bigwig', '.bedgraph', '.bdg'],
 };
+
+const bedGraphExtension = /\.(?:bedgraph|bdg)(?:\.gz)?$/i;
 
 class FileManager {
   constructor(genomeBrowser) {
@@ -60,6 +62,11 @@ class FileManager {
     }
   }
 
+  static isQuantitativeTrackFile(filePath) {
+    const extension = filePath.toLowerCase().match(/\.[^.]+$/)?.[0];
+    return fileManagerImportExtensions.track.includes(extension) || bedGraphExtension.test(filePath);
+  }
+
   async openFile() {
     await this.openSpecificFileType('any');
   }
@@ -83,7 +90,8 @@ class FileManager {
         { name: 'All Files', extensions: ['*'] },
       ],
       tracks: [
-        { name: 'Track Files', extensions: ['wig', 'bw', 'bigwig'] },
+        { name: 'Track Files', extensions: fileManagerImportExtensions.track.map(extension => extension.slice(1)) },
+        { name: 'Gzip Files', extensions: ['gz'] },
         { name: 'All Files', extensions: ['*'] },
       ],
       operon: [
@@ -113,9 +121,7 @@ class FileManager {
             'vcf',
             'sam',
             'bam',
-            'wig',
-            'bw',
-            'bigwig',
+            ...fileManagerImportExtensions.track.map(extension => extension.slice(1)),
             'fastq',
             'fq',
             'json',
@@ -175,7 +181,7 @@ class FileManager {
       }
 
       if (fileType === 'tracks' && filePaths.length > 1) {
-        await this.loadMultipleWIGFiles(filePaths);
+        await this.loadMultipleWIGFiles(filePaths, options);
       } else if (fileType === 'operon') {
         await this.loadOperonFile(filePaths[0]);
       } else if (fileType === 'blast') {
@@ -931,15 +937,19 @@ class FileManager {
         await this.parseBAM();
         break;
       case '.wig':
-        await this.parseWIG();
+        await this.parseWIG(options);
+        break;
+      case '.bedgraph':
+      case '.bdg':
+        await this.parseBedGraph(options);
         break;
       case '.bw':
       case '.bigwig':
-        await this.parseBigWig();
+        await this.parseBigWig(options);
         break;
       default:
         throw new Error(
-          `Unsupported file format: ${extension}${isGzipped ? ' (gzipped)' : ''}. Supported formats: FASTA (.fasta, .fa, .fas, .fna), GenBank (.gb, .gbk, .gbff, .genbank), GFF (.gff, .gtf), BED (.bed), VCF (.vcf), SAM (.sam), WIG (.wig), BigWig (.bw, .bigwig). Compressed files (.gz) are also supported.`
+          `Unsupported file format: ${extension}${isGzipped ? ' (gzipped)' : ''}. Supported formats: FASTA (.fasta, .fa, .fas, .fna), GenBank (.gb, .gbk, .gbff, .genbank), GFF (.gff, .gtf), BED (.bed), VCF (.vcf), SAM (.sam), WIG (.wig), BigWig (.bw, .bigwig), BedGraph (.bedgraph, .bdg). Compressed files (.gz) are also supported.`
         );
     }
   }
@@ -2031,6 +2041,7 @@ Original error: ${error.message}`;
   getFileTypeFromExtension(extension, fileName = extension) {
     const genomeFormat = fileManagerGenomeFormats.getGenomeFileFormat(fileName);
     if (genomeFormat) return genomeFormat === 'fasta' ? 'FASTA' : 'GenBank';
+    if (bedGraphExtension.test(fileName)) return 'BedGraph';
 
     const typeMap = {
       '.bed': 'BED',
@@ -2048,7 +2059,7 @@ Original error: ${error.message}`;
     return typeMap[extension] || 'Unknown';
   }
 
-  async parseWIG() {
+  async parseWIG(options = {}) {
     console.log('Starting WIG parsing...');
     const lines = this.currentFile.data.split('\n');
     console.log(`Total lines to parse: ${lines.length}`);
@@ -2081,6 +2092,7 @@ Original error: ${error.message}`;
         // Allow UI to update for large files
         if (totalLines > 10000) {
           await new Promise(resolve => setTimeout(resolve, 0));
+          this.assertFileImportActive(options);
         }
       }
 
@@ -2202,86 +2214,124 @@ Original error: ${error.message}`;
 
     if (Object.keys(wigTracks).length === 0) throw new Error('No WIG track or step declaration found');
 
-    // Store WIG tracks data - merge with existing tracks instead of replacing
-    const existingWIGTracks = this.genomeBrowser.currentWIGTracks || {};
-
-    // Handle track name conflicts by renaming duplicates
-    Object.keys(wigTracks).forEach(trackName => {
-      let finalTrackName = trackName;
-      let counter = 1;
-
-      // If track name already exists, add a number suffix
-      while (existingWIGTracks[finalTrackName]) {
-        finalTrackName = `${trackName}_${counter}`;
-        counter++;
-      }
-
-      // If we had to rename, update the track name
-      if (finalTrackName !== trackName) {
-        wigTracks[finalTrackName] = wigTracks[trackName];
-        wigTracks[finalTrackName].name = finalTrackName;
-        delete wigTracks[trackName];
-        console.log(`Renamed duplicate track "${trackName}" to "${finalTrackName}"`);
-      }
-    });
-
-    // Merge new tracks with existing tracks
-    this.genomeBrowser.currentWIGTracks = { ...existingWIGTracks, ...wigTracks };
-
-    // Update stable track order
-    if (!this.genomeBrowser.wigTrackOrder) {
-      this.genomeBrowser.wigTrackOrder = [];
-    }
-
-    Object.keys(wigTracks).forEach(trackName => {
-      if (!this.genomeBrowser.wigTrackOrder.includes(trackName)) {
-        this.genomeBrowser.wigTrackOrder.push(trackName);
-      }
-    });
-
-    const totalTracksAfterMerge = Object.keys(this.genomeBrowser.currentWIGTracks).length;
-    const newTracksCount = Object.keys(wigTracks).length;
-
-    console.log(`Merged ${newTracksCount} new WIG tracks. Total tracks: ${totalTracksAfterMerge}`);
-
-    // Log track statistics
-    Object.entries(wigTracks).forEach(([trackName, track]) => {
-      const totalDataPoints = Object.values(track.data).reduce((sum, chrData) => sum + chrData.length, 0);
-      console.log(
-        `WIG Track "${trackName}": ${totalDataPoints} data points across ${Object.keys(track.data).length} chromosomes`
-      );
-    });
-
-    this.genomeBrowser.updateStatus(`Added ${newTracksCount} WIG track(s). Total: ${totalTracksAfterMerge} tracks`);
-
-    // Update all tabs with new WIG data
-    if (this.genomeBrowser.tabManager) {
-      this.genomeBrowser.tabManager.onAdditionalFileLoaded(
-        'wig',
-        this.genomeBrowser.currentWIGTracks,
-        this.currentFile?.path
-      );
-    }
-
-    // Only auto-enable WIG tracks if this is not part of a multiple file loading operation
-    // (to avoid multiple calls that cause duplication)
-    if (!this._isLoadingMultipleWIGFiles) {
-      this.autoEnableTracksForFileType('.wig');
-    }
-
-    // If we already have sequence data, refresh the view (only for single file loading)
-    if (!this._isLoadingMultipleWIGFiles) {
-      const currentChr = document.getElementById('chromosomeSelect').value;
-      if (currentChr && this.genomeBrowser.currentSequence && this.genomeBrowser.currentSequence[currentChr]) {
-        this.genomeBrowser.displayGenomeView(currentChr, this.genomeBrowser.currentSequence[currentChr]);
-      }
-    }
-
-    // Update loaded files list
-    this.updateLoadedFilesList();
+    this.assertFileImportActive(options);
+    this.addQuantitativeTracks(Object.values(wigTracks), 'WIG', '.wig');
   }
 
-  async parseBigWig() {
+  async parseBedGraph(options = {}) {
+    const { data, info } = this.currentFile;
+    const defaultName = info.name.replace(bedGraphExtension, '') || 'BedGraph';
+    const tracks = [];
+    let track = null;
+    let header = {};
+    let lineNumber = 0;
+    let nextYield = 1024 * 1024;
+    const coordinatePattern = /^\d+$/;
+    const valuePattern = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+
+    this.genomeBrowser.updateStatus('Parsing BedGraph file...');
+    for (let offset = 0; offset < data.length; ) {
+      const newline = data.indexOf('\n', offset);
+      const lineEnd = newline === -1 ? data.length : newline;
+      const line = data.slice(offset, lineEnd).trim();
+      offset = lineEnd + 1;
+      lineNumber++;
+
+      if (offset >= nextYield) {
+        nextYield = offset + 1024 * 1024;
+        await new Promise(resolve => setTimeout(resolve, 0));
+        this.assertFileImportActive(options);
+      }
+
+      if (!line || line.startsWith('#') || /^browser(?:\s|$)/i.test(line)) continue;
+      if (/^track(?:\s|$)/i.test(line)) {
+        header = this.parseWIGTrackLine(line);
+        track = null;
+        continue;
+      }
+
+      const fields = line.split(/\s+/);
+      const [chromosome, startText, endText, valueText] = fields;
+      const start = Number(startText);
+      const end = Number(endText);
+      const value = Number(valueText);
+      if (
+        fields.length !== 4 ||
+        !coordinatePattern.test(startText) ||
+        !coordinatePattern.test(endText) ||
+        !Number.isSafeInteger(start) ||
+        !Number.isSafeInteger(end) ||
+        end <= start ||
+        !valuePattern.test(valueText) ||
+        !Number.isFinite(value)
+      ) {
+        throw new Error(
+          `Invalid BedGraph data at line ${lineNumber}: expected chromosome, start, end, and a finite value`
+        );
+      }
+
+      if (!track) {
+        track = {
+          name: header.name || defaultName,
+          description: header.description || '',
+          type: 'bedGraph',
+          color: header.color || '0,0,0',
+          visibility: header.visibility || 'full',
+          autoScale: header.autoScale !== 'off',
+          viewLimits: header.viewLimits || null,
+          maxHeightPixels: header.maxHeightPixels || null,
+          data: Object.create(null),
+        };
+        tracks.push(track);
+      }
+
+      // BedGraph already uses zero-based, half-open intervals.
+      (track.data[chromosome] ??= []).push({ start, end, value });
+    }
+
+    if (tracks.length === 0) throw new Error('No BedGraph data found');
+    for (const track of tracks) {
+      for (const intervals of Object.values(track.data)) {
+        intervals.sort((a, b) => a.start - b.start || a.end - b.end);
+      }
+    }
+
+    this.assertFileImportActive(options);
+    this.addQuantitativeTracks(tracks, 'BedGraph', '.bedgraph');
+  }
+
+  addQuantitativeTracks(tracks, format, extension) {
+    const browser = this.genomeBrowser;
+    const mergedTracks = { ...browser.currentWIGTracks };
+    const order = [...(browser.wigTrackOrder || Object.keys(mergedTracks))];
+    for (const track of tracks) {
+      let name = track.name;
+      let suffix = 1;
+      while (name in mergedTracks) {
+        name = `${track.name}_${suffix++}`;
+      }
+      mergedTracks[name] = { ...track, name };
+      if (!order.includes(name)) order.push(name);
+    }
+    browser.currentWIGTracks = mergedTracks;
+    browser.wigTrackOrder = order;
+
+    this.updateLoadedFilesList();
+    browser.updateStatus(
+      `Added ${tracks.length} ${format} track(s). Total: ${Object.keys(mergedTracks).length} tracks`
+    );
+    browser.tabManager?.onAdditionalFileLoaded('wig', mergedTracks, this.currentFile?.path);
+
+    if (!this._isLoadingMultipleWIGFiles) {
+      this.autoEnableTracksForFileType(extension);
+      const chromosome = document.getElementById('chromosomeSelect')?.value;
+      if (chromosome && browser.currentSequence?.[chromosome]) {
+        browser.displayGenomeView(chromosome, browser.currentSequence[chromosome]);
+      }
+    }
+  }
+
+  async parseBigWig(options = {}) {
     console.log('Starting BigWig parsing...');
     const filePath = this.currentFile.path;
 
@@ -2303,12 +2353,8 @@ Original error: ${error.message}`;
 
       // Create a new track for this BigWig file
       const fileName = this.currentFile.info.name.replace(/\.(bw|bigwig)$/i, '');
-      const wigTracks = {};
-
-      // Create track object
-      const trackName = fileName;
-      const currentTrack = {
-        name: trackName,
+      const track = {
+        name: fileName,
         description: `BigWig track from ${fileName}`,
         type: 'wiggle_0',
         color: '0,0,0',
@@ -2320,82 +2366,10 @@ Original error: ${error.message}`;
         bigWigFile: filePath, // Store the file path for on-demand loading
       };
 
-      wigTracks[currentTrack.name] = currentTrack;
-
-      // For BigWig, we don't load all data upfront - we'll load it on demand
-      // So we just initialize the track structure
-
-      // Store WIG tracks data - merge with existing tracks instead of replacing
-      const existingWIGTracks = this.genomeBrowser.currentWIGTracks || {};
-
-      // Handle track name conflicts by renaming duplicates
-      Object.keys(wigTracks).forEach(trackName => {
-        let finalTrackName = trackName;
-        let counter = 1;
-
-        // If track name already exists, add a number suffix
-        while (existingWIGTracks[finalTrackName]) {
-          finalTrackName = `${trackName}_${counter}`;
-          counter++;
-        }
-
-        // If we had to rename, update the track name
-        if (finalTrackName !== trackName) {
-          wigTracks[finalTrackName] = wigTracks[trackName];
-          wigTracks[finalTrackName].name = finalTrackName;
-          delete wigTracks[trackName];
-          console.log(`Renamed duplicate track "${trackName}" to "${finalTrackName}"`);
-        }
-      });
-
-      // Merge new tracks with existing tracks
-      this.genomeBrowser.currentWIGTracks = { ...existingWIGTracks, ...wigTracks };
-
-      // Update stable track order
-      if (!this.genomeBrowser.wigTrackOrder) {
-        this.genomeBrowser.wigTrackOrder = [];
-      }
-
-      Object.keys(wigTracks).forEach(trackName => {
-        if (!this.genomeBrowser.wigTrackOrder.includes(trackName)) {
-          this.genomeBrowser.wigTrackOrder.push(trackName);
-        }
-      });
-
-      const totalTracksAfterMerge = Object.keys(this.genomeBrowser.currentWIGTracks).length;
-      const newTracksCount = Object.keys(wigTracks).length;
-
-      console.log(`Merged ${newTracksCount} new BigWig tracks. Total tracks: ${totalTracksAfterMerge}`);
-
-      this.genomeBrowser.updateStatus(
-        `Added ${newTracksCount} BigWig track(s). Total: ${totalTracksAfterMerge} tracks`
-      );
-
-      // Update all tabs with new BigWig data
-      if (this.genomeBrowser.tabManager) {
-        this.genomeBrowser.tabManager.onAdditionalFileLoaded(
-          'wig',
-          this.genomeBrowser.currentWIGTracks,
-          this.currentFile?.path
-        );
-      }
-
-      // Only auto-enable BigWig tracks if this is not part of a multiple file loading operation
-      if (!this._isLoadingMultipleWIGFiles) {
-        this.autoEnableTracksForFileType('.bw');
-      }
-
-      // If we already have sequence data, refresh the view (only for single file loading)
-      if (!this._isLoadingMultipleWIGFiles) {
-        const currentChr = document.getElementById('chromosomeSelect').value;
-        if (currentChr && this.genomeBrowser.currentSequence && this.genomeBrowser.currentSequence[currentChr]) {
-          this.genomeBrowser.displayGenomeView(currentChr, this.genomeBrowser.currentSequence[currentChr]);
-        }
-      }
-
-      // Update loaded files list
-      this.updateLoadedFilesList();
+      this.assertFileImportActive(options);
+      this.addQuantitativeTracks([track], 'BigWig', '.bw');
     } catch (error) {
+      if (options.signal?.aborted || error?.name === 'AbortError') throw error;
       console.error('Error parsing BigWig file:', error);
       throw new Error(`Failed to parse BigWig file: ${error.message}`);
     }
@@ -2496,8 +2470,10 @@ Original error: ${error.message}`;
       case '.wig':
       case '.bw':
       case '.bigwig':
+      case '.bedgraph':
+      case '.bdg':
         tracksToEnable = ['wigTracks'];
-        statusMessage = 'WIG track automatically enabled';
+        statusMessage = 'Quantitative tracks automatically enabled';
         break;
       case '.bed':
       case '.gff':
@@ -2553,7 +2529,7 @@ Original error: ${error.message}`;
     if (this.isLoadingFile) return { success: false, status: 'busy', error: 'Another file import is in progress' };
     this.isLoadingFile = true;
     this.genomeBrowser.showLoading(true);
-    this.genomeBrowser.updateStatus(`Loading ${filePaths.length} WIG files...`);
+    this.genomeBrowser.updateStatus(`Loading ${filePaths.length} quantitative track files...`);
 
     // Set flag to prevent individual parseWIG calls from auto-enabling tracks
     this._isLoadingMultipleWIGFiles = true;
@@ -2562,6 +2538,7 @@ Original error: ${error.message}`;
       const results = [];
       let successCount = 0;
       let errorCount = 0;
+      let cancellationError;
 
       // Process each file
       for (let i = 0; i < filePaths.length; i++) {
@@ -2570,10 +2547,11 @@ Original error: ${error.message}`;
         const previousFile = this.currentFile;
 
         try {
-          this.genomeBrowser.updateStatus(`Processing WIG file ${i + 1}/${filePaths.length}: ${fileName}`);
+          this.genomeBrowser.updateStatus(`Processing track file ${i + 1}/${filePaths.length}: ${fileName}`);
 
-          // Get file info
+          this.assertFileImportActive(options);
           const fileInfo = await ipcRenderer.invoke('get-file-info', filePath);
+          this.assertFileImportActive(options);
           if (!fileInfo.success) {
             throw new Error(fileInfo.error);
           }
@@ -2587,19 +2565,16 @@ Original error: ${error.message}`;
             data: null, // BigWig files are binary, don't read as text
           };
 
-          // Parse file based on extension - handle both WIG and BigWig
           const tracksBefore = Object.keys(this.genomeBrowser.currentWIGTracks || {}).length;
-          if (extension === '.bw' || extension === '.bigwig') {
-            await this.parseBigWig();
-          } else {
-            // Only read text content for regular WIG files
+          if (extension !== '.bw' && extension !== '.bigwig') {
             const fileData = await ipcRenderer.invoke('read-file', filePath);
+            this.assertFileImportActive(options);
             if (!fileData.success) {
               throw new Error(fileData.error);
             }
             this.currentFile.data = fileData.data;
-            await this.parseWIG();
           }
+          await this.parseFile(options);
           const tracksAfter = Object.keys(this.genomeBrowser.currentWIGTracks || {}).length;
           const newTracksFromThisFile = tracksAfter - tracksBefore;
 
@@ -2611,7 +2586,11 @@ Original error: ${error.message}`;
           successCount++;
         } catch (error) {
           this.currentFile = previousFile;
-          console.error(`Error loading WIG file ${fileName}:`, error);
+          if (options.signal?.aborted || error?.name === 'AbortError') {
+            cancellationError = error?.message || String(error);
+            break;
+          }
+          console.error(`Error loading track file ${fileName}:`, error);
           results.push({
             file: fileName,
             status: 'error',
@@ -2634,12 +2613,16 @@ Original error: ${error.message}`;
       }
 
       // Refresh view if sequence is loaded (only once after all files are processed)
-      const currentChr = document.getElementById('chromosomeSelect').value;
+      const currentChr = document.getElementById('chromosomeSelect')?.value;
       if (currentChr && this.genomeBrowser.currentSequence && this.genomeBrowser.currentSequence[currentChr]) {
         this.genomeBrowser.displayGenomeView(currentChr, this.genomeBrowser.currentSequence[currentChr]);
       }
 
       // Show summary
+      if (cancellationError !== undefined) {
+        this.genomeBrowser.updateStatus('Track file loading cancelled');
+        return { success: false, status: 'cancelled', error: cancellationError, successCount, results };
+      }
       const summary = this.createMultipleWIGLoadSummary(results, successCount, errorCount);
       this.genomeBrowser.updateStatus(summary.statusText);
 
@@ -2648,14 +2631,14 @@ Original error: ${error.message}`;
       return {
         success: errorCount === 0,
         status: errorCount === 0 ? 'loaded' : successCount > 0 ? 'partial' : 'failed',
-        error: errorCount ? `${errorCount} WIG track(s) failed to load` : undefined,
+        error: errorCount ? `${errorCount} track file(s) failed to load` : undefined,
         successCount,
         results,
       };
     } catch (error) {
-      console.error('Error loading multiple WIG files:', error);
+      console.error('Error loading multiple quantitative track files:', error);
       this.genomeBrowser.updateStatus(`Error: ${error.message}`);
-      if (options.reportErrors !== false) alert(`Failed to load WIG files: ${error.message}`);
+      if (options.reportErrors !== false) alert(`Failed to load track files: ${error.message}`);
       return { success: false, status: 'failed', error: error.message };
     } finally {
       // Ensure flag is cleared even if an error occurs
@@ -2670,11 +2653,11 @@ Original error: ${error.message}`;
 
     let statusText;
     if (errorCount === 0) {
-      statusText = `Successfully loaded ${successCount} WIG/BigWig files with ${totalTracks} tracks`;
+      statusText = `Successfully loaded ${successCount} track files with ${totalTracks} tracks`;
     } else if (successCount === 0) {
-      statusText = `Failed to load all ${errorCount} WIG/BigWig files`;
+      statusText = `Failed to load all ${errorCount} track files`;
     } else {
-      statusText = `Loaded ${successCount}/${successCount + errorCount} WIG/BigWig files (${totalTracks} tracks, ${errorCount} errors)`;
+      statusText = `Loaded ${successCount}/${successCount + errorCount} track files (${totalTracks} tracks, ${errorCount} errors)`;
     }
 
     return {
@@ -2715,7 +2698,7 @@ Original error: ${error.message}`;
         `;
 
     const title = document.createElement('h3');
-    title.textContent = 'WIG Files Loading Results';
+    title.textContent = 'Track File Loading Results';
     title.style.marginTop = '0';
 
     const resultsList = document.createElement('div');

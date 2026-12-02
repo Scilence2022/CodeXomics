@@ -317,6 +317,8 @@ const genomeFileDialogFilters = [
       'wig',
       'bw',
       'bigwig',
+      'bedgraph',
+      'bdg',
       'fastq',
       'fq',
       'json',
@@ -1035,7 +1037,7 @@ function createMenu() {
               },
             },
             {
-              label: 'WIG/BigWig Tracks...',
+              label: 'WIG/BigWig/BedGraph Tracks...',
               click: () => {
                 sendToCurrentMainWindow('menu-load-wig');
               },
@@ -2091,6 +2093,8 @@ function createProjectManagerMenu(projectManagerWindow) {
                     'wig',
                     'bw',
                     'bigwig',
+                    'bedgraph',
+                    'bdg',
                     'bed',
                     'gb',
                     'gbk',

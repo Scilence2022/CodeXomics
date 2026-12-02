@@ -623,12 +623,13 @@ class ToolsRegistryManager {
     const fileLoadingPatterns = {
       direct_path: /\/?(?:[\w.-]+\/)*[\w.-]+\.[a-z]{2,5}/i, // File path patterns
       genome_loading: /(load|open|import)\s+(genome|fasta|genbank|gbk|gb)/i,
-      annotation_loading: /(load|open|import)\s+(annotation|gff|bed|gtf)/i,
+      annotation_loading: /\b(load|open|import)\s+.*?\b(annotations?|gff|bed|gtf)\b/i,
       variant_loading: /(load|open|import)\s+(variant|vcf|mutation)/i,
       reads_loading: /(load|open|import)\s+(reads|sam|bam|alignment)/i,
-      wig_loading: /(load|open|import)\s+(wig|wiggle|bigwig|bedgraph|track)/i,
+      wig_loading: /\b(load|open|import)\s+.*?\b(wig|wiggle|bigwig|bedgraph|bdg|tracks?)\b/i,
       operon_loading: /(load|open|import)\s+(operon|operons|regulatory)/i,
-      file_extension: /\.(fasta|fa|genbank|gbk|gb|gff|gff3|bed|gtf|vcf|sam|bam|wig|bigwig|bedgraph|json|csv|txt)$/i,
+      file_extension:
+        /\.(fasta|fa|genbank|gbk|gb|gff|gff3|bed|gtf|vcf|sam|bam|wig|bw|bigwig|(?:bedgraph|bdg)(?:\.gz)?|json|csv|txt)$/i,
     };
 
     // Check for file loading patterns first (highest priority)

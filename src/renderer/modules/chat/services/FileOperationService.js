@@ -736,24 +736,31 @@ class FileOperationService {
   }
 
   async loadWigTracks(parameters = {}) {
+    const context = parameters.__executionContext;
     try {
       const filePaths = parameters.filePaths || parameters.file_paths || parameters.filePath || parameters.file_path;
       const { showFileDialog = false, multiple = true } = parameters;
       if (filePaths && (!showFileDialog || this.isBenchmarkAutomationMode())) {
         if (!this.app?.fileManager) throw new Error('FileManager not available');
         const pathsArray = Array.isArray(filePaths) ? filePaths : [filePaths];
-        for (const wigPath of pathsArray) {
-          await this.validateFilePath(wigPath, 'WIG track file', 'load_wig_tracks');
+        for (const trackPath of pathsArray) {
+          context?.signal?.throwIfAborted();
+          await this.validateFilePath(trackPath, 'Quantitative track file', 'load_wig_tracks');
         }
-        if (pathsArray.length > 1) {
-          const result = await this.app.fileManager.loadMultipleWIGFiles(pathsArray, { reportErrors: false });
-          if (result?.success === false) return { ...result, filePaths: pathsArray, fileType: 'wig' };
-        } else {
-          await this.loadFileOrThrow(pathsArray[0], { expectedFileGroup: 'track' });
-        }
+        const options = {
+          reportErrors: false,
+          expectedFileGroup: 'track',
+          signal: context?.signal,
+          requestDeadline: context?.requestDeadline,
+        };
+        const result =
+          pathsArray.length > 1
+            ? await this.app.fileManager.loadMultipleWIGFiles(pathsArray, options)
+            : await this.app.fileManager.loadFile(pathsArray[0], options);
+        if (result?.success === false) return { ...result, filePaths: pathsArray, fileType: 'wig' };
         return {
           success: true,
-          message: `Successfully loaded ${pathsArray.length} WIG track(s)`,
+          message: `Successfully loaded ${pathsArray.length} quantitative track file(s)`,
           filePaths: pathsArray,
           fileType: 'wig',
           count: pathsArray.length,
@@ -764,7 +771,7 @@ class FileOperationService {
         this.app.fileManager.openSpecificFileType('tracks', { multiple });
         return {
           success: true,
-          message: 'File dialog opened for WIG tracks selection',
+          message: 'File dialog opened for quantitative track selection',
           action: 'dialog_opened',
           fileType: 'wig',
           multiple,

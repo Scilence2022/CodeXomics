@@ -184,7 +184,7 @@ describe('file operation IPC hardening', () => {
       "this.validateFilePath(filePath, 'Annotation file', 'load_annotation_file')",
       "this.validateFilePath(filePath, 'Variant file', 'load_variant_file')",
       "this.validateFilePath(filePath, 'Reads file', 'load_reads_file')",
-      "this.validateFilePath(wigPath, 'WIG track file', 'load_wig_tracks')",
+      "this.validateFilePath(trackPath, 'Quantitative track file', 'load_wig_tracks')",
       "this.validateFilePath(filePath, 'Operon file', 'load_operon_file')",
     ];
 
@@ -217,7 +217,7 @@ describe('file operation IPC hardening', () => {
     await service.loadAnnotationFile({ filePath: '/outside/annotation.gff' });
     await service.loadVariantFile({ filePath: '/outside/variants.vcf' });
     await service.loadReadsFile({ filePath: '/outside/reads.bam' });
-    await service.loadWigTracks({ filePaths: ['/outside/a.wig', '/outside/b.wig'] });
+    await service.loadWigTracks({ filePaths: ['/outside/a.wig', '/outside/b.bedgraph.gz'] });
     await service.loadOperonFile({ filePath: '/outside/operons.tsv' });
 
     expect(authorizationCalls).toEqual([
@@ -226,7 +226,7 @@ describe('file operation IPC hardening', () => {
       ['/outside/variants.vcf', 'load_variant_file'],
       ['/outside/reads.bam', 'load_reads_file'],
       ['/outside/a.wig', 'load_wig_tracks'],
-      ['/outside/b.wig', 'load_wig_tracks'],
+      ['/outside/b.bedgraph.gz', 'load_wig_tracks'],
       ['/outside/operons.tsv', 'load_operon_file'],
     ]);
   });
