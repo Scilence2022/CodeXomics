@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
+import I18nManager from '../../src/renderer/modules/I18nManager.js';
+import chineseUI from '../../src/locales/zh-CN/ui.json';
 import '../../src/renderer/modules/BenchmarkStatistics.js';
 import '../../src/renderer/modules/BenchmarkReportGenerator.js';
 import '../../src/renderer/modules/benchmark-suites/BenchmarkEvaluatorBase.js';
@@ -74,7 +76,77 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
       ui.closeBenchmarkInterface();
     }
     document.body.innerHTML = '';
+    vi.unstubAllGlobals();
+    document.documentElement.lang = 'en';
     vi.restoreAllMocks();
+  });
+
+  it('follows the interface language on open and during a run without resetting the panel', async () => {
+    ui.closeBenchmarkInterface();
+    const i18n = new I18nManager();
+    vi.stubGlobal('i18nManager', i18n);
+    i18n.commitLanguage('zh-CN', { ui: chineseUI }, {});
+    ui.showBenchmarkInterface();
+
+    const element = id => document.getElementById(id);
+    const panel = element('benchmarkInterface');
+    expect(panel.querySelector('.title-text').textContent).toBe('CodeXomics 基准测试');
+    expect(element('startBenchmark').textContent).toContain('开始基准测试');
+    expect(element('defaultFileDirectory').placeholder).toBe('留空以使用当前工作目录…');
+    expect(element('count-automatic_simple').textContent).toBe('（2 项测试）');
+    expect(element('benchmarkHeaderStatus').textContent).toContain('已加载 3 项测试');
+
+    element('testTimeout').value = '15000';
+    element('defaultFileDirectory').value = '/tmp/test-data';
+    ui.openTestSelectionModal('automatic_simple');
+    const [firstTest] = document.querySelectorAll('#testSelectionList input');
+    firstTest.click();
+    expect(element('testSelectionCount').textContent).toBe('已选 1/2 项');
+    expect(element('testSelectionTitle').textContent).toContain('简单自动测试');
+    element('saveTestSelectionBtn').click();
+
+    framework.isPaused = true;
+    ui.setRunState('paused');
+    ui.syncRunControlButtons();
+    ui.updateMainWindowProgress(0.5, 'automatic_simple');
+    ui.updateModelInfo();
+    expect(element('pauseBenchmark').textContent).toContain('继续');
+    expect(element('benchmarkHeaderStatus').textContent).toContain('已暂停');
+    expect(element('count-automatic_simple').textContent).toBe('（1/2 项测试）');
+
+    ui.displayMainWindowResults({
+      duration: 1000,
+      overallStats: {
+        overallSuccessRate: 100,
+        passedTests: 1,
+        totalTests: 1,
+        scoreStats: { percentage: { mean: 100 } },
+      },
+      testSuiteResults: [],
+    });
+    const failedFilter = element('filterFailed');
+    failedFilter.click();
+    await vi.waitFor(() => {
+      expect(failedFilter.textContent).toBe('失败 (0)');
+      expect(element('filteredResults').textContent).toBe('没有符合筛选条件的测试。');
+    });
+
+    i18n.commitLanguage('en', {}, {});
+    expect(element('benchmarkInterface')).toBe(panel);
+    expect(panel.querySelector('.title-text').textContent).toBe('CodeXomics Benchmark');
+    expect(element('pauseBenchmark').textContent).toContain('Resume');
+    expect(element('pauseBenchmark').title).toBe('Resume benchmark execution');
+    expect(element('benchmarkHeaderStatus').textContent).toContain('Paused');
+    expect(element('currentSuite').textContent).toBe('Automatic Simple Tests');
+    expect(element('currentModel').textContent).toBe('gpt-4o');
+    expect(element('currentAgentMode').textContent).toBe('Disabled');
+    expect(element('testTimeout').value).toBe('15000');
+    expect(element('defaultFileDirectory').value).toBe('/tmp/test-data');
+    expect(element('count-automatic_simple').textContent).toBe('(1/2 tests)');
+    expect(ui.selectedTests.automatic_simple).toEqual(['simple_2']);
+    expect(failedFilter.textContent).toBe('Failed (0)');
+    expect(failedFilter.classList.contains('active')).toBe(true);
+    i18n.disconnect();
   });
 
   it('wires all export and run control buttons and keeps result actions disabled until results exist', () => {

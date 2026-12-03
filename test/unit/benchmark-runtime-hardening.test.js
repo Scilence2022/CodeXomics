@@ -188,7 +188,7 @@ describe('benchmark runtime hardening', () => {
   it('exposes a 10-minute global test timeout option in the benchmark UI', () => {
     const source = readSource('src/renderer/modules/BenchmarkUI.js');
 
-    const occurrences = source.match(/<option value="600000">10 minutes<\/option>/g) || [];
+    const occurrences = source.match(/<option\b[^>]*\bvalue="600000"[^>]*>10 minutes<\/option>/g) || [];
     expect(occurrences.length).toBeGreaterThanOrEqual(2);
   });
 
