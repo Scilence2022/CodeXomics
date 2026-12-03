@@ -870,50 +870,14 @@
     padding: 20px 15px;
   }
 
-  .gene-sequences {
-    padding: 8px;
-  }
-
-  .sequence-section h4 {
-    font-size: 12px;
-    padding: 6px 10px;
-  }
-
   .sequence-content {
     padding: 8px;
   }
 
-  .sequence-preview,
-  .sequence-full {
+  .sequence-preview {
     font-size: 10px;
     padding: 6px;
     max-height: 150px;
-  }
-
-  .sequence-formatted {
-    font-size: 10px;
-  }
-
-  .sequence-formatted .sequence-position {
-    width: 60px;
-    font-size: 9px;
-    margin-right: 8px;
-  }
-
-  .sequence-actions {
-    gap: 4px;
-  }
-
-  .toggle-sequence-btn,
-  .copy-sequence-btn {
-    font-size: 10px;
-    padding: 3px 6px;
-  }
-
-  .toggle-sequence-btn i,
-  .copy-sequence-btn i {
-    font-size: 9px;
-    margin-right: 2px;
   }
 
   .actions-svg-container text {

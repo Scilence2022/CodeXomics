@@ -716,6 +716,102 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
       ],
     });
 
+    const geneSequences = await genomeView.evaluate(() => {
+      const genome = window.genomeBrowser;
+      const details = document.querySelector('#geneDetailsContent');
+      const originalSequence = genome.currentSequence.SMOKE;
+      const writeText = navigator.clipboard.writeText;
+      const copied = [];
+      const gene = {
+        type: 'CDS',
+        start: 1,
+        end: 104,
+        strand: -1,
+        location: 'complement(join(1..95,99..104))',
+        genbankLocationBounds: [1, 104, -1],
+        qualifiers: {
+          gene: 'reverse_fixture',
+          locus_tag: 'FIX_001',
+          product: 'Fixture protein',
+          codon_start: ['2'],
+          translation: ['MS E*I'],
+        },
+      };
+      const openSequence = () => details.querySelector('[data-tab="sequence"]').click();
+      const readSequence = type => details.querySelector(`#gene-sequence-${type}`).textContent.replace(/\s/g, '');
+      try {
+        navigator.clipboard.writeText = async text => copied.push(text);
+        genome.currentSequence.SMOKE = `${'T'.repeat(95)}CCGTTACAT`;
+        genome.populateGeneDetails(gene);
+        const general = [...details.querySelectorAll('#tab-general .gene-attribute-label')].map(
+          element => element.textContent
+        );
+        const sequenceWasLazy = !details.querySelector('.gene-sequence-card');
+        openSequence();
+        const preview = readSequence('cds');
+        details.querySelector('#tab-sequence [aria-expanded="false"]').click();
+        const expanded = readSequence('cds');
+        const annotated = readSequence('translation');
+        const source = details.querySelector('#gene-sequence-translation').parentElement.textContent;
+        details.querySelector('[aria-label="Copy Coding DNA as FASTA"]').click();
+        details.querySelector('[aria-label="Copy Protein Translation as FASTA"]').click();
+        details.querySelector('#tab-sequence [aria-expanded="true"]').click();
+        const collapsed = readSequence('cds');
+
+        genome.currentSequence.SMOKE = 'AGTGAAATGA';
+        genome.populateGeneDetails({
+          type: 'CDS',
+          start: 1,
+          end: 10,
+          strand: 1,
+          qualifiers: { gene: 'partial_fixture', codon_start: '2', transl_table: '4' },
+        });
+        openSequence();
+        const computed = readSequence('translation');
+
+        delete genome.currentSequence.SMOKE;
+        genome.populateGeneDetails(gene);
+        openSequence();
+        const annotationOnly = readSequence('translation');
+        const annotationOnlyCopyCount = details.querySelectorAll('.copy-sequence-btn').length;
+        return {
+          general,
+          sequenceWasLazy,
+          preview,
+          expanded,
+          collapsed,
+          annotated,
+          source,
+          computed,
+          annotationOnly,
+          annotationOnlyCopyCount,
+          copied,
+        };
+      } finally {
+        navigator.clipboard.writeText = writeText;
+        genome.currentSequence.SMOKE = originalSequence;
+        genome.populateGeneDetails(genome.selectedGene.gene, genome.selectedGene.operonInfo);
+        openSequence();
+      }
+    });
+    const orientedDna = `ATGTAA${'A'.repeat(95)}`;
+    expect(geneSequences).toMatchObject({
+      general: ['locus tag', 'product'],
+      sequenceWasLazy: true,
+      preview: orientedDna.slice(0, 90),
+      expanded: orientedDna,
+      collapsed: orientedDna.slice(0, 90),
+      annotated: 'MSE*I',
+      computed: 'VKW',
+      annotationOnly: 'MSE*I',
+      annotationOnlyCopyCount: 1,
+      copied: [
+        `>reverse_fixture_CDS SMOKE:1-104 (- strand)\n${orientedDna}`,
+        '>reverse_fixture_TRANSLATION SMOKE:1-104 (- strand)\nMSE*I',
+      ],
+    });
+    expect(geneSequences.source).toContain('From annotation · Codon start: 2');
+
     const vcf = path.join(fixtureDirectory, 'variants.vcf');
     await fs.writeFile(
       vcf,
