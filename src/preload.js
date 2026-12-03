@@ -21,6 +21,7 @@ const allowedInvokeChannels = [
   'mcp-server-check-port',
   'dgr-mcp-request',
   'gene-pathways:lookup',
+  'gene-pathways:open-entry',
   'dgr-upload-research-document',
   'archive-dgr-task-result',
   'open-dgr-json-viewer',

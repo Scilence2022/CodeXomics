@@ -7406,16 +7406,16 @@ class GenomeBrowser {
       }
     });
 
-    results.addEventListener('click', event => {
+    results.addEventListener('click', async event => {
       const link = event.target.closest('a');
       if (!link) return;
       event.preventDefault();
-      window
-        .require('electron')
-        .shell.openExternal(link.href)
-        .catch(error => {
-          console.error('Failed to open pathway entry:', error);
-        });
+      try {
+        await ipcRenderer.invoke('gene-pathways:open-entry', link.href);
+      } catch (error) {
+        console.error('Failed to open pathway entry:', error);
+        this.showNotification('Could not open the pathway in your browser.', 'error');
+      }
     });
   }
 
