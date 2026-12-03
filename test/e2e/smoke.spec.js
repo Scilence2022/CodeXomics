@@ -287,6 +287,10 @@ test('genome view opens compressed GenBank at launch and isolates companion data
 app.setPath('userData', ${JSON.stringify(fixtureDirectory)});
 app.setPath('temp', ${JSON.stringify(fixtureDirectory)});
 app.setAppPath(${JSON.stringify(APP_ROOT)});
+globalThis.openedPathwayEntries = [];
+require('electron').shell.openExternal = async url => {
+  globalThis.openedPathwayEntries.push(url);
+};
 const fetchRequest = globalThis.fetch;
 const pathwayFixtures = new Map([
   ['https://rest.kegg.jp/link/pathway/ec:2.7.2.4', 'ec:2.7.2.4\\tpath:map00300\\n'],
@@ -879,6 +883,15 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
     );
     await expect(pathways.getByText('KEGG · Reference candidate')).toBeVisible();
     await expect(pathways.getByText('EC 2.7.2.4', { exact: true })).toBeVisible();
+    await pathways.getByRole('link', { name: 'Lysine biosynthesis' }).click();
+    await expect
+      .poll(() => app.evaluate(() => globalThis.openedPathwayEntries))
+      .toEqual(['https://www.kegg.jp/entry/map00300']);
+    await expect(
+      genomeView.evaluate(() =>
+        window.ipcRenderer.invoke('gene-pathways:open-entry', 'https://www.kegg.jp.example.org/entry/map00300')
+      )
+    ).rejects.toThrow('Unsupported pathway entry URL');
 
     const vcf = path.join(fixtureDirectory, 'variants.vcf');
     await fs.writeFile(
