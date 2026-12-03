@@ -7359,7 +7359,9 @@ class GenomeBrowser {
 
     container.innerHTML = `
       <div class="gene-pathway-controls">
-        <button type="button" class="btn btn-sm gene-pathway-search">Find pathways</button>
+        <button type="button" class="btn btn-sm btn-primary gene-pathway-search">
+          <i class="fas fa-search" aria-hidden="true"></i> Find pathways
+        </button>
         <label><input type="checkbox" class="gene-pathway-kegg"> Include KEGG (academic use)</label>
       </div>
       <div class="gene-pathway-status" role="status"></div>
@@ -7369,16 +7371,21 @@ class GenomeBrowser {
     const includeKegg = container.querySelector('.gene-pathway-kegg');
     const status = container.querySelector('.gene-pathway-status');
     const results = container.querySelector('.gene-pathway-results');
+    includeKegg.checked = Boolean(this.includeKeggPathways);
+
+    let latestRequestId = 0;
+    const canLookup = () => includeKegg.checked || input.goIds.length > 0;
     const updateControls = () => {
-      button.disabled = !includeKegg.checked && !input.goIds.length;
+      button.disabled = !canLookup();
       status.textContent = button.disabled ? 'Enable KEGG to look up EC or KO annotations.' : '';
     };
-    updateControls();
-    includeKegg.addEventListener('change', () => {
-      results.replaceChildren();
-      updateControls();
-    });
-    button.addEventListener('click', async () => {
+    const runLookup = async () => {
+      if (!canLookup()) {
+        results.replaceChildren();
+        updateControls();
+        return;
+      }
+      const requestId = ++latestRequestId;
       button.disabled = true;
       includeKegg.disabled = true;
       status.textContent = 'Looking up pathway associations…';
@@ -7388,7 +7395,7 @@ class GenomeBrowser {
           ...input,
           useKegg: includeKegg.checked,
         });
-        if (!container.isConnected) return;
+        if (!container.isConnected || requestId !== latestRequestId) return;
         const messages = [];
         if (pathways.length) {
           this.renderGenePathwayResults(results, pathways);
@@ -7399,11 +7406,22 @@ class GenomeBrowser {
         if (truncated) messages.push('The lookup used up to 24 identifiers of each type.');
         status.textContent = messages.join(' ');
       } catch {
+        if (!container.isConnected || requestId !== latestRequestId) return;
         status.textContent = 'Pathway lookup failed. Try again.';
       } finally {
-        button.disabled = false;
-        includeKegg.disabled = false;
+        if (container.isConnected && requestId === latestRequestId) {
+          includeKegg.disabled = false;
+          button.disabled = !canLookup();
+        }
       }
+    };
+
+    includeKegg.addEventListener('change', () => {
+      this.includeKeggPathways = includeKegg.checked;
+      void runLookup();
+    });
+    button.addEventListener('click', () => {
+      void runLookup();
     });
 
     results.addEventListener('click', async event => {
@@ -7417,6 +7435,12 @@ class GenomeBrowser {
         this.showNotification('Could not open the pathway in your browser.', 'error');
       }
     });
+
+    if (canLookup()) {
+      void runLookup();
+    } else {
+      updateControls();
+    }
   }
 
   renderGenePathwayResults(container, pathways) {

@@ -1817,8 +1817,16 @@ sup {
 .gene-pathway-controls {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 8px 12px;
   align-items: center;
+}
+
+.gene-pathway-controls .gene-pathway-search {
+  min-height: 28px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .gene-pathway-controls label {
@@ -1827,6 +1835,8 @@ sup {
   align-items: center;
   color: var(--text-secondary);
   font-size: 12px;
+  cursor: pointer;
+  user-select: none;
 }
 
 .gene-pathway-status {
