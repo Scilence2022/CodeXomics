@@ -892,18 +892,26 @@
         <main class="main-content sidebar-collapsed" id="mainContent">
             <!-- Sidebar view rail: switches between the grouped sidebar views below -->
             <nav class="sidebar-rail" id="sidebarRail" role="tablist" aria-label="Sidebar views" data-i18n-aria-label="common:workspace.sidebarViews">
-                <button class="sidebar-rail-btn active" data-view="display" role="tab" title="Display: tracks and feature types" data-i18n-title="common:workspace.displayHelp">
+                <button class="sidebar-rail-btn active" data-view="display" role="tab"
+                    data-tooltip="Display: tracks and feature types" data-i18n-tooltip="common:workspace.displayHelp"
+                    aria-label="Display" data-i18n-aria-label="common:workspace.display">
                     <i class="fas fa-sliders"></i>
                 </button>
-                <button class="sidebar-rail-btn" data-view="inspect" role="tab" title="Inspect: details of the selected gene, primer, read or variant" data-i18n-title="common:workspace.inspectHelp">
+                <button class="sidebar-rail-btn" data-view="inspect" role="tab"
+                    data-tooltip="Inspect: details of the selected gene, primer, read or variant" data-i18n-tooltip="common:workspace.inspectHelp"
+                    aria-label="Inspect" data-i18n-aria-label="common:workspace.inspect">
                     <i class="fas fa-magnifying-glass-plus"></i>
                     <span class="sidebar-rail-dot" hidden></span>
                 </button>
-                <button class="sidebar-rail-btn" data-view="explore" role="tab" title="Explore: search results, protein structures, operons and bookmarks" data-i18n-title="common:workspace.exploreHelp">
+                <button class="sidebar-rail-btn" data-view="explore" role="tab"
+                    data-tooltip="Explore: search results, protein structures, operons and bookmarks" data-i18n-tooltip="common:workspace.exploreHelp"
+                    aria-label="Explore" data-i18n-aria-label="common:workspace.explore">
                     <i class="fas fa-compass"></i>
                     <span class="sidebar-rail-badge" hidden></span>
                 </button>
-                <button class="sidebar-rail-btn" data-view="info" role="tab" title="Info: file information and statistics" data-i18n-title="common:workspace.infoHelp">
+                <button class="sidebar-rail-btn" data-view="info" role="tab"
+                    data-tooltip="Info: file information and statistics" data-i18n-tooltip="common:workspace.infoHelp"
+                    aria-label="Info" data-i18n-aria-label="common:workspace.info">
                     <i class="fas fa-circle-info"></i>
                 </button>
             </nav>
