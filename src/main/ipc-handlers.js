@@ -15,6 +15,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { registerCircosIpc } = require('./circos-ipc');
 const { requestResourceSnapshot } = require('./resource-snapshot');
+const { GenePathwayService } = require('./gene-pathway-service');
 const { inspectPluginPackage } = require('./plugin-package-inspector');
 const pluginPackageStore = require('./plugin-package-store');
 const { registerPluginVersionIpc } = require('./plugin-version-ipc');
@@ -2764,6 +2765,14 @@ function registerIpcHandlers(deps) {
   });
 
   const genomePage = path.join(__dirname, '..', 'renderer', 'index.html');
+  const genePathways = new GenePathwayService();
+  ipcMain.handle('gene-pathways:lookup', (event, input) => {
+    if (!isMainFrameAtFile(event, genomePage) || !isRegisteredGenomeSender(event)) {
+      throw new Error('Pathway lookup requires a registered genome window');
+    }
+    return genePathways.query(input);
+  });
+
   const workspacePage = path.join(__dirname, '..', 'renderer', 'workspace-host.html');
 
   // Language changes update just app.language, independently of each window's config snapshot.

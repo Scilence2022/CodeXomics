@@ -287,6 +287,14 @@ test('genome view opens compressed GenBank at launch and isolates companion data
 app.setPath('userData', ${JSON.stringify(fixtureDirectory)});
 app.setPath('temp', ${JSON.stringify(fixtureDirectory)});
 app.setAppPath(${JSON.stringify(APP_ROOT)});
+const fetchRequest = globalThis.fetch;
+const pathwayFixtures = new Map([
+  ['https://rest.kegg.jp/link/pathway/ec:2.7.2.4', 'ec:2.7.2.4\\tpath:map00300\\n'],
+  ['https://rest.kegg.jp/get/map00300', 'ENTRY       map00300\\nNAME        Lysine biosynthesis\\n///\\n'],
+]);
+globalThis.fetch = (input, options) => pathwayFixtures.has(String(input))
+  ? Promise.resolve(new Response(pathwayFixtures.get(String(input))))
+  : fetchRequest(input, options);
 require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
 `
     );
@@ -849,6 +857,28 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
       ],
     });
     expect(geneSequences.source).toContain('From annotation · Codon start: 2');
+
+    await genomeView.evaluate(() => {
+      const genome = window.genomeBrowser;
+      const gene = genome.selectedGene.gene;
+      genome.populateGeneDetails({
+        ...gene,
+        qualifiers: { ...gene.qualifiers, EC_number: ['2.7.2.-', 'EC:2.7.2.4'], pathway: 'Recorded pathway' },
+      });
+      document.querySelector('#geneDetailsContent [data-tab="pathways"]').click();
+    });
+    const pathways = genomeView.locator('#tab-pathways');
+    const lookup = pathways.getByRole('button', { name: 'Find pathways' });
+    await expect(pathways.getByText('Recorded pathway', { exact: true })).toBeVisible();
+    await expect(lookup).toBeDisabled();
+    await pathways.getByLabel('Include KEGG (academic use)').check();
+    await lookup.click();
+    await expect(pathways.getByRole('link', { name: 'Lysine biosynthesis' })).toHaveAttribute(
+      'href',
+      'https://www.kegg.jp/entry/map00300'
+    );
+    await expect(pathways.getByText('KEGG · Reference candidate')).toBeVisible();
+    await expect(pathways.getByText('EC 2.7.2.4', { exact: true })).toBeVisible();
 
     const vcf = path.join(fixtureDirectory, 'variants.vcf');
     await fs.writeFile(
