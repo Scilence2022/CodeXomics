@@ -207,13 +207,6 @@
   border-bottom-right-radius: 6px;
 }
 
-/* Navigation Bar and Controls */
-.navigation-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 /* App Title and Version */
 .app-title {
   font-size: 20px;

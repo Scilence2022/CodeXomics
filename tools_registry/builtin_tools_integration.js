@@ -2315,13 +2315,13 @@ class BuiltInToolsIntegration {
     }
 
     if (
-      /\b(show|hide|open|close|toggle)\s+.*?\b(gene\s+details|primer\s+details|read\s+details|variant\s+details|search\s+results|operons?|tracks?|features?|file\s+info|navigation|statistics)\s+(panel|section)\b/i.test(
+      /\b(show|hide|open|close|toggle)\s+.*?\b(gene\s+details|primer\s+details|read\s+details|variant\s+details|search\s+results|operons?|tracks?|features?|file\s+info|statistics)\s+(panel|section)\b/i.test(
         query
       ) ||
-      /\b(gene\s+details|primer\s+details|read\s+details|variant\s+details|search\s+results|operons?|tracks?|features?|file\s+info|navigation|statistics)\s+(panel|section)\b.*?\b(show|hide|open|close|toggle)\b/i.test(
+      /\b(gene\s+details|primer\s+details|read\s+details|variant\s+details|search\s+results|operons?|tracks?|features?|file\s+info|statistics)\s+(panel|section)\b.*?\b(show|hide|open|close|toggle)\b/i.test(
         query
       ) ||
-      /\bsidebar\b.*?\b(gene\s+details|primer\s+details|read\s+details|variant\s+details|search\s+results|operons?|tracks?|features?|file\s+info|navigation|statistics)\b/i.test(
+      /\bsidebar\b.*?\b(gene\s+details|primer\s+details|read\s+details|variant\s+details|search\s+results|operons?|tracks?|features?|file\s+info|statistics)\b/i.test(
         query
       )
     ) {

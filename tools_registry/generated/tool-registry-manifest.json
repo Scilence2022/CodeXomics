@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-02T14:10:56.647Z",
-  "registryHash": "25a62733193ba2aab25c8b87bb8e774d93292c9064ab606b1415bfe4efd3a9e0",
+  "generatedAt": "2026-12-03T14:37:14.359Z",
+  "registryHash": "ca2628779bcd232ba365ce046736a924d83adeae388d52098925e79db3afcd67",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -26051,7 +26051,6 @@
         "tracks panel",
         "features panel",
         "file info panel",
-        "navigation panel",
         "statistics panel"
       ],
       "priority": 1,
@@ -26080,7 +26079,6 @@
               "tracks",
               "features",
               "file_info",
-              "navigation",
               "statistics"
             ]
           },
@@ -52708,7 +52706,6 @@
         "tracks panel",
         "features panel",
         "file info panel",
-        "navigation panel",
         "statistics panel"
       ],
       "priority": 1,
@@ -52737,7 +52734,6 @@
               "tracks",
               "features",
               "file_info",
-              "navigation",
               "statistics"
             ]
           },

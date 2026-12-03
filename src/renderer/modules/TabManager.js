@@ -3179,7 +3179,7 @@ class TabManager {
     // The operons panel is a standing section (open by default), not a details
     // panel; counting it would force a manually collapsed sidebar open on every switch.
     const hasVisiblePanels = Object.entries(tabState.sidebarPanels).some(
-      ([panelId, panel]) => panelId !== 'operonsSection' && panel?.visible
+      ([panelId, panel]) => panelId !== 'operonsSection' && panel?.visible && document.getElementById(panelId)
     );
 
     if (hasVisiblePanels) {

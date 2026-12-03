@@ -148,6 +148,16 @@ describe('Operons in View panel per tab', () => {
     expect(genomeBrowser.uiManager.showSidebarIfHidden).not.toHaveBeenCalled();
   });
 
+  it('ignores the removed Navigation panel when restoring sidebar visibility from an older tab', () => {
+    const { tabManager, genomeBrowser } = setup;
+    tabManager.tabStates.get('tab-2').sidebarPanels.navigationSection = { visible: true };
+
+    switchTab(tabManager, 'tab-2');
+
+    expect(genomeBrowser.uiManager.showSidebarIfHidden).not.toHaveBeenCalled();
+    expect(genomeBrowser.uiManager.checkAndHideSidebarIfAllPanelsClosed).toHaveBeenCalled();
+  });
+
   it('leaves the panel visibility alone for tab states saved before it was tracked', () => {
     const { tabManager } = setup;
     const panel = document.getElementById('operonsSection');
