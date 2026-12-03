@@ -798,7 +798,7 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
       try {
         navigation.navigateToSearchResult = index => {
           clicks.push(index);
-          navigation.currentSearchIndex = index;
+          return originalNavigate.call(navigation, index);
         };
         advanced.performSearch = type => clicks.push(type);
         advanced.searchHistory = [{ query, type: 'gene' }];
@@ -845,6 +845,70 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
     });
     expect(searchDetails.sidebar).toContain(searchMarkup);
     expect(searchDetails.preview).toContain(geneName);
+
+    const searchInput = genomeView.locator('#searchInput');
+    await searchInput.fill("target's");
+    await searchInput.press('Enter');
+    const searchList = genomeView.locator('#searchResultsList');
+    await expect(searchList.getByRole('button').first()).toBeVisible();
+    await expect(genomeView.locator('#searchResultNavigation')).toBeHidden();
+    await searchList.getByRole('button').first().press('Enter');
+    await expect(genomeView.locator('#geneDetailsSection')).toBeVisible();
+    await expect(genomeView.locator('#geneDetailsContent')).toContainText(geneName);
+    await expect(genomeView.locator('#searchResultOrdinal')).toHaveText('Result 1 of 1');
+    await expect(genomeView.locator('#previousSearchResult')).toBeDisabled();
+    await expect(genomeView.locator('#nextSearchResult')).toBeDisabled();
+
+    await genomeView.evaluate(() => {
+      const genome = window.genomeBrowser;
+      const gene = genome.currentAnnotations.SMOKE.find(item => item.type === 'gene');
+      genome.navigationManager.populateSearchResults(
+        [
+          ...Array.from({ length: 12 }, (_, index) => ({
+            type: 'sequence',
+            position: 0,
+            end: 4,
+            name: `Sequence match ${index + 1}`,
+          })),
+          { type: 'gene', position: gene.start, end: gene.end, annotation: gene, name: gene.qualifiers.gene },
+        ],
+        'fixture'
+      );
+    });
+    await searchList.getByRole('button', { name: /Sequence match 12/ }).click();
+    const savedScroll = await genomeView.evaluate(
+      () => window.genomeBrowser.navigationManager.searchResultsScroll.list
+    );
+    expect(savedScroll).toBeGreaterThan(0);
+    await expect(genomeView.locator('#searchMatchSection')).toBeVisible();
+    await expect(genomeView.locator('#searchResultOrdinal')).toHaveText('Result 12 of 13');
+    await genomeView.locator('#nextSearchResult').click();
+    await expect(genomeView.locator('#geneDetailsContent')).toContainText(geneName);
+    await expect(genomeView.locator('#searchResultOrdinal')).toHaveText('Result 13 of 13');
+    await expect(genomeView.locator('#nextSearchResult')).toBeDisabled();
+    await genomeView.locator('#previousSearchResult').click();
+    await expect(genomeView.locator('#searchMatchName')).toHaveText('Sequence match 12');
+    const tabs = await genomeView.evaluate(() => {
+      const manager = window.genomeBrowser.tabManager;
+      const resultTab = manager.activeTabId;
+      return { resultTab, otherTab: manager.createNewTab('Search isolation') };
+    });
+    await expect(genomeView.locator('#searchResultNavigation')).toBeHidden();
+    await genomeView.evaluate(({ resultTab, otherTab }) => {
+      const manager = window.genomeBrowser.tabManager;
+      manager.switchToTab(resultTab);
+      manager.closeTab(otherTab);
+    }, tabs);
+    await expect(genomeView.locator('#searchResultOrdinal')).toHaveText('Result 12 of 13');
+    await expect(genomeView.locator('#searchMatchName')).toBeVisible();
+    await genomeView.locator('#returnToSearchResults').click();
+    await expect(searchList.locator('[aria-current="true"]')).toContainText('Sequence match 12');
+    expect(await searchList.evaluate(list => list.scrollTop)).toBe(savedScroll);
+
+    await genomeView.locator('#toggleTracks').click();
+    await expect(genomeView.locator('#sidebarViewDisplay #tracksSection')).toBeVisible();
+    await genomeView.locator('#toggleFeatureFilters').click();
+    await expect(genomeView.locator('#sidebarViewDisplay #featuresSection')).toBeVisible();
 
     await genomeView.waitForFunction(() => !window.genomeBrowser.genomeViewRenderController);
     const concurrentRender = await genomeView.evaluate(async () => {

@@ -2968,7 +2968,12 @@ class TabManager {
       const searchState = tabState.sidebarPanels.searchResultsSection;
       searchState.visible = searchPanel.style.display !== 'none';
       searchState.content = null;
-      searchState.selectedIndex = this.genomeBrowser.navigationManager?.currentSearchIndex ?? 0;
+      const navigation = this.genomeBrowser.navigationManager;
+      navigation?.saveSearchResultsScroll?.();
+      searchState.selectedIndex = navigation?.currentSearchIndex ?? 0;
+      searchState.chromosome = navigation?.searchResultsChromosome;
+      searchState.scroll = navigation?.searchResultsScroll;
+      searchState.inspectionPanel = searchState.visible ? navigation?.searchInspectionPanel : null;
     }
 
     // Save operons panel visibility. Its entries are kept in tabState.operonsInView
@@ -3104,16 +3109,23 @@ class TabManager {
     const searchPanel = document.getElementById('searchResultsSection');
     if (searchPanel && tabState.sidebarPanels.searchResultsSection) {
       const navigation = this.genomeBrowser.navigationManager;
-      const { visible, selectedIndex } = tabState.sidebarPanels.searchResultsSection;
+      const { visible, selectedIndex, chromosome, inspectionPanel } = tabState.sidebarPanels.searchResultsSection;
       const results = Array.isArray(tabState.searchResults) ? tabState.searchResults : [];
       if (visible && results.length > 0 && navigation) {
+        navigation.searchResultsChromosome = chromosome || tabState.currentChromosome;
         navigation.renderSearchResultsList(results, tabState.searchQuery, selectedIndex);
         searchPanel.style.display = 'block';
+        const inspected = document.getElementById(inspectionPanel);
+        const canRestoreInspection =
+          inspected && (inspectionPanel === 'searchMatchSection' || inspected.style.display !== 'none');
+        navigation.setSearchResultInspection?.(canRestoreInspection ? inspectionPanel : null);
       } else {
         searchPanel.style.display = 'none';
         if (navigation) {
           navigation.searchResults = [];
           navigation.currentSearchIndex = 0;
+          navigation.searchResultsChromosome = null;
+          navigation.setSearchResultInspection?.(null);
         }
       }
     }
@@ -3147,6 +3159,13 @@ class TabManager {
 
     // Update sidebar visibility based on panel states
     this.updateSidebarVisibilityForTab(tabState);
+    const navigation = this.genomeBrowser.navigationManager;
+    if (navigation) {
+      navigation.searchResultsScroll = tabState.sidebarPanels.searchResultsSection.scroll ?? null;
+      if (this.genomeBrowser.uiManager?.getActiveSidebarView?.() === 'explore') {
+        navigation.restoreSearchResultsScroll?.();
+      }
+    }
 
     console.log(`Restored sidebar panel states for tab: ${tabState.id}`);
   }

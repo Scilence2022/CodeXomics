@@ -1198,6 +1198,7 @@ class NavigationManager {
       this.genomeBrowser.currentAnnotations[currentChr]
     ) {
       const annotations = this.genomeBrowser.currentAnnotations[currentChr];
+      this.searchAnnotationRefs ??= new WeakMap();
       console.log('  - Total annotations to search:', annotations.length);
 
       // Parse search terms - support OR operator
@@ -1251,7 +1252,7 @@ class NavigationManager {
               },
             };
 
-            results.push({
+            const result = {
               type: 'gene',
               position: annotation.start,
               end: annotation.end,
@@ -1259,7 +1260,9 @@ class NavigationManager {
               details: `${annotation.type}: ${product || 'No description'}`,
               annotation: streamlinedAnnotation, // Use streamlined version instead of full annotation
               matchedTerms: matchedTerms,
-            });
+            };
+            this.searchAnnotationRefs.set(result, annotation);
+            results.push(result);
           }
         }
       });
@@ -1369,6 +1372,9 @@ class NavigationManager {
     const searchResultsSection = document.getElementById('searchResultsSection');
     const searchResultsList = document.getElementById('searchResultsList');
     const tabManager = this.genomeBrowser.tabManager;
+    this.searchResultsChromosome = document.getElementById('chromosomeSelect')?.value;
+    this.searchResultsScroll = null;
+    this.setSearchResultInspection(null);
     tabManager?.updateCurrentTabSearchResults?.(results, searchQuery);
     tabManager?.updateCurrentTabSidebarPanel('searchResultsSection', results.length > 0, null);
 
@@ -1396,6 +1402,7 @@ class NavigationManager {
     this.genomeBrowser.uiManager.showSidebarIfHidden();
 
     this.renderSearchResultsList(results, searchQuery);
+    this.restoreSearchResultsScroll();
   }
 
   renderSearchResultsList(results, searchQuery, selectedIndex = 0) {
@@ -1425,43 +1432,144 @@ class NavigationManager {
       { count: results.length, query: searchQuery }
     );
     results.forEach((result, index) => {
-      const item = addElement(fragment, 'div', 'search-result-item');
+      const item = addElement(fragment, 'button', 'search-result-item');
+      item.type = 'button';
       item.dataset.index = String(index);
-      item.classList.toggle('selected', index === this.currentSearchIndex);
-      const header = addElement(item, 'div', 'search-result-header');
+      if (index === this.currentSearchIndex) {
+        item.classList.add('selected');
+        item.setAttribute('aria-current', 'true');
+      }
+      const header = addElement(item, 'span', 'search-result-header');
       addElement(header, 'span', 'search-result-name', result.name);
       const badge = addElement(header, 'span', 'search-result-type', result.type);
       if (typeof result.type === 'string' && /^[a-z]+$/.test(result.type)) badge.classList.add(result.type);
-      const position = addElement(
-        item,
-        'div',
-        'search-result-position',
-        `Position: ${result.position + 1}-${result.end}`
-      );
-      window.i18nManager?.bindMessage(position, 'Position: {{start}}-{{end}}', {
-        start: result.position + 1,
-        end: result.end,
-      });
-      addElement(item, 'div', 'search-result-details', result.details);
-      item.addEventListener('click', () => {
-        this.navigateToSearchResult(index);
-        list.querySelector('.search-result-item.selected')?.classList.remove('selected');
-        item.classList.add('selected');
-      });
+      const start = result.type === 'gene' ? result.position : result.position + 1;
+      const end = result.end;
+      const position = addElement(item, 'span', 'search-result-position', `Position: ${start}-${end}`);
+      window.i18nManager?.bindMessage(position, 'Position: {{start}}-{{end}}', { start, end });
+      if (result.chromosome) addElement(item, 'span', 'search-result-position', result.chromosome);
+      addElement(item, 'span', 'search-result-details', result.details);
+      item.addEventListener('click', () => this.inspectSearchResult(index));
     });
     list.replaceChildren(fragment);
   }
 
+  saveSearchResultsScroll() {
+    const list = document.getElementById('searchResultsList');
+    const sidebar = document.getElementById('sidebar');
+    if (list?.getClientRects().length && !sidebar?.classList.contains('collapsed')) {
+      this.searchResultsScroll = { list: list.scrollTop, sidebar: sidebar.scrollTop };
+    }
+  }
+
+  restoreSearchResultsScroll() {
+    const list = document.getElementById('searchResultsList');
+    const sidebar = document.getElementById('sidebar');
+    if (list && sidebar) {
+      list.scrollTop = this.searchResultsScroll?.list ?? 0;
+      sidebar.scrollTop = this.searchResultsScroll?.sidebar ?? 0;
+    }
+  }
+
+  returnToSearchResults() {
+    this.genomeBrowser.uiManager.revealSidebarPanel('searchResultsSection');
+    const list = document.getElementById('searchResultsList');
+    this.restoreSearchResultsScroll();
+    const current = list.querySelector('[aria-current="true"]');
+    const listRect = list.getBoundingClientRect();
+    const itemRect = current?.getBoundingClientRect();
+    const focusTarget = itemRect && itemRect.top >= listRect.top && itemRect.bottom <= listRect.bottom ? current : list;
+    focusTarget.focus({ preventScroll: true });
+  }
+
+  setSearchResultInspection(panelId) {
+    this.searchInspectionPanel = panelId;
+    const navigation = document.getElementById('searchResultNavigation');
+    if (!navigation) return;
+    const matchSection = document.getElementById('searchMatchSection');
+    navigation.hidden = !panelId;
+    matchSection.hidden = panelId !== 'searchMatchSection';
+    if (!panelId) return;
+
+    const index = this.currentSearchIndex;
+    const count = this.searchResults.length;
+    const ordinal = document.getElementById('searchResultOrdinal');
+    ordinal.textContent = `Result ${index + 1} of ${count}`;
+    window.i18nManager?.bindMessage(ordinal, 'Result {{index}} of {{count}}', { index: index + 1, count });
+    document.getElementById('previousSearchResult').disabled = index === 0;
+    document.getElementById('nextSearchResult').disabled = index >= count - 1;
+
+    if (!matchSection.hidden) {
+      const result = this.searchResults[index];
+      document.getElementById('searchMatchName').textContent = result.name;
+      document.getElementById('searchMatchDescription').textContent = result.details;
+      const position = document.getElementById('searchMatchPosition');
+      const chromosome = result.chromosome || this.searchResultsChromosome;
+      const start = result.type === 'gene' ? result.position : result.position + 1;
+      position.textContent = [chromosome, `${start}–${result.end}`].filter(Boolean).join(': ');
+    }
+  }
+
+  inspectSearchResult(index, focusButton = document.getElementById('returnToSearchResults')) {
+    const hit = this.navigateToSearchResult(index);
+    if (!hit) return;
+    const { result, chromosome } = hit;
+    const genome = this.genomeBrowser;
+    const annotations = genome.currentAnnotations?.[chromosome] || [];
+    // Quick search stores a compact annotation. Resolve it against the live
+    // track so Inspect shows the full, editable feature and its annotations.
+    const feature = this.searchAnnotationRefs?.get(result) || result.annotation;
+    const qualifier = (annotation, key) => genome.getQualifierValue(annotation.qualifiers || {}, key) || '';
+    const annotation =
+      feature &&
+      (annotations.includes(feature)
+        ? feature
+        : annotations.find(
+            candidate =>
+              candidate.start === feature.start &&
+              candidate.end === feature.end &&
+              candidate.type === feature.type &&
+              candidate.strand === feature.strand &&
+              qualifier(candidate, 'locus_tag') === qualifier(feature, 'locus_tag') &&
+              qualifier(candidate, 'gene') === qualifier(feature, 'gene') &&
+              qualifier(candidate, 'product') === qualifier(feature, 'product')
+          ));
+
+    let panelId = 'searchMatchSection';
+    if (annotation) {
+      const operons = genome.detectOperons(annotations, chromosome);
+      const operonInfo = genome.getGeneOperonInfo(annotation, operons);
+      genome.trackRenderer.showGeneDetails(annotation, operonInfo, { deferDetails: false, exactFeature: true });
+      panelId = genome.selectedPrimer ? 'primerDetailsSection' : 'geneDetailsSection';
+    } else if (genome.selectedGene) {
+      genome.uiManager.closePanel(genome.selectedPrimer ? 'primerDetailsSection' : 'geneDetailsSection');
+    }
+
+    this.setSearchResultInspection(panelId);
+    genome.uiManager.revealSidebarPanel(panelId);
+    genome.uiManager.showSidebarIfHidden();
+    const sidebar = document.getElementById('sidebar');
+    if (sidebar) sidebar.scrollTop = 0;
+    (focusButton?.disabled ? document.getElementById('returnToSearchResults') : focusButton)?.focus({
+      preventScroll: true,
+    });
+  }
+
   // Navigate to a specific search result
   navigateToSearchResult(index) {
-    if (!this.searchResults || index < 0 || index >= this.searchResults.length) return;
-
     const result = this.searchResults[index];
-    const currentChr = document.getElementById('chromosomeSelect').value;
-    const sequence = this.genomeBrowser.currentSequence[currentChr];
+    if (!result) return;
+
+    const select = document.getElementById('chromosomeSelect');
+    const currentChr = result.chromosome || this.searchResultsChromosome || select.value;
+    const sequence = this.genomeBrowser.currentSequence?.[currentChr];
+    if (!sequence) return;
+    select.value = currentChr;
+    this.genomeBrowser.currentChromosome = currentChr;
 
     // Calculate view range with context
-    const start = Math.max(0, result.position - 500);
+    const zeroBasedPosition = result.type === 'gene' ? result.position - 1 : result.position;
+    const start = Math.max(0, zeroBasedPosition - 500);
     const end = Math.min(sequence.length, result.end + 500);
 
     this.genomeBrowser.currentPosition = { start, end };
@@ -1479,15 +1587,24 @@ class NavigationManager {
     }
 
     this.currentSearchIndex = index;
+    const list = document.getElementById('searchResultsList');
+    const previous = list?.querySelector('[aria-current="true"]');
+    previous?.classList.remove('selected');
+    previous?.removeAttribute('aria-current');
+    const selected = list?.querySelector(`[data-index="${index}"]`);
+    selected?.classList.add('selected');
+    selected?.setAttribute('aria-current', 'true');
 
     // Update status
     this.genomeBrowser.updateStatus('Showing result {{index}} of {{count}}: {{name}}', {
       values: { index: index + 1, count: this.searchResults.length, name: result.name },
     });
+    return { result, chromosome: currentChr };
   }
 
   // Highlight search matches in sequence tracks
   highlightSearchMatches(matches) {
+    matches = matches.map(match => (match.type === 'gene' ? { ...match, position: match.position - 1 } : match));
     // Highlight in bottom sequence panel (SequenceUtils)
     if (
       this.genomeBrowser.sequenceUtils &&
@@ -2471,6 +2588,9 @@ class NavigationManager {
     // Clear search results array
     this.searchResults = [];
     this.currentSearchIndex = 0;
+    this.searchResultsChromosome = null;
+    this.searchResultsScroll = null;
+    this.setSearchResultInspection(null);
   }
 
   // Set global dragging behavior

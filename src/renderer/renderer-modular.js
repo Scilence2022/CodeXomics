@@ -1322,15 +1322,6 @@ class GenomeBrowser {
         this.uiManager.closeFileDropdown();
         this.uiManager.closeExportDropdown();
       }
-
-      // Auto-hide toggle panels when clicking outside
-      if (!e.target.closest('#toggleTracks') && !e.target.closest('#trackCheckboxes')) {
-        this.uiManager.hideTracksPanel();
-      }
-
-      if (!e.target.closest('#toggleFeatureFilters') && !e.target.closest('#featureFilterCheckboxes')) {
-        this.uiManager.hideFeatureFiltersPanel();
-      }
     });
 
     // Search functionality
@@ -1468,17 +1459,25 @@ class GenomeBrowser {
       });
     });
 
-    // Feature filter toggle button
     document.getElementById('toggleFeatureFilters').addEventListener('click', () => {
-      this.uiManager.toggleFeatureFilters();
+      this.uiManager.openDisplayPanel('featuresSection');
     });
 
     // Setup feature filter event listeners
     this.setupFeatureFilterListeners();
 
-    // Toggle buttons for toolbar sections
     document.getElementById('toggleTracks').addEventListener('click', () => {
-      this.uiManager.toggleTracks();
+      this.uiManager.openDisplayPanel('tracksSection');
+    });
+
+    document.getElementById('returnToSearchResults').addEventListener('click', () => {
+      this.navigationManager.returnToSearchResults();
+    });
+    document.getElementById('previousSearchResult').addEventListener('click', event => {
+      this.navigationManager.inspectSearchResult(this.navigationManager.currentSearchIndex - 1, event.currentTarget);
+    });
+    document.getElementById('nextSearchResult').addEventListener('click', event => {
+      this.navigationManager.inspectSearchResult(this.navigationManager.currentSearchIndex + 1, event.currentTarget);
     });
 
     // Sidebar toggle button (mac-style toggle)
@@ -5527,7 +5526,7 @@ class GenomeBrowser {
    * and prevents superseded clicks from building sidebar HTML unnecessarily.
    */
   scheduleGeneDetailsPanelUpdate(gene, operonInfo = null) {
-    this._pendingGeneDetailsPanelUpdate = { gene, operonInfo };
+    this._pendingGeneDetailsPanelUpdate = { gene, operonInfo, selection: this.selectedGene };
 
     if (this._geneDetailsPanelFrame !== undefined && this._geneDetailsPanelFrame !== null) {
       cancelAnimationFrame(this._geneDetailsPanelFrame);
@@ -5543,7 +5542,7 @@ class GenomeBrowser {
         this._geneDetailsPanelTimer = null;
         const pending = this._pendingGeneDetailsPanelUpdate;
         this._pendingGeneDetailsPanelUpdate = null;
-        if (!pending || this.selectedGene?.gene !== pending.gene) return;
+        if (!pending || this.selectedGene !== pending.selection) return;
 
         const panelWasVisible = document.getElementById('geneDetailsSection')?.style.display !== 'none';
         this.populateGeneDetails(pending.gene, pending.operonInfo);
@@ -8673,6 +8672,7 @@ class GenomeBrowser {
 
   clearGeneSelection(options = {}) {
     const { renderCanvas = true, clearSequence = true, updateSidebar = true } = options;
+    this.navigationManager?.setSearchResultInspection?.(null);
     // Clear selected gene
     this.selectedGene = null;
     this.selectedPrimer = null;
@@ -9158,6 +9158,12 @@ class GenomeBrowser {
 
     // Add a small delay to ensure the section is fully displayed and rendered
     setTimeout(() => {
+      if (
+        !sectionElement.getClientRects().length ||
+        this.navigationManager?.searchInspectionPanel === sectionElement.id
+      ) {
+        return;
+      }
       // Check if section is already visible in the sidebar viewport
       const sidebarRect = sidebar.getBoundingClientRect();
       const sectionRect = sectionElement.getBoundingClientRect();

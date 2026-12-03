@@ -649,10 +649,11 @@
 
             <div class="toolbar-section">
                 <button id="toggleTracks" class="btn genome-toolbar-button" data-tooltip="Choose which tracks to display"
-                    aria-label="Tracks" data-i18n-tooltip="common:workspace.chooseTracks" data-i18n-aria-label="common:workspace.tracks">
+                    aria-label="Tracks" aria-controls="tracksSection" data-i18n-tooltip="common:workspace.chooseTracks" data-i18n-aria-label="common:workspace.tracks">
                     <i class="fas fa-layer-group" aria-hidden="true"></i>
                     <span data-i18n="common:workspace.tracks">Tracks</span>
                 </button>
+                <!-- Legacy checkbox state is still read by track and filter commands. -->
                 <div class="track-checkboxes" id="trackCheckboxes" style="display: none;">
                     <label class="track-checkbox" data-i18n="common:workspace.genesFeatures">
                         <input type="checkbox" id="trackGenes" value="genes" checked> Genes & Features
@@ -693,11 +694,12 @@
 
             <div class="toolbar-section">
                 <button id="toggleFeatureFilters" class="btn genome-toolbar-button" data-tooltip="Filter visible feature types"
-                    aria-label="Filter Features" data-i18n-tooltip="common:workspace.filterFeaturesHelp" data-i18n-aria-label="common:workspace.filterFeatures">
+                    aria-label="Filter Features" aria-controls="featuresSection" data-i18n-tooltip="common:workspace.filterFeaturesHelp" data-i18n-aria-label="common:workspace.filterFeatures">
                     <i class="fas fa-filter" aria-hidden="true"></i>
                     <span data-i18n="common:workspace.filterFeatures">Filter Features</span>
                 </button>
 
+                <!-- Legacy checkbox state is still read by track and filter commands. -->
                 <div class="feature-filter-checkboxes" id="featureFilterCheckboxes" style="display: none;">
                     <label class="feature-checkbox" data-i18n="common:workspace.genes">
                         <input type="checkbox" id="showGenes"> Genes
@@ -997,6 +999,31 @@
 
                 <div class="sidebar-view" data-view="inspect" data-transient="true" id="sidebarViewInspect" role="tabpanel" aria-label="Inspect" data-i18n-aria-label="common:workspace.inspect">
                     <div class="sidebar-view-title" data-i18n="common:workspace.inspect">Inspect</div>
+                    <div class="search-result-navigation" id="searchResultNavigation" hidden>
+                        <button type="button" id="returnToSearchResults" class="btn btn-sm">
+                            <i class="fas fa-arrow-left" aria-hidden="true"></i>
+                            <span data-i18n-copy>Back to results</span>
+                        </button>
+                        <span id="searchResultOrdinal" role="status"></span>
+                        <button type="button" id="previousSearchResult" class="btn btn-sm" aria-label="Previous result" title="Previous result" data-i18n-copy-attrs="aria-label title">
+                            <i class="fas fa-chevron-up" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" id="nextSearchResult" class="btn btn-sm" aria-label="Next result" title="Next result" data-i18n-copy-attrs="aria-label title">
+                            <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <div class="sidebar-section" id="searchMatchSection" hidden>
+                        <div class="section-header">
+                            <h3 id="searchMatchName"></h3>
+                            <button type="button" class="close-panel-btn" aria-label="Close panel" data-i18n-copy-attrs="aria-label" data-panel="searchMatchSection">
+                                <i class="fas fa-times" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <div class="search-match-details">
+                            <div id="searchMatchPosition"></div>
+                            <div id="searchMatchDescription"></div>
+                        </div>
+                    </div>
                     <div class="sidebar-section" id="geneDetailsSection" style="display: none;">
                         <div class="section-header">
                             <h3 data-i18n="common:workspace.geneDetails">Gene Details</h3>

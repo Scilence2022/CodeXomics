@@ -7879,7 +7879,7 @@ class TrackRenderer {
     // GenBank commonly provides a generic gene record plus a more specific
     // CDS or RNA record. Prefer the specific co-located feature, with CDS
     // taking precedence when it exists.
-    gene = this._canonicalGeneDetailsFeature(gene);
+    if (!options.exactFeature) gene = this._canonicalGeneDetailsFeature(gene);
 
     // Update the lightweight selection visuals immediately. Building the Gene
     // Details sidebar is substantially more expensive, so the real app queues
@@ -7887,7 +7887,7 @@ class TrackRenderer {
     // embedding callers without the scheduler retain the synchronous fallback.
     this.genomeBrowser.selectGene(gene, operonInfo);
 
-    if (typeof this.genomeBrowser.scheduleGeneDetailsPanelUpdate === 'function') {
+    if (options.deferDetails !== false && typeof this.genomeBrowser.scheduleGeneDetailsPanelUpdate === 'function') {
       this.genomeBrowser.scheduleGeneDetailsPanelUpdate(gene, operonInfo);
     } else {
       this.genomeBrowser.populateGeneDetails(gene, operonInfo);
