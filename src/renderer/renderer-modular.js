@@ -28,6 +28,13 @@ const notify = (function () {
   };
 })();
 
+const EDIT_GENE_QUALIFIER_FIELDS = {
+  gene: 'editGeneName',
+  product: 'editGeneProduct',
+  locus_tag: 'editGeneLocusTag',
+  note: 'editGeneNote',
+};
+
 // Force reload - timestamp: 2025-05-31 15:01
 
 // Load Smart Execution System modules early
@@ -8028,7 +8035,7 @@ class GenomeBrowser {
       gene.qualifiers.enhancement_source = refinedAnnotation.enhancementSource || 'Gene Annotation Refine Tool';
 
       // Refresh the display
-      this.refreshTrackDisplay();
+      await this.refreshTrackDisplay();
 
       // Update gene details if this gene is currently selected
       const geneDetailsContent = document.getElementById('geneDetailsContent');
@@ -8380,27 +8387,23 @@ class GenomeBrowser {
   }
 
   populateEditModal(gene) {
-    // Get form elements
-    const geneName = document.getElementById('editGeneName');
     const geneType = document.getElementById('editGeneType');
     const geneStart = document.getElementById('editGeneStart');
     const geneEnd = document.getElementById('editGeneEnd');
     const geneStrand = document.getElementById('editGeneStrand');
-    const geneProduct = document.getElementById('editGeneProduct');
-    const geneLocusTag = document.getElementById('editGeneLocusTag');
-    const geneNote = document.getElementById('editGeneNote');
 
-    // Populate basic fields
-    if (geneName) geneName.value = gene.qualifiers?.gene || '';
     if (geneType) geneType.value = gene.type || 'gene';
     if (geneStart) geneStart.value = gene.start || '';
     if (geneEnd) geneEnd.value = gene.end || '';
-    if (geneStrand) geneStrand.value = gene.strand || 1;
-    if (geneProduct) geneProduct.value = gene.qualifiers?.product || '';
-    if (geneLocusTag) geneLocusTag.value = gene.qualifiers?.locus_tag || '';
-    if (geneNote) geneNote.value = gene.qualifiers?.note || '';
+    if (geneStrand) {
+      const strand = { '+': 1, '-': -1 }[gene.strand] ?? gene.strand;
+      geneStrand.value = strand ?? 1;
+    }
+    for (const [key, id] of Object.entries(EDIT_GENE_QUALIFIER_FIELDS)) {
+      const field = document.getElementById(id);
+      if (field) field.value = gene.qualifiers?.[key] ?? '';
+    }
 
-    // Populate additional qualifiers
     this.populateAdditionalQualifiers(gene.qualifiers || {});
   }
 
@@ -8408,21 +8411,18 @@ class GenomeBrowser {
     const qualifiersList = document.getElementById('editGeneQualifiers');
     if (!qualifiersList) return;
 
-    // Clear existing qualifiers
-    qualifiersList.innerHTML = '';
-
-    // Define standard qualifiers that are handled by dedicated fields
-    const standardQualifiers = ['gene', 'product', 'locus_tag', 'note'];
-
-    // Add remaining qualifiers
-    Object.entries(qualifiers).forEach(([key, value]) => {
-      if (!standardQualifiers.includes(key) && value && value.toString().trim()) {
-        this.addQualifierRow(key, value.toString());
+    qualifiersList.replaceChildren();
+    this.editQualifierValues = new WeakMap();
+    for (const [key, value] of Object.entries(qualifiers)) {
+      if (!Object.hasOwn(EDIT_GENE_QUALIFIER_FIELDS, key)) {
+        for (const item of Array.isArray(value) ? value : [value]) {
+          if (item != null && item !== false) this.addQualifierRow(key, item);
+        }
       }
-    });
+    }
   }
 
-  addQualifierRow(key = '', value = '') {
+  addQualifierRow(key = '', value) {
     const qualifiersList = document.getElementById('editGeneQualifiers');
     if (!qualifiersList) return;
 
@@ -8430,13 +8430,18 @@ class GenomeBrowser {
     qualifierDiv.className = 'qualifier-row';
     qualifierDiv.innerHTML = `
             <div class="qualifier-inputs">
-                <input type="text" class="qualifier-key input-full" placeholder="Qualifier name" value="${key}">
-                <input type="text" class="qualifier-value input-full" placeholder="Qualifier value" value="${value}">
+                <input type="text" class="qualifier-key input-full" placeholder="Qualifier name">
+                <input type="text" class="qualifier-value input-full" placeholder="Qualifier value">
                 <button type="button" class="btn btn-sm btn-danger remove-qualifier-btn" title="Remove qualifier">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
         `;
+
+    qualifierDiv.querySelector('.qualifier-key').defaultValue = key;
+    const valueInput = qualifierDiv.querySelector('.qualifier-value');
+    valueInput.defaultValue = value ?? '';
+    if (value !== undefined) this.editQualifierValues.set(valueInput, { text: valueInput.value, value });
 
     // Add event listener for remove button
     const removeBtn = qualifierDiv.querySelector('.remove-qualifier-btn');
@@ -8490,77 +8495,74 @@ class GenomeBrowser {
     }
   }
 
-  handleSaveGeneEdit() {
-    if (!this.selectedGene || !this.selectedGene.gene) {
+  async handleSaveGeneEdit() {
+    const { gene, operonInfo } = this.selectedGene || {};
+    if (!gene) {
       console.warn('No gene selected for saving');
       return;
     }
 
-    // Get form data
-    const formData = this.collectEditFormData();
-    if (!formData) {
-      return; // Error occurred during data collection
-    }
+    const formData = this.collectEditFormData(gene);
+    if (!formData) return;
 
-    // Update the gene object
-    this.updateGeneData(this.selectedGene.gene, formData);
-
-    // Refresh the gene details display
-    this.populateGeneDetails(this.selectedGene.gene, this.selectedGene.operonInfo);
-
-    // Refresh the tracks to show updated annotation
-    this.refreshTrackDisplay();
-
-    // Close the modal
+    this.updateGeneData(gene, formData);
     this.handleCloseEditModal();
 
-    // Show success message
-    if (this.uiManager) {
-      this.uiManager.updateStatus(`Gene annotation updated: ${formData.geneName || 'Unknown'}`);
+    try {
+      this.populateGeneDetails(gene, operonInfo);
+      await this.refreshTrackDisplay();
+    } catch (error) {
+      console.error('Error refreshing the genome view after updating the annotation:', error);
+      const message = 'Annotation updated. The genome view could not refresh.';
+      notify(window.i18nManager?.copy(message) ?? message, 'error');
     }
 
-    console.log('Gene annotation updated successfully');
+    const name =
+      this.getQualifierValue(gene.qualifiers, 'gene') ||
+      this.getQualifierValue(gene.qualifiers, 'locus_tag') ||
+      gene.type;
+    this.uiManager?.updateStatus('Updated annotation for {{gene}}. Export as GenBank to save the changes to a file.', {
+      values: { gene: name },
+    });
   }
 
-  collectEditFormData() {
+  collectEditFormData(gene) {
     try {
-      const geneName = document.getElementById('editGeneName')?.value || '';
-      const geneType = document.getElementById('editGeneType')?.value || 'gene';
-      const geneStart = parseInt(document.getElementById('editGeneStart')?.value) || 0;
-      const geneEnd = parseInt(document.getElementById('editGeneEnd')?.value) || 0;
-      const geneStrand = parseInt(document.getElementById('editGeneStrand')?.value) || 1;
-      const geneProduct = document.getElementById('editGeneProduct')?.value || '';
-      const geneLocusTag = document.getElementById('editGeneLocusTag')?.value || '';
-      const geneNote = document.getElementById('editGeneNote')?.value || '';
+      const type = document.getElementById('editGeneType').value || gene.type || 'gene';
+      const start = document.getElementById('editGeneStart').valueAsNumber;
+      const end = document.getElementById('editGeneEnd').valueAsNumber;
+      const strand = Number(document.getElementById('editGeneStrand').value);
 
-      // Validate required fields
-      if (geneStart <= 0 || geneEnd <= 0 || geneStart >= geneEnd) {
-        notify('Please enter valid start and end positions (start must be less than end and both must be positive)');
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start) {
+        const message = 'Enter positive whole-number positions with start at or before end.';
+        notify(window.i18nManager?.copy(message) ?? message);
         return null;
       }
 
-      // Collect additional qualifiers
-      const additionalQualifiers = {};
-      const qualifierRows = document.querySelectorAll('.qualifier-row');
-      qualifierRows.forEach(row => {
-        const keyInput = row.querySelector('.qualifier-key');
+      const qualifierValues = new Map();
+      for (const row of document.querySelectorAll('#editGeneQualifiers .qualifier-row')) {
+        const key = row.querySelector('.qualifier-key').value.trim();
         const valueInput = row.querySelector('.qualifier-value');
-        if (keyInput && valueInput && keyInput.value.trim() && valueInput.value.trim()) {
-          additionalQualifiers[keyInput.value.trim()] = valueInput.value.trim();
-        }
-      });
+        if (!key || Object.hasOwn(EDIT_GENE_QUALIFIER_FIELDS, key)) continue;
+        const previous = this.editQualifierValues.get(valueInput);
+        const value = previous?.text === valueInput.value ? previous.value : valueInput.value.trim() || undefined;
+        if (value === undefined) continue;
+        if (!qualifierValues.has(key)) qualifierValues.set(key, []);
+        qualifierValues.get(key).push(value);
+      }
 
-      return {
-        geneName,
-        geneType,
-        geneStart,
-        geneEnd,
-        geneStrand,
-        geneProduct,
-        geneLocusTag,
-        geneNote,
-        additionalQualifiers,
-      };
+      const qualifiers = Object.fromEntries(
+        [...qualifierValues].map(([key, values]) => [key, values.length === 1 ? values[0] : values])
+      );
+      for (const [key, id] of Object.entries(EDIT_GENE_QUALIFIER_FIELDS)) {
+        const field = document.getElementById(id);
+        const original = gene.qualifiers?.[key];
+        if (field.value.trim()) {
+          qualifiers[key] = field.value === String(original ?? '') ? original : field.value;
+        }
+      }
+
+      return { type, start, end, strand, qualifiers };
     } catch (error) {
       console.error('Error collecting form data:', error);
       notify('Error collecting form data. Please check your inputs.');
@@ -8569,80 +8571,23 @@ class GenomeBrowser {
   }
 
   updateGeneData(gene, formData) {
-    // Update basic gene properties
-    gene.type = formData.geneType;
-    gene.start = formData.geneStart;
-    gene.end = formData.geneEnd;
-    gene.strand = formData.geneStrand;
+    Object.assign(gene, formData);
+    if (!gene.genbankLocationBounds) return;
 
-    // Update qualifiers
-    if (!gene.qualifiers) {
-      gene.qualifiers = {};
-    }
-
-    // Update standard qualifiers
-    if (formData.geneName) gene.qualifiers.gene = formData.geneName;
-    if (formData.geneProduct) gene.qualifiers.product = formData.geneProduct;
-    if (formData.geneLocusTag) gene.qualifiers.locus_tag = formData.geneLocusTag;
-    if (formData.geneNote) gene.qualifiers.note = formData.geneNote;
-
-    // Add additional qualifiers
-    Object.entries(formData.additionalQualifiers).forEach(([key, value]) => {
-      gene.qualifiers[key] = value;
-    });
-
-    // Remove empty qualifiers
-    Object.keys(gene.qualifiers).forEach(key => {
-      const value = gene.qualifiers[key];
-      if (Array.isArray(value)) {
-        // For arrays, remove empty values
-        const filteredArray = value.filter(v => v && v.toString().trim() !== '');
-        if (filteredArray.length === 0) {
-          delete gene.qualifiers[key];
-        } else {
-          gene.qualifiers[key] = filteredArray;
-        }
-      } else {
-        // For single values
-        if (!value || value.toString().trim() === '') {
-          delete gene.qualifiers[key];
-        }
-      }
-    });
+    // Keep the GenBank parser's derived fields in sync with the edited qualifiers.
+    const { qualifiers } = formData;
+    const product = this.getQualifierValue(qualifiers, 'product');
+    gene.name =
+      this.getQualifierValue(qualifiers, 'gene') || this.getQualifierValue(qualifiers, 'locus_tag') || product;
+    gene.product = product;
+    gene.note = this.getQualifierValue(qualifiers, 'note');
   }
 
-  refreshTrackDisplay() {
-    // Get current chromosome
-    const currentChr = document.getElementById('chromosomeSelect')?.value;
-    if (!currentChr) return;
-
-    // Refresh gene track if visible
-    if (this.visibleTracks.has('genes')) {
-      const annotations = this.currentAnnotations[currentChr] || [];
-      const operons = this.operons || [];
-
-      // Re-render the gene track
-      const geneTrack = document.querySelector('.gene-track');
-      if (geneTrack) {
-        const trackContent = geneTrack.querySelector('.track-content');
-        if (trackContent && this.trackRenderer) {
-          // Get current viewport
-          const viewport = {
-            start: this.currentPosition.start,
-            end: this.currentPosition.end,
-            range: this.currentPosition.end - this.currentPosition.start,
-          };
-
-          // Filter visible genes
-          const visibleGenes = annotations.filter(gene => {
-            return this.shouldShowGeneType(gene.type) && gene.end >= viewport.start && gene.start <= viewport.end;
-          });
-
-          // Clear and re-render
-          trackContent.innerHTML = '';
-          this.trackRenderer.renderGeneElements(trackContent, visibleGenes, viewport, operons);
-        }
-      }
+  async refreshTrackDisplay() {
+    const chromosome = this.currentChromosome || document.getElementById('chromosomeSelect')?.value;
+    const sequence = this.currentSequence?.[chromosome];
+    if (sequence) {
+      await this.displayGenomeView(chromosome, sequence);
     }
   }
 
