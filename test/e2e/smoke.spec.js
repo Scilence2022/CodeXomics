@@ -264,6 +264,10 @@ test('genome view opens compressed GenBank at launch and isolates companion data
       '     gene            2..8\n' +
       '                     /gene="fixture_gene"\n' +
       '     CDS             join(2..4,AB123.1:500..510)\n' +
+      '                     /note="remove this note"\n' +
+      '                     /db_xref="first:1"\n' +
+      '                     /db_xref="second:2"\n' +
+      '                     /old_qualifier="remove this value"\n' +
       'ORIGIN\n' +
       '        1 acgtacgtacgt\n' +
       '//\n';
@@ -320,6 +324,40 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
         feature: 'fixture_gene',
         localSegments: [[2, 4]],
       });
+
+    const previousRender = await genomeView.evaluate(() => {
+      const genome = window.genomeBrowser;
+      const gene = genome.currentAnnotations.SMOKE.find(feature => feature.type === 'CDS');
+      genome.trackRenderer.showGeneDetails(gene);
+      return genome.genomeViewRenderSeq;
+    });
+    await genomeView.locator('.gene-edit-btn').click();
+    const editGene = genomeView.locator('#editGeneModal');
+    await editGene.locator('#editGeneName').fill('edited_fixture');
+    await editGene.locator('#editGeneNote').clear();
+    await editGene.locator('.qualifier-row:has(input[value="old_qualifier"]) .remove-qualifier-btn').click();
+    await editGene.locator('#saveGeneEditBtn').click();
+    await expect(editGene).toBeHidden();
+    await expect(genomeView.locator('#geneDetailsContent .gene-name')).toHaveText('edited_fixture');
+    await expect
+      .poll(() => genomeView.evaluate(() => window.genomeBrowser.genomeViewRenderSeq))
+      .toBeGreaterThan(previousRender);
+    await expect(genomeView.locator('#statusText')).toContainText('Updated annotation for edited_fixture');
+    await genomeView.locator('.gene-edit-btn').click();
+    await expect(editGene.locator('#editGeneName')).toHaveValue('edited_fixture');
+    await expect(editGene.locator('#editGeneNote')).toHaveValue('');
+    await expect(editGene.locator('.qualifier-row:has(input[value="old_qualifier"])')).toHaveCount(0);
+    await editGene.locator('.modal-footer .modal-close').click();
+
+    const editedGenBank = await genomeView.evaluate(
+      () => window.genomeBrowser.exportManager.buildGenBankExport().content
+    );
+    expect(editedGenBank).toContain('join(2..4,AB123.1:500..510)');
+    expect(editedGenBank).toContain('/gene="edited_fixture"');
+    expect(editedGenBank).toContain('/db_xref="first:1"');
+    expect(editedGenBank).toContain('/db_xref="second:2"');
+    expect(editedGenBank).not.toContain('/old_qualifier=');
+    expect(editedGenBank).not.toContain('/note="remove this note"');
 
     await genomeView.locator('#bookmarksBtn').click();
     const bookmarks = genomeView.locator('#bookmarksSection');
