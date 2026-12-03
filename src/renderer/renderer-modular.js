@@ -1355,10 +1355,6 @@ class GenomeBrowser {
       if (e.key === 'Enter') this.navigationManager.goToPosition();
     });
 
-    // Navigation controls (sidebar)
-    document.getElementById('prevBtn').addEventListener('click', () => this.navigationManager.navigatePrevious());
-    document.getElementById('nextBtn').addEventListener('click', () => this.navigationManager.navigateNext());
-
     // Navigation controls (genome view)
     document.getElementById('prevBtnGenome').addEventListener('click', () => this.navigationManager.navigatePrevious());
     document.getElementById('nextBtnGenome').addEventListener('click', () => this.navigationManager.navigateNext());

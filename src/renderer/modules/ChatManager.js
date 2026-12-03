@@ -12961,7 +12961,6 @@ ${coreTools}
       features: { id: 'featuresSection', label: 'features' },
       feature: { id: 'featuresSection', label: 'features', normalized: 'features' },
       file_info: { id: 'fileInfoSection', label: 'file info' },
-      navigation: { id: 'navigationSection', label: 'navigation' },
       statistics: { id: 'statisticsSection', label: 'statistics' },
       stats: { id: 'statisticsSection', label: 'statistics', normalized: 'statistics' },
     };
@@ -12970,7 +12969,7 @@ ${coreTools}
       return {
         success: false,
         error:
-          "Invalid panel_name. Use one of: 'gene_details', 'primer_details', 'read_details', 'variant_details', 'search_results', 'bookmarks', 'operons', 'tracks', 'features', 'file_info', 'navigation', 'statistics'.",
+          "Invalid panel_name. Use one of: 'gene_details', 'primer_details', 'read_details', 'variant_details', 'search_results', 'bookmarks', 'operons', 'tracks', 'features', 'file_info', 'statistics'.",
       };
     }
 

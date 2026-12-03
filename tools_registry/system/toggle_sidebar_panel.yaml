@@ -15,7 +15,6 @@ keywords:
   - 'tracks panel'
   - 'features panel'
   - 'file info panel'
-  - 'navigation panel'
   - 'statistics panel'
 priority: 1
 execution:
@@ -42,7 +41,6 @@ parameters:
         - 'tracks'
         - 'features'
         - 'file_info'
-        - 'navigation'
         - 'statistics'
     action:
       type: 'string'

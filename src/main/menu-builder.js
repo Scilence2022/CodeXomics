@@ -1214,13 +1214,6 @@ function createMenu() {
           },
         },
         {
-          label: 'Show Navigation',
-          accelerator: 'CmdOrCtrl+2',
-          click: () => {
-            sendToCurrentMainWindow('show-panel', 'navigationSection');
-          },
-        },
-        {
           label: 'Show Statistics',
           accelerator: 'CmdOrCtrl+3',
           click: () => {

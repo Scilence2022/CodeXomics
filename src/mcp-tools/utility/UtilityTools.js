@@ -212,7 +212,6 @@ class UtilityTools {
                 'tracks',
                 'features',
                 'file_info',
-                'navigation',
                 'statistics',
               ],
             },
