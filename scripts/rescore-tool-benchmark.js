@@ -4,13 +4,13 @@
 
 const fs = require('fs');
 const path = require('path');
+const { loadAutomaticTests, BENCHMARK_SCOPE, isRetiredAutomaticTest } = require('./lib/automatic-benchmark');
 const crypto = require('crypto');
 const DynamicToolsSnapshotAdapter = require('../src/renderer/modules/DynamicToolsSnapshotAdapter.js');
 const StrictAutomaticEvaluator = require('../src/renderer/modules/benchmark-suites/StrictAutomaticEvaluator.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const MANIFEST_PATH = path.join(REPO_ROOT, 'tools_registry', 'generated', 'tool-registry-manifest.json');
-const SUITE_ROOT = path.join(REPO_ROOT, 'src', 'renderer', 'modules', 'benchmark-suites');
 
 function parseArgs(argv) {
   const options = { input: null, output: null };
@@ -41,39 +41,11 @@ function stableJson(value) {
   return JSON.stringify(value);
 }
 
-function loadAutomaticTests() {
-  const windowMock = {
-    songBenchmarkDebug: { detectedTools: [] },
-    benchmarkUI: { getDefaultDirectory: () => './test_data/' },
-    chatManager: { toolExecutionTracker: { getSessionExecutions: () => [] } },
-  };
-  const baseCode = fs.readFileSync(path.join(SUITE_ROOT, 'BenchmarkEvaluatorBase.js'), 'utf8');
-  const Base = new Function('window', `${baseCode}; return window.BenchmarkEvaluatorBase;`)(windowMock);
-  const loadSuite = (filename, className, suiteId) => {
-    const code = fs.readFileSync(path.join(SUITE_ROOT, filename), 'utf8');
-    const Suite = new Function('window', 'BenchmarkEvaluatorBase', `${code}; return window.${className};`)(
-      windowMock,
-      Base
-    );
-    return new Suite().getTests().map(test => ({ ...test, suiteId }));
-  };
-  const tests = [
-    ...loadSuite('AutomaticSimpleSuite.js', 'AutomaticSimpleSuite', 'automatic_simple'),
-    ...loadSuite('AutomaticComplexSuite.js', 'AutomaticComplexSuite', 'automatic_complex'),
-  ];
-  const simpleCount = tests.filter(test => test.suiteId === 'automatic_simple').length;
-  const complexCount = tests.filter(test => test.suiteId === 'automatic_complex').length;
-  if (simpleCount !== 143 || complexCount !== 29) {
-    throw new Error(`Expected 143 simple + 29 complex tests, received ${simpleCount} + ${complexCount}`);
-  }
-  return tests;
-}
-
 function normalizeSourceCall(call) {
   return {
     tool_name: call?.tool_name || call?.toolName || call?.tool || call?.function?.name || call?.name,
-    parameters:
-      call?.parameters ?? call?.arguments ?? call?.function?.arguments ?? call?.params ?? {},
+    parameters: call?.parameters ?? call?.arguments ?? call?.function?.arguments ?? call?.params ?? {},
+    ...(call?.tabEffect && { tabEffect: call.tabEffect }),
   };
 }
 
@@ -125,33 +97,40 @@ function main() {
     validateToolCall: (name, parameters) => adapter.validateToolCall(name, parameters),
   });
 
-  const records = source.records.map(record => {
-    const key = `${record.suite_id}/${record.test_id}`;
-    const test = testByKey.get(key);
-    if (!test) throw new Error(`Source report contains an unknown automatic test: ${key}`);
-    const currentPromptHash = sha256(test.instruction);
-    if (record.prompt_sha256 && record.prompt_sha256 !== currentPromptHash) {
-      throw new Error(`Prompt hash mismatch for ${key}; rerun the model instead of rescoring stale output`);
-    }
-    const calls = (record.calls || []).map(normalizeSourceCall);
-    const evaluation = evaluator.evaluate(test, {
-      actualResult: { nativeFunctionCalls: calls },
-      llmInteractionData: {
-        request: { dynamicToolsAnalysis: { selectedToolNames: record.selected_tools || [] } },
-        response: { functionCalls: calls, toolExecutions: [] },
-      },
+  const retired = source.records.filter(record => isRetiredAutomaticTest(record.suite_id, record.test_id));
+  const records = source.records
+    .filter(record => !isRetiredAutomaticTest(record.suite_id, record.test_id))
+    .map(record => {
+      const key = `${record.suite_id}/${record.test_id}`;
+      const test = testByKey.get(key);
+      if (!test) throw new Error(`Source report contains an unknown automatic test: ${key}`);
+      const currentPromptHash = sha256(test.instruction);
+      if (record.prompt_sha256 && record.prompt_sha256 !== currentPromptHash) {
+        throw new Error(`Prompt hash mismatch for ${key}; rerun the model instead of rescoring stale output`);
+      }
+      const calls = (record.calls || []).map(normalizeSourceCall);
+      const evaluation = evaluator.evaluate(test, {
+        actualResult: { nativeFunctionCalls: calls },
+        llmInteractionData: {
+          request: { dynamicToolsAnalysis: { selectedToolNames: record.selected_tools || [] } },
+          response: { functionCalls: calls, toolExecutions: [] },
+        },
+      });
+      if (record.api_error || record.truncated_turns > 0) {
+        evaluation.success = false;
+        evaluation.errors.unshift(record.api_error || 'Model output was truncated');
+      }
+      return {
+        test_id: record.test_id,
+        suite_id: record.suite_id,
+        category: record.category,
+        prompt_sha256: currentPromptHash,
+        selected_tools: record.selected_tools || [],
+        calls,
+        evaluation,
+        primary_failure_reason: classify(evaluation),
+      };
     });
-    return {
-      test_id: record.test_id,
-      suite_id: record.suite_id,
-      category: record.category,
-      prompt_sha256: currentPromptHash,
-      selected_tools: record.selected_tools || [],
-      calls,
-      evaluation,
-      primary_failure_reason: classify(evaluation),
-    };
-  });
 
   const expectedKeys = new Set(tests.map(test => `${test.suiteId}/${test.id}`));
   const presentKeys = new Set(records.map(record => `${record.suite_id}/${record.test_id}`));
@@ -165,7 +144,7 @@ function main() {
   const report = {
     summary: {
       schema_version: '2.0',
-      scorer: 'strict-automatic-v2',
+      scorer: 'strict-automatic-v3',
       assessment_tier: 'native-function-contract',
       source_report: path.relative(REPO_ROOT, options.input),
       source_report_sha256: sha256(sourceText),
@@ -175,8 +154,9 @@ function main() {
       model: source.summary?.model || null,
       source_started_at: source.summary?.started_at || null,
       rescored_at: new Date().toISOString(),
-      benchmark_scope: { automatic_simple: 143, automatic_complex: 29, manual_tests_included: 0 },
+      benchmark_scope: BENCHMARK_SCOPE,
       source_record_count: records.length,
+      retired_tests: retired.map(record => `${record.suite_id}/${record.test_id}`),
       missing_tests: missingTests,
       overall: summarize(records),
       automatic_simple: summarize(records.filter(record => record.suite_id === 'automatic_simple')),

@@ -608,15 +608,29 @@ class FileOperationService {
       const chromosomes = Object.keys(this.app.currentAnnotations || {});
       let bedContent = '';
       let exportedCount = 0;
-      const hasRangeFilter = export_range === 'custom_range' && start_position != null && end_position != null;
-      const rangeStart = hasRangeFilter ? start_position : null;
-      const rangeEnd = hasRangeFilter ? end_position : null;
+      const isCurrentView = export_range === 'current_view';
+      const hasRangeFilter = isCurrentView || export_range === 'custom_range';
+      const currentPosition = this.app.currentPosition;
+      // The browser's internal viewport is zero-based and end-exclusive.
+      // BED feature comparisons below use one-based inclusive coordinates.
+      const rangeStart = isCurrentView ? currentPosition?.start + 1 : start_position;
+      const rangeEnd = isCurrentView ? currentPosition?.end : end_position;
+      const rangeChromosome = isCurrentView
+        ? this.app.currentChromosome
+        : filterChromosome || (hasRangeFilter ? this.app.currentChromosome : undefined);
+      if (
+        (isCurrentView && !rangeChromosome) ||
+        (hasRangeFilter &&
+          (!Number.isSafeInteger(rangeStart) ||
+            !Number.isSafeInteger(rangeEnd) ||
+            rangeStart < 1 ||
+            rangeEnd < rangeStart))
+      ) {
+        return { success: false, tool: 'export_bed_format', error: `No valid ${export_range} region to export` };
+      }
       const includeAllTypes = feature_types.includes('all');
-
-      const filteredChromosomes =
-        filterChromosome && export_range === 'by_chromosome'
-          ? chromosomes.filter(chr => chr === filterChromosome)
-          : chromosomes;
+      const chromosome = hasRangeFilter || export_range === 'by_chromosome' ? rangeChromosome : undefined;
+      const filteredChromosomes = chromosome ? chromosomes.filter(chr => chr === chromosome) : chromosomes;
 
       filteredChromosomes.forEach(chr => {
         const features = this.app.currentAnnotations[chr];

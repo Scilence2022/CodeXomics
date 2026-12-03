@@ -1,5 +1,5 @@
 /**
- * Strict scorer for the 143 automatic-simple and 29 automatic-complex cases.
+ * Scorer for the automatic benchmark suites.
  *
  * Every evidence channel is evaluated independently:
  *   1. a native tool call was observed;
@@ -57,14 +57,6 @@ class StrictAutomaticEvaluator {
     // genome as a whole. Kept minimal and direction-safe: no pair is listed
     // unless the two tools are documented as interchangeable for that request.
     this.toolEquivalents = {
-      blast_create_db_from_genome: ['blast_create_quick_db_for_current_genome'],
-      blast_create_quick_db_for_current_genome: ['blast_create_db_from_genome'],
-      // Both tools run a BLAST sequence search; blast_search_online targets
-      // NCBI online databases (e.g. "nt"), which the oracle also accepts via
-      // blast_search's database parameter. For a request naming an online
-      // database either tool completes the task.
-      blast_search: ['blast_search_online'],
-      blast_search_online: ['blast_search'],
       // translate_sequence is a backward-compatible alias whose schema says
       // "prefer translate_dna"; either tool completes a DNA translation.
       translate_sequence: ['translate_dna'],
@@ -209,8 +201,10 @@ class StrictAutomaticEvaluator {
     );
   }
 
-  isReadOnlyTool(toolName) {
-    return this.readOnlyToolNames.has(this.normalizeToolName(toolName));
+  isReadOnlyTool(toolName, parameters = {}) {
+    const name = this.normalizeToolName(toolName);
+    if (name === 'find_gene_by_name' && this.normalizeParameters(parameters).navigateToGene === true) return false;
+    return this.readOnlyToolNames.has(name);
   }
 
   normalizeToolName(value) {
@@ -642,6 +636,7 @@ class StrictAutomaticEvaluator {
     // Apply the same precedence as execution before comparing aliases. Matching
     // either value in a conflicting call could give credit for the wrong input.
     const aliases = {
+      calculate_molecular_weight: { sequence: ['sequence', 'dna', 'dna_sequence', 'protein', 'protein_sequence'] },
       get_coding_sequence: { geneName: ['identifier', 'gene_name', 'geneName'] },
       load_wig_tracks: { filePaths: ['filePaths', 'file_paths', 'filePath', 'file_path'] },
       export_fasta_sequence: { sequenceType: ['sequence_type', 'sequenceType'] },
@@ -662,6 +657,24 @@ class StrictAutomaticEvaluator {
     for (const [canonical, keys] of Object.entries(aliases[toolName] || {})) {
       const key = keys.find(candidate => Object.hasOwn(parameters, candidate));
       if (key !== undefined) actual[canonical] = parameters[key];
+    }
+    if (
+      observed &&
+      toolName === 'calculate_molecular_weight' &&
+      (actual.type === undefined || actual.type === 'auto') &&
+      typeof actual.sequence === 'string'
+    ) {
+      const cleaned = actual.sequence.trim().replace(/[\s\d-]/g, '');
+      if (cleaned) actual.type = /^[ATGCNU]+$/i.test(cleaned) ? 'dna' : 'protein';
+    }
+    if (
+      observed &&
+      toolName === 'search_interpro_entry' &&
+      !actual.searchTerm &&
+      Array.isArray(actual.searchTerms) &&
+      actual.searchTerms.length > 0
+    ) {
+      actual.searchTerm = actual.searchTerms.join(' ');
     }
     if (toolName === 'load_wig_tracks' && typeof actual.filePaths === 'string') {
       actual.filePaths = [actual.filePaths];
@@ -759,7 +772,10 @@ class StrictAutomaticEvaluator {
         // reference ("{open_new_tab.tab_id}") does not have to be spelled out
         // when the observed call is schema-valid and resolves the same concept
         // through an alternative key (tab_index, genomeName, ...).
-        const placeholderTolerated = schemaValid && this.isPlaceholder(mismatch.expected);
+        const requiredPrimerField =
+          toolName === 'save_primer' &&
+          ['sequence', 'chromosome', 'start', 'end', 'strand'].includes(this.normalizeParameterKey(mismatch.parameter));
+        const placeholderTolerated = !requiredPrimerField && schemaValid && this.isPlaceholder(mismatch.expected);
         const alternativeTolerated = this.completionAlternativeSatisfied(toolName, mismatch.parameter, actual);
         // capture_screenshot: a tracks-targeted screenshot without an explicit
         // mode still accomplishes "capture a visible tracks screenshot"; the
@@ -938,6 +954,33 @@ class StrictAutomaticEvaluator {
     return { id, start, end };
   }
 
+  static getTabEffect(execution) {
+    if (execution?.success !== true) return null;
+    if (execution.tabEffect) return execution.tabEffect;
+    const result = execution.result;
+    const name = execution.tool_name ?? execution.tool ?? execution.toolName;
+    if (!result || typeof result !== 'object') return null;
+    if (name === 'open_new_tab') {
+      return { tabId: result.tabId ?? result.tab_id, previousTabId: result.previous_tab_id };
+    }
+    if (name === 'switch_to_tab') return { tabId: result.tab_id };
+    if (name === 'close_tab') return { tabId: result.closed_tab_id, activeTabId: result.active_tab_id };
+    return null;
+  }
+
+  verifyTabLifecycle(calls, matches) {
+    if (matches.length !== 3 || matches.some(match => !match.callObserved)) return false;
+    const [opened, switched, closed] = matches.map(match => calls[match.actualIndex].tabEffect);
+    return (
+      typeof opened?.tabId === 'string' &&
+      typeof opened.previousTabId === 'string' &&
+      opened.tabId !== opened.previousTabId &&
+      opened.tabId === switched?.tabId &&
+      opened.tabId === closed?.tabId &&
+      opened.previousTabId === closed.activeTabId
+    );
+  }
+
   normalizeCall(call, source, sourceExecutionObserved = false) {
     const toolName = call?.tool_name || call?.toolName || call?.tool || call?.function?.name || call?.name;
     if (!toolName) return null;
@@ -959,6 +1002,7 @@ class StrictAutomaticEvaluator {
         call?.status || (executionSuccess === true ? 'completed' : executionSuccess === false ? 'failed' : 'unknown'),
       source,
       callId: call?.id || call?.call_id || call?.tool_call_id || null,
+      tabEffect: call?.tabEffect || null,
     };
   }
 
@@ -1015,6 +1059,7 @@ class StrictAutomaticEvaluator {
       call.executed = true;
       call.executionSuccess = this.getExecutionSuccess(execution, true);
       call.executionError = execution?.error || null;
+      call.tabEffect = StrictAutomaticEvaluator.getTabEffect(execution);
       call.success = call.executionSuccess;
       call.status =
         execution?.status ||
@@ -1063,31 +1108,6 @@ class StrictAutomaticEvaluator {
     });
   }
 
-  isExactToolSequence(calls, expectedTools, orderInsensitiveTools = []) {
-    if (calls.length !== expectedTools.length || expectedTools.length === 0) return false;
-    let index = 0;
-    while (index < expectedTools.length) {
-      if (!this.isOrderInsensitiveTool(expectedTools[index], orderInsensitiveTools)) {
-        if (!this.callMatchesTool(calls[index], expectedTools[index])) return false;
-        index += 1;
-        continue;
-      }
-
-      let end = index + 1;
-      while (end < expectedTools.length && this.isOrderInsensitiveTool(expectedTools[end], orderInsensitiveTools)) {
-        end += 1;
-      }
-      const unused = calls.slice(index, end).map((call, offset) => ({ call, index: index + offset, used: false }));
-      for (let expectedIndex = index; expectedIndex < end; expectedIndex += 1) {
-        const match = unused.find(item => !item.used && this.callMatchesTool(item.call, expectedTools[expectedIndex]));
-        if (!match) return false;
-        match.used = true;
-      }
-      index = end;
-    }
-    return true;
-  }
-
   matchToolSequence(calls, expectedTools, orderInsensitiveTools = []) {
     const used = new Set();
     const matches = [];
@@ -1127,11 +1147,12 @@ class StrictAutomaticEvaluator {
     });
 
     const unexpectedIndexes = calls.map((_call, index) => index).filter(index => !used.has(index));
+    const matchedCount = matches.filter(match => match.callObserved).length;
     return {
       matches,
-      matchedCount: matches.filter(match => match.callObserved).length,
+      matchedCount,
       unexpectedIndexes,
-      exact: this.isExactToolSequence(calls, expectedTools, orderInsensitiveTools),
+      exact: matchedCount > 0 && matchedCount === expectedTools.length && unexpectedIndexes.length === 0,
     };
   }
 
@@ -1140,7 +1161,8 @@ class StrictAutomaticEvaluator {
     sequenceMatches,
     expectedParameters,
     completionAlternatives = {},
-    useExecutionEvidence = false
+    useExecutionEvidence = false,
+    verifyTabLifecycle = false
   ) {
     const compare = (call, expectedIndex) => {
       const name = this.normalizeToolName(call.tool_name);
@@ -1148,6 +1170,9 @@ class StrictAutomaticEvaluator {
         ? completionAlternatives[name]
         : expectedParameters[expectedIndex] || {};
       let parameters = call.parameters;
+      if (verifyTabLifecycle && name === 'switch_to_tab' && call.tabEffect?.tabId) {
+        parameters = { ...parameters, tab_id: call.tabEffect.tabId };
+      }
       const id = parameters?.id;
       if (
         useExecutionEvidence &&
@@ -1291,16 +1316,18 @@ class StrictAutomaticEvaluator {
     // Completion mode is coverage-based: any valid step order that covers every
     // expected capability counts, because a task can often be completed in
     // more than one order (list before search, save before navigate, ...).
-    const orderInsensitiveTools = this.completionMode
-      ? expectedTools
-      : test?.expectedResult?.orderInsensitiveTools || [];
+    const orderInsensitiveTools =
+      this.completionMode && test.expectedResult?.requireToolOrder !== true
+        ? expectedTools
+        : test.expectedResult?.orderInsensitiveTools || [];
     const sequence = this.matchToolSequence(calls, expectedTools, orderInsensitiveTools);
     const argumentMatches = this.matchArguments(
       calls,
       sequence.matches,
       expectedParameters,
       this.getCompletionAlternatives(test),
-      assessmentMode === 'completion'
+      assessmentMode === 'completion',
+      test.expectedResult?.verifyTabLifecycle === true
     );
     const parameterMatches = argumentMatches.filter(match => match.parametersMatch).length;
     const schemaChecks = calls.map(call => this.validateObservedCall(call));
@@ -1319,9 +1346,15 @@ class StrictAutomaticEvaluator {
             if (matchedIndexes.has(index)) return false;
             const toolName = calls[index]?.tool_name;
             if (expectedTools.some(expected => this.callMatchesTool(calls[index], expected))) {
-              return test.expectedResult?.allowRepeatedCalls === false;
+              if (test.expectedResult?.allowRepeatedCalls === false) return true;
+              const name = this.normalizeToolName(toolName);
+              const affectsView =
+                name === 'zoom_in' ||
+                name === 'zoom_out' ||
+                (name === 'find_gene_by_name' && !this.isReadOnlyTool(name, calls[index].parameters));
+              return affectsView && calls[index].executionSuccess !== false;
             }
-            if (this.isReadOnlyTool(toolName)) return false;
+            if (this.isReadOnlyTool(toolName, calls[index].parameters)) return false;
             return !this.isCompletionToleratedExtra(calls[index], calls, expectedTools, expectedParameters);
           })
       : sequence.unexpectedIndexes;
@@ -1345,7 +1378,9 @@ class StrictAutomaticEvaluator {
     ).length;
 
     const exactSequence = this.completionMode ? sequence.matchedCount === expectedTools.length : sequence.exact;
-    const argumentsExact = expectedTools.length > 0 && parameterMatches === expectedTools.length;
+    const stateVerified =
+      test.expectedResult?.verifyTabLifecycle !== true || this.verifyTabLifecycle(calls, argumentMatches);
+    const argumentsExact = expectedTools.length > 0 && parameterMatches === expectedTools.length && stateVerified;
     const schemasExact = calls.length > 0 && schemaValidCount === calls.length;
     const executionExact =
       expectedTools.length > 0 &&
@@ -1401,6 +1436,10 @@ class StrictAutomaticEvaluator {
       errors.push(`Tool sequence mismatch: unexpected observed call ${index + 1} '${calls[index].tool_name}'`);
     }
     errors.push(...this.formatArgumentErrors(argumentMatches, calls));
+    if (!stateVerified)
+      errors.push(
+        'Tab outcomes do not verify switching to and closing the newly opened tab, then returning to the original tab'
+      );
     schemaChecks.forEach((check, index) => {
       if (!check.valid) {
         const reasons = check.errors.length > 0 ? check.errors.join('; ') : 'registered JSON Schema rejected the call';
@@ -1456,7 +1495,7 @@ class StrictAutomaticEvaluator {
       errors,
       warnings,
       details: {
-        scoringMode: 'strict-automatic-v2',
+        scoringMode: 'strict-automatic-v3',
         assessmentMode,
         assessmentTier:
           assessmentMode === 'completion'

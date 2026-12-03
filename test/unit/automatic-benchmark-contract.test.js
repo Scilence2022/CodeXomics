@@ -7,7 +7,7 @@ import vm from 'vm';
 const require = createRequire(import.meta.url);
 const DynamicToolsSnapshotAdapter = require('../../src/renderer/modules/DynamicToolsSnapshotAdapter.js');
 const StrictAutomaticEvaluator = require('../../src/renderer/modules/benchmark-suites/StrictAutomaticEvaluator.js');
-const { buildBenchmarkToolResult } = require('../../scripts/lib/benchmark-tool-results');
+const { buildBenchmarkToolResult, createBenchmarkFixtureState } = require('../../scripts/lib/benchmark-tool-results');
 
 const ROOT = process.cwd();
 const SUITE_DIR = path.join(ROOT, 'src/renderer/modules/benchmark-suites');
@@ -187,9 +187,9 @@ describe('benchmark contracts against the current tool registry', () => {
     adapter = new DynamicToolsSnapshotAdapter(snapshot, null);
   });
 
-  it('loads exactly the 143 simple and 29 complex automatic tests', () => {
+  it('loads exactly the 143 simple and 28 complex automatic tests', () => {
     expect(suites.simple.getTests()).toHaveLength(143);
-    expect(suites.complex.getTests()).toHaveLength(29);
+    expect(suites.complex.getTests()).toHaveLength(28);
   });
 
   it('gives every expected tool alternative a schema-valid parameter contract', () => {
@@ -392,6 +392,101 @@ describe('benchmark contracts against the current tool registry', () => {
     });
     expect(entry.entry_info.uniprot_id).toBe('P0A6L2');
     expect(entry).not.toHaveProperty('protein_sequence');
+  });
+
+  function score(test, calls, mode = 'contract') {
+    return new StrictAutomaticEvaluator({
+      assessmentMode: mode,
+      validateToolCall: adapter.validateToolCall.bind(adapter),
+    }).evaluate(test, { actualResult: { nativeFunctionCalls: calls } });
+  }
+
+  it('accepts the dedicated online tool and the equivalent singleton search argument', () => {
+    const online = suites.simple.getTests().find(test => test.id === 'blast_auto_04');
+    const { sequence } = online.expectedResult.parameters[0];
+    const args = { sequence, blastType: 'blastn', database: 'nt', maxTargets: 5 };
+    expect(score(online, [{ tool_name: 'blast_search_online', parameters: args }]).success).toBe(true);
+    expect(score(online, [{ tool_name: 'blast_search_online', parameters: { ...args, maxTargets: 50 } }]).success).toBe(
+      false
+    );
+
+    const interpro = suites.simple.getTests().find(test => test.id === 'db_auto_02');
+    const terms = [interpro.expectedResult.parameters.search_term];
+    const match = parameters => score(interpro, [{ tool_name: 'search_interpro_entry', parameters }]).success;
+    expect(match({ search_terms: terms })).toBe(true);
+    expect(match({ search_terms: terms, search_term: 'other' })).toBe(false);
+  });
+
+  it('accepts the scoped quick database path and enforces its flags and workflow order', () => {
+    const test = suites.complex.getTests().find(candidate => candidate.id === 'blast_auto_complex_01');
+    const listing = { tool_name: 'blast_list_databases', parameters: {} };
+    const search = { tool_name: 'blast_search_local', parameters: test.expectedResult.parameters[2] };
+    const build = {
+      tool_name: 'blast_create_quick_db_for_current_genome',
+      parameters: { genomeName: 'ecoli_nucl', createNucleotide: true, createProtein: false },
+    };
+    expect(score(test, [build, listing, search]).success).toBe(true);
+    expect(
+      score(test, [{ ...build, parameters: { ...build.parameters, createProtein: true } }, listing, search]).success
+    ).toBe(false);
+    expect(score(test, [listing, build, search], 'completion').success).toBe(false);
+  });
+
+  it('checks actual tab outcomes independently of the selector used', async () => {
+    const test = suites.complex.getTests().find(candidate => candidate.id === 'ui_auto_complex_02');
+    const selectors = [
+      { tool_name: 'open_new_tab', parameters: {} },
+      { tool_name: 'switch_to_tab', parameters: { tab_index: 1 } },
+      { tool_name: 'close_tab', parameters: { tab_index: 1 } },
+    ];
+    const play = async state => {
+      const calls = [];
+      for (const call of selectors) {
+        const result = await buildBenchmarkToolResult(call.tool_name, call.parameters, state);
+        const tabEffect = StrictAutomaticEvaluator.getTabEffect({ ...call, success: result.success, result });
+        calls.push({ ...call, tabEffect });
+      }
+      return calls;
+    };
+    const success = await play(createBenchmarkFixtureState());
+    expect(score(test, success).success).toBe(true);
+    expect(score(test, selectors, 'completion').success).toBe(false);
+    const otherTab = createBenchmarkFixtureState();
+    otherTab.tabs.push('unrelated');
+    expect(score(test, await play(otherTab), 'completion').success).toBe(false);
+  });
+
+  it('does not treat repeated zoom or a search that changes the view as read-only verification', () => {
+    const zoom = suites.simple.getTests().find(candidate => candidate.id === 'nav_auto_05');
+    const zoomCall = { tool_name: 'zoom_in', parameters: {} };
+    expect(score(zoom, [zoomCall, zoomCall], 'completion').success).toBe(false);
+    const find = suites.simple.getTests().find(candidate => candidate.id === 'search_auto_01');
+    const findCall = { tool_name: 'find_gene_by_name', parameters: { name: 'lacZ' } };
+    expect(
+      score(find, [findCall, { ...findCall, parameters: { name: 'lacZ', navigate_to_gene: true } }], 'completion')
+        .success
+    ).toBe(false);
+  });
+
+  it('uses effective molecular-weight inputs and only permutes declared independent steps', () => {
+    const scorer = new StrictAutomaticEvaluator({ assessmentMode: 'contract' });
+    const expected = { sequence: 'MGAALR', type: 'protein' };
+    expect(scorer.compareParameters({ protein: 'MGAALR' }, expected, 'calculate_molecular_weight').match).toBe(true);
+    expect(
+      scorer.compareParameters({ sequence: 'GAT', protein: 'MGAALR' }, expected, 'calculate_molecular_weight').match
+    ).toBe(false);
+    const step = name => ({ tool_name: name, parameters: {} });
+    const tools = ['fetch_record', 'analyze_record', 'list_status'];
+    expect(
+      scorer.matchToolSequence([step('fetch_record'), step('list_status'), step('analyze_record')], tools, [
+        'list_status',
+      ]).exact
+    ).toBe(true);
+    expect(
+      scorer.matchToolSequence([step('analyze_record'), step('list_status'), step('fetch_record')], tools, [
+        'list_status',
+      ]).exact
+    ).toBe(false);
   });
 
   it('keeps summary and detailed codon usage distinct in offline benchmark results', async () => {

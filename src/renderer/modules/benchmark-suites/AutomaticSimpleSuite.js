@@ -2213,13 +2213,15 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         instruction:
           'Run a BLAST nucleotide search for sequence ATGAAAGCGCTGAAAGCGCTG against the nt database with max 5 targets.',
         expectedResult: {
-          tool_name: 'blast_search',
-          parameters: {
-            sequence: 'ATGAAAGCGCTGAAAGCGCTG',
-            blastType: this.schemaDefault('blastn'),
-            database: 'nt',
-            maxTargets: 5,
-          },
+          tool_sequence: [['blast_search', 'blast_search_online']],
+          parameters: [
+            {
+              sequence: 'ATGAAAGCGCTGAAAGCGCTG',
+              blastType: this.schemaDefault('blastn'),
+              database: 'nt',
+              maxTargets: 5,
+            },
+          ],
         },
         maxScore: 5,
         bonusScore: 1,

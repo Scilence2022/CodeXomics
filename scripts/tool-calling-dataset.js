@@ -5,6 +5,12 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const {
+  BENCHMARK_SCOPE,
+  RETIRED_AUTOMATIC_TESTS,
+  isCompatibleDatasetScope,
+  loadAutomaticTests,
+} = require('./lib/automatic-benchmark');
 const DynamicToolsSnapshotAdapter = require('../src/renderer/modules/DynamicToolsSnapshotAdapter.js');
 const StrictAutomaticEvaluator = require('../src/renderer/modules/benchmark-suites/StrictAutomaticEvaluator.js');
 const {
@@ -121,47 +127,35 @@ function normalizeToolSignature(calls) {
     .join('>');
 }
 
-function loadAutomaticBenchmarks() {
-  const basePath = path.join(
-    REPO_ROOT,
-    'src',
-    'renderer',
-    'modules',
-    'benchmark-suites',
-    'BenchmarkEvaluatorBase.js'
+function loadAutomaticBenchmarks({ includeRetired = true } = {}) {
+  const tests = loadAutomaticTests();
+  if (includeRetired) tests.push(...RETIRED_AUTOMATIC_TESTS);
+  return tests.map(test => {
+    const steps = test.expectedResult?.tool_sequence || [test.expectedResult?.tool_name];
+    const variants = steps.reduce(
+      (prefixes, choices) => prefixes.flatMap(prefix => [].concat(choices).map(tool => [...prefix, tool])),
+      [[]]
+    );
+    const toolSignatures = variants.map(normalizeToolSignature);
+    return {
+      id: test.id,
+      normalizedPrompt: normalizeText(test.instruction),
+      promptTokens: tokenSet(test.instruction),
+      promptNgrams: ngramSet(test.instruction),
+      toolSignature: toolSignatures[0],
+      toolSignatures,
+    };
+  });
+}
+
+function checkExampleLeakage(example, benchmarkFingerprints) {
+  return checkLeakage(
+    {
+      user_query: example.messages?.find(message => message.role === 'user')?.content,
+      calls: example.oracle?.acceptable_calls || [],
+    },
+    benchmarkFingerprints
   );
-  const windowMock = {
-    songBenchmarkDebug: { detectedTools: [] },
-    benchmarkUI: { getDefaultDirectory: () => './test_data/' },
-    chatManager: { toolExecutionTracker: { getSessionExecutions: () => [] } },
-  };
-  const baseCode = fs.readFileSync(basePath, 'utf8');
-  const Base = new Function('window', `${baseCode}; return window.BenchmarkEvaluatorBase;`)(windowMock);
-  const loadSuite = (filename, className) => {
-    const source = fs.readFileSync(path.join(path.dirname(basePath), filename), 'utf8');
-    const Suite = new Function(
-      'window',
-      'BenchmarkEvaluatorBase',
-      `${source}; return window.${className};`
-    )(windowMock, Base);
-    return new Suite().getTests();
-  };
-  const tests = [
-    ...loadSuite('AutomaticSimpleSuite.js', 'AutomaticSimpleSuite'),
-    ...loadSuite('AutomaticComplexSuite.js', 'AutomaticComplexSuite'),
-  ];
-  if (tests.length !== 172) throw new Error(`Expected 172 automatic benchmark tests, found ${tests.length}`);
-  return tests.map(test => ({
-    id: test.id,
-    normalizedPrompt: normalizeText(test.instruction),
-    promptTokens: tokenSet(test.instruction),
-    promptNgrams: ngramSet(test.instruction),
-    toolSignature: normalizeToolSignature(
-      Array.isArray(test.expectedResult?.tool_sequence)
-        ? test.expectedResult.tool_sequence.flatMap(tool => (Array.isArray(tool) ? [tool[0]] : [tool]))
-        : [{ tool_name: test.expectedResult?.tool_name }]
-    ),
-  }));
 }
 
 function checkLeakage(source, benchmarkFingerprints) {
@@ -170,7 +164,9 @@ function checkLeakage(source, benchmarkFingerprints) {
   const sourceNgrams = ngramSet(source.user_query);
   const sourceSignature = normalizeToolSignature(source.calls);
   for (const benchmark of benchmarkFingerprints) {
-    const sameSignature = Boolean(sourceSignature && sourceSignature === benchmark.toolSignature);
+    const sameSignature = Boolean(
+      sourceSignature && (benchmark.toolSignatures || [benchmark.toolSignature]).includes(sourceSignature)
+    );
     if (normalizedPrompt && normalizedPrompt === benchmark.normalizedPrompt) {
       return { passed: false, reason: 'exact_prompt_hash' };
     }
@@ -1459,11 +1455,7 @@ function validateExample(example, adapter, benchmarkFingerprints) {
   if (!String(example.split_group_id || '').startsWith('atomic-component:v1:')) {
     errors.push('Split group must identify an atomic-source connected component');
   }
-  const source = {
-    user_query: example.messages?.find(message => message.role === 'user')?.content,
-    calls: example.oracle?.acceptable_calls || [],
-  };
-  const leakage = checkLeakage(source, benchmarkFingerprints);
+  const leakage = checkExampleLeakage(example, benchmarkFingerprints);
   if (!leakage.passed) errors.push(`Leakage check failed: ${leakage.reason}`);
   for (const call of example.oracle?.acceptable_calls || []) {
     const tool = adapter.toolsByName.get(call.tool_name);
@@ -2168,9 +2160,8 @@ function buildDataset(inputPaths = [], outputRoot = RELEASE_ROOT, replayPaths = 
     generator_version: GENERATOR_VERSION,
     generated_at: new Date().toISOString(),
     benchmark_scope: {
-      automatic_simple: 143,
-      automatic_complex: 29,
-      manual_tests_included: 0,
+      ...BENCHMARK_SCOPE,
+      retired_leakage_fingerprints: RETIRED_AUTOMATIC_TESTS.length,
       use: 'leakage_fingerprints_only',
       fingerprint_hash: sha256(benchmarks.map(item => item.normalizedPrompt).sort().join('\n')),
     },
@@ -2300,12 +2291,8 @@ function validateRelease(outputRoot = RELEASE_ROOT) {
   );
   if (releaseManifest.schema_version !== '2.0') errors.push('Release manifest schema_version must be 2.0');
   if (releaseManifest.registry_hash !== manifest.registryHash) errors.push('Release registry hash is stale');
-  if (
-    releaseManifest.benchmark_scope?.automatic_simple !== 143 ||
-    releaseManifest.benchmark_scope?.automatic_complex !== 29 ||
-    releaseManifest.benchmark_scope?.manual_tests_included !== 0
-  ) {
-    errors.push('Release benchmark scope must be exactly 143 simple + 29 complex and zero manual tests');
+  if (!isCompatibleDatasetScope(releaseManifest.benchmark_scope)) {
+    errors.push('Release benchmark scope is incompatible with the active automatic suites');
   }
   if (releaseManifest.tool_catalog_sha256 !== sha256(fs.readFileSync(catalogPath))) {
     errors.push('Frozen tool catalog file hash does not match the release manifest');
@@ -2417,6 +2404,7 @@ function validateRelease(outputRoot = RELEASE_ROOT) {
     families: familySplits.size,
     atomicComponents: componentSplits.size,
     benchmarkFingerprints: benchmarks.length,
+    activeAutomaticTests: BENCHMARK_SCOPE.automatic_simple + BENCHMARK_SCOPE.automatic_complex,
     fixtureExecutableBySplit,
     trainingEligibleBySplit: eligibleBySplit,
   };
@@ -2457,6 +2445,7 @@ module.exports = {
   applyStrongModelReplay,
   canonicalOracleHash,
   checkLeakage,
+  checkExampleLeakage,
   canonicalizeToolCall,
   canonicalizeToolSchema,
   deterministicCandidateTarget,

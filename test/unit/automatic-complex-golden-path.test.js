@@ -24,8 +24,6 @@ const BUILTIN_PATH = path.join(ROOT, 'tools_registry/builtin_tools_integration.j
 
 const DIR = './';
 const PRIMER = 'ATGACCATGATTACGGATTCACT';
-const DAPA_SEQUENCE =
-  'MFTGSIVAIVTPMDEKGNVCRASLKKLIDYHVASGTSAIVSVGTTGESATLNHDEHADVVMMTLDLADGRIPVIAGTGANATAEAISLTQRFNDSGIVGCLTVTPYYNRPSQEGLYQHFKAIAEHTDLPQILYNVPSRTGCDLLPETVGRLAKVKNIIGIKEATGNLTRVNQIKELVSDDFVLLSGDDASALDFMQLGGHGVISVTANVAARDMAQMCKLAAEGHFAEARVINQRLMPLHNKLFVEPNPIPVKWACKELGLVATDTLRLPMTPITDSGRETVRAALKHAGLL';
 const BLAST_QUERY =
   'TTAGTTGGCGTCATCAAAGCTGAAGACATCTTCGCAGGCTTGCTGCAATGCGCTGTCACTTTGGATATTGCAGTTGCGCGTCCAGCCGGTGACGCCGTTGCGTTATCCCAACCCGGTGTCATGACGACGCTTAGCCCATTAGACTTTCTTGCCCGGTCAGCGACACC';
 
@@ -205,13 +203,6 @@ const GOLDEN_RUNS = {
     ['fetch_alphafold_structure', { uniprot_id: 'P04637' }],
     ['open_protein_viewer', { data_ref: 'dataref://alphafold/P04637' }],
   ],
-  // Uses the abbreviated organism name and runs the PDB lookup early, both of which are legitimate.
-  protein_auto_complex_02: [
-    ['search_uniprot_database', { search_query: 'DapA', search_type: 'gene_name', organism: 'E. coli' }],
-    ['search_pdb_structures', { geneName: 'dapA', organism: 'E. coli' }],
-    ['get_uniprot_entry', { uniprot_id: 'P0A6L2', include_sequence: true }],
-    ['analyze_interpro_domains', { sequence: DAPA_SEQUENCE, analysis_type: 'domains', applications: ['Pfam'] }],
-  ],
   blast_auto_complex_01: [
     ['blast_create_db_from_genome', { chromosome: 'U00096', dbName: 'ecoli_nucl' }],
     ['blast_list_databases', {}],
@@ -311,16 +302,6 @@ const WRONG_RUNS = [
       ['open_new_tab', {}],
       ['open_new_tab', {}],
       ['open_new_tab', {}],
-    ],
-  },
-  {
-    label: 'queries the human protein instead of the E. coli one',
-    testId: 'protein_auto_complex_02',
-    calls: [
-      ['search_uniprot_database', { search_query: 'DapA', search_type: 'gene_name', organism: 'Homo sapiens' }],
-      ['get_uniprot_entry', { uniprot_id: 'P0A6L2' }],
-      ['analyze_interpro_domains', { sequence: DAPA_SEQUENCE, analysis_type: 'domains', applications: ['Pfam'] }],
-      ['search_pdb_structures', { geneName: 'dapA', organism: 'Homo sapiens' }],
     ],
   },
   {

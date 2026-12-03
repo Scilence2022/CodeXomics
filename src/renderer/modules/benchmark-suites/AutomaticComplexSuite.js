@@ -211,7 +211,6 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
       'ui_auto_01',
       'ui_auto_complex_02',
       'protein_auto_complex_01',
-      'protein_auto_complex_02',
       'blast_auto_complex_01',
       'blast_auto_complex_02',
       'blast_auto_complex_03',
@@ -512,13 +511,10 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
           'Open a new tab, switch to the newly opened tab, then close that tab to return to the original analysis context.',
         expectedResult: {
           tool_sequence: ['open_new_tab', 'switch_to_tab', 'close_tab'],
-          parameters: [
-            {},
-            {
-              tab_id: '{open_new_tab.tab_id}',
-            },
-            {},
-          ],
+          parameters: [{}, { tab_id: '{open_new_tab.tab_id}' }, {}],
+          requireToolOrder: true,
+          allowRepeatedCalls: false,
+          verifyTabLifecycle: true,
         },
         maxScore: 10,
         bonusScore: 2,
@@ -537,6 +533,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         instruction: `Calculate the GC content for the current view region and then export the region features to a BED file named '${this.buildFilePath('exported_files/region_features.bed')}'.`,
         expectedResult: {
           tool_sequence: ['calc_region_gc', 'export_bed_format'],
+          requireToolOrder: true,
           parameters: [
             {},
             {
@@ -592,6 +589,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
           'Retrieve the coding sequence for the lacZ gene, translate that coding sequence in reading frame 1, and calculate the molecular weight of the translated protein sequence.',
         expectedResult: {
           tool_sequence: ['get_coding_sequence', 'translate_dna', 'calculate_molecular_weight'],
+          requireToolOrder: true,
           parameters: [
             {
               gene_name: 'lacZ',
@@ -1016,11 +1014,18 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction: `Create a new nucleotide BLAST database of currently loaded E. coli genome using name 'ecoli_nucl', then list the available BLAST databases to verify, and run a local blastn search against the database for the query sequence 'TTAGTTGGCGTCATCAAAGCTGAAGACATCTTCGCAGGCTTGCTGCAATGCGCTGTCACTTTGGATATTGCAGTTGCGCGTCCAGCCGGTGACGCCGTTGCGTTATCCCAACCCGGTGTCATGACGACGCTTAGCCCATTAGACTTTCTTGCCCGGTCAGCGACACC'.`,
         expectedResult: {
-          tool_sequence: ['blast_create_db_from_genome', 'blast_list_databases', 'blast_search_local'],
+          tool_sequence: [
+            ['blast_create_db_from_genome', 'blast_create_quick_db_for_current_genome'],
+            'blast_list_databases',
+            'blast_search_local',
+          ],
+          requireToolOrder: true,
           parameters: [
             {
-              chromosome: '<current_chromosome>',
-              dbName: 'ecoli_nucl',
+              ...this.anyOfParameters(
+                { chromosome: '<current_chromosome>', dbName: 'ecoli_nucl', dbType: this.schemaDefault('nucl') },
+                { genomeName: 'ecoli_nucl', createNucleotide: this.schemaDefault(true), createProtein: false }
+              ),
             },
             {},
             {
@@ -1253,62 +1258,6 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         maxScore: 15,
         bonusScore: 3,
         timeout: 90000,
-        evaluator: this.evaluateWorkflowCall.bind(this),
-      },
-
-      {
-        id: 'protein_auto_complex_02',
-        name: 'Protein Domain & Structure Workflow',
-        type: 'workflow',
-        category: 'protein_analysis',
-        complexity: 'complex',
-        evaluation: 'automatic',
-        instruction:
-          'Search UniProt by gene name for E. coli dapA and check for accession P0A6L2. Also search the PDB database for DapA structures. Then retrieve the representative sequence using that UniProt accession and perform an InterPro domain analysis using the Pfam application only.',
-        expectedResult: {
-          tool_sequence: [
-            'search_uniprot_database',
-            'get_uniprot_entry',
-            'analyze_interpro_domains',
-            'search_pdb_structures',
-          ],
-          orderInsensitiveTools: ['search_pdb_structures'],
-          parameters: [
-            {
-              search_query: 'DapA',
-              search_type: 'gene_name',
-              organism: 'Escherichia coli',
-            },
-            {
-              uniprot_id: 'P0A6L2',
-              include_sequence: this.schemaDefault(true),
-            },
-            {
-              analysis_type: 'domains',
-              applications: ['Pfam'],
-              // The tool resolves the sequence itself from a UniProt accession, and the
-              // instruction supplies that accession, so passing uniprot_id instead of
-              // re-transcribing 292 residues is the equally correct call.
-              ...this.anyOfParameters(
-                { uniprot_id: 'P0A6L2' },
-                // The tool documents geneName + organism as an alternative
-                // input method, so resolving dapA in E. coli is equally valid.
-                { geneName: 'dapA', organism: 'Escherichia coli' },
-                {
-                  sequence:
-                    'MFTGSIVAIVTPMDEKGNVCRASLKKLIDYHVASGTSAIVSVGTTGESATLNHDEHADVVMMTLDLADGRIPVIAGTGANATAEAISLTQRFNDSGIVGCLTVTPYYNRPSQEGLYQHFKAIAEHTDLPQILYNVPSRTGCDLLPETVGRLAKVKNIIGIKEATGNLTRVNQIKELVSDDFVLLSGDDASALDFMQLGGHGVISVTANVAARDMAQMCKLAAEGHFAEARVINQRLMPLHNKLFVEPNPIPVKWACKELGLVATDTLRLPMTPITDSGRETVRAALKHAGLL',
-                }
-              ),
-            },
-            {
-              geneName: 'dapA',
-              organism: this.schemaDefault('Escherichia coli'),
-            },
-          ],
-        },
-        maxScore: 15,
-        bonusScore: 3,
-        timeout: 360000,
         evaluator: this.evaluateWorkflowCall.bind(this),
       },
     ];

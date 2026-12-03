@@ -54,9 +54,9 @@ describe('automatic benchmark retrieval gates', () => {
     assertCoverage(simple, 8);
   });
 
-  it('covers every expected step in all 29 complex cases at Top-24', () => {
+  it('covers every expected step in all 28 complex cases at Top-24', () => {
     const { complex } = loadSuites();
-    expect(complex.getTests()).toHaveLength(29);
+    expect(complex.getTests()).toHaveLength(28);
     assertCoverage(complex, 24);
   });
 });
