@@ -3,6 +3,13 @@
  * Benchmark UI - User interface for LLM benchmark system
  */
 class BenchmarkUI {
+  static SUITE_NAMES = {
+    automatic_simple: 'Automatic Simple Tests',
+    automatic_complex: 'Automatic Complex Tests',
+    manual_suite: 'Manual Tests',
+    manual_complex: 'Manual Complex Tests',
+  };
+
   constructor(benchmarkFramework) {
     this.framework = benchmarkFramework;
     this.currentResults = null;
@@ -108,6 +115,7 @@ class BenchmarkUI {
 
       // Add benchmark interface to body as an overlay
       document.body.appendChild(benchmarkInterface);
+      window.i18nManager?.observeDOM(benchmarkInterface);
       console.log('✅ Benchmark interface added to body');
 
       // Ensure interface is visible with overlay positioning
@@ -183,10 +191,28 @@ class BenchmarkUI {
       console.error('❌ Failed to show benchmark interface:', error);
 
       // Emergency fallback: show alert with instructions
-      alert('Failed to display benchmark interface. Please try restarting the application.');
+      alert(this.message('Failed to display benchmark interface. Please try restarting the application.'));
 
       throw error;
     }
+  }
+
+  message(source, values = {}) {
+    return (
+      window.i18nManager?.copy(source, values) ??
+      source.replace(/\{\{(\w+)\}\}/g, (match, name) => String(values[name] ?? match))
+    );
+  }
+
+  setMessage(element, source, values = {}, attribute = null) {
+    if (!element) return;
+    if (window.i18nManager) {
+      window.i18nManager.bindMessage(element, source, values, attribute);
+      return;
+    }
+    const text = this.message(source, values);
+    if (attribute) element.setAttribute(attribute, text);
+    else element.textContent = text;
   }
 
   /**
@@ -803,18 +829,18 @@ class BenchmarkUI {
                     <div class="header-content">
                         <h1 class="benchmark-title">
                             <span class="title-icon">🧪</span>
-                            <span class="title-text">CodeXomics Benchmark</span>
+                            <span class="title-text" data-i18n-copy>CodeXomics Benchmark</span>
                             <span class="title-icon">🧪</span>
                         </h1>
-                        <div class="benchmark-subtitle">LLM Instruction Following Benchmark</div>
+                        <div class="benchmark-subtitle" data-i18n-copy>LLM Instruction Following Benchmark</div>
                         <!-- Collapsed-only digest of the run; see updateHeaderStatus() -->
                         <div class="benchmark-header-status" id="benchmarkHeaderStatus"></div>
                     </div>
                     <div class="header-controls">
-                        <button class="minimize-benchmark-btn" onclick="event.stopPropagation(); window.benchmarkUI.toggleBenchmarkInterface()" title="Minimize/Expand Interface">
+                        <button class="minimize-benchmark-btn" onclick="event.stopPropagation(); window.benchmarkUI.toggleBenchmarkInterface()" data-i18n-copy-attrs="title" title="Minimize/Expand Interface">
                             <i class="fas fa-chevron-up" id="toggleIcon"></i>
                         </button>
-                        <button class="close-benchmark-btn" onclick="event.stopPropagation(); window.benchmarkUI.closeBenchmarkInterface()" title="Close Benchmark Interface">
+                        <button class="close-benchmark-btn" onclick="event.stopPropagation(); window.benchmarkUI.closeBenchmarkInterface()" data-i18n-copy-attrs="title" title="Close Benchmark Interface">
                             <i class="fas fa-times"></i>
                         </button>
                     </div>
@@ -823,141 +849,141 @@ class BenchmarkUI {
                 <div class="benchmark-content">
                     <!-- Configuration Section -->
                     <div class="benchmark-section" id="configSection">
-                        <h2>⚙️ Configuration</h2>
+                        <h2 data-i18n-copy>⚙️ Configuration</h2>
                         <div class="config-grid">
                             <div class="config-group">
-                                <h3>📋 Test Suites</h3>
+                                <h3 data-i18n-copy>📋 Test Suites</h3>
                                 <div class="checkbox-grid">
                                     <div style="display: flex; align-items: center; justify-content: space-between;">
                                         <label class="checkbox-item" style="flex: 1;">
                                             <input type="checkbox" id="suite-automatic_simple" checked>
-                                            <span>Automatic Simple Tests <small id="count-automatic_simple">(... tests)</small></span>
+                                            <span data-i18n-copy>Automatic Simple Tests <small id="count-automatic_simple" data-i18n-copy>(... tests)</small></span>
                                         </label>
-                                        <button type="button" class="configure-tests-btn" data-suite="automatic_simple" style="background: none; border: none; cursor: pointer; padding: 5px; font-size: 16px; transition: transform 0.2s;" title="Configure specific tests">⚙️</button>
+                                        <button type="button" class="configure-tests-btn" data-suite="automatic_simple" style="background: none; border: none; cursor: pointer; padding: 5px; font-size: 16px; transition: transform 0.2s;" data-i18n-copy-attrs="title" title="Configure specific tests">⚙️</button>
                                     </div>
                                     <div style="display: flex; align-items: center; justify-content: space-between;">
                                         <label class="checkbox-item" style="flex: 1;">
                                             <input type="checkbox" id="suite-automatic_complex" checked>
-                                            <span>Automatic Complex Tests <small id="count-automatic_complex">(... tests)</small></span>
+                                            <span data-i18n-copy>Automatic Complex Tests <small id="count-automatic_complex" data-i18n-copy>(... tests)</small></span>
                                         </label>
-                                        <button type="button" class="configure-tests-btn" data-suite="automatic_complex" style="background: none; border: none; cursor: pointer; padding: 5px; font-size: 16px; transition: transform 0.2s;" title="Configure specific tests">⚙️</button>
+                                        <button type="button" class="configure-tests-btn" data-suite="automatic_complex" style="background: none; border: none; cursor: pointer; padding: 5px; font-size: 16px; transition: transform 0.2s;" data-i18n-copy-attrs="title" title="Configure specific tests">⚙️</button>
                                     </div>
                                     <div style="display: flex; align-items: center; justify-content: space-between;">
                                         <label class="checkbox-item" style="flex: 1;">
                                             <input type="checkbox" id="suite-manual_suite">
-                                            <span>👥 Manual Tests <small id="count-manual_suite">(... tests)</small></span>
+                                            <span data-i18n-copy>👥 Manual Tests <small id="count-manual_suite" data-i18n-copy>(... tests)</small></span>
                                         </label>
-                                        <button type="button" class="configure-tests-btn" data-suite="manual_suite" style="background: none; border: none; cursor: pointer; padding: 5px; font-size: 16px; transition: transform 0.2s;" title="Configure specific tests">⚙️</button>
+                                        <button type="button" class="configure-tests-btn" data-suite="manual_suite" style="background: none; border: none; cursor: pointer; padding: 5px; font-size: 16px; transition: transform 0.2s;" data-i18n-copy-attrs="title" title="Configure specific tests">⚙️</button>
                                     </div>
                                     <div style="display: flex; align-items: center; justify-content: space-between;">
                                         <label class="checkbox-item" style="flex: 1;">
                                             <input type="checkbox" id="suite-manual_complex">
-                                            <span>🧠 Manual Complex Tests <small id="count-manual_complex">(... tests)</small></span>
+                                            <span data-i18n-copy>🧠 Manual Complex Tests <small id="count-manual_complex" data-i18n-copy>(... tests)</small></span>
                                         </label>
-                                        <button type="button" class="configure-tests-btn" data-suite="manual_complex" style="background: none; border: none; cursor: pointer; padding: 5px; font-size: 16px; transition: transform 0.2s;" title="Configure specific tests">⚙️</button>
+                                        <button type="button" class="configure-tests-btn" data-suite="manual_complex" style="background: none; border: none; cursor: pointer; padding: 5px; font-size: 16px; transition: transform 0.2s;" data-i18n-copy-attrs="title" title="Configure specific tests">⚙️</button>
                                     </div>
                                 </div>
                             </div>
                             <div class="config-group">
-                                <h3>⚙️ Options</h3>
+                                <h3 data-i18n-copy>⚙️ Options</h3>
                                 <div class="form-group">
                                     <label class="form-item">
                                         <input type="checkbox" id="generateReport" checked>
-                                        <span>📊 Generate Report</span>
+                                        <span data-i18n-copy>📊 Generate Report</span>
                                     </label>
                                     <label class="form-item">
                                         <input type="checkbox" id="includeCharts" checked>
-                                        <span>📈 Include Charts</span>
+                                        <span data-i18n-copy>📈 Include Charts</span>
                                     </label>
                                     <label class="form-item">
                                         <input type="checkbox" id="includeRawData">
-                                        <span>📋 Include Raw Data</span>
+                                        <span data-i18n-copy>📋 Include Raw Data</span>
                                     </label>
                                     <label class="form-item">
                                         <input type="checkbox" id="includeLLMInteractions" checked>
-                                        <span>🤖 Include LLM Interaction Details</span>
+                                        <span data-i18n-copy>🤖 Include LLM Interaction Details</span>
                                     </label>
                                     <label class="form-item">
                                         <input type="checkbox" id="llmInteractionsFailedOnly">
-                                        <span>❌ Only Failed LLM Interactions</span>
+                                        <span data-i18n-copy>❌ Only Failed LLM Interactions</span>
                                     </label>
                                     <label class="form-item">
                                         <input type="checkbox" id="stopOnError">
-                                        <span>🛑 Stop on Error</span>
+                                        <span data-i18n-copy>🛑 Stop on Error</span>
                                     </label>
                                     <label class="form-item">
                                         <input type="checkbox" id="verboseLogging">
-                                        <span>📝 Verbose Logging</span>
+                                        <span data-i18n-copy>📝 Verbose Logging</span>
                                     </label>
                                 </div>
                             </div>
                             <div class="config-group">
-                                <h3>⏱️ Settings</h3>
+                                <h3 data-i18n-copy>⏱️ Settings</h3>
                                 <div class="form-group">
                                     <div>
-                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;">Test Timeout:</label>
+                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;" data-i18n-copy>Test Timeout:</label>
                                         <select id="testTimeout">
-                                            <option value="-1">Use Individual Test Timeouts</option>
-                                            <option value="15000">15 seconds</option>
-                                            <option value="30000">30 seconds</option>
-                                            <option value="60000">60 seconds</option>
-                                            <option value="120000">2 minutes</option>
-                                            <option value="180000">3 minutes</option>
-                                            <option value="240000">4 minutes</option>
-                                            <option value="300000" selected>5 minutes</option>
-                                            <option value="600000">10 minutes</option>
+                                            <option value="-1" data-i18n-copy>Use Individual Test Timeouts</option>
+                                            <option value="15000" data-i18n-copy>15 seconds</option>
+                                            <option value="30000" data-i18n-copy>30 seconds</option>
+                                            <option value="60000" data-i18n-copy>60 seconds</option>
+                                            <option value="120000" data-i18n-copy>2 minutes</option>
+                                            <option value="180000" data-i18n-copy>3 minutes</option>
+                                            <option value="240000" data-i18n-copy>4 minutes</option>
+                                            <option value="300000" selected data-i18n-copy>5 minutes</option>
+                                            <option value="600000" data-i18n-copy>10 minutes</option>
                                         </select>
-                                        <small style="color: #6c757d; font-size: 12px; margin-top: 4px; display: block;">
+                                        <small style="color: #6c757d; font-size: 12px; margin-top: 4px; display: block;" data-i18n-copy>
                                             ⏱️ Global timeout or use individual test settings
                                         </small>
                                     </div>
                                     <div>
-                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;">Harness Mode:</label>
+                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;" data-i18n-copy>Harness Mode:</label>
                                         <select id="benchmarkHarnessMode">
-                                            <option value="production-parity" selected>Production parity (same pipeline as ChatBox)</option>
-                                            <option value="oracle-assisted">Oracle-assisted (legacy controlled run)</option>
+                                            <option value="production-parity" selected data-i18n-copy>Production parity (same pipeline as ChatBox)</option>
+                                            <option value="oracle-assisted" data-i18n-copy>Oracle-assisted (legacy controlled run)</option>
                                         </select>
-                                        <small style="color: #6c757d; font-size: 12px; margin-top: 4px; display: block;">
+                                        <small style="color: #6c757d; font-size: 12px; margin-top: 4px; display: block;" data-i18n-copy>
                                             Only production-parity results reflect what a ChatBox user gets. Never compare the two modes.
                                         </small>
                                     </div>
                                     <div>
-                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;">Batch Delay (Rate Limit):</label>
+                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;" data-i18n-copy>Batch Delay (Rate Limit):</label>
                                         <select id="testDelay">
-                                            <option value="0" selected>No delay</option>
-                                            <option value="60000">1 minute</option>
-                                            <option value="120000">2 minutes</option>
-                                            <option value="180000">3 minutes</option>
-                                            <option value="240000">4 minutes</option>
-                                            <option value="300000">5 minutes</option>
+                                            <option value="0" selected data-i18n-copy>No delay</option>
+                                            <option value="60000" data-i18n-copy>1 minute</option>
+                                            <option value="120000" data-i18n-copy>2 minutes</option>
+                                            <option value="180000" data-i18n-copy>3 minutes</option>
+                                            <option value="240000" data-i18n-copy>4 minutes</option>
+                                            <option value="300000" data-i18n-copy>5 minutes</option>
                                         </select>
-                                        <small style="color: var(--text-secondary, #6c757d); font-size: 12px; margin-top: 4px; display: block;">
+                                        <small style="color: var(--text-secondary, #6c757d); font-size: 12px; margin-top: 4px; display: block;" data-i18n-copy>
                                             ⏱️ Delay every 10 tests to avoid rate limits
                                         </small>
                                     </div>
                                     <div>
-                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;">Execution Mode:</label>
-                                        <select id="concurrency" disabled title="Tests share the active browser and ChatBox session and therefore run sequentially">
-                                            <option value="1" selected>Sequential (1 test at a time)</option>
+                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;" data-i18n-copy>Execution Mode:</label>
+                                        <select id="concurrency" disabled data-i18n-copy-attrs="title" title="Tests share the active browser and ChatBox session and therefore run sequentially">
+                                            <option value="1" selected data-i18n-copy>Sequential (1 test at a time)</option>
                                         </select>
-                                        <small style="color: var(--text-secondary, #6c757d); font-size: 12px; margin-top: 4px; display: block;">
+                                        <small style="color: var(--text-secondary, #6c757d); font-size: 12px; margin-top: 4px; display: block;" data-i18n-copy>
                                             🔒 Sequential execution prevents cross-test state contamination
                                         </small>
                                     </div>
                                     <div>
-                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;">📁 Default File Directory:</label>
+                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;" data-i18n-copy>📁 Default File Directory:</label>
                                         <div style="display: flex; gap: 8px; align-items: center;">
                                             <input type="text" id="defaultFileDirectory"
                                                    value=""
                                                    style="flex: 1; padding: 8px 12px; border: 2px solid var(--border-color, #e1e8ed); border-radius: 6px; font-size: 14px; background: var(--bg-primary, white); color: var(--text-primary, #1f2937);"
-                                                   placeholder="Leave empty to use current working directory...">
+                                                   data-i18n-copy-attrs="placeholder" placeholder="Leave empty to use current working directory...">
                                             <button type="button" id="browseDirectoryBtn"
                                                     style="padding: 8px 12px; border: 2px solid var(--primary-color, #3498db); background: var(--primary-color, #3498db); color: white; border-radius: 6px; cursor: pointer; font-size: 12px;"
-                                                    title="Browse for directory">
+                                                    data-i18n-copy-attrs="title" title="Browse for directory">
                                                 📁
                                             </button>
                                         </div>
-                                        <small style="color: var(--text-secondary, #6c757d); font-size: 12px; margin-top: 4px; display: block;">
+                                        <small style="color: var(--text-secondary, #6c757d); font-size: 12px; margin-top: 4px; display: block;" data-i18n-copy>
                                             💡 Working directory for benchmark file operations (optional)
                                         </small>
                                     </div>
@@ -967,81 +993,81 @@ class BenchmarkUI {
                         
                         <div class="btn-group">
                             <button class="btn btn-primary" id="startBenchmark">
-                                <span>▶️</span> Start Benchmark
+                                <span>▶️</span> <span data-i18n-copy>Start Benchmark</span>
                             </button>
-                            <button class="btn btn-warning" id="pauseBenchmark" disabled>
-                                <span>⏸️</span> Pause
+                            <button class="btn btn-warning" id="pauseBenchmark" disabled title="Pause before the next test" data-i18n-copy-attrs="title">
+                                <span class="pause-icon">⏸️</span> <span class="pause-label" data-i18n-copy>Pause</span>
                             </button>
                             <button class="btn btn-danger" id="stopBenchmark" disabled>
-                                <span>⏹️</span> Stop
+                                <span>⏹️</span> <span data-i18n-copy>Stop</span>
                             </button>
-                            <button class="btn btn-success" id="exportResults" disabled title="Export benchmark results as JSON">
-                                <span>📊</span> Export JSON
+                            <button class="btn btn-success" id="exportResults" disabled data-i18n-copy-attrs="title" title="Export benchmark results as JSON">
+                                <span>📊</span> <span data-i18n-copy>Export JSON</span>
                             </button>
-                            <button class="btn" id="exportCSVReport" disabled style="background: #16a085; color: white;" title="Export per-test benchmark table as CSV">
-                                <span>📄</span> Export CSV
+                            <button class="btn" id="exportCSVReport" disabled style="background: #16a085; color: white;" data-i18n-copy-attrs="title" title="Export per-test benchmark table as CSV">
+                                <span>📄</span> <span data-i18n-copy>Export CSV</span>
                             </button>
-                            <button class="btn" id="exportHTMLReport" disabled style="background: #2980b9; color: white;" title="Export standalone visual HTML report">
-                                <span>🌐</span> Export HTML Report
+                            <button class="btn" id="exportHTMLReport" disabled style="background: #2980b9; color: white;" data-i18n-copy-attrs="title" title="Export standalone visual HTML report">
+                                <span>🌐</span> <span data-i18n-copy>Export HTML Report</span>
                             </button>
                             <button class="btn" id="viewDynamicToolsStats" disabled style="background: #2c7be5; color: white;">
-                                <span>🧰</span> Dynamic Tools Stats
+                                <span>🧰</span> <span data-i18n-copy>Dynamic Tools Stats</span>
                             </button>
-                            <button class="btn" id="exportLLMInteractions" disabled style="background: #9b59b6; color: white;" title="Export captured LLM interaction details">
-                                <span>🤖</span> Export LLM Interactions
+                            <button class="btn" id="exportLLMInteractions" disabled style="background: #9b59b6; color: white;" data-i18n-copy-attrs="title" title="Export captured LLM interaction details">
+                                <span>🤖</span> <span data-i18n-copy>Export LLM Interactions</span>
                             </button>
-                            <button class="btn" id="testManualDialog" style="background: #f39c12; color: white;" title="Test Manual Dialog System">
-                                <span>🗪</span> Test Manual Dialog
+                            <button class="btn" id="testManualDialog" style="background: #f39c12; color: white;" data-i18n-copy-attrs="title" title="Test Manual Dialog System">
+                                <span>🗪</span> <span data-i18n-copy>Test Manual Dialog</span>
                             </button>
                         </div>
                     </div>
 
                     <!-- Progress Section -->
                     <div class="benchmark-section" id="progressSection" style="display: none;">
-                        <h2>📊 Progress</h2>
+                        <h2 data-i18n-copy>📊 Progress</h2>
                         <div class="progress-container">
                             <div class="progress-bar">
                                 <div class="progress-fill" id="progressFill"></div>
                             </div>
                             <div class="progress-info">
                                 <div class="progress-item">
-                                    <span class="progress-label">Progress:</span>
+                                    <span class="progress-label" data-i18n-copy>Progress:</span>
                                     <span class="progress-value" id="progressPercentage">0.0%</span>
                                 </div>
                                 <div class="progress-item">
-                                    <span class="progress-label">Current Suite:</span>
+                                    <span class="progress-label" data-i18n-copy>Current Suite:</span>
                                     <span class="progress-value" id="currentSuite">-</span>
                                 </div>
                                 <div class="progress-item">
-                                    <span class="progress-label">Current Test:</span>
+                                    <span class="progress-label" data-i18n-copy>Current Test:</span>
                                     <span class="progress-value" id="currentTest">-</span>
                                 </div>
                                 <div class="progress-item">
-                                    <span class="progress-label">Completed:</span>
+                                    <span class="progress-label" data-i18n-copy>Completed:</span>
                                     <span class="progress-value" id="completedTests">0</span>
                                 </div>
                                 <div class="progress-item">
-                                    <span class="progress-label">Passed:</span>
+                                    <span class="progress-label" data-i18n-copy>Passed:</span>
                                     <span class="progress-value" id="passedTests">0</span>
                                 </div>
                                 <div class="progress-item">
-                                    <span class="progress-label">Failed:</span>
+                                    <span class="progress-label" data-i18n-copy>Failed:</span>
                                     <span class="progress-value" id="failedTests">0</span>
                                 </div>
                                 <div class="progress-item">
-                                    <span class="progress-label">Elapsed:</span>
+                                    <span class="progress-label" data-i18n-copy>Elapsed:</span>
                                     <span class="progress-value" id="elapsedTime">00:00</span>
                                 </div>
                                 <div class="progress-item">
-                                    <span class="progress-label">Provider:</span>
+                                    <span class="progress-label" data-i18n-copy>Provider:</span>
                                     <span class="progress-value" id="currentProvider">-</span>
                                 </div>
                                 <div class="progress-item">
-                                    <span class="progress-label">Model:</span>
+                                    <span class="progress-label" data-i18n-copy>Model:</span>
                                     <span class="progress-value" id="currentModel">-</span>
                                 </div>
                                 <div class="progress-item">
-                                    <span class="progress-label">Multi-Agent:</span>
+                                    <span class="progress-label" data-i18n-copy>Multi-Agent:</span>
                                     <span class="progress-value" id="currentAgentMode">-</span>
                                 </div>
                             </div>
@@ -1050,7 +1076,7 @@ class BenchmarkUI {
 
                     <!-- Results Section -->
                     <div class="benchmark-section" id="resultsSection" style="display: none;">
-                        <h2>📈 Results</h2>
+                        <h2 data-i18n-copy>📈 Results</h2>
                         <div class="results-summary" id="resultsSummary"></div>
                         <div id="resultsContent"></div>
                     </div>
@@ -1071,20 +1097,22 @@ class BenchmarkUI {
             <div id="testSelectionModal" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 99999999; align-items: center; justify-content: center; pointer-events: auto;">
                 <div class="modal-content resizable" style="background: var(--bg-primary, white); color: var(--text-primary, #1f2937); border-radius: 12px; width: 80%; max-width: 820px; max-height: 80vh; display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,0.3); pointer-events: auto; position: relative;">
                     <div class="modal-header" style="display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--border-color, #eee);">
-                        <h2 style="margin: 0; font-size: 20px; color: var(--text-primary, #333);" id="testSelectionTitle">Select Tests</h2>
+                        <h2 style="margin: 0; font-size: 20px; color: var(--text-primary, #333);" id="testSelectionTitle">
+                            <span data-i18n-copy>Select Tests</span><span id="testSelectionSuite" hidden> - <span></span></span>
+                        </h2>
                         <button id="closeTestSelectionBtn" type="button" style="background: none; border: none; font-size: 24px; cursor: pointer; color: var(--text-secondary, #666);">&times;</button>
                     </div>
                     <div style="padding: 10px 20px; border-bottom: 1px solid var(--border-color, #eee); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--bg-secondary, #f9f9f9);">
-                        <input type="text" id="testSelectionSearch" placeholder="Filter tests by id, name, or description..." style="flex: 1; min-width: 200px; padding: 6px 10px; border: 1px solid var(--border-color, #d1d5db); border-radius: 6px; font-size: 13px; background: var(--bg-primary, white); color: var(--text-primary, #1f2937);">
-                        <button id="selectAllTestsBtn" type="button" class="btn btn-primary" style="padding: 6px 12px; font-size: 13px; margin: 0;">Select Visible</button>
-                        <button id="deselectAllTestsBtn" type="button" class="btn btn-danger" style="padding: 6px 12px; font-size: 13px; margin: 0;">Deselect Visible</button>
-                        <span id="testSelectionCount" style="font-size: 13px; color: var(--text-secondary, #666); align-self: center;">0 selected</span>
+                        <input type="text" id="testSelectionSearch" data-i18n-copy-attrs="placeholder" placeholder="Filter tests by id, name, or description..." style="flex: 1; min-width: 200px; padding: 6px 10px; border: 1px solid var(--border-color, #d1d5db); border-radius: 6px; font-size: 13px; background: var(--bg-primary, white); color: var(--text-primary, #1f2937);">
+                        <button id="selectAllTestsBtn" type="button" class="btn btn-primary" style="padding: 6px 12px; font-size: 13px; margin: 0;" data-i18n-copy>Select Visible</button>
+                        <button id="deselectAllTestsBtn" type="button" class="btn btn-danger" style="padding: 6px 12px; font-size: 13px; margin: 0;" data-i18n-copy>Deselect Visible</button>
+                        <span id="testSelectionCount" style="font-size: 13px; color: var(--text-secondary, #666); align-self: center;" data-i18n-copy>0 selected</span>
                     </div>
                     <div id="testSelectionList" style="padding: 20px; overflow-y: auto; flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px;">
                         <!-- Checkboxes injected here -->
                     </div>
                     <div style="padding: 16px 20px; border-top: 1px solid var(--border-color, #eee); text-align: right; background: var(--bg-secondary, #f9f9f9); border-radius: 0 0 12px 12px;">
-                        <button id="saveTestSelectionBtn" type="button" class="btn btn-success" style="margin: 0; display: inline-flex;">Save Selection</button>
+                        <button id="saveTestSelectionBtn" type="button" class="btn btn-success" style="margin: 0; display: inline-flex;" data-i18n-copy>Save Selection</button>
                     </div>
                     
                     <!-- Resize handles -->
@@ -1318,8 +1346,10 @@ class BenchmarkUI {
     if (stopBtn) stopBtn.disabled = !isRunning;
     if (pauseBtn) {
       pauseBtn.disabled = !isRunning;
-      pauseBtn.innerHTML = isPaused ? '<span>▶️</span> Resume' : '<span>⏸️</span> Pause';
-      pauseBtn.title = isPaused ? 'Resume benchmark execution' : 'Pause before the next test';
+      const icon = pauseBtn.querySelector('.pause-icon');
+      if (icon) icon.textContent = isPaused ? '▶️' : '⏸️';
+      this.setMessage(pauseBtn.querySelector('.pause-label'), isPaused ? 'Resume' : 'Pause');
+      this.setMessage(pauseBtn, isPaused ? 'Resume benchmark execution' : 'Pause before the next test', {}, 'title');
     }
   }
 
@@ -1409,9 +1439,7 @@ class BenchmarkUI {
         const total = checkboxes.length;
         const selected = checkedIds.length;
         const countSpan = document.getElementById(`count-${suiteId}`);
-        if (countSpan) {
-          countSpan.textContent = allChecked ? `(${total} tests)` : `(${selected}/${total} tests)`;
-        }
+        this.setSuiteCount(countSpan, selected, total);
       }
       closeModal();
     });
@@ -1421,30 +1449,30 @@ class BenchmarkUI {
     const allCheckboxes = document.querySelectorAll('#testSelectionList input[type="checkbox"]');
     const selected = document.querySelectorAll('#testSelectionList input[type="checkbox"]:checked').length;
     const countSpan = document.getElementById('testSelectionCount');
-    if (countSpan) {
-      countSpan.textContent = `${selected}/${allCheckboxes.length} selected`;
-    }
+    this.setMessage(countSpan, '{{selected}}/{{total}} selected', { selected, total: allCheckboxes.length });
+  }
+
+  setSuiteCount(element, selected, total) {
+    this.setMessage(element, selected < total ? '({{selected}}/{{total}} tests)' : '({{total}} tests)', {
+      selected,
+      total,
+    });
   }
 
   openTestSelectionModal(suiteId) {
     const modal = document.getElementById('testSelectionModal');
-    const title = document.getElementById('testSelectionTitle');
+    const titleSuite = document.getElementById('testSelectionSuite');
     const list = document.getElementById('testSelectionList');
     const searchInput = document.getElementById('testSelectionSearch');
 
-    if (!modal || !title || !list || !this.framework || !this.framework.testSuites) return;
+    if (!modal || !titleSuite || !list || !this.framework || !this.framework.testSuites) return;
 
     const suite = this.framework.testSuites.get(suiteId);
     if (!suite) return;
 
     modal.setAttribute('data-current-suite', suiteId);
-    const suiteNameMap = {
-      automatic_simple: 'Automatic Simple Tests',
-      automatic_complex: 'Automatic Complex Tests',
-      manual_suite: 'Manual Tests',
-      manual_complex: 'Manual Complex Tests',
-    };
-    title.textContent = `Select Tests - ${suiteNameMap[suiteId] || suiteId}`;
+    this.setSuiteLabel(titleSuite.firstElementChild, suiteId);
+    titleSuite.hidden = false;
     if (searchInput) searchInput.value = '';
 
     // Generate checkboxes
@@ -1699,7 +1727,7 @@ class BenchmarkUI {
         const currentDir = this.getDefaultDirectory() || undefined;
 
         const result = await window.electronAPI.showDirectoryDialog({
-          title: 'Select Default File Directory',
+          title: this.message('Select Default File Directory'),
           defaultPath: currentDir,
           properties: ['openDirectory'],
         });
@@ -1768,10 +1796,10 @@ class BenchmarkUI {
                 width: 90%;
                 font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
             ">
-                <h3 style="margin: 0 0 20px 0; color: var(--text-primary, #2c3e50); font-size: 18px; font-weight: 600;">
+                <h3 style="margin: 0 0 20px 0; color: var(--text-primary, #2c3e50); font-size: 18px; font-weight: 600;" data-i18n-copy>
                     📁 Set Default File Directory
                 </h3>
-                <p style="margin: 0 0 15px 0; color: var(--text-secondary, #6c757d); font-size: 14px;">
+                <p style="margin: 0 0 15px 0; color: var(--text-secondary, #6c757d); font-size: 14px;" data-i18n-copy>
                     Enter the path to your default directory for benchmark file operations (leave empty to keep current working directory):
                 </p>
                 <input type="text" id="customDirectoryInput" value="${this.escapeHtml(currentValue).replace(/"/g, '&quot;')}" style="
@@ -1796,7 +1824,7 @@ class BenchmarkUI {
                         cursor: pointer;
                         font-size: 14px;
                         font-weight: 500;
-                    ">Cancel</button>
+                    " data-i18n-copy>Cancel</button>
                     <button id="confirmDirectoryDialog" style="
                         padding: 10px 20px;
                         border: 2px solid var(--primary-color, #3498db);
@@ -1806,12 +1834,13 @@ class BenchmarkUI {
                         cursor: pointer;
                         font-size: 14px;
                         font-weight: 500;
-                    ">Confirm</button>
+                    " data-i18n-copy>Confirm</button>
                 </div>
             </div>
         `;
 
     document.body.appendChild(dialogOverlay);
+    window.i18nManager?.observeDOM(dialogOverlay);
 
     // Focus the input
     const input = document.getElementById('customDirectoryInput');
@@ -2771,7 +2800,7 @@ class BenchmarkUI {
     // Validate configuration before mutating UI state
     const options = this.getBenchmarkConfiguration();
     if (!options.suites || options.suites.length === 0) {
-      alert('Please select at least one test suite before starting the benchmark.');
+      alert(this.message('Please select at least one test suite before starting the benchmark.'));
       return;
     }
 
@@ -2784,7 +2813,9 @@ class BenchmarkUI {
         return sum + (suite ? suite.getTestCount() : 0);
       }, 0);
       if (selectedCount === 0) {
-        alert('No individual tests are selected in the chosen test suites. Please select at least one test.');
+        alert(
+          this.message('No individual tests are selected in the chosen test suites. Please select at least one test.')
+        );
         return;
       }
     }
@@ -2832,17 +2863,20 @@ class BenchmarkUI {
       console.error('❌ Benchmark failed:', error);
 
       // Enhanced error handling with specific LLM configuration guidance
-      const errorMessage = error.message || 'Unknown error occurred';
+      const errorMessage = error.message || this.message('Unknown error occurred');
       let detailedGuidance = '';
 
       if (errorMessage.includes('LLM not configured') || errorMessage.includes('LLM provider')) {
-        detailedGuidance =
-          '\n\nTo fix this:\n' +
-          '1. Go to Settings → Model Providers\n' +
-          '2. Set up your preferred AI provider\n' +
-          '3. Enable at least one provider\n' +
-          '4. Test the connection\n' +
-          '5. Try running the benchmark again';
+        const steps = [
+          'Go to Settings → Model Providers',
+          'Choose a provider (OpenAI, Anthropic, Google, etc.)',
+          'Enter your API key',
+          'Enable the provider',
+          'Test the connection',
+        ];
+        detailedGuidance = `\n\n${this.message('Setup Steps:')}\n${steps
+          .map((step, index) => `${index + 1}. ${this.message(step)}`)
+          .join('\n')}`;
 
         // Also show in results area if available
         const resultsSection = document.getElementById('resultsSection');
@@ -2851,22 +2885,18 @@ class BenchmarkUI {
         if (resultsArea) {
           resultsArea.innerHTML = `
                         <div style="text-align: center; padding: 40px; color: #e74c3c;">
-                            <h3>❌ LLM Configuration Required</h3>
-                            <p>Please configure an LLM provider before running benchmarks.</p>
+                            <h3 data-i18n-copy>❌ LLM Configuration Required</h3>
+                            <p data-i18n-copy>Please configure an LLM provider before running benchmarks.</p>
                             <div style="margin-top: 20px; padding: 15px; background: var(--bg-secondary, #f8f9fa); color: var(--text-primary, #1f2937); border-radius: 5px; text-align: left;">
-                                <strong>Setup Steps:</strong><br>
-                                1. Go to Settings → Model Providers<br>
-                                2. Choose a provider (OpenAI, Anthropic, Google, etc.)<br>
-                                3. Enter your API key<br>
-                                4. Enable the provider<br>
-                                5. Test the connection<br>
+                                <strong data-i18n-copy>Setup Steps:</strong><br>
+                                ${steps.map((step, index) => `${index + 1}. <span data-i18n-copy>${step}</span><br>`).join('')}
                             </div>
                         </div>
                     `;
         }
       }
 
-      alert('Benchmark failed: ' + errorMessage + detailedGuidance);
+      alert(this.message('Benchmark failed: {{error}}', { error: errorMessage }) + detailedGuidance);
     } finally {
       this.isRunning = false;
 
@@ -3022,7 +3052,7 @@ class BenchmarkUI {
    */
   exportMainWindowResults() {
     if (!this.currentResults) {
-      alert('No results to export');
+      alert(this.message('No results to export'));
       return;
     }
 
@@ -3034,7 +3064,7 @@ class BenchmarkUI {
       console.log('📤 Results exported from main window (JSON)');
     } catch (error) {
       console.error('Failed to export results:', error);
-      alert('Failed to export results: ' + error.message);
+      alert(this.message('Failed to export results: {{error}}', { error: error.message }));
     }
   }
 
@@ -3043,7 +3073,7 @@ class BenchmarkUI {
    */
   exportMainWindowCSV() {
     if (!this.currentResults) {
-      alert('No results to export');
+      alert(this.message('No results to export'));
       return;
     }
 
@@ -3059,7 +3089,7 @@ class BenchmarkUI {
       console.log('📤 Results exported from main window (CSV)');
     } catch (error) {
       console.error('Failed to export CSV:', error);
-      alert('Failed to export CSV: ' + error.message);
+      alert(this.message('Failed to export CSV: {{error}}', { error: error.message }));
     }
   }
 
@@ -3068,7 +3098,7 @@ class BenchmarkUI {
    */
   exportMainWindowHTMLReport() {
     if (!this.currentResults) {
-      alert('No results to export');
+      alert(this.message('No results to export'));
       return;
     }
 
@@ -3091,7 +3121,7 @@ class BenchmarkUI {
       console.log('📤 Results exported from main window (HTML Report)');
     } catch (error) {
       console.error('Failed to export HTML report:', error);
-      alert('Failed to export HTML report: ' + error.message);
+      alert(this.message('Failed to export HTML report: {{error}}', { error: error.message }));
     }
   }
 
@@ -3100,7 +3130,7 @@ class BenchmarkUI {
    */
   exportDetailedLLMInteractions() {
     if (!this.currentResults) {
-      alert('No benchmark results available to export');
+      alert(this.message('No benchmark results available to export'));
       return;
     }
 
@@ -3111,9 +3141,11 @@ class BenchmarkUI {
 
       if (detailedInteractions.length === 0) {
         alert(
-          failedOnly
-            ? 'No failed LLM interactions found in the latest benchmark results.'
-            : 'No LLM interaction data found in the latest benchmark results.'
+          this.message(
+            failedOnly
+              ? 'No failed LLM interactions found in the latest benchmark results.'
+              : 'No LLM interaction data found in the latest benchmark results.'
+          )
         );
         return;
       }
@@ -3155,7 +3187,7 @@ class BenchmarkUI {
       console.log('📤 Detailed LLM interactions exported (JSON)');
     } catch (error) {
       console.error('Failed to export detailed interactions:', error);
-      alert('Failed to export detailed interactions: ' + error.message);
+      alert(this.message('Failed to export detailed interactions: {{error}}', { error: error.message }));
     }
   }
 
@@ -4295,7 +4327,7 @@ class BenchmarkUI {
 
     // Always update current suite when provided
     if (currentSuite && suiteId) {
-      currentSuite.textContent = suiteId || '-';
+      this.setSuiteLabel(currentSuite, suiteId);
       console.log(`🏆 [UI Suite Update] Current suite updated to: ${suiteId}`);
     }
 
@@ -4494,6 +4526,14 @@ class BenchmarkUI {
     this.updateHeaderStatus();
   }
 
+  setSuiteLabel(element, suiteId) {
+    if (Object.hasOwn(BenchmarkUI.SUITE_NAMES, suiteId)) {
+      this.setMessage(element, BenchmarkUI.SUITE_NAMES[suiteId]);
+    } else {
+      this.setMessage(element, '{{value}}', { value: suiteId ?? '-' });
+    }
+  }
+
   /** Render the run digest into the collapsed header. */
   updateHeaderStatus() {
     const statusEl = document.getElementById('benchmarkHeaderStatus');
@@ -4511,15 +4551,15 @@ class BenchmarkUI {
     };
     const state = chips[stats.state] ? stats.state : 'idle';
     const parts = [
-      `<span class="status-chip is-${state}"><i class="fas ${chips[state].icon}"></i>${chips[state].label}</span>`,
+      `<span class="status-chip is-${state}" data-i18n-copy><i class="fas ${chips[state].icon}"></i>${chips[state].label}</span>`,
     ];
 
     const total = this.getRunTestTotal() || stats.total;
+    const loaded = state === 'idle' && stats.completed === 0 ? this.getLoadedTestTotal() : 0;
 
     if (state === 'idle' && stats.completed === 0) {
       // Nothing has run yet, so report what is loaded instead of a 0/0 tally.
-      const loaded = this.getLoadedTestTotal();
-      parts.push(loaded ? `${loaded} tests loaded` : 'Not started');
+      parts.push('<span class="status-loaded"></span>');
     } else {
       const percent = total ? Math.round((stats.completed / total) * 100) : null;
       parts.push(`${stats.completed}${total ? `/${total}` : ''}${percent === null ? '' : ` (${percent}%)`}`);
@@ -4535,6 +4575,10 @@ class BenchmarkUI {
     }
 
     statusEl.innerHTML = parts.join('<span class="status-sep">·</span>');
+    this.setMessage(statusEl.querySelector('.status-loaded'), loaded ? '{{count}} tests loaded' : 'Not started', {
+      count: loaded,
+    });
+    window.i18nManager?.updateDOM(statusEl);
   }
 
   /**
@@ -4552,17 +4596,17 @@ class BenchmarkUI {
     const currentModel = document.getElementById('currentModel');
 
     if (progressFill) progressFill.style.width = '0%';
-    if (currentSuite) currentSuite.textContent = '-';
+    this.setSuiteLabel(currentSuite, null);
     if (currentTest) currentTest.textContent = '-';
     if (completedTests) completedTests.textContent = '0';
     if (passedTests) passedTests.textContent = '0';
     if (failedTests) failedTests.textContent = '0';
     if (elapsedTime) elapsedTime.textContent = '00:00'; // Reset elapsed time
-    if (currentProvider) currentProvider.textContent = '-';
-    if (currentModel) currentModel.textContent = '-';
+    this.setMessage(currentProvider, '-');
+    this.setMessage(currentModel, '-');
     const agentModeElement = document.getElementById('currentAgentMode');
     if (agentModeElement) {
-      agentModeElement.textContent = '-';
+      this.setMessage(agentModeElement, '-');
       agentModeElement.style.color = '#6c757d';
     }
 
@@ -4596,9 +4640,9 @@ class BenchmarkUI {
       const llmConfigManager = chatManager?.llmConfigManager;
 
       if (!llmConfigManager) {
-        if (providerElement) providerElement.textContent = 'Not configured';
-        if (modelElement) modelElement.textContent = '-';
-        if (agentModeElement) agentModeElement.textContent = '-';
+        this.setMessage(providerElement, 'Not configured');
+        this.setMessage(modelElement, '-');
+        this.setMessage(agentModeElement, '-');
         return;
       }
 
@@ -4608,19 +4652,14 @@ class BenchmarkUI {
       const providerKey = selection?.providerKey || null;
       const modelName = selection?.model || null;
 
-      if (providerKey && llmConfigManager.providers[providerKey]) {
-        const providerName = llmConfigManager.providers[providerKey].name || providerKey;
-        if (providerElement) providerElement.textContent = providerName;
-      } else {
-        if (providerElement) providerElement.textContent = providerKey || 'Unknown';
-      }
-
-      if (modelElement) modelElement.textContent = modelName || 'Unknown';
+      const providerName = llmConfigManager.providers[providerKey]?.name || providerKey;
+      this.setMessage(providerElement, providerName ? '{{value}}' : 'Unknown', { value: providerName });
+      this.setMessage(modelElement, modelName ? '{{value}}' : 'Unknown', { value: modelName });
 
       // Update Multi-Agent status
       if (agentModeElement) {
         const isAgentEnabled = chatManager?.agentSystemEnabled || false;
-        agentModeElement.textContent = isAgentEnabled ? 'Enabled' : 'Disabled';
+        this.setMessage(agentModeElement, isAgentEnabled ? 'Enabled' : 'Disabled');
         agentModeElement.style.color = isAgentEnabled ? '#27ae60' : '#6c757d'; // Green for enabled, gray for disabled
       }
 
@@ -4629,9 +4668,9 @@ class BenchmarkUI {
       );
     } catch (error) {
       console.warn('⚠️ [UI Model Info] Failed to get model info:', error.message);
-      if (providerElement) providerElement.textContent = 'Error';
-      if (modelElement) modelElement.textContent = 'Error';
-      if (agentModeElement) agentModeElement.textContent = 'Error';
+      this.setMessage(providerElement, 'Error');
+      this.setMessage(modelElement, 'Error');
+      this.setMessage(agentModeElement, 'Error');
     }
   }
 
@@ -4662,37 +4701,37 @@ class BenchmarkUI {
     if (resultsSummary) {
       resultsSummary.innerHTML = `
                 <div class="summary-card">
-                    <h3>Overall Success Rate</h3>
+                    <h3 data-i18n-copy>Overall Success Rate</h3>
                     <div class="value">${stats.overallSuccessRate.toFixed(1)}</div>
                     <div class="unit">%</div>
                 </div>
                 <div class="summary-card">
-                    <h3>Tests Passed</h3>
+                    <h3 data-i18n-copy>Tests Passed</h3>
                     <div class="value">${stats.passedTests}</div>
                     <div class="unit">/ ${stats.totalTests}</div>
                 </div>
                 <div class="summary-card">
-                    <h3>Average Score</h3>
+                    <h3 data-i18n-copy>Average Score</h3>
                     <div class="value">${stats.scoreStats.percentage.mean.toFixed(1)}</div>
                     <div class="unit">%</div>
                 </div>
                 <div class="summary-card">
-                    <h3>Total Elapsed</h3>
+                    <h3 data-i18n-copy>Total Elapsed</h3>
                     <div class="value">${Math.round(totalDuration / 1000)}</div>
-                    <div class="unit">seconds</div>
+                    <div class="unit" data-i18n-copy>seconds</div>
                 </div>
                 <div class="summary-card">
-                    <h3>Actual Test Time</h3>
+                    <h3 data-i18n-copy>Actual Test Time</h3>
                     <div class="value">${Math.round(actualDuration / 1000)}</div>
-                    <div class="unit">seconds</div>
+                    <div class="unit" data-i18n-copy>seconds</div>
                 </div>
                 ${
                   totalDelayTime > 0
                     ? `
                 <div class="summary-card">
-                    <h3>Batch Delays</h3>
+                    <h3 data-i18n-copy>Batch Delays</h3>
                     <div class="value">${Math.round(totalDelayTime / 1000)}</div>
-                    <div class="unit">seconds</div>
+                    <div class="unit" data-i18n-copy>seconds</div>
                 </div>
                 `
                     : ''
@@ -4709,11 +4748,11 @@ class BenchmarkUI {
       resultsContent.innerHTML = `
                 ${this.renderDynamicToolsAnalysis(results)}
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px;">
-                    <h3 style="color: var(--text-primary); margin: 0;">📋 Detailed Results</h3>
+                    <h3 style="color: var(--text-primary); margin: 0;" data-i18n-copy>📋 Detailed Results</h3>
                     <div style="display: flex; gap: 8px;">
-                        <button id="filterAll" type="button" class="results-filter-btn active">All (${allTests.length})</button>
-                        <button id="filterPassed" type="button" class="results-filter-btn">Passed (${passedCount})</button>
-                        <button id="filterFailed" type="button" class="results-filter-btn">Failed (${failedCount})</button>
+                        <button id="filterAll" type="button" class="results-filter-btn active" data-i18n-copy>All <span>(${allTests.length})</span></button>
+                        <button id="filterPassed" type="button" class="results-filter-btn" data-i18n-copy>Passed <span>(${passedCount})</span></button>
+                        <button id="filterFailed" type="button" class="results-filter-btn" data-i18n-copy>Failed <span>(${failedCount})</span></button>
                     </div>
                 </div>
                 <div id="filteredResults">
@@ -4744,8 +4783,8 @@ class BenchmarkUI {
     if (!analysis?.available) {
       return `
                 <div id="dynamicToolsStatsPanel" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 16px; margin-bottom: 18px; background: var(--bg-secondary);">
-                    <h3 style="color: var(--text-primary); margin: 0 0 8px 0;">Dynamic Tools</h3>
-                    <div style="font-size: 13px; color: var(--text-secondary);">
+                    <h3 style="color: var(--text-primary); margin: 0 0 8px 0;" data-i18n-copy>Dynamic Tools</h3>
+                    <div style="font-size: 13px; color: var(--text-secondary);" data-i18n-copy>
                         Dynamic tool statistics will appear here after running a benchmark with captured prompt metadata.
                     </div>
                 </div>
@@ -4760,26 +4799,26 @@ class BenchmarkUI {
     return `
                 <div id="dynamicToolsStatsPanel" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 16px; margin-bottom: 18px; background: var(--bg-primary);">
                     <div style="display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 14px;">
-                        <h3 style="color: var(--text-primary); margin: 0;">Dynamic Tools</h3>
+                        <h3 style="color: var(--text-primary); margin: 0;" data-i18n-copy>Dynamic Tools</h3>
                         <span style="font-size: 12px; color: var(--text-secondary);">
-                            ${analysis.analyzedPrompts || 0}/${analysis.totalPrompts || 0} prompts analyzed
+                            ${analysis.analyzedPrompts || 0}/${analysis.totalPrompts || 0} <span data-i18n-copy>prompts analyzed</span>
                         </span>
                     </div>
                     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 14px;">
                         <div style="background: var(--bg-secondary); padding: 12px; border-radius: 6px;">
-                            <div style="font-size: 12px; color: var(--text-secondary);">Avg Tools / Prompt</div>
+                            <div style="font-size: 12px; color: var(--text-secondary);" data-i18n-copy>Avg Tools / Prompt</div>
                             <div style="font-size: 22px; font-weight: 700; color: var(--text-primary);">${this.formatBenchmarkNumber(selectedToolCount.mean, 1)}</div>
                         </div>
                         <div style="background: var(--bg-secondary); padding: 12px; border-radius: 6px;">
-                            <div style="font-size: 12px; color: var(--text-secondary);">Tool Count Range</div>
+                            <div style="font-size: 12px; color: var(--text-secondary);" data-i18n-copy>Tool Count Range</div>
                             <div style="font-size: 22px; font-weight: 700; color: var(--text-primary);">${this.formatBenchmarkNumber(selectedToolCount.min, 0)}-${this.formatBenchmarkNumber(selectedToolCount.max, 0)}</div>
                         </div>
                         <div style="background: var(--bg-secondary); padding: 12px; border-radius: 6px;">
-                            <div style="font-size: 12px; color: var(--text-secondary);">Tokens Saved</div>
+                            <div style="font-size: 12px; color: var(--text-secondary);" data-i18n-copy>Tokens Saved</div>
                             <div style="font-size: 22px; font-weight: 700; color: var(--text-primary);">${this.formatBenchmarkInteger(analysis.totalEstimatedTokensSaved || tokenSavings.total)}</div>
                         </div>
                         <div style="background: var(--bg-secondary); padding: 12px; border-radius: 6px;">
-                            <div style="font-size: 12px; color: var(--text-secondary);">Avg Savings</div>
+                            <div style="font-size: 12px; color: var(--text-secondary);" data-i18n-copy>Avg Savings</div>
                             <div style="font-size: 22px; font-weight: 700; color: var(--text-primary);">${this.formatBenchmarkNumber(analysis.averageEstimatedPercentSaved || percentSavings.mean, 1)}%</div>
                         </div>
                     </div>
@@ -4787,7 +4826,7 @@ class BenchmarkUI {
                       topPrompts.length > 0
                         ? `
                     <details style="font-size: 13px; color: var(--text-secondary);">
-                        <summary style="cursor: pointer; color: var(--text-primary); font-weight: 600;">Top token-saving prompts</summary>
+                        <summary style="cursor: pointer; color: var(--text-primary); font-weight: 600;" data-i18n-copy>Top token-saving prompts</summary>
                         <div style="margin-top: 10px; display: grid; gap: 8px;">
                             ${topPrompts
                               .slice(0, 5)
@@ -4795,8 +4834,8 @@ class BenchmarkUI {
                                 prompt => `
                                 <div style="display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 8px; background: var(--bg-secondary); border-radius: 4px;">
                                     <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${this.formatTestLabel(prompt, prompt.testName || prompt.testId || 'Unknown prompt')}</span>
-                                    <span>${this.formatBenchmarkInteger(prompt.selectedToolCount)} tools</span>
-                                    <span>${this.formatBenchmarkInteger(prompt.estimatedTokensSaved)} tokens saved</span>
+                                    <span>${this.formatBenchmarkInteger(prompt.selectedToolCount)} <span data-i18n-copy>tools</span></span>
+                                    <span>${this.formatBenchmarkInteger(prompt.estimatedTokensSaved)} <span data-i18n-copy>tokens saved</span></span>
                                 </div>
                             `
                               )
@@ -4824,9 +4863,12 @@ class BenchmarkUI {
     const button = document.getElementById('viewDynamicToolsStats');
     if (button) {
       button.disabled = !enabled;
-      button.title = enabled
-        ? 'View dynamic tool count and token-saving statistics'
-        : 'Available after a benchmark run completes';
+      this.setMessage(
+        button,
+        enabled ? 'View dynamic tool count and token-saving statistics' : 'Available after a benchmark run completes',
+        {},
+        'title'
+      );
     }
   }
 
@@ -4878,16 +4920,24 @@ class BenchmarkUI {
         const passedTests = suite.stats?.passedTests || 0;
         const passRate = totalTests > 0 ? ((passedTests / totalTests) * 100).toFixed(1) : '0.0';
         const actualSec = Math.max(0, Math.round(((suite.duration || 0) - (suite.delayTime || 0)) / 1000));
+        const suiteName = String(suite.suiteName || suite.suiteId || '');
+        const baseName = Object.hasOwn(BenchmarkUI.SUITE_NAMES, suite.suiteId)
+          ? BenchmarkUI.SUITE_NAMES[suite.suiteId]
+          : '';
+        const suiteLabel =
+          baseName && (suiteName === baseName || suiteName.startsWith(`${baseName} (`))
+            ? `<span data-i18n-copy>${baseName}</span>${this.escapeHtml(suiteName.slice(baseName.length))}`
+            : this.escapeHtml(suiteName);
 
         return `
                     <div style="border: 1px solid var(--border-color); border-radius: 8px; margin: 15px 0; overflow: hidden;">
                         <div style="background: var(--bg-secondary); padding: 16px 20px; font-weight: bold; cursor: pointer; color: var(--text-primary);" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'none' ? 'block' : 'none'">
                             <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
-                                <span>${this.escapeHtml(suite.suiteName || suite.suiteId)} (${filteredTests.length})</span>
+                                <span>${suiteLabel} (${filteredTests.length})</span>
                                 <span style="font-size: 14px; color: var(--text-secondary);">
-                                    ${passRate}% pass rate | 
-                                    ${actualSec}s actual
-                                    ${suite.delayTime > 0 ? ` (+${Math.round(suite.delayTime / 1000)}s delays)` : ''}
+                                    ${passRate}% <span data-i18n-copy>pass rate</span> |
+                                    ${actualSec}s <span data-i18n-copy>actual</span>
+                                    ${suite.delayTime > 0 ? ` (+${Math.round(suite.delayTime / 1000)}s <span data-i18n-copy>delays</span>)` : ''}
                                 </span>
                             </div>
                         </div>
@@ -4907,11 +4957,11 @@ class BenchmarkUI {
                                     <div style="font-weight: bold; margin-bottom: 5px;">${this.escapeHtml(this.formatTestLabel(test, test.testName))}</div>
                                     <div style="font-size: 13px; color: var(--text-secondary);">
                                         ${this.escapeHtml(test.testId)} |
-                                        Score: ${test.score}/${test.maxScore} |
-                                        Duration: ${test.duration}ms | 
-                                        Status: ${this.escapeHtml(test.status)}
+                                        <span data-i18n-copy>Score:</span> ${test.score}/${test.maxScore} |
+                                        <span data-i18n-copy>Duration:</span> ${test.duration}ms |
+                                        <span data-i18n-copy>Status:</span> <span data-i18n-copy>${this.escapeHtml(test.status)}</span>
                                     </div>
-                                    ${errorsList.length > 0 ? `<div style="font-size: 12px; color: #dc3545; margin-top: 5px;">Errors: ${this.escapeHtml(errorsList.join(', '))}</div>` : ''}
+                                    ${errorsList.length > 0 ? `<div style="font-size: 12px; color: #dc3545; margin-top: 5px;"><span data-i18n-copy>Errors:</span> ${this.escapeHtml(errorsList.join(', '))}</div>` : ''}
                                     
                                     ${showInteraction ? this.generateLLMInteractionDisplay(test) : ''}
                                 </div>
@@ -4926,7 +4976,7 @@ class BenchmarkUI {
       .join('');
 
     if (!renderedSuites) {
-      return '<div style="padding: 20px; text-align: center; color: var(--text-secondary);">No tests match the selected filter.</div>';
+      return '<div style="padding: 20px; text-align: center; color: var(--text-secondary);" data-i18n-copy>No tests match the selected filter.</div>';
     }
     return renderedSuites;
   }
@@ -6618,8 +6668,8 @@ class BenchmarkUI {
             doc === document && this.selectedTests && Object.prototype.hasOwnProperty.call(this.selectedTests, suiteId)
               ? this.selectedTests[suiteId]
               : null;
-          if (Array.isArray(customSelection) && customSelection.length < count) {
-            element.textContent = `(${customSelection.length}/${count} tests)`;
+          if (doc === document) {
+            this.setSuiteCount(element, customSelection?.length ?? count, count);
           } else {
             element.textContent = `(${count} tests)`;
           }
@@ -6631,13 +6681,7 @@ class BenchmarkUI {
 
     // Also update the suite names in the suite objects with actual counts
     if (updatedCount > 0) {
-      const suiteNameMap = {
-        automatic_simple: 'Automatic Simple Tests',
-        automatic_complex: 'Automatic Complex Tests',
-        manual_suite: 'Manual Tests',
-        manual_complex: 'Manual Complex Tests',
-      };
-      for (const [suiteId, baseName] of Object.entries(suiteNameMap)) {
+      for (const [suiteId, baseName] of Object.entries(BenchmarkUI.SUITE_NAMES)) {
         const suite = this.framework.testSuites.get(suiteId);
         if (suite) {
           suite.suiteName = `${baseName} (${suite.getTestCount()})`;
