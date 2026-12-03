@@ -521,8 +521,9 @@
   color: #6c757d;
 }
 
-/* Shared hints for toolbar, track header and ruler controls. */
+/* Shared hints for toolbar, sidebar rail, track header and ruler controls. */
 .toolbar > .toolbar-section > [data-tooltip]::after,
+.sidebar-rail-btn[data-tooltip]::after,
 .track-btn[data-tooltip]::after,
 .ruler-mode-toggle-btn[data-tooltip]::after {
   content: attr(data-tooltip);
@@ -554,6 +555,7 @@
 }
 
 .toolbar > .toolbar-section > [data-tooltip]:is(:hover, :focus-visible, :has(> :focus-visible))::after,
+.sidebar-rail-btn[data-tooltip]:is(:hover, :focus-visible)::after,
 .track-btn[data-tooltip]:hover::after,
 .track-btn[data-tooltip]:focus-visible::after,
 .ruler-mode-toggle-btn[data-tooltip]:hover::after,
