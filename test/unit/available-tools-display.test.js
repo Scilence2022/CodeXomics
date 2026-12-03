@@ -9,19 +9,22 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import vm from 'vm';
+import zhCommon from '../../src/locales/zh-CN/common.json';
 
 const CHAT_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/ChatManager.js');
 const SETTINGS_PATH = path.join(process.cwd(), 'src/renderer/modules/ChatBoxSettingsManager.js');
 
-function loadChatManagerClass() {
+function loadChatManagerClass(i18nManager) {
   const sandbox = {
     console: { log() {}, warn() {}, error() {} },
-    window: {},
+    window: { i18nManager },
     document: { getElementById: () => null, querySelector: () => null },
     Date,
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
+  const requestLanguagePath = path.join(process.cwd(), 'src/renderer/modules/chat/services/RequestLanguage.js');
+  vm.runInContext(fs.readFileSync(requestLanguagePath, 'utf8'), sandbox, { filename: 'RequestLanguage.js' });
   const src = fs.readFileSync(CHAT_MANAGER_PATH, 'utf8') + '\nglobalThis.__ChatManager = ChatManager;';
   vm.runInContext(src, sandbox, { filename: 'ChatManager.js' });
   return sandbox.__ChatManager;
@@ -87,6 +90,25 @@ describe('Available Tools Display - displayAvailableToolsInThinking gating', () 
     expect(captured.length).toBe(1);
     expect(captured[0]).toContain('Available tools from Dynamic Tool registry (7)');
     expect(captured[0]).toContain('<<RENDERED');
+  });
+
+  it('shows the actual advertised subset with translated counts', async () => {
+    const localized = loadChatManagerClass({
+      t: (key, values) => zhCommon.chat[key.split('.')[1]].replace(/\{\{(\w+)\}\}/g, (_, name) => values[name]),
+    });
+    const userQuery = '关闭当前标签页';
+    const selectedTools = [{ name: 'close_tab' }];
+    const { mock, captured } = baseMock({
+      getLastUserQuery: () => userQuery,
+      lastSystemPromptMetadata: { mode: 'dynamic', userQuery, selectedTools },
+      async listAvailableTools(params, advertised) {
+        expect(params.userQuery).toBe(userQuery);
+        expect(advertised).toEqual(selectedTools);
+        return { success: true, total_tools: 1, total_registered: 218, query_filtered: true };
+      },
+    });
+    await localized.prototype.displayAvailableToolsInThinking.call(mock);
+    expect(captured[0]).toContain('动态工具注册表中的候选工具（本次选中 1 个，共注册 218 个）');
   });
 
   it('does NOT render when the showAvailableTools setting is disabled', async () => {

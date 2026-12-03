@@ -1,4 +1,8 @@
 // @ts-check
+/* global RequestLanguage */
+const ToolRetrievalLanguage =
+  typeof module !== 'undefined' && module.exports ? require('./chat/services/RequestLanguage') : RequestLanguage;
+
 const DYNAMIC_TOOL_STOP_WORDS = new Set([
   'the',
   'and',
@@ -47,7 +51,7 @@ const RETRIEVAL_ACTION_ALIASES = {
 };
 
 /** Contiguous runs of CJK ideographs, hiragana, katakana and Hangul. */
-const CJK_RUN_PATTERN = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]+/g;
+const CJK_RUN_PATTERN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+/gu;
 
 /**
  * Bridge from Chinese query vocabulary to the English terms the tool registry
@@ -124,6 +128,10 @@ const CJK_RETRIEVAL_LEXICON = {
   当前: ['current'],
   窗口: ['window'],
   文件: ['file', 'files'],
+  目录: ['directory'],
+  主目录: ['home', 'directory'],
+  设置: ['set', 'configure'],
+  设为: ['set'],
   引物: ['primer'],
   蛋白: ['protein'],
   结构: ['structure'],
@@ -392,31 +400,33 @@ class DynamicToolsSnapshotAdapter {
    *   its users.
    */
   tokenizeSearchText(value) {
-    const raw = String(value || '');
+    const raw = ToolRetrievalLanguage.normalizeChinese(String(value || '').normalize('NFKC'));
     const tokens = [];
 
-    const latin = raw
-      .replace(/([a-z])([A-Z])/g, '$1 $2')
-      .toLowerCase()
-      .split(/[^a-z0-9]+/);
-    for (const token of latin) {
-      const trimmed = token.trim();
-      if (trimmed.length > 2 && !DYNAMIC_TOOL_STOP_WORDS.has(trimmed)) tokens.push(trimmed);
-    }
-
+    const spaced = raw.replace(/([a-z])([A-Z])/g, '$1 $2');
     // Unsplit words, so `lysC` also contributes `lysc`.
-    for (const token of raw.toLowerCase().split(/[^a-z0-9]+/)) {
-      const trimmed = token.trim();
-      if (trimmed.length > 2 && !DYNAMIC_TOOL_STOP_WORDS.has(trimmed)) tokens.push(trimmed);
+    for (const spelling of new Set([spaced, raw])) {
+      const words =
+        spelling
+          .replace(CJK_RUN_PATTERN, ' ')
+          .toLowerCase()
+          .match(/[\p{L}\p{M}\p{N}]+/gu) || [];
+      for (const word of words) {
+        if (word.length <= 2 || DYNAMIC_TOOL_STOP_WORDS.has(word)) continue;
+        tokens.push(word);
+        const unaccented = word.normalize('NFD').replace(/(\p{Script=Latin})\p{M}+/gu, '$1');
+        if (unaccented !== word) tokens.push(unaccented.normalize('NFC'));
+      }
     }
 
     // CJK has no word delimiters: index each run plus its 2- and 3-character
     // n-grams, so terms like "基因" and "基因组" inside a longer run match.
     for (const run of raw.match(CJK_RUN_PATTERN) || []) {
-      if (run.length >= 2) tokens.push(run);
+      const characters = Array.from(run);
+      if (characters.length >= 2) tokens.push(run);
       for (const width of [2, 3]) {
-        for (let index = 0; index + width <= run.length; index += 1) {
-          tokens.push(run.slice(index, index + width));
+        for (let index = 0; index + width <= characters.length; index += 1) {
+          tokens.push(characters.slice(index, index + width).join(''));
         }
       }
     }
@@ -484,10 +494,13 @@ class DynamicToolsSnapshotAdapter {
   splitRetrievalClauses(query) {
     const text = String(query || '').trim();
     if (!text) return [];
-    const clauses = text
-      .split(/(?:\b(?:and\s+then|then|after\s+that|next|finally)\b|然后|接着|最后|[;；\n])/i)
-      .map(clause => clause.trim())
-      .filter(Boolean);
+    const clauses = ToolRetrievalLanguage.splitOutsideQuotes(
+      text,
+      new RegExp(
+        `\\b(?:and\\s+then|then|after\\s+that|next|finally)\\b|${ToolRetrievalLanguage.localizedSequence.source}|[;；\n]`,
+        'giu'
+      )
+    );
     return clauses.length > 1 ? clauses : [text];
   }
 
@@ -717,7 +730,7 @@ class DynamicToolsSnapshotAdapter {
     return score;
   }
 
-  rankRelevantTools(query, context = {}) {
+  rankRelevantTools(query, context = {}, retrievalEnglish = '') {
     const allowCoordination = this.isAgentSystemEnabled(context);
     const validTools = this.mergeToolsByName([
       ...this.snapshot.tools,
@@ -729,24 +742,28 @@ class DynamicToolsSnapshotAdapter {
       return true;
     });
     const clauses = this.splitRetrievalClauses(query);
+    const workspaceActions = clauses.map(clause => ToolRetrievalLanguage.workspaceAction(clause));
     const prepared = this.prepareScoringQuery(query);
     const preparedClauses = clauses.map(clause =>
       clause.toLowerCase() === prepared.text ? prepared : this.prepareScoringQuery(clause)
     );
-    const { text: queryText, terms: queryTerms, normalizedQuery } = prepared;
-    const hasEvidence = tool => {
+    const queryText = prepared.text;
+    const preparedEnglish = retrievalEnglish ? this.prepareScoringQuery(retrievalEnglish) : null;
+    const englishClauses = retrievalEnglish ? this.splitRetrievalClauses(retrievalEnglish) : [];
+    const preparedEnglishClauses =
+      englishClauses.length === clauses.length ? englishClauses.map(clause => this.prepareScoringQuery(clause)) : [];
+    const hasEvidence = (tool, { text, terms, normalizedQuery }) => {
       const fields = this.retrievalIndex?.documents?.get(tool.name) || this.getToolSearchFields(tool);
       const allFieldTokens = new Set(Object.values(fields).flat());
-      const matchedTerms = queryTerms.filter(term => allFieldTokens.has(term));
+      const matchedTerms = terms.filter(term => allFieldTokens.has(term));
       const toolName = String(tool.name || '').toLowerCase();
       const normalizedName = this.tokenizeSearchText(toolName).join(' ');
-      const directNameMatch =
-        queryText.includes(toolName) || (normalizedName.length > 2 && queryText.includes(normalizedName));
+      const directNameMatch = text.includes(toolName) || (normalizedName.length > 2 && text.includes(normalizedName));
       const keywordPhraseMatch = (tool.keywords || []).some(keyword => {
         const phrase = this.tokenizeSearchText(keyword).join(' ');
         return phrase.length > 2 && normalizedQuery.includes(phrase);
       });
-      const matchedNameTerms = fields.name.filter(term => queryTerms.includes(term));
+      const matchedNameTerms = fields.name.filter(term => terms.includes(term));
       return (
         directNameMatch ||
         keywordPhraseMatch ||
@@ -756,10 +773,19 @@ class DynamicToolsSnapshotAdapter {
     };
     const ranked = validTools
       .map(tool => {
-        const globalScore = this.scorePreparedTool(tool, prepared, context);
-        const clauseScores = preparedClauses.map(clause =>
-          clause === prepared ? globalScore : this.scorePreparedTool(tool, clause, context)
-        );
+        const localScore = this.scorePreparedTool(tool, prepared, context);
+        const englishScore =
+          preparedEnglish && hasEvidence(tool, preparedEnglish)
+            ? this.scorePreparedTool(tool, preparedEnglish, context) * 0.9
+            : 0;
+        const globalScore = Math.max(localScore, englishScore);
+        const clauseScores = preparedClauses.map((clause, index) => {
+          const local = clause === prepared ? localScore : this.scorePreparedTool(tool, clause, context);
+          const english = preparedEnglishClauses[index];
+          const translated =
+            english && hasEvidence(tool, english) ? this.scorePreparedTool(tool, english, context) * 0.9 : 0;
+          return Math.max(local, translated);
+        });
         const bestClauseScore = clauseScores.length > 0 ? Math.max(...clauseScores) : 0;
         const matchedClauses = clauseScores.filter(score => score > 0.6).length;
         return {
@@ -770,17 +796,20 @@ class DynamicToolsSnapshotAdapter {
           clauseScores,
         };
       })
-      .filter(entry => entry.score > 0.6 && hasEvidence(entry.tool))
+      .filter(
+        entry =>
+          entry.score > 0.6 &&
+          (hasEvidence(entry.tool, prepared) || (preparedEnglish && hasEvidence(entry.tool, preparedEnglish)))
+      )
       .sort(
         (a, b) =>
           Number(b.exactName) - Number(a.exactName) || b.score - a.score || a.tool.name.localeCompare(b.tool.name)
       );
 
-    return { ranked, clauses };
+    return { ranked, clauses, workspaceActions };
   }
 
-  selectRelevantTools(query, context = {}, limit = Infinity) {
-    const retrieval = this.rankRelevantTools(query, context);
+  selectRelevantTools(query, context = {}, limit = Infinity, retrieval = this.rankRelevantTools(query, context)) {
     let scoredTools = retrieval.ranked;
 
     const originalQueryText = String(query || '');
@@ -831,12 +860,12 @@ class DynamicToolsSnapshotAdapter {
 
     const selected = [];
     const selectedNames = new Set();
-    for (const clause of retrieval.clauses.length > 1 ? retrieval.clauses : [originalQueryText]) {
-      const gelTool = this.chatManager?.getRequestedGelOperation?.(clause)?.tool;
-      if (gelTool && selected.length < limit && this.toolsByName.has(gelTool) && !selectedNames.has(gelTool)) {
-        selected.push(this.toolsByName.get(gelTool));
-        selectedNames.add(gelTool);
-      }
+    for (const [index, clause] of retrieval.clauses.entries()) {
+      const requested = this.chatManager?.getRequestedGelOperation?.(clause)?.tool || retrieval.workspaceActions[index];
+      const tool = this.toolsByName.get(requested);
+      if (!tool || selected.length >= limit || selectedNames.has(tool.name)) continue;
+      selected.push(tool);
+      selectedNames.add(tool.name);
     }
 
     // Multi-step requests need at least one candidate from every clause before
@@ -1484,7 +1513,25 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
   }
 
   async generateDynamicSystemPrompt(userQuery, context = {}, options = {}) {
-    const selectedTools = this.selectRelevantTools(userQuery, context, options.selectionLimit);
+    let retrieval = this.rankRelevantTools(userQuery, context);
+    const needsEnglishHint =
+      typeof options.translateQuery === 'function' &&
+      retrieval.clauses.some((clause, index) => {
+        if (
+          retrieval.workspaceActions[index] ||
+          !ToolRetrievalLanguage.hasNonEnglishText(clause) ||
+          ToolRetrievalLanguage.isInstructional(clause) ||
+          ToolRetrievalLanguage.isNegative(clause)
+        )
+          return false;
+        const [first = 0, second = 0] = retrieval.ranked.map(entry => entry.clauseScores[index]).sort((a, b) => b - a);
+        return first < 24 || first < second * 1.25;
+      });
+    if (needsEnglishHint) {
+      const english = await options.translateQuery(userQuery);
+      if (english) retrieval = this.rankRelevantTools(userQuery, context, english);
+    }
+    const selectedTools = this.selectRelevantTools(userQuery, context, options.selectionLimit, retrieval);
     const nativeTools = selectedTools.map(tool => this.toNativeFunctionTool(tool)).filter(Boolean);
     return {
       systemPrompt: this.buildPrompt(selectedTools, context, options.nativeFunctionCalling ? nativeTools : []),

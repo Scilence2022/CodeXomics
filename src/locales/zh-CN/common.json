@@ -222,6 +222,14 @@
     "skills": "技能",
     "skillsHelp": "查看助手可以使用的工作流技能",
     "mcpServers": "MCP 服务器",
-    "externalMcpServers": "外部 MCP 服务器"
+    "externalMcpServers": "外部 MCP 服务器",
+    "dynamicToolRegistry": "动态工具注册表",
+    "coreToolRegistry": "核心工具注册表",
+    "selectedToolCount": "本次选中 {{count}} 个，共注册 {{registered}} 个",
+    "availableToolsDetails": "{{registry}}中的候选工具（{{counts}}），点击展开",
+    "selectedToolsTitle": "本次候选工具",
+    "noRegisteredTools": "{{registry}}中未找到可显示的工具。",
+    "toolRegistryUnavailable": "本次请求无法读取工具注册表。",
+    "toolCallsSuppressed": "请求未授权以下操作，调用已拦截：{{tools}}"
   }
 }

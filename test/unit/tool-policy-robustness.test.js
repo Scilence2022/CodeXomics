@@ -195,8 +195,9 @@ function loadChatManagerClass() {
     return MockChatManager;
   `;
 
-  const fn = new Function(mockClassCode);
-  return fn();
+  const requestLanguage = createRequire(import.meta.url)('../../src/renderer/modules/chat/services/RequestLanguage');
+  const fn = new Function('ChatRequestLanguage', mockClassCode);
+  return fn(requestLanguage);
 }
 
 describe('Tool Policy - Parameter Normalization and Matching', () => {

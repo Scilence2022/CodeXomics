@@ -2758,7 +2758,7 @@ class LLMConfigManager {
     const payload = {
       model: provider.model,
       messages: this.toOpenAICompatibleMessages(providerKey, conversationHistory, options),
-      max_tokens: this.getMaxTokens(provider),
+      max_tokens: this.getMaxTokens(provider, options),
       temperature: this.getRequestTemperature(options),
       ...extra,
     };
@@ -2772,7 +2772,9 @@ class LLMConfigManager {
       if (responseFormat) payload.response_format = responseFormat;
     }
     if (providerKey) {
-      this.getReasoningProfiles()?.applyToOpenAICompatiblePayload(providerKey, payload, options.reasoningEffort);
+      this.getReasoningProfiles()?.applyToOpenAICompatiblePayload(providerKey, payload, options.reasoningEffort, {
+        ollama: providerKey === 'local' && this.isLocalOllamaEndpoint(provider),
+      });
     }
     return payload;
   }
@@ -3423,7 +3425,7 @@ class LLMConfigManager {
     const payload = {
       // A ChatBox override or custom entry can still carry a dotted id.
       model: LLMConfigManager.normalizeAnthropicModelId(provider.model),
-      max_tokens: this.getMaxTokens(provider),
+      max_tokens: this.getMaxTokens(provider, options),
       temperature: this.getRequestTemperature(options),
       messages: this.toAnthropicMessages(conversationHistory, options),
       ...extra,
@@ -3445,7 +3447,7 @@ class LLMConfigManager {
     const payload = {
       contents: this.toGoogleContents(conversationHistory, { ...options, model: provider.model }),
       generationConfig: {
-        maxOutputTokens: this.getMaxTokens(provider),
+        maxOutputTokens: this.getMaxTokens(provider, options),
         temperature: this.getRequestTemperature(options),
       },
     };
@@ -3507,7 +3509,7 @@ class LLMConfigManager {
     console.log(`Sending to ${label} - Request Payload:`, {
       model: provider.model,
       messages: conversationHistory,
-      max_tokens: this.getMaxTokens(provider),
+      max_tokens: this.getMaxTokens(provider, options),
       temperature: this.getRequestTemperature(options),
       nativeTools: this.getNativeFunctionTools(options).length,
     });
@@ -3987,7 +3989,12 @@ class LLMConfigManager {
 
         // A cancelled or timed-out request is never retried: the user already
         // asked for it to stop, or the provider exceeded its request deadline.
-        if (error?.name === 'AbortError' || error?.isTimeout || options?.signal?.aborted) {
+        if (
+          error?.name === 'AbortError' ||
+          error?.isTimeout ||
+          options?.signal?.aborted ||
+          options.retryTransient === false
+        ) {
           throw error;
         }
 
@@ -4028,7 +4035,10 @@ class LLMConfigManager {
     return await this.sendOpenAICompatibleMessageWithHistory('siliconflow', provider, conversationHistory, options);
   }
 
-  getMaxTokens(provider) {
+  getMaxTokens(provider, options = {}) {
+    if (Number.isInteger(options.maxOutputTokensOverride) && options.maxOutputTokensOverride > 0) {
+      return options.maxOutputTokensOverride;
+    }
     // 1. Try chatboxSettings override first
     const chatboxSettings = this.configManager ? this.configManager.get('chatboxSettings') : null;
     let maxTokens = 4000;

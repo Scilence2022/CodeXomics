@@ -1,0 +1,257 @@
+/**
+ * Local evidence for ChatBox intent and retrieval. These rules inspect the
+ * source request. An English translation is a separate, retrieval-only hint.
+ */
+const RequestLanguage = (() => {
+  const quoted =
+    /“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|«[^»]*»|`[^`]*`|"(?:\\.|[^"\\])*"|(?<![\p{L}\p{N}])'[^'\n]+'(?![\p{L}\p{N}])/gu;
+  const technicalValue =
+    /(?:https?:\/\/|(?:[A-Za-z]:\\|~?\/|\.\.?\/))[^\s"'“”‘’「」『』，。；]+|\b[\w.-]+\.(?:md|markdown|txt|json|html|png|pdf|fasta|fa|gb|gbk|gff3?|bed|vcf)\b|\b(?:[A-Za-z][\w.-]*:\d[\d,.-]*|[A-Za-z][a-z]+[A-Z][a-zA-Z0-9]*|[A-Z]{2,}(?:[_-]\w+)?|[A-Za-z]+[_-]\d[\w.-]*|[a-z]+\d+[a-zA-Z0-9_.-]*)\b/gu;
+  const localizedSequence =
+    /然后|然後|接着|接著|之后|之後|下一步|最后|最後|(?<=[，,；;。]\s*)再\s*(?!次)|その後|続いて|그다음(?:에)?|그런 다음|\b(?:y luego|después|luego|et ensuite|puis|ensuite)\b|затем|после этого|ثم/iu;
+
+  const chineseVariants = {
+    關閉: '关闭',
+    關掉: '关闭',
+    关掉: '关闭',
+    開啟: '打开',
+    打開: '打开',
+    新增: '添加',
+    創建: '创建',
+    標籤頁: '标签页',
+    標籤: '标签',
+    頁籤: '标签页',
+    页签: '标签页',
+    分頁: '标签页',
+    檔案: '文件',
+    儲存: '保存',
+    檢視: '视图',
+    視圖: '视图',
+    目前: '当前',
+    瀏覽器: '浏览器',
+    狀態: '状态',
+    載入: '载入',
+    載入過: '已载入',
+    載入的: '载入的',
+    已載入: '已载入',
+    載入中: '载入中',
+    加載: '加载',
+    截圖: '截图',
+    擷取: '截取',
+    螢幕: '屏幕',
+    顯示: '显示',
+    隱藏: '隐藏',
+    軌道: '轨道',
+    註解: '注释',
+    註釋: '注释',
+    設定: '设置',
+    設置: '设置',
+    設為: '设为',
+    工作目錄: '工作目录',
+    家目錄: '主目录',
+    主目錄: '主目录',
+    目錄: '目录',
+    跳轉: '跳转',
+    導覽: '导航',
+    導航: '导航',
+    座標: '坐标',
+    書籤: '书签',
+    選擇: '选择',
+    選取: '选择',
+    選中: '选中',
+    導出: '导出',
+    匯出: '导出',
+    匯入: '导入',
+    標題: '标题',
+    序列: '序列',
+    區域: '区域',
+    幫我: '帮我',
+    麻煩: '麻烦',
+    請: '请',
+    將: '将',
+    為: '为',
+    怎麼: '怎么',
+    教學: '教程',
+    範例: '示例',
+    解釋: '解释',
+    演練: '演示',
+    無需: '无需',
+    請勿: '请勿',
+    從: '从',
+    緊接著: '接着',
+    組: '组',
+  };
+  const chineseVariantsPattern = new RegExp(
+    Object.keys(chineseVariants)
+      .sort((a, b) => b.length - a.length)
+      .join('|'),
+    'g'
+  );
+  const chineseLead = /^(?:(?:先|再|请(?:您|你)?|帮我|帮忙|麻烦(?:你|您)?|能否|可以|能不能|可否)\s*)+/;
+  const chineseInstruction =
+    /(?:如何|怎么(?:样)?|怎样|请\s*解释|(?:^|[。！？；\n]\s*)(?:教程|示例|演示)|(?:教程|示例|演示)(?:一下|怎么|如何|$))/;
+  const negative =
+    /不要|别(?:关闭|打开|保存|删除|做|切换|执行)|请勿|无需|不必|不需要|不(?:想|要|可|能|应|会)\s*(?:关闭|打开|保存|删除|执行)|\b(?:do\s+not|don['’]t|never|no\s+(?:cierres?|abras?|guardes?|borres?)|sin\s+cerrar|ne\s+pas|pas\s+fermer|não\s+(?:feche|abra|salve)|non\s+(?:chiudere|aprire|salvare))\b|n['’]ouvre|n['’]enregistre|ないで|しない|않(?:아|도록)|지\s+마|не\s+(?:закрывай|открывай|сохраняй)|لا\s+(?:تغلق|تفتح|تحفظ)/iu;
+  const foreignInstruction =
+    /^(?:[¿¡]\s*)?(?:cómo\b|comment\b|pourquoi\b|wie\s+(?:kann|könnte)|como\s+(?:posso|faço)|come\s+(?:posso|si)|как\s|كيفية|كيف)|(?:方法|やり方|どうやって|手順|하는\s+방법|어떻게|방법을)/iu;
+
+  // Explicit workspace verbs and their objects, in the original language.
+  const workspaceActions = [
+    [
+      'close_tab',
+      /^(?:cierra|cierre|ferme|fermez|закрой(?:те)?|أغلق)(?=\s|$|[,،!?])|閉じ(?:て|る)|닫아|닫으/iu,
+      /pestaña|onglet|вкладк|تبويب|タブ|탭/iu,
+    ],
+    [
+      'open_new_tab',
+      /^(?:abre|abra|ouvre|ouvrez|открой(?:те)?|افتح)(?=\s|$|[,،!?])|開(?:いて|く)|열어|여세/iu,
+      /pestaña|onglet|вкладк|تبويب|タブ|탭/iu,
+    ],
+    [
+      'view_markdown_file',
+      /^(?:abre|abra|ouvre|ouvrez|открой(?:те)?|افتح)(?=\s|$|[,،!?])|開(?:いて|く)|열어|여세/iu,
+      /markdown|ファイル|파일/iu,
+      /markdown|\.md\b/iu,
+    ],
+    [
+      'get_current_state',
+      /^(?:consulta|muestra|affiche|montre|покажи(?:те)?|اعرض)(?=\s|$|[,،!?])|確認(?:して|する)|확인해/iu,
+      /estado.{0,35}navegador|état.{0,35}navigateur|состояние.{0,20}браузер|حالة\s+المتصفح|ブラウザ.{0,12}状態|브라우저\s+상태/iu,
+    ],
+    [
+      'get_loaded_files_list',
+      /^(?:enumera|lista|liste|listez|перечисли(?:те)?|اعرض)(?=\s|$|[,،!?])|一覧を表示|목록을\s+보여/iu,
+      /archivos.{0,12}cargad|fichiers.{0,12}charg|загруженн.{0,12}файл|الملفات.{0,12}المحم|読み込まれ.{0,16}ファイル|불러온\s+파일/iu,
+    ],
+    [
+      'save_view_state',
+      /^(?:guarda|enregistre|enregistrez|сохрани(?:те)?|احفظ)(?=\s|$|[,،!?])|保存(?:して|する)|저장해/iu,
+      /vista|vue|вид|العرض|ビュー|보기/iu,
+    ],
+    [
+      'capture_screenshot',
+      /^(?:toma|haz|prends|prenez|сделай(?:те)?|التقط)(?=\s|$|[,،!?])|撮(?:って|る)|찍어/iu,
+      /captura|capture|снимок|لقطة|スクリーンショット|스크린샷/iu,
+    ],
+    [
+      'toggle_track',
+      /^(?:oculta|muestra|masque|affiche|скрой(?:те)?|أخف|اعرض)(?=\s|$|[,،!?])|非表示にして|トラックを表示|숨겨|표시해/iu,
+      /pista|piste|дорожк|مسار|トラック|트랙/iu,
+    ],
+    [
+      'set_working_directory',
+      /^(?:establece|configura|définis|définissez|установи(?:те)?|عيّن|عين)(?=\s|$|[,،!?])|設定(?:して|する)|설정해/iu,
+      /directorio|répertoire|dossier|каталог|دليل\s+العمل|ディレクトリ|디렉터리/iu,
+    ],
+    [
+      'bookmark_position',
+      /^(?:añade|agrega|ajoute|ajoutez|добавь(?:те)?|أضف)(?=\s|$|[,،!?])|ブックマークして|북마크에\s+추가/iu,
+      /marcador|signet|закладк|إشارة\s+مرجعية|ブックマーク|북마크/iu,
+    ],
+    [
+      'jump_to_gene',
+      /^(?:ve|va|accède|перейди(?:те)?|انتقل)(?=\s|$|[,،!?])|移動して|이동해/iu,
+      /\bgen\b|gène|ген[ауе]?(?=\s|$|[,!?])|الجين|遺伝子|유전자/iu,
+    ],
+    [
+      'navigate_to_position',
+      /^(?:ve|va|accède|перейди(?:те)?|انتقل)(?=\s|$|[,،!?])|移動して|이동해/iu,
+      /\b[a-z][\w.-]*:\s*\d+|posición|position|позици|موقع|位置|위치/iu,
+    ],
+  ];
+  const chineseWorkspaceActions = [
+    ['close_tab', /^(?:关闭.*标签页|把.{0,30}标签页.{0,20}关闭)/],
+    ['open_new_tab', /^(?:打开|新建|创建|添加|建个).{0,50}标签页/],
+    ['view_markdown_file', /^(?:打开|查看).{0,30}(?:markdown|\.(?:md|markdown)\b)/i],
+    ['get_current_state', /^(?:查看|获取).{0,30}浏览器.{0,10}状态/],
+    ['get_loaded_files_list', /^(?:列出|查看).{0,30}(?:加载|载入|打开).{0,10}文件/],
+    ['save_view_state', /^(?:保存.{0,30}视图|将.{0,30}视图.{0,15}保存)/],
+    ['capture_screenshot', /^(?:截图|截取.{0,30}(?:视图|屏幕))/],
+    ['toggle_track', /^(?:隐藏|显示|切换).{0,30}轨道/],
+    ['set_working_directory', /^(?:设置.{0,10}工作目录|将.{0,10}工作目录.{0,10}(?:设为|改为|设置))/],
+    ['bookmark_position', /^(?:(?:为|给).{0,30}添加书签|添加.{0,15}书签)/],
+    ['jump_to_gene', /^(?:跳转|导航).{0,40}基因(?!组)/],
+    ['navigate_to_position', /^(?:跳转|导航).{0,30}(?:[a-z][\w.-]*:\s*\d+|位置|坐标)/i],
+  ];
+
+  function maskQuoted(value) {
+    return String(value || '').replace(quoted, match => ' '.repeat(match.length));
+  }
+
+  function normalizeChinese(value) {
+    return String(value || '').replace(chineseVariantsPattern, match => chineseVariants[match]);
+  }
+
+  function splitOutsideQuotes(value, separators) {
+    const source = String(value || '');
+    const clauses = [];
+    let start = 0;
+    const masked = source.replace(quoted, value => '\u0001'.repeat(value.length));
+    for (const match of masked.matchAll(separators)) {
+      clauses.push(source.slice(start, match.index).trim());
+      start = match.index + match[0].length;
+    }
+    clauses.push(source.slice(start).trim());
+    return clauses.filter(Boolean);
+  }
+
+  function workspaceAction(value) {
+    const text = maskQuoted(value)
+      .normalize('NFKC')
+      .trim()
+      .replace(/^(?:(?:por favor|s['’]il vous plaît|пожалуйста|من فضلك)[\s,،]+)+/iu, '');
+    if (isInstructional(value) || isNegative(value)) return null;
+    const chineseText = normalizeChinese(text).replace(chineseLead, '');
+    const chinese = chineseWorkspaceActions.find(([, pattern]) => pattern.test(chineseText));
+    if (chinese) return chinese[0];
+    if (
+      /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text) &&
+      !/(?:ください|下さい|お願いします|해요|주세요|주십시오|세요)\s*[。.！!？?]*$/u.test(text)
+    )
+      return null;
+    const action = workspaceActions.find(
+      ([, verb, target, extra]) => verb.test(text) && target.test(text) && (!extra || extra.test(text))
+    );
+    return action?.[0] || null;
+  }
+
+  function isInstructional(value) {
+    const text = normalizeChinese(maskQuoted(value)).trim();
+    return chineseInstruction.test(text) || foreignInstruction.test(text);
+  }
+
+  function isNegative(value) {
+    return negative.test(normalizeChinese(maskQuoted(value)));
+  }
+
+  function hasNonEnglishText(value) {
+    const text = maskQuoted(value).replace(technicalValue, '').normalize('NFKC');
+    return (
+      /[^\p{ASCII}]/u.test(text.replace(/[^\p{L}\p{M}]/gu, '')) ||
+      /\b(?:abre|cierra|guarda|muestra|archivo|listado|actualmente|por favor|puedes|fichier|onglet|ouvre|ferme|affiche|enregistre|peux-tu|bitte|salva|chiudi|apri|arquivo|janela|feche|exporte|exporta|esporta)\b/i.test(
+        text
+      )
+    );
+  }
+
+  function maskTranslationValues(value) {
+    return String(value || '')
+      .replace(quoted, ' [value] ')
+      .replace(technicalValue, ' [value] ');
+  }
+
+  return {
+    localizedSequence,
+    maskQuoted,
+    normalizeChinese,
+    stripChineseLead: text => text.replace(chineseLead, ''),
+    splitOutsideQuotes,
+    workspaceAction,
+    isInstructional,
+    isNegative,
+    hasNonEnglishText,
+    maskTranslationValues,
+  };
+})();
+
+if (typeof module !== 'undefined' && module.exports) module.exports = RequestLanguage;

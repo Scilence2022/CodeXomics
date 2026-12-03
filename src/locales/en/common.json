@@ -222,6 +222,14 @@
     "skills": "Skills",
     "skillsHelp": "Agent Skills — expert workflows the assistant can load",
     "mcpServers": "MCP Servers",
-    "externalMcpServers": "External MCP Servers"
+    "externalMcpServers": "External MCP Servers",
+    "dynamicToolRegistry": "Dynamic Tool registry",
+    "coreToolRegistry": "core registry",
+    "selectedToolCount": "{{count}} selected for this request, of {{registered}} registered",
+    "availableToolsDetails": "Available tools from {{registry}} ({{counts}}) — click to expand",
+    "selectedToolsTitle": "Selected Tools",
+    "noRegisteredTools": "No tools registered in the {{registry}}.",
+    "toolRegistryUnavailable": "Tool registry unavailable for this request.",
+    "toolCallsSuppressed": "State-changing calls withheld because the request did not authorize them: {{tools}}"
   }
 }

@@ -249,7 +249,11 @@ class LLMReasoningProfiles {
    * Adjust an OpenAI /chat/completions payload in place.
    * @returns {string} the level applied
    */
-  static applyToOpenAICompatiblePayload(providerKey, payload, level) {
+  static applyToOpenAICompatiblePayload(providerKey, payload, level, { ollama = false } = {}) {
+    if (ollama && level === 'off') {
+      payload.reasoning_effort = 'none';
+      return 'off';
+    }
     const model = payload?.model;
     const resolved = LLMReasoningProfiles.resolveLevel(providerKey, model, level);
     if (resolved === 'default') return resolved;

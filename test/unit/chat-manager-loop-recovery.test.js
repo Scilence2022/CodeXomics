@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'fs';
 import path from 'path';
+import { createRequire } from 'module';
+
+const require = createRequire(import.meta.url);
+const requestLanguage = require('../../src/renderer/modules/chat/services/RequestLanguage');
 
 function loadLoopSupportClass() {
   const source = fs.readFileSync(path.join(process.cwd(), 'src/renderer/modules/ChatManager.js'), 'utf8');
@@ -13,7 +17,9 @@ function loadLoopSupportClass() {
   // same source rather than restating them, so the sandbox cannot drift.
   const constants = (source.match(/^const [A-Z_]+ = .*;$/gm) || []).join('\n');
   // eslint-disable-next-line no-new-func -- loads the real source methods into an isolated class
-  return new Function(`${constants}\nreturn class LoopSupport {\n${methods}\n}`)();
+  return new Function('ChatRequestLanguage', `${constants}\nreturn class LoopSupport {\n${methods}\n}`)(
+    requestLanguage
+  );
 }
 
 describe('ChatManager bounded model-turn recovery', () => {

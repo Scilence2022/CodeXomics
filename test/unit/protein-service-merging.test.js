@@ -2,13 +2,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
+import { createRequire } from 'module';
 import I18nManager from '../../src/renderer/modules/I18nManager.js';
 import UIManager from '../../src/renderer/modules/UIManager.js';
 import common from '../../src/locales/zh-CN/common.json';
 import ui from '../../src/locales/zh-CN/ui.json';
 
 const SERVICE_PATH = path.join(process.cwd(), 'src/renderer/modules/chat/services/ProteinService.js');
-const CHAT_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/ChatManager.js');
+const ChatManager = createRequire(import.meta.url)('../../src/renderer/modules/ChatManager');
 const WORKSPACE = new DOMParser().parseFromString(
   fs.readFileSync(path.join(process.cwd(), 'src/renderer/index.html'), 'utf-8'),
   'text/html'
@@ -28,10 +29,7 @@ function createService(mockApp, mockChatManager) {
 }
 
 function createBareChatManager() {
-  const code = fs.readFileSync(CHAT_MANAGER_PATH, 'utf-8');
-  const module = { exports: {} };
-  const ChatManagerClass = new Function('window', 'module', `${code}; return ChatManager;`)(window, module);
-  return Object.create(ChatManagerClass.prototype);
+  return Object.create(ChatManager.prototype);
 }
 
 describe('ProteinService - PDB & AlphaFold Merging', () => {
