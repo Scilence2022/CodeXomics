@@ -19,12 +19,13 @@
  *      benchmark oracles. Every chain is executed against the fixture so the
  *      embedded tool results are real and every reference path is validated.
  *
- * Synthetic prompts are leakage-checked against the 172 automatic benchmark
+ * Synthetic prompts are leakage-checked against the active and retired automatic benchmark
  * prompts (exact hash, token similarity, ngram similarity, workflow graph).
  */
 
 const fs = require('fs');
 const path = require('path');
+const { BENCHMARK_SCOPE, RETIRED_AUTOMATIC_TESTS, isCompatibleDatasetScope } = require('./lib/automatic-benchmark');
 const crypto = require('crypto');
 const {
   cleanMessage,
@@ -39,7 +40,7 @@ const {
   UNIPROT_FIXTURE_ID,
 } = require('./lib/deterministic-fixture-corpus.js');
 const { buildContractToolResult } = require('./lib/contract-tool-results.js');
-const { checkLeakage, loadAutomaticBenchmarks } = require('./tool-calling-dataset.js');
+const { checkExampleLeakage, checkLeakage, loadAutomaticBenchmarks } = require('./tool-calling-dataset.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const RELEASE_DIR = path.join(REPO_ROOT, 'datasets', 'tool-calling-v1', 'release');
@@ -740,7 +741,7 @@ function buildTemplates() {
     variantIndex => commonDetails('seq_translate_mw', variantIndex, variantIndex % 2 === 0 ? '+' : '-', (variantIndex % 3) + 1)
   );
   // Domain-shaped synthetic chains for the full tool set (not just fixture
-  // tools). Signatures deliberately differ from the 172 benchmark workflows so
+  // tools). Signatures deliberately differ from the fixed benchmark workflows so
   // the leakage gate accepts them; they teach multi-step persistence,
   // verification-after-change, and cross-round references.
   register(
@@ -890,11 +891,8 @@ function main() {
   const sourceDir = options.source || RELEASE_DIR;
   const outputDir = options.output || OUTPUT_DIR;
   const releaseManifest = readJson(path.join(sourceDir, 'manifest.json'));
-  if (releaseManifest.benchmark_scope?.automatic_simple !== 143 || releaseManifest.benchmark_scope?.automatic_complex !== 29) {
-    throw new Error('Release must scope exactly 143 automatic-simple and 29 automatic-complex tests');
-  }
-  if (releaseManifest.benchmark_scope?.manual_tests_included !== 0) {
-    throw new Error('Manual benchmark data must not be included');
+  if (!isCompatibleDatasetScope(releaseManifest.benchmark_scope)) {
+    throw new Error('Release benchmark scope is incompatible with the active automatic suites');
   }
   const benchmarks = loadAutomaticBenchmarks();
   const catalog = readJson(path.join(sourceDir, 'tool-catalog.json'));
@@ -911,7 +909,8 @@ function main() {
   const syntheticCounts = {};
 
   for (const [sourceSplit, outputFilename] of splitFiles) {
-    const sourceRecords = readJsonl(path.join(sourceDir, `${sourceSplit}.jsonl`));
+    const sourceRows = readJsonl(path.join(sourceDir, `${sourceSplit}.jsonl`));
+    const sourceRecords = sourceRows.filter(record => checkExampleLeakage(record, benchmarks).passed);
     const eligible = sourceRecords.filter(record => getTrainingEligibility(record).eligible);
     const baseExamples = eligible.flatMap(record => expandRecord(record, toolMap));
     const multiCallExamples = releaseMultiCallExamples(sourceRecords, toolMap);
@@ -942,7 +941,8 @@ function main() {
     const outputPath = path.join(outputDir, outputFilename);
     writeJsonl(outputPath, examples);
     outputStats[sourceSplit] = {
-      source_records: sourceRecords.length,
+      source_records: sourceRows.length,
+      leakage_rejected: sourceRows.length - sourceRecords.length,
       eligible_source_records: eligible.length,
       single_call_examples: baseExamples.length,
       multi_call_examples: multiCallExamples.length,
@@ -960,9 +960,8 @@ function main() {
     source_release_manifest_sha256: sha256File(path.join(sourceDir, 'manifest.json')),
     source_registry_hash: releaseManifest.registry_hash,
     benchmark_scope: {
-      automatic_simple: 143,
-      automatic_complex: 29,
-      manual_tests_included: 0,
+      ...BENCHMARK_SCOPE,
+      retired_leakage_fingerprints: RETIRED_AUTOMATIC_TESTS.length,
       use: 'leakage-gate-only',
     },
     max_candidate_tools: MAX_TOOLS,

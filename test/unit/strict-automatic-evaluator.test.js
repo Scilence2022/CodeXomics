@@ -727,7 +727,7 @@ describe('StrictAutomaticEvaluator', () => {
       expect(evaluation.success).toBe(true);
     });
 
-    it('accepts an equivalent blast database-creation tool with an alternative name key', () => {
+    it('rejects a quick database tool outside a case that declares it equivalent', () => {
       const test = {
         id: 'completion-blast-equivalent',
         complexity: 'complex',
@@ -750,7 +750,7 @@ describe('StrictAutomaticEvaluator', () => {
         },
       });
 
-      expect(evaluation.success).toBe(true);
+      expect(evaluation.success).toBe(false);
     });
 
     it('accepts translate_dna for an expected translate_sequence alias', () => {

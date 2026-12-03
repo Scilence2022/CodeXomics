@@ -4,15 +4,20 @@
 
 const fs = require('fs');
 const path = require('path');
+const { loadAutomaticTests, BENCHMARK_SCOPE } = require('./lib/automatic-benchmark');
+const { createHash } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+const ChatManager = require('../src/renderer/modules/ChatManager.js');
 const DynamicToolsSnapshotAdapter = require('../src/renderer/modules/DynamicToolsSnapshotAdapter.js');
 const StrictAutomaticEvaluator = require('../src/renderer/modules/benchmark-suites/StrictAutomaticEvaluator.js');
-const { buildBenchmarkToolResult } = require('./lib/benchmark-tool-results.js');
+const { buildBenchmarkToolResult, createBenchmarkFixtureState } = require('./lib/benchmark-tool-results.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const MANIFEST_PATH = path.join(REPO_ROOT, 'tools_registry', 'generated', 'tool-registry-manifest.json');
 const DEFAULT_OUTPUT_ROOT = path.join(REPO_ROOT, 'finetuning', 'qwen3.5-4b', 'metrics');
 const OLLAMA_CHAT_URL = 'http://127.0.0.1:11434/api/chat';
 const CANDIDATE_LIMIT = 24;
+const digest = value => createHash('sha256').update(value).digest('hex');
 // The shipped loop bounds a turn by `llm.functionCallRounds` (default 10) and
 // has no idea how many steps a request needs. Oracle-derived budgets and
 // "you have N steps left" nudges are grading assistance the app cannot give.
@@ -32,6 +37,8 @@ function parseArgs(argv) {
     // Run the harness the way the app runs: fixed round budget, no oracle
     // step-count nudge, production result guidance.
     productionParity: false,
+    thinking: true,
+    inventory: false,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -42,6 +49,8 @@ function parseArgs(argv) {
     else if (arg === '--suite') options.suite = argv[++index];
     else if (arg === '--tag') options.tag = argv[++index];
     else if (arg === '--production-parity') options.productionParity = true;
+    else if (arg === '--no-think') options.thinking = false;
+    else if (arg === '--inventory') options.inventory = true;
     else throw new Error(`Unknown argument: ${arg}`);
   }
   if (!['all', 'simple', 'complex'].includes(options.suite)) throw new Error('Invalid --suite value');
@@ -57,36 +66,6 @@ function parseArgs(argv) {
   return options;
 }
 
-function loadAutomaticTests() {
-  const suiteRoot = path.join(REPO_ROOT, 'src', 'renderer', 'modules', 'benchmark-suites');
-  const windowMock = {
-    songBenchmarkDebug: { detectedTools: [] },
-    benchmarkUI: { getDefaultDirectory: () => './test_data/' },
-    chatManager: { toolExecutionTracker: { getSessionExecutions: () => [] } },
-  };
-  const baseCode = fs.readFileSync(path.join(suiteRoot, 'BenchmarkEvaluatorBase.js'), 'utf8');
-  const Base = new Function('window', `${baseCode}; return window.BenchmarkEvaluatorBase;`)(windowMock);
-  const loadSuite = (filename, className, suiteId) => {
-    const code = fs.readFileSync(path.join(suiteRoot, filename), 'utf8');
-    const Suite = new Function('window', 'BenchmarkEvaluatorBase', `${code}; return window.${className};`)(
-      windowMock,
-      Base
-    );
-    return new Suite().getTests().map(test => ({ ...test, suiteId }));
-  };
-  const tests = [
-    ...loadSuite('AutomaticSimpleSuite.js', 'AutomaticSimpleSuite', 'automatic_simple'),
-    ...loadSuite('AutomaticComplexSuite.js', 'AutomaticComplexSuite', 'automatic_complex'),
-  ];
-  if (tests.filter(test => test.suiteId === 'automatic_simple').length !== 143) {
-    throw new Error('Automatic-simple test count is not 143');
-  }
-  if (tests.filter(test => test.suiteId === 'automatic_complex').length !== 29) {
-    throw new Error('Automatic-complex test count is not 29');
-  }
-  return tests;
-}
-
 function normalizeArguments(value) {
   if (value && typeof value === 'object') return value;
   if (typeof value !== 'string' || !value.trim()) return {};
@@ -97,15 +76,17 @@ function normalizeArguments(value) {
   }
 }
 
-async function ollamaChat(model, messages, tools) {
+async function ollamaChat(model, messages, tools, runOptions) {
   const response = await fetch(OLLAMA_CHAT_URL, {
     method: 'POST',
+    signal: AbortSignal.timeout(180_000),
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       model,
       messages,
       tools,
       stream: false,
+      think: runOptions.thinking,
       keep_alive: '30m',
       options: {
         temperature: 0,
@@ -120,8 +101,8 @@ async function ollamaChat(model, messages, tools) {
 }
 
 function buildSummary(model, records, startedAt, completedAt, runOptions = {}) {
-  const summarize = subset => {
-    const passed = subset.filter(record => record.evaluation.success).length;
+  const summarize = (subset, key = 'evaluation') => {
+    const passed = subset.filter(record => record[key].success).length;
     const totalDuration = subset.reduce((sum, record) => sum + record.duration_ms, 0);
     return {
       tests: subset.length,
@@ -129,7 +110,7 @@ function buildSummary(model, records, startedAt, completedAt, runOptions = {}) {
       failed: subset.length - passed,
       accuracy: subset.length ? passed / subset.length : 0,
       average_score_ratio: subset.length
-        ? subset.reduce((sum, record) => sum + record.evaluation.score / record.evaluation.maxScore, 0) / subset.length
+        ? subset.reduce((sum, record) => sum + record[key].score / record[key].maxScore, 0) / subset.length
         : 0,
       average_duration_ms: subset.length ? totalDuration / subset.length : 0,
       prompt_tokens: subset.reduce((sum, record) => sum + record.prompt_eval_count, 0),
@@ -138,7 +119,9 @@ function buildSummary(model, records, startedAt, completedAt, runOptions = {}) {
   };
   return {
     schema_version: '1.0',
-    scorer: 'strict-automatic-v2',
+    scorer: 'strict-automatic-v3',
+    app_commit: runOptions.appCommit,
+    registry_sha256: runOptions.registryDigest,
     assessment_tier: 'native-function-contract',
     model,
     started_at: startedAt,
@@ -149,29 +132,48 @@ function buildSummary(model, records, startedAt, completedAt, runOptions = {}) {
     // the two modes are not comparable and must not be merged.
     harness_mode: runOptions.productionParity ? 'production-parity' : 'oracle-assisted',
     harness_assistance: runOptions.productionParity
-      ? { expected_step_count_disclosed: false, oracle_round_budget: false, max_rounds: PRODUCTION_MAX_ROUNDS }
-      : { expected_step_count_disclosed: true, oracle_round_budget: true, max_rounds: 'expected_steps + 4' },
+      ? {
+          expected_step_count_disclosed: false,
+          oracle_round_budget: false,
+          oracle_early_stop: false,
+          max_rounds: PRODUCTION_MAX_ROUNDS,
+        }
+      : {
+          expected_step_count_disclosed: true,
+          oracle_round_budget: true,
+          oracle_early_stop: true,
+          max_rounds: 'expected_steps + 4',
+        },
     deterministic_options: {
       temperature: 0,
       seed: 42,
       stream: false,
       candidate_limit: CANDIDATE_LIMIT,
-      thinking: 'enabled',
+      thinking: runOptions.thinking ? 'enabled' : 'disabled',
       num_predict: 8192,
     },
-    benchmark_scope: { automatic_simple: 143, automatic_complex: 29, manual_tests_included: 0 },
+    benchmark_scope: BENCHMARK_SCOPE,
     overall: summarize(records),
+    task_completion_contract: summarize(records, 'completion_evaluation'),
+    final_responses: records.filter(record => record.final_response_received).length,
     automatic_simple: summarize(records.filter(record => record.suite_id === 'automatic_simple')),
     automatic_complex: summarize(records.filter(record => record.suite_id === 'automatic_complex')),
   };
 }
 
-async function evaluateTest(test, model, adapter, evaluator, runOptions = {}) {
+function selectFixtureTools(test, adapter) {
   const selected = adapter.selectRelevantTools(test.instruction, {}, CANDIDATE_LIMIT);
   const tools = selected
     .map(tool => adapter.toNativeFunctionTool(tool))
     .filter(Boolean)
     .map(tool => ({ type: tool.type, function: { ...tool.function, strict: undefined } }));
+  return { selected, tools };
+}
+
+async function evaluateTest(test, model, adapter, evaluators, runOptions = {}) {
+  const { contract, completion } = evaluators;
+  const { selected, tools } = selectFixtureTools(test, adapter);
+  const state = createBenchmarkFixtureState();
   const messages = [
     {
       role: 'system',
@@ -191,7 +193,7 @@ async function evaluateTest(test, model, adapter, evaluator, runOptions = {}) {
     },
     { role: 'user', content: test.instruction },
   ];
-  const expectedTools = evaluator.getExpectedTools(test);
+  const expectedTools = contract.getExpectedTools(test);
   const expectedCount = expectedTools.length;
   const calls = [];
   let promptEvalCount = 0;
@@ -199,6 +201,7 @@ async function evaluateTest(test, model, adapter, evaluator, runOptions = {}) {
   let truncatedTurns = 0;
   const started = Date.now();
   let apiError = null;
+  let termination = 'round_budget';
 
   const productionParity = runOptions.productionParity === true;
 
@@ -206,7 +209,7 @@ async function evaluateTest(test, model, adapter, evaluator, runOptions = {}) {
     // The oracle budget (expectedCount + 4) is not something the app can know.
     const maxTurns = productionParity ? PRODUCTION_MAX_ROUNDS : Math.max(1, expectedCount + 4);
     for (let turn = 0; turn < maxTurns; turn += 1) {
-      const response = await ollamaChat(model, messages, tools);
+      const response = await ollamaChat(model, messages, tools, runOptions);
       promptEvalCount += Number(response.prompt_eval_count || 0);
       evalCount += Number(response.eval_count || 0);
       if (response.done_reason === 'length') truncatedTurns += 1;
@@ -216,7 +219,7 @@ async function evaluateTest(test, model, adapter, evaluator, runOptions = {}) {
       const usedBeforeTurn = new Set();
       const coverageBeforeTurn = expectedTools.filter(tool => {
         const matchIndex = calls.findIndex(
-          (call, index) => !usedBeforeTurn.has(index) && evaluator.toolMatches(call.tool_name, tool)
+          (call, index) => !usedBeforeTurn.has(index) && contract.toolMatches(call.tool_name, tool)
         );
         if (matchIndex === -1) return false;
         usedBeforeTurn.add(matchIndex);
@@ -226,7 +229,7 @@ async function evaluateTest(test, model, adapter, evaluator, runOptions = {}) {
         const usedCallIndexes = new Set();
         const coveredExpected = expectedTools.filter(tool => {
           const matchIndex = calls.findIndex(
-            (call, index) => !usedCallIndexes.has(index) && evaluator.toolMatches(call.tool_name, tool)
+            (call, index) => !usedCallIndexes.has(index) && contract.toolMatches(call.tool_name, tool)
           );
           if (matchIndex === -1) return false;
           usedCallIndexes.add(matchIndex);
@@ -245,6 +248,7 @@ async function evaluateTest(test, model, adapter, evaluator, runOptions = {}) {
           });
           continue;
         }
+        termination = assistant.content?.trim() ? 'final_response' : 'empty_response';
         break;
       }
 
@@ -252,10 +256,20 @@ async function evaluateTest(test, model, adapter, evaluator, runOptions = {}) {
         const toolName = toolCall.function?.name;
         const parameters = normalizeArguments(toolCall.function?.arguments);
         const validation = adapter.validateToolCall(toolName, parameters);
-        calls.push({ tool_name: toolName, parameters, schema_valid: validation.valid });
         const result = validation.valid
-          ? await buildBenchmarkToolResult(toolName, parameters)
+          ? await buildBenchmarkToolResult(toolName, parameters, state)
           : { success: false, error: validation.errors.join(', ') };
+        const tabEffect = StrictAutomaticEvaluator.getTabEffect({
+          tool_name: toolName,
+          success: result.success,
+          result,
+        });
+        calls.push({
+          tool_name: toolName,
+          parameters,
+          schema_valid: validation.valid,
+          ...(tabEffect && { tabEffect }),
+        });
         messages.push({
           role: 'tool',
           tool_name: toolName,
@@ -271,7 +285,7 @@ async function evaluateTest(test, model, adapter, evaluator, runOptions = {}) {
       const usedCallIndexes = new Set();
       const coveredExpected = expectedTools.filter(tool => {
         const matchIndex = calls.findIndex(
-          (call, index) => !usedCallIndexes.has(index) && evaluator.toolMatches(call.tool_name, tool)
+          (call, index) => !usedCallIndexes.has(index) && contract.toolMatches(call.tool_name, tool)
         );
         if (matchIndex === -1) return false;
         usedCallIndexes.add(matchIndex);
@@ -292,26 +306,42 @@ async function evaluateTest(test, model, adapter, evaluator, runOptions = {}) {
             'Give the final answer only after every requested step is done.',
         });
       }
-      if (coveredExpected >= expectedCount) break;
+      if (!productionParity && coveredExpected >= expectedCount) {
+        termination = 'oracle_early_stop';
+        break;
+      }
     }
   } catch (error) {
     apiError = error.message;
+    termination = 'provider_error';
   }
 
-  const evaluation = evaluator.evaluate(test, {
+  const testResult = {
     actualResult: { nativeFunctionCalls: calls },
     llmInteractionData: {
       request: { dynamicToolsAnalysis: { selectedToolNames: selected.map(tool => tool.name) } },
       response: { functionCalls: calls, toolExecutions: [] },
     },
-  });
-  if (apiError) evaluation.errors.unshift(apiError);
+  };
+  const evaluation = contract.evaluate(test, testResult);
+  const completionEvaluation = completion.evaluate(test, testResult);
+  if (productionParity && !test.assertCallOnly && termination !== 'final_response') {
+    completionEvaluation.success = false;
+    completionEvaluation.errors.push('The model did not finish with a final response');
+  }
+  if (apiError || truncatedTurns > 0) {
+    for (const result of [evaluation, completionEvaluation]) {
+      result.success = false;
+      result.errors.unshift(apiError || 'Model output was truncated');
+    }
+  }
   return {
     test_id: test.id,
+    prompt_sha256: digest(test.instruction),
+    tool_schema_sha256: digest(JSON.stringify(tools)),
     suite_id: test.suiteId,
     category: test.category,
     type: test.type,
-    prompt_sha256: require('crypto').createHash('sha256').update(test.instruction).digest('hex'),
     duration_ms: Date.now() - started,
     prompt_eval_count: promptEvalCount,
     eval_count: evalCount,
@@ -321,23 +351,52 @@ async function evaluateTest(test, model, adapter, evaluator, runOptions = {}) {
     truncated_turns: truncatedTurns,
     harness_mode: productionParity ? 'production-parity' : 'oracle-assisted',
     evaluation,
+    completion_evaluation: completionEvaluation,
+    final_response_received: termination === 'final_response',
+    termination,
   };
 }
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
-  const adapter = new DynamicToolsSnapshotAdapter(manifest, { agentSystemEnabled: false });
-  const evaluator = new StrictAutomaticEvaluator({
-    assessmentMode: 'contract',
-    validateToolCall: (name, parameters) => adapter.validateToolCall(name, parameters),
+  const manifestText = fs.readFileSync(MANIFEST_PATH, 'utf8');
+  options.registryDigest = digest(manifestText);
+  options.appCommit = execFileSync('git', ['-C', REPO_ROOT, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const adapter = new DynamicToolsSnapshotAdapter(JSON.parse(manifestText), {
+    agentSystemEnabled: false,
+    getRequestedGelOperation: ChatManager.prototype.getRequestedGelOperation,
   });
+  const evaluators = Object.fromEntries(
+    ['contract', 'completion'].map(assessmentMode => [
+      assessmentMode,
+      new StrictAutomaticEvaluator({
+        assessmentMode,
+        validateToolCall: (name, parameters) => adapter.validateToolCall(name, parameters),
+      }),
+    ])
+  );
   let tests = loadAutomaticTests();
   if (options.suite !== 'all') {
     const suiteId = options.suite === 'simple' ? 'automatic_simple' : 'automatic_complex';
     tests = tests.filter(test => test.suiteId === suiteId);
   }
   tests = tests.slice(0, options.limit);
+  if (options.inventory) {
+    fs.mkdirSync(path.dirname(options.output), { recursive: true });
+    const inventory = tests.map(test => {
+      const { selected, tools } = selectFixtureTools(test, adapter);
+      return {
+        test_id: test.id,
+        suite_id: test.suiteId,
+        prompt_sha256: digest(test.instruction),
+        selected_tools: selected.map(tool => tool.name),
+        tool_schema_sha256: digest(JSON.stringify(tools)),
+        expected_tools: evaluators.contract.getExpectedTools(test),
+      };
+    });
+    fs.writeFileSync(options.output, JSON.stringify(inventory, null, 2) + '\n');
+    return;
+  }
   const startedAt = new Date().toISOString();
   const records = new Array(tests.length);
   let cursor = 0;
@@ -348,7 +407,7 @@ async function main() {
     while (cursor < tests.length) {
       const index = cursor;
       cursor += 1;
-      records[index] = await evaluateTest(tests[index], options.model, adapter, evaluator, options);
+      records[index] = await evaluateTest(tests[index], options.model, adapter, evaluators, options);
       completed += 1;
       const record = records[index];
       console.log(

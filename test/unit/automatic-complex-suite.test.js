@@ -93,8 +93,8 @@ describe('AutomaticComplexSuite', () => {
       const tests = suite.getTests();
       const testIds = tests.map(t => t.id);
 
-      // Total of 29 tests expected
-      expect(tests.length).toBe(29);
+      // Total of 28 tests expected
+      expect(tests.length).toBe(28);
       expect(testIds).toEqual([
         'file_auto_01',
         'nav_auto_01',
@@ -120,7 +120,6 @@ describe('AutomaticComplexSuite', () => {
         'ui_auto_01',
         'ui_auto_complex_02',
         'protein_auto_complex_01',
-        'protein_auto_complex_02',
         'blast_auto_complex_01',
         'blast_auto_complex_02',
         'blast_auto_complex_03',
@@ -137,7 +136,7 @@ describe('AutomaticComplexSuite', () => {
       expect(testIds).toContain('ui_auto_complex_02');
       expect(testIds).toContain('primer_auto_complex_01');
       expect(testIds).toContain('primer_auto_complex_02');
-      expect(testIds).toContain('protein_auto_complex_02');
+      expect(testIds).not.toContain('protein_auto_complex_02');
       expect(testIds).toContain('analysis_auto_complex_05');
       expect(testIds).toContain('nav_auto_complex_02');
       expect(testIds).toContain('annotation_auto_complex_02');
@@ -876,59 +875,6 @@ describe('AutomaticComplexSuite', () => {
         blastLifecycleTest
       );
       expect(evalResult.success).toBe(true);
-      expect(evalResult.errors.length).toBe(0);
-    });
-
-    it('evaluateWorkflowCall should accept independent PDB searches before dependent domain analysis', async () => {
-      const proteinDomainTest = suite.getTests().find(t => t.id === 'protein_auto_complex_02');
-      const actualResult = [
-        {
-          tool_name: 'search_uniprot_database',
-          parameters: {
-            search_query: 'DapA',
-            search_type: 'gene_name',
-            organism: 'Escherichia coli',
-            reviewed_only: false,
-            max_results: 10,
-          },
-        },
-        {
-          tool_name: 'search_pdb_structures',
-          parameters: {
-            geneName: 'DapA',
-            organism: 'Escherichia coli',
-            max_results: 10,
-          },
-        },
-        {
-          tool_name: 'get_uniprot_entry',
-          parameters: {
-            uniprot_id: 'P0A6L2',
-            include_sequence: true,
-            include_features: true,
-            include_function: true,
-          },
-        },
-        {
-          tool_name: 'analyze_interpro_domains',
-          parameters: {
-            sequence:
-              'MFTGSIVAIVTPMDEKGNVCRASLKKLIDYHVASGTSAIVSVGTTGESATLNHDEHADVVMMTLDLADGRIPVIAGTGANATAEAISLTQRFNDSGIVGCLTVTPYYNRPSQEGLYQHFKAIAEHTDLPQILYNVPSRTGCDLLPETVGRLAKVKNIIGIKEATGNLTRVNQIKELVSDDFVLLSGDDASALDFMQLGGHGVISVTANVAARDMAQMCKLAAEGHFAEARVINQRLMPLHNKLFVEPNPIPVKWACKELGLVATDTLRLPMTPITDSGRETVRAALKHAGLL',
-            analysis_type: 'domains',
-            applications: ['Pfam'],
-            geneName: 'dapA',
-            organism: 'Escherichia coli',
-          },
-        },
-      ];
-
-      const evalResult = await suite.evaluateWorkflowCall(
-        actualResult,
-        proteinDomainTest.expectedResult,
-        proteinDomainTest
-      );
-      expect(evalResult.success).toBe(true);
-      expect(evalResult.details.orderedMatches).toBe(4);
       expect(evalResult.errors.length).toBe(0);
     });
   });

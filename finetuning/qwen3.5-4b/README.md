@@ -2,7 +2,7 @@
 
 This directory contains the reproducible local QLoRA run for the Ollama
 `qwen3.5:4b` model. The evaluation scope is exactly 143 automatic-simple and
-29 automatic-complex tests. Manual benchmark suites are never loaded.
+28 automatic-complex tests. Manual benchmark suites are never loaded. The suspended InterPro workflow remains a leakage fingerprint.
 
 ## Fixed environment
 

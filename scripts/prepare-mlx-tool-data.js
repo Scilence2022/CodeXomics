@@ -4,6 +4,9 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { BENCHMARK_SCOPE, RETIRED_AUTOMATIC_TESTS, isCompatibleDatasetScope } = require('./lib/automatic-benchmark');
+
+const { checkExampleLeakage, loadAutomaticBenchmarks } = require('./tool-calling-dataset');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_SOURCE = path.join(REPO_ROOT, 'datasets', 'tool-calling-v1', 'release');
@@ -248,14 +251,8 @@ function main() {
   const options = parseArgs(process.argv.slice(2));
   const releaseManifestPath = path.join(options.source, 'manifest.json');
   const releaseManifest = readJson(releaseManifestPath);
-  if (releaseManifest.benchmark_scope?.automatic_simple !== 143) {
-    throw new Error('Expected exactly 143 automatic-simple leakage fingerprints');
-  }
-  if (releaseManifest.benchmark_scope?.automatic_complex !== 29) {
-    throw new Error('Expected exactly 29 automatic-complex leakage fingerprints');
-  }
-  if (releaseManifest.benchmark_scope?.manual_tests_included !== 0) {
-    throw new Error('Manual benchmark data must not be included');
+  if (!isCompatibleDatasetScope(releaseManifest.benchmark_scope)) {
+    throw new Error('Release benchmark scope is incompatible with the active automatic suites');
   }
 
   const catalog = readJson(path.join(options.source, 'tool-catalog.json'));
@@ -266,10 +263,17 @@ function main() {
     ['holdout', 'test.jsonl'],
   ];
   const outputStats = {};
+  const fingerprints = loadAutomaticBenchmarks();
   const preparedSplits = splitMap.map(([sourceSplit, outputFilename]) => {
     const sourcePath = path.join(options.source, `${sourceSplit}.jsonl`);
     const sourceRecords = readJsonl(sourcePath);
-    const eligibility = sourceRecords.map(record => ({ record, ...getTrainingEligibility(record) }));
+    const eligibility = sourceRecords.map(record => {
+      const leakage = checkExampleLeakage(record, fingerprints);
+      const gate = leakage.passed
+        ? getTrainingEligibility(record)
+        : { eligible: false, reason: leakage.reason, reasons: [leakage.reason] };
+      return { record, ...gate };
+    });
     const eligibleRecords = eligibility.filter(item => item.eligible).map(item => item.record);
     const filteredReasonCounts = eligibility
       .filter(item => !item.eligible)
@@ -356,9 +360,8 @@ function main() {
     source_release_manifest_sha256: sha256File(releaseManifestPath),
     source_registry_hash: releaseManifest.registry_hash,
     benchmark_scope: {
-      automatic_simple: 143,
-      automatic_complex: 29,
-      manual_tests_included: 0,
+      ...BENCHMARK_SCOPE,
+      retired_leakage_fingerprints: RETIRED_AUTOMATIC_TESTS.length,
       use: 'leakage-gate-only',
     },
     max_candidate_tools: MAX_TOOLS,

@@ -233,3 +233,29 @@ describe('export tools never block on a save dialog', () => {
     expect(result.file_path).toBe('/Users/tester/Downloads/genome.gbk');
   });
 });
+
+describe('BED region export', () => {
+  it('filters the live viewport and an explicit range without including other chromosomes', async () => {
+    const { service, calls } = createHarness();
+    service.app.currentChromosome = 'chrA';
+    service.app.currentPosition = { start: 9, end: 20 };
+    const feature = (name, start, end, type = 'gene') => ({ type, start, end, attributes: { name } });
+    service.app.currentAnnotations = {
+      chrA: [feature('before', 1, 9), feature('inside', 10, 19, 'exon'), feature('after', 21, 23)],
+      chrB: [feature('other', 10, 19)],
+    };
+    const args = { auto_save: true, filename: '/tmp/scope.bed', feature_types: ['all'] };
+    const view = await service.exportBEDFormat({ ...args, export_range: 'current_view' });
+    expect(view).toMatchObject({ success: true, exported_count: 1, range: { start: 10, end: 20 } });
+    expect(calls.writeFile.at(-1).content).toBe('chrA\t9\t19\tinside\t0\t+\n');
+    const custom = await service.exportBEDFormat({
+      ...args,
+      export_range: 'custom_range',
+      chromosome: 'chrB',
+      start_position: 10,
+      end_position: 20,
+    });
+    expect(custom.exported_count).toBe(1);
+    expect(calls.writeFile.at(-1).content).toContain('chrB\t9\t19\tother');
+  });
+});

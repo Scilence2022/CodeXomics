@@ -4,10 +4,12 @@
 
 const fs = require('fs');
 const path = require('path');
+const { loadAutomaticTests, BENCHMARK_SCOPE } = require('./lib/automatic-benchmark');
 const crypto = require('crypto');
+const ChatManager = require('../src/renderer/modules/ChatManager.js');
 const DynamicToolsSnapshotAdapter = require('../src/renderer/modules/DynamicToolsSnapshotAdapter.js');
 const StrictAutomaticEvaluator = require('../src/renderer/modules/benchmark-suites/StrictAutomaticEvaluator.js');
-const { buildBenchmarkToolResult } = require('./lib/benchmark-tool-results.js');
+const { buildBenchmarkToolResult, createBenchmarkFixtureState } = require('./lib/benchmark-tool-results.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const MANIFEST_PATH = path.join(REPO_ROOT, 'tools_registry', 'generated', 'tool-registry-manifest.json');
@@ -17,10 +19,6 @@ const DEFAULT_OUTPUT_ROOT = path.join(REPO_ROOT, 'finetuning', 'qwen3.5-4b', 'me
 // derives outstanding steps from the request text, never from an expected-call
 // count. Disclosing that count is grading assistance the app cannot give.
 const PRODUCTION_MAX_ROUNDS = 10;
-const PRODUCTION_RECOVERY_NUDGE =
-  '[Tool Protocol Repair]\nThe previous response did not complete the request. ' +
-  'If an available tool is needed for a remaining step, emit the tool call now instead of describing it. ' +
-  'If no tool is needed, provide the final answer directly.';
 const PRODUCTION_TOOL_GUIDANCE =
   'These steps are done. Calling one of them again with the same parameters will be rejected. ' +
   'If the request has remaining steps, emit the next tool call(s); otherwise reply with the final answer.';
@@ -77,36 +75,6 @@ function parseArgs(argv) {
     options.output = path.join(DEFAULT_OUTPUT_ROOT, `${safeModel}-${options.thinking}.json`);
   }
   return options;
-}
-
-function loadAutomaticTests() {
-  const suiteRoot = path.join(REPO_ROOT, 'src', 'renderer', 'modules', 'benchmark-suites');
-  const windowMock = {
-    songBenchmarkDebug: { detectedTools: [] },
-    benchmarkUI: { getDefaultDirectory: () => './test_data/' },
-    chatManager: { toolExecutionTracker: { getSessionExecutions: () => [] } },
-  };
-  const baseCode = fs.readFileSync(path.join(suiteRoot, 'BenchmarkEvaluatorBase.js'), 'utf8');
-  const Base = new Function('window', `${baseCode}; return window.BenchmarkEvaluatorBase;`)(windowMock);
-  const loadSuite = (filename, className, suiteId) => {
-    const code = fs.readFileSync(path.join(suiteRoot, filename), 'utf8');
-    const Suite = new Function('window', 'BenchmarkEvaluatorBase', `${code}; return window.${className};`)(
-      windowMock,
-      Base
-    );
-    return new Suite().getTests().map(test => ({ ...test, suiteId }));
-  };
-  const tests = [
-    ...loadSuite('AutomaticSimpleSuite.js', 'AutomaticSimpleSuite', 'automatic_simple'),
-    ...loadSuite('AutomaticComplexSuite.js', 'AutomaticComplexSuite', 'automatic_complex'),
-  ];
-  if (tests.filter(test => test.suiteId === 'automatic_simple').length !== 143) {
-    throw new Error('Automatic-simple test count is not 143');
-  }
-  if (tests.filter(test => test.suiteId === 'automatic_complex').length !== 29) {
-    throw new Error('Automatic-complex test count is not 29');
-  }
-  return tests;
 }
 
 function normalizeArguments(value) {
@@ -196,7 +164,7 @@ function buildSummary(options, records, startedAt, completedAt) {
   };
   return {
     schema_version: '1.0',
-    scorer: 'strict-automatic-v2',
+    scorer: 'strict-automatic-v3',
     assessment_tier: 'native-function-contract',
     provider: 'deepseek',
     model: options.model,
@@ -216,9 +184,19 @@ function buildSummary(options, records, startedAt, completedAt) {
     // the two modes are not comparable and must not be merged.
     harness_mode: options.productionParity ? 'production-parity' : 'oracle-assisted',
     harness_assistance: options.productionParity
-      ? { expected_step_count_disclosed: false, oracle_round_budget: false, max_rounds: PRODUCTION_MAX_ROUNDS }
-      : { expected_step_count_disclosed: true, oracle_round_budget: true, max_rounds: 'expected_steps + 4' },
-    benchmark_scope: { automatic_simple: 143, automatic_complex: 29, manual_tests_included: 0 },
+      ? {
+          expected_step_count_disclosed: false,
+          oracle_round_budget: false,
+          oracle_early_stop: false,
+          max_rounds: PRODUCTION_MAX_ROUNDS,
+        }
+      : {
+          expected_step_count_disclosed: true,
+          oracle_round_budget: true,
+          oracle_early_stop: true,
+          max_rounds: 'expected_steps + 4',
+        },
+    benchmark_scope: BENCHMARK_SCOPE,
     overall: summarize(records),
     automatic_simple: summarize(records.filter(record => record.suite_id === 'automatic_simple')),
     automatic_complex: summarize(records.filter(record => record.suite_id === 'automatic_complex')),
@@ -227,6 +205,7 @@ function buildSummary(options, records, startedAt, completedAt) {
 
 async function evaluateTest(test, options, adapter, evaluator) {
   const productionParity = options.productionParity === true;
+  const state = createBenchmarkFixtureState();
   const selected = adapter.selectRelevantTools(test.instruction, {}, CANDIDATE_LIMIT);
   const tools = selected
     .map(tool => adapter.toNativeFunctionTool(tool))
@@ -313,18 +292,15 @@ async function evaluateTest(test, options, adapter, evaluator) {
           usedCallIndexes.add(matchIndex);
           return true;
         }).length;
-        if (coveredExpected < expectedCount && turn < maxTurns - 1) {
-          // Production-style recovery (mirrors ChatManager protocol repair):
-          // an actionable request that ended without every step covered gets
-          // one generic nudge to continue, not test-specific guidance.
+        if (!productionParity && coveredExpected < expectedCount && turn < maxTurns - 1) {
+          // Only the oracle-assisted harness can use the expected step count.
           messages.push({
             role: 'user',
-            content: productionParity
-              ? PRODUCTION_RECOVERY_NUDGE
-              : `You have completed ${coveredExpected} of ${expectedCount} requested steps; ${expectedCount - coveredExpected} are still missing. ` +
-                'The missing steps are the final steps of the request (verification, confirmation, cleanup, search, or query). ' +
-                'Emit the next tool call NOW for the next missing step; do not reply with text only. ' +
-                'Give the final answer only after every requested step is done.',
+            content:
+              `You have completed ${coveredExpected} of ${expectedCount} requested steps; ${expectedCount - coveredExpected} are still missing. ` +
+              'The missing steps are the final steps of the request (verification, confirmation, cleanup, search, or query). ' +
+              'Emit the next tool call NOW for the next missing step; do not reply with text only. ' +
+              'Give the final answer only after every requested step is done.',
           });
           continue;
         }
@@ -336,10 +312,20 @@ async function evaluateTest(test, options, adapter, evaluator) {
         const toolName = toolCall.function?.name;
         const parameters = normalizeArguments(toolCall.function?.arguments);
         const validation = adapter.validateToolCall(toolName, parameters);
-        calls.push({ tool_name: toolName, parameters, schema_valid: validation.valid });
         const result = validation.valid
-          ? await buildBenchmarkToolResult(toolName, parameters)
+          ? await buildBenchmarkToolResult(toolName, parameters, state)
           : { success: false, error: validation.errors.join(', ') };
+        const tabEffect = StrictAutomaticEvaluator.getTabEffect({
+          tool_name: toolName,
+          success: result.success,
+          result,
+        });
+        calls.push({
+          tool_name: toolName,
+          parameters,
+          schema_valid: validation.valid,
+          ...(tabEffect && { tabEffect }),
+        });
         messages.push({
           role: 'tool',
           tool_call_id: toolCall.id || `call_${turn}_${callIndex}`,
@@ -367,18 +353,22 @@ async function evaluateTest(test, options, adapter, evaluator) {
       }).length;
       // A turn whose calls advanced no new requested step (diversion loop)
       // gets the same recovery nudge as a no-call turn.
-      if (coveredExpected < expectedCount && coveredExpected <= coverageBeforeTurn && turn < maxTurns - 1) {
+      if (
+        !productionParity &&
+        coveredExpected < expectedCount &&
+        coveredExpected <= coverageBeforeTurn &&
+        turn < maxTurns - 1
+      ) {
         messages.push({
           role: 'user',
-          content: productionParity
-            ? PRODUCTION_RECOVERY_NUDGE
-            : `You have completed ${coveredExpected} of ${expectedCount} requested steps; ${expectedCount - coveredExpected} are still missing. ` +
-              'The missing steps are the final steps of the request (verification, confirmation, cleanup, search, or query). ' +
-              'Emit the next tool call NOW for the next missing step; do not reply with text only. ' +
-              'Give the final answer only after every requested step is done.',
+          content:
+            `You have completed ${coveredExpected} of ${expectedCount} requested steps; ${expectedCount - coveredExpected} are still missing. ` +
+            'The missing steps are the final steps of the request (verification, confirmation, cleanup, search, or query). ' +
+            'Emit the next tool call NOW for the next missing step; do not reply with text only. ' +
+            'Give the final answer only after every requested step is done.',
         });
       }
-      if (coveredExpected >= expectedCount) break;
+      if (!productionParity && coveredExpected >= expectedCount) break;
     }
   } catch (error) {
     apiError = error.message;
@@ -391,7 +381,10 @@ async function evaluateTest(test, options, adapter, evaluator) {
       response: { functionCalls: calls, toolExecutions: [] },
     },
   });
-  if (apiError) evaluation.errors.unshift(apiError);
+  if (apiError || truncatedTurns > 0) {
+    evaluation.success = false;
+    evaluation.errors.unshift(apiError || 'Model output was truncated');
+  }
   return {
     test_id: test.id,
     suite_id: test.suiteId,
@@ -420,7 +413,10 @@ async function main() {
     throw new Error('DEEPSEEK_API_KEY is required; pass it through the environment, never a CLI argument');
   }
   const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
-  const adapter = new DynamicToolsSnapshotAdapter(manifest, { agentSystemEnabled: false });
+  const adapter = new DynamicToolsSnapshotAdapter(manifest, {
+    agentSystemEnabled: false,
+    getRequestedGelOperation: ChatManager.prototype.getRequestedGelOperation,
+  });
   const evaluator = new StrictAutomaticEvaluator({
     assessmentMode: 'contract',
     validateToolCall: (name, parameters) => adapter.validateToolCall(name, parameters),

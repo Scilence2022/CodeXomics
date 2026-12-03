@@ -2704,6 +2704,7 @@ class ChatManager {
         }
       }
 
+      const previousTabId = genomeBrowser.tabManager.activeTabId;
       let tabId;
       let finalTitle = title;
       let usedDefaultRange = false;
@@ -2789,6 +2790,7 @@ class ChatManager {
       return {
         success: true,
         tabId: tabId,
+        previous_tab_id: previousTabId,
         title: finalTitle,
         message: `Opened new tab: ${finalTitle}`,
         usedDefaultRange: usedDefaultRange,
@@ -2911,6 +2913,7 @@ class ChatManager {
           closed_tab_id: targetTabId,
           closed_tab_title: targetTabTitle,
           remaining_tabs: tabManager.tabs.size,
+          active_tab_id: tabManager.activeTabId,
           message: `Closed tab: ${targetTabTitle}`,
           clientId: clientId,
         };
