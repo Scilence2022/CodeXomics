@@ -449,24 +449,6 @@ path.svg-gene-element.selected.border-highlight text {
   background: var(--primary-hover);
 }
 
-.gene-copy-btn {
-  background: var(--success-color);
-  color: white;
-}
-
-.gene-copy-btn:hover {
-  background: #0ea5e9;
-}
-
-.gene-copy-translation-btn {
-  background: #8b5cf6;
-  color: white;
-}
-
-.gene-copy-translation-btn:hover {
-  background: #7c3aed;
-}
-
 .actions-track {
   position: relative;
   border: 1px solid #ddd;

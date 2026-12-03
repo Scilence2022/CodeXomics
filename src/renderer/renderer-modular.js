@@ -5878,17 +5878,14 @@ class GenomeBrowser {
     if (!geneDetailsContent) return;
 
     // Get basic gene information
-    const geneName = String(
-      gene.qualifiers?.gene || gene.qualifiers?.locus_tag || gene.qualifiers?.product || 'Unknown Gene'
-    );
+    const geneNameQualifier = ['gene', 'locus_tag', 'product'].find(key => gene.qualifiers?.[key]);
+    const geneName = String(gene.qualifiers?.[geneNameQualifier] || 'Unknown Gene');
     const geneType = gene.type;
     const position = this.escapeHtml(`${gene.start.toLocaleString()}-${gene.end.toLocaleString()}`);
     const length = (gene.end - gene.start + 1).toLocaleString();
-    const strand = gene.strand === -1 ? 'Reverse (-)' : 'Forward (+)';
+    const strand = gene.strand === -1 || gene.strand === '-' ? 'Reverse (-)' : 'Forward (+)';
 
-    // Get current chromosome and sequence for sequence extraction
-    const currentChr = this.currentChromosome || document.getElementById('chromosomeSelect').value;
-    const fullSequence = this.currentSequence ? this.currentSequence[currentChr] : null;
+    const currentChr = this.currentChromosome || document.getElementById('chromosomeSelect')?.value;
 
     // Initialize unified citation system
     this.citationCollector = new Map(); // Will store all citations with their unified numbers
@@ -5933,10 +5930,9 @@ class GenomeBrowser {
           const lowerKey = key.toLowerCase();
           const normalizedKey = lowerKey.replace(/[\s-]+/g, '_');
 
-          // The GenBank /note qualifier gets a dedicated, clearly labelled
-          // presentation in General. Do not also render it as a generic
-          // attribute, which makes it look like the app-only user notes.
+          // GenBank notes and sequence qualifiers have dedicated sections.
           if (normalizedKey === 'note') return;
+          if (key === geneNameQualifier || normalizedKey === 'translation' || normalizedKey === 'codon_start') return;
 
           const displayLabel = index === 0 ? this.escapeHtml(key.replace(/_/g, ' ')) : '';
           const attrHtml = `
@@ -5974,7 +5970,7 @@ class GenomeBrowser {
     }
 
     if (generalAttributesHtml) {
-      generalAttributesHtml = `<div class="gene-attributes"><h4>Attributes</h4>${generalAttributesHtml}</div>`;
+      generalAttributesHtml = `<div class="gene-attributes gene-general-attributes">${generalAttributesHtml}</div>`;
     }
     if (functionAttributesHtml) {
       functionAttributesHtml = `<div class="gene-attributes"><h4>GO Annotations</h4>${functionAttributesHtml}</div>`;
@@ -6106,26 +6102,6 @@ class GenomeBrowser {
     const pathwaysTabHtml =
       pathwayAttributesHtml || renderTabEmptyState('No pathway, KEGG, or KO annotations available for this gene.');
 
-    // ---------------- Sequence Tab ----------------
-    let sequenceTabHtml = '';
-    if (fullSequence) {
-      sequenceTabHtml += this.createSequencesSection(gene, fullSequence, currentChr);
-    } else {
-      sequenceTabHtml += renderTabEmptyState('Sequence data is not available for this chromosome.');
-    }
-    sequenceTabHtml += `<div class="gene-actions">
-                <button class="btn gene-copy-btn gene-action-btn">
-                    <i class="fas fa-copy"></i> Copy CDS Sequence
-                </button>`;
-    if (geneType === 'CDS' || (gene.qualifiers && this.getQualifierValue(gene.qualifiers, 'translation'))) {
-      sequenceTabHtml += `
-                <button class="btn gene-copy-translation-btn gene-action-btn">
-                    <i class="fas fa-copy"></i> Copy Translation
-                </button>
-            `;
-    }
-    sequenceTabHtml += `</div>`;
-
     // ---------------- User Notes Tab ----------------
     let userNotesTabHtml = '';
     if (this.geneNotesManager) {
@@ -6175,7 +6151,7 @@ class GenomeBrowser {
       { id: 'go', label: 'GO', content: goTabHtml },
       { id: 'ec', label: 'EC', content: ecTabHtml },
       { id: 'pathways', label: 'Pathways', content: pathwaysTabHtml },
-      { id: 'sequence', label: 'Sequence', content: sequenceTabHtml },
+      { id: 'sequence', label: 'Sequence', content: '' },
       { id: 'user-notes', label: 'User Notes', content: userNotesTabHtml },
       { id: 'resources', label: 'Resources', content: resourcesTabHtml },
       { id: 'review', label: 'Review', content: reviewTabHtml },
@@ -6211,8 +6187,6 @@ class GenomeBrowser {
       ['.gene-deep-research-btn', () => this.openDeepGeneResearch(geneName)],
       ['.gene-search-pdb-btn', () => this.searchPDBStructures(geneName)],
       ['.gene-search-alphafold-btn', () => this.searchAlphaFoldStructures(geneName)],
-      ['.gene-copy-btn', () => this.copyCDSSequence()],
-      ['.gene-copy-translation-btn', () => this.copyGeneTranslation()],
       ['.gene-add-attachment-btn', () => this.addGeneAttachment()],
     ];
     for (const [selector, handler] of actions) {
@@ -6227,23 +6201,18 @@ class GenomeBrowser {
       if (button.classList.contains('open-btn')) this.openGeneAttachment(attachmentId, geneId);
       if (button.classList.contains('delete-btn')) this.removeGeneAttachment(attachmentId, geneId);
     });
-    for (const button of geneDetailsContent.querySelectorAll('.copy-sequence-btn')) {
-      Object.assign(button.dataset, {
-        geneName,
-        chr: currentChr,
-        start: String(gene.start),
-        end: String(gene.end),
-        strand: String(gene.strand),
-      });
-    }
-
     const reportContainer = geneDetailsContent.querySelector('#deep-research-report-container');
     this.annotationReviewManager?.addGeneResearchReportButtons(reportContainer, gene.qualifiers);
     void this.addGeneResearchReportButton(geneName, reportContainer);
 
-    // Add event listeners for expandable sections
-    this.setupExpandableSequences();
     this.setupGeneDetailsTabs();
+    geneDetailsContent
+      .querySelector('[data-tab="sequence"]')
+      .addEventListener(
+        'click',
+        () => this.renderGeneSequences(geneDetailsContent.querySelector('#tab-sequence'), gene, geneName, currentChr),
+        { once: true }
+      );
     if (this.annotationReviewManager) {
       void this.annotationReviewManager.renderGeneReview(geneId);
     }
@@ -7321,99 +7290,133 @@ class GenomeBrowser {
     return enhancedValue;
   }
 
-  /**
-   * Create sequences section with CDS and translation
-   */
-  createSequencesSection(gene, fullSequence, chromosome) {
-    let html = `<div class="gene-sequences">`;
-
-    // Get DNA sequence
-    const dnaSequence = fullSequence.substring(gene.start - 1, gene.end);
-
-    // CDS and Translation sections if applicable
-    if (gene.type === 'CDS' || (gene.qualifiers && this.getQualifierValue(gene.qualifiers, 'translation'))) {
-      // For CDS features, the DNA sequence is the CDS
-      const cdsSequence = dnaSequence;
-      const translationStr =
-        this.getQualifierValue(gene.qualifiers, 'translation') || this.translateDNA(cdsSequence, gene.strand, gene);
-      const translation = Array.isArray(translationStr) ? translationStr[0] : translationStr;
-
-      // CDS Sequence section
-      html += `
-            <div class="sequence-section" style="margin-bottom: 24px;">
-                <h4><i class="fas fa-code"></i> CDS Sequence (${cdsSequence.length} bp)</h4>
-                <div class="sequence-content">
-                    <div class="sequence-display" data-sequence-type="cds">
-                        <div class="sequence-preview">${this.formatSequencePreview(cdsSequence, 60)}</div>
-                        <div class="sequence-full" style="display: none;">
-                            <div class="sequence-formatted">${this.formatSequenceWithLineNumbers(cdsSequence, gene.start)}</div>
-                        </div>
-                    </div>
-                    <div class="sequence-actions" style="margin-top: 8px;">
-                        <button class="btn btn-sm toggle-sequence-btn" data-target="cds">
-                            <i class="fas fa-expand"></i> Show Full Sequence
-                        </button>
-                        <button class="btn btn-sm copy-sequence-btn" data-sequence-type="cds">
-                            <i class="fas fa-copy"></i> Copy
-                        </button>
-                    </div>
-                </div>
-            </div>
-        `;
-
-      // Translation section
-      if (translation) {
-        const translationLength = translation.replace(/\*/g, '').length; // Remove stop codons for length count
-        html += `
-                <div class="sequence-section">
-                    <h4><i class="fas fa-cog"></i> Protein Translation (${translationLength} aa)</h4>
-                    <div class="sequence-content">
-                        <div class="sequence-display" data-sequence-type="translation">
-                            <div class="sequence-preview">${this.formatProteinPreview(translation, 40)}</div>
-                            <div class="sequence-full" style="display: none;">
-                                <div class="sequence-formatted">${this.formatProteinWithLineNumbers(translation)}</div>
-                            </div>
-                        </div>
-                        <div class="sequence-actions" style="margin-top: 8px;">
-                            <button class="btn btn-sm toggle-sequence-btn" data-target="translation">
-                                <i class="fas fa-expand"></i> Show Full Sequence
-                            </button>
-                            <button class="btn btn-sm copy-sequence-btn" data-sequence-type="translation">
-                                <i class="fas fa-copy"></i> Copy
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            `;
+  renderGeneSequences(container, gene, geneName, chromosome) {
+    const fullSequence = this.currentSequence?.[chromosome];
+    const qualifiers = gene.qualifiers || {};
+    const isCoding = gene.type === 'CDS';
+    const reverse = gene.strand === -1 || gene.strand === '-';
+    let dna = '';
+    let dnaStatus = 'Sequence data is unavailable for this chromosome.';
+    if (fullSequence) {
+      try {
+        dna = this.exportManager.extractFeatureSequence(fullSequence, gene);
+      } catch {
+        dnaStatus = 'The feature location could not be resolved from the loaded sequence.';
       }
-    } else {
-      // DNA Sequence section
-      html += `
-            <div class="sequence-section">
-                <h4><i class="fas fa-dna"></i> DNA Sequence (${dnaSequence.length} bp)</h4>
-                <div class="sequence-content">
-                    <div class="sequence-display" data-sequence-type="dna">
-                        <div class="sequence-preview">${this.formatSequencePreview(dnaSequence, 60)}</div>
-                        <div class="sequence-full" style="display: none;">
-                            <div class="sequence-formatted">${this.formatSequenceWithLineNumbers(dnaSequence, gene.start)}</div>
-                        </div>
-                    </div>
-                    <div class="sequence-actions" style="margin-top: 8px;">
-                        <button class="btn btn-sm toggle-sequence-btn" data-target="dna">
-                            <i class="fas fa-expand"></i> Show Full Sequence
-                        </button>
-                        <button class="btn btn-sm copy-sequence-btn" data-sequence-type="dna">
-                            <i class="fas fa-copy"></i> Copy
-                        </button>
-                    </div>
-                </div>
-            </div>
-        `;
+    }
+    this.appendGeneSequenceCard(container, {
+      type: isCoding ? 'cds' : 'dna',
+      title: isCoding ? 'Coding DNA' : 'Nucleotide Sequence',
+      unit: 'bp',
+      sequence: dna,
+      detail: reverse ? '5′ → 3′ · Reverse strand' : '5′ → 3′ · Forward strand',
+      emptyMessage: dnaStatus,
+      copy: () => this.copySpecificSequence(isCoding ? 'cds' : 'dna', geneName, chromosome, gene, dna),
+    });
+
+    const annotation = String(this.getQualifierValue(qualifiers, 'translation') || '').replace(/\s+/g, '');
+    const codonStart = this.getQualifierValue(qualifiers, 'codon_start');
+    if (!isCoding && !annotation && !codonStart) return;
+
+    const edited = Object.hasOwn(gene, 'genbankCdsTranslationBeforeEdit');
+    const annotated = !edited && /^[a-z*]+$/i.test(annotation);
+    let protein = annotated ? annotation : '';
+    if (!annotated && dna && isCoding && !qualifiers.pseudo && !qualifiers.pseudogene) {
+      try {
+        const table =
+          !edited && !qualifiers.transl_table ? this.getTranslationOptions(gene, chromosome).geneticCode : undefined;
+        protein = this.exportManager.extractFeatureProtein(fullSequence, gene, table);
+      } catch {
+        // A local translation may be unavailable for unsupported qualifiers or edited locations.
+      }
+    }
+    const details = [];
+    if (protein) details.push(annotated ? 'From annotation' : 'Translated from coding DNA');
+    if (codonStart && Number(codonStart) !== 1) details.push(`Codon start: ${codonStart}`);
+    this.appendGeneSequenceCard(container, {
+      type: 'translation',
+      title: 'Protein Translation',
+      unit: 'aa',
+      sequence: protein,
+      detail: details.join(' · '),
+      emptyMessage: 'Protein translation is unavailable for this feature.',
+      copy: () => this.copySpecificSequence('translation', geneName, chromosome, gene, protein),
+    });
+  }
+
+  appendGeneSequenceCard(container, { type, title, unit, sequence, detail, emptyMessage, copy }) {
+    const previewLength = 90;
+    const canExpand = sequence.length > previewLength;
+    const length = type === 'translation' ? sequence.replace(/\*/g, '').length : sequence.length;
+    const viewerId = `gene-sequence-${type}`;
+    const card = document.createElement('section');
+    card.className = 'gene-sequence-card';
+    card.innerHTML = `
+      <header class="gene-sequence-header">
+        <div>
+          <h4>${title}${sequence ? ` <span class="gene-sequence-length">${length.toLocaleString()} ${unit}</span>` : ''}</h4>
+          ${detail ? `<div class="gene-sequence-detail">${this.escapeHtml(detail)}</div>` : ''}
+        </div>
+        ${
+          sequence
+            ? `
+          <div class="gene-sequence-actions">
+            ${canExpand ? `<button class="gene-sequence-action" type="button" aria-expanded="false" aria-controls="${viewerId}">Show full</button>` : ''}
+            <button class="gene-sequence-action copy-sequence-btn" type="button" aria-label="Copy ${title} as FASTA">
+              <i class="fas fa-copy" aria-hidden="true"></i> Copy FASTA
+            </button>
+          </div>`
+            : ''
+        }
+      </header>
+      ${
+        sequence
+          ? `<div class="gene-sequence-viewer" id="${viewerId}" role="region" aria-label="${title}" tabindex="0" data-selectable-text></div>`
+          : `<p class="gene-sequence-empty">${emptyMessage}</p>`
+      }
+    `;
+
+    if (sequence) {
+      const viewer = card.querySelector('.gene-sequence-viewer');
+      const showSequence = expanded => {
+        const visible = expanded ? sequence : sequence.slice(0, previewLength);
+        const rows = [];
+        for (let offset = 0; offset < visible.length; offset += 30) {
+          const line = visible.slice(offset, offset + 30);
+          const groups = line.match(/.{1,10}/g).join(' ');
+          rows.push(
+            `<div class="gene-sequence-row" data-offset="${(offset + 1).toLocaleString()}">${this.escapeHtml(groups)}</div>`
+          );
+        }
+        viewer.innerHTML = rows.join('');
+        viewer.scrollTop = 0;
+      };
+      showSequence(false);
+      const expandButton = card.querySelector('[aria-expanded]');
+      expandButton?.addEventListener('click', () => {
+        const expanded = expandButton.getAttribute('aria-expanded') === 'false';
+        showSequence(expanded);
+        expandButton.setAttribute('aria-expanded', String(expanded));
+        expandButton.textContent = expanded ? 'Show preview' : 'Show full';
+      });
+      card.querySelector('.copy-sequence-btn').addEventListener('click', copy);
     }
 
-    html += `</div>`;
+    container.appendChild(card);
+  }
 
-    return html;
+  async copySpecificSequence(type, geneName, chromosome, gene, sequence) {
+    const strand = gene.strand === -1 || gene.strand === '-' ? '-' : '+';
+    const identifier = geneName.replace(/[\r\n]+/g, ' ');
+    const reference = String(chromosome ?? '').replace(/[\r\n]+/g, ' ');
+    const header = `>${identifier}_${type.toUpperCase()} ${reference}:${gene.start}-${gene.end} (${strand} strand)`;
+    try {
+      await navigator.clipboard.writeText(`${header}\n${sequence}`);
+      this.showNotification('FASTA copied to clipboard', 'success');
+    } catch (error) {
+      console.error('Failed to copy FASTA:', error);
+      this.showNotification('Failed to copy FASTA to clipboard', 'error');
+    }
   }
 
   /**
@@ -7430,77 +7433,12 @@ class GenomeBrowser {
   }
 
   /**
-   * Format protein preview with colored amino acids
-   */
-  formatProteinPreview(sequence, maxLength = 40) {
-    const preview = sequence.length <= maxLength ? sequence : sequence.substring(0, maxLength);
-    let formatted = '';
-    for (let i = 0; i < preview.length; i++) {
-      const aa = preview[i];
-      formatted += `<span class="amino-acid">${/[&<>]/.test(aa) ? this.escapeHtml(aa) : aa}</span>`;
-    }
-    if (sequence.length > maxLength) {
-      formatted += '<span class="sequence-ellipsis">...</span>';
-    }
-    return `<span class="sequence-text">${formatted}</span>`;
-  }
-
-  /**
-   * Format sequence with line numbers for full display
-   */
-  formatSequenceWithLineNumbers(sequence, startPosition = 1) {
-    const lineLength = 60;
-    let formatted = '';
-
-    for (let i = 0; i < sequence.length; i += lineLength) {
-      const lineNumber = startPosition + i;
-      const lineSequence = sequence.substring(i, i + lineLength);
-      const colorizedSequence = this.colorizeSequenceBases(lineSequence);
-      formatted += `
-                <div class="sequence-line">
-                    <span class="sequence-position">${lineNumber.toLocaleString()}</span>
-                    <span class="sequence-bases">${colorizedSequence}</span>
-                </div>
-            `;
-    }
-
-    return formatted;
-  }
-
-  /**
    * Format sequence for full display without line numbers (for read details)
    */
   formatSequenceFull(sequence) {
     // Display entire sequence as one continuous line without breaking
     const colorizedSequence = this.colorizeSequenceBases(sequence);
     return `<div class="sequence-full-line">${colorizedSequence}</div>`;
-  }
-
-  /**
-   * Format protein with line numbers
-   */
-  formatProteinWithLineNumbers(sequence) {
-    const lineLength = 50;
-    let formatted = '';
-
-    for (let i = 0; i < sequence.length; i += lineLength) {
-      const lineNumber = i + 1;
-      const lineSequence = sequence.substring(i, i + lineLength);
-      let colorizedSeq = '';
-      for (let j = 0; j < lineSequence.length; j++) {
-        const aa = lineSequence[j];
-        colorizedSeq += `<span class="amino-acid">${/[&<>]/.test(aa) ? this.escapeHtml(aa) : aa}</span>`;
-      }
-
-      formatted += `
-                <div class="sequence-line">
-                    <span class="sequence-position">${lineNumber}</span>
-                    <span class="sequence-bases">${colorizedSeq}</span>
-                </div>
-            `;
-    }
-
-    return formatted;
   }
 
   /**
@@ -7516,234 +7454,6 @@ class GenomeBrowser {
         : `<span>${this.escapeHtml(character)}</span>`;
     }
     return colorized;
-  }
-
-  /**
-   * Setup expandable sequences functionality
-   */
-  setupExpandableSequences() {
-    // Toggle sequence display
-    document.querySelectorAll('.toggle-sequence-btn').forEach(btn => {
-      btn.addEventListener('click', e => {
-        const target = e.target.closest('.toggle-sequence-btn').dataset.target;
-        const sequenceDisplay = document.querySelector(`[data-sequence-type="${target}"]`);
-        const preview = sequenceDisplay.querySelector('.sequence-preview');
-        const full = sequenceDisplay.querySelector('.sequence-full');
-        const icon = e.target.closest('.toggle-sequence-btn').querySelector('i');
-        const text = e.target.closest('.toggle-sequence-btn');
-
-        if (full.style.display === 'none') {
-          preview.style.display = 'none';
-          full.style.display = 'block';
-          icon.className = 'fas fa-compress';
-          text.innerHTML = '<i class="fas fa-compress"></i> Show Preview';
-        } else {
-          preview.style.display = 'block';
-          full.style.display = 'none';
-          icon.className = 'fas fa-expand';
-          text.innerHTML = '<i class="fas fa-expand"></i> Show Full Sequence';
-        }
-      });
-    });
-
-    // Copy individual sequences
-    document.querySelectorAll('.copy-sequence-btn').forEach(btn => {
-      btn.addEventListener('click', e => {
-        const button = e.target.closest('.copy-sequence-btn');
-        const type = button.dataset.sequenceType;
-        const geneName = button.dataset.geneName;
-        const chr = button.dataset.chr;
-        const start = button.dataset.start;
-        const end = button.dataset.end;
-        const strand = button.dataset.strand;
-
-        this.copySpecificSequence(type, geneName, chr, start, end, strand);
-      });
-    });
-  }
-
-  /**
-   * Copy specific sequence type
-   */
-  copySpecificSequence(type, geneName, chromosome, start, end, strand) {
-    if (!this.currentSequence || !this.currentSequence[chromosome]) {
-      const errorMessage = 'No sequence available to copy';
-      if (this.uiManager) {
-        this.uiManager.updateStatus(errorMessage);
-      } else {
-        const statusElement = document.getElementById('statusText');
-        if (statusElement) {
-          statusElement.textContent = errorMessage;
-        }
-      }
-      return;
-    }
-
-    const fullSequence = this.currentSequence[chromosome];
-    let sequence;
-    let header;
-    let description;
-
-    switch (type) {
-      case 'dna':
-      case 'cds':
-        sequence = fullSequence.substring(start - 1, end);
-        if (strand === '-1') {
-          sequence = this.sequenceUtils.getReverseComplement(sequence);
-        }
-        header = `>${geneName}_${type.toUpperCase()} ${chromosome}:${start}-${end} (${strand === '-1' ? '-' : '+'} strand)`;
-        description = `${type.toUpperCase()} sequence`;
-        break;
-
-      case 'translation': {
-        const dnaSeq = fullSequence.substring(start - 1, end);
-        const rawTranslation = this.translateDNA(dnaSeq, parseInt(strand));
-        sequence = rawTranslation.replace(/\*/g, ''); // Remove stop codons
-        header = `>${geneName}_TRANSLATION ${chromosome}:${start}-${end} (${strand === '-1' ? '-' : '+'} strand)`;
-        description = 'protein translation';
-        break;
-      }
-
-      default:
-        notify('Unknown sequence type');
-        return;
-    }
-
-    const fastaContent = `${header}\n${sequence}`;
-
-    navigator.clipboard
-      .writeText(fastaContent)
-      .then(() => {
-        // Choose appropriate icon and color based on sequence type
-        let icon;
-        let color;
-        switch (type) {
-          case 'translation':
-            icon = '🧬';
-            color = '#2196F3';
-            break;
-          case 'dna':
-          case 'cds':
-            icon = '✅';
-            color = '#4CAF50';
-            break;
-          default:
-            icon = '📋';
-            color = '#4CAF50';
-        }
-
-        const successMessage = `${icon} Copied ${geneName} ${description} (${sequence.length} ${type === 'translation' ? 'aa' : 'bp'}) to clipboard`;
-        if (this.uiManager) {
-          this.uiManager.updateStatus(successMessage, {
-            highlight: true,
-            color: color,
-            duration: 4000,
-          });
-        } else {
-          const statusElement = document.getElementById('statusText');
-          if (statusElement) {
-            statusElement.textContent = successMessage;
-            statusElement.style.color = color;
-            statusElement.style.fontWeight = 'bold';
-            setTimeout(() => {
-              statusElement.style.color = '';
-              statusElement.style.fontWeight = '';
-            }, 4000);
-          }
-        }
-      })
-      .catch(err => {
-        console.error('Failed to copy: ', err);
-        const errorMessage = '❌ Failed to copy to clipboard';
-        if (this.uiManager) {
-          this.uiManager.updateStatus(errorMessage, {
-            highlight: true,
-            color: '#f44336',
-            duration: 4000,
-          });
-        } else {
-          const statusElement = document.getElementById('statusText');
-          if (statusElement) {
-            statusElement.textContent = errorMessage;
-          }
-        }
-      });
-  }
-
-  /**
-   * Copy gene translation (main button functionality)
-   */
-  copyGeneTranslation() {
-    if (!this.selectedGene) return;
-
-    const currentChr = document.getElementById('chromosomeSelect').value;
-    if (!currentChr || !this.currentSequence || !this.currentSequence[currentChr]) {
-      const errorMessage = 'No sequence available to copy';
-      if (this.uiManager) {
-        this.uiManager.updateStatus(errorMessage);
-      } else {
-        const statusElement = document.getElementById('statusText');
-        if (statusElement) {
-          statusElement.textContent = errorMessage;
-        }
-      }
-      return;
-    }
-
-    const gene = this.selectedGene.gene;
-
-    // Always translate from DNA to ensure we get the complete sequence
-    // The translation qualifier might be truncated during GenBank parsing for memory efficiency
-    const sequence = this.currentSequence[currentChr];
-    const geneSequence = sequence.substring(gene.start - 1, gene.end);
-    const translation = this.translateDNA(geneSequence, gene.strand, gene);
-
-    // Remove stop codons (*) from the translation
-    const cleanTranslation = translation.replace(/\*/g, '');
-
-    const geneName = gene.qualifiers?.gene || gene.qualifiers?.locus_tag || gene.type;
-    const fastaHeader = `>${geneName}_TRANSLATION ${currentChr}:${gene.start}-${gene.end} (${gene.strand === -1 ? '-' : '+'} strand)`;
-    const fastaContent = `${fastaHeader}\n${cleanTranslation}`;
-
-    navigator.clipboard
-      .writeText(fastaContent)
-      .then(() => {
-        const successMessage = `🧬 Copied ${geneName} translation (${cleanTranslation.length} aa) to clipboard`;
-        if (this.uiManager) {
-          this.uiManager.updateStatus(successMessage, {
-            highlight: true,
-            color: '#2196F3',
-            duration: 4000,
-          });
-        } else {
-          const statusElement = document.getElementById('statusText');
-          if (statusElement) {
-            statusElement.textContent = successMessage;
-            statusElement.style.color = '#2196F3';
-            statusElement.style.fontWeight = 'bold';
-            setTimeout(() => {
-              statusElement.style.color = '';
-              statusElement.style.fontWeight = '';
-            }, 4000);
-          }
-        }
-      })
-      .catch(err => {
-        console.error('Failed to copy: ', err);
-        const errorMessage = '❌ Failed to copy translation to clipboard';
-        if (this.uiManager) {
-          this.uiManager.updateStatus(errorMessage, {
-            highlight: true,
-            color: '#f44336',
-            duration: 4000,
-          });
-        } else {
-          const statusElement = document.getElementById('statusText');
-          if (statusElement) {
-            statusElement.textContent = errorMessage;
-          }
-        }
-      });
   }
 
   highlightGeneSequence(gene) {
@@ -7986,84 +7696,6 @@ class GenomeBrowser {
           const statusElement = document.getElementById('statusText');
           if (statusElement) {
             statusElement.textContent = errorMessage;
-          }
-        }
-      });
-  }
-
-  copyCDSSequence() {
-    if (!this.selectedGene) return;
-
-    const currentChr = document.getElementById('chromosomeSelect').value;
-    if (!currentChr || !this.currentSequence || !this.currentSequence[currentChr]) {
-      const errorMessage = 'No sequence available to copy';
-      if (this.uiManager) {
-        this.uiManager.updateStatus(errorMessage);
-      } else {
-        const statusElement = document.getElementById('statusText');
-        if (statusElement) {
-          statusElement.textContent = errorMessage;
-        }
-      }
-      return;
-    }
-
-    const gene = this.selectedGene.gene;
-    const sequence = this.currentSequence[currentChr];
-    let geneSequence = sequence.substring(gene.start - 1, gene.end); // Convert to 0-based indexing
-
-    // Apply reverse complement for reverse strand genes
-    if (gene.strand === -1) {
-      geneSequence = this.getReverseComplement(geneSequence);
-    }
-
-    const geneName = gene.qualifiers?.gene || gene.qualifiers?.locus_tag || gene.type;
-    const strandInfo = gene.strand === -1 ? 'reverse strand (reverse complemented)' : 'forward strand';
-    const fastaHeader = `>${geneName} CDS ${currentChr}:${gene.start}-${gene.end} (${strandInfo})`;
-    const fastaContent = `${fastaHeader}\n${geneSequence}`;
-
-    navigator.clipboard
-      .writeText(fastaContent)
-      .then(() => {
-        const successMessage = `✅ Copied ${geneName} CDS sequence (${geneSequence.length} bp) to clipboard`;
-        if (this.uiManager) {
-          this.uiManager.updateStatus(successMessage, {
-            highlight: true,
-            color: '#4CAF50',
-            duration: 4000,
-          });
-        } else {
-          const statusElement = document.getElementById('statusText');
-          if (statusElement) {
-            statusElement.textContent = successMessage;
-            statusElement.style.color = '#4CAF50';
-            statusElement.style.fontWeight = 'bold';
-            setTimeout(() => {
-              statusElement.style.color = '';
-              statusElement.style.fontWeight = '';
-            }, 4000);
-          }
-        }
-      })
-      .catch(err => {
-        console.error('Failed to copy: ', err);
-        const errorMessage = '❌ Failed to copy to clipboard';
-        if (this.uiManager) {
-          this.uiManager.updateStatus(errorMessage, {
-            highlight: true,
-            color: '#f44336',
-            duration: 4000,
-          });
-        } else {
-          const statusElement = document.getElementById('statusText');
-          if (statusElement) {
-            statusElement.textContent = errorMessage;
-            statusElement.style.color = '#f44336';
-            statusElement.style.fontWeight = 'bold';
-            setTimeout(() => {
-              statusElement.style.color = '';
-              statusElement.style.fontWeight = '';
-            }, 4000);
           }
         }
       });

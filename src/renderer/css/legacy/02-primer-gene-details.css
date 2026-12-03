@@ -638,6 +638,136 @@
   line-height: 1.4;
 }
 
+.gene-general-attributes {
+  margin-bottom: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-primary);
+  padding: 10px 12px;
+}
+
+.gene-general-attributes .gene-attribute {
+  display: grid;
+  grid-template-columns: minmax(72px, 24%) minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+
+.gene-general-attributes .gene-attribute-label {
+  overflow-wrap: anywhere;
+}
+
+.gene-sequence-card {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+}
+
+.gene-sequence-card + .gene-sequence-card {
+  margin-top: 12px;
+}
+
+.gene-sequence-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 12px;
+}
+
+.gene-sequence-header h4 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gene-sequence-length {
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.gene-sequence-detail {
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.gene-sequence-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gene-sequence-actions .gene-sequence-action {
+  min-height: 26px;
+  padding: 3px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gene-sequence-actions .copy-sequence-btn {
+  background: var(--bg-secondary);
+  color: var(--primary-color);
+  font-weight: 600;
+}
+
+.gene-sequence-actions .gene-sequence-action:hover {
+  background: var(--bg-hover, var(--bg-tertiary));
+}
+
+.gene-sequence-viewer,
+.gene-sequence-empty {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border-color);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  background: var(--bg-secondary);
+}
+
+.gene-sequence-viewer {
+  max-height: 15rem;
+  overflow: auto;
+  color: var(--text-primary);
+  font:
+    12px/1.8 ui-monospace,
+    monospace;
+}
+
+.gene-sequence-row {
+  display: grid;
+  grid-template-columns: minmax(4ch, max-content) minmax(0, 1fr);
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.gene-sequence-row::before {
+  content: attr(data-offset);
+  color: var(--text-secondary);
+  text-align: right;
+  user-select: none;
+}
+
+.gene-sequence-empty {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 /* Unified Citation System Styles */
 .gene-citations {
   background: var(--bg-secondary);
