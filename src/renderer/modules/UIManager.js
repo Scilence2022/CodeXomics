@@ -147,6 +147,10 @@ class UIManager {
   }
 
   closePanel(panelId) {
+    if (panelId === 'searchMatchSection') {
+      this.genomeBrowser.navigationManager.setSearchResultInspection(null);
+      return;
+    }
     const panel = document.getElementById(panelId);
     if (panel) {
       panel.style.display = 'none';
@@ -310,7 +314,7 @@ class UIManager {
         const watchContent = section.id === 'searchResultsSection';
         this._sidebarViewObserver.observe(section, {
           attributes: true,
-          attributeFilter: ['style'],
+          attributeFilter: ['style', 'hidden'],
           childList: watchContent,
           subtree: watchContent,
         });
@@ -348,6 +352,8 @@ class UIManager {
       this._previousSidebarView = current;
     }
 
+    if (current === 'explore' && view !== current) this.genomeBrowser.navigationManager?.saveSearchResultsScroll?.();
+
     this.getSidebarViews().forEach(element => {
       element.classList.toggle('active', element === target);
     });
@@ -370,6 +376,7 @@ class UIManager {
     if (current !== view) {
       const sidebar = document.getElementById('sidebar');
       if (sidebar) sidebar.scrollTop = 0;
+      if (view === 'explore') this.genomeBrowser.navigationManager?.restoreSearchResultsScroll?.();
     }
 
     this.refreshSidebarViews();
@@ -383,6 +390,10 @@ class UIManager {
   revealSidebarPanel(panelId) {
     const view = this.getSidebarViewForPanel(panelId);
     if (view) {
+      const navigation = this.genomeBrowser.navigationManager;
+      if (view === 'inspect' && navigation?.searchInspectionPanel && navigation.searchInspectionPanel !== panelId) {
+        navigation.setSearchResultInspection(null);
+      }
       this.setActiveSidebarView(view);
     }
     const section = document.getElementById(panelId);
@@ -621,50 +632,14 @@ class UIManager {
     }
   }
 
-  toggleFeatureFilters() {
-    const checkboxes = document.getElementById('featureFilterCheckboxes');
-    const button = document.getElementById('toggleFeatureFilters');
-
-    if (checkboxes.style.display === 'none' || checkboxes.style.display === '') {
-      checkboxes.style.display = 'grid'; // Use grid as defined in CSS
-      button.classList.add('active');
-    } else {
-      checkboxes.style.display = 'none';
-      button.classList.remove('active');
-    }
-  }
-
-  toggleTracks() {
-    const checkboxes = document.getElementById('trackCheckboxes');
-    const button = document.getElementById('toggleTracks');
-
-    if (checkboxes.style.display === 'none' || checkboxes.style.display === '') {
-      checkboxes.style.display = 'flex'; // Use flex as defined in CSS
-      button.classList.add('active');
-    } else {
-      checkboxes.style.display = 'none';
-      button.classList.remove('active');
-    }
-  }
-
-  hideTracksPanel() {
-    const checkboxes = document.getElementById('trackCheckboxes');
-    const button = document.getElementById('toggleTracks');
-
-    if (checkboxes && checkboxes.style.display !== 'none') {
-      checkboxes.style.display = 'none';
-      button.classList.remove('active');
-    }
-  }
-
-  hideFeatureFiltersPanel() {
-    const checkboxes = document.getElementById('featureFilterCheckboxes');
-    const button = document.getElementById('toggleFeatureFilters');
-
-    if (checkboxes && checkboxes.style.display !== 'none') {
-      checkboxes.style.display = 'none';
-      button.classList.remove('active');
-    }
+  openDisplayPanel(panelId) {
+    const panel = document.getElementById(panelId);
+    if (!panel) return;
+    panel.style.display = 'block';
+    this.revealSidebarPanel(panelId);
+    this.showSidebarIfHidden();
+    panel.querySelector('input')?.focus({ preventScroll: true });
+    panel.querySelector('.section-header')?.scrollIntoView?.({ block: 'nearest' });
   }
 
   toggleSequencePanel() {
