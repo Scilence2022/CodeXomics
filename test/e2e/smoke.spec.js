@@ -293,6 +293,16 @@ require('electron').shell.openExternal = async url => {
 };
 const fetchRequest = globalThis.fetch;
 const pathwayFixtures = new Map([
+  [
+    'https://current.geneontology.org/ontology/external2go/metacyc2go',
+    'MetaCyc:DAPLYSINESYN-PWY > GO:L-lysine biosynthetic process ; GO:0009085\\n',
+  ],
+  [
+    'https://www.ebi.ac.uk/QuickGO/services/ontology/go/terms/GO:0009085',
+    JSON.stringify({
+      results: [{ id: 'GO:0009085', name: 'L-lysine biosynthetic process', aspect: 'biological_process' }],
+    }),
+  ],
   ['https://rest.kegg.jp/link/pathway/ec:2.7.2.4', 'ec:2.7.2.4\\tpath:map00300\\n'],
   ['https://rest.kegg.jp/get/map00300', 'ENTRY       map00300\\nNAME        Lysine biosynthesis\\n///\\n'],
 ]);
@@ -867,16 +877,31 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
       const gene = genome.selectedGene.gene;
       genome.populateGeneDetails({
         ...gene,
-        qualifiers: { ...gene.qualifiers, EC_number: ['2.7.2.-', 'EC:2.7.2.4'], pathway: 'Recorded pathway' },
+        qualifiers: { ...gene.qualifiers, GO_process: 'GO:0009085 - L-lysine biosynthetic process' },
       });
       document.querySelector('#geneDetailsContent [data-tab="pathways"]').click();
     });
     const pathways = genomeView.locator('#tab-pathways');
     const lookup = pathways.getByRole('button', { name: 'Find pathways' });
+    await expect(pathways.getByRole('link', { name: 'DAPLYSINESYN-PWY' })).toHaveAttribute(
+      'href',
+      'https://metacyc.org/pathway?orgid=META&id=DAPLYSINESYN-PWY'
+    );
+    await expect(lookup).toHaveClass(/\bbtn-primary\b/);
+    expect(await lookup.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+
+    await genomeView.evaluate(() => {
+      const genome = window.genomeBrowser;
+      const gene = genome.selectedGene.gene;
+      genome.populateGeneDetails({
+        ...gene,
+        qualifiers: { ...gene.qualifiers, EC_number: ['2.7.2.-', 'EC:2.7.2.4'], pathway: 'Recorded pathway' },
+      });
+      document.querySelector('#geneDetailsContent [data-tab="pathways"]').click();
+    });
     await expect(pathways.getByText('Recorded pathway', { exact: true })).toBeVisible();
     await expect(lookup).toBeDisabled();
     await pathways.getByLabel('Include KEGG (academic use)').check();
-    await lookup.click();
     await expect(pathways.getByRole('link', { name: 'Lysine biosynthesis' })).toHaveAttribute(
       'href',
       'https://www.kegg.jp/entry/map00300'
@@ -892,6 +917,19 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
         window.ipcRenderer.invoke('gene-pathways:open-entry', 'https://www.kegg.jp.example.org/entry/map00300')
       )
     ).rejects.toThrow('Unsupported pathway entry URL');
+    await genomeView.evaluate(() => {
+      const genome = window.genomeBrowser;
+      const gene = genome.selectedGene.gene;
+      genome.populateGeneDetails({
+        ...gene,
+        qualifiers: { ...gene.qualifiers, EC_number: ['EC:2.7.2.4'] },
+      });
+      document.querySelector('#geneDetailsContent [data-tab="pathways"]').click();
+    });
+    await expect(pathways.getByLabel('Include KEGG (academic use)')).toBeChecked();
+    await expect(pathways.getByRole('link', { name: 'Lysine biosynthesis' })).toBeVisible();
+    await lookup.click();
+    await expect(pathways.getByRole('link', { name: 'Lysine biosynthesis' })).toBeVisible();
 
     const vcf = path.join(fixtureDirectory, 'variants.vcf');
     await fs.writeFile(
