@@ -5986,7 +5986,7 @@ class GenomeBrowser {
       ecAttributesHtml = `<div class="gene-attributes"><h4>Enzyme Commission</h4>${ecAttributesHtml}</div>`;
     }
     if (pathwayAttributesHtml) {
-      pathwayAttributesHtml = `<div class="gene-attributes"><h4>Pathway Annotations</h4>${pathwayAttributesHtml}</div>`;
+      pathwayAttributesHtml = `<div class="gene-attributes"><h4>Recorded Pathway Annotations</h4>${pathwayAttributesHtml}</div>`;
     }
     if (resourceAttributesHtml) {
       resourceAttributesHtml = `<div class="gene-attributes"><h4>Database Cross-References</h4>${resourceAttributesHtml}</div>`;
@@ -6106,8 +6106,7 @@ class GenomeBrowser {
       ecAttributesHtml || renderTabEmptyState('No Enzyme Commission annotations available for this gene.');
 
     // ---------------- Pathways Tab ----------------
-    const pathwaysTabHtml =
-      pathwayAttributesHtml || renderTabEmptyState('No pathway, KEGG, or KO annotations available for this gene.');
+    const pathwaysTabHtml = '<div class="gene-pathway-lookup"></div>' + pathwayAttributesHtml;
 
     // ---------------- User Notes Tab ----------------
     let userNotesTabHtml = '';
@@ -6218,6 +6217,13 @@ class GenomeBrowser {
       .addEventListener(
         'click',
         () => this.renderGeneSequences(geneDetailsContent.querySelector('#tab-sequence'), gene, geneName, currentChr),
+        { once: true }
+      );
+    geneDetailsContent
+      .querySelector('[data-tab="pathways"]')
+      .addEventListener(
+        'click',
+        () => this.setupGenePathwayLookup(geneDetailsContent.querySelector('.gene-pathway-lookup'), gene, currentChr),
         { once: true }
       );
     if (this.annotationReviewManager) {
@@ -7295,6 +7301,149 @@ class GenomeBrowser {
     });
 
     return enhancedValue;
+  }
+
+  getGenePathwayInputs(gene, chromosome) {
+    const goIds = new Set();
+    const negated = new Set();
+    const ecNumbers = new Set();
+    const koIds = new Set();
+    const parseValues = (value, pattern, target) => {
+      for (const item of [value].flat()) {
+        for (const match of String(item ?? '').matchAll(pattern)) target.add(match[0].toUpperCase());
+      }
+    };
+    const qualifiers = gene.qualifiers || {};
+    for (const [key, value] of Object.entries(qualifiers)) {
+      const field = key.toLowerCase().replace(/[\s-]+/g, '_');
+      if (/^(?:go(?:_|$)|ontology_term$)/.test(field)) {
+        for (const item of [value].flat()) {
+          parseValues(item, /\bGO:\d{7}\b/gi, /\bNOT\b/.test(String(item)) ? negated : goIds);
+        }
+      } else if (/^(?:ec|ec_numbers?|enzyme_commission(?:_number)?)$/.test(field)) {
+        parseValues(value, /(?<![\w.])[1-7]\.\d{1,4}\.\d{1,4}\.\d{1,4}(?![\w.])/g, ecNumbers);
+      } else if (field === 'ko' || field === 'kegg' || field === 'db_xref') {
+        parseValues(value, /\bK\d{5}\b/gi, koIds);
+        if (field === 'db_xref') {
+          for (const item of [value].flat()) {
+            if (/^\s*GO:\d{7}\s*$/i.test(String(item))) parseValues(item, /GO:\d{7}/gi, goIds);
+          }
+        }
+      }
+    }
+    for (const go of negated) goIds.delete(go);
+
+    const source = this.currentAnnotations?.[chromosome]?.find(feature => feature.type?.toLowerCase() === 'source');
+    const taxonIds = new Set();
+    parseValues(source?.qualifiers?.db_xref, /\bTAXON:\d{1,10}\b/gi, taxonIds);
+    parseValues(qualifiers.db_xref, /\bTAXON:\d{1,10}\b/gi, taxonIds);
+    const [taxon] = taxonIds.size === 1 ? [...taxonIds] : [];
+    const locus = this.getQualifierValue(qualifiers, 'locus_tag');
+    const limit = 24;
+    return {
+      goIds: [...goIds].sort().slice(0, limit),
+      ecNumbers: [...ecNumbers].sort().slice(0, limit),
+      koIds: [...koIds].sort().slice(0, limit),
+      taxon: taxon?.split(':')[1],
+      locus,
+      truncated: [goIds, ecNumbers, koIds].some(terms => terms.size > limit),
+    };
+  }
+
+  setupGenePathwayLookup(container, gene, chromosome) {
+    const { truncated, ...input } = this.getGenePathwayInputs(gene, chromosome);
+    if (!input.goIds.length && !input.ecNumbers.length && !input.koIds.length) {
+      container.innerHTML = '<p class="gene-tab-empty">No GO IDs, complete EC numbers, or KO IDs are annotated.</p>';
+      return;
+    }
+
+    container.innerHTML = `
+      <div class="gene-pathway-controls">
+        <button type="button" class="btn btn-sm gene-pathway-search">Find pathways</button>
+        <label><input type="checkbox" class="gene-pathway-kegg"> Include KEGG (academic use)</label>
+      </div>
+      <div class="gene-pathway-status" role="status"></div>
+      <div class="gene-pathway-results"></div>
+    `;
+    const button = container.querySelector('.gene-pathway-search');
+    const includeKegg = container.querySelector('.gene-pathway-kegg');
+    const status = container.querySelector('.gene-pathway-status');
+    const results = container.querySelector('.gene-pathway-results');
+    const updateControls = () => {
+      button.disabled = !includeKegg.checked && !input.goIds.length;
+      status.textContent = button.disabled ? 'Enable KEGG to look up EC or KO annotations.' : '';
+    };
+    updateControls();
+    includeKegg.addEventListener('change', () => {
+      results.replaceChildren();
+      updateControls();
+    });
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      includeKegg.disabled = true;
+      status.textContent = 'Looking up pathway associations…';
+      results.replaceChildren();
+      try {
+        const { pathways, unavailable } = await ipcRenderer.invoke('gene-pathways:lookup', {
+          ...input,
+          useKegg: includeKegg.checked,
+        });
+        if (!container.isConnected) return;
+        const messages = [];
+        if (pathways.length) {
+          this.renderGenePathwayResults(results, pathways);
+        } else if (!unavailable.length) {
+          messages.push('No pathways matched the selected sources.');
+        }
+        if (unavailable.length) messages.push(`Unavailable sources: ${unavailable.join(', ')}.`);
+        if (truncated) messages.push('The lookup used up to 24 identifiers of each type.');
+        status.textContent = messages.join(' ');
+      } catch {
+        status.textContent = 'Pathway lookup failed. Try again.';
+      } finally {
+        button.disabled = false;
+        includeKegg.disabled = false;
+      }
+    });
+
+    results.addEventListener('click', event => {
+      const link = event.target.closest('a');
+      if (!link) return;
+      event.preventDefault();
+      window
+        .require('electron')
+        .shell.openExternal(link.href)
+        .catch(error => {
+          console.error('Failed to open pathway entry:', error);
+        });
+    });
+  }
+
+  renderGenePathwayResults(container, pathways) {
+    const renderRows = items =>
+      `<ul class="gene-pathway-list">${items
+        .map(pathway => {
+          const id = encodeURIComponent(pathway.id);
+          const url =
+            pathway.source === 'KEGG'
+              ? `https://www.kegg.jp/entry/${id}`
+              : `https://metacyc.org/pathway?orgid=META&amp;id=${id}`;
+          const scope = pathway.geneLinked ? 'Gene linked in KEGG' : 'Reference candidate';
+          return `<li>
+          <a href="${url}" target="_blank" rel="noopener noreferrer">${this.escapeHtml(pathway.title)}</a>
+          <div class="gene-pathway-scope">${pathway.source} · ${scope}</div>
+          <div class="gene-pathway-evidence" data-selectable-text>${this.escapeHtml(pathway.evidence.join(' · '))}</div>
+        </li>`;
+        })
+        .join('')}</ul>`;
+    const primary = pathways.filter(pathway => !pathway.overview);
+    const overview = pathways.filter(pathway => pathway.overview);
+    container.innerHTML = [
+      primary.length ? renderRows(primary) : '',
+      overview.length
+        ? `<details class="gene-pathway-overview"><summary>Overview maps (${overview.length})</summary>${renderRows(overview)}</details>`
+        : '',
+    ].join('');
   }
 
   renderGeneSequences(container, gene, geneName, chromosome) {
