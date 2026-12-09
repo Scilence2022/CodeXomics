@@ -143,18 +143,10 @@ class BenchmarkUI {
         console.log('📐 Benchmark interface registered with ResizableModalManager');
       }
 
-      // Dynamically update suite test counts from framework
-      // Retry multiple times to ensure suites are loaded
+      // The benchmark manager loads the suites before creating the UI. Populate
+      // counts and the collapsed header together, including when reopened mid-run.
       this.updateDynamicSuiteCounts(document);
-      setTimeout(() => this.updateDynamicSuiteCounts(document), 1000);
-      setTimeout(() => this.updateDynamicSuiteCounts(document), 2000);
-
-      // Seed the collapsed-header digest — reopening mid-run has to show the
-      // run in flight, not a blank line.
       this.updateHeaderStatus();
-      // The suite counts arrive asynchronously; repaint once they land so an
-      // idle header can name how many tests a run would cover.
-      setTimeout(() => this.updateHeaderStatus(), 2100);
 
       // Restore previous results if available
       if (this.currentResults) {
@@ -234,11 +226,7 @@ class BenchmarkUI {
     // Setup window event handlers
     this.setupWindowEventHandlers();
 
-    // Dynamically update suite test counts from framework
-    // Retry multiple times to ensure suites are loaded
     this.updateDynamicSuiteCounts(this.window.document);
-    setTimeout(() => this.updateDynamicSuiteCounts(this.window.document), 1000);
-    setTimeout(() => this.updateDynamicSuiteCounts(this.window.document), 2000);
 
     console.log('🧪 Benchmark runner window opened (fallback mode)');
   }
@@ -6603,29 +6591,6 @@ class BenchmarkUI {
       this.syncRunControlButtons();
     };
     window.addEventListener('benchmark-state-changed', this._benchmarkStateChangedHandler);
-
-    // Setup export button handlers when DOM is ready
-    document.addEventListener('DOMContentLoaded', () => {
-      this.setupExportButtonHandlers();
-    });
-
-    // If DOM is already loaded, setup immediately
-    if (document.readyState === 'loading') {
-      // DOM is still loading
-    } else {
-      // DOM is already loaded
-      setTimeout(() => this.setupExportButtonHandlers(), 100);
-    }
-  }
-
-  /**
-   * Setup export button event handlers
-   */
-  setupExportButtonHandlers() {
-    // Export buttons are wired inside setupBenchmarkInterfaceHandlers() when the
-    // interface DOM is mounted. Keep this hook idempotent and ensure the global
-    // reference is available.
-    window.benchmarkUI = this;
   }
 
   /**
@@ -6642,12 +6607,7 @@ class BenchmarkUI {
    * This ensures the UI always shows accurate counts even when suites are expanded
    */
   updateDynamicSuiteCounts(doc = document) {
-    if (!this.framework || !this.framework.testSuites || this.framework.testSuites.size === 0) {
-      console.log('📋 [UI] Framework suites not yet loaded, will update counts when available');
-      // Retry after a short delay to allow suites to initialize
-      setTimeout(() => this.updateDynamicSuiteCounts(doc), 500);
-      return;
-    }
+    if (!this.framework?.testSuites?.size) return;
 
     const suiteCountMap = {
       automatic_simple: { id: 'count-automatic_simple' },

@@ -503,23 +503,28 @@ class GeneralSettingsManager {
   }
 
   /**
-   * Register the modal with the drag and resize managers. Both are loaded
-   * asynchronously after the renderer starts, so retry until they exist.
+   * Register with the renderer's drag/resize managers once they are ready.
    */
-  registerModalBehavior(attempt = 0) {
-    const dragManager = window.modalDragManager;
-    const resizeManager = window.resizableModalManager;
+  registerModalBehavior(modal = document.getElementById('generalSettingsModal')) {
+    const view = modal?.ownerDocument.defaultView;
+    if (!view) return;
 
-    if (dragManager && resizeManager) {
-      dragManager.makeDraggable('#generalSettingsModal');
-      resizeManager.makeResizable('#generalSettingsModal');
-      return;
-    }
+    const register = () => {
+      // Do not let a delayed startup callback act on a replaced modal.
+      if (!modal.isConnected) return;
+      const dragManager = view.modalDragManager;
+      const resizeManager = view.resizableModalManager;
 
-    if (attempt < 50) {
-      setTimeout(() => this.registerModalBehavior(attempt + 1), 200);
+      if (dragManager && resizeManager) {
+        dragManager.makeDraggable('#generalSettingsModal');
+        resizeManager.makeResizable('#generalSettingsModal');
+      }
+    };
+
+    if (view.modalDragManager && view.resizableModalManager) {
+      register();
     } else {
-      console.warn('⚠️ [GeneralSettings] Modal drag/resize managers did not become available');
+      return view.modalManagersReady?.then(register);
     }
   }
 
@@ -534,7 +539,7 @@ class GeneralSettingsManager {
     }
 
     // Initialize draggable and resizable using centralized managers
-    this.registerModalBehavior();
+    this.registerModalBehavior(modal);
 
     // Reset position button: re-center the modal and restore its default size
     const resetPositionBtn = modal.querySelector('.reset-position-btn');

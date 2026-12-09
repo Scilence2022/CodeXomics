@@ -1,6 +1,6 @@
 'use strict';
 
-const { BrowserWindow, ipcMain, Menu } = require('electron');
+const { BrowserWindow, ipcMain, Menu, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const dialog = require('electron').dialog;
@@ -2024,6 +2024,7 @@ function openTestFile(filename) {
 
 function createGenomicDownloadWindow(downloadType) {
   const { getCurrentProjectInfo, setActiveProject } = require('./project-ipc');
+  const { registerReadOnlyWindow } = require('../i18n/i18n-main');
   try {
     console.log(`Creating Genomic Download window for: ${downloadType}`);
 
@@ -2032,82 +2033,85 @@ function createGenomicDownloadWindow(downloadType) {
       height: 800,
       minWidth: 900,
       minHeight: 600,
-      webPreferences: {
-        nodeIntegration: false,
-        contextIsolation: true,
-        preload: path.join(__dirname, '..', 'preload.js'),
-        sandbox: false,
-      },
+      webPreferences: createSecureWebPreferences({
+        preload: path.join(__dirname, '..', 'genomic-download-preload.js'),
+      }),
       icon: path.join(__dirname, '../assets/icon.png'),
       title: `Download Genomic Data - ${downloadType.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase())}`,
       show: false,
     });
 
-    // Set menu for the download window - fix the menu creation
     createToolWindowMenu(downloadWindow, 'Genomic Data Download');
+    registerReadOnlyWindow(downloadWindow);
+    const downloadContents = downloadWindow.webContents;
+    const previewHosts = new Set([
+      'eutils.ncbi.nlm.nih.gov',
+      'api.ncbi.nlm.nih.gov',
+      'ftp.ncbi.nlm.nih.gov',
+      'www.ebi.ac.uk',
+      'ftp.sra.ebi.ac.uk',
+      'rest.ensembl.org',
+      'ddbj.nig.ac.jp',
+      'rest.uniprot.org',
+      'rest.kegg.jp',
+    ]);
+    downloadContents.setWindowOpenHandler(({ url }) => {
+      const target = parseExternalToolURL(url);
+      if (target?.protocol === 'https:' && !target.port && previewHosts.has(target.hostname)) {
+        void shell
+          .openExternal(target.href)
+          .catch(error => console.error('Failed to open download preview URL:', error));
+      }
+      return { action: 'deny' };
+    });
+    downloadContents.on('will-navigate', event => event.preventDefault());
+    downloadContents.on('will-redirect', event => event.preventDefault());
 
-    // Create the genomic download HTML file path
-    const downloadHtmlPath = path.join(__dirname, '..', 'genomic-data-download.html');
+    let cancelProjectRequest = () => {};
+    downloadContents.on('did-finish-load', () => {
+      cancelProjectRequest();
+      downloadContents.send('set-download-type', downloadType);
 
-    downloadWindow.loadFile(downloadHtmlPath);
-
-    downloadWindow.once('ready-to-show', () => {
-      downloadWindow.show();
-      // Send download type
-      downloadWindow.webContents.send('set-download-type', downloadType);
-
-      // Try to get project info from Project Manager window first, then fallback to current active project
-      const projectManagerWindows = BrowserWindow.getAllWindows().filter(window =>
+      const projectManager = BrowserWindow.getAllWindows().find(window =>
         isWindowAtFile(window, 'project-manager.html')
       );
-
-      if (projectManagerWindows.length > 0) {
-        console.log('🔍 Found Project Manager window, requesting current project info...');
-        // Request current project info from Project Manager
-        projectManagerWindows[0].webContents.send('request-current-project-for-download');
-
-        // Track if we received a response
-        let responseReceived = false;
-
-        // Listen for project info response
-        const handleProjectInfo = (event, projectInfo) => {
-          console.log('📥 Received project info from Project Manager:', projectInfo);
-          responseReceived = true;
-          // Update the global current active project
-          if (projectInfo) {
-            setActiveProject(projectInfo);
-          }
-          downloadWindow.webContents.send('set-active-project', projectInfo);
-          // Remove the listener after receiving the response
-          ipcMain.removeListener('project-manager-current-project-response', handleProjectInfo);
-        };
-
-        ipcMain.on('project-manager-current-project-response', handleProjectInfo);
-
-        // Fallback timeout - if no response in 1 second, use current active project
-        setTimeout(() => {
-          if (!responseReceived) {
-            ipcMain.removeListener('project-manager-current-project-response', handleProjectInfo);
-            const fallbackProject = getCurrentProjectInfo();
-            console.log('⏰ Using fallback project info:', fallbackProject);
-            downloadWindow.webContents.send('set-active-project', fallbackProject);
-          } else {
-            console.log('✅ Project info already received from Project Manager, skipping fallback');
-          }
-        }, 1000);
-      } else {
-        // No Project Manager window found, use current active project
-        const currentProject = getCurrentProjectInfo();
-        console.log('📂 Using current active project:', currentProject);
-        downloadWindow.webContents.send('set-active-project', currentProject);
+      if (!projectManager) {
+        downloadContents.send('set-active-project', getCurrentProjectInfo());
+        return;
       }
-    });
 
-    downloadWindow.on('closed', () => {
-      console.log('Genomic Download window closed');
-    });
+      const responseChannel = 'project-manager-current-project-response';
+      const projectManagerContents = projectManager.webContents;
+      const handleProjectInfo = (event, projectInfo) => {
+        if (
+          event.sender !== projectManagerContents ||
+          event.senderFrame !== projectManagerContents.mainFrame ||
+          !isWindowAtFile(projectManager, 'project-manager.html')
+        ) {
+          return;
+        }
+        cancelProjectRequest();
+        if (projectInfo) setActiveProject(projectInfo);
+        downloadContents.send('set-active-project', projectInfo);
+      };
 
-    console.log('Genomic Download window created successfully');
+      const fallback = setTimeout(() => {
+        cancelProjectRequest();
+        downloadContents.send('set-active-project', getCurrentProjectInfo());
+      }, 1000);
+
+      cancelProjectRequest = () => {
+        clearTimeout(fallback);
+        ipcMain.removeListener(responseChannel, handleProjectInfo);
+      };
+
+      ipcMain.on(responseChannel, handleProjectInfo);
+      projectManagerContents.send('request-current-project-for-download');
+    });
+    downloadWindow.on('closed', () => cancelProjectRequest());
+    downloadWindow.once('ready-to-show', () => downloadWindow.show());
+    downloadWindow.loadFile(path.join(__dirname, '..', 'genomic-data-download.html'));
+
     return downloadWindow;
   } catch (error) {
     console.error('Failed to create Genomic Download window:', error);

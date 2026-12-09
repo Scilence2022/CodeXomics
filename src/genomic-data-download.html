@@ -3,6 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="script-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'"
+    />
     <title data-i18n-copy>Genomic Data Download</title>
     <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <style>
@@ -259,9 +263,125 @@
           padding: 10px;
         }
       }
+
+      .download-empty-results {
+        text-align: center;
+        color: #6c757d;
+        padding: 50px;
+      }
+
+      .download-category-summary {
+        background: #f8f9fa;
+        border-radius: 8px;
+        padding: 15px;
+        margin-bottom: 20px;
+      }
+
+      .download-category-summary h4 {
+        margin: 0 0 10px;
+        color: #495057;
+      }
+
+      .download-category-badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .download-category-badge {
+        display: inline-block;
+        padding: 4px 8px;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: bold;
+      }
+
+      .download-category-badge.wide {
+        padding: 6px 12px;
+        border-radius: 16px;
+        font-size: 13px;
+      }
+
+      .download-category-result {
+        margin-top: 8px;
+      }
+
+      .result-preview-button {
+        margin-left: 10px;
+      }
+
+      .download-completion-summary {
+        background: #d4edda;
+        border: 1px solid #c3e6cb;
+        border-radius: 8px;
+        padding: 15px;
+        margin: 10px 0;
+        color: #155724;
+      }
+
+      .download-completion-summary h4,
+      .download-completion-summary p {
+        margin: 0 0 10px;
+      }
+
+      .download-completion-summary p:last-child {
+        margin: 10px 0 0;
+        font-size: 14px;
+      }
+
+      .modal {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 10000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .modal-content {
+        background: white;
+        border-radius: 12px;
+        width: min(800px, 90%);
+        max-height: 90%;
+        overflow: auto;
+      }
+
+      .modal-header {
+        padding: 20px;
+        border-bottom: 1px solid #ecf0f1;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .modal-close {
+        background: none;
+        border: none;
+        font-size: 20px;
+        cursor: pointer;
+      }
+
+      .modal-body {
+        padding: 20px;
+      }
+
+      .modal-detail {
+        margin-top: 15px;
+      }
+
+      .modal-url {
+        overflow-wrap: anywhere;
+      }
+
+      .modal-footer {
+        padding: 20px;
+        border-top: 1px solid #ecf0f1;
+        text-align: right;
+      }
     </style>
     <link rel="stylesheet" href="renderer/css/text-selection.css" />
-</head>
+  </head>
   <body>
     <div class="container">
       <div class="header app-header">
@@ -279,7 +399,13 @@
           <form id="searchForm">
             <div class="form-group">
               <label class="form-label" data-i18n-copy>Search Term</label>
-              <input type="text" id="searchTerm" class="form-input" placeholder="e.g., Escherichia coli, NC_000913"  data-i18n-copy-attrs="placeholder"/>
+              <input
+                type="text"
+                id="searchTerm"
+                class="form-input"
+                placeholder="e.g., Escherichia coli, NC_000913"
+                data-i18n-copy-attrs="placeholder"
+              />
               <div class="help-text" data-i18n-copy>Enter organism name, accession number, or keywords</div>
             </div>
 
@@ -306,8 +432,17 @@
           <h2 data-i18n-copy>📁 Download Options</h2>
           <div class="form-group">
             <label class="form-label" data-i18n-copy>Output Directory</label>
-            <input type="text" id="outputDir" class="form-input" readonly placeholder="Click to select directory"  data-i18n-copy-attrs="placeholder"/>
-            <button type="button" id="selectDirBtn" class="btn" style="margin-top: 10px" data-i18n-copy>📂 Select Directory</button>
+            <input
+              type="text"
+              id="outputDir"
+              class="form-input"
+              readonly
+              placeholder="Click to select directory"
+              data-i18n-copy-attrs="placeholder"
+            />
+            <button type="button" id="selectDirBtn" class="btn" style="margin-top: 10px" data-i18n-copy>
+              📂 Select Directory
+            </button>
           </div>
 
           <div class="form-group">
@@ -329,11 +464,16 @@
               id="additionalOptions"
               class="form-textarea"
               placeholder="Additional download parameters..."
-             data-i18n-copy-attrs="placeholder"></textarea>
+              data-i18n-copy-attrs="placeholder"
+            ></textarea>
           </div>
 
-          <button type="button" id="downloadSelectedBtn" class="btn btn-success" disabled data-i18n-copy>📥 Download Selected</button>
-          <button type="button" id="downloadAllBtn" class="btn btn-warning" disabled data-i18n-copy>📥 Download All Results</button>
+          <button type="button" id="downloadSelectedBtn" class="btn btn-success" disabled data-i18n-copy>
+            📥 Download Selected
+          </button>
+          <button type="button" id="downloadAllBtn" class="btn btn-warning" disabled data-i18n-copy>
+            📥 Download All Results
+          </button>
         </div>
       </div>
 
@@ -347,7 +487,7 @@
           <p id="progressText" data-i18n-copy>Preparing download...</p>
         </div>
         <div id="searchResults" class="search-results">
-          <p style="text-align: center; color: #6c757d; padding: 50px" data-i18n-copy>
+          <p class="download-empty-results" data-i18n-copy>
             🔍 Enter search terms and click "Search Database" to find genomic data
           </p>
         </div>
@@ -355,29 +495,5 @@
     </div>
 
     <script src="renderer/modules/GenomicDataDownloader.js"></script>
-    <script>
-      document.addEventListener('DOMContentLoaded', () => {
-        console.log('🚀 DOM loaded, initializing GenomicDataDownloader...');
-        if (typeof GenomicDataDownloader !== 'undefined') {
-          window.genomicDownloader = new GenomicDataDownloader();
-          console.log('✅ GenomicDataDownloader initialized successfully');
-        } else {
-          console.error('❌ GenomicDataDownloader class not found!');
-          console.log('Available in window:', Object.keys(window));
-
-          // Try alternative approaches
-          console.log('🔄 Attempting to load class from module exports...');
-          if (typeof require !== 'undefined') {
-            try {
-              const GenomicDataDownloader = require('./renderer/modules/GenomicDataDownloader.js');
-              window.genomicDownloader = new GenomicDataDownloader();
-              console.log('✅ GenomicDataDownloader loaded via require');
-            } catch (error) {
-              console.error('❌ Failed to require module:', error);
-            }
-          }
-        }
-      });
-    </script>
   </body>
 </html>

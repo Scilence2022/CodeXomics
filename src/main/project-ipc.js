@@ -11,14 +11,17 @@
  */
 
 const { ipcMain, dialog, app, BrowserWindow, shell } = require('electron');
+const { randomUUID } = require('crypto');
 const path = require('path');
 const fs = require('fs');
 const { updateRecentProjectsMenu } = require('./menu-builder');
 const { dispatchProjectManagerAction } = require('./project-manager-dispatch');
 const {
+  FILE_CAPABILITIES,
   rememberApprovedPath,
   rememberApprovedDialogPaths,
   assertAllowedFileAccess,
+  assertInsideRoot,
   isWindowAtFile,
 } = require('./security-utils');
 
@@ -45,6 +48,7 @@ function assertSafeProjectRelativePath(value, label = 'relative path') {
   const parts = normalized.split('/').filter(Boolean);
   if (
     path.isAbsolute(value) ||
+    normalized.startsWith('/') ||
     parts.some(part => part === '..' || /[<>:"|?*]/.test(part) || [...part].some(char => char.charCodeAt(0) < 32))
   ) {
     throw new Error(`Invalid project ${label}`);
@@ -80,6 +84,53 @@ function getCurrentProjectInfo() {
 function setActiveProject(projectInfo) {
   currentActiveProject = projectInfo;
   console.log('Active project set:', projectInfo);
+}
+
+function getActiveProjectDirectory(projectId) {
+  const project = getCurrentProjectInfo();
+  if (!projectId || project?.id !== projectId) {
+    throw new Error('Select the project again before writing to its folder');
+  }
+  if (typeof project.dataFolderPath !== 'string' || !path.isAbsolute(project.dataFolderPath)) {
+    throw new Error('The selected project does not have a data directory');
+  }
+  // Selecting a project in the UI does not itself grant filesystem access.
+  return assertAllowedFileAccess(app, project.dataFolderPath, {
+    operation: 'write to project directory',
+    capability: FILE_CAPABILITIES.WRITE,
+  });
+}
+
+function assertProjectDestination(projectDir, relativePath) {
+  const targetPath = assertInsideRoot(projectDir, path.join(projectDir, relativePath), 'project destination');
+  return assertAllowedFileAccess(app, targetPath, {
+    operation: 'write to project destination',
+    capability: FILE_CAPABILITIES.WRITE,
+    resolvePhysical: true,
+  });
+}
+
+function writeProjectMetadata(filePath, data) {
+  // A sibling temporary file keeps rename on the same filesystem. Use an
+  // exclusive handle and only clean up a file we successfully created.
+  const temporaryPath = path.join(path.dirname(filePath), `.codexomics-${randomUUID()}.tmp`);
+  const fd = fs.openSync(temporaryPath, 'wx', 0o600);
+  try {
+    try {
+      fs.writeFileSync(fd, data, 'utf8');
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(temporaryPath, filePath);
+  } catch (error) {
+    try {
+      fs.unlinkSync(temporaryPath);
+    } catch (cleanupError) {
+      console.warn('Could not remove temporary project metadata file:', cleanupError);
+    }
+    throw error;
+  }
 }
 
 function registerProjectIpcHandlers(deps) {
@@ -552,24 +603,11 @@ function registerProjectIpcHandlers(deps) {
   });
 
   // Handle creating project folder
-  ipcMain.handle('createProjectFolder', async (event, projectName, folderName) => {
+  ipcMain.handle('createProjectFolder', async (event, projectId, folderName) => {
     try {
-      const safeProjectName = assertSafeProjectSegment(projectName, 'name');
       const safeFolderName = assertSafeProjectSegment(folderName, 'folder name');
-      const documentsPath = app.getPath('documents');
-      const dirResult = await ipcMain.invoke('getProjectDirectoryName');
-      const projectsDir = path.join(documentsPath, dirResult.directoryName);
-      const projectDir = assertAllowedFileAccess(app, path.join(projectsDir, safeProjectName), {
-        operation: 'create project folder root',
-      });
-      const folderPath = assertAllowedFileAccess(app, path.join(projectDir, safeFolderName), {
-        operation: 'create project folder',
-      });
-
-      // Ensure the project directory exists
-      if (!fs.existsSync(projectDir)) {
-        fs.mkdirSync(projectDir, { recursive: true });
-      }
+      const projectDir = getActiveProjectDirectory(projectId);
+      const folderPath = assertProjectDestination(projectDir, safeFolderName);
 
       // Create a new folder
       if (!fs.existsSync(folderPath)) {
@@ -591,7 +629,7 @@ function registerProjectIpcHandlers(deps) {
       const userDataPath = app.getPath('userData');
       const projectsFilePath = path.join(userDataPath, 'projects.json');
 
-      fs.writeFileSync(projectsFilePath, JSON.stringify(projectsData, null, 2));
+      writeProjectMetadata(projectsFilePath, JSON.stringify(projectsData, null, 2));
       return { success: true };
     } catch (error) {
       return { success: false, error: error.message };
@@ -621,7 +659,7 @@ function registerProjectIpcHandlers(deps) {
       const userDataPath = app.getPath('userData');
       const settingsFilePath = path.join(userDataPath, 'project-settings.json');
 
-      fs.writeFileSync(settingsFilePath, JSON.stringify(settings, null, 2));
+      writeProjectMetadata(settingsFilePath, JSON.stringify(settings, null, 2));
       return { success: true };
     } catch (error) {
       return { success: false, error: error.message };
@@ -1208,48 +1246,29 @@ function registerProjectIpcHandlers(deps) {
   });
 
   // Handle copying files to project directory
-  ipcMain.handle('copyFileToProject', async (event, sourcePath, projectName, folderPath) => {
+  ipcMain.handle('copyFileToProject', async (event, sourcePath, projectId, folderPath) => {
     try {
       const safeSourcePath = assertAllowedFileAccess(app, sourcePath, {
-        operation: 'copy file to project',
+        operation: 'read source file for project copy',
+        capability: FILE_CAPABILITIES.READ,
         mustExist: true,
+        resolvePhysical: true,
       });
-      const safeProjectName = assertSafeProjectSegment(projectName, 'name');
+      if (!fs.statSync(safeSourcePath).isFile()) {
+        throw new Error('Select a regular file to copy into the project');
+      }
+
+      const projectDir = getActiveProjectDirectory(projectId);
       const safeFolderPath = assertSafeProjectRelativePath(folderPath, 'folder path');
+      const targetFolderDir = assertProjectDestination(projectDir, safeFolderPath);
+      const fileName = path.basename(sourcePath);
+      const targetPath = path.join(projectDir, safeFolderPath, fileName);
+      assertProjectDestination(projectDir, path.join(safeFolderPath, fileName));
+      const targetFile = path.join(targetFolderDir, fileName);
 
-      // Fix: use the project directory structure directly, no extra data subdirectory
-      const documentsPath = app.getPath('documents');
-      const dirResult = await ipcMain.invoke('getProjectDirectoryName');
-      const projectsDir = path.join(documentsPath, dirResult.directoryName);
-      const projectDir = assertAllowedFileAccess(app, path.join(projectsDir, safeProjectName), {
-        operation: 'copy file project directory',
-      });
-      const targetFolderDir = assertAllowedFileAccess(app, path.join(projectDir, safeFolderPath), {
-        operation: 'copy file target folder',
-      });
-
-      // Ensure the directory exists
-      if (!fs.existsSync(projectsDir)) {
-        fs.mkdirSync(projectsDir, { recursive: true });
-      }
-      if (!fs.existsSync(projectDir)) {
-        fs.mkdirSync(projectDir, { recursive: true });
-      }
-      if (!fs.existsSync(targetFolderDir)) {
-        fs.mkdirSync(targetFolderDir, { recursive: true });
-      }
-
-      // Get the source file name
-      const fileName = path.basename(safeSourcePath);
-      const targetPath = path.join(targetFolderDir, fileName);
-
-      // Check whether the source file exists
-      if (!fs.existsSync(safeSourcePath)) {
-        throw new Error(`Source file does not exist: ${safeSourcePath}`);
-      }
-
-      // Copy the file
-      fs.copyFileSync(safeSourcePath, targetPath);
+      fs.mkdirSync(targetFolderDir, { recursive: true });
+      // Do not silently replace an existing project file with the same name.
+      fs.copyFileSync(safeSourcePath, targetFile, fs.constants.COPYFILE_EXCL);
 
       console.log(`✅ File copied from ${safeSourcePath} to ${targetPath}`);
 
@@ -1257,7 +1276,7 @@ function registerProjectIpcHandlers(deps) {
         success: true,
         newPath: targetPath,
         projectDir: projectDir,
-        targetFolder: targetFolderDir,
+        targetFolder: path.dirname(targetPath),
       };
     } catch (error) {
       console.error('Error copying file to project:', error);

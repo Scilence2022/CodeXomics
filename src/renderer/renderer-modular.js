@@ -197,7 +197,8 @@ if (typeof window !== 'undefined') {
   // GenomeBrowser.initializeInternalMCPServer() waits on this. A fixed delay lost
   // the race on a cold start, which left every MCP genome tool call unanswered.
   window.internalMCPServerModuleReady = internalMCPServerModuleReady;
-  internalMCPServerModuleReady
+  // General Settings waits on this promise instead of polling for the managers.
+  window.modalManagersReady = internalMCPServerModuleReady
     .then(() => {
       console.log('✅ Smart Execution System modules loaded successfully');
       // Initialize ModalDragManager and ResizableModalManager

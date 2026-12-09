@@ -12,10 +12,7 @@ class BenchmarkManager {
     this.initializationPromise = null;
 
     // Initialize asynchronously to avoid blocking
-    this.initializationPromise = this.initializeSystem().catch(error => {
-      console.error('❌ Benchmark system initialization failed:', error);
-      throw error;
-    });
+    this.initializationPromise = this.initializeSystem();
     this.setupEventHandlers();
   }
 
@@ -24,12 +21,9 @@ class BenchmarkManager {
    */
   async initializeSystem() {
     try {
-      // Check if required classes are available
+      // The renderer awaits the framework script before creating this manager.
       if (typeof LLMBenchmarkFramework === 'undefined') {
-        console.warn('⚠️ LLMBenchmarkFramework not available, deferring initialization...');
-        // Wait and retry
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        return await this.initializeSystem();
+        throw new Error('LLMBenchmarkFramework is unavailable');
       }
 
       // Load all test suites
@@ -38,6 +32,7 @@ class BenchmarkManager {
       // Initialize benchmark framework
       console.log('🔧 Creating LLMBenchmarkFramework...');
       this.framework = new LLMBenchmarkFramework(this.chatManager, this.configManager);
+      this.framework.initializeTestSuites();
       console.log('✅ LLMBenchmarkFramework created');
 
       // Initialize UI
@@ -56,11 +51,7 @@ class BenchmarkManager {
       console.error('❌ Failed to initialize benchmark system:', error);
       this.showError('Failed to initialize benchmark system: ' + error.message);
 
-      // Retry once after error
-      if (!this.isInitialized) {
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        return await this.initializeSystem();
-      }
+      throw error;
     }
   }
 
@@ -271,11 +262,7 @@ class BenchmarkManager {
    * Update dialog suite counts dynamically from framework
    */
   updateDialogSuiteCounts() {
-    if (!this.framework || !this.framework.testSuites || this.framework.testSuites.size === 0) {
-      // Retry after suites are loaded
-      setTimeout(() => this.updateDialogSuiteCounts(), 500);
-      return;
-    }
+    if (!this.framework?.testSuites?.size) return;
 
     const suiteCountMap = {
       automatic_simple: 'dialog-count-automatic_simple',
