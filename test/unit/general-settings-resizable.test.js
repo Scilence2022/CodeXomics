@@ -2,8 +2,8 @@
  * General Settings modal: resizing.
  *
  * - GeneralSettingsManager initializes before the async-loaded drag/resize
- *   managers exist, so it must keep retrying instead of silently skipping
- *   registration (which left resetSize() with nothing to restore).
+ *   managers exist, so it must wait for renderer readiness instead of silently
+ *   skipping registration (which left resetSize() with nothing to restore).
  * - resetSize() must keep the modal resizable: clearing max-width brought back
  *   the stylesheet cap (.modal-content.large) and pinned the width.
  */
@@ -25,6 +25,7 @@ afterEach(() => {
   vi.useRealTimers();
   delete window.modalDragManager;
   delete window.resizableModalManager;
+  delete window.modalManagersReady;
   document.body.innerHTML = '';
 });
 
@@ -37,20 +38,48 @@ describe('General Settings resizable modal', () => {
     }
   });
 
-  it('registers with the managers once they finish loading', () => {
+  it('registers once both managers are ready without scheduling retry timers', async () => {
     vi.useFakeTimers();
     mountModal();
-    const manager = Object.create(GeneralSettingsManager.prototype);
+    let signalReady;
+    window.modalManagersReady = new Promise(resolve => {
+      signalReady = resolve;
+    });
 
-    manager.registerModalBehavior();
+    const manager = new GeneralSettingsManager(null);
+    const makeDraggable = vi.fn();
+    const makeResizable = vi.fn();
+    const registration = manager.registerModalBehavior();
+    window.modalDragManager = { makeDraggable };
+    window.resizableModalManager = { makeResizable };
+    expect(makeDraggable).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+
+    signalReady();
+    await registration;
+    expect(makeDraggable).toHaveBeenCalledExactlyOnceWith('#generalSettingsModal');
+    expect(makeResizable).toHaveBeenCalledExactlyOnceWith('#generalSettingsModal');
+  });
+
+  it('does not register a replacement modal from a stale readiness callback', async () => {
+    mountModal();
+    let signalReady;
+    window.modalManagersReady = new Promise(resolve => {
+      signalReady = resolve;
+    });
+
+    const manager = new GeneralSettingsManager(null);
+    const registration = manager.registerModalBehavior();
+    mountModal(); // Replaces the original element with new markup using the same id.
     const makeDraggable = vi.fn();
     const makeResizable = vi.fn();
     window.modalDragManager = { makeDraggable };
     window.resizableModalManager = { makeResizable };
-    vi.advanceTimersByTime(250);
+    signalReady();
 
-    expect(makeDraggable).toHaveBeenCalledWith('#generalSettingsModal');
-    expect(makeResizable).toHaveBeenCalledWith('#generalSettingsModal');
+    await registration;
+    expect(makeDraggable).not.toHaveBeenCalled();
+    expect(makeResizable).not.toHaveBeenCalled();
   });
 
   it('wires the header reset button to both position and size', () => {

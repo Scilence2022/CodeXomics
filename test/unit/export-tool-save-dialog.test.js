@@ -7,10 +7,12 @@ import { createRequire } from 'node:module';
 const ExportManager = createRequire(import.meta.url)('../../src/renderer/modules/ExportManager.js');
 
 const FILE_OPERATION_SERVICE = path.join(process.cwd(), 'src/renderer/modules/chat/services/FileOperationService.js');
+const ANNOTATION_EXPORTER = path.join(process.cwd(), 'src/renderer/modules/export/AnnotationExporter.js');
 
 function loadFileOperationService(electronAPI) {
   const sandbox = { window: { electronAPI }, console, process };
   vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(ANNOTATION_EXPORTER, 'utf8'), sandbox);
   vm.runInContext(fs.readFileSync(FILE_OPERATION_SERVICE, 'utf8'), sandbox);
   return sandbox.window.FileOperationService;
 }
@@ -247,7 +249,7 @@ describe('BED region export', () => {
     const args = { auto_save: true, filename: '/tmp/scope.bed', feature_types: ['all'] };
     const view = await service.exportBEDFormat({ ...args, export_range: 'current_view' });
     expect(view).toMatchObject({ success: true, exported_count: 1, range: { start: 10, end: 20 } });
-    expect(calls.writeFile.at(-1).content).toBe('chrA\t9\t19\tinside\t0\t+\n');
+    expect(calls.writeFile.at(-1).content).toBe('chrA\t9\t19\tinside\t0\t.\n');
     const custom = await service.exportBEDFormat({
       ...args,
       export_range: 'custom_range',

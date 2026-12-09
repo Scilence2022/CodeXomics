@@ -562,3 +562,35 @@ describe('LLMBenchmarkFramework execution controls, manual evaluation, and expor
     expect(src).toContain("'ManualComplexSuite'");
   });
 });
+
+describe('BenchmarkManager startup lifecycle', () => {
+  it('opens with populated counts after loading suites and leaves no startup work after closing', async () => {
+    document.body.innerHTML = '';
+    vi.spyOn(window, 'alert').mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      await import('../../src/renderer/modules/benchmark-suites/AutomaticSimpleSuite.js');
+      await import('../../src/renderer/modules/benchmark-suites/AutomaticComplexSuite.js');
+      await import('../../src/renderer/modules/benchmark-suites/ManualSuite.js');
+      await import('../../src/renderer/modules/benchmark-suites/ManualComplexSuite.js');
+      const manager = new window.BenchmarkManager(null, createMockChatManager(), null);
+      await manager.showBenchmarkInterface();
+
+      expect(manager.framework.testSuites.size).toBe(4);
+      const suiteCount = manager.framework.testSuites.get('automatic_simple').getTestCount();
+      expect(suiteCount).toBeGreaterThan(0);
+      expect(document.getElementById('count-automatic_simple').textContent).toBe(`(${suiteCount} tests)`);
+      expect(document.getElementById('benchmarkHeaderStatus').textContent).toContain(
+        `${manager.framework.getTotalTestCount()} tests loaded`
+      );
+
+      manager.ui.closeBenchmarkInterface();
+      expect(document.getElementById('benchmarkInterface')).toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      document.body.innerHTML = '';
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+});

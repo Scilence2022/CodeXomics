@@ -551,19 +551,17 @@ class FileOperationService {
 
   async exportGffAnnotations(parameters = {}) {
     try {
+      const exporter = window.AnnotationExporter;
       const chromosomes = Object.keys(this.app.currentAnnotations || {});
       const featureTypes = new Set();
       let totalFeatures = 0;
-      let gffContent = '##gff-version 3\n';
+      let gffContent = exporter.GFF3_HEADER;
       chromosomes.forEach(chr => {
-        const features = this.app.currentAnnotations[chr];
+        const features = this.app.currentAnnotations[chr] || [];
         features.forEach(f => {
           totalFeatures++;
           if (f.type) featureTypes.add(f.type);
-          const attrs = Object.entries(f.attributes || {})
-            .map(([k, v]) => `${k}=${v}`)
-            .join(';');
-          gffContent += `${chr}\tCodeXomics\t${f.type}\t${f.start}\t${f.end}\t.\t${f.strand || '+'}\t.\t${attrs}\n`;
+          gffContent += exporter.gff3Line(chr, f);
         });
       });
 
@@ -605,6 +603,8 @@ class FileOperationService {
     } = parameters;
 
     try {
+      const exporter = window.AnnotationExporter;
+      const columns = exporter.bedColumns(bed_format);
       const chromosomes = Object.keys(this.app.currentAnnotations || {});
       let bedContent = '';
       let exportedCount = 0;
@@ -646,10 +646,7 @@ class FileOperationService {
             }
           }
 
-          const name = f.attributes?.name || f.attributes?.ID || f.type;
-          const score = bed_format === 'bed3' ? '' : `\t0`;
-          const strand = bed_format === 'bed3' ? '' : `\t${f.strand || '+'}`;
-          bedContent += `${chr}\t${f.start - 1}\t${f.end}\t${name}${score}${strand}\n`;
+          bedContent += exporter.bedLine(chr, f, bed_format);
           exportedCount++;
         });
       });
@@ -678,8 +675,8 @@ class FileOperationService {
         exported_count: exportedCount,
         total_features: exportedCount,
         bed_format,
-        include_score: bed_format !== 'bed3',
-        include_strand: bed_format !== 'bed3',
+        include_score: columns >= 6,
+        include_strand: columns >= 6,
         message: `Successfully exported ${exportedCount} feature(s) in BED format`,
         details: `Saved to ${writeResult?.filePath || outputFilename}`,
       };

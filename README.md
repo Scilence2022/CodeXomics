@@ -13,7 +13,7 @@ _Talk to your genome — AI agents drive the view and run the analysis._
 
 CodeXomics is an AI-native genome browser — a cross-platform Electron desktop app where conversational AI agents drive the visualization and run real biological analyses, with built-in tool execution, plugin development, and Model Context Protocol (MCP) integration.
 
-Current source release: `0.723.0` (shown as `v0.723` in the app). See the [changelog](CHANGELOG.md#unreleased) for changes in the current source and [GitHub Releases](https://github.com/Scilence2022/CodeXomics/releases) for available installers.
+Current source release: `0.723.0` (shown as `v0.723` in the app). See the [changelog](CHANGELOG.md#unreleased) for changes in the current source. The source version does not indicate that installers have been published.
 
 [Website](https://scilence2022.github.io/CodeXomics/landing/) •
 [中文 Landing Page](https://scilence2022.github.io/CodeXomics/landing/index-zh.html) •
@@ -69,7 +69,7 @@ _Designed primers rendered directly on the sequence view._
 
 ### Download
 
-Download the latest available build from [GitHub Releases](https://github.com/Scilence2022/CodeXomics/releases).
+No public installer is currently available. Draft releases are not public downloads. Once verified installer assets are published, they will appear under **Assets** on [GitHub Releases](https://github.com/Scilence2022/CodeXomics/releases). Until then, [run from source](#build-from-source).
 
 ### Build From Source
 
@@ -106,7 +106,7 @@ npm run build:all
 
 ## Quick Start
 
-1. Launch CodeXomics after [downloading a release](https://github.com/Scilence2022/CodeXomics/releases) or starting the source build.
+1. Launch CodeXomics from the [source checkout](#build-from-source) or from a published installer when one is available.
 2. Open **Settings → Model Providers** (<kbd>⌘,</kbd> / <kbd>Ctrl+,</kbd>), save a provider, and choose the **Default Model**. The ChatBox model picker can override it for a conversation.
 3. Load a reference with **File → Load File → Genome File** or open a `.prj.GAI` project with **File → Open Project**.
 4. Add optional annotation, variant, reads, quantitative track, or operon files.

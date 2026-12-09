@@ -48,11 +48,6 @@ class LLMBenchmarkFramework {
       enabled: true,
     };
 
-    // Wait a short time for all classes to be loaded before initializing test suites
-    setTimeout(() => {
-      this.initializeTestSuites();
-    }, 100);
-
     this.setupEventHandlers();
   }
 
@@ -102,7 +97,7 @@ class LLMBenchmarkFramework {
   }
 
   /**
-   * Initialize all test suites
+   * Initialize the built-in suites after their scripts have loaded.
    */
   initializeTestSuites() {
     // Check if all required test suite classes are available
@@ -110,18 +105,7 @@ class LLMBenchmarkFramework {
     const missingClasses = requiredClasses.filter(className => !window[className]);
 
     if (missingClasses.length > 0) {
-      console.warn('⚠️ Missing test suite classes:', missingClasses);
-      console.log(
-        '🔍 Available classes:',
-        requiredClasses.filter(className => window[className])
-      );
-
-      // Retry after a short delay (allow for async script loading)
-      console.log('🔄 Retrying test suite initialization in 500ms...');
-      setTimeout(() => {
-        this.initializeTestSuites();
-      }, 500);
-      return;
+      throw new Error(`Benchmark test suites failed to load: ${missingClasses.join(', ')}`);
     }
 
     // Specialized Genomic Analysis Test Suites (4 suites organized by evaluation method and complexity)

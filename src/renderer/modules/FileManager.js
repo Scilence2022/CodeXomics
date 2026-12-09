@@ -923,6 +923,7 @@ class FileManager {
 
     switch (extension) {
       case '.gff':
+      case '.gff3':
       case '.gtf':
         await this.parseGFF(options);
         break;
@@ -951,7 +952,7 @@ class FileManager {
         break;
       default:
         throw new Error(
-          `Unsupported file format: ${extension}${isGzipped ? ' (gzipped)' : ''}. Supported formats: FASTA (.fasta, .fa, .fas, .fna), GenBank (.gb, .gbk, .gbff, .genbank), GFF (.gff, .gtf), BED (.bed), VCF (.vcf), SAM (.sam), WIG (.wig), BigWig (.bw, .bigwig), BedGraph (.bedgraph, .bdg). Compressed files (.gz) are also supported.`
+          `Unsupported file format: ${extension}${isGzipped ? ' (gzipped)' : ''}. Supported formats: FASTA (.fasta, .fa, .fas, .fna), GenBank (.gb, .gbk, .gbff, .genbank), GFF (.gff, .gff3, .gtf), BED (.bed), VCF (.vcf), SAM (.sam), WIG (.wig), BigWig (.bw, .bigwig), BedGraph (.bedgraph, .bdg). Compressed files (.gz) are also supported.`
         );
     }
   }
@@ -1037,6 +1038,7 @@ class FileManager {
     const annotations = {};
     const topology = {};
     const identifiersByLocus = new Map();
+    let recordNumber = 0;
     let identifiers = null;
     let readingAccessions = false;
     let currentSeq = null;
@@ -1076,9 +1078,18 @@ class FileManager {
       if (line.startsWith('LOCUS')) {
         const parts = line.split(/\s+/);
         currentSeq = parts[1];
-        // A duplicate LOCUS overwrites the sequence in the existing importer.
-        // Exclude that name from accession resolution to avoid selecting either record.
-        identifiers = identifiersByLocus.has(currentSeq) ? null : { accessions: [], version: null };
+        recordNumber += 1;
+        const existingRecord = identifiersByLocus.get(currentSeq);
+        if (existingRecord) {
+          const previousAccession = existingRecord.version || existingRecord.accessions[0];
+          const firstOccurrence = previousAccession ? ` (first occurrence: ${previousAccession})` : '';
+          // The workspace indexes sequences, annotations, and sidecars by LOCUS, not by accession.
+          throw new Error(
+            `Duplicate GenBank LOCUS "${currentSeq}" at record ${recordNumber}${firstOccurrence}. ` +
+              'Open the records separately or import a GenBank file with unique LOCUS names.'
+          );
+        }
+        identifiers = { accessions: [], version: null };
         identifiersByLocus.set(currentSeq, identifiers);
         readingAccessions = false;
         topology[currentSeq] = parts.some(part => part.toLowerCase() === 'circular') ? 'circular' : 'linear';
@@ -1283,7 +1294,7 @@ class FileManager {
     this.genomeBrowser.currentAnnotations = annotations;
     const genbankRecords = new Map();
     for (const [chromosome, record] of identifiersByLocus) {
-      if (record && sequences[chromosome]) {
+      if (sequences[chromosome]) {
         genbankRecords.set(chromosome, { ...record, sequence: sequences[chromosome] });
       }
     }
@@ -1693,42 +1704,50 @@ Original error: ${error.message}`;
     const lines = this.currentFile.data.split('\n');
     const newAnnotations = {};
     let featureCount = 0;
+    const decodeGff = text => {
+      try {
+        return decodeURIComponent(text);
+      } catch (_error) {
+        // Preserve malformed third-party values without aborting the import.
+        return text;
+      }
+    };
 
     for (const line of lines) {
       const trimmed = line.trim();
 
-      // Skip header lines and empty lines
+      // Nothing after the embedded FASTA section is an annotation row.
+      if (/^##FASTA(?:\s|$)/.test(trimmed)) break;
       if (trimmed.startsWith('#') || !trimmed) continue;
 
-      const fields = trimmed.split('\t');
+      const fields = line.replace(/\r$/, '').split('\t');
       if (fields.length < 9) continue;
 
       const [seqname, source, feature, start, end, score, strand, phase, attribute] = fields;
+      const chromosome = decodeGff(seqname);
 
-      if (!newAnnotations[seqname]) {
-        newAnnotations[seqname] = [];
+      if (!newAnnotations[chromosome]) {
+        newAnnotations[chromosome] = [];
       }
 
       // Parse attributes
-      const qualifiers = {};
-      const attrs = attribute.split(';');
-      for (const attr of attrs) {
+      const qualifiers = Object.create(null);
+      const gff3AttributeValues = Object.create(null);
+      for (const attr of attribute.split(';')) {
         const equalsIndex = attr.indexOf('=');
-        const gtfMatch = equalsIndex < 0 ? attr.trim().match(/^([^\s]+)\s+"([^"]*)"$/) : null;
-        const key = equalsIndex >= 0 ? attr.slice(0, equalsIndex) : gtfMatch?.[1];
-        const value = equalsIndex >= 0 ? attr.slice(equalsIndex + 1) : gtfMatch?.[2];
-        if (key && value) {
-          const normalizedValue = value.trim().replace(/^"|"$/g, '');
-          try {
-            // GFF3 percent escapes encode UTF-8 bytes. Decode the complete
-            // value so non-ASCII identifiers are not corrupted byte-by-byte.
-            qualifiers[key.trim()] = decodeURIComponent(normalizedValue);
-          } catch (_error) {
-            // Preserve malformed third-party values verbatim rather than
-            // making the whole annotation file unloadable.
-            qualifiers[key.trim()] = normalizedValue;
-          }
+        const gtfMatch = attr.trim().match(/^([^\s=]+)\s+"([^"]*)"$/);
+        const rawKey = gtfMatch?.[1] ?? (equalsIndex >= 0 ? attr.slice(0, equalsIndex).trim() : '');
+        if (!rawKey) continue;
+        const key = decodeGff(rawKey);
+        if (gtfMatch) {
+          qualifiers[key] = decodeGff(gtfMatch[2]);
+          continue;
         }
+        // Split list separators before decoding so a literal %2C remains
+        // distinct from a comma separating two values, such as two Parents.
+        const parts = attr.slice(equalsIndex + 1).split(',').map(decodeGff);
+        qualifiers[key] = parts.join(',');
+        if (parts.length > 1) gff3AttributeValues[key] = parts;
       }
 
       const annotationId = qualifiers.ID || qualifiers.gene_id || qualifiers.transcript_id || null;
@@ -1740,14 +1759,15 @@ Original error: ${error.message}`;
         type: feature,
         start: parseInt(start),
         end: parseInt(end),
-        strand: strand === '-' ? -1 : 1,
+        strand: strand === '-' ? -1 : strand === '+' ? 1 : strand === '?' ? '?' : 0,
         score: score === '.' ? null : parseFloat(score),
         phase: phase === '.' ? null : Number.parseInt(phase, 10),
-        source: source,
+        source: decodeGff(source),
         qualifiers: qualifiers,
+        gff3AttributeValues,
       };
 
-      newAnnotations[seqname].push(annotation);
+      newAnnotations[chromosome].push(annotation);
       featureCount++;
     }
 
@@ -1816,16 +1836,16 @@ Original error: ${error.message}`;
       const start = parseInt(fields[1]);
       const end = parseInt(fields[2]);
       const name = fields[3] || `BED_feature_${featureCount + 1}`;
-      const score = fields[4] ? parseFloat(fields[4]) : 1000;
-      const strand = fields[5] === '-' ? -1 : 1;
+      const score = fields[4] ? parseFloat(fields[4]) : null;
+      const strand = fields[5] === '-' ? -1 : fields[5] === '+' ? 1 : 0;
 
       // Parse additional BED fields if present
       const thickStart = fields[6] ? parseInt(fields[6]) : start;
       const thickEnd = fields[7] ? parseInt(fields[7]) : end;
       const itemRgb = fields[8] ? fields[8] : null;
       const blockCount = fields[9] ? parseInt(fields[9]) : 1;
-      const blockSizes = fields[10] ? fields[10].split(',').map(s => parseInt(s)) : [end - start];
-      const blockStarts = fields[11] ? fields[11].split(',').map(s => parseInt(s)) : [0];
+      const blockSizes = fields[10] ? fields[10].replace(/,$/, '').split(',').map(Number) : [end - start];
+      const blockStarts = fields[11] ? fields[11].replace(/,$/, '').split(',').map(Number) : [0];
 
       if (!newAnnotations[chrom]) {
         newAnnotations[chrom] = [];
@@ -2482,6 +2502,7 @@ Original error: ${error.message}`;
         break;
       case '.bed':
       case '.gff':
+      case '.gff3':
       case '.gtf':
         tracksToEnable = ['genes'];
         statusMessage = 'Gene/Annotation track automatically enabled for BED/GFF file';

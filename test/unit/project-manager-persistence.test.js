@@ -1,0 +1,245 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
+import ProjectUtils from '../../src/renderer/modules/ProjectUtils.js';
+
+const require = createRequire(import.meta.url);
+const security = require('../../src/main/security-utils');
+const readSource = relativePath => fs.readFileSync(new URL(relativePath, import.meta.url), 'utf8');
+const mainSource = readSource('../../src/main/project-ipc.js');
+const preloadSource = readSource('../../src/preload.js');
+const rendererSource = readSource('../../src/renderer/modules/ProjectManagerWindow.js');
+
+describe('Project Manager file import and persistence', () => {
+  let workspace;
+  let appPaths;
+  let window;
+  let manager;
+  let indicator;
+  let choosePaths;
+  let writeFailure;
+  let handling;
+
+  beforeEach(() => {
+    workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'codexomics-project-'));
+    appPaths = Object.fromEntries(
+      ['documents', 'userData', 'downloads', 'temp'].map(name => {
+        const folder = path.join(workspace, name);
+        fs.mkdirSync(folder);
+        return [name, folder];
+      })
+    );
+    const app = { getPath: name => appPaths[name], on: vi.fn() };
+    choosePaths = vi.fn();
+    writeFailure = null;
+    handling = 'copy';
+    const ipcHandlers = new Map();
+    const testConsole = { ...console, log: vi.fn(), error: vi.fn() };
+    const mainContext = {
+      module: { exports: {} },
+      console: testConsole,
+      require: name => {
+        if (name === 'electron') {
+          return {
+            app,
+            dialog: { showOpenDialog: choosePaths },
+            ipcMain: { handle: (channel, handler) => ipcHandlers.set(channel, handler), on: vi.fn() },
+          };
+        }
+        if (name === 'fs') {
+          return {
+            ...fs,
+            renameSync: (from, to) => {
+              if (to === writeFailure) throw new Error('Synthetic metadata replacement failure');
+              fs.renameSync(from, to);
+            },
+          };
+        }
+        if (name === './security-utils') return security;
+        if (name === './menu-builder') return { updateRecentProjectsMenu: vi.fn() };
+        if (name === './project-manager-dispatch') return {};
+        return require(name);
+      },
+    };
+    vm.runInNewContext(mainSource, mainContext, { filename: 'project-ipc.js' });
+    mainContext.module.exports.registerProjectIpcHandlers({});
+
+    window = {};
+    vm.runInNewContext(
+      preloadSource,
+      {
+        console: testConsole,
+        process,
+        require: () => ({
+          contextBridge: { exposeInMainWorld: (key, value) => (window[key] = value) },
+          ipcRenderer: {
+            invoke: async (channel, ...args) => ipcHandlers.get(channel)({}, ...structuredClone(args)),
+            on: vi.fn(),
+          },
+        }),
+      },
+      { filename: 'preload.js' }
+    );
+
+    indicator = { setAttribute: vi.fn(), textContent: '' };
+    vm.runInNewContext(
+      rendererSource,
+      {
+        window,
+        ProjectUtils,
+        console: testConsole,
+        document: {
+          getElementById: id => (id === 'saveStateIndicator' ? indicator : null),
+          querySelector: () => ({ value: handling }),
+          querySelectorAll: () => [],
+        },
+      },
+      { filename: 'ProjectManagerWindow.js' }
+    );
+
+    manager = Object.create(window.ProjectManagerWindow.prototype);
+    Object.assign(manager, {
+      currentPath: [],
+      projects: new Map(),
+      recentProjects: [],
+      showModal: vi.fn(),
+      showNotification: vi.fn(),
+      renderProjectContent: vi.fn(),
+      saveProjectAsXML: vi.fn(),
+    });
+  });
+
+  afterEach(() => {
+    security.permissionBroker.clear();
+    fs.rmSync(workspace, { recursive: true, force: true });
+  });
+
+  async function createExternalProject() {
+    const parent = path.join(workspace, 'external projects');
+    fs.mkdirSync(parent);
+    choosePaths.mockResolvedValueOnce({ canceled: false, filePaths: [parent] });
+    const selection = await window.electronAPI.selectProjectDirectory();
+    expect(selection.success).toBe(true);
+    const structure = await window.electronAPI.createNewProjectStructure(selection.filePath, 'Original Name');
+    expect(structure.success).toBe(true);
+
+    const project = {
+      id: 'project-a',
+      name: 'Renamed Project',
+      location: parent,
+      dataFolderPath: structure.dataFolderPath,
+      files: [],
+    };
+    manager.currentProject = project;
+    manager.projects.set(project.id, project);
+    await manager.notifyProjectChange(project);
+    return project;
+  }
+
+  function chooseInputFile() {
+    const sourcePath = path.join(workspace, 'example.txt');
+    fs.writeFileSync(sourcePath, 'example data');
+    choosePaths.mockResolvedValueOnce({ canceled: false, filePaths: [sourcePath] });
+    return sourcePath;
+  }
+
+  it('copies from Add Files into a nested folder under the active custom project and saves its record', async () => {
+    const project = await createExternalProject();
+    const sourcePath = chooseInputFile();
+
+    await manager.addFiles(['analysis', 'round 1']);
+    expect(manager.showModal).toHaveBeenCalledWith('addFilesModal');
+    manager.currentPath = ['reads']; // The staged folder, not current navigation, is the destination.
+    await manager.processFilesWithOptions();
+
+    const dest = path.join(project.dataFolderPath, 'analysis', 'round 1', 'example.txt');
+    expect(fs.readFileSync(dest, 'utf8')).toBe('example data');
+    expect(fs.readFileSync(sourcePath, 'utf8')).toBe('example data');
+    expect(fs.readdirSync(appPaths.documents)).toEqual([]);
+    const stored = await window.electronAPI.loadProjectsData();
+    expect(JSON.parse(stored.data).projects[project.id].files).toMatchObject([
+      { path: dest, folder: ['analysis', 'round 1'] },
+    ]);
+    expect(manager.showNotification).toHaveBeenCalledWith('Added 1 file(s) to project', 'success');
+  });
+
+  it('creates project folders through IPC and preserves existing files when an import name collides', async () => {
+    const project = await createExternalProject();
+    const result = await window.electronAPI.createProjectFolder(project.id, 'results');
+    expect(result).toMatchObject({ success: true });
+    const sourcePath = chooseInputFile();
+    const destination = path.join(project.dataFolderPath, 'results', path.basename(sourcePath));
+    fs.writeFileSync(destination, 'previous content');
+
+    await manager.addFiles(['results']);
+    await manager.processFilesWithOptions();
+
+    expect(fs.readFileSync(destination, 'utf8')).toBe('previous content');
+    expect(project.files).toEqual([]);
+    expect(manager.showNotification).toHaveBeenCalledWith(
+      expect.stringContaining('Failed to copy 1 file(s)'),
+      'warning'
+    );
+  });
+
+  it('does not grant write access merely because a project is selected', async () => {
+    const project = await createExternalProject();
+    chooseInputFile();
+    const unapproved = path.join(workspace, 'other location');
+    fs.mkdirSync(unapproved);
+    project.dataFolderPath = unapproved;
+    await manager.notifyProjectChange(project);
+
+    await manager.addFiles(['results']);
+    await manager.processFilesWithOptions();
+
+    expect(fs.readdirSync(unapproved)).toEqual([]);
+    expect(manager.showNotification).toHaveBeenCalledWith(
+      expect.stringContaining('Failed to copy 1 file(s)'),
+      'warning'
+    );
+  });
+
+  it('keeps Add Files changes in memory after a failed save, without reporting success, and supports retry', async () => {
+    const project = await createExternalProject();
+    await manager.saveProjects();
+    const savedPath = path.join(appPaths.userData, 'projects.json');
+    const before = fs.readFileSync(savedPath, 'utf8');
+    writeFailure = savedPath;
+    handling = 'reference';
+    const sourcePath = chooseInputFile();
+
+    await manager.addFiles();
+    await manager.processFilesWithOptions();
+
+    expect(project.files).toMatchObject([{ path: sourcePath }]);
+    expect(fs.readFileSync(savedPath, 'utf8')).toBe(before);
+    expect(fs.readdirSync(appPaths.userData)).toEqual(['projects.json']);
+    expect(indicator.textContent).toBe('● Project changes not saved');
+    expect(manager.showNotification).toHaveBeenCalledWith(
+      expect.stringContaining('Could not save project changes'),
+      'error'
+    );
+    expect(manager.showNotification).not.toHaveBeenCalledWith(expect.anything(), 'success');
+
+    await manager.manualRefreshProjects();
+    expect(project.files).toHaveLength(1);
+
+    writeFailure = null;
+    await manager.saveCurrentProject();
+    expect(indicator.textContent).toBe('');
+    expect(JSON.parse(fs.readFileSync(savedPath, 'utf8')).projects[project.id].files[0].path).toBe(sourcePath);
+  });
+
+  it('retains the previous project settings on a failed atomic replacement', async () => {
+    expect(await window.electronAPI.saveProjectSettings({ sort: 'name' })).toMatchObject({ success: true });
+    writeFailure = path.join(appPaths.userData, 'project-settings.json');
+    expect(await window.electronAPI.saveProjectSettings({ sort: 'date' })).toMatchObject({ success: false });
+    const settings = await window.electronAPI.loadProjectSettings();
+    expect(JSON.parse(settings.data)).toEqual({ sort: 'name' });
+    expect(fs.readdirSync(appPaths.userData)).toEqual(['project-settings.json']);
+  });
+});

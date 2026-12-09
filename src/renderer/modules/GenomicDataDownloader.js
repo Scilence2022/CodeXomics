@@ -1,3 +1,18 @@
+// Create nodes separately from their text so provider metadata is never parsed as HTML.
+function downloadElement(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text != null) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function appendDownloadFields(element, fields, lineBreaks = false) {
+  fields.forEach(([label, value], index) => {
+    if (index) element.append(lineBreaks ? document.createElement('br') : ' | ');
+    element.append(downloadElement('strong', `${label}:`), ` ${value ?? ''}`);
+  });
+}
+
 /**
  * GenomicDataDownloader - genomic data downloader
  * Supports downloading genomic data from public databases such as NCBI, EMBL-EBI, and DDBJ
@@ -153,36 +168,16 @@ class GenomicDataDownloader {
   }
 
   setupIpcListeners() {
-    if (window.electronAPI) {
-      // Listen for download-type setting changes
-      window.electronAPI.onSetDownloadType(downloadType => {
-        console.log('📥 Received download type:', downloadType);
-        this.setDownloadType(downloadType);
-      });
-
-      // Listen for current-project setting changes
-      window.electronAPI.onSetActiveProject(projectInfo => {
-        console.log('📥 Received project info:', projectInfo);
-        this.setActiveProject(projectInfo);
-      });
-
-      // Listen for menu actions (Copy, Paste, Cut, Select All)
-      if (window.electronAPI.ipcRenderer) {
-        window.electronAPI.ipcRenderer.on('tool-menu-action', (event, action, ...args) => {
-          console.log('📋 Menu action received:', action);
-          this.handleMenuAction(action, ...args);
-        });
-      }
-
-      // Get the current project info
-      this.getCurrentProject();
-    }
+    const api = window.genomicDownload;
+    api?.onSetDownloadType(downloadType => this.setDownloadType(downloadType));
+    api?.onSetActiveProject(projectInfo => this.setActiveProject(projectInfo));
+    api?.onEditAction(action => this.handleMenuAction(action));
   }
 
   /**
    * Handle menu actions from Edit menu (Copy, Paste, Cut, Select All)
    */
-  handleMenuAction(action, ...args) {
+  handleMenuAction(action) {
     const activeElement = document.activeElement;
 
     switch (action) {
@@ -241,19 +236,6 @@ class GenomicDataDownloader {
     }
   }
 
-  async getCurrentProject() {
-    if (window.electronAPI && window.electronAPI.getCurrentProject) {
-      try {
-        const projectInfo = await window.electronAPI.getCurrentProject();
-        if (projectInfo) {
-          this.setActiveProject(projectInfo);
-        }
-      } catch (error) {
-        console.error('Error getting current project:', error);
-      }
-    }
-  }
-
   setActiveProject(projectInfo) {
     this.currentProject = projectInfo;
     console.log('🗂️ Active project set:', projectInfo);
@@ -275,6 +257,7 @@ class GenomicDataDownloader {
       this.showProjectInfo(projectInfo);
     } else {
       // No active project - set default output directory options
+      this.outputDirectory = '';
       const outputDirElement = document.getElementById('outputDir');
       if (outputDirElement) {
         outputDirElement.value = '';
@@ -302,8 +285,8 @@ class GenomicDataDownloader {
       const projectInfoHtml = `
                 <div data-project-status-banner="active" style="background: #e8f5e8; border: 1px solid #4caf50; border-radius: 8px; padding: 15px; margin-bottom: 15px;">
                     <h4 style="margin: 0 0 10px 0; color: #2e7d32;">📁 Active Project - Smart File Organization</h4>
-                    <p style="margin: 0; color: #424242;"><strong>Name:</strong> ${projectInfo.name || 'Unnamed Project'}</p>
-                    <p style="margin: 0; color: #424242;"><strong>Data Folder:</strong> ${projectInfo.dataFolderPath || 'Not set'}</p>
+                    <p style="margin: 0; color: #424242;"><strong>Name:</strong> <span data-project-name></span></p>
+                    <p style="margin: 0; color: #424242;"><strong>Data Folder:</strong> <span data-project-data-path></span></p>
                     <div style="margin: 10px 0 0 0; padding: 10px; background: #f0f8f0; border-radius: 6px;">
                         <p style="margin: 0; color: #2e7d32; font-weight: bold; font-size: 13px;">🧠 Intelligent File Categorization Enabled</p>
                         <p style="margin: 5px 0 0 0; color: #666; font-size: 12px;">Files will be automatically organized into:</p>
@@ -326,6 +309,9 @@ class GenomicDataDownloader {
 
       // Insert project info at the beginning
       databaseInfo.insertAdjacentHTML('afterbegin', projectInfoHtml);
+      const banner = databaseInfo.querySelector('[data-project-status-banner="active"]');
+      banner.querySelector('[data-project-name]').textContent = projectInfo.name || 'Unnamed Project';
+      banner.querySelector('[data-project-data-path]').textContent = projectInfo.dataFolderPath || 'Not set';
     }
   }
 
@@ -367,20 +353,18 @@ class GenomicDataDownloader {
       }
 
       if (databaseInfo) {
-        // Save existing project status banner before updating
-        const existingBanner = databaseInfo.querySelector('[data-project-status-banner]');
-        const bannerHTML = existingBanner ? existingBanner.outerHTML : '';
-
-        // Update database info
-        const dbInfoHTML = `
-                    <h3>${config.name}</h3>
-                    <p>${config.description}</p>
-                    <p><strong>API Endpoint:</strong> ${config.baseUrl}</p>
-                    <p><strong>Max Results:</strong> ${config.retmax}</p>
-                `;
-
-        // Restore project status banner + new database info
-        databaseInfo.innerHTML = bannerHTML + dbInfoHTML;
+        const banner = databaseInfo.querySelector('[data-project-status-banner]');
+        const endpoint = downloadElement('p');
+        appendDownloadFields(endpoint, [['API Endpoint', config.baseUrl]]);
+        const maxResults = downloadElement('p');
+        appendDownloadFields(maxResults, [['Max Results', config.retmax]]);
+        databaseInfo.replaceChildren(
+          ...(banner ? [banner] : []),
+          downloadElement('h3', config.name),
+          downloadElement('p', config.description),
+          endpoint,
+          maxResults
+        );
       }
 
       // Set database-specific options
@@ -571,15 +555,15 @@ class GenomicDataDownloader {
       let results = [];
 
       switch (this.currentDownloadType) {
-        case 'ncbi-unified': // Get the selected database type from the UI
-        {
+        case 'ncbi-unified': {
+          // Get the selected database type from the UI
           const ncbiDb = document.getElementById('ncbiDatabase')?.value || 'nucleotide';
           results = await this.searchNCBIUnified(searchTerm, ncbiDb);
           break;
         }
 
-        case 'embl-unified': // Get the selected database type from the UI
-        {
+        case 'embl-unified': {
+          // Get the selected database type from the UI
           const emblDb = document.getElementById('emblDatabase')?.value || 'embl-sequences';
           results = await this.searchEMBLUnified(searchTerm, emblDb);
           break;
@@ -754,8 +738,8 @@ class GenomicDataDownloader {
 
     // Database-specific processing
     switch (database) {
-      case 'assembly': // Store FTP paths for proper file downloads
-      {
+      case 'assembly': {
+        // Store FTP paths for proper file downloads
         const ftpPath = summary.ftppath_refseq || summary.ftppath_genbank;
         const assemblyAccession = summary.assemblyaccession || summary.caption || id;
 
@@ -1187,110 +1171,108 @@ class GenomicDataDownloader {
     }
   }
 
+  getResultLength(result) {
+    const length = Number(result.length) || 0;
+    if (result.database === 'assembly' && length > 1000000) {
+      return `${(length / 1000000).toFixed(2)} Mb`;
+    }
+    return `${length.toLocaleString()} ${result.database === 'protein' ? 'aa' : 'bp'}`;
+  }
+
+  updateCategoryCount(categories, categoryInfo) {
+    const { category } = categoryInfo;
+    const existing = categories.get(category);
+    categories.set(category, { ...categoryInfo, count: (existing?.count || 0) + 1 });
+  }
+
+  createCategoryBadge(categoryInfo, text, className = '') {
+    const badge = downloadElement(
+      'span',
+      `${categoryInfo.icon} ${text}`,
+      `download-category-badge ${className}`.trim()
+    );
+    badge.style.color = categoryInfo.color;
+    badge.style.backgroundColor = `${categoryInfo.color}20`;
+    return badge;
+  }
+
+  createCategoryBadges(categories, className = '') {
+    const badges = downloadElement('div', null, 'download-category-badges');
+    for (const info of categories.values()) {
+      const { category, count } = info;
+      badges.append(this.createCategoryBadge(info, `${category}: ${count} file${count > 1 ? 's' : ''}`, className));
+    }
+    return badges;
+  }
+
   displayResults(results) {
     const resultsContainer = document.getElementById('searchResults');
     if (!resultsContainer) return;
 
-    if (results.length === 0) {
-      resultsContainer.innerHTML = '<p style="text-align: center; color: #6c757d; padding: 50px;">No results found</p>';
+    if (!results.length) {
+      resultsContainer.replaceChildren(downloadElement('p', 'No results found', 'download-empty-results'));
       return;
     }
 
-    // Generate category distribution summary
-    const categoryDistribution = {};
-    results.forEach(result => {
+    const categories = new Map();
+    const cards = results.map((result, index) => {
       const categoryInfo = this.getCategoryPreview(result);
-      categoryDistribution[categoryInfo.category] = (categoryDistribution[categoryInfo.category] || 0) + 1;
-    });
+      this.updateCategoryCount(categories, categoryInfo);
 
-    // Create category summary HTML
-    let categorySummaryHtml =
-      '<div style="background: #f8f9fa; border-radius: 8px; padding: 15px; margin-bottom: 20px;">';
-    categorySummaryHtml += '<h4 style="margin: 0 0 10px 0; color: #495057;">📊 File Organization Preview</h4>';
-    categorySummaryHtml += '<div style="display: flex; flex-wrap: wrap; gap: 8px;">';
+      const card = downloadElement('div', null, 'result-item');
+      card.dataset.resultIndex = index;
+      const details = downloadElement('div', null, 'result-details');
+      appendDownloadFields(details, [
+        ['Accession', result.accession],
+        ['Organism', result.organism],
+        ['Size', this.getResultLength(result)],
+      ]);
+      card.append(downloadElement('div', result.title, 'result-title'), details);
 
-    Object.entries(categoryDistribution).forEach(([category, count]) => {
-      this.getCategoryPreview({ database: null }); // Get default info
-      // Find the actual category info
-      let actualInfo = { icon: '📁', color: '#607d8b' };
-      for (const result of results) {
-        const info = this.getCategoryPreview(result);
-        if (info.category === category) {
-          actualInfo = info;
-          break;
-        }
+      if (result.database === 'assembly' || result.database === 'sra') {
+        const extra = downloadElement('div', null, 'result-details');
+        const fields =
+          result.database === 'assembly'
+            ? [
+                ['Assembly Level', result.assemblyLevel || 'Unknown'],
+                ['Status', result.assemblyStatus || 'Unknown'],
+                ...(result.submitter ? [['Submitter', result.submitter]] : []),
+              ]
+            : [
+                ['Platform', result.platform || 'Unknown'],
+                ['Runs', result.runs || 'Unknown'],
+              ];
+        appendDownloadFields(extra, fields);
+        card.append(extra);
       }
 
-      categorySummaryHtml += `
-                <span style="display: inline-block; padding: 6px 12px; background: ${actualInfo.color}20; color: ${actualInfo.color}; border-radius: 16px; font-size: 13px; font-weight: bold;">
-                    ${actualInfo.icon} ${category}: ${count} file${count > 1 ? 's' : ''}
-                </span>
-            `;
+      const category = downloadElement('div', null, 'result-details download-category-result');
+      category.append(this.createCategoryBadge(categoryInfo, `Will be saved to: ${categoryInfo.category}/`));
+
+      const actions = downloadElement('div', null, 'result-actions');
+      const checkbox = downloadElement('input', null, 'result-checkbox');
+      checkbox.type = 'checkbox';
+      checkbox.id = `download-result-${index}`;
+      checkbox.dataset.index = index;
+      checkbox.checked = this.selectedResults.has(index);
+      checkbox.addEventListener('change', () => this.toggleResultSelection(index));
+      const label = downloadElement('label', 'Select for download');
+      label.htmlFor = checkbox.id;
+      const previewButton = downloadElement('button', '👁️ Preview', 'btn result-preview-button');
+      previewButton.type = 'button';
+      previewButton.addEventListener('click', () => this.previewResult(index));
+      actions.append(checkbox, label, previewButton);
+
+      card.append(downloadElement('div', result.description, 'result-details'), category, actions);
+      return card;
     });
 
-    categorySummaryHtml += '</div></div>';
-
-    let html = categorySummaryHtml;
-    results.forEach((result, index) => {
-      // Format length based on database type
-      let lengthDisplay;
-      if (result.database === 'assembly' && result.length > 1000000) {
-        lengthDisplay = `${(result.length / 1000000).toFixed(2)} Mb`;
-      } else if (result.database === 'protein') {
-        lengthDisplay = `${result.length.toLocaleString()} aa`;
-      } else {
-        lengthDisplay = `${result.length.toLocaleString()} bp`;
-      }
-
-      // Get category preview for this result
-      const categoryInfo = this.getCategoryPreview(result);
-
-      // Enhanced details based on database type
-      let extraDetails = '';
-      if (result.database === 'assembly') {
-        extraDetails = `
-                    <div class="result-details">
-                        <strong>Assembly Level:</strong> ${result.assemblyLevel || 'Unknown'} | 
-                        <strong>Status:</strong> ${result.assemblyStatus || 'Unknown'}
-                        ${result.submitter ? ` | <strong>Submitter:</strong> ${result.submitter}` : ''}
-                    </div>
-                `;
-      } else if (result.database === 'sra') {
-        extraDetails = `
-                    <div class="result-details">
-                        <strong>Platform:</strong> ${result.platform || 'Unknown'} | 
-                        <strong>Runs:</strong> ${result.runs || 'Unknown'}
-                    </div>
-                `;
-      }
-
-      html += `
-                <div class="result-item" data-result-index="${index}">
-                    <div class="result-title">${result.title}</div>
-                    <div class="result-details">
-                        <strong>Accession:</strong> ${result.accession} | 
-                        <strong>Organism:</strong> ${result.organism} | 
-                        <strong>Size:</strong> ${lengthDisplay}
-                    </div>
-                    ${extraDetails}
-                    <div class="result-details">${result.description}</div>
-                    <div class="result-details" style="margin-top: 8px;">
-                        <span style="display: inline-block; padding: 4px 8px; background: ${categoryInfo.color}20; color: ${categoryInfo.color}; border-radius: 12px; font-size: 12px; font-weight: bold;">
-                            ${categoryInfo.icon} Will be saved to: ${categoryInfo.category}/
-                        </span>
-                    </div>
-                    <div class="result-actions">
-                        <input type="checkbox" class="result-checkbox" data-index="${index}" 
-                               onchange="window.genomicDownloader.toggleResultSelection(${index})">
-                        <label>Select for download</label>
-                        <button class="btn" onclick="window.genomicDownloader.previewResult(${index})" 
-                                style="margin-left: 10px;">👁️ Preview</button>
-                    </div>
-                </div>
-            `;
-    });
-
-    resultsContainer.innerHTML = html;
+    const summary = downloadElement('div', null, 'download-category-summary');
+    summary.append(
+      downloadElement('h4', '📊 File Organization Preview'),
+      this.createCategoryBadges(categories, 'wide')
+    );
+    resultsContainer.replaceChildren(summary, ...cards);
   }
 
   toggleResultSelection(index) {
@@ -1328,89 +1310,69 @@ class GenomicDataDownloader {
     if (!result) return;
 
     try {
-      // Add CSS styles (if not already present)
-      if (!document.querySelector('#modal-styles')) {
-        const style = document.createElement('style');
-        style.id = 'modal-styles';
-        style.textContent = `
-                    .modal {
-                        position: fixed;
-                        top: 0;
-                        left: 0;
-                        width: 100%;
-                        height: 100%;
-                        background: rgba(0, 0, 0, 0.5);
-                        z-index: 10000;
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                    }
-                    .modal-content {
-                        background: white;
-                        border-radius: 12px;
-                        max-width: 90%;
-                        max-height: 90%;
-                        overflow: auto;
-                    }
-                    .modal-header {
-                        padding: 20px;
-                        border-bottom: 1px solid #ecf0f1;
-                        display: flex;
-                        justify-content: space-between;
-                        align-items: center;
-                    }
-                    .modal-body {
-                        padding: 20px;
-                    }
-                    .modal-footer {
-                        padding: 20px;
-                        border-top: 1px solid #ecf0f1;
-                        text-align: right;
-                    }
-                `;
-        document.head.appendChild(style);
+      const modal = downloadElement('div', null, 'modal');
+      const content = downloadElement('div', null, 'modal-content');
+      const header = downloadElement('div', null, 'modal-header');
+      const close = downloadElement('button', '×', 'modal-close');
+      close.type = 'button';
+      close.setAttribute('aria-label', 'Close preview');
+      close.addEventListener('click', () => modal.remove());
+      header.append(downloadElement('h3', `📄 Preview: ${result.title ?? ''}`), close);
+
+      const body = downloadElement('div', null, 'modal-body');
+      const details = downloadElement('div', null, 'status-info');
+      appendDownloadFields(
+        details,
+        [
+          ['Accession', result.accession],
+          ['Organism', result.organism],
+          ['Length', this.getResultLength(result)],
+          ['Database', String(result.database ?? '').toUpperCase()],
+        ],
+        true
+      );
+      const description = downloadElement('div', null, 'modal-detail');
+      description.append(downloadElement('strong', 'Description:'), downloadElement('p', result.description));
+
+      const urlDetails = downloadElement('div', null, 'modal-detail');
+      const urlText = typeof result.downloadUrl === 'string' ? result.downloadUrl : '';
+      let url;
+      try {
+        url = new URL(urlText);
+      } catch {
+        // Missing or malformed URLs can be described without creating a link.
       }
 
-      // Show the preview modal
-      const modal = document.createElement('div');
-      modal.className = 'modal';
-      modal.innerHTML = `
-                <div class="modal-content" style="max-width: 800px;">
-                    <div class="modal-header">
-                        <h3>📄 Preview: ${result.title}</h3>
-                        <button onclick="this.closest('.modal').remove()" style="background: none; border: none; font-size: 20px; cursor: pointer;">&times;</button>
-                    </div>
-                    <div class="modal-body">
-                        <div class="status-info">
-                            <strong>Accession:</strong> ${result.accession}<br>
-                            <strong>Organism:</strong> ${result.organism}<br>
-                            <strong>Length:</strong> ${result.length.toLocaleString()} bp<br>
-                            <strong>Database:</strong> ${result.database.toUpperCase()}
-                        </div>
-                        <div style="margin-top: 15px;">
-                            <strong>Description:</strong><br>
-                            <p>${result.description}</p>
-                        </div>
-                        <div style="margin-top: 15px;">
-                            <strong>Download URL:</strong><br>
-                            <a href="${result.downloadUrl}" target="_blank" style="word-break: break-all;">${result.downloadUrl}</a>
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button class="btn btn-secondary" onclick="this.closest('.modal').remove()">Close</button>
-                        <button class="btn btn-success" onclick="window.genomicDownloader.downloadSingle(${index}); this.closest('.modal').remove();">📥 Download This Item</button>
-                    </div>
-                </div>
-            `;
+      urlDetails.append(downloadElement('strong', 'Download URL:'), document.createElement('br'));
+      if (url?.protocol === 'https:' && !url.username && !url.password) {
+        const link = downloadElement('a', urlText, 'modal-url');
+        link.href = url.href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        urlDetails.append(link);
+      } else {
+        urlDetails.append(downloadElement('span', urlText || 'Unavailable', 'modal-url'));
+      }
+      body.append(details, description, urlDetails);
 
-      document.body.appendChild(modal);
-
-      // Close the modal when clicking outside
-      modal.addEventListener('click', e => {
-        if (e.target === modal) {
-          modal.remove();
-        }
+      const footer = downloadElement('div', null, 'modal-footer');
+      const closeButton = downloadElement('button', 'Close', 'btn btn-secondary');
+      closeButton.type = 'button';
+      closeButton.addEventListener('click', () => modal.remove());
+      const downloadButton = downloadElement('button', '📥 Download This Item', 'btn btn-success');
+      downloadButton.type = 'button';
+      downloadButton.addEventListener('click', () => {
+        this.downloadSingle(index);
+        modal.remove();
       });
+      footer.append(closeButton, downloadButton);
+
+      content.append(header, body, footer);
+      modal.append(content);
+      modal.addEventListener('click', event => {
+        if (event.target === modal) modal.remove();
+      });
+      document.body.append(modal);
     } catch (error) {
       console.error('Error previewing result:', error);
       this.showStatusMessage('Failed to preview result', 'error');
@@ -1418,9 +1380,9 @@ class GenomicDataDownloader {
   }
 
   async selectOutputDirectory() {
-    if (window.electronAPI && window.electronAPI.selectDirectory) {
+    if (window.genomicDownload?.selectDirectory) {
       try {
-        const result = await window.electronAPI.selectDirectory();
+        const result = await window.genomicDownload.selectDirectory();
         if (result.success && !result.canceled) {
           this.outputDirectory = result.filePath;
           document.getElementById('outputDir').value = result.filePath;
@@ -1484,18 +1446,21 @@ class GenomicDataDownloader {
 
     let completed = 0;
     const total = items.length;
+    const categoryStats = new Map();
 
-    for (const item of items) {
+    if (progressBar) progressBar.style.width = '0%';
+    for (const [index, item] of items.entries()) {
       try {
         // Get category preview for progress display
         const categoryInfo = this.getCategoryPreview(item);
 
         if (progressText) {
-          progressText.innerHTML = `${categoryInfo.icon} Downloading ${item.accession} to ${categoryInfo.category}/... (${completed + 1}/${total})`;
+          progressText.textContent = `${categoryInfo.icon} Downloading ${item.accession} to ${categoryInfo.category}/... (${index + 1}/${total})`;
         }
 
         await this.downloadItem(item);
         completed++;
+        this.updateCategoryCount(categoryStats, categoryInfo);
 
         const progress = (completed / total) * 100;
         if (progressBar) {
@@ -1518,53 +1483,24 @@ class GenomicDataDownloader {
 
     // Generate download completion summary with project integration stats
     if (this.currentProject && completed > 0) {
-      // Create detailed completion summary
-      const categoryStats = {};
-      for (const item of items) {
-        if (items.indexOf(item) < completed) {
-          // Only count completed downloads
-          const categoryInfo = this.getCategoryPreview(item);
-          categoryStats[categoryInfo.category] = (categoryStats[categoryInfo.category] || 0) + 1;
-        }
-      }
-
-      let summaryHtml = `
-                <div style="background: #d4edda; border: 1px solid #c3e6cb; border-radius: 8px; padding: 15px; margin: 10px 0;">
-                    <h4 style="margin: 0 0 10px 0; color: #155724;">🎉 Download Complete - Project Integration Summary</h4>
-                    <p style="margin: 0 0 10px 0; color: #155724;"><strong>Successfully downloaded ${completed}/${total} files to project:</strong> ${this.currentProject.name}</p>
-                    <p style="margin: 0 0 10px 0; color: #155724;"><strong>File organization:</strong></p>
-                    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;">
-            `;
-
-      Object.entries(categoryStats).forEach(([category, count]) => {
-        const categoryInfo = this.getCategoryPreview(
-          items.find(item => this.getCategoryPreview(item).category === category)
-        );
-        summaryHtml += `
-                    <span style="display: inline-block; padding: 4px 8px; background: ${categoryInfo.color}40; color: ${categoryInfo.color}; border-radius: 12px; font-size: 12px; font-weight: bold;">
-                        ${categoryInfo.icon} ${category}: ${count} file${count > 1 ? 's' : ''}
-                    </span>
-                `;
-      });
-
-      summaryHtml += `
-                    </div>
-                    <p style="margin: 10px 0 0 0; color: #155724; font-size: 14px;">Files have been automatically indexed in your project and are ready to use!</p>
-                </div>
-            `;
-
       const statusContainer = document.getElementById('statusMessages');
       if (statusContainer) {
-        const summaryElement = document.createElement('div');
-        summaryElement.innerHTML = summaryHtml;
-        statusContainer.appendChild(summaryElement);
-
-        // Auto-remove summary after 10 seconds
-        setTimeout(() => {
-          if (summaryElement.parentNode) {
-            summaryElement.parentNode.removeChild(summaryElement);
-          }
-        }, 10000);
+        const summary = downloadElement('div', null, 'download-completion-summary');
+        const project = downloadElement('p');
+        appendDownloadFields(project, [
+          [`Successfully downloaded ${completed}/${total} files to project`, this.currentProject.name],
+        ]);
+        const organization = downloadElement('p');
+        organization.append(downloadElement('strong', 'File organization:'));
+        summary.append(
+          downloadElement('h4', '🎉 Download Complete - Project Integration Summary'),
+          project,
+          organization,
+          this.createCategoryBadges(categoryStats),
+          downloadElement('p', 'Files have been automatically indexed in your project and are ready to use!')
+        );
+        statusContainer.append(summary);
+        setTimeout(() => summary.remove(), 10000);
       }
     }
 
@@ -1575,7 +1511,7 @@ class GenomicDataDownloader {
   }
 
   async downloadItem(item) {
-    if (!window.electronAPI || !window.electronAPI.downloadFile) {
+    if (!window.genomicDownload?.downloadFile) {
       throw new Error('Download functionality requires Electron environment');
     }
 
@@ -1617,7 +1553,7 @@ class GenomicDataDownloader {
     };
 
     // Use Electron's download API, passing enhanced project info
-    const result = await window.electronAPI.downloadFile(downloadUrl, outputPath, enhancedProjectInfo);
+    const result = await window.genomicDownload.downloadFile(downloadUrl, outputPath, enhancedProjectInfo);
 
     if (!result.success) {
       throw new Error(result.error || 'Download failed');
@@ -1691,8 +1627,13 @@ class GenomicDataDownloader {
 
     const resultsContainer = document.getElementById('searchResults');
     if (resultsContainer) {
-      resultsContainer.innerHTML =
-        '<p style="text-align: center; color: #6c757d; padding: 50px;">🔍 Enter search terms and click "Search Database" to find genomic data</p>';
+      resultsContainer.replaceChildren(
+        downloadElement(
+          'p',
+          '🔍 Enter search terms and click "Search Database" to find genomic data',
+          'download-empty-results'
+        )
+      );
     }
 
     this.updateDownloadButtons();
@@ -1724,4 +1665,11 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = GenomicDataDownloader;
 } else {
   window.GenomicDataDownloader = GenomicDataDownloader;
+  document.addEventListener(
+    'DOMContentLoaded',
+    () => {
+      window.genomicDownloader = new GenomicDataDownloader();
+    },
+    { once: true }
+  );
 }

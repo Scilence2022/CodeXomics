@@ -452,7 +452,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Path utilities
   getDocumentsPath: () => ipcRenderer.invoke('getDocumentsPath'),
   getProjectDirectoryName: () => ipcRenderer.invoke('getProjectDirectoryName'),
-  createProjectFolder: (projectName, folderName) => ipcRenderer.invoke('createProjectFolder', projectName, folderName),
+  createProjectFolder: (projectId, folderName) => ipcRenderer.invoke('createProjectFolder', projectId, folderName),
   saveProjectsData: projectsData => ipcRenderer.invoke('saveProjectsData', projectsData),
   loadProjectsData: () => ipcRenderer.invoke('loadProjectsData'),
   saveProjectSettings: settings => ipcRenderer.invoke('saveProjectSettings', settings),
@@ -515,8 +515,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   updateRecentProjects: recentProjects => ipcRenderer.invoke('updateRecentProjects', recentProjects),
 
   // File copying APIs
-  copyFileToProject: (sourcePath, projectName, folderPath) =>
-    ipcRenderer.invoke('copyFileToProject', sourcePath, projectName, folderPath),
+  copyFileToProject: (sourcePath, projectId, folderPath) =>
+    ipcRenderer.invoke('copyFileToProject', sourcePath, projectId, folderPath),
 
   // New project structure APIs
   createNewProjectStructure: (location, projectName) =>

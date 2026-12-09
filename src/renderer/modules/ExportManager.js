@@ -513,35 +513,14 @@ class ExportManager {
       return;
     }
 
-    let gffContent = '##gff-version 3\n';
-    const chromosomes = Object.keys(this.genomeBrowser.currentAnnotations);
-
-    chromosomes.forEach(chr => {
-      const features = this.getExportableFeatures(chr);
-
-      features.forEach((feature, index) => {
-        const id = feature.id || feature.name || `feature_${index + 1}`;
-        const type = feature.type || 'misc_feature';
-        const strand = feature.strand || '+';
-        const score = feature.score || '.';
-        const phase = feature.phase || '.';
-
-        let attributes = `ID=${id}`;
-        if (feature.name && feature.name !== id) {
-          attributes += `;Name=${feature.name}`;
-        }
-        if (feature.product) {
-          attributes += `;product=${feature.product}`;
-        }
-        if (feature.note) {
-          attributes += `;Note=${feature.note}`;
-        }
-
-        gffContent += `${chr}\t.\t${type}\t${feature.start}\t${feature.end}\t${score}\t${strand}\t${phase}\t${attributes}\n`;
-      });
-    });
-
-    this.downloadFile(gffContent, 'features.gff3', 'text/plain');
+    const exporter = this.getAnnotationExporter();
+    let content = exporter.GFF3_HEADER;
+    for (const chromosome of Object.keys(this.genomeBrowser.currentAnnotations)) {
+      for (const feature of this.getExportableFeatures(chromosome)) {
+        content += exporter.gff3Line(chromosome, feature);
+      }
+    }
+    this.downloadFile(content, 'features.gff3', 'text/plain');
   }
 
   // Export features as BED format
@@ -551,23 +530,20 @@ class ExportManager {
       return;
     }
 
-    let bedContent = 'track name="Genome Features" description="Exported genome features"\n';
-    const chromosomes = Object.keys(this.genomeBrowser.currentAnnotations);
+    const exporter = this.getAnnotationExporter();
+    let content = 'track name="Genome Features" description="Exported genome features"\n';
+    for (const chromosome of Object.keys(this.genomeBrowser.currentAnnotations)) {
+      for (const feature of this.getExportableFeatures(chromosome)) {
+        content += exporter.bedLine(chromosome, feature);
+      }
+    }
+    this.downloadFile(content, 'features.bed', 'text/plain');
+  }
 
-    chromosomes.forEach(chr => {
-      const features = this.getExportableFeatures(chr);
-
-      features.forEach(feature => {
-        const name = feature.name || feature.id || 'feature';
-        const score = feature.score || 1000;
-        const strand = feature.strand || '+';
-
-        // BED format: chrom, chromStart (0-based), chromEnd, name, score, strand
-        bedContent += `${chr}\t${feature.start - 1}\t${feature.end}\t${name}\t${score}\t${strand}\n`;
-      });
-    });
-
-    this.downloadFile(bedContent, 'features.bed', 'text/plain');
+  getAnnotationExporter() {
+    return typeof module !== 'undefined' && module.exports
+      ? require('./export/AnnotationExporter')
+      : window.AnnotationExporter;
   }
 
   // Export current view as FASTA
