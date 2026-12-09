@@ -14,10 +14,24 @@ test('Project Manager download menu opens the genomic downloader and previews a 
     const bootstrap = path.join(profile, 'bootstrap.cjs');
     await fs.writeFile(
       bootstrap,
-      `const { app } = require('electron');
+      `const { app, dialog } = require('electron');
 app.setPath('userData', ${JSON.stringify(profile)});
 app.setPath('temp', ${JSON.stringify(profile)});
 app.setAppPath(${JSON.stringify(APP_ROOT)});
+dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [${JSON.stringify(profile)}] });
+
+// Capture the actual menu the application builds when it opens the Project Manager.
+// Electron exposes no BrowserWindow.getMenu(), and the global menu depends on focus.
+const menuBuilder = require(${JSON.stringify(path.join(APP_ROOT, 'src/main/menu-builder.js'))});
+const buildProjectMenu = menuBuilder.createProjectManagerMenu;
+const projectMenus = new WeakMap();
+menuBuilder.createProjectManagerMenu = window => {
+  const menu = buildProjectMenu(window);
+  projectMenus.set(window, menu);
+  return menu;
+};
+globalThis.projectMenuForSmoke = window => projectMenus.get(window);
+
 require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
 `
     );
@@ -48,11 +62,11 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
     const manager = await findWindow('project-manager.html');
     await manager.waitForLoadState('domcontentloaded');
 
-    await app.evaluate(({ BrowserWindow, Menu }) => {
+    await app.evaluate(({ BrowserWindow }) => {
       const managerWindow = BrowserWindow.getAllWindows().find(window =>
         window.webContents.getURL().endsWith('/project-manager.html')
       );
-      const menu = managerWindow.getMenu() || Menu.getApplicationMenu();
+      const menu = globalThis.projectMenuForSmoke(managerWindow);
       const group = menu.items.find(item => item.label.includes('Download'));
       const item = group.submenu.items.find(entry => entry.label === 'NCBI Databases');
       item.click(item, managerWindow, {});
@@ -68,9 +82,6 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
       ])
     ).toEqual(['function', 'undefined', 'undefined']);
 
-    await app.evaluate(({ dialog }, filePath) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
-    }, profile);
     await download.locator('#selectDirBtn').click();
     await expect(download.locator('#outputDir')).toHaveValue(profile);
 
