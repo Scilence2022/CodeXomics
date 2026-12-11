@@ -2073,21 +2073,9 @@
   display: block;
 }
 
-.gene-indicator-svg:hover path,
-.gene-indicator-svg:hover rect {
-  opacity: 1 !important;
-  filter: brightness(1.1);
-}
-
-.gene-indicator-svg path,
-.gene-indicator-svg rect,
-.gene-indicator-svg line {
-  cursor: pointer;
-}
-
-.gene-indicator-hover:hover {
-  opacity: 1 !important;
-  filter: brightness(1.2);
+.gene-indicator-hover:hover > g {
+  opacity: 1;
+  filter: brightness(1.12);
 }
 
 /* ChatBox Settings modal - duplicate width constraints removed */

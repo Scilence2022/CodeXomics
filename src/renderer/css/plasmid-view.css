@@ -476,24 +476,23 @@
 }
 
 .plasmid-feature {
-  stroke-width: 0.95;
-  stroke-linejoin: round;
   cursor: pointer;
   transition:
     opacity 0.14s ease,
-    filter 0.14s ease,
-    stroke-width 0.14s ease;
+    filter 0.14s ease;
 }
 
 .plasmid-feature:hover {
   filter: brightness(1.08) drop-shadow(0 1px 4px rgba(15, 23, 42, 0.24));
-  stroke-width: 1.8;
 }
 
 .plasmid-feature.is-selected {
-  stroke: var(--text-primary);
-  stroke-width: 2.2;
   filter: drop-shadow(0 0 6px color-mix(in srgb, var(--primary-color, #3b82f6) 55%, transparent));
+}
+
+.plasmid-feature.is-selected > path[stroke]:not([stroke='none']) {
+  stroke: var(--text-primary);
+  stroke-width: 1.6;
 }
 
 .plasmid-primer-arrow {

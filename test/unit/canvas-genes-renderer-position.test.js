@@ -27,7 +27,6 @@ function makeRenderer(viewport, canvasWidth) {
   // (scale is hover-only) and assigns a few style properties.
   r.ctx = { save() {}, translate() {}, restore() {}, scale() {} };
   // Stub the actual drawing so we isolate the positioning logic.
-  r.shouldUseSpecializedShape = () => false;
   r.drawGeneShape = () => {};
   r.drawGeneLabel = () => {};
   return r;

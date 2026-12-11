@@ -453,6 +453,72 @@ class PlasmidMapEngine {
     return `M ${startPoint} ${arc(sweep > Math.PI ? 1 : 0, pt(a0 + sweep))}`;
   }
 
+  // Project a local glyph onto its lane. Horizontal edges become concentric
+  // arcs so long features continue to follow the backbone at any rotation.
+  static projectFeaturePath(path, { angle, radius, outerR, cx, cy }) {
+    const project = (x, y) => {
+      const point = PlasmidMapEngine.polarToCartesian(cx, cy, outerR - y, angle + x / radius);
+      return `${PlasmidMapEngine.formatCoord(point.x)},${PlasmidMapEngine.formatCoord(point.y)}`;
+    };
+    const result = [];
+    let startX;
+    let startY;
+    let x;
+    let y;
+
+    const lineTo = (endX, endY) => {
+      const sweep = (endX - x) / radius;
+      if (endY === y && sweep !== 0) {
+        const steps = Math.ceil(Math.abs(sweep) / Math.PI);
+        const r = PlasmidMapEngine.formatCoord(outerR - y);
+        for (let i = 1; i <= steps; i++) {
+          result.push(`A ${r},${r} 0 0 ${sweep > 0 ? 1 : 0} ${project(x + ((endX - x) * i) / steps, y)}`);
+        }
+      } else {
+        const steps = Math.max(1, Math.ceil(Math.abs(sweep) / 0.12));
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          result.push(`L ${project(x + (endX - x) * t, y + (endY - y) * t)}`);
+        }
+      }
+      x = endX;
+      y = endY;
+    };
+
+    for (const [command, ...coords] of path) {
+      if (command === 'M') {
+        [x, y] = coords;
+        [startX, startY] = coords;
+        result.push(`M ${project(x, y)}`);
+      } else if (command === 'L') {
+        lineTo(...coords);
+      } else if (command === 'Z') {
+        lineTo(startX, startY);
+        result.push('Z');
+      } else {
+        const [endX, endY] = coords.slice(-2);
+        const steps = Math.max(6, Math.ceil(Math.abs(endX - x) / radius / 0.08));
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          const u = 1 - t;
+          const [a, b, c, d] = coords;
+          const point =
+            command === 'Q'
+              ? [u * u * x + 2 * u * t * a + t * t * endX, u * u * y + 2 * u * t * b + t * t * endY]
+              : [
+                  u ** 3 * x + 3 * u * u * t * a + 3 * u * t * t * c + t ** 3 * endX,
+                  u ** 3 * y + 3 * u * u * t * b + 3 * u * t * t * d + t ** 3 * endY,
+                ];
+          result.push(`L ${project(...point)}`);
+        }
+        x = endX;
+        y = endY;
+      }
+    }
+
+    return result.join(' ');
+  }
+
   /**
    * Builds a filled circular directional arrow ribbon from innerR to outerR.
    * Supports flush seam caps (`headCap: false`) so cross-origin compound features
@@ -1354,7 +1420,6 @@ class PlasmidMapEngine {
       `.plasmid-center-name { fill: ${textPrimary}; font-size: 16px; font-weight: 700; }`,
       `.plasmid-center-length { fill: ${textSecondary}; font-size: 12px; font-weight: 600; }`,
       `.plasmid-center-meta { fill: ${textSecondary}; font-size: 10px; }`,
-      `.plasmid-feature { stroke-width: 0.9; stroke-linejoin: round; }`,
       `.plasmid-intron-connector { fill: none; stroke: ${textSecondary}; stroke-width: 1; stroke-dasharray: 3 2; }`,
       `.plasmid-leader-line { fill: none; stroke: var(--plasmid-callout-color, ${border}); stroke-width: 0.9; }`,
       `.plasmid-leader-line.is-enzyme { stroke: ${enzymeColor}; opacity: 0.65; }`,

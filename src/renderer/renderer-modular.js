@@ -8881,6 +8881,7 @@ class GenomeBrowser {
     const chromosome = this.currentChromosome || document.getElementById('chromosomeSelect')?.value;
     const sequence = this.currentSequence?.[chromosome];
     if (sequence) {
+      this.sequenceUtils?.clearRenderCache?.();
       await this.displayGenomeView(chromosome, sequence);
     }
   }

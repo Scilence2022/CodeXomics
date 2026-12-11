@@ -287,8 +287,10 @@ describe('SequenceUtils circular bottom sequence track', () => {
     expect(indicatorSvg.getAttribute('style')).toContain('height: 16px');
     expect(indicatorSvg.innerHTML).toContain('x="10"');
     expect(indicatorSvg.innerHTML).toContain('width="30"');
-    expect(indicatorSvg.innerHTML).toContain('x1="10"');
-    expect(indicatorSvg.innerHTML).toContain('M 28 ');
+    const glyph = indicatorSvg.querySelector('.gene-arrow');
+    expect(glyph.getAttribute('transform')).toBe('translate(10 4)');
+    expect(glyph.querySelector('line').getAttribute('x1')).toBe('0');
+    expect(glyph.querySelector('path').getAttribute('d')).toContain('L 30 4');
   });
 
   it('scales arrowheads with bar height and keeps the tip within the feature', () => {
@@ -302,10 +304,22 @@ describe('SequenceUtils circular bottom sequence track', () => {
       });
       return svg.querySelector('path').getAttribute('d');
     };
-    expect(render(8, 1)).toBe('M 42 0 L 50 4 L 42 8 Z');
-    expect(render(16, 1)).toBe('M 34 0 L 50 8 L 34 16 Z');
-    expect(render(16, -1)).toBe('M 26 0 L 10 8 L 26 16 Z');
-    expect(render(16, -1, 2, 2)).toBe('M 20 0 L 10 8 L 20 16 Z');
+    expect(render(8, 1)).toContain('L 32 0 L 40 4 L 32 8');
+    expect(render(16, 1)).toContain('L 24 0 L 40 8 L 24 16');
+    expect(render(16, -1)).toContain('L 16 16 L 0 8');
+    expect(render(16, -1, 2, 2)).toContain('L 5 16 L 0 8');
+  });
+
+  it('shows a jagged boundary without a false tip where a feature continues onto the next line', () => {
+    const gene = { type: 'CDS', strand: 1, start: 2, end: 12 };
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.innerHTML = utils.createGeneIndicator(gene, 0, 6, 10, 8, [], { showStartMarkers: false });
+    expect(svg.querySelector('.gene-arrow').classList.contains('right-truncated')).toBe(true);
+    expect(svg.querySelector('path').getAttribute('d')).not.toContain('L 50 4');
+
+    svg.innerHTML = utils.createGeneIndicator(gene, 6, 12, 10, 8, [], { showStartMarkers: false });
+    expect(svg.querySelector('.gene-arrow').classList.contains('left-truncated')).toBe(true);
+    expect(svg.querySelector('path').getAttribute('d')).toContain('L 60 4');
   });
 
   it('opens gene details when a bottom sequence indicator is clicked', () => {

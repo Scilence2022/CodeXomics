@@ -112,10 +112,11 @@ describe('Plasmid view', () => {
     el('plasmidModeBtn').click();
     expect(el('plasmidTopologyControl').hidden).toBe(true);
 
-    const arcs = [...el('plasmidMapFeatures').querySelectorAll('path')];
-    expect(arcs).toHaveLength(2);
-    expect(arcs.every(arc => arc.classList.contains('plasmid-reverse'))).toBe(true);
-    arcs[1].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const glyph = el('plasmidMapFeatures').querySelector('.plasmid-feature');
+    expect(glyph.classList.contains('plasmid-reverse')).toBe(true);
+    expect(glyph.classList.contains('gene-comment')).toBe(true);
+    expect(el('plasmidMapFeatures').querySelectorAll('.plasmid-feature')).toHaveLength(1);
+    glyph.querySelector('[data-segment="1"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(browser.sequenceUtils.scrollToPosition).toHaveBeenLastCalledWith(0, 'instant');
     expect(browser.navigationManager.navigateToPosition).not.toHaveBeenCalled();
     expect(browser.currentPosition).toEqual({ start: 7, end: 12 });
@@ -495,6 +496,9 @@ describe('Plasmid view', () => {
       [...el('plasmidMapFeatures').querySelectorAll('[data-feature]')].map(
         path => view.features[path.dataset.feature].shortName
       );
+    expect(el('plasmidMapFeatures').querySelector('.gene-promoter')).not.toBeNull();
+    expect(el('plasmidMapFeatures').querySelector('.gene-terminator')).not.toBeNull();
+    expect(el('plasmidMapFeatures').querySelector('.gene-arrow')).not.toBeNull();
     typeButton('promoter').click();
     expect(typeButton('promoter').getAttribute('aria-pressed')).toBe('false');
     expect(visibleFeatureNames()).toEqual(['gfp', 'T7_term']);

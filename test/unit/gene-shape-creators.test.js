@@ -1,142 +1,72 @@
-/**
- * GeneShapeCreators Module Validation Tests
- *
- * Validates the extracted GeneShapeCreators module from TrackRenderer.js.
- * Tests that the static methods load correctly, shape type detection
- * works, and SVG generation produces valid output.
- */
-import { describe, it, expect } from 'vitest';
-import fs from 'fs';
-import path from 'path';
+import { describe, expect, it, vi } from 'vitest';
 import GeneShapeCreators from '../../src/renderer/modules/tracks/GeneShapeCreators.js';
 
-const MODULE_PATH = path.join(process.cwd(), 'src/renderer/modules/tracks/GeneShapeCreators.js');
-
-describe('Standard gene outlines', () => {
+describe('Shared feature glyphs', () => {
   it.each([1, -1])('keeps both clipped edges inside a one-pixel glyph on strand %s', strand => {
-    const points = [];
-    const addPoint = (x, y) => points.push([x, y]);
-    const outline = { moveTo: addPoint, lineTo: addPoint, closePath() {} };
-    GeneShapeCreators.traceStandardGeneShape(outline, { strand }, 1, 24, true, true);
-
+    const { parts, className } = GeneShapeCreators.glyph({ strand }, 1, 24, { clipLeft: true, clipRight: true });
+    const points = parts[0].path.filter(command => command[0] !== 'Z').map(([, x, y]) => [x, y]);
     expect(points.every(([x, y]) => x >= 0 && x <= 1 && y >= 0 && y <= 24)).toBe(true);
     expect(points).toContainEqual([0.5, 4]);
     expect(points).toContainEqual([0.5, 20]);
-  });
-});
-
-describe('GeneShapeCreators Module', () => {
-  let content;
-
-  beforeAll(() => {
-    expect(fs.existsSync(MODULE_PATH)).toBe(true);
-    content = fs.readFileSync(MODULE_PATH, 'utf-8');
+    expect(className).toBe('gene-arrow left-truncated right-truncated');
   });
 
-  it('should be valid JS', () => {
-    expect(content.length).toBeGreaterThan(1000);
+  it.each(['-', '-1', -1])('points an unclipped reverse-strand glyph at the left edge for strand %s', strand => {
+    const { parts } = GeneShapeCreators.glyph({ type: 'CDS', strand }, 30, 10);
+    expect(parts[0].path).toContainEqual(['L', 0, 5]);
+    expect(parts[0].path).not.toContainEqual(['L', 30, 5]);
   });
 
-  it('should use strict mode', () => {
-    expect(content).toContain("'use strict'");
+  it('draws only the true directional tip across adjacent circular viewports', () => {
+    const feature = { type: 'CDS', strand: -1, start: 95, end: 10 };
+    const [before] = GeneShapeCreators.project(feature, { start: 88, end: 100 }, 100);
+    const [after] = GeneShapeCreators.project(feature, { start: 0, end: 12 }, 100);
+    expect(before).toMatchObject({ start: 95, end: 110, _genbankSourceFeature: feature });
+    expect(after).toMatchObject({ start: -5, end: 10, _genbankSourceFeature: feature });
+
+    const beforePath = GeneShapeCreators.glyph(before, 30, 10, { clipRight: true }).parts[0].path;
+    const afterPath = GeneShapeCreators.glyph(after, 30, 10, { clipLeft: true }).parts[0].path;
+    expect(beforePath).toContainEqual(['L', 0, 5]);
+    expect(afterPath).not.toContainEqual(['L', 0, 5]);
   });
 
-  it('should define GeneShapeCreators class', () => {
-    expect(content).toContain('class GeneShapeCreators');
-  });
-
-  it('should export via module.exports', () => {
-    expect(content).toContain('module.exports');
-  });
-
-  it('should export GeneShapeCreators class name', () => {
-    const exportLine = content.match(/module\.exports\s*=\s*(\S+)/);
-    expect(exportLine).not.toBeNull();
-    const exported = exportLine[1].replace(/;+$/, '');
-    expect(exported).toBe('GeneShapeCreators');
-  });
-
-  // List all required methods
-  const requiredMethods = [
-    'createSVGGeneGradient',
-    'createSpecializedGradients',
-    'createSVGGeneShape',
-    'shouldUseSpecializedShape',
-    'createSpecializedGeneShape',
-    'createPromoterShape',
-    'createTerminatorShape',
-    'createRegulatoryShape',
-    'createRepeatShape',
-    'createTRNAShape',
-    'createRRNAShape',
-    'createMRNAShape',
-    'createCommentShape',
-    'traceStandardGeneShape',
-    'createJaggedPromoterPath',
-    'createJaggedTerminatorPath',
-    'createJaggedRegulatoryPath',
-    'createJaggedRepeatPath',
-    'createJaggedRNAPath',
-    'createJaggedCommentPath',
-    'createSVGGeneText',
-    'addSVGGeneInteraction',
-  ];
-
-  for (const method of requiredMethods) {
-    it(`should define ${method} static method`, () => {
-      expect(content).toContain(`static ${method}(`);
+  it('uses default feature colors, source annotation colors, user-defined green and operon colors', () => {
+    const operon = { color: '#123456' };
+    expect(GeneShapeCreators.paint({ type: 'CDS' }, operon).fill).toBe('#123456');
+    expect(GeneShapeCreators.paint({ type: 'promoter' }, operon)).toMatchObject({
+      fill: '#2563eb',
+      accent: '#a855f7',
     });
-  }
-
-  it('should define SVG_NS constant', () => {
-    expect(content).toContain('http://www.w3.org/2000/svg');
+    const source = { type: 'rRNA', qualifiers: { ApEinfo_fwdcolor: ['#f80'] } };
+    expect(GeneShapeCreators.paint({ _genbankSourceFeature: source }, operon).fill).toBe('#ff8800');
+    source.userDefined = true;
+    expect(GeneShapeCreators.paint(source, operon).fill).toBe('#10b981');
+    expect(GeneShapeCreators.paint(source, operon, '#3b82f6').fill).toBe('#3b82f6');
   });
 
-  // Verify the migration: these methods should NOT exist in TrackRenderer anymore
-  describe('Dead code removal verification', () => {
-    const trackRendererPath = path.join(process.cwd(), 'src/renderer/modules/TrackRenderer.js');
-    let trContent;
+  it('traces the same multipart promoter in Canvas and SVG', () => {
+    const feature = { type: 'promoter', strand: -1 };
+    const glyph = GeneShapeCreators.glyph(feature, 30, 10);
+    const paint = GeneShapeCreators.paint(feature);
+    const traced = [];
+    const gradient = { addColorStop: vi.fn() };
+    const ctx = {
+      globalAlpha: 1,
+      createLinearGradient: () => gradient,
+      beginPath: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      moveTo: (...points) => traced.push(['M', ...points]),
+      lineTo: (...points) => traced.push(['L', ...points]),
+      bezierCurveTo: (...points) => traced.push(['C', ...points]),
+      closePath: () => traced.push(['Z']),
+    };
 
-    beforeAll(() => {
-      trContent = fs.readFileSync(trackRendererPath, 'utf-8');
-    });
-
-    it('TrackRenderer should import GeneShapeCreators', () => {
-      // The import may be through script tag, not module system
-      // The functions should be referenced as GeneShapeCreators.xxx or window.GeneShapeCreators
-      expect(trContent.includes('GeneShapeCreators')).toBe(true);
-    });
-
-    it('should no longer define traceStandardGeneShape inline', () => {
-      // After extraction, this should only appear as GeneShapeCreators.traceStandardGeneShape
-      const inlineDefCount = (trContent.match(/(?<!GeneShapeCreators\.)(traceStandardGeneShape)\s*\(/g) || []).length;
-      expect(inlineDefCount).toBe(0);
-    });
-  });
-
-  describe('Shape type detection logic', () => {
-    // Verify shouldUseSpecializedShape recognizes known types
-    const shapeTypes = ['promoter', 'terminator', 'regulatory', 'repeat', 'tRNA', 'rRNA', 'mRNA', 'comment'];
-
-    it('content should reference all specialized shape types', () => {
-      for (const type of shapeTypes) {
-        expect(content.includes(type), `Should reference ${type}`).toBe(true);
-      }
-    });
-  });
-
-  describe('SVG path generation', () => {
-    it('should generate SVG path strings (contains d= attribute patterns)', () => {
-      // All path creators should output SVG path 'd' attributes
-      expect(content).toContain('M ');
-      expect(content).toContain('L ');
-    });
-
-    it('should handle forward/reverse strand in jagged paths', () => {
-      // Jagged path creators have isForward parameter
-      expect(content).toContain('isForward');
-      expect(content).toContain('isLeftJagged');
-      expect(content).toContain('isRightJagged');
-    });
+    GeneShapeCreators.drawCanvas(ctx, glyph, paint, 1, 10);
+    expect(traced).toEqual(glyph.parts.flatMap(part => part.path));
+    expect(ctx.fill).toHaveBeenCalledTimes(2);
+    expect(ctx.stroke).toHaveBeenCalledTimes(1);
+    expect(gradient.addColorStop).toHaveBeenCalledWith(0, paint.fill);
+    expect(GeneShapeCreators.svgPaths(glyph, paint, 1)).toContain(`fill="${paint.accent}"`);
   });
 });

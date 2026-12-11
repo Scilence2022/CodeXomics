@@ -21,9 +21,6 @@
 // global lexical scope, and a duplicate top-level const kills the second script.
 const GLYPH_LEGEND_SVG_NS = 'http://www.w3.org/2000/svg';
 
-// Colour getGeneOperonInfo() forces on user-defined features
-const GLYPH_LEGEND_USER_DEFINED_COLOR = '#10b981';
-
 // Previews map 1 bp to 1 px inside a box this wide
 const GLYPH_LEGEND_PREVIEW_WIDTH = 200;
 
@@ -156,7 +153,7 @@ class FeatureGlyphLegend {
       intro.innerHTML = FeatureGlyphLegend.buildIntroHTML(context);
     }
 
-    grid.innerHTML = entries.map(entry => FeatureGlyphLegend.buildCardHTML(self, entry, context)).join('');
+    grid.innerHTML = entries.map(entry => FeatureGlyphLegend.buildCardHTML(entry)).join('');
 
     // Draw the previews through the real rendering pipeline
     grid.querySelectorAll('.glyph-legend-item').forEach((card, index) => {
@@ -218,9 +215,7 @@ class FeatureGlyphLegend {
     const maxStrokeWidth = settings?.maxBorderWidth !== undefined ? settings.maxBorderWidth : 1;
     const strokeWidth = Math.min(maxStrokeWidth, Math.max(0.3, Math.min(2, 1.5 * zoomFactor)));
 
-    // Promoters and terminators extend above their row; reserve the head room
-    // the track reserves for them (calculateGeneTrackLayout).
-    const topPadding = Math.max(2, Math.round(geneHeight * 0.8));
+    const topPadding = 4;
 
     return {
       settings,
@@ -247,11 +242,6 @@ class FeatureGlyphLegend {
   // Catalogue
   // ---------------------------------------------------------------------------
 
-  /**
-   * Feature catalogue. Descriptions are written per rendering mode because the
-   * SVG and Canvas renderers genuinely draw several types differently.
-   * @returns {Object[]}
-   */
   static getEntries() {
     return [
       {
@@ -260,12 +250,7 @@ class FeatureGlyphLegend {
         type: 'CDS',
         strand: 1,
         width: 120,
-        caption: 'Forward strand',
-        descriptions: {
-          svg: 'Protein-coding sequence. Right-pointing arrow whose head is 30% of the glyph width (capped at 15 px), filled with the gene colour and a 20% lighter tint.',
-          canvas:
-            'Protein-coding sequence. Right-pointing arrow whose head is 30% of the glyph width (capped at 15 px), filled with the gene colour and a 20% lighter tint.',
-        },
+        description: 'Arrow pointing toward the 3′ end of a forward-strand coding sequence.',
       },
       {
         key: 'cds-reverse',
@@ -273,12 +258,7 @@ class FeatureGlyphLegend {
         type: 'CDS',
         strand: -1,
         width: 120,
-        caption: 'Reverse strand',
-        descriptions: {
-          svg: 'Same arrow glyph mirrored to point left. Strand is the only difference from a forward CDS — colour never encodes strand.',
-          canvas:
-            'Same arrow glyph mirrored to point left. Strand is the only difference from a forward CDS — colour never encodes strand.',
-        },
+        description: 'Mirrored arrow pointing toward the 3′ end of a reverse-strand coding sequence.',
       },
       {
         key: 'gene',
@@ -286,11 +266,7 @@ class FeatureGlyphLegend {
         type: 'gene',
         strand: 1,
         width: 120,
-        descriptions: {
-          svg: 'General gene feature. Drawn with the identical directional arrow used for CDS — the track does not give gene and CDS different shapes or colours.',
-          canvas:
-            'General gene feature. Drawn with the identical directional arrow used for CDS — the track does not give gene and CDS different shapes or colours.',
-        },
+        description: 'Directional arrow for a gene annotation.',
       },
       {
         key: 'mrna',
@@ -298,11 +274,7 @@ class FeatureGlyphLegend {
         type: 'mRNA',
         strand: 1,
         width: 120,
-        descriptions: {
-          svg: 'Filled sine wave spanning the transcript, using the green mRNA gradient (#15803d → #4ade80). The outline takes the gene colour, darkened 20%.',
-          canvas:
-            'Canvas mode has no wave path: mRNA falls back to the directional arrow, filled with the green mRNA gradient (#15803d → #4ade80).',
-        },
+        description: 'Green wave spanning the transcript.',
       },
       {
         key: 'trna',
@@ -310,11 +282,7 @@ class FeatureGlyphLegend {
         type: 'tRNA',
         strand: 1,
         width: 120,
-        descriptions: {
-          svg: 'Hexagonal chevron (pointed at both ends above 20 px wide) with a vertical lime gradient (#a3e635 → #65a30d). Above 40 px a small accent dot is added near the tip.',
-          canvas:
-            'Simplified cloverleaf — a stem with three loops — filled with the green tRNA gradient (#166534 → #22c55e). Below 15 px it collapses to a rounded rectangle.',
-        },
+        description: 'Green hexagon with a dot toward the 3′ end when space permits.',
       },
       {
         key: 'rrna',
@@ -322,11 +290,7 @@ class FeatureGlyphLegend {
         type: 'rRNA',
         strand: 1,
         width: 120,
-        descriptions: {
-          svg: 'Capsule/pill with fully rounded ends and an emerald gradient (#34d399 → #059669). Above 30 px wide, two translucent horizontal stripes are drawn inside.',
-          canvas:
-            'Ellipse spanning the feature (80% of the row height), filled with the green rRNA gradient (#14532d → #16a34a). No stripes in Canvas mode.',
-        },
+        description: 'Rounded green capsule with two internal stripes when space permits.',
       },
       {
         key: 'promoter',
@@ -334,11 +298,7 @@ class FeatureGlyphLegend {
         type: 'promoter',
         strand: 1,
         width: 60,
-        descriptions: {
-          svg: 'Purple (#a855f7) circle at the transcription start plus an arrow that rises above the row and points along the strand. The track reserves extra head room for this overhang.',
-          canvas:
-            'Bent arrow drawn inside the row (no overhang above it), filled with the blue promoter gradient (#1e40af → #3b82f6).',
-        },
+        description: 'Purple dot at the start of a blue elbow arrow that follows the strand.',
       },
       {
         key: 'terminator',
@@ -346,11 +306,7 @@ class FeatureGlyphLegend {
         type: 'terminator',
         strand: 1,
         width: 60,
-        descriptions: {
-          svg: 'Red (#ef4444) lollipop centred on the feature: a vertical stem rising above the row with a filled circle on top. Stem width is 15% of the glyph width.',
-          canvas:
-            'T-shape drawn inside the row (no overhang above it), filled with the red terminator gradient (#7f1d1d → #dc2626).',
-        },
+        description: 'Red stem with a round cap at the center of the annotation.',
       },
       {
         key: 'regulatory',
@@ -358,11 +314,7 @@ class FeatureGlyphLegend {
         type: 'regulatory',
         strand: 1,
         width: 60,
-        descriptions: {
-          svg: 'Diamond/rhombus filled with the orange regulatory gradient (#c2410c → #f97316), outlined in the gene colour darkened 20%.',
-          canvas:
-            'Canvas mode has no diamond path: regulatory features fall back to the directional arrow, filled with the orange regulatory gradient (#c2410c → #f97316).',
-        },
+        description: 'Orange diamond spanning the annotated region.',
       },
       {
         key: 'repeat-region',
@@ -370,11 +322,7 @@ class FeatureGlyphLegend {
         type: 'repeat_region',
         strand: 1,
         width: 120,
-        descriptions: {
-          svg: 'Three stacked red (#ef4444) capsules spanning the feature; the capsules touch below 12 px row height and separate above it.',
-          canvas:
-            'Three stacked capsules spanning the feature, filled with the grey repeat gradient (#374151 → #6b7280).',
-        },
+        description: 'Three stacked red capsules spanning the repeat.',
       },
       {
         key: 'comment',
@@ -382,11 +330,7 @@ class FeatureGlyphLegend {
         type: 'comment',
         strand: 1,
         width: 120,
-        descriptions: {
-          svg: 'Purple speech bubble (comment gradient #7c3aed → #a855f7) with a small tail at the bottom right. Below 15 px wide it becomes a rounded rectangle with an indicator dot.',
-          canvas:
-            'Canvas mode has no bubble path: comments fall back to the directional arrow, filled with the purple comment gradient (#7c3aed → #a855f7).',
-        },
+        description: 'Purple speech bubble marking an annotation.',
       },
       {
         key: 'misc-feature',
@@ -394,40 +338,26 @@ class FeatureGlyphLegend {
         type: 'misc_feature',
         strand: 1,
         width: 120,
-        caption: 'Shared with note',
-        descriptions: {
-          svg: 'misc_feature and note use exactly the same speech bubble glyph as comment — the three types are interchangeable in the renderer.',
-          canvas:
-            'misc_feature and note use exactly the same glyph as comment — the directional arrow with the purple comment gradient.',
-        },
+        description: 'Purple speech bubble for miscellaneous features.',
       },
       {
-        key: 'other-type',
+        key: 'other',
         name: 'Other Feature Types',
         type: 'exon',
         strand: 1,
         width: 120,
-        caption: 'exon, ncRNA, source, …',
-        descriptions: {
-          svg: 'Any type without a dedicated glyph (exon, ncRNA, source, STS, …) falls back to the standard directional arrow with the gene colour.',
-          canvas:
-            'Any type without a dedicated glyph (exon, ncRNA, source, STS, …) falls back to the standard directional arrow with the gene colour.',
-        },
+        description: 'Feature types without a dedicated symbol use the standard arrow.',
       },
       {
         key: 'operon',
         name: 'Operon',
         type: 'CDS',
-        strand: 1,
         layout: 'operon',
         colorRole: 'operon',
-        widths: [52, 60, 46],
+        widths: [46, 54, 42],
         strands: [1, 1, -1],
-        descriptions: {
-          svg: 'Co-transcribed genes placed on one row (enable “Show operons on same row”). Every member is drawn with its own arrow but shares a single operon colour — that shared colour is what marks them as one operon.',
-          canvas:
-            'Co-transcribed genes placed on one row (enable “Show operons on same row”). Every member is drawn with its own arrow but shares a single operon colour — that shared colour is what marks them as one operon.',
-        },
+        description:
+          'Members share a color. Enable “Show operons on same row” to group them in the Genes & Features track.',
       },
       {
         key: 'user-defined',
@@ -436,10 +366,7 @@ class FeatureGlyphLegend {
         strand: 1,
         width: 120,
         colorRole: 'userDefined',
-        descriptions: {
-          svg: `Features you add in the app are forced to the success green (${GLYPH_LEGEND_USER_DEFINED_COLOR}) regardless of type, so they stand out from imported annotations.`,
-          canvas: `Features you add in the app are forced to the success green (${GLYPH_LEGEND_USER_DEFINED_COLOR}) regardless of type, so they stand out from imported annotations.`,
-        },
+        description: 'User-defined annotations use green and retain the shape of their feature type.',
       },
       {
         key: 'small-feature',
@@ -447,12 +374,7 @@ class FeatureGlyphLegend {
         type: 'CDS',
         strand: 1,
         width: 6,
-        caption: 'Zoomed out, under 8 px',
-        descriptions: {
-          svg: 'When a feature is narrower than 8 px the arrow collapses to a solid triangle pointing along the strand, and the label is dropped below 30 px.',
-          canvas:
-            'When a feature is narrower than 8 px the arrow collapses to a solid triangle pointing along the strand, and the label is dropped below 30 px.',
-        },
+        description: 'At widths below 8 px, the standard directional arrow becomes a triangle.',
       },
       {
         key: 'truncated',
@@ -461,12 +383,7 @@ class FeatureGlyphLegend {
         strand: 1,
         width: 150,
         truncate: 'right',
-        caption: 'Continues past the view edge',
-        descriptions: {
-          svg: 'A feature running past the edge of the view is clipped there and gets a jagged edge on that side, so a partly visible feature is never mistaken for a complete one.',
-          canvas:
-            'A feature running past the edge of the view is clipped there and gets a zigzag edge on that side, so a partly visible feature is never mistaken for a complete one.',
-        },
+        description: 'A jagged edge marks where the annotation continues beyond the viewport or sequence line.',
       },
     ];
   }
@@ -484,31 +401,19 @@ class FeatureGlyphLegend {
     const modeLabel = context.renderingMode === 'canvas' ? 'Canvas' : 'SVG';
     return `
       <p style="margin: 0 0 8px 0;">
-        Reference guide showing how each feature type is drawn in the Genes &amp; Features track.
-        Every preview is produced by the track's own renderer with your current track settings —
-        <strong>${modeLabel}</strong> rendering mode, ${context.geneHeight} px glyph height,
-        ${context.strokeWidth} px border, ${context.settings?.fontSize || 11} px labels.
+        Genes &amp; Features, Plasmid View and Sequence Track share the same symbols.
+        These previews use your Genes &amp; Features settings
+        (<strong>${modeLabel}</strong>, ${context.geneHeight} px glyph height,
+        ${context.strokeWidth} px border).
       </p>
       <p style="margin: 0;">
-        Shape is decided by the feature type; the colours listed below are fixed per type. The base
-        colour of arrow-shaped features (CDS, gene, other types) is <em>not</em> type-based — the track
-        assigns it per gene/operon from a rotating palette, so the same feature type appears in
-        different colours across the track. Previews use the first palette colour.
+        Specialized symbols have default colors. Standard arrows use the gene or operon palette.
+        Imported annotation colors and user-defined green take precedence. Plasmid View can also color features by strand.
       </p>
     `;
   }
 
-  /**
-   * One legend card. The preview container is filled in afterwards by the
-   * matching renderer.
-   * @param {Object} self    - TrackRenderer instance
-   * @param {Object} entry   - catalogue entry
-   * @param {Object} context - from getContext()
-   * @returns {string} HTML
-   */
-  static buildCardHTML(self, entry, context) {
-    const description = entry.descriptions[context.renderingMode] || entry.descriptions.svg;
-
+  static buildCardHTML(entry) {
     return `
       <div class="glyph-legend-item" data-glyph-key="${entry.key}" style="
         background: var(--bg-secondary);
@@ -521,8 +426,8 @@ class FeatureGlyphLegend {
         transition: transform 0.2s ease, box-shadow 0.2s ease;
       ">
         <div class="glyph-preview-container" style="
-          background: #fafafa;
-          border: 1px solid #e9ecef;
+          background: var(--bg-primary);
+          border: 1px solid var(--border-color);
           border-radius: 4px;
           padding: 10px;
           display: flex;
@@ -534,42 +439,10 @@ class FeatureGlyphLegend {
         </div>
         <div>
           <h4 style="margin: 0 0 4px 0; font-size: 14px; font-weight: 600; color: var(--text-primary);">${entry.name}</h4>
-          ${
-            entry.caption
-              ? `<div style="margin: 0 0 4px 0; font-size: 11px; color: var(--text-secondary);">${entry.caption}</div>`
-              : ''
-          }
-          <p style="margin: 0; font-size: 12px; color: var(--text-secondary); line-height: 1.5;">${description}</p>
-          <div style="
-            margin-top: 6px;
-            font-size: 10px;
-            color: #6c757d;
-            font-family: monospace;
-            padding: 3px 7px;
-            background: #f8f9fa;
-            border-radius: 3px;
-            display: inline-block;
-          ">${FeatureGlyphLegend.getMetaLabel(self, entry, context)}</div>
+          <p style="margin: 0; font-size: 12px; color: var(--text-secondary); line-height: 1.5;">${entry.description}</p>
         </div>
       </div>
     `;
-  }
-
-  /**
-   * Monospace meta line under each card.
-   * @param {Object} self
-   * @param {Object} entry
-   * @param {Object} context
-   * @returns {string}
-   */
-  static getMetaLabel(self, entry, context) {
-    if (entry.layout === 'operon') {
-      return `Type: ${entry.type} ×${entry.widths.length} · one row`;
-    }
-
-    const parts = FeatureGlyphLegend.getParts(self, entry, context);
-    const width = parts.reduce((max, part) => Math.max(max, part.width), 0);
-    return `Type: ${entry.type} · ${Math.round(width)} px wide`;
   }
 
   // ---------------------------------------------------------------------------
@@ -591,7 +464,7 @@ class FeatureGlyphLegend {
     const isUserDefined = entry.colorRole === 'userDefined';
 
     const operonInfo = {
-      color: isUserDefined ? GLYPH_LEGEND_USER_DEFINED_COLOR : palette[isOperon ? 1 % palette.length : 0],
+      color: isUserDefined ? GeneShapeCreators.userColor : palette[isOperon ? 1 % palette.length : 0],
       operonName: isOperon ? 'sample operon' : null,
       isInOperon: isOperon,
     };
@@ -668,35 +541,29 @@ class FeatureGlyphLegend {
     svg.style.flex = '0 0 auto';
 
     const defs = document.createElementNS(GLYPH_LEGEND_SVG_NS, 'defs');
-    GeneShapeCreators.createSpecializedGradients(defs);
     svg.appendChild(defs);
+    const gradientPrefix = `gene-legend-${++GeneShapeCreators.gradientScope}`;
 
-    FeatureGlyphLegend.getParts(self, entry, context).forEach((part, index) => {
-      const gradientId = `gene-gradient-legend-${entry.key}-${index}`;
-      GeneShapeCreators.createSVGGeneGradient(self, defs, gradientId, part.operonInfo.color);
-
+    FeatureGlyphLegend.getParts(self, entry, context).forEach(part => {
       const group = document.createElementNS(GLYPH_LEGEND_SVG_NS, 'g');
       group.setAttribute('class', `svg-gene-element ${part.gene.type.toLowerCase()}`);
       group.setAttribute('transform', `translate(${part.x}, ${topPadding})`);
 
       const shape = GeneShapeCreators.createSVGGeneShape(
-        self,
         part.gene,
         part.width,
         geneHeight,
-        gradientId,
         part.operonInfo,
-        part.isLeftTruncated,
-        part.isRightTruncated,
-        strokeWidth
+        { clipLeft: part.isLeftTruncated, clipRight: part.isRightTruncated },
+        strokeWidth,
+        defs,
+        gradientPrefix
       );
-      if (shape) {
-        group.appendChild(shape);
-      }
+      group.appendChild(shape);
 
       // The track labels a feature once it is wider than 30 px
-      if (part.width > 30 && self.genomeBrowser?.getQualifierValue) {
-        const geneText = GeneShapeCreators.createSVGGeneText(self, part.gene, part.width, geneHeight, settings);
+      if (part.width > 30) {
+        const geneText = GeneShapeCreators.createSVGGeneText(part.gene, part.width, geneHeight, settings);
         if (geneText) {
           group.appendChild(geneText);
         }

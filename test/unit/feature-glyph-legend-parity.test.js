@@ -5,7 +5,7 @@
  * by the track's own renderer with the track's own settings — not by a parallel
  * implementation with hard-coded sizes and colours. These tests pin the parts
  * that silently drift: glyph height, border width, shape dispatch, the operon
- * colour rule, and the descriptions that change with the rendering mode.
+ * colour rule, and the shared glyph descriptions.
  */
 import fs from 'fs';
 import path from 'path';
@@ -77,12 +77,6 @@ describe('Feature Glyph Legend parity with the genes track', () => {
       expect(FeatureGlyphLegend.getContext(renderer).strokeWidth).toBe(0.5);
     });
 
-    it('reserves the same head room the track reserves for promoters/terminators', () => {
-      const { renderer } = makeRenderer({ geneHeight: 24 });
-      // calculateGeneTrackLayout: Math.max(2, Math.round(geneHeight * 0.8))
-      expect(FeatureGlyphLegend.getContext(renderer).topPadding).toBe(19);
-    });
-
     it('follows the track rendering mode', () => {
       const { renderer } = makeRenderer({ renderingMode: 'canvas' });
       expect(FeatureGlyphLegend.getContext(renderer).renderingMode).toBe('canvas');
@@ -103,19 +97,17 @@ describe('Feature Glyph Legend parity with the genes track', () => {
       const [part] = FeatureGlyphLegend.getParts(renderer, entry, context);
 
       const trackShape = GeneShapeCreators.createSVGGeneShape(
-        renderer,
         part.gene,
         part.width,
         context.geneHeight,
-        'gene-gradient-track',
         part.operonInfo,
-        false,
-        false,
-        context.strokeWidth
-      );
+        {},
+        context.strokeWidth,
+        svg.querySelector('defs'),
+        'track-preview'
+      ).querySelector('path');
 
-      const previewShape = svg.querySelector('path.gene-arrow');
-      expect(previewShape).not.toBeNull();
+      const previewShape = svg.querySelector('.gene-arrow path');
       expect(previewShape.getAttribute('d')).toBe(trackShape.getAttribute('d'));
       expect(previewShape.getAttribute('stroke-width')).toBe(trackShape.getAttribute('stroke-width'));
     });
@@ -125,8 +117,8 @@ describe('Feature Glyph Legend parity with the genes track', () => {
       expect(previewFor(renderer, 'terminator').svg.querySelector('g.gene-terminator')).not.toBeNull();
       expect(previewFor(renderer, 'rrna').svg.querySelector('g.gene-rrna')).not.toBeNull();
       expect(previewFor(renderer, 'trna').svg.querySelector('g.gene-trna')).not.toBeNull();
-      expect(previewFor(renderer, 'mrna').svg.querySelector('path.gene-mrna')).not.toBeNull();
-      expect(previewFor(renderer, 'regulatory').svg.querySelector('path.gene-regulatory')).not.toBeNull();
+      expect(previewFor(renderer, 'mrna').svg.querySelector('.gene-mrna')).not.toBeNull();
+      expect(previewFor(renderer, 'regulatory').svg.querySelector('.gene-regulatory')).not.toBeNull();
       expect(previewFor(renderer, 'repeat-region').svg.querySelector('g.gene-repeat')).not.toBeNull();
       expect(previewFor(renderer, 'comment').svg.querySelector('g.gene-comment')).not.toBeNull();
       expect(previewFor(renderer, 'misc-feature').svg.querySelector('g.gene-comment')).not.toBeNull();
@@ -134,13 +126,13 @@ describe('Feature Glyph Legend parity with the genes track', () => {
 
     it('shows the triangle the track falls back to below 8 px', () => {
       const { svg } = previewFor(renderer, 'small-feature');
-      expect(svg.querySelector('path.gene-triangle')).not.toBeNull();
-      expect(svg.querySelector('path.gene-arrow')).toBeNull();
+      expect(svg.querySelector('.gene-triangle')).not.toBeNull();
+      expect(svg.querySelector('.gene-arrow')).toBeNull();
     });
 
     it('shows the jagged edge the track uses for features crossing the view edge', () => {
       const { svg } = previewFor(renderer, 'truncated');
-      expect(svg.querySelector('path.right-truncated')).not.toBeNull();
+      expect(svg.querySelector('.right-truncated')).not.toBeNull();
     });
 
     it('labels a glyph exactly when the track would (wider than 30 px)', () => {
@@ -151,9 +143,17 @@ describe('Feature Glyph Legend parity with the genes track', () => {
     it('sizes every glyph to the track glyph height', () => {
       const { entry, context } = previewFor(renderer, 'rrna');
       const [part] = FeatureGlyphLegend.getParts(renderer, entry, context);
-      const capsule = previewFor(renderer, 'rrna').svg.querySelector('rect');
-      // createRRNAShape: height - 2 * (height * 0.1)
-      expect(Number(capsule.getAttribute('height'))).toBeCloseTo(context.geneHeight * 0.8, 5);
+      const capsule = previewFor(renderer, 'rrna').svg.querySelector('.gene-rrna path');
+      expect(capsule.getAttribute('d')).toBe(
+        GeneShapeCreators.pathData(
+          GeneShapeCreators.band(
+            part.width,
+            context.geneHeight * 0.1,
+            context.geneHeight * 0.8,
+            context.geneHeight * 0.4
+          )
+        )
+      );
       expect(part.width).toBeGreaterThan(0);
     });
   });
@@ -212,31 +212,11 @@ describe('Feature Glyph Legend parity with the genes track', () => {
   });
 
   describe('descriptions match the active renderer', () => {
-    it('describes the SVG glyph in SVG mode and the Canvas glyph in Canvas mode', () => {
+    it('covers every shared specialized glyph', () => {
       const entries = FeatureGlyphLegend.getEntries();
-
-      entries.forEach(entry => {
-        expect(entry.descriptions.svg, `${entry.key} svg description`).toBeTruthy();
-        expect(entry.descriptions.canvas, `${entry.key} canvas description`).toBeTruthy();
-      });
-
-      // Types the two renderers genuinely draw differently must not share text
-      ['rrna', 'trna', 'promoter', 'terminator', 'mrna', 'regulatory', 'comment'].forEach(key => {
-        const entry = entries.find(e => e.key === key);
-        expect(entry.descriptions.svg, `${key} descriptions should differ per mode`).not.toBe(
-          entry.descriptions.canvas
-        );
-      });
-    });
-
-    it('covers every feature type the renderers special-case', () => {
-      const covered = new Set(FeatureGlyphLegend.getEntries().map(e => e.type.toLowerCase()));
-      ['promoter', 'terminator', 'regulatory', 'repeat_region', 'trna', 'rrna', 'mrna', 'misc_feature'].forEach(
-        type => {
-          expect(GeneShapeCreators.shouldUseSpecializedShape(type), `${type} is specialized`).toBe(true);
-          expect(covered.has(type), `legend covers ${type}`).toBe(true);
-        }
-      );
+      const covered = new Set(entries.map(entry => GeneShapeCreators.type(entry)));
+      expect(entries.every(entry => entry.description.length > 0)).toBe(true);
+      for (const type of Object.keys(GeneShapeCreators.styles)) expect(covered.has(type)).toBe(true);
     });
   });
 
