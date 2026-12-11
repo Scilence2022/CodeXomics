@@ -133,6 +133,11 @@ Provider keys use OS-backed credential storage. If that storage is unavailable,
 newly entered keys are available for the current session and the provider settings
 display a warning. Previously saved keys remain available when the OS store recovers.
 
+**Enable Providers:**
+
+- Each provider tab has an **Enabled** checkbox. Only enabled providers' models appear in the ChatBox model list
+- A provider can stay enabled only while its required fields (API key and default model) are saved; disabling a provider hides its models without deleting the stored key
+
 **Model Lists Stay Current:**
 
 - Each provider tab fetches its live model list once credentials are saved, so newly released models appear without an app update
