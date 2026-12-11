@@ -6,7 +6,9 @@
  * and the sequence edit queue; PlasmidView provides a rich, circularly-aware
  * map with directional arrowheads, collision-free lanes, anti-collision radial
  * callouts, restriction enzyme mapping, circular virtual digests, GC% profile,
- * primer overlays, and publication-ready SVG/PNG/GenBank exports.
+ * primer overlays, and publication-ready SVG/PNG/GenBank exports. Display and
+ * analysis controls live in the shared sidebar; feature and primer selection
+ * uses the same inspector panels as the linear tracks.
  */
 class PlasmidView {
   static CENTER_X = 320;
@@ -67,7 +69,7 @@ class PlasmidView {
     this.rotationDeg = 0;
     this.zoom = 1;
     this.expanded = false;
-    this.activeTab = 'features';
+    this.activeTab = 'enzymes';
     this.featureSearch = '';
     this.featureTypeFilter = 'all';
     this.enzymePreset = 'unique';
@@ -85,6 +87,8 @@ class PlasmidView {
     const ids = [
       'plasmidViewControl',
       'plasmidViewToggle',
+      'plasmidDisplaySection',
+      'plasmidAnalysisSection',
       'plasmidView',
       'plasmidViewRecord',
       'plasmidTopologyBadge',
@@ -93,9 +97,9 @@ class PlasmidView {
       'plasmidViewBody',
       'plasmidTopologyControl',
       'plasmidCircular',
-      'plasmidSaveGenBank',
-      'plasmidExportSvg',
-      'plasmidExportPng',
+      'exportPlasmidGenbankBtn',
+      'exportPlasmidSvgBtn',
+      'exportPlasmidPngBtn',
       'plasmidExpandToggle',
       'plasmidMapControls',
       'plasmidToggleLabels',
@@ -130,30 +134,15 @@ class PlasmidView {
       'plasmidTooltip',
       'plasmidHoverCoord',
       'plasmidMapLegend',
-      'plasmidTabCountFeatures',
       'plasmidTabCountEnzymes',
       'plasmidTabCountDigest',
       'plasmidTabCountPrimers',
-      'plasmidPanelFeatures',
       'plasmidPanelEnzymes',
       'plasmidPanelDigest',
       'plasmidPanelPrimers',
       'plasmidFeatureSearch',
       'plasmidTypeFilters',
       'plasmidFeature',
-      'plasmidFeatureList',
-      'plasmidFeatureDetail',
-      'plasmidDetailSwatch',
-      'plasmidDetailTitle',
-      'plasmidDetailBadges',
-      'plasmidFeatureLocation',
-      'plasmidFeatureSegments',
-      'plasmidFeatureQualifiers',
-      'plasmidAnnotationNote',
-      'plasmidEditAnnotation',
-      'plasmidCopyDNA',
-      'plasmidCopyAA',
-      'plasmidDeleteAnnotation',
       'plasmidEnzymePreset',
       'plasmidEnzymeMaxCuts',
       'plasmidEnzymeSearch',
@@ -168,8 +157,6 @@ class PlasmidView {
       'plasmidPrimerStatus',
       'plasmidAddPrimer',
       'plasmidPrimerList',
-      'plasmidAddFeature',
-      'plasmidEditQueue',
     ];
     this.elements = Object.fromEntries(ids.map(id => [id, root.getElementById(id)]));
     this._bindEvents();
@@ -187,12 +174,8 @@ class PlasmidView {
     const el = this.elements;
     const browser = this.browser;
 
-    el.plasmidViewToggle?.addEventListener('click', () => {
-      const next = el.plasmidView.hidden;
-      const tab = browser.tabManager?.getCurrentTabState();
-      if (tab) tab.plasmidViewOpen = next;
-      else this.open = next;
-      this.refresh();
+    el.plasmidViewToggle?.addEventListener('change', () => {
+      this.setOpen(el.plasmidViewToggle.checked);
     });
 
     el.plasmidCircular?.addEventListener('change', () => this.setFastaTopology());
@@ -202,20 +185,7 @@ class PlasmidView {
       this.selectFeature(feature, feature?.segments[0]);
     });
 
-    el.plasmidEditAnnotation?.addEventListener('click', () => {
-      if (this.selectedFeature) browser.editGeneAnnotation(this.selectedFeature);
-    });
-
-    el.plasmidCopyDNA?.addEventListener('click', () => this.copySelectedSequence('dna'));
-    el.plasmidCopyAA?.addEventListener('click', () => this.copySelectedSequence('aa'));
-    el.plasmidDeleteAnnotation?.addEventListener('click', () => this.deleteSelectedAnnotation());
-
-    el.plasmidAddFeature?.addEventListener('click', () => browser.showAddFeatureModal('misc_feature'));
     el.plasmidAddPrimer?.addEventListener('click', () => browser.showAddFeatureModal('primer'));
-    el.plasmidEditQueue?.addEventListener('click', () => browser.actionManager?.showActionList());
-    el.plasmidSaveGenBank?.addEventListener('click', () => this.saveGenBank());
-    el.plasmidExportSvg?.addEventListener('click', () => this.exportSvg());
-    el.plasmidExportPng?.addEventListener('click', () => this.exportPng());
 
     el.plasmidExpandToggle?.addEventListener('click', () => {
       this.expanded = !this.expanded;
@@ -226,11 +196,9 @@ class PlasmidView {
     });
 
     // Layer toggles
-    const bindToggle = (btn, prop, needsEnzymeScan = false) => {
-      btn?.addEventListener('click', () => {
-        this[prop] = !this[prop];
-        btn.classList.toggle('is-active', this[prop]);
-        btn.setAttribute('aria-pressed', String(this[prop]));
+    const bindToggle = (input, prop, needsEnzymeScan = false) => {
+      input?.addEventListener('change', () => {
+        this[prop] = input.checked;
         if (needsEnzymeScan) this._enzymeCacheKey = null;
         this.renderMapLayers();
       });
@@ -273,7 +241,7 @@ class PlasmidView {
     );
 
     // Inspector tabs
-    el.plasmidView?.querySelectorAll('[data-plasmid-tab]').forEach(tabBtn => {
+    el.plasmidAnalysisSection?.querySelectorAll('[data-plasmid-tab]').forEach(tabBtn => {
       tabBtn.addEventListener('click', () => this.setActiveTab(tabBtn.dataset.plasmidTab));
     });
 
@@ -343,7 +311,7 @@ class PlasmidView {
       const primerEl = event.target.closest('[data-primer]');
       if (primerEl) {
         const primer = this.primers[Number(primerEl.dataset.primer)];
-        if (primer) this.navigateToSegment({ start: primer.start, end: primer.end });
+        if (primer) this.selectPrimer(primer);
       }
     });
 
@@ -428,17 +396,48 @@ class PlasmidView {
     }
   }
 
+  setOpen(open, { revealControls = false } = {}) {
+    const next = Boolean(open) && this.available;
+    if (open && !this.available) {
+      this.browser.showNotification(this._t('Load a circular GenBank record or a FASTA record first.'), 'info');
+    }
+    const tab = this.browser.tabManager?.getCurrentTabState();
+    if (tab) tab.plasmidViewOpen = next;
+    else this.open = next;
+    this.refresh();
+    if (next && revealControls) this.browser.uiManager?.showPanel('plasmidDisplaySection');
+    return next;
+  }
+
+  toggle() {
+    return this.setOpen(!this.elements.plasmidView || this.elements.plasmidView.hidden, { revealControls: true });
+  }
+
+  showAnalysis(tabName = 'enzymes') {
+    if (!this.available) {
+      this.browser.showNotification(this._t('Plasmid analysis requires a circular sequence record.'), 'info');
+      return false;
+    }
+    this.setOpen(true, { revealControls: true });
+    if (!this.circular) {
+      this.browser.showNotification(this._t('Mark this FASTA record as circular in Display → Plasmid Map.'), 'info');
+      return false;
+    }
+    this.setActiveTab(tabName);
+    this.browser.uiManager?.showPanel('plasmidAnalysisSection');
+    return true;
+  }
+
   setActiveTab(tabName) {
-    const valid = ['features', 'enzymes', 'digest', 'primers'];
+    const valid = ['enzymes', 'digest', 'primers'];
     if (!valid.includes(tabName)) return;
     this.activeTab = tabName;
     const el = this.elements;
-    el.plasmidView?.querySelectorAll('[data-plasmid-tab]').forEach(btn => {
+    el.plasmidAnalysisSection?.querySelectorAll('[data-plasmid-tab]').forEach(btn => {
       const active = btn.dataset.plasmidTab === tabName;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-selected', String(active));
     });
-    if (el.plasmidPanelFeatures) el.plasmidPanelFeatures.hidden = tabName !== 'features';
     if (el.plasmidPanelEnzymes) el.plasmidPanelEnzymes.hidden = tabName !== 'enzymes';
     if (el.plasmidPanelDigest) el.plasmidPanelDigest.hidden = tabName !== 'digest';
     if (el.plasmidPanelPrimers) el.plasmidPanelPrimers.hidden = tabName !== 'primers';
@@ -458,10 +457,18 @@ class PlasmidView {
     const circular = browser.sourceFeatures?.[chromosome]?.topology === 'circular';
     const available = length > 0 && (circular || !isGenBank);
     const open = available && (tab?.plasmidViewOpen ?? this.open ?? false);
+    this.available = available;
+    this.circular = circular;
 
+    if (el.plasmidDisplaySection) el.plasmidDisplaySection.hidden = !available;
     if (el.plasmidViewControl) el.plasmidViewControl.hidden = !available;
     if (el.plasmidView) el.plasmidView.hidden = !open;
-    el.plasmidViewToggle?.setAttribute('aria-pressed', String(open));
+    if (el.plasmidViewToggle) el.plasmidViewToggle.checked = open;
+    if (el.plasmidMapControls) el.plasmidMapControls.hidden = !open;
+    if (el.plasmidAnalysisSection) el.plasmidAnalysisSection.hidden = !(open && circular);
+    for (const exportButton of [el.exportPlasmidGenbankBtn, el.exportPlasmidSvgBtn, el.exportPlasmidPngBtn]) {
+      if (exportButton) exportButton.disabled = !(open && circular);
+    }
     if (!open) return;
 
     const contextChanged =
@@ -515,7 +522,13 @@ class PlasmidView {
       this.renderFeatureList();
       this.renderPrimerList();
       this.updateDigest();
-      this.selectFeature(this.features.find(entry => entry.feature === this.selectedFeature));
+      this.selectFeature(
+        this.features.find(entry => entry.feature === this.selectedFeature),
+        undefined,
+        {
+          syncBrowser: false,
+        }
+      );
     }
 
     this.updateOverlayArcs();
@@ -545,6 +558,7 @@ class PlasmidView {
     const length = this.sequenceLength || 0;
     return sites
       .map(site => ({
+        source: site,
         id: site.primerId || site.id || '',
         name: site.name || site.qualifiers?.label || site.qualifiers?.gene || 'Primer',
         start: Number(site.start),
@@ -578,7 +592,6 @@ class PlasmidView {
         })
       );
     }
-    if (el.plasmidTabCountFeatures) el.plasmidTabCountFeatures.textContent = String(this.features.length);
     if (el.plasmidTabCountEnzymes) el.plasmidTabCountEnzymes.textContent = String(this.enzymes.length);
     if (el.plasmidTabCountPrimers) el.plasmidTabCountPrimers.textContent = String(this.primers.length);
     if (el.plasmidTabCountDigest) el.plasmidTabCountDigest.textContent = String(this.digestEnzymeNames.size);
@@ -598,7 +611,6 @@ class PlasmidView {
     const Exporter = this.browser.exportManager.getGenBankExporter();
     const exporter = new Exporter(this.browser);
     this.features = [];
-    const options = this.root.createDocumentFragment();
 
     for (const feature of this.browser.exportManager.getExportableFeatures(chromosome)) {
       if (feature.type === 'source') continue;
@@ -630,17 +642,12 @@ class PlasmidView {
         totalLength,
         wrapsOrigin,
       });
-      options.append(new Option(`${label} · ${segments[0].start.toLocaleString()}`, String(index)));
     }
+  }
 
-    const el = this.elements;
-    if (el.plasmidFeature) {
-      const empty = this.features.length ? 'Choose an annotation' : 'No mapped annotations';
-      const placeholder = new Option(this._t(empty), '');
-      placeholder.disabled = this.features.length > 0;
-      el.plasmidFeature.disabled = this.features.length === 0;
-      el.plasmidFeature.replaceChildren(placeholder, options);
-    }
+  getFeatureEntry(feature) {
+    const source = feature?._genbankSourceFeature || feature;
+    return this.features.find(entry => entry.feature === source);
   }
 
   updateEnzymes() {
@@ -1167,8 +1174,8 @@ class PlasmidView {
   }
 
   renderFeatureList() {
-    const list = this.elements.plasmidFeatureList;
-    if (!list) return;
+    const select = this.elements.plasmidFeature;
+    if (!select) return;
 
     const query = this.featureSearch;
     const typeFilter = this.featureTypeFilter;
@@ -1182,54 +1189,24 @@ class PlasmidView {
       return haystack.includes(query);
     });
 
-    if (!matches.length) {
-      const empty = this.root.createElement('p');
-      empty.className = 'plasmid-empty-state';
-      empty.textContent = this._t(this.features.length ? 'No matching annotations' : 'No mapped annotations');
-      list.replaceChildren(empty);
-      return;
-    }
-
-    const frag = this.root.createDocumentFragment();
-    for (const entry of matches) {
-      const item = this.root.createElement('button');
-      item.type = 'button';
-      item.role = 'option';
-      const isSelected = entry.feature === this.selectedFeature;
-      item.className = `plasmid-list-row${isSelected ? ' is-selected' : ''}`;
-      item.setAttribute('aria-selected', String(isSelected));
-      item.dataset.featureRow = String(entry.index);
-
-      const swatch = this.root.createElement('span');
-      swatch.className = 'plasmid-swatch';
-      const color = entry.color || this.engine.featureColor(entry.feature, entry.direction, this.colorMode);
-      swatch.style.backgroundColor = color.fill;
-
-      const main = this.root.createElement('span');
-      main.className = 'plasmid-row-main';
-      const title = this.root.createElement('strong');
-      title.className = 'plasmid-row-title';
-      title.textContent = entry.shortName;
-      const sub = this.root.createElement('span');
-      sub.className = 'plasmid-row-sub';
-      const strandIcon = entry.direction === 'reverse' ? '←' : entry.direction === 'forward' ? '→' : '·';
-      const firstSeg = entry.segments[0];
-      const lastSeg = entry.segments[entry.segments.length - 1];
-      const coordText = entry.wrapsOrigin
-        ? `${firstSeg.start.toLocaleString()}..${lastSeg.end.toLocaleString()} ↻`
-        : `${firstSeg.start.toLocaleString()}–${lastSeg.end.toLocaleString()}`;
-      sub.textContent = `${entry.type} · ${strandIcon} ${coordText}`;
-      main.append(title, sub);
-
-      const size = this.root.createElement('span');
-      size.className = 'plasmid-row-meta';
-      size.textContent = `${entry.totalLength.toLocaleString()} bp`;
-
-      item.append(swatch, main, size);
-      item.addEventListener('click', () => this.selectFeature(entry, entry.segments[0]));
-      frag.append(item);
-    }
-    list.replaceChildren(frag);
+    const placeholderText = matches.length
+      ? 'Choose an annotation to inspect'
+      : this.features.length
+        ? 'No matching annotations'
+        : 'No mapped annotations';
+    const placeholder = new Option(this._t(placeholderText), '');
+    placeholder.disabled = matches.length > 0;
+    const options = matches.map(entry => {
+      const location = entry.wrapsOrigin
+        ? `${entry.segments[0].start.toLocaleString()}..${entry.segments.at(-1).end.toLocaleString()} ↻`
+        : `${entry.segments[0].start.toLocaleString()}–${entry.segments.at(-1).end.toLocaleString()}`;
+      return new Option(`${entry.label} · ${location}`, String(entry.index));
+    });
+    select.disabled = matches.length === 0;
+    select.replaceChildren(placeholder, ...options);
+    const selected = this.features.indexOf(this.getFeatureEntry(this.selectedFeature));
+    select.value =
+      selected >= 0 && matches.includes(this.getFeatureEntry(this.selectedFeature)) ? String(selected) : '';
   }
 
   _syncEnzymeSelectionUI() {
@@ -1518,20 +1495,26 @@ class PlasmidView {
       size.className = 'plasmid-row-meta';
       size.textContent = `${(primer.end - primer.start + 1).toLocaleString()} nt`;
       btn.append(swatch, main, size);
-      btn.addEventListener('click', () => this.navigateToSegment({ start: primer.start, end: primer.end }));
+      btn.addEventListener('click', () => this.selectPrimer(primer));
       frag.append(btn);
     }
     list.replaceChildren(frag);
   }
 
-  showLinearFeature(feature) {
-    if (this.elements.plasmidView?.hidden || this.elements.plasmidViewBody?.hidden) return;
-    const source = feature._genbankSourceFeature || feature;
-    const entry = this.features.find(item => item.feature === source);
-    if (entry && this.selectedFeature !== source) this.selectFeature(entry);
+  selectPrimer(primer) {
+    this.navigateToSegment({ start: primer.start, end: primer.end });
+    this.browser.selectPrimer?.(primer.source || primer);
   }
 
-  selectFeature(entry, segment) {
+  showLinearFeature(feature) {
+    if (this.elements.plasmidView?.hidden || this.elements.plasmidViewBody?.hidden) return;
+    const entry = this.getFeatureEntry(feature);
+    if (entry && this.selectedFeature !== entry.feature) {
+      this.selectFeature(entry, undefined, { syncBrowser: false });
+    }
+  }
+
+  selectFeature(entry, segment, { syncBrowser = true } = {}) {
     const el = this.elements;
     this.selectedFeature = entry?.feature || null;
     const selected = this.features.indexOf(entry);
@@ -1539,11 +1522,6 @@ class PlasmidView {
 
     el.plasmidMapFeatures?.querySelectorAll('.is-selected').forEach(node => node.classList.remove('is-selected'));
     el.plasmidMapLabels?.querySelectorAll('.is-selected').forEach(node => node.classList.remove('is-selected'));
-    el.plasmidFeatureList?.querySelectorAll('.is-selected').forEach(node => {
-      node.classList.remove('is-selected');
-      node.setAttribute('aria-selected', 'false');
-    });
-
     if (selected >= 0) {
       el.plasmidMapFeatures
         ?.querySelectorAll(`[data-feature="${selected}"]`)
@@ -1551,137 +1529,27 @@ class PlasmidView {
       el.plasmidMapLabels
         ?.querySelectorAll(`[data-feature="${selected}"]`)
         .forEach(node => node.classList.add('is-selected'));
-      const row = el.plasmidFeatureList?.querySelector(`[data-feature-row="${selected}"]`);
-      if (row) {
-        row.classList.add('is-selected');
-        row.setAttribute('aria-selected', 'true');
-      }
     }
 
-    if (el.plasmidFeatureDetail) el.plasmidFeatureDetail.hidden = !entry;
-    if (el.plasmidFeatureLocation) {
-      el.plasmidFeatureLocation.textContent = entry
-        ? entry.feature.genbankLocation || entry.feature.location || ''
-        : '';
-    }
-    el.plasmidFeatureSegments?.replaceChildren();
-    if (el.plasmidEditAnnotation) el.plasmidEditAnnotation.hidden = !entry;
-    if (el.plasmidCopyDNA) el.plasmidCopyDNA.hidden = !entry;
-    if (el.plasmidDeleteAnnotation) el.plasmidDeleteAnnotation.hidden = !entry;
-
-    const note = entry?.feature.qualifiers?.note ?? entry?.feature.note;
-    if (el.plasmidAnnotationNote) {
-      el.plasmidAnnotationNote.textContent = Array.isArray(note) ? note.join('\n') : (note ?? '');
-    }
-
-    if (!entry) {
-      if (el.plasmidCopyAA) el.plasmidCopyAA.hidden = true;
-      el.plasmidFeatureQualifiers?.replaceChildren();
-      return;
-    }
-
-    const seq = this.sequences?.[this.chromosome] || '';
-    const featureDna = this.engine.extractFeatureSequence(seq, entry.segments, entry.strand);
-    const featureStats = this.engine.computeSequenceStats(featureDna);
-    const isCDS = entry.type.toLowerCase() === 'cds';
-    if (el.plasmidCopyAA) el.plasmidCopyAA.hidden = !isCDS;
-
-    if (el.plasmidDetailSwatch) {
-      const color = entry.color || this.engine.featureColor(entry.feature, entry.direction, this.colorMode);
-      el.plasmidDetailSwatch.style.backgroundColor = color.fill;
-    }
-    if (el.plasmidDetailTitle) el.plasmidDetailTitle.textContent = entry.shortName;
-    if (el.plasmidDetailBadges) {
-      const strandText = entry.direction === 'reverse' ? '−' : entry.direction === 'forward' ? '+' : '·';
-      const badgeTexts = [
-        entry.type,
-        `${strandText} ${entry.totalLength.toLocaleString()} bp`,
-        `${featureStats.gcPercent.toFixed(1)}% GC`,
-      ];
-      if (isCDS) {
-        const aaLen = Math.floor(entry.totalLength / 3);
-        badgeTexts.push(`${aaLen.toLocaleString()} aa`);
-      }
-      el.plasmidDetailBadges.replaceChildren(
-        ...badgeTexts.map(text => {
-          const span = this.root.createElement('span');
-          span.className = 'plasmid-detail-pill';
-          span.textContent = text;
-          return span;
-        })
-      );
-    }
-
-    // Structured qualifier list (cleanly omitting verbose/internal keys)
-    if (el.plasmidFeatureQualifiers) {
-      const skip = new Set(['note', 'translation', 'apeinfo_fwdcolor', 'apeinfo_revcolor', 'apeinfo_graphicformat']);
-      const dlFrag = this.root.createDocumentFragment();
-      const qualifiers = entry.feature.qualifiers || {};
-      for (const [key, rawVal] of Object.entries(qualifiers)) {
-        if (skip.has(key.toLowerCase())) continue;
-        const valText = Array.isArray(rawVal) ? rawVal.join('; ') : String(rawVal ?? '');
-        if (!valText.trim()) continue;
-        const dt = this.root.createElement('dt');
-        dt.textContent = `/${key}`;
-        const dd = this.root.createElement('dd');
-        dd.textContent = valText;
-        dlFrag.append(dt, dd);
-      }
-      el.plasmidFeatureQualifiers.replaceChildren(dlFrag);
-    }
-
-    if (el.plasmidFeatureSegments) {
-      for (const range of entry.segments) {
-        const button = this.root.createElement('button');
-        button.type = 'button';
-        button.className = 'btn btn-sm';
-        button.textContent = `${range.start.toLocaleString()}–${range.end.toLocaleString()}`;
-        button.addEventListener('click', () => this.navigateToSegment(range));
-        el.plasmidFeatureSegments.append(button);
-      }
-    }
-
-    if (segment) this.navigateToSegment(segment);
-  }
-
-  async copySelectedSequence(kind = 'dna') {
-    const entry = this.features.find(item => item.feature === this.selectedFeature);
     if (!entry) return;
-    const seq = this.sequences?.[this.chromosome] || '';
-    const dna = this.engine.extractFeatureSequence(seq, entry.segments, entry.strand);
-    if (!dna) return;
+    if (segment) this.navigateToSegment(segment);
+    if (!syncBrowser) return;
 
-    let payload = dna;
-    let label = 'DNA';
-    if (kind === 'aa') {
-      const existing = PlasmidView.firstQualifier(entry.feature.qualifiers?.translation);
-      const codonStart = Number(PlasmidView.firstQualifier(entry.feature.qualifiers?.codon_start) || 1);
-      payload = existing || this.engine.translateDNA(dna, codonStart);
-      label = 'protein';
-    }
-
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(payload);
-      }
-      this.browser.showNotification(
-        this._t('Copied {{name}} {{kind}} sequence ({{length}}).', {
-          name: entry.shortName,
-          kind: label,
-          length: `${payload.length.toLocaleString()} ${kind === 'aa' ? 'aa' : 'bp'}`,
-        }),
-        'success'
-      );
-    } catch (error) {
-      this.browser.showNotification(error.message, 'error');
+    const browser = this.browser;
+    if (browser.selectedGene?.gene !== entry.feature) browser.selectGene?.(entry.feature);
+    if (typeof browser.scheduleGeneDetailsPanelUpdate === 'function') {
+      browser.scheduleGeneDetailsPanelUpdate(entry.feature);
+    } else {
+      browser.populateGeneDetails?.(entry.feature);
+      browser.showGeneDetailsPanel?.();
     }
   }
 
-  deleteSelectedAnnotation() {
-    const feature = this.selectedFeature;
+  deleteSelectedAnnotation(feature = this.selectedFeature) {
     if (!feature) return;
-    const entry = this.features.find(item => item.feature === feature);
-    const name = entry?.shortName || PlasmidView.featureLabel(feature);
+    const entry = this.getFeatureEntry(feature);
+    const sourceFeature = entry?.feature || feature;
+    const name = entry?.shortName || PlasmidView.featureLabel(sourceFeature);
     if (typeof confirm === 'function') {
       const ok = confirm(this._t('Delete annotation "{{name}}"?', { name }));
       if (!ok) return;
@@ -1689,16 +1557,16 @@ class PlasmidView {
 
     const list = this.browser.currentAnnotations?.[this.chromosome];
     if (Array.isArray(list)) {
-      const idx = list.indexOf(feature);
+      const idx = list.indexOf(sourceFeature);
       if (idx >= 0) list.splice(idx, 1);
     }
     const userList = this.browser.userDefinedFeatures?.[this.chromosome];
     if (Array.isArray(userList)) {
-      const uidx = userList.indexOf(feature);
+      const uidx = userList.indexOf(sourceFeature);
       if (uidx >= 0) userList.splice(uidx, 1);
     }
 
-    if (this.browser.selectedGene?.gene === feature) {
+    if ([feature, sourceFeature].includes(this.browser.selectedGene?.gene)) {
       this.browser.clearGeneSelection?.();
     }
     this.selectedFeature = null;
@@ -1949,9 +1817,17 @@ class PlasmidView {
     };
   }
 
+  canExportMap() {
+    const available = Boolean(this.available && this.circular && !this.elements.plasmidView?.hidden);
+    if (!available) {
+      this.browser.showNotification(this._t('Open a circular plasmid map before exporting.'), 'info');
+    }
+    return available;
+  }
+
   async exportSvg() {
     const svg = this.elements.plasmidMap;
-    if (!svg || !this.chromosome) return;
+    if (!svg || !this.chromosome || !this.canExportMap()) return;
     try {
       const content = this.engine.buildStandaloneSvg(svg, this._resolveThemeColors());
       const defaultPath = `${this.chromosome.replace(/[^a-z0-9._-]+/gi, '_')}_plasmid_map.svg`;
@@ -1975,7 +1851,7 @@ class PlasmidView {
 
   async exportPng() {
     const svg = this.elements.plasmidMap;
-    if (!svg || !this.chromosome) return;
+    if (!svg || !this.chromosome || !this.canExportMap()) return;
     try {
       const content = this.engine.buildStandaloneSvg(svg, this._resolveThemeColors());
       const scale = 2;
@@ -2020,9 +1896,9 @@ class PlasmidView {
   }
 
   async saveGenBank() {
-    if (this.saving) return;
+    if (this.saving || !this.canExportMap()) return;
     const browser = this.browser;
-    const button = this.elements.plasmidSaveGenBank;
+    const button = this.elements.exportPlasmidGenbankBtn;
     const chromosome = this.chromosome;
     const source = browser.loadedGenomePath;
     this.saving = true;

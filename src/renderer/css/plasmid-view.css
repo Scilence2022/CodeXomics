@@ -1,6 +1,10 @@
 #plasmidViewControl[hidden],
 .plasmid-view [hidden],
-.plasmid-view[hidden] {
+.plasmid-view[hidden],
+.plasmid-sidebar-controls [hidden],
+.plasmid-analysis-content [hidden],
+#plasmidDisplaySection[hidden],
+#plasmidAnalysisSection[hidden] {
   display: none !important;
 }
 
@@ -20,7 +24,28 @@
   --plasmid-primer: #7c3aed;
   --plasmid-danger: #dc2626;
   --plasmid-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+}
 
+.plasmid-sidebar-controls,
+.plasmid-analysis-content {
+  --plasmid-surface: var(--bg-primary, #ffffff);
+  --plasmid-panel: var(--bg-secondary, #f8fafc);
+  --plasmid-elevated: var(--bg-tertiary, #f1f5f9);
+  --plasmid-border: var(--border-color, #e2e8f0);
+  --plasmid-forward: #3b82f6;
+  --plasmid-reverse: #10b981;
+  --plasmid-unknown: #64748b;
+  --plasmid-visible: #d97706;
+  --plasmid-selection: #2563eb;
+  --plasmid-digest: #06b6d4;
+  --plasmid-enzyme: #0369a1;
+  --plasmid-enzyme-unique: #be123c;
+  --plasmid-primer: #7c3aed;
+  --plasmid-danger: #dc2626;
+  --plasmid-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+}
+
+.plasmid-view {
   flex: 0 0 auto;
   padding: 10px clamp(10px, 2vw, 20px) 12px;
   border-bottom: 1px solid var(--plasmid-border);
@@ -29,7 +54,9 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .plasmid-view {
+  .plasmid-view,
+  .plasmid-sidebar-controls,
+  .plasmid-analysis-content {
     --plasmid-enzyme: #38bdf8;
     --plasmid-enzyme-unique: #fb7185;
     --plasmid-primer: #a78bfa;
@@ -39,7 +66,11 @@
 }
 
 [data-theme='dark'] .plasmid-view,
-[data-ui-style='midnight'] .plasmid-view {
+[data-theme='dark'] .plasmid-sidebar-controls,
+[data-theme='dark'] .plasmid-analysis-content,
+[data-ui-style='midnight'] .plasmid-view,
+[data-ui-style='midnight'] .plasmid-sidebar-controls,
+[data-ui-style='midnight'] .plasmid-analysis-content {
   --plasmid-enzyme: #38bdf8;
   --plasmid-enzyme-unique: #fb7185;
   --plasmid-primer: #a78bfa;
@@ -186,18 +217,8 @@
   cursor: pointer;
 }
 
-/* Main 2-column studio layout */
 .plasmid-view-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(320px, 430px);
-  gap: 14px;
-  align-items: stretch;
-}
-
-@media (max-width: 940px) {
-  .plasmid-view-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  display: block;
 }
 
 /* Map pane */
@@ -304,6 +325,85 @@
   font-size: 0.7rem;
 }
 
+.plasmid-sidebar-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.plasmid-sidebar-controls .plasmid-map-controls {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.plasmid-map-toggle {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--plasmid-border);
+}
+
+.plasmid-layer-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 8px;
+}
+
+.plasmid-sidebar-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.plasmid-sidebar-field .select {
+  width: 100%;
+}
+
+.plasmid-sidebar-steppers {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.plasmid-feature-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 9px;
+  border-top: 1px solid var(--plasmid-border);
+}
+
+.plasmid-analysis-content {
+  min-width: 0;
+}
+
+.plasmid-analysis-content .plasmid-tabs {
+  margin-bottom: 8px;
+  border: 1px solid var(--plasmid-border);
+  border-radius: var(--radius-md, 6px);
+  overflow: hidden;
+}
+
+.plasmid-analysis-content .plasmid-tab-panel {
+  flex: 0 1 auto;
+  max-height: 560px;
+  padding: 0;
+  overflow-y: auto;
+}
+
+.plasmid-analysis-content .plasmid-list {
+  flex: 0 1 auto;
+  max-height: 330px;
+}
+
 /* SVG Stage */
 .plasmid-map-stage {
   position: relative;
@@ -311,8 +411,8 @@
   align-items: center;
   justify-content: center;
   padding: 4px 8px;
-  min-height: 270px;
-  max-height: 335px;
+  min-height: 320px;
+  max-height: 420px;
   overflow: hidden;
   user-select: none;
 }
@@ -326,8 +426,8 @@
   display: block;
   width: 100%;
   height: 100%;
-  max-width: 560px;
-  max-height: 325px;
+  max-width: 620px;
+  max-height: 410px;
 }
 
 .plasmid-view.is-expanded #plasmidMap {
@@ -664,26 +764,10 @@
   color: var(--text-muted, var(--text-secondary));
 }
 
-/* Tabbed Inspector Pane */
-.plasmid-inspector {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  max-height: 415px;
-  background: var(--plasmid-surface);
-  border: 1px solid var(--plasmid-border);
-  border-radius: var(--radius-lg, 8px);
-  box-shadow: var(--shadow-sm);
-  overflow: hidden;
-}
-
-.plasmid-view.is-expanded .plasmid-inspector {
-  max-height: 685px;
-}
-
+/* Shared sidebar analysis tabs */
 .plasmid-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   border-bottom: 1px solid var(--plasmid-border);
   background: var(--plasmid-panel);
 }
@@ -895,110 +979,9 @@
   color: var(--text-secondary);
 }
 
-/* Feature Detail Card */
-.plasmid-detail-card {
-  flex: 0 0 auto;
-  max-height: 225px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 9px 10px;
-  border-radius: var(--radius-md, 6px);
-  border: 1px solid var(--plasmid-border);
-  background: var(--plasmid-panel);
-}
-
-.plasmid-detail-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.plasmid-detail-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: 0.85rem;
-}
-
-.plasmid-detail-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.plasmid-detail-pill {
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--plasmid-surface);
-  border: 1px solid var(--plasmid-border);
-  font-size: 0.68rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
 .plasmid-mono {
   font-family: var(--plasmid-mono);
   font-size: 0.74rem;
-}
-
-#plasmidFeatureLocation,
-#plasmidAnnotationNote {
-  margin: 0;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
-#plasmidAnnotationNote {
-  font-size: 0.77rem;
-  white-space: pre-wrap;
-}
-
-.plasmid-qualifiers {
-  margin: 0;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 2px 8px;
-  font-size: 0.74rem;
-}
-
-.plasmid-qualifiers:empty {
-  display: none;
-}
-
-.plasmid-qualifiers dt {
-  font-family: var(--plasmid-mono);
-  color: var(--text-muted, var(--text-secondary));
-  white-space: nowrap;
-}
-
-.plasmid-qualifiers dd {
-  margin: 0;
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-}
-
-.plasmid-detail-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding-top: 4px;
-  border-top: 1px solid var(--plasmid-border);
-}
-
-.plasmid-btn-danger {
-  color: var(--plasmid-danger);
-  border-color: color-mix(in srgb, var(--plasmid-danger) 35%, var(--plasmid-border));
-}
-
-.plasmid-btn-danger:hover {
-  background: color-mix(in srgb, var(--plasmid-danger) 12%, transparent);
 }
 
 /* Enzymes Tab */

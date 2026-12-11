@@ -1059,7 +1059,7 @@ class FileManager {
     for (let offset = 0; offset < data.length; ) {
       const newline = data.indexOf('\n', offset);
       const lineEnd = newline === -1 ? data.length : newline;
-      const line = data.slice(offset, lineEnd);
+      const line = data.slice(offset, lineEnd).replace(/\r$/, '');
       const trimmed = line.trim();
       offset = lineEnd + 1;
 
@@ -1745,7 +1745,10 @@ Original error: ${error.message}`;
         }
         // Split list separators before decoding so a literal %2C remains
         // distinct from a comma separating two values, such as two Parents.
-        const parts = attr.slice(equalsIndex + 1).split(',').map(decodeGff);
+        const parts = attr
+          .slice(equalsIndex + 1)
+          .split(',')
+          .map(decodeGff);
         qualifiers[key] = parts.join(',');
         if (parts.length > 1) gff3AttributeValues[key] = parts;
       }

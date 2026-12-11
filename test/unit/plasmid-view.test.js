@@ -52,8 +52,12 @@ function attachView(browser) {
   };
   Object.assign(browser, {
     showAddFeatureModal: vi.fn(),
-    editGeneAnnotation: vi.fn(),
-    actionManager: { showActionList: vi.fn() },
+    selectGene: vi.fn(gene => {
+      browser.selectedGene = { gene, operonInfo: null };
+    }),
+    scheduleGeneDetailsPanelUpdate: vi.fn(),
+    selectPrimer: vi.fn(),
+    uiManager: { showPanel: vi.fn() },
     finalizeSequenceSelection: vi.fn(),
     clearSequenceSelection: vi.fn(),
     refreshCurrentView: vi.fn(),
@@ -82,7 +86,12 @@ const el = id => document.getElementById(id);
 describe('Plasmid view', () => {
   beforeEach(() => {
     const markup = new DOMParser().parseFromString(workspaceHtml, 'text/html');
-    document.body.replaceChildren(markup.getElementById('plasmidViewControl'), markup.getElementById('plasmidView'));
+    document.body.replaceChildren(
+      markup.getElementById('plasmidDisplaySection'),
+      markup.getElementById('plasmidAnalysisSection'),
+      markup.getElementById('plasmidView'),
+      markup.getElementById('exportDropdownMenu')
+    );
   });
 
   it('maps both sides of a reverse cross-origin feature to the matching linear intervals', async () => {
@@ -101,8 +110,12 @@ describe('Plasmid view', () => {
       { chromosome: 'CIRCLE', position: 1, displayPosition: 0 },
       { chromosome: 'CIRCLE', position: 3, displayPosition: 2 }
     );
-    expect(el('plasmidFeatureLocation').textContent).toBe('complement(join(21..24,1..3))');
-    el('plasmidFeatureSegments').firstElementChild.click();
+    const feature = browser.currentAnnotations.CIRCLE[0];
+    expect(browser.selectGene).toHaveBeenCalledWith(feature);
+    expect(browser.scheduleGeneDetailsPanelUpdate).toHaveBeenCalledWith(feature);
+    const entry = view.getFeatureEntry(feature);
+    expect(entry.feature.genbankLocation || entry.feature.location).toBe('complement(join(21..24,1..3))');
+    view.navigateToSegment(entry.segments[0]);
     expect(browser.navigationManager.navigateToPosition).toHaveBeenLastCalledWith('CIRCLE', 21, 24);
 
     activateTab(1);
@@ -115,7 +128,14 @@ describe('Plasmid view', () => {
     expect(el('plasmidView').hidden).toBe(true);
   });
 
-  it('uses explicit FASTA topology and the existing add annotation and edit queue controls', () => {
+  it('preserves feature qualifiers and compound locations in CRLF GenBank records', async () => {
+    const browser = await parse(fixture.replace(/\n/g, '\r\n'));
+    const feature = browser.currentAnnotations.CIRCLE[0];
+    expect(feature.qualifiers).toMatchObject({ label: 'Existing label', note: ['Primary note', 'Second note'] });
+    expect(feature.location).toBe('complement(join(21..24,1..3))');
+  });
+
+  it('uses explicit FASTA topology and enables the shared plasmid export controls', () => {
     const browser = {
       currentSequence: { CONTIG: 'acgt', OTHER: 'gggg' },
       currentChromosome: 'CONTIG',
@@ -128,24 +148,23 @@ describe('Plasmid view', () => {
     expect(el('plasmidViewBody').hidden).toBe(false);
     expect(browser.sourceFeatures.CONTIG.topology).toBe('circular');
     expect(browser.sourceFeatures.OTHER).toBeUndefined();
-    el('plasmidAddFeature').click();
-    el('plasmidEditQueue').click();
-    expect(browser.showAddFeatureModal).toHaveBeenCalledWith('misc_feature');
-    expect(browser.actionManager.showActionList).toHaveBeenCalledOnce();
+    expect(el('exportPlasmidGenbankBtn').disabled).toBe(false);
+    expect(el('exportPlasmidSvgBtn').disabled).toBe(false);
+    expect(el('exportPlasmidPngBtn').disabled).toBe(false);
     expect(browser.exportManager.buildGenBankExport({ chromosomes: ['CONTIG'] }).content).toMatch(/LOCUS.*circular/);
     el('plasmidCircular').click();
     expect(el('plasmidViewBody').hidden).toBe(true);
     expect(browser.sourceFeatures.CONTIG.topology).toBeUndefined();
   });
 
-  it('opens the selected feature for editing and saves only its record with the original compound coordinates', async () => {
+  it('uses shared feature inspection and saves only its record with the original compound coordinates', async () => {
     const browser = await parse(fixture);
     const { view } = attachView(browser);
     el('plasmidViewToggle').click();
     const feature = browser.currentAnnotations.CIRCLE[0];
-    view.showLinearFeature(feature);
-    el('plasmidEditAnnotation').click();
-    expect(browser.editGeneAnnotation).toHaveBeenCalledWith(feature);
+    view.selectFeature(view.getFeatureEntry(feature));
+    expect(browser.selectGene).toHaveBeenCalledWith(feature);
+    expect(browser.scheduleGeneDetailsPanelUpdate).toHaveBeenCalledWith(feature);
     feature.qualifiers.label = 'Reviewed';
     feature.qualifiers.note[0] = 'New note';
 
@@ -173,7 +192,7 @@ describe('Plasmid view', () => {
     });
   });
 
-  it('supports layer toggles, rotation, zoom, feature filtering, copy DNA/AA, and annotation deletion', async () => {
+  it('supports sidebar layers, rotation, zoom, annotation filtering, shared inspection, and deletion', async () => {
     const richFixture = [
       'LOCUS       pTEST 120 bp DNA circular',
       'FEATURES             Location/Qualifiers',
@@ -192,7 +211,7 @@ describe('Plasmid view', () => {
 
     const browser = await parse(richFixture);
     browser.refreshTrackDisplay = vi.fn();
-    attachView(browser);
+    const { view } = attachView(browser);
     el('plasmidViewToggle').click();
 
     // GC ring toggle renders GC paths
@@ -212,39 +231,23 @@ describe('Plasmid view', () => {
     el('plasmidZoomReset').click();
     expect(el('plasmidMapStage').hasAttribute('transform')).toBe(false);
 
-    // Feature filtering narrows list
+    // Feature filtering narrows the navigation choices; selection opens shared Gene Details.
     el('plasmidFeatureSearch').value = 'gfp';
     el('plasmidFeatureSearch').dispatchEvent(new Event('input'));
-    const rows = [...el('plasmidFeatureList').querySelectorAll('.plasmid-list-row')];
-    expect(rows).toHaveLength(1);
-    rows[0].click();
+    expect(el('plasmidFeature').options).toHaveLength(2);
+    const gfp = browser.currentAnnotations.pTEST.find(feature => feature.qualifiers?.label === 'gfp');
+    el('plasmidFeature').value = String(view.getFeatureEntry(gfp).index);
+    el('plasmidFeature').dispatchEvent(new Event('change'));
+    expect(browser.selectGene).toHaveBeenCalledWith(gfp);
+    expect(browser.scheduleGeneDetailsPanelUpdate).toHaveBeenCalledWith(gfp);
 
-    // CDS selected -> Copy DNA and Copy AA available
-    expect(el('plasmidCopyDNA').hidden).toBe(false);
-    expect(el('plasmidCopyAA').hidden).toBe(false);
-    expect(el('plasmidFeatureQualifiers').textContent).toContain('/product');
-
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal('navigator', { clipboard: { writeText } });
-    try {
-      el('plasmidCopyDNA').click();
-      await Promise.resolve();
-      expect(writeText).toHaveBeenCalledWith(browser.currentSequence.pTEST.slice(24, 84).toUpperCase());
-
-      el('plasmidCopyAA').click();
-      await Promise.resolve();
-      expect(writeText.mock.calls[1][0]).toMatch(/^M/);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-
-    // Delete annotation removes feature and refreshes tracks
+    // The shared inspector action removes the annotation and refreshes tracks.
     vi.stubGlobal(
       'confirm',
       vi.fn(() => true)
     );
     try {
-      el('plasmidDeleteAnnotation').click();
+      view.deleteSelectedAnnotation({ ...gfp, _genbankSourceFeature: gfp });
     } finally {
       vi.unstubAllGlobals();
     }
@@ -276,11 +279,13 @@ describe('Plasmid view', () => {
     // Primers overlay & tab
     expect(el('plasmidMapPrimers').querySelectorAll('path')).toHaveLength(1);
     expect(el('plasmidTabCountPrimers').textContent).toBe('1');
-    el('plasmidView').querySelector('[data-plasmid-tab="primers"]').click();
+    el('plasmidAnalysisSection').querySelector('[data-plasmid-tab="primers"]').click();
     expect(el('plasmidPrimerList').textContent).toContain('Fwd_check');
+    el('plasmidPrimerList').querySelector('button').click();
+    expect(browser.selectPrimer).toHaveBeenCalledWith(expect.objectContaining({ name: 'Fwd_check' }));
 
     // Enzymes tab finds EcoRI, BamHI, HindIII as unique cutters
-    el('plasmidView').querySelector('[data-plasmid-tab="enzymes"]').click();
+    el('plasmidAnalysisSection').querySelector('[data-plasmid-tab="enzymes"]').click();
     const enzymeRows = [...el('plasmidEnzymeList').querySelectorAll('.plasmid-enzyme-row')];
     const ecoRow = enzymeRows.find(r => r.textContent.includes('EcoRI'));
     const bamRow = enzymeRows.find(r => r.textContent.includes('BamHI'));

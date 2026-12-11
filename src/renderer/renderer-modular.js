@@ -1261,6 +1261,18 @@ class GenomeBrowser {
     document
       .getElementById('exportCurrentViewBtn')
       .addEventListener('click', () => this.exportManager.exportCurrentViewAsFasta());
+    document.getElementById('exportPlasmidGenbankBtn').addEventListener('click', () => {
+      this.uiManager.closeExportDropdown();
+      void this.plasmidView.saveGenBank();
+    });
+    document.getElementById('exportPlasmidSvgBtn').addEventListener('click', () => {
+      this.uiManager.closeExportDropdown();
+      void this.plasmidView.exportSvg();
+    });
+    document.getElementById('exportPlasmidPngBtn').addEventListener('click', () => {
+      this.uiManager.closeExportDropdown();
+      void this.plasmidView.exportPng();
+    });
     document.getElementById('captureFullScreenshotBtn').addEventListener('click', () => {
       this.uiManager.closeExportDropdown();
       this.screenshotManager.captureFullApplicationScreenshot();
@@ -3077,6 +3089,14 @@ class GenomeBrowser {
       this.uiManager.showPanel(panelId);
     });
 
+    ipcRenderer.on('toggle-plasmid-view', () => {
+      this.plasmidView.toggle();
+    });
+
+    ipcRenderer.on('show-plasmid-analysis', () => {
+      this.plasmidView.showAnalysis();
+    });
+
     ipcRenderer.on('show-all-panels', () => {
       this.uiManager.showAllPanels();
     });
@@ -3432,6 +3452,15 @@ class GenomeBrowser {
     });
     ipcRenderer.on('menu-export-genbank', () => {
       this.exportManager.exportAsGenBank();
+    });
+    ipcRenderer.on('menu-export-plasmid-genbank', () => {
+      void this.plasmidView.saveGenBank();
+    });
+    ipcRenderer.on('menu-export-plasmid-svg', () => {
+      void this.plasmidView.exportSvg();
+    });
+    ipcRenderer.on('menu-export-plasmid-png', () => {
+      void this.plasmidView.exportPng();
     });
     ipcRenderer.on('menu-export-cds', () => {
       this.exportManager.exportCDSAsFasta();
@@ -5886,11 +5915,17 @@ class GenomeBrowser {
     if (!geneDetailsContent) return;
 
     // Get basic gene information
-    const geneNameQualifier = ['gene', 'locus_tag', 'product'].find(key => gene.qualifiers?.[key]);
+    const geneNameQualifier = ['gene', 'label', 'locus_tag', 'product'].find(key => gene.qualifiers?.[key]);
     const geneName = String(gene.qualifiers?.[geneNameQualifier] || 'Unknown Gene');
     const geneType = gene.type;
-    const position = this.escapeHtml(`${gene.start.toLocaleString()}-${gene.end.toLocaleString()}`);
-    const length = (gene.end - gene.start + 1).toLocaleString();
+    const plasmidEntry = this.plasmidView?.getFeatureEntry(gene);
+    const featureLocation = gene.genbankLocation || gene.location;
+    const position = this.escapeHtml(
+      typeof featureLocation === 'string' && featureLocation
+        ? featureLocation
+        : `${gene.start.toLocaleString()}-${gene.end.toLocaleString()}`
+    );
+    const length = (plasmidEntry?.totalLength ?? gene.end - gene.start + 1).toLocaleString();
     const strand = gene.strand === -1 || gene.strand === '-' ? 'Reverse (-)' : 'Forward (+)';
 
     const currentChr = this.currentChromosome || document.getElementById('chromosomeSelect')?.value;
@@ -6027,6 +6062,25 @@ class GenomeBrowser {
                 <button class="btn gene-zoom-btn gene-action-btn">
                     <i class="fas fa-search-plus"></i> Zoom to
                 </button>
+                ${
+                  plasmidEntry?.segments.length > 1
+                    ? plasmidEntry.segments
+                        .map(
+                          (segment, index) => `
+                <button class="btn gene-segment-btn gene-action-btn" data-segment-index="${index}" title="Go to GenBank segment ${index + 1}">
+                    <i class="fas fa-location-arrow"></i> ${segment.start.toLocaleString()}–${segment.end.toLocaleString()}
+                </button>`
+                        )
+                        .join('')
+                    : ''
+                }
+                ${
+                  plasmidEntry
+                    ? `<button class="btn gene-delete-btn gene-action-btn" title="Delete this annotation from the current record">
+                    <i class="fas fa-trash"></i> Delete Annotation
+                </button>`
+                    : ''
+                }
                 <div id="deep-research-report-container" style="display: contents;"></div>
                 <button class="btn gene-deep-research-btn gene-action-btn" title="Open Deep Research for this gene">
                     <i class="fas fa-search-plus"></i> Deep Research
@@ -6199,6 +6253,15 @@ class GenomeBrowser {
     for (const [selector, handler] of actions) {
       geneDetailsContent.querySelector(selector)?.addEventListener('click', handler);
     }
+    geneDetailsContent.querySelectorAll('.gene-segment-btn').forEach(button => {
+      button.addEventListener('click', () => {
+        const segment = plasmidEntry?.segments[Number(button.dataset.segmentIndex)];
+        if (segment) this.plasmidView.navigateToSegment(segment);
+      });
+    });
+    geneDetailsContent.querySelector('.gene-delete-btn')?.addEventListener('click', () => {
+      this.plasmidView.deleteSelectedAnnotation(gene);
+    });
     geneDetailsContent.querySelector('#geneNoteTextarea')?.addEventListener('blur', () => this.saveGeneNote(geneId));
     geneDetailsContent.querySelector('#geneAttachmentsList')?.addEventListener('click', event => {
       const button = event.target.closest('.gene-attachment-btn');
