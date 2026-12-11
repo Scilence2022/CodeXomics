@@ -646,6 +646,17 @@ class UIManager {
     this.genomeBrowser.sequenceUtils?.toggleSequenceTrackCollapse();
   }
 
+  updateSequenceToolbarDisplay() {
+    const toolbar = document.getElementById('sequenceToolbar');
+    const toggle = document.getElementById('toggleSequenceToolbarDisplay');
+    if (!toolbar || !toggle) return;
+
+    const preference = this.genomeBrowser.configManager?.get('ui.sequenceToolbarIconsOnly');
+    const iconsOnly = (preference ?? document.body.classList.contains('genome-toolbar-icons-only')) === true;
+    toolbar.classList.toggle('genome-toolbar-icons-only', iconsOnly);
+    toggle.setAttribute('aria-pressed', String(iconsOnly));
+  }
+
   updateSequencePanelLayout() {
     const viewer = document.getElementById('viewerContainer');
     const section = document.getElementById('sequenceDisplaySection');
@@ -921,6 +932,19 @@ class UIManager {
       this.updateSequencePanelLayout();
       window.dispatchEvent(new Event('resize'));
     });
+
+    const toggle = document.getElementById('toggleSequenceToolbarDisplay');
+    if (toggle) {
+      const config = browser.configManager;
+      const restoreDisplay = config.waitForInit().then(() => this.updateSequenceToolbarDisplay());
+      toggle.addEventListener('click', async () => {
+        await restoreDisplay;
+        await config.set('ui.sequenceToolbarIconsOnly', toggle.getAttribute('aria-pressed') !== 'true');
+        this.updateSequenceToolbarDisplay();
+        window.dispatchEvent(new Event('resize'));
+        await config.saveConfig();
+      });
+    }
   }
 
   initializeHorizontalSplitter() {

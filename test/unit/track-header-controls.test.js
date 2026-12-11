@@ -107,6 +107,7 @@ describe('Track header controls', () => {
       'toggleSequenceCopyFormatBtn',
       'sequenceSettingsBtn',
       'copySequenceHeaderBtn',
+      'toggleSequenceToolbarDisplay',
       'toggleSequenceDockBtn',
       'toggleSequenceCollapseBtn',
     ]);
@@ -115,6 +116,7 @@ describe('Track header controls', () => {
       'togglePrimerSequenceBtn',
       'toggleComplementaryStrandBtn',
       'toggleSequenceCopyFormatBtn',
+      'toggleSequenceToolbarDisplay',
     ];
     buttons.forEach(button => {
       expect(button.parentElement.classList.contains('toolbar-section')).toBe(true);
