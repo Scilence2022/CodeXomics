@@ -131,14 +131,14 @@ describe('Track header controls', () => {
     const fixture = document.createElement('div');
     fixture.innerHTML = html;
 
-    const icons = [...fixture.querySelectorAll('.sequence-controls .genome-toolbar-button i')].map(icon =>
-      icon.className.replace('fas ', '')
+    const icons = [...fixture.querySelectorAll('.sequence-controls .genome-toolbar-button > :is(i, svg)')].map(
+      icon => icon.querySelector('path')?.getAttribute('d') || icon.className.replace('fas ', '')
     );
     expect(icons).toEqual([
       'fa-compress',
-      'fa-cubes',
-      'fa-crosshairs',
-      'fa-right-left',
+      'M3.2 14 8.5 5 13.5 15 16.8 8',
+      'M2 6h13m-3-3 3 3-3 3M2 15h16M5 11v4m4-4v4m4-4v4m4-4v4',
+      'M2 6h16m-3-3 3 3-3 3M18 14H2m3-3-3 3 3 3M7 6v8m3-8v8m3-8v8',
       'fa-align-left',
       'fa-cog',
       'fa-copy',

@@ -585,16 +585,15 @@ class TrackRenderer {
    * Convert a selected display-space interval into the public 1-based,
    * inclusive selection model used by features, actions, and UI forms.
    */
-  createManualSelectionFromDisplayRange(start, end, source, chromosome = null) {
+  createManualSelectionFromDisplayRange(start, end, source, chromosome = null, options = {}) {
     const selectedChromosome = chromosome || this.genomeBrowser.currentChromosome;
     const displayStart = Math.min(start, end);
     const displayEnd = Math.max(start, end);
-    const sequenceLength = this.getSequenceLength(selectedChromosome);
-    const circular = this.isCircularModeEnabled() && sequenceLength > 0;
-
-    const sourceSegments = circular
-      ? this.getViewportSegments({ start: displayStart, end: displayEnd + 1 }, selectedChromosome)
-      : [{ sourceStart: displayStart, sourceEnd: displayEnd + 1 }];
+    const sourceSegments = this.getViewportSegments(
+      { start: displayStart, end: displayEnd + 1 },
+      selectedChromosome,
+      options
+    );
     const segments = sourceSegments.map(segment => ({
       start: segment.sourceStart + 1,
       end: segment.sourceEnd,
@@ -624,11 +623,11 @@ class TrackRenderer {
    * viewport such as 950-1050 on a 1000 bp sequence, this returns
    * 950-1000 and 0-50 while preserving their display-space offsets.
    */
-  getViewportSegments(viewport, chromosome = null) {
+  getViewportSegments(viewport, chromosome = null, { circular = this.isCircularModeEnabled() } = {}) {
     const sequenceLength = this.getSequenceLength(chromosome);
     const range = viewport.end - viewport.start;
 
-    if (!this.isCircularModeEnabled() || sequenceLength <= 0 || range <= 0) {
+    if (!circular || sequenceLength <= 0 || range <= 0) {
       return [
         {
           sourceStart: viewport.start,
@@ -13203,7 +13202,7 @@ This action cannot be undone.`;
         if (arrowSizeEl) settings.arrowSize = parseInt(arrowSizeEl.value) || 12;
 
         const arrowHeightEl = modal.querySelector('#sequenceArrowHeight');
-        if (arrowHeightEl) settings.arrowHeight = parseInt(arrowHeightEl.value) || 85;
+        if (arrowHeightEl) settings.arrowHeight = parseInt(arrowHeightEl.value) || 100;
 
         const showCDSEl = modal.querySelector('#sequenceShowCDS');
         if (showCDSEl) settings.showCDS = showCDSEl.checked;
@@ -14245,11 +14244,11 @@ This action cannot be undone.`;
                             <div class="form-group">
                                 <label for="sequenceArrowSize" data-i18n-copy>End arrow size (px):</label>
                                 <input type="number" id="sequenceArrowSize" class="form-input" min="3" max="12" value="${settings.arrowSize || 12}">
-                                <div class="help-text" data-i18n-copy>Size of the directional arrows at gene ends.</div>
+                                <div class="help-text" data-i18n-copy>Arrow width at an 8 px bar height. Scales with the bar.</div>
                             </div>
                             <div class="form-group">
                                 <label for="sequenceArrowHeight" data-i18n-copy>End arrow height (% of bar):</label>
-                                <input type="number" id="sequenceArrowHeight" class="form-input" min="50" max="100" value="${settings.arrowHeight || 85}">
+                                <input type="number" id="sequenceArrowHeight" class="form-input" min="50" max="100" value="${settings.arrowHeight || 100}">
                                 <div class="help-text" data-i18n-copy>Height of end arrows as percentage of indicator bar height (50-100%).</div>
                             </div>
                         </div>

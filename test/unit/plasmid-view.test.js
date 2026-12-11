@@ -7,6 +7,7 @@ const PlasmidView = require('../../src/renderer/modules/PlasmidView.js');
 const FileManager = require('../../src/renderer/modules/FileManager.js');
 const ExportManager = require('../../src/renderer/modules/ExportManager.js');
 const SequenceUtils = require('../../src/renderer/modules/SequenceUtils.js');
+const TrackRenderer = require('../../src/renderer/modules/TrackRenderer.js');
 
 const workspaceHtml = readFileSync(require.resolve('../../src/renderer/index.html'), 'utf8');
 const fixture = [
@@ -82,6 +83,12 @@ function attachView(browser) {
 }
 
 const el = id => document.getElementById(id);
+
+function pointer(target, type, clientX, clientY) {
+  const event = new MouseEvent(type, { bubbles: true, button: 0, clientX, clientY });
+  Object.defineProperty(event, 'pointerId', { value: 1 });
+  target.dispatchEvent(event);
+}
 
 describe('Plasmid view', () => {
   beforeEach(() => {
@@ -212,11 +219,6 @@ describe('Plasmid view', () => {
     expect(el('plasmidZoomReset').textContent).toBe('115%');
     expect(view._clientToSvgPoint(100, 80)).toEqual(beforeZoom);
 
-    const pointer = (target, type, clientX, clientY) => {
-      const event = new MouseEvent(type, { bubbles: true, button: 0, clientX, clientY });
-      Object.defineProperty(event, 'pointerId', { value: 1 });
-      target.dispatchEvent(event);
-    };
     const beforePan = { ...view.pan };
     pointer(el('plasmidMapFeatures').querySelector('path'), 'pointerdown', 100, 80);
     pointer(surface, 'pointermove', 140, 105);
@@ -235,6 +237,57 @@ describe('Plasmid view', () => {
     el('plasmidMapReset').click();
     expect(el('plasmidRotateReset').textContent).toBe('0°');
     expect(el('plasmidMapStage').hasAttribute('transform')).toBe(false);
+  });
+
+  it.each([
+    [23, 3],
+    [3, 23],
+  ])('keeps a drag from %i to %i aligned across base 1', async (start, end) => {
+    const browser = await parse(fixture);
+    const { view } = attachView(browser);
+    browser.trackRenderer = new TrackRenderer(browser);
+    browser.applyManualSequenceSelection = selection => {
+      browser.currentSequenceSelection = selection;
+      view.updateSelectionOverlay();
+    };
+    el('plasmidModeBtn').click();
+    view.setRotation(45);
+    view.setZoom(1.5);
+    vi.spyOn(el('plasmidMap'), 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 640, height: 460 });
+    const ring = el('plasmidBackboneHit');
+    const send = (type, base) => {
+      const { CENTER_X: cx, CENTER_Y: cy, BACKBONE_R: radius } = PlasmidView;
+      const angle = view.engine.baseToAngle(base - 0.5, 24, 45);
+      const { x, y } = view.engine.polarToCartesian(cx, cy, radius * 1.5, angle);
+      pointer(ring, type, x, y);
+    };
+    send('pointermove', start);
+    expect(el('plasmidHoverCoord').textContent).toBe(`${start} bp`);
+    expect(el('plasmidBackboneCursor').getAttribute('d')).toContain(' L ');
+    send('pointerdown', start);
+    send('pointermove', end);
+    const arc = el('plasmidSelectionArc');
+    const preview = arc.getAttribute('d');
+    expect(preview).toContain('A 138,138 0 0 1');
+    expect(el('plasmidSelectionBounds').getAttribute('d').match(/M /g)).toHaveLength(2);
+    send('pointerup', end);
+    expect(arc.getAttribute('d')).toBe(preview);
+    expect(browser.currentSequenceSelection).toMatchObject({
+      length: 5,
+      wrapsOrigin: true,
+      segments: [
+        { start: 23, end: 24 },
+        { start: 1, end: 3 },
+      ],
+    });
+    expect(browser.sequenceUtils.scrollToPosition).toHaveBeenLastCalledWith(start - 1, 'instant');
+    expect(browser.navigationManager.navigateToPosition).not.toHaveBeenCalled();
+
+    send('pointerdown', start);
+    send('pointermove', 12);
+    send('pointercancel', 12);
+    expect(arc.getAttribute('d')).toBe(preview);
+    expect(el('plasmidBackboneCursor').getAttribute('d')).toBe('');
   });
 
   it('restores saved map display options and saves live changes and resets', async () => {
@@ -485,6 +538,7 @@ describe('Plasmid view', () => {
     expect(svgContent).toContain('<?xml version="1.0" encoding="UTF-8"?>');
     expect(svgContent).toContain('<style>');
     expect(svgContent).not.toContain('id="plasmidViewportArc"');
+    expect(svgContent).not.toContain('id="plasmidSelectionOverlay"');
     expect(svgContent).not.toContain('id="plasmidMapStage" transform=');
   });
 });

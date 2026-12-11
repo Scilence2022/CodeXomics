@@ -406,13 +406,16 @@ class PlasmidMapEngine {
    * Converts an SVG point (x, y) back to a 1-based base coordinate on the circle.
    */
   static pointToBase(x, y, cx, cy, length, rotationDeg = 0) {
-    if (!length || length <= 0) return 1;
+    return Math.floor(PlasmidMapEngine.pointToBaseOffset(x, y, cx, cy, length, rotationDeg)) + 1;
+  }
+
+  static pointToBaseOffset(x, y, cx, cy, length, rotationDeg = 0) {
+    if (!length || length <= 0) return 0;
     const rawAngle = Math.atan2(y - cy, x - cx);
     const rotRad = (rotationDeg * Math.PI) / 180;
     let normalized = (rawAngle + Math.PI / 2 - rotRad) % (Math.PI * 2);
     if (normalized < 0) normalized += Math.PI * 2;
-    const pos1 = Math.floor((normalized / (Math.PI * 2)) * length) + 1;
-    return Math.max(1, Math.min(length, pos1));
+    return ((normalized / (Math.PI * 2)) * length) % length;
   }
 
   static polarToCartesian(cx, cy, radius, angleRad) {
@@ -1332,9 +1335,9 @@ class PlasmidMapEngine {
     clone.removeAttribute('style');
     clone.querySelector('#plasmidMapStage')?.removeAttribute('transform');
 
-    // Remove transient interactive overlays (viewport arc / hover ring) from publication export
+    // Remove transient interactive overlays from publication export.
     clone.querySelector('#plasmidViewportArc')?.remove();
-    clone.querySelector('#plasmidSelectionArc')?.remove();
+    clone.querySelector('#plasmidSelectionOverlay')?.remove();
     clone.querySelector('#plasmidDigestArc')?.remove();
     clone.querySelector('.plasmid-backbone-hit')?.remove();
 

@@ -83,7 +83,7 @@
     border-color 0.15s ease;
 }
 
-.genome-toolbar-button > :is(i, .primer-toolbar-icon) {
+.genome-toolbar-button > :is(i, .primer-toolbar-icon, .sequence-toolbar-icon) {
   width: 16px;
   text-align: center;
   color: var(--text-secondary);
@@ -98,8 +98,21 @@
   border-color: rgba(var(--primary-rgb), 0.3);
 }
 
-.genome-toolbar-button:is(.active, [aria-pressed='true']) > :is(i, .primer-toolbar-icon) {
+.genome-toolbar-button:is(.active, [aria-pressed='true']) > :is(i, .primer-toolbar-icon, .sequence-toolbar-icon) {
   color: var(--primary-hover);
+}
+
+.sequence-toolbar-icon {
+  flex: 0 0 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sequence-toolbar-icon circle {
+  fill: var(--bg-primary);
 }
 
 .btn.genome-toolbar-button:focus {

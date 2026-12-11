@@ -7740,6 +7740,7 @@ class GenomeBrowser {
       geneName: gene.qualifiers?.gene || gene.qualifiers?.locus_tag || gene.type,
     };
     this.currentSequenceSelection = null;
+    this.plasmidView?.updateSelectionOverlay();
     document.querySelectorAll('.reads-reference-selection').forEach(element => element.remove());
     const selectionInfo = document.getElementById('sequenceSelectionInfo');
     if (selectionInfo) selectionInfo.style.display = 'none';
@@ -10089,7 +10090,12 @@ class GenomeBrowser {
             ],
           };
 
+    this.applyManualSequenceSelection(selection);
+  }
+
+  applyManualSequenceSelection(selection) {
     this.currentSequenceSelection = selection;
+    this.plasmidView?.updateSelectionOverlay();
 
     // Update copy button state when manual selection is made
     this.updateCopyButtonState();
@@ -10124,6 +10130,7 @@ class GenomeBrowser {
   clearSequenceSelection() {
     this.currentSequenceSelection = null;
     this.sequenceSelection = { start: null, end: null, active: false };
+    this.plasmidView?.updateSelectionOverlay();
 
     // Remove visual selection (using consistent classes)
     const selectedElements = document.querySelectorAll('.sequence-selected, .gene-sequence-selected');
