@@ -1330,6 +1330,7 @@ class PlasmidMapEngine {
     clone.setAttribute('width', vbW);
     clone.setAttribute('height', vbH);
     clone.removeAttribute('style');
+    clone.querySelector('#plasmidMapStage')?.removeAttribute('transform');
 
     // Remove transient interactive overlays (viewport arc / hover ring) from publication export
     clone.querySelector('#plasmidViewportArc')?.remove();

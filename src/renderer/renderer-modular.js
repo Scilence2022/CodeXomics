@@ -5432,6 +5432,10 @@ class GenomeBrowser {
   highlightSelectedGene(gene, resolvedGenesSettings = null) {
     // Get highlight effect setting from genes track settings
     const genesSettings = resolvedGenesSettings || this.trackRenderer?.getTrackSettings('genes') || {};
+    if (this.plasmidView?.active) {
+      if (genesSettings.autoHighlightSequence !== false) this.highlightGeneSequence(gene);
+      return;
+    }
     const highlightEffect = genesSettings.highlightEffect || 'pulse';
 
     // Canvas mode: trigger Canvas renderer re-render for selection highlight
@@ -5502,11 +5506,12 @@ class GenomeBrowser {
 
     const start = Number(gene._sourceStart ?? gene.start) - 1;
     const end = Number(gene._sourceEnd ?? gene.end);
-    const [segment] = this.trackRenderer.getFeatureRangeDisplaySegments(start, end, this.currentPosition, {
+    const range = this.sequenceUtils.getSequenceViewRange();
+    const [segment] = this.trackRenderer.getFeatureRangeDisplaySegments(start, end, range, {
       includeZeroLength: false,
       chromosome: this.currentChromosome,
     });
-    if (segment) this.sequenceUtils.scrollToPosition(Math.max(segment.start, this.currentPosition.start), mode);
+    if (segment) this.sequenceUtils.scrollToPosition(Math.max(segment.start, range.start), mode);
   }
 
   /**
@@ -7712,7 +7717,8 @@ class GenomeBrowser {
     const currentChr = document.getElementById('chromosomeSelect').value;
     const start = Number(gene._sourceStart ?? gene.start);
     const end = Number(gene._sourceEnd ?? gene.end);
-    const visibleSegments = this.trackRenderer.getFeatureRangeDisplaySegments(start - 1, end, this.currentPosition, {
+    const range = this.sequenceUtils.getSequenceViewRange(currentChr);
+    const visibleSegments = this.trackRenderer.getFeatureRangeDisplaySegments(start - 1, end, range, {
       includeZeroLength: false,
       chromosome: currentChr,
     });

@@ -2156,6 +2156,75 @@
               hidden
             >
               <header class="plasmid-view-actions" id="plasmidViewActions">
+                <div
+                  id="plasmidViewMapActions"
+                  class="plasmid-view-map-actions"
+                  role="group"
+                  aria-label="Plasmid map display controls"
+                  data-i18n-copy-attrs="aria-label"
+                  hidden
+                >
+                  <button
+                    id="plasmidMapZoomOut"
+                    type="button"
+                    class="btn genome-toolbar-button"
+                    aria-label="Zoom out"
+                    data-tooltip="Zoom out"
+                    data-i18n-copy-attrs="aria-label data-tooltip"
+                  >
+                    <i class="fas fa-search-minus" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    id="plasmidMapZoomIn"
+                    type="button"
+                    class="btn genome-toolbar-button"
+                    aria-label="Zoom in"
+                    data-tooltip="Zoom in"
+                    data-i18n-copy-attrs="aria-label data-tooltip"
+                  >
+                    <i class="fas fa-search-plus" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    id="plasmidMapRotateCCW"
+                    type="button"
+                    class="btn genome-toolbar-button"
+                    aria-label="Rotate counter-clockwise"
+                    data-tooltip="Rotate counter-clockwise"
+                    data-i18n-copy-attrs="aria-label data-tooltip"
+                  >
+                    <i class="fas fa-undo" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    id="plasmidMapRotateCW"
+                    type="button"
+                    class="btn genome-toolbar-button"
+                    aria-label="Rotate clockwise"
+                    data-tooltip="Rotate clockwise"
+                    data-i18n-copy-attrs="aria-label data-tooltip"
+                  >
+                    <i class="fas fa-redo" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    id="plasmidMapReset"
+                    type="button"
+                    class="btn genome-toolbar-button"
+                    aria-label="Reset map view"
+                    data-tooltip="Reset map view"
+                    data-i18n-copy-attrs="aria-label data-tooltip"
+                  >
+                    <i class="fas fa-crosshairs" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    id="plasmidMapExportSvg"
+                    type="button"
+                    class="btn genome-toolbar-button"
+                    aria-label="Export map as SVG"
+                    data-tooltip="Export map as SVG"
+                    data-i18n-copy-attrs="aria-label data-tooltip"
+                  >
+                    <i class="fas fa-file-export" aria-hidden="true"></i>
+                  </button>
+                </div>
                 <button
                   id="plasmidSettingsBtn"
                   type="button"
@@ -2231,14 +2300,9 @@
                     <div id="plasmidHoverCoord" class="plasmid-hover-coord" aria-live="polite" hidden></div>
                   </div>
                   <div id="plasmidMapFooter" class="plasmid-map-footer">
-                    <ul id="plasmidMapLegend" class="plasmid-map-legend">
-                      <li class="plasmid-forward" data-i18n-copy>Forward</li>
-                      <li class="plasmid-reverse" data-i18n-copy>Reverse</li>
-                      <li class="plasmid-unknown" data-i18n-copy>Unknown strand</li>
-                      <li class="plasmid-visible" data-i18n-copy>Linear viewport</li>
-                    </ul>
+                    <ul id="plasmidMapLegend" class="plasmid-map-legend"></ul>
                     <p id="plasmidMapHint" class="plasmid-map-hint" data-i18n-copy>
-                      Click backbone to jump · Drag along ring to select range
+                      Scroll to zoom · Drag empty space to pan · Drag the backbone to select bases
                     </p>
                   </div>
                 </div>

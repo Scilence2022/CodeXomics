@@ -280,7 +280,9 @@ describe('SequenceUtils circular bottom sequence track', () => {
     const indicatorLine = lineElement.querySelector('.gene-indicator-line');
     const indicatorSvg = indicatorLine.querySelector('.gene-indicator-svg');
 
-    expect(indicatorLine.style.marginLeft).toBe('135px');
+    expect(indicatorLine.style.marginInlineStart).toBe(
+      'calc(var(--sequence-coordinate-width) + var(--sequence-coordinate-gap) + 20px)'
+    );
     expect(indicatorLine.style.height).toBe('16px');
     expect(indicatorSvg.getAttribute('style')).toContain('height: 16px');
     expect(indicatorSvg.innerHTML).toContain('x="10"');
