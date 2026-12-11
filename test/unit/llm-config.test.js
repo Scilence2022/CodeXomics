@@ -155,3 +155,67 @@ describe('Provider enablement', () => {
     expect(catalogKeys).not.toContain('anthropic');
   });
 });
+
+describe('Model enablement', () => {
+  let LLMConfigManagerClass;
+
+  beforeAll(() => {
+    LLMConfigManagerClass = loadLLMConfigManager();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const makeManager = () => new LLMConfigManagerClass({}, { get: () => null, set: () => null });
+
+  const managerWithOpenAIModels = () => {
+    const llmConfigManager = makeManager();
+    llmConfigManager.providers.openai.enabled = true;
+    llmConfigManager.providers.openai.availableModels = ['gpt-5.5', 'gpt-5.5-instant'];
+    llmConfigManager.providers.openai.model = 'gpt-5.5';
+    return llmConfigManager;
+  };
+
+  it('omits models listed in disabledModels from the ChatBox catalog', () => {
+    const llmConfigManager = managerWithOpenAIModels();
+    llmConfigManager.providers.openai.disabledModels = ['gpt-5.5-instant'];
+
+    const entry = llmConfigManager.getModelCatalog().find(item => item.providerKey === 'openai');
+    expect(entry.models.map(model => model.id)).toEqual(['gpt-5.5']);
+  });
+
+  it('keeps disabled models in the settings catalog (includeDisabled)', () => {
+    const llmConfigManager = managerWithOpenAIModels();
+    llmConfigManager.providers.openai.disabledModels = ['gpt-5.5-instant'];
+
+    const entry = llmConfigManager
+      .getModelCatalog({ includeDisabled: true })
+      .find(item => item.providerKey === 'openai');
+    expect(entry.models.map(model => model.id)).toEqual(['gpt-5.5', 'gpt-5.5-instant']);
+  });
+
+  it('drops a ChatBox selection whose model has since been disabled', () => {
+    const llmConfigManager = managerWithOpenAIModels();
+    llmConfigManager.providers.openai.disabledModels = ['gpt-5.5-instant'];
+
+    const entry = llmConfigManager
+      .getModelCatalog({ extraModels: { openai: ['gpt-5.5-instant'] } })
+      .find(item => item.providerKey === 'openai');
+    expect(entry.models.map(model => model.id)).toEqual(['gpt-5.5']);
+  });
+
+  it('stores unchecked checkboxes as the disabledModels list on save', () => {
+    const llmConfigManager = managerWithOpenAIModels();
+    const container = {
+      querySelectorAll: () => [
+        { dataset: { model: 'gpt-5.5' }, checked: true },
+        { dataset: { model: 'gpt-5.5-instant' }, checked: false },
+      ],
+    };
+    vi.spyOn(document, 'getElementById').mockImplementation(id => (id === 'openaiEnabledModels' ? container : null));
+
+    llmConfigManager.syncDisabledModelsFromForm('openai');
+    expect(llmConfigManager.providers.openai.disabledModels).toEqual(['gpt-5.5-instant']);
+  });
+});

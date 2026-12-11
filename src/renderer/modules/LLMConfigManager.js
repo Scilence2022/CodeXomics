@@ -962,6 +962,7 @@ class LLMConfigManager {
       }
 
       // Set as enabled if it has required fields and the Enabled checkbox allows it
+      this.syncDisabledModelsFromForm(providerName);
       provider.enabled = this.resolveProviderEnabled(providerName, provider);
 
       // Sync all providers' form values to in-memory state before persisting.
@@ -1028,6 +1029,7 @@ class LLMConfigManager {
         }
       }
 
+      this.syncDisabledModelsFromForm(providerKey);
       provider.enabled = this.resolveProviderEnabled(providerKey, provider);
     });
   }
@@ -1052,6 +1054,49 @@ class LLMConfigManager {
     const hasRequiredFields = !!(provider.apiKey || providerKey === 'local') && !!provider.model;
     const choice = this.getFormEnabledChoice(providerKey);
     return choice === null ? hasRequiredFields : choice && hasRequiredFields;
+  }
+
+  /**
+   * Per-model Enabled checkboxes on a provider tab. The list mirrors what
+   * getModelCatalog offers, so unchecking a model hides it from the ChatBox
+   * picker without touching stored credentials. Re-rendered whenever the
+   * provider's model select is rebuilt.
+   */
+  renderModelEnabledList(providerKey) {
+    if (typeof document === 'undefined') return;
+    const container = document.getElementById(`${providerKey}EnabledModels`);
+    if (!container) return;
+
+    const provider = this.providers[providerKey] || {};
+    const disabled = new Set(Array.isArray(provider.disabledModels) ? provider.disabledModels : []);
+    const entry = this.getModelCatalog({ includeDisabled: true }).find(item => item.providerKey === providerKey);
+
+    container.innerHTML = '';
+    (entry?.models || []).forEach(model => {
+      const row = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.dataset.model = model.id;
+      checkbox.checked = !disabled.has(model.id);
+      row.appendChild(checkbox);
+      row.appendChild(document.createTextNode(` ${model.label}`));
+      container.appendChild(row);
+    });
+  }
+
+  /**
+   * Store the per-model checkboxes as the provider's disabledModels list; it
+   * persists with the rest of the provider configuration.
+   */
+  syncDisabledModelsFromForm(providerKey) {
+    if (typeof document === 'undefined') return;
+    const container = document.getElementById(`${providerKey}EnabledModels`);
+    const provider = this.providers[providerKey];
+    if (!container || !provider) return;
+
+    provider.disabledModels = Array.from(container.querySelectorAll('input[type="checkbox"][data-model]'))
+      .filter(checkbox => !checkbox.checked)
+      .map(checkbox => checkbox.dataset.model);
   }
 
   /**
@@ -1139,6 +1184,7 @@ class LLMConfigManager {
         }
 
         // Enabled follows the provider tab's Enabled checkbox
+        this.syncDisabledModelsFromForm(providerKey);
         provider.enabled = this.resolveProviderEnabled(providerKey, provider);
       });
 
@@ -2139,6 +2185,7 @@ class LLMConfigManager {
 
     this.restoreModelSelection(providerKey, select, previousValue);
     this.updateModelRefreshStatus(providerKey);
+    this.renderModelEnabledList(providerKey);
   }
 
   /**
@@ -2216,7 +2263,10 @@ class LLMConfigManager {
    * does not: the provider's own default — which is how a model entered through
    * "Other (specify below)" reaches the pickers — and the global default when it
    * points at this provider. `extraModels` adds caller-specific ids, such as a
-   * ChatBox selection a refresh has since dropped from the list.
+   * ChatBox selection a refresh has since dropped from the list. Models listed
+   * in the provider's `disabledModels` are omitted unless `includeDisabled` is
+   * set, which keeps the settings tabs complete while the ChatBox picker shows
+   * only enabled models.
    *
    * @param {{includeDisabled?: boolean, extraModels?: Object<string, string[]>}} [options]
    * @returns {Array<{providerKey: string, providerName: string, enabled: boolean,
@@ -2234,12 +2284,17 @@ class LLMConfigManager {
 
       const labels = this.getShippedModelLabels(providerKey);
       const legacyLabels = provider.models && typeof provider.models === 'object' ? provider.models : null;
+      // Models the user unticked on the provider tab. The settings tabs need
+      // the full list; the ChatBox picker shows only the enabled ones.
+      const disabledModels = new Set(
+        includeDisabled ? [] : Array.isArray(provider.disabledModels) ? provider.disabledModels : []
+      );
       const seen = new Set();
       const models = [];
       const add = (modelId, source) => {
         if (typeof modelId !== 'string') return;
         const id = modelId.trim();
-        if (!id || placeholders.has(id) || seen.has(id)) return;
+        if (!id || placeholders.has(id) || seen.has(id) || disabledModels.has(id)) return;
         seen.add(id);
         const label = labels.get(id) || legacyLabels?.[id] || id;
         models.push({ id, label, shortLabel: this.shortenModelLabel(label, id), source });
@@ -4962,6 +5017,7 @@ Current context summary:
     this.providers.local.baseUrl = config.baseUrl || this.providers.local.baseUrl;
     this.providers.local.apiKey = config.apiKey ?? this.providers.local.apiKey;
     this.providers.local.streamingSupport = config.streamingSupport ?? this.providers.local.streamingSupport;
+    this.syncDisabledModelsFromForm('local');
     this.providers.local.enabled = this.resolveProviderEnabled('local', this.providers.local);
 
     // Persist active provider and saved configs to ConfigManager

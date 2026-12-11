@@ -137,6 +137,7 @@ display a warning. Previously saved keys remain available when the OS store reco
 
 - Each provider tab has an **Enabled** checkbox. Only enabled providers' models appear in the ChatBox model list
 - A provider can stay enabled only while its required fields (API key and default model) are saved; disabling a provider hides its models without deleting the stored key
+- Each provider tab also lists its models with **Enabled models** checkboxes — uncheck one to hide that model from the ChatBox list
 
 **Model Lists Stay Current:**
 
