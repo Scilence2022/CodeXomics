@@ -125,4 +125,26 @@ describe('Track header controls', () => {
       expect(button.getAttribute('aria-pressed')).toBe(toggles.includes(button.id) ? 'false' : null);
     });
   });
+
+  it('gives each static sequence toolbar button a distinct, meaningful icon', () => {
+    const html = fs.readFileSync(path.join(process.cwd(), 'src/renderer/index.html'), 'utf8');
+    const fixture = document.createElement('div');
+    fixture.innerHTML = html;
+
+    const icons = [...fixture.querySelectorAll('.sequence-controls .genome-toolbar-button i')].map(icon =>
+      icon.className.replace('fas ', '')
+    );
+    expect(icons).toEqual([
+      'fa-compress',
+      'fa-cubes',
+      'fa-crosshairs',
+      'fa-right-left',
+      'fa-align-left',
+      'fa-cog',
+      'fa-copy',
+      'fa-table-columns',
+      'fa-chevron-down',
+    ]);
+    expect(new Set(icons).size).toBe(icons.length);
+  });
 });

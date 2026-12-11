@@ -966,6 +966,8 @@ class SequenceUtils {
           ? 'Copy format: FASTA (includes a header line). Click to switch to a clean sequence.'
           : 'Copy format: clean sequence (bases only). Click to switch to FASTA.'
       );
+      const icon = copyFormatButton.querySelector('i');
+      if (icon) icon.className = copyAsFasta ? 'fas fa-file-lines' : 'fas fa-align-left';
       const label = copyFormatButton.querySelector('span');
       if (label) {
         label.textContent = copyAsFasta ? 'FASTA' : 'Clean';

@@ -685,7 +685,7 @@ class UIManager {
       if (button) {
         const hint = right ? 'Move the sequence track to the bottom' : 'Move the sequence track to the right';
         const label = right ? 'Dock bottom' : 'Dock right';
-        button.querySelector('i').className = right ? 'fas fa-arrow-down' : 'fas fa-arrow-right';
+        button.querySelector('i').className = right ? 'fas fa-table-columns fa-rotate-270' : 'fas fa-table-columns';
         const text = button.querySelector('span');
         if (window.i18nManager) window.i18nManager.bindMessage(text, label);
         else text.textContent = label;
