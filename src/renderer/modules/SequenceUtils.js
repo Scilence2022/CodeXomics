@@ -6,6 +6,10 @@
  * Code paths remain for validation only until final removal.
  */
 class SequenceUtils {
+  static get geneShapes() {
+    return typeof GeneShapeCreators !== 'undefined' ? GeneShapeCreators : require('./tracks/GeneShapeCreators');
+  }
+
   // Match the CSS triangle and the 16px phosphate badge with its 4px connector.
   static primerArrowWidth = 9;
   static primerPhosphateWidth = 20;
@@ -686,13 +690,10 @@ class SequenceUtils {
   }
 
   createGeneIndicatorHitTarget(gene, x, width, hitHeight, settings = {}) {
-    const tooltip =
-      this.genomeBrowser.getQualifierValue?.(gene.qualifiers, 'gene') ||
-      this.genomeBrowser.getQualifierValue?.(gene.qualifiers, 'locus_tag') ||
-      gene.type;
-    const tooltipAttr = settings.showTooltips !== false ? `title="${this.escapeHtmlAttribute(tooltip)}"` : '';
+    const tooltip = SequenceUtils.geneShapes.label(gene);
+    const title = settings.showTooltips !== false ? `<title>${this.escapeHtmlAttribute(tooltip)}</title>` : '';
     const targetAttrs = this.createGeneIndicatorDataAttributes(gene, 'gene-indicator-hit-area');
-    return `<rect x="${x}" y="0" width="${width}" height="${hitHeight}" fill="transparent" pointer-events="all" ${tooltipAttr} ${targetAttrs}/>`;
+    return `<rect x="${x}" y="0" width="${width}" height="${hitHeight}" fill="transparent" pointer-events="all" ${targetAttrs}>${title}</rect>`;
   }
 
   // Sequence display methods
@@ -830,62 +831,19 @@ class SequenceUtils {
     return segments;
   }
 
-  annotationOverlapsSourcePosition(annotation, sourcePosition1Based) {
-    if (!annotation || !this.genomeBrowser.shouldShowGeneType(annotation.type)) return false;
-
-    if (annotation.start <= annotation.end) {
-      return sourcePosition1Based >= annotation.start && sourcePosition1Based <= annotation.end;
-    }
-
-    return sourcePosition1Based >= annotation.start || sourcePosition1Based <= annotation.end;
-  }
-
   getAnnotationDisplaySegments(annotation, lineStartAbs, lineEndAbs, chromosome = null) {
-    if (!this.isCircularModeEnabled()) return [annotation];
-
-    if (this.genomeBrowser.trackRenderer?.getFeatureRangeDisplaySegments) {
-      return this.genomeBrowser.trackRenderer
-        .getFeatureRangeDisplaySegments(
-          annotation.start - 1,
-          annotation.end,
-          { start: lineStartAbs, end: lineEndAbs },
-          {
-            includeZeroLength: false,
-            chromosome,
-          }
-        )
-        .map(segment => ({
-          ...annotation,
-          start: segment.start + 1,
-          end: segment.end,
-          _sourceStart: annotation.start,
-          _sourceEnd: annotation.end,
-        }));
-    }
-
-    const sequenceLength = this.getSequenceLength(chromosome);
-    if (sequenceLength <= 0) return [annotation];
-
-    const segments = [];
-    for (let displayPos = lineStartAbs; displayPos < lineEndAbs; displayPos++) {
-      const sourcePos1Based = this.normalizeCircularPosition(displayPos, sequenceLength) + 1;
-      if (!this.annotationOverlapsSourcePosition(annotation, sourcePos1Based)) continue;
-
-      const lastSegment = segments[segments.length - 1];
-      if (lastSegment && lastSegment.end === displayPos) {
-        lastSegment.end = displayPos + 1;
-      } else {
-        segments.push({
-          ...annotation,
-          start: displayPos + 1,
-          end: displayPos + 1,
-          _sourceStart: annotation.start,
-          _sourceEnd: annotation.end,
-        });
-      }
-    }
-
-    return segments;
+    const shapes = SequenceUtils.geneShapes;
+    const segments = annotation.genbankLocalSegments?.map(segment => ({
+      ...annotation,
+      ...segment,
+      _genbankSourceFeature: annotation,
+      _sourceStart: annotation.start,
+      _sourceEnd: annotation.end,
+    })) || [annotation];
+    const length = this.isCircularModeEnabled() ? this.getSequenceLength(chromosome) : 0;
+    return length
+      ? segments.flatMap(segment => shapes.project(segment, { start: lineStartAbs, end: lineEndAbs }, length))
+      : segments;
   }
 
   toggleSequenceTrackSetting(settingKey) {
@@ -2173,6 +2131,7 @@ class SequenceUtils {
   colorizeSequenceWithFeaturesOptimized(sequence, lineStartAbs, featureLookup, operons, chromosome = null) {
     const baseFontSize = '14px';
     const fragments = [];
+    const annotations = new Map();
 
     for (let i = 0; i < sequence.length; i++) {
       const base = sequence[i];
@@ -2181,25 +2140,19 @@ class SequenceUtils {
       const sourcePos = this.displayToSourcePosition(displayPos, chromosome);
       const baseTextColor = this.getBaseColor(base);
 
-      let featureHexColor = null;
-      let featureTitle = '';
-
-      // Use optimized feature lookup
-      const mainFeature = featureLookup.get(displayPos1Based);
-      if (mainFeature) {
-        const operonInfo =
-          operons && mainFeature.type !== 'promoter' && mainFeature.type !== 'terminator'
-            ? this.genomeBrowser.getGeneOperonInfo(mainFeature, operons)
-            : null;
-        featureHexColor = operonInfo ? operonInfo.color : this.getFeatureTypeColor(mainFeature.type);
-        const featureStart = mainFeature._sourceStart || mainFeature.start;
-        const featureEnd = mainFeature._sourceEnd || mainFeature.end;
-        featureTitle = `${
-          this.genomeBrowser.getQualifierValue(mainFeature.qualifiers, 'gene') ||
-          this.genomeBrowser.getQualifierValue(mainFeature.qualifiers, 'locus_tag') ||
-          mainFeature.type
-        } (${featureStart}-${featureEnd})`;
+      const feature = featureLookup.get(displayPos1Based);
+      let annotation = annotations.get(feature);
+      if (feature && !annotation) {
+        const shapes = SequenceUtils.geneShapes;
+        const source = shapes.sourceFeature(feature);
+        const label = shapes.label(source);
+        annotation = {
+          color: this.getGeneIndicatorColor(feature, operons),
+          title: this.escapeHtmlAttribute(`${label} (${source.start}-${source.end})`),
+        };
+        annotations.set(feature, annotation);
       }
+      const featureHexColor = annotation?.color;
 
       // Use cached color calculations
       const colorKey = `${base}:${featureHexColor || 'none'}`;
@@ -2225,7 +2178,7 @@ class SequenceUtils {
       }
 
       const className = `base-${base.toLowerCase()}`;
-      const titleAttr = featureTitle ? ` title="${featureTitle}"` : '';
+      const titleAttr = annotation ? ` title="${annotation.title}"` : '';
       // Removed click handler for cursor positioning
       fragments.push(
         `<span class="${className}" style="${style}" data-position="${sourcePos}" ` +
@@ -2287,20 +2240,10 @@ class SequenceUtils {
       : annotations.flatMap(gene => this.getAnnotationDisplaySegments(gene, lineStartAbs, lineEndAbs, chromosome));
 
     // Pre-filter overlapping genes
-    const overlappingGenes = displayGenes.filter(gene => {
-      if (gene.start > lineEndAbs || gene.end < lineStartAbs + 1) return false;
-      if (!this.genomeBrowser.shouldShowGeneType(gene.type)) return false;
-
-      const geneType = gene.type.toLowerCase();
-      if (geneType === 'cds' && settings.showCDS === false) return false;
-      if (['trna', 'rrna', 'mrna'].includes(geneType) && settings.showRNA === false) return false;
-      if (geneType === 'promoter' && settings.showPromoter === false) return false;
-      if (geneType === 'terminator' && settings.showTerminator === false) return false;
-      if (geneType === 'regulatory' && settings.showRegulatory === false) return false;
-      if (geneType === 'source' && settings.showSource === false) return false;
-
-      return true;
-    });
+    const overlappingGenes = displayGenes.filter(
+      gene =>
+        gene.start <= lineEndAbs && gene.end > lineStartAbs && this.shouldRenderAnnotationInSequence(gene, settings)
+    );
 
     if (overlappingGenes.length === 0) {
       const result =
@@ -2923,261 +2866,49 @@ class SequenceUtils {
     }
   }
 
-  /**
-   * Create gene indicator bar below sequence line - simple narrow shapes with track-consistent colors
-   */
-  createGeneIndicatorBar(
-    sequence,
-    lineStartAbs,
-    annotations,
-    operons,
-    charWidth,
-    simplified = false,
-    settings = {},
-    chromosome = null
-  ) {
-    // Check if indicators should be shown
-    if (settings.showIndicators === false) {
-      return '<div style="height: 0px;"></div>';
-    }
-
-    const barHeight = settings.indicatorHeight || 8; // Use settings or default
-    const svgHeight = this.getGeneIndicatorHitHeight(barHeight, settings);
-    const lineWidth = sequence.length * charWidth;
-
-    // Create SVG for the indicator bar
-    let svg = `<svg class="gene-indicator-svg" style="width: ${lineWidth}px; height: ${svgHeight}px; margin-left: 0;" viewBox="0 0 ${lineWidth} ${svgHeight}">`;
-
-    // Process genes that overlap with this sequence line
-    const lineEndAbs = lineStartAbs + sequence.length;
-    const displayGenes = annotations.flatMap(gene =>
-      this.getAnnotationDisplaySegments(gene, lineStartAbs, lineEndAbs, chromosome)
-    );
-    const overlappingGenes = displayGenes.filter(gene => {
-      if (gene.start > lineEndAbs || gene.end < lineStartAbs + 1) return false;
-      if (!this.genomeBrowser.shouldShowGeneType(gene.type)) return false;
-
-      // Apply gene type filters from settings
-      const geneType = gene.type.toLowerCase();
-      if (geneType === 'cds' && settings.showCDS === false) return false;
-      if (['trna', 'rrna', 'mrna'].includes(geneType) && settings.showRNA === false) return false;
-      if (geneType === 'promoter' && settings.showPromoter === false) return false;
-      if (geneType === 'terminator' && settings.showTerminator === false) return false;
-      if (geneType === 'regulatory' && settings.showRegulatory === false) return false;
-      if (geneType === 'source' && settings.showSource === false) return false;
-
-      return true;
-    });
-
-    // Draw gene indicators for each overlapping gene
-    overlappingGenes.forEach(gene => {
-      svg += this.createGeneIndicator(gene, lineStartAbs, lineEndAbs, charWidth, barHeight, operons, settings);
-    });
-
-    svg += '</svg>';
-    return svg;
-  }
-
-  /**
-   * Create individual gene indicator with start line, gene body, and end arrow
-   */
   createGeneIndicator(gene, lineStartAbs, lineEndAbs, charWidth, barHeight, operons, settings = {}) {
-    const geneColor = this.getGeneIndicatorColor(gene, operons);
-
-    // Calculate positions relative to the sequence line with precise alignment
-    // Gene coordinates are 1-based, sequence display is 0-based
-    // lineStartAbs is 0-based position of the first character in the line
-
-    // Calculate the actual start and end positions within this line
-    const geneStart1Based = gene.start;
-    const geneEnd1Based = gene.end;
-    const lineStart1Based = lineStartAbs + 1; // Convert to 1-based
-    const lineEnd1Based = lineEndAbs; // lineEndAbs is already 1-based equivalent
-
-    // Find the portion of the gene that overlaps with this line
-    const visibleStart1Based = Math.max(geneStart1Based, lineStart1Based);
-    const visibleEnd1Based = Math.min(geneEnd1Based, lineEnd1Based);
-
-    // Convert to 0-based positions relative to the start of this line
-    const geneStartInLine = visibleStart1Based - lineStart1Based;
-    const geneEndInLine = visibleEnd1Based - lineStart1Based;
-
-    // Convert to edge-based pixel positions so indicators share the same origin as base spans.
-    const widthCorrection = (settings.widthCorrection || 100) / 100;
-    const correctedCharWidth = charWidth * widthCorrection;
-    const startX = geneStartInLine * correctedCharWidth;
-    const endX = (geneEndInLine + 1) * correctedCharWidth;
-    const width = endX - startX;
-
+    const shapes = SequenceUtils.geneShapes;
+    const start = Math.max(gene.start - 1, lineStartAbs);
+    const end = Math.min(gene.end, lineEndAbs);
+    const baseWidth = charWidth * ((settings.widthCorrection || 100) / 100);
+    const x = (start - lineStartAbs) * baseWidth;
+    const width = (end - start) * baseWidth;
     if (width <= 0) return '';
 
-    const isForward = ![-1, '-'].includes(gene.strand);
-    const visibleStart = geneStart1Based === visibleStart1Based;
-    const visibleEnd = geneEnd1Based === visibleEnd1Based;
-    const { correctedBarHeight, markerHeight, arrowHeight, hitHeight, yOffset } = this.getGeneIndicatorGeometry(
-      barHeight,
-      settings
-    );
-    const arrowWidth =
-      arrowHeight > 0 && (isForward ? visibleEnd : visibleStart)
-        ? Math.min(width, ((settings.arrowSize || 12) * correctedBarHeight) / 8)
-        : 0;
-    const bodyX = isForward ? startX : startX + arrowWidth;
-    let indicatorContent = this.createGeneBodyShape(
-      gene,
-      bodyX,
-      width - arrowWidth,
-      correctedBarHeight,
-      geneColor,
-      arrowWidth > 0,
-      settings
-    );
-
-    if (markerHeight > 0 && (isForward ? visibleStart : visibleEnd)) {
-      const markerX = isForward ? startX : endX;
-      const markerY = (correctedBarHeight - markerHeight) / 2;
-      const markerLabel =
-        this.genomeBrowser.getQualifierValue?.(gene.qualifiers, 'gene') ||
-        this.genomeBrowser.getQualifierValue?.(gene.qualifiers, 'locus_tag') ||
-        gene.type;
-      indicatorContent += `<line x1="${markerX}" y1="${markerY}" x2="${markerX}" y2="${markerY + markerHeight}"
-                                 stroke="${this.darkenHexColor(geneColor, 30)}" stroke-width="${settings.startMarkerWidth || 6}"
-                                 opacity="0.9" ${settings.showTooltips !== false ? `title="Gene start: ${this.escapeHtmlAttribute(markerLabel)}"` : ''}
-                                 ${this.createGeneIndicatorDataAttributes(gene)}/>`;
-    }
-
-    if (arrowWidth > 0) {
-      indicatorContent += this.createGeneEndArrow(
-        isForward ? endX : startX,
-        arrowWidth,
-        correctedBarHeight,
-        arrowHeight,
-        geneColor,
-        isForward,
-        gene,
-        settings
-      );
-    }
-
-    return [
-      this.createGeneIndicatorHitTarget(gene, startX, width, hitHeight, settings),
-      `<g transform="translate(0 ${yOffset})">${indicatorContent}</g>`,
-    ].join('');
-  }
-
-  /**
-   * Create gene body shape based on gene type
-   */
-  createGeneBodyShape(gene, x, width, height, color, hasEndArrow, settings = {}) {
-    if (width <= 0) return '';
-    const geneType = gene.type.toLowerCase();
-    const isForward = ![-1, '-'].includes(gene.strand);
-    const opacity = settings.indicatorOpacity || 0.7;
-    const geneLabel =
-      this.genomeBrowser.getQualifierValue?.(gene.qualifiers, 'gene') ||
-      this.genomeBrowser.getQualifierValue?.(gene.qualifiers, 'locus_tag') ||
-      gene.type;
-    const tooltipAttr = settings.showTooltips !== false ? `title="${this.escapeHtmlAttribute(geneLabel)}"` : '';
-    const hoverClass = settings.showHoverEffects !== false ? 'gene-indicator-hover' : '';
-    const targetAttrs = this.createGeneIndicatorDataAttributes(gene, hoverClass);
-
-    let shape = '';
-
-    if (geneType === 'promoter' && !hasEndArrow) {
-      const capWidth = Math.min(width, height * 0.75);
-      if (isForward) {
-        shape = `<path d="M ${x} 0 L ${x + width - capWidth} 0 L ${x + width} ${height / 2} L ${x + width - capWidth} ${height} L ${x} ${height} Z"
-                               fill="${color}" opacity="${opacity}" ${tooltipAttr} ${targetAttrs}/>`;
-      } else {
-        shape = `<path d="M ${x + capWidth} 0 L ${x + width} 0 L ${x + width} ${height} L ${x + capWidth} ${height} L ${x} ${height / 2} Z"
-                               fill="${color}" opacity="${opacity}" ${tooltipAttr} ${targetAttrs}/>`;
-      }
-    } else if (geneType === 'terminator') {
-      // Rectangle with rounded ends for terminator
-      shape = `<rect x="${x}" y="0" width="${width}" height="${height}" rx="${Math.min(3, height / 2)}"
-                           fill="${color}" opacity="${opacity}" ${tooltipAttr} ${targetAttrs}/>`;
-    } else if (['trna', 'rrna', 'mrna'].includes(geneType)) {
-      // Wavy shape for RNA
-      const waveHeight = Math.min(2, height / 3);
-      shape = `<path d="M ${x} ${waveHeight}
-                            Q ${x + width / 4} 0 ${x + width / 2} ${waveHeight / 2}
-                            Q ${x + (3 * width) / 4} 0 ${x + width} ${waveHeight}
-                            L ${x + width} ${height}
-                            L ${x} ${height} Z"
-                            fill="${color}" opacity="${opacity}" ${tooltipAttr} ${targetAttrs}/>`;
-    } else {
-      // Default rectangle for CDS and others
-      shape = `<rect x="${x}" y="0" width="${width}" height="${height}"
-                           fill="${color}" opacity="${opacity}" ${tooltipAttr} ${targetAttrs}/>`;
-    }
-
-    return shape;
-  }
-
-  /**
-   * Create end arrow marker to show gene direction and termination
-   */
-  createGeneEndArrow(x, width, height, arrowHeight, color, isForward, gene, settings = {}) {
-    const darkColor = this.darkenHexColor(color, 40);
-    const geneLabel =
-      this.genomeBrowser.getQualifierValue?.(gene.qualifiers, 'gene') ||
-      this.genomeBrowser.getQualifierValue?.(gene.qualifiers, 'locus_tag') ||
-      gene.type;
-    const tooltipAttr =
-      settings.showTooltips !== false
-        ? `title="Gene end (${this.escapeHtmlAttribute(geneLabel)}) ${isForward ? '→' : '←'}"`
+    const direction = shapes.strand(gene.strand);
+    const clipLeft = gene.start - 1 < lineStartAbs;
+    const clipRight = gene.end > lineEndAbs;
+    const {
+      correctedBarHeight: height,
+      markerHeight,
+      arrowHeight,
+      hitHeight,
+      yOffset,
+    } = this.getGeneIndicatorGeometry(barHeight, settings);
+    const glyph = shapes.glyph(gene, width, height, {
+      clipLeft,
+      clipRight,
+      headCap: arrowHeight > 0,
+      headWidth: ((settings.arrowSize || 12) * height) / 8,
+      headHeight: arrowHeight,
+    });
+    const paint = this.getGeneIndicatorPaint(gene, operons);
+    const parts = shapes.svgPaths(glyph, paint, Math.min(0.8, height * 0.09));
+    const marker =
+      markerHeight > 0 && direction && (direction === -1 ? !clipRight : !clipLeft)
+        ? `<line x1="${direction === -1 ? width : 0}" x2="${direction === -1 ? width : 0}"
+                 y1="${(height - markerHeight) / 2}" y2="${(height + markerHeight) / 2}"
+                 stroke="${paint.stroke}" stroke-width="${Number(settings.startMarkerWidth) || 6}" />`
         : '';
-    const hoverClass = settings.showHoverEffects !== false ? 'gene-indicator-hover' : '';
-    const targetAttrs = this.createGeneIndicatorDataAttributes(gene, hoverClass);
+    const hover = settings.showHoverEffects === false ? '' : ' gene-indicator-hover';
+    const opacity = Number(settings.indicatorOpacity) || 0.7;
 
-    const baseX = isForward ? x - width : x + width;
-    const arrowTop = (height - arrowHeight) / 2;
-    return `<path d="M ${baseX} ${arrowTop} L ${x} ${height / 2} L ${baseX} ${arrowTop + arrowHeight} Z"
-                  fill="${darkColor}" ${tooltipAttr} ${targetAttrs}/>`;
-  }
-
-  /**
-   * Create simple indicator shape with colors consistent with Genes & Features track
-   */
-  createSimpleIndicatorShape(feature, x, width, height, operons) {
-    const operonInfo = this.genomeBrowser.getGeneOperonInfo(feature, operons);
-    const geneType = feature.type.toLowerCase();
-    const isForward = feature.strand !== -1;
-
-    // Use the same colors as Genes & Features track
-    const fillColor = operonInfo ? operonInfo.color : this.getFeatureTypeColor(feature.type);
-
-    let shape = '';
-
-    if (geneType === 'promoter') {
-      // Simple arrow for promoter
-      if (isForward) {
-        shape = `<path d="M ${x} 1 L ${x + width - 3} 1 L ${x + width} ${height / 2} L ${x + width - 3} ${height - 1} L ${x} ${height - 1} Z" 
-                               fill="${fillColor}" opacity="0.8" title="${feature.qualifiers?.gene || feature.type}"/>`;
-      } else {
-        shape = `<path d="M ${x + 3} 1 L ${x + width} 1 L ${x + width} ${height - 1} L ${x + 3} ${height - 1} L ${x} ${height / 2} Z" 
-                               fill="${fillColor}" opacity="0.8" title="${feature.qualifiers?.gene || feature.type}"/>`;
-      }
-    } else if (geneType === 'terminator') {
-      // Rounded rectangle for terminator
-      shape = `<rect x="${x}" y="1" width="${width}" height="${height - 2}" rx="2" ry="2" 
-                           fill="${fillColor}" opacity="0.8" title="${feature.qualifiers?.gene || feature.type}"/>`;
-    } else if (['trna', 'rrna', 'mrna'].includes(geneType)) {
-      // Wavy top for RNA
-      const waveHeight = 1;
-      shape = `<path d="M ${x} ${1 + waveHeight} 
-                            Q ${x + width / 4} 1 ${x + width / 2} ${1 + waveHeight / 2}
-                            Q ${x + (3 * width) / 4} 1 ${x + width} ${1 + waveHeight}
-                            L ${x + width} ${height - 1}
-                            L ${x} ${height - 1} Z" 
-                            fill="${fillColor}" opacity="0.8" title="${feature.qualifiers?.gene || feature.type}"/>`;
-    } else {
-      // Simple rectangle for CDS and others
-      shape = `<rect x="${x}" y="1" width="${width}" height="${height - 2}" 
-                           fill="${fillColor}" opacity="0.8" title="${feature.qualifiers?.gene || feature.type}"/>`;
-    }
-
-    return shape;
+    return `<g class="gene-indicator${hover}">
+      <g class="${glyph.className}" transform="translate(${x} ${yOffset})" opacity="${opacity}" pointer-events="none">
+        ${parts}${marker}
+      </g>
+      ${this.createGeneIndicatorHitTarget(gene, x, width, hitHeight, settings)}
+    </g>`;
   }
 
   /**
@@ -3351,24 +3082,13 @@ class SequenceUtils {
 
   // Color and styling utility methods
 
+  getGeneIndicatorPaint(feature, operons) {
+    const shapes = SequenceUtils.geneShapes;
+    return shapes.paint(feature, shapes.operonInfo(this.genomeBrowser, feature, operons));
+  }
+
   getGeneIndicatorColor(feature, operons) {
-    // A circular projection can have different coordinates from its source annotation.
-    const source =
-      feature._genbankSourceFeature ||
-      (feature._sourceStart === undefined
-        ? feature
-        : { ...feature, start: feature._sourceStart, end: feature._sourceEnd });
-    const engine =
-      typeof window !== 'undefined' && window.PlasmidMapEngine
-        ? window.PlasmidMapEngine
-        : typeof module !== 'undefined' && module.exports
-          ? require('./PlasmidMapEngine')
-          : null;
-    return (
-      engine?.featureColorOverride(source) ||
-      this.genomeBrowser.getGeneOperonInfo?.(source, operons)?.color ||
-      this.getFeatureTypeColor(source.type)
-    );
+    return this.getGeneIndicatorPaint(feature, operons).fill;
   }
 
   /**
@@ -3386,24 +3106,6 @@ class SequenceUtils {
   }
 
   /**
-   * Get color for feature type
-   */
-  getFeatureTypeColor(featureType) {
-    const colors = {
-      CDS: '#4CAF50', // Green
-      mRNA: '#2196F3', // Blue
-      tRNA: '#2196F3', // Blue
-      rRNA: '#2196F3', // Blue
-      promoter: '#FF9800', // Orange
-      terminator: '#E91E63', // Pink
-      regulatory: '#9C27B0', // Purple
-      gene: '#607D8B', // Blue Gray
-      misc_feature: '#795548', // Brown
-    };
-    return colors[featureType] || colors['misc_feature'];
-  }
-
-  /**
    * Convert hex color to rgba
    */
   hexToRgba(hex, alpha = 1) {
@@ -3416,33 +3118,6 @@ class SequenceUtils {
     const b = parseInt(hex.substring(4, 6), 16);
 
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-  }
-
-  /**
-   * Darken a hex color by a percentage
-   */
-  darkenHexColor(hex, percent) {
-    // Remove # if present
-    hex = hex.replace('#', '');
-
-    // Parse hex values
-    const r = parseInt(hex.substring(0, 2), 16);
-    const g = parseInt(hex.substring(2, 4), 16);
-    const b = parseInt(hex.substring(4, 6), 16);
-
-    // Darken by reducing each component
-    const factor = (100 - percent) / 100;
-    const newR = Math.round(r * factor);
-    const newG = Math.round(g * factor);
-    const newB = Math.round(b * factor);
-
-    // Convert back to hex
-    const toHex = n => {
-      const hex = n.toString(16);
-      return hex.length === 1 ? '0' + hex : hex;
-    };
-
-    return `#${toHex(newR)}${toHex(newG)}${toHex(newB)}`;
   }
 
   /**

@@ -4,6 +4,10 @@
  * while maintaining visual parity.
  */
 class CanvasGenesRenderer {
+  static get geneShapes() {
+    return typeof GeneShapeCreators !== 'undefined' ? GeneShapeCreators : require('./tracks/GeneShapeCreators');
+  }
+
   constructor(container, geneRows, viewport, layout, operons, settings = {}, genomeBrowser = null) {
     this.container = container;
     this.geneRows = geneRows;
@@ -253,19 +257,14 @@ class CanvasGenesRenderer {
     const y = this.layout.topPadding + rowIndex * (this.layout.geneHeight + this.layout.rowSpacing);
     const height = this.layout.geneHeight;
 
-    // Determine min width based on type
-    const geneType = gene.type ? gene.type.toLowerCase() : 'gene';
-    const isSpecialized = this.shouldUseSpecializedShape(geneType);
-    const isSmallMinWidthType = ['trna', 'rrna', 'mrna', 'repeat_region'].includes(geneType);
-    const minWidth = isSpecialized ? (isSmallMinWidthType ? 1 : 8) : 1;
-    const elementWidth = Math.max(width, minWidth);
+    const elementWidth = Math.max(width, CanvasGenesRenderer.geneShapes.minWidth(gene));
 
     // Truncation flags
     const isLeftTruncated = gene.start - 1 < this.viewport.start;
     const isRightTruncated = gene.end > this.viewport.end;
 
     // Get operon info for color
-    const operonInfo = this.genomeBrowser.getGeneOperonInfo(gene, this.operons);
+    const operonInfo = CanvasGenesRenderer.geneShapes.operonInfo(this.genomeBrowser, gene, this.operons);
 
     // Store hit region for interactivity
     this.geneHitRegions.push({
@@ -334,54 +333,19 @@ class CanvasGenesRenderer {
    * Draw the gene shape with gradients and borders
    */
   drawGeneShape(gene, width, height, operonInfo, isLeftTruncated, isRightTruncated, strokeWidth) {
-    const geneType = gene.type.toLowerCase();
-    this.getGradientId(geneType);
-
-    const isSpecialized = this.shouldUseSpecializedShape(geneType);
-    // SVG gradients use the glyph's normalized bounding box. Project that
-    // diagonal onto Canvas's pixel coordinates to match the colour stops.
-    const diagonalSquared = width * width + height * height;
-    const gradient = isSpecialized
-      ? this.ctx.createLinearGradient(0, 0, width, height)
-      : this.ctx.createLinearGradient(
-          0,
-          0,
-          (2 * width * height * height) / diagonalSquared,
-          (2 * height * width * width) / diagonalSquared
-        );
-    const colors = this.getGradientColors(geneType, operonInfo.color);
-    gradient.addColorStop(0, colors.start);
-    gradient.addColorStop(1, colors.end);
-    this.ctx.fillStyle = gradient;
-
-    // Set stroke style
-    if (strokeWidth > 0) {
-      this.ctx.strokeStyle = this.darkenColor(operonInfo.color, 20);
-      this.ctx.lineWidth = strokeWidth;
-    } else {
-      this.ctx.strokeStyle = 'rgba(0,0,0,0)';
-    }
-
-    // Draw specific path
-    this.ctx.beginPath();
-
-    if (isSpecialized) {
-      this.drawSpecializedShapePath(gene, width, height, isLeftTruncated, isRightTruncated);
-    } else {
-      GeneShapeCreators.traceStandardGeneShape(this.ctx, gene, width, height, isLeftTruncated, isRightTruncated);
-    }
-
-    this.ctx.fill();
-    if (strokeWidth > 0) {
-      this.ctx.stroke();
-    }
+    const glyph = CanvasGenesRenderer.geneShapes.glyph(gene, width, height, {
+      clipLeft: isLeftTruncated,
+      clipRight: isRightTruncated,
+    });
+    const paint = CanvasGenesRenderer.geneShapes.paint(gene, operonInfo);
+    CanvasGenesRenderer.geneShapes.drawCanvas(this.ctx, glyph, paint, strokeWidth, height);
   }
 
   /**
    * Draw label text for the gene
    */
   drawGeneLabel(gene, width, height) {
-    const geneName = this.getGeneName(gene);
+    const geneName = CanvasGenesRenderer.geneShapes.label(gene);
 
     // Font sizing logic matching SVG
     const baseFontSize = this.settings.fontSize || 11;
@@ -408,188 +372,6 @@ class CanvasGenesRenderer {
     // Save state to prevent stretching/scaling effects on text if we were using transforms
     // But here we are drawing effectively 1:1 pixel mapping, so standard text drawing is fine
     this.ctx.fillText(displayText, width / 2, height / 2);
-  }
-
-  /**
-   * Draw specialized shapes
-   */
-  drawSpecializedShapePath(gene, width, height, isLeftTruncated, isRightTruncated) {
-    const geneType = gene.type.toLowerCase();
-    const isForward = gene.strand !== -1 && gene.strand !== '-1';
-
-    // Custom shapes for specific types
-    if (geneType === 'rrna') {
-      // rRNA: Geometric Ellipse
-      const rx = width / 2;
-      const ry = (height * 0.8) / 2;
-      this.ctx.beginPath();
-      this.ctx.ellipse(width / 2, height / 2, rx, ry, 0, 0, 2 * Math.PI);
-      this.ctx.closePath();
-      return;
-    }
-
-    if (geneType === 'trna') {
-      // tRNA: Cloverleaf or Rounded Rect
-      if (width < 15) {
-        // Simple rounded rect for small
-        const r = Math.min(height * 0.3, width * 0.2, 3);
-        this.ctx.beginPath();
-        this.ctx.roundRect(0, 0, width, height, r);
-        this.ctx.closePath();
-        return;
-      }
-
-      // Simplified Cloverleaf for Canvas
-      const centerX = width / 2;
-      const loopRadius = Math.min(height * 0.15, width * 0.12);
-      const stemWidth = Math.max(2, width * 0.15);
-      const loopY = height * 0.35;
-
-      // Visual approximation of cloverleaf using arcs and rects
-      this.ctx.beginPath();
-      // Stem
-      this.ctx.moveTo(centerX - stemWidth / 2, height);
-      this.ctx.lineTo(centerX - stemWidth / 2, loopY);
-      // Stem Crossbar (Loops base)
-      this.ctx.lineTo(centerX - stemWidth / 2 - loopRadius, loopY);
-      // Left Loop
-      this.ctx.arc(centerX - stemWidth / 2 - loopRadius, loopY - loopRadius, loopRadius, 0.5 * Math.PI, 2.5 * Math.PI);
-      // Top Loop
-      this.ctx.moveTo(centerX + loopRadius, loopY - loopRadius * 2);
-      this.ctx.arc(centerX, loopY - loopRadius * 2, loopRadius, 0, 2 * Math.PI);
-      // Right Loop
-      this.ctx.moveTo(centerX + stemWidth / 2 + loopRadius * 2, loopY - loopRadius);
-      this.ctx.arc(centerX + stemWidth / 2 + loopRadius, loopY - loopRadius, loopRadius, -0.5 * Math.PI, 1.5 * Math.PI);
-      // Back to stem
-      this.ctx.lineTo(centerX + stemWidth / 2, loopY);
-      this.ctx.lineTo(centerX + stemWidth / 2, height);
-      this.ctx.closePath();
-      return;
-    }
-
-    if (geneType === 'repeat_region') {
-      // Repeat Region: Stacked Capsules
-      const capsuleCount = 3;
-      const spacing = height < 12 ? 0 : height / 20;
-      const totalSpacing = spacing * (capsuleCount - 1);
-      const capsuleHeight = (height - totalSpacing) / capsuleCount;
-      const rx = capsuleHeight / 2;
-
-      this.ctx.beginPath();
-      for (let i = 0; i < capsuleCount; i++) {
-        const y = i * (capsuleHeight + spacing);
-        this.ctx.roundRect(0, y, width, capsuleHeight, rx);
-      }
-      // Note: closePath not needed for disjoint rects but good practice
-      return;
-    }
-
-    switch (geneType) {
-      case 'promoter':
-        this.drawPromoterPath(width, height, isForward);
-        break;
-      case 'terminator':
-        this.drawTerminatorPath(width, height, isForward);
-        break;
-      default:
-        // Fallback to standard arrow for others (mrna, etc)
-        GeneShapeCreators.traceStandardGeneShape(this.ctx, gene, width, height, isLeftTruncated, isRightTruncated);
-    }
-  }
-
-  drawPromoterPath(width, height, isForward) {
-    // Bent arrow shape
-    if (isForward) {
-      this.ctx.moveTo(0, height);
-      this.ctx.lineTo(0, height * 0.3);
-      this.ctx.lineTo(width * 0.7, height * 0.3);
-      this.ctx.lineTo(width * 0.7, 0);
-      this.ctx.lineTo(width, height * 0.3); // Arrow tip top
-      this.ctx.lineTo(width * 0.7, height * 0.6);
-      this.ctx.lineTo(width * 0.7, height * 0.3);
-    } else {
-      this.ctx.moveTo(width, height);
-      this.ctx.lineTo(width, height * 0.3);
-      this.ctx.lineTo(width * 0.3, height * 0.3);
-      this.ctx.lineTo(width * 0.3, 0);
-      this.ctx.lineTo(0, height * 0.3); // Arrow tip top
-      this.ctx.lineTo(width * 0.3, height * 0.6);
-      this.ctx.lineTo(width * 0.3, height * 0.3);
-    }
-    this.ctx.closePath();
-  }
-
-  drawTerminatorPath(width, height, isForward) {
-    // T-shape
-    const stemWidth = Math.max(2, width * 0.2);
-    const centerX = width / 2;
-
-    this.ctx.moveTo(centerX - stemWidth / 2, height);
-    this.ctx.lineTo(centerX - stemWidth / 2, height * 0.3);
-    this.ctx.lineTo(0, height * 0.3);
-    this.ctx.lineTo(0, 0);
-    this.ctx.lineTo(width, 0);
-    this.ctx.lineTo(width, height * 0.3);
-    this.ctx.lineTo(centerX + stemWidth / 2, height * 0.3);
-    this.ctx.lineTo(centerX + stemWidth / 2, height);
-    this.ctx.closePath();
-  }
-
-  /**
-   * Get colors for gradient based on gene type
-   */
-  getGradientColors(geneType, baseColor) {
-    // Default color derivation matching SVG logic
-    if (!this.shouldUseSpecializedShape(geneType)) {
-      return {
-        start: baseColor,
-        end: this.lightenColor(baseColor, 20),
-      };
-    }
-
-    // Specialized colors
-    switch (geneType) {
-      case 'promoter':
-        return { start: '#1e40af', end: '#3b82f6' };
-      case 'terminator':
-        return { start: '#7f1d1d', end: '#dc2626' };
-      case 'regulatory':
-        return { start: '#c2410c', end: '#f97316' };
-      case 'repeat_region':
-        return { start: '#374151', end: '#6b7280' };
-      case 'trna':
-        return { start: '#166534', end: '#22c55e' };
-      case 'rrna':
-        return { start: '#14532d', end: '#16a34a' };
-      case 'mrna':
-        return { start: '#15803d', end: '#4ade80' };
-      case 'comment':
-      case 'note':
-      case 'misc_feature':
-        return { start: '#7c3aed', end: '#a855f7' };
-      default:
-        return { start: baseColor, end: this.lightenColor(baseColor, 20) };
-    }
-  }
-
-  shouldUseSpecializedShape(geneType) {
-    return GeneShapeCreators.shouldUseSpecializedShape(geneType);
-  }
-
-  getGradientId(geneType) {
-    // Simplified ID generation for cache key if implemented, acts as type normalizer here
-    return geneType;
-  }
-
-  getGeneName(gene) {
-    // Helper to extract name with same priority logic as SVG renderer
-    if (!this.genomeBrowser) return gene.type;
-    return (
-      this.genomeBrowser.getQualifierValue(gene.qualifiers, 'gene') ||
-      this.genomeBrowser.getQualifierValue(gene.qualifiers, 'locus_tag') ||
-      this.genomeBrowser.getQualifierValue(gene.qualifiers, 'product') ||
-      gene.type
-    );
   }
 
   // Interaction handlers
@@ -670,22 +452,24 @@ class CanvasGenesRenderer {
   }
 
   formatTooltip(gene, rowIndex) {
-    const geneName = this.getGeneName(gene);
+    const geneName = CanvasGenesRenderer.geneShapes.label(gene);
     const geneInfo = `${geneName} (${gene.type})`;
-    const positionInfo = `${gene.start}-${gene.end} (${gene.strand === -1 ? '-' : '+'} strand)`;
+    const source = CanvasGenesRenderer.geneShapes.sourceFeature(gene);
+    const strand = CanvasGenesRenderer.geneShapes.strand(gene.strand);
+    const positionInfo = `${source.start}-${source.end} (${strand === -1 ? '−' : strand === 1 ? '+' : '·'} strand)`;
 
     // Get operon info
     const operonInfo = this.genomeBrowser
-      ? this.genomeBrowser.getGeneOperonInfo(gene, this.operons)
+      ? CanvasGenesRenderer.geneShapes.operonInfo(this.genomeBrowser, gene, this.operons)
       : { isInOperon: false };
-    const operonDisplay = operonInfo.isInOperon ? `\nOperon: ${operonInfo.operonName}` : '\nSingle gene';
+    const operonDisplay = operonInfo?.isInOperon ? `\nOperon: ${operonInfo.operonName}` : '\nSingle gene';
     const rowInfo = `\nRow: ${rowIndex + 1}`;
 
     // Add truncation info if needed
     let truncationInfo = '';
-    if (gene.start < this.viewport.start && gene.end > this.viewport.end) {
+    if (gene.start - 1 < this.viewport.start && gene.end > this.viewport.end) {
       truncationInfo = '\n⚠️ Gene extends beyond both edges';
-    } else if (gene.start < this.viewport.start) {
+    } else if (gene.start - 1 < this.viewport.start) {
       truncationInfo = '\n⚠️ Gene extends beyond left edge';
     } else if (gene.end > this.viewport.end) {
       truncationInfo = '\n⚠️ Gene extends beyond right edge';
@@ -736,17 +520,6 @@ class CanvasGenesRenderer {
     this.canvas.remove();
     this.canvas = null;
     this.ctx = null;
-  }
-
-  // Color helpers - simplified versions of what's likely available in utils or TrackRenderer
-  lightenColor(color, percent) {
-    // Implementation depend on color format, assuming hex for simplicity
-    // In real integration, use the existing helper method from TrackRenderer context or utils
-    return this.genomeBrowser ? this.genomeBrowser.trackRenderer.lightenColor(color, percent) : color;
-  }
-
-  darkenColor(color, percent) {
-    return this.genomeBrowser ? this.genomeBrowser.trackRenderer.darkenColor(color, percent) : color;
   }
 }
 

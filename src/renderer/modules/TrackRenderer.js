@@ -2577,42 +2577,20 @@ class TrackRenderer {
    * Supports circular mode where viewport can wrap around sequence boundary
    */
   filterGeneAnnotations(annotations, viewport) {
-    const validTypes = [
-      'gene',
-      'CDS',
-      'mRNA',
-      'tRNA',
-      'rRNA',
-      'misc_feature',
-      'regulatory',
-      'promoter',
-      'terminator',
-      'repeat_region',
-      'comment',
-      'note',
-      'BED_feature',
-    ];
-
     const settings = this.getTrackSettings('genes');
-    const isCircular = this.isCircularModeEnabled(settings);
-
+    const circleLength = this.isCircularModeEnabled(settings) ? this.getSequenceLength() : 0;
     const overlaps = span =>
-      isCircular
-        ? this.isFeatureVisibleCircular(span, viewport)
-        : this.overlapsLinearViewport(Number(span.start), Number(span.end), viewport);
+      circleLength
+        ? GeneShapeCreators.project(span, viewport, circleLength).length > 0
+        : this.overlapsLinearViewport(Number(span.start) - 1, Number(span.end), viewport, false);
     const visibleAnnotations = [];
     for (const feature of annotations) {
       const { type } = feature;
-      if (!validTypes.includes(type) && !type.includes('RNA')) continue;
+      if (!type || ['source', 'primer', 'primer_bind', 'primer_binding'].includes(type.toLowerCase())) continue;
+      if (!this.genomeBrowser.shouldShowGeneType(type)) continue;
 
-      if (feature.genbankLocalSegments) {
-        const localFeatures = this.projectLocalGenBankFeature(feature).filter(overlaps);
-        if (localFeatures.length && this.genomeBrowser.shouldShowGeneType(type)) {
-          visibleAnnotations.push(...localFeatures);
-        }
-      } else if (overlaps(feature) && this.genomeBrowser.shouldShowGeneType(type)) {
-        visibleAnnotations.push(feature);
-      }
+      const localFeatures = this.projectLocalGenBankFeature(feature).filter(overlaps);
+      visibleAnnotations.push(...localFeatures);
     }
     return visibleAnnotations;
   }
@@ -2731,18 +2709,9 @@ class TrackRenderer {
 
     // We can instantiate the CanvasGenesRenderer directly
     // It handles its own canvas creation and lifecycle
-    let rendererGeneRows = geneRows;
-    if (this.isCircularModeEnabled(settings)) {
-      const circularViewport = this.getCircularFeatureViewport(viewport);
-      const options = { includeZeroLength: false };
-      rendererGeneRows = geneRows.map(rowGenes =>
-        rowGenes.flatMap(gene => this.getFeatureDisplaySegments(gene, viewport, options, circularViewport))
-      );
-    }
-
     const renderer = new CanvasGenesRenderer(
       container,
-      rendererGeneRows,
+      this.projectGeneRows(geneRows, viewport, settings),
       viewport,
       layout,
       operons,
@@ -2752,6 +2721,12 @@ class TrackRenderer {
 
     // Store reference for cleanup and updates
     this.canvasRenderers.set('genes', renderer);
+  }
+
+  projectGeneRows(geneRows, viewport, settings) {
+    if (!this.isCircularModeEnabled(settings)) return geneRows;
+    const length = this.getSequenceLength(this.genomeBrowser.currentChromosome);
+    return geneRows.map(row => row.flatMap(gene => GeneShapeCreators.project(gene, viewport, length)));
   }
 
   /**
@@ -2768,14 +2743,25 @@ class TrackRenderer {
     `;
 
     const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+    const gradientPrefix = `gene-track-${++GeneShapeCreators.gradientScope}`;
+    const displayRows = this.projectGeneRows(geneRows.slice(0, layout.maxRows), viewport, settings);
     const draw = width => {
       defs.replaceChildren();
-      GeneShapeCreators.createSpecializedGradients(defs);
       svg.replaceChildren(defs);
 
-      geneRows.slice(0, layout.maxRows).forEach((rowGenes, rowIndex) => {
+      displayRows.forEach((rowGenes, rowIndex) => {
         rowGenes.forEach(gene => {
-          const group = this.createSVGGeneElement(gene, viewport, operons, rowIndex, layout, settings, defs, width);
+          const group = this.createSVGGeneElement(
+            gene,
+            viewport,
+            operons,
+            rowIndex,
+            layout,
+            settings,
+            defs,
+            width,
+            gradientPrefix
+          );
           if (group) svg.appendChild(group);
         });
       });
@@ -2805,87 +2791,27 @@ class TrackRenderer {
   /**
    * Create individual SVG gene element
    */
-  createSVGGeneElement(gene, viewport, operons, rowIndex, layout, settings, defs, containerWidth) {
-    // Handle circular mode positioning
-    const isCircular = this.isCircularModeEnabled(settings);
-    const chromosome = this.genomeBrowser.currentChromosome;
-    const sequence = this.genomeBrowser.currentSequence[chromosome];
-    const seqLen = sequence ? sequence.length : 0;
-
-    let adjustedGeneStart = gene.start;
-    let adjustedGeneEnd = gene.end;
-
-    // In circular mode, adjust gene positions for viewport that wraps around
-    if (isCircular && seqLen > 0) {
-      // Check if viewport wraps around (end > seqLen or start < 0)
-      if (viewport.end > seqLen) {
-        // Viewport wraps from end to start
-        const wrappedEnd = viewport.end % seqLen;
-
-        // Case 1: Gene entirely in post-origin region [0, wrappedEnd]
-        if (gene.start < wrappedEnd && gene.end <= wrappedEnd) {
-          adjustedGeneStart = gene.start + seqLen;
-          adjustedGeneEnd = gene.end + seqLen;
-        }
-        // Case 2: Gene spans origin (start > wrappedEnd, end <= wrappedEnd)
-        // This means gene.start is near seqLen and gene.end is near 0
-        else if (gene.start > wrappedEnd && gene.end <= wrappedEnd) {
-          // Gene spans origin - shift the end portion to come after start
-          adjustedGeneStart = gene.start;
-          adjustedGeneEnd = gene.end + seqLen;
-        }
-        // Otherwise: Gene is entirely in pre-origin region, no adjustment needed
-      } else if (viewport.start < 0) {
-        // Viewport wraps from start to end (scrolling left past origin)
-        const wrappedStart = seqLen + viewport.start; // Convert negative to positive position
-
-        // Case 1: Gene entirely in pre-origin region [wrappedStart, seqLen)
-        if (gene.start >= wrappedStart && gene.end > wrappedStart) {
-          adjustedGeneStart = gene.start - seqLen;
-          adjustedGeneEnd = gene.end - seqLen;
-        }
-        // Case 2: Gene spans origin (start >= wrappedStart, end < wrappedStart)
-        else if (gene.start >= wrappedStart && gene.end < wrappedStart) {
-          // Gene spans origin - shift the start portion to come before end
-          adjustedGeneStart = gene.start - seqLen;
-          adjustedGeneEnd = gene.end;
-        }
-        // Otherwise: Gene is entirely in post-origin region, no adjustment needed
-      }
-    }
-
+  createSVGGeneElement(gene, viewport, operons, rowIndex, layout, settings, defs, containerWidth, gradientPrefix) {
     // Calculate position and dimensions using adjusted coordinates.
     // Gene coordinates are 1-based (GFF/GenBank), while the sequence/base
     // rendering treats viewport positions as 0-based array indices. Subtract 1
     // from the start so the gene's left edge aligns with the left edge of its
     // first base cell. The end needs no adjustment: a 1-based inclusive end maps
     // to the same value as a 0-based exclusive end.
-    const geneStart = Math.max(adjustedGeneStart - 1, viewport.start);
-    const geneEnd = Math.min(adjustedGeneEnd, viewport.end);
+    const geneStart = Math.max(gene.start - 1, viewport.start);
+    const geneEnd = Math.min(gene.end, viewport.end);
     if (geneEnd <= geneStart) return null;
 
     // Get positioning parameters - use accurate container width (no ruler offset in SVG)
     const viewportRange = viewport.end - viewport.start;
     const y = layout.topPadding + rowIndex * (layout.geneHeight + layout.rowSpacing);
     const x = ((geneStart - viewport.start) / viewportRange) * containerWidth;
-    // Determine minimum width based on gene type
-    // Specialized shapes (promoters, etc.) behave like icons and need a larger minimum width
-    // Regular genes should be allowed to shrink to trigger the simplified triangular mode
-    // tRNA and rRNA should scale proportionally, so use smaller minimum width for them
-    const geneType = gene.type ? gene.type.toLowerCase() : 'gene';
-    const isSpecialized = GeneShapeCreators.shouldUseSpecializedShape(geneType);
-    // RNA types and repeat regions should scale proportionally down to 1px
-    const isSmallMinWidthType = ['trna', 'rrna', 'mrna', 'repeat_region'].includes(geneType);
-    // Use 1px min for these types to allow proper scaling when zoomed out
-    const minWidth = isSpecialized ? (isSmallMinWidthType ? 1 : 8) : 1;
-
-    const elementWidth = Math.max(((geneEnd - geneStart) / viewportRange) * containerWidth, minWidth);
+    const elementWidth = Math.max(
+      ((geneEnd - geneStart) / viewportRange) * containerWidth,
+      GeneShapeCreators.minWidth(gene)
+    );
     const elementHeight = layout.geneHeight;
-
-    // Check if gene is partially visible (truncated at left or right edges)
-    // Use adjusted coordinates to properly handle circular mode wrapping
-    const isLeftTruncated = adjustedGeneStart - 1 < viewport.start;
-    const isRightTruncated = adjustedGeneEnd > viewport.end;
+    const options = { clipLeft: gene.start - 1 < viewport.start, clipRight: gene.end > viewport.end };
 
     // Create SVG group for the gene
     const geneGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -2893,7 +2819,7 @@ class TrackRenderer {
     geneGroup.setAttribute('transform', `translate(${x}, ${y})`);
 
     // Get operon information and color
-    const operonInfo = this.genomeBrowser.getGeneOperonInfo(gene, operons);
+    const operonInfo = GeneShapeCreators.operonInfo(this.genomeBrowser, gene, operons);
 
     // Calculate zoom-based stroke width (consistent for all elements at same zoom level)
     // Base range for "normal" zoom (e.g., 10,000 bp = strokeWidth 1.5)
@@ -2903,27 +2829,21 @@ class TrackRenderer {
     const maxStrokeWidth = settings.maxBorderWidth !== undefined ? settings.maxBorderWidth : 1;
     const strokeWidth = Math.min(maxStrokeWidth, Math.max(0.3, Math.min(2, 1.5 * zoomFactor)));
 
-    // Create gradient for gene background
-    const gradientId = `gene-gradient-${gene.start}-${gene.end}-${rowIndex}`;
-    GeneShapeCreators.createSVGGeneGradient(this, defs, gradientId, operonInfo.color);
-
-    // Create gene shape based on strand direction and truncation state
     const geneShape = GeneShapeCreators.createSVGGeneShape(
-      this,
       gene,
       elementWidth,
       elementHeight,
-      gradientId,
       operonInfo,
-      isLeftTruncated,
-      isRightTruncated,
-      strokeWidth
+      options,
+      strokeWidth,
+      defs,
+      gradientPrefix
     );
     geneGroup.appendChild(geneShape);
 
     // Add gene text label if there's enough space
     if (elementWidth > 30) {
-      const geneText = GeneShapeCreators.createSVGGeneText(this, gene, elementWidth, elementHeight, settings);
+      const geneText = GeneShapeCreators.createSVGGeneText(gene, elementWidth, elementHeight, settings);
       if (geneText) {
         geneGroup.appendChild(geneText);
       }
@@ -3108,19 +3028,7 @@ class TrackRenderer {
     const maxRows = settings?.maxRows || 6;
     const effectiveRows = Math.min(geneRows.length, maxRows);
 
-    // Check if first row contains upward-extending elements (promoters/terminators)
-    // These elements extend above their bounding box and need extra top padding
-    let topPadding = 2;
-    if (geneRows.length > 0 && geneRows[0] && geneRows[0].length > 0) {
-      const hasUpwardElements = geneRows[0].some(gene => {
-        const geneType = (gene.type || '').toLowerCase();
-        return geneType === 'promoter' || geneType === 'terminator';
-      });
-      if (hasUpwardElements) {
-        // Add extra padding for upward-extending elements (approximately geneHeight * 0.8)
-        topPadding = Math.max(2, Math.round(geneHeight * 0.8));
-      }
-    }
+    const topPadding = 2;
 
     return {
       geneHeight,

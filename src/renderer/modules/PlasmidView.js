@@ -36,6 +36,10 @@ class PlasmidView {
     throw new Error('PlasmidMapEngine is not loaded');
   }
 
+  static get geneShapes() {
+    return typeof GeneShapeCreators !== 'undefined' ? GeneShapeCreators : require('./tracks/GeneShapeCreators');
+  }
+
   static getEnzymeDb() {
     if (PlasmidView._sharedEnzymeDb) return PlasmidView._sharedEnzymeDb;
     try {
@@ -383,7 +387,7 @@ class PlasmidView {
       if (featureEl) {
         const entry = this.features[Number(featureEl.dataset.feature)];
         if (!entry) return;
-        const segIdx = featureEl.dataset.segment !== undefined ? Number(featureEl.dataset.segment) : 0;
+        const segIdx = Number(event.target.closest('[data-segment]')?.dataset.segment || 0);
         this.selectFeature(entry, entry.segments[segIdx] || entry.segments[0]);
         return;
       }
@@ -422,15 +426,7 @@ class PlasmidView {
   }
 
   static featureLabel(feature) {
-    const { qualifiers = {}, type } = feature;
-    return (
-      PlasmidView.firstQualifier(qualifiers.label) ||
-      feature.name ||
-      PlasmidView.firstQualifier(qualifiers.gene) ||
-      PlasmidView.firstQualifier(qualifiers.locus_tag) ||
-      PlasmidView.firstQualifier(qualifiers.product) ||
-      type
-    );
+    return PlasmidView.geneShapes.label(feature);
   }
 
   static locationSegments(feature, length, exporter) {
@@ -760,11 +756,7 @@ class PlasmidView {
       const shortName = PlasmidView.featureLabel(feature);
       const label = `${shortName} (${feature.type})`;
       const primaryStrand = segments[0].strand ?? feature.strand;
-      const direction = [-1, '-'].includes(primaryStrand)
-        ? 'reverse'
-        : [1, '+'].includes(primaryStrand)
-          ? 'forward'
-          : 'unknown';
+      const direction = PlasmidView.featureDirection(primaryStrand);
       const totalLength = segments.reduce((sum, s) => sum + (s.end - s.start + 1), 0);
       const wrapsOrigin =
         segments.length > 1 &&
@@ -783,6 +775,97 @@ class PlasmidView {
         wrapsOrigin,
       });
     }
+  }
+
+  static featureDirection(strand) {
+    const direction = PlasmidView.geneShapes.strand(strand);
+    return direction === -1 ? 'reverse' : direction === 1 ? 'forward' : 'unknown';
+  }
+
+  getFeaturePaint(entry) {
+    const shapes = PlasmidView.geneShapes;
+    const override =
+      this.colorMode === 'strand' ? this.engine.featureColor(entry.feature, entry.direction, 'strand').fill : undefined;
+    return shapes.paint(entry.feature, shapes.operonInfo(this.browser, entry.feature, this.operons), override);
+  }
+
+  // Coalesce adjacent same-strand pieces at the origin into one glyph.
+  static featureGlyphSpans(entry, length) {
+    const spans = entry.segments.map((segment, index) => ({
+      ...segment,
+      index,
+      span: segment.end - segment.start + 1,
+    }));
+    if (!entry.wrapsOrigin) return spans;
+    const before = spans.findIndex(segment => segment.end === length);
+    const after = spans.findIndex(segment => segment.start === 1);
+    if (before < 0 || after < 0 || before === after) return spans;
+    const last = spans[before];
+    const first = spans[after];
+    if (PlasmidView.featureDirection(last.strand) !== PlasmidView.featureDirection(first.strand)) return spans;
+
+    last.span += first.span;
+    last.originIndex = first.index;
+    // If the stored list is sorted numerically, follow the feature across
+    // the origin before the rest of its segments when placing its arrowhead.
+    if (after < before) return [last, ...spans.filter(span => span !== first && span !== last)];
+    spans.splice(after, 1);
+    return spans;
+  }
+
+  createMapFeatureGlyph(entry, segment, lane, map, color, headCap) {
+    const shapes = PlasmidView.geneShapes;
+    const { length, cx, cy, rot } = map;
+    const direction = PlasmidView.featureDirection(segment.strand);
+    const feature = { type: entry.type, strand: segment.strand };
+    const height = lane.outerR - lane.innerR;
+    const width = (segment.span / length) * 2 * Math.PI * lane.midR;
+    const glyphWidth = Math.max(width, shapes.minWidth(feature), 4);
+    const angle = this.engine.baseToAngle(segment.start - 1, length, rot) - (glyphWidth - width) / (2 * lane.midR);
+    const glyph = shapes.glyph(feature, glyphWidth, height, { headCap: headCap && segment.span < length });
+    const projection = { angle, radius: lane.midR, outerR: lane.outerR, cx, cy };
+
+    const group = this.root.createElementNS(PlasmidView.SVG_NS, 'g');
+    group.setAttribute('class', `plasmid-feature plasmid-${direction} ${glyph.className}`);
+    group.classList.toggle('is-selected', this.selectedFeature === entry.feature);
+    group.dataset.feature = String(entry.index);
+    group.dataset.segment = String(segment.index);
+    group.innerHTML = glyph.parts
+      .map(part => {
+        const d = this.engine.projectFeaturePath(part.path, projection);
+        return shapes.svgPart(part, color, Math.min(0.9, height * 0.09), color.fill, d);
+      })
+      .join('');
+    if (segment.originIndex !== undefined) {
+      // Keep each side independently clickable even though the outline is continuous.
+      for (const index of [segment.index, segment.originIndex]) {
+        const piece = entry.segments[index];
+        const hit = this.root.createElementNS(PlasmidView.SVG_NS, 'path');
+        hit.setAttribute(
+          'd',
+          this.engine.directionalArcPath({
+            start0: piece.start - 1,
+            span: piece.end - piece.start + 1,
+            length,
+            cx,
+            cy,
+            rotationDeg: rot,
+            innerR: lane.innerR,
+            outerR: lane.outerR,
+            direction: 'unknown',
+          })
+        );
+        hit.setAttribute('fill', 'transparent');
+        hit.setAttribute('pointer-events', 'all');
+        hit.dataset.segment = String(index);
+        group.append(hit);
+      }
+    }
+    const title = this.root.createElementNS(PlasmidView.SVG_NS, 'title');
+    const end = segment.originIndex === undefined ? segment.end : entry.segments[segment.originIndex].end;
+    title.textContent = `${entry.label} · ${segment.start.toLocaleString()}–${end.toLocaleString()}`;
+    group.append(title);
+    return group;
   }
 
   getFeatureEntry(feature) {
@@ -1022,53 +1105,16 @@ class PlasmidView {
     for (const [visibleIndex, entry] of visibleFeatures.entries()) {
       const lane = laneLayout.laneMap.get(visibleIndex);
       if (!lane) continue;
-      const sharedFill =
-        this.colorMode === 'type'
-          ? this.browser.sequenceUtils?.getGeneIndicatorColor?.(entry.feature, this.operons)
-          : null;
-      const color = sharedFill
-        ? { fill: sharedFill, stroke: this.engine.darkenHex(sharedFill, 28) }
-        : this.engine.featureColor(entry.feature, entry.direction, this.colorMode);
-      entry.color = color;
-
-      const caps = this.engine.computeSegmentCaps(entry.segments, length, entry.direction);
+      const color = this.getFeaturePaint(entry);
       const isSelected = this.selectedFeature === entry.feature;
+      const map = { length, cx, cy, rot };
+      const spans = PlasmidView.featureGlyphSpans(entry, length);
+      const headIndex = entry.direction === 'reverse' ? 0 : spans.length - 1;
+      spans.forEach((segment, i) => {
+        featureFrag.append(this.createMapFeatureGlyph(entry, segment, lane, map, color, i === headIndex));
+      });
 
       entry.segments.forEach((seg, segIdx) => {
-        const direction = [-1, '-'].includes(seg.strand)
-          ? 'reverse'
-          : [1, '+'].includes(seg.strand)
-            ? 'forward'
-            : 'unknown';
-        const path = this.root.createElementNS(ns, 'path');
-        const classes = ['plasmid-feature', `plasmid-${direction}`];
-        if (isSelected) classes.push('is-selected');
-        path.setAttribute('class', classes.join(' '));
-        path.setAttribute(
-          'd',
-          this.engine.directionalArcPath({
-            start0: seg.start - 1,
-            span: seg.end - seg.start + 1,
-            length,
-            innerR: lane.innerR,
-            outerR: lane.outerR,
-            direction,
-            cx,
-            cy,
-            rotationDeg: rot,
-            headCap: caps[segIdx]?.headCap ?? true,
-            tailCap: caps[segIdx]?.tailCap ?? true,
-          })
-        );
-        path.setAttribute('fill', color.fill);
-        path.setAttribute('stroke', color.stroke);
-        path.dataset.feature = String(entry.index);
-        path.dataset.segment = String(segIdx);
-        const title = this.root.createElementNS(ns, 'title');
-        title.textContent = `${entry.label} · ${seg.start.toLocaleString()}–${seg.end.toLocaleString()}`;
-        path.append(title);
-        featureFrag.append(path);
-
         // Draw intron/splice connector between non-origin-adjacent segments
         if (segIdx < entry.segments.length - 1) {
           const nextSeg = entry.segments[segIdx + 1];
@@ -1086,16 +1132,8 @@ class PlasmidView {
       });
 
       // Compute midpoint angle of the feature (handling cross-origin features cleanly)
-      let midPos0;
-      if (entry.wrapsOrigin && entry.segments.length >= 2) {
-        const s0 = entry.segments[0];
-        const s1 = entry.segments[1];
-        const combinedLen = s0.end - s0.start + 1 + (s1.end - s1.start + 1);
-        midPos0 = (s0.start - 1 + combinedLen / 2) % length;
-      } else {
-        const primary = entry.segments.reduce((best, s) => (s.end - s.start > best.end - best.start ? s : best));
-        midPos0 = (primary.start - 1 + primary.end) / 2;
-      }
+      const primary = spans.reduce((best, span) => (span.span > best.span ? span : best));
+      const midPos0 = (primary.start - 1 + primary.span / 2) % length;
 
       if (this.showLabels) {
         labelCandidates.push({
@@ -1327,9 +1365,7 @@ class PlasmidView {
     const colorsByType = new Map();
     for (const entry of this.features) {
       if (!colorsByType.has(entry.type)) colorsByType.set(entry.type, new Set());
-      colorsByType
-        .get(entry.type)
-        .add(entry.color?.fill || this.engine.featureColor(entry.feature, entry.direction).fill);
+      colorsByType.get(entry.type).add(this.getFeaturePaint(entry).fill);
     }
     for (const [type, colors] of colorsByType) {
       const li = this.root.createElement('li');
