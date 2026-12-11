@@ -715,33 +715,10 @@ class SequenceUtils {
       sequenceTitle.textContent = this.formatSequenceRange(chromosome, start, end);
     }
 
-    // Show sequence display section and splitter if not already visible
-    const sequenceDisplaySection = document.getElementById('sequenceDisplaySection');
-    const sequenceDisplay = document.getElementById('sequenceDisplay');
-    const isSequenceCollapsed =
-      sequenceDisplaySection?.classList.contains('collapsed') || sequenceDisplay?.classList.contains('collapsed');
-    if (sequenceDisplaySection.style.display === 'none') {
-      sequenceDisplaySection.style.display = 'flex';
-      document.getElementById('splitter').style.display = isSequenceCollapsed ? 'none' : 'flex';
+    if (document.getElementById('sequenceDisplaySection')?.style.display === 'none') return;
 
-      // Ensure proper initial layout balance
-      const genomeViewerSection = document.getElementById('genomeViewerSection');
-      if (genomeViewerSection) {
-        // Reset to balanced flex properties
-        genomeViewerSection.style.flex = '1';
-        genomeViewerSection.style.maxHeight = '70%';
-      }
-    }
-    if (sequenceDisplay) {
-      sequenceDisplay.style.display = 'flex'; // Ensure the header/content wrapper is visible
-    }
-
-    // Only using view mode - no edit mode functionality
-
-    // Line height / spacing controls now live in the sequence track Settings
-    // panel (Indicators tab), so no dynamic header selectors are injected here.
     this.syncSequenceHeaderToggleButtons(this.getSequenceTrackSettings());
-    if (isSequenceCollapsed) return;
+    if (document.getElementById('sequenceDisplay')?.classList.contains('collapsed')) return;
 
     // Update CSS variables for line height
     this.updateSequenceLineHeightCSS();
@@ -1025,61 +1002,16 @@ class SequenceUtils {
     }
   }
 
-  /**
-   * Collapse/expand the bottom sequence track. When collapsed only the header
-   * bar remains visible; the content area and resize splitter are hidden and the
-   * genome viewer expands to fill the reclaimed space. Toggling again restores
-   * the previous panel/genome sizes.
-   */
   toggleSequenceTrackCollapse(forceState) {
     const display = document.getElementById('sequenceDisplay');
     const section = document.getElementById('sequenceDisplaySection');
-    const splitter = document.getElementById('splitter');
-    const genomeSection = document.getElementById('genomeViewerSection');
     const button = document.getElementById('toggleSequenceCollapseBtn');
     if (!display || !section) return;
 
     const shouldCollapse = typeof forceState === 'boolean' ? forceState : !display.classList.contains('collapsed');
-
-    if (shouldCollapse) {
-      // Remember the live layout so we can restore it on expand.
-      this._collapsedLayout = {
-        sectionFlex: section.style.flex,
-        sectionHeight: section.style.height,
-        sectionMinHeight: section.style.minHeight,
-        sectionMaxHeight: section.style.maxHeight,
-        genomeFlex: genomeSection ? genomeSection.style.flex : '',
-        genomeHeight: genomeSection ? genomeSection.style.height : '',
-        genomeMaxHeight: genomeSection ? genomeSection.style.maxHeight : '',
-      };
-
-      display.classList.add('collapsed');
-      section.classList.add('collapsed');
-      section.style.flex = '0 0 auto';
-      section.style.height = 'auto';
-      section.style.minHeight = '0';
-      section.style.maxHeight = 'none';
-      if (splitter) splitter.style.display = 'none';
-      if (genomeSection) {
-        genomeSection.style.flex = '1';
-        genomeSection.style.height = 'auto';
-        genomeSection.style.maxHeight = 'none';
-      }
-    } else {
-      display.classList.remove('collapsed');
-      section.classList.remove('collapsed');
-      const saved = this._collapsedLayout || {};
-      section.style.flex = saved.sectionFlex || '';
-      section.style.height = saved.sectionHeight || '';
-      section.style.minHeight = saved.sectionMinHeight || '';
-      section.style.maxHeight = saved.sectionMaxHeight || '';
-      if (splitter) splitter.style.display = 'flex';
-      if (genomeSection) {
-        genomeSection.style.flex = saved.genomeFlex || '';
-        genomeSection.style.height = saved.genomeHeight || '';
-        genomeSection.style.maxHeight = saved.genomeMaxHeight || '';
-      }
-    }
+    display.classList.toggle('collapsed', shouldCollapse);
+    section.classList.toggle('collapsed', shouldCollapse);
+    this.genomeBrowser.uiManager?.updateSequencePanelLayout();
 
     if (button) {
       const icon = button.querySelector('i');

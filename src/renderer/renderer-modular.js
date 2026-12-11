@@ -3798,6 +3798,7 @@ class GenomeBrowser {
   // Core genome display method
   async displayGenomeView(chromosome, sequence) {
     this.plasmidView?.refresh();
+    this.uiManager.updateSequencePanelLayout();
     this.genomeViewRenderController?.abort();
     const controller = new AbortController();
     this.genomeViewRenderController = controller;
@@ -3813,6 +3814,13 @@ class GenomeBrowser {
 
     try {
       this.navigationManager?.cancelAlignedReadsRedraw();
+      if (this.plasmidView?.active) {
+        this.handleBottomSequencePanel(chromosome, sequence);
+        this.populateSidebarTracks();
+        this.updateTrackVisibilityUI();
+        this.highlightManager?.renderHighlights();
+        return;
+      }
       // Create EcoCyc-like studio view
       const container = document.getElementById('genomeViewer');
 
@@ -4011,7 +4019,7 @@ class GenomeBrowser {
       // Note: Track order is already applied during track creation
       this.trackStateManager.applyTrackSizes(browserContainer);
 
-      // Handle bottom sequence panel separately (always docked to bottom)
+      // Render the docked sequence independently of the linear tracks.
       this.handleBottomSequencePanel(chromosome, sequence);
 
       // Notify reads manager of navigation change for cache management
@@ -10191,72 +10199,9 @@ class GenomeBrowser {
     }
   }
 
-  // Handle bottom sequence panel (always docked to bottom when enabled)
   handleBottomSequencePanel(chromosome, sequence) {
-    const sequenceDisplaySection = document.getElementById('sequenceDisplaySection');
-    const splitter = document.getElementById('splitter');
-    const genomeViewerSection = document.getElementById('genomeViewerSection');
-
-    if (this.visibleTracks.has('sequence')) {
-      // Show bottom sequence panel
-      if (sequenceDisplaySection) {
-        sequenceDisplaySection.style.display = 'flex';
-
-        const sequenceDisplay = document.getElementById('sequenceDisplay');
-        const isCollapsed =
-          sequenceDisplaySection.classList.contains('collapsed') || sequenceDisplay?.classList.contains('collapsed');
-        const panelHeight = this.getBottomSequencePanelHeight();
-
-        // Set proper layout properties to ensure it reaches the bottom
-        sequenceDisplaySection.style.height = isCollapsed ? 'auto' : `${panelHeight}px`;
-        sequenceDisplaySection.style.minHeight = isCollapsed ? '0' : '50px';
-        sequenceDisplaySection.style.maxHeight = isCollapsed ? 'none' : '60vh';
-        sequenceDisplaySection.style.flex = '0 0 auto'; // Don't grow automatically
-        sequenceDisplaySection.style.position = 'relative';
-        sequenceDisplaySection.style.bottom = '0';
-        sequenceDisplaySection.style.order = '999'; // Ensure it's at the bottom
-        sequenceDisplaySection.style.flexDirection = 'column';
-      }
-
-      if (splitter) {
-        const sequenceDisplay = document.getElementById('sequenceDisplay');
-        const isCollapsed =
-          sequenceDisplaySection?.classList.contains('collapsed') || sequenceDisplay?.classList.contains('collapsed');
-        splitter.style.display = isCollapsed ? 'none' : 'flex';
-      }
-
-      // Adjust genome viewer to make room for bottom panel and ensure proper ordering
-      if (genomeViewerSection) {
-        genomeViewerSection.style.flex = '1'; // Fill remaining space
-        genomeViewerSection.style.flexBasis = 'auto';
-        genomeViewerSection.style.minHeight = '200px'; // Ensure minimum space for tracks
-        genomeViewerSection.style.order = '1'; // Ensure it's above sequence section
-        genomeViewerSection.style.display = 'flex';
-        genomeViewerSection.style.flexDirection = 'column';
-      }
-
-      // Display the sequence content
+    if (this.uiManager.updateSequencePanelLayout()) {
       this.sequenceUtils.displayEnhancedSequence(chromosome, sequence);
-
-      // Set up collapse/expand functionality for sequence header
-      this.setupSequenceHeaderToggle();
-    } else {
-      // Hide bottom sequence panel
-      if (sequenceDisplaySection) {
-        sequenceDisplaySection.style.display = 'none';
-      }
-
-      if (splitter) {
-        splitter.style.display = 'none';
-      }
-
-      // Let genome viewer take full space
-      if (genomeViewerSection) {
-        genomeViewerSection.style.flex = '1';
-        genomeViewerSection.style.flexBasis = '100%';
-        genomeViewerSection.style.minHeight = 'auto';
-        genomeViewerSection.style.order = '1';
-      }
     }
   }
 
@@ -10289,86 +10234,6 @@ class GenomeBrowser {
       ...currentSettings,
       panelHeight,
     });
-  }
-
-  // Set up collapse/expand functionality for sequence header
-  setupSequenceHeaderToggle() {
-    const sequenceHeader = document.querySelector('.sequence-header');
-
-    if (sequenceHeader && !sequenceHeader.hasAttribute('data-toggle-setup')) {
-      sequenceHeader.setAttribute('data-toggle-setup', 'true');
-      sequenceHeader.style.cursor = 'pointer';
-
-      // Add visual indicator that it's clickable
-      sequenceHeader.style.userSelect = 'none';
-      sequenceHeader.addEventListener('mouseenter', () => {
-        sequenceHeader.style.backgroundColor = '#e9ecef';
-      });
-      sequenceHeader.addEventListener('mouseleave', () => {
-        sequenceHeader.style.backgroundColor = '';
-      });
-
-      // Removed click listener to prevent collapse/uncollapse on header click
-      // sequenceHeader.addEventListener('click', () => {
-      //     this.toggleBottomSequencePanel();
-      // });
-    }
-  }
-
-  // Toggle collapse/expand of bottom sequence panel
-  toggleBottomSequencePanel() {
-    const sequenceContent = document.getElementById('sequenceContent');
-    const sequenceDisplaySection = document.getElementById('sequenceDisplaySection');
-    const splitter = document.getElementById('splitter');
-    const genomeViewerSection = document.getElementById('genomeViewerSection');
-
-    if (sequenceContent && sequenceDisplaySection) {
-      const isCollapsed =
-        sequenceContent.style.display === 'none' || sequenceDisplaySection.classList.contains('collapsed');
-
-      if (isCollapsed) {
-        // Expand - show sequence content and restore proper layout
-        sequenceContent.style.display = 'flex';
-        sequenceDisplaySection.classList.remove('collapsed');
-
-        // Restore proper height and flex properties
-        sequenceDisplaySection.style.minHeight = '50px';
-        sequenceDisplaySection.style.maxHeight = '60vh';
-        sequenceDisplaySection.style.height = `${this.getBottomSequencePanelHeight()}px`;
-        sequenceDisplaySection.style.flex = '0 0 auto';
-        sequenceDisplaySection.style.position = 'relative';
-        sequenceDisplaySection.style.bottom = '0';
-        sequenceDisplaySection.style.order = '999'; // Ensure it's at the bottom
-
-        if (splitter) {
-          splitter.style.display = 'flex';
-        }
-      } else {
-        // Collapse - hide only sequence content, keep header visible
-        sequenceContent.style.display = 'none';
-        sequenceDisplaySection.classList.add('collapsed');
-
-        // Set collapsed height to just show the header
-        sequenceDisplaySection.style.minHeight = '50px';
-        sequenceDisplaySection.style.maxHeight = '50px';
-        sequenceDisplaySection.style.height = '50px';
-        sequenceDisplaySection.style.flex = '0 0 auto';
-
-        if (splitter) {
-          splitter.style.display = 'none';
-        }
-
-        // Let genome viewer expand to fill space
-        if (genomeViewerSection) {
-          genomeViewerSection.style.flexGrow = '1';
-        }
-      }
-
-      // Trigger resize event for layout adjustment
-      setTimeout(() => {
-        window.dispatchEvent(new Event('resize'));
-      }, 150);
-    }
   }
 
   createGCTrack(chromosome, sequence) {

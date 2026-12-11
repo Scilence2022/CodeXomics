@@ -13899,19 +13899,13 @@ This action cannot be undone.`;
       } else {
         console.log('Triggering optimized view refresh...');
 
-        // Update navigation bar canvas if it exists
-        if (this.genomeBrowser.genomeNavigationBar) {
-          this.genomeBrowser.genomeNavigationBar.resizeCanvas();
-          this.genomeBrowser.genomeNavigationBar.draw();
+        if (!this.genomeBrowser.plasmidView?.active) {
+          this.genomeBrowser.genomeNavigationBar?.resizeCanvas();
+          this.genomeBrowser.genomeNavigationBar?.draw();
+          this.updateAllSVGTracks();
         }
 
-        // Force recalculation of container widths and SVG dimensions
-        this.updateAllSVGTracks();
-
-        // Update sequence display if visible
-        if (this.genomeBrowser.visibleTracks.has('sequence')) {
-          this.genomeBrowser.displayEnhancedSequence(currentChr, this.genomeBrowser.currentSequence[currentChr]);
-        }
+        this.genomeBrowser.handleBottomSequencePanel(currentChr, this.genomeBrowser.currentSequence[currentChr]);
 
         console.log('✅ Optimized view refresh completed');
       }

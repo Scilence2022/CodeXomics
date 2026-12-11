@@ -89,6 +89,8 @@ class PlasmidView {
       'plasmidViewToggle',
       'genomeModeBtn',
       'plasmidModeBtn',
+      'genomeViewerSection',
+      'genomeViewer',
       'plasmidDisplaySection',
       'plasmidAnalysisSection',
       'plasmidView',
@@ -402,6 +404,7 @@ class PlasmidView {
 
   setOpen(open, { revealControls = false } = {}) {
     const next = Boolean(open) && this.available;
+    const wasActive = this.active;
     if (open && !this.available) {
       this.browser.showNotification(this._t('Load a circular GenBank record or a FASTA record first.'), 'info');
     }
@@ -409,6 +412,7 @@ class PlasmidView {
     if (tab) tab.plasmidViewOpen = next;
     else this.open = next;
     this.refresh();
+    if (this.active !== wasActive) this.browser.refreshCurrentView?.();
     if (next && revealControls) this.browser.uiManager?.showPanel('plasmidDisplaySection');
     return next;
   }
@@ -463,7 +467,10 @@ class PlasmidView {
     const open = available && (tab?.plasmidViewOpen ?? this.open ?? false);
     this.available = available;
     this.circular = circular;
+    this.active = open;
 
+    el.genomeViewerSection?.classList.toggle('is-plasmid-mode', open);
+    if (el.genomeViewer) el.genomeViewer.hidden = open;
     if (el.plasmidDisplaySection) el.plasmidDisplaySection.hidden = !available;
     if (el.plasmidViewControl) el.plasmidViewControl.hidden = !available;
     if (el.plasmidView) el.plasmidView.hidden = !open;
