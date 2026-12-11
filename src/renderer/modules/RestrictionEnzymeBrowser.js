@@ -31,7 +31,7 @@ class RestrictionEnzymeBrowser {
     this.dialog.className = 'modal floating-tool-window';
     this.dialog.setAttribute('aria-labelledby', 'enzymeBrowserTitle');
     this.dialog.innerHTML = `
-      <div class="modal-content">
+      <div class="modal-content resizable">
         <header class="modal-header">
           <h3 id="enzymeBrowserTitle" data-i18n-copy><i class="fas fa-cut" aria-hidden="true"></i> Restriction Enzyme Browser</h3>
           <button type="button" class="modal-close" aria-label="Close enzyme browser" data-i18n-copy-attrs="aria-label">&times;</button>
@@ -114,6 +114,14 @@ class RestrictionEnzymeBrowser {
               </section>
             </section>
           </div>
+          <div class="resize-handle resize-handle-n"></div>
+          <div class="resize-handle resize-handle-s"></div>
+          <div class="resize-handle resize-handle-e"></div>
+          <div class="resize-handle resize-handle-w"></div>
+          <div class="resize-handle resize-handle-ne"></div>
+          <div class="resize-handle resize-handle-nw"></div>
+          <div class="resize-handle resize-handle-se"></div>
+          <div class="resize-handle resize-handle-sw"></div>
         </div>
       </div>
     `;
@@ -208,6 +216,10 @@ class RestrictionEnzymeBrowser {
     this.renderResults();
     this.dialog.classList.add('show');
     this.dialog.show();
+    if (!this.resizableInitialized && window.resizableModalManager) {
+      this.resizableInitialized = true;
+      window.resizableModalManager.makeResizable('#enzymeBrowserModal');
+    }
     dragManager?.raiseFloatingWindow(this.dialog);
     this.fields.search.focus();
     this.revealSelection();

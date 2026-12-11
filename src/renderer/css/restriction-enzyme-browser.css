@@ -38,7 +38,7 @@
 #enzymeBrowserModal > .modal-content {
   display: flex;
   flex-direction: column;
-  width: min(1060px, calc(100vw - 32px)) !important;
+  width: min(1060px, calc(100vw - 32px));
   height: min(720px, calc(100dvh - 32px));
   max-width: none !important;
   max-height: none !important;
