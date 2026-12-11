@@ -248,6 +248,10 @@
       }
     },
     "view": {
+      "plasmid": {
+        "title": "Plasmid View",
+        "description": "Map layers, labels, colors, and navigation cues."
+      },
       "visualization": {
         "title": "Visualization",
         "description": "Track heights, sequence display and what moves while you drag the view."

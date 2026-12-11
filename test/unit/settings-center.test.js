@@ -19,6 +19,7 @@ const parsedIndex = new DOMParser().parseFromString(indexHtml, 'text/html');
 
 const STATIC_MODALS = [
   'generalSettingsModal',
+  'plasmidSettingsModal',
   'llmConfigModal',
   'multiAgentSettingsModal',
   'mcpSettingsModal',

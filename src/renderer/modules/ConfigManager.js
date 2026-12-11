@@ -14,6 +14,7 @@ class ConfigManager {
   static PREFERENCE_SECTIONS = Object.freeze([
     'search',
     'geneDetailSettings',
+    'plasmidDisplay',
     'tracks',
     'mcpSettings',
     'mcpGlobalSettings',

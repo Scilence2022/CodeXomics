@@ -34,6 +34,7 @@ class SettingsCenter {
   static HOSTS = Object.freeze({
     general: { modalId: 'generalSettingsModal', hidesTabs: true },
     tabs: { modalId: 'tabSettingsModal' },
+    plasmid: { modalId: 'plasmidSettingsModal' },
     tracks: { modalId: 'trackSettingsModal', wrapper: 'tracks' },
     geneDetails: { modalId: 'geneDetailSettingsModal' },
     search: { modalId: 'searchSettingsModal' },
@@ -102,6 +103,15 @@ class SettingsCenter {
       icon: 'fa-folder-open',
       description: 'Genome tab appearance, the position indicator and the tab cache.',
       keywords: ['tab', 'indicator', 'chromosome', 'cache', '标签页', '标签'],
+    },
+    {
+      id: 'view.plasmid',
+      group: 'view',
+      host: 'plasmid',
+      label: 'Plasmid View',
+      icon: 'fa-circle-notch',
+      description: 'Map layers, labels, colors, and navigation cues.',
+      keywords: ['plasmid', 'circular', 'map', 'labels', '质粒', '环形', '图谱', '标签'],
     },
     {
       id: 'view.visualization',

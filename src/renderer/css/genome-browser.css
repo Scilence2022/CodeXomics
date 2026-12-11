@@ -71,28 +71,6 @@
   border-right: 1px solid var(--border-color);
 }
 
-/* Linear/circular browse-mode switch reads as one segmented control. */
-.toolbar .toolbar-view-mode-section {
-  gap: 0;
-  margin-right: 2px;
-  padding-right: 12px;
-  border-right: 1px solid var(--border-color);
-}
-
-.toolbar-view-mode-section .btn.genome-toolbar-button + .btn.genome-toolbar-button {
-  margin-left: -1px;
-}
-
-.toolbar-view-mode-section .btn.genome-toolbar-button:first-child {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.toolbar-view-mode-section .btn.genome-toolbar-button:last-child {
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-}
-
 .btn.genome-toolbar-button {
   min-width: 32px;
   min-height: 32px;

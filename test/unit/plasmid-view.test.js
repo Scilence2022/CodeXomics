@@ -87,7 +87,9 @@ describe('Plasmid view', () => {
   beforeEach(() => {
     const markup = new DOMParser().parseFromString(workspaceHtml, 'text/html');
     document.body.replaceChildren(
-      markup.getElementById('viewModeSwitch'),
+      markup.getElementById('plasmidModeBtn').parentElement,
+      markup.getElementById('plasmidSettingsModal'),
+      markup.getElementById('statisticsSection'),
       markup.getElementById('plasmidDisplaySection'),
       markup.getElementById('plasmidAnalysisSection'),
       markup.getElementById('genomeViewerSection'),
@@ -98,8 +100,7 @@ describe('Plasmid view', () => {
   it('maps both sides of a reverse cross-origin feature to the matching linear intervals', async () => {
     const browser = await parse(fixture);
     const { view, activateTab } = attachView(browser);
-    expect(el('plasmidViewControl').hidden).toBe(false);
-    el('plasmidViewToggle').click();
+    el('plasmidModeBtn').click();
     expect(el('plasmidTopologyControl').hidden).toBe(true);
 
     const arcs = [...el('plasmidMapFeatures').querySelectorAll('path')];
@@ -127,7 +128,6 @@ describe('Plasmid view', () => {
     expect(el('genomeViewer').hidden).toBe(true);
     browser.selectChromosome('LINE');
     view.refresh();
-    expect(el('plasmidViewControl').hidden).toBe(true);
     expect(el('plasmidView').hidden).toBe(true);
     expect(el('genomeViewer').hidden).toBe(false);
   });
@@ -135,7 +135,6 @@ describe('Plasmid view', () => {
   it('switches between genome and plasmid browsing from the toolbar', async () => {
     const browser = await parse(fixture);
     const { view } = attachView(browser);
-    expect(el('genomeModeBtn').getAttribute('aria-pressed')).toBe('true');
     expect(el('plasmidModeBtn').getAttribute('aria-pressed')).toBe('false');
     expect(el('plasmidModeBtn').disabled).toBe(false);
 
@@ -143,22 +142,52 @@ describe('Plasmid view', () => {
     expect(el('plasmidView').hidden).toBe(false);
     expect(el('genomeViewer').hidden).toBe(true);
     expect(el('plasmidModeBtn').getAttribute('aria-pressed')).toBe('true');
-    expect(el('genomeModeBtn').getAttribute('aria-pressed')).toBe('false');
     expect(browser.uiManager.showPanel).toHaveBeenCalledWith('plasmidDisplaySection');
 
-    el('plasmidViewToggle').click();
-    expect(el('genomeModeBtn').getAttribute('aria-pressed')).toBe('true');
+    expect(el('plasmidRecordStat').textContent).toBe('CIRCLE');
+    expect(el('plasmidStatistics').hidden).toBe(false);
 
     el('plasmidModeBtn').click();
-    el('genomeModeBtn').click();
     expect(el('plasmidView').hidden).toBe(true);
     expect(el('genomeViewer').hidden).toBe(false);
-    expect(el('plasmidViewToggle').checked).toBe(false);
+    expect(el('plasmidModeBtn').getAttribute('aria-pressed')).toBe('false');
+    expect(el('plasmidStatistics').hidden).toBe(true);
 
     browser.selectChromosome('LINE');
     view.refresh();
     expect(el('plasmidModeBtn').disabled).toBe(true);
-    expect(el('genomeModeBtn').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('restores saved map display options and saves live changes and resets', async () => {
+    const browser = await parse(fixture);
+    browser.configManager = {
+      waitForInit: vi.fn().mockResolvedValue(),
+      get: vi.fn().mockReturnValue({ showCenter: false, showViewport: false, colorMode: 'strand' }),
+      set: vi.fn(),
+    };
+    attachView(browser);
+    await browser.configManager.waitForInit();
+    el('plasmidModeBtn').click();
+
+    expect(el('plasmidColorMode').value).toBe('strand');
+    expect(el('plasmidMapName').textContent).toBe('');
+    expect(el('plasmidViewportArc').getAttribute('d')).toBe('');
+    expect(browser.configManager.set).not.toHaveBeenCalled();
+
+    el('plasmidToggleCenter').click();
+    expect(el('plasmidMapName').textContent).toBe('CIRCLE');
+    expect(browser.configManager.set).toHaveBeenLastCalledWith(
+      'plasmidDisplay',
+      expect.objectContaining({ showCenter: true, showViewport: false, colorMode: 'strand' })
+    );
+
+    el('plasmidResetDisplaySettings').click();
+    expect(el('plasmidColorMode').value).toBe('type');
+    expect(el('plasmidViewportArc').getAttribute('d')).not.toBe('');
+    expect(browser.configManager.set).toHaveBeenLastCalledWith(
+      'plasmidDisplay',
+      expect.objectContaining({ showViewport: true, colorMode: 'type' })
+    );
   });
 
   it('preserves feature qualifiers and compound locations in CRLF GenBank records', async () => {
@@ -175,7 +204,7 @@ describe('Plasmid view', () => {
       currentPosition: { start: 0, end: 4 },
     };
     attachView(browser);
-    el('plasmidViewToggle').click();
+    el('plasmidModeBtn').click();
     expect(el('plasmidViewBody').hidden).toBe(true);
     el('plasmidCircular').click();
     expect(el('plasmidViewBody').hidden).toBe(false);
@@ -193,7 +222,7 @@ describe('Plasmid view', () => {
   it('uses shared feature inspection and saves only its record with the original compound coordinates', async () => {
     const browser = await parse(fixture);
     const { view } = attachView(browser);
-    el('plasmidViewToggle').click();
+    el('plasmidModeBtn').click();
     const feature = browser.currentAnnotations.CIRCLE[0];
     view.selectFeature(view.getFeatureEntry(feature));
     expect(browser.selectGene).toHaveBeenCalledWith(feature);
@@ -245,7 +274,7 @@ describe('Plasmid view', () => {
     const browser = await parse(richFixture);
     browser.refreshTrackDisplay = vi.fn();
     const { view } = attachView(browser);
-    el('plasmidViewToggle').click();
+    el('plasmidModeBtn').click();
 
     // GC ring toggle renders GC paths
     expect(el('plasmidMapGC').children).toHaveLength(0);
@@ -307,7 +336,7 @@ describe('Plasmid view', () => {
       ],
     };
     const { view } = attachView(browser);
-    el('plasmidViewToggle').click();
+    el('plasmidModeBtn').click();
 
     // Primers overlay & tab
     expect(el('plasmidMapPrimers').querySelectorAll('path')).toHaveLength(1);
