@@ -166,7 +166,7 @@ body.settings-center-open > :is(.notification, .success-message, .error-message)
 }
 
 .settings-center-nav-heading {
-  padding: 8px 10px 4px;
+  padding: 12px 10px 5px;
   font-size: var(--settings-caption-size);
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -210,6 +210,7 @@ body.settings-center-open > :is(.notification, .success-message, .error-message)
 
 .settings-center-nav-item.active {
   font-weight: 600;
+  box-shadow: inset 3px 0 var(--primary-color);
 }
 
 /* Section icons share their group color without competing with the label. */
@@ -410,6 +411,7 @@ body.settings-center-open > :is(.notification, .success-message, .error-message)
 #settingsCenterModal .settings-center-embedded .modal-footer .btn {
   flex: 0 1 auto;
   min-width: 0;
+  min-height: 36px;
   white-space: normal;
 }
 
@@ -499,20 +501,202 @@ body.settings-center-open > :is(.notification, .success-message, .error-message)
   display: none;
 }
 
+/* ------------------------------------------------------------ Model Providers */
+
+/* Keep field placement and keyboard navigation in the same order. */
+#settingsCenterModal #llmConfigModal .provider-config.active {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 14px 18px;
+  padding: clamp(14px, 2.4cqw, 20px);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background: var(--bg-primary);
+  overflow: visible;
+}
+
+#settingsCenterModal .provider-config > .form-group {
+  min-width: 0;
+  margin: 0;
+}
+
+#settingsCenterModal .provider-config > :is(.provider-field-wide, .model-selection-header) {
+  grid-column: 1 / -1;
+}
+
+@container settings-content (min-width: 620px) {
+  #settingsCenterModal #llmConfigModal .provider-config.active {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+#settingsCenterModal .provider-visibility {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+}
+
+#settingsCenterModal .provider-visibility label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+#settingsCenterModal .provider-config input[type='checkbox'] {
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--primary-color);
+  transform: none;
+}
+
+#settingsCenterModal .provider-model-visibility {
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+#settingsCenterModal .provider-model-visibility > summary {
+  padding-block: 3px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#settingsCenterModal .provider-model-visibility > .model-enabled-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  gap: 4px 12px;
+  margin-top: 6px;
+  max-height: 12rem;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+#settingsCenterModal .model-enabled-list label {
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  font-size: var(--settings-secondary-size);
+}
+
+#settingsCenterModal .model-enabled-list label:hover {
+  background: var(--bg-secondary);
+}
+
+#settingsCenterModal .provider-config > .provider-field-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-color);
+}
+
+/* A button attached to a field (paste, refresh) is part of the control. */
+#settingsCenterModal .provider-config .input-with-button {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+#settingsCenterModal .provider-config .input-with-button > :is(.input-full, .select) {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  border-start-start-radius: var(--radius-md);
+  border-end-start-radius: var(--radius-md);
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+#settingsCenterModal .provider-config .input-with-button > .btn {
+  flex: 0 0 auto;
+  height: auto;
+  margin-inline-start: -1px;
+  padding: 0 12px;
+  border: 1px solid var(--border-color);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: var(--settings-secondary-size);
+  transform: none;
+  box-shadow: none;
+}
+
+#settingsCenterModal .provider-config .input-with-button > .btn:hover {
+  background: var(--bg-tertiary);
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+  transform: none;
+  box-shadow: none;
+}
+
+#settingsCenterModal .provider-config input[readonly] {
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+#settingsCenterModal #models-config > .model-selection-header {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+#settingsCenterModal #llmConfigModal .tab-button::before {
+  flex: 0 0 16px;
+  margin: 0;
+  font-size: 13px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+#settingsCenterModal #llmConfigModal .tab-button[data-provider='google']::before {
+  font-family: 'Font Awesome 6 Brands';
+  font-weight: 400;
+}
+
+#settingsCenterModal #llmConfigModal .tab-button[data-provider='openrouter']::before {
+  content: '\f4d7';
+}
+
+#settingsCenterModal #llmConfigModal .tab-button:is([data-provider='minimax'], [data-provider='minimax_cn'])::before {
+  content: '\e2ca';
+}
+
+#settingsCenterModal #llmConfigModal .tab-button[data-provider='zhongkeyu']::before {
+  content: '\f5d2';
+}
+
+#settingsCenterModal #llmConfigModal .tab-button.active::before {
+  color: var(--primary-color);
+}
+
+#settingsCenterModal #llmConfigModal .tab-button[data-provider='models']:not(.active) {
+  background: color-mix(in srgb, var(--primary-color) 8%, var(--bg-secondary));
+  color: var(--text-primary);
+}
+
+#settingsCenterModal #llmConfigModal .llm-config-status {
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 0;
+  flex-direction: row;
+  justify-content: flex-start;
+  border: 0;
+  background: transparent;
+}
+
 #settingsCenterModal #llmConfigModal:has(#models-config.active) .llm-config-status {
   display: none;
 }
 
-#settingsCenterModal #llmConfigModal .llm-config-status {
-  margin: 12px 0 0;
-  padding: 12px 0 0;
-  justify-content: flex-start;
-  background: transparent;
-}
-
 #settingsCenterModal #testConnectionBtn {
   width: auto;
-  align-self: flex-start;
+  align-self: auto;
 }
 
 #settingsCenterModal .settings-center-host:is([aria-busy='true']) > .modal {

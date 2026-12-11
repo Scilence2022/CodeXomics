@@ -352,6 +352,10 @@
     "never": "Never"
   },
   "providers": {
-    "otherModel": "Other (specify below)"
+    "otherModel": "Other (specify below)",
+    "enabled": "Enabled",
+    "enabledHelp": "Only enabled providers' models are shown in the ChatBox model list.",
+    "enabledModels": "Enabled models",
+    "enabledModelsHelp": "Uncheck a model to hide it from the ChatBox model list."
   }
 }
