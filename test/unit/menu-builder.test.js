@@ -71,6 +71,17 @@ describe('Menu Builder Module', () => {
     expect(loadFileIndex).toBeGreaterThan(openNewWindowIndex);
   });
 
+  it('integrates plasmid controls, analysis, and exports with the existing workspace', () => {
+    expect(content).toContain("sendToCurrentMainWindow('toggle-plasmid-view')");
+    expect(content).toContain("sendToCurrentMainWindow('show-plasmid-analysis')");
+    expect(content).toContain("sendToCurrentMainWindow('menu-export-plasmid-genbank')");
+    expect(content).toContain("sendToCurrentMainWindow('menu-export-plasmid-svg')");
+    expect(content).toContain("sendToCurrentMainWindow('menu-export-plasmid-png')");
+    expect(indexHtml).toContain('id="plasmidDisplaySection"');
+    expect(indexHtml).toContain('id="plasmidAnalysisSection"');
+    expect(indexHtml).not.toContain('class="plasmid-inspector"');
+  });
+
   it('Sequence Editing menu should include reverse-complement paste and insert items', () => {
     expect(content).toContain("label: 'Paste Reverse Complement'");
     expect(content).toContain("'action-paste-sequence-reverse'");

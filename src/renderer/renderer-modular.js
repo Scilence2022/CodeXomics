@@ -1,5 +1,6 @@
 /* global ActionManager, AdvancedSearchManager, AnnotationReviewManager, BaseCompositionAnalyzer, BenchmarkManager, BlastManager, BookmarkPanelUI, ChatManager, CheckpointManager, ConfigManager, EnhancedCitationDisplay, ExportManager, ExternalToolsManager, FileManager, GeneAttachmentsManager, GeneNotesManager, GeneralSettingsManager, GenomeNavigationBar, HighlightManager, HighlightRegionsUI, InternalMCPServer, LLMConfigManager, MCPBridge, ModalDragManager, MultiAgentSettingsManager, MultiFileManager, NavigationManager, NotificationService, OperonLookupIndex, PluginManagementUI, PrimerDetailsPanel, PrimerManager, PrimerBindingService, PrimerLibraryUI, ReadsManager, ResizableModalManager, ScreenshotManager, SequenceUtils, SidecarManager, TabManager, ThemeManager, TrackRenderer, UIManager, VERSION_INFO, WindowTabManager, ipcRenderer */
 console.log('Executing src/renderer/renderer-modular.js');
+/* global PlasmidView */
 // ipcRenderer is exposed globally by PluginManagementUI.js (window.ipcRenderer)
 (typeof window !== 'undefined' && window.path) || {
   basename: filePath =>
@@ -556,6 +557,7 @@ class GenomeBrowser {
     // Step 1: Setup basic event listeners
     console.log('📝 Setting up event listeners...');
     this.setupEventListeners();
+    this.plasmidView = new PlasmidView(this);
     this.uiManager.applySavedSidebarVisibility?.().catch(error => {
       console.error('❌ Failed to apply saved sidebar visibility:', error);
     });
@@ -1259,6 +1261,18 @@ class GenomeBrowser {
     document
       .getElementById('exportCurrentViewBtn')
       .addEventListener('click', () => this.exportManager.exportCurrentViewAsFasta());
+    document.getElementById('exportPlasmidGenbankBtn').addEventListener('click', () => {
+      this.uiManager.closeExportDropdown();
+      void this.plasmidView.saveGenBank();
+    });
+    document.getElementById('exportPlasmidSvgBtn').addEventListener('click', () => {
+      this.uiManager.closeExportDropdown();
+      void this.plasmidView.exportSvg();
+    });
+    document.getElementById('exportPlasmidPngBtn').addEventListener('click', () => {
+      this.uiManager.closeExportDropdown();
+      void this.plasmidView.exportPng();
+    });
     document.getElementById('captureFullScreenshotBtn').addEventListener('click', () => {
       this.uiManager.closeExportDropdown();
       this.screenshotManager.captureFullApplicationScreenshot();
@@ -3075,6 +3089,14 @@ class GenomeBrowser {
       this.uiManager.showPanel(panelId);
     });
 
+    ipcRenderer.on('toggle-plasmid-view', () => {
+      this.plasmidView.toggle();
+    });
+
+    ipcRenderer.on('show-plasmid-analysis', () => {
+      this.plasmidView.showAnalysis();
+    });
+
     ipcRenderer.on('show-all-panels', () => {
       this.uiManager.showAllPanels();
     });
@@ -3431,6 +3453,15 @@ class GenomeBrowser {
     ipcRenderer.on('menu-export-genbank', () => {
       this.exportManager.exportAsGenBank();
     });
+    ipcRenderer.on('menu-export-plasmid-genbank', () => {
+      void this.plasmidView.saveGenBank();
+    });
+    ipcRenderer.on('menu-export-plasmid-svg', () => {
+      void this.plasmidView.exportSvg();
+    });
+    ipcRenderer.on('menu-export-plasmid-png', () => {
+      void this.plasmidView.exportPng();
+    });
     ipcRenderer.on('menu-export-cds', () => {
       this.exportManager.exportCDSAsFasta();
     });
@@ -3766,6 +3797,7 @@ class GenomeBrowser {
 
   // Core genome display method
   async displayGenomeView(chromosome, sequence) {
+    this.plasmidView?.refresh();
     this.genomeViewRenderController?.abort();
     const controller = new AbortController();
     this.genomeViewRenderController = controller;
@@ -5353,6 +5385,7 @@ class GenomeBrowser {
 
     // Set new selected gene
     this.selectedGene = { gene, operonInfo };
+    this.plasmidView?.showLinearFeature(gene);
 
     // Add selection styling to gene elements using multiple identification methods
     this.highlightSelectedGene(gene, genesSettings);
@@ -5882,11 +5915,17 @@ class GenomeBrowser {
     if (!geneDetailsContent) return;
 
     // Get basic gene information
-    const geneNameQualifier = ['gene', 'locus_tag', 'product'].find(key => gene.qualifiers?.[key]);
+    const geneNameQualifier = ['gene', 'label', 'locus_tag', 'product'].find(key => gene.qualifiers?.[key]);
     const geneName = String(gene.qualifiers?.[geneNameQualifier] || 'Unknown Gene');
     const geneType = gene.type;
-    const position = this.escapeHtml(`${gene.start.toLocaleString()}-${gene.end.toLocaleString()}`);
-    const length = (gene.end - gene.start + 1).toLocaleString();
+    const plasmidEntry = this.plasmidView?.getFeatureEntry(gene);
+    const featureLocation = gene.genbankLocation || gene.location;
+    const position = this.escapeHtml(
+      typeof featureLocation === 'string' && featureLocation
+        ? featureLocation
+        : `${gene.start.toLocaleString()}-${gene.end.toLocaleString()}`
+    );
+    const length = (plasmidEntry?.totalLength ?? gene.end - gene.start + 1).toLocaleString();
     const strand = gene.strand === -1 || gene.strand === '-' ? 'Reverse (-)' : 'Forward (+)';
 
     const currentChr = this.currentChromosome || document.getElementById('chromosomeSelect')?.value;
@@ -6023,6 +6062,25 @@ class GenomeBrowser {
                 <button class="btn gene-zoom-btn gene-action-btn">
                     <i class="fas fa-search-plus"></i> Zoom to
                 </button>
+                ${
+                  plasmidEntry?.segments.length > 1
+                    ? plasmidEntry.segments
+                        .map(
+                          (segment, index) => `
+                <button class="btn gene-segment-btn gene-action-btn" data-segment-index="${index}" title="Go to GenBank segment ${index + 1}">
+                    <i class="fas fa-location-arrow"></i> ${segment.start.toLocaleString()}–${segment.end.toLocaleString()}
+                </button>`
+                        )
+                        .join('')
+                    : ''
+                }
+                ${
+                  plasmidEntry
+                    ? `<button class="btn gene-delete-btn gene-action-btn" title="Delete this annotation from the current record">
+                    <i class="fas fa-trash"></i> Delete Annotation
+                </button>`
+                    : ''
+                }
                 <div id="deep-research-report-container" style="display: contents;"></div>
                 <button class="btn gene-deep-research-btn gene-action-btn" title="Open Deep Research for this gene">
                     <i class="fas fa-search-plus"></i> Deep Research
@@ -6195,6 +6253,15 @@ class GenomeBrowser {
     for (const [selector, handler] of actions) {
       geneDetailsContent.querySelector(selector)?.addEventListener('click', handler);
     }
+    geneDetailsContent.querySelectorAll('.gene-segment-btn').forEach(button => {
+      button.addEventListener('click', () => {
+        const segment = plasmidEntry?.segments[Number(button.dataset.segmentIndex)];
+        if (segment) this.plasmidView.navigateToSegment(segment);
+      });
+    });
+    geneDetailsContent.querySelector('.gene-delete-btn')?.addEventListener('click', () => {
+      this.plasmidView.deleteSelectedAnnotation(gene);
+    });
     geneDetailsContent.querySelector('#geneNoteTextarea')?.addEventListener('blur', () => this.saveGeneNote(geneId));
     geneDetailsContent.querySelector('#geneAttachmentsList')?.addEventListener('click', event => {
       const button = event.target.closest('.gene-attachment-btn');
@@ -8519,13 +8586,13 @@ class GenomeBrowser {
   }
 
   // Edit gene annotation functionality
-  editGeneAnnotation() {
-    if (!this.selectedGene || !this.selectedGene.gene) {
+  editGeneAnnotation(annotation = null) {
+    const gene = annotation || this.selectedGene?.gene;
+    if (!gene) {
       console.warn('No gene selected for editing');
       return;
     }
 
-    const gene = this.selectedGene.gene;
     const modal = document.getElementById('editGeneModal');
 
     if (!modal) {
@@ -8533,8 +8600,20 @@ class GenomeBrowser {
       return;
     }
 
-    // Populate modal fields with current gene data
-    this.populateEditModal(gene);
+    if (annotation && !this.currentAnnotations?.[this.currentChromosome]?.includes(annotation)) {
+      this.plasmidView?.refresh(true);
+      return;
+    }
+    this.plasmidAnnotationEdit = annotation
+      ? {
+          gene,
+          chromosome: this.currentChromosome,
+          sequences: this.currentSequence,
+          qualifiers: JSON.stringify(gene.qualifiers),
+        }
+      : null;
+
+    this.populateEditModal(gene, Boolean(annotation));
 
     // Show the modal
     modal.classList.add('show');
@@ -8556,12 +8635,15 @@ class GenomeBrowser {
     }
   }
 
-  populateEditModal(gene) {
+  populateEditModal(gene, qualifiersOnly = false) {
     const geneType = document.getElementById('editGeneType');
     const geneStart = document.getElementById('editGeneStart');
     const geneEnd = document.getElementById('editGeneEnd');
     const geneStrand = document.getElementById('editGeneStrand');
 
+    for (const field of [geneType, geneStart, geneEnd, geneStrand]) {
+      if (field) field.disabled = qualifiersOnly;
+    }
     if (geneType) geneType.value = gene.type || 'gene';
     if (geneStart) geneStart.value = gene.start || '';
     if (geneEnd) geneEnd.value = gene.end || '';
@@ -8571,7 +8653,8 @@ class GenomeBrowser {
     }
     for (const [key, id] of Object.entries(EDIT_GENE_QUALIFIER_FIELDS)) {
       const field = document.getElementById(id);
-      if (field) field.value = gene.qualifiers?.[key] ?? '';
+      const value = gene.qualifiers?.[key];
+      if (field) field.value = (qualifiersOnly && Array.isArray(value) ? value[0] : value) ?? '';
     }
 
     this.populateAdditionalQualifiers(gene.qualifiers || {});
@@ -8659,6 +8742,7 @@ class GenomeBrowser {
   }
 
   handleCloseEditModal() {
+    this.plasmidAnnotationEdit = null;
     const modal = document.getElementById('editGeneModal');
     if (modal) {
       modal.classList.remove('show');
@@ -8666,20 +8750,39 @@ class GenomeBrowser {
   }
 
   async handleSaveGeneEdit() {
-    const { gene, operonInfo } = this.selectedGene || {};
+    const pinned = this.plasmidAnnotationEdit;
+    const { gene, operonInfo } = pinned || this.selectedGene || {};
     if (!gene) {
       console.warn('No gene selected for saving');
       return;
     }
 
-    const formData = this.collectEditFormData(gene);
+    if (
+      pinned &&
+      (pinned.chromosome !== this.currentChromosome ||
+        pinned.sequences !== this.currentSequence ||
+        !this.currentAnnotations?.[pinned.chromosome]?.includes(gene) ||
+        pinned.qualifiers !== JSON.stringify(gene.qualifiers))
+    ) {
+      this.handleCloseEditModal();
+      this.plasmidView?.refresh(true);
+      const message = 'This annotation changed while the editor was open. Reopen it to edit the current version.';
+      notify(window.i18nManager?.copy(message) ?? message);
+      return;
+    }
+
+    const formData = this.collectEditFormData(gene, Boolean(pinned));
     if (!formData) return;
 
     this.updateGeneData(gene, formData);
     this.handleCloseEditModal();
 
     try {
-      this.populateGeneDetails(gene, operonInfo);
+      if (!pinned || this.selectedGene?.gene === gene) {
+        this.populateGeneDetails(gene, pinned ? this.selectedGene.operonInfo : operonInfo);
+      }
+      this.tabManager?.clearAllCache();
+      this.plasmidView?.refresh(true);
       await this.refreshTrackDisplay();
     } catch (error) {
       console.error('Error refreshing the genome view after updating the annotation:', error);
@@ -8696,14 +8799,14 @@ class GenomeBrowser {
     });
   }
 
-  collectEditFormData(gene) {
+  collectEditFormData(gene, qualifiersOnly = false) {
     try {
-      const type = document.getElementById('editGeneType').value || gene.type || 'gene';
-      const start = document.getElementById('editGeneStart').valueAsNumber;
-      const end = document.getElementById('editGeneEnd').valueAsNumber;
-      const strand = Number(document.getElementById('editGeneStrand').value);
+      const type = qualifiersOnly ? gene.type : document.getElementById('editGeneType').value || gene.type || 'gene';
+      const start = qualifiersOnly ? gene.start : document.getElementById('editGeneStart').valueAsNumber;
+      const end = qualifiersOnly ? gene.end : document.getElementById('editGeneEnd').valueAsNumber;
+      const strand = qualifiersOnly ? gene.strand : Number(document.getElementById('editGeneStrand').value);
 
-      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start) {
+      if (!qualifiersOnly && (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start)) {
         const message = 'Enter positive whole-number positions with start at or before end.';
         notify(window.i18nManager?.copy(message) ?? message);
         return null;
@@ -8727,7 +8830,13 @@ class GenomeBrowser {
       for (const [key, id] of Object.entries(EDIT_GENE_QUALIFIER_FIELDS)) {
         const field = document.getElementById(id);
         const original = gene.qualifiers?.[key];
-        if (field.value.trim()) {
+        if (qualifiersOnly && Array.isArray(original)) {
+          const values = original.slice(1);
+          if (field.value.trim()) {
+            values.unshift(field.value === String(original[0] ?? '') ? original[0] : field.value);
+          }
+          if (values.length) qualifiers[key] = values.length === 1 ? values[0] : values;
+        } else if (field.value.trim()) {
           qualifiers[key] = field.value === String(original ?? '') ? original : field.value;
         }
       }

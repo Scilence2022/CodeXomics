@@ -1,0 +1,254 @@
+import { describe, expect, it } from 'vitest';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const PlasmidMapEngine = require('../../src/renderer/modules/PlasmidMapEngine.js');
+const RestrictionEnzymeDatabase = require('../../src/renderer/modules/chat/services/RestrictionEnzymeDatabase.js');
+
+describe('PlasmidMapEngine', () => {
+  it('computes sequence composition, MW, and circular sliding-window GC profile', () => {
+    const stats = PlasmidMapEngine.computeSequenceStats('GGCCATAT');
+    expect(stats.length).toBe(8);
+    expect(stats.gcPercent).toBeCloseTo(50, 5);
+    expect(stats.atPercent).toBeCloseTo(50, 5);
+    expect(stats.mwKda).toBeCloseTo((8 * 617.96) / 1000, 3);
+
+    const seq = 'GGGGGGGGGG' + 'AAAAAAAAAA'.repeat(4) + 'GGGGGGGGGG';
+    const profile = PlasmidMapEngine.computeGCProfile(seq, 24);
+    expect(profile.bins).toHaveLength(24);
+    expect(profile.max).toBeGreaterThan(0.75);
+    expect(profile.min).toBeLessThan(0.25);
+
+    const rings = PlasmidMapEngine.buildGCRingPaths(profile, 310, 280, 90, 14, 0);
+    expect(rings.abovePath).toContain('M ');
+    expect(rings.abovePath).toContain('Z');
+    expect(rings.belowPath).toContain('M ');
+    expect(rings.meanPath).toContain('A 90,90');
+  });
+
+  it('extracts cross-origin compound feature DNA, reverse-complements minus strand, and translates CDS', () => {
+    // 1..3 = CAT, 10..15 = GGATCC (1-based)
+    const seq = 'CATAAAAAAAGGATCC';
+    // Forward cross-origin: 14..16 (TCC) + 1..3 (CAT) = TCCCAT
+    const fwd = PlasmidMapEngine.extractFeatureSequence(
+      seq,
+      [
+        { start: 14, end: 16 },
+        { start: 1, end: 3 },
+      ],
+      1
+    );
+    expect(fwd).toBe('TCCCAT');
+
+    // Reverse cross-origin: complement of TCCCAT = ATGGGA -> translates to MG
+    const rev = PlasmidMapEngine.extractFeatureSequence(
+      seq,
+      [
+        { start: 14, end: 16 },
+        { start: 1, end: 3 },
+      ],
+      -1
+    );
+    expect(rev).toBe('ATGGGA');
+    expect(PlasmidMapEngine.translateDNA(rev)).toBe('MG');
+  });
+
+  it('resolves feature colors by type, custom GenBank ApEinfo qualifier, or strand', () => {
+    const cdsColor = PlasmidMapEngine.featureColor({ type: 'CDS', qualifiers: {} }, 'forward', 'type');
+    expect(cdsColor.fill).toBe('#10b981');
+
+    const custom = PlasmidMapEngine.featureColor(
+      { type: 'misc_feature', qualifiers: { ApEinfo_fwdcolor: '#ff6600' } },
+      'forward',
+      'type'
+    );
+    expect(custom.fill).toBe('#ff6600');
+
+    const strandRev = PlasmidMapEngine.featureColor({ type: 'CDS', qualifiers: {} }, 'reverse', 'strand');
+    expect(strandRev.fill).toBe('#10b981');
+    const strandFwd = PlasmidMapEngine.featureColor({ type: 'CDS', qualifiers: {} }, 'forward', 'strand');
+    expect(strandFwd.fill).toBe('#3b82f6');
+  });
+
+  it('packs overlapping features into distinct concentric lanes while sharing lanes when non-overlapping', () => {
+    const entries = [
+      { segments: [{ start: 10, end: 400 }], direction: 'forward' },
+      { segments: [{ start: 100, end: 300 }], direction: 'forward' }, // overlaps #0
+      { segments: [{ start: 500, end: 800 }], direction: 'forward' }, // disjoint from #0
+      {
+        segments: [
+          { start: 950, end: 1000 },
+          { start: 1, end: 50 },
+        ],
+        direction: 'forward', // wraps origin and overlaps #0 (starts at 10)
+      },
+      { segments: [{ start: 200, end: 600 }], direction: 'reverse' },
+    ];
+    const layout = PlasmidMapEngine.assignFeatureLanes(entries, 1000, { backboneR: 148 });
+    const l0 = layout.laneMap.get(0);
+    const l1 = layout.laneMap.get(1);
+    const l2 = layout.laneMap.get(2);
+    const l3 = layout.laneMap.get(3);
+    const l4 = layout.laneMap.get(4);
+
+    expect(l0.lane).toBe(0);
+    expect(l1.lane).toBe(1);
+    expect(l2.lane).toBe(0);
+    expect(l3.lane).toBeGreaterThan(0); // cross-origin overlap with #0
+    expect(l4.outerR).toBeLessThan(148); // reverse sits inside backbone
+    expect(l0.innerR).toBeGreaterThan(148); // forward sits outside backbone
+  });
+
+  it('generates directional arrow paths with flush caps on cross-origin joins and valid coordinates', () => {
+    const capsFwd = PlasmidMapEngine.computeSegmentCaps(
+      [
+        { start: 90, end: 100 },
+        { start: 1, end: 15 },
+      ],
+      100,
+      'forward'
+    );
+    expect(capsFwd).toEqual([
+      { headCap: false, tailCap: true },
+      { headCap: true, tailCap: false },
+    ]);
+
+    const capsRev = PlasmidMapEngine.computeSegmentCaps(
+      [
+        { start: 90, end: 100 },
+        { start: 1, end: 15 },
+      ],
+      100,
+      'reverse'
+    );
+    expect(capsRev).toEqual([
+      { headCap: true, tailCap: false },
+      { headCap: false, tailCap: true },
+    ]);
+
+    const dFwd = PlasmidMapEngine.directionalArcPath({
+      start0: 0,
+      span: 20,
+      length: 100,
+      innerR: 152,
+      outerR: 164,
+      direction: 'forward',
+    });
+    expect(dFwd).toMatch(/^M /);
+    expect(dFwd).not.toContain('NaN');
+    expect(dFwd).toMatch(/Z$/);
+
+    const dFull = PlasmidMapEngine.directionalArcPath({
+      start0: 0,
+      span: 100,
+      length: 100,
+      innerR: 152,
+      outerR: 164,
+      direction: 'forward',
+    });
+    expect(dFull).not.toContain('NaN');
+    expect(dFull).toMatch(/Z$/);
+
+    // Round-trip angle <-> base coordinate conversion
+    const pt = PlasmidMapEngine.polarToCartesian(310, 280, 148, PlasmidMapEngine.baseToAngle(250, 1000, 0));
+    expect(PlasmidMapEngine.pointToBase(pt.x, pt.y, 310, 280, 1000, 0)).toBe(251);
+  });
+
+  it('lays out radial callout labels without vertical overlap on either hemisphere', () => {
+    // 10 tightly clustered labels near 3 o'clock (angle ~ 0)
+    const items = Array.from({ length: 10 }, (_, i) => ({
+      text: `Feature_${i}`,
+      angle: -0.1 + i * 0.02,
+      anchorR: 165,
+      priority: 10 - i,
+    }));
+    const placed = PlasmidMapEngine.computeRadialLabels(items, {
+      cx: 310,
+      cy: 280,
+      labelRadius: 190,
+      minY: 20,
+      maxY: 540,
+      minGap: 14,
+    });
+    expect(placed).toHaveLength(10);
+    const ys = placed.map(p => p.y).sort((a, b) => a - b);
+    for (let i = 1; i < ys.length; i++) {
+      expect(ys[i] - ys[i - 1]).toBeGreaterThanOrEqual(13.9);
+    }
+    expect(ys[0]).toBeGreaterThanOrEqual(20);
+    expect(ys[ys.length - 1]).toBeLessThanOrEqual(540);
+  });
+
+  it('finds circular restriction sites including origin-spanning motifs and non-palindromic Type IIS sites', () => {
+    const db = new RestrictionEnzymeDatabase();
+    // Place EcoRI (GAATTC) across origin: 'TC' at 1..2 and 'GAAT' at end (len-3..len)
+    // Place BamHI (GGATCC) at position 21..26
+    // Place reverse-strand BsaI (GAGACC = rc of GGTCTC) at position 50..55
+    const seq = 'TC' + 'A'.repeat(18) + 'GGATCC' + 'T'.repeat(23) + 'GAGACC' + 'A'.repeat(20) + 'GAAT';
+    const matches = PlasmidMapEngine.findCircularRestrictionSites(seq, {
+      enzymeDb: db,
+      specificEnzymes: ['EcoRI', 'BamHI', 'BsaI'],
+      maxCuts: 0,
+    });
+
+    const ecoRI = matches.find(e => e.name === 'EcoRI');
+    expect(ecoRI).toBeDefined();
+    expect(ecoRI.cuts).toBe(1);
+    expect(ecoRI.sites[0].wrapsOrigin).toBe(true);
+    expect(ecoRI.sites[0].segments).toEqual([
+      { start: seq.length - 3, end: seq.length },
+      { start: 1, end: 2 },
+    ]);
+
+    const bamHI = matches.find(e => e.name === 'BamHI');
+    expect(bamHI.cuts).toBe(1);
+    expect(bamHI.sites[0].start).toBe(21);
+    expect(bamHI.sites[0].wrapsOrigin).toBe(false);
+
+    const bsaI = matches.find(e => e.name === 'BsaI');
+    expect(bsaI.cuts).toBe(1);
+    expect(bsaI.sites[0].strand).toBe('-');
+  });
+
+  it('computes exact circular virtual digests for 0, 1, and N cuts with wrap-around fragments', () => {
+    const length = 1000;
+
+    // 0 cuts -> 1 intact circular molecule
+    const uncut = PlasmidMapEngine.computeCircularDigest(length, []);
+    expect(uncut.circular).toBe(true);
+    expect(uncut.fragments).toHaveLength(1);
+    expect(uncut.fragments[0].length).toBe(1000);
+
+    // 1 cut -> 1 linearized full-length fragment spanning origin
+    const single = PlasmidMapEngine.computeCircularDigest(length, [
+      { enzyme: 'EcoRI', topCut0: 250, overhangType: "5'_overhang", overhangLength: 4 },
+    ]);
+    expect(single.circular).toBe(false);
+    expect(single.fragments).toHaveLength(1);
+    expect(single.fragments[0].length).toBe(1000);
+    expect(single.fragments[0].wrapsOrigin).toBe(true);
+    expect(single.fragments[0].segments).toEqual([
+      { start: 251, end: 1000 },
+      { start: 1, end: 250 },
+    ]);
+
+    // 2 cuts -> 2 linear fragments summing to 1000 bp (one wraps origin)
+    const double = PlasmidMapEngine.computeCircularDigest(length, [
+      { enzyme: 'EcoRI', topCut0: 200, overhangType: "5'_overhang", overhangLength: 4 },
+      { enzyme: 'BamHI', topCut0: 700, overhangType: "5'_overhang", overhangLength: 4 },
+    ]);
+    expect(double.fragments).toHaveLength(2);
+    expect(double.fragments.map(f => f.length)).toEqual([500, 500]);
+    expect(double.fragments[0].wrapsOrigin).toBe(false);
+    expect(double.fragments[1].wrapsOrigin).toBe(true);
+    expect(double.fragments[1].segments).toEqual([
+      { start: 701, end: 1000 },
+      { start: 1, end: 200 },
+    ]);
+
+    const gel = PlasmidMapEngine.buildMiniGelSvg(double.fragments);
+    expect(gel).toContain('<svg');
+    expect(gel).toContain('data-fragment="0"');
+    expect(gel).toContain('data-fragment="1"');
+  });
+});

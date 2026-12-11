@@ -1080,6 +1080,25 @@ function createMenu() {
             },
             { type: 'separator' },
             {
+              label: 'Current Plasmid (GenBank)...',
+              click: () => {
+                sendToCurrentMainWindow('menu-export-plasmid-genbank');
+              },
+            },
+            {
+              label: 'Plasmid Map (SVG)...',
+              click: () => {
+                sendToCurrentMainWindow('menu-export-plasmid-svg');
+              },
+            },
+            {
+              label: 'Plasmid Map (PNG)...',
+              click: () => {
+                sendToCurrentMainWindow('menu-export-plasmid-png');
+              },
+            },
+            { type: 'separator' },
+            {
               label: 'CDS FASTA...',
               click: () => {
                 sendToCurrentMainWindow('menu-export-cds');
@@ -1240,6 +1259,20 @@ function createMenu() {
           accelerator: 'CmdOrCtrl+5',
           click: () => {
             sendToCurrentMainWindow('show-panel', 'featuresSection');
+          },
+        },
+        {
+          label: 'Toggle Plasmid Map',
+          accelerator: 'CmdOrCtrl+6',
+          click: () => {
+            sendToCurrentMainWindow('toggle-plasmid-view');
+          },
+        },
+        {
+          label: 'Show Plasmid Analysis Panel',
+          accelerator: 'CmdOrCtrl+7',
+          click: () => {
+            sendToCurrentMainWindow('show-plasmid-analysis');
           },
         },
         { type: 'separator' },

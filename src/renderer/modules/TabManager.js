@@ -596,6 +596,8 @@ class TabManager {
       this.restoreTabState(tabId);
     }
 
+    this.genomeBrowser.plasmidView?.refresh();
+
     // Update last accessed time and position visualization
     const tabState = this.tabStates.get(tabId);
     if (tabState) {
@@ -1199,6 +1201,8 @@ class TabManager {
       // Update genome data in all tabs
       tabState.genomeData = genomeData;
       tabState.currentSequence = genomeData;
+      tabState.currentAnnotations = this.genomeBrowser.currentAnnotations;
+      tabState.plasmidViewOpen = false;
       tabState.lastAccessedAt = new Date();
     });
 
