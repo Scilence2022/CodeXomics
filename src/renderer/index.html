@@ -2291,7 +2291,24 @@
               <div class="sequence-header">
                 <h4 id="sequenceTitle" class="sequence-title">Sequence View</h4>
                 <div class="sequence-controls" id="sequenceToolbar">
-                  <div class="toolbar-section sequence-toggle-section">
+                  <div class="toolbar-section">
+                    <button
+                      id="toggleSequenceToolbarDisplay"
+                      type="button"
+                      class="btn genome-toolbar-button"
+                      title="Sequence toolbar compact mode (icons only)"
+                      data-tooltip="Sequence toolbar compact mode (icons only)"
+                      aria-label="Sequence toolbar compact mode (icons only)"
+                      data-i18n-title="common:workspace.sequenceToolbarCompactHint"
+                      data-i18n-tooltip="common:workspace.sequenceToolbarCompactHint"
+                      data-i18n-aria-label="common:workspace.sequenceToolbarCompactHint"
+                      aria-pressed="false"
+                    >
+                      <i class="fas fa-table-cells-large" aria-hidden="true"></i>
+                      <span data-i18n="common:workspace.sequenceToolbarCompact">Compact mode</span>
+                    </button>
+                  </div>
+                  <div class="toolbar-section">
                     <button
                       id="toggleProteinSequenceBtn"
                       type="button"
@@ -2305,6 +2322,8 @@
                       <i class="fas fa-dna"></i>
                       <span data-i18n-copy>Protein</span>
                     </button>
+                  </div>
+                  <div class="toolbar-section">
                     <button
                       id="togglePrimerSequenceBtn"
                       type="button"
@@ -2318,6 +2337,8 @@
                       <i class="fas fa-vial"></i>
                       <span data-i18n="common:workspace.primers">Primers</span>
                     </button>
+                  </div>
+                  <div class="toolbar-section">
                     <button
                       id="toggleComplementaryStrandBtn"
                       type="button"
@@ -2373,23 +2394,6 @@
                     >
                       <i class="fas fa-copy"></i>
                       <span data-i18n="buttons.copy">Copy</span>
-                    </button>
-                  </div>
-                  <div class="toolbar-section">
-                    <button
-                      id="toggleSequenceToolbarDisplay"
-                      type="button"
-                      class="btn genome-toolbar-button"
-                      title="Sequence toolbar compact mode (icons only)"
-                      data-tooltip="Sequence toolbar compact mode (icons only)"
-                      aria-label="Sequence toolbar compact mode (icons only)"
-                      data-i18n-title="common:workspace.sequenceToolbarCompactHint"
-                      data-i18n-tooltip="common:workspace.sequenceToolbarCompactHint"
-                      data-i18n-aria-label="common:workspace.sequenceToolbarCompactHint"
-                      aria-pressed="false"
-                    >
-                      <i class="fas fa-table-cells-large" aria-hidden="true"></i>
-                      <span data-i18n="common:workspace.sequenceToolbarCompact">Compact mode</span>
                     </button>
                   </div>
                   <div class="toolbar-section">

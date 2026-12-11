@@ -786,7 +786,6 @@
 
 /* Use the main toolbar's button styles. Sections wrap with the sequence panel. */
 .sequence-display-section .sequence-header {
-  container: sequence-header / inline-size;
   flex-wrap: wrap;
   gap: 6px 12px;
 }
@@ -795,21 +794,6 @@
   flex-wrap: wrap;
   column-gap: 10px;
   row-gap: 4px;
-}
-
-/* Protein / primers / complementary toggles form one cluster. The divider keeps
- * them apart from the commands, like the toolbar's zoom cluster. */
-.sequence-controls .sequence-toggle-section {
-  padding-right: 12px;
-  border-right: 1px solid var(--border-color);
-}
-
-/* Too narrow for the toggles and a command to share a row: ungroup the toggles
- * so each wraps on its own and the divider never trails a wrapped row. */
-@container sequence-header (max-width: 439px) {
-  .sequence-controls .sequence-toggle-section {
-    display: contents;
-  }
 }
 
 /* Collapsed sequence track: keep only the header bar, hide the content. */
