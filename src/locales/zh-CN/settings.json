@@ -248,6 +248,10 @@
       }
     },
     "view": {
+      "plasmid": {
+        "title": "质粒视图",
+        "description": "图谱图层、标签、配色和导航提示。"
+      },
       "visualization": {
         "title": "可视化",
         "description": "轨道高度、序列显示与拖动视图时的行为。"

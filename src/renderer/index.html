@@ -838,39 +838,6 @@
           </button>
         </div>
 
-        <div
-          class="toolbar-section toolbar-view-mode-section"
-          id="viewModeSwitch"
-          role="group"
-          aria-label="Browse mode"
-          data-i18n-aria-label="common:workspace.browseMode"
-        >
-          <button
-            id="genomeModeBtn"
-            type="button"
-            class="btn genome-toolbar-button"
-            data-tooltip="Genome view: linear tracks"
-            aria-label="Genome view"
-            data-i18n-tooltip="common:workspace.genomeMode"
-            data-i18n-aria-label="common:workspace.genomeMode"
-            aria-pressed="true"
-          >
-            <i class="fas fa-align-justify" aria-hidden="true"></i>
-          </button>
-          <button
-            id="plasmidModeBtn"
-            type="button"
-            class="btn genome-toolbar-button"
-            data-tooltip="Plasmid view: circular map"
-            aria-label="Plasmid view"
-            data-i18n-tooltip="common:workspace.plasmidMode"
-            data-i18n-aria-label="common:workspace.plasmidMode"
-            aria-pressed="false"
-          >
-            <i class="fas fa-circle-notch" aria-hidden="true"></i>
-          </button>
-        </div>
-
         <div class="toolbar-section">
           <button
             id="toggleGenomeToolbarDisplay"
@@ -1304,6 +1271,22 @@
         </div>
         <div class="toolbar-section">
           <button
+            id="plasmidModeBtn"
+            type="button"
+            class="btn genome-toolbar-button"
+            data-tooltip="Switch to Plasmid View"
+            aria-label="Plasmid View"
+            aria-controls="plasmidView"
+            aria-pressed="false"
+            data-i18n-copy-attrs="aria-label data-tooltip"
+            disabled
+          >
+            <i class="fas fa-circle-notch" aria-hidden="true"></i>
+            <span data-i18n-copy>Plasmid View</span>
+          </button>
+        </div>
+        <div class="toolbar-section">
+          <button
             id="cliConsoleBtn"
             class="btn genome-toolbar-button"
             data-tooltip="Run tools from the command line"
@@ -1415,10 +1398,6 @@
                 </button>
               </div>
               <div class="plasmid-sidebar-controls">
-                <label class="track-control-item plasmid-map-toggle" id="plasmidViewControl">
-                  <input type="checkbox" id="plasmidViewToggle" aria-controls="plasmidView" />
-                  <span data-i18n-copy>Show Circular Map</span>
-                </label>
                 <label id="plasmidTopologyControl" class="feature-control-item" hidden>
                   <input id="plasmidCircular" type="checkbox" />
                   <span data-i18n-copy>Treat this FASTA record as circular</span>
@@ -1430,36 +1409,6 @@
                   data-i18n-copy-attrs="aria-label"
                   hidden
                 >
-                  <div class="plasmid-layer-controls">
-                    <label class="feature-control-item"
-                      ><input id="plasmidToggleLabels" type="checkbox" checked /><span data-i18n-copy
-                        >Labels</span
-                      ></label
-                    >
-                    <label class="feature-control-item"
-                      ><input id="plasmidToggleEnzymes" type="checkbox" checked /><span data-i18n-copy
-                        >Enzymes</span
-                      ></label
-                    >
-                    <label class="feature-control-item"
-                      ><input id="plasmidToggleGC" type="checkbox" /><span data-i18n-copy>GC %</span></label
-                    >
-                    <label class="feature-control-item"
-                      ><input id="plasmidTogglePrimers" type="checkbox" checked /><span data-i18n-copy
-                        >Primers</span
-                      ></label
-                    >
-                    <label class="feature-control-item"
-                      ><input id="plasmidToggleScale" type="checkbox" checked /><span data-i18n-copy>Scale</span></label
-                    >
-                  </div>
-                  <label class="plasmid-sidebar-field">
-                    <span data-i18n-copy>Feature colors</span>
-                    <select id="plasmidColorMode" class="select plasmid-compact-select">
-                      <option value="type" data-i18n-copy>Color by Type</option>
-                      <option value="strand" data-i18n-copy>Color by Strand</option>
-                    </select>
-                  </label>
                   <div class="plasmid-sidebar-steppers">
                     <div
                       class="plasmid-step-group"
@@ -2146,6 +2095,28 @@
                   <span class="stat-label" data-i18n-copy>Current Position:</span>
                   <span class="stat-value" id="currentPosition">-</span>
                 </div>
+                <div id="plasmidStatistics" class="plasmid-statistics" hidden>
+                  <div class="stat-item">
+                    <span class="stat-label" data-i18n-copy>Record</span>
+                    <span class="stat-value" id="plasmidRecordStat"></span>
+                  </div>
+                  <div class="stat-item">
+                    <span class="stat-label" data-i18n-copy>Topology</span>
+                    <span class="stat-value" data-i18n-copy>Circular</span>
+                  </div>
+                  <div class="stat-item">
+                    <span class="stat-label" data-i18n-copy>Estimated molecular weight</span>
+                    <span class="stat-value" id="plasmidWeightStat"></span>
+                  </div>
+                  <div class="stat-item">
+                    <span class="stat-label" data-i18n-copy>Mapped features</span>
+                    <span class="stat-value" id="plasmidFeaturesStat"></span>
+                  </div>
+                  <div class="stat-item">
+                    <span class="stat-label" data-i18n-copy>Matching single-cut enzymes</span>
+                    <span class="stat-value" id="plasmidUniqueSitesStat"></span>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -2177,33 +2148,36 @@
                 <i class="fas fa-chevron-right"></i>
               </button>
             </div>
-            <section id="plasmidView" class="plasmid-view" aria-labelledby="plasmidViewTitle" hidden>
-              <header class="plasmid-view-header">
-                <div class="plasmid-view-identity">
-                  <div class="plasmid-title-row">
-                    <h2 id="plasmidViewTitle" data-i18n-copy>Plasmid Map</h2>
-                    <span id="plasmidTopologyBadge" class="plasmid-badge plasmid-badge-circular" data-i18n-copy
-                      >Circular</span
-                    >
-                  </div>
-                  <div class="plasmid-meta-row">
-                    <p id="plasmidViewRecord"></p>
-                    <div id="plasmidMetaBadges" class="plasmid-meta-badges"></div>
-                  </div>
-                </div>
-                <div class="plasmid-view-actions" id="plasmidViewActions" hidden>
-                  <button
-                    id="plasmidExpandToggle"
-                    type="button"
-                    class="btn btn-sm plasmid-icon-btn"
-                    aria-label="Expand plasmid workspace"
-                    aria-pressed="false"
-                    title="Expand plasmid workspace"
-                    data-i18n-copy-attrs="aria-label title"
-                  >
-                    <i class="fas fa-expand-alt" aria-hidden="true"></i>
-                  </button>
-                </div>
+            <section
+              id="plasmidView"
+              class="plasmid-view"
+              aria-label="Plasmid Map"
+              data-i18n-copy-attrs="aria-label"
+              hidden
+            >
+              <header class="plasmid-view-actions" id="plasmidViewActions">
+                <button
+                  id="plasmidSettingsBtn"
+                  type="button"
+                  class="btn genome-toolbar-button"
+                  aria-label="Plasmid View Settings"
+                  data-tooltip="Plasmid View Settings"
+                  data-i18n-copy-attrs="aria-label data-tooltip"
+                  aria-controls="settingsCenterModal"
+                >
+                  <i class="fas fa-cog" aria-hidden="true"></i>
+                </button>
+                <button
+                  id="plasmidExpandToggle"
+                  type="button"
+                  class="btn genome-toolbar-button"
+                  aria-label="Expand plasmid workspace"
+                  aria-pressed="false"
+                  title="Expand plasmid workspace"
+                  data-i18n-copy-attrs="aria-label title"
+                >
+                  <i class="fas fa-expand-alt" aria-hidden="true"></i>
+                </button>
               </header>
               <div id="plasmidViewBody" class="plasmid-view-body" hidden>
                 <div class="plasmid-map-pane">
@@ -2256,14 +2230,14 @@
                     <div id="plasmidTooltip" class="plasmid-tooltip" role="tooltip" hidden></div>
                     <div id="plasmidHoverCoord" class="plasmid-hover-coord" aria-live="polite" hidden></div>
                   </div>
-                  <div class="plasmid-map-footer">
+                  <div id="plasmidMapFooter" class="plasmid-map-footer">
                     <ul id="plasmidMapLegend" class="plasmid-map-legend">
                       <li class="plasmid-forward" data-i18n-copy>Forward</li>
                       <li class="plasmid-reverse" data-i18n-copy>Reverse</li>
                       <li class="plasmid-unknown" data-i18n-copy>Unknown strand</li>
                       <li class="plasmid-visible" data-i18n-copy>Linear viewport</li>
                     </ul>
-                    <p class="plasmid-map-hint" data-i18n-copy>
+                    <p id="plasmidMapHint" class="plasmid-map-hint" data-i18n-copy>
                       Click backbone to jump · Drag along ring to select range
                     </p>
                   </div>
@@ -5402,6 +5376,73 @@ Supported formats:
         <div class="resize-handle resize-handle-nw"></div>
         <div class="resize-handle resize-handle-se"></div>
         <div class="resize-handle resize-handle-sw"></div>
+      </div>
+    </div>
+
+    <div id="plasmidSettingsModal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 data-i18n-copy>Plasmid View Settings</h3>
+        </div>
+        <div class="modal-body">
+          <div class="settings-section">
+            <h4 data-i18n-copy>Map layers</h4>
+            <div class="plasmid-settings-options">
+              <label
+                ><input id="plasmidToggleEnzymes" type="checkbox" checked />
+                <span data-i18n-copy>Restriction sites</span></label
+              >
+              <label><input id="plasmidToggleGC" type="checkbox" /> <span data-i18n-copy>GC content ring</span></label>
+              <label
+                ><input id="plasmidTogglePrimers" type="checkbox" checked />
+                <span data-i18n-copy>Primer binding sites</span></label
+              >
+              <label
+                ><input id="plasmidToggleScale" type="checkbox" checked />
+                <span data-i18n-copy>Coordinate scale</span></label
+              >
+              <label
+                ><input id="plasmidToggleViewport" type="checkbox" checked />
+                <span data-i18n-copy>Linear viewport highlight</span></label
+              >
+            </div>
+          </div>
+          <div class="settings-section">
+            <h4 data-i18n-copy>Labels and appearance</h4>
+            <div class="plasmid-settings-options">
+              <label
+                ><input id="plasmidToggleLabels" type="checkbox" checked />
+                <span data-i18n-copy>Feature labels</span></label
+              >
+              <label
+                ><input id="plasmidToggleEnzymeLabels" type="checkbox" checked />
+                <span data-i18n-copy>Restriction site labels</span></label
+              >
+              <label
+                ><input id="plasmidToggleCenter" type="checkbox" checked />
+                <span data-i18n-copy>Record information in map center</span></label
+              >
+              <label
+                ><input id="plasmidToggleLegend" type="checkbox" checked />
+                <span data-i18n-copy>Map legend</span></label
+              >
+              <label
+                ><input id="plasmidToggleHints" type="checkbox" checked />
+                <span data-i18n-copy>Map navigation hints</span></label
+              >
+            </div>
+            <div class="form-group">
+              <label for="plasmidColorMode" data-i18n-copy>Feature colors</label>
+              <select id="plasmidColorMode" class="select">
+                <option value="type" data-i18n-copy>Color by Type</option>
+                <option value="strand" data-i18n-copy>Color by Strand</option>
+              </select>
+            </div>
+          </div>
+          <button id="plasmidResetDisplaySettings" type="button" class="btn btn-secondary" data-i18n-copy>
+            Restore Defaults
+          </button>
+        </div>
       </div>
     </div>
 

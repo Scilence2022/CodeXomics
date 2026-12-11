@@ -1,4 +1,3 @@
-#plasmidViewControl[hidden],
 .plasmid-view [hidden],
 .plasmid-view[hidden],
 .plasmid-sidebar-controls [hidden],
@@ -99,92 +98,27 @@
   border: 0;
 }
 
-/* Header */
-.plasmid-view-header {
+.plasmid-view-actions {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 14px;
+  justify-content: flex-end;
+  gap: 6px;
   margin-bottom: 8px;
 }
 
-.plasmid-view-identity {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.plasmid-statistics:not([hidden]) {
+  display: contents;
 }
 
-.plasmid-title-row {
+.plasmid-settings-options {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 16px;
+}
+
+.plasmid-settings-options label {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.plasmid-view h2 {
-  margin: 0;
-  font-size: 1.08rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-.plasmid-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-
-.plasmid-badge-circular {
-  background: color-mix(in srgb, var(--primary-color, #3b82f6) 14%, transparent);
-  color: var(--primary-color, #2563eb);
-  border: 1px solid color-mix(in srgb, var(--primary-color, #3b82f6) 28%, transparent);
-}
-
-.plasmid-meta-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-}
-
-#plasmidViewRecord {
-  margin: 0;
-  font-size: 0.84rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.plasmid-meta-badges {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.plasmid-meta-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--plasmid-surface);
-  border: 1px solid var(--plasmid-border);
-  font-size: 0.72rem;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.plasmid-view-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 .plasmid-export-group {
@@ -207,10 +141,6 @@
 
 .plasmid-export-group .btn + .btn {
   border-left: 1px solid var(--plasmid-border);
-}
-
-.plasmid-icon-btn {
-  padding-inline: 8px;
 }
 
 .plasmid-topology-control {
@@ -292,14 +222,6 @@
   color: var(--primary-color, #2563eb);
 }
 
-.plasmid-compact-select {
-  height: auto;
-  padding: 3px 22px 3px 7px;
-  font-size: 0.74rem;
-  line-height: 1.35;
-  border-radius: var(--radius-sm, 4px);
-}
-
 .plasmid-step-group {
   display: inline-flex;
   align-items: center;
@@ -350,31 +272,6 @@
   padding: 0;
   border: 0;
   background: transparent;
-}
-
-.plasmid-map-toggle {
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--plasmid-border);
-}
-
-.plasmid-layer-controls {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 8px;
-}
-
-.plasmid-sidebar-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  color: var(--text-secondary);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.plasmid-sidebar-field .select {
-  width: 100%;
 }
 
 .plasmid-sidebar-steppers {
@@ -433,12 +330,10 @@
   display: block;
   width: 100%;
   height: 100%;
-  max-width: 620px;
   max-height: 90%;
 }
 
 .plasmid-view.is-expanded #plasmidMap {
-  max-width: none;
   max-height: none;
 }
 

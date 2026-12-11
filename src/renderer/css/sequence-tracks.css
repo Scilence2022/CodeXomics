@@ -823,22 +823,23 @@
 }
 
 #viewerContainer[data-sequence-dock='right'] > .splitter {
-  width: 8px;
+  width: 10px;
   height: auto;
   cursor: col-resize;
   border: solid var(--border-color);
   border-width: 0 1px;
-  background: var(--bg-secondary);
+  background: var(--bg-tertiary);
 }
 
 #viewerContainer[data-sequence-dock='right'] > .splitter:hover,
 #viewerContainer[data-sequence-dock='right'] > .splitter.active {
-  background: var(--border-color);
+  background: var(--bg-quaternary, var(--border-color));
 }
 
 #viewerContainer[data-sequence-dock='right'] > .splitter::before {
   width: 3px;
   height: 40px;
+  background: var(--text-secondary);
 }
 
 /* Collapsed sequence track: keep only the header bar, hide the content. */
