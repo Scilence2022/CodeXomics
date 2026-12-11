@@ -90,7 +90,7 @@ describe('Plasmid view', () => {
       markup.getElementById('viewModeSwitch'),
       markup.getElementById('plasmidDisplaySection'),
       markup.getElementById('plasmidAnalysisSection'),
-      markup.getElementById('plasmidView'),
+      markup.getElementById('genomeViewerSection'),
       markup.getElementById('exportDropdownMenu')
     );
   });
@@ -121,12 +121,15 @@ describe('Plasmid view', () => {
 
     activateTab(1);
     expect(el('plasmidView').hidden).toBe(true);
+    expect(el('genomeViewer').hidden).toBe(false);
     activateTab(0);
     expect(el('plasmidView').hidden).toBe(false);
+    expect(el('genomeViewer').hidden).toBe(true);
     browser.selectChromosome('LINE');
     view.refresh();
     expect(el('plasmidViewControl').hidden).toBe(true);
     expect(el('plasmidView').hidden).toBe(true);
+    expect(el('genomeViewer').hidden).toBe(false);
   });
 
   it('switches between genome and plasmid browsing from the toolbar', async () => {
@@ -138,6 +141,7 @@ describe('Plasmid view', () => {
 
     el('plasmidModeBtn').click();
     expect(el('plasmidView').hidden).toBe(false);
+    expect(el('genomeViewer').hidden).toBe(true);
     expect(el('plasmidModeBtn').getAttribute('aria-pressed')).toBe('true');
     expect(el('genomeModeBtn').getAttribute('aria-pressed')).toBe('false');
     expect(browser.uiManager.showPanel).toHaveBeenCalledWith('plasmidDisplaySection');
@@ -148,6 +152,7 @@ describe('Plasmid view', () => {
     el('plasmidModeBtn').click();
     el('genomeModeBtn').click();
     expect(el('plasmidView').hidden).toBe(true);
+    expect(el('genomeViewer').hidden).toBe(false);
     expect(el('plasmidViewToggle').checked).toBe(false);
 
     browser.selectChromosome('LINE');

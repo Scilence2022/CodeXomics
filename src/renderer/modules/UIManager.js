@@ -643,39 +643,46 @@ class UIManager {
   }
 
   toggleSequencePanel() {
-    const sequenceContent = document.getElementById('sequenceContent');
+    this.genomeBrowser.sequenceUtils?.toggleSequenceTrackCollapse();
+  }
+
+  updateSequencePanelLayout() {
+    const viewer = document.getElementById('viewerContainer');
+    const section = document.getElementById('sequenceDisplaySection');
     const splitter = document.getElementById('splitter');
-    const sequenceSection = document.getElementById('sequenceDisplaySection');
+    if (!viewer || !section || !splitter) return false;
 
-    if (sequenceContent.style.display === 'none') {
-      // Show sequence content
-      sequenceContent.style.display = 'flex';
+    const browser = this.genomeBrowser;
+    const config = browser.configManager;
+    const right = config?.get('ui.sequencePanelDock') === 'right';
+    const dock = right ? 'right' : 'bottom';
+    const visible = browser.plasmidView?.active || browser.visibleTracks?.has('sequence') || false;
+    const collapsed = section.classList.contains('collapsed');
+    section.style.display = visible ? 'flex' : 'none';
+    splitter.style.display = visible && !collapsed ? 'flex' : 'none';
 
-      // Restore splitter functionality
-      splitter.style.display = 'flex';
-
-      // Restore section height
-      sequenceSection.style.minHeight = '200px';
-      sequenceSection.style.maxHeight = '60vh';
-    } else {
-      // Hide sequence content
-      sequenceContent.style.display = 'none';
-
-      // Hide splitter when content is hidden
-      splitter.style.display = 'none';
-
-      // Minimize section height to just show header
-      sequenceSection.style.minHeight = 'auto';
-      sequenceSection.style.maxHeight = 'auto';
-
-      // Reset genome section to take full space
-      const genomeSection = document.getElementById('genomeViewerSection');
-      genomeSection.style.flex = '1';
-      genomeSection.style.height = 'auto';
+    if (!splitter.classList.contains('active')) {
+      const size = right ? Number(config?.get('ui.sequencePanelWidth')) : browser.getBottomSequencePanelHeight?.();
+      if (size > 0) section.style.setProperty('--sequence-panel-size', `${size}px`);
+      else section.style.removeProperty('--sequence-panel-size');
     }
 
-    // Trigger resize event for layout adjustment
-    window.dispatchEvent(new Event('resize'));
+    if (viewer.dataset.sequenceDock !== dock) {
+      viewer.dataset.sequenceDock = dock;
+      splitter.setAttribute('aria-orientation', right ? 'vertical' : 'horizontal');
+      const button = document.getElementById('toggleSequenceDockBtn');
+      if (button) {
+        const hint = right ? 'Move the sequence track to the bottom' : 'Move the sequence track to the right';
+        const label = right ? 'Dock bottom' : 'Dock right';
+        button.querySelector('i').className = right ? 'fas fa-arrow-down' : 'fas fa-arrow-right';
+        const text = button.querySelector('span');
+        if (window.i18nManager) window.i18nManager.bindMessage(text, label);
+        else text.textContent = label;
+        browser.trackRenderer?.setTrackControlHint(button, hint);
+      }
+    }
+
+    return visible;
   }
 
   updateToggleButtonStates() {
@@ -803,205 +810,81 @@ class UIManager {
     });
   }
 
-  // Splitter initialization
   initializeSplitter() {
     const splitter = document.getElementById('splitter');
-    const genomeSection = document.getElementById('genomeViewerSection');
-    const sequenceSection = document.getElementById('sequenceDisplaySection');
-    const viewerContainer = document.getElementById('viewerContainer');
+    const sequence = document.getElementById('sequenceDisplaySection');
+    const viewer = document.getElementById('viewerContainer');
+    if (!splitter || !sequence || !viewer) return;
 
-    if (!splitter || !genomeSection || !sequenceSection || !viewerContainer) {
-      console.warn('Splitter elements not found, skipping initialization');
-      return;
-    }
-
-    let isResizing = false;
-    let startY = 0;
-    let startGenomeHeight = 0;
-    let startSequenceHeight = 0;
-
-    const saveSequencePanelHeight = height => {
-      if (typeof this.genomeBrowser.saveBottomSequencePanelHeight === 'function') {
-        this.genomeBrowser.saveBottomSequencePanelHeight(height);
-      }
+    const browser = this.genomeBrowser;
+    const isRight = () => viewer.dataset.sequenceDock === 'right';
+    const panelSize = () => (isRight() ? sequence.offsetWidth : sequence.offsetHeight);
+    const resize = size => {
+      const right = isRight();
+      const max = right ? viewer.clientWidth * 0.65 : Math.min(viewer.clientHeight * 0.65, window.innerHeight * 0.6);
+      const min = Math.min(right ? 240 : 150, max);
+      const constrained = Math.round(Math.min(max, Math.max(min, size)));
+      sequence.style.setProperty('--sequence-panel-size', `${constrained}px`);
+      return constrained;
     };
 
-    // Mouse events for dragging
-    splitter.addEventListener('mousedown', e => {
-      isResizing = true;
-      startY = e.clientY;
-      startGenomeHeight = genomeSection.offsetHeight;
-      startSequenceHeight = sequenceSection.offsetHeight;
+    const saveSize = async size => {
+      if (isRight()) {
+        await browser.configManager.set('ui.sequencePanelWidth', size);
+      } else {
+        browser.saveBottomSequencePanelHeight(size ?? Math.min(250, window.innerHeight * 0.3));
+      }
+      this.updateSequencePanelLayout();
+      window.dispatchEvent(new Event('resize'));
+    };
 
-      document.body.style.cursor = 'row-resize';
-      document.body.style.userSelect = 'none';
+    splitter.tabIndex = 0;
+    splitter.setAttribute('role', 'separator');
+    splitter.setAttribute('aria-label', 'Resize sequence track');
+    splitter.setAttribute('data-i18n-copy-attrs', 'aria-label');
+    splitter.setAttribute('aria-controls', sequence.id);
+
+    let drag;
+    splitter.addEventListener('mousedown', event => {
+      if (event.button !== 0) return;
+      drag = { origin: isRight() ? event.clientX : event.clientY, startSize: panelSize() };
       splitter.classList.add('active');
-
-      e.preventDefault();
+      document.body.style.cursor = isRight() ? 'col-resize' : 'row-resize';
+      document.body.style.userSelect = 'none';
+      event.preventDefault();
     });
 
-    document.addEventListener('mousemove', e => {
-      if (!isResizing) return;
-
-      const deltaY = e.clientY - startY;
-      const containerHeight = viewerContainer.offsetHeight;
-      const splitterHeight = splitter.offsetHeight;
-      const viewportHeight = window.innerHeight;
-
-      // Calculate new heights
-      const newGenomeHeight = startGenomeHeight + deltaY;
-      const newSequenceHeight = startSequenceHeight - deltaY;
-
-      // Set minimum heights and viewport-based maximums
-      const minHeight = 150; // Reduced from 200 for more flexibility
-      const maxSequenceHeight = Math.min(
-        containerHeight - minHeight - splitterHeight,
-        viewportHeight * 0.6 // Max 60% of viewport height
-      );
-      const maxGenomeHeight = containerHeight - minHeight - splitterHeight;
-
-      // Ensure sequence window doesn't get too large
-      if (
-        newGenomeHeight >= minHeight &&
-        newGenomeHeight <= maxGenomeHeight &&
-        newSequenceHeight >= minHeight &&
-        newSequenceHeight <= maxSequenceHeight
-      ) {
-        genomeSection.style.flex = 'none';
-        genomeSection.style.height = `${newGenomeHeight}px`;
-
-        sequenceSection.style.flex = 'none';
-        sequenceSection.style.height = `${newSequenceHeight}px`;
-      }
+    document.addEventListener('mousemove', event => {
+      if (!drag) return;
+      const position = isRight() ? event.clientX : event.clientY;
+      drag.size = resize(drag.startSize + drag.origin - position);
     });
 
     document.addEventListener('mouseup', () => {
-      if (isResizing) {
-        isResizing = false;
-        document.body.style.cursor = '';
-        document.body.style.userSelect = '';
-        splitter.classList.remove('active');
-
-        // Trigger sequence track window re-render if it was affected
-        const sequenceSection = document.getElementById('sequenceDisplaySection');
-        if (sequenceSection && sequenceSection.style.display !== 'none') {
-          saveSequencePanelHeight(sequenceSection.offsetHeight);
-
-          const currentChr = document.getElementById('chromosomeSelect')?.value;
-          if (currentChr && this.genomeBrowser.currentSequence && this.genomeBrowser.currentSequence[currentChr]) {
-            console.log('🔄 Triggering sequence track window re-render after main splitter adjustment');
-            // Use a small delay to ensure DOM updates are complete
-            setTimeout(() => {
-              this.genomeBrowser.displayEnhancedSequence(currentChr, this.genomeBrowser.currentSequence[currentChr]);
-            }, 50);
-          }
-        }
-      }
+      if (!drag) return;
+      const { size } = drag;
+      drag = null;
+      splitter.classList.remove('active');
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      if (size > 0) saveSize(size);
     });
 
-    // Keyboard accessibility
-    splitter.setAttribute('tabindex', '0');
-    splitter.setAttribute('role', 'separator');
-    splitter.setAttribute('aria-label', 'Resize panels');
-
-    splitter.addEventListener('keydown', e => {
-      const step = 20; // pixels to move per keypress
-      let deltaY = 0;
-
-      switch (e.key) {
-        case 'ArrowUp':
-          deltaY = -step;
-          break;
-        case 'ArrowDown':
-          deltaY = step;
-          break;
-        case 'Home': {
-          // Reset to default split - sequence gets reasonable height, genome gets the rest
-          const viewportHeight = window.innerHeight;
-          const defaultSequenceHeight = Math.min(250, viewportHeight * 0.3); // Max 30% of viewport or 250px
-          genomeSection.style.flex = '1';
-          genomeSection.style.height = 'auto';
-          sequenceSection.style.flex = 'none';
-          sequenceSection.style.height = `${defaultSequenceHeight}px`;
-          saveSequencePanelHeight(defaultSequenceHeight);
-
-          // Trigger sequence track window re-render after Home key reset
-          const currentChr = document.getElementById('chromosomeSelect')?.value;
-          if (currentChr && this.genomeBrowser.currentSequence && this.genomeBrowser.currentSequence[currentChr]) {
-            console.log('🔄 Triggering sequence track window re-render after Home key reset');
-            setTimeout(() => {
-              this.genomeBrowser.displayEnhancedSequence(currentChr, this.genomeBrowser.currentSequence[currentChr]);
-            }, 50);
-          }
-
-          e.preventDefault();
-          return;
-        }
-        default:
-          return;
-      }
-
-      e.preventDefault();
-
-      // Apply keyboard movement
-      const currentGenomeHeight = genomeSection.offsetHeight;
-      const currentSequenceHeight = sequenceSection.offsetHeight;
-      const containerHeight = viewerContainer.offsetHeight;
-      const splitterHeight = splitter.offsetHeight;
-      const viewportHeight = window.innerHeight;
-
-      const newGenomeHeight = currentGenomeHeight + deltaY;
-      const newSequenceHeight = currentSequenceHeight - deltaY;
-
-      const minHeight = 150; // Match mouse movement constraints
-      const maxSequenceHeight = Math.min(
-        containerHeight - minHeight - splitterHeight,
-        viewportHeight * 0.6 // Max 60% of viewport height
-      );
-      const maxGenomeHeight = containerHeight - minHeight - splitterHeight;
-
-      if (
-        newGenomeHeight >= minHeight &&
-        newGenomeHeight <= maxGenomeHeight &&
-        newSequenceHeight >= minHeight &&
-        newSequenceHeight <= maxSequenceHeight
-      ) {
-        genomeSection.style.flex = 'none';
-        genomeSection.style.height = `${newGenomeHeight}px`;
-
-        sequenceSection.style.flex = 'none';
-        sequenceSection.style.height = `${newSequenceHeight}px`;
-        saveSequencePanelHeight(newSequenceHeight);
-
-        // Trigger sequence track window re-render after keyboard adjustment
-        const currentChr = document.getElementById('chromosomeSelect')?.value;
-        if (currentChr && this.genomeBrowser.currentSequence && this.genomeBrowser.currentSequence[currentChr]) {
-          console.log('🔄 Triggering sequence track window re-render after keyboard adjustment');
-          setTimeout(() => {
-            this.genomeBrowser.displayEnhancedSequence(currentChr, this.genomeBrowser.currentSequence[currentChr]);
-          }, 50);
-        }
-      }
+    splitter.addEventListener('keydown', event => {
+      const grow = isRight() ? 'ArrowLeft' : 'ArrowUp';
+      const shrink = isRight() ? 'ArrowRight' : 'ArrowDown';
+      if (event.key === 'Home') saveSize(null);
+      else if (event.key === grow) saveSize(resize(panelSize() + 20));
+      else if (event.key === shrink) saveSize(resize(panelSize() - 20));
+      else return;
+      event.preventDefault();
     });
 
-    // Double-click to reset to default split
-    splitter.addEventListener('dblclick', () => {
-      const viewportHeight = window.innerHeight;
-      const defaultSequenceHeight = Math.min(250, viewportHeight * 0.3); // Max 30% of viewport or 250px
-      genomeSection.style.flex = '1';
-      genomeSection.style.height = 'auto';
-      sequenceSection.style.flex = 'none';
-      sequenceSection.style.height = `${defaultSequenceHeight}px`;
-      saveSequencePanelHeight(defaultSequenceHeight);
-
-      // Trigger sequence track window re-render after double-click reset
-      const currentChr = document.getElementById('chromosomeSelect')?.value;
-      if (currentChr && this.genomeBrowser.currentSequence && this.genomeBrowser.currentSequence[currentChr]) {
-        console.log('🔄 Triggering sequence track window re-render after double-click reset');
-        setTimeout(() => {
-          this.genomeBrowser.displayEnhancedSequence(currentChr, this.genomeBrowser.currentSequence[currentChr]);
-        }, 50);
-      }
+    splitter.addEventListener('dblclick', () => saveSize(null));
+    document.getElementById('toggleSequenceDockBtn')?.addEventListener('click', async () => {
+      await browser.configManager.set('ui.sequencePanelDock', isRight() ? 'bottom' : 'right');
+      this.updateSequencePanelLayout();
+      window.dispatchEvent(new Event('resize'));
     });
   }
 
@@ -1537,10 +1420,9 @@ class UIManager {
       // Recalculate sequence display if visible
       const currentChr = document.getElementById('chromosomeSelect').value;
       if (currentChr && this.genomeBrowser.currentSequence && this.genomeBrowser.currentSequence[currentChr]) {
-        if (this.genomeBrowser.visibleTracks.has('sequence')) {
-          this.genomeBrowser.displayEnhancedSequence(currentChr, this.genomeBrowser.currentSequence[currentChr]);
-        }
+        this.genomeBrowser.handleBottomSequencePanel?.(currentChr, this.genomeBrowser.currentSequence[currentChr]);
       }
+      if (this.genomeBrowser.plasmidView?.active) return;
 
       // Refresh all SVG-based tracks to prevent text stretching
       this.refreshSVGTracks();

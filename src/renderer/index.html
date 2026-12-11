@@ -2167,18 +2167,16 @@
 
         <!-- Viewer Area -->
         <div class="viewer-container" id="viewerContainer">
-          <!-- Navigation Controls for Genome View -->
-          <div class="genome-navigation" id="genomeNavigation" style="display: none">
-            <button id="prevBtnGenome" class="nav-btn nav-btn-left">
-              <i class="fas fa-chevron-left"></i>
-            </button>
-            <button id="nextBtnGenome" class="nav-btn nav-btn-right">
-              <i class="fas fa-chevron-right"></i>
-            </button>
-          </div>
-
           <!-- Main Genome Viewer Section -->
           <div class="genome-viewer-section" id="genomeViewerSection">
+            <div class="genome-navigation" id="genomeNavigation" style="display: none">
+              <button id="prevBtnGenome" class="nav-btn nav-btn-left">
+                <i class="fas fa-chevron-left"></i>
+              </button>
+              <button id="nextBtnGenome" class="nav-btn nav-btn-right">
+                <i class="fas fa-chevron-right"></i>
+              </button>
+            </div>
             <section id="plasmidView" class="plasmid-view" aria-labelledby="plasmidViewTitle" hidden>
               <header class="plasmid-view-header">
                 <div class="plasmid-view-identity">
@@ -2313,7 +2311,7 @@
           <!-- Resizable Splitter -->
           <div class="splitter" id="splitter" style="display: none"></div>
 
-          <!-- Bottom Sequence Display Section -->
+          <!-- Docked Sequence Display Section -->
           <div class="sequence-display-section" id="sequenceDisplaySection" style="display: none">
             <div id="sequenceDisplay" class="sequence-display">
               <div class="sequence-header">
@@ -2386,12 +2384,26 @@
                     <span data-i18n="buttons.copy">Copy</span>
                   </button>
                   <button
+                    id="toggleSequenceDockBtn"
+                    type="button"
+                    class="track-btn sequence-header-btn"
+                    data-i18n-copy-attrs="title data-tooltip aria-label"
+                    title="Move the sequence track to the right"
+                    data-tooltip="Move the sequence track to the right"
+                    aria-label="Move the sequence track to the right"
+                  >
+                    <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                    <span data-i18n-copy>Dock right</span>
+                  </button>
+                  <button
                     id="toggleSequenceCollapseBtn"
                     class="track-btn sequence-header-btn sequence-collapse-btn"
                     data-i18n-copy-attrs="title data-tooltip aria-label"
                     title="Collapse the sequence track (keep only the header visible)"
                     data-tooltip="Collapse the sequence track (keep only the header visible)"
                     aria-label="Collapse the sequence track (keep only the header visible)"
+                    aria-expanded="true"
+                    aria-controls="sequenceContent"
                   >
                     <i class="fas fa-chevron-down"></i>
                     <span data-i18n-copy>Collapse</span>

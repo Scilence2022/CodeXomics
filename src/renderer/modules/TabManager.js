@@ -1322,9 +1322,10 @@ class TabManager {
     const genomeViewer = document.getElementById('genomeViewer');
     if (!genomeViewer) return;
 
-    // Nothing rendered yet: never store an empty snapshot, it would restore a blank view
-    if (!genomeViewer.firstChild) {
+    // In plasmid mode the retained linear tracks may describe an earlier viewport.
+    if (genomeViewer.hidden || !genomeViewer.firstChild) {
       this.tabCache.delete(tabId);
+      if (genomeViewer.hidden) genomeViewer.replaceChildren();
       return;
     }
 
@@ -1497,6 +1498,7 @@ class TabManager {
       const chromosome = tabState.currentChromosome;
       const sequence = chromosome ? this.genomeBrowser.currentSequence?.[chromosome] : null;
       if (sequence) {
+        this.genomeBrowser.plasmidView?.refresh();
         this.genomeBrowser.updateStatistics?.(chromosome, sequence);
         this.genomeBrowser.handleBottomSequencePanel?.(chromosome, sequence);
       }

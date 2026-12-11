@@ -243,6 +243,8 @@ class ConfigManager {
         sidebarVisible: false,
         sidebarVisibilityConfigured: false,
         sidebarWidth: 300,
+        sequencePanelDock: 'bottom',
+        sequencePanelWidth: null,
         chatPanelVisible: false,
         chatPanelWidth: 350,
         // Genome rulers: 'full' | 'compact' | 'minimal' (see GenomeNavigationBar)
