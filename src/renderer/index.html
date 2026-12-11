@@ -838,6 +838,39 @@
           </button>
         </div>
 
+        <div
+          class="toolbar-section toolbar-view-mode-section"
+          id="viewModeSwitch"
+          role="group"
+          aria-label="Browse mode"
+          data-i18n-aria-label="common:workspace.browseMode"
+        >
+          <button
+            id="genomeModeBtn"
+            type="button"
+            class="btn genome-toolbar-button"
+            data-tooltip="Genome view: linear tracks"
+            aria-label="Genome view"
+            data-i18n-tooltip="common:workspace.genomeMode"
+            data-i18n-aria-label="common:workspace.genomeMode"
+            aria-pressed="true"
+          >
+            <i class="fas fa-align-justify" aria-hidden="true"></i>
+          </button>
+          <button
+            id="plasmidModeBtn"
+            type="button"
+            class="btn genome-toolbar-button"
+            data-tooltip="Plasmid view: circular map"
+            aria-label="Plasmid view"
+            data-i18n-tooltip="common:workspace.plasmidMode"
+            data-i18n-aria-label="common:workspace.plasmidMode"
+            aria-pressed="false"
+          >
+            <i class="fas fa-circle-notch" aria-hidden="true"></i>
+          </button>
+        </div>
+
         <div class="toolbar-section">
           <button
             id="toggleGenomeToolbarDisplay"
