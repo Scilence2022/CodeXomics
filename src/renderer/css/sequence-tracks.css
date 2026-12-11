@@ -120,6 +120,29 @@
   scrollbar-gutter: stable;
 }
 
+#sequenceContent:not(.vscode-sequence-editor) {
+  padding-inline-start: 4px;
+}
+
+#sequenceContent .detailed-sequence-view {
+  --sequence-coordinate-gap: 6px;
+  padding-inline-start: 0;
+}
+
+#sequenceContent .detailed-sequence-view .sequence-position {
+  width: var(--sequence-coordinate-width) !important;
+  min-width: 0 !important;
+  margin: 0 var(--sequence-coordinate-gap) 0 0 !important;
+  padding-inline: 0;
+  text-align: left !important;
+  background: none;
+}
+
+#sequenceContent .detailed-sequence-view .sequence-line > .sequence-position {
+  align-self: flex-start;
+  margin-top: 4px !important;
+}
+
 #sequenceContent .detailed-sequence-view,
 #sequenceContent .virtual-viewport,
 #sequenceContent .sequence-line-group {
@@ -852,13 +875,6 @@
 
 .sequence-primer-binding-row .sequence-position {
   visibility: hidden;
-}
-
-/* The narrow DNA layout stacks its coordinate above the bases. */
-@media (max-width: 768px) {
-  .sequence-primer-binding-row .sequence-position {
-    display: none;
-  }
 }
 
 .sequence-primer-binding-bases {

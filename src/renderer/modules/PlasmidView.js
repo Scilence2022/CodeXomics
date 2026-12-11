@@ -16,6 +16,7 @@ class PlasmidView {
   static BACKBONE_R = 138;
   static VIEWBOX_W = 640;
   static VIEWBOX_H = 460;
+  static LARGE_SEQUENCE_LENGTH = 100_000;
   static SVG_NS = 'http://www.w3.org/2000/svg';
   static _sharedEnzymeDb = null;
 
@@ -75,6 +76,9 @@ class PlasmidView {
     // Display & interaction state
     this.rotationDeg = 0;
     this.zoom = 1;
+    this.pan = { x: 0, y: 0 };
+    this.hiddenFeatureTypes = new Set();
+    this.confirmedRecords = new WeakMap();
     this.expanded = false;
     this.activeTab = 'enzymes';
     this.featureSearch = '';
@@ -105,6 +109,13 @@ class PlasmidView {
       'exportPlasmidSvgBtn',
       'exportPlasmidPngBtn',
       'plasmidSettingsBtn',
+      'plasmidViewMapActions',
+      'plasmidMapZoomIn',
+      'plasmidMapZoomOut',
+      'plasmidMapRotateCW',
+      'plasmidMapRotateCCW',
+      'plasmidMapReset',
+      'plasmidMapExportSvg',
       'plasmidExpandToggle',
       'plasmidResetDisplaySettings',
       'plasmidStatistics',
@@ -191,6 +202,7 @@ class PlasmidView {
     this.displaySettings = display;
 
     if (this.active && this.circular) {
+      this.renderLegend();
       this.renderMapLayers();
       this.updateOverlayArcs();
     }
@@ -239,27 +251,61 @@ class PlasmidView {
     });
     el.plasmidResetDisplaySettings?.addEventListener('click', () => this.applyDisplaySettings({}, { save: true }));
 
-    // Rotation controls
-    el.plasmidRotateCCW?.addEventListener('click', () => this.setRotation(this.rotationDeg - 45));
-    el.plasmidRotateCW?.addEventListener('click', () => this.setRotation(this.rotationDeg + 45));
+    for (const button of [el.plasmidRotateCCW, el.plasmidMapRotateCCW]) {
+      button?.addEventListener('click', () => this.setRotation(this.rotationDeg - 45));
+    }
+    for (const button of [el.plasmidRotateCW, el.plasmidMapRotateCW]) {
+      button?.addEventListener('click', () => this.setRotation(this.rotationDeg + 45));
+    }
     el.plasmidRotateReset?.addEventListener('click', () => this.setRotation(0));
 
-    // Zoom controls
-    el.plasmidZoomOut?.addEventListener('click', () => this.setZoom(this.zoom - 0.25));
-    el.plasmidZoomIn?.addEventListener('click', () => this.setZoom(this.zoom + 0.25));
-    el.plasmidZoomReset?.addEventListener('click', () => this.setZoom(1));
+    for (const button of [el.plasmidZoomOut, el.plasmidMapZoomOut]) {
+      button?.addEventListener('click', () => this.setZoom(this.zoom - 0.25));
+    }
+    for (const button of [el.plasmidZoomIn, el.plasmidMapZoomIn]) {
+      button?.addEventListener('click', () => this.setZoom(this.zoom + 0.25));
+    }
+    el.plasmidZoomReset?.addEventListener('click', () => this.resetZoomAndPan());
+    el.plasmidMapReset?.addEventListener('click', () => {
+      this.resetZoomAndPan();
+      if (this.rotationDeg !== 0) this.setRotation(0);
+    });
+    el.plasmidMapExportSvg?.addEventListener('click', () => void this.exportSvg());
 
-    // Ctrl/Meta + wheel zoom on SVG map
-    el.plasmidMap?.addEventListener(
+    const mapSurface = el.plasmidMap?.closest('.plasmid-map-stage');
+    mapSurface?.addEventListener(
       'wheel',
       event => {
-        if (!event.ctrlKey && !event.metaKey) return;
+        if (!event.deltaY || !this.active || !this.circular) return;
         event.preventDefault();
-        const delta = event.deltaY < 0 ? 0.15 : -0.15;
-        this.setZoom(this.zoom + delta);
+        const anchor = this._clientToViewBoxPoint(event.clientX, event.clientY);
+        this.setZoom(this.zoom + (event.deltaY < 0 ? 0.15 : -0.15), anchor);
       },
       { passive: false }
     );
+    mapSurface?.addEventListener('pointerdown', event => this._startMapPan(event));
+    mapSurface?.addEventListener('pointermove', event => this._moveMapPan(event));
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      mapSurface?.addEventListener(type, event => {
+        if (this._mapPan?.pointerId !== event.pointerId) return;
+        this._mapPan = null;
+        mapSurface.classList.remove('is-panning');
+      });
+    }
+
+    el.plasmidMapLegend?.addEventListener('click', event => {
+      const button = event.target.closest('[data-plasmid-feature-type]');
+      if (!button) return;
+      const type = button.dataset.plasmidFeatureType;
+      if (this.hiddenFeatureTypes.delete(type)) {
+        button.setAttribute('aria-pressed', 'true');
+      } else {
+        this.hiddenFeatureTypes.add(type);
+        button.setAttribute('aria-pressed', 'false');
+      }
+      this._hideTooltip();
+      this.renderMapLayers();
+    });
 
     // Inspector tabs
     el.plasmidAnalysisSection?.querySelectorAll('[data-plasmid-tab]').forEach(tabBtn => {
@@ -398,23 +444,39 @@ class PlasmidView {
     this.updateOverlayArcs();
   }
 
-  setZoom(nextZoom) {
-    this.zoom = Math.max(0.75, Math.min(2.25, Math.round(nextZoom * 100) / 100));
+  setZoom(nextZoom, anchor = null) {
+    const zoom = Math.max(0.75, Math.min(2.25, Math.round(nextZoom * 100) / 100));
+    if (anchor && zoom !== this.zoom) {
+      const ratio = 1 - zoom / this.zoom;
+      this.pan.x += (anchor.x - PlasmidView.CENTER_X - this.pan.x) * ratio;
+      this.pan.y += (anchor.y - PlasmidView.CENTER_Y - this.pan.y) * ratio;
+    }
+    this.zoom = zoom;
     if (this.elements.plasmidZoomReset) {
       this.elements.plasmidZoomReset.textContent = `${Math.round(this.zoom * 100)}%`;
     }
-    if (this.elements.plasmidMapStage) {
-      if (this.zoom === 1) {
-        this.elements.plasmidMapStage.removeAttribute('transform');
-      } else {
-        const cx = PlasmidView.CENTER_X;
-        const cy = PlasmidView.CENTER_Y;
-        this.elements.plasmidMapStage.setAttribute(
-          'transform',
-          `translate(${cx},${cy}) scale(${this.zoom}) translate(${-cx},${-cy})`
-        );
-      }
+    this._updateMapTransform();
+  }
+
+  resetZoomAndPan() {
+    this.pan = { x: 0, y: 0 };
+    this.setZoom(1);
+  }
+
+  _updateMapTransform() {
+    const stage = this.elements.plasmidMapStage;
+    const { x, y } = this.pan;
+    const { CENTER_X: cx, CENTER_Y: cy } = PlasmidView;
+    if (this.zoom === 1 && x === 0 && y === 0) {
+      stage?.removeAttribute('transform');
+    } else {
+      stage?.setAttribute('transform', `translate(${cx + x},${cy + y}) scale(${this.zoom}) translate(${-cx},${-cy})`);
     }
+  }
+
+  getSequenceViewRange(chromosome) {
+    if (!this.active || this.chromosome !== chromosome) return null;
+    return { start: 0, end: this.sequenceLength };
   }
 
   setOpen(open, { revealControls = false } = {}) {
@@ -424,12 +486,13 @@ class PlasmidView {
       this.browser.showNotification(this._t('Load a circular GenBank record or a FASTA record first.'), 'info');
     }
     const tab = this.browser.tabManager?.getCurrentTabState();
+    if (!next) this.confirmedRecords.delete(tab || this);
     if (tab) tab.plasmidViewOpen = next;
     else this.open = next;
     this.refresh();
     if (this.active !== wasActive) this.browser.refreshCurrentView?.();
-    if (next && revealControls) this.browser.uiManager?.showPanel('plasmidDisplaySection');
-    return next;
+    if (this.active && revealControls) this.browser.uiManager?.showPanel('plasmidDisplaySection');
+    return this.active;
   }
 
   toggle() {
@@ -441,7 +504,7 @@ class PlasmidView {
       this.browser.showNotification(this._t('Plasmid analysis requires a circular sequence record.'), 'info');
       return false;
     }
-    this.setOpen(true, { revealControls: true });
+    if (!this.setOpen(true, { revealControls: true })) return false;
     if (!this.circular) {
       this.browser.showNotification(this._t('Mark this FASTA record as circular in Display → Plasmid Map.'), 'info');
       return false;
@@ -479,7 +542,22 @@ class PlasmidView {
     const isGenBank = browser.genbankRecords?.has(chromosome);
     const circular = browser.sourceFeatures?.[chromosome]?.topology === 'circular';
     const available = length > 0 && (circular || !isGenBank);
-    const open = available && (tab?.plasmidViewOpen ?? this.open ?? false);
+    let open = available && (tab?.plasmidViewOpen ?? this.open ?? false);
+    if (open && length > PlasmidView.LARGE_SEQUENCE_LENGTH) {
+      const key = tab || this;
+      const confirmed = this.confirmedRecords.get(key);
+      if (confirmed?.sequences !== sequences || confirmed.chromosome !== chromosome || confirmed.length !== length) {
+        open = window.confirm(
+          this._t('Open the full sequence for "{{name}}" ({{length}} bp)? Large records can take longer to load.', {
+            name: chromosome,
+            length: length.toLocaleString(),
+          })
+        );
+        if (open) this.confirmedRecords.set(key, { sequences, chromosome, length });
+        else if (tab) tab.plasmidViewOpen = false;
+        else this.open = false;
+      }
+    }
     this.available = available;
     this.circular = circular;
     this.active = open;
@@ -504,6 +582,7 @@ class PlasmidView {
       if (exportButton) exportButton.disabled = !(open && circular);
     }
     if (el.plasmidStatistics) el.plasmidStatistics.hidden = !(open && circular);
+    if (el.plasmidViewMapActions) el.plasmidViewMapActions.hidden = !(open && circular);
     if (!open) return;
 
     const contextChanged =
@@ -516,6 +595,7 @@ class PlasmidView {
       this.selectedEnzymeName = null;
       this.highlightedFragmentIndex = -1;
       this.featureTypeFilter = 'all';
+      this.hiddenFeatureTypes.clear();
       this.digestEnzymeNames.clear();
       this._enzymeCacheKey = null;
       this._gcProfileCacheKey = null;
@@ -546,6 +626,7 @@ class PlasmidView {
       this.updateEnzymes();
       if (el.plasmidTabCountPrimers) el.plasmidTabCountPrimers.textContent = this.primers.length.toLocaleString();
       this.renderMapLayers();
+      this.renderLegend();
       this.renderTypeFilters();
       this.renderFeatureList();
       this.renderPrimerList();
@@ -711,7 +792,8 @@ class PlasmidView {
     }
 
     // 2. Lane packing for collision-free feature tracks
-    const laneLayout = this.engine.assignFeatureLanes(this.features, length, {
+    const visibleFeatures = this.features.filter(entry => !this.hiddenFeatureTypes.has(entry.type));
+    const laneLayout = this.engine.assignFeatureLanes(visibleFeatures, length, {
       backboneR,
       bandThickness: 12,
       laneGap: 3.5,
@@ -798,14 +880,12 @@ class PlasmidView {
     const featureFrag = this.root.createDocumentFragment();
     const connectorFrag = this.root.createDocumentFragment();
     const labelCandidates = [];
-    const legendTypes = new Map();
 
-    for (const entry of this.features) {
-      const lane = laneLayout.laneMap.get(entry.index);
+    for (const [visibleIndex, entry] of visibleFeatures.entries()) {
+      const lane = laneLayout.laneMap.get(visibleIndex);
       if (!lane) continue;
       const color = this.engine.featureColor(entry.feature, entry.direction, this.colorMode);
       entry.color = color;
-      if (!legendTypes.has(color.key)) legendTypes.set(color.key, color.fill);
 
       const caps = this.engine.computeSegmentCaps(entry.segments, length, entry.direction);
       const isSelected = this.selectedFeature === entry.feature;
@@ -1059,12 +1139,10 @@ class PlasmidView {
       }
     }
 
-    // 9. Dynamic legend
-    this._renderLegend(legendTypes);
     this.renderDigestArc();
   }
 
-  _renderLegend(legendTypes) {
+  renderLegend() {
     const legend = this.elements.plasmidMapLegend;
     if (!legend) return;
     const frag = this.root.createDocumentFragment();
@@ -1081,19 +1159,27 @@ class PlasmidView {
         li.textContent = item.label;
         frag.append(li);
       }
-    } else {
-      let count = 0;
-      for (const [typeName, fill] of legendTypes.entries()) {
-        if (count >= 7) break;
-        const li = this.root.createElement('li');
-        li.className = 'plasmid-legend-swatch-item';
+    }
+    const types = new Set();
+    for (const entry of this.features) {
+      if (types.has(entry.type)) continue;
+      types.add(entry.type);
+      const li = this.root.createElement('li');
+      li.className = 'plasmid-legend-swatch-item';
+      const button = this.root.createElement('button');
+      button.type = 'button';
+      button.className = 'plasmid-legend-toggle';
+      button.dataset.plasmidFeatureType = entry.type;
+      button.setAttribute('aria-pressed', String(!this.hiddenFeatureTypes.has(entry.type)));
+      if (this.colorMode === 'type') {
         const dot = this.root.createElement('span');
         dot.className = 'plasmid-legend-dot';
-        dot.style.backgroundColor = fill;
-        li.append(dot, this.root.createTextNode(typeName));
-        frag.append(li);
-        count++;
+        dot.style.backgroundColor = this.engine.featureColor(entry.feature, entry.direction).fill;
+        button.append(dot);
       }
+      button.append(this.root.createTextNode(entry.type));
+      li.append(button);
+      frag.append(li);
     }
     if (this.showViewport) {
       const vp = this.root.createElement('li');
@@ -1115,7 +1201,7 @@ class PlasmidView {
     const viewportR = PlasmidView.BACKBONE_R - 2;
 
     if (el.plasmidViewportArc && this.browser.currentPosition) {
-      const { start, end } = this.browser.currentPosition;
+      const { start, end } = this.getSequenceViewRange(this.chromosome) || this.browser.currentPosition;
       const span = Math.max(0, end - start);
       el.plasmidViewportArc.setAttribute(
         'd',
@@ -1556,12 +1642,11 @@ class PlasmidView {
         .forEach(node => node.classList.add('is-selected'));
     }
 
-    if (!entry) return;
-    if (segment) this.navigateToSegment(segment);
-    if (!syncBrowser) return;
+    if (!entry || !syncBrowser) return;
 
     const browser = this.browser;
     if (browser.selectedGene?.gene !== entry.feature) browser.selectGene?.(entry.feature);
+    if (segment) this.scrollToBase(segment.start);
     if (typeof browser.scheduleGeneDetailsPanelUpdate === 'function') {
       browser.scheduleGeneDetailsPanelUpdate(entry.feature);
     } else {
@@ -1605,40 +1690,81 @@ class PlasmidView {
     const browser = this.browser;
     const chromosome = this.chromosome;
     if (browser.currentChromosome !== chromosome || browser.currentSequence !== this.sequences) return;
-    const result = browser.navigationManager.navigateToPosition(chromosome, start, end);
-    if (!result.success) {
-      browser.showNotification(result.error, 'error');
-      return;
+    if (!this.active) {
+      const result = browser.navigationManager.navigateToPosition(chromosome, start, end);
+      if (!result.success) {
+        browser.showNotification(result.error, 'error');
+        return;
+      }
     }
     browser.clearSequenceSelection();
     browser.finalizeSequenceSelection(
       { chromosome, position: start, displayPosition: start - 1 },
       { chromosome, position: end, displayPosition: end - 1 }
     );
+    browser.sequenceUtils?.restoreSequenceHighlight();
+    if (this.active) this.scrollToBase(start);
     this.updateOverlayArcs();
   }
 
-  _clientToSvgPoint(clientX, clientY) {
+  scrollToBase(position) {
+    this.browser.sequenceUtils?.scrollToPosition(position - 1, 'instant');
+  }
+
+  _clientToViewBoxPoint(clientX, clientY) {
     const svg = this.elements.plasmidMap;
     if (!svg) return null;
     const ctm = typeof svg.getScreenCTM === 'function' ? svg.getScreenCTM() : null;
     if (ctm && typeof DOMPoint !== 'undefined') {
-      const pt = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse());
-      // Account for stage zoom around center
-      if (this.zoom !== 1) {
-        return {
-          x: PlasmidView.CENTER_X + (pt.x - PlasmidView.CENTER_X) / this.zoom,
-          y: PlasmidView.CENTER_Y + (pt.y - PlasmidView.CENTER_Y) / this.zoom,
-        };
-      }
-      return { x: pt.x, y: pt.y };
+      return new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse());
     }
     const rect = svg.getBoundingClientRect?.();
     if (!rect || !rect.width || !rect.height) return null;
+    const { VIEWBOX_W: width, VIEWBOX_H: height } = PlasmidView;
+    const scale = Math.min(rect.width / width, rect.height / height);
     return {
-      x: ((clientX - rect.left) / rect.width) * PlasmidView.VIEWBOX_W,
-      y: ((clientY - rect.top) / rect.height) * PlasmidView.VIEWBOX_H,
+      x: (clientX - rect.left - (rect.width - width * scale) / 2) / scale,
+      y: (clientY - rect.top - (rect.height - height * scale) / 2) / scale,
     };
+  }
+
+  _clientToSvgPoint(clientX, clientY) {
+    const point = this._clientToViewBoxPoint(clientX, clientY);
+    if (!point) return null;
+    const { CENTER_X: cx, CENTER_Y: cy } = PlasmidView;
+    return {
+      x: cx + (point.x - cx - this.pan.x) / this.zoom,
+      y: cy + (point.y - cy - this.pan.y) / this.zoom,
+    };
+  }
+
+  _startMapPan(event) {
+    if (
+      event.button !== 0 ||
+      this._mapPan ||
+      this._dragState ||
+      event.target.closest('#plasmidBackboneHit, [data-feature], [data-enzyme], [data-primer]')
+    ) {
+      return;
+    }
+    const point = this._clientToViewBoxPoint(event.clientX, event.clientY);
+    if (!point) return;
+    this._mapPan = { pointerId: event.pointerId, point, pan: { ...this.pan } };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    event.currentTarget.classList.add('is-panning');
+    this._hideTooltip();
+  }
+
+  _moveMapPan(event) {
+    const drag = this._mapPan;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const point = this._clientToViewBoxPoint(event.clientX, event.clientY);
+    if (!point) return;
+    this.pan = {
+      x: drag.pan.x + point.x - drag.point.x,
+      y: drag.pan.y + point.y - drag.point.y,
+    };
+    this._updateMapTransform();
   }
 
   _handleBackbonePointerDown(event) {
@@ -1705,16 +1831,7 @@ class PlasmidView {
       if (!state) return;
 
       if (!state.moved) {
-        // Click on backbone -> center linear viewer around clicked base
-        const currentSpan = Math.max(
-          20,
-          (this.browser.currentPosition?.end || this.sequenceLength) - (this.browser.currentPosition?.start || 0)
-        );
-        const half = Math.min(Math.floor(this.sequenceLength / 2), Math.max(10, Math.floor(currentSpan / 2)));
-        const start = Math.max(1, state.startBase - half);
-        const end = Math.min(this.sequenceLength, Math.max(start, state.startBase + half));
-        this.browser.navigationManager.navigateToPosition(this.chromosome, start, end);
-        this.updateOverlayArcs();
+        this.scrollToBase(state.startBase);
         return;
       }
 
@@ -1734,6 +1851,7 @@ class PlasmidView {
   }
 
   _handleMapPointerMove(event) {
+    if (this._mapPan) return;
     const tooltip = this.elements.plasmidTooltip;
     const coordEl = this.elements.plasmidHoverCoord;
     const stage = this.elements.plasmidMap?.closest('.plasmid-map-stage');

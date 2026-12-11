@@ -98,10 +98,14 @@
   border: 0;
 }
 
-.plasmid-view-actions {
+.plasmid-view-actions,
+.plasmid-view-map-actions {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 6px;
+}
+
+.plasmid-view-actions {
   margin-bottom: 8px;
 }
 
@@ -324,6 +328,12 @@
   min-height: 0;
   overflow: hidden;
   user-select: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+.plasmid-map-stage.is-panning {
+  cursor: grabbing;
 }
 
 #plasmidMap {
@@ -620,6 +630,8 @@
   gap: 6px 10px;
   margin: 0;
   padding: 0;
+  max-height: 6em;
+  overflow-y: auto;
   list-style: none;
   font-size: 0.72rem;
   color: var(--text-secondary);
@@ -658,6 +670,33 @@
   height: 8px;
   border-radius: 2px;
   flex: 0 0 auto;
+}
+
+.plasmid-legend-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--plasmid-border);
+  border-radius: 999px;
+  background: var(--plasmid-surface);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.plasmid-legend-toggle:hover,
+.plasmid-legend-toggle:focus-visible {
+  border-color: var(--primary-color, #3b82f6);
+}
+
+.plasmid-legend-toggle[aria-pressed='false'] {
+  color: var(--text-muted, var(--text-secondary));
+  text-decoration: line-through;
+}
+
+.plasmid-legend-toggle[aria-pressed='false'] .plasmid-legend-dot {
+  opacity: 0.35;
 }
 
 .plasmid-map-hint {

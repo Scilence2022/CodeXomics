@@ -6,6 +6,7 @@ const require = createRequire(import.meta.url);
 const PlasmidView = require('../../src/renderer/modules/PlasmidView.js');
 const FileManager = require('../../src/renderer/modules/FileManager.js');
 const ExportManager = require('../../src/renderer/modules/ExportManager.js');
+const SequenceUtils = require('../../src/renderer/modules/SequenceUtils.js');
 
 const workspaceHtml = readFileSync(require.resolve('../../src/renderer/index.html'), 'utf8');
 const fixture = [
@@ -62,15 +63,14 @@ function attachView(browser) {
     clearSequenceSelection: vi.fn(),
     refreshCurrentView: vi.fn(),
     showNotification: vi.fn(),
-    navigationManager: {
-      navigateToPosition: vi.fn((chromosome, start, end) => {
-        browser.currentPosition = { start: start - 1, end };
-        view.refresh();
-        return { success: true };
-      }),
-    },
+    navigationManager: { navigateToPosition: vi.fn() },
   });
   const view = new PlasmidView(browser);
+  browser.plasmidView = view;
+  browser.sequenceUtils = {
+    scrollToPosition: vi.fn(),
+    restoreSequenceHighlight: vi.fn(),
+  };
   view.refresh();
   return {
     view,
@@ -93,12 +93,14 @@ describe('Plasmid view', () => {
       markup.getElementById('plasmidDisplaySection'),
       markup.getElementById('plasmidAnalysisSection'),
       markup.getElementById('genomeViewerSection'),
+      markup.getElementById('sequenceDisplaySection'),
       markup.getElementById('exportDropdownMenu')
     );
   });
 
   it('maps both sides of a reverse cross-origin feature to the matching linear intervals', async () => {
     const browser = await parse(fixture);
+    browser.currentPosition = { start: 7, end: 12 };
     const { view, activateTab } = attachView(browser);
     el('plasmidModeBtn').click();
     expect(el('plasmidTopologyControl').hidden).toBe(true);
@@ -107,18 +109,20 @@ describe('Plasmid view', () => {
     expect(arcs).toHaveLength(2);
     expect(arcs.every(arc => arc.classList.contains('plasmid-reverse'))).toBe(true);
     arcs[1].dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(browser.navigationManager.navigateToPosition).toHaveBeenLastCalledWith('CIRCLE', 1, 3);
-    expect(browser.finalizeSequenceSelection).toHaveBeenLastCalledWith(
-      { chromosome: 'CIRCLE', position: 1, displayPosition: 0 },
-      { chromosome: 'CIRCLE', position: 3, displayPosition: 2 }
-    );
+    expect(browser.sequenceUtils.scrollToPosition).toHaveBeenLastCalledWith(0, 'instant');
+    expect(browser.navigationManager.navigateToPosition).not.toHaveBeenCalled();
+    expect(browser.currentPosition).toEqual({ start: 7, end: 12 });
     const feature = browser.currentAnnotations.CIRCLE[0];
     expect(browser.selectGene).toHaveBeenCalledWith(feature);
     expect(browser.scheduleGeneDetailsPanelUpdate).toHaveBeenCalledWith(feature);
     const entry = view.getFeatureEntry(feature);
     expect(entry.feature.genbankLocation || entry.feature.location).toBe('complement(join(21..24,1..3))');
     view.navigateToSegment(entry.segments[0]);
-    expect(browser.navigationManager.navigateToPosition).toHaveBeenLastCalledWith('CIRCLE', 21, 24);
+    expect(browser.sequenceUtils.scrollToPosition).toHaveBeenLastCalledWith(20, 'instant');
+    expect(browser.finalizeSequenceSelection).toHaveBeenLastCalledWith(
+      { chromosome: 'CIRCLE', position: 21, displayPosition: 20 },
+      { chromosome: 'CIRCLE', position: 24, displayPosition: 23 }
+    );
 
     activateTab(1);
     expect(el('plasmidView').hidden).toBe(true);
@@ -134,7 +138,11 @@ describe('Plasmid view', () => {
 
   it('switches between genome and plasmid browsing from the toolbar', async () => {
     const browser = await parse(fixture);
+    browser.currentPosition = { start: 5, end: 10 };
     const { view } = attachView(browser);
+    const sequenceUtils = new SequenceUtils(browser);
+    const render = vi.spyOn(sequenceUtils, 'displayDetailedSequence').mockImplementation(() => {});
+    el('sequenceDisplaySection').style.display = '';
     expect(el('plasmidModeBtn').getAttribute('aria-pressed')).toBe('false');
     expect(el('plasmidModeBtn').disabled).toBe(false);
 
@@ -146,16 +154,87 @@ describe('Plasmid view', () => {
 
     expect(el('plasmidRecordStat').textContent).toBe('CIRCLE');
     expect(el('plasmidStatistics').hidden).toBe(false);
+    sequenceUtils.displayEnhancedSequence('CIRCLE', browser.currentSequence.CIRCLE);
+    expect(render).toHaveBeenLastCalledWith('CIRCLE', browser.currentSequence.CIRCLE, 0, 24);
 
     el('plasmidModeBtn').click();
     expect(el('plasmidView').hidden).toBe(true);
     expect(el('genomeViewer').hidden).toBe(false);
     expect(el('plasmidModeBtn').getAttribute('aria-pressed')).toBe('false');
     expect(el('plasmidStatistics').hidden).toBe(true);
+    sequenceUtils.displayEnhancedSequence('CIRCLE', browser.currentSequence.CIRCLE);
+    expect(render).toHaveBeenLastCalledWith('CIRCLE', browser.currentSequence.CIRCLE, 5, 10);
 
     browser.selectChromosome('LINE');
     view.refresh();
     expect(el('plasmidModeBtn').disabled).toBe(true);
+  });
+
+  it('confirms large records before rendering and honors cancellation', () => {
+    const length = PlasmidView.LARGE_SEQUENCE_LENGTH + 1;
+    const browser = {
+      currentSequence: { LARGE: 'A'.repeat(length), SMALL: 'ACGT' },
+      currentChromosome: 'SMALL',
+      currentPosition: { start: 0, end: 4 },
+    };
+    const { view } = attachView(browser);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+    try {
+      el('plasmidModeBtn').click();
+      expect(confirm).not.toHaveBeenCalled();
+      browser.currentChromosome = 'LARGE';
+      view.refresh();
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(el('plasmidView').hidden).toBe(true);
+      expect(view.getSequenceViewRange('LARGE')).toBeNull();
+      expect(browser.refreshCurrentView).toHaveBeenCalledOnce();
+
+      el('plasmidModeBtn').click();
+      view.refresh();
+      expect(confirm).toHaveBeenCalledTimes(2);
+      expect(view.getSequenceViewRange('LARGE')).toEqual({ start: 0, end: length });
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it('zooms on unmodified wheel input, pans from empty space, and resets from the header', async () => {
+    const browser = await parse(fixture);
+    const { view } = attachView(browser);
+    el('plasmidModeBtn').click();
+    const map = el('plasmidMap');
+    const surface = map.closest('.plasmid-map-stage');
+    vi.spyOn(map, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 640, height: 460 });
+    const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100, clientX: 100, clientY: 80 });
+    const beforeZoom = view._clientToSvgPoint(100, 80);
+    map.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(el('plasmidZoomReset').textContent).toBe('115%');
+    expect(view._clientToSvgPoint(100, 80)).toEqual(beforeZoom);
+
+    const pointer = (target, type, clientX, clientY) => {
+      const event = new MouseEvent(type, { bubbles: true, button: 0, clientX, clientY });
+      Object.defineProperty(event, 'pointerId', { value: 1 });
+      target.dispatchEvent(event);
+    };
+    const beforePan = { ...view.pan };
+    pointer(el('plasmidMapFeatures').querySelector('path'), 'pointerdown', 100, 80);
+    pointer(surface, 'pointermove', 140, 105);
+    expect(view.pan).toEqual(beforePan);
+    pointer(map, 'pointerdown', 100, 80);
+    pointer(surface, 'pointermove', 140, 105);
+    expect(view.pan).toEqual({ x: beforePan.x + 40, y: beforePan.y + 25 });
+    expect(surface.classList.contains('is-panning')).toBe(true);
+    pointer(surface, 'pointercancel', 140, 105);
+    expect(surface.classList.contains('is-panning')).toBe(false);
+
+    el('plasmidMapRotateCW').click();
+    el('plasmidMapZoomOut').click();
+    expect(el('plasmidRotateReset').textContent).toBe('45°');
+    expect(el('plasmidZoomReset').textContent).toBe('90%');
+    el('plasmidMapReset').click();
+    expect(el('plasmidRotateReset').textContent).toBe('0°');
+    expect(el('plasmidMapStage').hasAttribute('transform')).toBe(false);
   });
 
   it('restores saved map display options and saves live changes and resets', async () => {
@@ -293,6 +372,21 @@ describe('Plasmid view', () => {
     el('plasmidZoomReset').click();
     expect(el('plasmidMapStage').hasAttribute('transform')).toBe(false);
 
+    // Each map legend button toggles its type without changing other types.
+    const typeButton = type => el('plasmidMapLegend').querySelector(`[data-plasmid-feature-type="${type}"]`);
+    const visibleFeatureNames = () =>
+      [...el('plasmidMapFeatures').querySelectorAll('[data-feature]')].map(
+        path => view.features[path.dataset.feature].shortName
+      );
+    typeButton('promoter').click();
+    expect(typeButton('promoter').getAttribute('aria-pressed')).toBe('false');
+    expect(visibleFeatureNames()).toEqual(['gfp', 'T7_term']);
+    typeButton('terminator').click();
+    expect(visibleFeatureNames()).toEqual(['gfp']);
+    typeButton('promoter').click();
+    expect(visibleFeatureNames()).toEqual(['P_lac', 'gfp']);
+    expect(typeButton('terminator').getAttribute('aria-pressed')).toBe('false');
+
     // Feature filtering narrows the navigation choices; selection opens shared Gene Details.
     el('plasmidFeatureSearch').value = 'gfp';
     el('plasmidFeatureSearch').dispatchEvent(new Event('input'));
@@ -356,7 +450,7 @@ describe('Plasmid view', () => {
 
     // Clicking cut site pill navigates to EcoRI recognition site
     ecoRow.querySelector('.plasmid-site-pill').click();
-    expect(browser.navigationManager.navigateToPosition).toHaveBeenLastCalledWith('pCLONE', 10, 15);
+    expect(browser.sequenceUtils.scrollToPosition).toHaveBeenLastCalledWith(9, 'instant');
 
     // Check EcoRI + BamHI and run virtual circular digest
     ecoRow.querySelector('input[type="checkbox"]').click();
@@ -379,7 +473,10 @@ describe('Plasmid view', () => {
     };
     vi.stubGlobal('electronAPI', electronAPI);
     try {
-      await view.exportSvg();
+      view.setZoom(1.5, { x: 200, y: 50 });
+      const exportSvg = vi.spyOn(view, 'exportSvg');
+      el('plasmidMapExportSvg').click();
+      await exportSvg.mock.results[0].value;
     } finally {
       vi.unstubAllGlobals();
     }
@@ -388,5 +485,6 @@ describe('Plasmid view', () => {
     expect(svgContent).toContain('<?xml version="1.0" encoding="UTF-8"?>');
     expect(svgContent).toContain('<style>');
     expect(svgContent).not.toContain('id="plasmidViewportArc"');
+    expect(svgContent).not.toContain('id="plasmidMapStage" transform=');
   });
 });

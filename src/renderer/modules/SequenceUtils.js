@@ -342,7 +342,7 @@ class SequenceUtils {
       return;
     }
 
-    const start = this.genomeBrowser.currentPosition.start;
+    const { start } = this.getSequenceViewRange();
     const relativePos = this.cursor.position - start;
 
     // Check if cursor is in visible range
@@ -706,8 +706,7 @@ class SequenceUtils {
       return;
     }
 
-    const start = this.genomeBrowser.currentPosition.start;
-    const end = this.genomeBrowser.currentPosition.end;
+    const { start, end } = this.getSequenceViewRange(chromosome);
 
     // Update sequence title
     const sequenceTitle = document.getElementById('sequenceTitle');
@@ -725,6 +724,11 @@ class SequenceUtils {
 
     // Display sequence using traditional detailed sequence display
     this.displayDetailedSequence(chromosome, sequence, start, end);
+  }
+
+  getSequenceViewRange(chromosome = this.genomeBrowser.currentChromosome) {
+    const browser = this.genomeBrowser;
+    return browser.plasmidView?.getSequenceViewRange(chromosome) || browser.currentPosition;
   }
 
   isCircularModeEnabled() {
@@ -1238,6 +1242,9 @@ class SequenceUtils {
 
     const sequenceView = document.createElement('div');
     sequenceView.className = 'detailed-sequence-view';
+    const coordinateChars = Math.min(fullSequence.length, viewEnd).toLocaleString().length;
+    // A 12 px monospace digit occupies 7.2 px. Share the width across marker and base rows.
+    sequenceView.style.setProperty('--sequence-coordinate-width', `${Math.ceil(coordinateChars * 7.2)}px`);
     sequenceView.classList.toggle(
       'has-reverse-phosphate',
       primerBindings.some(
@@ -1586,11 +1593,6 @@ class SequenceUtils {
 
     this.performanceStats.cacheMisses++;
 
-    // Calculate indicator positioning first for dynamic sequence line spacing
-    const positionWidth = 100; // position span width
-    const marginRight = 15; // margin-right of position span
-    const alignmentOffset = positionWidth + marginRight;
-
     // Apply position and size corrections from settings
     const horizontalOffset = sequenceSettings.horizontalOffset || 0;
     const verticalOffset = sequenceSettings.verticalOffset || 0;
@@ -1609,8 +1611,6 @@ class SequenceUtils {
     // Position label
     const positionSpan = document.createElement('span');
     positionSpan.className = 'sequence-position';
-    positionSpan.style.cssText =
-      'width: 100px; color: #6c757d; font-weight: 600; margin-right: 15px; text-align: right; flex-shrink: 0; align-self: flex-start; margin-top: 4px;';
     positionSpan.dataset.displayStart = String(lineStartPos);
     positionSpan.dataset.sourceStart = String(this.displayToSourcePositionFast(lineStartPos, context));
     positionSpan.textContent = this.getLineDisplayLabel(lineStartPos, chromosome);
@@ -1642,8 +1642,7 @@ class SequenceUtils {
     mainRow.style.cssText = 'display: flex; align-items: center; width: 100%;';
     const mainLabel = document.createElement('span');
     mainLabel.textContent = "5'";
-    mainLabel.style.cssText =
-      'width: 20px; color: #888; font-size: 10px; font-weight: 600; flex-shrink: 0; user-select: none; font-family: sans-serif;';
+    mainLabel.style.cssText = `width: ${this.strandLabelWidth}px; color: #888; font-size: 10px; font-weight: 600; flex-shrink: 0; user-select: none; font-family: sans-serif;`;
     mainRow.appendChild(mainLabel);
     mainRow.appendChild(basesDiv);
     strandContainer.appendChild(mainRow);
@@ -1670,8 +1669,7 @@ class SequenceUtils {
       compRow.style.cssText = 'display: flex; align-items: center; width: 100%; margin-top: 2px;';
       const compLabel = document.createElement('span');
       compLabel.textContent = "3'";
-      compLabel.style.cssText =
-        'width: 20px; color: #888; font-size: 10px; font-weight: 600; flex-shrink: 0; user-select: none; font-family: sans-serif;';
+      compLabel.style.cssText = `width: ${this.strandLabelWidth}px; color: #888; font-size: 10px; font-weight: 600; flex-shrink: 0; user-select: none; font-family: sans-serif;`;
       compRow.appendChild(compLabel);
       compRow.appendChild(compBasesDiv);
       strandContainer.appendChild(compRow);
@@ -1684,11 +1682,11 @@ class SequenceUtils {
     const indicatorLine = document.createElement('div');
     indicatorLine.className = 'gene-indicator-line';
 
-    const finalLeftMargin = alignmentOffset + this.strandLabelWidth + horizontalOffset;
+    const baseOffset = this.strandLabelWidth + horizontalOffset;
     const correctedHeight = this.getGeneIndicatorHitHeight(sequenceSettings.indicatorHeight || 8, sequenceSettings);
 
     // Use both inline styles and CSS variables to ensure our spacing takes effect
-    indicatorLine.style.cssText = `height: ${correctedHeight}px; margin-left: ${finalLeftMargin}px; margin-bottom: ${correctedMarginBottom}px; margin-top: ${verticalOffset}px;`;
+    indicatorLine.style.cssText = `height: ${correctedHeight}px; margin-inline-start: calc(var(--sequence-coordinate-width) + var(--sequence-coordinate-gap) + ${baseOffset}px); margin-bottom: ${correctedMarginBottom}px; margin-top: ${verticalOffset}px;`;
 
     indicatorLine.innerHTML = this.createGeneIndicatorBarOptimized(
       lineSubsequence,
@@ -2063,6 +2061,7 @@ class SequenceUtils {
     const labelElement = document.createElement('span');
     labelElement.className = 'sequence-position sequence-aligned-label';
     labelElement.textContent = label;
+    if (label) labelElement.title = label;
 
     const strandSpacer = document.createElement('span');
     strandSpacer.className = 'sequence-aligned-strand-spacer';
@@ -2854,7 +2853,7 @@ class SequenceUtils {
       return;
     }
 
-    const { start, end } = this.genomeBrowser.currentPosition;
+    const { start, end } = this.getSequenceViewRange(chromosome);
     const text = this.applySequenceCopyMode(this.getViewportSequence(sequence, start, end, chromosome), copyOptions);
     const message = this.formatSequenceCopyMessage('visible sequence', text.length, 'bases', copyOptions);
     return this.copyToSystemClipboard(text, null, message);

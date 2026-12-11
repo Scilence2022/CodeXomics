@@ -382,6 +382,7 @@ class NavigationManager {
     gb.currentChromosome = chromosome;
     gb.updateStatistics(chromosome, sequence);
     gb.displayGenomeView(chromosome, sequence);
+    if (gb.plasmidView?.active) gb.plasmidView.scrollToBase(validatedStart + 1);
 
     if (gb.genomeNavigationBar) gb.genomeNavigationBar.update();
     if (gb.tabManager) {
