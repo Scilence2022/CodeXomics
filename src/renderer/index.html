@@ -3111,9 +3111,12 @@
           <div class="llm-provider-config">
             <!-- OpenAI Configuration -->
             <div id="openai-config" class="provider-config active">
-              <div class="form-group">
-                <label data-i18n-copy> <input type="checkbox" id="openaiEnabled" /> Enabled </label>
-                <small class="help-text" data-i18n-copy
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="openaiEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
                   >Only enabled providers' models are shown in the ChatBox model list.</small
                 >
               </div>
@@ -3137,14 +3140,28 @@
                 >
               </div>
               <div class="form-group">
-                <div class="model-field-header">
-                  <label
-                    for="openaiModel"
-                    title="Used when this provider is selected with the model left on Auto"
-                    data-i18n-copy
-                    data-i18n-copy-attrs="title"
-                    >Provider default model:</label
-                  >
+                <label for="openaiBaseUrl" data-i18n-copy>Base URL (optional):</label>
+                <input type="text" id="openaiBaseUrl" placeholder="https://api.openai.com/v1" class="input-full" />
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="openaiModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="openaiModel" class="select input-full">
+                    <option value="gpt-5.5-pro">GPT-5.5 Pro (Pro - $30/$180 per M)</option>
+                    <option value="gpt-5.5" selected>GPT-5.5 (Thinking / Standard - $5/$30 per M)</option>
+                    <option value="gpt-5.4-thinking">GPT-5.4 Thinking (Thinking - $2.50/$15 per M)</option>
+                    <option value="gpt-5.5-instant">GPT-5.5 Instant (Instant - Free/Billed via Tier)</option>
+                    <option value="gpt-realtime-2">GPT-Realtime-2 (Streaming - $32/$64 per M)</option>
+                    <option value="gpt-realtime-translate">GPT-Realtime-Translate</option>
+                    <option value="gpt-realtime-whisper">GPT-Realtime-Whisper</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
                   <button
                     type="button"
                     class="btn btn-secondary btn-sm btn-refresh-models"
@@ -3156,24 +3173,9 @@
                     <i class="fas fa-sync"></i> Refresh
                   </button>
                 </div>
-                <select id="openaiModel" class="select">
-                  <option value="gpt-5.5-pro">GPT-5.5 Pro (Pro - $30/$180 per M)</option>
-                  <option value="gpt-5.5" selected>GPT-5.5 (Thinking / Standard - $5/$30 per M)</option>
-                  <option value="gpt-5.4-thinking">GPT-5.4 Thinking (Thinking - $2.50/$15 per M)</option>
-                  <option value="gpt-5.5-instant">GPT-5.5 Instant (Instant - Free/Billed via Tier)</option>
-                  <option value="gpt-realtime-2">GPT-Realtime-2 (Streaming - $32/$64 per M)</option>
-                  <option value="gpt-realtime-translate">GPT-Realtime-Translate</option>
-                  <option value="gpt-realtime-whisper">GPT-Realtime-Whisper</option>
-                  <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
-                </select>
                 <small class="help-text model-refresh-status" id="openaiModelsStatus"></small>
               </div>
-              <div class="form-group">
-                <label data-i18n-copy>Enabled models:</label>
-                <div id="openaiEnabledModels" class="model-enabled-list"></div>
-                <small class="help-text" data-i18n-copy>Uncheck a model to hide it from the ChatBox model list.</small>
-              </div>
-              <div class="form-group" id="openaiModelOtherGroup" style="display: none">
+              <div class="form-group provider-field-wide" id="openaiModelOtherGroup" style="display: none">
                 <label for="openaiModelOther" data-i18n-copy>Custom Model Name:</label>
                 <input
                   type="text"
@@ -3183,11 +3185,14 @@
                   data-i18n-copy-attrs="placeholder"
                 />
               </div>
-              <div class="form-group">
-                <label for="openaiBaseUrl" data-i18n-copy>Base URL (optional):</label>
-                <input type="text" id="openaiBaseUrl" placeholder="https://api.openai.com/v1" class="input-full" />
-              </div>
-              <div class="form-group">
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="openaiEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
                 <button type="button" id="saveOpenaiProviderBtn" class="btn btn-primary" data-i18n-copy>
                   <i class="fas fa-save"></i> Save Provider Info
                 </button>
@@ -3196,9 +3201,12 @@
 
             <!-- Anthropic Configuration -->
             <div id="anthropic-config" class="provider-config">
-              <div class="form-group">
-                <label data-i18n-copy> <input type="checkbox" id="anthropicEnabled" /> Enabled </label>
-                <small class="help-text" data-i18n-copy
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="anthropicEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
                   >Only enabled providers' models are shown in the ChatBox model list.</small
                 >
               </div>
@@ -3222,14 +3230,24 @@
                 >
               </div>
               <div class="form-group">
-                <div class="model-field-header">
-                  <label
-                    for="anthropicModel"
-                    title="Used when this provider is selected with the model left on Auto"
-                    data-i18n-copy
-                    data-i18n-copy-attrs="title"
-                    >Provider default model:</label
-                  >
+                <label for="anthropicBaseUrl" data-i18n-copy>Base URL (optional):</label>
+                <input type="text" id="anthropicBaseUrl" placeholder="https://api.anthropic.com" class="input-full" />
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="anthropicModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="anthropicModel" class="select input-full">
+                    <option value="claude-opus-4-7">Claude Opus 4.7 (Opus - $5/$25 per M)</option>
+                    <option value="claude-sonnet-4-6" selected>Claude Sonnet 4.6 (Balanced - $3/$15 per M)</option>
+                    <option value="claude-haiku-4-5">Claude Haiku 4.5 (Fast - $1/$5 per M)</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
                   <button
                     type="button"
                     class="btn btn-secondary btn-sm btn-refresh-models"
@@ -3241,20 +3259,9 @@
                     <i class="fas fa-sync"></i> Refresh
                   </button>
                 </div>
-                <select id="anthropicModel" class="select">
-                  <option value="claude-opus-4-7">Claude Opus 4.7 (Opus - $5/$25 per M)</option>
-                  <option value="claude-sonnet-4-6" selected>Claude Sonnet 4.6 (Balanced - $3/$15 per M)</option>
-                  <option value="claude-haiku-4-5">Claude Haiku 4.5 (Fast - $1/$5 per M)</option>
-                  <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
-                </select>
                 <small class="help-text model-refresh-status" id="anthropicModelsStatus"></small>
               </div>
-              <div class="form-group">
-                <label data-i18n-copy>Enabled models:</label>
-                <div id="anthropicEnabledModels" class="model-enabled-list"></div>
-                <small class="help-text" data-i18n-copy>Uncheck a model to hide it from the ChatBox model list.</small>
-              </div>
-              <div class="form-group" id="anthropicModelOtherGroup" style="display: none">
+              <div class="form-group provider-field-wide" id="anthropicModelOtherGroup" style="display: none">
                 <label for="anthropicModelOther" data-i18n-copy>Custom Model Name:</label>
                 <input
                   type="text"
@@ -3264,11 +3271,14 @@
                   data-i18n-copy-attrs="placeholder"
                 />
               </div>
-              <div class="form-group">
-                <label for="anthropicBaseUrl" data-i18n-copy>Base URL (optional):</label>
-                <input type="text" id="anthropicBaseUrl" placeholder="https://api.anthropic.com" class="input-full" />
-              </div>
-              <div class="form-group">
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="anthropicEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
                 <button type="button" id="saveAnthropicProviderBtn" class="btn btn-primary" data-i18n-copy>
                   <i class="fas fa-save"></i> Save Provider Info
                 </button>
@@ -3277,9 +3287,12 @@
 
             <!-- Google Configuration -->
             <div id="google-config" class="provider-config">
-              <div class="form-group">
-                <label data-i18n-copy> <input type="checkbox" id="googleEnabled" /> Enabled </label>
-                <small class="help-text" data-i18n-copy
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="googleEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
                   >Only enabled providers' models are shown in the ChatBox model list.</small
                 >
               </div>
@@ -3309,14 +3322,29 @@
                 >
               </div>
               <div class="form-group">
-                <div class="model-field-header">
-                  <label
-                    for="googleModel"
-                    title="Used when this provider is selected with the model left on Auto"
-                    data-i18n-copy
-                    data-i18n-copy-attrs="title"
-                    >Provider default model:</label
-                  >
+                <label for="googleBaseUrl" data-i18n-copy>Base URL (optional):</label>
+                <input
+                  type="text"
+                  id="googleBaseUrl"
+                  placeholder="https://generativelanguage.googleapis.com"
+                  class="input-full"
+                />
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="googleModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="googleModel" class="select input-full">
+                    <option value="gemini-3.5-flash" selected>Gemini 3.5 Flash (Flash - Best Value)</option>
+                    <option value="gemini-3.1-pro">Gemini 3.1 Pro (Pro - Best Reasoning)</option>
+                    <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite (Lite - Fast)</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
                   <button
                     type="button"
                     class="btn btn-secondary btn-sm btn-refresh-models"
@@ -3328,20 +3356,9 @@
                     <i class="fas fa-sync"></i> Refresh
                   </button>
                 </div>
-                <select id="googleModel" class="select">
-                  <option value="gemini-3.5-flash" selected>Gemini 3.5 Flash (Flash - Best Value)</option>
-                  <option value="gemini-3.1-pro">Gemini 3.1 Pro (Pro - Best Reasoning)</option>
-                  <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite (Lite - Fast)</option>
-                  <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
-                </select>
                 <small class="help-text model-refresh-status" id="googleModelsStatus"></small>
               </div>
-              <div class="form-group">
-                <label data-i18n-copy>Enabled models:</label>
-                <div id="googleEnabledModels" class="model-enabled-list"></div>
-                <small class="help-text" data-i18n-copy>Uncheck a model to hide it from the ChatBox model list.</small>
-              </div>
-              <div class="form-group" id="googleModelOtherGroup" style="display: none">
+              <div class="form-group provider-field-wide" id="googleModelOtherGroup" style="display: none">
                 <label for="googleModelOther" data-i18n-copy>Custom Model Name:</label>
                 <input
                   type="text"
@@ -3351,16 +3368,14 @@
                   data-i18n-copy-attrs="placeholder"
                 />
               </div>
-              <div class="form-group">
-                <label for="googleBaseUrl" data-i18n-copy>Base URL (optional):</label>
-                <input
-                  type="text"
-                  id="googleBaseUrl"
-                  placeholder="https://generativelanguage.googleapis.com"
-                  class="input-full"
-                />
-              </div>
-              <div class="form-group">
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="googleEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
                 <button type="button" id="saveGoogleProviderBtn" class="btn btn-primary" data-i18n-copy>
                   <i class="fas fa-save"></i> Save Provider Info
                 </button>
@@ -3369,9 +3384,12 @@
 
             <!-- DeepSeek Configuration -->
             <div id="deepseek-config" class="provider-config">
-              <div class="form-group">
-                <label data-i18n-copy> <input type="checkbox" id="deepseekEnabled" /> Enabled </label>
-                <small class="help-text" data-i18n-copy
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="deepseekEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
                   >Only enabled providers' models are shown in the ChatBox model list.</small
                 >
               </div>
@@ -3395,14 +3413,25 @@
                 >
               </div>
               <div class="form-group">
-                <div class="model-field-header">
-                  <label
-                    for="deepseekModel"
-                    title="Used when this provider is selected with the model left on Auto"
-                    data-i18n-copy
-                    data-i18n-copy-attrs="title"
-                    >Provider default model:</label
-                  >
+                <label for="deepseekBaseUrl" data-i18n-copy>Base URL (optional):</label>
+                <input type="text" id="deepseekBaseUrl" placeholder="https://api.deepseek.com/v1" class="input-full" />
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="deepseekModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="deepseekModel" class="select input-full">
+                    <option value="deepseek-v4-pro">DeepSeek V4 Pro (Flagship)</option>
+                    <option value="deepseek-v4-flash" selected>DeepSeek V4 Flash (Fast)</option>
+                    <option value="deepseek-chat">DeepSeek Chat (V4 Flash non-thinking)</option>
+                    <option value="deepseek-reasoner">DeepSeek Reasoner (V4 Flash thinking)</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
                   <button
                     type="button"
                     class="btn btn-secondary btn-sm btn-refresh-models"
@@ -3414,21 +3443,9 @@
                     <i class="fas fa-sync"></i> Refresh
                   </button>
                 </div>
-                <select id="deepseekModel" class="select">
-                  <option value="deepseek-v4-pro">DeepSeek V4 Pro (Flagship)</option>
-                  <option value="deepseek-v4-flash" selected>DeepSeek V4 Flash (Fast)</option>
-                  <option value="deepseek-chat">DeepSeek Chat (V4 Flash non-thinking)</option>
-                  <option value="deepseek-reasoner">DeepSeek Reasoner (V4 Flash thinking)</option>
-                  <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
-                </select>
                 <small class="help-text model-refresh-status" id="deepseekModelsStatus"></small>
               </div>
-              <div class="form-group">
-                <label data-i18n-copy>Enabled models:</label>
-                <div id="deepseekEnabledModels" class="model-enabled-list"></div>
-                <small class="help-text" data-i18n-copy>Uncheck a model to hide it from the ChatBox model list.</small>
-              </div>
-              <div class="form-group" id="deepseekModelOtherGroup" style="display: none">
+              <div class="form-group provider-field-wide" id="deepseekModelOtherGroup" style="display: none">
                 <label for="deepseekModelOther" data-i18n-copy>Custom Model Name:</label>
                 <input
                   type="text"
@@ -3438,11 +3455,14 @@
                   data-i18n-copy-attrs="placeholder"
                 />
               </div>
-              <div class="form-group">
-                <label for="deepseekBaseUrl" data-i18n-copy>Base URL (optional):</label>
-                <input type="text" id="deepseekBaseUrl" placeholder="https://api.deepseek.com/v1" class="input-full" />
-              </div>
-              <div class="form-group">
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="deepseekEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
                 <button type="button" id="saveDeepseekProviderBtn" class="btn btn-primary" data-i18n-copy>
                   <i class="fas fa-save"></i> Save Provider Info
                 </button>
@@ -3451,9 +3471,12 @@
 
             <!-- SiliconFlow Configuration -->
             <div id="siliconflow-config" class="provider-config">
-              <div class="form-group">
-                <label data-i18n-copy> <input type="checkbox" id="siliconflowEnabled" /> Enabled </label>
-                <small class="help-text" data-i18n-copy
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="siliconflowEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
                   >Only enabled providers' models are shown in the ChatBox model list.</small
                 >
               </div>
@@ -3477,14 +3500,138 @@
                 >
               </div>
               <div class="form-group">
-                <div class="model-field-header">
-                  <label
-                    for="siliconflowModel"
-                    title="Used when this provider is selected with the model left on Auto"
-                    data-i18n-copy
-                    data-i18n-copy-attrs="title"
-                    >Provider default model:</label
-                  >
+                <label for="siliconflowBaseUrl" data-i18n-copy>Base URL:</label>
+                <input
+                  type="text"
+                  id="siliconflowBaseUrl"
+                  value="https://api.siliconflow.cn/v1"
+                  class="input-full"
+                  readonly
+                />
+                <small class="help-text" data-i18n-copy>SiliconFlow API endpoint (read-only)</small>
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="siliconflowModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="siliconflowModel" class="select input-full">
+                    <!-- Qwen Series -->
+                    <optgroup label="🤖 Qwen3.5 Series (Latest)">
+                      <option value="Qwen/Qwen3.5-39B-A17B" selected>Qwen3.5-39B-A17B (39B total, 17B active)</option>
+                      <option value="Qwen/Qwen3.5-27B">Qwen3.5-27B</option>
+                      <option value="Qwen/Qwen3.5-12B-A10B">Qwen3.5-12B-A10B (12B total, 10B active)</option>
+                      <option value="Qwen/Qwen3.5-8B">Qwen3.5-8B</option>
+                      <option value="Qwen/Qwen3.5-4B">Qwen3.5-4B</option>
+                      <option value="Qwen/Qwen3.5-3B-A3B">Qwen3.5-3B-A3B (3B total, 3B active)</option>
+                    </optgroup>
+
+                    <optgroup label="🤖 Qwen3 Coder Series (Largest - 480B)">
+                      <option value="Qwen/Qwen3-Coder-480B-A35B-Instruct">
+                        Qwen3-Coder-480B-A35B-Instruct (480B total, 35B active)
+                      </option>
+                    </optgroup>
+
+                    <optgroup label="🤖 Qwen3 235B Series">
+                      <option value="Qwen/Qwen3-235B-A22B-Thinking-2507">
+                        Qwen3-235B-A22B-Thinking-2507 (235B total, 22B active)
+                      </option>
+                      <option value="Qwen/Qwen3-235B-A22B-Instruct-2507">
+                        Qwen3-235B-A22B-Instruct-2507 (235B total, 22B active)
+                      </option>
+                    </optgroup>
+
+                    <optgroup label="🤖 Qwen3 Next 80B Series">
+                      <option value="Qwen/Qwen3-Next-80B-A3B-Instruct">
+                        Qwen3-Next-80B-A3B-Instruct (80B total, 3B active)
+                      </option>
+                      <option value="Qwen/Qwen3-Next-80B-A3B-Thinking">
+                        Qwen3-Next-80B-A3B-Thinking (80B total, 3B active)
+                      </option>
+                    </optgroup>
+
+                    <optgroup label="🤖 Qwen3 30B Series">
+                      <option value="Qwen/Qwen3-30B-A3B-Thinking-2507">
+                        Qwen3-30B-A3B-Thinking-2507 (30B total, 3B active)
+                      </option>
+                      <option value="Qwen/Qwen3-30B-A3B-Instruct-2507">
+                        Qwen3-30B-A3B-Instruct-2507 (30B total, 3B active)
+                      </option>
+                      <option value="Qwen/Qwen3-Coder-30B-A3B-Instruct">
+                        Qwen3-Coder-30B-A3B-Instruct (30B total, 3B active)
+                      </option>
+                    </optgroup>
+
+                    <optgroup label="🤖 Qwen3 Standard Series">
+                      <option value="Qwen/Qwen3-32B">Qwen3-32B</option>
+                      <option value="Qwen/QwQ-32B">QwQ-32B (Reasoning)</option>
+                      <option value="Qwen/QwQ-32B-Preview">QwQ-32B-Preview</option>
+                      <option value="Qwen/Qwen3-14B">Qwen3-14B</option>
+                    </optgroup>
+
+                    <!-- DeepSeek Series -->
+                    <optgroup label="🧠 DeepSeek Pro Series">
+                      <option value="Pro/deepseek-ai/DeepSeek-R1">DeepSeek-R1 (Pro)</option>
+                      <option value="Pro/deepseek-ai/DeepSeek-V3">DeepSeek-V3 (Pro)</option>
+                      <option value="Pro/deepseek-ai/DeepSeek-V3.2">DeepSeek-V3.2 (Pro)</option>
+                      <option value="Pro/deepseek-ai/DeepSeek-V3.1-Terminus">DeepSeek-V3.1-Terminus (Pro)</option>
+                      <option value="Pro/deepseek-ai/DeepSeek-R1-Distill-Qwen-7B">
+                        DeepSeek-R1-Distill-Qwen-7B (Pro)
+                      </option>
+                    </optgroup>
+
+                    <optgroup label="🧠 DeepSeek Standard Series">
+                      <option value="deepseek-ai/DeepSeek-R1">DeepSeek-R1</option>
+                      <option value="deepseek-ai/DeepSeek-V3.2">DeepSeek-V3.2</option>
+                      <option value="deepseek-ai/DeepSeek-V3">DeepSeek-V3</option>
+                      <option value="deepseek-ai/DeepSeek-V3.1-Terminus">DeepSeek-V3.1-Terminus</option>
+                    </optgroup>
+
+                    <optgroup label="🧠 DeepSeek Distilled Series">
+                      <option value="deepseek-ai/DeepSeek-R1-Distill-Qwen-32B">DeepSeek-R1-Distill-Qwen-32B</option>
+                      <option value="deepseek-ai/DeepSeek-R1-Distill-Qwen-14B">DeepSeek-R1-Distill-Qwen-14B</option>
+                      <option value="deepseek-ai/DeepSeek-R1-0528-Qwen3-8B">DeepSeek-R1-0528-Qwen3-8B</option>
+                      <option value="deepseek-ai/DeepSeek-R1-Distill-Qwen-7B">DeepSeek-R1-Distill-Qwen-7B</option>
+                    </optgroup>
+
+                    <!-- Kimi Series -->
+                    <optgroup label="🌙 Kimi Series (Moonshot AI)">
+                      <option value="Pro/moonshotai/Kimi-K2.5">Kimi-K2.5 (Pro) (Latest)</option>
+                      <option value="Pro/moonshotai/Kimi-K2-Instruct-0905">Kimi-K2-Instruct-0905 (Pro)</option>
+                      <option value="Pro/moonshotai/Kimi-K2-Thinking">Kimi-K2-Thinking (Pro)</option>
+                      <option value="moonshotai/Kimi-K2-Instruct">Kimi-K2-Instruct</option>
+                      <option value="moonshotai/Kimi-K2-Thinking">Kimi-K2-Thinking (Reasoning)</option>
+                    </optgroup>
+
+                    <!-- GLM Series -->
+                    <optgroup label="🔮 GLM Latest Series">
+                      <option value="Pro/zai-org/GLM-5">GLM-5 (Pro) (Latest)</option>
+                      <option value="Pro/zai-org/GLM-4.7">GLM-4.7 (Pro)</option>
+                      <option value="zai-org/GLM-4.6V">GLM-4.6V (Vision)</option>
+                      <option value="zai-org/GLM-4.6">GLM-4.6</option>
+                      <option value="zai-org/GLM-4.5">GLM-4.5</option>
+                      <option value="zai-org/GLM-4.5-Air">GLM-4.5-Air (Lightweight)</option>
+                    </optgroup>
+
+                    <!-- Enterprise & Commercial Models -->
+                    <optgroup label="🏢 Enterprise & Commercial Models" data-i18n-copy-attrs="label">
+                      <option value="baidu/ERNIE-4.5-300B-A47B">ERNIE-4.5-300B-A47B</option>
+                      <option value="Pro/MiniMax/MiniMax-M2.5">MiniMax-M2.5 (Pro) (Latest)</option>
+                      <option value="MiniMaxAI/MiniMax-M2">MiniMax-M2</option>
+                      <option value="ascend-tribe/pangu-pro-moe">PanGu-Pro-MoE</option>
+                      <option value="tencent/Hunyuan-A13B-Instruct">Hunyuan-A13B-Instruct</option>
+                      <option value="TeleAI/TeleChat2">TeleChat2</option>
+                      <option value="stepfun-ai/Step-5-Flash">Step-5-Flash</option>
+                      <option value="PaddlePaddle/PaddleOCR-VL-1.5">PaddleOCR-VL-1.5</option>
+                      <option value="internlm/internlm2_5-20b-chat">InternLM2.5-20B-Chat</option>
+                      <option value="internlm/internlm2_5-7b-chat">InternLM2.5-7B-Chat</option>
+                    </optgroup>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
                   <button
                     type="button"
                     class="btn btn-secondary btn-sm btn-refresh-models"
@@ -3496,127 +3643,9 @@
                     <i class="fas fa-sync"></i> Refresh
                   </button>
                 </div>
-                <select id="siliconflowModel" class="select">
-                  <!-- Qwen Series -->
-                  <optgroup label="🤖 Qwen3.5 Series (Latest)">
-                    <option value="Qwen/Qwen3.5-39B-A17B" selected>Qwen3.5-39B-A17B (39B total, 17B active)</option>
-                    <option value="Qwen/Qwen3.5-27B">Qwen3.5-27B</option>
-                    <option value="Qwen/Qwen3.5-12B-A10B">Qwen3.5-12B-A10B (12B total, 10B active)</option>
-                    <option value="Qwen/Qwen3.5-8B">Qwen3.5-8B</option>
-                    <option value="Qwen/Qwen3.5-4B">Qwen3.5-4B</option>
-                    <option value="Qwen/Qwen3.5-3B-A3B">Qwen3.5-3B-A3B (3B total, 3B active)</option>
-                  </optgroup>
-
-                  <optgroup label="🤖 Qwen3 Coder Series (Largest - 480B)">
-                    <option value="Qwen/Qwen3-Coder-480B-A35B-Instruct">
-                      Qwen3-Coder-480B-A35B-Instruct (480B total, 35B active)
-                    </option>
-                  </optgroup>
-
-                  <optgroup label="🤖 Qwen3 235B Series">
-                    <option value="Qwen/Qwen3-235B-A22B-Thinking-2507">
-                      Qwen3-235B-A22B-Thinking-2507 (235B total, 22B active)
-                    </option>
-                    <option value="Qwen/Qwen3-235B-A22B-Instruct-2507">
-                      Qwen3-235B-A22B-Instruct-2507 (235B total, 22B active)
-                    </option>
-                  </optgroup>
-
-                  <optgroup label="🤖 Qwen3 Next 80B Series">
-                    <option value="Qwen/Qwen3-Next-80B-A3B-Instruct">
-                      Qwen3-Next-80B-A3B-Instruct (80B total, 3B active)
-                    </option>
-                    <option value="Qwen/Qwen3-Next-80B-A3B-Thinking">
-                      Qwen3-Next-80B-A3B-Thinking (80B total, 3B active)
-                    </option>
-                  </optgroup>
-
-                  <optgroup label="🤖 Qwen3 30B Series">
-                    <option value="Qwen/Qwen3-30B-A3B-Thinking-2507">
-                      Qwen3-30B-A3B-Thinking-2507 (30B total, 3B active)
-                    </option>
-                    <option value="Qwen/Qwen3-30B-A3B-Instruct-2507">
-                      Qwen3-30B-A3B-Instruct-2507 (30B total, 3B active)
-                    </option>
-                    <option value="Qwen/Qwen3-Coder-30B-A3B-Instruct">
-                      Qwen3-Coder-30B-A3B-Instruct (30B total, 3B active)
-                    </option>
-                  </optgroup>
-
-                  <optgroup label="🤖 Qwen3 Standard Series">
-                    <option value="Qwen/Qwen3-32B">Qwen3-32B</option>
-                    <option value="Qwen/QwQ-32B">QwQ-32B (Reasoning)</option>
-                    <option value="Qwen/QwQ-32B-Preview">QwQ-32B-Preview</option>
-                    <option value="Qwen/Qwen3-14B">Qwen3-14B</option>
-                  </optgroup>
-
-                  <!-- DeepSeek Series -->
-                  <optgroup label="🧠 DeepSeek Pro Series">
-                    <option value="Pro/deepseek-ai/DeepSeek-R1">DeepSeek-R1 (Pro)</option>
-                    <option value="Pro/deepseek-ai/DeepSeek-V3">DeepSeek-V3 (Pro)</option>
-                    <option value="Pro/deepseek-ai/DeepSeek-V3.2">DeepSeek-V3.2 (Pro)</option>
-                    <option value="Pro/deepseek-ai/DeepSeek-V3.1-Terminus">DeepSeek-V3.1-Terminus (Pro)</option>
-                    <option value="Pro/deepseek-ai/DeepSeek-R1-Distill-Qwen-7B">
-                      DeepSeek-R1-Distill-Qwen-7B (Pro)
-                    </option>
-                  </optgroup>
-
-                  <optgroup label="🧠 DeepSeek Standard Series">
-                    <option value="deepseek-ai/DeepSeek-R1">DeepSeek-R1</option>
-                    <option value="deepseek-ai/DeepSeek-V3.2">DeepSeek-V3.2</option>
-                    <option value="deepseek-ai/DeepSeek-V3">DeepSeek-V3</option>
-                    <option value="deepseek-ai/DeepSeek-V3.1-Terminus">DeepSeek-V3.1-Terminus</option>
-                  </optgroup>
-
-                  <optgroup label="🧠 DeepSeek Distilled Series">
-                    <option value="deepseek-ai/DeepSeek-R1-Distill-Qwen-32B">DeepSeek-R1-Distill-Qwen-32B</option>
-                    <option value="deepseek-ai/DeepSeek-R1-Distill-Qwen-14B">DeepSeek-R1-Distill-Qwen-14B</option>
-                    <option value="deepseek-ai/DeepSeek-R1-0528-Qwen3-8B">DeepSeek-R1-0528-Qwen3-8B</option>
-                    <option value="deepseek-ai/DeepSeek-R1-Distill-Qwen-7B">DeepSeek-R1-Distill-Qwen-7B</option>
-                  </optgroup>
-
-                  <!-- Kimi Series -->
-                  <optgroup label="🌙 Kimi Series (Moonshot AI)">
-                    <option value="Pro/moonshotai/Kimi-K2.5">Kimi-K2.5 (Pro) (Latest)</option>
-                    <option value="Pro/moonshotai/Kimi-K2-Instruct-0905">Kimi-K2-Instruct-0905 (Pro)</option>
-                    <option value="Pro/moonshotai/Kimi-K2-Thinking">Kimi-K2-Thinking (Pro)</option>
-                    <option value="moonshotai/Kimi-K2-Instruct">Kimi-K2-Instruct</option>
-                    <option value="moonshotai/Kimi-K2-Thinking">Kimi-K2-Thinking (Reasoning)</option>
-                  </optgroup>
-
-                  <!-- GLM Series -->
-                  <optgroup label="🔮 GLM Latest Series">
-                    <option value="Pro/zai-org/GLM-5">GLM-5 (Pro) (Latest)</option>
-                    <option value="Pro/zai-org/GLM-4.7">GLM-4.7 (Pro)</option>
-                    <option value="zai-org/GLM-4.6V">GLM-4.6V (Vision)</option>
-                    <option value="zai-org/GLM-4.6">GLM-4.6</option>
-                    <option value="zai-org/GLM-4.5">GLM-4.5</option>
-                    <option value="zai-org/GLM-4.5-Air">GLM-4.5-Air (Lightweight)</option>
-                  </optgroup>
-
-                  <!-- Enterprise & Commercial Models -->
-                  <optgroup label="🏢 Enterprise & Commercial Models" data-i18n-copy-attrs="label">
-                    <option value="baidu/ERNIE-4.5-300B-A47B">ERNIE-4.5-300B-A47B</option>
-                    <option value="Pro/MiniMax/MiniMax-M2.5">MiniMax-M2.5 (Pro) (Latest)</option>
-                    <option value="MiniMaxAI/MiniMax-M2">MiniMax-M2</option>
-                    <option value="ascend-tribe/pangu-pro-moe">PanGu-Pro-MoE</option>
-                    <option value="tencent/Hunyuan-A13B-Instruct">Hunyuan-A13B-Instruct</option>
-                    <option value="TeleAI/TeleChat2">TeleChat2</option>
-                    <option value="stepfun-ai/Step-5-Flash">Step-5-Flash</option>
-                    <option value="PaddlePaddle/PaddleOCR-VL-1.5">PaddleOCR-VL-1.5</option>
-                    <option value="internlm/internlm2_5-20b-chat">InternLM2.5-20B-Chat</option>
-                    <option value="internlm/internlm2_5-7b-chat">InternLM2.5-7B-Chat</option>
-                  </optgroup>
-                  <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
-                </select>
                 <small class="help-text model-refresh-status" id="siliconflowModelsStatus"></small>
               </div>
-              <div class="form-group">
-                <label data-i18n-copy>Enabled models:</label>
-                <div id="siliconflowEnabledModels" class="model-enabled-list"></div>
-                <small class="help-text" data-i18n-copy>Uncheck a model to hide it from the ChatBox model list.</small>
-              </div>
-              <div class="form-group" id="siliconflowModelOtherGroup" style="display: none">
+              <div class="form-group provider-field-wide" id="siliconflowModelOtherGroup" style="display: none">
                 <label for="siliconflowModelOther" data-i18n-copy>Custom Model Name:</label>
                 <input
                   type="text"
@@ -3626,18 +3655,14 @@
                   data-i18n-copy-attrs="placeholder"
                 />
               </div>
-              <div class="form-group">
-                <label for="siliconflowBaseUrl" data-i18n-copy>Base URL:</label>
-                <input
-                  type="text"
-                  id="siliconflowBaseUrl"
-                  value="https://api.siliconflow.cn/v1"
-                  class="input-full"
-                  readonly
-                />
-                <small class="help-text" data-i18n-copy>SiliconFlow API endpoint (read-only)</small>
-              </div>
-              <div class="form-group">
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="siliconflowEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
                 <button type="button" id="saveSiliconflowProviderBtn" class="btn btn-primary" data-i18n-copy>
                   <i class="fas fa-save"></i> Save Provider Info
                 </button>
@@ -3646,9 +3671,12 @@
 
             <!-- OpenRouter Configuration -->
             <div id="openrouter-config" class="provider-config">
-              <div class="form-group">
-                <label data-i18n-copy> <input type="checkbox" id="openrouterEnabled" /> Enabled </label>
-                <small class="help-text" data-i18n-copy
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="openrouterEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
                   >Only enabled providers' models are shown in the ChatBox model list.</small
                 >
               </div>
@@ -3672,14 +3700,87 @@
                 >
               </div>
               <div class="form-group">
-                <div class="model-field-header">
-                  <label
-                    for="openrouterModel"
-                    title="Used when this provider is selected with the model left on Auto"
-                    data-i18n-copy
-                    data-i18n-copy-attrs="title"
-                    >Provider default model:</label
-                  >
+                <label for="openrouterBaseUrl" data-i18n-copy>Base URL:</label>
+                <input
+                  type="text"
+                  id="openrouterBaseUrl"
+                  value="https://openrouter.ai/api/v1"
+                  class="input-full"
+                  readonly
+                />
+                <small class="help-text" data-i18n-copy>OpenRouter API endpoint (read-only)</small>
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="openrouterModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="openrouterModel" class="select input-full">
+                    <!-- OpenAI GPT-5.5/GPT-5.4 Series (Latest) -->
+                    <optgroup label="OpenAI GPT-5.5/GPT-5.4 (Latest)">
+                      <option value="openai/gpt-5.5-pro">GPT-5.5 Pro (Pro)</option>
+                      <option value="openai/gpt-5.5" selected>GPT-5.5 (Thinking / Standard)</option>
+                      <option value="openai/gpt-5.4-thinking">GPT-5.4 Thinking (Thinking)</option>
+                      <option value="openai/gpt-5.5-instant">GPT-5.5 Instant (Instant)</option>
+                      <option value="openai/gpt-realtime-2">GPT-Realtime-2 (Streaming)</option>
+                      <option value="openai/gpt-realtime-translate">GPT-Realtime-Translate</option>
+                      <option value="openai/gpt-realtime-whisper">GPT-Realtime-Whisper</option>
+                    </optgroup>
+
+                    <!-- Anthropic Claude Series (Latest) -->
+                    <optgroup label="Anthropic Claude (Latest)">
+                      <option value="anthropic/claude-opus-4.7">Claude Opus 4.7 (Opus)</option>
+                      <option value="anthropic/claude-sonnet-4.6">Claude Sonnet 4.6 (Balanced)</option>
+                      <option value="anthropic/claude-haiku-4.5">Claude Haiku 4.5 (Fast)</option>
+                    </optgroup>
+
+                    <!-- Google Gemini Series (Latest) -->
+                    <optgroup label="Google Gemini (Latest)">
+                      <option value="google/gemini-3.5-flash">Gemini 3.5 Flash (Flash)</option>
+                      <option value="google/gemini-3.1-pro">Gemini 3.1 Pro (Pro)</option>
+                      <option value="google/gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite (Lite)</option>
+                    </optgroup>
+
+                    <!-- GLM Models (Z.AI) -->
+                    <optgroup label="GLM Models (Z.AI)">
+                      <option value="z-ai/glm-4.6">GLM-4.6 (Latest Flagship)</option>
+                      <option value="z-ai/glm-4.5">GLM-4.5 (Previous Flagship)</option>
+                      <option value="z-ai/glm-4.5-air:free">GLM-4.5-Air (Free)</option>
+                      <option value="z-ai/glm-4.5v">GLM-4.5V (Vision)</option>
+                    </optgroup>
+
+                    <!-- DeepSeek Models (Latest) -->
+                    <optgroup label="DeepSeek Models (Latest)">
+                      <option value="deepseek/deepseek-v4-pro">DeepSeek V4 Pro (Flagship)</option>
+                      <option value="deepseek/deepseek-v4-flash">DeepSeek V4 Flash (Fast)</option>
+                      <option value="deepseek/deepseek-chat">DeepSeek Chat</option>
+                      <option value="deepseek/deepseek-reasoner">DeepSeek Reasoner</option>
+                    </optgroup>
+
+                    <!-- Meta Llama Models -->
+                    <optgroup label="Meta Llama Models">
+                      <option value="meta-llama/llama-3.1-405b-instruct">Llama 3.1 405B Instruct</option>
+                      <option value="meta-llama/llama-3.1-70b-instruct">Llama 3.1 70B Instruct</option>
+                      <option value="meta-llama/llama-3.1-8b-instruct">Llama 3.1 8B Instruct</option>
+                    </optgroup>
+
+                    <!-- Mistral Models -->
+                    <optgroup label="Mistral Models">
+                      <option value="mistralai/mistral-large-latest">Mistral Large (Latest)</option>
+                      <option value="mistralai/mistral-small-latest">Mistral Small (Latest)</option>
+                    </optgroup>
+
+                    <!-- Qwen Models -->
+                    <optgroup label="Qwen Models">
+                      <option value="qwen/qwen2.5-72b-instruct">Qwen 2.5 72B Instruct</option>
+                      <option value="qwen/qwen2.5-coder-32b-instruct">Qwen 2.5 Coder 32B</option>
+                    </optgroup>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
                   <button
                     type="button"
                     class="btn btn-secondary btn-sm btn-refresh-models"
@@ -3691,76 +3792,9 @@
                     <i class="fas fa-sync"></i> Refresh
                   </button>
                 </div>
-                <select id="openrouterModel" class="select">
-                  <!-- OpenAI GPT-5.5/GPT-5.4 Series (Latest) -->
-                  <optgroup label="OpenAI GPT-5.5/GPT-5.4 (Latest)">
-                    <option value="openai/gpt-5.5-pro">GPT-5.5 Pro (Pro)</option>
-                    <option value="openai/gpt-5.5" selected>GPT-5.5 (Thinking / Standard)</option>
-                    <option value="openai/gpt-5.4-thinking">GPT-5.4 Thinking (Thinking)</option>
-                    <option value="openai/gpt-5.5-instant">GPT-5.5 Instant (Instant)</option>
-                    <option value="openai/gpt-realtime-2">GPT-Realtime-2 (Streaming)</option>
-                    <option value="openai/gpt-realtime-translate">GPT-Realtime-Translate</option>
-                    <option value="openai/gpt-realtime-whisper">GPT-Realtime-Whisper</option>
-                  </optgroup>
-
-                  <!-- Anthropic Claude Series (Latest) -->
-                  <optgroup label="Anthropic Claude (Latest)">
-                    <option value="anthropic/claude-opus-4.7">Claude Opus 4.7 (Opus)</option>
-                    <option value="anthropic/claude-sonnet-4.6">Claude Sonnet 4.6 (Balanced)</option>
-                    <option value="anthropic/claude-haiku-4.5">Claude Haiku 4.5 (Fast)</option>
-                  </optgroup>
-
-                  <!-- Google Gemini Series (Latest) -->
-                  <optgroup label="Google Gemini (Latest)">
-                    <option value="google/gemini-3.5-flash">Gemini 3.5 Flash (Flash)</option>
-                    <option value="google/gemini-3.1-pro">Gemini 3.1 Pro (Pro)</option>
-                    <option value="google/gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite (Lite)</option>
-                  </optgroup>
-
-                  <!-- GLM Models (Z.AI) -->
-                  <optgroup label="GLM Models (Z.AI)">
-                    <option value="z-ai/glm-4.6">GLM-4.6 (Latest Flagship)</option>
-                    <option value="z-ai/glm-4.5">GLM-4.5 (Previous Flagship)</option>
-                    <option value="z-ai/glm-4.5-air:free">GLM-4.5-Air (Free)</option>
-                    <option value="z-ai/glm-4.5v">GLM-4.5V (Vision)</option>
-                  </optgroup>
-
-                  <!-- DeepSeek Models (Latest) -->
-                  <optgroup label="DeepSeek Models (Latest)">
-                    <option value="deepseek/deepseek-v4-pro">DeepSeek V4 Pro (Flagship)</option>
-                    <option value="deepseek/deepseek-v4-flash">DeepSeek V4 Flash (Fast)</option>
-                    <option value="deepseek/deepseek-chat">DeepSeek Chat</option>
-                    <option value="deepseek/deepseek-reasoner">DeepSeek Reasoner</option>
-                  </optgroup>
-
-                  <!-- Meta Llama Models -->
-                  <optgroup label="Meta Llama Models">
-                    <option value="meta-llama/llama-3.1-405b-instruct">Llama 3.1 405B Instruct</option>
-                    <option value="meta-llama/llama-3.1-70b-instruct">Llama 3.1 70B Instruct</option>
-                    <option value="meta-llama/llama-3.1-8b-instruct">Llama 3.1 8B Instruct</option>
-                  </optgroup>
-
-                  <!-- Mistral Models -->
-                  <optgroup label="Mistral Models">
-                    <option value="mistralai/mistral-large-latest">Mistral Large (Latest)</option>
-                    <option value="mistralai/mistral-small-latest">Mistral Small (Latest)</option>
-                  </optgroup>
-
-                  <!-- Qwen Models -->
-                  <optgroup label="Qwen Models">
-                    <option value="qwen/qwen2.5-72b-instruct">Qwen 2.5 72B Instruct</option>
-                    <option value="qwen/qwen2.5-coder-32b-instruct">Qwen 2.5 Coder 32B</option>
-                  </optgroup>
-                  <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
-                </select>
                 <small class="help-text model-refresh-status" id="openrouterModelsStatus"></small>
               </div>
-              <div class="form-group">
-                <label data-i18n-copy>Enabled models:</label>
-                <div id="openrouterEnabledModels" class="model-enabled-list"></div>
-                <small class="help-text" data-i18n-copy>Uncheck a model to hide it from the ChatBox model list.</small>
-              </div>
-              <div class="form-group" id="openrouterModelOtherGroup" style="display: none">
+              <div class="form-group provider-field-wide" id="openrouterModelOtherGroup" style="display: none">
                 <label for="openrouterModelOther" data-i18n-copy>Custom Model Name:</label>
                 <input
                   type="text"
@@ -3770,18 +3804,14 @@
                   data-i18n-copy-attrs="placeholder"
                 />
               </div>
-              <div class="form-group">
-                <label for="openrouterBaseUrl" data-i18n-copy>Base URL:</label>
-                <input
-                  type="text"
-                  id="openrouterBaseUrl"
-                  value="https://openrouter.ai/api/v1"
-                  class="input-full"
-                  readonly
-                />
-                <small class="help-text" data-i18n-copy>OpenRouter API endpoint (read-only)</small>
-              </div>
-              <div class="form-group">
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="openrouterEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
                 <button type="button" id="saveOpenrouterProviderBtn" class="btn btn-primary" data-i18n-copy>
                   <i class="fas fa-save"></i> Save Provider Info
                 </button>
@@ -3790,9 +3820,12 @@
 
             <!-- MiniMax (Global) Configuration -->
             <div id="minimax-config" class="provider-config">
-              <div class="form-group">
-                <label data-i18n-copy> <input type="checkbox" id="minimaxEnabled" /> Enabled </label>
-                <small class="help-text" data-i18n-copy
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="minimaxEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
                   >Only enabled providers' models are shown in the ChatBox model list.</small
                 >
               </div>
@@ -3816,14 +3849,27 @@
                 >
               </div>
               <div class="form-group">
-                <div class="model-field-header">
-                  <label
-                    for="minimaxModel"
-                    title="Used when this provider is selected with the model left on Auto"
-                    data-i18n-copy
-                    data-i18n-copy-attrs="title"
-                    >Provider default model:</label
-                  >
+                <label for="minimaxBaseUrl" data-i18n-copy>Base URL:</label>
+                <input type="text" id="minimaxBaseUrl" value="https://api.minimax.io/v1" class="input-full" readonly />
+                <small class="help-text" data-i18n-copy>MiniMax Global API endpoint (read-only)</small>
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="minimaxModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="minimaxModel" class="select input-full">
+                    <option value="MiniMax-M2.7" selected>MiniMax-M2.7 (Flagship)</option>
+                    <option value="MiniMax-M2.7-highspeed">MiniMax-M2.7-highspeed (Fast)</option>
+                    <option value="MiniMax-M2.5">MiniMax-M2.5</option>
+                    <option value="MiniMax-M2.5-highspeed">MiniMax-M2.5-highspeed</option>
+                    <option value="M2-her">M2-her</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
                   <button
                     type="button"
                     class="btn btn-secondary btn-sm btn-refresh-models"
@@ -3835,22 +3881,9 @@
                     <i class="fas fa-sync"></i> Refresh
                   </button>
                 </div>
-                <select id="minimaxModel" class="select">
-                  <option value="MiniMax-M2.7" selected>MiniMax-M2.7 (Flagship)</option>
-                  <option value="MiniMax-M2.7-highspeed">MiniMax-M2.7-highspeed (Fast)</option>
-                  <option value="MiniMax-M2.5">MiniMax-M2.5</option>
-                  <option value="MiniMax-M2.5-highspeed">MiniMax-M2.5-highspeed</option>
-                  <option value="M2-her">M2-her</option>
-                  <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
-                </select>
                 <small class="help-text model-refresh-status" id="minimaxModelsStatus"></small>
               </div>
-              <div class="form-group">
-                <label data-i18n-copy>Enabled models:</label>
-                <div id="minimaxEnabledModels" class="model-enabled-list"></div>
-                <small class="help-text" data-i18n-copy>Uncheck a model to hide it from the ChatBox model list.</small>
-              </div>
-              <div class="form-group" id="minimaxModelOtherGroup" style="display: none">
+              <div class="form-group provider-field-wide" id="minimaxModelOtherGroup" style="display: none">
                 <label for="minimaxModelOther" data-i18n-copy>Custom Model Name:</label>
                 <input
                   type="text"
@@ -3860,12 +3893,14 @@
                   data-i18n-copy-attrs="placeholder"
                 />
               </div>
-              <div class="form-group">
-                <label for="minimaxBaseUrl" data-i18n-copy>Base URL:</label>
-                <input type="text" id="minimaxBaseUrl" value="https://api.minimax.io/v1" class="input-full" readonly />
-                <small class="help-text" data-i18n-copy>MiniMax Global API endpoint (read-only)</small>
-              </div>
-              <div class="form-group">
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="minimaxEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
                 <button type="button" id="saveMinimaxProviderBtn" class="btn btn-primary" data-i18n-copy>
                   <i class="fas fa-save"></i> Save Provider Info
                 </button>
@@ -3874,9 +3909,12 @@
 
             <!-- MiniMax CN Configuration -->
             <div id="minimax_cn-config" class="provider-config">
-              <div class="form-group">
-                <label data-i18n-copy> <input type="checkbox" id="minimax_cnEnabled" /> Enabled </label>
-                <small class="help-text" data-i18n-copy
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="minimax_cnEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
                   >Only enabled providers' models are shown in the ChatBox model list.</small
                 >
               </div>
@@ -3900,14 +3938,33 @@
                 >
               </div>
               <div class="form-group">
-                <div class="model-field-header">
-                  <label
-                    for="minimax_cnModel"
-                    title="Used when this provider is selected with the model left on Auto"
-                    data-i18n-copy
-                    data-i18n-copy-attrs="title"
-                    >Provider default model:</label
-                  >
+                <label for="minimax_cnBaseUrl" data-i18n-copy>Base URL:</label>
+                <input
+                  type="text"
+                  id="minimax_cnBaseUrl"
+                  value="https://api.minimaxi.com/v1"
+                  class="input-full"
+                  readonly
+                />
+                <small class="help-text" data-i18n-copy>MiniMax CN API endpoint (read-only)</small>
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="minimax_cnModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="minimax_cnModel" class="select input-full">
+                    <option value="MiniMax-M2.7" selected>MiniMax-M2.7 (Flagship)</option>
+                    <option value="MiniMax-M2.7-highspeed">MiniMax-M2.7-highspeed (Fast)</option>
+                    <option value="MiniMax-M2.5">MiniMax-M2.5</option>
+                    <option value="MiniMax-M2.5-highspeed">MiniMax-M2.5-highspeed</option>
+                    <option value="M2-her">M2-her</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
                   <button
                     type="button"
                     class="btn btn-secondary btn-sm btn-refresh-models"
@@ -3919,22 +3976,9 @@
                     <i class="fas fa-sync"></i> Refresh
                   </button>
                 </div>
-                <select id="minimax_cnModel" class="select">
-                  <option value="MiniMax-M2.7" selected>MiniMax-M2.7 (Flagship)</option>
-                  <option value="MiniMax-M2.7-highspeed">MiniMax-M2.7-highspeed (Fast)</option>
-                  <option value="MiniMax-M2.5">MiniMax-M2.5</option>
-                  <option value="MiniMax-M2.5-highspeed">MiniMax-M2.5-highspeed</option>
-                  <option value="M2-her">M2-her</option>
-                  <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
-                </select>
                 <small class="help-text model-refresh-status" id="minimax_cnModelsStatus"></small>
               </div>
-              <div class="form-group">
-                <label data-i18n-copy>Enabled models:</label>
-                <div id="minimax_cnEnabledModels" class="model-enabled-list"></div>
-                <small class="help-text" data-i18n-copy>Uncheck a model to hide it from the ChatBox model list.</small>
-              </div>
-              <div class="form-group" id="minimax_cnModelOtherGroup" style="display: none">
+              <div class="form-group provider-field-wide" id="minimax_cnModelOtherGroup" style="display: none">
                 <label for="minimax_cnModelOther" data-i18n-copy>Custom Model Name:</label>
                 <input
                   type="text"
@@ -3944,18 +3988,14 @@
                   data-i18n-copy-attrs="placeholder"
                 />
               </div>
-              <div class="form-group">
-                <label for="minimax_cnBaseUrl" data-i18n-copy>Base URL:</label>
-                <input
-                  type="text"
-                  id="minimax_cnBaseUrl"
-                  value="https://api.minimaxi.com/v1"
-                  class="input-full"
-                  readonly
-                />
-                <small class="help-text" data-i18n-copy>MiniMax CN API endpoint (read-only)</small>
-              </div>
-              <div class="form-group">
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="minimax_cnEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
                 <button type="button" id="saveMinimax_cnProviderBtn" class="btn btn-primary" data-i18n-copy>
                   <i class="fas fa-save"></i> Save Provider Info
                 </button>
@@ -3964,9 +4004,12 @@
 
             <!-- Zhongkeyu Configuration -->
             <div id="zhongkeyu-config" class="provider-config">
-              <div class="form-group">
-                <label data-i18n-copy> <input type="checkbox" id="zhongkeyuEnabled" /> Enabled </label>
-                <small class="help-text" data-i18n-copy
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="zhongkeyuEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
                   >Only enabled providers' models are shown in the ChatBox model list.</small
                 >
               </div>
@@ -3989,14 +4032,23 @@
                 >
               </div>
               <div class="form-group">
-                <div class="model-field-header">
-                  <label
-                    for="zhongkeyuModel"
-                    title="Used when this provider is selected with the model left on Auto"
-                    data-i18n-copy
-                    data-i18n-copy-attrs="title"
-                    >Provider default model:</label
-                  >
+                <label for="zhongkeyuBaseUrl" data-i18n-copy>Base URL (optional):</label>
+                <input type="text" id="zhongkeyuBaseUrl" placeholder="https://zhongkeyu.com/v1" class="input-full" />
+              </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="zhongkeyuModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="zhongkeyuModel" class="select input-full">
+                    <option value="gpt-5.6-sol" selected>GPT-5.6 Sol (Default)</option>
+                    <option value="gpt-5.6-terra">GPT-5.6 Terra</option>
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
                   <button
                     type="button"
                     class="btn btn-secondary btn-sm btn-refresh-models"
@@ -4008,19 +4060,9 @@
                     <i class="fas fa-sync"></i> Refresh
                   </button>
                 </div>
-                <select id="zhongkeyuModel" class="select">
-                  <option value="gpt-5.6-sol" selected>GPT-5.6 Sol (Default)</option>
-                  <option value="gpt-5.6-terra">GPT-5.6 Terra</option>
-                  <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
-                </select>
                 <small class="help-text model-refresh-status" id="zhongkeyuModelsStatus"></small>
               </div>
-              <div class="form-group">
-                <label data-i18n-copy>Enabled models:</label>
-                <div id="zhongkeyuEnabledModels" class="model-enabled-list"></div>
-                <small class="help-text" data-i18n-copy>Uncheck a model to hide it from the ChatBox model list.</small>
-              </div>
-              <div class="form-group" id="zhongkeyuModelOtherGroup" style="display: none">
+              <div class="form-group provider-field-wide" id="zhongkeyuModelOtherGroup" style="display: none">
                 <label for="zhongkeyuModelOther" data-i18n-copy>Custom Model Name:</label>
                 <input
                   type="text"
@@ -4030,11 +4072,14 @@
                   data-i18n-copy-attrs="placeholder"
                 />
               </div>
-              <div class="form-group">
-                <label for="zhongkeyuBaseUrl" data-i18n-copy>Base URL (optional):</label>
-                <input type="text" id="zhongkeyuBaseUrl" placeholder="https://zhongkeyu.com/v1" class="input-full" />
-              </div>
-              <div class="form-group">
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="zhongkeyuEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
                 <button type="button" id="saveZhongkeyuProviderBtn" class="btn btn-primary" data-i18n-copy>
                   <i class="fas fa-save"></i> Save Provider Info
                 </button>
@@ -4043,9 +4088,12 @@
 
             <!-- Custom Endpoint Configuration -->
             <div id="local-config" class="provider-config">
-              <div class="form-group">
-                <label data-i18n-copy> <input type="checkbox" id="localEnabled" /> Enabled </label>
-                <small class="help-text" data-i18n-copy
+              <div class="form-group provider-field-wide provider-visibility">
+                <label>
+                  <input type="checkbox" id="localEnabled" />
+                  <span data-i18n="settings:providers.enabled">Enabled</span>
+                </label>
+                <small class="help-text" data-i18n="settings:providers.enabledHelp"
                   >Only enabled providers' models are shown in the ChatBox model list.</small
                 >
               </div>
@@ -4070,85 +4118,6 @@
                 >
               </div>
               <div class="form-group">
-                <div class="model-field-header">
-                  <label
-                    for="localModel"
-                    title="Used when this provider is selected with the model left on Auto"
-                    data-i18n-copy
-                    data-i18n-copy-attrs="title"
-                    >Provider default model:</label
-                  >
-                  <button
-                    type="button"
-                    class="btn btn-secondary btn-sm btn-refresh-models"
-                    id="refreshLocalModelsBtn"
-                    title="Refresh the model list from this endpoint"
-                    data-i18n-copy
-                    data-i18n-copy-attrs="title"
-                  >
-                    <i class="fas fa-sync"></i> Refresh
-                  </button>
-                </div>
-                <select id="localModel" class="select input-full">
-                  <!-- Qwen3 Series (Latest Generation) -->
-                  <optgroup label="Qwen3 Series (Latest)">
-                    <option value="qwen3:8b">qwen3:8b (Latest - 5.2GB)</option>
-                    <option value="qwen3:4b">qwen3:4b (2.6GB)</option>
-                    <option value="qwen3:1.7b">qwen3:1.7b (1.4GB)</option>
-                    <option value="qwen3:0.6b">qwen3:0.6b (523MB)</option>
-                    <option value="qwen3:14b">qwen3:14b (9.3GB)</option>
-                    <option value="qwen3:32b">qwen3:32b (20GB)</option>
-                    <option value="qwen3:30b">qwen3:30b-a3b (MoE 19GB)</option>
-                    <option value="qwen3:235b">qwen3:235b-a22b (MoE 142GB)</option>
-                  </optgroup>
-
-                  <!-- DeepSeek-R1 Series (Latest Generation) -->
-                  <optgroup label="DeepSeek-R1 Series (Latest)">
-                    <option value="deepseek-r1:8b">deepseek-r1:8b (Latest - 5.2GB)</option>
-                    <option value="deepseek-r1:7b">deepseek-r1:7b (4.7GB)</option>
-                    <option value="deepseek-r1:1.5b">deepseek-r1:1.5b (1.1GB)</option>
-                    <option value="deepseek-r1:14b">deepseek-r1:14b (9.0GB)</option>
-                    <option value="deepseek-r1:32b">deepseek-r1:32b (20GB)</option>
-                    <option value="deepseek-r1:70b">deepseek-r1:70b (43GB)</option>
-                    <option value="deepseek-r1:671b">deepseek-r1:671b (404GB)</option>
-                  </optgroup>
-
-                  <!-- Legacy Models -->
-                  <optgroup label="Legacy Models" data-i18n-copy-attrs="label">
-                    <option value="mistral-large:latest">mistral-large:latest</option>
-                    <option value="llama3.1:70b">llama3.1:70b</option>
-                    <option value="llama3.1:latest">llama3.1:latest</option>
-                    <option value="gemma3:27b">gemma3:27b</option>
-                  </optgroup>
-
-                  <!-- Saved Configurations (populated dynamically) -->
-                  <optgroup
-                    label="Saved Configurations"
-                    id="localSavedModelsOptgroup"
-                    style="display: none"
-                    data-i18n-copy-attrs="label"
-                  ></optgroup>
-
-                  <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
-                </select>
-                <small class="help-text model-refresh-status" id="localModelsStatus"></small>
-              </div>
-              <div class="form-group">
-                <label data-i18n-copy>Enabled models:</label>
-                <div id="localEnabledModels" class="model-enabled-list"></div>
-                <small class="help-text" data-i18n-copy>Uncheck a model to hide it from the ChatBox model list.</small>
-              </div>
-              <div class="form-group" id="localModelOtherGroup" style="display: none">
-                <label for="localModelOther" data-i18n-copy>Custom Model Name:</label>
-                <input
-                  type="text"
-                  id="localModelOther"
-                  placeholder="Enter custom model name"
-                  class="input-full"
-                  data-i18n-copy-attrs="placeholder"
-                />
-              </div>
-              <div class="form-group">
                 <label for="localApiKey" data-i18n-copy>API Key (if required):</label>
                 <div class="input-with-button">
                   <input
@@ -4169,13 +4138,87 @@
                   </button>
                 </div>
               </div>
+              <div class="form-group provider-field-wide">
+                <label
+                  for="localModel"
+                  title="Used when this provider is selected with the model left on Auto"
+                  data-i18n-copy
+                  data-i18n-copy-attrs="title"
+                  >Provider default model:</label
+                >
+                <div class="input-with-button">
+                  <select id="localModel" class="select input-full">
+                    <!-- Qwen3 Series (Latest Generation) -->
+                    <optgroup label="Qwen3 Series (Latest)">
+                      <option value="qwen3:8b">qwen3:8b (Latest - 5.2GB)</option>
+                      <option value="qwen3:4b">qwen3:4b (2.6GB)</option>
+                      <option value="qwen3:1.7b">qwen3:1.7b (1.4GB)</option>
+                      <option value="qwen3:0.6b">qwen3:0.6b (523MB)</option>
+                      <option value="qwen3:14b">qwen3:14b (9.3GB)</option>
+                      <option value="qwen3:32b">qwen3:32b (20GB)</option>
+                      <option value="qwen3:30b">qwen3:30b-a3b (MoE 19GB)</option>
+                      <option value="qwen3:235b">qwen3:235b-a22b (MoE 142GB)</option>
+                    </optgroup>
+
+                    <!-- DeepSeek-R1 Series (Latest Generation) -->
+                    <optgroup label="DeepSeek-R1 Series (Latest)">
+                      <option value="deepseek-r1:8b">deepseek-r1:8b (Latest - 5.2GB)</option>
+                      <option value="deepseek-r1:7b">deepseek-r1:7b (4.7GB)</option>
+                      <option value="deepseek-r1:1.5b">deepseek-r1:1.5b (1.1GB)</option>
+                      <option value="deepseek-r1:14b">deepseek-r1:14b (9.0GB)</option>
+                      <option value="deepseek-r1:32b">deepseek-r1:32b (20GB)</option>
+                      <option value="deepseek-r1:70b">deepseek-r1:70b (43GB)</option>
+                      <option value="deepseek-r1:671b">deepseek-r1:671b (404GB)</option>
+                    </optgroup>
+
+                    <!-- Legacy Models -->
+                    <optgroup label="Legacy Models" data-i18n-copy-attrs="label">
+                      <option value="mistral-large:latest">mistral-large:latest</option>
+                      <option value="llama3.1:70b">llama3.1:70b</option>
+                      <option value="llama3.1:latest">llama3.1:latest</option>
+                      <option value="gemma3:27b">gemma3:27b</option>
+                    </optgroup>
+
+                    <!-- Saved Configurations (populated dynamically) -->
+                    <optgroup
+                      label="Saved Configurations"
+                      id="localSavedModelsOptgroup"
+                      style="display: none"
+                      data-i18n-copy-attrs="label"
+                    ></optgroup>
+
+                    <option value="other" data-i18n="settings:providers.otherModel">Other (specify below)</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm btn-refresh-models"
+                    id="refreshLocalModelsBtn"
+                    title="Refresh the model list from this endpoint"
+                    data-i18n-copy
+                    data-i18n-copy-attrs="title"
+                  >
+                    <i class="fas fa-sync"></i> Refresh
+                  </button>
+                </div>
+                <small class="help-text model-refresh-status" id="localModelsStatus"></small>
+              </div>
+              <div class="form-group provider-field-wide" id="localModelOtherGroup" style="display: none">
+                <label for="localModelOther" data-i18n-copy>Custom Model Name:</label>
+                <input
+                  type="text"
+                  id="localModelOther"
+                  placeholder="Enter custom model name"
+                  class="input-full"
+                  data-i18n-copy-attrs="placeholder"
+                />
+              </div>
               <div class="form-group">
                 <label data-i18n-copy> <input type="checkbox" id="localStreamingSupport" /> Streaming Support </label>
               </div>
 
               <!-- Saved Configurations -->
               <div
-                class="form-group"
+                class="form-group provider-field-wide"
                 style="border-top: 1px solid var(--border-color, #333); padding-top: 12px; margin-top: 8px"
               >
                 <label style="font-weight: 600; margin-bottom: 6px; display: block" data-i18n-copy
@@ -4228,7 +4271,14 @@
                 </div>
               </div>
 
-              <div class="form-group">
+              <details class="form-group provider-field-wide provider-model-visibility">
+                <summary data-i18n="settings:providers.enabledModels">Enabled models</summary>
+                <div id="localEnabledModels" class="model-enabled-list"></div>
+                <small class="help-text" data-i18n="settings:providers.enabledModelsHelp"
+                  >Uncheck a model to hide it from the ChatBox model list.</small
+                >
+              </details>
+              <div class="form-group provider-field-wide provider-field-actions">
                 <button type="button" id="saveLocalProviderBtn" class="btn btn-primary" data-i18n-copy>
                   <i class="fas fa-save"></i> Save Provider Info
                 </button>
@@ -4267,7 +4317,7 @@
                   <option value="custom" data-i18n-copy>Custom Model Name</option>
                 </select>
               </div>
-              <div class="form-group" id="mainCustomModelGroup" style="display: none">
+              <div class="form-group provider-field-wide" id="mainCustomModelGroup" style="display: none">
                 <label for="mainCustomModel" data-i18n-copy>Custom Model Name:</label>
                 <input
                   type="text"
@@ -4279,15 +4329,14 @@
               </div>
             </div>
           </div>
-
+        </div>
+        <div class="modal-footer">
           <div class="llm-config-status">
             <button id="testConnectionBtn" class="btn btn-secondary" data-i18n-copy>
               <i class="fas fa-plug"></i>
               Test Connection
             </button>
           </div>
-        </div>
-        <div class="modal-footer">
           <button id="saveLLMConfigBtn" class="btn btn-primary" data-i18n-copy>Save Configuration</button>
           <button class="btn modal-close" data-i18n-copy>Cancel</button>
         </div>

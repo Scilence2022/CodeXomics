@@ -352,6 +352,10 @@
     "never": "尚未检测"
   },
   "providers": {
-    "otherModel": "其他（请在下方填写）"
+    "otherModel": "其他（请在下方填写）",
+    "enabled": "启用",
+    "enabledHelp": "ChatBox 模型列表仅显示已启用供应商的模型。",
+    "enabledModels": "已启用的模型",
+    "enabledModelsHelp": "取消勾选可在 ChatBox 模型列表中隐藏该模型。"
   }
 }
