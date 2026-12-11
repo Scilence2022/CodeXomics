@@ -961,8 +961,8 @@ class LLMConfigManager {
         }
       }
 
-      // Set as enabled if it has required fields
-      provider.enabled = !!(provider.apiKey || providerName === 'local') && provider.model;
+      // Set as enabled if it has required fields and the Enabled checkbox allows it
+      provider.enabled = this.resolveProviderEnabled(providerName, provider);
 
       // Sync all providers' form values to in-memory state before persisting.
       // This prevents saveProviderInfo(providerA) from overwriting providerB's
@@ -1028,8 +1028,30 @@ class LLMConfigManager {
         }
       }
 
-      provider.enabled = !!(provider.apiKey || providerKey === 'local') && provider.model;
+      provider.enabled = this.resolveProviderEnabled(providerKey, provider);
     });
+  }
+
+  /**
+   * The Enabled checkbox on a provider's tab, or null when there is none
+   * (headless context), so programmatic saves keep the derived behaviour.
+   */
+  getFormEnabledChoice(providerKey) {
+    if (typeof document === 'undefined') return null;
+    const enabledField = document.getElementById(`${providerKey}Enabled`);
+    return enabledField ? enabledField.checked : null;
+  }
+
+  /**
+   * Enabled is an explicit user choice on the provider tab: the checkbox
+   * decides, and a provider missing its required fields can never be
+   * enabled. Without a checkbox the old rule applies — enabled whenever the
+   * required fields are present.
+   */
+  resolveProviderEnabled(providerKey, provider) {
+    const hasRequiredFields = !!(provider.apiKey || providerKey === 'local') && !!provider.model;
+    const choice = this.getFormEnabledChoice(providerKey);
+    return choice === null ? hasRequiredFields : choice && hasRequiredFields;
   }
 
   /**
@@ -1116,8 +1138,8 @@ class LLMConfigManager {
           }
         }
 
-        // Set as enabled if it has required fields
-        provider.enabled = !!(provider.apiKey || providerKey === 'local') && provider.model;
+        // Enabled follows the provider tab's Enabled checkbox
+        provider.enabled = this.resolveProviderEnabled(providerKey, provider);
       });
 
       // Enable provider if it has valid configuration
@@ -1168,6 +1190,8 @@ class LLMConfigManager {
       const apiKeyField = document.getElementById(`${prefix}ApiKey`);
       const modelField = document.getElementById(`${prefix}Model`);
       const baseUrlField = document.getElementById(`${prefix}BaseUrl`);
+      const enabledField = document.getElementById(`${prefix}Enabled`);
+      if (enabledField) enabledField.checked = !!provider.enabled;
 
       if (apiKeyField) {
         apiKeyField.value = provider.apiKey || '';
@@ -4938,7 +4962,7 @@ Current context summary:
     this.providers.local.baseUrl = config.baseUrl || this.providers.local.baseUrl;
     this.providers.local.apiKey = config.apiKey ?? this.providers.local.apiKey;
     this.providers.local.streamingSupport = config.streamingSupport ?? this.providers.local.streamingSupport;
-    this.providers.local.enabled = !!this.providers.local.model;
+    this.providers.local.enabled = this.resolveProviderEnabled('local', this.providers.local);
 
     // Persist active provider and saved configs to ConfigManager
     const result = await this.persistProviderConfiguration();

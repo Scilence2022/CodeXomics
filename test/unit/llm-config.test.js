@@ -1,5 +1,5 @@
 /* eslint-disable no-new-func */
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 
@@ -101,5 +101,57 @@ describe('MiniMax Provider Configuration', () => {
     expect(typeof llmConfigManager.sendMinimaxMessageWithHistory).toBe('function');
     expect(typeof llmConfigManager.sendMinimax_cnMessage).toBe('function');
     expect(typeof llmConfigManager.sendMinimax_cnMessageWithHistory).toBe('function');
+  });
+});
+
+describe('Provider enablement', () => {
+  let LLMConfigManagerClass;
+
+  beforeAll(() => {
+    LLMConfigManagerClass = loadLLMConfigManager();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const makeManager = () => new LLMConfigManagerClass({}, { get: () => null, set: () => null });
+
+  it('derives enabled from required fields when no checkbox exists (headless)', () => {
+    const llmConfigManager = makeManager();
+
+    expect(llmConfigManager.resolveProviderEnabled('openai', { apiKey: 'sk-test', model: 'gpt-5.5' })).toBe(true);
+    expect(llmConfigManager.resolveProviderEnabled('openai', { apiKey: '', model: 'gpt-5.5' })).toBe(false);
+    expect(llmConfigManager.resolveProviderEnabled('openai', { apiKey: 'sk-test', model: '' })).toBe(false);
+    // The Custom Endpoint provider needs no API key
+    expect(llmConfigManager.resolveProviderEnabled('local', { apiKey: '', model: 'qwen3:8b' })).toBe(true);
+  });
+
+  it('follows the Enabled checkbox once the provider tab has one', () => {
+    const llmConfigManager = makeManager();
+    const checkbox = { checked: false };
+    vi.spyOn(document, 'getElementById').mockImplementation(id => (id === 'openaiEnabled' ? checkbox : null));
+
+    const configured = { apiKey: 'sk-test', model: 'gpt-5.5' };
+    expect(llmConfigManager.resolveProviderEnabled('openai', configured)).toBe(false);
+
+    checkbox.checked = true;
+    expect(llmConfigManager.resolveProviderEnabled('openai', configured)).toBe(true);
+    // Required fields still gate the checkbox: enabled without a key does nothing
+    expect(llmConfigManager.resolveProviderEnabled('openai', { apiKey: '', model: 'gpt-5.5' })).toBe(false);
+  });
+
+  it('excludes disabled providers from the ChatBox model catalog', () => {
+    const llmConfigManager = makeManager();
+    llmConfigManager.providers.openai.apiKey = 'sk-test';
+    llmConfigManager.providers.openai.model = 'gpt-5.5';
+    llmConfigManager.providers.openai.enabled = true;
+    llmConfigManager.providers.anthropic.apiKey = 'sk-ant-test';
+    llmConfigManager.providers.anthropic.model = 'claude-sonnet-4-6';
+    llmConfigManager.providers.anthropic.enabled = false;
+
+    const catalogKeys = llmConfigManager.getModelCatalog().map(entry => entry.providerKey);
+    expect(catalogKeys).toContain('openai');
+    expect(catalogKeys).not.toContain('anthropic');
   });
 });
