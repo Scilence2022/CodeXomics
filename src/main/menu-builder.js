@@ -1131,15 +1131,15 @@ function createMenu() {
               },
             },
             {
-              label: 'Full Application Screenshot...',
+              label: 'Full Application Snapshot...',
               click: () => {
                 sendToCurrentMainWindow('menu-capture-full-screenshot');
               },
             },
             {
-              label: 'Tracks Screenshot...',
+              label: 'Current View Snapshot...',
               click: () => {
-                sendToCurrentMainWindow('menu-capture-tracks-screenshot');
+                sendToCurrentMainWindow('menu-capture-current-view-snapshot');
               },
             },
             { type: 'separator' },

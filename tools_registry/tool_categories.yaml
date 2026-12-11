@@ -97,7 +97,7 @@ categories:
 
   file_operations:
     name: 'File Operations'
-    description: 'Tools for file input/output operations including data export and file format conversion'
+    description: 'Tools for file input/output, data export, image snapshots, and file format conversion'
     icon: '💾'
     priority: 2
     color: '#FF6B35'

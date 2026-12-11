@@ -1,6 +1,6 @@
 name: save_view_state
 version: 1.1.0
-description: 'Save the current genome browser view state including chromosome, position, visible tracks, track settings, and active tab. Use this for workspace/layout snapshots that can be restored later by name; use bookmark_position for simple coordinate region bookmarks.'
+description: 'Save the current genome browser view state including chromosome, position, visible tracks, track settings, and active tab. Use this for workspace layouts that can be restored later by name. Use capture_snapshot for images or bookmark_position for coordinate bookmarks.'
 category: navigation
 keywords: ['save', 'view', 'state', 'snapshot', 'workspace', 'layout', 'preserve', 'tracks']
 priority: 1
@@ -38,7 +38,7 @@ sample_usages:
     thought: 'User wants to save a named workspace with a description'
     expected_result: 'View state saved with full metadata including description'
 
-  - user_query: 'Take a snapshot of the current view'
+  - user_query: 'Save the current view state so I can restore it later'
     tool_call: "save_view_state(name='current snapshot')"
     thought: 'User wants to capture current browser state as a snapshot'
     expected_result: 'Complete view state preserved with all track and position data'

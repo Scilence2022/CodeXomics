@@ -76,7 +76,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
       save_view_state: [/save.*view/i, /view.*saved/i],
       restore_view_state: [/restore.*view/i, /view.*restored/i, /load.*saved.*view/i],
       bookmark_position: [/bookmark.*position/i, /bookmarked/i],
-      capture_screenshot: [/capture.*screenshot/i, /screenshot.*saved/i],
+      capture_snapshot: [/capture.*screenshot/i, /screenshot.*saved/i],
       open_image_file: [/open.*image/i, /image.*opened/i],
 
       // Protein & Structure
@@ -462,7 +462,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction: `Capture a visible tracks screenshot to ${this.buildFilePath('exported_files/benchmark_tracks_review.png')}, then open that image file for review.`,
         expectedResult: {
-          tool_sequence: ['capture_screenshot', 'open_image_file'],
+          tool_sequence: ['capture_snapshot', 'open_image_file'],
           parameters: [
             {
               mode: 'visible',

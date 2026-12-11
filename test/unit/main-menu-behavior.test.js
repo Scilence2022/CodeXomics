@@ -331,7 +331,7 @@ describe('Main-menu renderer routes', () => {
     ['menu-export-current-view', 'exportManager', 'exportCurrentViewAsFasta', []],
     ['menu-export-configure', 'exportManager', 'showExportConfigDialog', []],
     ['menu-capture-full-screenshot', 'screenshotManager', 'captureFullApplicationScreenshot', []],
-    ['menu-capture-tracks-screenshot', 'screenshotManager', 'captureTracksScreenshot', []],
+    ['menu-capture-current-view-snapshot', 'screenshotManager', 'captureCurrentViewSnapshot', []],
     ['show-search', 'navigationManager', 'showSearchModal', []],
     ['show-goto', 'navigationManager', 'showGotoModal', []],
     ['configure-search', 'navigationManager', 'showSearchSettingsModal', []],

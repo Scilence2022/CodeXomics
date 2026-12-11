@@ -129,7 +129,7 @@ const RequestLanguage = (() => {
       /vista|vue|вид|العرض|ビュー|보기/iu,
     ],
     [
-      'capture_screenshot',
+      'capture_snapshot',
       /^(?:toma|haz|prends|prenez|сделай(?:те)?|التقط)(?=\s|$|[,،!?])|撮(?:って|る)|찍어/iu,
       /captura|capture|снимок|لقطة|スクリーンショット|스크린샷/iu,
     ],
@@ -165,8 +165,8 @@ const RequestLanguage = (() => {
     ['view_markdown_file', /^(?:打开|查看).{0,30}(?:markdown|\.(?:md|markdown)\b)/i],
     ['get_current_state', /^(?:查看|获取).{0,30}浏览器.{0,10}状态/],
     ['get_loaded_files_list', /^(?:列出|查看).{0,30}(?:加载|载入|打开).{0,10}文件/],
+    ['capture_snapshot', /^(?:截图|截取.{0,30}(?:视图|质粒图|屏幕)|(?:给|为|保存|导出).{0,30}截图)/],
     ['save_view_state', /^(?:保存.{0,30}视图|将.{0,30}视图.{0,15}保存)/],
-    ['capture_screenshot', /^(?:截图|截取.{0,30}(?:视图|屏幕))/],
     ['toggle_track', /^(?:隐藏|显示|切换).{0,30}轨道/],
     ['set_working_directory', /^(?:设置.{0,10}工作目录|将.{0,10}工作目录.{0,10}(?:设为|改为|设置))/],
     ['bookmark_position', /^(?:(?:为|给).{0,30}添加书签|添加.{0,15}书签)/],

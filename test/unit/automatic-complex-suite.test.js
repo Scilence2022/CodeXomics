@@ -632,7 +632,7 @@ describe('AutomaticComplexSuite', () => {
       const screenshotTest = suite.getTests().find(t => t.id === 'file_auto_complex_02');
       const actualResult = [
         {
-          tool_name: 'capture_screenshot',
+          tool_name: 'capture_snapshot',
           parameters: {
             target: 'tracks',
             mode: 'visible',

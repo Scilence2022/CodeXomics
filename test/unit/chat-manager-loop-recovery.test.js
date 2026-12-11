@@ -312,17 +312,17 @@ describe('ChatManager bounded model-turn recovery', () => {
       intent: {
         analyzeResponse: () => ({
           displayText: '',
-          toolCalls: [{ tool_name: 'capture_screenshot', parameters: { target: 'tracks' }, source: 'internal' }],
+          toolCalls: [{ tool_name: 'capture_snapshot', parameters: { target: 'tracks' }, source: 'internal' }],
           invalidToolCalls: [],
           isEmpty: false,
         }),
       },
     };
-    manager.lastSystemPromptMetadata = { selectedTools: [{ name: 'capture_screenshot' }] };
+    manager.lastSystemPromptMetadata = { selectedTools: [{ name: 'capture_snapshot' }] };
 
     expect(manager.requestRequiresToolExecution('take a screenshot of all tracks')).toBe(true);
     const analysis = manager.analyzeLLMResponse('response', 'take a screenshot of all tracks');
-    expect(analysis.toolCalls.map(call => call.tool_name)).toEqual(['capture_screenshot']);
+    expect(analysis.toolCalls.map(call => call.tool_name)).toEqual(['capture_snapshot']);
     expect(analysis.suppressedToolCalls).toEqual([]);
   });
 

@@ -320,7 +320,7 @@ function buildContractToolResult(toolName, parameters = {}) {
     case 'set_track_settings':
     case 'batch_set_track_settings':
       return { success: true, applied: 1 };
-    case 'capture_screenshot':
+    case 'capture_snapshot':
       // Echo the path the caller requested so a follow-up "open the captured
       // image" step can use the real target instead of a tool-internal path.
       return {

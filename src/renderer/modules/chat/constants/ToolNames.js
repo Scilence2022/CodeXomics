@@ -120,7 +120,7 @@ const TOOL_NAMES = {
     EXPORT_BED_FORMAT: 'export_bed_format',
     EXPORT_CURRENT_VIEW_FASTA: 'export_current_view_fasta',
     EXPORT_REGION_FEATURES: 'export_region_features',
-    CAPTURE_SCREENSHOT: 'capture_screenshot',
+    CAPTURE_SNAPSHOT: 'capture_snapshot',
     OPEN_IMAGE_FILE: 'open_image_file',
   },
 

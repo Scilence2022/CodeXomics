@@ -55,7 +55,7 @@ class LLMContextService {
       case 'export_data':
         return `💾 Exported ${result.format.toUpperCase()} data successfully. File has been downloaded.`;
 
-      case 'capture_screenshot':
+      case 'capture_snapshot':
         return result.filePath
           ? `💾 Captured ${result.target || 'application'} screenshot to ${result.filePath}`
           : `💾 Captured ${result.target || 'application'} screenshot`;
@@ -806,7 +806,7 @@ class LLMContextService {
       'switch_to_tab',
       'create_annotation',
       'export_data',
-      'capture_screenshot',
+      'capture_snapshot',
       // Track control operations - complete actions that don't need follow-up
       'toggle_track',
       'toggle_annotation_track',
@@ -852,7 +852,7 @@ class LLMContextService {
         'switch_to_tab',
         'create_annotation',
         'export_data',
-        'capture_screenshot',
+        'capture_snapshot',
         // Track control operations
         'toggle_track',
         'toggle_annotation_track',
@@ -1137,7 +1137,7 @@ ${result.result.message || 'The requested tab is now active.'}`;
           ? `✅ Data exported successfully: ${result.result.filePath || result.result.message || 'Export completed'}`
           : 'Data export completed with potential issues.';
 
-      case 'capture_screenshot':
+      case 'capture_snapshot':
         return result.result?.success
           ? `✅ Screenshot captured successfully: ${result.result.filePath || result.result.message || 'Capture completed'}`
           : 'Screenshot capture completed with potential issues.';
@@ -1879,7 +1879,7 @@ Annotation & Data:
   - create_annotation: Add new annotations
   - toggle_track: Show/hide data tracks
   - export_data: Export in various formats
-  - capture_screenshot: Save a full application or genome tracks screenshot
+  - capture_snapshot: Save an image of the application, genome tracks, or plasmid view
   - get_genome_info: Get genome metadata
 
 Track Settings:

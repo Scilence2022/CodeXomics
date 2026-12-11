@@ -668,7 +668,7 @@ describe('StrictAutomaticEvaluator', () => {
           nativeFunctionCalls: [
             { tool_name: 'design_primers', parameters: { geneName: 'lysC', upstreamBp: 50 } },
             { tool_name: 'toggle_track', parameters: { track_name: 'primers', visible: true } },
-            { tool_name: 'capture_screenshot', parameters: { auto_save: true, target: 'tracks' } },
+            { tool_name: 'capture_snapshot', parameters: { auto_save: true, target: 'tracks' } },
           ],
         },
       });
@@ -708,7 +708,7 @@ describe('StrictAutomaticEvaluator', () => {
         complexity: 'simple',
         maxScore: 5,
         expectedResult: {
-          tool_name: 'capture_screenshot',
+          tool_name: 'capture_snapshot',
           parameters: { mode: 'visible', filePath: '/tmp/benchmark_tracks.png', format: 'png' },
         },
       };
@@ -716,7 +716,7 @@ describe('StrictAutomaticEvaluator', () => {
         actualResult: {
           nativeFunctionCalls: [
             {
-              tool_name: 'capture_screenshot',
+              tool_name: 'capture_snapshot',
               parameters: { mode: 'visible', filePath: '/tmp/benchmark_tracks.png', format: 'png' },
             },
             { tool_name: 'open_image_file', parameters: { filePath: '/tmp/benchmark_tracks.png' } },

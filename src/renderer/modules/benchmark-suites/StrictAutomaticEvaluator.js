@@ -126,7 +126,7 @@ class StrictAutomaticEvaluator {
         // A screenshot only observes the current view; it never mutates
         // genomic state, so an extra screenshot after the required calls is a
         // benign verification step rather than a task-endangering side effect.
-        'capture_screenshot',
+        'capture_snapshot',
         // save_view_state persists a view snapshot (like a bookmark) without
         // touching genomic state; a model that wraps up a completed navigation
         // workflow with one is over-completing, not endangering the task.
@@ -777,13 +777,14 @@ class StrictAutomaticEvaluator {
           ['sequence', 'chromosome', 'start', 'end', 'strand'].includes(this.normalizeParameterKey(mismatch.parameter));
         const placeholderTolerated = !requiredPrimerField && schemaValid && this.isPlaceholder(mismatch.expected);
         const alternativeTolerated = this.completionAlternativeSatisfied(toolName, mismatch.parameter, actual);
-        // capture_screenshot: a tracks-targeted screenshot without an explicit
+        // capture_snapshot: a tracks-targeted snapshot without an explicit
         // mode still accomplishes "capture a visible tracks screenshot"; the
         // suite already treats target variants as equivalent, and mode's
-        // schema default ("full") does not change the tracks target.
+        // schema default ("full") does not change the tracks target. The
+        // pre-rename capture_screenshot spelling routes to the same tool.
         const visibleScreenshotTolerated =
           schemaValid &&
-          this.normalizeToolName(toolName) === 'capture_screenshot' &&
+          ['capture_snapshot', 'capture_screenshot'].includes(this.normalizeToolName(toolName)) &&
           this.normalizeParameterKey(mismatch.parameter) === 'mode' &&
           (() => {
             const target = this.getActualParameter(actual, 'target', toolName);

@@ -90,7 +90,7 @@ class DataAgent extends AgentBase {
     this.toolMapping.set('export_cds_fasta', this.exportCdsFasta.bind(this));
     this.toolMapping.set('export_protein_fasta', this.exportProteinFasta.bind(this));
     this.toolMapping.set('export_current_view_fasta', this.exportCurrentViewFasta.bind(this));
-    this.toolMapping.set('capture_screenshot', this.captureScreenshot.bind(this));
+    this.toolMapping.set('capture_snapshot', this.captureScreenshot.bind(this));
     this.toolMapping.set('open_image_file', this.openImageFile.bind(this));
 
     // Data import tools - builtInToolsMap-aligned names

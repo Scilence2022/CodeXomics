@@ -181,7 +181,7 @@ const GOLDEN_RUNS = {
   ],
   file_auto_complex_02: [
     [
-      'capture_screenshot',
+      'capture_snapshot',
       { target: 'tracks', mode: 'visible', filePath: DIR + 'exported_files/benchmark_tracks_review.png' },
     ],
     ['open_image_file', { filePath: DIR + 'exported_files/benchmark_tracks_review.png' }],
