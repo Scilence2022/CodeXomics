@@ -522,7 +522,7 @@
 }
 
 /* Shared hints for toolbar, sidebar rail, track header and ruler controls. */
-.toolbar > .toolbar-section > [data-tooltip]::after,
+:is(.toolbar, .sequence-controls) > .toolbar-section > [data-tooltip]::after,
 .sidebar-rail-btn[data-tooltip]::after,
 .track-btn[data-tooltip]::after,
 .ruler-mode-toggle-btn[data-tooltip]::after {
@@ -554,7 +554,7 @@
     visibility 0s linear 0.12s;
 }
 
-.toolbar > .toolbar-section > [data-tooltip]:is(:hover, :focus-visible, :has(> :focus-visible))::after,
+:is(.toolbar, .sequence-controls) > .toolbar-section > [data-tooltip]:is(:hover, :focus-visible, :has(> :focus-visible))::after,
 .sidebar-rail-btn[data-tooltip]:is(:hover, :focus-visible)::after,
 .track-btn[data-tooltip]:hover::after,
 .track-btn[data-tooltip]:focus-visible::after,
@@ -566,13 +566,14 @@
   transition-delay: 0.25s;
 }
 
-.toolbar > .toolbar-section > [data-tooltip] {
+:is(.toolbar, .sequence-controls) > .toolbar-section > [data-tooltip] {
   anchor-name: --toolbar-control;
   anchor-scope: --toolbar-control;
 }
 
-.toolbar > .toolbar-section > [data-tooltip]::after {
-  /* Center on the control while keeping hints inside the window when the toolbar wraps. */
+:is(.toolbar, .sequence-controls) > .toolbar-section > [data-tooltip]::after {
+  /* Center on the control while keeping hints inside the containing block when
+   * the toolbar or the sequence header wraps. */
   --tooltip-offset-x: 0px;
   position: fixed;
   position-anchor: --toolbar-control;
@@ -585,7 +586,6 @@
 /* Right-aligned title-bar groups need right-anchored hints so the last buttons
  * (minimize / close) never push their tooltip outside the window. */
 .track-buttons > .track-btn[data-tooltip]::after,
-.sequence-controls > .track-btn[data-tooltip]::after,
 .floating-header-btn[data-tooltip]::after {
   right: 0;
   left: auto;
@@ -594,8 +594,6 @@
 
 .track-buttons > .track-btn[data-tooltip]:hover::after,
 .track-buttons > .track-btn[data-tooltip]:focus-visible::after,
-.sequence-controls > .track-btn[data-tooltip]:hover::after,
-.sequence-controls > .track-btn[data-tooltip]:focus-visible::after,
 .floating-header-btn[data-tooltip]:hover::after,
 .floating-header-btn[data-tooltip]:focus-visible::after {
   transform: translateY(0);
