@@ -75,7 +75,7 @@ class ExportManager {
   }
 
   buildGenBankExport(options = {}) {
-    const chromosomes = Object.keys(this.genomeBrowser.currentSequence);
+    const { chromosomes = Object.keys(this.genomeBrowser.currentSequence), ...exportOptions } = options;
     const Exporter = this.getGenBankExporter();
     let totalFeatures = 0;
     const content = new Exporter(this.genomeBrowser).exportGenBank({
@@ -84,11 +84,11 @@ class ExportManager {
       getFeatures: chromosome => {
         const features = this.getExportableFeatures(chromosome);
         const selected =
-          options.includeFeatures === false ? features.filter(feature => feature.type === 'source') : features;
-        totalFeatures += options.includeFeatures === false ? 0 : selected.length;
+          exportOptions.includeFeatures === false ? features.filter(feature => feature.type === 'source') : features;
+        totalFeatures += exportOptions.includeFeatures === false ? 0 : selected.length;
         return selected;
       },
-      options,
+      options: exportOptions,
     });
     return { content, chromosomes, totalFeatures };
   }

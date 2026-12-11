@@ -434,22 +434,22 @@ class GenBankExporter {
     );
   }
 
-  getLocalDisplaySegments(location) {
-    const segments = [];
+  getLocalDisplaySegments(location, { includeStrand = false } = {}) {
     try {
-      this.mapLocalLocation(
+      return this.mapLocalLocation(
         location.replace(/\s+/g, ''),
-        (start, end) => {
-          if (start > 0 && end >= start) segments.push({ start, end });
+        (start, end) => (start > 0 && end >= start ? [{ start, end, ...(includeStrand ? { strand: 1 } : {}) }] : []),
+        (type, parts) => {
+          const segments = parts.flat();
+          if (!includeStrand || type.toLowerCase() !== 'complement') return segments;
+          return segments.map(segment => ({ ...segment, strand: -segment.strand }));
         },
-        () => undefined,
-        () => undefined
+        () => []
       );
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
       return [];
     }
-    return segments;
   }
 
   mapPositionQualifiers(qualifiers, mapSpan, allowFuzzy = false) {

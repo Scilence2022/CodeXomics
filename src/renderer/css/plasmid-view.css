@@ -1,0 +1,161 @@
+#plasmidViewControl[hidden],
+.plasmid-view [hidden],
+.plasmid-view[hidden] {
+  display: none;
+}
+
+.plasmid-view {
+  --plasmid-forward: var(--primary-color, #2563eb);
+  --plasmid-reverse: var(--success-color, #13805c);
+  --plasmid-unknown: var(--text-secondary, #64748b);
+  --plasmid-visible: var(--warning-color, #b45309);
+  flex: 0 0 auto;
+  padding: 16px clamp(12px, 3vw, 30px);
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+.plasmid-view-header,
+.plasmid-view-actions,
+.plasmid-map-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.plasmid-view-header {
+  justify-content: space-between;
+}
+
+.plasmid-view h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+#plasmidViewRecord,
+#plasmidFeatureLocation,
+#plasmidAnnotationNote {
+  margin: 4px 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.plasmid-topology-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.plasmid-view-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px clamp(16px, 4vw, 48px);
+}
+
+.plasmid-map {
+  flex: 1 1 240px;
+  max-width: 350px;
+  text-align: center;
+}
+
+#plasmidMap {
+  display: block;
+  width: min(100%, 272px);
+  margin: 0 auto;
+}
+
+#plasmidMap text {
+  fill: var(--text-primary);
+  font-size: 13px;
+}
+
+.plasmid-backbone {
+  fill: none;
+  stroke: var(--border-color);
+  stroke-width: 1;
+}
+
+.plasmid-viewport {
+  fill: none;
+  stroke: var(--plasmid-visible);
+  stroke-width: 5;
+  pointer-events: none;
+}
+
+.plasmid-feature {
+  fill: none;
+  stroke: var(--plasmid-unknown);
+  stroke-width: 10;
+  stroke-linecap: round;
+  cursor: pointer;
+}
+
+.plasmid-feature.plasmid-forward {
+  stroke: var(--plasmid-forward);
+}
+
+.plasmid-feature.plasmid-reverse {
+  stroke: var(--plasmid-reverse);
+}
+
+.plasmid-feature:hover,
+.plasmid-feature.is-selected {
+  stroke-width: 15;
+}
+
+.plasmid-map-legend {
+  justify-content: center;
+  margin: 0 0 4px;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  list-style: none;
+}
+
+.plasmid-map-legend li::before {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--plasmid-unknown);
+  content: '';
+}
+
+.plasmid-map-legend .plasmid-forward::before {
+  background: var(--plasmid-forward);
+}
+
+.plasmid-map-legend .plasmid-reverse::before {
+  background: var(--plasmid-reverse);
+}
+
+.plasmid-map-legend .plasmid-visible::before {
+  background: var(--plasmid-visible);
+}
+
+.plasmid-inspector {
+  display: grid;
+  flex: 1 1 225px;
+  max-width: 440px;
+  min-width: 0;
+  gap: 6px;
+}
+
+.plasmid-inspector .select {
+  width: 100%;
+  min-width: 0;
+}
+
+#plasmidAnnotationNote {
+  white-space: pre-wrap;
+}
+
+#plasmidEditAnnotation {
+  justify-self: start;
+}

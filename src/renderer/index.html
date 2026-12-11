@@ -57,6 +57,7 @@
     <link rel="stylesheet" href="css/restriction-enzyme-browser.css">
     <link rel="stylesheet" href="css/dna-marker-browser.css">
     <link rel="stylesheet" href="css/blast-search.css">
+    <link rel="stylesheet" href="css/plasmid-view.css">
 
     <!-- <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"> -->
     <!-- Font Awesome is vendored locally (see vendor/fontawesome/): a remote
@@ -527,6 +528,14 @@
                 <select id="chromosomeSelect" class="select">
                     <option value="" data-i18n="common:workspace.selectChromosome">Select chromosome...</option>
                 </select>
+            </div>
+            <div class="toolbar-section" id="plasmidViewControl" hidden>
+                <button id="plasmidViewToggle" type="button" class="btn genome-toolbar-button"
+                    data-tooltip="Plasmid view" aria-label="Plasmid view"
+                    data-i18n-copy-attrs="aria-label data-tooltip" aria-controls="plasmidView" aria-pressed="false">
+                    <i class="fas fa-circle-notch" aria-hidden="true"></i>
+                    <span data-i18n-copy>Plasmid View</span>
+                </button>
             </div>
             <div class="toolbar-section toolbar-navigation-section">
                 <!-- <label>Navigate:</label> -->
@@ -1242,6 +1251,51 @@
 
                 <!-- Main Genome Viewer Section -->
                 <div class="genome-viewer-section" id="genomeViewerSection">
+                    <section id="plasmidView" class="plasmid-view" aria-labelledby="plasmidViewTitle" hidden>
+                        <header class="plasmid-view-header">
+                            <div>
+                                <h2 id="plasmidViewTitle" data-i18n-copy>Plasmid View</h2>
+                                <p id="plasmidViewRecord"></p>
+                            </div>
+                            <div class="plasmid-view-actions" id="plasmidViewActions" hidden>
+                                <button id="plasmidAddFeature" type="button" class="btn btn-sm" data-i18n-copy>Add Annotation</button>
+                                <button id="plasmidEditQueue" type="button" class="btn btn-sm" data-i18n-copy>Edit Queue</button>
+                                <button id="plasmidSaveGenBank" type="button" class="btn btn-sm btn-primary" data-i18n-copy>Save GenBank As…</button>
+                            </div>
+                        </header>
+                        <label id="plasmidTopologyControl" class="plasmid-topology-control" hidden>
+                            <input id="plasmidCircular" type="checkbox">
+                            <span data-i18n-copy>Treat this FASTA record as circular</span>
+                        </label>
+                        <div id="plasmidViewBody" class="plasmid-view-body" hidden>
+                            <div class="plasmid-map">
+                                <svg id="plasmidMap" viewBox="0 0 300 300" role="img" aria-label="Circular sequence map"
+                                    data-i18n-copy-attrs="aria-label">
+                                    <circle class="plasmid-backbone" cx="150" cy="150" r="106"></circle>
+                                    <path id="plasmidViewportArc" class="plasmid-viewport"></path>
+                                    <g id="plasmidMapFeatures"></g>
+                                    <text x="150" y="22" text-anchor="middle">1</text>
+                                    <text id="plasmidMapLength" x="150" y="154" text-anchor="middle"></text>
+                                </svg>
+                                <ul class="plasmid-map-legend">
+                                    <li class="plasmid-forward" data-i18n-copy>Forward</li>
+                                    <li class="plasmid-reverse" data-i18n-copy>Reverse</li>
+                                    <li class="plasmid-unknown" data-i18n-copy>Unknown strand</li>
+                                    <li class="plasmid-visible" data-i18n-copy>Linear viewport</li>
+                                </ul>
+                            </div>
+                            <div class="plasmid-inspector">
+                                <label for="plasmidFeature" data-i18n-copy>Annotation</label>
+                                <select id="plasmidFeature" class="select"></select>
+                                <p id="plasmidFeatureLocation"></p>
+                                <div id="plasmidFeatureSegments" class="plasmid-view-actions" aria-label="Go to sequence range"
+                                    data-i18n-copy-attrs="aria-label"></div>
+                                <p id="plasmidAnnotationNote"></p>
+                                <button id="plasmidEditAnnotation" type="button" class="btn btn-sm"
+                                    data-i18n-copy hidden>Edit Annotation</button>
+                            </div>
+                        </div>
+                    </section>
                     <div id="genomeViewer" class="genome-viewer">
 
                     </div>
@@ -5594,6 +5648,7 @@ Supported formats:
     <script defer src="modules/SequenceUtils.js"></script>
     <script defer src="modules/export/AnnotationExporter.js"></script>
     <script defer src="modules/ExportManager.js"></script>
+    <script defer src="modules/PlasmidView.js"></script>
     <script defer src="modules/ScreenshotManager.js"></script>
     <script defer src="modules/LLMStreamClient.js"></script>
     <script defer src="modules/LLMReasoningProfiles.js"></script>

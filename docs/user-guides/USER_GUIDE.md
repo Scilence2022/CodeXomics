@@ -364,6 +364,10 @@ Tools → Export → GFF/BED
 
 ### Sequence Editing
 
+For an annotated circular record, choose **Plasmid View** beside the sequence picker. For a FASTA record, open the view and explicitly mark the record as circular. Select an annotation on the map or in the list to jump to its bases in the linear view. Compound annotations offer a separate jump button for each local segment.
+
+Use **Add Annotation** to create a feature, **Edit Annotation** to update the selected feature's qualifiers, and **Save GenBank As…** to write a copy of the current record. The map's **Edit Queue** button opens the shared sequence editing queue.
+
 Use **Sequence Editing** to queue operations on the loaded genome. Paste replaces an active selection or inserts at the sequence cursor. If neither is available, choose the destination range. **Paste Reverse Complement** reverse-complements the clipboard bases before pasting.
 
 Review the operations in **Edit Queue**. Positions refer to the source genome. CodeXomics adjusts downstream positions during execution and stops if an earlier edit makes a later target ambiguous. **Run Edit Queue** writes the result to a separate GenBank file and opens it in a new window when available.
