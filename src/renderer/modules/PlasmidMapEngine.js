@@ -361,19 +361,23 @@ class PlasmidMapEngine {
       return { fill: '#64748b', stroke: '#334155', key: 'unknown' };
     }
 
-    const qualifiers = feature?.qualifiers || {};
-    const customColor =
-      (Array.isArray(qualifiers.ApEinfo_fwdcolor) ? qualifiers.ApEinfo_fwdcolor[0] : qualifiers.ApEinfo_fwdcolor) ||
-      (Array.isArray(qualifiers.color) ? qualifiers.color[0] : qualifiers.color);
-    if (typeof customColor === 'string' && HEX_COLOR_RE.test(customColor.trim())) {
-      const hex = customColor.trim();
-      return { fill: hex, stroke: PlasmidMapEngine.darkenHex(hex, 28), key: String(feature?.type || 'misc_feature') };
-    }
-
     const rawType = String(feature?.type || 'misc_feature');
+    const override = PlasmidMapEngine.featureColorOverride(feature);
+    if (override) return { fill: override, stroke: PlasmidMapEngine.darkenHex(override, 28), key: rawType };
+
     const normalized = rawType.toLowerCase().replace(/[^a-z0-9_]/g, '');
     const entry = PLASMID_FEATURE_PALETTE[normalized] || PLASMID_FEATURE_PALETTE.misc_feature;
     return { fill: entry.fill, stroke: entry.stroke, key: rawType };
+  }
+
+  static featureColorOverride(feature) {
+    const { ApEinfo_fwdcolor, color } = feature?.qualifiers || {};
+    const raw =
+      (Array.isArray(ApEinfo_fwdcolor) ? ApEinfo_fwdcolor[0] : ApEinfo_fwdcolor) ||
+      (Array.isArray(color) ? color[0] : color);
+    const hex = typeof raw === 'string' ? raw.trim() : '';
+    if (!HEX_COLOR_RE.test(hex)) return null;
+    return hex.length === 4 ? `#${hex.slice(1).replace(/./g, digit => digit + digit)}` : hex;
   }
 
   static darkenHex(hex, percent = 25) {
@@ -1336,7 +1340,6 @@ class PlasmidMapEngine {
     clone.querySelector('#plasmidMapStage')?.removeAttribute('transform');
 
     // Remove transient interactive overlays from publication export.
-    clone.querySelector('#plasmidViewportArc')?.remove();
     clone.querySelector('#plasmidSelectionOverlay')?.remove();
     clone.querySelector('#plasmidDigestArc')?.remove();
     clone.querySelector('.plasmid-backbone-hit')?.remove();
@@ -1353,7 +1356,7 @@ class PlasmidMapEngine {
       `.plasmid-center-meta { fill: ${textSecondary}; font-size: 10px; }`,
       `.plasmid-feature { stroke-width: 0.9; stroke-linejoin: round; }`,
       `.plasmid-intron-connector { fill: none; stroke: ${textSecondary}; stroke-width: 1; stroke-dasharray: 3 2; }`,
-      `.plasmid-leader-line { fill: none; stroke: ${border}; stroke-width: 0.9; }`,
+      `.plasmid-leader-line { fill: none; stroke: var(--plasmid-callout-color, ${border}); stroke-width: 0.9; }`,
       `.plasmid-leader-line.is-enzyme { stroke: ${enzymeColor}; opacity: 0.65; }`,
       `.plasmid-leader-line.is-unique { stroke: ${enzymeUnique}; opacity: 0.7; }`,
       `.plasmid-callout-text { font-size: 10.5px; font-weight: 500; fill: ${textPrimary}; }`,
@@ -1361,7 +1364,8 @@ class PlasmidMapEngine {
       `.plasmid-callout-text.is-unique { font-size: 9.8px; font-weight: 600; fill: ${enzymeUnique}; }`,
       `.plasmid-enzyme-tick { stroke: ${enzymeColor}; stroke-width: 1.25; }`,
       `.plasmid-enzyme-tick.is-unique { stroke: ${enzymeUnique}; stroke-width: 1.6; }`,
-      `.plasmid-primer-arrow { fill: ${primerColor}; stroke: ${primerColor}; stroke-width: 0.6; }`,
+      `.plasmid-primer-arrow { stroke-width: 0.8; }`,
+      `.plasmid-callout-text.is-primer { font-size: 9.5px; fill: ${primerColor}; }`,
       `.plasmid-gc-above { fill: #10b981; fill-opacity: 0.28; stroke: #059669; stroke-width: 0.7; }`,
       `.plasmid-gc-below { fill: #f59e0b; fill-opacity: 0.25; stroke: #d97706; stroke-width: 0.7; }`,
       `.plasmid-gc-mean { fill: none; stroke: ${border}; stroke-width: 0.7; stroke-dasharray: 2 2; }`,

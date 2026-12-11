@@ -303,23 +303,87 @@ describe('Plasmid view', () => {
 
     expect(el('plasmidColorMode').value).toBe('strand');
     expect(el('plasmidMapName').textContent).toBe('');
-    expect(el('plasmidViewportArc').getAttribute('d')).toBe('');
+    expect(el('plasmidViewportArc')).toBeNull();
     expect(browser.configManager.set).not.toHaveBeenCalled();
 
     el('plasmidToggleCenter').click();
     expect(el('plasmidMapName').textContent).toBe('CIRCLE');
     expect(browser.configManager.set).toHaveBeenLastCalledWith(
       'plasmidDisplay',
-      expect.objectContaining({ showCenter: true, showViewport: false, colorMode: 'strand' })
+      expect.objectContaining({ showCenter: true, colorMode: 'strand' })
     );
+    expect(browser.configManager.set.mock.lastCall[1]).not.toHaveProperty('showViewport');
 
     el('plasmidResetDisplaySettings').click();
     expect(el('plasmidColorMode').value).toBe('type');
-    expect(el('plasmidViewportArc').getAttribute('d')).not.toBe('');
     expect(browser.configManager.set).toHaveBeenLastCalledWith(
       'plasmidDisplay',
-      expect.objectContaining({ showViewport: true, colorMode: 'type' })
+      expect.objectContaining({ showCenter: true, colorMode: 'type' })
     );
+  });
+
+  it('uses the same operon and custom annotation colors as the Sequence Track indicator', async () => {
+    const browser = await parse(fixture);
+    const gene = { type: 'CDS', start: 4, end: 13, strand: 1, qualifiers: {} };
+    browser.currentAnnotations.CIRCLE = [gene];
+    const { view } = attachView(browser);
+    const operons = [{ name: 'example' }];
+    browser.detectOperons = vi.fn(() => operons);
+    browser.getGeneOperonInfo = vi.fn(() => ({ color: '#123456' }));
+    browser.sequenceUtils = new SequenceUtils(browser);
+    el('plasmidModeBtn').click();
+
+    const mapColor = () => el('plasmidMapFeatures').querySelector('path').getAttribute('fill');
+    const indicator = () => browser.sequenceUtils.createGeneIndicator(gene, 0, 24, 10, 8, operons);
+    expect(mapColor()).toBe('#123456');
+    expect(indicator()).toContain('fill="#123456"');
+
+    gene.qualifiers.ApEinfo_fwdcolor = ['#f80'];
+    view.refresh(true);
+    expect(mapColor()).toBe('#ff8800');
+    expect(indicator()).toContain('fill="#ff8800"');
+    el('plasmidColorMode').value = 'strand';
+    el('plasmidColorMode').dispatchEvent(new Event('change'));
+    expect(mapColor()).toBe('#3b82f6');
+  });
+
+  it('opens and synchronizes the enzyme cut filter from the footer', async () => {
+    const browser = await parse(fixture);
+    const { view } = attachView(browser);
+    const mockFind = vi.spyOn(view.engine, 'findCircularRestrictionSites').mockImplementation((_seq, { maxCuts }) =>
+      [1, 2, 3, 4]
+        .filter(cuts => !maxCuts || cuts <= maxCuts)
+        .map(cuts => ({
+          name: `Enzyme${cuts}`,
+          cuts,
+          isUnique: cuts === 1,
+          sites: Array.from({ length: cuts }, (_, topCut0) => ({ topCut0, cutPos: topCut0 + 1 })),
+        }))
+    );
+    try {
+      el('plasmidModeBtn').click();
+      const layer = el('plasmidLegendEnzymes');
+      const popup = el('plasmidEnzymeFilterPopover');
+      popup.showPopover = vi.fn();
+      const option = value => el('plasmidEnzymeCutChoices').querySelector(`input[value="${value}"]`);
+      const visibleCuts = () => [...el('plasmidMapEnzymes').querySelectorAll('line')].map(line => line.dataset.enzyme);
+      expect(visibleCuts()).toEqual(['Enzyme1']);
+      layer.click();
+      expect(layer.getAttribute('aria-pressed')).toBe('false');
+      expect(visibleCuts()).toEqual([]);
+      layer.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+      expect(popup.showPopover).toHaveBeenCalledOnce();
+      option('2').click();
+      expect(layer.getAttribute('aria-pressed')).toBe('true');
+      expect(el('plasmidEnzymeMaxCuts').value).toBe('2');
+      expect(visibleCuts()).toEqual(['Enzyme2', 'Enzyme2']);
+      el('plasmidEnzymeMaxCuts').value = '4+';
+      el('plasmidEnzymeMaxCuts').dispatchEvent(new Event('change'));
+      expect(option('4+').checked).toBe(true);
+      expect(visibleCuts()).toEqual(Array(4).fill('Enzyme4'));
+    } finally {
+      mockFind.mockRestore();
+    }
   });
 
   it('preserves feature qualifiers and compound locations in CRLF GenBank records', async () => {
@@ -477,21 +541,43 @@ describe('Plasmid view', () => {
     ].join('\n');
 
     const browser = await parse(cloningFixture);
+    const binding = {
+      id: 'p1',
+      name: 'Fwd_check',
+      start: 5,
+      end: 24,
+      strand: 1,
+      color: '#4477aa',
+      mismatches: [{}],
+      tm: 58.4,
+    };
     browser.primerManager = {
-      getRenderableBindingSites: () => [
-        { id: 'p1', name: 'Fwd_check', start: 5, end: 24, strand: 1, mismatches: 0, tm: 58.4 },
-      ],
+      getRenderableBindingSites: () => [binding],
     };
     const { view } = attachView(browser);
     el('plasmidModeBtn').click();
 
     // Primers overlay & tab
     expect(el('plasmidMapPrimers').querySelectorAll('path')).toHaveLength(1);
+    expect(el('plasmidMapPrimers').querySelector('path').getAttribute('fill')).toBe('#4477aa');
     expect(el('plasmidTabCountPrimers').textContent).toBe('1');
+    const primerCallout = () => el('plasmidMapLabels').querySelector('[data-primer="0"]');
+    expect(primerCallout().textContent).toBe('Fwd_check');
+    binding.name = 'Renamed';
+    view.refresh();
+    expect(primerCallout().textContent).toBe('Renamed');
+    el('plasmidLegendPrimers').click();
+    expect(el('plasmidTogglePrimers').checked).toBe(false);
+    expect(primerCallout()).toBeNull();
+    expect(el('plasmidMapPrimers').children).toHaveLength(0);
+    el('plasmidLegendPrimers').click();
+    primerCallout().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(browser.selectPrimer).toHaveBeenCalledWith(binding);
     el('plasmidAnalysisSection').querySelector('[data-plasmid-tab="primers"]').click();
-    expect(el('plasmidPrimerList').textContent).toContain('Fwd_check');
+    expect(el('plasmidPrimerList').textContent).toContain('Renamed');
+    expect(el('plasmidPrimerList').textContent).toContain('1 mm');
     el('plasmidPrimerList').querySelector('button').click();
-    expect(browser.selectPrimer).toHaveBeenCalledWith(expect.objectContaining({ name: 'Fwd_check' }));
+    expect(browser.selectPrimer).toHaveBeenCalledWith(binding);
 
     // Enzymes tab finds EcoRI, BamHI, HindIII as unique cutters
     el('plasmidAnalysisSection').querySelector('[data-plasmid-tab="enzymes"]').click();

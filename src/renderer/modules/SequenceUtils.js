@@ -2982,9 +2982,7 @@ class SequenceUtils {
    * Create individual gene indicator with start line, gene body, and end arrow
    */
   createGeneIndicator(gene, lineStartAbs, lineEndAbs, charWidth, barHeight, operons, settings = {}) {
-    // Get gene color - same as Genes & Features track
-    const operonInfo = this.genomeBrowser.getGeneOperonInfo(gene, operons);
-    const geneColor = operonInfo ? operonInfo.color : this.getFeatureTypeColor(gene.type);
+    const geneColor = this.getGeneIndicatorColor(gene, operons);
 
     // Calculate positions relative to the sequence line with precise alignment
     // Gene coordinates are 1-based, sequence display is 0-based
@@ -3273,6 +3271,7 @@ class SequenceUtils {
       params.chromosome !== chromosome ||
       params.viewStart !== viewStart ||
       params.viewEnd !== viewEnd ||
+      params.loadedOperons !== this.genomeBrowser.loadedOperons ||
       params.circularMode !== this.isCircularModeEnabled() ||
       params.sequenceLength !== this.getSequenceLength(chromosome) ||
       params.annotationCount !== annotations.length ||
@@ -3342,6 +3341,7 @@ class SequenceUtils {
       viewEnd,
       annotationCount: annotations.length,
       annotationHash: this.getAnnotationHash(annotations),
+      loadedOperons: this.genomeBrowser.loadedOperons,
       settingsHash: settings ? this.getSettingsHash(settings) : '',
       circularMode: this.isCircularModeEnabled(),
       sequenceLength: this.getSequenceLength(chromosome),
@@ -3350,6 +3350,26 @@ class SequenceUtils {
   }
 
   // Color and styling utility methods
+
+  getGeneIndicatorColor(feature, operons) {
+    // A circular projection can have different coordinates from its source annotation.
+    const source =
+      feature._genbankSourceFeature ||
+      (feature._sourceStart === undefined
+        ? feature
+        : { ...feature, start: feature._sourceStart, end: feature._sourceEnd });
+    const engine =
+      typeof window !== 'undefined' && window.PlasmidMapEngine
+        ? window.PlasmidMapEngine
+        : typeof module !== 'undefined' && module.exports
+          ? require('./PlasmidMapEngine')
+          : null;
+    return (
+      engine?.featureColorOverride(source) ||
+      this.genomeBrowser.getGeneOperonInfo?.(source, operons)?.color ||
+      this.getFeatureTypeColor(source.type)
+    );
+  }
 
   /**
    * Get color for DNA base

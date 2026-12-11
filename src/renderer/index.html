@@ -1893,7 +1893,7 @@
                         aria-label="Enzyme preset"
                         data-i18n-copy-attrs="aria-label"
                       >
-                        <option value="unique" data-i18n-copy>Unique cutters (6+ bp)</option>
+                        <option value="unique" data-i18n-copy>Canonical commercial 6+ bp</option>
                         <option value="common" data-i18n-copy>Common cloning</option>
                         <option value="typeIIs" data-i18n-copy>Type IIS / Golden Gate</option>
                         <option value="blunt" data-i18n-copy>Blunt cutters</option>
@@ -1902,12 +1902,15 @@
                       <select
                         id="plasmidEnzymeMaxCuts"
                         class="select plasmid-compact-select"
-                        aria-label="Maximum cuts"
+                        aria-label="Restriction enzyme cut count"
                         data-i18n-copy-attrs="aria-label"
                       >
                         <option value="1" selected data-i18n-copy>1 cut (Unique)</option>
-                        <option value="2" data-i18n-copy>≤ 2 cuts</option>
-                        <option value="3" data-i18n-copy>≤ 3 cuts</option>
+                        <option value="2" data-i18n-copy>Exactly 2 cuts</option>
+                        <option value="3" data-i18n-copy>Exactly 3 cuts</option>
+                        <option value="4+" data-i18n-copy>4 or more cuts</option>
+                        <option value="up-to-2" data-i18n-copy>≤ 2 cuts</option>
+                        <option value="up-to-3" data-i18n-copy>≤ 3 cuts</option>
                         <option value="0" data-i18n-copy>Any cuts</option>
                       </select>
                     </div>
@@ -2263,7 +2266,6 @@
                         <circle id="plasmidBackbone" class="plasmid-backbone" cx="320" cy="230" r="138"></circle>
                         <circle id="plasmidBackboneHit" class="plasmid-backbone-hit" cx="320" cy="230" r="138"></circle>
                         <g id="plasmidMapScale"></g>
-                        <path id="plasmidViewportArc" class="plasmid-viewport"></path>
                         <path id="plasmidDigestArc" class="plasmid-digest-arc"></path>
                         <g id="plasmidMapConnectors"></g>
                         <g id="plasmidMapFeatures"></g>
@@ -2304,7 +2306,63 @@
                     <div id="plasmidHoverCoord" class="plasmid-hover-coord" aria-live="polite" hidden></div>
                   </div>
                   <div id="plasmidMapFooter" class="plasmid-map-footer">
-                    <ul id="plasmidMapLegend" class="plasmid-map-legend"></ul>
+                    <div id="plasmidMapLegendControls" class="plasmid-map-legend-controls">
+                      <ul id="plasmidMapLegend" class="plasmid-map-legend"></ul>
+                      <div class="plasmid-map-legend-layers">
+                        <button
+                          id="plasmidLegendPrimers"
+                          type="button"
+                          class="plasmid-legend-toggle"
+                          aria-pressed="true"
+                        >
+                          <svg
+                            class="plasmid-legend-icon is-primer"
+                            width="14"
+                            height="14"
+                            viewBox="0 0 20 20"
+                            aria-hidden="true"
+                          >
+                            <path d="M2 6h13m-3-3 3 3-3 3M2 15h16M5 11v4m4-4v4m4-4v4m4-4v4" />
+                          </svg>
+                          <span data-i18n-copy>Primers</span>
+                        </button>
+                        <div
+                          class="plasmid-legend-layer-group"
+                          role="group"
+                          aria-label="Restriction sites"
+                          data-i18n-copy-attrs="aria-label"
+                        >
+                          <button
+                            id="plasmidLegendEnzymes"
+                            type="button"
+                            class="plasmid-legend-toggle"
+                            aria-pressed="true"
+                            title="Right-click to filter by cut count"
+                            data-i18n-copy-attrs="title"
+                          >
+                            <i class="fas fa-cut plasmid-legend-icon is-enzyme" aria-hidden="true"></i>
+                            <span data-i18n-copy>Restriction sites</span>
+                          </button>
+                          <button
+                            id="plasmidEnzymeFilterButton"
+                            type="button"
+                            class="plasmid-legend-toggle"
+                            popovertarget="plasmidEnzymeFilterPopover"
+                            aria-label="Restriction enzyme cut count"
+                            title="Restriction enzyme cut count"
+                            data-i18n-copy-attrs="aria-label title"
+                          >
+                            <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                          </button>
+                        </div>
+                        <div id="plasmidEnzymeFilterPopover" class="plasmid-enzyme-filter-popover" popover="manual">
+                          <fieldset>
+                            <legend data-i18n-copy>Restriction enzyme cut count</legend>
+                            <div id="plasmidEnzymeCutChoices"></div>
+                          </fieldset>
+                        </div>
+                      </div>
+                    </div>
                     <p id="plasmidMapHint" class="plasmid-map-hint" data-i18n-copy>
                       Scroll to zoom · Drag empty space to pan · Drag the backbone to select bases
                     </p>
@@ -5682,10 +5740,6 @@ Supported formats:
                 ><input id="plasmidToggleScale" type="checkbox" checked />
                 <span data-i18n-copy>Coordinate scale</span></label
               >
-              <label
-                ><input id="plasmidToggleViewport" type="checkbox" checked />
-                <span data-i18n-copy>Linear viewport highlight</span></label
-              >
             </div>
           </div>
           <div class="settings-section">
@@ -5715,7 +5769,7 @@ Supported formats:
             <div class="form-group">
               <label for="plasmidColorMode" data-i18n-copy>Feature colors</label>
               <select id="plasmidColorMode" class="select">
-                <option value="type" data-i18n-copy>Color by Type</option>
+                <option value="type" data-i18n-copy>Match Sequence Track</option>
                 <option value="strand" data-i18n-copy>Color by Strand</option>
               </select>
             </div>
