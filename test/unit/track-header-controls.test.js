@@ -101,13 +101,13 @@ describe('Track header controls', () => {
 
     const buttons = fixture.querySelectorAll('.sequence-controls .genome-toolbar-button');
     expect([...buttons].map(button => button.id)).toEqual([
+      'toggleSequenceToolbarDisplay',
       'toggleProteinSequenceBtn',
       'togglePrimerSequenceBtn',
       'toggleComplementaryStrandBtn',
       'toggleSequenceCopyFormatBtn',
       'sequenceSettingsBtn',
       'copySequenceHeaderBtn',
-      'toggleSequenceToolbarDisplay',
       'toggleSequenceDockBtn',
       'toggleSequenceCollapseBtn',
     ]);
