@@ -87,6 +87,7 @@ describe('Plasmid view', () => {
   beforeEach(() => {
     const markup = new DOMParser().parseFromString(workspaceHtml, 'text/html');
     document.body.replaceChildren(
+      markup.getElementById('viewModeSwitch'),
       markup.getElementById('plasmidDisplaySection'),
       markup.getElementById('plasmidAnalysisSection'),
       markup.getElementById('plasmidView'),
@@ -126,6 +127,33 @@ describe('Plasmid view', () => {
     view.refresh();
     expect(el('plasmidViewControl').hidden).toBe(true);
     expect(el('plasmidView').hidden).toBe(true);
+  });
+
+  it('switches between genome and plasmid browsing from the toolbar', async () => {
+    const browser = await parse(fixture);
+    const { view } = attachView(browser);
+    expect(el('genomeModeBtn').getAttribute('aria-pressed')).toBe('true');
+    expect(el('plasmidModeBtn').getAttribute('aria-pressed')).toBe('false');
+    expect(el('plasmidModeBtn').disabled).toBe(false);
+
+    el('plasmidModeBtn').click();
+    expect(el('plasmidView').hidden).toBe(false);
+    expect(el('plasmidModeBtn').getAttribute('aria-pressed')).toBe('true');
+    expect(el('genomeModeBtn').getAttribute('aria-pressed')).toBe('false');
+    expect(browser.uiManager.showPanel).toHaveBeenCalledWith('plasmidDisplaySection');
+
+    el('plasmidViewToggle').click();
+    expect(el('genomeModeBtn').getAttribute('aria-pressed')).toBe('true');
+
+    el('plasmidModeBtn').click();
+    el('genomeModeBtn').click();
+    expect(el('plasmidView').hidden).toBe(true);
+    expect(el('plasmidViewToggle').checked).toBe(false);
+
+    browser.selectChromosome('LINE');
+    view.refresh();
+    expect(el('plasmidModeBtn').disabled).toBe(true);
+    expect(el('genomeModeBtn').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('preserves feature qualifiers and compound locations in CRLF GenBank records', async () => {

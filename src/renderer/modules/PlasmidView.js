@@ -87,6 +87,8 @@ class PlasmidView {
     const ids = [
       'plasmidViewControl',
       'plasmidViewToggle',
+      'genomeModeBtn',
+      'plasmidModeBtn',
       'plasmidDisplaySection',
       'plasmidAnalysisSection',
       'plasmidView',
@@ -177,6 +179,8 @@ class PlasmidView {
     el.plasmidViewToggle?.addEventListener('change', () => {
       this.setOpen(el.plasmidViewToggle.checked);
     });
+    el.genomeModeBtn?.addEventListener('click', () => this.setOpen(false));
+    el.plasmidModeBtn?.addEventListener('click', () => this.setOpen(true, { revealControls: true }));
 
     el.plasmidCircular?.addEventListener('change', () => this.setFastaTopology());
 
@@ -464,6 +468,11 @@ class PlasmidView {
     if (el.plasmidViewControl) el.plasmidViewControl.hidden = !available;
     if (el.plasmidView) el.plasmidView.hidden = !open;
     if (el.plasmidViewToggle) el.plasmidViewToggle.checked = open;
+    if (el.genomeModeBtn) el.genomeModeBtn.setAttribute('aria-pressed', String(!open));
+    if (el.plasmidModeBtn) {
+      el.plasmidModeBtn.setAttribute('aria-pressed', String(open));
+      el.plasmidModeBtn.disabled = !available;
+    }
     if (el.plasmidMapControls) el.plasmidMapControls.hidden = !open;
     if (el.plasmidAnalysisSection) el.plasmidAnalysisSection.hidden = !(open && circular);
     for (const exportButton of [el.exportPlasmidGenbankBtn, el.exportPlasmidSvgBtn, el.exportPlasmidPngBtn]) {
