@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Make the Restriction Enzyme Browser and the DNA Marker / Ladder Browser resizable from every edge and corner, using the same resize handles as the other floating tool windows, and align the Gel Electrophoresis window header with the two browsers (neutral header background, shared title typography, and icon and close-button hover styling).
 - Make Midnight the default style for new settings. The left sidebar groups track controls, details, exploration, and file information into separate views. The overview ruler offers Full, Compact, and Minimal display modes.
 - Use a shared model catalog for the ChatBox picker and the **Default Model** tab. Both show friendly model names and include saved custom models.
 
