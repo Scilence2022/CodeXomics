@@ -142,6 +142,8 @@ class PlasmidView {
       'plasmidMapStats',
       'plasmidViewportArc',
       'plasmidSelectionArc',
+      'plasmidSelectionBounds',
+      'plasmidBackboneCursor',
       'plasmidDigestArc',
       'plasmidMapConnectors',
       'plasmidMapFeatures',
@@ -278,6 +280,7 @@ class PlasmidView {
       event => {
         if (!event.deltaY || !this.active || !this.circular) return;
         event.preventDefault();
+        if (this._dragState) return;
         const anchor = this._clientToViewBoxPoint(event.clientX, event.clientY);
         this.setZoom(this.zoom + (event.deltaY < 0 ? 0.15 : -0.15), anchor);
       },
@@ -383,11 +386,17 @@ class PlasmidView {
     });
 
     // Hover tooltips on SVG interactive elements
-    el.plasmidMap?.addEventListener('mousemove', event => this._handleMapPointerMove(event));
-    el.plasmidMap?.addEventListener('mouseleave', () => this._hideTooltip());
+    el.plasmidMap?.addEventListener('pointermove', event => this._handleMapPointerMove(event));
+    el.plasmidMap?.addEventListener('pointerleave', () => this._hideTooltip());
 
     // Backbone click-to-jump and drag-to-select
-    el.plasmidBackboneHit?.addEventListener('pointerdown', event => this._handleBackbonePointerDown(event));
+    const backbone = el.plasmidBackboneHit;
+    backbone?.addEventListener('pointerdown', event => this._handleBackbonePointerDown(event));
+    backbone?.addEventListener('pointermove', event => this._moveBackboneSelection(event));
+    backbone?.addEventListener('pointerup', event => this._finishBackboneSelection(event));
+    for (const type of ['pointercancel', 'lostpointercapture']) {
+      backbone?.addEventListener(type, event => this._finishBackboneSelection(event, { cancel: true }));
+    }
   }
 
   static firstQualifier(value) {
@@ -583,7 +592,11 @@ class PlasmidView {
     }
     if (el.plasmidStatistics) el.plasmidStatistics.hidden = !(open && circular);
     if (el.plasmidViewMapActions) el.plasmidViewMapActions.hidden = !(open && circular);
-    if (!open) return;
+    if (!open) {
+      this._dragState = null;
+      this._hideTooltip();
+      return;
+    }
 
     const contextChanged =
       this.chromosome !== chromosome ||
@@ -591,6 +604,8 @@ class PlasmidView {
       this.tab !== tab ||
       this.sequenceLength !== length;
     if (contextChanged) {
+      this._dragState = null;
+      this._hideTooltip();
       this.selectedFeature = null;
       this.selectedEnzymeName = null;
       this.highlightedFragmentIndex = -1;
@@ -1198,7 +1213,7 @@ class PlasmidView {
     const cx = PlasmidView.CENTER_X;
     const cy = PlasmidView.CENTER_Y;
     const rot = this.rotationDeg;
-    const viewportR = PlasmidView.BACKBONE_R - 2;
+    const viewportR = PlasmidView.BACKBONE_R;
 
     if (el.plasmidViewportArc && this.browser.currentPosition) {
       const { start, end } = this.getSequenceViewRange(this.chromosome) || this.browser.currentPosition;
@@ -1209,19 +1224,46 @@ class PlasmidView {
       );
     }
 
-    if (el.plasmidSelectionArc) {
-      const sel = this.browser.currentSequenceSelection;
-      if (sel && sel.chromosome === this.chromosome && Array.isArray(sel.segments) && sel.segments.length) {
-        const d = sel.segments
-          .map(s =>
-            this.engine.arcPath(s.start - 1, s.end - s.start + 1, length, PlasmidView.BACKBONE_R + 1, cx, cy, rot)
-          )
-          .join(' ');
-        el.plasmidSelectionArc.setAttribute('d', d);
-      } else {
-        el.plasmidSelectionArc.setAttribute('d', '');
+    this.updateSelectionOverlay();
+  }
+
+  updateSelectionOverlay() {
+    if (!this.active || !this.circular) return;
+    const length = this.sequenceLength;
+    const ranges = [];
+    const selection = this.browser.currentSequenceSelection;
+    if (this._dragState?.moved) {
+      ranges.push(this._getBackboneDragRange(this._dragState));
+    } else if (selection?.chromosome === this.chromosome) {
+      for (const { start, end } of selection.segments || []) {
+        const span = end - start + 1;
+        const previous = ranges.at(-1);
+        if (previous && (previous.start0 + previous.span) % length === start - 1) {
+          previous.span += span;
+        } else {
+          ranges.push({ start0: start - 1, span });
+        }
       }
     }
+    const { CENTER_X: cx, CENTER_Y: cy, BACKBONE_R: r } = PlasmidView;
+    const arcs = ranges.map(({ start0, span }) =>
+      this.engine.arcPath(start0, span, length, r, cx, cy, this.rotationDeg)
+    );
+    const bounds = ranges.flatMap(({ start0, span }) =>
+      span >= length ? [] : [this._backboneTick(start0, 5), this._backboneTick(start0 + span, 5)]
+    );
+    this.elements.plasmidSelectionArc?.setAttribute('d', arcs.join(' '));
+    this.elements.plasmidSelectionBounds?.setAttribute('d', bounds.join(' '));
+  }
+
+  _backboneTick(offset, halfLength) {
+    const { CENTER_X: cx, CENTER_Y: cy, BACKBONE_R: radius } = PlasmidView;
+    const angle = this.engine.baseToAngle(offset, this.sequenceLength, this.rotationDeg);
+    const point = r => {
+      const { x, y } = this.engine.polarToCartesian(cx, cy, r, angle);
+      return `${this.engine.formatCoord(x)},${this.engine.formatCoord(y)}`;
+    };
+    return `M ${point(radius - halfLength)} L ${point(radius + halfLength)}`;
   }
 
   renderDigestArc() {
@@ -1704,7 +1746,6 @@ class PlasmidView {
     );
     browser.sequenceUtils?.restoreSequenceHighlight();
     if (this.active) this.scrollToBase(start);
-    this.updateOverlayArcs();
   }
 
   scrollToBase(position) {
@@ -1768,111 +1809,112 @@ class PlasmidView {
   }
 
   _handleBackbonePointerDown(event) {
-    if (event.button !== 0 || !this.sequenceLength) return;
-    const pt = this._clientToSvgPoint(event.clientX, event.clientY);
-    if (!pt) return;
-    const startBase = this.engine.pointToBase(
-      pt.x,
-      pt.y,
-      PlasmidView.CENTER_X,
-      PlasmidView.CENTER_Y,
-      this.sequenceLength,
-      this.rotationDeg
-    );
+    if (event.button !== 0 || this._dragState || this._mapPan || !this.sequenceLength) return;
+    const offset = this._pointerBaseOffset(event);
+    if (offset === null) return;
 
     this._dragState = {
+      pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
-      startBase,
-      endBase: startBase,
+      startOffset: offset,
+      endOffset: offset,
       moved: false,
     };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+    this.elements.plasmidBackboneCursor?.setAttribute('d', this._backboneTick(Math.floor(offset), 7));
+  }
 
-    const onMove = moveEvent => {
-      if (!this._dragState) return;
-      const dist = Math.hypot(moveEvent.clientX - this._dragState.startX, moveEvent.clientY - this._dragState.startY);
-      if (dist > 5) this._dragState.moved = true;
-      const curPt = this._clientToSvgPoint(moveEvent.clientX, moveEvent.clientY);
-      if (!curPt) return;
-      const curBase = this.engine.pointToBase(
-        curPt.x,
-        curPt.y,
-        PlasmidView.CENTER_X,
-        PlasmidView.CENTER_Y,
-        this.sequenceLength,
-        this.rotationDeg
-      );
-      this._dragState.endBase = curBase;
+  _pointerBaseOffset(event) {
+    const point = this._clientToSvgPoint(event.clientX, event.clientY);
+    if (!point) return null;
+    const { CENTER_X: cx, CENTER_Y: cy } = PlasmidView;
+    if (Math.hypot(point.x - cx, point.y - cy) < 1) return null;
+    return this.engine.pointToBaseOffset(point.x, point.y, cx, cy, this.sequenceLength, this.rotationDeg);
+  }
 
-      if (this._dragState.moved && this.elements.plasmidSelectionArc) {
-        const s = this._dragState.startBase;
-        const e = curBase;
-        const span = e >= s ? e - s + 1 : this.sequenceLength - s + 1 + e;
-        this.elements.plasmidSelectionArc.setAttribute(
-          'd',
-          this.engine.arcPath(
-            s - 1,
-            span,
-            this.sequenceLength,
-            PlasmidView.BACKBONE_R + 1,
-            PlasmidView.CENTER_X,
-            PlasmidView.CENTER_Y,
-            this.rotationDeg
-          )
-        );
-      }
-    };
+  _moveBackboneSelection(event) {
+    const drag = this._dragState;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const offset = this._pointerBaseOffset(event);
+    if (offset === null) return;
+    const length = this.sequenceLength;
+    // Unwrap successive pointer positions to keep the direction through base 1.
+    const turns = Math.round((drag.endOffset - offset) / length);
+    drag.endOffset = offset + turns * length;
+    if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 5) {
+      drag.moved = true;
+      this.elements.plasmidBackboneCursor?.setAttribute('d', '');
+    }
+    if (drag.moved) {
+      this._showBackboneCoordinate(Math.floor(offset) + 1);
+      this.updateSelectionOverlay();
+    }
+  }
 
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      const state = this._dragState;
-      this._dragState = null;
-      if (!state) return;
+  _getBackboneDragRange(drag) {
+    const length = this.sequenceLength;
+    const start = Math.floor(drag.startOffset);
+    const end = Math.floor(drag.endOffset);
+    const span = Math.min(length, Math.abs(end - start) + 1);
+    const lower = end < start ? start - span + 1 : start;
+    return { start0: ((lower % length) + length) % length, span };
+  }
 
-      if (!state.moved) {
-        this.scrollToBase(state.startBase);
-        return;
-      }
+  _finishBackboneSelection(event, { cancel = false } = {}) {
+    const drag = this._dragState;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!cancel) this._moveBackboneSelection(event);
+    this._dragState = null;
+    if (cancel) {
+      this._hideTooltip();
+      this.updateSelectionOverlay();
+      return;
+    }
 
-      const { startBase: s, endBase: e } = state;
-      if (e >= s) {
-        this.navigateToSegment({ start: s, end: e });
-      } else {
-        // Cross-origin drag: navigate to the larger side segment safely
-        const rightLen = this.sequenceLength - s + 1;
-        const leftLen = e;
-        this.navigateToSegment(rightLen >= leftLen ? { start: s, end: this.sequenceLength } : { start: 1, end: e });
-      }
-    };
+    if (!drag.moved) {
+      this.scrollToBase(Math.floor(drag.startOffset) + 1);
+      return;
+    }
 
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    const { start0, span } = this._getBackboneDragRange(drag);
+    const browser = this.browser;
+    const selection = browser.trackRenderer.createManualSelectionFromDisplayRange(
+      start0,
+      start0 + span - 1,
+      'sequence-track',
+      this.chromosome,
+      { circular: true }
+    );
+    browser.clearSequenceSelection();
+    browser.applyManualSequenceSelection(selection);
+    browser.sequenceUtils?.restoreSequenceHighlight();
+    this.scrollToBase(Math.floor(drag.startOffset) + 1);
+    this._hideTooltip();
+  }
+
+  _showBackboneCoordinate(base) {
+    const coord = this.elements.plasmidHoverCoord;
+    if (coord) {
+      coord.textContent = `${base.toLocaleString()} bp`;
+      coord.hidden = false;
+    }
   }
 
   _handleMapPointerMove(event) {
-    if (this._mapPan) return;
+    if (this._mapPan || this._dragState) return;
     const tooltip = this.elements.plasmidTooltip;
     const coordEl = this.elements.plasmidHoverCoord;
     const stage = this.elements.plasmidMap?.closest('.plasmid-map-stage');
-    const pt = this._clientToSvgPoint(event.clientX, event.clientY);
-
-    if (coordEl && pt && this.sequenceLength) {
-      const dist = Math.hypot(pt.x - PlasmidView.CENTER_X, pt.y - PlasmidView.CENTER_Y);
-      if (dist >= 40 && dist <= 230) {
-        const pos = this.engine.pointToBase(
-          pt.x,
-          pt.y,
-          PlasmidView.CENTER_X,
-          PlasmidView.CENTER_Y,
-          this.sequenceLength,
-          this.rotationDeg
-        );
-        coordEl.textContent = `${pos.toLocaleString()} bp`;
-        coordEl.hidden = false;
-      } else {
-        coordEl.hidden = true;
-      }
+    const offset = event.target === this.elements.plasmidBackboneHit ? this._pointerBaseOffset(event) : null;
+    if (offset !== null) {
+      const base0 = Math.floor(offset);
+      this._showBackboneCoordinate(base0 + 1);
+      this.elements.plasmidBackboneCursor?.setAttribute('d', this._backboneTick(base0, 7));
+    } else {
+      if (coordEl) coordEl.hidden = true;
+      this.elements.plasmidBackboneCursor?.setAttribute('d', '');
     }
 
     if (!tooltip || !stage) return;
@@ -1943,6 +1985,7 @@ class PlasmidView {
   _hideTooltip() {
     if (this.elements.plasmidTooltip) this.elements.plasmidTooltip.hidden = true;
     if (this.elements.plasmidHoverCoord) this.elements.plasmidHoverCoord.hidden = true;
+    this.elements.plasmidBackboneCursor?.setAttribute('d', '');
   }
 
   _resolveThemeColors() {

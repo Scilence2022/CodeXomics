@@ -2264,13 +2264,17 @@
                         <circle id="plasmidBackboneHit" class="plasmid-backbone-hit" cx="320" cy="230" r="138"></circle>
                         <g id="plasmidMapScale"></g>
                         <path id="plasmidViewportArc" class="plasmid-viewport"></path>
-                        <path id="plasmidSelectionArc" class="plasmid-selection"></path>
                         <path id="plasmidDigestArc" class="plasmid-digest-arc"></path>
                         <g id="plasmidMapConnectors"></g>
                         <g id="plasmidMapFeatures"></g>
                         <g id="plasmidMapPrimers"></g>
                         <g id="plasmidMapEnzymes"></g>
                         <g id="plasmidMapLabels"></g>
+                        <g id="plasmidSelectionOverlay" class="plasmid-selection-overlay" aria-hidden="true">
+                          <path id="plasmidSelectionArc" class="plasmid-selection"></path>
+                          <path id="plasmidSelectionBounds" class="plasmid-selection-bounds"></path>
+                          <path id="plasmidBackboneCursor" class="plasmid-backbone-cursor"></path>
+                        </g>
                         <g id="plasmidMapCenter">
                           <text
                             id="plasmidMapName"
@@ -2383,7 +2387,13 @@
                       aria-label="Show the translated protein sequence aligned beneath each visible CDS"
                       aria-pressed="false"
                     >
-                      <i class="fas fa-cubes"></i>
+                      <svg class="sequence-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+                        <path d="M3.2 14 8.5 5 13.5 15 16.8 8" />
+                        <circle cx="3.2" cy="14" r="2" />
+                        <circle cx="8.5" cy="5" r="2" />
+                        <circle cx="13.5" cy="15" r="2" />
+                        <circle cx="16.8" cy="8" r="2" />
+                      </svg>
                       <span data-i18n-copy>Protein</span>
                     </button>
                   </div>
@@ -2398,7 +2408,9 @@
                       aria-label="Show primer binding footprints aligned with the DNA sequence"
                       aria-pressed="false"
                     >
-                      <i class="fas fa-crosshairs"></i>
+                      <svg class="sequence-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+                        <path d="M2 6h13m-3-3 3 3-3 3M2 15h16M5 11v4m4-4v4m4-4v4m4-4v4" />
+                      </svg>
                       <span data-i18n="common:workspace.primers">Primers</span>
                     </button>
                   </div>
@@ -2413,7 +2425,9 @@
                       aria-label="Show the reverse-complement strand below the forward sequence"
                       aria-pressed="false"
                     >
-                      <i class="fas fa-right-left"></i>
+                      <svg class="sequence-toolbar-icon" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+                        <path d="M2 6h16m-3-3 3 3-3 3M18 14H2m3-3-3 3 3 3M7 6v8m3-8v8m3-8v8" />
+                      </svg>
                       <span data-i18n-copy>Complementary</span>
                     </button>
                   </div>

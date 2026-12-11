@@ -69,6 +69,7 @@
     --plasmid-enzyme-unique: #fb7185;
     --plasmid-primer: #a78bfa;
     --plasmid-visible: #f59e0b;
+    --plasmid-selection: #93c5fd;
     --plasmid-digest: #22d3ee;
   }
 }
@@ -83,6 +84,7 @@
   --plasmid-enzyme-unique: #fb7185;
   --plasmid-primer: #a78bfa;
   --plasmid-visible: #f59e0b;
+  --plasmid-selection: #93c5fd;
   --plasmid-digest: #22d3ee;
 }
 
@@ -365,6 +367,11 @@
   cursor: crosshair;
 }
 
+#plasmidMapScale,
+.plasmid-selection-overlay {
+  pointer-events: none;
+}
+
 .plasmid-tick-major {
   stroke: var(--text-secondary);
   stroke-width: 1.15;
@@ -415,19 +422,27 @@
 .plasmid-viewport {
   fill: none;
   stroke: var(--plasmid-visible);
-  stroke-width: 4.5;
-  stroke-linecap: round;
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
   opacity: 0.78;
   pointer-events: none;
 }
 
-.plasmid-selection {
+.plasmid-selection,
+.plasmid-selection-bounds,
+.plasmid-backbone-cursor {
   fill: none;
   stroke: var(--plasmid-selection);
-  stroke-width: 5.5;
-  stroke-linecap: round;
-  opacity: 0.85;
-  pointer-events: none;
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+}
+
+.plasmid-selection {
+  stroke-width: 3;
+}
+
+.plasmid-backbone-cursor {
+  stroke: var(--text-primary, #0f172a);
 }
 
 .plasmid-digest-arc {

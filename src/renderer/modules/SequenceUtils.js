@@ -638,7 +638,7 @@ class SequenceUtils {
     const heightCorrection = (settings.heightCorrection || 100) / 100;
     const correctedBarHeight = barHeight * heightCorrection;
     const startMarkerHeightPercent = settings.startMarkerHeight || 200;
-    const arrowHeightPercent = settings.arrowHeight || 200;
+    const arrowHeightPercent = settings.arrowHeight || 100;
     const markerHeight =
       settings.showStartMarkers !== false ? (correctedBarHeight * startMarkerHeightPercent) / 100 : 0;
     const arrowHeight = settings.showEndArrows !== false ? (correctedBarHeight * arrowHeightPercent) / 100 : 0;
@@ -646,6 +646,8 @@ class SequenceUtils {
 
     return {
       correctedBarHeight,
+      markerHeight,
+      arrowHeight,
       hitHeight,
       yOffset: (hitHeight - correctedBarHeight) / 2,
     };
@@ -1160,9 +1162,10 @@ class SequenceUtils {
     const primerHeight = this.getSequenceRowHeight(primerRow);
     const baseHeight = this.getSequenceRowHeight(probe, groupRect.height) - proteinHeight - primerHeight;
     const basesPerLine = Math.max(1, Math.floor(availableWidth / charWidth));
+    const wrapInset = Math.max(0, (availableWidth - basesPerLine * charWidth) / 2);
     probe.remove();
 
-    return { charWidth, basesPerLine, baseHeight, proteinHeight, primerHeight };
+    return { charWidth, basesPerLine, wrapInset, baseHeight, proteinHeight, primerHeight };
   }
 
   getSequenceRowHeight(row, height = row.getBoundingClientRect().height) {
@@ -1243,8 +1246,8 @@ class SequenceUtils {
     const sequenceView = document.createElement('div');
     sequenceView.className = 'detailed-sequence-view';
     const coordinateChars = Math.min(fullSequence.length, viewEnd).toLocaleString().length;
-    // A 12 px monospace digit occupies 7.2 px. Share the width across marker and base rows.
-    sequenceView.style.setProperty('--sequence-coordinate-width', `${Math.ceil(coordinateChars * 7.2)}px`);
+    // A 10 px Courier New digit occupies 6 px. Share the width across marker and base rows.
+    sequenceView.style.setProperty('--sequence-coordinate-width', `${coordinateChars * 6}px`);
     sequenceView.classList.toggle(
       'has-reverse-phosphate',
       primerBindings.some(
@@ -1256,6 +1259,7 @@ class SequenceUtils {
     const renderContext = this.createRenderContext(chromosome);
     const layout = this.measureSequenceLayout(sequenceView, chromosome, viewStart, sequenceSettings, renderContext);
     const { charWidth, basesPerLine } = layout;
+    sequenceView.style.setProperty('--sequence-wrap-inset', `${layout.wrapInset}px`);
     const totalLines = Math.ceil(subsequence.length / basesPerLine);
     const featureLookup = this.buildFeatureLookup(annotations, viewStart, viewEnd, chromosome);
     const lineFeatureIndex = this.buildLineFeatureIndex(
@@ -1639,12 +1643,11 @@ class SequenceUtils {
     // Main Row
     const mainRow = document.createElement('div');
     mainRow.className = 'strand-row main-strand-row';
-    mainRow.style.cssText = 'display: flex; align-items: center; width: 100%;';
+    mainRow.style.cssText = 'display: flex; align-items: baseline; width: 100%;';
     const mainLabel = document.createElement('span');
     mainLabel.textContent = "5'";
     mainLabel.style.cssText = `width: ${this.strandLabelWidth}px; color: #888; font-size: 10px; font-weight: 600; flex-shrink: 0; user-select: none; font-family: sans-serif;`;
-    mainRow.appendChild(mainLabel);
-    mainRow.appendChild(basesDiv);
+    mainRow.append(positionSpan, mainLabel, basesDiv);
     strandContainer.appendChild(mainRow);
 
     if (sequenceSettings.showComplementary) {
@@ -1666,7 +1669,8 @@ class SequenceUtils {
 
       const compRow = document.createElement('div');
       compRow.className = 'strand-row complement-strand-row';
-      compRow.style.cssText = 'display: flex; align-items: center; width: 100%; margin-top: 2px;';
+      compRow.style.cssText =
+        'display: flex; align-items: baseline; width: 100%; box-sizing: border-box; margin-top: 2px;';
       const compLabel = document.createElement('span');
       compLabel.textContent = "3'";
       compLabel.style.cssText = `width: ${this.strandLabelWidth}px; color: #888; font-size: 10px; font-weight: 600; flex-shrink: 0; user-select: none; font-family: sans-serif;`;
@@ -1675,7 +1679,6 @@ class SequenceUtils {
       strandContainer.appendChild(compRow);
     }
 
-    sequenceLine.appendChild(positionSpan);
     sequenceLine.appendChild(strandContainer);
 
     // Gene indicator line - use pre-calculated values
@@ -3010,95 +3013,67 @@ class SequenceUtils {
 
     if (width <= 0) return '';
 
-    const isForward = gene.strand !== -1;
-    const geneType = gene.type.toLowerCase();
-    const tooltipStart = gene._sourceStart || gene.start;
-    const tooltipEnd = gene._sourceEnd || gene.end;
-
-    const indicatorGeometry = this.getGeneIndicatorGeometry(barHeight, settings);
-    const correctedBarHeight = indicatorGeometry.correctedBarHeight;
-
-    let indicatorContent = '';
-
-    // Gene body shape with corrected height
-    indicatorContent += this.createGeneBodyShape(
-      { ...gene, start: tooltipStart, end: tooltipEnd },
-      startX,
-      width,
+    const isForward = ![-1, '-'].includes(gene.strand);
+    const visibleStart = geneStart1Based === visibleStart1Based;
+    const visibleEnd = geneEnd1Based === visibleEnd1Based;
+    const { correctedBarHeight, markerHeight, arrowHeight, hitHeight, yOffset } = this.getGeneIndicatorGeometry(
+      barHeight,
+      settings
+    );
+    const arrowWidth =
+      arrowHeight > 0 && (isForward ? visibleEnd : visibleStart)
+        ? Math.min(width, ((settings.arrowSize || 12) * correctedBarHeight) / 8)
+        : 0;
+    const bodyX = isForward ? startX : startX + arrowWidth;
+    let indicatorContent = this.createGeneBodyShape(
+      gene,
+      bodyX,
+      width - arrowWidth,
       correctedBarHeight,
       geneColor,
-      geneType,
+      arrowWidth > 0,
       settings
     );
 
-    // For forward genes: start marker at left, end arrow at right
-    // For reverse genes: start marker at right, end arrow at left
-    if (isForward) {
-      // Start marker (vertical line) - only if gene actually starts in this line and enabled
-      if (
-        settings.showStartMarkers !== false &&
-        geneStart1Based >= lineStart1Based &&
-        geneStart1Based <= lineEnd1Based
-      ) {
-        const markerWidth = settings.startMarkerWidth || 6;
-        const markerHeightPercent = settings.startMarkerHeight || 200;
-        const markerHeight = (correctedBarHeight * markerHeightPercent) / 100;
-        const markerOffset = (correctedBarHeight - markerHeight) / 2;
-        const markerAttrs = this.createGeneIndicatorDataAttributes(gene);
-        const markerLabel =
-          this.genomeBrowser.getQualifierValue?.(gene.qualifiers, 'gene') ||
-          this.genomeBrowser.getQualifierValue?.(gene.qualifiers, 'locus_tag') ||
-          gene.type;
-        indicatorContent += `<line x1="${startX}" y1="${markerOffset}" x2="${startX}" y2="${markerOffset + markerHeight}" 
-                                   stroke="${this.darkenHexColor(geneColor, 30)}" stroke-width="${markerWidth}" opacity="0.9"
-                                   ${settings.showTooltips !== false ? `title="Gene start: ${this.escapeHtmlAttribute(markerLabel)}"` : ''} ${markerAttrs}/>`;
-      }
+    if (markerHeight > 0 && (isForward ? visibleStart : visibleEnd)) {
+      const markerX = isForward ? startX : endX;
+      const markerY = (correctedBarHeight - markerHeight) / 2;
+      const markerLabel =
+        this.genomeBrowser.getQualifierValue?.(gene.qualifiers, 'gene') ||
+        this.genomeBrowser.getQualifierValue?.(gene.qualifiers, 'locus_tag') ||
+        gene.type;
+      indicatorContent += `<line x1="${markerX}" y1="${markerY}" x2="${markerX}" y2="${markerY + markerHeight}"
+                                 stroke="${this.darkenHexColor(geneColor, 30)}" stroke-width="${settings.startMarkerWidth || 6}"
+                                 opacity="0.9" ${settings.showTooltips !== false ? `title="Gene start: ${this.escapeHtmlAttribute(markerLabel)}"` : ''}
+                                 ${this.createGeneIndicatorDataAttributes(gene)}/>`;
+    }
 
-      // End marker (arrow) - only if gene actually ends in this line and enabled
-      if (settings.showEndArrows !== false && geneEnd1Based >= lineStart1Based && geneEnd1Based <= lineEnd1Based) {
-        indicatorContent += this.createGeneEndArrow(endX, correctedBarHeight, geneColor, isForward, gene, settings);
-      }
-    } else {
-      // For reverse genes: start marker at right (gene's actual start), end arrow at left (transcription direction)
-      // Start marker (vertical line) - only if gene actually starts in this line and enabled
-      if (
-        settings.showStartMarkers !== false &&
-        geneStart1Based >= lineStart1Based &&
-        geneStart1Based <= lineEnd1Based
-      ) {
-        const markerWidth = settings.startMarkerWidth || 6;
-        const markerHeightPercent = settings.startMarkerHeight || 200;
-        const markerHeight = (correctedBarHeight * markerHeightPercent) / 100;
-        const markerOffset = (correctedBarHeight - markerHeight) / 2;
-        // For reverse genes, the start marker should be at the RIGHT end (where gene actually starts)
-        const markerAttrs = this.createGeneIndicatorDataAttributes(gene);
-        const markerLabel =
-          this.genomeBrowser.getQualifierValue?.(gene.qualifiers, 'gene') ||
-          this.genomeBrowser.getQualifierValue?.(gene.qualifiers, 'locus_tag') ||
-          gene.type;
-        indicatorContent += `<line x1="${endX}" y1="${markerOffset}" x2="${endX}" y2="${markerOffset + markerHeight}" 
-                                   stroke="${this.darkenHexColor(geneColor, 30)}" stroke-width="${markerWidth}" opacity="0.9"
-                                   ${settings.showTooltips !== false ? `title="Gene start: ${this.escapeHtmlAttribute(markerLabel)}"` : ''} ${markerAttrs}/>`;
-      }
-
-      // End marker (arrow) - for reverse genes, show arrow at the FIRST line where gene appears (gene start position)
-      if (settings.showEndArrows !== false && geneStart1Based >= lineStart1Based && geneStart1Based <= lineEnd1Based) {
-        // For reverse genes, the transcription arrow should be at the LEFT end (first appearance in sequence display)
-        indicatorContent += this.createGeneEndArrow(startX, correctedBarHeight, geneColor, isForward, gene, settings);
-      }
+    if (arrowWidth > 0) {
+      indicatorContent += this.createGeneEndArrow(
+        isForward ? endX : startX,
+        arrowWidth,
+        correctedBarHeight,
+        arrowHeight,
+        geneColor,
+        isForward,
+        gene,
+        settings
+      );
     }
 
     return [
-      this.createGeneIndicatorHitTarget(gene, startX, width, indicatorGeometry.hitHeight, settings),
-      `<g transform="translate(0 ${indicatorGeometry.yOffset})">${indicatorContent}</g>`,
+      this.createGeneIndicatorHitTarget(gene, startX, width, hitHeight, settings),
+      `<g transform="translate(0 ${yOffset})">${indicatorContent}</g>`,
     ].join('');
   }
 
   /**
    * Create gene body shape based on gene type
    */
-  createGeneBodyShape(gene, x, width, height, color, geneType, settings = {}) {
-    const isForward = gene.strand !== -1;
+  createGeneBodyShape(gene, x, width, height, color, hasEndArrow, settings = {}) {
+    if (width <= 0) return '';
+    const geneType = gene.type.toLowerCase();
+    const isForward = ![-1, '-'].includes(gene.strand);
     const opacity = settings.indicatorOpacity || 0.7;
     const geneLabel =
       this.genomeBrowser.getQualifierValue?.(gene.qualifiers, 'gene') ||
@@ -3110,31 +3085,31 @@ class SequenceUtils {
 
     let shape = '';
 
-    if (geneType === 'promoter') {
-      // Simple arrow for promoter
+    if (geneType === 'promoter' && !hasEndArrow) {
+      const capWidth = Math.min(width, height * 0.75);
       if (isForward) {
-        shape = `<path d="M ${x} 3 L ${x + width - 6} 3 L ${x + width} ${height / 2} L ${x + width - 6} ${height - 3} L ${x} ${height - 3} Z" 
+        shape = `<path d="M ${x} 0 L ${x + width - capWidth} 0 L ${x + width} ${height / 2} L ${x + width - capWidth} ${height} L ${x} ${height} Z"
                                fill="${color}" opacity="${opacity}" ${tooltipAttr} ${targetAttrs}/>`;
       } else {
-        shape = `<path d="M ${x + 6} 3 L ${x + width} 3 L ${x + width} ${height - 3} L ${x + 6} ${height - 3} L ${x} ${height / 2} Z" 
+        shape = `<path d="M ${x + capWidth} 0 L ${x + width} 0 L ${x + width} ${height} L ${x + capWidth} ${height} L ${x} ${height / 2} Z"
                                fill="${color}" opacity="${opacity}" ${tooltipAttr} ${targetAttrs}/>`;
       }
     } else if (geneType === 'terminator') {
       // Rectangle with rounded ends for terminator
-      shape = `<rect x="${x}" y="3" width="${width}" height="${height - 6}" rx="3" ry="3" 
+      shape = `<rect x="${x}" y="0" width="${width}" height="${height}" rx="${Math.min(3, height / 2)}"
                            fill="${color}" opacity="${opacity}" ${tooltipAttr} ${targetAttrs}/>`;
     } else if (['trna', 'rrna', 'mrna'].includes(geneType)) {
       // Wavy shape for RNA
-      const waveHeight = 2;
-      shape = `<path d="M ${x} ${3 + waveHeight} 
-                            Q ${x + width / 4} 3 ${x + width / 2} ${3 + waveHeight / 2}
-                            Q ${x + (3 * width) / 4} 3 ${x + width} ${3 + waveHeight}
-                            L ${x + width} ${height - 3}
-                            L ${x} ${height - 3} Z" 
+      const waveHeight = Math.min(2, height / 3);
+      shape = `<path d="M ${x} ${waveHeight}
+                            Q ${x + width / 4} 0 ${x + width / 2} ${waveHeight / 2}
+                            Q ${x + (3 * width) / 4} 0 ${x + width} ${waveHeight}
+                            L ${x + width} ${height}
+                            L ${x} ${height} Z"
                             fill="${color}" opacity="${opacity}" ${tooltipAttr} ${targetAttrs}/>`;
     } else {
       // Default rectangle for CDS and others
-      shape = `<rect x="${x}" y="3" width="${width}" height="${height - 6}" 
+      shape = `<rect x="${x}" y="0" width="${width}" height="${height}"
                            fill="${color}" opacity="${opacity}" ${tooltipAttr} ${targetAttrs}/>`;
     }
 
@@ -3144,11 +3119,7 @@ class SequenceUtils {
   /**
    * Create end arrow marker to show gene direction and termination
    */
-  createGeneEndArrow(x, height, color, isForward, gene, settings = {}) {
-    const arrowSize = settings.arrowSize || 12; // Use settings or default
-    const arrowHeightPercent = settings.arrowHeight || 200;
-    const arrowHeight = (height * arrowHeightPercent) / 100;
-    const arrowOffset = (height - arrowHeight) / 2;
+  createGeneEndArrow(x, width, height, arrowHeight, color, isForward, gene, settings = {}) {
     const darkColor = this.darkenHexColor(color, 40);
     const geneLabel =
       this.genomeBrowser.getQualifierValue?.(gene.qualifiers, 'gene') ||
@@ -3161,23 +3132,10 @@ class SequenceUtils {
     const hoverClass = settings.showHoverEffects !== false ? 'gene-indicator-hover' : '';
     const targetAttrs = this.createGeneIndicatorDataAttributes(gene, hoverClass);
 
-    let arrow = '';
-
-    const arrowTop = arrowOffset;
-    const arrowMiddle = height / 2;
-    const arrowBottom = arrowOffset + arrowHeight;
-
-    if (isForward) {
-      // Right-pointing arrow
-      arrow = `<path d="M ${x - arrowSize} ${arrowTop} L ${x} ${arrowMiddle} L ${x - arrowSize} ${arrowBottom} Z" 
-                           fill="${darkColor}" opacity="1" ${tooltipAttr} ${targetAttrs}/>`;
-    } else {
-      // Left-pointing arrow
-      arrow = `<path d="M ${x + arrowSize} ${arrowTop} L ${x} ${arrowMiddle} L ${x + arrowSize} ${arrowBottom} Z" 
-                           fill="${darkColor}" opacity="1" ${tooltipAttr} ${targetAttrs}/>`;
-    }
-
-    return arrow;
+    const baseX = isForward ? x - width : x + width;
+    const arrowTop = (height - arrowHeight) / 2;
+    return `<path d="M ${baseX} ${arrowTop} L ${x} ${height / 2} L ${baseX} ${arrowTop + arrowHeight} Z"
+                  fill="${darkColor}" ${tooltipAttr} ${targetAttrs}/>`;
   }
 
   /**
@@ -3247,7 +3205,7 @@ class SequenceUtils {
       startMarkerWidth: 6,
       startMarkerHeight: 200,
       arrowSize: 12,
-      arrowHeight: 200,
+      arrowHeight: 100,
       showCDS: true,
       showRNA: true,
       showPromoter: true,

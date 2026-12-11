@@ -256,7 +256,7 @@ describe('SequenceUtils circular bottom sequence track', () => {
       new Map()
     );
 
-    const strandLabel = lineElement.querySelector('.main-strand-row > span');
+    const strandLabel = lineElement.querySelector('.main-strand-row > .sequence-position + span');
     const spacer = lineElement.querySelector('.sequence-protein-row .sequence-aligned-strand-spacer');
     const proteinBases = lineElement.querySelector('.sequence-protein-row .sequence-aligned-bases');
     const firstMarker = proteinBases.querySelector('.sequence-aligned-marker');
@@ -289,6 +289,23 @@ describe('SequenceUtils circular bottom sequence track', () => {
     expect(indicatorSvg.innerHTML).toContain('width="30"');
     expect(indicatorSvg.innerHTML).toContain('x1="10"');
     expect(indicatorSvg.innerHTML).toContain('M 28 ');
+  });
+
+  it('scales arrowheads with bar height and keeps the tip within the feature', () => {
+    const render = (height, strand, start = 2, end = 5) => {
+      const gene = { type: 'CDS', start, end, strand, qualifiers: { gene: 'edge' } };
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.innerHTML = utils.createGeneIndicator(gene, 0, 6, 10, height, [], {
+        arrowSize: 8,
+        arrowHeight: 100,
+        showStartMarkers: false,
+      });
+      return svg.querySelector('path').getAttribute('d');
+    };
+    expect(render(8, 1)).toBe('M 42 0 L 50 4 L 42 8 Z');
+    expect(render(16, 1)).toBe('M 34 0 L 50 8 L 34 16 Z');
+    expect(render(16, -1)).toBe('M 26 0 L 10 8 L 26 16 Z');
+    expect(render(16, -1, 2, 2)).toBe('M 20 0 L 10 8 L 20 16 Z');
   });
 
   it('opens gene details when a bottom sequence indicator is clicked', () => {

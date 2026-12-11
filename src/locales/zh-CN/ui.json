@@ -2399,7 +2399,7 @@
     "Sites beyond this many rows are stacked onto the last row, never hidden.": "超过行数上限的位点集中显示在最后一行。",
     "Size (bp)": "大小（bp）",
     "Size of the amino acid text.": "氨基酸文字的字号。",
-    "Size of the directional arrows at gene ends.": "基因末端方向箭头的大小。",
+    "Arrow width at an 8 px bar height. Scales with the bar.": "指示条高度为 8 像素时的箭头宽度，随指示条缩放。",
     "Size of the DNA sequence text.": "DNA 序列文字的字号。",
     "Size:": "大小：",
     "Skew +{{value}}": "偏斜 +{{value}}",

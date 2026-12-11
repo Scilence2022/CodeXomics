@@ -121,12 +121,13 @@
 }
 
 #sequenceContent:not(.vscode-sequence-editor) {
-  padding-inline-start: 4px;
+  padding-inline: 8px;
 }
 
 #sequenceContent .detailed-sequence-view {
   --sequence-coordinate-gap: 6px;
-  padding-inline-start: 0;
+  margin-inline: var(--sequence-wrap-inset, 0px);
+  padding-inline: 0;
 }
 
 #sequenceContent .detailed-sequence-view .sequence-position {
@@ -138,9 +139,13 @@
   background: none;
 }
 
-#sequenceContent .detailed-sequence-view .sequence-line > .sequence-position {
-  align-self: flex-start;
-  margin-top: 4px !important;
+#sequenceContent .main-strand-row > .sequence-position {
+  font-size: 10px;
+  line-height: 1;
+}
+
+#sequenceContent .complement-strand-row {
+  padding-inline-start: calc(var(--sequence-coordinate-width) + var(--sequence-coordinate-gap));
 }
 
 #sequenceContent .detailed-sequence-view,
@@ -912,8 +917,8 @@
 }
 
 /* Leave room for the 16px badge and its 4px connector at the end of a line. */
-.detailed-sequence-view.has-reverse-phosphate {
-  padding-right: 20px;
+#sequenceContent .detailed-sequence-view.has-reverse-phosphate {
+  padding-inline-end: 20px;
 }
 
 .sequence-primer-phosphate {
