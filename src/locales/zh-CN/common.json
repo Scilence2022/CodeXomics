@@ -210,7 +210,9 @@
     "length": "长度：",
     "gcLabel": "GC 含量：",
     "toolbarLabels": "显示工具栏图标和文字",
-    "toolbarIcons": "仅显示工具栏图标"
+    "toolbarIcons": "仅显示工具栏图标",
+    "sequenceToolbarCompact": "简洁模式",
+    "sequenceToolbarCompactHint": "序列工具栏简洁模式（仅显示图标）"
   },
   "chat": {
     "settings": "ChatBox 设置",

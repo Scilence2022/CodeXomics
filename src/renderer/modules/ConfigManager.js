@@ -246,6 +246,7 @@ class ConfigManager {
         sidebarWidth: 300,
         sequencePanelDock: 'bottom',
         sequencePanelWidth: null,
+        sequenceToolbarIconsOnly: null,
         chatPanelVisible: false,
         chatPanelWidth: 350,
         // Genome rulers: 'full' | 'compact' | 'minimal' (see GenomeNavigationBar)

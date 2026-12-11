@@ -784,9 +784,7 @@
   width: min(15rem, 45%);
 }
 
-/* The header is a small genome toolbar: flat .genome-toolbar-button controls in
- * .toolbar-section clusters, so hover, pressed and the icons-only display mode
- * follow the main toolbar. Sections stay whole when the panel is narrow. */
+/* Use the main toolbar's button styles. Sections wrap with the sequence panel. */
 .sequence-display-section .sequence-header {
   container: sequence-header / inline-size;
   flex-wrap: wrap;

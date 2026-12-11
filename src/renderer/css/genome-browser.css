@@ -111,12 +111,15 @@
   outline-offset: 2px;
 }
 
-.genome-toolbar-icons-only .genome-toolbar-button {
+/* The sequence toolbar sets its own class, with the main toolbar mode as its default. */
+.genome-toolbar-icons-only .genome-toolbar-button:not(:where(.sequence-controls:not(.genome-toolbar-icons-only) *)) {
   width: 32px;
   padding-inline: 0;
 }
 
-.genome-toolbar-icons-only .genome-toolbar-button > span {
+.genome-toolbar-icons-only
+  .genome-toolbar-button:not(:where(.sequence-controls:not(.genome-toolbar-icons-only) *))
+  > span {
   display: none;
 }
 

@@ -210,7 +210,9 @@
     "length": "Length:",
     "gcLabel": "GC Content:",
     "toolbarLabels": "Show toolbar icons and labels",
-    "toolbarIcons": "Show only toolbar icons"
+    "toolbarIcons": "Show only toolbar icons",
+    "sequenceToolbarCompact": "Compact mode",
+    "sequenceToolbarCompactHint": "Sequence toolbar compact mode (icons only)"
   },
   "chat": {
     "settings": "ChatBox Settings",

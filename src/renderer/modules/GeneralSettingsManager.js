@@ -1059,6 +1059,7 @@ class GeneralSettingsManager {
       toggle.setAttribute('aria-pressed', String(enabled));
     }
     this.updateGenomeToolbarLanguage();
+    window.genomeBrowser?.uiManager?.updateSequenceToolbarDisplay?.();
   }
 
   updateGenomeToolbarLanguage() {
