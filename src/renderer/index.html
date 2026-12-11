@@ -1253,14 +1253,35 @@
                 <div class="genome-viewer-section" id="genomeViewerSection">
                     <section id="plasmidView" class="plasmid-view" aria-labelledby="plasmidViewTitle" hidden>
                         <header class="plasmid-view-header">
-                            <div>
-                                <h2 id="plasmidViewTitle" data-i18n-copy>Plasmid View</h2>
-                                <p id="plasmidViewRecord"></p>
+                            <div class="plasmid-view-identity">
+                                <div class="plasmid-title-row">
+                                    <h2 id="plasmidViewTitle" data-i18n-copy>Plasmid View</h2>
+                                    <span id="plasmidTopologyBadge" class="plasmid-badge plasmid-badge-circular" data-i18n-copy>Circular</span>
+                                </div>
+                                <div class="plasmid-meta-row">
+                                    <p id="plasmidViewRecord"></p>
+                                    <div id="plasmidMetaBadges" class="plasmid-meta-badges"></div>
+                                </div>
                             </div>
                             <div class="plasmid-view-actions" id="plasmidViewActions" hidden>
-                                <button id="plasmidAddFeature" type="button" class="btn btn-sm" data-i18n-copy>Add Annotation</button>
-                                <button id="plasmidEditQueue" type="button" class="btn btn-sm" data-i18n-copy>Edit Queue</button>
+                                <button id="plasmidAddFeature" type="button" class="btn btn-sm">
+                                    <i class="fas fa-plus" aria-hidden="true"></i>
+                                    <span data-i18n-copy>Add Annotation</span>
+                                </button>
+                                <button id="plasmidEditQueue" type="button" class="btn btn-sm">
+                                    <i class="fas fa-list-check" aria-hidden="true"></i>
+                                    <span data-i18n-copy>Edit Queue</span>
+                                </button>
+                                <div class="plasmid-export-group" role="group" aria-label="Export map" data-i18n-copy-attrs="aria-label">
+                                    <button id="plasmidExportSvg" type="button" class="btn btn-sm" title="Export SVG" data-i18n-copy-attrs="title" data-i18n-copy>SVG</button>
+                                    <button id="plasmidExportPng" type="button" class="btn btn-sm" title="Export PNG" data-i18n-copy-attrs="title" data-i18n-copy>PNG</button>
+                                </div>
                                 <button id="plasmidSaveGenBank" type="button" class="btn btn-sm btn-primary" data-i18n-copy>Save GenBank As…</button>
+                                <button id="plasmidExpandToggle" type="button" class="btn btn-sm plasmid-icon-btn"
+                                    aria-label="Expand plasmid workspace" aria-pressed="false" title="Expand plasmid workspace"
+                                    data-i18n-copy-attrs="aria-label title">
+                                    <i class="fas fa-expand-alt" aria-hidden="true"></i>
+                                </button>
                             </div>
                         </header>
                         <label id="plasmidTopologyControl" class="plasmid-topology-control" hidden>
@@ -1268,32 +1289,180 @@
                             <span data-i18n-copy>Treat this FASTA record as circular</span>
                         </label>
                         <div id="plasmidViewBody" class="plasmid-view-body" hidden>
-                            <div class="plasmid-map">
-                                <svg id="plasmidMap" viewBox="0 0 300 300" role="img" aria-label="Circular sequence map"
+                            <div class="plasmid-map-pane">
+                                <div id="plasmidMapControls" class="plasmid-map-controls" role="toolbar" aria-label="Plasmid map display controls"
                                     data-i18n-copy-attrs="aria-label">
-                                    <circle class="plasmid-backbone" cx="150" cy="150" r="106"></circle>
-                                    <path id="plasmidViewportArc" class="plasmid-viewport"></path>
-                                    <g id="plasmidMapFeatures"></g>
-                                    <text x="150" y="22" text-anchor="middle">1</text>
-                                    <text id="plasmidMapLength" x="150" y="154" text-anchor="middle"></text>
-                                </svg>
-                                <ul class="plasmid-map-legend">
-                                    <li class="plasmid-forward" data-i18n-copy>Forward</li>
-                                    <li class="plasmid-reverse" data-i18n-copy>Reverse</li>
-                                    <li class="plasmid-unknown" data-i18n-copy>Unknown strand</li>
-                                    <li class="plasmid-visible" data-i18n-copy>Linear viewport</li>
-                                </ul>
+                                    <div class="plasmid-toggle-pills">
+                                        <button id="plasmidToggleLabels" type="button" class="plasmid-pill is-active" aria-pressed="true" data-i18n-copy>Labels</button>
+                                        <button id="plasmidToggleEnzymes" type="button" class="plasmid-pill is-active" aria-pressed="true" data-i18n-copy>Enzymes</button>
+                                        <button id="plasmidToggleGC" type="button" class="plasmid-pill" aria-pressed="false" data-i18n-copy>GC %</button>
+                                        <button id="plasmidTogglePrimers" type="button" class="plasmid-pill is-active" aria-pressed="true" data-i18n-copy>Primers</button>
+                                        <button id="plasmidToggleScale" type="button" class="plasmid-pill is-active" aria-pressed="true" data-i18n-copy>Scale</button>
+                                    </div>
+                                    <div class="plasmid-view-controls">
+                                        <select id="plasmidColorMode" class="select plasmid-compact-select" aria-label="Color mode" data-i18n-copy-attrs="aria-label">
+                                            <option value="type" data-i18n-copy>Color by Type</option>
+                                            <option value="strand" data-i18n-copy>Color by Strand</option>
+                                        </select>
+                                        <div class="plasmid-step-group" role="group" aria-label="Rotate map" data-i18n-copy-attrs="aria-label">
+                                            <button id="plasmidRotateCCW" type="button" class="plasmid-step-btn" title="Rotate counter-clockwise" aria-label="Rotate counter-clockwise" data-i18n-copy-attrs="title aria-label">↺</button>
+                                            <button id="plasmidRotateReset" type="button" class="plasmid-step-btn plasmid-step-readout" title="Reset rotation" data-i18n-copy-attrs="title">0°</button>
+                                            <button id="plasmidRotateCW" type="button" class="plasmid-step-btn" title="Rotate clockwise" aria-label="Rotate clockwise" data-i18n-copy-attrs="title aria-label">↻</button>
+                                        </div>
+                                        <div class="plasmid-step-group" role="group" aria-label="Zoom map" data-i18n-copy-attrs="aria-label">
+                                            <button id="plasmidZoomOut" type="button" class="plasmid-step-btn" title="Zoom out" aria-label="Zoom out" data-i18n-copy-attrs="title aria-label">−</button>
+                                            <button id="plasmidZoomReset" type="button" class="plasmid-step-btn plasmid-step-readout" title="Reset zoom" data-i18n-copy-attrs="title">100%</button>
+                                            <button id="plasmidZoomIn" type="button" class="plasmid-step-btn" title="Zoom in" aria-label="Zoom in" data-i18n-copy-attrs="title aria-label">+</button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="plasmid-map-stage">
+                                    <svg id="plasmidMap" viewBox="0 0 640 460" role="img" aria-label="Circular sequence map"
+                                        data-i18n-copy-attrs="aria-label">
+                                        <g id="plasmidMapStage">
+                                            <g id="plasmidMapGC"></g>
+                                            <circle id="plasmidBackbone" class="plasmid-backbone" cx="320" cy="230" r="138"></circle>
+                                            <circle id="plasmidBackboneHit" class="plasmid-backbone-hit" cx="320" cy="230" r="138"></circle>
+                                            <g id="plasmidMapScale"></g>
+                                            <path id="plasmidViewportArc" class="plasmid-viewport"></path>
+                                            <path id="plasmidSelectionArc" class="plasmid-selection"></path>
+                                            <path id="plasmidDigestArc" class="plasmid-digest-arc"></path>
+                                            <g id="plasmidMapConnectors"></g>
+                                            <g id="plasmidMapFeatures"></g>
+                                            <g id="plasmidMapPrimers"></g>
+                                            <g id="plasmidMapEnzymes"></g>
+                                            <g id="plasmidMapLabels"></g>
+                                            <g id="plasmidMapCenter">
+                                                <text id="plasmidMapName" class="plasmid-center-name" x="320" y="219" text-anchor="middle"></text>
+                                                <text id="plasmidMapLength" class="plasmid-center-length" x="320" y="238" text-anchor="middle"></text>
+                                                <text id="plasmidMapStats" class="plasmid-center-meta" x="320" y="255" text-anchor="middle"></text>
+                                            </g>
+                                        </g>
+                                    </svg>
+                                    <div id="plasmidTooltip" class="plasmid-tooltip" role="tooltip" hidden></div>
+                                    <div id="plasmidHoverCoord" class="plasmid-hover-coord" aria-live="polite" hidden></div>
+                                </div>
+                                <div class="plasmid-map-footer">
+                                    <ul id="plasmidMapLegend" class="plasmid-map-legend">
+                                        <li class="plasmid-forward" data-i18n-copy>Forward</li>
+                                        <li class="plasmid-reverse" data-i18n-copy>Reverse</li>
+                                        <li class="plasmid-unknown" data-i18n-copy>Unknown strand</li>
+                                        <li class="plasmid-visible" data-i18n-copy>Linear viewport</li>
+                                    </ul>
+                                    <p class="plasmid-map-hint" data-i18n-copy>Click backbone to jump · Drag along ring to select range</p>
+                                </div>
                             </div>
-                            <div class="plasmid-inspector">
-                                <label for="plasmidFeature" data-i18n-copy>Annotation</label>
-                                <select id="plasmidFeature" class="select"></select>
-                                <p id="plasmidFeatureLocation"></p>
-                                <div id="plasmidFeatureSegments" class="plasmid-view-actions" aria-label="Go to sequence range"
-                                    data-i18n-copy-attrs="aria-label"></div>
-                                <p id="plasmidAnnotationNote"></p>
-                                <button id="plasmidEditAnnotation" type="button" class="btn btn-sm"
-                                    data-i18n-copy hidden>Edit Annotation</button>
-                            </div>
+                            <aside class="plasmid-inspector" aria-label="Plasmid inspector" data-i18n-copy-attrs="aria-label">
+                                <div class="plasmid-tabs" role="tablist" aria-label="Plasmid inspector tabs" data-i18n-copy-attrs="aria-label">
+                                    <button type="button" class="plasmid-tab is-active" role="tab" aria-selected="true"
+                                        data-plasmid-tab="features" aria-controls="plasmidPanelFeatures">
+                                        <span data-i18n-copy>Features</span>
+                                        <span id="plasmidTabCountFeatures" class="plasmid-tab-count">0</span>
+                                    </button>
+                                    <button type="button" class="plasmid-tab" role="tab" aria-selected="false"
+                                        data-plasmid-tab="enzymes" aria-controls="plasmidPanelEnzymes">
+                                        <span data-i18n-copy>Enzymes</span>
+                                        <span id="plasmidTabCountEnzymes" class="plasmid-tab-count">0</span>
+                                    </button>
+                                    <button type="button" class="plasmid-tab" role="tab" aria-selected="false"
+                                        data-plasmid-tab="digest" aria-controls="plasmidPanelDigest">
+                                        <span data-i18n-copy>Digest</span>
+                                        <span id="plasmidTabCountDigest" class="plasmid-tab-count">0</span>
+                                    </button>
+                                    <button type="button" class="plasmid-tab" role="tab" aria-selected="false"
+                                        data-plasmid-tab="primers" aria-controls="plasmidPanelPrimers">
+                                        <span data-i18n-copy>Primers</span>
+                                        <span id="plasmidTabCountPrimers" class="plasmid-tab-count">0</span>
+                                    </button>
+                                </div>
+
+                                <div id="plasmidPanelFeatures" class="plasmid-tab-panel" role="tabpanel">
+                                    <div class="plasmid-filter-bar">
+                                        <input id="plasmidFeatureSearch" type="search" class="plasmid-search-input"
+                                            placeholder="Filter annotations by name, type, or note…"
+                                            data-i18n-copy-attrs="placeholder">
+                                        <div class="plasmid-select-wrap">
+                                            <label class="sr-only" for="plasmidFeature" data-i18n-copy>Annotation</label>
+                                            <select id="plasmidFeature" class="select"></select>
+                                        </div>
+                                        <div id="plasmidTypeFilters" class="plasmid-type-filters"></div>
+                                    </div>
+                                    <div id="plasmidFeatureList" class="plasmid-list" role="listbox" aria-label="Annotations"
+                                        data-i18n-copy-attrs="aria-label"></div>
+                                    <div id="plasmidFeatureDetail" class="plasmid-detail-card" hidden>
+                                        <div class="plasmid-detail-head">
+                                            <div class="plasmid-detail-title-wrap">
+                                                <span id="plasmidDetailSwatch" class="plasmid-swatch"></span>
+                                                <strong id="plasmidDetailTitle"></strong>
+                                            </div>
+                                            <div id="plasmidDetailBadges" class="plasmid-detail-badges"></div>
+                                        </div>
+                                        <p id="plasmidFeatureLocation" class="plasmid-mono"></p>
+                                        <div id="plasmidFeatureSegments" class="plasmid-view-actions" aria-label="Go to sequence range"
+                                            data-i18n-copy-attrs="aria-label"></div>
+                                        <dl id="plasmidFeatureQualifiers" class="plasmid-qualifiers"></dl>
+                                        <p id="plasmidAnnotationNote"></p>
+                                        <div class="plasmid-detail-actions">
+                                            <button id="plasmidEditAnnotation" type="button" class="btn btn-sm"
+                                                data-i18n-copy hidden>Edit Annotation</button>
+                                            <button id="plasmidCopyDNA" type="button" class="btn btn-sm"
+                                                data-i18n-copy hidden>Copy DNA</button>
+                                            <button id="plasmidCopyAA" type="button" class="btn btn-sm"
+                                                data-i18n-copy hidden>Copy AA</button>
+                                            <button id="plasmidDeleteAnnotation" type="button" class="btn btn-sm plasmid-btn-danger"
+                                                data-i18n-copy hidden>Delete</button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div id="plasmidPanelEnzymes" class="plasmid-tab-panel" role="tabpanel" hidden>
+                                    <div class="plasmid-filter-bar">
+                                        <div class="plasmid-enzyme-filters">
+                                            <select id="plasmidEnzymePreset" class="select plasmid-compact-select" aria-label="Enzyme preset"
+                                                data-i18n-copy-attrs="aria-label">
+                                                <option value="unique" data-i18n-copy>Unique cutters (6+ bp)</option>
+                                                <option value="common" data-i18n-copy>Common cloning</option>
+                                                <option value="typeIIs" data-i18n-copy>Type IIS / Golden Gate</option>
+                                                <option value="blunt" data-i18n-copy>Blunt cutters</option>
+                                                <option value="all" data-i18n-copy>All commercial 6+ bp</option>
+                                            </select>
+                                            <select id="plasmidEnzymeMaxCuts" class="select plasmid-compact-select" aria-label="Maximum cuts"
+                                                data-i18n-copy-attrs="aria-label">
+                                                <option value="1" selected data-i18n-copy>1 cut (Unique)</option>
+                                                <option value="2" data-i18n-copy>≤ 2 cuts</option>
+                                                <option value="3" data-i18n-copy>≤ 3 cuts</option>
+                                                <option value="0" data-i18n-copy>Any cuts</option>
+                                            </select>
+                                        </div>
+                                        <input id="plasmidEnzymeSearch" type="search" class="plasmid-search-input"
+                                            placeholder="Search enzyme name or motif (e.g. EcoRI, GAATTC)…"
+                                            data-i18n-copy-attrs="placeholder">
+                                        <div class="plasmid-enzyme-toolbar">
+                                            <span id="plasmidEnzymeStatus" class="plasmid-muted-text"></span>
+                                            <div class="plasmid-view-actions">
+                                                <button id="plasmidClearDigestBtn" type="button" class="btn btn-sm" data-i18n-copy hidden>Clear</button>
+                                                <button id="plasmidRunDigestBtn" type="button" class="btn btn-sm btn-primary" data-i18n-copy hidden>Virtual Digest</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div id="plasmidEnzymeList" class="plasmid-list"></div>
+                                </div>
+
+                                <div id="plasmidPanelDigest" class="plasmid-tab-panel" role="tabpanel" hidden>
+                                    <div id="plasmidDigestEnzymes" class="plasmid-chip-bar"></div>
+                                    <p id="plasmidDigestSummary" class="plasmid-muted-text"></p>
+                                    <div id="plasmidDigestGel" class="plasmid-mini-gel"></div>
+                                    <div id="plasmidDigestFragments" class="plasmid-digest-table-wrap"></div>
+                                </div>
+
+                                <div id="plasmidPanelPrimers" class="plasmid-tab-panel" role="tabpanel" hidden>
+                                    <div class="plasmid-enzyme-toolbar">
+                                        <span id="plasmidPrimerStatus" class="plasmid-muted-text"></span>
+                                        <button id="plasmidAddPrimer" type="button" class="btn btn-sm" data-i18n-copy>Add Primer</button>
+                                    </div>
+                                    <div id="plasmidPrimerList" class="plasmid-list"></div>
+                                </div>
+                            </aside>
                         </div>
                     </section>
                     <div id="genomeViewer" class="genome-viewer">
@@ -5648,6 +5817,7 @@ Supported formats:
     <script defer src="modules/SequenceUtils.js"></script>
     <script defer src="modules/export/AnnotationExporter.js"></script>
     <script defer src="modules/ExportManager.js"></script>
+    <script defer src="modules/PlasmidMapEngine.js"></script>
     <script defer src="modules/PlasmidView.js"></script>
     <script defer src="modules/ScreenshotManager.js"></script>
     <script defer src="modules/LLMStreamClient.js"></script>

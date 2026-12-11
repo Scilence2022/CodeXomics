@@ -364,9 +364,9 @@ Tools → Export → GFF/BED
 
 ### Sequence Editing
 
-For an annotated circular record, choose **Plasmid View** beside the sequence picker. For a FASTA record, open the view and explicitly mark the record as circular. Select an annotation on the map or in the list to jump to its bases in the linear view. Compound annotations offer a separate jump button for each local segment.
+For an annotated circular record, choose **Plasmid View** beside the sequence picker. For a FASTA record, open the view and explicitly mark the record as circular. The circular map draws directional feature arrows across collision-free concentric lanes, coordinate scale ticks, radial callout labels, restriction enzyme cut sites, bound primers, and an optional inner GC% ring. Click any feature, enzyme cut site, primer, or backbone coordinate—or drag along the backbone ring—to navigate and select bases in the linear view. Compound annotations offer a separate jump button for each local segment.
 
-Use **Add Annotation** to create a feature, **Edit Annotation** to update the selected feature's qualifiers, and **Save GenBank As…** to write a copy of the current record. The map's **Edit Queue** button opens the shared sequence editing queue.
+Use the right-hand inspector tabs (**Features**, **Enzymes**, **Digest**, and **Primers**) to filter annotations, inspect qualifiers, copy strand-oriented DNA or CDS protein sequences, browse circular-aware restriction sites (including unique cutters, common cloning sets, and Type IIS/Golden Gate enzymes), and simulate circular virtual digests with an inline virtual agarose gel. Use **Add Annotation** to create a feature, **Edit Annotation** to update the selected feature's qualifiers, **SVG** / **PNG** to export publication-ready map graphics, and **Save GenBank As…** to write a copy of the current record. The map's **Edit Queue** button opens the shared sequence editing queue.
 
 Use **Sequence Editing** to queue operations on the loaded genome. Paste replaces an active selection or inserts at the sequence cursor. If neither is available, choose the destination range. **Paste Reverse Complement** reverse-complements the clipboard bases before pasting.
 

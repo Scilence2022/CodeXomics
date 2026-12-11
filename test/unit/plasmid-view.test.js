@@ -172,4 +172,154 @@ describe('Plasmid view', () => {
       qualifiers: { label: 'Reviewed', note: ['New note', 'Second note'] },
     });
   });
+
+  it('supports layer toggles, rotation, zoom, feature filtering, copy DNA/AA, and annotation deletion', async () => {
+    const richFixture = [
+      'LOCUS       pTEST 120 bp DNA circular',
+      'FEATURES             Location/Qualifiers',
+      '     promoter        1..20',
+      '                     /label="P_lac"',
+      '     CDS             25..84',
+      '                     /label="gfp"',
+      '                     /product="Green fluorescent protein"',
+      '     terminator      90..115',
+      '                     /label="T7_term"',
+      'ORIGIN',
+      '        1 ttgacaattaatcatcggctcgtaatgaaaggagaagaacttttcactggagttgtccca',
+      '       61 attcttgttgaattagatggtgatgtatgcgaattcggatccaagcttagatctctcgag',
+      '//',
+    ].join('\n');
+
+    const browser = await parse(richFixture);
+    browser.refreshTrackDisplay = vi.fn();
+    attachView(browser);
+    el('plasmidViewToggle').click();
+
+    // GC ring toggle renders GC paths
+    expect(el('plasmidMapGC').children).toHaveLength(0);
+    el('plasmidToggleGC').click();
+    expect(el('plasmidMapGC').querySelectorAll('path')).toHaveLength(3);
+
+    // Rotation and zoom update controls and SVG transform
+    el('plasmidRotateCW').click();
+    expect(el('plasmidRotateReset').textContent).toBe('45°');
+    el('plasmidRotateReset').click();
+    expect(el('plasmidRotateReset').textContent).toBe('0°');
+
+    el('plasmidZoomIn').click();
+    expect(el('plasmidZoomReset').textContent).toBe('125%');
+    expect(el('plasmidMapStage').getAttribute('transform')).toContain('scale(1.25)');
+    el('plasmidZoomReset').click();
+    expect(el('plasmidMapStage').hasAttribute('transform')).toBe(false);
+
+    // Feature filtering narrows list
+    el('plasmidFeatureSearch').value = 'gfp';
+    el('plasmidFeatureSearch').dispatchEvent(new Event('input'));
+    const rows = [...el('plasmidFeatureList').querySelectorAll('.plasmid-list-row')];
+    expect(rows).toHaveLength(1);
+    rows[0].click();
+
+    // CDS selected -> Copy DNA and Copy AA available
+    expect(el('plasmidCopyDNA').hidden).toBe(false);
+    expect(el('plasmidCopyAA').hidden).toBe(false);
+    expect(el('plasmidFeatureQualifiers').textContent).toContain('/product');
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    try {
+      el('plasmidCopyDNA').click();
+      await Promise.resolve();
+      expect(writeText).toHaveBeenCalledWith(browser.currentSequence.pTEST.slice(24, 84).toUpperCase());
+
+      el('plasmidCopyAA').click();
+      await Promise.resolve();
+      expect(writeText.mock.calls[1][0]).toMatch(/^M/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    // Delete annotation removes feature and refreshes tracks
+    vi.stubGlobal(
+      'confirm',
+      vi.fn(() => true)
+    );
+    try {
+      el('plasmidDeleteAnnotation').click();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(browser.currentAnnotations.pTEST.some(f => f.qualifiers?.label === 'gfp')).toBe(false);
+    expect(browser.refreshTrackDisplay).toHaveBeenCalledOnce();
+  });
+
+  it('maps circular restriction sites, runs virtual circular digests, renders primers, and exports standalone SVG', async () => {
+    const cloningFixture = [
+      'LOCUS       pCLONE 120 bp DNA circular',
+      'FEATURES             Location/Qualifiers',
+      '     CDS             10..70',
+      '                     /label="ori_gene"',
+      'ORIGIN',
+      '        1 aaaaaaaaagaattcaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaggatccaaaaaaaaaaa',
+      '       61 aaaaaaaaaaaaaaaaaaaaaaaaagcttaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      '//',
+    ].join('\n');
+
+    const browser = await parse(cloningFixture);
+    browser.primerManager = {
+      getRenderableBindingSites: () => [
+        { id: 'p1', name: 'Fwd_check', start: 5, end: 24, strand: 1, mismatches: 0, tm: 58.4 },
+      ],
+    };
+    const { view } = attachView(browser);
+    el('plasmidViewToggle').click();
+
+    // Primers overlay & tab
+    expect(el('plasmidMapPrimers').querySelectorAll('path')).toHaveLength(1);
+    expect(el('plasmidTabCountPrimers').textContent).toBe('1');
+    el('plasmidView').querySelector('[data-plasmid-tab="primers"]').click();
+    expect(el('plasmidPrimerList').textContent).toContain('Fwd_check');
+
+    // Enzymes tab finds EcoRI, BamHI, HindIII as unique cutters
+    el('plasmidView').querySelector('[data-plasmid-tab="enzymes"]').click();
+    const enzymeRows = [...el('plasmidEnzymeList').querySelectorAll('.plasmid-enzyme-row')];
+    const ecoRow = enzymeRows.find(r => r.textContent.includes('EcoRI'));
+    const bamRow = enzymeRows.find(r => r.textContent.includes('BamHI'));
+    expect(ecoRow).toBeDefined();
+    expect(bamRow).toBeDefined();
+
+    // Clicking cut site pill navigates to EcoRI recognition site
+    ecoRow.querySelector('.plasmid-site-pill').click();
+    expect(browser.navigationManager.navigateToPosition).toHaveBeenLastCalledWith('pCLONE', 10, 15);
+
+    // Check EcoRI + BamHI and run virtual circular digest
+    ecoRow.querySelector('input[type="checkbox"]').click();
+    bamRow.querySelector('input[type="checkbox"]').click();
+    el('plasmidRunDigestBtn').click();
+
+    expect(el('plasmidPanelDigest').hidden).toBe(false);
+    const fragRows = [...el('plasmidDigestFragments').querySelectorAll('.plasmid-digest-row')];
+    expect(fragRows).toHaveLength(2);
+    expect(el('plasmidDigestGel').querySelector('svg')).not.toBeNull();
+
+    // Clicking a fragment highlights its arc on the circular map
+    fragRows[1].click();
+    expect(el('plasmidDigestArc').getAttribute('d')).toContain('A ');
+
+    // Export standalone SVG via electronAPI
+    const electronAPI = {
+      showSaveDialog: vi.fn().mockResolvedValue({ canceled: false, filePath: '/fixtures/pCLONE.svg' }),
+      writeFile: vi.fn().mockResolvedValue({ success: true }),
+    };
+    vi.stubGlobal('electronAPI', electronAPI);
+    try {
+      await view.exportSvg();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    const [[svgPath, svgContent]] = electronAPI.writeFile.mock.calls;
+    expect(svgPath).toBe('/fixtures/pCLONE.svg');
+    expect(svgContent).toContain('<?xml version="1.0" encoding="UTF-8"?>');
+    expect(svgContent).toContain('<style>');
+    expect(svgContent).not.toContain('id="plasmidViewportArc"');
+  });
 });

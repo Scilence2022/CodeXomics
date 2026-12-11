@@ -1,127 +1,638 @@
 #plasmidViewControl[hidden],
 .plasmid-view [hidden],
 .plasmid-view[hidden] {
-  display: none;
+  display: none !important;
 }
 
 .plasmid-view {
-  --plasmid-forward: var(--primary-color, #2563eb);
-  --plasmid-reverse: var(--success-color, #13805c);
-  --plasmid-unknown: var(--text-secondary, #64748b);
-  --plasmid-visible: var(--warning-color, #b45309);
+  --plasmid-surface: var(--bg-primary, #ffffff);
+  --plasmid-panel: var(--bg-secondary, #f8fafc);
+  --plasmid-elevated: var(--bg-tertiary, #f1f5f9);
+  --plasmid-border: var(--border-color, #e2e8f0);
+  --plasmid-forward: #3b82f6;
+  --plasmid-reverse: #10b981;
+  --plasmid-unknown: #64748b;
+  --plasmid-visible: #d97706;
+  --plasmid-selection: #2563eb;
+  --plasmid-digest: #06b6d4;
+  --plasmid-enzyme: #0369a1;
+  --plasmid-enzyme-unique: #be123c;
+  --plasmid-primer: #7c3aed;
+  --plasmid-danger: #dc2626;
+  --plasmid-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+
   flex: 0 0 auto;
-  padding: 16px clamp(12px, 3vw, 30px);
-  border-bottom: 1px solid var(--border-color);
-  background: var(--bg-secondary);
+  padding: 10px clamp(10px, 2vw, 20px) 12px;
+  border-bottom: 1px solid var(--plasmid-border);
+  background: var(--plasmid-panel);
   color: var(--text-primary);
 }
 
-.plasmid-view-header,
-.plasmid-view-actions,
-.plasmid-map-legend {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+@media (prefers-color-scheme: dark) {
+  .plasmid-view {
+    --plasmid-enzyme: #38bdf8;
+    --plasmid-enzyme-unique: #fb7185;
+    --plasmid-primer: #a78bfa;
+    --plasmid-visible: #f59e0b;
+    --plasmid-digest: #22d3ee;
+  }
 }
 
+[data-theme='dark'] .plasmid-view,
+[data-ui-style='midnight'] .plasmid-view {
+  --plasmid-enzyme: #38bdf8;
+  --plasmid-enzyme-unique: #fb7185;
+  --plasmid-primer: #a78bfa;
+  --plasmid-visible: #f59e0b;
+  --plasmid-digest: #22d3ee;
+}
+
+.plasmid-view .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Header */
 .plasmid-view-header {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-bottom: 8px;
+}
+
+.plasmid-view-identity {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.plasmid-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .plasmid-view h2 {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: 1.08rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
-#plasmidViewRecord,
-#plasmidFeatureLocation,
-#plasmidAnnotationNote {
-  margin: 4px 0;
+.plasmid-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.plasmid-badge-circular {
+  background: color-mix(in srgb, var(--primary-color, #3b82f6) 14%, transparent);
+  color: var(--primary-color, #2563eb);
+  border: 1px solid color-mix(in srgb, var(--primary-color, #3b82f6) 28%, transparent);
+}
+
+.plasmid-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+#plasmidViewRecord {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
   color: var(--text-secondary);
-  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.plasmid-meta-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.plasmid-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--plasmid-surface);
+  border: 1px solid var(--plasmid-border);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.plasmid-view-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.plasmid-export-group {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--plasmid-border);
+  border-radius: var(--radius-sm, 4px);
+  overflow: hidden;
+  background: var(--plasmid-surface);
+}
+
+.plasmid-export-group .btn {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.plasmid-export-group .btn + .btn {
+  border-left: 1px solid var(--plasmid-border);
+}
+
+.plasmid-icon-btn {
+  padding-inline: 8px;
 }
 
 .plasmid-topology-control {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-top: 10px;
+  margin-bottom: 10px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md, 6px);
+  border: 1px solid var(--plasmid-border);
+  background: var(--plasmid-surface);
+  font-size: 0.84rem;
+  cursor: pointer;
 }
 
+/* Main 2-column studio layout */
 .plasmid-view-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(320px, 430px);
+  gap: 14px;
+  align-items: stretch;
+}
+
+@media (max-width: 940px) {
+  .plasmid-view-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Map pane */
+.plasmid-map-pane {
   display: flex;
+  flex-direction: column;
+  background: var(--plasmid-surface);
+  border: 1px solid var(--plasmid-border);
+  border-radius: var(--radius-lg, 8px);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.plasmid-map-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--plasmid-border);
+  background: color-mix(in srgb, var(--plasmid-panel) 72%, var(--plasmid-surface));
+}
+
+.plasmid-toggle-pills,
+.plasmid-view-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.plasmid-pill {
+  appearance: none;
+  border: 1px solid var(--plasmid-border);
+  background: var(--plasmid-surface);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 0.73rem;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.plasmid-pill:hover {
+  border-color: var(--primary-color, #3b82f6);
+  color: var(--text-primary);
+}
+
+.plasmid-pill.is-active {
+  background: color-mix(in srgb, var(--primary-color, #3b82f6) 13%, var(--plasmid-surface));
+  border-color: color-mix(in srgb, var(--primary-color, #3b82f6) 45%, transparent);
+  color: var(--primary-color, #2563eb);
+}
+
+.plasmid-compact-select {
+  height: auto;
+  padding: 3px 22px 3px 7px;
+  font-size: 0.74rem;
+  line-height: 1.35;
+  border-radius: var(--radius-sm, 4px);
+}
+
+.plasmid-step-group {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--plasmid-border);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--plasmid-surface);
+  overflow: hidden;
+}
+
+.plasmid-step-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  height: 23px;
+  min-width: 24px;
+  padding: 0 5px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.plasmid-step-btn + .plasmid-step-btn {
+  border-left: 1px solid var(--plasmid-border);
+}
+
+.plasmid-step-btn:hover {
+  background: var(--plasmid-elevated);
+  color: var(--text-primary);
+}
+
+.plasmid-step-readout {
+  min-width: 38px;
+  font-size: 0.7rem;
+}
+
+/* SVG Stage */
+.plasmid-map-stage {
+  position: relative;
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px clamp(16px, 4vw, 48px);
+  padding: 4px 8px;
+  min-height: 270px;
+  max-height: 335px;
+  overflow: hidden;
+  user-select: none;
 }
 
-.plasmid-map {
-  flex: 1 1 240px;
-  max-width: 350px;
-  text-align: center;
+.plasmid-view.is-expanded .plasmid-map-stage {
+  min-height: 460px;
+  max-height: 620px;
 }
 
 #plasmidMap {
   display: block;
-  width: min(100%, 272px);
-  margin: 0 auto;
+  width: 100%;
+  height: 100%;
+  max-width: 560px;
+  max-height: 325px;
+}
+
+.plasmid-view.is-expanded #plasmidMap {
+  max-width: 780px;
+  max-height: 600px;
 }
 
 #plasmidMap text {
   fill: var(--text-primary);
-  font-size: 13px;
+  font-family: var(--font-family);
 }
 
 .plasmid-backbone {
   fill: none;
-  stroke: var(--border-color);
-  stroke-width: 1;
+  stroke: var(--plasmid-border);
+  stroke-width: 1.6;
+}
+
+.plasmid-backbone-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 18;
+  cursor: crosshair;
+}
+
+.plasmid-tick-major {
+  stroke: var(--text-secondary);
+  stroke-width: 1.15;
+}
+
+.plasmid-tick-origin {
+  stroke: var(--primary-color, #3b82f6);
+  stroke-width: 2;
+}
+
+.plasmid-tick-minor {
+  stroke: var(--plasmid-border);
+  stroke-width: 0.85;
+}
+
+.plasmid-tick-label {
+  fill: var(--text-secondary);
+  font-size: 9.2px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.plasmid-tick-label.is-origin {
+  fill: var(--primary-color, #2563eb);
+  font-weight: 700;
+}
+
+.plasmid-center-name {
+  fill: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.plasmid-center-length {
+  fill: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.plasmid-center-meta {
+  fill: var(--text-muted, var(--text-secondary));
+  font-size: 9.8px;
+  font-variant-numeric: tabular-nums;
 }
 
 .plasmid-viewport {
   fill: none;
   stroke: var(--plasmid-visible);
-  stroke-width: 5;
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  opacity: 0.78;
+  pointer-events: none;
+}
+
+.plasmid-selection {
+  fill: none;
+  stroke: var(--plasmid-selection);
+  stroke-width: 5.5;
+  stroke-linecap: round;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.plasmid-digest-arc {
+  fill: none;
+  stroke: var(--plasmid-digest);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-dasharray: 7 4;
+  opacity: 0.92;
+  pointer-events: none;
+}
+
+.plasmid-gc-above {
+  fill: #10b981;
+  fill-opacity: 0.28;
+  stroke: #059669;
+  stroke-width: 0.7;
+  pointer-events: none;
+}
+
+.plasmid-gc-below {
+  fill: #f59e0b;
+  fill-opacity: 0.26;
+  stroke: #d97706;
+  stroke-width: 0.7;
+  pointer-events: none;
+}
+
+.plasmid-gc-mean {
+  fill: none;
+  stroke: var(--plasmid-border);
+  stroke-width: 0.75;
+  stroke-dasharray: 2.5 2.5;
+  pointer-events: none;
+}
+
+.plasmid-intron-connector {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 1.1;
+  stroke-dasharray: 3 2.5;
+  opacity: 0.75;
   pointer-events: none;
 }
 
 .plasmid-feature {
-  fill: none;
-  stroke: var(--plasmid-unknown);
-  stroke-width: 10;
-  stroke-linecap: round;
+  stroke-width: 0.95;
+  stroke-linejoin: round;
+  cursor: pointer;
+  transition:
+    opacity 0.14s ease,
+    filter 0.14s ease,
+    stroke-width 0.14s ease;
+}
+
+.plasmid-feature:hover {
+  filter: brightness(1.08) drop-shadow(0 1px 4px rgba(15, 23, 42, 0.24));
+  stroke-width: 1.8;
+}
+
+.plasmid-feature.is-selected {
+  stroke: var(--text-primary);
+  stroke-width: 2.2;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--primary-color, #3b82f6) 55%, transparent));
+}
+
+.plasmid-primer-arrow {
+  fill: var(--plasmid-primer);
+  stroke: color-mix(in srgb, var(--plasmid-primer) 70%, #000);
+  stroke-width: 0.6;
   cursor: pointer;
 }
 
-.plasmid-feature.plasmid-forward {
-  stroke: var(--plasmid-forward);
+.plasmid-primer-arrow:hover {
+  filter: brightness(1.15);
 }
 
-.plasmid-feature.plasmid-reverse {
-  stroke: var(--plasmid-reverse);
+.plasmid-enzyme-tick {
+  stroke: var(--plasmid-enzyme);
+  stroke-width: 1.3;
+  cursor: pointer;
 }
 
-.plasmid-feature:hover,
-.plasmid-feature.is-selected {
-  stroke-width: 15;
+.plasmid-enzyme-tick.is-unique {
+  stroke: var(--plasmid-enzyme-unique);
+  stroke-width: 1.7;
+}
+
+.plasmid-enzyme-tick.is-digest,
+.plasmid-enzyme-tick.is-selected {
+  stroke: var(--plasmid-digest);
+  stroke-width: 2.5;
+}
+
+.plasmid-callout {
+  cursor: pointer;
+}
+
+.plasmid-leader-line {
+  fill: none;
+  stroke: var(--plasmid-border);
+  stroke-width: 0.95;
+  opacity: 0.75;
+}
+
+.plasmid-leader-line.is-enzyme {
+  stroke: var(--plasmid-enzyme);
+  opacity: 0.55;
+}
+
+.plasmid-leader-line.is-unique {
+  stroke: var(--plasmid-enzyme-unique);
+  opacity: 0.65;
+}
+
+.plasmid-callout:hover .plasmid-leader-line,
+.plasmid-callout.is-selected .plasmid-leader-line {
+  stroke-width: 1.6;
+  opacity: 1;
+}
+
+.plasmid-callout-text {
+  font-size: 10px;
+  font-weight: 500;
+  fill: var(--text-primary);
+}
+
+.plasmid-callout-text.is-enzyme {
+  font-size: 9.2px;
+  fill: var(--plasmid-enzyme);
+}
+
+.plasmid-callout-text.is-unique {
+  font-size: 9.5px;
+  font-weight: 600;
+  fill: var(--plasmid-enzyme-unique);
+}
+
+.plasmid-callout-text.is-digest {
+  font-weight: 700;
+  fill: var(--plasmid-digest);
+}
+
+.plasmid-callout:hover .plasmid-callout-text,
+.plasmid-callout.is-selected .plasmid-callout-text {
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+/* Tooltip & live coordinate badge */
+.plasmid-tooltip {
+  position: absolute;
+  z-index: 12;
+  max-width: 240px;
+  padding: 6px 9px;
+  border-radius: var(--radius-md, 6px);
+  background: rgba(15, 23, 42, 0.92);
+  color: #f8fafc;
+  font-size: 0.74rem;
+  line-height: 1.35;
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+}
+
+.plasmid-tooltip-title {
+  font-weight: 700;
+  margin-bottom: 1px;
+}
+
+.plasmid-hover-coord {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--plasmid-panel);
+  border: 1px solid var(--plasmid-border);
+  font-family: var(--plasmid-mono);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+/* Map Footer & Legend */
+.plasmid-map-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--plasmid-border);
+  background: color-mix(in srgb, var(--plasmid-panel) 60%, var(--plasmid-surface));
 }
 
 .plasmid-map-legend {
-  justify-content: center;
-  margin: 0 0 4px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 0;
   padding: 0;
-  color: var(--text-secondary);
-  font-size: 0.75rem;
   list-style: none;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
 }
 
-.plasmid-map-legend li::before {
+.plasmid-map-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.plasmid-map-legend li:not(.plasmid-legend-swatch-item)::before {
   display: inline-block;
   width: 8px;
   height: 8px;
-  margin-right: 4px;
   border-radius: 50%;
   background: var(--plasmid-unknown);
   content: '';
@@ -139,23 +650,561 @@
   background: var(--plasmid-visible);
 }
 
+.plasmid-legend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: 0 0 auto;
+}
+
+.plasmid-map-hint {
+  margin: 0;
+  font-size: 0.7rem;
+  color: var(--text-muted, var(--text-secondary));
+}
+
+/* Tabbed Inspector Pane */
 .plasmid-inspector {
-  display: grid;
-  flex: 1 1 225px;
-  max-width: 440px;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  max-height: 415px;
+  background: var(--plasmid-surface);
+  border: 1px solid var(--plasmid-border);
+  border-radius: var(--radius-lg, 8px);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.plasmid-view.is-expanded .plasmid-inspector {
+  max-height: 685px;
+}
+
+.plasmid-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--plasmid-border);
+  background: var(--plasmid-panel);
+}
+
+.plasmid-tab {
+  appearance: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 8px 6px;
+  font-size: 0.77rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  transition:
+    color 0.14s ease,
+    border-color 0.14s ease,
+    background 0.14s ease;
+}
+
+.plasmid-tab:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--primary-color, #3b82f6) 6%, transparent);
+}
+
+.plasmid-tab.is-active {
+  color: var(--primary-color, #2563eb);
+  border-bottom-color: var(--primary-color, #3b82f6);
+  background: var(--plasmid-surface);
+}
+
+.plasmid-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--plasmid-elevated);
+  font-size: 0.67rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.plasmid-tab.is-active .plasmid-tab-count {
+  background: color-mix(in srgb, var(--primary-color, #3b82f6) 16%, transparent);
+  color: var(--primary-color, #2563eb);
+}
+
+.plasmid-tab-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 10px;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.plasmid-filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.plasmid-search-input {
+  width: 100%;
+  height: 29px;
+  padding: 0 9px;
+  border: 1px solid var(--plasmid-border);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--plasmid-surface);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+}
+
+.plasmid-search-input:focus {
+  outline: none;
+  border-color: var(--primary-color, #3b82f6);
+  box-shadow: 0 0 0 2px var(--focus-ring, rgba(59, 130, 246, 0.25));
+}
+
+.plasmid-select-wrap .select {
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  padding: 4px 26px 4px 8px;
+  line-height: 1.35;
+  font-size: 0.78rem;
+}
+
+.plasmid-type-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.plasmid-type-chip {
+  appearance: none;
+  border: 1px solid var(--plasmid-border);
+  background: var(--plasmid-panel);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 0.69rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.plasmid-type-chip.is-active {
+  background: var(--primary-color, #3b82f6);
+  border-color: var(--primary-color, #3b82f6);
+  color: #ffffff;
+}
+
+/* Scrollable lists */
+.plasmid-list {
+  flex: 1 1 auto;
+  min-height: 90px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-right: 2px;
+}
+
+.plasmid-list-row {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md, 6px);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.plasmid-list-row:hover {
+  background: var(--plasmid-panel);
+  border-color: var(--plasmid-border);
+}
+
+.plasmid-list-row.is-selected {
+  background: color-mix(in srgb, var(--primary-color, #3b82f6) 10%, var(--plasmid-surface));
+  border-color: color-mix(in srgb, var(--primary-color, #3b82f6) 45%, transparent);
+}
+
+.plasmid-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: 0 0 auto;
+}
+
+.plasmid-swatch-primer {
+  background: var(--plasmid-primer);
+  border-radius: 50%;
+}
+
+.plasmid-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.plasmid-row-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plasmid-row-sub {
+  font-size: 0.71rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plasmid-row-meta {
+  flex: 0 0 auto;
+  font-family: var(--plasmid-mono);
+  font-size: 0.71rem;
+  color: var(--text-secondary);
+}
+
+.plasmid-empty-state {
+  margin: 14px 4px;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+/* Feature Detail Card */
+.plasmid-detail-card {
+  flex: 0 0 auto;
+  max-height: 225px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: var(--radius-md, 6px);
+  border: 1px solid var(--plasmid-border);
+  background: var(--plasmid-panel);
+}
+
+.plasmid-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
-.plasmid-inspector .select {
-  width: 100%;
+.plasmid-detail-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
+  font-size: 0.85rem;
+}
+
+.plasmid-detail-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.plasmid-detail-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--plasmid-surface);
+  border: 1px solid var(--plasmid-border);
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.plasmid-mono {
+  font-family: var(--plasmid-mono);
+  font-size: 0.74rem;
+}
+
+#plasmidFeatureLocation,
+#plasmidAnnotationNote {
+  margin: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 
 #plasmidAnnotationNote {
+  font-size: 0.77rem;
   white-space: pre-wrap;
 }
 
-#plasmidEditAnnotation {
-  justify-self: start;
+.plasmid-qualifiers {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 8px;
+  font-size: 0.74rem;
+}
+
+.plasmid-qualifiers:empty {
+  display: none;
+}
+
+.plasmid-qualifiers dt {
+  font-family: var(--plasmid-mono);
+  color: var(--text-muted, var(--text-secondary));
+  white-space: nowrap;
+}
+
+.plasmid-qualifiers dd {
+  margin: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.plasmid-detail-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 4px;
+  border-top: 1px solid var(--plasmid-border);
+}
+
+.plasmid-btn-danger {
+  color: var(--plasmid-danger);
+  border-color: color-mix(in srgb, var(--plasmid-danger) 35%, var(--plasmid-border));
+}
+
+.plasmid-btn-danger:hover {
+  background: color-mix(in srgb, var(--plasmid-danger) 12%, transparent);
+}
+
+/* Enzymes Tab */
+.plasmid-enzyme-filters {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+
+.plasmid-enzyme-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.plasmid-muted-text {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.plasmid-enzyme-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--plasmid-border);
+  border-radius: var(--radius-md, 6px);
+  background: var(--plasmid-panel);
+}
+
+.plasmid-enzyme-row.is-selected {
+  border-color: var(--plasmid-digest);
+  background: color-mix(in srgb, var(--plasmid-digest) 8%, var(--plasmid-surface));
+}
+
+.plasmid-enzyme-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.plasmid-enzyme-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.plasmid-motif {
+  font-family: var(--plasmid-mono);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  background: var(--plasmid-surface);
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid var(--plasmid-border);
+}
+
+.plasmid-enzyme-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.plasmid-ov-badge,
+.plasmid-cut-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.67rem;
+  font-weight: 700;
+}
+
+.plasmid-ov-5p {
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+}
+
+.plasmid-ov-3p {
+  background: rgba(59, 130, 246, 0.14);
+  color: #2563eb;
+}
+
+.plasmid-ov-blunt {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+}
+
+.plasmid-cut-badge {
+  background: var(--plasmid-elevated);
+  color: var(--text-secondary);
+}
+
+.plasmid-cut-badge.is-unique {
+  background: color-mix(in srgb, var(--plasmid-enzyme-unique) 15%, transparent);
+  color: var(--plasmid-enzyme-unique);
+}
+
+.plasmid-site-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.plasmid-site-pill {
+  appearance: none;
+  border: 1px solid var(--plasmid-border);
+  background: var(--plasmid-surface);
+  color: var(--text-primary);
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-family: var(--plasmid-mono);
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.plasmid-site-pill:hover {
+  border-color: var(--primary-color, #3b82f6);
+  color: var(--primary-color, #2563eb);
+}
+
+/* Digest Tab */
+.plasmid-chip-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.plasmid-digest-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--plasmid-digest) 15%, var(--plasmid-surface));
+  border: 1px solid color-mix(in srgb, var(--plasmid-digest) 45%, transparent);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.plasmid-chip-remove {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.85rem;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.plasmid-mini-gel {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: center;
+}
+
+.plasmid-mini-gel-svg {
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+  display: block;
+}
+
+.plasmid-digest-table-wrap {
+  flex: 1 1 auto;
+  min-height: 80px;
+  overflow-y: auto;
+}
+
+.plasmid-digest-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.74rem;
+}
+
+.plasmid-digest-table th {
+  position: sticky;
+  top: 0;
+  background: var(--plasmid-panel);
+  text-align: left;
+  padding: 5px 6px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--plasmid-border);
+}
+
+.plasmid-digest-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--plasmid-border) 55%, transparent);
+}
+
+.plasmid-digest-row {
+  cursor: pointer;
+}
+
+.plasmid-digest-row:hover td {
+  background: var(--plasmid-panel);
+}
+
+.plasmid-digest-row.is-selected td {
+  background: color-mix(in srgb, var(--plasmid-digest) 14%, var(--plasmid-surface));
+  font-weight: 600;
 }

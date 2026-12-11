@@ -1,0 +1,1388 @@
+/**
+ * PlasmidMapEngine - Pure circular plasmid computation, restriction analysis,
+ * lane packing, anti-collision radial callout layout, and SVG geometry helpers.
+ *
+ * All functions are side-effect free and deterministic so they can run equally
+ * well in the Electron renderer and in Node/Vitest unit tests.
+ */
+
+const PLASMID_FEATURE_PALETTE = {
+  cds: { fill: '#10b981', stroke: '#047857', label: 'CDS' },
+  gene: { fill: '#3b82f6', stroke: '#1d4ed8', label: 'gene' },
+  promoter: { fill: '#f59e0b', stroke: '#b45309', label: 'promoter' },
+  terminator: { fill: '#ef4444', stroke: '#b91c1c', label: 'terminator' },
+  rep_origin: { fill: '#06b6d4', stroke: '#0e7490', label: 'rep_origin' },
+  regulatory: { fill: '#8b5cf6', stroke: '#6d28d9', label: 'regulatory' },
+  rbs: { fill: '#ec4899', stroke: '#be185d', label: 'RBS' },
+  enhancer: { fill: '#d946ef', stroke: '#a21caf', label: 'enhancer' },
+  primer_bind: { fill: '#14b8a6', stroke: '#0f766e', label: 'primer_bind' },
+  protein_bind: { fill: '#f97316', stroke: '#c2410c', label: 'protein_bind' },
+  trna: { fill: '#0ea5e9', stroke: '#0369a1', label: 'tRNA' },
+  rrna: { fill: '#2563eb', stroke: '#1e40af', label: 'rRNA' },
+  ncrna: { fill: '#6366f1', stroke: '#4338ca', label: 'ncRNA' },
+  mrna: { fill: '#22c55e', stroke: '#15803d', label: 'mRNA' },
+  repeat_region: { fill: '#64748b', stroke: '#334155', label: 'repeat_region' },
+  mobile_element: { fill: '#a855f7', stroke: '#7e22ce', label: 'mobile_element' },
+  polya_signal: { fill: '#fb7185', stroke: '#be123c', label: 'polyA_signal' },
+  sig_peptide: { fill: '#84cc16', stroke: '#4d7c0f', label: 'sig_peptide' },
+  misc_feature: { fill: '#6366f1', stroke: '#4338ca', label: 'misc_feature' },
+  misc_binding: { fill: '#f97316', stroke: '#c2410c', label: 'misc_binding' },
+  misc_recomb: { fill: '#eab308', stroke: '#a16207', label: 'misc_recomb' },
+  ori_t: { fill: '#0891b2', stroke: '#155e75', label: 'oriT' },
+};
+
+const COMMON_CLONING_ENZYMES = [
+  'EcoRI',
+  'BamHI',
+  'HindIII',
+  'XbaI',
+  'SpeI',
+  'PstI',
+  'SalI',
+  'XhoI',
+  'KpnI',
+  'SacI',
+  'NotI',
+  'NheI',
+  'NdeI',
+  'NcoI',
+  'AgeI',
+  'BglII',
+  'EcoRV',
+  'SmaI',
+  'ApaI',
+  'ClaI',
+  'MluI',
+  'SacII',
+  'SphI',
+  'PacI',
+  'AscI',
+  'SbfI',
+  'AvrII',
+  'BsiWI',
+  'MfeI',
+  'PmeI',
+  'SwaI',
+  'AflII',
+  'StuI',
+  'HpaI',
+  'PvuII',
+  'ScaI',
+  'AatII',
+  'BspEI',
+  'EagI',
+  'FseI',
+  'KasI',
+  'NarI',
+  'NruI',
+  'PvuI',
+  'SalI',
+  'SnaBI',
+  'XmaI',
+];
+
+const TYPE_IIS_CLONING_ENZYMES = [
+  'BsaI',
+  'BsmBI',
+  'BbsI',
+  'SapI',
+  'Esp3I',
+  'PaqCI',
+  'BtgZI',
+  'BfuAI',
+  'EarI',
+  'FokI',
+  'BsmAI',
+  'BspQI',
+  'BsrDI',
+  'BtsI',
+  'HgaI',
+  'MmeI',
+];
+
+const FALLBACK_ENZYMES = [
+  { name: 'EcoRI', recognition: 'GAATTC', topCut: 1, bottomCut: 5 },
+  { name: 'BamHI', recognition: 'GGATCC', topCut: 1, bottomCut: 5 },
+  { name: 'HindIII', recognition: 'AAGCTT', topCut: 1, bottomCut: 5 },
+  { name: 'XbaI', recognition: 'TCTAGA', topCut: 1, bottomCut: 5 },
+  { name: 'SpeI', recognition: 'ACTAGT', topCut: 1, bottomCut: 5 },
+  { name: 'PstI', recognition: 'CTGCAG', topCut: 5, bottomCut: 1 },
+  { name: 'SalI', recognition: 'GTCGAC', topCut: 1, bottomCut: 5 },
+  { name: 'XhoI', recognition: 'CTCGAG', topCut: 1, bottomCut: 5 },
+  { name: 'KpnI', recognition: 'GGTACC', topCut: 5, bottomCut: 1 },
+  { name: 'SacI', recognition: 'GAGCTC', topCut: 5, bottomCut: 1 },
+  { name: 'NotI', recognition: 'GCGGCCGC', topCut: 2, bottomCut: 6 },
+  { name: 'NheI', recognition: 'GCTAGC', topCut: 1, bottomCut: 5 },
+  { name: 'NdeI', recognition: 'CATATG', topCut: 2, bottomCut: 4 },
+  { name: 'NcoI', recognition: 'CCATGG', topCut: 1, bottomCut: 5 },
+  { name: 'AgeI', recognition: 'ACCGGT', topCut: 1, bottomCut: 5 },
+  { name: 'BglII', recognition: 'AGATCT', topCut: 1, bottomCut: 5 },
+  { name: 'EcoRV', recognition: 'GATATC', topCut: 3, bottomCut: 3 },
+  { name: 'SmaI', recognition: 'CCCGGG', topCut: 3, bottomCut: 3 },
+  { name: 'BsaI', recognition: 'GGTCTC', topCut: 7, bottomCut: 11, isotype: 'typeIIs' },
+  { name: 'BsmBI', recognition: 'CGTCTC', topCut: 7, bottomCut: 11, isotype: 'typeIIs' },
+  { name: 'BbsI', recognition: 'GAAGAC', topCut: 8, bottomCut: 12, isotype: 'typeIIs' },
+  { name: 'SapI', recognition: 'GCTCTTC', topCut: 8, bottomCut: 11, isotype: 'typeIIs' },
+];
+
+const STANDARD_CODON_TABLE = {
+  TTT: 'F',
+  TTC: 'F',
+  TTA: 'L',
+  TTG: 'L',
+  CTT: 'L',
+  CTC: 'L',
+  CTA: 'L',
+  CTG: 'L',
+  ATT: 'I',
+  ATC: 'I',
+  ATA: 'I',
+  ATG: 'M',
+  GTT: 'V',
+  GTC: 'V',
+  GTA: 'V',
+  GTG: 'V',
+  TCT: 'S',
+  TCC: 'S',
+  TCA: 'S',
+  TCG: 'S',
+  CCT: 'P',
+  CCC: 'P',
+  CCA: 'P',
+  CCG: 'P',
+  ACT: 'T',
+  ACC: 'T',
+  ACA: 'T',
+  ACG: 'T',
+  GCT: 'A',
+  GCC: 'A',
+  GCA: 'A',
+  GCG: 'A',
+  TAT: 'Y',
+  TAC: 'Y',
+  TAA: '*',
+  TAG: '*',
+  CAT: 'H',
+  CAC: 'H',
+  CAA: 'Q',
+  CAG: 'Q',
+  AAT: 'N',
+  AAC: 'N',
+  AAA: 'K',
+  AAG: 'K',
+  GAT: 'D',
+  GAC: 'D',
+  GAA: 'E',
+  GAG: 'E',
+  TGT: 'C',
+  TGC: 'C',
+  TGA: '*',
+  TGG: 'W',
+  CGT: 'R',
+  CGC: 'R',
+  CGA: 'R',
+  CGG: 'R',
+  AGT: 'S',
+  AGC: 'S',
+  AGA: 'R',
+  AGG: 'R',
+  GGT: 'G',
+  GGC: 'G',
+  GGA: 'G',
+  GGG: 'G',
+};
+
+const COMPLEMENT_IUPAC = {
+  A: 'T',
+  T: 'A',
+  U: 'A',
+  G: 'C',
+  C: 'G',
+  R: 'Y',
+  Y: 'R',
+  S: 'S',
+  W: 'W',
+  K: 'M',
+  M: 'K',
+  B: 'V',
+  V: 'B',
+  D: 'H',
+  H: 'D',
+  N: 'N',
+};
+
+const IUPAC_REGEX_MAP = {
+  A: 'A',
+  C: 'C',
+  G: 'G',
+  T: 'T',
+  U: 'T',
+  R: '[AG]',
+  Y: '[CT]',
+  S: '[GC]',
+  W: '[AT]',
+  K: '[GT]',
+  M: '[AC]',
+  B: '[CGT]',
+  D: '[AGT]',
+  H: '[ACT]',
+  V: '[ACG]',
+  N: '[ACGT]',
+};
+
+const HEX_COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+class PlasmidMapEngine {
+  static get FEATURE_PALETTE() {
+    return PLASMID_FEATURE_PALETTE;
+  }
+
+  static get COMMON_CLONING_ENZYMES() {
+    return COMMON_CLONING_ENZYMES;
+  }
+
+  static get TYPE_IIS_CLONING_ENZYMES() {
+    return TYPE_IIS_CLONING_ENZYMES;
+  }
+
+  static reverseComplement(sequence) {
+    if (!sequence) return '';
+    let out = '';
+    const upper = String(sequence).toUpperCase();
+    for (let i = upper.length - 1; i >= 0; i--) {
+      out += COMPLEMENT_IUPAC[upper[i]] || upper[i];
+    }
+    return out;
+  }
+
+  static computeSequenceStats(sequence) {
+    const seq = typeof sequence === 'string' ? sequence.toUpperCase() : '';
+    const length = seq.length;
+    if (!length) {
+      return { length: 0, a: 0, t: 0, g: 0, c: 0, other: 0, gcPercent: 0, atPercent: 0, mwKda: 0 };
+    }
+    let a = 0;
+    let t = 0;
+    let g = 0;
+    let c = 0;
+    let other = 0;
+    for (let i = 0; i < length; i++) {
+      const ch = seq.charCodeAt(i);
+      if (ch === 65) a++;
+      else if (ch === 84 || ch === 85) t++;
+      else if (ch === 71) g++;
+      else if (ch === 67) c++;
+      else other++;
+    }
+    const valid = a + t + g + c;
+    const gcPercent = valid > 0 ? ((g + c) / valid) * 100 : 0;
+    const atPercent = valid > 0 ? ((a + t) / valid) * 100 : 0;
+    // Standard approximation for circular dsDNA: ~617.96 Da/bp (dehydrated sodium-free) -> kDa
+    const mwKda = (length * 617.96) / 1000;
+    return { length, a, t, g, c, other, gcPercent, atPercent, mwKda };
+  }
+
+  /**
+   * Computes a circular sliding-window GC% profile sampled into `binCount` bins.
+   */
+  static computeGCProfile(sequence, binCount = 180) {
+    const seq = typeof sequence === 'string' ? sequence.toUpperCase() : '';
+    const length = seq.length;
+    if (!length) return { bins: [], mean: 0.5, min: 0.5, max: 0.5 };
+    const count = Math.max(12, Math.min(binCount, length));
+    const windowSize = Math.max(4, Math.min(length, Math.round((length / count) * 2)));
+    const half = Math.floor(windowSize / 2);
+    const bins = new Array(count);
+    let sum = 0;
+    let min = 1;
+    let max = 0;
+
+    for (let b = 0; b < count; b++) {
+      const center = Math.floor(((b + 0.5) / count) * length);
+      let gc = 0;
+      let valid = 0;
+      for (let offset = -half; offset < windowSize - half; offset++) {
+        const idx = (((center + offset) % length) + length) % length;
+        const ch = seq.charCodeAt(idx);
+        if (ch === 71 || ch === 67) {
+          gc++;
+          valid++;
+        } else if (ch === 65 || ch === 84 || ch === 85) {
+          valid++;
+        }
+      }
+      const value = valid > 0 ? gc / valid : 0.5;
+      bins[b] = value;
+      sum += value;
+      if (value < min) min = value;
+      if (value > max) max = value;
+    }
+
+    return { bins, mean: sum / count, min, max };
+  }
+
+  /**
+   * Extracts a feature's biological 5'->3' DNA sequence across 1 or more segments
+   * (including cross-origin `join(...)` segments) and reverse-complements for `-` strand.
+   */
+  static extractFeatureSequence(sequence, segments, strand) {
+    if (!sequence || !Array.isArray(segments) || !segments.length) return '';
+    let joined = '';
+    for (const seg of segments) {
+      const start = Math.max(1, Math.min(sequence.length, Number(seg.start)));
+      const end = Math.max(start, Math.min(sequence.length, Number(seg.end)));
+      joined += sequence.slice(start - 1, end);
+    }
+    const isReverse = strand === -1 || strand === '-';
+    return (isReverse ? PlasmidMapEngine.reverseComplement(joined) : joined).toUpperCase();
+  }
+
+  static translateDNA(dna, codonStart = 1) {
+    if (!dna) return '';
+    const offset = Math.max(0, (Number(codonStart) || 1) - 1);
+    const seq = dna.toUpperCase().replace(/[^ACGTU]/g, 'N');
+    let aa = '';
+    for (let i = offset; i + 3 <= seq.length; i += 3) {
+      const codon = seq.slice(i, i + 3).replace(/U/g, 'T');
+      aa += STANDARD_CODON_TABLE[codon] || 'X';
+    }
+    return aa;
+  }
+
+  /**
+   * Resolves a feature's visual color. Honors custom ApE / SnapGene / GenBank
+   * color qualifiers when present in `type` mode, then falls back to the
+   * semantic biological palette (or strand colors in `strand` mode).
+   */
+  static featureColor(feature, direction = 'unknown', colorMode = 'type') {
+    if (colorMode === 'strand') {
+      if (direction === 'forward') return { fill: '#3b82f6', stroke: '#1d4ed8', key: 'forward' };
+      if (direction === 'reverse') return { fill: '#10b981', stroke: '#047857', key: 'reverse' };
+      return { fill: '#64748b', stroke: '#334155', key: 'unknown' };
+    }
+
+    const qualifiers = feature?.qualifiers || {};
+    const customColor =
+      (Array.isArray(qualifiers.ApEinfo_fwdcolor) ? qualifiers.ApEinfo_fwdcolor[0] : qualifiers.ApEinfo_fwdcolor) ||
+      (Array.isArray(qualifiers.color) ? qualifiers.color[0] : qualifiers.color);
+    if (typeof customColor === 'string' && HEX_COLOR_RE.test(customColor.trim())) {
+      const hex = customColor.trim();
+      return { fill: hex, stroke: PlasmidMapEngine.darkenHex(hex, 28), key: String(feature?.type || 'misc_feature') };
+    }
+
+    const rawType = String(feature?.type || 'misc_feature');
+    const normalized = rawType.toLowerCase().replace(/[^a-z0-9_]/g, '');
+    const entry = PLASMID_FEATURE_PALETTE[normalized] || PLASMID_FEATURE_PALETTE.misc_feature;
+    return { fill: entry.fill, stroke: entry.stroke, key: rawType };
+  }
+
+  static darkenHex(hex, percent = 25) {
+    let raw = hex.replace('#', '');
+    if (raw.length === 3) {
+      raw = raw
+        .split('')
+        .map(ch => ch + ch)
+        .join('');
+    }
+    const factor = Math.max(0, 1 - percent / 100);
+    const r = Math.round(parseInt(raw.slice(0, 2), 16) * factor);
+    const g = Math.round(parseInt(raw.slice(2, 4), 16) * factor);
+    const b = Math.round(parseInt(raw.slice(4, 6), 16) * factor);
+    const toHex = n => n.toString(16).padStart(2, '0');
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  }
+
+  /**
+   * Converts a 0-based sequence coordinate to radians on the circular map.
+   * At rotationDeg = 0, position 0 (start of bp 1) sits at 12 o'clock (-PI/2).
+   */
+  static baseToAngle(pos0, length, rotationDeg = 0) {
+    if (!length || length <= 0) return -Math.PI / 2;
+    const rotRad = (rotationDeg * Math.PI) / 180;
+    return (pos0 / length) * Math.PI * 2 - Math.PI / 2 + rotRad;
+  }
+
+  /**
+   * Converts an SVG point (x, y) back to a 1-based base coordinate on the circle.
+   */
+  static pointToBase(x, y, cx, cy, length, rotationDeg = 0) {
+    if (!length || length <= 0) return 1;
+    const rawAngle = Math.atan2(y - cy, x - cx);
+    const rotRad = (rotationDeg * Math.PI) / 180;
+    let normalized = (rawAngle + Math.PI / 2 - rotRad) % (Math.PI * 2);
+    if (normalized < 0) normalized += Math.PI * 2;
+    const pos1 = Math.floor((normalized / (Math.PI * 2)) * length) + 1;
+    return Math.max(1, Math.min(length, pos1));
+  }
+
+  static polarToCartesian(cx, cy, radius, angleRad) {
+    return {
+      x: cx + radius * Math.cos(angleRad),
+      y: cy + radius * Math.sin(angleRad),
+    };
+  }
+
+  static formatCoord(n) {
+    return Number(n).toFixed(2);
+  }
+
+  /**
+   * Simple stroked arc path (used for viewport arc, selection arc, and legacy compatibility).
+   */
+  static arcPath(start0, span, length, radius, cx = 150, cy = 150, rotationDeg = 0) {
+    if (span <= 0 || length <= 0) return '';
+    const clampedSpan = Math.min(span, length);
+    const a0 = PlasmidMapEngine.baseToAngle(start0, length, rotationDeg);
+    const sweep = (clampedSpan / length) * Math.PI * 2;
+    const pt = theta => {
+      const p = PlasmidMapEngine.polarToCartesian(cx, cy, radius, theta);
+      return `${PlasmidMapEngine.formatCoord(p.x)},${PlasmidMapEngine.formatCoord(p.y)}`;
+    };
+    const startPoint = pt(a0);
+    const arc = (large, endpoint) => `A ${radius},${radius} 0 ${large} 1 ${endpoint}`;
+    if (clampedSpan >= length) {
+      return `M ${startPoint} ${arc(0, pt(a0 + Math.PI))} ${arc(0, startPoint)}`;
+    }
+    return `M ${startPoint} ${arc(sweep > Math.PI ? 1 : 0, pt(a0 + sweep))}`;
+  }
+
+  /**
+   * Builds a filled circular directional arrow ribbon from innerR to outerR.
+   * Supports flush seam caps (`headCap: false`) so cross-origin compound features
+   * connect seamlessly across 12 o'clock while placing the arrowhead at the true 3' end.
+   */
+  static directionalArcPath({
+    start0,
+    span,
+    length,
+    innerR,
+    outerR,
+    direction = 'forward',
+    cx = 310,
+    cy = 280,
+    rotationDeg = 0,
+    headCap = true,
+    tailCap = true,
+    flare = 1.6,
+  }) {
+    if (span <= 0 || length <= 0 || outerR <= innerR) return '';
+
+    const fmt = (r, theta) => {
+      const p = PlasmidMapEngine.polarToCartesian(cx, cy, r, theta);
+      return `${PlasmidMapEngine.formatCoord(p.x)},${PlasmidMapEngine.formatCoord(p.y)}`;
+    };
+
+    const fullCircle = span >= length;
+    const midR = (innerR + outerR) / 2;
+    const bandWidth = outerR - innerR;
+
+    if (fullCircle) {
+      const a0 = PlasmidMapEngine.baseToAngle(start0, length, rotationDeg);
+      const aHalf = a0 + Math.PI;
+      return [
+        `M ${fmt(outerR, a0)}`,
+        `A ${outerR},${outerR} 0 0 1 ${fmt(outerR, aHalf)}`,
+        `A ${outerR},${outerR} 0 0 1 ${fmt(outerR, a0)}`,
+        `L ${fmt(innerR, a0)}`,
+        `A ${innerR},${innerR} 0 0 0 ${fmt(innerR, aHalf)}`,
+        `A ${innerR},${innerR} 0 0 0 ${fmt(innerR, a0)}`,
+        'Z',
+      ].join(' ');
+    }
+
+    let a0 = PlasmidMapEngine.baseToAngle(start0, length, rotationDeg);
+    let sweep = (span / length) * Math.PI * 2;
+    const minSweep = 0.024; // ~1.4 deg so tiny promoters/RBS stay clickable and visible
+    if (sweep < minSweep) {
+      const delta = minSweep - sweep;
+      if (!tailCap && headCap) {
+        sweep = minSweep;
+      } else if (tailCap && !headCap) {
+        a0 -= delta;
+        sweep = minSweep;
+      } else {
+        a0 -= delta / 2;
+        sweep = minSweep;
+      }
+    }
+    const a1 = a0 + sweep;
+    const showArrow = headCap && (direction === 'forward' || direction === 'reverse');
+
+    if (!showArrow) {
+      const large = sweep > Math.PI ? 1 : 0;
+      return [
+        `M ${fmt(outerR, a0)}`,
+        `A ${outerR},${outerR} 0 ${large} 1 ${fmt(outerR, a1)}`,
+        `L ${fmt(innerR, a1)}`,
+        `A ${innerR},${innerR} 0 ${large} 0 ${fmt(innerR, a0)}`,
+        'Z',
+      ].join(' ');
+    }
+
+    // Arrowhead angular depth proportional to ribbon thickness, capped at 48% of feature sweep
+    const idealHeadAngle = (bandWidth * 1.15) / Math.max(midR, 20);
+    const headAngle = Math.min(sweep * 0.48, Math.max(0.032, idealHeadAngle));
+    const outerFlare = outerR + flare;
+    const innerFlare = Math.max(4, innerR - flare);
+
+    if (direction === 'forward') {
+      if (sweep <= headAngle * 1.15) {
+        // Compact triangular arrow pointing clockwise
+        return [`M ${fmt(outerFlare, a0)}`, `L ${fmt(midR, a1)}`, `L ${fmt(innerFlare, a0)}`, 'Z'].join(' ');
+      }
+      const aBody = a1 - headAngle;
+      const bodySweep = aBody - a0;
+      const large = bodySweep > Math.PI ? 1 : 0;
+      return [
+        `M ${fmt(outerR, a0)}`,
+        `A ${outerR},${outerR} 0 ${large} 1 ${fmt(outerR, aBody)}`,
+        `L ${fmt(outerFlare, aBody)}`,
+        `L ${fmt(midR, a1)}`,
+        `L ${fmt(innerFlare, aBody)}`,
+        `L ${fmt(innerR, aBody)}`,
+        `A ${innerR},${innerR} 0 ${large} 0 ${fmt(innerR, a0)}`,
+        'Z',
+      ].join(' ');
+    }
+
+    // Reverse arrow pointing counter-clockwise toward a0
+    if (sweep <= headAngle * 1.15) {
+      return [`M ${fmt(outerFlare, a1)}`, `L ${fmt(midR, a0)}`, `L ${fmt(innerFlare, a1)}`, 'Z'].join(' ');
+    }
+    const aBody = a0 + headAngle;
+    const bodySweep = a1 - aBody;
+    const large = bodySweep > Math.PI ? 1 : 0;
+    return [
+      `M ${fmt(midR, a0)}`,
+      `L ${fmt(outerFlare, aBody)}`,
+      `L ${fmt(outerR, aBody)}`,
+      `A ${outerR},${outerR} 0 ${large} 1 ${fmt(outerR, a1)}`,
+      `L ${fmt(innerR, a1)}`,
+      `A ${innerR},${innerR} 0 ${large} 0 ${fmt(innerR, aBody)}`,
+      `L ${fmt(innerFlare, aBody)}`,
+      'Z',
+    ].join(' ');
+  }
+
+  /**
+   * Computes which segments of a feature get arrowheads vs flush origin joins.
+   */
+  static computeSegmentCaps(segments, length, direction) {
+    const count = segments.length;
+    if (count === 0) return [];
+    if (count === 1) {
+      return [{ headCap: direction !== 'unknown', tailCap: true }];
+    }
+
+    // Detect if two segments meet seamlessly across the circular origin (end === length, next start === 1)
+    const wrapsOrigin = segments.some((seg, i) => {
+      const next = segments[(i + 1) % count];
+      return seg.end === length && next.start === 1;
+    });
+
+    if (direction === 'forward') {
+      return segments.map((seg, i) => ({
+        headCap: i === count - 1,
+        tailCap: i === 0 && !(wrapsOrigin && seg.start === 1),
+      }));
+    }
+    if (direction === 'reverse') {
+      return segments.map((seg, i) => ({
+        headCap: i === 0,
+        tailCap: i === count - 1 && !(wrapsOrigin && seg.end === length),
+      }));
+    }
+    return segments.map(() => ({ headCap: false, tailCap: true }));
+  }
+
+  /**
+   * Assigns non-overlapping concentric lanes to features on a circular sequence.
+   * Forward features pack outward from the backbone; reverse features pack inward
+   * (or outward if only one strand exists), with unknown-strand features on the backbone ring.
+   * Returns `{ laneMap: Map<index, { lane, innerR, outerR, midR }>, maxOuterR, minInnerR }`.
+   */
+  static assignFeatureLanes(entries, length, options = {}) {
+    const {
+      backboneR = 148,
+      bandThickness = 11,
+      laneGap = 3.5,
+      padBases = Math.max(1, Math.round(length * 0.008)),
+    } = options;
+
+    const toLinearIntervals = segments => {
+      const intervals = [];
+      for (const seg of segments) {
+        const s = Math.max(0, seg.start - 1 - padBases);
+        const e = Math.min(length, seg.end + padBases);
+        intervals.push([s, e]);
+        if (seg.start - 1 - padBases < 0) {
+          intervals.push([length + (seg.start - 1 - padBases), length]);
+        }
+        if (seg.end + padBases > length) {
+          intervals.push([0, seg.end + padBases - length]);
+        }
+      }
+      return intervals;
+    };
+
+    const overlaps = (aList, bList) => {
+      for (const [a0, a1] of aList) {
+        for (const [b0, b1] of bList) {
+          if (a0 < b1 && b0 < a1) return true;
+        }
+      }
+      return false;
+    };
+
+    const packGroup = groupItems => {
+      // Longer features sit closer to the backbone for visual stability (SnapGene convention)
+      const sorted = [...groupItems].sort((a, b) => b.totalSpan - a.totalSpan || a.start - b.start);
+      const lanes = [];
+      const assignments = new Map();
+      for (const item of sorted) {
+        let placed = -1;
+        for (let l = 0; l < lanes.length; l++) {
+          if (!lanes[l].some(existing => overlaps(item.intervals, existing))) {
+            lanes[l].push(item.intervals);
+            placed = l;
+            break;
+          }
+        }
+        if (placed === -1) {
+          placed = lanes.length;
+          lanes.push([item.intervals]);
+        }
+        assignments.set(item.index, placed);
+      }
+      return { assignments, laneCount: lanes.length };
+    };
+
+    const forwardItems = [];
+    const reverseItems = [];
+    const unknownItems = [];
+
+    entries.forEach((entry, index) => {
+      const totalSpan = entry.segments.reduce((acc, s) => acc + (s.end - s.start + 1), 0);
+      const item = {
+        index,
+        start: entry.segments[0]?.start ?? 1,
+        totalSpan,
+        intervals: toLinearIntervals(entry.segments),
+      };
+      if (entry.direction === 'forward') forwardItems.push(item);
+      else if (entry.direction === 'reverse') reverseItems.push(item);
+      else unknownItems.push(item);
+    });
+
+    const fwdPacked = packGroup(forwardItems);
+    const revPacked = packGroup(reverseItems);
+    const unkPacked = packGroup(unknownItems);
+
+    // Dynamically compress thickness if plasmid is very feature-dense (>5 lanes)
+    const maxStack = Math.max(fwdPacked.laneCount + unkPacked.laneCount, revPacked.laneCount, 1);
+    const scale = maxStack > 4 ? Math.max(0.62, 4 / maxStack) : 1;
+    const thickness = bandThickness * scale;
+    const gap = laneGap * scale;
+    const step = thickness + gap;
+
+    const laneMap = new Map();
+    let maxOuterR = backboneR + 8;
+    let minInnerR = backboneR - 8;
+
+    // Forward lanes stack outward from backboneR + 4
+    for (const [index, lane] of fwdPacked.assignments.entries()) {
+      const innerR = backboneR + 4 + lane * step;
+      const outerR = innerR + thickness;
+      laneMap.set(index, { lane, innerR, outerR, midR: (innerR + outerR) / 2 });
+      if (outerR > maxOuterR) maxOuterR = outerR;
+    }
+
+    // Unknown-strand lanes sit right outside forward lanes (or directly on backbone if no forward lanes)
+    const unkBaseOffset =
+      fwdPacked.laneCount > 0 ? backboneR + 4 + fwdPacked.laneCount * step : backboneR - thickness / 2;
+    for (const [index, lane] of unkPacked.assignments.entries()) {
+      const innerR = unkBaseOffset + lane * step;
+      const outerR = innerR + thickness;
+      laneMap.set(index, { lane, innerR, outerR, midR: (innerR + outerR) / 2 });
+      if (outerR > maxOuterR) maxOuterR = outerR;
+      if (innerR < minInnerR) minInnerR = innerR;
+    }
+
+    // Reverse lanes stack inward from backboneR - 4
+    for (const [index, lane] of revPacked.assignments.entries()) {
+      const outerR = backboneR - 4 - lane * step;
+      const innerR = Math.max(46, outerR - thickness);
+      laneMap.set(index, { lane, innerR, outerR, midR: (innerR + outerR) / 2 });
+      if (innerR < minInnerR) minInnerR = innerR;
+    }
+
+    return { laneMap, maxOuterR, minInnerR, thickness };
+  }
+
+  /**
+   * Computes human-friendly major and minor coordinate ticks around a circular sequence.
+   */
+  static computeScaleTicks(length) {
+    if (!length || length <= 0) return { major: [], minor: [], step: 1 };
+    const targetMajors = 8;
+    const rawStep = length / targetMajors;
+    const magnitude = Math.pow(10, Math.floor(Math.log10(Math.max(1, rawStep))));
+    const candidates = [1, 2, 2.5, 5, 10].map(m => m * magnitude);
+    let step = candidates.find(c => c >= rawStep) || candidates[candidates.length - 1];
+    step = Math.max(1, Math.round(step));
+
+    const minorStep = step >= 5 ? Math.max(1, Math.round(step / 5)) : 0;
+    const major = [{ pos: 1, label: '1' }];
+
+    for (let pos = step; pos < length; pos += step) {
+      // Avoid crowding position 1 at 12 o'clock
+      if (length - pos < step * 0.35) break;
+      major.push({ pos, label: PlasmidMapEngine.formatBpTick(pos, length) });
+    }
+
+    const minor = [];
+    if (minorStep > 0 && length / minorStep <= 160) {
+      const majorSet = new Set(major.map(t => t.pos));
+      for (let pos = minorStep; pos < length; pos += minorStep) {
+        if (!majorSet.has(pos) && pos !== 1) minor.push(pos);
+      }
+    }
+
+    return { major, minor, step };
+  }
+
+  static formatBpTick(pos, totalLength) {
+    if (totalLength >= 10000 && pos % 1000 === 0) {
+      return `${pos / 1000} kb`;
+    }
+    if (totalLength >= 4000 && pos % 500 === 0) {
+      return `${(pos / 1000).toFixed(pos % 1000 === 0 ? 0 : 1)} kb`;
+    }
+    return pos.toLocaleString();
+  }
+
+  /**
+   * Smart anti-collision radial callout label layout for features and restriction sites.
+   * Splits labels into right and left hemispheres, enforces minimum vertical spacing,
+   * clamps cleanly within canvas bounds, and returns elbow leader-line coordinates.
+   */
+  static computeRadialLabels(items, options = {}) {
+    const {
+      cx = 310,
+      cy = 280,
+      labelRadius = 195,
+      minY = 24,
+      maxY = 536,
+      minGap = 15,
+      maxPerSide = 22,
+      elbowLength = 14,
+      leftEdge = 16,
+      rightEdge = 604,
+    } = options;
+
+    if (!items || !items.length) return [];
+
+    const right = [];
+    const left = [];
+
+    for (const item of items) {
+      const cos = Math.cos(item.angle);
+      const sin = Math.sin(item.angle);
+      const anchorX = cx + item.anchorR * cos;
+      const anchorY = cy + item.anchorR * sin;
+      const elbowR = Math.max(labelRadius, item.anchorR + 12);
+      const targetX = cx + elbowR * cos;
+      const targetY = cy + elbowR * sin;
+      const placed = {
+        ...item,
+        anchorX,
+        anchorY,
+        targetX,
+        targetY,
+        y: targetY,
+        side: cos >= 0 ? 'right' : 'left',
+      };
+      if (cos >= 0) right.push(placed);
+      else left.push(placed);
+    }
+
+    const layoutSide = (sideItems, isRight) => {
+      if (!sideItems.length) return [];
+      // If too many labels for one side, keep highest priority (selected > unique enzyme > larger feature)
+      let active = sideItems;
+      if (active.length > maxPerSide) {
+        active = [...sideItems].sort((a, b) => (b.priority || 0) - (a.priority || 0)).slice(0, maxPerSide);
+      }
+
+      active.sort((a, b) => a.targetY - b.targetY);
+
+      const availableHeight = maxY - minY;
+      const gap = active.length > 1 ? Math.min(minGap, availableHeight / (active.length - 1)) : minGap;
+
+      // Forward sweep: push overlapping labels downward
+      for (let i = 0; i < active.length; i++) {
+        if (i === 0) {
+          active[i].y = Math.max(minY, Math.min(maxY, active[i].targetY));
+        } else {
+          active[i].y = Math.max(active[i].targetY, active[i - 1].y + gap);
+        }
+      }
+
+      // Backward sweep: pull back up if overflowed bottom
+      if (active[active.length - 1].y > maxY) {
+        active[active.length - 1].y = maxY;
+        for (let i = active.length - 2; i >= 0; i--) {
+          if (active[i].y > active[i + 1].y - gap) {
+            active[i].y = active[i + 1].y - gap;
+          }
+        }
+      }
+
+      // Clamp top just in case
+      if (active[0].y < minY) {
+        active[0].y = minY;
+        for (let i = 1; i < active.length; i++) {
+          if (active[i].y < active[i - 1].y + gap) {
+            active[i].y = active[i - 1].y + gap;
+          }
+        }
+      }
+
+      // Compute clean elbow x outside the ring at each label's final y
+      const clearR = labelRadius + 6;
+      return active.map(label => {
+        const dy = label.y - cy;
+        const ringHalfWidth = Math.abs(dy) < clearR ? Math.sqrt(clearR * clearR - dy * dy) : 0;
+        const minRingX = isRight ? cx + Math.max(ringHalfWidth, 24) : cx - Math.max(ringHalfWidth, 24);
+        const kneeX = isRight
+          ? Math.min(rightEdge - 70, Math.max(label.targetX, minRingX))
+          : Math.max(leftEdge + 70, Math.min(label.targetX, minRingX));
+        const textX = isRight ? kneeX + elbowLength : kneeX - elbowLength;
+        return {
+          ...label,
+          kneeX,
+          textX,
+          textAnchor: isRight ? 'start' : 'end',
+          points: `${PlasmidMapEngine.formatCoord(label.anchorX)},${PlasmidMapEngine.formatCoord(label.anchorY)} ${PlasmidMapEngine.formatCoord(kneeX)},${PlasmidMapEngine.formatCoord(label.y)} ${PlasmidMapEngine.formatCoord(textX - (isRight ? 3 : -3))},${PlasmidMapEngine.formatCoord(label.y)}`,
+        };
+      });
+    };
+
+    return [...layoutSide(right, true), ...layoutSide(left, false)];
+  }
+
+  /**
+   * Builds inner GC% ring SVG path (above-mean fill and below-mean fill relative to baseR).
+   */
+  static buildGCRingPaths(profile, cx, cy, baseR, amplitude = 16, rotationDeg = 0) {
+    const { bins, mean } = profile || {};
+    if (!bins || bins.length < 3) return { abovePath: '', belowPath: '', meanPath: '' };
+
+    const count = bins.length;
+    const clampDelta = v => Math.max(-1, Math.min(1, (v - mean) / 0.25));
+    const pt = (r, idx) => {
+      const angle = PlasmidMapEngine.baseToAngle((idx + 0.5) / count, 1, rotationDeg);
+      const p = PlasmidMapEngine.polarToCartesian(cx, cy, r, angle);
+      return `${PlasmidMapEngine.formatCoord(p.x)},${PlasmidMapEngine.formatCoord(p.y)}`;
+    };
+
+    const buildBand = radiusFn => {
+      const outerCoords = [];
+      const innerCoords = [];
+      for (let i = 0; i < count; i++) {
+        outerCoords.push(`${i === 0 ? 'M' : 'L'} ${pt(radiusFn(bins[i]), i)}`);
+      }
+      outerCoords.push('Z');
+      for (let i = count - 1; i >= 0; i--) {
+        innerCoords.push(`${i === count - 1 ? 'M' : 'L'} ${pt(baseR, i)}`);
+      }
+      innerCoords.push('Z');
+      return `${outerCoords.join(' ')} ${innerCoords.join(' ')}`;
+    };
+
+    const abovePath = buildBand(v => baseR + Math.max(0, clampDelta(v)) * amplitude);
+    const belowPath = buildBand(v => baseR + Math.min(0, clampDelta(v)) * amplitude);
+    const meanPath = PlasmidMapEngine.arcPath(0, 1, 1, baseR, cx, cy, rotationDeg);
+    return { abovePath, belowPath, meanPath };
+  }
+
+  /**
+   * Resolves enzyme list from RestrictionEnzymeDatabase (when available) or fallback set.
+   */
+  static getEnzymeCatalog(enzymeDb = null) {
+    if (enzymeDb && typeof enzymeDb.getAll === 'function') {
+      return enzymeDb.getAll();
+    }
+    return FALLBACK_ENZYMES.map(e => {
+      const rev = PlasmidMapEngine.reverseComplement(e.recognition);
+      const overhangType = e.topCut === e.bottomCut ? 'blunt' : e.topCut < e.bottomCut ? "5'_overhang" : "3'_overhang";
+      return {
+        ...e,
+        recognitionLength: e.recognition.length,
+        isPalindromic: e.recognition === rev,
+        commercial: true,
+        nicking: false,
+        overhangType,
+        overhangLength: Math.abs(e.topCut - e.bottomCut),
+        cutsOutsideSite:
+          e.topCut < 0 || e.topCut > e.recognition.length || e.bottomCut < 0 || e.bottomCut > e.recognition.length,
+        aliases: [],
+        isoschizomers: [],
+      };
+    });
+  }
+
+  static formatRecognitionPattern(enzyme) {
+    if (!enzyme || !enzyme.recognition) return '';
+    const rec = enzyme.recognition;
+    const { topCut, bottomCut } = enzyme;
+    if (topCut === null || bottomCut === null) return `${rec} (nick)`;
+    if (topCut >= 0 && topCut <= rec.length && !enzyme.cutsOutsideSite) {
+      return `${rec.slice(0, topCut)}^${rec.slice(topCut)}`;
+    }
+    const topRel = topCut - rec.length;
+    const botRel = bottomCut - rec.length;
+    return `${rec} (${topRel}/${botRel})`;
+  }
+
+  static _buildIUPACRegex(motif) {
+    let pattern = '';
+    for (const ch of motif.toUpperCase()) {
+      pattern += IUPAC_REGEX_MAP[ch] || ch;
+    }
+    return new RegExp(pattern, 'g');
+  }
+
+  /**
+   * Circular-aware restriction site finder.
+   * Scans `sequence + sequence.slice(0, recLen - 1)` so sites crossing the circular
+   * origin (N -> 1) are accurately detected without duplicate hits.
+   *
+   * Returns an array of enzyme summaries:
+   *   `[{ enzyme, cuts, sites: [{ enzyme, position, start, end, cutPos, topCut0, bottomCut0, strand, wrapsOrigin, segments, site }] }]`
+   */
+  static findCircularRestrictionSites(sequence, options = {}) {
+    const seqUpper = typeof sequence === 'string' ? sequence.toUpperCase() : '';
+    const length = seqUpper.length;
+    if (!length) return [];
+
+    const {
+      enzymeDb = null,
+      preset = 'unique',
+      query = '',
+      maxCuts = preset === 'unique' ? 1 : 3,
+      includeZeroCuts = false,
+      specificEnzymes = null,
+    } = options;
+
+    const catalog = PlasmidMapEngine.getEnzymeCatalog(enzymeDb);
+    const trimmedQuery = String(query || '')
+      .trim()
+      .toLowerCase();
+
+    let candidates = catalog.filter(e => !e.nicking && e.recognitionLength >= 4 && e.recognitionLength <= length);
+
+    // Deduplicate product variants like EcoRI-HF when canonical EcoRI exists
+    candidates = candidates.filter(e => !/-HFv?2?$|-v2$/i.test(e.name));
+
+    if (Array.isArray(specificEnzymes) && specificEnzymes.length > 0) {
+      const wanted = new Set(specificEnzymes.map(n => String(n).toLowerCase()));
+      candidates = candidates.filter(e => wanted.has(e.name.toLowerCase()));
+    } else if (trimmedQuery) {
+      candidates = candidates.filter(
+        e =>
+          e.name.toLowerCase().includes(trimmedQuery) ||
+          e.recognition.toLowerCase().includes(trimmedQuery) ||
+          (e.aliases || []).some(a => a.toLowerCase().includes(trimmedQuery))
+      );
+    } else if (preset === 'common') {
+      const set = new Set(COMMON_CLONING_ENZYMES.map(n => n.toLowerCase()));
+      candidates = candidates.filter(e => set.has(e.name.toLowerCase()));
+    } else if (preset === 'typeIIs') {
+      const set = new Set(TYPE_IIS_CLONING_ENZYMES.map(n => n.toLowerCase()));
+      candidates = candidates.filter(e => e.isotype === 'typeIIs' || set.has(e.name.toLowerCase()));
+    } else if (preset === 'blunt') {
+      candidates = candidates.filter(
+        e => e.commercial && e.overhangType === 'blunt' && e.recognitionLength >= 6 && /^[ACGT]+$/.test(e.recognition)
+      );
+    } else if (preset === 'unique') {
+      // SnapGene-style canonical non-degenerate 6+ bp commercial enzymes
+      candidates = candidates.filter(e => e.commercial && e.recognitionLength >= 6 && /^[ACGT]+$/.test(e.recognition));
+    } else {
+      // 'all': commercial 6+ bp (including IUPAC motifs)
+      candidates = candidates.filter(e => e.commercial && e.recognitionLength >= 6);
+    }
+
+    // Collapse isoschizomers (and neoschizomers in canonical unique/blunt presets) keeping classic cloning names first
+    if (!trimmedQuery && !specificEnzymes) {
+      const commonRank = new Set(COMMON_CLONING_ENZYMES.map(n => n.toLowerCase()));
+      const collapseByRecognition = preset === 'unique' || preset === 'blunt';
+      const byKey = new Map();
+      for (const enzyme of candidates) {
+        const key = collapseByRecognition
+          ? enzyme.recognitionKey || enzyme.recognition
+          : enzyme.cleavageKey || `${enzyme.recognition}:${enzyme.topCut}:${enzyme.bottomCut}`;
+        const existing = byKey.get(key);
+        if (!existing) {
+          byKey.set(key, enzyme);
+        } else {
+          const curCommon = commonRank.has(enzyme.name.toLowerCase());
+          const prevCommon = commonRank.has(existing.name.toLowerCase());
+          if ((curCommon && !prevCommon) || (curCommon === prevCommon && enzyme.name < existing.name)) {
+            byKey.set(key, enzyme);
+          }
+        }
+      }
+      candidates = Array.from(byKey.values());
+    }
+
+    const maxRecLen = candidates.reduce((m, e) => Math.max(m, e.recognitionLength), 0);
+    const extended = maxRecLen > 1 ? seqUpper + seqUpper.slice(0, maxRecLen - 1) : seqUpper;
+    const commonOrder = new Map(COMMON_CLONING_ENZYMES.map((n, i) => [n.toLowerCase(), i]));
+
+    const results = [];
+
+    for (const enzyme of candidates) {
+      const sites = PlasmidMapEngine._scanEnzymeCircular(extended, length, enzyme);
+      if (sites.length === 0 && !includeZeroCuts) continue;
+      if (maxCuts > 0 && sites.length > maxCuts) continue;
+      results.push({
+        enzyme,
+        name: enzyme.name,
+        recognition: enzyme.recognition,
+        pattern: PlasmidMapEngine.formatRecognitionPattern(enzyme),
+        overhangType: enzyme.overhangType,
+        overhangLength: enzyme.overhangLength,
+        isotype: enzyme.isotype,
+        cuts: sites.length,
+        isUnique: sites.length === 1,
+        sites,
+      });
+    }
+
+    // Sort: unique cutters first (classic cloning enzymes prioritized), then by cut count & position
+    results.sort((a, b) => {
+      if (a.cuts !== b.cuts) return a.cuts - b.cuts;
+      const rankA = commonOrder.has(a.name.toLowerCase()) ? commonOrder.get(a.name.toLowerCase()) : 9999;
+      const rankB = commonOrder.has(b.name.toLowerCase()) ? commonOrder.get(b.name.toLowerCase()) : 9999;
+      if (rankA !== rankB) return rankA - rankB;
+      const posA = a.sites[0]?.cutPos ?? 0;
+      const posB = b.sites[0]?.cutPos ?? 0;
+      return posA - posB || a.name.localeCompare(b.name);
+    });
+
+    return results;
+  }
+
+  static _scanEnzymeCircular(extended, length, enzyme) {
+    const { recognition, recognitionLength, topCut, bottomCut } = enzyme;
+    const reverse = PlasmidMapEngine.reverseComplement(recognition);
+    const sites = [];
+    const seenKeys = new Set();
+
+    const collect = (motif, strand, topOffset, bottomOffset) => {
+      const pushHit = (idx, matchedText) => {
+        if (idx >= length) return;
+        const topCut0 = (((idx + topOffset) % length) + length) % length;
+        const bottomCut0 = (((idx + bottomOffset) % length) + length) % length;
+        const key = `${idx}:${topCut0}:${bottomCut0}:${strand}`;
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+
+        const start = idx + 1;
+        const end = ((idx + recognitionLength - 1) % length) + 1;
+        const wrapsOrigin = idx + recognitionLength > length;
+        const segments = wrapsOrigin
+          ? [
+              { start, end: length },
+              { start: 1, end },
+            ]
+          : [{ start, end }];
+        const cutPos = topCut0 === 0 ? length : topCut0;
+
+        sites.push({
+          enzyme: enzyme.name,
+          overhangType: enzyme.overhangType,
+          overhangLength: enzyme.overhangLength,
+          pattern: PlasmidMapEngine.formatRecognitionPattern(enzyme),
+          recognition,
+          site: matchedText,
+          strand,
+          position: start,
+          start,
+          end,
+          cutPos,
+          topCut0,
+          bottomCut0,
+          wrapsOrigin,
+          segments,
+        });
+      };
+
+      if (/[^ACGT]/.test(motif)) {
+        const regex = PlasmidMapEngine._buildIUPACRegex(motif);
+        let match;
+        while ((match = regex.exec(extended)) !== null) {
+          if (match.index >= length) break;
+          pushHit(match.index, match[0]);
+          regex.lastIndex = match.index + 1;
+        }
+      } else {
+        for (let idx = extended.indexOf(motif); idx !== -1 && idx < length; idx = extended.indexOf(motif, idx + 1)) {
+          pushHit(idx, motif);
+        }
+      }
+    };
+
+    collect(recognition, '+', topCut, bottomCut);
+    if (reverse !== recognition) {
+      collect(reverse, '-', recognitionLength - bottomCut, recognitionLength - topCut);
+    }
+
+    sites.sort((a, b) => a.topCut0 - b.topCut0 || a.start - b.start);
+    return sites;
+  }
+
+  /**
+   * Computes exact circular restriction digest fragments from a list of cut sites.
+   * For a circular DNA molecule:
+   * - 0 cuts -> 1 uncut circular molecule (`length` bp)
+   * - 1 cut  -> 1 linearized full-length fragment (`length` bp)
+   * - N cuts -> N linear fragments summing strictly to `length` bp (with wrap-around fragment across origin)
+   */
+  static computeCircularDigest(length, cutSites) {
+    if (!length || length <= 0) {
+      return { cuts: [], fragments: [], circular: true };
+    }
+    const validSites = (cutSites || []).filter(s => Number.isFinite(s.topCut0));
+    if (!validSites.length) {
+      return {
+        cuts: [],
+        circular: true,
+        fragments: [
+          {
+            index: 1,
+            start: 1,
+            end: length,
+            length,
+            circular: true,
+            wrapsOrigin: false,
+            segments: [{ start: 1, end: length }],
+            leftEnzyme: null,
+            rightEnzyme: null,
+            leftOverhang: null,
+            rightOverhang: null,
+          },
+        ],
+      };
+    }
+
+    // Sort and merge cuts at identical 0-based cleavage positions
+    const sorted = [...validSites].sort((a, b) => a.topCut0 - b.topCut0);
+    const merged = [];
+    for (const site of sorted) {
+      const last = merged[merged.length - 1];
+      if (last && last.topCut0 === site.topCut0) {
+        if (!last.enzymes.includes(site.enzyme)) last.enzymes.push(site.enzyme);
+      } else {
+        merged.push({
+          topCut0: site.topCut0,
+          cutPos: site.topCut0 === 0 ? length : site.topCut0,
+          enzymes: [site.enzyme],
+          overhangType: site.overhangType,
+          overhangLength: site.overhangLength,
+        });
+      }
+    }
+
+    const fragments = [];
+    if (merged.length === 1) {
+      const cut = merged[0];
+      const enzymeLabel = cut.enzymes.join(' + ');
+      const wrapsOrigin = cut.topCut0 > 0;
+      const start = wrapsOrigin ? cut.topCut0 + 1 : 1;
+      const end = wrapsOrigin ? cut.topCut0 : length;
+      const segments = wrapsOrigin
+        ? [
+            { start, end: length },
+            { start: 1, end },
+          ]
+        : [{ start: 1, end: length }];
+      fragments.push({
+        index: 1,
+        start,
+        end,
+        length,
+        circular: false,
+        wrapsOrigin,
+        segments,
+        leftEnzyme: enzymeLabel,
+        rightEnzyme: enzymeLabel,
+        leftOverhang: cut.overhangType,
+        rightOverhang: cut.overhangType,
+      });
+      return { cuts: merged, circular: false, fragments };
+    }
+
+    for (let i = 0; i < merged.length; i++) {
+      const left = merged[i];
+      const right = merged[(i + 1) % merged.length];
+      const fragLen = i < merged.length - 1 ? right.topCut0 - left.topCut0 : length - left.topCut0 + right.topCut0;
+      if (fragLen <= 0) continue;
+      const start = (left.topCut0 % length) + 1;
+      const end = right.topCut0 === 0 ? length : right.topCut0;
+      const wrapsOrigin = start > end;
+      const segments = wrapsOrigin
+        ? [
+            { start, end: length },
+            { start: 1, end },
+          ]
+        : [{ start, end }];
+      fragments.push({
+        index: fragments.length + 1,
+        start,
+        end,
+        length: fragLen,
+        circular: false,
+        wrapsOrigin,
+        segments,
+        leftEnzyme: left.enzymes.join(' + '),
+        rightEnzyme: right.enzymes.join(' + '),
+        leftOverhang: left.overhangType,
+        rightOverhang: right.overhangType,
+      });
+    }
+
+    return { cuts: merged, circular: false, fragments };
+  }
+
+  /**
+   * Builds a clean inline mini agarose gel SVG (1 kb ladder + digest lane) for circular digests.
+   */
+  static buildMiniGelSvg(fragments, ladder = [10000, 6000, 4000, 3000, 2000, 1500, 1000, 750, 500, 250, 100]) {
+    const width = 220;
+    const height = 190;
+    const topY = 26;
+    const bottomY = 172;
+    const allSizes = [...ladder, ...(fragments || []).map(f => f.length)].filter(n => n > 0);
+    const maxLog = Math.log10(Math.max(...allSizes, 10000) * 1.25);
+    const minLog = Math.log10(Math.min(...allSizes, 100) * 0.8);
+    const sizeToY = bp => {
+      const clamped = Math.max(20, bp);
+      const frac = (maxLog - Math.log10(clamped)) / Math.max(0.1, maxLog - minLog);
+      return topY + Math.max(0, Math.min(1, frac)) * (bottomY - topY);
+    };
+
+    const ladderSvg = ladder
+      .map(bp => {
+        const y = PlasmidMapEngine.formatCoord(sizeToY(bp));
+        const label = bp >= 1000 ? `${bp / 1000}k` : String(bp);
+        const bright = bp === 3000 || bp === 1000;
+        return [
+          `<line x1="48" y1="${y}" x2="94" y2="${y}" stroke="${bright ? '#93c5fd' : '#60a5fa'}" stroke-width="${bright ? 2.4 : 1.5}" stroke-linecap="round" opacity="${bright ? 0.95 : 0.72}"/>`,
+          `<text x="42" y="${y}" dy="3" text-anchor="end" fill="#94a3b8" font-size="8.5" font-family="ui-monospace,monospace">${label}</text>`,
+        ].join('');
+      })
+      .join('');
+
+    const bandsSvg = (fragments || [])
+      .map(frag => {
+        const y = PlasmidMapEngine.formatCoord(sizeToY(frag.length));
+        const intensity = Math.min(1, Math.max(0.45, Math.log10(Math.max(100, frag.length)) / 4));
+        return `<g class="plasmid-gel-band" data-fragment="${frag.index - 1}" style="cursor:pointer">
+          <line x1="120" y1="${y}" x2="178" y2="${y}" stroke="#34d399" stroke-width="2.6" stroke-linecap="round" opacity="${intensity.toFixed(2)}"/>
+          <text x="184" y="${y}" dy="3" text-anchor="start" fill="#e2e8f0" font-size="8.5" font-family="ui-monospace,monospace">${frag.length.toLocaleString()}</text>
+          <title>#${frag.index}: ${frag.length.toLocaleString()} bp (${frag.start}–${frag.end})</title>
+        </g>`;
+      })
+      .join('');
+
+    return `<svg class="plasmid-mini-gel-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Virtual agarose gel">
+      <rect x="0" y="0" width="${width}" height="${height}" rx="8" fill="#0f172a"/>
+      <rect x="48" y="18" width="46" height="5" rx="1.5" fill="#1e293b" stroke="#334155" stroke-width="0.7"/>
+      <rect x="120" y="18" width="58" height="5" rx="1.5" fill="#1e293b" stroke="#334155" stroke-width="0.7"/>
+      <text x="71" y="13" text-anchor="middle" fill="#94a3b8" font-size="8.5" font-weight="600">Ladder</text>
+      <text x="149" y="13" text-anchor="middle" fill="#a7f3d0" font-size="8.5" font-weight="600">Digest</text>
+      ${ladderSvg}
+      ${bandsSvg}
+    </svg>`;
+  }
+
+  /**
+   * Produces a standalone, publication-ready SVG string with embedded CSS styles
+   * and explicit background fill so the exported map opens cleanly in Illustrator,
+   * Inkscape, PowerPoint, and web browsers.
+   */
+  static buildStandaloneSvg(svgElement, theme = {}) {
+    if (!svgElement) return '';
+    const clone = svgElement.cloneNode(true);
+    const viewBox = clone.getAttribute('viewBox') || '0 0 620 560';
+    const [, , vbW = '620', vbH = '560'] = viewBox.split(/\s+/);
+    const bg = theme.background || '#ffffff';
+    const textPrimary = theme.textPrimary || '#0f172a';
+    const textSecondary = theme.textSecondary || '#475569';
+    const border = theme.border || '#cbd5e1';
+    const enzymeColor = theme.enzymeColor || '#0369a1';
+    const enzymeUnique = theme.enzymeUnique || '#be123c';
+    const primerColor = theme.primerColor || '#7c3aed';
+
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('width', vbW);
+    clone.setAttribute('height', vbH);
+    clone.removeAttribute('style');
+
+    // Remove transient interactive overlays (viewport arc / hover ring) from publication export
+    clone.querySelector('#plasmidViewportArc')?.remove();
+    clone.querySelector('#plasmidSelectionArc')?.remove();
+    clone.querySelector('#plasmidDigestArc')?.remove();
+    clone.querySelector('.plasmid-backbone-hit')?.remove();
+
+    const styleEl = svgElement.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'style');
+    styleEl.textContent = [
+      `text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; fill: ${textPrimary}; }`,
+      `.plasmid-backbone { fill: none; stroke: ${border}; stroke-width: 1.5; }`,
+      `.plasmid-tick-major { stroke: ${textSecondary}; stroke-width: 1.2; }`,
+      `.plasmid-tick-minor { stroke: ${border}; stroke-width: 0.8; }`,
+      `.plasmid-tick-label { fill: ${textSecondary}; font-size: 9.5px; }`,
+      `.plasmid-center-name { fill: ${textPrimary}; font-size: 16px; font-weight: 700; }`,
+      `.plasmid-center-length { fill: ${textSecondary}; font-size: 12px; font-weight: 600; }`,
+      `.plasmid-center-meta { fill: ${textSecondary}; font-size: 10px; }`,
+      `.plasmid-feature { stroke-width: 0.9; stroke-linejoin: round; }`,
+      `.plasmid-intron-connector { fill: none; stroke: ${textSecondary}; stroke-width: 1; stroke-dasharray: 3 2; }`,
+      `.plasmid-leader-line { fill: none; stroke: ${border}; stroke-width: 0.9; }`,
+      `.plasmid-leader-line.is-enzyme { stroke: ${enzymeColor}; opacity: 0.65; }`,
+      `.plasmid-leader-line.is-unique { stroke: ${enzymeUnique}; opacity: 0.7; }`,
+      `.plasmid-callout-text { font-size: 10.5px; font-weight: 500; fill: ${textPrimary}; }`,
+      `.plasmid-callout-text.is-enzyme { font-size: 9.5px; fill: ${enzymeColor}; }`,
+      `.plasmid-callout-text.is-unique { font-size: 9.8px; font-weight: 600; fill: ${enzymeUnique}; }`,
+      `.plasmid-enzyme-tick { stroke: ${enzymeColor}; stroke-width: 1.25; }`,
+      `.plasmid-enzyme-tick.is-unique { stroke: ${enzymeUnique}; stroke-width: 1.6; }`,
+      `.plasmid-primer-arrow { fill: ${primerColor}; stroke: ${primerColor}; stroke-width: 0.6; }`,
+      `.plasmid-gc-above { fill: #10b981; fill-opacity: 0.28; stroke: #059669; stroke-width: 0.7; }`,
+      `.plasmid-gc-below { fill: #f59e0b; fill-opacity: 0.25; stroke: #d97706; stroke-width: 0.7; }`,
+      `.plasmid-gc-mean { fill: none; stroke: ${border}; stroke-width: 0.7; stroke-dasharray: 2 2; }`,
+    ].join('\n');
+
+    const bgRect = svgElement.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    bgRect.setAttribute('x', '0');
+    bgRect.setAttribute('y', '0');
+    bgRect.setAttribute('width', vbW);
+    bgRect.setAttribute('height', vbH);
+    bgRect.setAttribute('fill', bg);
+
+    clone.insertBefore(bgRect, clone.firstChild);
+    clone.insertBefore(styleEl, clone.firstChild);
+
+    const serialized =
+      typeof XMLSerializer !== 'undefined' ? new XMLSerializer().serializeToString(clone) : clone.outerHTML;
+    return `<?xml version="1.0" encoding="UTF-8"?>\n${serialized}`;
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.PlasmidMapEngine = PlasmidMapEngine;
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = PlasmidMapEngine;
+}
