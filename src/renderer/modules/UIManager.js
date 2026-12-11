@@ -661,7 +661,7 @@ class UIManager {
     section.style.display = visible ? 'flex' : 'none';
     splitter.style.display = visible && !collapsed ? 'flex' : 'none';
 
-    if (!splitter.classList.contains('active')) {
+    if (!splitter.classList.contains('resizing')) {
       const size = right ? Number(config?.get('ui.sequencePanelWidth')) : browser.getBottomSequencePanelHeight?.();
       if (size > 0) section.style.setProperty('--sequence-panel-size', `${size}px`);
       else section.style.removeProperty('--sequence-panel-size');
@@ -810,6 +810,57 @@ class UIManager {
     });
   }
 
+  bindSplitterDrag(splitter, beginResize, saveSize) {
+    let drag;
+    const position = event => (drag.vertical ? event.clientX : event.clientY);
+    const applyResize = () => {
+      drag.frame = null;
+      drag.size = drag.resize(drag.position - drag.origin);
+    };
+
+    splitter.addEventListener('pointerdown', event => {
+      if (drag || event.button !== 0 || event.target.closest('button')) return;
+      const resize = beginResize();
+      if (!resize) return;
+
+      const origin = resize.vertical ? event.clientX : event.clientY;
+      drag = { ...resize, pointerId: event.pointerId, origin, position: origin, frame: null };
+      splitter.setPointerCapture(event.pointerId);
+      splitter.classList.add('resizing');
+      document.body.style.cursor = resize.vertical ? 'col-resize' : 'row-resize';
+      document.body.style.userSelect = 'none';
+      event.preventDefault();
+    });
+
+    splitter.addEventListener('pointermove', event => {
+      if (!drag || event.pointerId !== drag.pointerId || position(event) === drag.position) return;
+      drag.position = position(event);
+      if (drag.frame === null) drag.frame = requestAnimationFrame(applyResize);
+    });
+
+    const finishResize = event => {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      if (drag.frame !== null) cancelAnimationFrame(drag.frame);
+      if (event.type === 'pointerup' && position(event) !== drag.position) {
+        drag.position = position(event);
+        applyResize();
+      } else if (drag.frame !== null) {
+        applyResize();
+      }
+
+      const { size } = drag;
+      drag = null;
+      splitter.classList.remove('resizing');
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      if (size > 0) saveSize(size);
+    };
+
+    splitter.addEventListener('pointerup', finishResize);
+    splitter.addEventListener('pointercancel', finishResize);
+    splitter.addEventListener('lostpointercapture', finishResize);
+  }
+
   initializeSplitter() {
     const splitter = document.getElementById('splitter');
     const sequence = document.getElementById('sequenceDisplaySection');
@@ -819,10 +870,10 @@ class UIManager {
     const browser = this.genomeBrowser;
     const isRight = () => viewer.dataset.sequenceDock === 'right';
     const panelSize = () => (isRight() ? sequence.offsetWidth : sequence.offsetHeight);
-    const resize = size => {
-      const right = isRight();
-      const max = right ? viewer.clientWidth * 0.65 : Math.min(viewer.clientHeight * 0.65, window.innerHeight * 0.6);
-      const min = Math.min(right ? 240 : 150, max);
+    const maxSize = () =>
+      isRight() ? viewer.clientWidth * 0.65 : Math.min(viewer.clientHeight * 0.65, window.innerHeight * 0.6);
+    const resize = (size, max) => {
+      const min = Math.min(isRight() ? 240 : 150, max);
       const constrained = Math.round(Math.min(max, Math.max(min, size)));
       sequence.style.setProperty('--sequence-panel-size', `${constrained}px`);
       return constrained;
@@ -844,38 +895,22 @@ class UIManager {
     splitter.setAttribute('data-i18n-copy-attrs', 'aria-label');
     splitter.setAttribute('aria-controls', sequence.id);
 
-    let drag;
-    splitter.addEventListener('mousedown', event => {
-      if (event.button !== 0) return;
-      drag = { origin: isRight() ? event.clientX : event.clientY, startSize: panelSize() };
-      splitter.classList.add('active');
-      document.body.style.cursor = isRight() ? 'col-resize' : 'row-resize';
-      document.body.style.userSelect = 'none';
-      event.preventDefault();
-    });
-
-    document.addEventListener('mousemove', event => {
-      if (!drag) return;
-      const position = isRight() ? event.clientX : event.clientY;
-      drag.size = resize(drag.startSize + drag.origin - position);
-    });
-
-    document.addEventListener('mouseup', () => {
-      if (!drag) return;
-      const { size } = drag;
-      drag = null;
-      splitter.classList.remove('active');
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-      if (size > 0) saveSize(size);
-    });
+    this.bindSplitterDrag(
+      splitter,
+      () => {
+        const start = panelSize();
+        const max = maxSize();
+        return { vertical: isRight(), resize: delta => resize(start - delta, max) };
+      },
+      saveSize
+    );
 
     splitter.addEventListener('keydown', event => {
       const grow = isRight() ? 'ArrowLeft' : 'ArrowUp';
       const shrink = isRight() ? 'ArrowRight' : 'ArrowDown';
       if (event.key === 'Home') saveSize(null);
-      else if (event.key === grow) saveSize(resize(panelSize() + 20));
-      else if (event.key === shrink) saveSize(resize(panelSize() - 20));
+      else if (event.key === grow) saveSize(resize(panelSize() + 20, maxSize()));
+      else if (event.key === shrink) saveSize(resize(panelSize() - 20, maxSize()));
       else return;
       event.preventDefault();
     });
@@ -1703,177 +1738,71 @@ class UIManager {
     }
   }
 
-  // Initialize sidebar splitter functionality - inspired by track splitter
   initializeSidebarSplitter() {
-    console.log('🔧 Initializing sidebar splitter...');
-
     const splitter = document.getElementById('sidebarSplitter');
     const sidebar = document.getElementById('sidebar');
-    const viewerContainer = document.getElementById('viewerContainer');
+    if (!splitter || !sidebar) return;
 
-    console.log('Splitter elements found:', {
-      splitter: !!splitter,
-      sidebar: !!sidebar,
-      viewerContainer: !!viewerContainer,
-    });
-
-    if (!splitter || !sidebar || !viewerContainer) {
-      console.warn('Sidebar splitter elements not found');
-      return;
-    }
-
-    console.log('✅ Sidebar splitter initialized successfully');
-
-    let isResizing = false;
-    let startX = 0;
-    let startWidth = 0;
-
-    const startResize = e => {
-      isResizing = true;
-      startX = e.clientX || (e.touches && e.touches[0].clientX);
-      startWidth = sidebar.offsetWidth;
-
-      // Add visual feedback (like track splitter)
-      splitter.classList.add('resizing');
-      document.body.style.cursor = 'col-resize';
-      document.body.style.userSelect = 'none';
-
-      e.preventDefault();
+    const maxWidth = () =>
+      Math.min(window.innerWidth * 0.5, parseFloat(getComputedStyle(sidebar).maxWidth) || Infinity);
+    const setWidth = (width, max) => {
+      const constrained = Math.round(Math.max(200, Math.min(max, width)));
+      sidebar.style.width = `${constrained}px`;
+      return constrained;
     };
-
-    const doResize = e => {
-      if (!isResizing) return;
-
-      const currentX = e.clientX || (e.touches && e.touches[0].clientX);
-      const deltaX = currentX - startX;
-      const requestedWidth = startWidth + deltaX;
-      const maxWidth = window.innerWidth * 0.5;
-      const newWidth = Math.max(200, Math.min(maxWidth, requestedWidth));
-
-      // Debug logging for resize operations
-      if (requestedWidth !== newWidth) {
-        console.log(
-          `🔧 Sidebar resize constrained: ${requestedWidth}px -> ${newWidth}px (max: ${maxWidth}px, screen: ${window.innerWidth}px)`
-        );
-      }
-
-      // Update sidebar width
-      sidebar.style.width = `${newWidth}px`;
-      sidebar.dataset.previousWidth = sidebar.style.width;
-
-      e.preventDefault();
-    };
-
-    const stopResize = () => {
-      if (!isResizing) return;
-
-      isResizing = false;
-
-      // Remove visual feedback
-      splitter.classList.remove('resizing');
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-
-      // Save the new width to localStorage
-      localStorage.setItem('sidebarWidth', sidebar.style.width);
-
-      // Trigger resize event for any dependent components
-      window.dispatchEvent(new Event('resize'));
-    };
-
-    // Auto-reset to default width on double-click
-    const autoResetWidth = () => {
-      // Add visual feedback
-      splitter.classList.add('auto-resetting');
-
-      // Reset to default width with smooth transition
-      sidebar.style.transition = 'width 0.3s ease';
-      sidebar.style.width = '280px';
-      sidebar.dataset.previousWidth = '280px';
-
-      // Save the reset width
-      localStorage.setItem('sidebarWidth', '280px');
-
-      // Trigger resize event
-      window.dispatchEvent(new Event('resize'));
-
-      // Remove transition and animation classes after animation completes
-      setTimeout(() => {
-        sidebar.style.transition = '';
-        splitter.classList.remove('auto-resetting');
-      }, 300);
-    };
-
-    // Mouse events
-    splitter.addEventListener('mousedown', startResize);
-    document.addEventListener('mousemove', doResize);
-    document.addEventListener('mouseup', stopResize);
-
-    // Touch events for mobile
-    splitter.addEventListener('touchstart', startResize, { passive: false });
-    document.addEventListener('touchmove', doResize, { passive: false });
-    document.addEventListener('touchend', stopResize);
-
-    // Double-click for auto-reset
-    splitter.addEventListener('dblclick', autoResetWidth);
-
-    // Make splitter focusable for keyboard navigation
-    splitter.setAttribute('tabindex', '0');
-    splitter.addEventListener('keydown', e => {
-      const step = 10; // pixels to move per keypress
-      let deltaX = 0;
-
-      switch (e.key) {
-        case 'ArrowLeft':
-          deltaX = -step;
-          break;
-        case 'ArrowRight':
-          deltaX = step;
-          break;
-        case 'Home':
-          autoResetWidth();
-          e.preventDefault();
-          return;
-        default:
-          return;
-      }
-
-      e.preventDefault();
-
-      // Apply keyboard movement
-      const currentWidth = sidebar.offsetWidth;
-      const requestedWidth = currentWidth + deltaX;
-      const maxWidth = window.innerWidth * 0.5;
-      const newWidth = Math.max(200, Math.min(maxWidth, requestedWidth));
-
-      // Debug logging for keyboard resize
-      if (requestedWidth !== newWidth) {
-        console.log(
-          `⌨️ Sidebar keyboard resize constrained: ${requestedWidth}px -> ${newWidth}px (max: ${maxWidth}px, screen: ${window.innerWidth}px)`
-        );
-      }
-
-      sidebar.style.width = `${newWidth}px`;
+    const saveWidth = () => {
       sidebar.dataset.previousWidth = sidebar.style.width;
       localStorage.setItem('sidebarWidth', sidebar.style.width);
       window.dispatchEvent(new Event('resize'));
+    };
+
+    this.bindSplitterDrag(
+      splitter,
+      () => {
+        if (sidebar.classList.contains('collapsed')) return null;
+        const start = sidebar.offsetWidth;
+        const max = maxWidth();
+        return { vertical: true, resize: delta => setWidth(start + delta, max) };
+      },
+      saveWidth
+    );
+
+    const resetWidth = () => {
+      if (sidebar.classList.contains('collapsed')) return;
+      setWidth(280, maxWidth());
+      saveWidth();
+    };
+
+    splitter.addEventListener('dblclick', resetWidth);
+    splitter.tabIndex = 0;
+    splitter.setAttribute('role', 'separator');
+    splitter.setAttribute('aria-orientation', 'vertical');
+    splitter.setAttribute('aria-controls', sidebar.id);
+    splitter.setAttribute('aria-label', 'Resize sidebar');
+    splitter.setAttribute('data-i18n-copy-attrs', 'aria-label');
+    splitter.addEventListener('keydown', event => {
+      if (event.target !== splitter || sidebar.classList.contains('collapsed')) return;
+      if (event.key === 'Home') {
+        resetWidth();
+      } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        const delta = event.key === 'ArrowLeft' ? -10 : 10;
+        setWidth(sidebar.offsetWidth + delta, maxWidth());
+        saveWidth();
+      } else {
+        return;
+      }
+      event.preventDefault();
     });
 
-    // Restore saved width on initialization
     this.restoreSidebarWidth();
 
-    // Handle window resize to adjust sidebar constraints dynamically
     window.addEventListener('resize', () => {
-      const currentSidebarWidth = sidebar.offsetWidth;
-      const newMaxWidth = window.innerWidth * 0.5;
-
-      // If current sidebar width exceeds new screen constraints, adjust it
-      if (currentSidebarWidth > newMaxWidth) {
-        const constrainedWidth = Math.max(200, newMaxWidth);
-        sidebar.style.width = `${constrainedWidth}px`;
+      if (splitter.classList.contains('resizing') || sidebar.classList.contains('collapsed')) return;
+      const max = maxWidth();
+      if (sidebar.offsetWidth > max) {
+        setWidth(max, max);
         sidebar.dataset.previousWidth = sidebar.style.width;
-        localStorage.setItem('sidebarWidth', `${constrainedWidth}px`);
-        console.log(`📺 Screen resized: Sidebar adjusted from ${currentSidebarWidth}px to ${constrainedWidth}px`);
+        localStorage.setItem('sidebarWidth', sidebar.style.width);
       }
     });
   }

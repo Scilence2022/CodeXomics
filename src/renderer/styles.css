@@ -5,9 +5,12 @@
   --splitter-line-active-color: var(--primary-color, #3b82f6);
 }
 
-.sidebar-splitter,
-.chat-dock-splitter,
-.tasks-dock-splitter {
+.splitter[aria-orientation='vertical'] {
+  height: auto;
+  align-self: stretch;
+}
+
+:is(.sidebar-splitter, .chat-dock-splitter, .tasks-dock-splitter, .splitter[aria-orientation='vertical']) {
   width: var(--splitter-hit-size) !important;
   margin: 0 !important;
   background: transparent !important;
@@ -17,33 +20,28 @@
   transition: background-color 0.12s ease;
 }
 
-.sidebar-splitter::before,
-.chat-dock-splitter::before,
-.tasks-dock-splitter::before {
+:is(.sidebar-splitter, .chat-dock-splitter, .tasks-dock-splitter, .splitter[aria-orientation='vertical'])::before {
   content: '';
   width: 1px;
   height: 100%;
   background: var(--splitter-line-color);
+  border-radius: 0;
   opacity: 1;
   transition:
     background-color 0.12s ease,
     width 0.12s ease;
 }
 
-.sidebar-splitter:hover::before,
-.sidebar-splitter.resizing::before,
-.sidebar-splitter:focus::before,
-.chat-dock-splitter:hover::before,
-.chat-dock-splitter.resizing::before,
-.chat-dock-splitter:focus::before,
-.tasks-dock-splitter:hover::before,
-.tasks-dock-splitter.resizing::before,
-.tasks-dock-splitter:focus::before {
+:is(.sidebar-splitter, .chat-dock-splitter, .tasks-dock-splitter, .splitter[aria-orientation='vertical']):is(
+    :hover,
+    :focus-visible,
+    .resizing
+  )::before {
   width: 2px;
   background: var(--splitter-line-active-color);
 }
 
-.splitter {
+.splitter:not([aria-orientation='vertical']) {
   height: var(--splitter-hit-size) !important;
   margin: 0 !important;
   background: transparent !important;
@@ -53,7 +51,7 @@
   transition: background-color 0.12s ease;
 }
 
-.splitter::before {
+.splitter:not([aria-orientation='vertical'])::before {
   content: '';
   width: 100% !important;
   height: 1px !important;
@@ -65,9 +63,7 @@
     height 0.12s ease;
 }
 
-.splitter:hover::before,
-.splitter.active::before,
-.splitter:focus::before {
+.splitter:not([aria-orientation='vertical']):is(:hover, :focus-visible, .resizing)::before {
   height: 2px !important;
   background: var(--splitter-line-active-color) !important;
 }
@@ -83,11 +79,19 @@
 }
 
 .sidebar-splitter.auto-resetting,
-.splitter.active,
 .chat-dock-splitter.resizing,
 .tasks-dock-splitter.resizing {
   background: transparent !important;
   box-shadow: none !important;
+}
+
+.sidebar-splitter,
+#splitter {
+  touch-action: none;
+}
+
+.sidebar:has(+ .sidebar-splitter.resizing) {
+  transition: none;
 }
 
 /* Welcome screen polish: keep the hero readable and away from the toolbar edge. */
