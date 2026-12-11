@@ -221,7 +221,7 @@ class StandardClaudeMCPServer extends EventEmitter {
       },
     ];
 
-    if (toolName === 'capture_screenshot') {
+    if (toolName === 'capture_snapshot' || toolName === 'capture_screenshot') {
       content.push(...this.extractScreenshotImageContent(result));
     }
 

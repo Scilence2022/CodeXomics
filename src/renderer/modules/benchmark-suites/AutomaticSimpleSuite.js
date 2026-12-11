@@ -2630,7 +2630,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction: `Capture a visible tracks screenshot as PNG and save it to ${this.buildFilePath('exported_files/benchmark_tracks.png')}.`,
         expectedResult: {
-          tool_name: 'capture_screenshot',
+          tool_name: 'capture_snapshot',
           parameters: {
             mode: 'visible',
             filePath: this.buildFilePath('exported_files/benchmark_tracks.png'),

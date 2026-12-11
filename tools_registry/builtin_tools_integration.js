@@ -770,7 +770,7 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
-    this.builtInToolsMap.set('capture_screenshot', {
+    this.builtInToolsMap.set('capture_snapshot', {
       method: 'captureScreenshot',
       category: 'file_operations',
       type: 'built-in',
@@ -1913,8 +1913,23 @@ class BuiltInToolsIntegration {
       }
     }
 
-    // Check for save view state and bookmark patterns.
+    const namesImage = /\b(screenshots?|screen\s+shots?|images?|png|jpe?g)\b/i.test(query);
+    const namesViewState = /\b(view\s+state|workspace|layout|configuration)\b/i.test(query);
+    const namesSnapshot = /\bsnapshots?\b/i.test(query) && !namesViewState;
+    const snapshotRequested =
+      /截图|截取.{0,30}(?:视图|质粒图|屏幕)/.test(query) ||
+      (!namesViewState && /\bcapture\s+.*?\b(tracks?|views?|plasmids?|application|app|window)\b/i.test(query)) ||
+      ((namesImage || namesSnapshot) &&
+        /\b(take|capture|save|export|app|application|interface|window|tracks?|viewer|view|screen|plasmids?)\b/i.test(
+          query
+        ));
+    if (snapshotRequested) {
+      relevantTools.push({ name: 'capture_snapshot', confidence: 0.95, reason: 'Image snapshot keywords detected' });
+    }
+
+    // Saving a restorable view state is a separate action from capturing an image.
     if (
+      (!snapshotRequested || namesViewState) &&
       /\b(save|store|preserve|snapshot|capture)\s+.*?\b(view|state|workspace|layout|tracks?|configuration)\b/i.test(
         query
       )
@@ -2036,17 +2051,6 @@ class BuiltInToolsIntegration {
     // Check for export patterns
     if (/\b(export|save|download|write|output|capture|screenshot|snapshot|image)\b/i.test(query)) {
       if (
-        /\b(screenshot|screen\s+shot|snapshot|capture|image|png|jpeg|jpg)\b/i.test(query) &&
-        (/\b(app|application|interface|window|tracks?|viewer|view|screen)\b/i.test(query) ||
-          /\b(take|capture|save|export)\s+.*?\b(screenshot|screen\s+shot|snapshot|image)\b/i.test(query))
-      ) {
-        relevantTools.push({
-          name: 'capture_screenshot',
-          confidence: 0.95,
-          reason: 'Screenshot capture keywords detected',
-        });
-      }
-      if (
         /\b(open|view|show|display|preview)\s+.*?\b(image|screenshot|screen\s+shot|png|jpe?g|gif|webp|bmp|tiff?)\b/i.test(
           query
         ) ||
@@ -2113,7 +2117,7 @@ class BuiltInToolsIntegration {
         });
       }
       // Generic export pattern
-      if (!relevantTools.some(t => t.name.startsWith('export_') || t.name === 'capture_screenshot')) {
+      if (!relevantTools.some(t => t.name.startsWith('export_') || t.name === 'capture_snapshot')) {
         relevantTools.push({
           name: 'export_fasta_sequence',
           confidence: 0.7,

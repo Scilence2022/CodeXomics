@@ -1719,9 +1719,9 @@ function expandAcceptableVariants(calls) {
         });
       }
     }
-    // capture_screenshot: a tracks-targeted screenshot without an explicit
+    // capture_snapshot: a tracks-targeted screenshot without an explicit
     // mode still captures the visible tracks.
-    if (call.tool_name === 'capture_screenshot' && call.parameters?.mode === 'visible') {
+    if (call.tool_name === 'capture_snapshot' && call.parameters?.mode === 'visible') {
       const variantParameters = { ...call.parameters };
       delete variantParameters.mode;
       variantParameters.target = variantParameters.target || 'visible_tracks';

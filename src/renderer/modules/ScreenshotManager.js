@@ -1,5 +1,5 @@
 /**
- * ScreenshotManager - Captures application and genome track screenshots.
+ * ScreenshotManager - Captures image snapshots of the application, genome tracks, and plasmid view.
  */
 class ScreenshotManager {
   constructor(genomeBrowser) {
@@ -23,10 +23,23 @@ class ScreenshotManager {
     });
   }
 
+  async captureCurrentViewSnapshot(parameters = {}) {
+    if (this.genomeBrowser.plasmidView?.active) {
+      return this.captureScreenshot({ ...parameters, target: 'plasmid_view', mode: 'visible' });
+    }
+    return this.captureTracksScreenshot(parameters);
+  }
+
   async captureScreenshot(parameters = {}) {
     try {
-      const target = this.normalizeTarget(parameters.target || parameters.scope || parameters.area);
-      const mode = this.normalizeMode(parameters.mode || parameters.captureMode, target);
+      const requestedTarget = this.normalizeTarget(parameters.target || parameters.scope || parameters.area);
+      const mode = this.normalizeMode(parameters.mode || parameters.captureMode, requestedTarget);
+      const target =
+        requestedTarget === 'current_view'
+          ? this.genomeBrowser.plasmidView?.active
+            ? 'plasmid_view'
+            : 'visible_tracks'
+          : requestedTarget;
       const format = this.normalizeFormat(parameters.format || this.inferFormatFromOutputPath(parameters));
       const copyToClipboard = Boolean(parameters.copyToClipboard || parameters.copy_to_clipboard);
       const autoOpen = Boolean(
@@ -76,13 +89,12 @@ class ScreenshotManager {
         });
       }
 
-      if (target === 'visible_tracks') {
-        const element = this.getTracksElement();
-        const rect = this.getVisibleCaptureRect(element);
+      const element = await this.getSnapshotElement(target, requestedTrackType, parameters);
+      if (target === 'visible_tracks' || (target === 'plasmid_view' && mode === 'visible')) {
         return await this.captureNativeScreenshot({
           target,
           mode,
-          rect,
+          rect: this.getVisibleCaptureRect(element),
           format,
           quality,
           filePath,
@@ -96,10 +108,6 @@ class ScreenshotManager {
         });
       }
 
-      const element =
-        target === 'track'
-          ? await this.getTrackElementForCapture(requestedTrackType, parameters)
-          : this.getTracksElement();
       return await this.captureElementScreenshot(element, {
         target,
         mode,
@@ -124,14 +132,14 @@ class ScreenshotManager {
           success: false,
           canceled: true,
           error: error.message,
-          tool: 'capture_screenshot',
+          tool: 'capture_snapshot',
         };
       }
       this.showNotification(`Screenshot failed: ${error.message}`, 'error');
       return {
         success: false,
         error: error.message,
-        tool: 'capture_screenshot',
+        tool: 'capture_snapshot',
       };
     }
   }
@@ -146,7 +154,15 @@ class ScreenshotManager {
       return 'full_application';
     }
 
-    if (['visible_tracks', 'visible_track', 'current_view', 'visible_view', 'viewer'].includes(normalized)) {
+    if (['current_view', 'visible_view', 'viewer'].includes(normalized)) {
+      return 'current_view';
+    }
+
+    if (['plasmid_view', 'plasmid_map', 'plasmid'].includes(normalized)) {
+      return 'plasmid_view';
+    }
+
+    if (['visible_tracks', 'visible_track'].includes(normalized)) {
       return 'visible_tracks';
     }
 
@@ -170,8 +186,7 @@ class ScreenshotManager {
   }
 
   normalizeMode(mode, target) {
-    // Both are native captures of what is on screen; there is no "full" variant of them.
-    if (target === 'full_application' || target === 'visible_tracks') return 'visible';
+    if (['full_application', 'current_view', 'visible_tracks'].includes(target)) return 'visible';
     const normalized = String(mode || 'full')
       .trim()
       .toLowerCase()
@@ -360,10 +375,33 @@ class ScreenshotManager {
     );
   }
 
+  async getSnapshotElement(target, trackType, parameters) {
+    if (target === 'track') return this.getTrackElementForCapture(trackType, parameters);
+    if (target === 'plasmid_view') return this.getPlasmidViewElement();
+    return this.getTracksElement();
+  }
+
+  getPlasmidViewElement() {
+    const plasmidView = this.genomeBrowser.plasmidView;
+    if (!plasmidView?.active) {
+      throw new Error('Switch to Plasmid View before capturing a plasmid view snapshot');
+    }
+    const element = plasmidView.circular
+      ? document.getElementById('plasmidView')
+      : this.getBottomSequenceTrackElement();
+    if (!this.isElementVisible(element)) {
+      throw new Error('No rendered plasmid view is available to capture');
+    }
+    return element;
+  }
+
   getTracksElement() {
     const element = document.getElementById('genomeViewer');
     if (!element) {
       throw new Error('Genome viewer element was not found');
+    }
+    if (element.hidden) {
+      throw new Error('Genome tracks are hidden. Switch to Genome View or capture the current view.');
     }
     if (!element.children || element.children.length === 0) {
       throw new Error('No rendered tracks are available to capture');
@@ -904,7 +942,7 @@ class ScreenshotManager {
     const capturedMode = fallback === 'native_visible' ? 'visible' : mode;
     return {
       success: true,
-      tool: 'capture_screenshot',
+      tool: 'capture_snapshot',
       message: destination,
       target,
       mode: capturedMode,
@@ -944,9 +982,10 @@ class ScreenshotManager {
   }
 
   getDialogTitle(target) {
-    if (target === 'full_application') return 'Save Full Application Screenshot';
-    if (target === 'track') return 'Save Track Screenshot';
-    return 'Save Tracks Screenshot';
+    if (target === 'full_application') return 'Save Full Application Snapshot';
+    if (target === 'plasmid_view') return 'Save Plasmid View Snapshot';
+    if (target === 'track') return 'Save Track Snapshot';
+    return 'Save Tracks Snapshot';
   }
 
   async renderElementToDataUrl(element, options) {
@@ -1397,7 +1436,7 @@ class ScreenshotManager {
     return {
       success: true,
       partial: failedTracks.length > 0,
-      tool: 'capture_screenshot',
+      tool: 'capture_snapshot',
       message,
       target: 'track',
       trackType: 'all',
@@ -1440,7 +1479,7 @@ class ScreenshotManager {
         throw error;
       }
 
-      console.warn('[ScreenshotManager] Full track composition failed; using native visible capture:', error);
+      console.warn('[ScreenshotManager] Full composition failed; using native visible capture:', error);
       return this.captureVisibleElement(element, { ...options, fallback: 'native_visible' });
     }
   }

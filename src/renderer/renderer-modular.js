@@ -1277,9 +1277,9 @@ class GenomeBrowser {
       this.uiManager.closeExportDropdown();
       this.screenshotManager.captureFullApplicationScreenshot();
     });
-    document.getElementById('captureTracksScreenshotBtn').addEventListener('click', () => {
+    document.getElementById('captureCurrentViewSnapshotBtn').addEventListener('click', () => {
       this.uiManager.closeExportDropdown();
-      this.screenshotManager.captureTracksScreenshot();
+      this.screenshotManager.captureCurrentViewSnapshot();
     });
     // Export configuration button with error handling - use setTimeout to ensure DOM is ready
     setTimeout(() => {
@@ -3480,8 +3480,8 @@ class GenomeBrowser {
     ipcRenderer.on('menu-capture-full-screenshot', () => {
       this.screenshotManager.captureFullApplicationScreenshot();
     });
-    ipcRenderer.on('menu-capture-tracks-screenshot', () => {
-      this.screenshotManager.captureTracksScreenshot();
+    ipcRenderer.on('menu-capture-current-view-snapshot', () => {
+      this.screenshotManager.captureCurrentViewSnapshot();
     });
     ipcRenderer.on('menu-export-configure', () => {
       this.exportManager.showExportConfigDialog();

@@ -226,7 +226,7 @@ const allowedListenChannels = [
   'menu-export-current-view',
   'menu-export-configure',
   'menu-capture-full-screenshot',
-  'menu-capture-tracks-screenshot',
+  'menu-capture-current-view-snapshot',
   'action-copy-sequence',
   'action-copy-reverse-complement-sequence',
   'action-cut-sequence',

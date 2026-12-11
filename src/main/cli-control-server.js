@@ -375,7 +375,8 @@ class CliControlServer {
   }
 
   async _callTool(connection, rpcId, params) {
-    const name = typeof params.name === 'string' ? params.name : '';
+    const requestedName = typeof params.name === 'string' ? params.name : '';
+    const name = requestedName === 'capture_screenshot' ? 'capture_snapshot' : requestedName;
     const args =
       params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
         ? params.arguments

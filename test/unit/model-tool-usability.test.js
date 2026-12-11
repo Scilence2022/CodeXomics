@@ -22,7 +22,7 @@ describe('model-facing tool contracts', () => {
     ['列出已加载的文件', 'get_loaded_files_list'],
     ['关闭当前标签页', 'close_tab'],
     ['保存当前视图', 'save_view_state'],
-    ['截取当前视图', 'capture_screenshot'],
+    ['截取当前视图', 'capture_snapshot'],
   ])('grounds the first action for %s', (query, name) => {
     expect(adapter.selectRelevantTools(query, {}, 1)[0].name).toBe(name);
   });
@@ -55,9 +55,9 @@ describe('model-facing tool contracts', () => {
 
   it('uses attached schemas in native mode and supplies all fields in text mode', async () => {
     const options = { selectionLimit: 1, nativeFunctionCalling: true };
-    const native = await adapter.generateDynamicSystemPrompt('capture_screenshot', {}, options);
+    const native = await adapter.generateDynamicSystemPrompt('capture_snapshot', {}, options);
     const text = await adapter.generateDynamicSystemPrompt(
-      'capture_screenshot',
+      'capture_snapshot',
       {},
       { ...options, nativeFunctionCalling: false }
     );
@@ -213,7 +213,7 @@ describe('model-facing tool contracts', () => {
     for (const name of [
       'get_current_state',
       'get_genome_info',
-      'capture_screenshot',
+      'capture_snapshot',
       'load_operon_file',
       'find_pathway_genes',
       'show_metabolic_pathway',

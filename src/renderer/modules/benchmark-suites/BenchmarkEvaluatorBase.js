@@ -64,6 +64,7 @@ class BenchmarkEvaluatorBase {
   canonicalizeToolName(name) {
     const normalized = this.normalizeToolName(name);
     const aliases = {
+      capture_screenshot: 'capture_snapshot',
       load_genome: 'load_genome_file',
       load_fasta: 'load_genome_file',
       load_fasta_file: 'load_genome_file',

@@ -53,7 +53,7 @@ sample_usages:
 relationships:
   depends_on: []
   conflicts_with: []
-  enhances: ['capture_screenshot']
+  enhances: ['capture_snapshot']
   alternatives: []
   prerequisites: []
   follow_up: []

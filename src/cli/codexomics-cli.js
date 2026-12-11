@@ -909,7 +909,9 @@ function summariseTool(tool) {
 }
 
 function findTool(tools, name) {
-  const tool = tools.find(candidate => candidate.name === name);
+  const tool =
+    tools.find(candidate => candidate.name === name) ||
+    (name === 'capture_screenshot' && tools.find(candidate => candidate.name === 'capture_snapshot'));
   if (tool) return tool;
   const suggestion = closestName(
     name,
@@ -959,7 +961,7 @@ async function commandCall(context, toolName) {
   const baseArgs = await loadArgsObject(context.options.args, context.io);
   const tool = findTool(await context.transport.listTools(), toolName);
   const args = buildToolArguments(tool, baseArgs, context.options.param);
-  const data = await context.transport.callTool(toolName, args, context.options.window);
+  const data = await context.transport.callTool(tool.name, args, context.options.window);
   return { tool: toolName, data };
 }
 

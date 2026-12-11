@@ -1,6 +1,7 @@
-name: capture_screenshot
+name: capture_snapshot
+aliases: ['capture_screenshot']
 version: 1.0.0
-description: Capture a PNG or JPEG screenshot of the full CodeXomics application interface or rendered genome tracks
+description: Capture a PNG or JPEG snapshot of the CodeXomics application window, current view, genome tracks, or plasmid view.
 category: file_operations
 subcategory: export
 keywords:
@@ -8,6 +9,10 @@ keywords:
   - screen shot
   - capture
   - snapshot
+  - plasmid view
+  - plasmid map
+  - 截图
+  - 质粒视图截图
   - image
   - png
   - jpeg
@@ -30,12 +35,12 @@ parameters:
   properties:
     target:
       type: string
-      description: Screenshot target area
-      enum: ['full_application', 'tracks', 'visible_tracks', 'track']
+      description: 'Use "current_view" for the visible genome tracks or plasmid view, depending on the active browsing mode. Use "plasmid_view" to capture the open plasmid view explicitly.'
+      enum: ['full_application', 'current_view', 'tracks', 'visible_tracks', 'track', 'plasmid_view']
       default: 'full_application'
     mode:
       type: string
-      description: Capture mode for track screenshots. "full" composites the full rendered track element; "visible" captures the visible viewport rectangle.
+      description: '"full" composites the rendered track or plasmid view; "visible" captures the viewport rectangle. "full_application", "current_view", and "visible_tracks" always use visible mode.'
       enum: ['full', 'visible']
       default: 'full'
     trackType:
@@ -88,17 +93,17 @@ parameters:
       default: 92
     scale:
       type: number
-      description: Scale factor for full/composited track screenshots. Native visible captures use the window scale.
+      description: Scale factor for full/composited snapshots. Native visible captures use the window scale.
       minimum: 0.25
       maximum: 4
       default: 1
     background:
       type: string
-      description: CSS background color for composited track screenshots
+      description: CSS background color for composited snapshots
       default: '#ffffff'
     maxPixels:
       type: integer
-      description: Maximum pixel budget for composited track screenshots
+      description: Maximum pixel budget for composited snapshots
       minimum: 1000000
       maximum: 200000000
       default: 64000000
@@ -109,27 +114,35 @@ parameters:
   required: []
 sample_usages:
   - user_query: Take a screenshot of the full CodeXomics app
-    tool_call: capture_screenshot(target="full_application")
+    tool_call: capture_snapshot(target="full_application")
     thought: User wants the whole visible application interface captured as an image
     expected_result: PNG file containing the visible CodeXomics application interface saved in the current working directory
+  - user_query: Take a snapshot of the current view
+    tool_call: capture_snapshot(target="current_view")
+    thought: User wants an image of the active browser view
+    expected_result: PNG file of the visible genome tracks or plasmid view
+  - user_query: Take a snapshot of the plasmid map as JPEG
+    tool_call: capture_snapshot(target="plasmid_view", mode="visible", format="jpeg")
+    thought: User wants an image of the plasmid view currently open in the browser
+    expected_result: JPEG file with the visible plasmid view
   - user_query: Save one combined screenshot of the genome tracks
-    tool_call: capture_screenshot(target="tracks", mode="full", filePath="screenshots/tracks.png")
+    tool_call: capture_snapshot(target="tracks", mode="full", filePath="screenshots/tracks.png")
     thought: User wants an image of the rendered genome tracks, including canvas and SVG tracks
     expected_result: PNG file containing the full rendered tracks area
   - user_query: Take a screenshot of every track separately
-    tool_call: capture_screenshot(target="track", trackType="all", mode="full", filePath="screenshots/tracks.png")
+    tool_call: capture_snapshot(target="track", trackType="all", mode="full", filePath="screenshots/tracks.png")
     thought: User wants separate image files for each visible genome track, not one combined image
     expected_result: PNG files saved next to the requested path with per-track suffixes, including the bottom sequence panel if visible
   - user_query: Capture just the reads track as JPEG
-    tool_call: capture_screenshot(target="track", trackType="reads", format="jpeg", quality=90, filePath="reads-track.jpg")
+    tool_call: capture_snapshot(target="track", trackType="reads", format="jpeg", quality=90, filePath="reads-track.jpg")
     thought: User wants a single track screenshot with JPEG output
     expected_result: JPEG file containing the reads track
   - user_query: Return a screenshot directly through MCP without saving a file
-    tool_call: capture_screenshot(target="tracks", mode="visible", returnImageData=true, save=false, maxImageBytes=16777216)
+    tool_call: capture_snapshot(target="tracks", mode="visible", returnImageData=true, save=false, maxImageBytes=16777216)
     thought: Remote MCP client needs image bytes because local file paths are not accessible across machines
     expected_result: MCP image content containing the PNG screenshot plus text metadata
   - user_query: Take a screenshot and open it
-    tool_call: capture_screenshot(target="full_application", autoOpen=true)
+    tool_call: capture_snapshot(target="full_application", autoOpen=true)
     thought: User wants the screenshot saved and displayed immediately
     expected_result: PNG file saved in the current working directory and opened in the system image viewer
 relationships:
@@ -153,6 +166,10 @@ metadata:
   complexity: moderate
   usage_pattern: occasional
 error_handling:
+  plasmid_view_closed:
+    error: 'Switch to Plasmid View before capturing a plasmid view snapshot'
+    solution: 'Open Plasmid View, then retry with target="plasmid_view"'
+    retry: false
   no_tracks:
     error: 'No rendered tracks are available to capture'
     solution: 'Load a genome or use target="full_application"'

@@ -159,7 +159,7 @@ class ToolCapabilityPolicy {
       },
 
       screenshot_operations: {
-        tools: ['capture_screenshot'],
+        tools: ['capture_snapshot', 'capture_screenshot'],
         policy: 'always_allowed',
       },
 

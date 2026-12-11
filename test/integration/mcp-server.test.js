@@ -82,11 +82,11 @@ describe('MCP Server Structure', () => {
     const server = new MCPServer(0, 0, null, { requireAuth: false });
 
     try {
-      const content = server.formatToolResultContent('capture_screenshot', {
+      const content = server.formatToolResultContent('capture_snapshot', {
         success: true,
         result: {
           success: true,
-          tool: 'capture_screenshot',
+          tool: 'capture_snapshot',
           format: 'png',
           mimeType: 'image/png',
           width: 2,

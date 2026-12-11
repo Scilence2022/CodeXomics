@@ -160,7 +160,7 @@ describe('benchmark suite coverage', () => {
       nav_auto_complex_02: ['highlight_region', 'list_highlights', 'remove_highlight', 'clear_highlights'],
       annotation_auto_complex_02: ['bulk_update_annotations', 'get_annotation_history'],
       task_auto_complex_01: ['add_task', 'list_tasks', 'update_task', 'delete_task', 'clear_tasks'],
-      file_auto_complex_02: ['capture_screenshot', 'open_image_file'],
+      file_auto_complex_02: ['capture_snapshot', 'open_image_file'],
       blast_auto_complex_03: ['blast_create_database', 'blast_validate_database', 'blast_delete_database'],
       blast_auto_complex_04: ['blast_detect_sequence_type', 'blast_filter_results', 'blast_export_results'],
     };

@@ -219,6 +219,7 @@ class ToolsIntegrator {
   }
 
   async executeTool(toolName, parameters, clientId, executionContext = null) {
+    if (toolName === 'capture_screenshot') toolName = 'capture_snapshot';
     console.log(`[ToolsIntegrator] executeTool called for: ${toolName} (mode: ${this.server?.mode || 'unknown'})`);
     const tool = this.allTools[toolName];
     if (!tool) {

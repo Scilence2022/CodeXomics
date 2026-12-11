@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-03T14:37:14.359Z",
-  "registryHash": "ca2628779bcd232ba365ce046736a924d83adeae388d52098925e79db3afcd67",
+  "generatedAt": "2026-12-11T06:58:17.338Z",
+  "registryHash": "8bff1d21c43833151987751b94d56d0cb13e860bda634aa13bcae1e38bcb9a10",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -120,7 +120,7 @@
       },
       "file_operations": {
         "name": "File Operations",
-        "description": "Tools for file input/output operations including data export and file format conversion",
+        "description": "Tools for file input/output, data export, image snapshots, and file format conversion",
         "icon": "💾",
         "priority": 2,
         "color": "#FF6B35",
@@ -11609,9 +11609,12 @@
       }
     },
     {
-      "name": "capture_screenshot",
+      "name": "capture_snapshot",
+      "aliases": [
+        "capture_screenshot"
+      ],
       "version": "1.0.0",
-      "description": "Capture a PNG or JPEG screenshot of the full CodeXomics application interface or rendered genome tracks",
+      "description": "Capture a PNG or JPEG snapshot of the CodeXomics application window, current view, genome tracks, or plasmid view.",
       "category": "file_operations",
       "subcategory": "export",
       "keywords": [
@@ -11619,6 +11622,10 @@
         "screen shot",
         "capture",
         "snapshot",
+        "plasmid view",
+        "plasmid map",
+        "截图",
+        "质粒视图截图",
         "image",
         "png",
         "jpeg",
@@ -11643,18 +11650,20 @@
         "properties": {
           "target": {
             "type": "string",
-            "description": "Screenshot target area",
+            "description": "Use \"current_view\" for the visible genome tracks or plasmid view, depending on the active browsing mode. Use \"plasmid_view\" to capture the open plasmid view explicitly.",
             "enum": [
               "full_application",
+              "current_view",
               "tracks",
               "visible_tracks",
-              "track"
+              "track",
+              "plasmid_view"
             ],
             "default": "full_application"
           },
           "mode": {
             "type": "string",
-            "description": "Capture mode for track screenshots. \"full\" composites the full rendered track element; \"visible\" captures the visible viewport rectangle.",
+            "description": "\"full\" composites the rendered track or plasmid view; \"visible\" captures the viewport rectangle. \"full_application\", \"current_view\", and \"visible_tracks\" always use visible mode.",
             "enum": [
               "full",
               "visible"
@@ -11727,19 +11736,19 @@
           },
           "scale": {
             "type": "number",
-            "description": "Scale factor for full/composited track screenshots. Native visible captures use the window scale.",
+            "description": "Scale factor for full/composited snapshots. Native visible captures use the window scale.",
             "minimum": 0.25,
             "maximum": 4,
             "default": 1
           },
           "background": {
             "type": "string",
-            "description": "CSS background color for composited track screenshots",
+            "description": "CSS background color for composited snapshots",
             "default": "#ffffff"
           },
           "maxPixels": {
             "type": "integer",
-            "description": "Maximum pixel budget for composited track screenshots",
+            "description": "Maximum pixel budget for composited snapshots",
             "minimum": 1000000,
             "maximum": 200000000,
             "default": 64000000
@@ -11755,37 +11764,49 @@
       "sample_usages": [
         {
           "user_query": "Take a screenshot of the full CodeXomics app",
-          "tool_call": "capture_screenshot(target=\"full_application\")",
+          "tool_call": "capture_snapshot(target=\"full_application\")",
           "thought": "User wants the whole visible application interface captured as an image",
           "expected_result": "PNG file containing the visible CodeXomics application interface saved in the current working directory"
         },
         {
+          "user_query": "Take a snapshot of the current view",
+          "tool_call": "capture_snapshot(target=\"current_view\")",
+          "thought": "User wants an image of the active browser view",
+          "expected_result": "PNG file of the visible genome tracks or plasmid view"
+        },
+        {
+          "user_query": "Take a snapshot of the plasmid map as JPEG",
+          "tool_call": "capture_snapshot(target=\"plasmid_view\", mode=\"visible\", format=\"jpeg\")",
+          "thought": "User wants an image of the plasmid view currently open in the browser",
+          "expected_result": "JPEG file with the visible plasmid view"
+        },
+        {
           "user_query": "Save one combined screenshot of the genome tracks",
-          "tool_call": "capture_screenshot(target=\"tracks\", mode=\"full\", filePath=\"screenshots/tracks.png\")",
+          "tool_call": "capture_snapshot(target=\"tracks\", mode=\"full\", filePath=\"screenshots/tracks.png\")",
           "thought": "User wants an image of the rendered genome tracks, including canvas and SVG tracks",
           "expected_result": "PNG file containing the full rendered tracks area"
         },
         {
           "user_query": "Take a screenshot of every track separately",
-          "tool_call": "capture_screenshot(target=\"track\", trackType=\"all\", mode=\"full\", filePath=\"screenshots/tracks.png\")",
+          "tool_call": "capture_snapshot(target=\"track\", trackType=\"all\", mode=\"full\", filePath=\"screenshots/tracks.png\")",
           "thought": "User wants separate image files for each visible genome track, not one combined image",
           "expected_result": "PNG files saved next to the requested path with per-track suffixes, including the bottom sequence panel if visible"
         },
         {
           "user_query": "Capture just the reads track as JPEG",
-          "tool_call": "capture_screenshot(target=\"track\", trackType=\"reads\", format=\"jpeg\", quality=90, filePath=\"reads-track.jpg\")",
+          "tool_call": "capture_snapshot(target=\"track\", trackType=\"reads\", format=\"jpeg\", quality=90, filePath=\"reads-track.jpg\")",
           "thought": "User wants a single track screenshot with JPEG output",
           "expected_result": "JPEG file containing the reads track"
         },
         {
           "user_query": "Return a screenshot directly through MCP without saving a file",
-          "tool_call": "capture_screenshot(target=\"tracks\", mode=\"visible\", returnImageData=true, save=false, maxImageBytes=16777216)",
+          "tool_call": "capture_snapshot(target=\"tracks\", mode=\"visible\", returnImageData=true, save=false, maxImageBytes=16777216)",
           "thought": "Remote MCP client needs image bytes because local file paths are not accessible across machines",
           "expected_result": "MCP image content containing the PNG screenshot plus text metadata"
         },
         {
           "user_query": "Take a screenshot and open it",
-          "tool_call": "capture_screenshot(target=\"full_application\", autoOpen=true)",
+          "tool_call": "capture_snapshot(target=\"full_application\", autoOpen=true)",
           "thought": "User wants the screenshot saved and displayed immediately",
           "expected_result": "PNG file saved in the current working directory and opened in the system image viewer"
         }
@@ -11818,6 +11839,11 @@
         "usage_pattern": "occasional"
       },
       "error_handling": {
+        "plasmid_view_closed": {
+          "error": "Switch to Plasmid View before capturing a plasmid view snapshot",
+          "solution": "Open Plasmid View, then retry with target=\"plasmid_view\"",
+          "retry": false
+        },
         "no_tracks": {
           "error": "No rendered tracks are available to capture",
           "solution": "Load a genome or use target=\"full_application\"",
@@ -11845,7 +11871,7 @@
         "error": "string - Error message if success is false"
       },
       "source": "app_registry",
-      "sourceFile": "file_operations/capture_screenshot.yaml",
+      "sourceFile": "file_operations/capture_snapshot.yaml",
       "isBuiltIn": true,
       "isExternal": false,
       "execution_type": "built-in",
@@ -11854,7 +11880,7 @@
         "method": "captureScreenshot"
       },
       "builtin": {
-        "name": "capture_screenshot",
+        "name": "capture_snapshot",
         "method": "captureScreenshot",
         "category": "file_operations",
         "type": "built-in",
@@ -13551,7 +13577,7 @@
         "depends_on": [],
         "conflicts_with": [],
         "enhances": [
-          "capture_screenshot"
+          "capture_snapshot"
         ],
         "alternatives": [],
         "prerequisites": [],
@@ -16560,7 +16586,7 @@
     {
       "name": "save_view_state",
       "version": "1.1.0",
-      "description": "Save the current genome browser view state including chromosome, position, visible tracks, track settings, and active tab. Use this for workspace/layout snapshots that can be restored later by name; use bookmark_position for simple coordinate region bookmarks.",
+      "description": "Save the current genome browser view state including chromosome, position, visible tracks, track settings, and active tab. Use this for workspace layouts that can be restored later by name. Use capture_snapshot for images or bookmark_position for coordinate bookmarks.",
       "category": "navigation",
       "keywords": [
         "save",
@@ -16622,7 +16648,7 @@
           "expected_result": "View state saved with full metadata including description"
         },
         {
-          "user_query": "Take a snapshot of the current view",
+          "user_query": "Save the current view state so I can restore it later",
           "tool_call": "save_view_state(name='current snapshot')",
           "thought": "User wants to capture current browser state as a snapshot",
           "expected_result": "Complete view state preserved with all track and position data"
@@ -38263,10 +38289,13 @@
         "source": "builtin_tools_map"
       }
     },
-    "capture_screenshot": {
-      "name": "capture_screenshot",
+    "capture_snapshot": {
+      "name": "capture_snapshot",
+      "aliases": [
+        "capture_screenshot"
+      ],
       "version": "1.0.0",
-      "description": "Capture a PNG or JPEG screenshot of the full CodeXomics application interface or rendered genome tracks",
+      "description": "Capture a PNG or JPEG snapshot of the CodeXomics application window, current view, genome tracks, or plasmid view.",
       "category": "file_operations",
       "subcategory": "export",
       "keywords": [
@@ -38274,6 +38303,10 @@
         "screen shot",
         "capture",
         "snapshot",
+        "plasmid view",
+        "plasmid map",
+        "截图",
+        "质粒视图截图",
         "image",
         "png",
         "jpeg",
@@ -38298,18 +38331,20 @@
         "properties": {
           "target": {
             "type": "string",
-            "description": "Screenshot target area",
+            "description": "Use \"current_view\" for the visible genome tracks or plasmid view, depending on the active browsing mode. Use \"plasmid_view\" to capture the open plasmid view explicitly.",
             "enum": [
               "full_application",
+              "current_view",
               "tracks",
               "visible_tracks",
-              "track"
+              "track",
+              "plasmid_view"
             ],
             "default": "full_application"
           },
           "mode": {
             "type": "string",
-            "description": "Capture mode for track screenshots. \"full\" composites the full rendered track element; \"visible\" captures the visible viewport rectangle.",
+            "description": "\"full\" composites the rendered track or plasmid view; \"visible\" captures the viewport rectangle. \"full_application\", \"current_view\", and \"visible_tracks\" always use visible mode.",
             "enum": [
               "full",
               "visible"
@@ -38382,19 +38417,19 @@
           },
           "scale": {
             "type": "number",
-            "description": "Scale factor for full/composited track screenshots. Native visible captures use the window scale.",
+            "description": "Scale factor for full/composited snapshots. Native visible captures use the window scale.",
             "minimum": 0.25,
             "maximum": 4,
             "default": 1
           },
           "background": {
             "type": "string",
-            "description": "CSS background color for composited track screenshots",
+            "description": "CSS background color for composited snapshots",
             "default": "#ffffff"
           },
           "maxPixels": {
             "type": "integer",
-            "description": "Maximum pixel budget for composited track screenshots",
+            "description": "Maximum pixel budget for composited snapshots",
             "minimum": 1000000,
             "maximum": 200000000,
             "default": 64000000
@@ -38410,37 +38445,49 @@
       "sample_usages": [
         {
           "user_query": "Take a screenshot of the full CodeXomics app",
-          "tool_call": "capture_screenshot(target=\"full_application\")",
+          "tool_call": "capture_snapshot(target=\"full_application\")",
           "thought": "User wants the whole visible application interface captured as an image",
           "expected_result": "PNG file containing the visible CodeXomics application interface saved in the current working directory"
         },
         {
+          "user_query": "Take a snapshot of the current view",
+          "tool_call": "capture_snapshot(target=\"current_view\")",
+          "thought": "User wants an image of the active browser view",
+          "expected_result": "PNG file of the visible genome tracks or plasmid view"
+        },
+        {
+          "user_query": "Take a snapshot of the plasmid map as JPEG",
+          "tool_call": "capture_snapshot(target=\"plasmid_view\", mode=\"visible\", format=\"jpeg\")",
+          "thought": "User wants an image of the plasmid view currently open in the browser",
+          "expected_result": "JPEG file with the visible plasmid view"
+        },
+        {
           "user_query": "Save one combined screenshot of the genome tracks",
-          "tool_call": "capture_screenshot(target=\"tracks\", mode=\"full\", filePath=\"screenshots/tracks.png\")",
+          "tool_call": "capture_snapshot(target=\"tracks\", mode=\"full\", filePath=\"screenshots/tracks.png\")",
           "thought": "User wants an image of the rendered genome tracks, including canvas and SVG tracks",
           "expected_result": "PNG file containing the full rendered tracks area"
         },
         {
           "user_query": "Take a screenshot of every track separately",
-          "tool_call": "capture_screenshot(target=\"track\", trackType=\"all\", mode=\"full\", filePath=\"screenshots/tracks.png\")",
+          "tool_call": "capture_snapshot(target=\"track\", trackType=\"all\", mode=\"full\", filePath=\"screenshots/tracks.png\")",
           "thought": "User wants separate image files for each visible genome track, not one combined image",
           "expected_result": "PNG files saved next to the requested path with per-track suffixes, including the bottom sequence panel if visible"
         },
         {
           "user_query": "Capture just the reads track as JPEG",
-          "tool_call": "capture_screenshot(target=\"track\", trackType=\"reads\", format=\"jpeg\", quality=90, filePath=\"reads-track.jpg\")",
+          "tool_call": "capture_snapshot(target=\"track\", trackType=\"reads\", format=\"jpeg\", quality=90, filePath=\"reads-track.jpg\")",
           "thought": "User wants a single track screenshot with JPEG output",
           "expected_result": "JPEG file containing the reads track"
         },
         {
           "user_query": "Return a screenshot directly through MCP without saving a file",
-          "tool_call": "capture_screenshot(target=\"tracks\", mode=\"visible\", returnImageData=true, save=false, maxImageBytes=16777216)",
+          "tool_call": "capture_snapshot(target=\"tracks\", mode=\"visible\", returnImageData=true, save=false, maxImageBytes=16777216)",
           "thought": "Remote MCP client needs image bytes because local file paths are not accessible across machines",
           "expected_result": "MCP image content containing the PNG screenshot plus text metadata"
         },
         {
           "user_query": "Take a screenshot and open it",
-          "tool_call": "capture_screenshot(target=\"full_application\", autoOpen=true)",
+          "tool_call": "capture_snapshot(target=\"full_application\", autoOpen=true)",
           "thought": "User wants the screenshot saved and displayed immediately",
           "expected_result": "PNG file saved in the current working directory and opened in the system image viewer"
         }
@@ -38473,6 +38520,11 @@
         "usage_pattern": "occasional"
       },
       "error_handling": {
+        "plasmid_view_closed": {
+          "error": "Switch to Plasmid View before capturing a plasmid view snapshot",
+          "solution": "Open Plasmid View, then retry with target=\"plasmid_view\"",
+          "retry": false
+        },
         "no_tracks": {
           "error": "No rendered tracks are available to capture",
           "solution": "Load a genome or use target=\"full_application\"",
@@ -38500,7 +38552,7 @@
         "error": "string - Error message if success is false"
       },
       "source": "app_registry",
-      "sourceFile": "file_operations/capture_screenshot.yaml",
+      "sourceFile": "file_operations/capture_snapshot.yaml",
       "isBuiltIn": true,
       "isExternal": false,
       "execution_type": "built-in",
@@ -38509,7 +38561,7 @@
         "method": "captureScreenshot"
       },
       "builtin": {
-        "name": "capture_screenshot",
+        "name": "capture_snapshot",
         "method": "captureScreenshot",
         "category": "file_operations",
         "type": "built-in",
@@ -40206,7 +40258,7 @@
         "depends_on": [],
         "conflicts_with": [],
         "enhances": [
-          "capture_screenshot"
+          "capture_snapshot"
         ],
         "alternatives": [],
         "prerequisites": [],
@@ -43215,7 +43267,7 @@
     "save_view_state": {
       "name": "save_view_state",
       "version": "1.1.0",
-      "description": "Save the current genome browser view state including chromosome, position, visible tracks, track settings, and active tab. Use this for workspace/layout snapshots that can be restored later by name; use bookmark_position for simple coordinate region bookmarks.",
+      "description": "Save the current genome browser view state including chromosome, position, visible tracks, track settings, and active tab. Use this for workspace layouts that can be restored later by name. Use capture_snapshot for images or bookmark_position for coordinate bookmarks.",
       "category": "navigation",
       "keywords": [
         "save",
@@ -43277,7 +43329,7 @@
           "expected_result": "View state saved with full metadata including description"
         },
         {
-          "user_query": "Take a snapshot of the current view",
+          "user_query": "Save the current view state so I can restore it later",
           "tool_call": "save_view_state(name='current snapshot')",
           "thought": "User wants to capture current browser state as a snapshot",
           "expected_result": "Complete view state preserved with all track and position data"
@@ -54629,7 +54681,7 @@
       "source": "builtin_tools_map"
     },
     {
-      "name": "capture_screenshot",
+      "name": "capture_snapshot",
       "method": "captureScreenshot",
       "category": "file_operations",
       "type": "built-in",
@@ -56481,8 +56533,8 @@
       "isExternal": false,
       "source": "builtin_tools_map"
     },
-    "capture_screenshot": {
-      "name": "capture_screenshot",
+    "capture_snapshot": {
+      "name": "capture_snapshot",
       "method": "captureScreenshot",
       "category": "file_operations",
       "type": "built-in",
@@ -57305,6 +57357,7 @@
     "cancel_benchmark": "stop_benchmark",
     "halt_benchmark": "stop_benchmark",
     "abort_benchmark": "stop_benchmark",
+    "capture_screenshot": "capture_snapshot",
     "remove_tab": "close_tab",
     "delete_tab": "close_tab",
     "dismiss_tab": "close_tab",

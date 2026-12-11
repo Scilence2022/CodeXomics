@@ -157,24 +157,25 @@ class FileTools {
         },
       },
 
-      capture_screenshot: {
-        name: 'capture_screenshot',
+      capture_snapshot: {
+        name: 'capture_snapshot',
         description:
-          'Capture a PNG or JPEG screenshot of the full CodeXomics application interface or rendered genome tracks',
+          'Capture a PNG or JPEG snapshot of the CodeXomics application window, current view, genome tracks, or plasmid view.',
         parameters: {
           type: 'object',
           properties: {
             target: {
               type: 'string',
-              enum: ['full_application', 'tracks', 'visible_tracks', 'track'],
-              description: 'Screenshot target area',
+              enum: ['full_application', 'current_view', 'tracks', 'visible_tracks', 'track', 'plasmid_view'],
+              description:
+                'Use "current_view" for the visible genome tracks or plasmid view, depending on the active browsing mode. Use "plasmid_view" to capture the open plasmid view explicitly.',
               default: 'full_application',
             },
             mode: {
               type: 'string',
               enum: ['full', 'visible'],
               description:
-                'Capture mode for track screenshots. "full" composites the full rendered track element; "visible" captures the visible viewport rectangle.',
+                '"full" composites the rendered track or plasmid view; "visible" captures the viewport rectangle. "full_application", "current_view", and "visible_tracks" always use visible mode.',
               default: 'full',
             },
             trackType: {
@@ -230,19 +231,19 @@ class FileTools {
             },
             scale: {
               type: 'number',
-              description: 'Scale factor for full/composited track screenshots',
+              description: 'Scale factor for full/composited snapshots. Native visible captures use the window scale.',
               minimum: 0.25,
               maximum: 4,
               default: 1,
             },
             background: {
               type: 'string',
-              description: 'CSS background color for composited track screenshots',
+              description: 'CSS background color for composited snapshots',
               default: '#ffffff',
             },
             maxPixels: {
               type: 'integer',
-              description: 'Maximum pixel budget for composited track screenshots',
+              description: 'Maximum pixel budget for composited snapshots',
               minimum: 1000000,
               maximum: 200000000,
               default: 64000000,

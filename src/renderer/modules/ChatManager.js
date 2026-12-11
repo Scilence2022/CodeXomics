@@ -4081,7 +4081,7 @@ class ChatManager {
   }
 
   /**
-   * Capture the application interface or rendered genome tracks as an image.
+   * Capture the application, rendered genome tracks, or plasmid view as an image.
    */
   async captureScreenshot(parameters = {}) {
     if (!this.app?.screenshotManager) {
@@ -7738,6 +7738,9 @@ class ChatManager {
           allowTextToolCalls: !this.isInstructionalRequest(originalMessage),
         }) || {};
       let toolCalls = Array.isArray(analyzed.toolCalls) ? analyzed.toolCalls : [];
+      toolCalls = toolCalls.map(call =>
+        call.tool_name === 'capture_screenshot' ? { ...call, tool_name: 'capture_snapshot' } : call
+      );
       const invalidToolCalls = Array.isArray(analyzed.invalidToolCalls)
         ? analyzed.invalidToolCalls
         : Array.isArray(analyzed.malformedToolCalls)
@@ -8061,7 +8064,7 @@ class ChatManager {
   // also read as plain English, so requestRequiresToolExecution additionally
   // demands app or genomics context for them: "take a break" stays a chat.
   getActionVerbPattern() {
-    return '(?:select|highlight|choose|pick|activate|set|open|close|switch|navigate|jump|zoom|pan|scroll|search|find|locate|detect|identify|load|import|export|download|save|archive|delete|create|add|remove|clear|cut|edit|update|modify|rename|replace|apply|configure|calculate|compute|analy[sz]e|assess|predict|translate|align|run|execute|start|stop|pause|resume|show|hide|toggle|expand|collapse|view|check|change|fetch|get|list|retrieve|filter|sort|extract|annotate|compare|convert|summari[sz]e|generate|perform|design|simulate|copy|paste|insert|bookmark|restore|reset|capture|install|uninstall|enable|disable|validate|merge|rollback|reject|cancel|resolve|assign|decompose|balance|optimize|retry|take|display|render|plot|draw|visuali[sz]e|print|go|move|make)';
+    return '(?:select|highlight|choose|pick|activate|set|open|close|switch|navigate|jump|zoom|pan|scroll|search|find|locate|detect|identify|load|import|export|download|save|archive|delete|create|add|remove|clear|cut|edit|update|modify|rename|replace|apply|configure|calculate|compute|analy[sz]e|assess|predict|translate|align|run|execute|start|stop|pause|resume|show|hide|toggle|expand|collapse|view|check|change|fetch|get|list|retrieve|filter|sort|extract|annotate|compare|convert|summari[sz]e|generate|perform|design|simulate|copy|paste|insert|bookmark|restore|reset|capture|snapshot|install|uninstall|enable|disable|validate|merge|rollback|reject|cancel|resolve|assign|decompose|balance|optimize|retry|take|display|render|plot|draw|visuali[sz]e|print|go|move|make)';
   }
 
   getRequestedGelOperation(query) {
@@ -8142,7 +8145,7 @@ class ChatManager {
         message
       );
     const genomicsOrAppContext =
-      /\b(?:genomes?|genes?|dna|rna|sequences?|annotations?|features?|chromosomes?|tracks?|tabs?|windows?|files?|images?|primers?|proteins?|blast|tools?|codons?|gc|domains?|motifs?|regions?|positions?|views?|browsers?|states?|tasks?|actions?|bookmarks?|settings?|themes?|styles?|modes?|models?|providers?|options?|sidebars?|panels?|banners?|modals?|plugins?|workflows?|benchmarks?|databases?|uniprot|interpro|reports?|screenshots?|director(?:y|ies)|folders?|reads?|variants?|wig|operons?|fasta|genbank|bed|gff|vcf|molecular|translations?)\b/.test(
+      /\b(?:genomes?|genes?|dna|rna|sequences?|annotations?|features?|chromosomes?|tracks?|tabs?|windows?|files?|images?|primers?|proteins?|blast|tools?|codons?|gc|domains?|motifs?|regions?|positions?|views?|browsers?|states?|tasks?|actions?|bookmarks?|settings?|themes?|styles?|modes?|models?|providers?|options?|sidebars?|panels?|banners?|modals?|plugins?|workflows?|benchmarks?|databases?|uniprot|interpro|reports?|screenshots?|director(?:y|ies)|folders?|reads?|variants?|wig|operons?|fasta|genbank|bed|gff|vcf|molecular|translations?|snapshots?|plasmids?)\b/.test(
         message
       ) ||
       /(?:基因组|基因|序列|注释|染色体|轨道|标签页|文件|引物|蛋白|区域|位置|视图|状态|任务|设置|数据库|截图|目录|变异|操纵子)/.test(
@@ -8731,7 +8734,7 @@ class ChatManager {
     }
 
     const directPrefixAction = message.match(
-      /\b(bookmark|restore|reset|capture|install|uninstall|enable|disable|validate|merge|rollback|reject|cancel|resolve|assign|decompose|balance|optimize)\b/
+      /\b(bookmark|restore|reset|capture|snapshot|install|uninstall|enable|disable|validate|merge|rollback|reject|cancel|resolve|assign|decompose|balance|optimize)\b/
     )?.[1];
     if (directPrefixAction) {
       return requirement(
@@ -11888,7 +11891,7 @@ TOOL AVAILABILITY:
         'export_gff_annotations',
         'export_bed_format',
         'export_current_view_fasta',
-        'capture_screenshot',
+        'capture_snapshot',
         'open_image_file',
       ],
       'BLAST & SIMILARITY': [
@@ -12183,7 +12186,7 @@ ${coreTools}
       export_bed_format: () => this.exportBEDFormat(parameters),
       export_current_view_fasta: () => this.exportCurrentViewFasta(parameters),
       configure_export_settings: () => this.configureExportSettings(parameters),
-      capture_screenshot: () => this.captureScreenshot(parameters),
+      capture_snapshot: () => this.captureScreenshot(parameters),
       open_image_file: () => this.openImageFile(parameters),
 
       // System tools
@@ -13641,7 +13644,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
 
       // Data Export/Import
       'export_data',
-      'capture_screenshot',
+      'capture_snapshot',
       'open_image_file',
       'export_region_features',
       'get_file_info',
@@ -19544,7 +19547,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
 
       // Data Agent - data management and export
       export_data: 'Data Agent',
-      capture_screenshot: 'Data Agent',
+      capture_snapshot: 'Data Agent',
       open_image_file: 'Data Agent',
       export_region_features: 'Data Agent',
       get_file_info: 'Data Agent',
