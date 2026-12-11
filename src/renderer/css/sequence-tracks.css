@@ -751,34 +751,6 @@
   color: #075985;
 }
 
-/* ------------------------------------------------------------------
- * Sequence track header buttons
- * Reuse the .track-btn look from the other track headers, but keep the
- * text labels (Protein / Primers / …) so the buttons stay self-describing.
- * .track-btn forces a fixed 24x24 icon-only box, so widen it back out and
- * lay out icon + label side by side here.
- * ------------------------------------------------------------------ */
-.sequence-header-btn {
-  width: auto;
-  height: 26px;
-  padding: 0 10px;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.sequence-header-btn i {
-  font-size: 11px;
-}
-
-.sequence-header-btn.active {
-  background: #e0f2fe;
-  border-color: #38bdf8;
-  color: #075985;
-}
-
 #viewerContainer > .genome-viewer-section {
   min-width: 0;
   min-height: 0;
@@ -812,14 +784,34 @@
   width: min(15rem, 45%);
 }
 
+/* The header is a small genome toolbar: flat .genome-toolbar-button controls in
+ * .toolbar-section clusters, so hover, pressed and the icons-only display mode
+ * follow the main toolbar. Sections stay whole when the panel is narrow. */
 .sequence-display-section .sequence-header {
+  container: sequence-header / inline-size;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 6px 12px;
 }
 
 .sequence-display-section .sequence-controls {
   flex-wrap: wrap;
-  gap: 4px;
+  column-gap: 10px;
+  row-gap: 4px;
+}
+
+/* Protein / primers / complementary toggles form one cluster. The divider keeps
+ * them apart from the commands, like the toolbar's zoom cluster. */
+.sequence-controls .sequence-toggle-section {
+  padding-right: 12px;
+  border-right: 1px solid var(--border-color);
+}
+
+/* Too narrow for the toggles and a command to share a row: ungroup the toggles
+ * so each wraps on its own and the divider never trails a wrapped row. */
+@container sequence-header (max-width: 439px) {
+  .sequence-controls .sequence-toggle-section {
+    display: contents;
+  }
 }
 
 /* Collapsed sequence track: keep only the header bar, hide the content. */

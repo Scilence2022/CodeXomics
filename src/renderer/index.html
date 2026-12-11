@@ -2291,97 +2291,120 @@
               <div class="sequence-header">
                 <h4 id="sequenceTitle" class="sequence-title">Sequence View</h4>
                 <div class="sequence-controls">
-                  <button
-                    id="toggleProteinSequenceBtn"
-                    class="track-btn sequence-header-btn"
-                    data-i18n-copy-attrs="title data-tooltip aria-label"
-                    title="Show the translated protein sequence aligned beneath each visible CDS"
-                    data-tooltip="Show the translated protein sequence aligned beneath each visible CDS"
-                    aria-label="Show the translated protein sequence aligned beneath each visible CDS"
-                  >
-                    <i class="fas fa-dna"></i>
-                    <span data-i18n-copy>Protein</span>
-                  </button>
-                  <button
-                    id="togglePrimerSequenceBtn"
-                    class="track-btn sequence-header-btn"
-                    data-i18n-copy-attrs="title data-tooltip aria-label"
-                    title="Show primer binding footprints aligned with the DNA sequence"
-                    data-tooltip="Show primer binding footprints aligned with the DNA sequence"
-                    aria-label="Show primer binding footprints aligned with the DNA sequence"
-                  >
-                    <i class="fas fa-vial"></i>
-                    <span data-i18n="common:workspace.primers">Primers</span>
-                  </button>
-                  <button
-                    id="toggleComplementaryStrandBtn"
-                    class="track-btn sequence-header-btn"
-                    data-i18n-copy-attrs="title data-tooltip aria-label"
-                    title="Show the reverse-complement strand below the forward sequence"
-                    data-tooltip="Show the reverse-complement strand below the forward sequence"
-                    aria-label="Show the reverse-complement strand below the forward sequence"
-                  >
-                    <i class="fas fa-align-justify"></i>
-                    <span data-i18n-copy>Complementary</span>
-                  </button>
-                  <button
-                    id="toggleSequenceCopyFormatBtn"
-                    class="track-btn sequence-header-btn"
-                    data-i18n-copy-attrs="title data-tooltip aria-label"
-                    title="Toggle whether Copy exports a clean sequence or FASTA with a header"
-                    data-tooltip="Toggle whether Copy exports a clean sequence or FASTA with a header"
-                    aria-label="Toggle whether Copy exports a clean sequence or FASTA with a header"
-                  >
-                    <i class="fas fa-file-alt"></i>
-                    <span data-i18n-copy>Clean</span>
-                  </button>
-                  <button
-                    id="sequenceSettingsBtn"
-                    class="track-btn sequence-header-btn"
-                    data-i18n-copy-attrs="title data-tooltip aria-label"
-                    title="Open sequence track settings (colors, indicators, line height &amp; spacing)"
-                    data-tooltip="Open sequence track settings (colors, indicators, line height &amp; spacing)"
-                    aria-label="Open sequence track settings (colors, indicators, line height &amp; spacing)"
-                  >
-                    <i class="fas fa-cog"></i>
-                    <span data-i18n="settings:window.title">Settings</span>
-                  </button>
-                  <button
-                    id="copySequenceHeaderBtn"
-                    class="track-btn sequence-header-btn"
-                    data-i18n-copy-attrs="title data-tooltip aria-label"
-                    title="Copy the sequence currently in view to the clipboard"
-                    data-tooltip="Copy the sequence currently in view to the clipboard"
-                    aria-label="Copy the sequence currently in view to the clipboard"
-                  >
-                    <i class="fas fa-copy"></i>
-                    <span data-i18n="buttons.copy">Copy</span>
-                  </button>
-                  <button
-                    id="toggleSequenceDockBtn"
-                    type="button"
-                    class="track-btn sequence-header-btn"
-                    data-i18n-copy-attrs="title data-tooltip aria-label"
-                    title="Move the sequence track to the right"
-                    data-tooltip="Move the sequence track to the right"
-                    aria-label="Move the sequence track to the right"
-                  >
-                    <i class="fas fa-arrow-right" aria-hidden="true"></i>
-                    <span data-i18n-copy>Dock right</span>
-                  </button>
-                  <button
-                    id="toggleSequenceCollapseBtn"
-                    class="track-btn sequence-header-btn sequence-collapse-btn"
-                    data-i18n-copy-attrs="title data-tooltip aria-label"
-                    title="Collapse the sequence track (keep only the header visible)"
-                    data-tooltip="Collapse the sequence track (keep only the header visible)"
-                    aria-label="Collapse the sequence track (keep only the header visible)"
-                    aria-expanded="true"
-                    aria-controls="sequenceContent"
-                  >
-                    <i class="fas fa-chevron-down"></i>
-                    <span data-i18n-copy>Collapse</span>
-                  </button>
+                  <div class="toolbar-section sequence-toggle-section">
+                    <button
+                      id="toggleProteinSequenceBtn"
+                      type="button"
+                      class="btn genome-toolbar-button"
+                      data-i18n-copy-attrs="title data-tooltip aria-label"
+                      title="Show the translated protein sequence aligned beneath each visible CDS"
+                      data-tooltip="Show the translated protein sequence aligned beneath each visible CDS"
+                      aria-label="Show the translated protein sequence aligned beneath each visible CDS"
+                      aria-pressed="false"
+                    >
+                      <i class="fas fa-dna"></i>
+                      <span data-i18n-copy>Protein</span>
+                    </button>
+                    <button
+                      id="togglePrimerSequenceBtn"
+                      type="button"
+                      class="btn genome-toolbar-button"
+                      data-i18n-copy-attrs="title data-tooltip aria-label"
+                      title="Show primer binding footprints aligned with the DNA sequence"
+                      data-tooltip="Show primer binding footprints aligned with the DNA sequence"
+                      aria-label="Show primer binding footprints aligned with the DNA sequence"
+                      aria-pressed="false"
+                    >
+                      <i class="fas fa-vial"></i>
+                      <span data-i18n="common:workspace.primers">Primers</span>
+                    </button>
+                    <button
+                      id="toggleComplementaryStrandBtn"
+                      type="button"
+                      class="btn genome-toolbar-button"
+                      data-i18n-copy-attrs="title data-tooltip aria-label"
+                      title="Show the reverse-complement strand below the forward sequence"
+                      data-tooltip="Show the reverse-complement strand below the forward sequence"
+                      aria-label="Show the reverse-complement strand below the forward sequence"
+                      aria-pressed="false"
+                    >
+                      <i class="fas fa-align-justify"></i>
+                      <span data-i18n-copy>Complementary</span>
+                    </button>
+                  </div>
+                  <div class="toolbar-section">
+                    <button
+                      id="toggleSequenceCopyFormatBtn"
+                      type="button"
+                      class="btn genome-toolbar-button"
+                      data-i18n-copy-attrs="title data-tooltip aria-label"
+                      title="Toggle whether Copy exports a clean sequence or FASTA with a header"
+                      data-tooltip="Toggle whether Copy exports a clean sequence or FASTA with a header"
+                      aria-label="Toggle whether Copy exports a clean sequence or FASTA with a header"
+                      aria-pressed="false"
+                    >
+                      <i class="fas fa-file-alt"></i>
+                      <span data-i18n-copy>Clean</span>
+                    </button>
+                  </div>
+                  <div class="toolbar-section">
+                    <button
+                      id="sequenceSettingsBtn"
+                      type="button"
+                      class="btn genome-toolbar-button"
+                      data-i18n-copy-attrs="title data-tooltip aria-label"
+                      title="Open sequence track settings (colors, indicators, line height &amp; spacing)"
+                      data-tooltip="Open sequence track settings (colors, indicators, line height &amp; spacing)"
+                      aria-label="Open sequence track settings (colors, indicators, line height &amp; spacing)"
+                    >
+                      <i class="fas fa-cog"></i>
+                      <span data-i18n="settings:window.title">Settings</span>
+                    </button>
+                  </div>
+                  <div class="toolbar-section">
+                    <button
+                      id="copySequenceHeaderBtn"
+                      type="button"
+                      class="btn genome-toolbar-button"
+                      data-i18n-copy-attrs="title data-tooltip aria-label"
+                      title="Copy the sequence currently in view to the clipboard"
+                      data-tooltip="Copy the sequence currently in view to the clipboard"
+                      aria-label="Copy the sequence currently in view to the clipboard"
+                    >
+                      <i class="fas fa-copy"></i>
+                      <span data-i18n="buttons.copy">Copy</span>
+                    </button>
+                  </div>
+                  <div class="toolbar-section">
+                    <button
+                      id="toggleSequenceDockBtn"
+                      type="button"
+                      class="btn genome-toolbar-button"
+                      data-i18n-copy-attrs="title data-tooltip aria-label"
+                      title="Move the sequence track to the right"
+                      data-tooltip="Move the sequence track to the right"
+                      aria-label="Move the sequence track to the right"
+                    >
+                      <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                      <span data-i18n-copy>Dock right</span>
+                    </button>
+                  </div>
+                  <div class="toolbar-section">
+                    <button
+                      id="toggleSequenceCollapseBtn"
+                      type="button"
+                      class="btn genome-toolbar-button"
+                      data-i18n-copy-attrs="title data-tooltip aria-label"
+                      title="Collapse the sequence track (keep only the header visible)"
+                      data-tooltip="Collapse the sequence track (keep only the header visible)"
+                      aria-label="Collapse the sequence track (keep only the header visible)"
+                      aria-expanded="true"
+                      aria-controls="sequenceContent"
+                    >
+                      <i class="fas fa-chevron-down"></i>
+                      <span data-i18n-copy>Collapse</span>
+                    </button>
+                  </div>
                 </div>
               </div>
               <div id="sequenceContent" class="sequence-content" tabindex="-1"></div>

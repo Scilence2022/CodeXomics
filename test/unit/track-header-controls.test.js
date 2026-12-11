@@ -94,16 +94,33 @@ describe('Track header controls', () => {
     expect(renderer.ensureReadsScrollDragHandlers).not.toHaveBeenCalled();
   });
 
-  it('keeps the static bottom-sequence title-bar buttons in the same tooltip system', () => {
+  it('builds the static bottom-sequence title-bar buttons as genome toolbar sections', () => {
     const html = fs.readFileSync(path.join(process.cwd(), 'src/renderer/index.html'), 'utf8');
     const fixture = document.createElement('div');
     fixture.innerHTML = html;
 
-    const buttons = fixture.querySelectorAll('.sequence-header-btn');
-    expect(buttons.length).toBeGreaterThan(0);
+    const buttons = fixture.querySelectorAll('.sequence-controls .genome-toolbar-button');
+    expect([...buttons].map(button => button.id)).toEqual([
+      'toggleProteinSequenceBtn',
+      'togglePrimerSequenceBtn',
+      'toggleComplementaryStrandBtn',
+      'toggleSequenceCopyFormatBtn',
+      'sequenceSettingsBtn',
+      'copySequenceHeaderBtn',
+      'toggleSequenceDockBtn',
+      'toggleSequenceCollapseBtn',
+    ]);
+    const toggles = [
+      'toggleProteinSequenceBtn',
+      'togglePrimerSequenceBtn',
+      'toggleComplementaryStrandBtn',
+      'toggleSequenceCopyFormatBtn',
+    ];
     buttons.forEach(button => {
+      expect(button.parentElement.classList.contains('toolbar-section')).toBe(true);
       expect(button.getAttribute('data-tooltip')).toBe(button.title);
       expect(button.getAttribute('aria-label')).toBe(button.title);
+      expect(button.getAttribute('aria-pressed')).toBe(toggles.includes(button.id) ? 'false' : null);
     });
   });
 });
