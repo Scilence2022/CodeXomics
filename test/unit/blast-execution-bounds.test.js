@@ -1,3 +1,4 @@
+import { readIpcSource } from '../helpers/ipc-source.js';
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -20,7 +21,7 @@ function loadMethods(relativePath, signatures) {
 }
 
 describe('local BLAST subprocess is time-bounded', () => {
-  const source = readSource('src/main/ipc-handlers.js');
+  const source = readIpcSource();
 
   it('passes a timeout and kill signal to execFile', () => {
     // The bug: execOptions carried only maxBuffer, so a stalled makeblastdb/blastn

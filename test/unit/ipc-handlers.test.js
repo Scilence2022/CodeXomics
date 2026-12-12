@@ -1,3 +1,4 @@
+import { readIpcSource } from '../helpers/ipc-source.js';
 /**
  * IPC Handlers Module Structure Tests
  */
@@ -14,7 +15,7 @@ describe('IPC Handlers Module', () => {
   let content;
 
   beforeAll(() => {
-    content = fs.readFileSync(IPC_PATH, 'utf-8');
+    content = readIpcSource(IPC_PATH);
   });
 
   it('should exist and be substantial', () => {
@@ -160,6 +161,13 @@ it('protects the loaded genome and aliases while writing a separate edit result'
       },
     }, { filename: IPC_PATH });
     module.exports.registerIpcHandlers({ windowRegistry: new Map() });
+
+    // A new registration module must be invoked as well as imported.
+    const channels = [...readIpcSource(IPC_PATH).matchAll(/ipcMain\.(handle|on)\(\s*'([^']+)'/g)];
+    for (const [, method, channel] of channels) {
+      if (method === 'handle') expect(handlers.get(channel), channel).toBeTypeOf('function');
+      else expect(electron.ipcMain.on).toHaveBeenCalledWith(channel, expect.any(Function));
+    }
     const write = handlers.get('write-file');
     const source = path.join(directory, 'source.gbk');
     const alias = path.join(directory, 'alias.gbk');

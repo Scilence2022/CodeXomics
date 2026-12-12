@@ -1,3 +1,4 @@
+import { readIpcSource } from '../helpers/ipc-source.js';
 /**
  * Settings window (SettingsCenter).
  *
@@ -471,7 +472,7 @@ describe('Settings entry points', () => {
     expect(preload).toContain("'open-settings'");
     expect(preload).toContain("'open-blast-config-window'");
     expect(preload).toContain("'open-blast-downloader-window'");
-    expect(read('src/main/ipc-handlers.js')).toContain("ipcMain.on('open-blast-config-window'");
+    expect(readIpcSource()).toContain("ipcMain.on('open-blast-config-window'");
     expect(read('src/renderer/renderer-modular.js')).toContain("ipcRenderer.on('open-settings'");
   });
 });

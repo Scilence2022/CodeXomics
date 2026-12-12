@@ -1,3 +1,4 @@
+import { readIpcSource } from '../helpers/ipc-source.js';
 import { describe, expect, it } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -17,7 +18,7 @@ describe('i18n IPC hardening', () => {
 
   it('exposes locale IPC channels through preload and handles them in main', () => {
     const preload = fs.readFileSync(PRELOAD, 'utf8');
-    const ipcHandlers = fs.readFileSync(IPC_HANDLERS, 'utf8');
+    const ipcHandlers = readIpcSource(IPC_HANDLERS);
 
     expect(preload).toContain("'get-locale-data'");
     expect(preload).toContain('getLocaleData:');

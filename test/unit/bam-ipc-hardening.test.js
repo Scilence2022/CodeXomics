@@ -1,3 +1,4 @@
+import { readIpcSource } from '../helpers/ipc-source.js';
 import { describe, expect, it } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -17,7 +18,7 @@ describe('BAM IPC hardening', () => {
   });
 
   it('returns only IPC-safe BAM initialization data from main process handlers', () => {
-    const source = fs.readFileSync(IPC_HANDLERS, 'utf8');
+    const source = readIpcSource(IPC_HANDLERS);
     const handlerStart = source.indexOf("ipcMain.handle('bam-reader:initialize'");
     const handlerEnd = source.indexOf("'bam-reader:get-records-for-range'", handlerStart);
     const handler = source.slice(handlerStart, handlerEnd);
@@ -28,7 +29,7 @@ describe('BAM IPC hardening', () => {
   });
 
   it('sanitizes queried BAM reads and state before IPC serialization', () => {
-    const source = fs.readFileSync(IPC_HANDLERS, 'utf8');
+    const source = readIpcSource(IPC_HANDLERS);
     const handlerStart = source.indexOf("'bam-reader:get-records-for-range'");
     const handlerEnd = source.indexOf("ipcMain.handle('bam-reader:destroy'", handlerStart);
     const handler = source.slice(handlerStart, handlerEnd);

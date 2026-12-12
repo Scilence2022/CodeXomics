@@ -1,3 +1,4 @@
+import { readIpcSource } from '../helpers/ipc-source.js';
 import { describe, expect, it } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -90,7 +91,7 @@ describe('file operation IPC hardening', () => {
   });
 
   it('flushes sidecar data to a temporary file before atomically replacing the ledger', () => {
-    const source = fs.readFileSync(IPC_HANDLERS, 'utf8');
+    const source = readIpcSource(IPC_HANDLERS);
     const helperStart = source.indexOf('const writeFileAtomically = async');
     const helperEnd = source.indexOf('const sanitizeScreenshotFormat', helperStart);
     const helperSource = source.slice(helperStart, helperEnd);
@@ -106,7 +107,7 @@ describe('file operation IPC hardening', () => {
   });
 
   it('selects the newest valid sidecar and rejects stale cross-window writes with storage CAS', () => {
-    const source = fs.readFileSync(IPC_HANDLERS, 'utf8');
+    const source = readIpcSource(IPC_HANDLERS);
     const candidateStart = source.indexOf('const readNewestSidecarCandidate = async');
     const candidateEnd = source.indexOf('const sanitizeScreenshotFormat', candidateStart);
     const candidateSource = source.slice(candidateStart, candidateEnd);
@@ -124,7 +125,7 @@ describe('file operation IPC hardening', () => {
   });
 
   it('isolates fallback sidecars with SHA-256 and treats the legacy hash only as a migration candidate', () => {
-    const source = fs.readFileSync(IPC_HANDLERS, 'utf8');
+    const source = readIpcSource(IPC_HANDLERS);
     const storageSource = fs.readFileSync(SIDECAR_STORAGE, 'utf8');
     const legacyHash = value => {
       let hash = 0;

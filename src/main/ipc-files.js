@@ -1,0 +1,361 @@
+// @ts-check
+const path = require('path');
+const fs = require('fs');
+const workspaceHostManager = require('./workspace-host-manager');
+const {
+  permissionBroker,
+  ALL_FILE_CAPABILITIES,
+  FILE_CAPABILITIES,
+  rememberApprovedDialogPaths,
+  assertAllowedFileAccess,
+  grantReadOnlyFileLoadPath,
+} = require('./security-utils');
+const { isGenomeSource, readGenomeSource } = require('./genome-source');
+
+function registerFilesIpcHandlers({
+  ipcMain,
+  app,
+  BrowserWindow,
+  getMainGenomeTarget,
+  dialog,
+  sanitizeOpenFileDialogOptions,
+  assertWriteDeadline,
+  withFileWriteLock,
+  writeFileAtomically,
+  FILE_LOAD_TOOLS,
+}) {
+  // IPC handlers
+  ipcMain.handle('read-file', async (event, filePath) => {
+    try {
+      const safeFilePath = assertAllowedFileAccess(app, filePath, {
+        operation: 'read file',
+        mustExist: true,
+      });
+      // Check file size first
+      const stats = await fs.promises.stat(safeFilePath);
+      const fileSizeMB = stats.size / (1024 * 1024);
+      const extension = path.extname(safeFilePath).toLowerCase();
+
+      // For BAM files, don't try to read as text
+      if (extension === '.bam') {
+        return {
+          success: false,
+          error: 'BAM files are binary format and should be handled by specialized BAM reader.',
+          isBamFile: true,
+          fileSize: stats.size,
+        };
+      }
+
+      // For files larger than 500MB, refuse to read entirely into memory
+      // JavaScript has a string length limit of ~512MB
+      if (fileSizeMB > 500) {
+        return {
+          success: false,
+          error: `File is too large (${fileSizeMB.toFixed(1)} MB) to read into memory. Use streaming mode instead.`,
+          requiresStreaming: true,
+          fileSize: stats.size,
+        };
+      }
+
+      // For files larger than 100MB, warn but allow
+      if (fileSizeMB > 100) {
+        console.warn(`Reading large file into memory: ${fileSizeMB.toFixed(1)} MB`);
+      }
+
+      // Check if this is a gzip compressed file
+      const isGzipped = extension === '.gz';
+
+      if (isGenomeSource(safeFilePath)) {
+        const source = await readGenomeSource(safeFilePath, { includeText: true });
+        return { success: true, data: source.text, sourceSha256: source.sha256, isGzipped };
+      }
+
+      if (isGzipped) {
+        const { pipeline } = require('node:stream/promises');
+        const { createGunzip } = require('node:zlib');
+        const limit = 256 * 1024 * 1024;
+        const decoder = new TextDecoder();
+        const chunks = [];
+        let bytes = 0;
+        await pipeline(fs.createReadStream(safeFilePath), createGunzip(), async stream => {
+          for await (const chunk of stream) {
+            bytes += chunk.length;
+            if (bytes > limit) throw new Error('Gzip output exceeds the 256 MiB import limit');
+            chunks.push(decoder.decode(chunk, { stream: true }));
+          }
+          chunks.push(decoder.decode());
+        });
+        return { success: true, data: chunks.join(''), isGzipped: true };
+      } else {
+        const data = await fs.promises.readFile(safeFilePath, 'utf8');
+        return { success: true, data };
+      }
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  // Handle save dialog requests
+  ipcMain.handle('show-save-dialog', async (event, options) => {
+    try {
+      const parentWindow =
+        BrowserWindow.fromWebContents(event.sender) || workspaceHostManager.getNativeWindow(getMainGenomeTarget());
+      const result = await dialog.showSaveDialog(parentWindow, options);
+      return rememberApprovedDialogPaths(result, {
+        source: 'user-save-dialog',
+        capabilities: [FILE_CAPABILITIES.READ, FILE_CAPABILITIES.WRITE],
+        operation: 'show-save-dialog',
+      });
+    } catch (error) {
+      console.error('Error showing save dialog:', error);
+      return { canceled: true, error: error.message };
+    }
+  });
+
+  ipcMain.handle('show-open-file-dialog', async (event, options = {}) => {
+    try {
+      const ownerWindow =
+        BrowserWindow.fromWebContents(event.sender) || workspaceHostManager.getNativeWindow(getMainGenomeTarget());
+      const result = await dialog.showOpenDialog(ownerWindow, sanitizeOpenFileDialogOptions(options));
+
+      if (result.canceled) {
+        return { success: false, canceled: true, filePaths: [] };
+      }
+
+      rememberApprovedDialogPaths(result, {
+        source: 'user-open-dialog',
+        capabilities: [FILE_CAPABILITIES.READ, FILE_CAPABILITIES.WRITE],
+        operation: 'show-open-file-dialog',
+      });
+      return {
+        success: true,
+        canceled: false,
+        filePaths: result.filePaths,
+      };
+    } catch (error) {
+      console.error('Error showing open file dialog:', error);
+      return { success: false, canceled: false, filePaths: [], error: error.message };
+    }
+  });
+
+  // Handle direct file write requests
+  ipcMain.handle('write-file', async (event, filePath, content, commitNotAfter, sourceGenomePath) => {
+    try {
+      const access = { operation: 'write file', resolvePhysical: true };
+      const destination = assertAllowedFileAccess(app, filePath, access);
+      const requestedPath = path.resolve(filePath);
+      const validateTarget = () => {
+        if (assertAllowedFileAccess(app, requestedPath, access) !== destination) {
+          throw new Error('The file write destination changed before export');
+        }
+        if (sourceGenomePath) {
+          const source = assertAllowedFileAccess(app, sourceGenomePath, {
+            operation: 'read source genome',
+            resolvePhysical: true,
+          });
+          const sourceStat = fs.statSync(source, { throwIfNoEntry: false });
+          const outputStat = fs.statSync(destination, { throwIfNoEntry: false });
+          if (
+            source === destination ||
+            (sourceStat && outputStat && sourceStat.dev === outputStat.dev && sourceStat.ino === outputStat.ino)
+          ) {
+            throw new Error('Choose a different output file to preserve the source genome');
+          }
+        }
+      };
+      assertWriteDeadline(commitNotAfter);
+      return await withFileWriteLock(destination, async () => {
+        assertWriteDeadline(commitNotAfter);
+        validateTarget();
+        await fs.promises.mkdir(path.dirname(destination), { recursive: true });
+        const previous = await fs.promises.stat(destination).catch(error => {
+          if (error.code === 'ENOENT') return null;
+          throw error;
+        });
+        if (previous && !previous.isFile()) throw new Error('The export destination is not a regular file');
+        if (previous) await fs.promises.access(destination, fs.constants.W_OK);
+        await writeFileAtomically(destination, content, commitNotAfter, {
+          mode: previous ? previous.mode & 0o777 : 0o666 & ~process.umask(),
+          validateTarget,
+        });
+        const { size } = await fs.promises.stat(destination);
+        return {
+          success: true,
+          filePath: requestedPath,
+          fileName: path.basename(requestedPath),
+          fileSize: size,
+        };
+      });
+    } catch (error) {
+      console.error('Error writing file:', error);
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('approve-working-directory', async (event, directoryPath, options = {}) => {
+    try {
+      if (!directoryPath || typeof directoryPath !== 'string') {
+        throw new Error('Working directory approval requires a valid directory path');
+      }
+
+      const resolvedPath = path.resolve(directoryPath);
+      const rootPath = path.parse(resolvedPath).root;
+      if (resolvedPath === rootPath) {
+        throw new Error('Refusing to approve filesystem root as a working directory');
+      }
+
+      let created = false;
+      const existingGrant =
+        permissionBroker.findGrant(resolvedPath, { capability: FILE_CAPABILITIES.WRITE }) ||
+        permissionBroker.findGrant(resolvedPath, { capability: FILE_CAPABILITIES.READ });
+      let insideDefaultRoot = false;
+      try {
+        assertAllowedFileAccess(app, resolvedPath, {
+          operation: 'approve working directory',
+          allowApproved: false,
+        });
+        insideDefaultRoot = true;
+      } catch (error) {
+        insideDefaultRoot = false;
+      }
+
+      if (!insideDefaultRoot && !existingGrant) {
+        throw new Error(
+          `Working directory outside approved application directories requires prior user selection: ${resolvedPath}`
+        );
+      }
+
+      if (!fs.existsSync(resolvedPath)) {
+        if (!options.createIfMissing) {
+          throw new Error(`Directory does not exist: ${resolvedPath}`);
+        }
+
+        const allowedCreatePath = assertAllowedFileAccess(app, resolvedPath, {
+          operation: 'create working directory',
+          allowApproved: true,
+        });
+        fs.mkdirSync(allowedCreatePath, { recursive: true });
+        created = true;
+      }
+
+      const stats = fs.statSync(resolvedPath);
+      if (!stats.isDirectory()) {
+        throw new Error(`Path is not a directory: ${resolvedPath}`);
+      }
+
+      try {
+        fs.accessSync(resolvedPath, fs.constants.R_OK | fs.constants.W_OK);
+      } catch (error) {
+        throw new Error(`Working directory is not readable and writable: ${resolvedPath}`);
+      }
+
+      permissionBroker.grantPath(resolvedPath, {
+        source: existingGrant?.source || (insideDefaultRoot ? 'app-default-root' : 'prior-user-approval'),
+        reason: 'Working directory approved after path validation',
+        capabilities: ALL_FILE_CAPABILITIES,
+        recursive: true,
+        operation: 'approve-working-directory',
+      });
+      return {
+        success: true,
+        path: resolvedPath,
+        created,
+        permissions: {
+          readable: true,
+          writable: true,
+        },
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.message,
+      };
+    }
+  });
+
+  ipcMain.handle('get-file-info', async (event, filePath) => {
+    try {
+      const safeFilePath = assertAllowedFileAccess(app, filePath, {
+        operation: 'inspect file',
+        mustExist: true,
+      });
+      const stats = fs.statSync(safeFilePath);
+      return {
+        success: true,
+        info: {
+          size: stats.size,
+          modified: stats.mtime,
+          name: path.basename(safeFilePath),
+          extension: path.extname(safeFilePath),
+          isDirectory: stats.isDirectory(),
+          isFile: stats.isFile(),
+          path: safeFilePath,
+        },
+      };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('authorize-file-load', async (event, filePath, toolName) => {
+    try {
+      if (!FILE_LOAD_TOOLS.has(toolName)) {
+        throw new Error(`Unsupported file-loading tool: ${toolName || 'unknown'}`);
+      }
+
+      const safeFilePath = grantReadOnlyFileLoadPath(filePath, {
+        source: 'ai-file-load-tool',
+        reason: `Explicit read-only file load requested by ${toolName}`,
+        operation: toolName,
+      });
+
+      return { success: true, filePath: safeFilePath };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  // Drag-and-drop is an explicit user gesture, equivalent in trust to picking
+  // the same files in an open dialog: grant read-only access to the dropped
+  // paths so FileManager's broker-checked reads succeed.
+  ipcMain.handle('authorize-file-drop', async (event, filePaths) => {
+    try {
+      if (!Array.isArray(filePaths) || filePaths.length === 0 || filePaths.length > 32) {
+        throw new Error('File drop authorization expects between 1 and 32 file paths');
+      }
+      const grantedPaths = filePaths.map(filePath =>
+        grantReadOnlyFileLoadPath(filePath, {
+          source: 'user-file-drop',
+          reason: 'Read-only access granted by an explicit user drag-and-drop gesture',
+          operation: 'drop file',
+        })
+      );
+      return { success: true, filePaths: grantedPaths };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('get-app-paths', async () => {
+    const safeGetPath = name => {
+      try {
+        return app.getPath(name);
+      } catch (error) {
+        return '';
+      }
+    };
+
+    return {
+      success: true,
+      paths: {
+        appPath: app.getAppPath(),
+        userData: safeGetPath('userData'),
+        temp: safeGetPath('temp'),
+        downloads: safeGetPath('downloads'),
+        documents: safeGetPath('documents'),
+      },
+    };
+  });
+}
+
+module.exports = { registerFilesIpcHandlers };

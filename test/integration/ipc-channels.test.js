@@ -1,3 +1,4 @@
+import { readIpcSource } from '../helpers/ipc-source.js';
 /**
  * IPC Channel Security & Consistency Test
  *
@@ -25,7 +26,7 @@ describe('IPC Channel Security & Consistency', () => {
   beforeAll(async () => {
     mainContent = fs.readFileSync(MAIN_JS, 'utf-8');
     if (fs.existsSync(IPC_HANDLERS_JS)) {
-      ipcContent = fs.readFileSync(IPC_HANDLERS_JS, 'utf-8');
+      ipcContent = readIpcSource(IPC_HANDLERS_JS);
     }
     if (fs.existsSync(WINDOW_MGMT_JS)) {
       windowMgmtContent = fs.readFileSync(WINDOW_MGMT_JS, 'utf-8');

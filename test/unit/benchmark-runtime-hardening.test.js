@@ -1,3 +1,4 @@
+import { readIpcSource } from '../helpers/ipc-source.js';
 import { describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -153,7 +154,7 @@ describe('benchmark runtime hardening', () => {
   });
 
   it('path info IPC returns file and directory type metadata', () => {
-    const source = readSource('src/main/ipc-handlers.js');
+    const source = readIpcSource();
 
     expect(source).toContain('isDirectory: stats.isDirectory()');
     expect(source).toContain('isFile: stats.isFile()');
