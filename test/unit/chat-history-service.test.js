@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import ChatManager from '../../src/renderer/modules/ChatManager.js';
 import ChatHistoryService from '../../src/renderer/modules/chat/services/ChatHistoryService.js';
 
 const message = (id, minute) => ({
@@ -52,6 +53,39 @@ describe('ChatHistoryService', () => {
     } finally {
       confirm.mockRestore();
       vi.useRealTimers();
+    }
+  });
+});
+
+describe('chat input history', () => {
+  it('skips assistant replies and restores the draft on navigation and cancellation', () => {
+    const chat = Object.assign(Object.create(ChatManager.prototype), {
+      configManager: {
+        getChatHistory: () => [message('first', 1), { sender: 'assistant', message: 'reply' }, message('second', 2)],
+      },
+      messageHistory: { isBrowsing: false, currentIndex: -1 },
+    });
+    const input = document.createElement('textarea');
+    input.id = 'chatInput';
+    input.value = 'draft';
+    document.body.appendChild(input);
+    try {
+      chat.browseHistoryUp();
+      expect(input.value).toBe('second');
+      chat.browseHistoryUp();
+      expect(input.value).toBe('first');
+      chat.browseHistoryDown();
+      expect(input.value).toBe('second');
+      chat.browseHistoryDown();
+      expect(input.value).toBe('draft');
+      expect(chat.messageHistory.isBrowsing).toBe(false);
+      input.value = 'next draft';
+      chat.browseHistoryUp();
+      chat.cancelHistoryBrowsing();
+      expect(input.value).toBe('next draft');
+      expect(chat.messageHistory.currentIndex).toBe(-1);
+    } finally {
+      input.remove();
     }
   });
 });
