@@ -1,0 +1,831 @@
+class ChatWindowCommands {
+  /**
+   * Zoom in the current genome view
+   */
+  static async zoomIn(chat, parameters = {}) {
+    const factor = parameters.factor || 2;
+    if (!chat.app.navigationManager) throw new Error('NavigationManager not available');
+    const result = chat.app.navigationManager.zoomIn(factor);
+    if (result && result.success === false) {
+      return { success: false, error: result.error || 'Zoom in failed', factor };
+    }
+    const state = chat.getCurrentState();
+    const appliedFactor = result?.factor || factor;
+    return {
+      success: true,
+      factor: appliedFactor,
+      message: `Zoomed in by ${appliedFactor}x`,
+      newRange: state.viewingRegion,
+    };
+  }
+
+  /**
+   * Zoom out the current genome view
+   */
+  static async zoomOut(chat, parameters = {}) {
+    const factor = parameters.factor || 2;
+    if (!chat.app.navigationManager) throw new Error('NavigationManager not available');
+    const result = chat.app.navigationManager.zoomOut(factor);
+    // NavigationManager reports "no active chromosome or sequence loaded" as
+    // success:false. Reporting that as a success made a no-op zoom look completed,
+    // so the model kept re-issuing the call instead of surfacing the failure.
+    if (result && result.success === false) {
+      return { success: false, error: result.error || 'Zoom out failed', factor };
+    }
+    const state = chat.getCurrentState();
+    const appliedFactor = result?.factor || factor;
+    return {
+      success: true,
+      factor: appliedFactor,
+      message: `Zoomed out by ${appliedFactor}x`,
+      newRange: state.viewingRegion,
+    };
+  }
+
+  /**
+   * Pan the view left
+   */
+  static async panLeft(chat, parameters = {}) {
+    if (!chat.app.navigationManager) throw new Error('NavigationManager not available');
+    const amount = parameters.amount || null; // NavigationManager handles default
+    chat.app.navigationManager.navigatePrevious(amount);
+    const state = chat.getCurrentState();
+    return { success: true, message: 'Panned left', newRange: state.viewingRegion };
+  }
+
+  /**
+   * Pan the view right
+   */
+  static async panRight(chat, parameters = {}) {
+    if (!chat.app.navigationManager) throw new Error('NavigationManager not available');
+    const amount = parameters.amount || null;
+    chat.app.navigationManager.navigateNext(amount);
+    const state = chat.getCurrentState();
+    return { success: true, message: 'Panned right', newRange: state.viewingRegion };
+  }
+
+  /**
+   * List all open genome browser windows via IPC to main process
+   * Works without MCP server - directly queries the window registry
+   */
+  static async listGenomeWindows(chat, parameters = {}) {
+    console.log(`[ChatManager] listGenomeWindows called`);
+    console.log(`[ChatManager] this.app.windowId: ${chat.app.windowId}`);
+    try {
+      const ipc =
+        (typeof window !== 'undefined' && window.ipcRenderer) ||
+        (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
+      if (!ipc?.invoke) {
+        throw new Error('IPC bridge unavailable');
+      }
+
+      console.log(`[ChatManager] Calling ipc.invoke('list-genome-windows')`);
+      const windows = await ipc.invoke('list-genome-windows');
+      console.log(`[ChatManager] IPC returned ${windows.length} windows:`, windows);
+
+      return {
+        success: true,
+        windowCount: windows.length,
+        windows: windows,
+        currentWindowId: chat.app.windowId || null,
+      };
+    } catch (error) {
+      console.error('[ChatManager] listGenomeWindows error:', error);
+      return {
+        success: false,
+        error: error.message,
+        windowCount: 0,
+        windows: [],
+      };
+    }
+  }
+
+  /**
+   * Switch focus to a specific genome browser window via IPC
+   * Works without MCP server - directly sends focus command to main process
+   */
+  static async switchActiveWindow(parameters = {}) {
+    const { windowId } = parameters;
+    if (!windowId) {
+      return { success: false, error: 'windowId parameter is required. Use list_genome_windows to see available IDs.' };
+    }
+
+    try {
+      const ipc =
+        (typeof window !== 'undefined' && window.ipcRenderer) ||
+        (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
+      if (!ipc?.invoke) {
+        throw new Error('IPC bridge unavailable');
+      }
+
+      const result = await ipc.invoke('focus-genome-window', windowId);
+      return result;
+    } catch (error) {
+      console.error('[ChatManager] switchActiveWindow error:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
+   * Toggle settings modal open/close state
+   * Provides a unified interface for opening, closing, or toggling any settings modal
+   */
+  static async toggleSettingsModal(parameters = {}) {
+    const { modal_name: modalName, action = 'toggle' } = parameters;
+
+    if (!modalName) {
+      return {
+        success: false,
+        error:
+          'modal_name parameter is required. Supported: llm_config, chatbox_settings, general_settings, track_settings, mcp_settings, multi_agent_settings, tab_settings, search_settings, gene_detail_settings, external_tools, plugin_management, action_list, literature_settings',
+      };
+    }
+
+    // Map modal names to their DOM IDs, open functions, and close functions
+    const modalRegistry = {
+      llm_config: {
+        id: 'llmConfigModal',
+        open: () => {
+          if (window.llmConfigManager) {
+            window.llmConfigManager.showConfigModal();
+          } else {
+            const modal = document.getElementById('llmConfigModal');
+            if (modal) modal.classList.add('show');
+          }
+        },
+        close: () => {
+          if (window.llmConfigManager) {
+            window.llmConfigManager.hideConfigModal();
+          } else {
+            const modal = document.getElementById('llmConfigModal');
+            if (modal) modal.classList.remove('show');
+          }
+        },
+      },
+      chatbox_settings: {
+        id: 'chatboxSettingsModal',
+        open: () => {
+          if (window.chatBoxSettingsManager) {
+            window.chatBoxSettingsManager.showSettingsModal();
+          }
+        },
+        close: () => {
+          const modal = document.getElementById('chatboxSettingsModal');
+          if (modal) {
+            modal.classList.remove('show');
+            modal.style.display = 'none';
+          }
+        },
+      },
+      general_settings: {
+        id: 'generalSettingsModal',
+        open: () => {
+          if (window.genomeBrowser && window.genomeBrowser.showGeneralSettingsModal) {
+            window.genomeBrowser.showGeneralSettingsModal();
+          } else {
+            const modal = document.getElementById('generalSettingsModal');
+            if (modal) modal.classList.add('show');
+          }
+        },
+        close: () => {
+          const modal = document.getElementById('generalSettingsModal');
+          if (modal) modal.classList.remove('show');
+        },
+      },
+      track_settings: {
+        id: 'trackSettingsModal',
+        open: () => {
+          if (
+            window.genomeBrowser &&
+            window.genomeBrowser.trackRenderer &&
+            window.genomeBrowser.trackRenderer.openTrackSettings
+          ) {
+            window.genomeBrowser.trackRenderer.openTrackSettings('genes');
+          }
+        },
+        close: () => {
+          const modal = document.getElementById('trackSettingsModal');
+          if (modal) modal.classList.remove('show');
+        },
+      },
+      mcp_settings: {
+        id: 'mcpSettingsModal',
+        open: () => {
+          if (window.genomeBrowser && window.genomeBrowser.showMCPSettingsModal) {
+            window.genomeBrowser.showMCPSettingsModal();
+          } else {
+            const modal = document.getElementById('mcpSettingsModal');
+            if (modal) modal.classList.add('show');
+          }
+        },
+        close: () => {
+          const modal = document.getElementById('mcpSettingsModal');
+          if (modal) modal.classList.remove('show');
+        },
+      },
+      multi_agent_settings: {
+        id: 'multiAgentSettingsModal',
+        open: () => {
+          if (window.multiAgentSettingsManager) {
+            window.multiAgentSettingsManager.showModal();
+          } else {
+            const modal = document.getElementById('multiAgentSettingsModal');
+            if (modal) modal.classList.add('show');
+          }
+        },
+        close: () => {
+          if (window.multiAgentSettingsManager) {
+            window.multiAgentSettingsManager.hideModal();
+          } else {
+            const modal = document.getElementById('multiAgentSettingsModal');
+            if (modal) modal.classList.remove('show');
+          }
+        },
+      },
+      tab_settings: {
+        id: 'tabSettingsModal',
+        open: () => {
+          if (
+            window.genomeBrowser &&
+            window.genomeBrowser.tabManager &&
+            window.genomeBrowser.tabManager.openTabSettingsModal
+          ) {
+            window.genomeBrowser.tabManager.openTabSettingsModal();
+          } else {
+            const modal = document.getElementById('tabSettingsModal');
+            if (modal) modal.style.display = 'flex';
+          }
+        },
+        close: () => {
+          if (
+            window.genomeBrowser &&
+            window.genomeBrowser.tabManager &&
+            window.genomeBrowser.tabManager.closeTabSettingsModal
+          ) {
+            window.genomeBrowser.tabManager.closeTabSettingsModal();
+          } else {
+            const modal = document.getElementById('tabSettingsModal');
+            if (modal) modal.style.display = 'none';
+          }
+        },
+      },
+      search_settings: {
+        id: 'searchSettingsModal',
+        open: () => {
+          if (
+            window.genomeBrowser &&
+            window.genomeBrowser.navigationManager &&
+            window.genomeBrowser.navigationManager.showSearchSettingsModal
+          ) {
+            window.genomeBrowser.navigationManager.showSearchSettingsModal();
+          } else {
+            const modal = document.getElementById('searchSettingsModal');
+            if (modal) modal.classList.add('show');
+          }
+        },
+        close: () => {
+          const modal = document.getElementById('searchSettingsModal');
+          if (modal) modal.classList.remove('show');
+        },
+      },
+      gene_detail_settings: {
+        id: 'geneDetailSettingsModal',
+        open: () => {
+          if (window.genomeBrowser && window.genomeBrowser.showGeneDetailSettings) {
+            window.genomeBrowser.showGeneDetailSettings();
+          } else {
+            const modal = document.getElementById('geneDetailSettingsModal');
+            if (modal) modal.classList.add('show');
+          }
+        },
+        close: () => {
+          const modal = document.getElementById('geneDetailSettingsModal');
+          if (modal) modal.classList.remove('show');
+        },
+      },
+      external_tools: {
+        id: 'externalToolsModal',
+        open: () => {
+          if (window.genomeBrowser && window.genomeBrowser.showExternalToolsModal) {
+            window.genomeBrowser.showExternalToolsModal();
+          } else {
+            const modal = document.getElementById('externalToolsModal');
+            if (modal) modal.classList.add('show');
+          }
+        },
+        close: () => {
+          const modal = document.getElementById('externalToolsModal');
+          if (modal) modal.classList.remove('show');
+        },
+      },
+      plugin_management: {
+        id: 'pluginManagementModal',
+        open: () => {
+          if (window.pluginManagementUI && window.pluginManagementUI.showPluginModal) {
+            window.pluginManagementUI.showPluginModal();
+          } else {
+            const modal = document.getElementById('pluginManagementModal');
+            if (modal) {
+              modal.style.display = '';
+              if (window.modalDragManager) {
+                window.modalDragManager.resetPosition('#pluginManagementModal');
+              }
+              modal.classList.add('show');
+            }
+          }
+        },
+        close: () => {
+          if (window.pluginManagementUI && window.pluginManagementUI.hidePluginModal) {
+            window.pluginManagementUI.hidePluginModal();
+          } else {
+            const modal = document.getElementById('pluginManagementModal');
+            if (modal) {
+              modal.classList.remove('show');
+              modal.style.display = '';
+            }
+          }
+        },
+      },
+      action_list: {
+        id: 'actionListModal',
+        open: () => {
+          if (window.actionManager && window.actionManager.showActionList) {
+            window.actionManager.showActionList();
+          } else {
+            const modal = document.getElementById('actionListModal');
+            if (modal) modal.classList.add('show');
+          }
+        },
+        close: () => {
+          if (window.actionManager && window.actionManager.closeActionList) {
+            window.actionManager.closeActionList();
+          } else {
+            const modal = document.getElementById('actionListModal');
+            if (modal) modal.classList.remove('show');
+          }
+        },
+      },
+      literature_settings: {
+        id: 'literatureSettingsModal',
+        open: () => {
+          if (window.literatureSettings && window.literatureSettings.showModal) {
+            window.literatureSettings.showModal();
+          }
+        },
+        close: () => {
+          if (window.literatureSettings && window.literatureSettings.closeModal) {
+            window.literatureSettings.closeModal();
+          } else {
+            const modal = document.getElementById('literatureSettingsModal');
+            if (modal) modal.remove();
+          }
+        },
+      },
+    };
+
+    const entry = modalRegistry[modalName];
+    if (!entry) {
+      return {
+        success: false,
+        error: `Unknown modal: '${modalName}'. Supported: ${Object.keys(modalRegistry).join(', ')}`,
+      };
+    }
+
+    // Settings panels live in the Settings window. Opening still goes through the
+    // panel's own loader (entry.open), which brings the window up at that panel;
+    // closing closes the window, since a panel's own hide no longer removes it.
+    const settingsCenter = window.settingsCenter;
+    if (settingsCenter?.managesModal?.(entry.id)) {
+      entry.close = () => settingsCenter.close();
+      if (entry.id === 'literatureSettingsModal') {
+        entry.open = () => settingsCenter.open('ai.literature');
+      }
+    }
+
+    try {
+      // Determine current state and action to perform
+      const modal = document.getElementById(entry.id);
+      const isOpen = settingsCenter?.managesModal?.(entry.id)
+        ? settingsCenter.isModalShown(entry.id)
+        : modal
+          ? modal.classList.contains('show') || modal.style.display === 'flex' || modal.style.display === 'block'
+          : false;
+
+      let effectiveAction = action;
+      if (action === 'toggle') {
+        effectiveAction = isOpen ? 'close' : 'open';
+      }
+
+      if (effectiveAction === 'open') {
+        entry.open();
+        return {
+          success: true,
+          message: `Opened ${modalName} settings modal`,
+          modal_name: modalName,
+          new_state: 'open',
+        };
+      } else if (effectiveAction === 'close') {
+        entry.close();
+        return {
+          success: true,
+          message: `Closed ${modalName} settings modal`,
+          modal_name: modalName,
+          new_state: 'closed',
+        };
+      } else {
+        return {
+          success: false,
+          error: `Invalid action: '${action}'. Use 'open', 'close', or 'toggle'.`,
+        };
+      }
+    } catch (error) {
+      console.error(`[ChatManager] toggleSettingsModal error:`, error);
+      return {
+        success: false,
+        error: error.message,
+        modal_name: modalName,
+      };
+    }
+  }
+
+  /**
+   * Show, hide, or toggle the ChatBox panel.
+   */
+  static async toggleChatBox(chat, parameters = {}) {
+    const { action = 'toggle' } = parameters;
+    const chatPanel = document.getElementById('llmChatPanel');
+
+    if (!chatPanel) {
+      return { success: false, error: 'ChatBox panel is not available' };
+    }
+
+    if (!['show', 'hide', 'toggle'].includes(action)) {
+      return { success: false, error: `Invalid action: '${action}'. Use 'show', 'hide', or 'toggle'.` };
+    }
+
+    const isVisible = chatPanel.style.display !== 'none';
+    const shouldShow = action === 'show' || (action === 'toggle' && !isVisible);
+
+    if (shouldShow) {
+      chat.showChatBox();
+    } else {
+      chat.hideChatBox();
+    }
+
+    return {
+      success: true,
+      message: `ChatBox ${shouldShow ? 'shown' : 'hidden'}`,
+      new_state: shouldShow ? 'shown' : 'hidden',
+    };
+  }
+
+  /**
+   * Dock, float, or toggle the ChatBox layout.
+   */
+  static async setChatBoxLayout(chat, parameters = {}) {
+    const { mode = 'toggle' } = parameters;
+    const normalizedMode = String(mode).toLowerCase();
+    const modeAliases = {
+      dock: 'docked',
+      docked: 'docked',
+      undock: 'floating',
+      undocked: 'floating',
+      float: 'floating',
+      floating: 'floating',
+      toggle: 'toggle',
+    };
+    const effectiveMode = modeAliases[normalizedMode];
+
+    if (!effectiveMode) {
+      return { success: false, error: `Invalid mode: '${mode}'. Use 'docked', 'floating', or 'toggle'.` };
+    }
+
+    const chatPanel = document.getElementById('llmChatPanel');
+    const dockContainer = document.getElementById('chatDockContainer');
+    const dockSplitter = document.getElementById('chatDockSplitter');
+    const appDiv = document.getElementById('app');
+
+    if (!chatPanel) {
+      return { success: false, error: 'ChatBox panel is not available' };
+    }
+
+    if (!dockContainer || !dockSplitter || !appDiv) {
+      return { success: false, error: 'ChatBox dock layout controls are not available' };
+    }
+
+    const wasVisible = chatPanel.style.display !== 'none';
+    const isDocked = chat.isDocked || chatPanel.classList.contains('docked');
+    const shouldDock = effectiveMode === 'toggle' ? !isDocked : effectiveMode === 'docked';
+
+    if (shouldDock !== isDocked) {
+      if (shouldDock) {
+        chat.dockChat();
+      } else {
+        chat.undockChat();
+      }
+
+      if (!wasVisible) {
+        chat.setChatVisibility(false);
+      }
+    }
+
+    const newState = shouldDock ? 'docked' : 'floating';
+    return {
+      success: true,
+      message: `ChatBox layout set to ${newState}`,
+      new_state: newState,
+      minimized: chatPanel.classList.contains('minimized'),
+      visible: wasVisible,
+    };
+  }
+
+  /**
+   * Minimize, restore, or toggle the ChatBox compact state.
+   */
+  static async setChatBoxMinimized(chat, parameters = {}) {
+    const { action = 'toggle' } = parameters;
+    const normalizedAction = String(action).toLowerCase();
+    const actionAliases = {
+      minimize: 'minimize',
+      minimized: 'minimize',
+      restore: 'restore',
+      maximize: 'restore',
+      expand: 'restore',
+      unminimize: 'restore',
+      toggle: 'toggle',
+    };
+    const effectiveAction = actionAliases[normalizedAction];
+
+    if (!effectiveAction) {
+      return { success: false, error: `Invalid action: '${action}'. Use 'minimize', 'restore', or 'toggle'.` };
+    }
+
+    const chatPanel = document.getElementById('llmChatPanel');
+    if (!chatPanel) {
+      return { success: false, error: 'ChatBox panel is not available' };
+    }
+
+    const isMinimized = chatPanel.classList.contains('minimized');
+    const shouldMinimize = effectiveAction === 'toggle' ? !isMinimized : effectiveAction === 'minimize';
+
+    if (shouldMinimize !== isMinimized) {
+      chat.toggleChatMinimize();
+    }
+
+    const newState = shouldMinimize ? 'minimized' : 'restored';
+    return {
+      success: true,
+      message: `ChatBox ${newState}`,
+      new_state: newState,
+    };
+  }
+
+  /**
+   * Expand, collapse, or toggle the genome browser Sidebar.
+   */
+  static async toggleSidebar(chat, parameters = {}) {
+    const { action = 'toggle' } = parameters;
+    const normalizedActions = {
+      expand: false,
+      show: false,
+      collapse: true,
+      hide: true,
+    };
+
+    if (!['expand', 'collapse', 'show', 'hide', 'toggle'].includes(action)) {
+      return {
+        success: false,
+        error: `Invalid action: '${action}'. Use 'expand', 'collapse', or 'toggle'.`,
+      };
+    }
+
+    const uiManager = chat.app?.uiManager || window.genomeBrowser?.uiManager;
+    const sidebar = document.getElementById('sidebar');
+    if (!uiManager || typeof uiManager.setSidebarCollapsed !== 'function' || !sidebar) {
+      return { success: false, error: 'Sidebar controls are not available' };
+    }
+
+    const isCollapsed = sidebar.classList.contains('collapsed') || sidebar.offsetWidth === 0;
+    const shouldCollapse = action === 'toggle' ? !isCollapsed : normalizedActions[action];
+    if (!uiManager.setSidebarCollapsed(shouldCollapse)) {
+      return { success: false, error: 'Sidebar state could not be updated' };
+    }
+
+    return {
+      success: true,
+      message: `Sidebar ${shouldCollapse ? 'collapsed' : 'expanded'}`,
+      new_state: shouldCollapse ? 'collapsed' : 'expanded',
+    };
+  }
+
+  /**
+   * Show, hide, or toggle a specific Sidebar panel.
+   */
+  static async toggleSidebarPanel(chat, parameters = {}) {
+    const { panel_name: panelName, action = 'toggle' } = parameters;
+    const normalizedAction = String(action).toLowerCase();
+    const actionAliases = {
+      show: 'show',
+      open: 'show',
+      hide: 'hide',
+      close: 'hide',
+      toggle: 'toggle',
+    };
+    const effectiveAction = actionAliases[normalizedAction];
+    const panelKey = String(panelName || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\s-]+/g, '_');
+    const panelMap = {
+      gene_details: { id: 'geneDetailsSection', label: 'gene details' },
+      primer_details: { id: 'primerDetailsSection', label: 'primer details' },
+      read_details: { id: 'readDetailsSection', label: 'read details' },
+      variant_details: { id: 'variantDetailsSection', label: 'variant details' },
+      search_results: { id: 'searchResultsSection', label: 'search results' },
+      bookmarks: { id: 'bookmarksSection', label: 'bookmarks' },
+      bookmark: { id: 'bookmarksSection', label: 'bookmarks', normalized: 'bookmarks' },
+      operon: { id: 'operonsSection', label: 'operons', normalized: 'operons' },
+      operons: { id: 'operonsSection', label: 'operons' },
+      tracks: { id: 'tracksSection', label: 'tracks' },
+      track: { id: 'tracksSection', label: 'tracks', normalized: 'tracks' },
+      features: { id: 'featuresSection', label: 'features' },
+      feature: { id: 'featuresSection', label: 'features', normalized: 'features' },
+      file_info: { id: 'fileInfoSection', label: 'file info' },
+      statistics: { id: 'statisticsSection', label: 'statistics' },
+      stats: { id: 'statisticsSection', label: 'statistics', normalized: 'statistics' },
+    };
+
+    if (!panelMap[panelKey]) {
+      return {
+        success: false,
+        error:
+          "Invalid panel_name. Use one of: 'gene_details', 'primer_details', 'read_details', 'variant_details', 'search_results', 'bookmarks', 'operons', 'tracks', 'features', 'file_info', 'statistics'.",
+      };
+    }
+
+    if (!effectiveAction) {
+      return { success: false, error: `Invalid action: '${action}'. Use 'show', 'hide', or 'toggle'.` };
+    }
+
+    const uiManager = chat.app?.uiManager || window.genomeBrowser?.uiManager;
+    if (!uiManager || typeof uiManager.showPanel !== 'function' || typeof uiManager.closePanel !== 'function') {
+      return { success: false, error: 'Sidebar panel controls are not available' };
+    }
+
+    const entry = panelMap[panelKey];
+    const panel = document.getElementById(entry.id);
+    if (!panel) {
+      return { success: false, error: `Sidebar panel '${entry.label}' is not available` };
+    }
+
+    const computedDisplay =
+      typeof window !== 'undefined' && window.getComputedStyle
+        ? window.getComputedStyle(panel).display
+        : panel.style.display;
+    const isVisible = !panel.hidden && panel.style.display !== 'none' && computedDisplay !== 'none';
+    const shouldShow = effectiveAction === 'toggle' ? !isVisible : effectiveAction === 'show';
+
+    if (shouldShow !== isVisible) {
+      if (shouldShow) {
+        if (entry.id === 'bookmarksSection') {
+          chat.app?.bookmarkPanelUI?.refresh?.();
+        }
+        uiManager.showPanel(entry.id);
+      } else {
+        uiManager.closePanel(entry.id);
+      }
+    }
+
+    const canonicalName = entry.normalized || panelKey;
+    return {
+      success: true,
+      message: `Sidebar ${entry.label} panel ${shouldShow ? 'shown' : 'hidden'}`,
+      panel_name: canonicalName,
+      panel_id: entry.id,
+      new_state: shouldShow ? 'shown' : 'hidden',
+    };
+  }
+
+  /**
+   * Expand, collapse, or toggle the top banner.
+   */
+  static async toggleTopBanner(chat, parameters = {}) {
+    const { action = 'toggle' } = parameters;
+    const normalizedActions = {
+      expand: false,
+      show: false,
+      collapse: true,
+      hide: true,
+    };
+
+    if (!['expand', 'collapse', 'show', 'hide', 'toggle'].includes(action)) {
+      return {
+        success: false,
+        error: `Invalid action: '${action}'. Use 'expand', 'collapse', or 'toggle'.`,
+      };
+    }
+
+    const tabManager = chat.app?.tabManager || window.genomeBrowser?.tabManager;
+    if (!tabManager || typeof tabManager.setBannerCollapsed !== 'function') {
+      return { success: false, error: 'Top banner controls are not available' };
+    }
+
+    const shouldCollapse = action === 'toggle' ? !tabManager.bannerCollapsed : normalizedActions[action];
+    if (!tabManager.setBannerCollapsed(shouldCollapse)) {
+      return { success: false, error: 'Top banner state could not be updated' };
+    }
+
+    return {
+      success: true,
+      message: `Top banner ${shouldCollapse ? 'collapsed' : 'expanded'}`,
+      new_state: shouldCollapse ? 'collapsed' : 'expanded',
+    };
+  }
+
+  /**
+   * Switch UI style / theme
+   * Changes the application's visual style preset. Color scheme is always light.
+   */
+  static async switchUiStyle(parameters = {}) {
+    const { style_name: styleName, dark_mode: darkMode } = parameters;
+    const themeManager = window.themeManager;
+    const generalSettingsManager = window.generalSettingsManager;
+
+    if (!themeManager) {
+      return {
+        success: false,
+        error: 'ThemeManager is not available',
+      };
+    }
+
+    const availableStyles = themeManager.getAvailableStyles().map(s => s.id);
+    const results = [];
+
+    try {
+      // Apply style preset if specified
+      if (styleName) {
+        if (!availableStyles.includes(styleName)) {
+          return {
+            success: false,
+            error: `Unknown style: '${styleName}'`,
+            available_styles: availableStyles,
+            message: `Available styles: ${availableStyles.join(', ')}`,
+          };
+        }
+        await themeManager.switchStyle(styleName);
+        results.push(`Style switched to '${styleName}'`);
+
+        // Also sync GeneralSettingsManager
+        if (generalSettingsManager) {
+          generalSettingsManager.settings.uiStyle = styleName;
+          const preset = themeManager.stylePresets[styleName];
+          if (preset) {
+            generalSettingsManager.settings.accentColor = preset.variables['--primary-color'];
+          }
+        }
+      }
+
+      // Dark mode has been removed from the UI style system; keep light mode.
+      if (darkMode) {
+        if (generalSettingsManager) {
+          generalSettingsManager.settings.themeMode = 'light';
+          generalSettingsManager.applyTheme('light');
+        } else {
+          themeManager.applyDarkModeOverrides(false);
+        }
+        results.push('Color scheme kept in light mode');
+      }
+
+      // If neither specified, just return current state
+      if (!styleName && !darkMode) {
+        const currentStyle = themeManager.getCurrentStyle();
+        return {
+          success: true,
+          message: `Current UI style: '${currentStyle}' (light mode)`,
+          style_name: currentStyle,
+          dark_mode: false,
+          available_styles: availableStyles,
+        };
+      }
+
+      return {
+        success: true,
+        message: results.join('. ') || 'UI style updated',
+        style_name: themeManager.getCurrentStyle(),
+        dark_mode: false,
+      };
+    } catch (error) {
+      console.error(`[ChatManager] switchUiStyle error:`, error);
+      return {
+        success: false,
+        error: error.message,
+      };
+    }
+  }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = ChatWindowCommands;
+} else {
+  window.ChatWindowCommands = ChatWindowCommands;
+}

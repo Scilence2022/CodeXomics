@@ -1,25 +1,34 @@
-/**
- * ChatManager Close Tab Tests
- */
-import { describe, it, expect } from 'vitest';
-import fs from 'fs';
-import path from 'path';
+import ChatManager from '../../src/renderer/modules/ChatManager.js';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 
-const CM_PATH = path.join(process.cwd(), 'src/renderer/modules/ChatManager.js');
+describe('ChatManager closeTab', () => {
+  afterEach(() => vi.unstubAllGlobals());
 
-describe('ChatManager - Close Tab Default Behavior', () => {
-  it('should support optional params in closeTab signature', () => {
-    const content = fs.readFileSync(CM_PATH, 'utf-8');
-    expect(content).toContain('async closeTab(params = {})');
+  function setup(activeTabId) {
+    const tabManager = {
+      activeTabId,
+      tabs: new Map([
+        ['a', {}],
+        ['b', {}],
+      ]),
+      tabStates: new Map([['b', { title: 'Second' }]]),
+      closeTab: vi.fn(),
+    };
+    vi.stubGlobal('genomeBrowser', { tabManager });
+    return tabManager;
+  }
+
+  it('defaults to the active tab and returns the tab title', async () => {
+    const tabs = setup('b');
+    const result = await ChatManager.prototype.closeTab();
+    expect(tabs.closeTab).toHaveBeenCalledWith('b');
+    expect(result).toMatchObject({ success: true, closed_tab_id: 'b', closed_tab_title: 'Second' });
   });
 
-  it('should fall back to currently active tab when no parameters are provided', () => {
-    const content = fs.readFileSync(CM_PATH, 'utf-8');
-    // Verify it resolves targetTabId from tabManager.activeTabId
-    expect(content).toContain('targetTabId = tabManager.activeTabId;');
-    // Verify it resolves tab title from targetTabId if available
-    expect(content).toContain('targetTabTitle = tabState?.title || ' + '`Tab $' + '{targetTabId}`;');
-    // Verify it throws an error if no active tab is found
-    expect(content).toContain("throw new Error('No active tab to close');");
+  it('reports the missing selection without closing any tabs', async () => {
+    const tabs = setup(null);
+    const result = await ChatManager.prototype.closeTab({});
+    expect(result).toMatchObject({ success: false, error: 'No active tab to close' });
+    expect(tabs.closeTab).not.toHaveBeenCalled();
   });
 });

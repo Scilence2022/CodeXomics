@@ -1,3 +1,4 @@
+import ChatManager from '../../src/renderer/modules/ChatManager.js';
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -32,6 +33,6 @@ describe('Renderer Tool Registry Boundary', () => {
     expect(content).toContain('getLastUserQuery()');
     expect(content).toContain('async loadGenomeFile(parameters = {})');
     expect(content).toContain('async downloadInternetFile(parameters = {})');
-    expect(content).toContain('async getLoadedFilesList(parameters = {})');
+    expect(ChatManager.prototype.getLoadedFilesList).toBeTypeOf('function');
   });
 });

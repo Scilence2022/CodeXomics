@@ -1,10 +1,7 @@
+import ChatManager from '../../src/renderer/modules/ChatManager.js';
 import { describe, it, expect } from 'vitest';
-import fs from 'fs';
-import path from 'path';
 import SequenceUtils from '../../src/renderer/modules/SequenceUtils.js';
 import TrackRenderer from '../../src/renderer/modules/TrackRenderer.js';
-
-const CM_PATH = path.join(process.cwd(), 'src/renderer/modules/ChatManager.js');
 
 describe('Track Settings Defaults', () => {
   describe('SequenceUtils Defaults', () => {
@@ -33,12 +30,10 @@ describe('Track Settings Defaults', () => {
   });
 
   describe('ChatManager Schema Defaults', () => {
-    it('should define showStartMarkers default as false and arrowSize default as 12 in sequence track schema', () => {
-      const content = fs.readFileSync(CM_PATH, 'utf-8');
-
-      // Check that the schema specifies the updated defaults
-      expect(content).toContain("showStartMarkers: { type: 'boolean', default: false");
-      expect(content).toContain("arrowSize: { type: 'number', min: 3, max: 12, default: 12");
+    it('should define showStartMarkers default as false and arrowSize default as 12 in sequence track schema', async () => {
+      const { schema } = await ChatManager.prototype.getTrackSettingsSchema();
+      expect(schema.sequence.settings.showStartMarkers).toMatchObject({ type: 'boolean', default: false });
+      expect(schema.sequence.settings.arrowSize).toMatchObject({ type: 'number', min: 3, max: 12, default: 12 });
     });
   });
 });

@@ -60,7 +60,7 @@ describe('benchmark runtime hardening', () => {
   });
 
   it('sets ChatBox working directory through path-info IPC in hardened renderer', () => {
-    const source = readSource('src/renderer/modules/ChatManager.js');
+    const source = readSource('src/renderer/modules/chat/services/WorkspaceFileService.js');
     const methodStart = source.indexOf('async setWorkingDirectory');
     const methodEnd = source.indexOf('/**\n   * Get current working directory', methodStart);
     const methodSource = source.slice(methodStart, methodEnd);
