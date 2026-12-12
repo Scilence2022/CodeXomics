@@ -80,11 +80,6 @@ function registerToolsIpcHandlers({
     createGeneAnnotationRefineWindow();
   });
 
-  ipcMain.on('open-deep-gene-research-window', async (event, params = {}) => {
-    console.log('IPC: Opening Deep Gene Research window with params:', params);
-    await createDeepGeneResearchWindow(params);
-  });
-
   // External Tools Configuration IPC handlers
   ipcMain.on('update-external-tools-menu', (event, tools) => {
     console.log('[ExternalTools] Updating external tools menu:', tools);
