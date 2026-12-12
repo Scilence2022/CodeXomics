@@ -6,6 +6,7 @@
  * level, and the sticky expand/collapse preference.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import '../../src/renderer/modules/chat/services/UIService.js';
 import ChatManager from '../../src/renderer/modules/ChatManager.js';
 
 describe('activity panel', () => {
@@ -41,6 +42,22 @@ describe('activity panel', () => {
 
   const panel = () => document.querySelector('.thinking-process');
   const rounds = () => [...document.querySelectorAll('.activity-round')];
+
+  it('removes the history modal Escape listener after every close', () => {
+    cm.configManager = {
+      getChatHistory: () => [{ sender: 'user', message: 'test', timestamp: new Date().toISOString() }],
+    };
+    cm.formatMessage = message => message;
+    cm.services = { ui: new window.UIService(null, cm) };
+    const close = vi.spyOn(cm, 'closeChatHistoryModal');
+    for (let i = 0; i < 3; i++) {
+      cm.showChatHistoryModal();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(document.getElementById('chatHistoryModal')).toBeNull();
+    }
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(close).toHaveBeenCalledTimes(3);
+  });
 
   describe('round grouping', () => {
     it('routes steps into the round group that is currently open', () => {

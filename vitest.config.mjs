@@ -8,7 +8,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov'],
-      include: ['src/renderer/modules/**/*.js'],
+      include: ['src/renderer/modules/**/*.js', 'src/main/**/*.js', 'src/cli/**/*.js', 'src/shared/**/*.js'],
       exclude: ['node_modules/', 'test/', 'dist/'],
       // Baseline coverage floor. Coverage is currently low because much of the
       // legacy suite asserts against source text rather than executing it; the
@@ -16,10 +16,10 @@ export default defineConfig({
       // source-grep tests are replaced with behavioral tests.
       // See docs/developer-guides/TESTING_AND_DECOMPOSITION.md
       thresholds: {
-        statements: 4,
-        branches: 4,
-        functions: 4,
-        lines: 4,
+        statements: 30,
+        branches: 26,
+        functions: 30,
+        lines: 30,
       },
     },
     setupFiles: ['test/setup.js'],

@@ -366,8 +366,22 @@ class CliControlServer {
   async _run(connection, rpcId, request) {
     const controller = new AbortController();
     const key = String(rpcId);
+    if (connection.inFlight.has(key)) {
+      throw new RpcError(RPC_ERRORS.INVALID_REQUEST, 'PROTOCOL_ERROR', 'Duplicate in-flight request id');
+    }
     connection.inFlight.set(key, controller);
     try {
+      if (request.method !== 'codexomicsChat') {
+        const catalog = await this.getCatalog();
+        controller.signal.throwIfAborted();
+        if (!catalog.some(tool => tool.name === request.toolName)) {
+          throw new RpcError(
+            RPC_ERRORS.INVALID_PARAMS,
+            'TOOL_NOT_FOUND',
+            `Tool "${request.toolName}" is not available to the CLI`
+          );
+        }
+      }
       return await this.gateway.execute({ ...request, signal: controller.signal });
     } finally {
       connection.inFlight.delete(key);
@@ -381,10 +395,6 @@ class CliControlServer {
       params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
         ? params.arguments
         : {};
-    const catalog = await this.getCatalog();
-    if (!catalog.some(tool => tool.name === name)) {
-      throw new RpcError(RPC_ERRORS.INVALID_PARAMS, 'TOOL_NOT_FOUND', `Tool "${name}" is not available to the CLI`);
-    }
     const timeoutMs = boundedTimeout(params.timeoutMs, DEFAULT_TOOL_TIMEOUT_MS);
     const result = await this._run(connection, rpcId, {
       toolName: name,

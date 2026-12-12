@@ -168,7 +168,8 @@ class UIService {
     document.body.appendChild(modal);
 
     // Add escape key handler
-    document.addEventListener('keydown', this.chatManager.handleHistoryModalKeydown.bind(this.chatManager));
+    this.chatManager.historyModalKeydown ??= this.chatManager.handleHistoryModalKeydown.bind(this.chatManager);
+    document.addEventListener('keydown', this.chatManager.historyModalKeydown);
 
     // Store conversations for later use
     this.chatManager.cachedConversations = conversations;

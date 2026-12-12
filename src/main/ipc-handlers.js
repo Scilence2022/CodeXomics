@@ -13,6 +13,7 @@ const { ipcMain, app, dialog, BrowserWindow, nativeImage, clipboard, shell } = r
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const { chatFileForSender, mergeEditedFields } = require('./config-persistence');
 const { registerCircosIpc } = require('./circos-ipc');
 const { requestResourceSnapshot } = require('./resource-snapshot');
 const { GenePathwayService } = require('./gene-pathway-service');
@@ -2819,6 +2820,8 @@ function registerIpcHandlers(deps) {
         return { success: true, config: { generalSettings: { uiStyle } } };
       }
 
+      const primaryChat = paths.chat;
+      paths.chat = chatFileForSender(dir, windowRegistry, event.sender);
       const config = {};
       for (const [section, filePath] of Object.entries(paths)) {
         const data = readConfigFileIfPresent(filePath);
@@ -2829,6 +2832,7 @@ function registerIpcHandlers(deps) {
         }
       }
 
+      if (paths.chat !== primaryChat && config.main) delete config.main.chat;
       return {
         success: true,
         config,
@@ -2852,18 +2856,28 @@ function registerIpcHandlers(deps) {
       const paths = getConfigStoragePaths();
       fs.mkdirSync(dir, { recursive: true });
 
+      const primaryChat = paths.chat;
+      paths.chat = chatFileForSender(dir, windowRegistry, event.sender);
       const legacyConfig = readConfigFileIfPresent(paths.main);
+      // A secondary window may be the first to migrate the old shared file.
+      if (config.version && legacyConfig?.chat && !fs.existsSync(primaryChat)) {
+        writeJsonFile(primaryChat, legacyConfig.chat);
+      }
       let credentialsPersisted = true;
       for (const [section, filePath] of Object.entries(paths)) {
         if (section === 'main' || config[section] === undefined) continue;
-        const previous = readConfigFileIfPresent(filePath) ?? legacyConfig?.[section];
+        const changes = config.editedFields ? config.editedFields[section] : true;
+        // Avoid parsing large, unchanged history files on unrelated saves.
+        if (!changes && fs.existsSync(filePath)) continue;
+        const stored = readConfigFileIfPresent(filePath);
+        const previous = stored ?? (section === 'chat' ? undefined : legacyConfig?.[section]);
         // A save from another genome tab can carry an older language preference.
         const incoming =
           section === 'app' && deps.i18n?.isReady()
             ? { ...config.app, language: previous?.language ?? deps.i18n.getCurrentLanguage() }
             : config[section];
         const result = prepareConfigForStorage(incoming, previous);
-        writeJsonFile(filePath, result.config);
+        writeJsonFile(filePath, stored === null ? result.config : mergeEditedFields(stored, result.config, changes));
         credentialsPersisted = credentialsPersisted && result.credentialsPersisted;
       }
 

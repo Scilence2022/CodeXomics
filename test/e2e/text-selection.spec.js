@@ -225,6 +225,17 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
     const blastConfig = await configOpened;
     const config = blastConfig.locator('#currentConfig');
     await expect(config).not.toHaveText('Loading current configuration...');
+    // Focusing a DOM node alone does not activate the native macOS menu.
+    await app.evaluate(({ BrowserWindow }) => {
+      const tool = BrowserWindow.getAllWindows().find(win => win.webContents.getURL().endsWith('/blast-config.html'));
+      tool.focus();
+      // Background macOS runners may have no key window. Exercise the same
+      // registered focus handler without taking focus away from the desktop.
+      if (process.platform === 'darwin' && !BrowserWindow.getFocusedWindow()) tool.emit('focus');
+    });
+    await expect
+      .poll(() => app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.some(item => item.label === 'Edit')))
+      .toBe(true);
     await config.focus();
     await edit('Select All', 'Edit');
     await expect

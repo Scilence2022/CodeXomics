@@ -105,6 +105,55 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     expect(history.filter(msg => msg.role === 'tool').map(msg => msg.tool_call_id)).toEqual(['call_1', 'call_2']);
     expect(history[3].content).toContain('saved-get_current_state');
     expect(history[5].content).toContain('saved-get_genome_info');
+
+    await view.evaluate(async () => {
+      const cm = window.genomeBrowser.chatManager;
+      cm.startNewChat();
+      cm.configManager.addChatMessage('Second conversation', 'user');
+      await cm.configManager.writeChatCheckpoint();
+    });
+    await app.close();
+    app = null;
+    view = await launch();
+    await expect(view.locator('#chatMessages')).toContainText('Second conversation');
+    await expect(view.locator('#chatMessages')).not.toContainText('Both checks are complete.');
+    const conversations = await view.evaluate(() => {
+      const cm = window.genomeBrowser.chatManager;
+      return cm
+        .groupMessagesIntoConversations(cm.configManager.getChatHistory())
+        .map(group => group.messages.map(m => m.message));
+    });
+    expect(conversations).toHaveLength(2);
+    expect(conversations.flat()).toContain('Both checks are complete.');
+
+    const otherOpened = app.waitForEvent('window', page =>
+      new URL(page.url()).pathname.endsWith('/renderer/index.html')
+    );
+    await app.evaluate(({ Menu }) => {
+      const file = Menu.getApplicationMenu().items.find(item => item.label === 'File');
+      const create = file.submenu.items.find(item => item.label === 'New Window');
+      create.click(create);
+    });
+    const other = await otherOpened;
+    await other.waitForFunction(() => Boolean(window.genomeBrowser?.chatManager?.chatHistoryReady));
+    await other.evaluate(() => window.genomeBrowser.chatManager.chatHistoryReady);
+    await expect(other.locator('#chatMessages')).not.toContainText('Second conversation');
+    await view.evaluate(async () => {
+      const config = window.genomeBrowser.chatManager.configManager;
+      config.config.app.maxRecentFiles = 27;
+      await config.saveConfig();
+    });
+    const saved = await other.evaluate(async () => {
+      const config = window.genomeBrowser.chatManager.configManager;
+      config.config.app.autoBackup = false;
+      config.addChatMessage('Other window', 'user');
+      await config.saveConfig();
+      return (await window.electronAPI.loadConfigData()).config;
+    });
+    expect(saved.app).toMatchObject({ maxRecentFiles: 27, autoBackup: false });
+    expect(saved.chat.history.map(message => message.message)).toEqual(['Other window']);
+    const primary = await view.evaluate(async () => (await window.electronAPI.loadConfigData()).config.chat);
+    expect(primary.history.at(-1).message).toBe('Second conversation');
   } finally {
     await app?.close();
     await fs.rm(profile, { recursive: true, force: true });

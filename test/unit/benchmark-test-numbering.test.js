@@ -121,7 +121,8 @@ describe('benchmark test numbering', () => {
   it('labels failed tests with their number in the results list', () => {
     const ui = readSource('src/renderer/modules/BenchmarkUI.js');
 
-    expect(ui).toContain('${this.formatTestLabel(test, test.testName)}');
-    expect(ui).toContain('\\${this.formatTestLabel(test, test.testName)}');
+    const expression = `\${this.formatTestLabel(test, test.testName)}`;
+    expect(ui).toContain(expression);
+    expect(ui).toContain(`\\${expression}`);
   });
 });

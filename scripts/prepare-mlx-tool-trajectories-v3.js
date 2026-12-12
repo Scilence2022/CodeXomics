@@ -477,9 +477,9 @@ function templatePrompt(language, templateId, details) {
     blast_chain:
       '将当前视图导出到 /tmp/px_blast.fasta，用它构建名为 px_nucl 的核酸数据库，校验该数据库，然后列出全部数据库。',
     blast_genome_chain:
-      '在只读夹具 PX-01 中，取出 ${details.chromosome}:${details.start}-${details.end} 的序列，用当前已加载基因组建一个名为 px_gdb 的核酸 BLAST 数据库，列出全部数据库，然后用该序列对 px_gdb 做一次本地 blastn 检索。',
+      `在只读夹具 PX-01 中，取出 ${details.chromosome}:${details.start}-${details.end} 的序列，用当前已加载基因组建一个名为 px_gdb 的核酸 BLAST 数据库，列出全部数据库，然后用该序列对 px_gdb 做一次本地 blastn 检索。`,
     blast_quick_genome_chain:
-      '在只读夹具 PX-01 中，取出 ${details.chromosome}:${details.start}-${details.end} 的序列，用当前已加载基因组快速创建名为 px_gdb2 的核酸 BLAST 数据库，列出全部数据库，然后用该序列对 px_gdb2 做一次本地 blastn 检索。',
+      `在只读夹具 PX-01 中，取出 ${details.chromosome}:${details.start}-${details.end} 的序列，用当前已加载基因组快速创建名为 px_gdb2 的核酸 BLAST 数据库，列出全部数据库，然后用该序列对 px_gdb2 做一次本地 blastn 检索。`,
     blast_db_disambig_genome: '在只读夹具 PX-01 中，用当前已加载基因组建一个名为 px_g1 的核酸 BLAST 数据库。',
     blast_db_disambig_file: '用 FASTA 文件 /tmp/px_seq.fa 创建一个名为 px_f1 的核酸 BLAST 数据库。',
     };

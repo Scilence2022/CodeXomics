@@ -576,6 +576,9 @@ class ConfigManager {
       }
     }
 
+    this.applyPreferencesSection(loadedConfig.preferences);
+    // Capture the view before local migrations so imported settings are edits.
+    this.persistedView = this.buildPersistableConfig();
     if (!loadedConfig.llm) {
       try {
         const legacy = JSON.parse(localStorage.getItem('llmConfiguration'));
@@ -585,7 +588,6 @@ class ConfigManager {
       }
     }
 
-    this.applyPreferencesSection(loadedConfig.preferences);
     if (this.interfaceLanguage) this.rememberInterfaceLanguage(this.interfaceLanguage);
 
     // Keep the BLAST+ setup (owned by its own window, in localStorage) and its
@@ -1018,10 +1020,37 @@ class ConfigManager {
     }
   }
 
+  // Arrays are single settings. Objects are compared recursively so two
+  // renderers can independently update different fields of one provider.
+  static editedFields(before, after) {
+    if (before === after) return false;
+    if (before === undefined && after && typeof after === 'object' && !Array.isArray(after)) {
+      before = {};
+    }
+    if (Array.isArray(before) || Array.isArray(after)) return JSON.stringify(before) !== JSON.stringify(after);
+    if (!before || !after || typeof before !== 'object' || typeof after !== 'object') return true;
+    const changes = [];
+    for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      const change = ConfigManager.editedFields(before[key], after[key]);
+      if (change) changes.push([key, change]);
+    }
+    return changes.length ? Object.fromEntries(changes) : false;
+  }
+
   /**
    * Save configuration through main process (Electron)
    */
   async saveToMainConfig() {
+    const save = (this.pendingConfigSave || Promise.resolve()).then(() => this.writeMainConfig());
+    this.pendingConfigSave = save;
+    try {
+      return await save;
+    } finally {
+      if (this.pendingConfigSave === save) this.pendingConfigSave = null;
+    }
+  }
+
+  async writeMainConfig() {
     try {
       if (typeof window === 'undefined' || !window.electronAPI?.saveConfigData) {
         throw new Error('Main-process config save API is unavailable');
@@ -1029,6 +1058,13 @@ class ConfigManager {
 
       const configForPersistence = this.buildPersistableConfig();
       const cleanConfig = this.validateAndCleanData(configForPersistence);
+      const historyRevision = this.historyRevision;
+      if (this.persistedView) {
+        cleanConfig.editedFields = ConfigManager.editedFields(this.persistedView, configForPersistence) || {};
+        // A checkpoint may have persisted messages since the last full save,
+        // even when a subsequent explicit deletion returns to the initial [].
+        if (historyRevision !== this.savedHistoryRevision) cleanConfig.editedFields.chat = true;
+      }
       const result = await window.electronAPI.saveConfigData(cleanConfig);
       if (!result?.success) {
         throw new Error(result?.error || 'Failed to save configuration through main process');
@@ -1036,6 +1072,8 @@ class ConfigManager {
       if (result.configPath) {
         this.configPath = result.configPath;
       }
+      this.savedHistoryRevision = historyRevision;
+      if (result.credentialsPersisted !== false) this.persistedView = configForPersistence;
       if (result.credentialsPersisted && cleanConfig.llm?.providers) {
         window.configurationCredentials.clearMigratedFallbackConfiguration(
           localStorage,
@@ -1378,6 +1416,7 @@ class ConfigManager {
    */
   clearChatHistory() {
     this.config.chat.history = [];
+    this.historyRevision = (this.historyRevision || 0) + 1;
     console.log('Chat history cleared');
   }
 
@@ -1386,6 +1425,7 @@ class ConfigManager {
    */
   setChatHistory(history) {
     this.config.chat.history = history;
+    this.historyRevision = (this.historyRevision || 0) + 1;
     console.log(`Chat history set: ${history.length} messages`);
   }
 

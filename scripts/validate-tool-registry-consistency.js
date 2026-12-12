@@ -279,10 +279,12 @@ async function validateToolRegistryConsistency() {
     errors: aliasErrors,
   };
 
-  if (!snapshot.success) {
+  // The runtime can recover from invalid bundled definitions by falling
+  // back to a generated manifest. CI must still fail on the source defect.
+  if (!snapshot.success || snapshot.diagnostics.length) {
     report.errors.push({
       source: 'tool_registry_service',
-      message: 'Registry snapshot reported failure',
+      message: 'Bundled registry must load without diagnostics',
       diagnostics: snapshot.diagnostics,
     });
   }
