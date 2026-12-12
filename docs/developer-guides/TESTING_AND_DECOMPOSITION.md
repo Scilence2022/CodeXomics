@@ -1,18 +1,18 @@
 # Testing Strategy & Module Decomposition Plan
 
-This guide describes how CodeXomics is tested today, the direction the test suite
-should evolve, and a concrete plan for breaking up the largest modules.
+Use this guide to locate the implementation behind a public method, choose a
+test boundary, and verify that a refactor preserves application behavior.
 
 ## Current state
 
-- **771+ unit tests** run under Vitest (`npm test`).
-- A large fraction of the legacy suite asserts against **source text** —
-  `fs.readFileSync(module)` followed by `expect(source).toContain('...')`. These
-  "source-grep" tests verify that code _looks_ a certain way, not that it
-  _behaves_ correctly. They break on harmless refactors (see the
-  `config-ipc-hardening` regression) and contribute almost nothing to executed
-  coverage (~4%).
-- There were **no end-to-end tests** exercising the actual Electron app.
+- `npm test` runs the Vitest unit and integration suites under Node.js 20 and
+  22 in CI. Run `npm run test:coverage` to apply the coverage gates.
+- `npm run test:e2e` launches Electron through Playwright. The suite covers
+  startup and file replacement, chat restoration, the download window, and
+  text selection.
+- Some legacy tests still search source text. Prefer testing the public method
+  with realistic inputs. String matches cannot detect a broken delegation or
+  a missing script at runtime.
 
 ## Target testing pyramid
 
@@ -41,9 +41,9 @@ directly, leaving a thin Electron-bound shell.
 
 ### Coverage gate
 
-`vitest.config.mjs` enforces a baseline coverage floor (currently 4%). This only
-guards against regression. **Ratchet the thresholds upward** as source-grep tests
-are replaced with behavioral tests — aim for 30%+ on actively developed modules.
+`vitest.config.mjs` enforces global minimums of 27% for statements and lines,
+28% for functions, and 25% for branches. Run coverage on both supported Node
+versions. The V8 versions can report different totals for the same tests.
 
 ### Migrating a source-grep test
 
@@ -68,38 +68,39 @@ Compare runs on the same machine and runtime. These timings cover feature
 filtering and are separate from file import, data IPC, layout and painting.
 The first-query measurement starts after fixture generation and renderer startup.
 
-## Module decomposition plan
+## Module boundaries
 
-Several modules have grown well past a maintainable size and concentrate change
-risk. They should be split along the service boundaries that already exist
-(`renderer/modules/chat/services/`, `renderer/modules/tracks/`,
-`renderer/modules/Agents/`).
+Paths below are relative to `src/`. Public manager methods remain available to
+plugins, menus, and tests. The renderer passes the current manager into helpers
+that need window state. Helpers that only transform arguments can run directly.
 
-| Module                              | Lines  | Suggested split                                                                 |
-| ----------------------------------- | ------ | ------------------------------------------------------------------------------- |
-| `renderer/modules/ChatManager.js`   | ~20.7k | message orchestration vs. tool-call execution vs. rendering vs. sequence utils  |
-| `renderer/modules/TrackRenderer.js` | ~16k   | per-track-type renderers (genes, reads, variants, GC, WIG) behind a registry    |
-| `renderer/renderer-modular.js`      | ~11k   | bootstrap/wiring only; move feature logic into modules                          |
-| `renderer/modules/ActionManager.js` | ~7.7k  | group actions by domain (navigation, edit, file, analysis)                      |
-| `main/ipc-handlers.js`              | ~4.1k  | split per domain (config, files, blast, tools) like `project-ipc.js` already is |
-| `main/menu-builder.js`              | ~92 KB | one builder module per window/menu                                              |
+| Entry point | Responsibility retained | Implementation modules |
+| --- | --- | --- |
+| `renderer/modules/ChatManager.js` | Conversation lifecycle, provider rounds, and tool dispatch | `renderer/modules/chat/services/` contains transcript and history services, tool review, turn requirements and recovery, queue processing, workspace commands, and chat views. |
+| `renderer/modules/LLMConfigManager.js` | Provider configuration and request dispatch | `renderer/modules/llm/` contains model discovery, connection tests, request guards, response normalization, transcript translation, and local provider settings. |
+| `renderer/modules/TrackRenderer.js` | Shared viewport, track controls, settings state, and canvas lifecycle | `renderer/modules/tracks/` contains per-track rendering, read layout, rulers, settings templates, dialogs, and refresh logic. |
+| `renderer/renderer-modular.js` | Startup, manager wiring, and shared browser state | `renderer/modules/browser/` contains panels, selection, layout controls, tab track state, and MCP settings. |
+| `renderer/modules/ActionManager.js` | Queue state and execution | `renderer/modules/actions/` contains dialogs, history, snapshots, conflicts, file export, and command adapters. |
+| `renderer/modules/ProjectManagerWindow.js` | Current project selection and views | `renderer/modules/ProjectPersistenceService.js` tracks save attempts, project revisions, XML files, and recent projects per window. |
+| `main/ipc-handlers.js` | Registration, sender resolution, and shared write coordination | The `main/ipc-*.js` registration modules group related channels. `main/config-persistence.js` owns profile storage and migration. |
+| `main/menu-builder.js` | Active window, localization, and shared commands | `main/menus/` contains the template builders for each window type. |
 
-### Progress
+### Testing a boundary
 
-- **ChatManager → `ConversationTranscriptService`** (done). Everything about the
-  transcript the model sees — replaying an executed tool round in the provider's
-  native protocol, the structured execution ledger the policy layer reads, and
-  the context budget — moved to
-  `renderer/modules/chat/services/ConversationTranscriptService.js`. ChatManager
-  keeps thin delegating methods, so call sites and the policy layer are
-  unchanged. Behavioural tests landed before the move
-  (`tool-protocol-round-trip`, `conversation-token-budget`), and
-  `test/helpers/agent-loop-harness.js` drives the real `sendToLLM()` loop against
-  a scripted provider so further extractions have a net under them.
-
-  Note the file did not shrink much: the extraction removed ~215 lines while
-  the same change set added more. The value is the seam and the tests, not the
-  line count — and the next extraction is now cheaper.
+- In the renderer, add feature scripts to `renderer/index.html` before their
+  manager. Keep the CommonJS imports in sync where the manager supports Node.
+  Use `test/helpers/renderer-scripts.js` for classic-script tests. Its
+  `runRendererScripts` helper executes each file with its own filename in a
+  shared VM context, preserving stack traces and coverage attribution.
+- For chat orchestration, `test/helpers/agent-loop-harness.js` drives the real
+  `sendToLLM()` loop against a scripted provider. Keep transcript replay,
+  execution records, and token budgeting in `ConversationTranscriptService`.
+  Use `Object.create(ChatManager.prototype)` for a method that only needs a
+  few explicitly supplied collaborators.
+- For IPC, register the module from `main/ipc-handlers.js` and exercise its
+  handlers with a fake Electron boundary. `test/unit/ipc-handlers.test.js`
+  checks registration at runtime. `test/helpers/ipc-source.js` supports
+  legacy checks that inspect declarations across the imported modules.
 
 ### Approach (per module)
 
