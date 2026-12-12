@@ -14,6 +14,10 @@ const require = createRequire(import.meta.url);
 const TrackRenderer = require(TR_PATH);
 const jsdomDocument = globalThis.document;
 
+function readTrackModule(name) {
+  return fs.readFileSync(path.join(path.dirname(TR_PATH), 'tracks', name + '.js'), 'utf8');
+}
+
 // Both are classic scripts in the app, so they see each other as globals.
 globalThis.TrackRenderer = TrackRenderer;
 globalThis.PrimerTrackSettingsPanel = require(
@@ -24,7 +28,7 @@ describe('TrackRenderer Structure', () => {
   let content;
 
   beforeAll(() => {
-    content = fs.readFileSync(TR_PATH, 'utf-8');
+    content = fs.readFileSync(TR_PATH, 'utf-8') + readTrackModule('GeneTrackRenderer');
   });
 
   it('should be valid JS module', () => {
@@ -71,7 +75,7 @@ describe('Viewport Filtering', () => {
 
   it('viewport filter functions should appear after GeneShapeCreators calls', () => {
     // After extraction, viewport filters should still be in TrackRenderer
-    const content = fs.readFileSync(TR_PATH, 'utf-8');
+    const content = fs.readFileSync(TR_PATH, 'utf-8') + readTrackModule('GeneTrackRenderer');
     const geneShapeIdx = content.indexOf('GeneShapeCreators');
     const filterIdx = content.indexOf('filterFeaturesByViewport');
     // Both should exist; order doesn't matter since they're in different sections
@@ -612,16 +616,13 @@ describe('Primer Track Rendering', () => {
   let content;
 
   beforeAll(() => {
-    content = fs.readFileSync(TR_PATH, 'utf-8');
+    content = fs.readFileSync(TR_PATH, 'utf-8') + readTrackModule('PrimerTrackRenderer');
   });
 
   it('should use a dedicated primer binding renderer instead of generic gene rendering', () => {
-    const primerTrackStart = content.indexOf('createPrimerTrack(chromosome)');
-    const primerTrackEnd = content.indexOf('createBlastTrack(chromosome)');
-    const primerTrackSection = content.substring(primerTrackStart, primerTrackEnd);
-
+    const primerTrackSection = readTrackModule('PrimerTrackRenderer');
     expect(primerTrackSection).toContain('renderPrimerElements');
-    expect(primerTrackSection).not.toContain('renderGeneElements(trackContent, visiblePrimers');
+    expect(primerTrackSection).not.toContain('renderGeneElements');
   });
 
   it('should expose sequence comparison helpers for oligo-vs-genome differences', () => {
@@ -962,7 +963,7 @@ describe('Blast Track Subsystem', () => {
   });
 
   it('blast rendering should handle out-of-view hits', () => {
-    const content = fs.readFileSync(TR_PATH, 'utf-8');
+    const content = readTrackModule('BlastTrackRenderer');
     expect(content).toContain('outOfView');
     expect(content).toContain('out-of-view');
   });
@@ -987,14 +988,11 @@ describe('Layout Management', () => {
 describe('Post-Extraction Consistency', () => {
   it('should be smaller after GeneShapeCreators extraction', () => {
     const content = fs.readFileSync(TR_PATH, 'utf-8');
-    const lines = content.split('\n').length;
-    // Includes the strand-aware primer binding glyphs and their phosphate markers,
-    // reads layout, and sequence track spacing settings.
-    expect(lines).toBeLessThan(16190);
+    expect(content.split('\n').length).toBeLessThan(4000);
   });
 
   it('should still reference GeneShapeCreators module', () => {
-    const content = fs.readFileSync(TR_PATH, 'utf-8');
+    const content = fs.readFileSync(TR_PATH, 'utf-8') + readTrackModule('GeneTrackRenderer');
     expect(content).toContain('GeneShapeCreators');
     expect(content).toContain('createGeneTrack');
   });
@@ -1004,7 +1002,10 @@ describe('Genes Track Settings Tabs & Style Consistency', () => {
   let content;
 
   beforeAll(() => {
-    content = fs.readFileSync(TR_PATH, 'utf-8');
+    content =
+      fs.readFileSync(TR_PATH, 'utf-8') +
+      readTrackModule('TrackSettingsTemplates') +
+      readTrackModule('TrackSettingsDialog');
   });
 
   it('should define createGenesSettingsContent', () => {
@@ -1037,7 +1038,7 @@ describe('Genes Track Settings Tabs & Style Consistency', () => {
   });
 
   it('resetTrackSettingsToDefaults should support prefix matching for track types', () => {
-    expect(content).toContain('this._getDefaultTrackSettings(trackType)');
+    expect(content).toContain('trackRenderer._getDefaultTrackSettings(trackType)');
     expect(content).toContain('capitalizedKey');
     expect(content).toContain("dispatchEvent(new Event('change'))");
   });
@@ -1047,7 +1048,10 @@ describe('Other Track Settings Style Consistency & Tab Refactoring', () => {
   let content;
 
   beforeAll(() => {
-    content = fs.readFileSync(TR_PATH, 'utf-8');
+    content =
+      fs.readFileSync(TR_PATH, 'utf-8') +
+      readTrackModule('TrackSettingsTemplates') +
+      readTrackModule('TrackSettingsDialog');
   });
 
   it('createReadsSettingsContent should return a tabbed layout with shared form classes', () => {
