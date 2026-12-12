@@ -106,7 +106,10 @@ class PlasmidView {
     this._seqStatsCacheKey = null;
     this._seqStats = null;
     this._laneLayout = null;
+    this._primerMaxOuterR = 0;
     this._dragState = null;
+    this._mapRotate = null;
+    this._suppressNextClick = false;
 
     const ids = [
       'plasmidModeBtn',
@@ -301,7 +304,7 @@ class PlasmidView {
       event => {
         if (!event.deltaY || !this.active || !this.circular) return;
         event.preventDefault();
-        if (this._dragState) return;
+        if (this._dragState || this._mapRotate) return;
         const anchor = this._clientToViewBoxPoint(event.clientX, event.clientY);
         this.setZoom(this.zoom + (event.deltaY < 0 ? 0.15 : -0.15), anchor);
       },
@@ -311,9 +314,22 @@ class PlasmidView {
     mapSurface?.addEventListener('pointermove', event => this._moveMapPan(event));
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
       mapSurface?.addEventListener(type, event => {
-        if (this._mapPan?.pointerId !== event.pointerId) return;
-        this._mapPan = null;
-        mapSurface.classList.remove('is-panning');
+        if (this._mapPan?.pointerId === event.pointerId) {
+          this._mapPan = null;
+          mapSurface.classList.remove('is-panning');
+        }
+        if (this._mapRotate?.pointerId === event.pointerId) {
+          const moved = this._mapRotate.moved;
+          this._mapRotate = null;
+          mapSurface.classList.remove('is-rotating');
+          if (this.elements.plasmidHoverCoord) this.elements.plasmidHoverCoord.hidden = true;
+          if (moved) {
+            this._suppressNextClick = true;
+            queueMicrotask(() => {
+              this._suppressNextClick = false;
+            });
+          }
+        }
       });
     }
 
@@ -383,6 +399,10 @@ class PlasmidView {
 
     // Map click delegation (features, enzymes, primers, callout labels)
     el.plasmidMap?.addEventListener('click', event => {
+      if (this._suppressNextClick) {
+        this._suppressNextClick = false;
+        return;
+      }
       const featureEl = event.target.closest('[data-feature]');
       if (featureEl) {
         const entry = this.features[Number(featureEl.dataset.feature)];
@@ -461,7 +481,7 @@ class PlasmidView {
   setRotation(deg) {
     this.rotationDeg = ((deg % 360) + 360) % 360;
     if (this.elements.plasmidRotateReset) {
-      this.elements.plasmidRotateReset.textContent = `${this.rotationDeg}°`;
+      this.elements.plasmidRotateReset.textContent = `${Math.round(this.rotationDeg) % 360}°`;
     }
     this.renderMapLayers();
     this.updateSelectionOverlay();
@@ -609,6 +629,7 @@ class PlasmidView {
     if (!open) {
       el.plasmidEnzymeFilterPopover?.hidePopover?.();
       this._dragState = null;
+      this._mapRotate = null;
       this._hideTooltip();
       return;
     }
@@ -620,6 +641,7 @@ class PlasmidView {
       this.sequenceLength !== length;
     if (contextChanged) {
       this._dragState = null;
+      this._mapRotate = null;
       this._hideTooltip();
       this.selectedFeature = null;
       this.selectedEnzymeName = null;
@@ -1014,15 +1036,7 @@ class PlasmidView {
     this._laneLayout = laneLayout;
 
     // 3. GC% ring (placed safely inside scale tick labels so they never overlap)
-    const primerR = Math.max(54, laneLayout.minInnerR - 10);
-    const scaleLabelR = Math.max(
-      48,
-      Math.min(
-        backboneR - 16,
-        laneLayout.minInnerR - 10,
-        this.showPrimers && this.primers.length ? primerR - 17 : Infinity
-      )
-    );
+    const scaleLabelR = Math.max(48, Math.min(backboneR - 16, laneLayout.minInnerR - 10));
     if (el.plasmidMapGC) {
       el.plasmidMapGC.replaceChildren();
       if (this.showGC && length >= 12) {
@@ -1156,33 +1170,42 @@ class PlasmidView {
     el.plasmidMapFeatures?.replaceChildren(featureFrag);
     el.plasmidMapConnectors?.replaceChildren(connectorFrag);
 
-    // 6. Bound primers overlay
+    // 6. Bound primers overlay (outer-ring half-arrows with collision-free lanes)
+    const primerLayout =
+      this.showPrimers && this.primers.length
+        ? this.engine.assignPrimerLanes(this.primers, length, {
+            baseR: laneLayout.maxOuterR + 4,
+            shaftWidth: 1.8,
+            barbHeight: 4.2,
+            laneGap: 2.8,
+          })
+        : { laneMap: new Map(), laneCount: 0, maxOuterR: laneLayout.maxOuterR };
+    this._primerMaxOuterR = primerLayout.maxOuterR;
+
     if (el.plasmidMapPrimers) {
       el.plasmidMapPrimers.replaceChildren();
       if (this.showPrimers && this.primers.length) {
         const primerFrag = this.root.createDocumentFragment();
         this.primers.forEach((primer, idx) => {
+          const lane = primerLayout.laneMap.get(idx);
+          if (!lane) return;
           const dir = primer.strand === -1 ? 'reverse' : 'forward';
-          const radius = dir === 'reverse' ? primerR - 8 : primerR;
           const selected = primer.source.id != null && this.browser.selectedPrimer?.id === primer.source.id;
           const color = primer.color || (dir === 'reverse' ? '#0d9488' : '#7c3aed');
           const path = this.root.createElementNS(ns, 'path');
           path.setAttribute('class', selected ? 'plasmid-primer-arrow is-selected' : 'plasmid-primer-arrow');
           path.setAttribute('fill', color);
-          path.setAttribute('stroke', this.engine.darkenHex(color, 28));
           path.setAttribute(
             'd',
-            this.engine.directionalArcPath({
+            this.engine.primerHalfArrowPath({
               start0: primer.start - 1,
               span: primer.end - primer.start + 1,
               length,
-              innerR: radius - 3,
-              outerR: radius + 3,
+              radius: lane.innerR,
               direction: dir,
               cx,
               cy,
               rotationDeg: rot,
-              flare: 1.8,
             })
           );
           path.dataset.primer = String(idx);
@@ -1196,7 +1219,7 @@ class PlasmidView {
               primerIndex: idx,
               text: primer.name.length > 22 ? `${primer.name.slice(0, 20)}…` : primer.name,
               angle: this.engine.baseToAngle((primer.start - 1 + primer.end) / 2, length, rot),
-              anchorR: radius,
+              anchorR: lane.outerR,
               color,
               selected,
               priority: selected ? 95000 : 600,
@@ -1208,11 +1231,12 @@ class PlasmidView {
     }
 
     // 7. Restriction enzyme cut ticks & callout candidates
+    const outerContentR = Math.max(laneLayout.maxOuterR, primerLayout.maxOuterR);
     if (el.plasmidMapEnzymes) {
       el.plasmidMapEnzymes.replaceChildren();
       if (this.showEnzymes && this.enzymes.length) {
         const enzFrag = this.root.createDocumentFragment();
-        const tickInnerR = laneLayout.maxOuterR + 3;
+        const tickInnerR = outerContentR + 3;
         const tickOuterR = tickInnerR + 9;
         // Prioritize enzymes selected for digest + unique cutters + top visible enzymes
         const maxMapEnzymes = 24;
@@ -1276,7 +1300,7 @@ class PlasmidView {
     if (el.plasmidMapLabels) {
       el.plasmidMapLabels.replaceChildren();
       if (labelCandidates.length) {
-        const labelRadius = Math.max(laneLayout.maxOuterR + 16, 174);
+        const labelRadius = Math.max(outerContentR + 16, 174);
         const placed = this.engine.computeRadialLabels(labelCandidates, {
           cx,
           cy,
@@ -1436,7 +1460,7 @@ class PlasmidView {
       el.setAttribute('d', '');
       return;
     }
-    const r = (this._laneLayout?.maxOuterR || PlasmidView.BACKBONE_R + 14) + 5;
+    const r = Math.max(this._laneLayout?.maxOuterR || PlasmidView.BACKBONE_R + 14, this._primerMaxOuterR || 0) + 5;
     const d = frag.segments
       .map(s =>
         this.engine.arcPath(
@@ -1943,12 +1967,27 @@ class PlasmidView {
   }
 
   _startMapPan(event) {
-    if (
-      event.button !== 0 ||
-      this._mapPan ||
-      this._dragState ||
-      event.target.closest('#plasmidBackboneHit, [data-feature], [data-enzyme], [data-primer]')
-    ) {
+    if (event.button !== 0 || this._mapPan || this._mapRotate || this._dragState) {
+      return;
+    }
+    if (event.shiftKey && this.active && this.circular) {
+      const point = this._clientToSvgPoint(event.clientX, event.clientY);
+      if (!point) return;
+      const { CENTER_X: cx, CENTER_Y: cy } = PlasmidView;
+      if (Math.hypot(point.x - cx, point.y - cy) < 1) return;
+      this._mapRotate = {
+        pointerId: event.pointerId,
+        startAngle: Math.atan2(point.y - cy, point.x - cx),
+        startRotationDeg: this.rotationDeg,
+        moved: false,
+      };
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      event.currentTarget.classList.add('is-rotating');
+      event.preventDefault();
+      this._hideTooltip();
+      return;
+    }
+    if (event.target.closest('#plasmidBackboneHit, [data-feature], [data-enzyme], [data-primer]')) {
       return;
     }
     const point = this._clientToViewBoxPoint(event.clientX, event.clientY);
@@ -1960,6 +1999,24 @@ class PlasmidView {
   }
 
   _moveMapPan(event) {
+    if (this._mapRotate?.pointerId === event.pointerId) {
+      const point = this._clientToSvgPoint(event.clientX, event.clientY);
+      if (!point) return;
+      const { CENTER_X: cx, CENTER_Y: cy } = PlasmidView;
+      const dx = point.x - cx;
+      const dy = point.y - cy;
+      if (Math.hypot(dx, dy) < 1) return;
+      const currentAngle = Math.atan2(dy, dx);
+      const deltaDeg = ((currentAngle - this._mapRotate.startAngle) * 180) / Math.PI;
+      if (Math.abs(deltaDeg) > 0.25) this._mapRotate.moved = true;
+      this.setRotation(this._mapRotate.startRotationDeg + deltaDeg);
+      const coord = this.elements.plasmidHoverCoord;
+      if (coord) {
+        coord.textContent = `${Math.round(this.rotationDeg) % 360}°`;
+        coord.hidden = false;
+      }
+      return;
+    }
     const drag = this._mapPan;
     if (!drag || drag.pointerId !== event.pointerId) return;
     const point = this._clientToViewBoxPoint(event.clientX, event.clientY);
@@ -1972,7 +2029,9 @@ class PlasmidView {
   }
 
   _handleBackbonePointerDown(event) {
-    if (event.button !== 0 || this._dragState || this._mapPan || !this.sequenceLength) return;
+    if (event.button !== 0 || event.shiftKey || this._dragState || this._mapPan || this._mapRotate || !this.sequenceLength) {
+      return;
+    }
     const offset = this._pointerBaseOffset(event);
     if (offset === null) return;
 
@@ -2066,7 +2125,7 @@ class PlasmidView {
   }
 
   _handleMapPointerMove(event) {
-    if (this._mapPan || this._dragState) return;
+    if (this._mapPan || this._mapRotate || this._dragState) return;
     const tooltip = this.elements.plasmidTooltip;
     const coordEl = this.elements.plasmidHoverCoord;
     const stage = this.elements.plasmidMap?.closest('.plasmid-map-stage');

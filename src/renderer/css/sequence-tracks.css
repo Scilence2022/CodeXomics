@@ -148,6 +148,30 @@
   padding-inline-start: calc(var(--sequence-coordinate-width) + var(--sequence-coordinate-gap));
 }
 
+#sequenceContent .base-pair-bond-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  padding-inline-start: calc(var(--sequence-coordinate-width) + var(--sequence-coordinate-gap));
+  margin: -2px 0;
+  user-select: none;
+  pointer-events: none;
+}
+
+#sequenceContent .base-pair-bonds {
+  flex: 1;
+  white-space: pre;
+  font-family: 'Courier New', monospace;
+  font-size: 14px;
+  line-height: 8px;
+  height: 8px;
+  letter-spacing: 1px;
+  overflow: hidden;
+  color: var(--text-muted, #94a3b8);
+  opacity: 0.55;
+}
+
 #sequenceContent .detailed-sequence-view,
 #sequenceContent .virtual-viewport,
 #sequenceContent .sequence-line-group {

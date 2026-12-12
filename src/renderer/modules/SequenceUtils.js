@@ -1609,6 +1609,18 @@ class SequenceUtils {
     strandContainer.appendChild(mainRow);
 
     if (sequenceSettings.showComplementary) {
+      const bondRow = document.createElement('div');
+      bondRow.className = 'strand-row base-pair-bond-row';
+      bondRow.setAttribute('aria-hidden', 'true');
+      const bondSpacer = document.createElement('span');
+      bondSpacer.className = 'base-pair-bond-spacer';
+      bondSpacer.style.cssText = `width: ${this.strandLabelWidth}px; flex-shrink: 0;`;
+      const bondTicks = document.createElement('div');
+      bondTicks.className = 'base-pair-bonds';
+      bondTicks.textContent = this.buildBasePairBondString(lineSubsequence);
+      bondRow.append(bondSpacer, bondTicks);
+      strandContainer.appendChild(bondRow);
+
       const compSequence = this.getComplement(lineSubsequence);
       const compBasesDiv = document.createElement('div');
       compBasesDiv.className = 'sequence-bases complement-bases';
@@ -1627,8 +1639,7 @@ class SequenceUtils {
 
       const compRow = document.createElement('div');
       compRow.className = 'strand-row complement-strand-row';
-      compRow.style.cssText =
-        'display: flex; align-items: baseline; width: 100%; box-sizing: border-box; margin-top: 2px;';
+      compRow.style.cssText = 'display: flex; align-items: baseline; width: 100%; box-sizing: border-box;';
       const compLabel = document.createElement('span');
       compLabel.textContent = "3'";
       compLabel.style.cssText = `width: ${this.strandLabelWidth}px; color: #888; font-size: 10px; font-weight: 600; flex-shrink: 0; user-select: none; font-family: sans-serif;`;
@@ -2536,6 +2547,18 @@ class SequenceUtils {
         ? require('./UnifiedSequenceProcessing')
         : window.UnifiedSequenceProcessing;
     return processing.reverseComplement(sequence, { caseSensitive: false, validateInput: false }).sequence;
+  }
+
+  buildBasePairBondString(sequence) {
+    let out = '';
+    for (let i = 0; i < sequence.length; i++) {
+      const ch = sequence[i];
+      out += ch === 'A' || ch === 'T' || ch === 'G' || ch === 'C' || ch === 'U' ||
+        ch === 'a' || ch === 't' || ch === 'g' || ch === 'c' || ch === 'u'
+        ? '|'
+        : ' ';
+    }
+    return out;
   }
 
   getComplement(sequence) {

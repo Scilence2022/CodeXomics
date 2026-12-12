@@ -100,6 +100,8 @@
 .plasmid-view-map-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
   gap: 6px;
 }
 
@@ -330,7 +332,8 @@
   cursor: grab;
 }
 
-.plasmid-map-stage.is-panning {
+.plasmid-map-stage.is-panning,
+.plasmid-map-stage.is-rotating {
   cursor: grabbing;
 }
 
@@ -496,17 +499,20 @@
 }
 
 .plasmid-primer-arrow {
-  stroke-width: 0.8;
+  stroke: none;
   cursor: pointer;
+  transition: filter 0.14s ease;
 }
 
 .plasmid-primer-arrow.is-selected {
   stroke: var(--text-primary);
-  stroke-width: 1.5;
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--plasmid-primer) 55%, transparent));
 }
 
 .plasmid-primer-arrow:hover {
-  filter: brightness(1.15);
+  filter: brightness(1.12) drop-shadow(0 1px 2px rgba(15, 23, 42, 0.2));
 }
 
 .plasmid-enzyme-tick {

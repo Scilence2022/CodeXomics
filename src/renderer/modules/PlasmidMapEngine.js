@@ -638,6 +638,166 @@ class PlasmidMapEngine {
   }
 
   /**
+   * Builds a crisp, single-barbed half-arrow (harpoon) path curved along an outer
+   * concentric ring. The flat inner edge hugs `radius` facing the plasmid DNA,
+   * while a single outer barb marks the 3' direction (clockwise for forward,
+   * counter-clockwise for reverse).
+   */
+  static primerHalfArrowPath({
+    start0,
+    span,
+    length,
+    radius,
+    direction = 'forward',
+    cx = 320,
+    cy = 230,
+    rotationDeg = 0,
+    shaftWidth = 1.8,
+    barbHeight = 4.2,
+    minSweep = 0.075,
+  }) {
+    if (span <= 0 || length <= 0 || radius <= 0) return '';
+
+    const fmt = (r, theta) => {
+      const p = PlasmidMapEngine.polarToCartesian(cx, cy, r, theta);
+      return `${PlasmidMapEngine.formatCoord(p.x)},${PlasmidMapEngine.formatCoord(p.y)}`;
+    };
+
+    let a0 = PlasmidMapEngine.baseToAngle(start0, length, rotationDeg);
+    let sweep = Math.min((span / length) * Math.PI * 2, Math.PI * 1.98);
+    if (sweep < minSweep) {
+      a0 -= (minSweep - sweep) / 2;
+      sweep = minSweep;
+    }
+    const a1 = a0 + sweep;
+
+    const innerR = radius;
+    const shaftOuterR = radius + shaftWidth;
+    const barbOuterR = shaftOuterR + barbHeight;
+    const rInner = PlasmidMapEngine.formatCoord(innerR);
+    const rShaft = PlasmidMapEngine.formatCoord(shaftOuterR);
+    const headAngle = Math.min(sweep * 0.45, Math.max(0.036, 6.5 / Math.max(radius, 20)));
+    const fullLarge = sweep > Math.PI ? 1 : 0;
+
+    if (direction === 'reverse') {
+      const aHead = a0 + headAngle;
+      const bodyLarge = a1 - aHead > Math.PI ? 1 : 0;
+      return [
+        `M ${fmt(innerR, a0)}`,
+        `L ${fmt(barbOuterR, aHead)}`,
+        `L ${fmt(shaftOuterR, aHead)}`,
+        `A ${rShaft},${rShaft} 0 ${bodyLarge} 1 ${fmt(shaftOuterR, a1)}`,
+        `L ${fmt(innerR, a1)}`,
+        `A ${rInner},${rInner} 0 ${fullLarge} 0 ${fmt(innerR, a0)}`,
+        'Z',
+      ].join(' ');
+    }
+
+    const aHead = a1 - headAngle;
+    const bodyLarge = aHead - a0 > Math.PI ? 1 : 0;
+    return [
+      `M ${fmt(innerR, a0)}`,
+      `L ${fmt(shaftOuterR, a0)}`,
+      `A ${rShaft},${rShaft} 0 ${bodyLarge} 1 ${fmt(shaftOuterR, aHead)}`,
+      `L ${fmt(barbOuterR, aHead)}`,
+      `L ${fmt(innerR, a1)}`,
+      `A ${rInner},${rInner} 0 ${fullLarge} 0 ${fmt(innerR, a0)}`,
+      'Z',
+    ].join(' ');
+  }
+
+  /**
+   * Packs bound primers into non-overlapping concentric lanes outside the plasmid
+   * DNA circle (`baseR`). Accounts for the minimum visual angular sweep of short
+   * oligos so adjacent half-arrows never collide.
+   */
+  static assignPrimerLanes(primers, length, options = {}) {
+    const {
+      baseR = 152,
+      shaftWidth = 1.8,
+      barbHeight = 4.2,
+      laneGap = 2.8,
+      minSweep = 0.075,
+      padRad = 0.02,
+    } = options;
+
+    const laneMap = new Map();
+    if (!Array.isArray(primers) || !primers.length || !length || length <= 0) {
+      return { laneMap, laneCount: 0, maxOuterR: baseR };
+    }
+
+    const glyphHeight = shaftWidth + barbHeight;
+    const step = glyphHeight + laneGap;
+    const minSpanBases = (minSweep / (Math.PI * 2)) * length;
+    const padBases = (padRad / (Math.PI * 2)) * length;
+
+    const toIntervals = primer => {
+      const rawStart0 = primer.start - 1;
+      const rawSpan = Math.max(1, primer.end - primer.start + 1);
+      let s = rawStart0;
+      let span = rawSpan;
+      if (span < minSpanBases) {
+        s -= (minSpanBases - span) / 2;
+        span = minSpanBases;
+      }
+      const lo = s - padBases;
+      const hi = s + span + padBases;
+      const intervals = [];
+      if (hi - lo >= length) {
+        intervals.push([0, length]);
+      } else if (lo < 0) {
+        intervals.push([0, hi], [length + lo, length]);
+      } else if (hi > length) {
+        intervals.push([lo, length], [0, hi - length]);
+      } else {
+        intervals.push([lo, hi]);
+      }
+      return intervals;
+    };
+
+    const overlaps = (aList, bList) => {
+      for (const [a0, a1] of aList) {
+        for (const [b0, b1] of bList) {
+          if (a0 < b1 && b0 < a1) return true;
+        }
+      }
+      return false;
+    };
+
+    const indexed = primers.map((primer, index) => ({
+      index,
+      start: primer.start,
+      strand: primer.strand === -1 ? -1 : 1,
+      intervals: toIntervals(primer),
+    }));
+    indexed.sort((a, b) => a.start - b.start || b.strand - a.strand || a.index - b.index);
+
+    const lanes = [];
+    let maxOuterR = baseR;
+
+    for (const item of indexed) {
+      let placed = -1;
+      for (let l = 0; l < lanes.length; l++) {
+        if (!lanes[l].some(existing => overlaps(item.intervals, existing))) {
+          lanes[l].push(item.intervals);
+          placed = l;
+          break;
+        }
+      }
+      if (placed === -1) {
+        placed = lanes.length;
+        lanes.push([item.intervals]);
+      }
+      const innerR = baseR + placed * step;
+      const outerR = innerR + glyphHeight;
+      laneMap.set(item.index, { lane: placed, innerR, outerR, midR: innerR + glyphHeight / 2 });
+      if (outerR > maxOuterR) maxOuterR = outerR;
+    }
+
+    return { laneMap, laneCount: lanes.length, maxOuterR };
+  }
+
+  /**
    * Computes which segments of a feature get arrowheads vs flush origin joins.
    */
   static computeSegmentCaps(segments, length, direction) {
@@ -1429,7 +1589,7 @@ class PlasmidMapEngine {
       `.plasmid-callout-text.is-unique { font-size: 9.8px; font-weight: 600; fill: ${enzymeUnique}; }`,
       `.plasmid-enzyme-tick { stroke: ${enzymeColor}; stroke-width: 1.25; }`,
       `.plasmid-enzyme-tick.is-unique { stroke: ${enzymeUnique}; stroke-width: 1.6; }`,
-      `.plasmid-primer-arrow { stroke-width: 0.8; }`,
+      `.plasmid-primer-arrow { stroke: none; }`,
       `.plasmid-callout-text.is-primer { font-size: 9.5px; fill: ${primerColor}; }`,
       `.plasmid-gc-above { fill: #10b981; fill-opacity: 0.28; stroke: #059669; stroke-width: 0.7; }`,
       `.plasmid-gc-below { fill: #f59e0b; fill-opacity: 0.25; stroke: #d97706; stroke-width: 0.7; }`,
