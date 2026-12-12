@@ -1,0 +1,329 @@
+/**
+ * Reason recorded when a model asks for a tool the prompt did not advertise.
+ * Produced by analyzeLLMResponse(), consumed by
+ * expandAdvertisedToolsForRejectedCalls(); they must not drift apart.
+ */
+const UNADVERTISED_TOOL_REASON = 'Tool was not advertised for the current request';
+/** Bound on how many times one turn may widen its advertised tool set. */
+const MAX_TOOL_EXPANSIONS_PER_TURN = 3;
+
+class ToolCallReview {
+  static isInstructionalRequest(ChatRequestLanguage, message) {
+    const text = ChatRequestLanguage.maskQuoted(message).trim();
+    return (
+      /\b(?:how\s+(?:do|can|should|would)\s+(?:i|we)|how\s+to|show\s+me\s+how|explain\s+how|walk\s+me\s+through|tutorial|examples?\s+(?:of|for)|give\s+me\s+\w*\s*examples?|demonstrate|syntax\s+for|what\s+would[\s\S]{0,80}\bcall\s+look\s+like|what\s+does[\s\S]{0,60}\bdo)\b/i.test(
+        text
+      ) || ChatRequestLanguage.isInstructional(text)
+    );
+  }
+  static analyzeLLMResponse(chat, ChatRequestLanguage, response, originalMessage = '') {
+    const intentService = chat.services?.intent;
+    if (intentService && typeof intentService.analyzeResponse === 'function') {
+      const analyzed =
+        intentService.analyzeResponse(response, {
+          allowTextToolCalls: !chat.isInstructionalRequest(originalMessage),
+        }) || {};
+      let toolCalls = Array.isArray(analyzed.toolCalls) ? analyzed.toolCalls : [];
+      toolCalls = toolCalls.map(call =>
+        call.tool_name === 'capture_screenshot' ? { ...call, tool_name: 'capture_snapshot' } : call
+      );
+      const invalidToolCalls = Array.isArray(analyzed.invalidToolCalls)
+        ? analyzed.invalidToolCalls
+        : Array.isArray(analyzed.malformedToolCalls)
+          ? analyzed.malformedToolCalls
+          : [];
+      const actionRequested = chat.requestRequiresToolExecutionAnywhere(originalMessage, '');
+      const mixedWithProhibition = actionRequested && ChatRequestLanguage.isNegative(originalMessage);
+      const permitted = mixedWithProhibition ? chat.getSequentialActionRequirements(originalMessage).requirements : [];
+      const suppressedToolCalls = [];
+      toolCalls = toolCalls.filter(toolCall => {
+        if (chat.isReadOnlyToolForInformationalRequest(toolCall.tool_name)) return true;
+        if (
+          actionRequested &&
+          (!mixedWithProhibition ||
+            permitted.some(requirement => requirement.matcher(toolCall.tool_name, { parameters: toolCall.parameters })))
+        ) {
+          return true;
+        }
+        suppressedToolCalls.push({
+          ...toolCall,
+          reason: 'State-changing tool call suppressed for an informational request',
+        });
+        return false;
+      });
+      const selectedToolNames = new Set(
+        (chat.lastSystemPromptMetadata?.selectedTools || []).map(tool => tool.name).filter(Boolean)
+      );
+      if (selectedToolNames.size > 0) {
+        const advertisedCalls = [];
+        for (const toolCall of toolCalls) {
+          if (selectedToolNames.has(toolCall.tool_name)) {
+            advertisedCalls.push(toolCall);
+          } else {
+            invalidToolCalls.push({
+              ...toolCall,
+              reason: `${UNADVERTISED_TOOL_REASON}: ${toolCall.tool_name}`,
+            });
+          }
+        }
+        toolCalls = advertisedCalls;
+      }
+      const requestConsistentCalls = [];
+      for (const toolCall of toolCalls) {
+        const mismatchReason = chat.getToolCallRequestMismatchReason(toolCall, originalMessage);
+        if (mismatchReason) {
+          invalidToolCalls.push({ ...toolCall, reason: mismatchReason });
+          continue;
+        }
+        if (chat.dynamicTools && typeof chat.dynamicTools.validateToolCall === 'function') {
+          // Execution keys deliberately discard presentation and other fields.
+          // Validate and execute the arguments the caller actually supplied.
+          const validation = chat.dynamicTools.validateToolCall(toolCall.tool_name, toolCall.parameters);
+          if (!validation.valid) {
+            invalidToolCalls.push({
+              ...toolCall,
+              reason: `Tool arguments failed schema validation: ${validation.errors.join('; ')}`,
+            });
+            continue;
+          }
+        }
+        requestConsistentCalls.push(toolCall);
+      }
+      toolCalls = requestConsistentCalls;
+      const text = String(analyzed.displayText ?? analyzed.text ?? analyzed.content ?? '');
+      return {
+        ...analyzed,
+        text,
+        toolCalls,
+        suppressedToolCalls,
+        invalidToolCalls,
+        stopReason: analyzed.stopReason || analyzed.finishReason || null,
+        reasoningText: String(analyzed.reasoningText || ''),
+        hasToolCallIntent: Boolean(
+          analyzed.hasToolCallIntent ||
+          analyzed.hasToolLikeContent ||
+          invalidToolCalls.length > 0 ||
+          suppressedToolCalls.length > 0
+        ),
+        isEmpty:
+          text.trim() === '' &&
+          toolCalls.length === 0 &&
+          invalidToolCalls.length === 0 &&
+          suppressedToolCalls.length === 0,
+      };
+    }
+
+    const text =
+      typeof response === 'string'
+        ? response
+        : typeof response?.content === 'string'
+          ? response.content
+          : response === null || response === undefined
+            ? ''
+            : JSON.stringify(response);
+    const toolCalls = chat.parseMultipleToolCalls(response);
+    return {
+      text,
+      toolCalls,
+      invalidToolCalls: [],
+      stopReason:
+        response?.stopReason || response?.stop_reason || response?.finishReason || response?.finish_reason || null,
+      hasToolCallIntent: false,
+      isEmpty: text.trim() === '' && toolCalls.length === 0,
+    };
+  }
+
+  /**
+   * Widen the advertised tool set when the model asked for a real capability
+   * the prompt did not offer.
+   *
+   * Tool selection runs once, before the first round, off keyword matching
+   * against the user's opening message. Anything that selection missed stays
+   * missing for the rest of the turn: analyzeLLMResponse() rejects the call as
+   * unadvertised, and the model spends the repair budget re-issuing a call that
+   * can never succeed. A composite request ("find the gene, then BLAST it")
+   * fails exactly this way when only the first clause matched.
+   *
+   * Expansion is on demand rather than every round on purpose: the advertised
+   * tool list is part of the request prefix, so growing it invalidates provider
+   * prompt caching. Paying that only when a round actually needed a missing
+   * tool keeps the common case cheap.
+   *
+   * @returns {{expanded: boolean, addedTools: string[], unknownTools: string[]}}
+   */
+  static expandAdvertisedToolsForRejectedCalls(chat, responseAnalysis, toolExecutionState = null) {
+    const unavailable = { expanded: false, addedTools: [], unknownTools: [] };
+
+    const rejectedNames = [
+      ...new Set(
+        (responseAnalysis?.invalidToolCalls || [])
+          .filter(call => String(call?.reason || '').startsWith(UNADVERTISED_TOOL_REASON))
+          .map(call => call?.tool_name)
+          .filter(Boolean)
+      ),
+    ];
+    if (rejectedNames.length === 0) return unavailable;
+
+    const state = toolExecutionState || {};
+    if ((state.toolExpansionAttempts || 0) >= MAX_TOOL_EXPANSIONS_PER_TURN) {
+      console.log('[Tool Expansion] Budget exhausted for this request; leaving the advertised set unchanged.');
+      return unavailable;
+    }
+
+    const advertised = chat.lastSystemPromptMetadata?.selectedTools;
+    if (!chat.dynamicTools || !Array.isArray(advertised)) return unavailable;
+
+    const advertisedNames = new Set(advertised.map(tool => tool.name).filter(Boolean));
+    const addedTools = [];
+    const unknownTools = [];
+    const addedSelections = [];
+    const addedNativeTools = [];
+
+    for (const name of rejectedNames) {
+      if (advertisedNames.has(name)) continue;
+      const tool = chat.dynamicTools.getToolDefinition?.(name) || chat.dynamicTools.toolsByName?.get?.(name);
+      if (!tool || (tool.category === 'coordination' && !chat.agentSystemEnabled)) {
+        // Genuinely not a capability this build has; the existing
+        // unavailable-tool handling gives the model a better answer than
+        // advertising something that does not exist.
+        unknownTools.push(name);
+        continue;
+      }
+      const nativeTool = chat.dynamicTools.toNativeFunctionTool?.(tool);
+      if (nativeTool) addedNativeTools.push(nativeTool);
+      addedSelections.push({
+        name: tool.name,
+        category: tool.category || 'uncategorized',
+        executionType: tool.execution_type || tool.executionType || tool.type || 'unknown',
+        source: tool.source || null,
+      });
+      advertisedNames.add(name);
+      addedTools.push(name);
+    }
+
+    if (addedTools.length === 0) return { ...unavailable, unknownTools };
+
+    // Append rather than rebuild: the existing entries keep their order so only
+    // the tail of the request prefix changes.
+    chat.currentNativeTools = [...(chat.currentNativeTools || []), ...addedNativeTools];
+    chat.lastSystemPromptMetadata.selectedTools = [...advertised, ...addedSelections];
+    if (Number.isFinite(chat.lastSystemPromptMetadata.selectedToolCount)) {
+      chat.lastSystemPromptMetadata.selectedToolCount += addedTools.length;
+    }
+    state.toolExpansionAttempts = (state.toolExpansionAttempts || 0) + 1;
+
+    console.log(
+      `[Tool Expansion] Advertised ${addedTools.length} additional tool(s) mid-request: ${addedTools.join(', ')} ` +
+        `(attempt ${state.toolExpansionAttempts}/${MAX_TOOL_EXPANSIONS_PER_TURN})`
+    );
+    return { expanded: true, addedTools, unknownTools };
+  }
+
+  /** Protocol message telling the model that a previously missing tool is now callable. */
+  static buildToolAvailabilityMessage(chat, addedTools, nativeFunctionCalling = true) {
+    const nativeNames = new Set(nativeFunctionCalling ? chat.currentNativeTools.map(tool => tool.function.name) : []);
+    const inlineSchemas = addedTools
+      .filter(name => !nativeNames.has(name))
+      .map(name => {
+        const tool = chat.dynamicTools.getToolDefinition(name);
+        return `${name} parameters: ${chat.dynamicTools.formatParameterList(tool)}`;
+      });
+    return (
+      `[Tool Availability]\n` +
+      `${addedTools.join(', ')} ${addedTools.length === 1 ? 'is' : 'are'} now available for this request. ` +
+      `No calls from that batch executed. Resubmit the intended calls using the available tools.` +
+      (inlineSchemas.length ? `\nUse JSON tool calls for these schemas:\n${inlineSchemas.join('\n')}` : '')
+    );
+  }
+  static shouldRecoverBeforeToolExecution(responseAnalysis) {
+    const stopReason = String(responseAnalysis?.stopReason || '').toLowerCase();
+    const refusal =
+      responseAnalysis?.refusal ||
+      responseAnalysis?.isRefusal ||
+      /refusal|safety|content_filter|blocked|prohibited|recitation|blocklist|spii/.test(stopReason);
+    const incomplete = /length|max_tokens|max_output_tokens|model_context_window_exceeded|incomplete/.test(stopReason);
+    const toolProtocolError = /malformed_function_call|unexpected_tool_call|tool_(?:use_)?error/.test(stopReason);
+    return Boolean(
+      refusal ||
+      incomplete ||
+      toolProtocolError ||
+      stopReason === 'pause_turn' ||
+      (responseAnalysis?.invalidToolCalls || []).length > 0
+    );
+  }
+  static isReadOnlyToolForInformationalRequest(chat, toolName) {
+    const readOnlyPolicyNames = new Set(['search', 'analysis', 'state', 'external_api']);
+    const readOnlyTools = new Set([
+      'find_gene_by_name',
+      'search_features',
+      'search_annotations',
+      'get_current_state',
+      'get_genome_info',
+      'get_file_info',
+      'get_sequence',
+      'get_coding_sequence',
+      'design_primers',
+      'calculate_primer_properties',
+      'find_primer_binding_sites',
+      'list_primers',
+    ]);
+    if (readOnlyTools.has(toolName)) return true;
+    if (chat.isRetrievalOnlyToolName(toolName)) return true;
+    const policyName = chat.services?.context
+      ?.getToolExecutionPolicy?.()
+      ?.capabilityPolicy?.getPolicyForTool?.(toolName)?.name;
+    return readOnlyPolicyNames.has(policyName);
+  }
+
+  // Retrieval-only tools cannot mutate application state, so answering an
+  // informational request with one is always safe. Naming is the reliable
+  // signal: the capability policy groups tools by feature area rather than by
+  // effect, so get_clipboard_content sits under sequence_editing_actions and
+  // get_chromosome_list is absent from the table entirely.
+  static isRetrievalOnlyToolName(toolName) {
+    const name = String(toolName || '');
+    const retrievalVerb = /^(?:get|list|search|find|calc|calculate|compute|count|describe|inspect|read|detect)$/;
+    const segments = name.split('_');
+    // Bare retrieval tools (get_genome_info) and namespaced ones where the
+    // provider prefixes the verb (blast_get_installation_status,
+    // uniprot_get_protein, blast_list_databases).
+    if (retrievalVerb.test(segments[0])) return true;
+    if (segments.length > 2 && retrievalVerb.test(segments[1])) return true;
+    return /_(?:analysis|status)$/.test(name);
+  }
+  static getToolCallRequestMismatchReason(chat, toolCall, originalMessage) {
+    if (
+      ['simulate_gel_electrophoresis', 'toggle_gel_electrophoresis'].includes(toolCall?.tool_name) &&
+      chat.getSequentialRequestClauses(originalMessage).length === 1
+    ) {
+      const operation = chat.getRequestedGelOperation(originalMessage);
+      const handle = toolCall.parameters?.gelWindowId;
+      if (
+        operation?.tool === toolCall.tool_name &&
+        toolCall.parameters?.action !== 'list' &&
+        ((operation.update && !handle) || (operation.gelWindowId && operation.gelWindowId !== handle))
+      ) {
+        return 'Pass the gelWindowId of the requested gel window.';
+      }
+    }
+    if (toolCall?.tool_name !== 'select_gene') return null;
+    const requestedSelection = chat.getRequestedGeneSelection(originalMessage);
+    if (!requestedSelection) {
+      return 'select_gene does not match the selection target in the current request';
+    }
+    if (!requestedSelection.geneName) return null;
+
+    const parameters = toolCall.parameters || {};
+    const selectedGene = parameters.geneName || parameters.gene_name || parameters.name;
+    if (typeof selectedGene !== 'string' || selectedGene.toLowerCase() !== requestedSelection.geneName.toLowerCase()) {
+      return `select_gene target does not match the requested gene ${requestedSelection.geneName}`;
+    }
+    return null;
+  }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = ToolCallReview;
+} else {
+  window.ToolCallReview = ToolCallReview;
+}

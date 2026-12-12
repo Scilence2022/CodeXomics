@@ -1,0 +1,274 @@
+class TurnRecovery {
+  static canAutomaticallyRetryToolFailures(chat, failedResults = []) {
+    const safePolicyNames = new Set([
+      'feature_navigation',
+      'position_navigation',
+      'scroll_operations',
+      'zoom_operations',
+      'search',
+      'analysis',
+      'state',
+      'external_api',
+      'screenshot_operations',
+      'display_operations',
+    ]);
+    const safePrimerTools = new Set([
+      'design_primers',
+      'calculate_primer_properties',
+      'find_primer_binding_sites',
+      'list_primers',
+    ]);
+    const safeFallbackTools = new Set([
+      'select_gene',
+      'select_sequence_region',
+      'jump_to_gene',
+      'find_gene_by_name',
+      'search_features',
+      'get_current_state',
+      'get_genome_info',
+      'get_file_info',
+    ]);
+    const capabilityPolicy = chat.services?.context?.getToolExecutionPolicy?.()?.capabilityPolicy;
+
+    return (
+      failedResults.length > 0 &&
+      failedResults.every(result => {
+        const toolName = result.tool || result.tool_name;
+        if (safePrimerTools.has(toolName) || safeFallbackTools.has(toolName)) return true;
+        const policyName = capabilityPolicy?.getPolicyForTool?.(toolName)?.name;
+        return safePolicyNames.has(policyName);
+      })
+    );
+  }
+
+  /**
+   * Whether the provider stop reason means the model ended its turn cleanly.
+   *
+   * A missing stop reason counts as clean: adapters that collapse clean
+   * OpenAI-compatible completions into plain strings drop the finish reason
+   * before ChatManager sees it, so null must keep the legacy behavior instead
+   * of being treated as abnormal. Known abnormal reasons (length, refusal,
+   * tool protocol errors, ...) are handled earlier by
+   * getModelTurnRecoveryDecision; this helper backs the loop's final guard.
+   */
+  static isCleanCompletionStop(responseAnalysis) {
+    const stopReason = String(responseAnalysis?.stopReason || '')
+      .trim()
+      .toLowerCase();
+    if (!stopReason) return true;
+    return new Set([
+      'stop',
+      'end_turn',
+      'end-turn',
+      'stop_sequence',
+      'stopsequence',
+      'eos',
+      'complete',
+      'completed',
+      'done',
+      'finish',
+      'finished',
+    ]).has(stopReason);
+  }
+
+  /** Deterministic message for a turn ended by repeated empty model responses. */
+  static buildEmptyResponseMessage(currentRound, maxRounds) {
+    return (
+      `The model returned an empty response for two consecutive rounds ` +
+      `(rounds ${Math.max(1, currentRound - 1)}–${currentRound} of ${maxRounds}), so the request could not be ` +
+      `completed and no action was taken. Please rephrase the request or switch to a different model.`
+    );
+  }
+
+  /**
+   * True for the completion notices this app writes when a turn fails or is cut
+   * short. They are displayed as assistant bubbles but they are not model
+   * speech, and replaying them into a later request as an assistant turn hands
+   * the model a transcript in which "it" already announced a failure — which it
+   * then tends to imitate. buildConversationHistory() filters on this.
+   *
+   * The prefixes are pinned by unit tests against the builders that produce
+   * them; reword a builder and the matching prefix must move with it.
+   */
+  static isAppGeneratedNotice(message) {
+    const text = String(message || '').trim();
+    return (
+      text.startsWith('I could not complete the requested action because the model repeatedly returned') ||
+      text.startsWith('The requested action was not carried out because the request was read as informational') ||
+      text.startsWith('The model returned an empty response for two consecutive rounds') ||
+      text.startsWith('⚠️ Processing stopped after the configured limit') ||
+      text.startsWith('The requested tool call was blocked by the tool execution policy') ||
+      text.startsWith('The model repeated a tool call beyond the request limit') ||
+      text.startsWith('The model declined this request before the requested action could be completed') ||
+      text.startsWith('Sorry, I encountered an error. Please try again.')
+    );
+  }
+  static getModelTurnRecoveryDecision(chat, responseAnalysis, toolExecutionState, currentRound, maxRounds) {
+    const stopReason = String(responseAnalysis?.stopReason || '').toLowerCase();
+    const responseText = String(responseAnalysis?.text || '');
+    const invalidToolCalls = responseAnalysis?.invalidToolCalls || [];
+    const refusal =
+      responseAnalysis?.refusal ||
+      responseAnalysis?.isRefusal ||
+      /refusal|safety|content_filter|blocked|prohibited|recitation|blocklist|spii/.test(stopReason);
+
+    if (refusal) {
+      return {
+        action: 'fail',
+        reason: 'provider refusal or safety stop',
+        finalResponse:
+          responseText || 'The model declined this request before the requested action could be completed.',
+      };
+    }
+
+    let reason = null;
+    const requiresToolExecution = chat.requestRequiresToolExecution(toolExecutionState?.originalMessage, responseText);
+    const hasSuppressedCalls = (responseAnalysis?.suppressedToolCalls || []).length > 0;
+    const safeSuppressedInformationalAnswer =
+      hasSuppressedCalls &&
+      invalidToolCalls.length === 0 &&
+      !requiresToolExecution &&
+      responseText.trim().length > 0 &&
+      !chat.isInterimActionResponse(responseText);
+    if (/length|max_tokens|max_output_tokens|model_context_window_exceeded|incomplete/.test(stopReason)) {
+      reason = `truncated model response (${stopReason})`;
+    } else if (stopReason === 'pause_turn') {
+      reason = 'provider requested continuation';
+    } else if (/malformed_function_call|unexpected_tool_call|tool_(?:use_)?error/.test(stopReason)) {
+      reason = `provider rejected the tool protocol (${stopReason})`;
+    } else if (
+      invalidToolCalls.length > 0 ||
+      (responseAnalysis?.hasToolCallIntent && !safeSuppressedInformationalAnswer)
+    ) {
+      reason =
+        responseAnalysis?.suppressedToolCalls?.length > 0
+          ? 'a state-changing tool call was not authorized for this informational request'
+          : 'malformed or unsupported tool call';
+    } else if (responseAnalysis?.isEmpty) {
+      reason = 'empty model response';
+    } else if (requiresToolExecution && chat.isInterimActionResponse(responseText)) {
+      reason = 'the response announced an action without issuing a valid tool call';
+    } else if (requiresToolExecution && !chat.hasSuccessfulExecutionForRequest(toolExecutionState)) {
+      const failedExecutionWasExplained =
+        toolExecutionState?.records?.some(record => record.status === 'failed') &&
+        /\b(?:could not|unable|failed|not found|unavailable|cannot|can(?:'|’)t)\b/i.test(responseText);
+      if (!failedExecutionWasExplained) {
+        reason = 'an actionable request ended without a verified successful tool execution';
+      }
+    }
+
+    if (!reason) {
+      return { action: 'complete', reason: 'final conversational response' };
+    }
+
+    const outstandingSteps = chat.getOutstandingRequestSteps(toolExecutionState);
+    const maxRepairRounds = 2;
+    // A successful tool execution clears the consecutive streak, so a request the
+    // model can never satisfy — one whose requirement no available tool matches —
+    // used to alternate repair, re-run, repair forever without either budget
+    // running out, and the turn only ended when it hit the round cap or the clock.
+    // The cumulative count is not cleared, so that alternation terminates.
+    const maxTotalRepairRounds = 4;
+    const attemptedRepairs = toolExecutionState?.protocolRecoveryAttempts || 0;
+    const totalAttemptedRepairs = toolExecutionState?.totalProtocolRecoveryAttempts || 0;
+    if (
+      currentRound >= maxRounds ||
+      attemptedRepairs >= maxRepairRounds ||
+      totalAttemptedRepairs >= maxTotalRepairRounds
+    ) {
+      const unfinished =
+        outstandingSteps.length > 0
+          ? ` The following requested step(s) were never carried out: ${outstandingSteps
+              .map(step => step.capability)
+              .join(', ')}.`
+          : '';
+      const suppressedNames = [
+        ...new Set((responseAnalysis?.suppressedToolCalls || []).map(call => call.tool_name).filter(Boolean)),
+      ];
+      // A suppressed call is a valid call the app withheld, not a model fault.
+      // Blaming the model ("repeatedly returned ... instead of a valid tool
+      // call") pointed the reader at the wrong component.
+      const finalResponse =
+        suppressedNames.length > 0 && invalidToolCalls.length === 0
+          ? `The requested action was not carried out because the request was read as informational, ` +
+            `so the state-changing tool call(s) the model issued were suppressed: ${suppressedNames.join(', ')}. ` +
+            `Rephrasing it as a direct command (for example "capture ..." or "export ...") will run it.${unfinished}`
+          : `I could not complete the requested action because the model repeatedly returned ${reason} ` +
+            `instead of a valid tool call.${unfinished}`;
+      return {
+        action: 'fail',
+        reason,
+        outstandingSteps,
+        finalResponse,
+      };
+    }
+
+    if (toolExecutionState) {
+      toolExecutionState.protocolRecoveryAttempts = attemptedRepairs + 1;
+      toolExecutionState.totalProtocolRecoveryAttempts = totalAttemptedRepairs + 1;
+      toolExecutionState.updatedAt = new Date().toISOString();
+    }
+    return { action: 'retry', reason, outstandingSteps };
+  }
+  static buildToolProtocolRecoveryMessage(reason, outstandingSteps = [], options = {}) {
+    // Naming the step that is still missing is what makes this prompt
+    // recoverable. Told only that the request was incomplete, a model that had
+    // folded two steps into one call had no way to work out which one to redo,
+    // and simply restated that it was finished until the round budget ran out.
+    const outstanding = Array.isArray(outstandingSteps) ? outstandingSteps : [];
+    const outstandingLine =
+      outstanding.length > 0
+        ? `These requested steps have not been carried out yet:\n` +
+          outstanding
+            .map(step => `- ${step.clause || step.capability}${step.remaining > 1 ? ` (x${step.remaining})` : ''}`)
+            .join('\n') +
+          `\nIssue a tool call for each one, even when an earlier call already set a similar value; ` +
+          `every step was requested separately and has to be performed separately.\n`
+        : '';
+    // When native tool schemas ride on the request, teaching the text-JSON
+    // protocol actively fights the channel the model should use: a model that
+    // follows the JSON instructions stops emitting the native calls it was
+    // making and starts hand-writing JSON it often gets wrong.
+    const diagnostics = (options.invalidToolCalls || [])
+      .slice(0, 3)
+      .map(
+        call =>
+          `- ${String(call.tool_name || 'Tool call').slice(0, 100)}: ${String(call.reason || 'Invalid call').slice(0, 480)}`
+      );
+    const correction = diagnostics.length
+      ? `This batch did not execute. Correct the rejected calls and resubmit the intended batch:\n${diagnostics.join('\n')}\n`
+      : '';
+    const protocolLine = options.nativeToolsAvailable
+      ? `Invoke attached functions through native function calling: their schemas ` +
+        `are attached to the API call. For those functions, never write tool JSON in your reply text.\n` +
+        `Use the inline response format for tools described only in the prompt. For dependent steps, return only the next call.\n`
+      : `Follow any supplied response schema. Otherwise issue tool calls as canonical JSON in this form:\n` +
+        `{"tool_name":"exact_tool_name","parameters":{"exact_parameter_name":"value"}}\n` +
+        `For independent calls, use a JSON array. For dependent steps, return only the next call and wait for its result.\n`;
+    return (
+      `[Tool Protocol Repair]\n` +
+      `The previous response did not complete the request: ${reason}.\n` +
+      correction +
+      outstandingLine +
+      protocolLine +
+      `Do not announce or describe a tool call without emitting it. If no tool is needed, provide the final answer directly.`
+    );
+  }
+  static buildRoundLimitResponse(chat, maxRounds, lastSuccessfulResults = [], lastSuccessfulTools = []) {
+    const header =
+      `Processing stopped after the configured limit of ${maxRounds} rounds before the model produced a final answer. ` +
+      'The request may be incomplete.';
+    if (lastSuccessfulResults.length === 0) {
+      return `⚠️ ${header}`;
+    }
+
+    const lastResults = chat.generateCompletionResponseFromToolResults(lastSuccessfulResults, lastSuccessfulTools);
+    return `⚠️ ${header}\n\nLast successful tool result:\n${lastResults}`;
+  }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = TurnRecovery;
+} else {
+  window.TurnRecovery = TurnRecovery;
+}

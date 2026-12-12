@@ -1,31 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import fs from 'fs';
-import path from 'path';
-import { createRequire } from 'module';
-
-const require = createRequire(import.meta.url);
-const requestLanguage = require('../../src/renderer/modules/chat/services/RequestLanguage');
-
-function loadLoopSupportClass() {
-  const source = fs.readFileSync(path.join(process.cwd(), 'src/renderer/modules/ChatManager.js'), 'utf8');
-  const match = source.match(
-    /\n\s{2}isInstructionalRequest\(message\) \{[\s\S]*?\n\s{2}createToolExecutionState\(originalMessage\) \{[\s\S]*?\n\s{2}\}\n\n\s{2}recordToolExecutionState/
-  );
-  if (!match) throw new Error('Unable to extract ChatManager loop support methods');
-  const methods = match[0].replace(/^\n/, '').replace(/\n\n\s{2}recordToolExecutionState$/, '');
-  // The extracted methods reference module-level constants. Lift them from the
-  // same source rather than restating them, so the sandbox cannot drift.
-  const constants = (source.match(/^const [A-Z_]+ = .*;$/gm) || []).join('\n');
-  // eslint-disable-next-line no-new-func -- loads the real source methods into an isolated class
-  return new Function('ChatRequestLanguage', `${constants}\nreturn class LoopSupport {\n${methods}\n}`)(
-    requestLanguage
-  );
-}
+import ChatManager from '../../src/renderer/modules/ChatManager.js';
 
 describe('ChatManager bounded model-turn recovery', () => {
   it('retries planning-only action prose instead of treating it as final', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const state = manager.createToolExecutionState('select lysC gene');
     const analysis = {
       text: "I'll start by searching for the lysC gene.",
@@ -42,8 +20,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('allows a genuine conversational answer to terminate', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const state = manager.createToolExecutionState('What is lysC?');
 
     const decision = manager.getModelTurnRecoveryDecision(
@@ -63,8 +40,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('does not repair-loop an action phrase inside a conversational explanation', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const state = manager.createToolExecutionState('How do I use BLAST?');
 
     const decision = manager.getModelTurnRecoveryDecision(
@@ -83,8 +59,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('does not classify generic knowledge prompts as app actions', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
 
     expect(manager.requestRequiresToolExecution('calculate 2+2')).toBe(false);
     expect(manager.requestRequiresToolExecution('Could you calculate 2+2?')).toBe(false);
@@ -103,8 +78,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('treats imperative retrieval prompts as app actions', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
 
     expect(manager.requestRequiresToolExecution('Get the current track display settings.')).toBe(true);
     expect(manager.requestRequiresToolExecution('Get the current content of the sequence clipboard.')).toBe(true);
@@ -118,8 +92,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('does not suppress retrieval-only tools on informational requests', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
 
     // No capability policy wired up: name alone must be enough.
     for (const tool of [
@@ -139,8 +112,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('treats imperative UI and settings prompts as app actions', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
 
     // Plural nouns: "settings" must match the app-context vocabulary, not just "setting".
     expect(manager.requestRequiresToolExecution('Open the settings modal.')).toBe(true);
@@ -161,8 +133,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('recognizes provider-namespaced retrieval tools as read-only', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
 
     for (const tool of [
       'blast_get_installation_status',
@@ -180,8 +151,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('disables text-derived calls for instructional prompts and rejects unadvertised tools', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     let receivedOptions;
     manager.services = {
       intent: {
@@ -209,8 +179,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('recognizes the same action verbs in polite requests', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     manager.services = {
       intent: {
         analyzeResponse: () => ({
@@ -236,8 +205,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('allows read-only lookup calls but suppresses state changes for informational requests', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     manager.services = {
       intent: {
         analyzeResponse: () => ({
@@ -259,8 +227,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('rejects a select_gene call whose target contradicts the request', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     manager.services = {
       intent: {
         analyzeResponse: () => ({
@@ -280,8 +247,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('keeps a valid informational answer after suppressing an unauthorized state change', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     manager.services = {
       intent: {
         analyzeResponse: () => ({
@@ -306,8 +272,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('treats "take a screenshot of all tracks" as an action and keeps its capture call', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     manager.services = {
       intent: {
         analyzeResponse: () => ({
@@ -327,8 +292,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('recognizes everyday action verbs only when the request names app context', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
 
     expect(manager.requestRequiresToolExecution('Display the GC content track')).toBe(true);
     expect(manager.requestRequiresToolExecution('plot the coverage of this region')).toBe(true);
@@ -343,8 +307,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('says a suppressed call was withheld by the app rather than blaming the model', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const state = manager.createToolExecutionState('What is lysC?');
     const suppressedRound = {
       text: '',
@@ -367,8 +330,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('repairs mixed or incomplete protocol responses before any tool executes', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
 
     expect(
       manager.shouldRecoverBeforeToolExecution({
@@ -407,8 +369,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('does not accept an unverified success claim for an actionable request', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const state = manager.createToolExecutionState('select lysC gene');
 
     const decision = manager.getModelTurnRecoveryDecision(
@@ -440,8 +401,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('does not let a successful search satisfy a gene-selection request', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const searchState = manager.createToolExecutionState('select lysC gene');
     searchState.records.push({ tool: 'find_gene_by_name', status: 'success' });
     const selectionState = manager.createToolExecutionState('select lysC gene');
@@ -480,8 +440,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('does not mistake other short selection targets for genes', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const primerState = manager.createToolExecutionState('select all primers');
     primerState.records.push({ tool: 'select_sequence_region', status: 'success' });
     const modeState = manager.createToolExecutionState('select dark mode');
@@ -500,8 +459,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('requires every recognized effect in a multi-step request', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const partialState = manager.createToolExecutionState('select lysC gene, then export its sequence');
     partialState.records.push({ tool: 'select_gene', parameters: { geneName: 'lysC' }, status: 'success' });
     const completeState = manager.createToolExecutionState('select lysC gene, then export its sequence');
@@ -528,8 +486,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('does not finalize partial work from the last successful tool result', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     manager.shouldTerminateAfterToolExecution = () => true;
     const state = manager.createToolExecutionState('select lysC gene, then export its sequence');
     state.records.push({
@@ -549,8 +506,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('matches every actionable clause to a distinct successful tool result', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const partial = manager.createToolExecutionState(
       'create an annotation, edit its name, then export the annotations'
     );
@@ -579,8 +535,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('requires the exact mutation, direction, and inherited-object effects', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
 
     const deletion = manager.createToolExecutionState('delete the annotation');
     deletion.records.push({ tool: 'find_gene_by_name', status: 'success' });
@@ -612,8 +567,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('requires the requested bounded repeat count before completion', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const partial = manager.createToolExecutionState('open three new tabs');
     partial.records.push({ tool: 'open_new_tab', status: 'success' });
     const complete = manager.createToolExecutionState('open three new tabs');
@@ -645,8 +599,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('allows a truthful terminal explanation after a tool failure', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const state = manager.createToolExecutionState('select missing gene');
     state.records.push({ tool: 'select_gene', status: 'failed' });
 
@@ -666,8 +619,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('retries read-like failures but not potentially duplicating mutations', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
 
     expect(manager.canAutomaticallyRetryToolFailures([{ tool: 'select_gene' }])).toBe(true);
     expect(manager.canAutomaticallyRetryToolFailures([{ tool: 'delete_sequence' }])).toBe(false);
@@ -675,8 +627,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('bounds repeated malformed-call recovery', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const state = manager.createToolExecutionState('select lysC gene');
     const malformed = {
       text: '{"name":"select_gene","arguments":"{bad"}',
@@ -696,8 +647,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('classifies app-generated failure notices so history replay can skip them', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const state = manager.createToolExecutionState('select lysC gene');
 
     // Every notice the loop can render into the chat as an "assistant" bubble.
@@ -735,8 +685,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('does not retry provider refusal and does retry truncation', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
 
     const refusal = manager.getModelTurnRecoveryDecision(
       { text: '', toolCalls: [], invalidToolCalls: [], isEmpty: true, stopReason: 'refusal' },
@@ -757,8 +706,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('returns an explicit incomplete result at the round limit', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     manager.generateCompletionResponseFromToolResults = () => 'Selected lysC.';
 
     expect(manager.buildRoundLimitResponse(20)).toContain('may be incomplete');
@@ -785,8 +733,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   }
 
   it('completes a workflow whose closing step only lists or gets data', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
 
     // A "list ... to verify" tail used to be actionable but unclassifiable, which
     // made the request permanently unsatisfiable no matter what the model did.
@@ -813,8 +760,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('treats a workflow led by an unlisted verb as an action request', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
 
     // Whether the leading verb is known decides whether every state-changing call
     // in the request is allowed to execute at all.
@@ -824,8 +770,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('recognizes provider-namespaced tools as the steps a workflow asked for', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const complete = stateFor(manager, BLAST_WORKFLOW, [
       'blast_detect_sequence_type',
       'blast_search',
@@ -843,8 +788,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('does not multiply a requirement because the splitter fragmented a sentence', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const { requirements } = manager.getSequentialActionRequirements(BLAST_WORKFLOW);
     const exportRequirements = requirements.filter(requirement => requirement.capability === 'export');
 
@@ -859,8 +803,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('names the outstanding step in the repair prompt', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const state = stateFor(manager, ANNOTATION_CRUD, ['create_annotation', 'list_annotations']);
     const decision = manager.getModelTurnRecoveryDecision(
       { text: 'The annotation has been created and verified.', toolCalls: [], invalidToolCalls: [], isEmpty: false },
@@ -881,8 +824,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('teaches native function calling in the repair prompt when tools are attached', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const state = manager.createToolExecutionState('select lysC gene');
     const decision = manager.getModelTurnRecoveryDecision(
       { text: "I'll select the lysC gene now.", toolCalls: [], invalidToolCalls: [], isEmpty: false },
@@ -904,8 +846,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('recognizes namespaced tools across the whole effect table', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const workflows = [
       [
         "Create a new nucleotide BLAST database of currently loaded E. coli genome using name 'ecoli_nucl', then " +
@@ -938,8 +879,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('reads a zoom multiplier as magnification rather than repetition', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
 
     expect(
       manager.hasSuccessfulExecutionForRequest(
@@ -955,8 +895,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   });
 
   it('reports the steps that were never carried out when the repair budget runs out', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const state = stateFor(manager, ANNOTATION_CRUD, ['create_annotation', 'list_annotations']);
     state.protocolRecoveryAttempts = 2;
     const decision = manager.getModelTurnRecoveryDecision(
@@ -979,7 +918,7 @@ describe('ChatManager requirements read the action, not the goal', () => {
   }
 
   it('finishes the digest after a successful digest and requires a gel only when requested', () => {
-    const manager = new (loadLoopSupportClass())();
+    const manager = Object.create(ChatManager.prototype);
     const digest =
       'Perform a virtual restriction digest with EcoRI and HindIII enzymes of genome sequence in current view.';
     const state = stateFor(manager, digest, ['virtual_digest']);
@@ -1004,7 +943,7 @@ describe('ChatManager requirements read the action, not the goal', () => {
   });
 
   it('requires a targeted gel edit across turns and rejects a replacement simulation', () => {
-    const manager = new (loadLoopSupportClass())();
+    const manager = Object.create(ChatManager.prototype);
     const gelWindowId = 'gel-1d076fc8-4898-4885-88e7-f6bfc9b8fe68';
     manager.services = { gel: { gelWindows: new Map([[gelWindowId, {}]]) } };
     manager.chatHistory = [{ role: 'assistant', content: 'The gel simulation is ready.' }];
@@ -1027,7 +966,7 @@ describe('ChatManager requirements read the action, not the goal', () => {
   });
 
   it('requires both requested track changes and a separate confirmation read', () => {
-    const manager = new (loadLoopSupportClass())();
+    const manager = Object.create(ChatManager.prototype);
     const workflow =
       'Check the current visibility status of all tracks, then show the GC content track, hide the variants track, and check the track status again to confirm the visibility changes.';
     const state = stateFor(manager, workflow, ['get_track_status', 'get_track_status']);
@@ -1048,8 +987,7 @@ describe('ChatManager requirements read the action, not the goal', () => {
   });
 
   it('recognizes saving primers as completion of an add-primer step and requires both when requested', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const workflow =
       'Design primers to amplify lysC, then add primers, navigate to a region around lysC and show the Primers track.';
     const calls = ['design_primers', 'save_primer', 'navigate_to_position', 'toggle_track'];
@@ -1063,7 +1001,7 @@ describe('ChatManager requirements read the action, not the goal', () => {
   });
 
   it('requires two saves when asked to add the designed primers', () => {
-    const manager = new (loadLoopSupportClass())();
+    const manager = Object.create(ChatManager.prototype);
     const request = 'design primers to amplify purC gene, and add designed primers';
     const calls = ['design_primers', 'save_primer'];
 
@@ -1074,14 +1012,14 @@ describe('ChatManager requirements read the action, not the goal', () => {
   });
 
   it('keeps a missing primer save outstanding when the user refers back to the designed pair', () => {
-    const manager = new (loadLoopSupportClass())();
+    const manager = Object.create(ChatManager.prototype);
     const request = 'design primers to amplify cutC gene then add them to primer library';
     const state = stateFor(manager, request, ['design_primers', 'save_primer', 'list_primers']);
     expect(manager.getOutstandingRequestSteps(state)).toMatchObject([{ capability: 'save_primer', remaining: 1 }]);
   });
 
   it('requires a successful save when adding named primers and keeps other additions distinct', () => {
-    const manager = new (loadLoopSupportClass())();
+    const manager = Object.create(ChatManager.prototype);
     const request = 'add yfbK primers to lib';
     const state = stateFor(manager, request, ['design_primers', 'list_primers']);
     state.records.push({ tool: 'save_primer', status: 'failed' });
@@ -1107,8 +1045,7 @@ describe('ChatManager requirements read the action, not the goal', () => {
   ];
 
   it('scores "perform an analysis to identify X" as an analysis, not a detection', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
 
     const { requirements } = manager.getSequentialActionRequirements(PROTEIN_WORKFLOW);
     const capabilities = requirements.map(requirement => requirement.capability);
@@ -1120,8 +1057,7 @@ describe('ChatManager requirements read the action, not the goal', () => {
   });
 
   it('treats the protein workflow as complete once its four tools have run', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const state = stateFor(manager, PROTEIN_WORKFLOW, EXECUTED);
 
     expect(manager.hasSuccessfulExecutionForRequest(state)).toBe(true);
@@ -1143,8 +1079,7 @@ describe('ChatManager requirements read the action, not the goal', () => {
   });
 
   it('keeps reading the action when "to" introduces the target rather than a goal', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
 
     expect(manager.stripClausePurposePhrase('jump to gene lacZ')).toBe('jump to gene lacZ');
     expect(manager.stripClausePurposePhrase('navigate to position 1000')).toBe('navigate to position 1000');
@@ -1156,8 +1091,7 @@ describe('ChatManager requirements read the action, not the goal', () => {
   });
 
   it('recognises the noun form of an analysis step', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const state = stateFor(manager, 'run a codon usage analysis on lysC', ['codon_usage_analysis']);
 
     expect(manager.hasSuccessfulExecutionForRequest(state)).toBe(true);
@@ -1178,8 +1112,7 @@ describe('ChatManager repair budget survives a tool that keeps re-running', () =
   };
 
   it('gives up instead of alternating repair and re-execution forever', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const state = manager.createToolExecutionState(UNSATISFIABLE);
     state.records.push({ tool: 'search_features', status: 'success' });
 
@@ -1200,8 +1133,7 @@ describe('ChatManager repair budget survives a tool that keeps re-running', () =
   });
 
   it('still allows the normal two consecutive repairs', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     const state = manager.createToolExecutionState(UNSATISFIABLE);
     state.records.push({ tool: 'search_features', status: 'success' });
 
@@ -1225,8 +1157,7 @@ describe('ChatManager requirements match the tools that carry them out', () => {
   ];
 
   function managerWithRegistry() {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     manager.builtInToolsMap = new Map(REGISTRY.map(name => [name, {}]));
     return manager;
   }
@@ -1303,8 +1234,7 @@ describe('ChatManager requirements match the tools that carry them out', () => {
   });
 
   it('keeps every requirement when the registry has not loaded yet', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
     manager.builtInToolsMap = null;
 
     const { requirements } = manager.getSequentialActionRequirements('identify the promoter regions');
@@ -1367,8 +1297,7 @@ describe('ChatManager requirements match the tools that carry them out', () => {
   });
 
   describe('turn termination signals', () => {
-    const LoopSupport = loadLoopSupportClass();
-    const manager = new LoopSupport();
+    const manager = Object.create(ChatManager.prototype);
 
     it('treats a missing stop reason as a clean completion', () => {
       expect(manager.isCleanCompletionStop({})).toBe(true);
@@ -1411,13 +1340,13 @@ describe('ChatManager reads "highlight" as the object of a removal', () => {
   const REMOVE_BY_COORDINATES = 'Remove the highlight spanning 110000 to 112000.';
 
   it('requires a highlight removal, not a selection', () => {
-    const manager = new (loadLoopSupportClass())();
+    const manager = Object.create(ChatManager.prototype);
     const { requirements } = manager.getSequentialActionRequirements(REMOVE_BY_COORDINATES);
     expect(requirements.map(requirement => requirement.capability)).toEqual(['remove_highlight']);
   });
 
   it('completes the turn once remove_highlight has succeeded', () => {
-    const manager = new (loadLoopSupportClass())();
+    const manager = Object.create(ChatManager.prototype);
     const state = stateFor(manager, REMOVE_BY_COORDINATES, ['remove_highlight']);
     expect(manager.getOutstandingRequestSteps(state)).toEqual([]);
     expect(
@@ -1431,13 +1360,13 @@ describe('ChatManager reads "highlight" as the object of a removal', () => {
   });
 
   it('still asks for the removal when it has not run', () => {
-    const manager = new (loadLoopSupportClass())();
+    const manager = Object.create(ChatManager.prototype);
     const state = stateFor(manager, REMOVE_BY_COORDINATES, ['list_highlights']);
     expect(manager.getOutstandingRequestSteps(state)).toMatchObject([{ capability: 'remove_highlight' }]);
   });
 
   it('keeps "highlight" as an action when it is the verb', () => {
-    const manager = new (loadLoopSupportClass())();
+    const manager = Object.create(ChatManager.prototype);
     const { requirements } = manager.getSequentialActionRequirements(
       'Highlight region 110000 to 112000 and label it benchmark_focus.'
     );
@@ -1450,7 +1379,7 @@ describe('ChatManager reads "highlight" as the object of a removal', () => {
   });
 
   it('satisfies a remove-then-clear workflow with remove_highlight and clear_highlights', () => {
-    const manager = new (loadLoopSupportClass())();
+    const manager = Object.create(ChatManager.prototype);
     const workflow = 'List highlights, remove that highlight, then clear all remaining highlights.';
     const state = stateFor(manager, workflow, ['list_highlights', 'remove_highlight', 'clear_highlights']);
     expect(manager.getOutstandingRequestSteps(state)).toEqual([]);

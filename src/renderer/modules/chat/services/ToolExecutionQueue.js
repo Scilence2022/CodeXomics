@@ -1,0 +1,415 @@
+class ToolExecutionQueue {
+  static createToolExecutionState(originalMessage) {
+    return {
+      originalMessage,
+      records: [],
+      lastInjectedRecordCount: 0,
+      consecutiveSuppressedRounds: 0,
+      consecutiveFailureRounds: 0,
+      protocolRecoveryAttempts: 0,
+      totalProtocolRecoveryAttempts: 0,
+      terminationReason: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  static recordToolExecutionState(chat, toolExecutionState, tool, status, details = {}) {
+    if (!toolExecutionState || !tool || !tool.tool_name) {
+      return null;
+    }
+
+    const now = new Date().toISOString();
+    const record = {
+      id: details.id || `tool_exec_${toolExecutionState.records.length + 1}`,
+      tool: tool.tool_name,
+      parameters: chat.cloneToolParameters(tool.parameters || {}),
+      normalizedParameters: chat.normalizeToolParams(tool.tool_name, tool.parameters || {}),
+      status,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const optionalFields = [
+      'round',
+      'queuedRound',
+      'completedRound',
+      'reason',
+      'error',
+      'resultSummary',
+      'requestedLimit',
+    ];
+    optionalFields.forEach(field => {
+      if (details[field] !== undefined) {
+        record[field] = details[field];
+      }
+    });
+
+    toolExecutionState.records.push(record);
+    toolExecutionState.updatedAt = now;
+    return record;
+  }
+  static updateToolExecutionStateRecord(toolExecutionState, executionId, updates = {}) {
+    if (!toolExecutionState || !executionId) {
+      return null;
+    }
+
+    const record = toolExecutionState.records.find(item => item.id === executionId);
+    if (!record) {
+      return null;
+    }
+
+    Object.assign(record, updates, { updatedAt: new Date().toISOString() });
+    toolExecutionState.updatedAt = record.updatedAt;
+    return record;
+  }
+  static createToolResultSummary(chat, result) {
+    if (!result) {
+      return null;
+    }
+
+    const resultData = Object.prototype.hasOwnProperty.call(result, 'result') ? result.result : result;
+    if (resultData === null || resultData === undefined) {
+      return resultData;
+    }
+
+    if (typeof chat.sanitizeResultForLLM === 'function') {
+      return chat.sanitizeResultForLLM(resultData, result.tool);
+    }
+
+    return resultData;
+  }
+  static markToolExecutionResults(chat, toolExecutionState, toolsToExecute, toolResults, currentRound) {
+    if (!toolExecutionState || !Array.isArray(toolsToExecute) || !Array.isArray(toolResults)) {
+      return;
+    }
+
+    const unmatchedResultIndices = new Set(toolResults.map((_, index) => index));
+    toolsToExecute.forEach((tool, index) => {
+      if (!tool.executionId) {
+        return;
+      }
+
+      const indexedResult = toolResults[index];
+      const indexedResultMatches =
+        unmatchedResultIndices.has(index) &&
+        indexedResult?.tool === tool.tool_name &&
+        chat.areToolParametersEqual(tool.tool_name, indexedResult.parameters || {}, tool.parameters || {});
+      const resultIndex = indexedResultMatches
+        ? index
+        : toolResults.findIndex(
+            (item, candidateIndex) =>
+              unmatchedResultIndices.has(candidateIndex) &&
+              item.tool === tool.tool_name &&
+              chat.areToolParametersEqual(tool.tool_name, item.parameters || {}, tool.parameters || {})
+          );
+      const result = resultIndex === -1 ? null : toolResults[resultIndex];
+
+      if (!result) {
+        return;
+      }
+      unmatchedResultIndices.delete(resultIndex);
+
+      chat.updateToolExecutionStateRecord(toolExecutionState, tool.executionId, {
+        status: result.success ? 'success' : 'failed',
+        completedRound: currentRound,
+        error: result.success ? null : result.error || 'Unknown error',
+        resultSummary: result.success ? chat.createToolResultSummary(result) : null,
+      });
+    });
+  }
+  static buildToolExecutionStateMessage(toolExecutionState, options = {}) {
+    if (!toolExecutionState || !Array.isArray(toolExecutionState.records) || toolExecutionState.records.length === 0) {
+      return '';
+    }
+
+    const includeAllRecords = options.includeAllRecords === true;
+    const startIndex = includeAllRecords ? 0 : toolExecutionState.lastInjectedRecordCount || 0;
+    const recordsForMessage = toolExecutionState.records.slice(startIndex);
+    if (recordsForMessage.length === 0) {
+      return '';
+    }
+
+    const counts = toolExecutionState.records.reduce((acc, record) => {
+      acc[record.status] = (acc[record.status] || 0) + 1;
+      return acc;
+    }, {});
+
+    const compactRecords = recordsForMessage.map(record => {
+      const item = {
+        id: record.id,
+        tool: record.tool,
+        status: record.status,
+        parameters: record.normalizedParameters,
+      };
+
+      if (record.round !== undefined) item.round = record.round;
+      if (record.queuedRound !== undefined) item.queuedRound = record.queuedRound;
+      if (record.completedRound !== undefined) item.completedRound = record.completedRound;
+      if (record.reason) item.reason = record.reason;
+      if (record.error) item.error = record.error;
+      if (record.resultSummary !== undefined && record.resultSummary !== null) item.result = record.resultSummary;
+
+      return item;
+    });
+
+    return (
+      `[Tool Execution State]\n` +
+      `This is execution state for the current user request, not a new task.\n` +
+      `Original request: ${toolExecutionState.originalMessage}\n` +
+      `Status totals: ${JSON.stringify(counts)}\n` +
+      `New or updated records:\n${JSON.stringify(compactRecords, null, 2)}\n\n` +
+      `Use successful tool results above as context for the next step. ` +
+      `Do not call a tool with status "success" again using the same parameters unless the user explicitly requested a repeat. ` +
+      `If the original request still has unfinished steps, issue the next tool call(s) using the current response format. ` +
+      `If all requested steps are complete, provide the final answer.`
+    );
+  }
+  static appendToolExecutionStateMessage(chat, conversationHistory, toolExecutionState, options = {}) {
+    const message = chat.buildToolExecutionStateMessage(toolExecutionState, options);
+    if (!message) {
+      return false;
+    }
+
+    conversationHistory.push({
+      role: 'user',
+      content: message,
+    });
+    toolExecutionState.lastInjectedRecordCount = toolExecutionState.records.length;
+    return true;
+  }
+  static createPendingToolExecutionQueue(
+    chat,
+    detectedTools,
+    successfulToolExecutionCounts,
+    originalMessage,
+    conversationHistory,
+    currentRound,
+    toolExecutionState = null
+  ) {
+    const executionFilter = chat.filterExecutableToolInstances(
+      detectedTools,
+      successfulToolExecutionCounts,
+      originalMessage,
+      toolExecutionState
+    );
+    const pendingTools = [];
+    const policyBlockedTools = [];
+    const plannedToolResults = [];
+
+    for (const tool of executionFilter.suppressedTools) {
+      chat.recordToolExecutionState(toolExecutionState, tool, 'suppressed', {
+        round: currentRound,
+        reason: 'duplicate tool instance in latest response or requested repeat limit reached',
+      });
+    }
+
+    for (const tool of executionFilter.executableTools) {
+      const shouldAllow = chat.shouldAllowToolExecution(tool, conversationHistory, currentRound, plannedToolResults);
+      if (!shouldAllow) {
+        console.log(`🚫 [Policy] Blocking execution of: ${tool.tool_name}`);
+        chat.showThinkingProcess && chat.updateThinkingMessage(`🚫 Policy blocked: ${tool.tool_name}`);
+        policyBlockedTools.push(tool);
+        chat.recordToolExecutionState(toolExecutionState, tool, 'blocked', {
+          round: currentRound,
+          reason: 'tool execution policy blocked this call',
+        });
+        continue;
+      }
+
+      console.log(`✅ [Policy] Queueing execution of: ${tool.tool_name}`);
+      const executionRecord = chat.recordToolExecutionState(toolExecutionState, tool, 'queued', {
+        queuedRound: currentRound,
+      });
+      const queuedTool = {
+        tool_name: tool.tool_name,
+        parameters: chat.cloneToolParameters(tool.parameters),
+        tool_call_id: tool.id ?? tool.tool_call_id ?? tool.call_id ?? null,
+      };
+      if (executionRecord) {
+        queuedTool.executionId = executionRecord.id;
+      }
+      pendingTools.push(queuedTool);
+      plannedToolResults.push({
+        tool: queuedTool.tool_name,
+        parameters: queuedTool.parameters,
+        success: true,
+        pending: true,
+      });
+    }
+
+    return {
+      pendingTools,
+      suppressedTools: executionFilter.suppressedTools,
+      policyBlockedTools,
+    };
+  }
+  static filterExecutableToolInstances(
+    chat,
+    toolsToExecute,
+    successfulToolExecutionCounts,
+    originalMessage,
+    toolExecutionState = null
+  ) {
+    const plannedToolExecutionCounts = new Map();
+    const plannedToolNameCounts = new Map();
+    const successfulToolNameCounts = new Map();
+    const executableTools = [];
+    const suppressedTools = [];
+
+    successfulToolExecutionCounts.forEach((count, toolKey) => {
+      const separatorIndex = toolKey.indexOf(':');
+      const toolName = separatorIndex === -1 ? toolKey : toolKey.substring(0, separatorIndex);
+      successfulToolNameCounts.set(toolName, (successfulToolNameCounts.get(toolName) || 0) + count);
+    });
+
+    for (const tool of toolsToExecute) {
+      const toolKey = chat.getToolExecutionKey(tool.tool_name, tool.parameters);
+      const policyEntry = chat.services?.context
+        ?.getToolExecutionPolicy?.()
+        ?.capabilityPolicy?.getPolicyForTool(tool.tool_name);
+      const isRequestBoundedRepeat = policyEntry?.policy?.policy === 'bounded_repeat';
+      const requestedLimit = chat.getRequestedToolExecutionLimit(originalMessage, tool);
+      const hasExplicitRepeatBudget = requestedLimit > 1;
+      const useToolNameBudget = isRequestBoundedRepeat || hasExplicitRepeatBudget;
+      const alreadySucceeded = useToolNameBudget
+        ? successfulToolNameCounts.get(tool.tool_name) || 0
+        : successfulToolExecutionCounts.get(toolKey) || 0;
+      const alreadyPlanned = useToolNameBudget
+        ? plannedToolNameCounts.get(tool.tool_name) || 0
+        : plannedToolExecutionCounts.get(toolKey) || 0;
+      // Successes from earlier rounds count against the budget for every tool, not
+      // only the ones budgeted by name. They used to be ignored here ("treat a
+      // new-round call as fresh"), which left an identical, already-successful call
+      // executable once per round for the whole round budget: the loop re-prompted
+      // the model with the request still standing, the model re-issued the same
+      // call, and each repeat applied the side effect again — "zoom out" zoomed the
+      // view out once per round until the rounds ran out. Nothing about that is
+      // specific to zoom; it applied to any tool the completion heuristics did not
+      // recognize. The escape hatch below keeps deliberate re-reads working.
+      const usedRequestBudget = alreadySucceeded + alreadyPlanned;
+
+      if (usedRequestBudget >= requestedLimit) {
+        // A repeat can still return something new when the state it observes has
+        // moved on, which another tool's success since then is the generic evidence
+        // for ("navigate, then read the position again"). Requesting a repeat by
+        // name is an explicit count from the user, so it stays capped at that count.
+        const repeatCanObserveNewState =
+          !useToolNameBudget && alreadySucceeded > 0 && chat.hasProgressSinceLastSuccess(toolExecutionState, toolKey);
+
+        if (!repeatCanObserveNewState) {
+          console.log(
+            `♻️ [ToolLoop] Suppressing duplicate tool instance: ${tool.tool_name} ` +
+              `(request budget ${usedRequestBudget}/${requestedLimit}, previous successes ${alreadySucceeded})`
+          );
+          suppressedTools.push(tool);
+          continue;
+        }
+
+        console.log(`🔄 [ToolLoop] Allowing repeat of ${tool.tool_name}: another tool succeeded since its last run`);
+      }
+
+      if (useToolNameBudget) {
+        plannedToolNameCounts.set(tool.tool_name, alreadyPlanned + 1);
+      } else {
+        plannedToolExecutionCounts.set(toolKey, alreadyPlanned + 1);
+      }
+      executableTools.push(tool);
+    }
+
+    return { executableTools, suppressedTools };
+  }
+
+  /**
+   * Whether any other tool has succeeded since this exact call last succeeded.
+   *
+   * Re-running a call that already succeeded can only produce something new if the
+   * state it observes has changed in the meantime, and another tool's success is
+   * the generic evidence for that. Deriving it from the execution record keeps the
+   * check free of any per-tool knowledge about which capabilities mutate state —
+   * a list like that is what let the repeat go unnoticed in the first place.
+   *
+   * @param {Object|null} toolExecutionState - execution state for the current request
+   * @param {string} toolKey - `getToolExecutionKey` output for the call being judged
+   * @returns {boolean}
+   */
+  static hasProgressSinceLastSuccess(chat, toolExecutionState, toolKey) {
+    const records = toolExecutionState?.records;
+    if (!Array.isArray(records) || records.length === 0) return false;
+
+    const keyOf = record => chat.getToolExecutionKey(record.tool, record.parameters || {});
+
+    let lastSuccessIndex = -1;
+    for (let index = records.length - 1; index >= 0; index--) {
+      const record = records[index];
+      if (record.status === 'success' && keyOf(record) === toolKey) {
+        lastSuccessIndex = index;
+        break;
+      }
+    }
+    if (lastSuccessIndex === -1) return false;
+
+    for (let index = lastSuccessIndex + 1; index < records.length; index++) {
+      const record = records[index];
+      if (record.status === 'success' && keyOf(record) !== toolKey) return true;
+    }
+    return false;
+  }
+  static async executePendingToolExecutionQueue(
+    chat,
+    pendingToolExecutionQueue,
+    referenceToolResults = [],
+    options = {}
+  ) {
+    const toolResults = [];
+    const referenceContext = Array.isArray(referenceToolResults) ? referenceToolResults.slice() : [];
+
+    while (pendingToolExecutionQueue.length > 0) {
+      chat.throwIfConversationAborted(options.abortController || null);
+
+      const tool = pendingToolExecutionQueue.shift();
+      const recordedParameters = chat.cloneToolParameters(tool.parameters);
+      let executionParameters;
+
+      try {
+        executionParameters = chat.resolveToolParameterReferences(recordedParameters, referenceContext);
+        const executionStart = Date.now();
+        const result = await chat.executeToolByName(tool.tool_name, executionParameters);
+        const explicitFailure = result && typeof result === 'object' && result.success === false;
+        const executionTime = Date.now() - executionStart;
+        const toolResult = {
+          tool: tool.tool_name,
+          tool_name: tool.tool_name,
+          tool_call_id: tool.tool_call_id ?? tool.id ?? null,
+          parameters: recordedParameters,
+          success: !explicitFailure,
+          result: explicitFailure ? null : result,
+          error: explicitFailure ? result.error || result.message || 'Tool reported an unsuccessful result' : null,
+          executionTime,
+        };
+        toolResults.push(toolResult);
+        if (toolResult.success) {
+          referenceContext.push(toolResult);
+        }
+      } catch (error) {
+        toolResults.push({
+          tool: tool.tool_name,
+          tool_name: tool.tool_name,
+          tool_call_id: tool.tool_call_id ?? tool.id ?? null,
+          parameters: recordedParameters,
+          success: false,
+          result: null,
+          error: error.message,
+          executionTime: 0,
+        });
+      }
+    }
+
+    return toolResults;
+  }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = ToolExecutionQueue;
+} else {
+  window.ToolExecutionQueue = ToolExecutionQueue;
+}

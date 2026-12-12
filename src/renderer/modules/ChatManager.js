@@ -1,6 +1,12 @@
 const chatModules =
   typeof module !== 'undefined' && module.exports
     ? {
+        ToolCallReview: require('./chat/services/ToolCallReview'),
+        TurnRequirements: require('./chat/services/TurnRequirements'),
+        TurnRecovery: require('./chat/services/TurnRecovery'),
+        ToolExecutionQueue: require('./chat/services/ToolExecutionQueue'),
+        ToolResultReferences: require('./chat/services/ToolResultReferences'),
+        ToolExecutionLookup: require('./chat/services/ToolExecutionLookup'),
         WorkspaceFileService: require('./chat/services/WorkspaceFileService'),
         ToolCatalogView: require('./chat/services/ToolCatalogView'),
         ChatTabService: require('./chat/services/ChatTabService'),
@@ -27,14 +33,7 @@ const chatModules =
 /**
  * ChatManager - Handles LLM chat interface and MCP communication
  */
-/**
- * Reason recorded when a model asks for a tool the prompt did not advertise.
- * Produced by analyzeLLMResponse(), consumed by
- * expandAdvertisedToolsForRejectedCalls(); they must not drift apart.
- */
-const UNADVERTISED_TOOL_REASON = 'Tool was not advertised for the current request';
-/** Bound on how many times one turn may widen its advertised tool set. */
-const MAX_TOOL_EXPANSIONS_PER_TURN = 3;
+
 const ChatRequestLanguage =
   typeof module !== 'undefined' && module.exports ? require('./chat/services/RequestLanguage') : RequestLanguage;
 const RETRIEVAL_TRANSLATION_TIMEOUT_MS = 6000;
@@ -5378,1666 +5377,202 @@ class ChatManager {
     return this.services.context.shouldAllowToolExecution(tool, currentTurn, currentRound, toolResults);
   }
 
-  cloneToolParameters(parameters = {}) {
-    if (!parameters || typeof parameters !== 'object') return {};
-    try {
-      return JSON.parse(JSON.stringify(parameters));
-    } catch (error) {
-      console.warn('[ChatManager] Failed to clone tool parameters, using shallow copy:', error);
-      return { ...parameters };
-    }
+  cloneToolParameters(parameters) {
+    return chatModules.ToolExecutionLookup.cloneToolParameters(parameters);
   }
 
-  normalizeToolParams(toolName, parameters = {}) {
-    const normalized = this.normalizeParams(parameters);
-
-    if (toolName === 'list_available_tools') {
-      if (normalized.category === null) delete normalized.category;
-      if (normalized.format === 'summary') delete normalized.format;
-      if (normalized.include_details === false) delete normalized.include_details;
-    }
-
-    if (toolName === 'view_markdown_file') {
-      // A different caption does not open a different document.
-      delete normalized.title;
-    }
-
-    if (toolName === 'design_primers') {
-      const hasResolvedTarget =
-        normalized.geneName ||
-        (normalized.chromosome && (normalized.start !== undefined || normalized.end !== undefined));
-      if (hasResolvedTarget) {
-        delete normalized.targetSequence;
-        delete normalized.targetMetadata;
-      }
-    }
-
-    if (toolName === 'find_primer_binding_sites') {
-      const hasTemplateContext = normalized.chromosome || normalized.sequence || normalized.primerSequence;
-      if (hasTemplateContext) {
-        delete normalized.templateSequence;
-      }
-    }
-
-    return normalized;
+  normalizeToolParams(toolName, parameters) {
+    return chatModules.ToolExecutionLookup.normalizeToolParams(this, toolName, parameters);
   }
 
-  getToolExecutionKey(toolName, parameters = {}) {
-    return `${toolName}:${JSON.stringify(this.normalizeToolParams(toolName, parameters))}`;
+  getToolExecutionKey(toolName, parameters) {
+    return chatModules.ToolExecutionLookup.getToolExecutionKey(this, toolName, parameters);
   }
 
   getRequestedToolExecutionLimit(originalMessage, tool) {
-    if (!tool || !tool.tool_name) return 1;
-
-    let maximumRequestedExecutions = 20;
-    if (tool.tool_name === 'open_new_tab') {
-      const chatboxSettings = this.configManager?.get('chatboxSettings', {}) || {};
-      if (chatboxSettings.enableRepeatedOpenNewTab === false) {
-        return 1;
-      }
-      const configuredLimit = Number(chatboxSettings.maxRepeatedOpenNewTabCalls);
-      if (Number.isFinite(configuredLimit)) {
-        maximumRequestedExecutions = Math.max(1, Math.min(Math.trunc(configuredLimit), 20));
-      }
-    }
-
-    const requestPlan = this.getSequentialActionRequirements(originalMessage);
-    if (requestPlan.actionableClauseCount > 0) {
-      const matchingRequirements = requestPlan.requirements.filter(requirement =>
-        requirement.matcher(tool.tool_name, { tool: tool.tool_name, parameters: tool.parameters || {} })
-      );
-      if (matchingRequirements.length === 0) return 1;
-      const requestedCount = matchingRequirements.reduce(
-        (total, requirement) => total + Math.max(1, Number(requirement.count) || 1),
-        0
-      );
-      return Math.min(requestedCount, maximumRequestedExecutions);
-    }
-
-    const message = String(originalMessage || '').toLowerCase();
-    const numberWords = {
-      once: 1,
-      one: 1,
-      twice: 2,
-      two: 2,
-      thrice: 3,
-      three: 3,
-      four: 4,
-      five: 5,
-      six: 6,
-      seven: 7,
-      eight: 8,
-      nine: 9,
-      ten: 10,
-    };
-
-    const numericMatch = message.match(/\b(\d{1,2})\s*(?:x|times?|rounds?|steps?)\b/);
-    if (numericMatch) {
-      return Math.max(1, Math.min(parseInt(numericMatch[1], 10), maximumRequestedExecutions));
-    }
-
-    const repeatNounsByTool = {
-      open_new_tab: '(?:(?:new|additional|analysis|browser)\\s+)*(?:tabs?|windows?)',
-    };
-    const repeatNoun = repeatNounsByTool[tool.tool_name];
-    if (repeatNoun) {
-      const nounNumericMatch = message.match(new RegExp(`\\b(\\d{1,2})\\s+${repeatNoun}\\b`));
-      if (nounNumericMatch) {
-        return Math.max(1, Math.min(parseInt(nounNumericMatch[1], 10), maximumRequestedExecutions));
-      }
-    }
-
-    for (const [word, count] of Object.entries(numberWords)) {
-      const pattern =
-        word === 'once' || word === 'twice' || word === 'thrice'
-          ? new RegExp(`\\b${word}\\b`)
-          : new RegExp(`\\b${word}\\s+(?:times?|rounds?|steps?)\\b`);
-      if (pattern.test(message)) {
-        return Math.min(count, maximumRequestedExecutions);
-      }
-
-      if (repeatNoun && new RegExp(`\\b${word}\\s+${repeatNoun}\\b`).test(message)) {
-        return Math.min(count, maximumRequestedExecutions);
-      }
-    }
-
-    return 1;
+    return chatModules.ToolExecutionLookup.getRequestedToolExecutionLimit(this, originalMessage, tool);
   }
 
   isInstructionalRequest(message) {
-    const text = ChatRequestLanguage.maskQuoted(message).trim();
-    return (
-      /\b(?:how\s+(?:do|can|should|would)\s+(?:i|we)|how\s+to|show\s+me\s+how|explain\s+how|walk\s+me\s+through|tutorial|examples?\s+(?:of|for)|give\s+me\s+\w*\s*examples?|demonstrate|syntax\s+for|what\s+would[\s\S]{0,80}\bcall\s+look\s+like|what\s+does[\s\S]{0,60}\bdo)\b/i.test(
-        text
-      ) || ChatRequestLanguage.isInstructional(text)
-    );
+    return chatModules.ToolCallReview.isInstructionalRequest(ChatRequestLanguage, message);
   }
 
-  analyzeLLMResponse(response, originalMessage = '') {
-    const intentService = this.services?.intent;
-    if (intentService && typeof intentService.analyzeResponse === 'function') {
-      const analyzed =
-        intentService.analyzeResponse(response, {
-          allowTextToolCalls: !this.isInstructionalRequest(originalMessage),
-        }) || {};
-      let toolCalls = Array.isArray(analyzed.toolCalls) ? analyzed.toolCalls : [];
-      toolCalls = toolCalls.map(call =>
-        call.tool_name === 'capture_screenshot' ? { ...call, tool_name: 'capture_snapshot' } : call
-      );
-      const invalidToolCalls = Array.isArray(analyzed.invalidToolCalls)
-        ? analyzed.invalidToolCalls
-        : Array.isArray(analyzed.malformedToolCalls)
-          ? analyzed.malformedToolCalls
-          : [];
-      const actionRequested = this.requestRequiresToolExecutionAnywhere(originalMessage, '');
-      const mixedWithProhibition = actionRequested && ChatRequestLanguage.isNegative(originalMessage);
-      const permitted = mixedWithProhibition ? this.getSequentialActionRequirements(originalMessage).requirements : [];
-      const suppressedToolCalls = [];
-      toolCalls = toolCalls.filter(toolCall => {
-        if (this.isReadOnlyToolForInformationalRequest(toolCall.tool_name)) return true;
-        if (
-          actionRequested &&
-          (!mixedWithProhibition ||
-            permitted.some(requirement => requirement.matcher(toolCall.tool_name, { parameters: toolCall.parameters })))
-        ) {
-          return true;
-        }
-        suppressedToolCalls.push({
-          ...toolCall,
-          reason: 'State-changing tool call suppressed for an informational request',
-        });
-        return false;
-      });
-      const selectedToolNames = new Set(
-        (this.lastSystemPromptMetadata?.selectedTools || []).map(tool => tool.name).filter(Boolean)
-      );
-      if (selectedToolNames.size > 0) {
-        const advertisedCalls = [];
-        for (const toolCall of toolCalls) {
-          if (selectedToolNames.has(toolCall.tool_name)) {
-            advertisedCalls.push(toolCall);
-          } else {
-            invalidToolCalls.push({
-              ...toolCall,
-              reason: `${UNADVERTISED_TOOL_REASON}: ${toolCall.tool_name}`,
-            });
-          }
-        }
-        toolCalls = advertisedCalls;
-      }
-      const requestConsistentCalls = [];
-      for (const toolCall of toolCalls) {
-        const mismatchReason = this.getToolCallRequestMismatchReason(toolCall, originalMessage);
-        if (mismatchReason) {
-          invalidToolCalls.push({ ...toolCall, reason: mismatchReason });
-          continue;
-        }
-        if (this.dynamicTools && typeof this.dynamicTools.validateToolCall === 'function') {
-          // Execution keys deliberately discard presentation and other fields.
-          // Validate and execute the arguments the caller actually supplied.
-          const validation = this.dynamicTools.validateToolCall(toolCall.tool_name, toolCall.parameters);
-          if (!validation.valid) {
-            invalidToolCalls.push({
-              ...toolCall,
-              reason: `Tool arguments failed schema validation: ${validation.errors.join('; ')}`,
-            });
-            continue;
-          }
-        }
-        requestConsistentCalls.push(toolCall);
-      }
-      toolCalls = requestConsistentCalls;
-      const text = String(analyzed.displayText ?? analyzed.text ?? analyzed.content ?? '');
-      return {
-        ...analyzed,
-        text,
-        toolCalls,
-        suppressedToolCalls,
-        invalidToolCalls,
-        stopReason: analyzed.stopReason || analyzed.finishReason || null,
-        reasoningText: String(analyzed.reasoningText || ''),
-        hasToolCallIntent: Boolean(
-          analyzed.hasToolCallIntent ||
-          analyzed.hasToolLikeContent ||
-          invalidToolCalls.length > 0 ||
-          suppressedToolCalls.length > 0
-        ),
-        isEmpty:
-          text.trim() === '' &&
-          toolCalls.length === 0 &&
-          invalidToolCalls.length === 0 &&
-          suppressedToolCalls.length === 0,
-      };
-    }
-
-    const text =
-      typeof response === 'string'
-        ? response
-        : typeof response?.content === 'string'
-          ? response.content
-          : response === null || response === undefined
-            ? ''
-            : JSON.stringify(response);
-    const toolCalls = this.parseMultipleToolCalls(response);
-    return {
-      text,
-      toolCalls,
-      invalidToolCalls: [],
-      stopReason:
-        response?.stopReason || response?.stop_reason || response?.finishReason || response?.finish_reason || null,
-      hasToolCallIntent: false,
-      isEmpty: text.trim() === '' && toolCalls.length === 0,
-    };
+  analyzeLLMResponse(response, originalMessage) {
+    return chatModules.ToolCallReview.analyzeLLMResponse(this, ChatRequestLanguage, response, originalMessage);
   }
 
-  /**
-   * Widen the advertised tool set when the model asked for a real capability
-   * the prompt did not offer.
-   *
-   * Tool selection runs once, before the first round, off keyword matching
-   * against the user's opening message. Anything that selection missed stays
-   * missing for the rest of the turn: analyzeLLMResponse() rejects the call as
-   * unadvertised, and the model spends the repair budget re-issuing a call that
-   * can never succeed. A composite request ("find the gene, then BLAST it")
-   * fails exactly this way when only the first clause matched.
-   *
-   * Expansion is on demand rather than every round on purpose: the advertised
-   * tool list is part of the request prefix, so growing it invalidates provider
-   * prompt caching. Paying that only when a round actually needed a missing
-   * tool keeps the common case cheap.
-   *
-   * @returns {{expanded: boolean, addedTools: string[], unknownTools: string[]}}
-   */
-  expandAdvertisedToolsForRejectedCalls(responseAnalysis, toolExecutionState = null) {
-    const unavailable = { expanded: false, addedTools: [], unknownTools: [] };
-
-    const rejectedNames = [
-      ...new Set(
-        (responseAnalysis?.invalidToolCalls || [])
-          .filter(call => String(call?.reason || '').startsWith(UNADVERTISED_TOOL_REASON))
-          .map(call => call?.tool_name)
-          .filter(Boolean)
-      ),
-    ];
-    if (rejectedNames.length === 0) return unavailable;
-
-    const state = toolExecutionState || {};
-    if ((state.toolExpansionAttempts || 0) >= MAX_TOOL_EXPANSIONS_PER_TURN) {
-      console.log('[Tool Expansion] Budget exhausted for this request; leaving the advertised set unchanged.');
-      return unavailable;
-    }
-
-    const advertised = this.lastSystemPromptMetadata?.selectedTools;
-    if (!this.dynamicTools || !Array.isArray(advertised)) return unavailable;
-
-    const advertisedNames = new Set(advertised.map(tool => tool.name).filter(Boolean));
-    const addedTools = [];
-    const unknownTools = [];
-    const addedSelections = [];
-    const addedNativeTools = [];
-
-    for (const name of rejectedNames) {
-      if (advertisedNames.has(name)) continue;
-      const tool = this.dynamicTools.getToolDefinition?.(name) || this.dynamicTools.toolsByName?.get?.(name);
-      if (!tool || (tool.category === 'coordination' && !this.agentSystemEnabled)) {
-        // Genuinely not a capability this build has; the existing
-        // unavailable-tool handling gives the model a better answer than
-        // advertising something that does not exist.
-        unknownTools.push(name);
-        continue;
-      }
-      const nativeTool = this.dynamicTools.toNativeFunctionTool?.(tool);
-      if (nativeTool) addedNativeTools.push(nativeTool);
-      addedSelections.push({
-        name: tool.name,
-        category: tool.category || 'uncategorized',
-        executionType: tool.execution_type || tool.executionType || tool.type || 'unknown',
-        source: tool.source || null,
-      });
-      advertisedNames.add(name);
-      addedTools.push(name);
-    }
-
-    if (addedTools.length === 0) return { ...unavailable, unknownTools };
-
-    // Append rather than rebuild: the existing entries keep their order so only
-    // the tail of the request prefix changes.
-    this.currentNativeTools = [...(this.currentNativeTools || []), ...addedNativeTools];
-    this.lastSystemPromptMetadata.selectedTools = [...advertised, ...addedSelections];
-    if (Number.isFinite(this.lastSystemPromptMetadata.selectedToolCount)) {
-      this.lastSystemPromptMetadata.selectedToolCount += addedTools.length;
-    }
-    state.toolExpansionAttempts = (state.toolExpansionAttempts || 0) + 1;
-
-    console.log(
-      `[Tool Expansion] Advertised ${addedTools.length} additional tool(s) mid-request: ${addedTools.join(', ')} ` +
-        `(attempt ${state.toolExpansionAttempts}/${MAX_TOOL_EXPANSIONS_PER_TURN})`
-    );
-    return { expanded: true, addedTools, unknownTools };
+  expandAdvertisedToolsForRejectedCalls(responseAnalysis, toolExecutionState) {
+    return chatModules.ToolCallReview.expandAdvertisedToolsForRejectedCalls(this, responseAnalysis, toolExecutionState);
   }
 
-  /** Protocol message telling the model that a previously missing tool is now callable. */
-  buildToolAvailabilityMessage(addedTools, nativeFunctionCalling = true) {
-    const nativeNames = new Set(nativeFunctionCalling ? this.currentNativeTools.map(tool => tool.function.name) : []);
-    const inlineSchemas = addedTools
-      .filter(name => !nativeNames.has(name))
-      .map(name => {
-        const tool = this.dynamicTools.getToolDefinition(name);
-        return `${name} parameters: ${this.dynamicTools.formatParameterList(tool)}`;
-      });
-    return (
-      `[Tool Availability]\n` +
-      `${addedTools.join(', ')} ${addedTools.length === 1 ? 'is' : 'are'} now available for this request. ` +
-      `No calls from that batch executed. Resubmit the intended calls using the available tools.` +
-      (inlineSchemas.length ? `\nUse JSON tool calls for these schemas:\n${inlineSchemas.join('\n')}` : '')
-    );
+  buildToolAvailabilityMessage(addedTools, nativeFunctionCalling) {
+    return chatModules.ToolCallReview.buildToolAvailabilityMessage(this, addedTools, nativeFunctionCalling);
   }
 
   shouldRecoverBeforeToolExecution(responseAnalysis) {
-    const stopReason = String(responseAnalysis?.stopReason || '').toLowerCase();
-    const refusal =
-      responseAnalysis?.refusal ||
-      responseAnalysis?.isRefusal ||
-      /refusal|safety|content_filter|blocked|prohibited|recitation|blocklist|spii/.test(stopReason);
-    const incomplete = /length|max_tokens|max_output_tokens|model_context_window_exceeded|incomplete/.test(stopReason);
-    const toolProtocolError = /malformed_function_call|unexpected_tool_call|tool_(?:use_)?error/.test(stopReason);
-    return Boolean(
-      refusal ||
-      incomplete ||
-      toolProtocolError ||
-      stopReason === 'pause_turn' ||
-      (responseAnalysis?.invalidToolCalls || []).length > 0
-    );
+    return chatModules.ToolCallReview.shouldRecoverBeforeToolExecution(responseAnalysis);
   }
 
   isReadOnlyToolForInformationalRequest(toolName) {
-    const readOnlyPolicyNames = new Set(['search', 'analysis', 'state', 'external_api']);
-    const readOnlyTools = new Set([
-      'find_gene_by_name',
-      'search_features',
-      'search_annotations',
-      'get_current_state',
-      'get_genome_info',
-      'get_file_info',
-      'get_sequence',
-      'get_coding_sequence',
-      'design_primers',
-      'calculate_primer_properties',
-      'find_primer_binding_sites',
-      'list_primers',
-    ]);
-    if (readOnlyTools.has(toolName)) return true;
-    if (this.isRetrievalOnlyToolName(toolName)) return true;
-    const policyName = this.services?.context
-      ?.getToolExecutionPolicy?.()
-      ?.capabilityPolicy?.getPolicyForTool?.(toolName)?.name;
-    return readOnlyPolicyNames.has(policyName);
+    return chatModules.ToolCallReview.isReadOnlyToolForInformationalRequest(this, toolName);
   }
 
-  // Retrieval-only tools cannot mutate application state, so answering an
-  // informational request with one is always safe. Naming is the reliable
-  // signal: the capability policy groups tools by feature area rather than by
-  // effect, so get_clipboard_content sits under sequence_editing_actions and
-  // get_chromosome_list is absent from the table entirely.
   isRetrievalOnlyToolName(toolName) {
-    const name = String(toolName || '');
-    const retrievalVerb = /^(?:get|list|search|find|calc|calculate|compute|count|describe|inspect|read|detect)$/;
-    const segments = name.split('_');
-    // Bare retrieval tools (get_genome_info) and namespaced ones where the
-    // provider prefixes the verb (blast_get_installation_status,
-    // uniprot_get_protein, blast_list_databases).
-    if (retrievalVerb.test(segments[0])) return true;
-    if (segments.length > 2 && retrievalVerb.test(segments[1])) return true;
-    return /_(?:analysis|status)$/.test(name);
+    return chatModules.ToolCallReview.isRetrievalOnlyToolName(toolName);
   }
 
   getToolCallRequestMismatchReason(toolCall, originalMessage) {
-    if (
-      ['simulate_gel_electrophoresis', 'toggle_gel_electrophoresis'].includes(toolCall?.tool_name) &&
-      this.getSequentialRequestClauses(originalMessage).length === 1
-    ) {
-      const operation = this.getRequestedGelOperation(originalMessage);
-      const handle = toolCall.parameters?.gelWindowId;
-      if (
-        operation?.tool === toolCall.tool_name &&
-        toolCall.parameters?.action !== 'list' &&
-        ((operation.update && !handle) || (operation.gelWindowId && operation.gelWindowId !== handle))
-      ) {
-        return 'Pass the gelWindowId of the requested gel window.';
-      }
-    }
-    if (toolCall?.tool_name !== 'select_gene') return null;
-    const requestedSelection = this.getRequestedGeneSelection(originalMessage);
-    if (!requestedSelection) {
-      return 'select_gene does not match the selection target in the current request';
-    }
-    if (!requestedSelection.geneName) return null;
-
-    const parameters = toolCall.parameters || {};
-    const selectedGene = parameters.geneName || parameters.gene_name || parameters.name;
-    if (typeof selectedGene !== 'string' || selectedGene.toLowerCase() !== requestedSelection.geneName.toLowerCase()) {
-      return `select_gene target does not match the requested gene ${requestedSelection.geneName}`;
-    }
-    return null;
+    return chatModules.ToolCallReview.getToolCallRequestMismatchReason(this, toolCall, originalMessage);
   }
 
   isInterimActionResponse(responseText) {
-    if (!responseText || typeof responseText !== 'string') return false;
-    const text = responseText.toLowerCase();
-    const planningLanguage =
-      /\b(i(?:'|’)ll|i\s+will|let\s+me|i(?:'|’)m\s+going\s+to|i\s+need\s+to|i\s+can\s+start\s+by|first,?\s+i)\b/.test(
-        text
-      );
-    const actionLanguage =
-      /\b(?:us(?:e|ing)|call(?:ing)?|search(?:ing)?|find(?:ing)?|locat(?:e|ing)|select(?:ing)?|navigat(?:e|ing)|open(?:ing)?|load(?:ing)?|fetch(?:ing)?|run(?:ning)?|calculat(?:e|ing)|analy[sz](?:e|ing)|check(?:ing)?|retriev(?:e|ing)|execut(?:e|ing))\b/.test(
-        text
-      );
-    const chinesePlanning =
-      /(我会|我将|让我|接下来|首先).{0,24}(使用|调用|搜索|查找|定位|选择|导航|打开|加载|运行|计算|分析|执行)/.test(
-        responseText
-      );
-    return (planningLanguage && actionLanguage) || chinesePlanning;
+    return chatModules.TurnRequirements.isInterimActionResponse(responseText);
   }
 
-  // The verbs the app's own tools are named after. A gap here is not cosmetic:
-  // requestRequiresToolExecution anchors on the leading verb, so a request whose
-  // first word is missing from this list is read as informational and every
-  // state-changing call the model makes for it is suppressed unexecuted.
-  // "take a screenshot of all tracks" was refused this way until "take" was
-  // listed. The everyday verbs at the end (take, display, plot, go, make, ...)
-  // also read as plain English, so requestRequiresToolExecution additionally
-  // demands app or genomics context for them: "take a break" stays a chat.
   getActionVerbPattern() {
-    return '(?:select|highlight|choose|pick|activate|set|open|close|switch|navigate|jump|zoom|pan|scroll|search|find|locate|detect|identify|load|import|export|download|save|archive|delete|create|add|remove|clear|cut|edit|update|modify|rename|replace|apply|configure|calculate|compute|analy[sz]e|assess|predict|translate|align|run|execute|start|stop|pause|resume|show|hide|toggle|expand|collapse|view|check|change|fetch|get|list|retrieve|filter|sort|extract|annotate|compare|convert|summari[sz]e|generate|perform|design|simulate|copy|paste|insert|bookmark|restore|reset|capture|snapshot|install|uninstall|enable|disable|validate|merge|rollback|reject|cancel|resolve|assign|decompose|balance|optimize|retry|take|display|render|plot|draw|visuali[sz]e|print|go|move|make)';
+    return chatModules.TurnRequirements.getActionVerbPattern();
   }
 
   getRequestedGelOperation(query) {
-    const message = String(query || '').toLowerCase();
-    const handles = new Set(message.match(/\bgel-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/g));
-    const gelWindowId = handles.size === 1 ? [...handles][0] : undefined;
-    const namesGel = handles.size > 0 || /\b(?:gels?|electrophoresis|agarose)\b|凝胶|电泳|琼脂糖/.test(message);
-    const displaySetting =
-      /\b(?:ladder|marker lane|stain(?:ing)?|colou?r scheme|concentration)\b|梯度|标准品|染色|颜色|浓度/.test(message);
-    const refersBack =
-      /\b(?:it|that one|(?:the )?(?:first|second|last|previous) one)\b|把它|(?:这|那|第[一二三四五\d]+)[个张]|上一[个张]/.test(
-        message
-      );
-    const followsGel = Boolean(
-      refersBack &&
-      this.services?.gel?.gelWindows?.size &&
-      (displaySetting ||
-        /\b(?:gels?|electrophoresis|agarose)\b|凝胶|电泳|琼脂糖/i.test(
-          String(this.chatHistory?.findLast(item => item.role === 'assistant')?.content || '')
-        ))
-    );
-    if (!namesGel && !followsGel) return null;
-
-    if (/\bsimulate(?:_gel_electrophoresis)?\b|模拟|\b(?:create|run|visuali[sz]e)\b.*?\bgels?\b/.test(message)) {
-      return { tool: 'simulate_gel_electrophoresis', update: handles.size > 0, gelWindowId };
-    }
-    if (
-      /\b(?:edit|update|modify|change|rename|replace|set|make|configure)\b|编辑|更新|修改|改[为成]|换[为成]|重命名|设置/.test(
-        message
-      ) ||
-      (displaySetting &&
-        /\b(?:show|hide|switch|use)\b|显示|隐藏|切换/.test(message) &&
-        !/\b(?:browser|list)\b|浏览器|列出/.test(message))
-    ) {
-      return { tool: 'simulate_gel_electrophoresis', update: true, gelWindowId };
-    }
-    if (/\b(?:list|which)\b|列出|有哪些/.test(message) && !displaySetting) {
-      return { tool: 'toggle_gel_electrophoresis', action: 'list' };
-    }
-    if (/\b(?:close|hide)\b|关闭|隐藏/.test(message)) {
-      return { tool: 'toggle_gel_electrophoresis', action: 'close', gelWindowId };
-    }
-    if (/\btoggle\b|切换/.test(message) && !displaySetting) {
-      return { tool: 'toggle_gel_electrophoresis', action: 'toggle', gelWindowId };
-    }
-    if (
-      /\b(?:reopen|open)\b|重新打开|打开/.test(message) ||
-      ((gelWindowId || followsGel || /\b(?:windows?|dialogs?)\b|窗口/.test(message)) && /\bshow\b|显示/.test(message))
-    ) {
-      return { tool: 'toggle_gel_electrophoresis', action: 'open', gelWindowId };
-    }
-    return null;
+    return chatModules.TurnRequirements.getRequestedGelOperation(this, query);
   }
 
-  requestRequiresToolExecution(originalMessage, responseText = '') {
-    if (this.isInstructionalRequest(originalMessage) || ChatRequestLanguage.isNegative(originalMessage)) return false;
-    const source = ChatRequestLanguage.normalizeChinese(ChatRequestLanguage.maskQuoted(originalMessage)).trim();
-    const message = source.toLowerCase();
-    const actionVerb = this.getActionVerbPattern();
-    const actionRequest =
-      new RegExp(`^(?:please\\s+|kindly\\s+)?${actionVerb}\\b`).test(message) ||
-      new RegExp(`\\b(?:can|could|would)\\s+you\\s+(?:please\\s+)?${actionVerb}\\b`).test(message) ||
-      new RegExp(`\\b(?:i\\s+(?:want|need)\\s+you\\s+to|help\\s+me(?:\\s+to)?|kindly)\\s+${actionVerb}\\b`).test(
-        message
-      ) ||
-      new RegExp(
-        `\\bi\\s+(?:want|need)\\s+to\\s+${actionVerb}\\b|\\bi\\s+would\\s+like\\s+(?:you\\s+)?to\\s+${actionVerb}\\b|\\bi(?:'|’)d\\s+like\\s+(?:you\\s+)?to\\s+${actionVerb}\\b`
-      ).test(message) ||
-      /\b(?:i\s+(?:want|need)|please\s+have)\s+.+?\b(?:selected|highlighted|activated)\b/.test(message) ||
-      /\bmake\s+.+?\b(?:the\s+)?(?:active\s+gene|active\s+selection|selected|highlighted)\b/.test(message) ||
-      /^(?:选择|选中|高亮|打开|关闭|切换|导航|跳转|缩放|放大|缩小|列出|查看|搜索|查找|定位|加载|载入|导入|导出|保存|删除|创建|新建|添加|移除|编辑|更新|设置|计算|分析|翻译|运行|显示|隐藏|获取|设计|模拟|复制|粘贴|插入|截图|截取|绘制|展示)/.test(
-        ChatRequestLanguage.stripChineseLead(source)
-      ) ||
-      Boolean(ChatRequestLanguage.workspaceAction(originalMessage));
-    const knowledgeAction = /\b(?:calculate|compute|analy[sz]e|show)\b/.test(message);
-    const contextRequiredAction =
-      /\b(?:calculate|compute|analy[sz]e|assess|predict|show|find|search|locate|open|fetch|retrieve|take|display|render|plot|draw|visuali[sz]e|print|go|move|make)\b/.test(
-        message
-      );
-    const genomicsOrAppContext =
-      /\b(?:genomes?|genes?|dna|rna|sequences?|annotations?|features?|chromosomes?|tracks?|tabs?|windows?|files?|images?|primers?|proteins?|blast|tools?|codons?|gc|domains?|motifs?|regions?|positions?|views?|browsers?|states?|tasks?|actions?|bookmarks?|settings?|themes?|styles?|modes?|models?|providers?|options?|sidebars?|panels?|banners?|modals?|plugins?|workflows?|benchmarks?|databases?|uniprot|interpro|reports?|screenshots?|director(?:y|ies)|folders?|reads?|variants?|wig|operons?|fasta|genbank|bed|gff|vcf|molecular|translations?|snapshots?|plasmids?)\b/.test(
-        message
-      ) ||
-      /(?:基因组|基因|序列|注释|染色体|轨道|标签页|文件|引物|蛋白|区域|位置|视图|状态|任务|设置|数据库|截图|目录|变异|操纵子)/.test(
-        source
-      );
-    const conceptualKnowledgeRequest =
-      /\b(?:why|explain|role|essential|function|importance|meaning|how[\s\S]{0,40}\bworks?)\b/.test(message) &&
-      !/\b(?:current|loaded|this\s+(?:genome|sequence|gene)|gc|codon|molecular\s+weight|domains?|motifs?|primers?|length|coordinates?|frequency|entropy|restriction|blast)\b/.test(
-        message
-      );
-    const clarification =
-      /\b(?:which|what|where|when|how many|do you mean|should i|would you like|can you provide)[^?]*\?\s*$/i.test(
-        responseText.trim()
-      ) ||
-      /\b(?:please|could you)\s+(?:specify|provide|choose|clarify)\b/i.test(responseText) ||
-      /(?:哪一个|哪个|什么|哪里|是否|请提供|请指定|请选择|需要您|需要你).*[？?]\s*$/.test(responseText);
-    if (!clarification && this.getRequestedGelOperation(message)) return true;
-    return (
-      actionRequest &&
-      (!contextRequiredAction || genomicsOrAppContext) &&
-      (!knowledgeAction || (genomicsOrAppContext && !conceptualKnowledgeRequest)) &&
-      !clarification
+  requestRequiresToolExecution(originalMessage, responseText) {
+    return chatModules.TurnRequirements.requestRequiresToolExecution(
+      this,
+      ChatRequestLanguage,
+      originalMessage,
+      responseText
     );
   }
 
-  /**
-   * True when the request as a whole, or any step within it, asks for an action.
-   *
-   * requestRequiresToolExecution anchors on the first verb of the text it is
-   * given, which is right for a single-step request but wrong for a workflow:
-   * "Detect the type of X, run a search, then export the results" hinged
-   * entirely on whether "detect" happened to be in the verb list, and when it
-   * was not, every state-changing step after it was suppressed as if the user
-   * had only asked a question. Checking the clauses too means one unfamiliar
-   * leading verb can no longer disarm the rest of the workflow.
-   */
-  requestRequiresToolExecutionAnywhere(originalMessage, responseText = '') {
-    if (this.requestRequiresToolExecution(originalMessage, responseText)) return true;
-    if (this.isInstructionalRequest(originalMessage)) return false;
-    return this.getSequentialActionRequirements(originalMessage).actionableClauseCount > 0;
+  requestRequiresToolExecutionAnywhere(originalMessage, responseText) {
+    return chatModules.TurnRequirements.requestRequiresToolExecutionAnywhere(this, originalMessage, responseText);
   }
 
   getRequestedGeneSelection(originalMessage) {
-    const message = ChatRequestLanguage.normalizeChinese(originalMessage);
-    const token = '([A-Za-z][A-Za-z0-9_.-]*)';
-    const explicitPatterns = [
-      new RegExp(
-        `\\b(?:select(?:\\s+and\\s+highlight)?|highlight|choose|pick|activate)\\s+(?:the\\s+)?gene\\s+(?:(?:named|called)\\s+)?${token}\\b`,
-        'i'
-      ),
-      new RegExp(`\\b(?:select|highlight|choose|pick|activate)\\s+(?:the\\s+)?${token}\\s+gene\\b`, 'i'),
-      new RegExp(`\\bset\\s+(?:the\\s+)?(?:active|current|selected)\\s+gene\\s+(?:to|as)\\s+${token}\\b`, 'i'),
-      new RegExp(`\\bmake\\s+${token}\\s+(?:the\\s+)?(?:active|current|selected)\\s+gene\\b`, 'i'),
-    ];
-    for (const pattern of explicitPatterns) {
-      const match = message.match(pattern);
-      if (match && !/^(?:all|every|multiple|current|active|selected|gene)$/i.test(match[1])) {
-        return { geneName: match[1] };
-      }
-    }
-
-    if (
-      /\b(?:select|highlight|choose|pick|activate)\s+(?:the\s+)?(?:(?:active|current|selected)\s+)?gene\b/i.test(
-        message
-      ) ||
-      /(?:选择|选中|高亮)(?:当前|活跃|选定)?基因(?:\s*[:：]?\s*([A-Za-z][A-Za-z0-9_.-]*))?/.test(message)
-    ) {
-      const chineseTarget = message.match(
-        /(?:选择|选中|高亮)(?:当前|活跃|选定)?基因(?:\s*[:：]?\s*([A-Za-z][A-Za-z0-9_.-]*))?/
-      )?.[1];
-      return { geneName: chineseTarget || null };
-    }
-
-    const chineseSuffixTarget = message.match(/(?:选择|选中|高亮)\s*([A-Za-z][A-Za-z0-9_.-]*)\s*基因/)?.[1];
-    if (chineseSuffixTarget) return { geneName: chineseSuffixTarget };
-
-    const shorthandMatch = message.match(
-      /\b(?:select|highlight|choose|pick|activate)\s+(?:the\s+)?([A-Za-z][A-Za-z0-9_.-]*)\b/i
-    );
-    if (!shorthandMatch) return null;
-
-    const nonGeneSelectionTarget =
-      /\b(?:all|every|multiple|primers?|themes?|styles?|modes?|models?|providers?|options?|items?|tabs?|tracks?|files?|regions?|sequences?|annotations?|features?|chromosomes?|positions?|colou?rs?|accents?|presets?|dna|rna|proteins?)\b/i.test(
-        message
-      );
-    if (nonGeneSelectionTarget) return null;
-
-    const shorthandToken = shorthandMatch[1];
-    const looksLikeGeneSymbol = /[A-Z0-9]/.test(shorthandToken.substring(1));
-    const looksLikeProviderName = /^(?:gpt|claude|gemini|llama|qwen|deepseek|openai|anthropic)/i.test(shorthandToken);
-
-    return !looksLikeProviderName && looksLikeGeneSymbol ? { geneName: shorthandToken } : null;
+    return chatModules.TurnRequirements.getRequestedGeneSelection(ChatRequestLanguage, originalMessage);
   }
 
   isGeneSelectionRequest(originalMessage) {
-    return Boolean(this.getRequestedGeneSelection(originalMessage));
+    return chatModules.TurnRequirements.isGeneSelectionRequest(this, originalMessage);
   }
 
   getRequestedGeneDisplay(actionText) {
-    const message = String(actionText || '')
-      .trim()
-      .replace(/[.!?。！？]+$/, '');
-    const identifier = '["\'“‘]?([A-Za-z0-9][A-Za-z0-9_.-]*)["\'”’]?';
-    const verb = '\\b(?:show|display)\\s+(?:me\\s+)?(?:the\\s+)?';
-    const view = '(?:\\s+region)?(?:\\s+in\\s+(?:the\\s+)?(?:genome\\s+)?(?:browser|view))?$';
-    const patterns = [
-      new RegExp(`${verb}${identifier}\\s+gene${view}`, 'i'),
-      new RegExp(`${verb}gene\\s+(?:(?:named|called)\\s+)?${identifier}${view}`, 'i'),
-      new RegExp(`^(?:(?:请|帮我|麻烦)\\s*)?(?:显示|展示)\\s*${identifier}\\s*基因$`),
-      new RegExp(`^(?:(?:请|帮我|麻烦)\\s*)?(?:显示|展示)\\s*基因\\s*[:：]?\\s*${identifier}$`),
-    ];
-    const target = patterns
-      .map(pattern => message.match(pattern)?.[1])
-      .find(Boolean)
-      ?.toLowerCase();
-    if (
-      /^(?:all|any|active|current|selected|details?|info(?:rmation)?|track|panel|sequence|region|expression|annotation)$/.test(
-        target || ''
-      )
-    ) {
-      return null;
-    }
-    return target || null;
+    return chatModules.TurnRequirements.getRequestedGeneDisplay(actionText);
   }
 
   matchesGeneNavigationTarget(record, target) {
-    const result = record?.resultSummary;
-    if (result?.executed === false) return false;
-    const gene = result?.gene;
-    const qualifiers = gene?.feature?.qualifiers;
-    const identifiers = [gene?.name, gene?.locusTag, qualifiers?.gene, qualifiers?.locus_tag]
-      .flat()
-      .filter(value => typeof value === 'string' && value.length > 0);
-    if (identifiers.length === 0) {
-      // Older tool results can omit the resolved annotation.
-      const params = record?.normalizedParameters || record?.parameters || {};
-      identifiers.push(params.geneName || params.gene_name || params.identifier || params.name);
-    }
-    return identifiers.some(value => typeof value === 'string' && value.trim().toLowerCase() === target);
+    return chatModules.TurnRequirements.matchesGeneNavigationTarget(record, target);
   }
 
   getSequentialRequestClauses(originalMessage) {
-    const actionVerb = this.getActionVerbPattern();
-    return ChatRequestLanguage.splitOutsideQuotes(
-      originalMessage,
-      new RegExp(
-        `[ \\t]*(?:${ChatRequestLanguage.localizedSequence.source}|[,;，；]\\s*(?:(?:and\\s+)?then\\s+)?|\\b(?:and\\s+then|then|after\\s+that|followed\\s+by|next|finally)\\b|\\band(?=\\s+(?:please\\s+)?${actionVerb}\\b)|[。\\n])[ \\t]*`,
-        'giu'
-      )
-    ).reduce((clauses, clause, index, all) => {
-      // “Select and highlight gene X” is one effect, with the target in its second part.
-      if (index > 0 && /\bselect$/i.test(all[index - 1]) && /^highlight\s+(?:the\s+)?gene\b/i.test(clause)) {
-        clauses[clauses.length - 1] = `${clauses.at(-1)} and ${clause}`;
-      } else {
-        clauses.push(clause);
-      }
-      return clauses;
-    }, []);
+    return chatModules.TurnRequirements.getSequentialRequestClauses(this, ChatRequestLanguage, originalMessage);
   }
 
-  /**
-   * Match a tool by the verb that says what it does, wherever that verb sits.
-   *
-   * Tool names in this app are namespaced by provider - blast_create_database,
-   * blast_search_local, uniprot_get_annotation - so the acting verb is often not
-   * the first segment. Anchoring on the first segment made the effect table blind
-   * to every namespaced tool, which read as "the model never did what was asked"
-   * for whole BLAST workflows that had in fact run start to finish.
-   */
   verbToolMatcher(...verbs) {
-    const pattern = new RegExp(`(?:^|_)(?:${verbs.join('|')})_`);
-    return toolName => pattern.test(String(toolName || ''));
+    return chatModules.TurnRequirements.verbToolMatcher(...verbs);
   }
 
-  /**
-   * The part of a clause that says what to do, without the trailing phrase that
-   * says why.
-   *
-   * "perform an InterPro domain analysis to identify key domains" asks for one
-   * effect, the analysis. Reading the goal phrase as the effect demands a tool
-   * matching "identify", which no analysis tool is named for, so the request can
-   * never be satisfied: every finished answer is bounced back for repair, the
-   * model re-runs the analysis it already ran, and the turn burns its whole
-   * budget. Only unambiguous goal wording is stripped, so "jump to gene lacZ"
-   * and "switch to tab 2" keep naming their own action.
-   */
   stripClausePurposePhrase(clause) {
-    const text = String(clause || '').trim();
-    const goalVerb =
-      'identify|detect|determine|find|locate|check|verify|confirm|see|understand|' +
-      'characteri[sz]e|reveal|assess|evaluate|obtain|discover|explore|examine|study|compare|validate';
-    const purposeMarker = new RegExp(`\\s+(?:in order to|so as to|so that|to\\s+(?:${goalVerb})\\b)`, 'i');
-
-    const match = text.match(purposeMarker);
-    if (!match || match.index === undefined || match.index === 0) return text;
-    return text.slice(0, match.index).trim();
+    return chatModules.TurnRequirements.stripClausePurposePhrase(clause);
   }
 
-  getRequestClauseEffectRequirement(clause, inheritedDomain = '') {
-    const fullClause = String(clause || '').trim();
-    const mainAction = this.stripClausePurposePhrase(fullClause);
-
-    if (mainAction && mainAction !== fullClause) {
-      const mainRequirement = this.deriveClauseEffectRequirement(mainAction, fullClause, inheritedDomain);
-      if (mainRequirement) return mainRequirement;
-    }
-
-    return this.deriveClauseEffectRequirement(fullClause, fullClause, inheritedDomain);
+  getRequestClauseEffectRequirement(clause, inheritedDomain) {
+    return chatModules.TurnRequirements.getRequestClauseEffectRequirement(this, clause, inheritedDomain);
   }
 
-  deriveClauseEffectRequirement(actionText, fullClause, inheritedDomain = '') {
-    const text = String(fullClause || '').trim();
-    const message = ChatRequestLanguage.normalizeChinese(ChatRequestLanguage.maskQuoted(actionText))
-      .trim()
-      .toLowerCase();
-    const contextMessage = `${message} ${inheritedDomain}`.trim();
-    const verbTool = (...verbs) => this.verbToolMatcher(...verbs);
-    const requirement = (capability, matcher, repeatToolName = capability) => ({
-      capability,
-      matcher,
-      // Kept so a repair prompt can quote the step the user actually asked for.
-      // Several capabilities map to more than one tool (update_annotation and
-      // edit_annotation both satisfy edit_annotation), so naming one of them
-      // would steer the model toward an arbitrary choice; its own wording will not.
-      clause: text,
-      count: this.getRequestedExecutionCountFallback(text, repeatToolName),
-    });
-
-    const workspaceTool = ChatRequestLanguage.workspaceAction(actionText);
-    if (workspaceTool) return requirement(workspaceTool, name => name === workspaceTool);
-
-    const gel = this.getRequestedGelOperation(contextMessage);
-    if (gel) {
-      return requirement(gel.tool, (toolName, record) => {
-        if (toolName !== gel.tool) return false;
-        const parameters = record?.normalizedParameters || record?.parameters || {};
-        if (gel.gelWindowId && parameters.gelWindowId !== gel.gelWindowId) return false;
-        if (gel.update) return typeof parameters.gelWindowId === 'string';
-        if (gel.action) return parameters.action === gel.action;
-        return !parameters.gelWindowId;
-      });
-    }
-
-    if (
-      /^(?:(?:please|kindly)\s+)?(?:list|show)\s+(?:me\s+)?(?:the\s+)?(?:all\s+)?available\s+tools(?:\s+in\s+(?:the\s+)?(?:codexomics(?:\s+system)?|system))?[.!?]*$/.test(
-        message
-      )
-    ) {
-      return requirement(
-        'list_available_tools',
-        (toolName, record) =>
-          toolName === 'list_available_tools' &&
-          !record?.parameters?.category &&
-          !record?.parameters?.userQuery &&
-          !record?.parameters?.tool_name &&
-          !record?.parameters?.query
-      );
-    }
-
-    // "Remove the highlight spanning 110000 to 112000" names a highlight as the
-    // object being removed, not as the action. Read as the verb, the clause
-    // demanded a select_/highlight_ tool that remove_highlight can never match,
-    // so a removal that had already succeeded was sent back for repair until the
-    // model reached for clear_highlights and wiped every other highlight too.
-    if (
-      /\b(?:remove|delete|clear|erase|drop|unhighlight)\b|(?:删除|移除|清除|取消)/.test(message) &&
-      /\bhighlight(?:s|ed|ing)?\b|高亮/.test(message)
-    ) {
-      return requirement(
-        'remove_highlight',
-        toolName => toolName === 'remove_highlight' || toolName === 'clear_highlights',
-        'remove_highlight'
-      );
-    }
-
-    const requestedGeneSelection = this.getRequestedGeneSelection(text);
-    if (requestedGeneSelection) {
-      return requirement(
-        'gene_selection',
-        (toolName, record) => {
-          if (toolName !== 'select_gene') return false;
-          if (!requestedGeneSelection.geneName) return true;
-          const parameters = record?.normalizedParameters || record?.parameters || {};
-          const selectedGene = parameters.geneName || parameters.gene_name || parameters.name;
-          return (
-            typeof selectedGene === 'string' &&
-            selectedGene.toLowerCase() === requestedGeneSelection.geneName.toLowerCase()
-          );
-        },
-        'select_gene'
-      );
-    }
-    if (/\b(?:select|highlight|choose|pick|activate)\b|(?:选择|选中|高亮)/.test(message)) {
-      return requirement('selection', verbTool('select', 'highlight', 'switch', 'set'), 'select_sequence_region');
-    }
-    const displayedGene = this.getRequestedGeneDisplay(actionText);
-    if (displayedGene) {
-      return {
-        ...requirement(
-          'show_gene',
-          (toolName, record) =>
-            (toolName === 'jump_to_gene' || toolName === 'zoom_to_gene') &&
-            this.matchesGeneNavigationTarget(record, displayedGene)
-        ),
-        target: displayedGene,
-      };
-    }
-    const trackVisibility = message.match(
-      /\b(hide|show|toggle(?:\s+(?:off|on))?)\s+(?:the\s+)?(blast(?:\s+results?)?|gc(?:[\s_-]+content)?|variants?)\s+track\b/
+  deriveClauseEffectRequirement(actionText, fullClause, inheritedDomain) {
+    return chatModules.TurnRequirements.deriveClauseEffectRequirement(
+      this,
+      ChatRequestLanguage,
+      actionText,
+      fullClause,
+      inheritedDomain
     );
-    if (trackVisibility) {
-      const [, action, requestedTrack] = trackVisibility;
-      const track = requestedTrack.startsWith('gc') ? 'gc' : requestedTrack.startsWith('blast') ? 'blast' : 'variants';
-      const names = {
-        gc: ['gc', 'gc_content', 'gccontent'],
-        blast: ['blast', 'blast_results'],
-        variants: ['variants'],
-      }[track];
-      return requirement(
-        `${track}_track_visibility`,
-        (toolName, record) => {
-          const parameters = record?.parameters || {};
-          if (toolName !== 'toggle_track') return false;
-          const name = String(parameters.track_name ?? parameters.trackName ?? '')
-            .toLowerCase()
-            .replace(/[\s-]+/g, '_');
-          if (!names.includes(name)) return false;
-          if (action === 'toggle') return parameters.action === 'toggle' && parameters.visible === undefined;
-          const visible = action === 'show' || action === 'toggle on';
-          return (
-            parameters.visible === visible ||
-            (parameters.visible === undefined && parameters.action === (visible ? 'show' : 'hide'))
-          );
-        },
-        'toggle_track'
-      );
-    }
-    if (
-      /\b(?:check|get|inspect)\b/.test(message) &&
-      /\b(?:track status|(?:visibility )?status of (?:all )?tracks)\b/.test(message)
-    ) {
-      const capability = /\bagain\b/.test(message) ? 'track_status_recheck' : 'track_status';
-      return requirement(capability, toolName => toolName === 'get_track_status');
-    }
-    if (/\b(?:restore|expand)\s+(?:the\s+)?(?:minimized\s+)?chat\s*box\b/.test(message)) {
-      return requirement(
-        'restore_chatbox',
-        (toolName, record) =>
-          /^(?:utility_)?set_chatbox_minimized$/.test(toolName) &&
-          ['restore', 'maximize', 'expand', 'unminimize'].includes(record?.parameters?.action),
-        'set_chatbox_minimized'
-      );
-    }
-    if (
-      /\b(?:open|view)\b/.test(message) &&
-      /\bmarkdown\s+(?:file|document|viewer)\b|\.(?:md|markdown)\b/.test(message)
-    ) {
-      return requirement('view_markdown', toolName => toolName === 'view_markdown_file', 'view_markdown_file');
-    }
-    if (
-      /\b(?:create|add|open)\b|(?:创建|添加|打开)/.test(message) &&
-      /\b(?:tabs?|windows?)\b|标签页|窗口/.test(contextMessage)
-    ) {
-      return requirement('open_tab', toolName => toolName === 'open_new_tab', 'open_new_tab');
-    }
-    const addedObject = message.match(/\badd\s+(.+?)(?=\s+(?:to|into|for)\b|$)/s)?.[1] || '';
-    // In a design-then-save request, "them" can refer to the preceding primer pair.
-    const libraryReference = message.match(
-      /\b(?:add|save)\s+(it|this|that|them|these|those|both(?:\s+of\s+them)?)\s+(?:to|into|in)\s+(?:(?:the|my|our)\s+)?(?:primer\s+)?lib(?:rary)?\b/
-    );
-    const refersToPrimers = inheritedDomain === 'primer' && libraryReference;
-    if (
-      refersToPrimers ||
-      /\bprimers?\b/.test(addedObject) ||
-      /添加(?:两条|设计好的)?引物/.test(message) ||
-      (/\bsave\b|保存/.test(message) && /\bprimers?\b|引物/.test(contextMessage))
-    ) {
-      const save = requirement('save_primer', toolName => toolName === 'save_primer');
-      const refersToPair = refersToPrimers && /^(?:them|these|those|both)\b/.test(libraryReference[1]);
-      if (refersToPair || /\b(?:both\s+(?:designed\s+)?|designed\s+)primers\b/.test(message)) {
-        save.count = Math.max(2, save.count);
-      }
-      return save;
-    }
-    if (/\b(?:create|add)\b|(?:创建|添加)/.test(message) && /\bannotations?\b|注释/.test(contextMessage)) {
-      return requirement(
-        'create_annotation',
-        toolName => /^(?:create_annotation|batch_create_annotations)$/.test(toolName),
-        'create_annotation'
-      );
-    }
-    if (
-      /\b(?:edit|update|modify|rename|apply)\b|(?:编辑|更新|修改|重命名|应用)/.test(message) &&
-      /\bannotations?\b|注释/.test(contextMessage)
-    ) {
-      return requirement(
-        'edit_annotation',
-        toolName =>
-          /^(?:edit_annotation|update_annotation|bulk_update_annotations|apply_annotation_changeset)$/.test(toolName),
-        'edit_annotation'
-      );
-    }
-    if (/\b(?:delete|remove)\b|(?:删除|移除)/.test(message) && /\bannotations?\b|注释/.test(contextMessage)) {
-      return requirement(
-        'delete_annotation',
-        toolName => /^(?:delete_annotation|apply_annotation_changeset)$/.test(toolName),
-        'delete_annotation'
-      );
-    }
-    if (
-      /\b(?:insert|replace|cut|paste|delete)\b|(?:插入|替换|剪切|粘贴|删除)/.test(message) &&
-      /\bsequences?\b|序列/.test(contextMessage)
-    ) {
-      return requirement(
-        'edit_sequence',
-        toolName =>
-          /^(?:insert_sequence|replace_sequence|cut_sequence|paste_sequence|delete_sequence|execute_actions)$/.test(
-            toolName
-          ),
-        'execute_actions'
-      );
-    }
-    if (/\b(?:create|add|insert)\b|(?:创建|添加|插入)/.test(message)) {
-      return requirement('create', verbTool('create', 'add', 'insert'), 'create_annotation');
-    }
-    if (
-      /\b(?:edit|update|modify|rename|replace|apply|set|configure)\b|(?:编辑|更新|修改|重命名|替换|应用|设置|配置)/.test(
-        message
-      )
-    ) {
-      return requirement('edit', verbTool('edit', 'update', 'replace', 'apply', 'set', 'configure'), 'edit_annotation');
-    }
-    if (/\bsave\b|保存/.test(message) && /\bviews?\b|视图/.test(contextMessage)) {
-      return requirement('save_view', toolName => toolName === 'save_view_state', 'save_view_state');
-    }
-    if (/\b(?:save|archive)\b|(?:保存|归档)/.test(message)) {
-      return requirement('save', verbTool('save', 'archive'), 'save_view_state');
-    }
-    if (/\b(?:delete|remove|clear|uninstall)\b|(?:删除|移除|清除|卸载)/.test(message)) {
-      return requirement(
-        'delete',
-        toolName =>
-          verbTool('delete', 'remove', 'clear', 'uninstall')(toolName) || toolName === 'apply_annotation_changeset',
-        'delete_sequence'
-      );
-    }
-    if (/\b(?:export|download)\b|(?:导出|下载)/.test(message)) {
-      // Provider-namespaced tools put the verb in the middle of the name, so an
-      // anchored prefix silently fails to recognize blast_export_results as the
-      // export the user asked for.
-      //
-      // "download" is the user's word for it; the tools that do it are named
-      // fetch_/download_/save_. Matching only export_ left "download its
-      // AlphaFold 3D structure" unsatisfiable even though
-      // fetch_alphafold_structure had already downloaded it.
-      return requirement(
-        'export',
-        toolName => toolName === 'export_data' || verbTool('export', 'download', 'save', 'fetch')(toolName),
-        'export_data'
-      );
-    }
-    if (/\b(?:load|import)\b|(?:加载|导入)/.test(message)) {
-      return requirement('load', verbTool('load', 'import'), 'load_genome_file');
-    }
-    if (/\bopen\b|打开/.test(message)) {
-      const isTabRequest = /\b(?:tabs?|windows?)\b|标签页|窗口/.test(message);
-      return requirement(
-        isTabRequest ? 'open_tab' : 'open',
-        toolName => (isTabRequest ? toolName === 'open_new_tab' : verbTool('open', 'view')(toolName)),
-        isTabRequest ? 'open_new_tab' : 'open_image_file'
-      );
-    }
-    if (/\bclose\b|关闭/.test(message)) {
-      const isTabRequest = /\b(?:tabs?|windows?)\b|标签页|窗口/.test(message);
-      return requirement(
-        isTabRequest ? 'close_tab' : 'close',
-        toolName => (isTabRequest ? toolName === 'close_tab' : verbTool('close', 'hide')(toolName)),
-        isTabRequest ? 'close_tab' : 'close'
-      );
-    }
-    if (/\bswitch\b|切换/.test(message)) {
-      const isTabRequest = /\b(?:tabs?|windows?)\b|标签页|窗口/.test(message);
-      return requirement(
-        isTabRequest ? 'switch_tab' : 'switch',
-        toolName => (isTabRequest ? toolName === 'switch_to_tab' : verbTool('switch', 'set')(toolName)),
-        isTabRequest ? 'switch_to_tab' : 'switch'
-      );
-    }
-    if (/\bzoom\b|缩放/.test(message)) {
-      const direction = /\b(?:out|away)\b|缩小/.test(message) ? 'out' : /\bin\b|放大/.test(message) ? 'in' : null;
-      return requirement(
-        direction ? `zoom_${direction}` : 'zoom',
-        toolName => (direction ? toolName === `zoom_${direction}` : verbTool('zoom')(toolName)),
-        direction ? `zoom_${direction}` : 'zoom_in'
-      );
-    }
-    if (/\b(?:navigate|jump|pan|scroll)\b|(?:导航|跳转|平移|滚动)/.test(message)) {
-      const directionalTool = [
-        ['pan_right', /\bpan\s+right\b|向右平移/],
-        ['pan_left', /\bpan\s+left\b|向左平移/],
-        ['scroll_right', /\bscroll\s+right\b|向右滚动/],
-        ['scroll_left', /\bscroll\s+left\b|向左滚动/],
-      ].find(([, pattern]) => pattern.test(message))?.[0];
-      return requirement(
-        directionalTool || 'navigation',
-        toolName =>
-          directionalTool ? toolName === directionalTool : verbTool('navigate', 'jump', 'pan', 'scroll')(toolName),
-        directionalTool || 'navigate_to_position'
-      );
-    }
-    if (/\b(?:search|find|locate)\b|(?:搜索|查找|定位)/.test(message)) {
-      return requirement('search', verbTool('search', 'find', 'locate', 'get'), 'search_features');
-    }
-    if (/\b(?:detect|identify)\b|(?:检测|识别|鉴定)/.test(message)) {
-      return requirement('detect', verbTool('detect', 'identify'), 'blast_detect_sequence_type');
-    }
-    if (/\b(?:filter|sort)\b|(?:筛选|过滤|排序)/.test(message)) {
-      return requirement('filter', verbTool('filter', 'sort'), 'blast_filter_results');
-    }
-    if (/\btranslate\b|翻译/.test(message)) {
-      return requirement('translate', verbTool('translate'), 'translate_sequence');
-    }
-    // "run blast_search against nt" names a search, but \bsearch\b does not match
-    // inside blast_search, so the clause used to fall through to the generic
-    // execute rule and demand a run_-prefixed tool that does not exist.
-    if (/\bblast/.test(message)) {
-      return requirement('blast', toolName => /^blast_/.test(toolName), 'blast_search');
-    }
-    if (/\balign\b|比对/.test(message)) {
-      return requirement('align', verbTool('align', 'blast'), 'align');
-    }
-    if (/\b(?:calculate|compute)\b|计算/.test(message)) {
-      return requirement(
-        'calculate',
-        toolName => verbTool('calculate', 'compute', 'calc')(toolName) || /_analysis$/.test(toolName),
-        'calculate_molecular_weight'
-      );
-    }
-    // The noun forms matter as much as the verb: requests phrase this step as
-    // "perform a domain analysis" at least as often as "analyze the domains",
-    // and only the verb was recognized, so the noun form fell through to a rule
-    // that no analysis tool can satisfy.
-    if (/\b(?:analy[sz]e|analys[ei]s|assess(?:ment)?|predict(?:ion)?)\b|(?:分析|评估|预测)/.test(message)) {
-      return requirement(
-        'analysis',
-        toolName => verbTool('analy[sz]e', 'assess', 'predict')(toolName) || /_analysis$/.test(toolName),
-        'analyze'
-      );
-    }
-    if (/\bdesign\b|设计/.test(message)) {
-      return requirement('design', verbTool('design', 'create'), 'design_primers');
-    }
-    if (/\bvirtual_digest\b|\b(?:virtual(?: restriction)?|restriction) digest\b|虚拟酶切/.test(message)) {
-      return requirement('virtual_digest', toolName => toolName === 'virtual_digest');
-    }
-    if (
-      /\b(?:run|execute|start|stop|pause|resume|simulate|retry)\b|(?:运行|执行|启动|停止|暂停|恢复|模拟|重试)/.test(
-        message
-      )
-    ) {
-      return requirement(
-        'execute',
-        verbTool('run', 'execute', 'start', 'stop', 'pause', 'resume', 'simulate', 'virtual', 'retry'),
-        'execute_actions'
-      );
-    }
-    if (/\bcopy\b|复制/.test(message)) {
-      return requirement('copy', verbTool('copy'), 'copy_sequence');
-    }
-    if (/\bpaste\b|粘贴/.test(message)) {
-      return requirement('paste', verbTool('paste', 'insert'), 'paste_sequence');
-    }
-    if (/\b(?:show|hide|toggle)\b|(?:显示|隐藏)/.test(message)) {
-      return requirement('display', verbTool('show', 'hide', 'toggle', 'view', 'list', 'get'), 'show');
-    }
-    // "list the annotations", "get its history" and "review the results" are
-    // ordinary closing steps of a workflow. Leaving them unmapped used to make
-    // the whole request permanently unsatisfiable, so the model was asked to
-    // repair a request it had already carried out and then hard-failed.
-    if (/\b(?:fetch|retrieve|list|get|view|inspect|review)\b|(?:获取|列出|查看)/.test(message)) {
-      return requirement(
-        'retrieve',
-        verbTool('fetch', 'retrieve', 'get', 'list', 'search', 'describe', 'read'),
-        'list_annotations'
-      );
-    }
-
-    const directPrefixAction = message.match(
-      /\b(bookmark|restore|reset|capture|snapshot|install|uninstall|enable|disable|validate|merge|rollback|reject|cancel|resolve|assign|decompose|balance|optimize)\b/
-    )?.[1];
-    if (directPrefixAction) {
-      return requirement(
-        directPrefixAction,
-        toolName => toolName === directPrefixAction || verbTool(directPrefixAction)(toolName),
-        directPrefixAction
-      );
-    }
-
-    return null;
   }
 
   getRequestObjectDomain(clause) {
-    const message = ChatRequestLanguage.normalizeChinese(ChatRequestLanguage.maskQuoted(clause)).toLowerCase();
-    if (/\b(?:gels?|electrophoresis|agarose)\b|凝胶|电泳|琼脂糖/.test(message)) return 'gel';
-    if (/\bannotations?\b|注释/.test(message)) return 'annotation';
-    if (/\bsequences?\b|序列/.test(message)) return 'sequence';
-    if (/\bprimers?\b|引物/.test(message)) return 'primer';
-    if (/\bviews?\b|视图/.test(message)) return 'view';
-    if (/\b(?:tabs?|windows?)\b|标签页|窗口/.test(message)) return 'tab';
-    if (/\btracks?\b|轨道/.test(message)) return 'track';
-    if (/\bgenes?\b|基因/.test(message)) return 'gene';
-    return '';
+    return chatModules.TurnRequirements.getRequestObjectDomain(ChatRequestLanguage, clause);
   }
 
   getSequentialActionRequirements(originalMessage) {
-    const clauses = this.getSequentialRequestClauses(originalMessage);
-    const actionableClauses = [];
-    const requirementsByKey = new Map();
-    let inheritedDomain = '';
-
-    for (const clause of clauses) {
-      inheritedDomain = this.getRequestObjectDomain(clause) || inheritedDomain;
-      const clauseWithDomain = inheritedDomain ? `${clause} ${inheritedDomain}` : clause;
-      if (!this.requestRequiresToolExecution(clauseWithDomain)) continue;
-      actionableClauses.push(clause);
-      const requirement = this.getRequestClauseEffectRequirement(clause, inheritedDomain);
-      if (!requirement) continue;
-      // How many times a capability is required is decided by explicit
-      // repetition in the wording ("three times", "2x"), never by how many
-      // clauses the splitter produced. Splitting "run the filter and export
-      // steps" yields a second export fragment, and counting it demanded two
-      // exports of a request that has exactly one export step to perform.
-      const key = requirement.target ? `${requirement.capability}:${requirement.target}` : requirement.capability;
-      const existing = requirementsByKey.get(key);
-      if (!existing) {
-        requirementsByKey.set(key, requirement);
-      } else if (Number(requirement.count) > Number(existing.count)) {
-        existing.count = requirement.count;
-      }
-    }
-
-    return {
-      actionableClauseCount: actionableClauses.length,
-      requirements: [...requirementsByKey.values()].filter(requirement =>
-        this.isRequirementSatisfiableByAnyTool(requirement)
-      ),
-    };
+    return chatModules.TurnRequirements.getSequentialActionRequirements(this, originalMessage);
   }
 
-  /**
-   * Tool names this session can execute, or null when the registry is not loaded.
-   */
   getRegisteredToolNames() {
-    const registry = this.builtInToolsMap;
-    if (!registry || typeof registry.keys !== 'function') return null;
-    const names = [...registry.keys()].filter(name => typeof name === 'string' && name);
-    return names.length > 0 ? names : null;
+    return chatModules.TurnRequirements.getRegisteredToolNames(this);
   }
 
-  /**
-   * Whether any registered tool could satisfy a requirement at all.
-   *
-   * A capability comes from the user's wording while tools are named for the
-   * effect, and the two pick different verbs for the same thing: "download its
-   * AlphaFold structure" is carried out by fetch_alphafold_structure, "identify
-   * key domains" by analyze_interpro_domains. When a requirement matches no
-   * registered tool, no response can satisfy it, so holding it against the model
-   * sends a finished turn into repair it can never pass. That is missing
-   * knowledge on our side, the same reason an unrecognized clause is not held
-   * against the model.
-   *
-   * Only tool-name matchers are probed. A matcher that also inspects the
-   * execution record (arity > 1) constrains parameters, not availability, and
-   * would always fail against a bare name.
-   */
   isRequirementSatisfiableByAnyTool(requirement) {
-    if (typeof requirement?.matcher !== 'function' || requirement.matcher.length > 1) return true;
-
-    const toolNames = this.getRegisteredToolNames();
-    // Registry unknown: keep the requirement rather than silently dropping every check.
-    if (!toolNames) return true;
-
-    return toolNames.some(name => {
-      try {
-        return requirement.matcher(name, { tool: name, parameters: {}, normalizedParameters: {} });
-      } catch (e) {
-        return false;
-      }
-    });
+    return chatModules.TurnRequirements.isRequirementSatisfiableByAnyTool(this, requirement);
   }
 
-  /**
-   * Assign each required occurrence a distinct successful execution, and report
-   * how many of each requirement went unassigned.
-   *
-   * Claiming the first match and moving on makes the verdict depend on the order
-   * the model happened to run its tools: "retrieve the entry, download the
-   * structure" is satisfied by get_uniprot_entry + fetch_alphafold_structure, but
-   * a greedy "retrieve" takes whichever of the two it sees first, and if that is
-   * the fetch then "download" is left with nothing and a finished request looks
-   * unfinished. Re-assigning through an augmenting path finds an assignment
-   * whenever one exists, so the outcome no longer depends on execution order.
-   */
   assignRecordsToRequirements(successfulRecords, requirements) {
-    const records = successfulRecords.slice();
-    const slots = [];
-    requirements.forEach((requirement, requirementIndex) => {
-      const requiredCount = Math.max(1, Number(requirement.count) || 1);
-      for (let occurrence = 0; occurrence < requiredCount; occurrence++) {
-        slots.push({ requirement, requirementIndex });
-      }
-    });
-
-    const recordAssignedTo = new Array(records.length).fill(-1);
-
-    const assign = (slotIndex, visited) => {
-      const { requirement } = slots[slotIndex];
-      for (let recordIndex = 0; recordIndex < records.length; recordIndex++) {
-        if (visited.has(recordIndex)) continue;
-        const record = records[recordIndex];
-        let matches = false;
-        try {
-          matches = requirement.matcher(record.tool, record);
-        } catch (e) {
-          matches = false;
-        }
-        if (!matches) continue;
-
-        visited.add(recordIndex);
-        const heldBy = recordAssignedTo[recordIndex];
-        if (heldBy === -1 || assign(heldBy, visited)) {
-          recordAssignedTo[recordIndex] = slotIndex;
-          return true;
-        }
-      }
-      return false;
-    };
-
-    const unassignedByRequirement = new Map();
-    slots.forEach((slot, slotIndex) => {
-      if (assign(slotIndex, new Set())) return;
-      unassignedByRequirement.set(slot.requirementIndex, (unassignedByRequirement.get(slot.requirementIndex) || 0) + 1);
-    });
-
-    return unassignedByRequirement;
+    return chatModules.TurnRequirements.assignRecordsToRequirements(successfulRecords, requirements);
   }
 
   doSuccessfulRecordsSatisfyRequirements(successfulRecords, requirements) {
-    return this.assignRecordsToRequirements(successfulRecords, requirements).size === 0;
+    return chatModules.TurnRequirements.doSuccessfulRecordsSatisfyRequirements(this, successfulRecords, requirements);
   }
 
   hasSuccessfulExecutionForRequest(toolExecutionState) {
-    const successfulRecords = (toolExecutionState?.records || []).filter(record => record.status === 'success');
-    if (successfulRecords.length === 0) return false;
-
-    const originalMessage = String(toolExecutionState?.originalMessage || '');
-    const requestedActions = this.getSequentialActionRequirements(originalMessage);
-    if (requestedActions.actionableClauseCount === 0) return true;
-    // Every effect that could be recognized still has to be accounted for. What
-    // is deliberately no longer required is that every actionable clause be
-    // recognizable: demanding that made an unmapped verb anywhere in a request
-    // permanently unsatisfiable, so the model was sent into protocol repair for
-    // work it had already completed and the turn ended in a hard failure it had
-    // no way to avoid. An unrecognized clause is missing knowledge on our side,
-    // not evidence that the model failed to act.
-    if (requestedActions.requirements.length === 0) return true;
-    return this.doSuccessfulRecordsSatisfyRequirements(successfulRecords, requestedActions.requirements);
+    return chatModules.TurnRequirements.hasSuccessfulExecutionForRequest(this, toolExecutionState);
   }
 
-  /**
-   * The recognized effects a request asked for that no successful execution covers yet.
-   */
   getOutstandingRequestSteps(toolExecutionState) {
-    const successfulRecords = (toolExecutionState?.records || []).filter(record => record.status === 'success');
-    const { requirements } = this.getSequentialActionRequirements(String(toolExecutionState?.originalMessage || ''));
-    const unassigned = this.assignRecordsToRequirements(successfulRecords, requirements);
-
-    return requirements
-      .map((requirement, requirementIndex) => ({ requirement, remaining: unassigned.get(requirementIndex) || 0 }))
-      .filter(entry => entry.remaining > 0)
-      .map(entry => ({
-        capability: entry.requirement.capability,
-        clause: entry.requirement.clause || '',
-        remaining: entry.remaining,
-      }));
+    return chatModules.TurnRequirements.getOutstandingRequestSteps(this, toolExecutionState);
   }
 
-  /**
-   * Whether a turn that is already ending can report the work it completed.
-   *
-   * The bar is that every recognized effect the request asked for is covered by a
-   * successful execution — a check derived from the request itself. It used to also
-   * require shouldTerminateAfterToolExecution, whose hardcoded tool list decides
-   * something else entirely (whether the turn may end a round early). Any tool
-   * missing from that list therefore reported "the model repeated a tool call
-   * beyond the request limit" for work that had in fact succeeded.
-   */
   canFinalizeFromSuccessfulToolResults(toolExecutionState, successfulResults) {
-    return Boolean(successfulResults.length > 0 && this.hasSuccessfulExecutionForRequest(toolExecutionState));
+    return chatModules.TurnRequirements.canFinalizeFromSuccessfulToolResults(
+      this,
+      toolExecutionState,
+      successfulResults
+    );
   }
 
   getRequestedExecutionCountFallback(originalMessage, toolName) {
-    const message = String(originalMessage || '').toLowerCase();
-    const numberWords = {
-      once: 1,
-      one: 1,
-      twice: 2,
-      two: 2,
-      thrice: 3,
-      three: 3,
-      four: 4,
-      five: 5,
-      six: 6,
-      seven: 7,
-      eight: 8,
-      nine: 9,
-      ten: 10,
-    };
-    const repeatNoun =
-      toolName === 'open_new_tab' ? '(?:(?:new|additional|analysis|browser)\\s+)*(?:tabs?|windows?)' : null;
-    const genericRepeatTarget = '(?:times?|rounds?|steps?)';
-    const repeatTarget = repeatNoun ? `(?:${repeatNoun}|${genericRepeatTarget})` : genericRepeatTarget;
-    // "zoom in 10x" is a magnification factor, not ten zoom steps, so the bare
-    // Nx form is not a repeat count for zoom. Spelled-out repetition ("zoom in
-    // 3 times") still is.
-    const bareMultiplierIsRepeat = !/^zoom(?:_|$)/.test(String(toolName || ''));
-    const numeric = message.match(
-      new RegExp(`\\b(\\d{1,2})\\s*(?:${bareMultiplierIsRepeat ? 'x|' : ''}${repeatTarget})\\b`)
-    );
-    if (numeric) return Math.max(1, Math.min(Number(numeric[1]), 20));
-    for (const [word, count] of Object.entries(numberWords)) {
-      if (new RegExp(`\\b${word}\\s+${repeatTarget}\\b`).test(message)) {
-        return count;
-      }
-    }
-    const standaloneRepeat = message.match(/\b(once|twice|thrice)\b/);
-    if (standaloneRepeat) return numberWords[standaloneRepeat[1]];
-    return 1;
+    return chatModules.TurnRequirements.getRequestedExecutionCountFallback(originalMessage, toolName);
   }
 
-  canAutomaticallyRetryToolFailures(failedResults = []) {
-    const safePolicyNames = new Set([
-      'feature_navigation',
-      'position_navigation',
-      'scroll_operations',
-      'zoom_operations',
-      'search',
-      'analysis',
-      'state',
-      'external_api',
-      'screenshot_operations',
-      'display_operations',
-    ]);
-    const safePrimerTools = new Set([
-      'design_primers',
-      'calculate_primer_properties',
-      'find_primer_binding_sites',
-      'list_primers',
-    ]);
-    const safeFallbackTools = new Set([
-      'select_gene',
-      'select_sequence_region',
-      'jump_to_gene',
-      'find_gene_by_name',
-      'search_features',
-      'get_current_state',
-      'get_genome_info',
-      'get_file_info',
-    ]);
-    const capabilityPolicy = this.services?.context?.getToolExecutionPolicy?.()?.capabilityPolicy;
-
-    return (
-      failedResults.length > 0 &&
-      failedResults.every(result => {
-        const toolName = result.tool || result.tool_name;
-        if (safePrimerTools.has(toolName) || safeFallbackTools.has(toolName)) return true;
-        const policyName = capabilityPolicy?.getPolicyForTool?.(toolName)?.name;
-        return safePolicyNames.has(policyName);
-      })
-    );
+  canAutomaticallyRetryToolFailures(failedResults) {
+    return chatModules.TurnRecovery.canAutomaticallyRetryToolFailures(this, failedResults);
   }
 
-  /**
-   * Whether the provider stop reason means the model ended its turn cleanly.
-   *
-   * A missing stop reason counts as clean: adapters that collapse clean
-   * OpenAI-compatible completions into plain strings drop the finish reason
-   * before ChatManager sees it, so null must keep the legacy behavior instead
-   * of being treated as abnormal. Known abnormal reasons (length, refusal,
-   * tool protocol errors, ...) are handled earlier by
-   * getModelTurnRecoveryDecision; this helper backs the loop's final guard.
-   */
   isCleanCompletionStop(responseAnalysis) {
-    const stopReason = String(responseAnalysis?.stopReason || '')
-      .trim()
-      .toLowerCase();
-    if (!stopReason) return true;
-    return new Set([
-      'stop',
-      'end_turn',
-      'end-turn',
-      'stop_sequence',
-      'stopsequence',
-      'eos',
-      'complete',
-      'completed',
-      'done',
-      'finish',
-      'finished',
-    ]).has(stopReason);
+    return chatModules.TurnRecovery.isCleanCompletionStop(responseAnalysis);
   }
 
-  /** Deterministic message for a turn ended by repeated empty model responses. */
   buildEmptyResponseMessage(currentRound, maxRounds) {
-    return (
-      `The model returned an empty response for two consecutive rounds ` +
-      `(rounds ${Math.max(1, currentRound - 1)}–${currentRound} of ${maxRounds}), so the request could not be ` +
-      `completed and no action was taken. Please rephrase the request or switch to a different model.`
-    );
+    return chatModules.TurnRecovery.buildEmptyResponseMessage(currentRound, maxRounds);
   }
 
-  /**
-   * True for the completion notices this app writes when a turn fails or is cut
-   * short. They are displayed as assistant bubbles but they are not model
-   * speech, and replaying them into a later request as an assistant turn hands
-   * the model a transcript in which "it" already announced a failure — which it
-   * then tends to imitate. buildConversationHistory() filters on this.
-   *
-   * The prefixes are pinned by unit tests against the builders that produce
-   * them; reword a builder and the matching prefix must move with it.
-   */
   isAppGeneratedNotice(message) {
-    const text = String(message || '').trim();
-    return (
-      text.startsWith('I could not complete the requested action because the model repeatedly returned') ||
-      text.startsWith('The requested action was not carried out because the request was read as informational') ||
-      text.startsWith('The model returned an empty response for two consecutive rounds') ||
-      text.startsWith('⚠️ Processing stopped after the configured limit') ||
-      text.startsWith('The requested tool call was blocked by the tool execution policy') ||
-      text.startsWith('The model repeated a tool call beyond the request limit') ||
-      text.startsWith('The model declined this request before the requested action could be completed') ||
-      text.startsWith('Sorry, I encountered an error. Please try again.')
-    );
+    return chatModules.TurnRecovery.isAppGeneratedNotice(message);
   }
 
   getModelTurnRecoveryDecision(responseAnalysis, toolExecutionState, currentRound, maxRounds) {
-    const stopReason = String(responseAnalysis?.stopReason || '').toLowerCase();
-    const responseText = String(responseAnalysis?.text || '');
-    const invalidToolCalls = responseAnalysis?.invalidToolCalls || [];
-    const refusal =
-      responseAnalysis?.refusal ||
-      responseAnalysis?.isRefusal ||
-      /refusal|safety|content_filter|blocked|prohibited|recitation|blocklist|spii/.test(stopReason);
-
-    if (refusal) {
-      return {
-        action: 'fail',
-        reason: 'provider refusal or safety stop',
-        finalResponse:
-          responseText || 'The model declined this request before the requested action could be completed.',
-      };
-    }
-
-    let reason = null;
-    const requiresToolExecution = this.requestRequiresToolExecution(toolExecutionState?.originalMessage, responseText);
-    const hasSuppressedCalls = (responseAnalysis?.suppressedToolCalls || []).length > 0;
-    const safeSuppressedInformationalAnswer =
-      hasSuppressedCalls &&
-      invalidToolCalls.length === 0 &&
-      !requiresToolExecution &&
-      responseText.trim().length > 0 &&
-      !this.isInterimActionResponse(responseText);
-    if (/length|max_tokens|max_output_tokens|model_context_window_exceeded|incomplete/.test(stopReason)) {
-      reason = `truncated model response (${stopReason})`;
-    } else if (stopReason === 'pause_turn') {
-      reason = 'provider requested continuation';
-    } else if (/malformed_function_call|unexpected_tool_call|tool_(?:use_)?error/.test(stopReason)) {
-      reason = `provider rejected the tool protocol (${stopReason})`;
-    } else if (
-      invalidToolCalls.length > 0 ||
-      (responseAnalysis?.hasToolCallIntent && !safeSuppressedInformationalAnswer)
-    ) {
-      reason =
-        responseAnalysis?.suppressedToolCalls?.length > 0
-          ? 'a state-changing tool call was not authorized for this informational request'
-          : 'malformed or unsupported tool call';
-    } else if (responseAnalysis?.isEmpty) {
-      reason = 'empty model response';
-    } else if (requiresToolExecution && this.isInterimActionResponse(responseText)) {
-      reason = 'the response announced an action without issuing a valid tool call';
-    } else if (requiresToolExecution && !this.hasSuccessfulExecutionForRequest(toolExecutionState)) {
-      const failedExecutionWasExplained =
-        toolExecutionState?.records?.some(record => record.status === 'failed') &&
-        /\b(?:could not|unable|failed|not found|unavailable|cannot|can(?:'|’)t)\b/i.test(responseText);
-      if (!failedExecutionWasExplained) {
-        reason = 'an actionable request ended without a verified successful tool execution';
-      }
-    }
-
-    if (!reason) {
-      return { action: 'complete', reason: 'final conversational response' };
-    }
-
-    const outstandingSteps = this.getOutstandingRequestSteps(toolExecutionState);
-    const maxRepairRounds = 2;
-    // A successful tool execution clears the consecutive streak, so a request the
-    // model can never satisfy — one whose requirement no available tool matches —
-    // used to alternate repair, re-run, repair forever without either budget
-    // running out, and the turn only ended when it hit the round cap or the clock.
-    // The cumulative count is not cleared, so that alternation terminates.
-    const maxTotalRepairRounds = 4;
-    const attemptedRepairs = toolExecutionState?.protocolRecoveryAttempts || 0;
-    const totalAttemptedRepairs = toolExecutionState?.totalProtocolRecoveryAttempts || 0;
-    if (
-      currentRound >= maxRounds ||
-      attemptedRepairs >= maxRepairRounds ||
-      totalAttemptedRepairs >= maxTotalRepairRounds
-    ) {
-      const unfinished =
-        outstandingSteps.length > 0
-          ? ` The following requested step(s) were never carried out: ${outstandingSteps
-              .map(step => step.capability)
-              .join(', ')}.`
-          : '';
-      const suppressedNames = [
-        ...new Set((responseAnalysis?.suppressedToolCalls || []).map(call => call.tool_name).filter(Boolean)),
-      ];
-      // A suppressed call is a valid call the app withheld, not a model fault.
-      // Blaming the model ("repeatedly returned ... instead of a valid tool
-      // call") pointed the reader at the wrong component.
-      const finalResponse =
-        suppressedNames.length > 0 && invalidToolCalls.length === 0
-          ? `The requested action was not carried out because the request was read as informational, ` +
-            `so the state-changing tool call(s) the model issued were suppressed: ${suppressedNames.join(', ')}. ` +
-            `Rephrasing it as a direct command (for example "capture ..." or "export ...") will run it.${unfinished}`
-          : `I could not complete the requested action because the model repeatedly returned ${reason} ` +
-            `instead of a valid tool call.${unfinished}`;
-      return {
-        action: 'fail',
-        reason,
-        outstandingSteps,
-        finalResponse,
-      };
-    }
-
-    if (toolExecutionState) {
-      toolExecutionState.protocolRecoveryAttempts = attemptedRepairs + 1;
-      toolExecutionState.totalProtocolRecoveryAttempts = totalAttemptedRepairs + 1;
-      toolExecutionState.updatedAt = new Date().toISOString();
-    }
-    return { action: 'retry', reason, outstandingSteps };
-  }
-
-  buildToolProtocolRecoveryMessage(reason, outstandingSteps = [], options = {}) {
-    // Naming the step that is still missing is what makes this prompt
-    // recoverable. Told only that the request was incomplete, a model that had
-    // folded two steps into one call had no way to work out which one to redo,
-    // and simply restated that it was finished until the round budget ran out.
-    const outstanding = Array.isArray(outstandingSteps) ? outstandingSteps : [];
-    const outstandingLine =
-      outstanding.length > 0
-        ? `These requested steps have not been carried out yet:\n` +
-          outstanding
-            .map(step => `- ${step.clause || step.capability}${step.remaining > 1 ? ` (x${step.remaining})` : ''}`)
-            .join('\n') +
-          `\nIssue a tool call for each one, even when an earlier call already set a similar value; ` +
-          `every step was requested separately and has to be performed separately.\n`
-        : '';
-    // When native tool schemas ride on the request, teaching the text-JSON
-    // protocol actively fights the channel the model should use: a model that
-    // follows the JSON instructions stops emitting the native calls it was
-    // making and starts hand-writing JSON it often gets wrong.
-    const diagnostics = (options.invalidToolCalls || [])
-      .slice(0, 3)
-      .map(
-        call =>
-          `- ${String(call.tool_name || 'Tool call').slice(0, 100)}: ${String(call.reason || 'Invalid call').slice(0, 480)}`
-      );
-    const correction = diagnostics.length
-      ? `This batch did not execute. Correct the rejected calls and resubmit the intended batch:\n${diagnostics.join('\n')}\n`
-      : '';
-    const protocolLine = options.nativeToolsAvailable
-      ? `Invoke attached functions through native function calling: their schemas ` +
-        `are attached to the API call. For those functions, never write tool JSON in your reply text.\n` +
-        `Use the inline response format for tools described only in the prompt. For dependent steps, return only the next call.\n`
-      : `Follow any supplied response schema. Otherwise issue tool calls as canonical JSON in this form:\n` +
-        `{"tool_name":"exact_tool_name","parameters":{"exact_parameter_name":"value"}}\n` +
-        `For independent calls, use a JSON array. For dependent steps, return only the next call and wait for its result.\n`;
-    return (
-      `[Tool Protocol Repair]\n` +
-      `The previous response did not complete the request: ${reason}.\n` +
-      correction +
-      outstandingLine +
-      protocolLine +
-      `Do not announce or describe a tool call without emitting it. If no tool is needed, provide the final answer directly.`
+    return chatModules.TurnRecovery.getModelTurnRecoveryDecision(
+      this,
+      responseAnalysis,
+      toolExecutionState,
+      currentRound,
+      maxRounds
     );
   }
 
-  buildRoundLimitResponse(maxRounds, lastSuccessfulResults = [], lastSuccessfulTools = []) {
-    const header =
-      `Processing stopped after the configured limit of ${maxRounds} rounds before the model produced a final answer. ` +
-      'The request may be incomplete.';
-    if (lastSuccessfulResults.length === 0) {
-      return `⚠️ ${header}`;
-    }
+  buildToolProtocolRecoveryMessage(reason, outstandingSteps, options) {
+    return chatModules.TurnRecovery.buildToolProtocolRecoveryMessage(reason, outstandingSteps, options);
+  }
 
-    const lastResults = this.generateCompletionResponseFromToolResults(lastSuccessfulResults, lastSuccessfulTools);
-    return `⚠️ ${header}\n\nLast successful tool result:\n${lastResults}`;
+  buildRoundLimitResponse(maxRounds, lastSuccessfulResults, lastSuccessfulTools) {
+    return chatModules.TurnRecovery.buildRoundLimitResponse(
+      this,
+      maxRounds,
+      lastSuccessfulResults,
+      lastSuccessfulTools
+    );
   }
 
   /** @see ConversationTranscriptService */
@@ -7122,188 +5657,42 @@ class ChatManager {
   }
 
   createToolExecutionState(originalMessage) {
-    return {
-      originalMessage,
-      records: [],
-      lastInjectedRecordCount: 0,
-      consecutiveSuppressedRounds: 0,
-      consecutiveFailureRounds: 0,
-      protocolRecoveryAttempts: 0,
-      totalProtocolRecoveryAttempts: 0,
-      terminationReason: null,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
+    return chatModules.ToolExecutionQueue.createToolExecutionState(originalMessage);
   }
 
-  recordToolExecutionState(toolExecutionState, tool, status, details = {}) {
-    if (!toolExecutionState || !tool || !tool.tool_name) {
-      return null;
-    }
-
-    const now = new Date().toISOString();
-    const record = {
-      id: details.id || `tool_exec_${toolExecutionState.records.length + 1}`,
-      tool: tool.tool_name,
-      parameters: this.cloneToolParameters(tool.parameters || {}),
-      normalizedParameters: this.normalizeToolParams(tool.tool_name, tool.parameters || {}),
-      status,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    const optionalFields = [
-      'round',
-      'queuedRound',
-      'completedRound',
-      'reason',
-      'error',
-      'resultSummary',
-      'requestedLimit',
-    ];
-    optionalFields.forEach(field => {
-      if (details[field] !== undefined) {
-        record[field] = details[field];
-      }
-    });
-
-    toolExecutionState.records.push(record);
-    toolExecutionState.updatedAt = now;
-    return record;
+  recordToolExecutionState(toolExecutionState, tool, status, details) {
+    return chatModules.ToolExecutionQueue.recordToolExecutionState(this, toolExecutionState, tool, status, details);
   }
 
-  updateToolExecutionStateRecord(toolExecutionState, executionId, updates = {}) {
-    if (!toolExecutionState || !executionId) {
-      return null;
-    }
-
-    const record = toolExecutionState.records.find(item => item.id === executionId);
-    if (!record) {
-      return null;
-    }
-
-    Object.assign(record, updates, { updatedAt: new Date().toISOString() });
-    toolExecutionState.updatedAt = record.updatedAt;
-    return record;
+  updateToolExecutionStateRecord(toolExecutionState, executionId, updates) {
+    return chatModules.ToolExecutionQueue.updateToolExecutionStateRecord(toolExecutionState, executionId, updates);
   }
 
   createToolResultSummary(result) {
-    if (!result) {
-      return null;
-    }
-
-    const resultData = Object.prototype.hasOwnProperty.call(result, 'result') ? result.result : result;
-    if (resultData === null || resultData === undefined) {
-      return resultData;
-    }
-
-    if (typeof this.sanitizeResultForLLM === 'function') {
-      return this.sanitizeResultForLLM(resultData, result.tool);
-    }
-
-    return resultData;
+    return chatModules.ToolExecutionQueue.createToolResultSummary(this, result);
   }
 
   markToolExecutionResults(toolExecutionState, toolsToExecute, toolResults, currentRound) {
-    if (!toolExecutionState || !Array.isArray(toolsToExecute) || !Array.isArray(toolResults)) {
-      return;
-    }
-
-    const unmatchedResultIndices = new Set(toolResults.map((_, index) => index));
-    toolsToExecute.forEach((tool, index) => {
-      if (!tool.executionId) {
-        return;
-      }
-
-      const indexedResult = toolResults[index];
-      const indexedResultMatches =
-        unmatchedResultIndices.has(index) &&
-        indexedResult?.tool === tool.tool_name &&
-        this.areToolParametersEqual(tool.tool_name, indexedResult.parameters || {}, tool.parameters || {});
-      const resultIndex = indexedResultMatches
-        ? index
-        : toolResults.findIndex(
-            (item, candidateIndex) =>
-              unmatchedResultIndices.has(candidateIndex) &&
-              item.tool === tool.tool_name &&
-              this.areToolParametersEqual(tool.tool_name, item.parameters || {}, tool.parameters || {})
-          );
-      const result = resultIndex === -1 ? null : toolResults[resultIndex];
-
-      if (!result) {
-        return;
-      }
-      unmatchedResultIndices.delete(resultIndex);
-
-      this.updateToolExecutionStateRecord(toolExecutionState, tool.executionId, {
-        status: result.success ? 'success' : 'failed',
-        completedRound: currentRound,
-        error: result.success ? null : result.error || 'Unknown error',
-        resultSummary: result.success ? this.createToolResultSummary(result) : null,
-      });
-    });
-  }
-
-  buildToolExecutionStateMessage(toolExecutionState, options = {}) {
-    if (!toolExecutionState || !Array.isArray(toolExecutionState.records) || toolExecutionState.records.length === 0) {
-      return '';
-    }
-
-    const includeAllRecords = options.includeAllRecords === true;
-    const startIndex = includeAllRecords ? 0 : toolExecutionState.lastInjectedRecordCount || 0;
-    const recordsForMessage = toolExecutionState.records.slice(startIndex);
-    if (recordsForMessage.length === 0) {
-      return '';
-    }
-
-    const counts = toolExecutionState.records.reduce((acc, record) => {
-      acc[record.status] = (acc[record.status] || 0) + 1;
-      return acc;
-    }, {});
-
-    const compactRecords = recordsForMessage.map(record => {
-      const item = {
-        id: record.id,
-        tool: record.tool,
-        status: record.status,
-        parameters: record.normalizedParameters,
-      };
-
-      if (record.round !== undefined) item.round = record.round;
-      if (record.queuedRound !== undefined) item.queuedRound = record.queuedRound;
-      if (record.completedRound !== undefined) item.completedRound = record.completedRound;
-      if (record.reason) item.reason = record.reason;
-      if (record.error) item.error = record.error;
-      if (record.resultSummary !== undefined && record.resultSummary !== null) item.result = record.resultSummary;
-
-      return item;
-    });
-
-    return (
-      `[Tool Execution State]\n` +
-      `This is execution state for the current user request, not a new task.\n` +
-      `Original request: ${toolExecutionState.originalMessage}\n` +
-      `Status totals: ${JSON.stringify(counts)}\n` +
-      `New or updated records:\n${JSON.stringify(compactRecords, null, 2)}\n\n` +
-      `Use successful tool results above as context for the next step. ` +
-      `Do not call a tool with status "success" again using the same parameters unless the user explicitly requested a repeat. ` +
-      `If the original request still has unfinished steps, issue the next tool call(s) using the current response format. ` +
-      `If all requested steps are complete, provide the final answer.`
+    return chatModules.ToolExecutionQueue.markToolExecutionResults(
+      this,
+      toolExecutionState,
+      toolsToExecute,
+      toolResults,
+      currentRound
     );
   }
 
-  appendToolExecutionStateMessage(conversationHistory, toolExecutionState, options = {}) {
-    const message = this.buildToolExecutionStateMessage(toolExecutionState, options);
-    if (!message) {
-      return false;
-    }
+  buildToolExecutionStateMessage(toolExecutionState, options) {
+    return chatModules.ToolExecutionQueue.buildToolExecutionStateMessage(toolExecutionState, options);
+  }
 
-    conversationHistory.push({
-      role: 'user',
-      content: message,
-    });
-    toolExecutionState.lastInjectedRecordCount = toolExecutionState.records.length;
-    return true;
+  appendToolExecutionStateMessage(conversationHistory, toolExecutionState, options) {
+    return chatModules.ToolExecutionQueue.appendToolExecutionStateMessage(
+      this,
+      conversationHistory,
+      toolExecutionState,
+      options
+    );
   }
 
   createPendingToolExecutionQueue(
@@ -7312,820 +5701,138 @@ class ChatManager {
     originalMessage,
     conversationHistory,
     currentRound,
-    toolExecutionState = null
+    toolExecutionState
   ) {
-    const executionFilter = this.filterExecutableToolInstances(
+    return chatModules.ToolExecutionQueue.createPendingToolExecutionQueue(
+      this,
       detectedTools,
+      successfulToolExecutionCounts,
+      originalMessage,
+      conversationHistory,
+      currentRound,
+      toolExecutionState
+    );
+  }
+
+  filterExecutableToolInstances(toolsToExecute, successfulToolExecutionCounts, originalMessage, toolExecutionState) {
+    return chatModules.ToolExecutionQueue.filterExecutableToolInstances(
+      this,
+      toolsToExecute,
       successfulToolExecutionCounts,
       originalMessage,
       toolExecutionState
     );
-    const pendingTools = [];
-    const policyBlockedTools = [];
-    const plannedToolResults = [];
-
-    for (const tool of executionFilter.suppressedTools) {
-      this.recordToolExecutionState(toolExecutionState, tool, 'suppressed', {
-        round: currentRound,
-        reason: 'duplicate tool instance in latest response or requested repeat limit reached',
-      });
-    }
-
-    for (const tool of executionFilter.executableTools) {
-      const shouldAllow = this.shouldAllowToolExecution(tool, conversationHistory, currentRound, plannedToolResults);
-      if (!shouldAllow) {
-        console.log(`🚫 [Policy] Blocking execution of: ${tool.tool_name}`);
-        this.showThinkingProcess && this.updateThinkingMessage(`🚫 Policy blocked: ${tool.tool_name}`);
-        policyBlockedTools.push(tool);
-        this.recordToolExecutionState(toolExecutionState, tool, 'blocked', {
-          round: currentRound,
-          reason: 'tool execution policy blocked this call',
-        });
-        continue;
-      }
-
-      console.log(`✅ [Policy] Queueing execution of: ${tool.tool_name}`);
-      const executionRecord = this.recordToolExecutionState(toolExecutionState, tool, 'queued', {
-        queuedRound: currentRound,
-      });
-      const queuedTool = {
-        tool_name: tool.tool_name,
-        parameters: this.cloneToolParameters(tool.parameters),
-        tool_call_id: tool.id ?? tool.tool_call_id ?? tool.call_id ?? null,
-      };
-      if (executionRecord) {
-        queuedTool.executionId = executionRecord.id;
-      }
-      pendingTools.push(queuedTool);
-      plannedToolResults.push({
-        tool: queuedTool.tool_name,
-        parameters: queuedTool.parameters,
-        success: true,
-        pending: true,
-      });
-    }
-
-    return {
-      pendingTools,
-      suppressedTools: executionFilter.suppressedTools,
-      policyBlockedTools,
-    };
   }
 
-  filterExecutableToolInstances(
-    toolsToExecute,
-    successfulToolExecutionCounts,
-    originalMessage,
-    toolExecutionState = null
-  ) {
-    const plannedToolExecutionCounts = new Map();
-    const plannedToolNameCounts = new Map();
-    const successfulToolNameCounts = new Map();
-    const executableTools = [];
-    const suppressedTools = [];
-
-    successfulToolExecutionCounts.forEach((count, toolKey) => {
-      const separatorIndex = toolKey.indexOf(':');
-      const toolName = separatorIndex === -1 ? toolKey : toolKey.substring(0, separatorIndex);
-      successfulToolNameCounts.set(toolName, (successfulToolNameCounts.get(toolName) || 0) + count);
-    });
-
-    for (const tool of toolsToExecute) {
-      const toolKey = this.getToolExecutionKey(tool.tool_name, tool.parameters);
-      const policyEntry = this.services?.context
-        ?.getToolExecutionPolicy?.()
-        ?.capabilityPolicy?.getPolicyForTool(tool.tool_name);
-      const isRequestBoundedRepeat = policyEntry?.policy?.policy === 'bounded_repeat';
-      const requestedLimit = this.getRequestedToolExecutionLimit(originalMessage, tool);
-      const hasExplicitRepeatBudget = requestedLimit > 1;
-      const useToolNameBudget = isRequestBoundedRepeat || hasExplicitRepeatBudget;
-      const alreadySucceeded = useToolNameBudget
-        ? successfulToolNameCounts.get(tool.tool_name) || 0
-        : successfulToolExecutionCounts.get(toolKey) || 0;
-      const alreadyPlanned = useToolNameBudget
-        ? plannedToolNameCounts.get(tool.tool_name) || 0
-        : plannedToolExecutionCounts.get(toolKey) || 0;
-      // Successes from earlier rounds count against the budget for every tool, not
-      // only the ones budgeted by name. They used to be ignored here ("treat a
-      // new-round call as fresh"), which left an identical, already-successful call
-      // executable once per round for the whole round budget: the loop re-prompted
-      // the model with the request still standing, the model re-issued the same
-      // call, and each repeat applied the side effect again — "zoom out" zoomed the
-      // view out once per round until the rounds ran out. Nothing about that is
-      // specific to zoom; it applied to any tool the completion heuristics did not
-      // recognize. The escape hatch below keeps deliberate re-reads working.
-      const usedRequestBudget = alreadySucceeded + alreadyPlanned;
-
-      if (usedRequestBudget >= requestedLimit) {
-        // A repeat can still return something new when the state it observes has
-        // moved on, which another tool's success since then is the generic evidence
-        // for ("navigate, then read the position again"). Requesting a repeat by
-        // name is an explicit count from the user, so it stays capped at that count.
-        const repeatCanObserveNewState =
-          !useToolNameBudget && alreadySucceeded > 0 && this.hasProgressSinceLastSuccess(toolExecutionState, toolKey);
-
-        if (!repeatCanObserveNewState) {
-          console.log(
-            `♻️ [ToolLoop] Suppressing duplicate tool instance: ${tool.tool_name} ` +
-              `(request budget ${usedRequestBudget}/${requestedLimit}, previous successes ${alreadySucceeded})`
-          );
-          suppressedTools.push(tool);
-          continue;
-        }
-
-        console.log(`🔄 [ToolLoop] Allowing repeat of ${tool.tool_name}: another tool succeeded since its last run`);
-      }
-
-      if (useToolNameBudget) {
-        plannedToolNameCounts.set(tool.tool_name, alreadyPlanned + 1);
-      } else {
-        plannedToolExecutionCounts.set(toolKey, alreadyPlanned + 1);
-      }
-      executableTools.push(tool);
-    }
-
-    return { executableTools, suppressedTools };
-  }
-
-  /**
-   * Whether any other tool has succeeded since this exact call last succeeded.
-   *
-   * Re-running a call that already succeeded can only produce something new if the
-   * state it observes has changed in the meantime, and another tool's success is
-   * the generic evidence for that. Deriving it from the execution record keeps the
-   * check free of any per-tool knowledge about which capabilities mutate state —
-   * a list like that is what let the repeat go unnoticed in the first place.
-   *
-   * @param {Object|null} toolExecutionState - execution state for the current request
-   * @param {string} toolKey - `getToolExecutionKey` output for the call being judged
-   * @returns {boolean}
-   */
   hasProgressSinceLastSuccess(toolExecutionState, toolKey) {
-    const records = toolExecutionState?.records;
-    if (!Array.isArray(records) || records.length === 0) return false;
-
-    const keyOf = record => this.getToolExecutionKey(record.tool, record.parameters || {});
-
-    let lastSuccessIndex = -1;
-    for (let index = records.length - 1; index >= 0; index--) {
-      const record = records[index];
-      if (record.status === 'success' && keyOf(record) === toolKey) {
-        lastSuccessIndex = index;
-        break;
-      }
-    }
-    if (lastSuccessIndex === -1) return false;
-
-    for (let index = lastSuccessIndex + 1; index < records.length; index++) {
-      const record = records[index];
-      if (record.status === 'success' && keyOf(record) !== toolKey) return true;
-    }
-    return false;
+    return chatModules.ToolExecutionQueue.hasProgressSinceLastSuccess(this, toolExecutionState, toolKey);
   }
 
-  async executePendingToolExecutionQueue(pendingToolExecutionQueue, referenceToolResults = [], options = {}) {
-    const toolResults = [];
-    const referenceContext = Array.isArray(referenceToolResults) ? referenceToolResults.slice() : [];
-
-    while (pendingToolExecutionQueue.length > 0) {
-      this.throwIfConversationAborted(options.abortController || null);
-
-      const tool = pendingToolExecutionQueue.shift();
-      const recordedParameters = this.cloneToolParameters(tool.parameters);
-      let executionParameters;
-
-      try {
-        executionParameters = this.resolveToolParameterReferences(recordedParameters, referenceContext);
-        const executionStart = Date.now();
-        const result = await this.executeToolByName(tool.tool_name, executionParameters);
-        const explicitFailure = result && typeof result === 'object' && result.success === false;
-        const executionTime = Date.now() - executionStart;
-        const toolResult = {
-          tool: tool.tool_name,
-          tool_name: tool.tool_name,
-          tool_call_id: tool.tool_call_id ?? tool.id ?? null,
-          parameters: recordedParameters,
-          success: !explicitFailure,
-          result: explicitFailure ? null : result,
-          error: explicitFailure ? result.error || result.message || 'Tool reported an unsuccessful result' : null,
-          executionTime,
-        };
-        toolResults.push(toolResult);
-        if (toolResult.success) {
-          referenceContext.push(toolResult);
-        }
-      } catch (error) {
-        toolResults.push({
-          tool: tool.tool_name,
-          tool_name: tool.tool_name,
-          tool_call_id: tool.tool_call_id ?? tool.id ?? null,
-          parameters: recordedParameters,
-          success: false,
-          result: null,
-          error: error.message,
-          executionTime: 0,
-        });
-      }
-    }
-
-    return toolResults;
+  executePendingToolExecutionQueue(pendingToolExecutionQueue, referenceToolResults, options) {
+    return chatModules.ToolExecutionQueue.executePendingToolExecutionQueue(
+      this,
+      pendingToolExecutionQueue,
+      referenceToolResults,
+      options
+    );
   }
 
   addToolResultsToReferenceContext(referenceContext, toolResults) {
-    if (!Array.isArray(referenceContext) || !Array.isArray(toolResults)) {
-      return;
-    }
-
-    for (const result of toolResults) {
-      if (result && result.success && !referenceContext.includes(result)) {
-        referenceContext.push(result);
-      }
-    }
+    return chatModules.ToolResultReferences.addToolResultsToReferenceContext(referenceContext, toolResults);
   }
 
   toolParametersContainReferences(parameters) {
-    if (parameters === null || parameters === undefined) {
-      return false;
-    }
-
-    if (typeof parameters === 'string') {
-      return this.extractToolReferenceExpressions(parameters).length > 0;
-    }
-
-    if (Array.isArray(parameters)) {
-      return parameters.some(value => this.toolParametersContainReferences(value));
-    }
-
-    if (typeof parameters === 'object') {
-      return Object.values(parameters).some(value => this.toolParametersContainReferences(value));
-    }
-
-    return false;
+    return chatModules.ToolResultReferences.toolParametersContainReferences(this, parameters);
   }
 
-  resolveToolParameterReferences(parameters, referenceToolResults = []) {
-    if (parameters === null || parameters === undefined) {
-      return parameters;
-    }
-
-    if (typeof parameters === 'string') {
-      return this.resolveToolReferenceString(parameters, referenceToolResults);
-    }
-
-    if (Array.isArray(parameters)) {
-      return parameters.map(value => this.resolveToolParameterReferences(value, referenceToolResults));
-    }
-
-    if (typeof parameters === 'object') {
-      const resolved = {};
-      for (const [key, value] of Object.entries(parameters)) {
-        resolved[key] = this.resolveToolParameterReferences(value, referenceToolResults);
-      }
-      return resolved;
-    }
-
-    return parameters;
+  resolveToolParameterReferences(parameters, referenceToolResults) {
+    return chatModules.ToolResultReferences.resolveToolParameterReferences(this, parameters, referenceToolResults);
   }
 
-  resolveToolReferenceString(value, referenceToolResults = []) {
-    const references = this.extractToolReferenceExpressions(value);
-    if (references.length === 0) {
-      return value;
-    }
-
-    const trimmed = value.trim();
-    const fullReference = this.extractWholeToolReferenceExpression(trimmed);
-    if (fullReference) {
-      return this.resolveToolReferenceExpression(fullReference, referenceToolResults);
-    }
-
-    return value.replace(this.getToolReferencePattern(), (match, doubleBracedReference, singleBracedReference) => {
-      const reference = doubleBracedReference || singleBracedReference;
-      const resolved = this.resolveToolReferenceExpression(reference, referenceToolResults);
-      if (resolved === null || resolved === undefined) {
-        return '';
-      }
-      if (typeof resolved === 'object') {
-        return JSON.stringify(resolved);
-      }
-      return String(resolved);
-    });
+  resolveToolReferenceString(value, referenceToolResults) {
+    return chatModules.ToolResultReferences.resolveToolReferenceString(this, value, referenceToolResults);
   }
 
   extractToolReferenceExpressions(value) {
-    if (typeof value !== 'string') {
-      return [];
-    }
-
-    const references = [];
-    const pattern = this.getToolReferencePattern();
-    let match;
-    while ((match = pattern.exec(value)) !== null) {
-      references.push(match[1] || match[2]);
-    }
-    return references;
+    return chatModules.ToolResultReferences.extractToolReferenceExpressions(this, value);
   }
 
   extractWholeToolReferenceExpression(value) {
-    if (typeof value !== 'string') {
-      return null;
-    }
-
-    const wholeReference = value.match(
-      /^\{\{\s*([A-Za-z][\w.-]*(?:\[[^\]]+\])?(?:\.[A-Za-z_$][\w$-]*(?:\[[^\]]+\])?)*)\s*\}\}$/
-    );
-    if (wholeReference) {
-      return wholeReference[1];
-    }
-
-    const singleBraceReference = value.match(
-      /^\{\s*([A-Za-z][\w.-]*(?:\[[^\]]+\])?(?:\.[A-Za-z_$][\w$-]*(?:\[[^\]]+\])?)*)\s*\}$/
-    );
-    return singleBraceReference ? singleBraceReference[1] : null;
+    return chatModules.ToolResultReferences.extractWholeToolReferenceExpression(value);
   }
 
   getToolReferencePattern() {
-    return /\{\{\s*([A-Za-z][\w.-]*(?:\[[^\]]+\])?(?:\.[A-Za-z_$][\w$-]*(?:\[[^\]]+\])?)*)\s*\}\}|\{\s*([A-Za-z][\w.-]*(?:\[[^\]]+\])?(?:\.[A-Za-z_$][\w$-]*(?:\[[^\]]+\])?)*)\s*\}/g;
+    return chatModules.ToolResultReferences.getToolReferencePattern();
   }
 
-  resolveToolReferenceExpression(referenceExpression, referenceToolResults = []) {
-    const reference = String(referenceExpression || '').trim();
-    const match = this.findToolResultForReference(reference, referenceToolResults);
-    if (!match) {
-      throw new Error(`Unresolved tool result reference: {${reference}}`);
-    }
-
-    const { toolResult, resultPath } = match;
-    const resultData = Object.prototype.hasOwnProperty.call(toolResult, 'result') ? toolResult.result : toolResult;
-    if (!resultPath) {
-      return resultData;
-    }
-
-    const directValue = this.getValueByReferencePath(resultData, resultPath);
-    if (directValue !== undefined) {
-      return directValue;
-    }
-
-    const wrapperValue = this.getValueByReferencePath(toolResult, resultPath);
-    if (wrapperValue !== undefined) {
-      return wrapperValue;
-    }
-
-    throw new Error(`Unresolved tool result reference path: {${reference}}`);
+  resolveToolReferenceExpression(referenceExpression, referenceToolResults) {
+    return chatModules.ToolResultReferences.resolveToolReferenceExpression(
+      this,
+      referenceExpression,
+      referenceToolResults
+    );
   }
 
-  findToolResultForReference(reference, referenceToolResults = []) {
-    if (!Array.isArray(referenceToolResults) || referenceToolResults.length === 0) {
-      return null;
-    }
-
-    const successfulResults = referenceToolResults.filter(result => result && result.success !== false && result.tool);
-    let bestMatch = null;
-
-    for (let index = successfulResults.length - 1; index >= 0; index--) {
-      const result = successfulResults[index];
-      const toolName = result.tool;
-      if (reference === toolName || reference.startsWith(`${toolName}.`)) {
-        if (!bestMatch || toolName.length > bestMatch.toolResult.tool.length) {
-          bestMatch = {
-            toolResult: result,
-            resultPath: reference === toolName ? '' : reference.substring(toolName.length + 1),
-          };
-        }
-      }
-    }
-
-    return bestMatch;
+  findToolResultForReference(reference, referenceToolResults) {
+    return chatModules.ToolResultReferences.findToolResultForReference(reference, referenceToolResults);
   }
 
   getValueByReferencePath(source, pathExpression) {
-    if (!pathExpression) {
-      return source;
-    }
-
-    if (source === null || source === undefined) {
-      return undefined;
-    }
-
-    const tokens = this.parseReferencePath(pathExpression);
-    let current = source;
-    for (const token of tokens) {
-      if (current === null || current === undefined) {
-        return undefined;
-      }
-      current = current[token];
-    }
-
-    return current;
+    return chatModules.ToolResultReferences.getValueByReferencePath(this, source, pathExpression);
   }
 
   parseReferencePath(pathExpression) {
-    const tokens = [];
-    const pattern = /([A-Za-z_$][\w$-]*)|\[([^\]]+)\]/g;
-    let match;
-    while ((match = pattern.exec(pathExpression)) !== null) {
-      if (match[1] !== undefined) {
-        tokens.push(match[1]);
-      } else if (match[2] !== undefined) {
-        const rawIndex = match[2].trim().replace(/^['"]|['"]$/g, '');
-        const numericIndex = Number(rawIndex);
-        tokens.push(Number.isInteger(numericIndex) && String(numericIndex) === rawIndex ? numericIndex : rawIndex);
-      }
-    }
-    return tokens;
+    return chatModules.ToolResultReferences.parseReferencePath(pathExpression);
   }
 
   normalizeParams(params) {
-    const utils = typeof module !== 'undefined' && module.exports ? require('./ParameterUtils') : window.ParameterUtils;
-    return utils.normalizeParams(params);
+    return chatModules.ToolExecutionLookup.normalizeParams(params);
   }
 
   areParametersEqual(params1, params2) {
-    if (!params1 && !params2) return true;
-    if (!params1 || !params2) return false;
-    try {
-      const norm1 = this.normalizeParams(typeof params1 === 'string' ? JSON.parse(params1) : params1);
-      const norm2 = this.normalizeParams(typeof params2 === 'string' ? JSON.parse(params2) : params2);
-      return JSON.stringify(norm1) === JSON.stringify(norm2);
-    } catch (e) {
-      return false;
-    }
+    return chatModules.ToolExecutionLookup.areParametersEqual(this, params1, params2);
   }
 
   areToolParametersEqual(toolName, params1, params2) {
-    if (!params1 && !params2) return true;
-    if (!params1 || !params2) return false;
-    try {
-      const norm1 = this.normalizeToolParams(toolName, typeof params1 === 'string' ? JSON.parse(params1) : params1);
-      const norm2 = this.normalizeToolParams(toolName, typeof params2 === 'string' ? JSON.parse(params2) : params2);
-      return JSON.stringify(norm1) === JSON.stringify(norm2);
-    } catch (e) {
-      return false;
-    }
+    return chatModules.ToolExecutionLookup.areToolParametersEqual(this, toolName, params1, params2);
   }
 
   extractParametersFromExecutionMessage(content) {
-    const marker = 'with parameters:';
-    const markerIdx = content.indexOf(marker);
-    if (markerIdx === -1) return null;
-
-    const jsonStart = content.indexOf('{', markerIdx + marker.length);
-    if (jsonStart === -1) return null;
-
-    let depth = 0;
-    let inString = false;
-    let escaped = false;
-
-    for (let i = jsonStart; i < content.length; i++) {
-      const char = content[i];
-
-      if (escaped) {
-        escaped = false;
-        continue;
-      }
-
-      if (char === '\\') {
-        escaped = true;
-        continue;
-      }
-
-      if (char === '"') {
-        inString = !inString;
-        continue;
-      }
-
-      if (inString) continue;
-
-      if (char === '{') {
-        depth++;
-      } else if (char === '}') {
-        depth--;
-        if (depth === 0) {
-          return content.substring(jsonStart, i + 1);
-        }
-      }
-    }
-
-    return null;
+    return chatModules.ToolExecutionLookup.extractParametersFromExecutionMessage(content);
   }
 
-  /**
-   * Split one execution-feedback message into a record per tool it reports on.
-   *
-   * A round that runs several tools joins every outcome into a single feedback
-   * message, so reading only the first "with parameters:" block attributes those
-   * parameters to every tool named in the message. Every tool after the first
-   * then looks like it was never run, and the repeat guards let the model call it
-   * again on each subsequent round.
-   */
   parseToolExecutionFeedbackEntries(content) {
-    if (typeof content !== 'string' || !content) {
-      return [];
-    }
-
-    const entries = [];
-    const headerPattern = /([A-Za-z_][A-Za-z0-9_]*) executed( successfully)?/g;
-    const marker = ' with parameters:';
-    let match;
-
-    while ((match = headerPattern.exec(content)) !== null) {
-      const entry = {
-        toolName: match[1],
-        success: Boolean(match[2]),
-        parametersText: null,
-      };
-
-      if (content.startsWith(marker, headerPattern.lastIndex)) {
-        const tail = content.slice(headerPattern.lastIndex);
-        const parametersText = this.extractParametersFromExecutionMessage(tail);
-        if (parametersText) {
-          entry.parametersText = parametersText;
-          // Resume scanning after this tool's parameters so the next header match
-          // belongs to the next tool rather than to text inside these parameters.
-          headerPattern.lastIndex += tail.indexOf(parametersText) + parametersText.length;
-        }
-      }
-
-      entries.push(entry);
-    }
-
-    return entries;
+    return chatModules.ToolExecutionLookup.parseToolExecutionFeedbackEntries(this, content);
   }
 
-  /**
-   * Check whether a feedback entry's parameters describe the same call as a tool key
-   */
   doesFeedbackEntryMatchParameters(toolName, parsedKeyParams, paramsStr, entry) {
-    if (!entry.parametersText) {
-      return false;
-    }
-
-    try {
-      const parsedEntryParams = JSON.parse(entry.parametersText);
-      if (parsedKeyParams) {
-        return this.areToolParametersEqual(toolName, parsedKeyParams, parsedEntryParams);
-      }
-    } catch (e) {}
-
-    return entry.parametersText === paramsStr;
+    return chatModules.ToolExecutionLookup.doesFeedbackEntryMatchParameters(
+      this,
+      toolName,
+      parsedKeyParams,
+      paramsStr,
+      entry
+    );
   }
 
-  /**
-   * Check if a tool with specific parameters was executed successfully in conversation history
-   */
   wasToolExecutedSuccessfully(toolKey, conversationHistory) {
-    // Look for legacy system feedback and provider-portable protocol feedback.
-    const [toolName, ...paramsParts] = toolKey.split(':');
-    const paramsStr = paramsParts.join(':');
-    let parsedKeyParams = null;
-    try {
-      parsedKeyParams = JSON.parse(paramsStr);
-    } catch (e) {}
-
-    for (const msg of conversationHistory) {
-      // Structured records are authoritative: they survive the native `tool`
-      // role and cannot be forged by tool output that quotes the prose phrase.
-      const executions = this.getMessageToolExecutions(msg);
-      if (executions) {
-        const matched = executions.some(
-          execution =>
-            execution.success &&
-            execution.tool === toolName &&
-            this.areParametersEqual(execution.parameters, parsedKeyParams)
-        );
-        if (matched) {
-          console.log(`🔍 Found structured successful execution record for: ${toolName}`);
-          return true;
-        }
-        continue;
-      }
-
-      const isExecutionFeedback = msg.role === 'system' || msg.__codexomicsToolFeedback === true;
-      if (!isExecutionFeedback || !msg.content || !msg.content.includes(`${toolName} executed successfully`)) {
-        continue;
-      }
-
-      if (!msg.content.includes('with parameters:')) {
-        // Legacy support: if message doesn't have the "with parameters" part,
-        // we fall back to name-only match to be safe
-        console.log(`🔍 Found legacy successful execution record for: ${toolName}`);
-        return true;
-      }
-
-      const matched = this.parseToolExecutionFeedbackEntries(msg.content).some(
-        entry =>
-          entry.success &&
-          entry.toolName === toolName &&
-          this.doesFeedbackEntryMatchParameters(toolName, parsedKeyParams, paramsStr, entry)
-      );
-
-      if (matched) {
-        console.log(`🔍 Found successful execution record for: ${toolName} with matching parameters (robust check)`);
-        return true;
-      }
-    }
-    return false;
+    return chatModules.ToolExecutionLookup.wasToolExecutedSuccessfully(this, toolKey, conversationHistory);
   }
 
-  /**
-   * Find recent execution of a tool within a time window
-   */
-  findRecentExecution(toolName, conversationHistory, timeWindowMs = 5000) {
-    const now = Date.now();
-
-    // Look through conversation history for recent executions
-    for (let i = conversationHistory.length - 1; i >= 0; i--) {
-      const msg = conversationHistory[i];
-
-      // Check the structured ledger first, then legacy system feedback and the
-      // provider-portable prose envelope.
-      const executions = this.getMessageToolExecutions(msg);
-      if (executions?.some(execution => execution.success && execution.tool === toolName)) {
-        const estimatedTimestamp = now - (conversationHistory.length - 1 - i) * 1000;
-        if (now - estimatedTimestamp < timeWindowMs) {
-          console.log(`🔍 Found recent execution of ${toolName} within ${timeWindowMs}ms window`);
-          return { toolName, timestamp: estimatedTimestamp, messageIndex: i };
-        }
-      }
-
-      const isExecutionFeedback = msg.role === 'system' || msg.__codexomicsToolFeedback === true;
-      if (isExecutionFeedback && msg.content) {
-        if (msg.content.includes(`${toolName} executed successfully`)) {
-          // Estimate message timestamp (conversations are usually recent)
-          const estimatedTimestamp = now - (conversationHistory.length - 1 - i) * 1000;
-
-          if (now - estimatedTimestamp < timeWindowMs) {
-            console.log(`🔍 Found recent execution of ${toolName} within ${timeWindowMs}ms window`);
-            return {
-              toolName,
-              timestamp: estimatedTimestamp,
-              messageIndex: i,
-            };
-          }
-        }
-      }
-
-      // Check assistant messages for tool calls
-      if (msg.role === 'assistant' && msg.content) {
-        try {
-          // Try to parse as single tool call
-          const parsed = JSON.parse(msg.content);
-          if (parsed.tool_name === toolName) {
-            const estimatedTimestamp = now - (conversationHistory.length - 1 - i) * 1000;
-
-            if (now - estimatedTimestamp < timeWindowMs) {
-              console.log(`🔍 Found recent tool call of ${toolName} within ${timeWindowMs}ms window`);
-              return {
-                toolName,
-                timestamp: estimatedTimestamp,
-                messageIndex: i,
-                parameters: parsed.parameters,
-              };
-            }
-          }
-        } catch (e) {
-          // Try to parse as multiple tool calls
-          try {
-            const multipleToolCalls = this.parseMultipleToolCalls(msg.content);
-            const matchingTool = multipleToolCalls.find(t => t.tool_name === toolName);
-            if (matchingTool) {
-              const estimatedTimestamp = now - (conversationHistory.length - 1 - i) * 1000;
-
-              if (now - estimatedTimestamp < timeWindowMs) {
-                return {
-                  toolName,
-                  timestamp: estimatedTimestamp,
-                  messageIndex: i,
-                  parameters: matchingTool.parameters,
-                };
-              }
-            }
-          } catch (e2) {
-            // Not a tool call, continue
-          }
-        }
-      }
-    }
-
-    return null;
+  findRecentExecution(toolName, conversationHistory, timeWindowMs) {
+    return chatModules.ToolExecutionLookup.findRecentExecution(this, toolName, conversationHistory, timeWindowMs);
   }
 
-  /**
-   * Count how many times a tool with specific parameters has been executed
-   */
   getToolExecutionCount(toolKey, conversationHistory) {
-    const [toolName, ...paramsParts] = toolKey.split(':');
-    const paramsStr = paramsParts.join(':');
-    let parsedKeyParams = null;
-    try {
-      parsedKeyParams = JSON.parse(paramsStr);
-    } catch (e) {}
-    let count = 0;
-
-    for (const msg of conversationHistory) {
-      const executions = this.getMessageToolExecutions(msg);
-      if (executions) {
-        count += executions.filter(
-          execution =>
-            execution.success &&
-            execution.tool === toolName &&
-            this.areParametersEqual(execution.parameters, parsedKeyParams)
-        ).length;
-        continue;
-      }
-
-      const isExecutionFeedback = msg.role === 'system' || msg.__codexomicsToolFeedback === true;
-      if (!isExecutionFeedback || !msg.content || !msg.content.includes(`${toolName} executed successfully`)) {
-        continue;
-      }
-
-      if (!msg.content.includes('with parameters:')) {
-        // Legacy support
-        count++;
-        continue;
-      }
-
-      count += this.parseToolExecutionFeedbackEntries(msg.content).filter(
-        entry =>
-          entry.success &&
-          entry.toolName === toolName &&
-          this.doesFeedbackEntryMatchParameters(toolName, parsedKeyParams, paramsStr, entry)
-      ).length;
-    }
-    return count;
+    return chatModules.ToolExecutionLookup.getToolExecutionCount(this, toolKey, conversationHistory);
   }
 
-  /**
-   * Count how many times a tool name has been executed (any parameters)
-   */
   getToolExecutionCountByName(toolName, conversationHistory) {
-    let count = 0;
-    for (const msg of conversationHistory) {
-      const executions = this.getMessageToolExecutions(msg);
-      if (executions) {
-        count += executions.filter(execution => execution.success && execution.tool === toolName).length;
-        continue;
-      }
-      const isExecutionFeedback = msg.role === 'system' || msg.__codexomicsToolFeedback === true;
-      if (isExecutionFeedback && msg.content && msg.content.includes(`${toolName} executed successfully`)) {
-        count++;
-      }
-    }
-    return count;
+    return chatModules.ToolExecutionLookup.getToolExecutionCountByName(this, toolName, conversationHistory);
   }
 
-  /**
-   * Find existing execution of a tool with specific parameters
-   */
   findExistingExecution(toolKey, conversationHistory) {
-    const [toolName, ...paramsParts] = toolKey.split(':');
-    const paramsStr = paramsParts.join(':');
-    let parsedKeyParams = null;
-    try {
-      parsedKeyParams = JSON.parse(paramsStr);
-    } catch (e) {}
-
-    for (const msg of conversationHistory) {
-      const executions = this.getMessageToolExecutions(msg);
-      if (executions) {
-        const execution = executions.find(
-          candidate => candidate.tool === toolName && this.areParametersEqual(candidate.parameters, parsedKeyParams)
-        );
-        if (execution) {
-          return { success: execution.success, timestamp: new Date().toISOString() };
-        }
-        continue;
-      }
-
-      const isExecutionFeedback = msg.role === 'system' || msg.__codexomicsToolFeedback === true;
-      if (!isExecutionFeedback || !msg.content || !msg.content.includes(`${toolName} executed`)) {
-        continue;
-      }
-
-      if (!msg.content.includes('with parameters:')) {
-        return {
-          success: msg.content.includes('successfully'),
-          timestamp: new Date().toISOString(), // Approximate
-        };
-      }
-
-      // Read the outcome off this tool's own entry: a multi-tool round reports
-      // every tool in one message, so "successfully" anywhere in it says nothing
-      // about the tool being looked up.
-      const entry = this.parseToolExecutionFeedbackEntries(msg.content).find(
-        candidate =>
-          candidate.toolName === toolName &&
-          this.doesFeedbackEntryMatchParameters(toolName, parsedKeyParams, paramsStr, candidate)
-      );
-
-      if (entry) {
-        return {
-          success: entry.success,
-          timestamp: new Date().toISOString(),
-        };
-      }
-    }
-    return null;
+    return chatModules.ToolExecutionLookup.findExistingExecution(this, toolKey, conversationHistory);
   }
 
   /**
