@@ -3040,8 +3040,7 @@ class ChatManager {
       if (searchResults.length > 0 && this.app.scrollSidebarToSection) {
         const searchResultsSection = document.getElementById('searchResultsSection');
         if (searchResultsSection) {
-          this.app.scrollSidebarToSection(searchResultsSection);
-          console.log('🔄 Auto-scrolled sidebar to search results panel');
+          this.app.scrollSidebarToSection(searchResultsSection, { automatic: true });
         }
       }
 
@@ -3142,8 +3141,7 @@ class ChatManager {
     if (searchResults.length > 0 && this.app.scrollSidebarToSection) {
       const searchResultsSection = document.getElementById('searchResultsSection');
       if (searchResultsSection) {
-        this.app.scrollSidebarToSection(searchResultsSection);
-        console.log('🔄 Auto-scrolled sidebar to search results panel');
+        this.app.scrollSidebarToSection(searchResultsSection, { automatic: true });
       }
     }
 

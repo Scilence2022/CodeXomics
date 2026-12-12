@@ -4,11 +4,18 @@
 class UIManager {
   constructor(genomeBrowser) {
     this.genomeBrowser = genomeBrowser;
+    this.sidebarFollowLocked = false;
 
     // UIManager is also instantiated by headless/unit-test consumers. Avoid
     // touching the DOM when the renderer document is not available.
     if (typeof document === 'undefined') {
       return;
+    }
+
+    try {
+      this.sidebarFollowLocked = localStorage.getItem('sidebarFollowLocked') === 'true';
+    } catch (error) {
+      console.warn('Unable to read sidebar follow lock:', error);
     }
 
     this.initializeDropdownHandlers();
@@ -122,18 +129,14 @@ class UIManager {
   }
 
   // Panel management
-  showPanel(panelId) {
+  showPanel(panelId, { automatic = false } = {}) {
     const panel = document.getElementById(panelId);
     if (panel) {
       const isBookmarksPanel = panelId === 'bookmarksSection';
       if (isBookmarksPanel) this.genomeBrowser.bookmarkPanelUI?.refresh();
       panel.style.display = 'block';
 
-      // Switch the sidebar to the view that holds this panel
-      this.revealSidebarPanel(panelId);
-
-      // Show sidebar and splitter if they were hidden
-      this.showSidebarIfHidden();
+      if (this.revealSidebarPanel(panelId, { automatic })) this.showSidebarIfHidden();
 
       // Update tab manager about sidebar panel state change
       if (panel.dataset.windowScoped !== 'true' && this.genomeBrowser.tabManager) {
@@ -276,6 +279,20 @@ class UIManager {
       });
     }
 
+    const lockButton = document.getElementById('toggleSidebarFollowLock');
+    if (lockButton) {
+      this.updateSidebarFollowLockButton(lockButton);
+      lockButton.addEventListener('click', () => {
+        this.sidebarFollowLocked = !this.sidebarFollowLocked;
+        this.updateSidebarFollowLockButton(lockButton);
+        try {
+          localStorage.setItem('sidebarFollowLocked', String(this.sidebarFollowLocked));
+        } catch (error) {
+          console.warn('Unable to persist sidebar follow lock:', error);
+        }
+      });
+    }
+
     // Delegated, because some panels have their innerHTML replaced on tab restore
     sidebar.addEventListener('click', e => {
       const chip = e.target.closest('.sidebar-restore-chip');
@@ -322,6 +339,15 @@ class UIManager {
     }
   }
 
+  updateSidebarFollowLockButton(button) {
+    const locked = this.sidebarFollowLocked;
+    button.setAttribute('aria-pressed', String(locked));
+    button.querySelector('i').className = locked ? 'fas fa-lock' : 'fas fa-lock-open';
+    button.dataset.tooltip = locked ? 'Unlock sidebar to resume following' : 'Lock sidebar to pause following';
+    button.dataset.i18nTooltip = locked ? 'common:workspace.unlockSidebarFollow' : 'common:workspace.lockSidebarFollow';
+    window.i18nManager?.updateDOM(button);
+  }
+
   getSidebarViews() {
     return Array.from(document.querySelectorAll('#sidebar > .sidebar-view'));
   }
@@ -357,7 +383,7 @@ class UIManager {
     this.getSidebarViews().forEach(element => {
       element.classList.toggle('active', element === target);
     });
-    document.querySelectorAll('#sidebarRail .sidebar-rail-btn').forEach(button => {
+    document.querySelectorAll('#sidebarRail .sidebar-rail-btn[data-view]').forEach(button => {
       const isActive = button.dataset.view === view;
       button.classList.toggle('active', isActive);
       button.setAttribute('aria-selected', isActive ? 'true' : 'false');
@@ -387,7 +413,9 @@ class UIManager {
    * Bring a panel on screen: switch to its view and expand it if collapsed.
    * Does not change whether the panel itself is open.
    */
-  revealSidebarPanel(panelId) {
+  revealSidebarPanel(panelId, { automatic = false } = {}) {
+    if (automatic && this.sidebarFollowLocked) return false;
+
     const view = this.getSidebarViewForPanel(panelId);
     if (view) {
       const navigation = this.genomeBrowser.navigationManager;
@@ -400,6 +428,7 @@ class UIManager {
     if (section?.classList.contains('section-collapsed')) {
       this.toggleSidebarSectionCollapsed(panelId, true);
     }
+    return true;
   }
 
   handleSidebarRailClick(view) {
@@ -465,7 +494,12 @@ class UIManager {
     // When the last panel of a transient view closes (a selection was
     // cleared), return to the view the user was on before it opened.
     const activeElement = active ? this.getSidebarViewElement(active) : null;
-    if (fromPanelChange && activeElement?.dataset.transient === 'true' && openCounts[active] === 0) {
+    if (
+      fromPanelChange &&
+      !this.sidebarFollowLocked &&
+      activeElement?.dataset.transient === 'true' &&
+      openCounts[active] === 0
+    ) {
       const previous = this._previousSidebarView;
       const previousElement = previous ? this.getSidebarViewElement(previous) : null;
       const fallback = previousElement && previousElement.dataset.transient !== 'true' ? previous : 'display';

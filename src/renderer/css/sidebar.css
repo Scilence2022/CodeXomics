@@ -895,6 +895,12 @@ body.no-genome-loaded .sidebar-rail {
   display: none;
 }
 
+.sidebar-rail-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .sidebar-rail-btn {
   position: relative;
   width: 32px;
@@ -917,6 +923,15 @@ body.no-genome-loaded .sidebar-rail {
 .sidebar-rail-btn:hover {
   background: var(--bg-secondary);
   color: var(--text-primary);
+}
+
+.sidebar-follow-lock {
+  margin-top: 4px;
+}
+
+.sidebar-follow-lock[aria-pressed='true'] {
+  background: var(--bg-secondary);
+  color: var(--primary-color);
 }
 
 .sidebar-rail-btn:focus-visible {

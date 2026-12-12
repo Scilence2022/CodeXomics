@@ -22,11 +22,14 @@ const section = (id, title, { restorable = false, hidden = false } = {}) => `
 function renderSidebar() {
   document.body.innerHTML = `
     <main class="main-content">
-      <nav id="sidebarRail">
+      <div id="sidebarRail">
         <button class="sidebar-rail-btn active" data-view="display"></button>
         <button class="sidebar-rail-btn" data-view="inspect"><span class="sidebar-rail-dot" hidden></span></button>
         <button class="sidebar-rail-btn" data-view="explore"><span class="sidebar-rail-badge" hidden></span></button>
-      </nav>
+        <button class="sidebar-rail-btn" id="toggleSidebarFollowLock" aria-pressed="false">
+          <i class="fas fa-lock-open"></i>
+        </button>
+      </div>
       <aside id="sidebar" style="width: 280px">
         <div class="sidebar-view active" data-view="display">
           ${section('tracksSection', 'Track Control', { restorable: true })}
@@ -85,6 +88,60 @@ describe('UIManager sidebar views', () => {
     expect(activeView()).toBe('inspect');
     expect(document.querySelector('[data-view="inspect"].sidebar-rail-btn').classList.contains('active')).toBe(true);
     expect(document.querySelector('[data-view="display"].sidebar-rail-btn').classList.contains('active')).toBe(false);
+  });
+
+  it('pauses automatic panel reveals while locked and resumes them when unlocked', async () => {
+    const manager = createManager();
+    const lock = document.getElementById('toggleSidebarFollowLock');
+    const details = document.getElementById('geneDetailsSection');
+    const sidebar = document.getElementById('sidebar');
+    manager.setSidebarCollapsed(true);
+    details.classList.add('section-collapsed');
+
+    lock.click();
+    expect(lock.getAttribute('aria-pressed')).toBe('true');
+    expect(lock.querySelector('i').classList.contains('fa-lock')).toBe(true);
+    expect(lock.hasAttribute('aria-selected')).toBe(false);
+    manager.showPanel('geneDetailsSection', { automatic: true });
+    await flushObserver();
+
+    expect(activeView()).toBe('display');
+    expect(sidebar.classList.contains('collapsed')).toBe(true);
+    expect(details.classList.contains('section-collapsed')).toBe(true);
+    expect(document.querySelector('.sidebar-rail-dot').hidden).toBe(false);
+    expect(document.querySelector('[data-view="inspect"].sidebar-rail-btn').getAttribute('aria-selected')).toBe(
+      'false'
+    );
+
+    document.querySelector('[data-view="inspect"].sidebar-rail-btn').click();
+    expect(activeView()).toBe('inspect');
+    expect(sidebar.classList.contains('collapsed')).toBe(false);
+
+    manager.setActiveSidebarView('display');
+    lock.click();
+    expect(activeView()).toBe('display');
+    expect(lock.getAttribute('aria-pressed')).toBe('false');
+    expect(lock.querySelector('i').classList.contains('fa-lock-open')).toBe(true);
+
+    manager.showPanel('geneDetailsSection', { automatic: true });
+    expect(activeView()).toBe('inspect');
+    expect(details.classList.contains('section-collapsed')).toBe(false);
+  });
+
+  it('restores the lock and keeps Inspect active when its selection clears', async () => {
+    localStorage.setItem('sidebarFollowLocked', 'true');
+    const manager = createManager();
+    const lock = document.getElementById('toggleSidebarFollowLock');
+    expect(lock.getAttribute('aria-pressed')).toBe('true');
+
+    manager.showPanel('geneDetailsSection');
+    expect(activeView()).toBe('inspect');
+    document.getElementById('geneDetailsSection').style.display = 'none';
+    await flushObserver();
+    expect(activeView()).toBe('inspect');
+
+    lock.click();
+    expect(localStorage.getItem('sidebarFollowLocked')).toBe('false');
   });
 
   it('collapses the sidebar when the active rail button is clicked again, and reopens on a view', () => {
