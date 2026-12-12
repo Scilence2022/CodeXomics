@@ -66,6 +66,37 @@ describe('CLI control socket', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  it('honors cancellation during catalog lookup before dispatch', async () => {
+    let finish;
+    server.getCatalog = () =>
+      new Promise(resolve => {
+        finish = resolve;
+      });
+    const connection = { authenticated: true, inFlight: new Map(), send: vi.fn() };
+    const call = server._handleLine(
+      connection,
+      JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'tools/call',
+        id: 4,
+        params: { name: 'navigate_to_position' },
+      })
+    );
+    await server._handleLine(
+      connection,
+      JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'notifications/cancelled',
+        params: { requestId: 4 },
+      })
+    );
+    finish(REGISTRY_TOOLS);
+    await call;
+    expect(gateway.execute).not.toHaveBeenCalled();
+    expect(connection.inFlight.size).toBe(0);
+    expect(connection.send.mock.calls[0][0].error.data.code).toBe('INTERRUPTED');
+  });
+
   async function run(argv, extra = {}) {
     const out = [];
     const err = [];

@@ -1200,7 +1200,7 @@ class ProjectManagerWindow {
       project.modified = new Date().toISOString();
       project.metadata.totalFiles = project.files.length;
 
-      const saved = await this.saveProjects();
+      const saved = await this.saveProjectAndAutoUpdateFile(project);
       this.renderProjectContent();
       if (saved) this.showNotification(`Added ${addedCount} file(s) to project`, 'success');
     }
@@ -1230,7 +1230,7 @@ class ProjectManagerWindow {
       this.currentProject.modified = new Date().toISOString();
       this.currentProject.metadata.totalFiles = this.currentProject.files.length;
 
-      const saved = await this.saveProjects();
+      const saved = await this.saveProjectAndAutoUpdateFile();
       this.renderProjectContent();
       if (saved) this.showNotification(`Added ${addedCount} file(s) to project`, 'success');
     }
@@ -1288,69 +1288,48 @@ class ProjectManagerWindow {
     console.log(`📁 Created folder: ${folderName} at path: ${newPath.join('/')}`);
   }
 
-  async saveProjectAsXML(isAutoSave = false, forceDialog = false) {
-    if (!this.currentProject) return;
-
+  async saveProjectAsXML(isAutoSave = false, forceDialog = false, project = this.currentProject) {
+    if (!project) return null;
+    this.projectRevisions ??= new WeakMap();
+    const revision = this.projectRevisions.get(project);
+    const api = window.electronAPI;
     try {
-      // Initialize XML handler if needed
-      if (!this.xmlHandler) {
-        this.xmlHandler = new ProjectXMLHandler();
+      this.xmlHandler ??= new ProjectXMLHandler();
+      const xmlContent = this.xmlHandler.projectToXML(project);
+      const existingPath = project.projectFilePath || project.xmlFilePath;
+      const direct = !forceDialog && existingPath && api?.saveProjectFileDirect;
+      const result = direct
+        ? await api.saveProjectFileDirect(existingPath, xmlContent)
+        : await api.saveProjectFile(project.xmlFileName || `${project.name}.prj.GAI`, xmlContent);
+      if (result?.canceled) return null;
+      if (!result?.success || !result.filePath) throw new Error(result?.error || 'Project file was not saved');
+
+      // Direct writes never redirect a later Save As to the old destination.
+      if (!direct) {
+        project.projectFilePath = result.filePath;
+        project.xmlFilePath = result.filePath;
+        project.xmlFileName = ProjectUtils.getBaseName(result.filePath);
+        if (project.filePath) project.filePath = result.filePath;
       }
-
-      // Generate XML content
-      const xmlContent = this.xmlHandler.projectToXML(this.currentProject);
-
-      if (window.electronAPI) {
-        const existingPath = this.currentProject.xmlFilePath || this.currentProject.projectFilePath;
-
-        // Save directly whenever we already know the target path — this
-        // covers auto-save AND a plain manual Ctrl+S. A dialog is only shown
-        // for an explicit "Save As" or when no path is known yet.
-        if (!forceDialog && existingPath && window.electronAPI.saveProjectFileDirect) {
-          const result = await window.electronAPI.saveProjectFileDirect(existingPath, xmlContent);
-
-          if (result.success) {
-            this.currentProject.xmlFilePath = result.filePath;
-            this.currentProject.modified = new Date().toISOString();
-            this.markProjectAsSaved();
-
-            console.log(`✅ Project XML saved: ${result.filePath}`);
-            if (!isAutoSave) {
-              this.showNotification('Project saved successfully', 'success');
-            }
-            return result.filePath;
-          } else {
-            console.warn('Failed to save project XML directly:', result.error);
-            if (isAutoSave) return null;
-          }
-        }
-
-        if (window.electronAPI.saveProjectFile) {
-          // Dialog save (explicit "Save As" or first-time save)
-          const fileName = this.currentProject.xmlFileName || `${this.currentProject.name}.prj.GAI`;
-          const result = await window.electronAPI.saveProjectFile(fileName, xmlContent);
-
-          if (result.success) {
-            this.currentProject.xmlFilePath = result.filePath;
-            this.currentProject.xmlFileName = fileName;
-            this.currentProject.modified = new Date().toISOString();
-            this.markProjectAsSaved();
-
-            console.log(`✅ Project XML saved: ${result.filePath}`);
-            this.showNotification('Project saved successfully', 'success');
-            return result.filePath;
-          } else {
-            console.warn('Failed to save project XML:', result.error);
-          }
-        }
+      if (this.projectRevisions.get(project) === revision) {
+        project.hasUnsavedChanges = false;
+        delete project.justLoaded;
+        if (this.currentProject === project) this.updateSaveButtonState();
       }
+      if (!direct && this.currentProject === project) await this.notifyProjectChange(project);
+      // Persist the final destination and dirty state, including edits that
+      // arrived while the file write was pending.
+      if (!(await this.saveProjects())) return null;
+      if (!isAutoSave && this.currentProject === project && !project.hasUnsavedChanges) {
+        this.showNotification('Project saved successfully', 'success');
+      }
+      return result.filePath;
     } catch (error) {
-      console.error('Error saving project as XML:', error);
-      if (!isAutoSave) {
-        this.showNotification(`Failed to save project: ${error.message}`, 'error');
-      }
+      project.hasUnsavedChanges = true;
+      if (this.currentProject === project) this.updateSaveButtonState();
+      this.showNotification(`Failed to save project "${project.name}": ${error.message}`, 'error');
+      return null;
     }
-    return null;
   }
 
   /**
@@ -1371,11 +1350,8 @@ class ProjectManagerWindow {
       // Update project modification time
       project.modified = new Date().toISOString();
 
-      // Save to localStorage
-      if (!(await this.saveProjects())) return;
-
-      // Save to XML file (reuses the existing path when available)
-      if (this.currentProject === project) await this.saveProjectAsXML(false);
+      if (!project.projectFilePath && !project.xmlFilePath && !(await this.saveProjects())) return;
+      await this.saveProjectAsXML(false, false, project);
     } catch (error) {
       console.error('Error saving current project:', error);
       this.showNotification(`Failed to save project: ${error.message}`, 'error');
@@ -1986,13 +1962,13 @@ class ProjectManagerWindow {
     }
   }
 
-  async saveProjectAndAutoUpdateFile() {
-    const project = this.currentProject;
-    const saved = await this.saveProjects();
-    if (saved && this.currentProject === project && (project?.xmlFilePath || project?.projectFilePath)) {
-      await this.saveProjectAsXML(true);
-    }
-    return saved;
+  async saveProjectAndAutoUpdateFile(project = this.currentProject) {
+    const needsFile = project?.projectFilePath || project?.xmlFilePath;
+    if (!needsFile) return this.saveProjects();
+    this.markProjectAsModified(project);
+    const saved = await this.saveProjectAsXML(true, false, project);
+    if (!saved && project.hasUnsavedChanges) await this.saveProjects();
+    return Boolean(saved);
   }
 
   async loadProjects() {
@@ -2019,6 +1995,10 @@ class ProjectManagerWindow {
 
       if (projectsData && projectsData.projects) {
         this.projects = new Map(Object.entries(projectsData.projects));
+        // Earlier Save As versions updated only xmlFilePath.
+        for (const project of this.projects.values()) {
+          if (project?.xmlFilePath) project.projectFilePath = project.xmlFilePath;
+        }
         this.recentProjects = projectsData.recentProjects || [];
 
         // Update the menu with recent projects
@@ -2069,7 +2049,7 @@ class ProjectManagerWindow {
         .map(project => ({
           id: project.id,
           name: project.name,
-          filePath: project.filePath || project.projectFilePath || project.xmlFilePath,
+          filePath: project.projectFilePath || project.xmlFilePath || project.filePath,
           location: project.location,
         }));
 
@@ -3995,6 +3975,7 @@ System Information:
           // Set up project paths (separator-agnostic; the renderer cannot rely
           // on Node's path module under contextIsolation)
           project.projectFilePath = filePath;
+          project.xmlFilePath = filePath;
 
           // New structure: Project.GAI inside the project directory
           // (name comparison is case-insensitive). Old structure:
@@ -4845,6 +4826,8 @@ Built with ❤️ for the bioinformatics community.
       const newProject = ProjectUtils.deepClone(project);
       newProject.id = this.generateId();
       newProject.name = newName.trim();
+      // A duplicate must choose its own destination before its first write.
+      for (const key of ['projectFilePath', 'filePath', 'xmlFilePath', 'xmlFileName']) delete newProject[key];
       newProject.created = new Date().toISOString();
       newProject.modified = new Date().toISOString();
 
@@ -5618,23 +5601,13 @@ To view this file, click "Open in Main Window".`;
   /**
    * Mark project as modified
    */
-  markProjectAsModified() {
-    if (this.currentProject) {
-      this.currentProject.hasUnsavedChanges = true;
-      this.currentProject.modified = new Date().toISOString();
-      this.updateSaveButtonState();
-    }
-  }
-
-  /**
-   * Mark project as saved (clears the dirty flag)
-   */
-  markProjectAsSaved() {
-    if (this.currentProject) {
-      this.currentProject.hasUnsavedChanges = false;
-      delete this.currentProject.justLoaded;
-      this.updateSaveButtonState();
-    }
+  markProjectAsModified(project = this.currentProject) {
+    if (!project) return;
+    this.projectRevisions ??= new WeakMap();
+    this.projectRevisions.set(project, (this.projectRevisions.get(project) || 0) + 1);
+    project.hasUnsavedChanges = true;
+    project.modified = new Date().toISOString();
+    if (this.currentProject === project) this.updateSaveButtonState();
   }
 
   /**
@@ -5677,7 +5650,7 @@ To view this file, click "Open in Main Window".`;
         dataFolderPath:
           project.dataFolderPath ||
           (project.location && project.name ? ProjectUtils.joinPath(project.location, project.name) : null),
-        projectFilePath: project.projectFilePath || project.filePath || null,
+        projectFilePath: project.projectFilePath || project.xmlFilePath || project.filePath || null,
       };
 
       await window.electronAPI.setActiveProject(projectInfo);

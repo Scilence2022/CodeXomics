@@ -52,9 +52,12 @@ describe('Project Manager file import and persistence', () => {
         if (name === 'fs') {
           return {
             ...fs,
-            renameSync: (from, to) => {
-              if (to === writeFailure) throw new Error('Synthetic metadata replacement failure');
-              fs.renameSync(from, to);
+            promises: {
+              ...fs.promises,
+              rename: async (from, to) => {
+                if (to === writeFailure) throw new Error('Synthetic metadata replacement failure');
+                await fs.promises.rename(from, to);
+              },
             },
           };
         }
@@ -241,5 +244,87 @@ describe('Project Manager file import and persistence', () => {
     const settings = await window.electronAPI.loadProjectSettings();
     expect(JSON.parse(settings.data)).toEqual({ sort: 'name' });
     expect(fs.readdirSync(appPaths.userData)).toEqual(['project-settings.json']);
+  });
+
+  async function openFileProject() {
+    const project = await createExternalProject();
+    project.projectFilePath = path.join(appPaths.documents, 'old.GAI');
+    project.hasUnsavedChanges = true;
+    manager.recentProjects = [project.id];
+    manager.xmlHandler = { projectToXML: value => value.name };
+    delete manager.saveProjectAsXML;
+    return project;
+  }
+
+  it('preserves the last good file and reports partial autosave failure until retry', async () => {
+    const project = await openFileProject();
+    fs.writeFileSync(project.projectFilePath, 'previous');
+    writeFailure = project.projectFilePath;
+    expect(await manager.saveProjectAndAutoUpdateFile()).toBe(false);
+    expect(fs.readFileSync(writeFailure, 'utf8')).toBe('previous');
+    expect(fs.readdirSync(appPaths.documents)).toEqual(['old.GAI']);
+    expect(project.hasUnsavedChanges).toBe(true);
+    expect(manager.showNotification).toHaveBeenCalledWith(expect.stringContaining('Synthetic'), 'error');
+    writeFailure = null;
+    expect(await manager.saveProjectAndAutoUpdateFile()).toBe(true);
+    expect(fs.readFileSync(project.projectFilePath, 'utf8')).toBe(project.name);
+    expect(project.hasUnsavedChanges).toBe(false);
+  });
+
+  it('saves only the originating project and keeps newer edits dirty', async () => {
+    const project = await openFileProject();
+    const pending = manager.saveProjectAsXML(true);
+    manager.markProjectAsModified();
+    const other = { name: 'other', hasUnsavedChanges: true, projectFilePath: 'other.GAI' };
+    manager.currentProject = other;
+    await pending;
+    expect(project.hasUnsavedChanges).toBe(true);
+    expect(other).toEqual({ name: 'other', hasUnsavedChanges: true, projectFilePath: 'other.GAI' });
+  });
+
+  it('uses the selected Save As path for subsequent saves, recent projects and restart', async () => {
+    const project = await openFileProject();
+    project.filePath = project.projectFilePath;
+    const filePath = path.join(appPaths.documents, 'renamed.GAI');
+    window.electronAPI.saveProjectFile = vi.fn(async () => ({ success: true, filePath }));
+    window.electronAPI.updateRecentProjects = vi.fn();
+    window.electronAPI.setActiveProject = vi.fn();
+    await manager.saveProjectAs();
+    expect(window.electronAPI.updateRecentProjects).toHaveBeenCalledWith([expect.objectContaining({ filePath })]);
+    expect(window.electronAPI.setActiveProject).toHaveBeenCalledWith(
+      expect.objectContaining({ projectFilePath: filePath })
+    );
+    const saved = JSON.parse((await window.electronAPI.loadProjectsData()).data).projects[project.id];
+    expect(saved).toMatchObject({
+      filePath,
+      xmlFilePath: filePath,
+      projectFilePath: filePath,
+      xmlFileName: 'renamed.GAI',
+    });
+    await manager.saveProjectAsXML(true);
+    expect(fs.readFileSync(filePath, 'utf8')).toBe(project.name);
+  });
+
+  it('reports a failed project list after a successful file write and retries cleanly', async () => {
+    const project = await openFileProject();
+    writeFailure = path.join(appPaths.userData, 'projects.json');
+    expect(await manager.saveProjectAndAutoUpdateFile()).toBe(false);
+    expect(fs.readFileSync(project.projectFilePath, 'utf8')).toBe(project.name);
+    expect(indicator.textContent).toBe('● Project changes not saved');
+    expect(manager.showNotification).not.toHaveBeenCalledWith(expect.anything(), 'success');
+
+    writeFailure = null;
+    await manager.saveCurrentProject();
+    expect(indicator.textContent).toBe('');
+    const stored = JSON.parse((await window.electronAPI.loadProjectsData()).data);
+    expect(stored.projects[project.id].hasUnsavedChanges).toBe(false);
+  });
+
+  it('serializes writes to the same destination', async () => {
+    const project = await openFileProject();
+    await Promise.all(
+      ['one', 'two', 'three'].map(value => window.electronAPI.saveProjectFileDirect(project.projectFilePath, value))
+    );
+    expect(fs.readFileSync(project.projectFilePath, 'utf8')).toBe('three');
   });
 });

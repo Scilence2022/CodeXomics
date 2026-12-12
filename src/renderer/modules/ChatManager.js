@@ -7754,8 +7754,9 @@ class ChatManager {
           actionRequested &&
           (!mixedWithProhibition ||
             permitted.some(requirement => requirement.matcher(toolCall.tool_name, { parameters: toolCall.parameters })))
-        )
+        ) {
           return true;
+        }
         suppressedToolCalls.push({
           ...toolCall,
           reason: 'State-changing tool call suppressed for an informational request',
@@ -14338,6 +14339,11 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
   }
 
   clearChat() {
+    this.resetChatDisplay();
+    this.configManager.clearChatHistory();
+  }
+
+  resetChatDisplay() {
     const messagesContainer = document.getElementById('chatMessages');
     const welcomeMessage = messagesContainer.querySelector('.welcome-message');
     messagesContainer.innerHTML = '';
@@ -14358,9 +14364,6 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       chatInput.value = '';
       chatInput.style.height = 'auto'; // Reset height for auto-resize
     }
-
-    // Clear chat history from config
-    this.configManager.clearChatHistory();
   }
 
   /**
@@ -14445,7 +14448,11 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       const toggle = document.getElementById('contextModeToggle');
       if (toggle) toggle.checked = this.contextModeEnabled;
       console.log('Loading chat history...');
-      const history = this.configManager.getChatHistory();
+      const saved = this.configManager.getChatHistory();
+      const separator = saved.findLastIndex(
+        msg => msg.sender === 'system' && msg.message === '--- CONVERSATION_SEPARATOR ---'
+      );
+      const history = saved.slice(separator + 1);
       console.log(`Found ${history.length} chat messages in history`);
 
       if (history.length > 0) {
@@ -17039,7 +17046,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     if (modal) {
       modal.remove();
     }
-    document.removeEventListener('keydown', this.handleHistoryModalKeydown);
+    if (this.historyModalKeydown) document.removeEventListener('keydown', this.historyModalKeydown);
   }
 
   /**
@@ -20581,8 +20588,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
   startNewChat() {
     console.log('Starting new chat...');
 
-    // Original ChatBox functionality
-    this.clearChat();
+    this.resetChatDisplay();
     this.conversationState.contextModeEnabled = false;
 
     // Add conversation separator for ChatBox history

@@ -110,26 +110,37 @@ function assertProjectDestination(projectDir, relativePath) {
   });
 }
 
-function writeProjectMetadata(filePath, data) {
-  // A sibling temporary file keeps rename on the same filesystem. Use an
-  // exclusive handle and only clean up a file we successfully created.
-  const temporaryPath = path.join(path.dirname(filePath), `.codexomics-${randomUUID()}.tmp`);
-  const fd = fs.openSync(temporaryPath, 'wx', 0o600);
+// Serialize replacements of the same file so a slow earlier save cannot win.
+const pendingProjectWrites = new Map();
+
+async function writeProjectMetadata(filePath, data) {
+  const previous = pendingProjectWrites.get(filePath);
+  const write = (previous || Promise.resolve()).then(async () => {
+    await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+    const temporaryPath = path.join(path.dirname(filePath), `.codexomics-${randomUUID()}.tmp`);
+    const handle = await fs.promises.open(temporaryPath, 'wx', 0o600);
+    try {
+      try {
+        await handle.writeFile(data, 'utf8');
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      await fs.promises.rename(temporaryPath, filePath);
+    } catch (error) {
+      await fs.promises.unlink(temporaryPath).catch(cleanupError => {
+        console.warn('Could not remove temporary project file:', cleanupError);
+      });
+      throw error;
+    }
+  });
+  // Only the queue swallows failures. Each caller receives its own error.
+  const tail = write.catch(() => {});
+  pendingProjectWrites.set(filePath, tail);
   try {
-    try {
-      fs.writeFileSync(fd, data, 'utf8');
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
-    }
-    fs.renameSync(temporaryPath, filePath);
-  } catch (error) {
-    try {
-      fs.unlinkSync(temporaryPath);
-    } catch (cleanupError) {
-      console.warn('Could not remove temporary project metadata file:', cleanupError);
-    }
-    throw error;
+    await write;
+  } finally {
+    if (pendingProjectWrites.get(filePath) === tail) pendingProjectWrites.delete(filePath);
   }
 }
 
@@ -629,7 +640,7 @@ function registerProjectIpcHandlers(deps) {
       const userDataPath = app.getPath('userData');
       const projectsFilePath = path.join(userDataPath, 'projects.json');
 
-      writeProjectMetadata(projectsFilePath, JSON.stringify(projectsData, null, 2));
+      await writeProjectMetadata(projectsFilePath, JSON.stringify(projectsData, null, 2));
       return { success: true };
     } catch (error) {
       return { success: false, error: error.message };
@@ -659,7 +670,7 @@ function registerProjectIpcHandlers(deps) {
       const userDataPath = app.getPath('userData');
       const settingsFilePath = path.join(userDataPath, 'project-settings.json');
 
-      writeProjectMetadata(settingsFilePath, JSON.stringify(settings, null, 2));
+      await writeProjectMetadata(settingsFilePath, JSON.stringify(settings, null, 2));
       return { success: true };
     } catch (error) {
       return { success: false, error: error.message };
@@ -1035,7 +1046,7 @@ function registerProjectIpcHandlers(deps) {
         // If it's the old format, convert it to the new format
         const dir = path.dirname(defaultFileName);
         defaultFileName = path.join(dir, 'Project.GAI');
-      } else if (!defaultFileName.endsWith('Project.GAI')) {
+      } else if (!/\.(gai|genomeproj)$/i.test(defaultFileName)) {
         defaultFileName = path.join(defaultFileName, 'Project.GAI');
       }
 
@@ -1053,13 +1064,7 @@ function registerProjectIpcHandlers(deps) {
       if (!result.canceled && result.filePath) {
         rememberApprovedDialogPaths(result);
         const safeFilePath = assertAllowedFileAccess(app, result.filePath, { operation: 'save project file' });
-        // Ensure the parent directory exists
-        const parentDir = path.dirname(safeFilePath);
-        if (!fs.existsSync(parentDir)) {
-          fs.mkdirSync(parentDir, { recursive: true });
-        }
-
-        fs.writeFileSync(safeFilePath, content, 'utf8');
+        await writeProjectMetadata(safeFilePath, content);
         console.log(`✅ Project saved: ${safeFilePath}`);
         return { success: true, filePath: safeFilePath };
       }
@@ -1080,14 +1085,7 @@ function registerProjectIpcHandlers(deps) {
       }
       const safeFilePath = assertAllowedFileAccess(app, filePath, { operation: 'save project file directly' });
 
-      // Ensure the parent directory exists
-      const parentDir = path.dirname(safeFilePath);
-      if (!fs.existsSync(parentDir)) {
-        fs.mkdirSync(parentDir, { recursive: true });
-      }
-
-      // Write the file directly, without showing a dialog
-      fs.writeFileSync(safeFilePath, content, 'utf8');
+      await writeProjectMetadata(safeFilePath, content);
       console.log(`✅ Project saved directly: ${safeFilePath}`);
       return { success: true, filePath: safeFilePath };
     } catch (error) {
@@ -1346,25 +1344,10 @@ function registerProjectIpcHandlers(deps) {
       const safeFilePath = assertAllowedFileAccess(app, filePath, { operation: 'save project to specific file' });
       console.log(`💾 Saving project file to: ${safeFilePath}`);
 
-      // Ensure the directory exists
-      const dirPath = path.dirname(safeFilePath);
-      if (!fs.existsSync(dirPath)) {
-        console.log(`📁 Creating directory: ${dirPath}`);
-        fs.mkdirSync(dirPath, { recursive: true });
-      }
+      await writeProjectMetadata(safeFilePath, content);
 
-      // Write the file
-      fs.writeFileSync(safeFilePath, content, 'utf8');
-
-      // Verify that the file was created successfully
-      if (fs.existsSync(safeFilePath)) {
-        const stats = fs.statSync(safeFilePath);
-        console.log(`✅ Project file saved successfully: ${safeFilePath}`);
-        console.log(`📊 File size: ${stats.size} bytes`);
-        return { success: true, filePath: safeFilePath, size: stats.size };
-      } else {
-        throw new Error('File was not created successfully');
-      }
+      const stats = await fs.promises.stat(safeFilePath);
+      return { success: true, filePath: safeFilePath, size: stats.size };
     } catch (error) {
       console.error('❌ Error saving project to specific file:', error);
       return {

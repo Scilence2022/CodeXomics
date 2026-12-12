@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { runInNewContext } from 'vm';
+import { chatFileForSender, mergeEditedFields } from '../../src/main/config-persistence.js';
 import configurationCredentials from '../../src/shared/configuration-credentials.js';
 import GeneralSettingsManager from '../../src/renderer/modules/GeneralSettingsManager.js';
 
@@ -318,5 +319,32 @@ describe('Literature settings', () => {
     expect(window.settingsCenter.open).toHaveBeenCalledWith('ai.literature');
     expect(document.getElementById('literatureSettingsModal')).toBeNull();
     delete window.settingsCenter;
+  });
+});
+
+describe('concurrent genome windows', () => {
+  it('preserves unrelated changes, array replacements and explicit field deletions', () => {
+    const { ConfigManager } = loadConfigManager();
+    const initial = { provider: { model: 'old', enabled: false, obsolete: 1 }, list: [1] };
+    const a = { ...initial, provider: { ...initial.provider, model: 'new' }, list: [2] };
+    const b = { ...initial, provider: { model: 'old', enabled: true } };
+    const stored = mergeEditedFields(initial, a, ConfigManager.editedFields(initial, a));
+    expect(mergeEditedFields(stored, b, ConfigManager.editedFields(initial, b))).toEqual({
+      provider: { model: 'new', enabled: true },
+      list: [2],
+    });
+    expect(mergeEditedFields(stored, initial, ConfigManager.editedFields(initial, initial))).toBe(stored);
+  });
+
+  it('keeps the primary chat file and restores each additional slot after restart', () => {
+    const file = (slot, stamp) => {
+      const sender = {};
+      const registry = new Map([[`win_${slot}_${stamp}`, { window: { webContents: sender } }]]);
+      return chatFileForSender('config', registry, sender);
+    };
+    expect(file(1, 10)).toBe(path.join('config', 'chat-history.json'));
+    expect(file(2, 10)).not.toBe(file(1, 10));
+    expect(file(2, 10)).toBe(file(2, 11));
+    expect(() => chatFileForSender('config', new Map(), {})).toThrow();
   });
 });

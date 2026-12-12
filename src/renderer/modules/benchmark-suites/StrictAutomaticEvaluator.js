@@ -1437,10 +1437,11 @@ class StrictAutomaticEvaluator {
       errors.push(`Tool sequence mismatch: unexpected observed call ${index + 1} '${calls[index].tool_name}'`);
     }
     errors.push(...this.formatArgumentErrors(argumentMatches, calls));
-    if (!stateVerified)
+    if (!stateVerified) {
       errors.push(
         'Tab outcomes do not verify switching to and closing the newly opened tab, then returning to the original tab'
       );
+    }
     schemaChecks.forEach((check, index) => {
       if (!check.valid) {
         const reasons = check.errors.length > 0 ? check.errors.join('; ') : 'registered JSON Schema rejected the call';

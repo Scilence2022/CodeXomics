@@ -670,8 +670,9 @@ class PrimerLibraryUI {
   _bindSiteNavigation(host) {
     host.addEventListener('click', event => {
       const site = event.target.closest('[data-site-chr]');
-      if (site)
+      if (site) {
         this._navigateToSite(site.dataset.siteChr, Number(site.dataset.siteStart), Number(site.dataset.siteEnd));
+      }
     });
   }
 

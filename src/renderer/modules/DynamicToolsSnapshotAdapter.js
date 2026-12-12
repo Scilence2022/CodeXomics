@@ -1522,8 +1522,9 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
           !ToolRetrievalLanguage.hasNonEnglishText(clause) ||
           ToolRetrievalLanguage.isInstructional(clause) ||
           ToolRetrievalLanguage.isNegative(clause)
-        )
+        ) {
           return false;
+        }
         const [first = 0, second = 0] = retrieval.ranked.map(entry => entry.clauseScores[index]).sort((a, b) => b - a);
         return first < 24 || first < second * 1.25;
       });

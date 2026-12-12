@@ -207,8 +207,9 @@ const RequestLanguage = (() => {
     if (
       /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text) &&
       !/(?:ください|下さい|お願いします|해요|주세요|주십시오|세요)\s*[。.！!？?]*$/u.test(text)
-    )
+    ) {
       return null;
+    }
     const action = workspaceActions.find(
       ([, verb, target, extra]) => verb.test(text) && target.test(text) && (!extra || extra.test(text))
     );
