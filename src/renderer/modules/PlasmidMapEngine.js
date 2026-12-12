@@ -1579,6 +1579,8 @@ class PlasmidMapEngine {
     clone.setAttribute('width', vbW);
     clone.setAttribute('height', vbH);
     clone.removeAttribute('style');
+    clone.removeAttribute('tabindex');
+    clone.removeAttribute('aria-describedby');
     clone.querySelector('#plasmidMapStage')?.removeAttribute('transform');
 
     // Remove transient interactive overlays from publication export.

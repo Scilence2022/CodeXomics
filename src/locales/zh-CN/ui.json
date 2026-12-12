@@ -72,7 +72,7 @@
     "Rotate clockwise": "顺时针旋转",
     "Zoom map": "缩放图谱",
     "Reset zoom": "重置缩放",
-    "Scroll to zoom · Drag empty space to pan · Shift+drag to rotate · Drag the backbone to select bases": "滚轮缩放 · 拖动空白处平移 · Shift+拖动旋转 · 沿骨架拖动选择碱基",
+    "Scroll or +/− to zoom · Drag or arrows to pan · Shift+drag or [ ] to rotate · Drag backbone to select · Home to reset": "滚轮或 +/− 缩放 · 拖动空白处或方向键平移 · Shift+拖动或 [ ] 旋转 · 沿骨架拖动选择碱基 · Home 复位",
     "Plasmid inspector": "质粒检查器",
     "Plasmid inspector tabs": "质粒检查器标签页",
     "Features": "特征",

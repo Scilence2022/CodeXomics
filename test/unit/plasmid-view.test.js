@@ -240,6 +240,76 @@ describe('Plasmid view', () => {
     expect(el('plasmidMapStage').hasAttribute('transform')).toBe(false);
   });
 
+  it('keeps both toolbars in sync and limits keyboard navigation to the map', async () => {
+    const { view } = attachView(await parse(fixture));
+    el('plasmidModeBtn').click();
+    const map = el('plasmidMap');
+    const key = (key, options = {}) =>
+      map.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options }));
+    expect(map.tabIndex).toBe(0);
+    expect(key('+', { ctrlKey: true })).toBe(true);
+    expect(view.zoom).toBe(1);
+    expect(key('+')).toBe(false);
+    key('[');
+    key('ArrowRight');
+    expect(view.pan.x).toBeGreaterThan(0);
+    expect(el('plasmidMapRotateReset').textContent).toBe('315°');
+    expect(el('plasmidMapZoomReset').textContent).toBe('125%');
+    el('plasmidMapZoomReset').click();
+    expect(view.pan.x).toBe(0);
+    expect(el('plasmidZoomReset').textContent).toBe('100%');
+    expect(view.rotationDeg).toBe(315);
+    view.setZoom(5);
+    expect(el('plasmidMapZoomIn').disabled).toBe(true);
+    expect(el('plasmidZoomIn').disabled).toBe(true);
+    el('plasmidMapRotateReset').click();
+    expect(view.rotationDeg).toBe(0);
+    expect(view.zoom).toBe(2.25);
+    view.setZoom(0);
+    expect(el('plasmidMapZoomOut').disabled).toBe(true);
+    expect(el('plasmidZoomOut').disabled).toBe(true);
+    key(']');
+    key('Home');
+    expect(view.zoom).toBe(1);
+    expect(view.rotationDeg).toBe(0);
+    expect(el('plasmidMapZoomOut').disabled).toBe(false);
+  });
+
+  it('batches rotation redraws, flushes on release and clears interrupted gestures', async () => {
+    const { view } = attachView(await parse(fixture));
+    el('plasmidModeBtn').click();
+    const map = el('plasmidMap');
+    const surface = map.closest('.plasmid-map-stage');
+    vi.spyOn(map, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 640, height: 460 });
+    const render = vi.spyOn(view, 'renderMapLayers');
+    const frame = vi.fn(() => 17);
+    const cancel = vi.fn();
+    vi.stubGlobal('requestAnimationFrame', frame);
+    vi.stubGlobal('cancelAnimationFrame', cancel);
+    try {
+      pointer(map, 'pointerdown', 320, 100, { shiftKey: true });
+      pointer(surface, 'pointermove', 450, 230);
+      pointer(surface, 'pointermove', 320, 360);
+      expect(frame).toHaveBeenCalledOnce();
+      expect(render).not.toHaveBeenCalled();
+      expect(el('plasmidMapRotateReset').textContent).toBe('180°');
+      frame.mock.calls[0][0]();
+      expect(render).toHaveBeenCalledOnce();
+      pointer(surface, 'pointermove', 190, 230);
+      pointer(surface, 'pointerup', 190, 230);
+      expect(cancel).toHaveBeenCalledWith(17);
+      expect(render).toHaveBeenCalledTimes(2);
+      expect(view.rotationDeg).toBe(270);
+      pointer(map, 'pointerdown', 50, 50);
+      expect(surface.classList.contains('is-panning')).toBe(true);
+      el('plasmidModeBtn').click();
+      expect(surface.classList.contains('is-panning')).toBe(false);
+      expect(view._mapPan).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('rotates around the plasmid center on Shift+drag without panning or selecting backbone', async () => {
     const browser = await parse(fixture);
     const { view } = attachView(browser);
@@ -659,6 +729,8 @@ describe('Plasmid view', () => {
     expect(svgPath).toBe('/fixtures/pCLONE.svg');
     expect(svgContent).toContain('<?xml version="1.0" encoding="UTF-8"?>');
     expect(svgContent).toContain('<style>');
+    expect(svgContent).not.toContain('plasmidMapHint');
+    expect(svgContent).not.toContain('tabindex=');
     expect(svgContent).not.toContain('id="plasmidViewportArc"');
     expect(svgContent).not.toContain('id="plasmidSelectionOverlay"');
     expect(svgContent).not.toContain('id="plasmidMapStage" transform=');

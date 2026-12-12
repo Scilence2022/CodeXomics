@@ -13,6 +13,8 @@
 class PlasmidView {
   static CENTER_X = 320;
   static CENTER_Y = 230;
+  static MIN_ZOOM = 0.75;
+  static MAX_ZOOM = 2.25;
   static BACKBONE_R = 138;
   static VIEWBOX_W = 640;
   static VIEWBOX_H = 460;
@@ -108,6 +110,8 @@ class PlasmidView {
     this._laneLayout = null;
     this._primerMaxOuterR = 0;
     this._dragState = null;
+    this._mapPan = null;
+    this._rotationFrame = null;
     this._mapRotate = null;
     this._suppressNextClick = false;
 
@@ -126,6 +130,8 @@ class PlasmidView {
       'exportPlasmidPngBtn',
       'plasmidSettingsBtn',
       'plasmidViewMapActions',
+      'plasmidMapZoomReset',
+      'plasmidMapRotateReset',
       'plasmidMapZoomIn',
       'plasmidMapZoomOut',
       'plasmidMapRotateCW',
@@ -283,7 +289,9 @@ class PlasmidView {
     for (const button of [el.plasmidRotateCW, el.plasmidMapRotateCW]) {
       button?.addEventListener('click', () => this.setRotation(this.rotationDeg + 45));
     }
-    el.plasmidRotateReset?.addEventListener('click', () => this.setRotation(0));
+    for (const button of [el.plasmidRotateReset, el.plasmidMapRotateReset]) {
+      button?.addEventListener('click', () => this.setRotation(0));
+    }
 
     for (const button of [el.plasmidZoomOut, el.plasmidMapZoomOut]) {
       button?.addEventListener('click', () => this.setZoom(this.zoom - 0.25));
@@ -291,20 +299,23 @@ class PlasmidView {
     for (const button of [el.plasmidZoomIn, el.plasmidMapZoomIn]) {
       button?.addEventListener('click', () => this.setZoom(this.zoom + 0.25));
     }
-    el.plasmidZoomReset?.addEventListener('click', () => this.resetZoomAndPan());
+    for (const button of [el.plasmidZoomReset, el.plasmidMapZoomReset]) {
+      button?.addEventListener('click', () => this.resetZoomAndPan());
+    }
     el.plasmidMapReset?.addEventListener('click', () => {
       this.resetZoomAndPan();
       if (this.rotationDeg !== 0) this.setRotation(0);
     });
     el.plasmidMapExportSvg?.addEventListener('click', () => void this.exportSvg());
 
+    el.plasmidMap?.addEventListener('keydown', event => this._handleMapKey(event));
     const mapSurface = el.plasmidMap?.closest('.plasmid-map-stage');
     mapSurface?.addEventListener(
       'wheel',
       event => {
         if (!event.deltaY || !this.active || !this.circular) return;
         event.preventDefault();
-        if (this._dragState || this._mapRotate) return;
+        if (this._dragState || this._mapRotate || this._mapPan) return;
         const anchor = this._clientToViewBoxPoint(event.clientX, event.clientY);
         this.setZoom(this.zoom + (event.deltaY < 0 ? 0.15 : -0.15), anchor);
       },
@@ -320,6 +331,7 @@ class PlasmidView {
         }
         if (this._mapRotate?.pointerId === event.pointerId) {
           const moved = this._mapRotate.moved;
+          this._flushRotation();
           this._mapRotate = null;
           mapSurface.classList.remove('is-rotating');
           if (this.elements.plasmidHoverCoord) this.elements.plasmidHoverCoord.hidden = true;
@@ -478,25 +490,83 @@ class PlasmidView {
     return PlasmidView.getEngine().arcPath(start, span, length, radius, cx, cy, rotationDeg);
   }
 
-  setRotation(deg) {
-    this.rotationDeg = ((deg % 360) + 360) % 360;
-    if (this.elements.plasmidRotateReset) {
-      this.elements.plasmidRotateReset.textContent = `${Math.round(this.rotationDeg) % 360}°`;
+  _handleMapKey(event) {
+    if (!this.active || !this.circular || this._mapRotate || this._mapPan || this._dragState) return;
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    const el = this.elements;
+    const buttons = {
+      '+': el.plasmidMapZoomIn,
+      '=': el.plasmidMapZoomIn,
+      '-': el.plasmidMapZoomOut,
+      '[': el.plasmidMapRotateCCW,
+      ']': el.plasmidMapRotateCW,
+      Home: el.plasmidMapReset,
+    };
+    const offsets = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] };
+    if (!Object.hasOwn(buttons, event.key) && !Object.hasOwn(offsets, event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this._hideTooltip();
+    if (buttons[event.key]) {
+      buttons[event.key].click();
+    } else {
+      const [dx, dy] = offsets[event.key];
+      this.pan.x += dx;
+      this.pan.y += dy;
+      this._updateMapTransform();
     }
+  }
+
+  setRotation(deg) {
+    const rotation = ((deg % 360) + 360) % 360;
+    if (rotation === this.rotationDeg) return;
+    this.rotationDeg = rotation;
+    const el = this.elements;
+    const label = `${Math.round(rotation) % 360}°`;
+    for (const button of [el.plasmidRotateReset, el.plasmidMapRotateReset]) {
+      if (button) button.textContent = label;
+    }
+    // Keep the readouts live, but lay out SVG labels at most once per drag frame.
+    if (this._mapRotate && typeof requestAnimationFrame === 'function') {
+      this._rotationFrame ??= requestAnimationFrame(() => {
+        this._rotationFrame = null;
+        this._renderRotation();
+      });
+    } else {
+      this._renderRotation();
+    }
+  }
+
+  _flushRotation() {
+    if (this._rotationFrame === null) return;
+    cancelAnimationFrame(this._rotationFrame);
+    this._rotationFrame = null;
+    this._renderRotation();
+  }
+
+  _renderRotation() {
     this.renderMapLayers();
     this.updateSelectionOverlay();
   }
 
   setZoom(nextZoom, anchor = null) {
-    const zoom = Math.max(0.75, Math.min(2.25, Math.round(nextZoom * 100) / 100));
+    const { MIN_ZOOM, MAX_ZOOM } = PlasmidView;
+    const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(nextZoom * 100) / 100));
     if (anchor && zoom !== this.zoom) {
       const ratio = 1 - zoom / this.zoom;
       this.pan.x += (anchor.x - PlasmidView.CENTER_X - this.pan.x) * ratio;
       this.pan.y += (anchor.y - PlasmidView.CENTER_Y - this.pan.y) * ratio;
     }
     this.zoom = zoom;
-    if (this.elements.plasmidZoomReset) {
-      this.elements.plasmidZoomReset.textContent = `${Math.round(this.zoom * 100)}%`;
+    const el = this.elements;
+    for (const button of [el.plasmidZoomReset, el.plasmidMapZoomReset]) {
+      if (button) button.textContent = `${Math.round(zoom * 100)}%`;
+    }
+    for (const button of [el.plasmidZoomIn, el.plasmidMapZoomIn]) {
+      if (button) button.disabled = zoom === MAX_ZOOM;
+    }
+    for (const button of [el.plasmidZoomOut, el.plasmidMapZoomOut]) {
+      if (button) button.disabled = zoom === MIN_ZOOM;
     }
     this._updateMapTransform();
   }
@@ -628,9 +698,7 @@ class PlasmidView {
     if (el.plasmidViewMapActions) el.plasmidViewMapActions.hidden = !(open && circular);
     if (!open) {
       el.plasmidEnzymeFilterPopover?.hidePopover?.();
-      this._dragState = null;
-      this._mapRotate = null;
-      this._hideTooltip();
+      this._clearMapGestures();
       return;
     }
 
@@ -640,9 +708,7 @@ class PlasmidView {
       this.tab !== tab ||
       this.sequenceLength !== length;
     if (contextChanged) {
-      this._dragState = null;
-      this._mapRotate = null;
-      this._hideTooltip();
+      this._clearMapGestures();
       this.selectedFeature = null;
       this.selectedEnzymeName = null;
       this.highlightedFragmentIndex = -1;
@@ -663,6 +729,7 @@ class PlasmidView {
     if (el.plasmidViewBody) el.plasmidViewBody.hidden = !circular;
     if (el.plasmidExpandToggle) el.plasmidExpandToggle.hidden = !circular;
     if (!circular) {
+      this._clearMapGestures();
       el.plasmidEnzymeFilterPopover?.hidePopover?.();
       return;
     }
@@ -1976,6 +2043,15 @@ class PlasmidView {
       x: cx + (point.x - cx - this.pan.x) / this.zoom,
       y: cy + (point.y - cy - this.pan.y) / this.zoom,
     };
+  }
+
+  _clearMapGestures() {
+    this._flushRotation();
+    this._dragState = null;
+    this._mapRotate = null;
+    this._mapPan = null;
+    this.elements.plasmidMap?.closest('.plasmid-map-stage')?.classList.remove('is-panning', 'is-rotating');
+    this._hideTooltip();
   }
 
   _startMapPan(event) {

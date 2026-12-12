@@ -2181,46 +2181,68 @@
                   data-i18n-copy-attrs="aria-label"
                   hidden
                 >
-                  <button
-                    id="plasmidMapZoomOut"
-                    type="button"
-                    class="btn genome-toolbar-button"
-                    aria-label="Zoom out"
-                    data-tooltip="Zoom out"
-                    data-i18n-copy-attrs="aria-label data-tooltip"
-                  >
-                    <i class="fas fa-search-minus" aria-hidden="true"></i>
-                  </button>
-                  <button
-                    id="plasmidMapZoomIn"
-                    type="button"
-                    class="btn genome-toolbar-button"
-                    aria-label="Zoom in"
-                    data-tooltip="Zoom in"
-                    data-i18n-copy-attrs="aria-label data-tooltip"
-                  >
-                    <i class="fas fa-search-plus" aria-hidden="true"></i>
-                  </button>
-                  <button
-                    id="plasmidMapRotateCCW"
-                    type="button"
-                    class="btn genome-toolbar-button"
-                    aria-label="Rotate counter-clockwise"
-                    data-tooltip="Rotate counter-clockwise"
-                    data-i18n-copy-attrs="aria-label data-tooltip"
-                  >
-                    <i class="fas fa-undo" aria-hidden="true"></i>
-                  </button>
-                  <button
-                    id="plasmidMapRotateCW"
-                    type="button"
-                    class="btn genome-toolbar-button"
-                    aria-label="Rotate clockwise"
-                    data-tooltip="Rotate clockwise"
-                    data-i18n-copy-attrs="aria-label data-tooltip"
-                  >
-                    <i class="fas fa-redo" aria-hidden="true"></i>
-                  </button>
+                  <div class="plasmid-map-stepper">
+                    <button
+                      id="plasmidMapZoomOut"
+                      type="button"
+                      class="btn genome-toolbar-button"
+                      aria-label="Zoom out"
+                      data-tooltip="Zoom out"
+                      data-i18n-copy-attrs="aria-label data-tooltip"
+                    >
+                      <i class="fas fa-search-minus" aria-hidden="true"></i>
+                    </button>
+                    <button
+                      id="plasmidMapZoomReset"
+                      type="button"
+                      class="plasmid-step-btn plasmid-map-readout"
+                      title="Reset zoom"
+                      data-i18n-copy-attrs="title"
+                    >
+                      100%
+                    </button>
+                    <button
+                      id="plasmidMapZoomIn"
+                      type="button"
+                      class="btn genome-toolbar-button"
+                      aria-label="Zoom in"
+                      data-tooltip="Zoom in"
+                      data-i18n-copy-attrs="aria-label data-tooltip"
+                    >
+                      <i class="fas fa-search-plus" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                  <div class="plasmid-map-stepper">
+                    <button
+                      id="plasmidMapRotateCCW"
+                      type="button"
+                      class="btn genome-toolbar-button"
+                      aria-label="Rotate counter-clockwise"
+                      data-tooltip="Rotate counter-clockwise"
+                      data-i18n-copy-attrs="aria-label data-tooltip"
+                    >
+                      <i class="fas fa-undo" aria-hidden="true"></i>
+                    </button>
+                    <button
+                      id="plasmidMapRotateReset"
+                      type="button"
+                      class="plasmid-step-btn plasmid-map-readout"
+                      title="Reset rotation"
+                      data-i18n-copy-attrs="title"
+                    >
+                      0°
+                    </button>
+                    <button
+                      id="plasmidMapRotateCW"
+                      type="button"
+                      class="btn genome-toolbar-button"
+                      aria-label="Rotate clockwise"
+                      data-tooltip="Rotate clockwise"
+                      data-i18n-copy-attrs="aria-label data-tooltip"
+                    >
+                      <i class="fas fa-redo" aria-hidden="true"></i>
+                    </button>
+                  </div>
                   <button
                     id="plasmidMapReset"
                     type="button"
@@ -2270,6 +2292,8 @@
                   <div class="plasmid-map-stage">
                     <svg
                       id="plasmidMap"
+                      tabindex="0"
+                      aria-describedby="plasmidMapHint"
                       viewBox="0 0 640 460"
                       role="img"
                       aria-label="Circular sequence map"
@@ -2378,7 +2402,7 @@
                       </div>
                     </div>
                     <p id="plasmidMapHint" class="plasmid-map-hint" data-i18n-copy>
-                      Scroll to zoom · Drag empty space to pan · Shift+drag to rotate · Drag the backbone to select bases
+                      Scroll or +/− to zoom · Drag or arrows to pan · Shift+drag or [ ] to rotate · Drag backbone to select · Home to reset
                     </p>
                   </div>
                 </div>

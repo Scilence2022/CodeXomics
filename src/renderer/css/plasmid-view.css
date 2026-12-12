@@ -13,23 +13,7 @@
   display: none !important;
 }
 
-.plasmid-view {
-  --plasmid-surface: var(--bg-primary, #ffffff);
-  --plasmid-panel: var(--bg-secondary, #f8fafc);
-  --plasmid-elevated: var(--bg-tertiary, #f1f5f9);
-  --plasmid-border: var(--border-color, #e2e8f0);
-  --plasmid-forward: #3b82f6;
-  --plasmid-reverse: #10b981;
-  --plasmid-unknown: #64748b;
-  --plasmid-selection: #2563eb;
-  --plasmid-digest: #06b6d4;
-  --plasmid-enzyme: #0369a1;
-  --plasmid-enzyme-unique: #be123c;
-  --plasmid-primer: #7c3aed;
-  --plasmid-danger: #dc2626;
-  --plasmid-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
-}
-
+.plasmid-view,
 .plasmid-sidebar-controls,
 .plasmid-analysis-content {
   --plasmid-surface: var(--bg-primary, #ffffff);
@@ -107,6 +91,46 @@
 
 .plasmid-view-actions {
   margin-bottom: 8px;
+}
+
+.plasmid-map-stepper {
+  display: inline-flex;
+  flex: none;
+  align-items: stretch;
+  border-radius: var(--radius-md, 6px);
+  background: var(--plasmid-surface);
+  box-shadow: inset 0 0 0 1px var(--plasmid-border);
+}
+
+.plasmid-map-stepper .btn.genome-toolbar-button {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.plasmid-map-stepper .plasmid-map-readout {
+  height: auto;
+  min-width: 52px;
+  border-inline: 1px solid var(--plasmid-border);
+  color: var(--text-primary);
+  font-family: var(--plasmid-mono);
+}
+
+.plasmid-map-stepper button:enabled:hover {
+  background: var(--plasmid-elevated);
+  color: var(--primary-color, #2563eb);
+}
+
+.plasmid-map-stepper button:disabled,
+.plasmid-step-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+#plasmidMap:focus-visible,
+.plasmid-map-stepper button:focus-visible {
+  outline: 2px solid var(--primary-color, #2563eb);
+  outline-offset: -2px;
 }
 
 .plasmid-statistics:not([hidden]) {
