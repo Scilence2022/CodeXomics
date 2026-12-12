@@ -709,16 +709,19 @@ class PlasmidMapEngine {
   /**
    * Packs bound primers into non-overlapping concentric lanes outside the plasmid
    * DNA circle (`baseR`). Accounts for the minimum visual angular sweep of short
-   * oligos so adjacent half-arrows never collide.
+   * oligos and optional outer feature `obstacles` so primers hug the backbone
+   * closely where space is open and step outside overlapping outer features.
    */
   static assignPrimerLanes(primers, length, options = {}) {
     const {
-      baseR = 152,
+      baseR = 142,
       shaftWidth = 1.8,
       barbHeight = 4.2,
       laneGap = 2.8,
+      obstacleGap = 3,
       minSweep = 0.075,
       padRad = 0.02,
+      obstacles = [],
     } = options;
 
     const laneMap = new Map();
@@ -731,6 +734,13 @@ class PlasmidMapEngine {
     const minSpanBases = (minSweep / (Math.PI * 2)) * length;
     const padBases = (padRad / (Math.PI * 2)) * length;
 
+    const wrapInterval = (lo, hi) => {
+      if (hi - lo >= length) return [[0, length]];
+      if (lo < 0) return [[0, hi], [length + lo, length]];
+      if (hi > length) return [[lo, length], [0, hi - length]];
+      return [[lo, hi]];
+    };
+
     const toIntervals = primer => {
       const rawStart0 = primer.start - 1;
       const rawSpan = Math.max(1, primer.end - primer.start + 1);
@@ -740,20 +750,15 @@ class PlasmidMapEngine {
         s -= (minSpanBases - span) / 2;
         span = minSpanBases;
       }
-      const lo = s - padBases;
-      const hi = s + span + padBases;
-      const intervals = [];
-      if (hi - lo >= length) {
-        intervals.push([0, length]);
-      } else if (lo < 0) {
-        intervals.push([0, hi], [length + lo, length]);
-      } else if (hi > length) {
-        intervals.push([lo, length], [0, hi - length]);
-      } else {
-        intervals.push([lo, hi]);
-      }
-      return intervals;
+      return wrapInterval(s - padBases, s + span + padBases);
     };
+
+    const normalizedObstacles = obstacles
+      .filter(obs => obs && Number.isFinite(obs.outerR) && Array.isArray(obs.segments) && obs.segments.length)
+      .map(obs => ({
+        outerR: obs.outerR,
+        intervals: obs.segments.flatMap(seg => wrapInterval(seg.start - 1 - padBases, seg.end + padBases)),
+      }));
 
     const overlaps = (aList, bList) => {
       for (const [a0, a1] of aList) {
@@ -772,29 +777,40 @@ class PlasmidMapEngine {
     }));
     indexed.sort((a, b) => a.start - b.start || b.strand - a.strand || a.index - b.index);
 
-    const lanes = [];
+    const placedItems = [];
     let maxOuterR = baseR;
+    let maxLane = -1;
 
     for (const item of indexed) {
-      let placed = -1;
-      for (let l = 0; l < lanes.length; l++) {
-        if (!lanes[l].some(existing => overlaps(item.intervals, existing))) {
-          lanes[l].push(item.intervals);
-          placed = l;
-          break;
+      let candidateR = baseR;
+      for (const obs of normalizedObstacles) {
+        if (overlaps(item.intervals, obs.intervals)) {
+          candidateR = Math.max(candidateR, obs.outerR + obstacleGap);
         }
       }
-      if (placed === -1) {
-        placed = lanes.length;
-        lanes.push([item.intervals]);
+
+      let shifted = true;
+      while (shifted) {
+        shifted = false;
+        for (const existing of placedItems) {
+          if (!overlaps(item.intervals, existing.intervals)) continue;
+          if (candidateR < existing.outerR + laneGap && existing.innerR < candidateR + glyphHeight + laneGap) {
+            candidateR = existing.outerR + laneGap;
+            shifted = true;
+          }
+        }
       }
-      const innerR = baseR + placed * step;
+
+      const innerR = candidateR;
       const outerR = innerR + glyphHeight;
-      laneMap.set(item.index, { lane: placed, innerR, outerR, midR: innerR + glyphHeight / 2 });
+      const lane = Math.max(0, Math.round((innerR - baseR) / step));
+      placedItems.push({ intervals: item.intervals, innerR, outerR });
+      laneMap.set(item.index, { lane, innerR, outerR, midR: innerR + glyphHeight / 2 });
       if (outerR > maxOuterR) maxOuterR = outerR;
+      if (lane > maxLane) maxLane = lane;
     }
 
-    return { laneMap, laneCount: lanes.length, maxOuterR };
+    return { laneMap, laneCount: maxLane + 1, maxOuterR };
   }
 
   /**

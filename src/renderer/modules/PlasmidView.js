@@ -1170,14 +1170,26 @@ class PlasmidView {
     el.plasmidMapFeatures?.replaceChildren(featureFrag);
     el.plasmidMapConnectors?.replaceChildren(connectorFrag);
 
-    // 6. Bound primers overlay (outer-ring half-arrows with collision-free lanes)
+    // 6. Bound primers overlay (outer-ring half-arrows hugging the DNA backbone,
+    // stepping outward only where they locally overlap outer-strand features)
+    const outerFeatureObstacles = [];
+    if (this.showPrimers && this.primers.length) {
+      for (const [visibleIndex, entry] of visibleFeatures.entries()) {
+        const lane = laneLayout.laneMap.get(visibleIndex);
+        if (lane && lane.outerR > backboneR) {
+          outerFeatureObstacles.push({ segments: entry.segments, outerR: lane.outerR });
+        }
+      }
+    }
     const primerLayout =
       this.showPrimers && this.primers.length
         ? this.engine.assignPrimerLanes(this.primers, length, {
-            baseR: laneLayout.maxOuterR + 4,
+            baseR: backboneR + 4,
             shaftWidth: 1.8,
             barbHeight: 4.2,
             laneGap: 2.8,
+            obstacleGap: 3,
+            obstacles: outerFeatureObstacles,
           })
         : { laneMap: new Map(), laneCount: 0, maxOuterR: laneLayout.maxOuterR };
     this._primerMaxOuterR = primerLayout.maxOuterR;

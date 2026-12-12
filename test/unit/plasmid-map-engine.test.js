@@ -295,5 +295,21 @@ describe('PlasmidMapEngine', () => {
     expect(dRev).toMatch(/^M /);
     expect(dRev).toMatch(/Z$/);
     expect(dRev).not.toContain('NaN');
+
+    // Local obstacle avoidance: primers hug baseR where open, stepping outside only where overlapping an outer feature
+    const withObstacles = PlasmidMapEngine.assignPrimerLanes(
+      [
+        { start: 100, end: 120, strand: 1 }, // overlaps outer feature at 80..150
+        { start: 500, end: 520, strand: 1 }, // clear region -> hugs backbone baseR
+      ],
+      1000,
+      {
+        baseR: 142,
+        obstacleGap: 3,
+        obstacles: [{ segments: [{ start: 80, end: 150 }], outerR: 154 }],
+      }
+    );
+    expect(withObstacles.laneMap.get(0).innerR).toBe(157);
+    expect(withObstacles.laneMap.get(1).innerR).toBe(142);
   });
 });

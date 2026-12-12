@@ -121,13 +121,18 @@
 }
 
 #sequenceContent:not(.vscode-sequence-editor) {
-  padding-inline: 8px;
+  background: var(--bg-secondary, #f8f9fa) !important;
+  padding: 0 8px 12px;
 }
 
 #sequenceContent .detailed-sequence-view {
   --sequence-coordinate-gap: 6px;
+  background: transparent;
+  border-radius: 0;
+  margin-top: 0;
+  margin-bottom: 0;
   margin-inline: var(--sequence-wrap-inset, 0px);
-  padding-inline: 0;
+  padding: 8px 0 12px;
 }
 
 #sequenceContent .detailed-sequence-view .sequence-position {
@@ -1099,7 +1104,7 @@
   font-family: 'Courier New', monospace !important;
   font-size: 14px !important;
   line-height: var(--sequence-line-ratio, 1.8) !important;
-  background: rgba(255, 255, 255, 0.9) !important;
+  background: var(--bg-secondary, #f8f9fa) !important;
   color: inherit !important;
   overflow-y: auto !important;
   position: relative !important;
