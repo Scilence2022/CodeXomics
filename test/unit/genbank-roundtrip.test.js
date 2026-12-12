@@ -1,14 +1,14 @@
-import { rendererSource } from '../helpers/renderer-scripts.js';
+import { runRendererScripts } from '../helpers/renderer-scripts.js';
 import { describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
-import { runInNewContext } from 'node:vm';
+import { createContext } from 'node:vm';
 
 const require = createRequire(import.meta.url);
 const FileManager = require('../../src/renderer/modules/FileManager.js');
 const ExportManager = require('../../src/renderer/modules/ExportManager.js');
 const GenBankExporter = require('../../src/renderer/modules/export/GenBankExporter.js');
 const actionSandbox = { window: {}, console, GenBankExporter };
-runInNewContext(rendererSource('modules/ActionManager.js', 'actions'), actionSandbox);
+runRendererScripts('modules/ActionManager.js', 'actions', createContext(actionSandbox));
 
 function createActionManager(browser) {
   return Object.assign(Object.create(actionSandbox.window.ActionManager.prototype), { genomeBrowser: browser });

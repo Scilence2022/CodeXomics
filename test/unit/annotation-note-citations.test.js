@@ -1,38 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import fs from 'node:fs';
-import path from 'node:path';
-import vm from 'node:vm';
-
-// renderer-modular.js is a classic script with no exports, so the citation helpers are
-// lifted out of the class body by line range (Prettier keeps the indentation stable).
-const rendererSource = fs.readFileSync(path.join(process.cwd(), 'src/renderer/renderer-modular.js'), 'utf8');
-const rendererLines = rendererSource.split('\n');
-
-function extractMethod(name) {
-  const start = rendererLines.findIndex(line => line.startsWith(`  ${name}(`));
-  expect(start, `method ${name} not found`).toBeGreaterThan(-1);
-  const end = rendererLines.findIndex((line, index) => index > start && line === '  }');
-  expect(end, `method ${name} has no closing brace`).toBeGreaterThan(start);
-  return rendererLines.slice(start, end + 1).join('\n');
-}
+import AnnotationCitations from '../../src/renderer/modules/browser/AnnotationCitations.js';
+import GeneLinks from '../../src/renderer/modules/browser/GeneLinks.js';
 
 function createRenderer() {
-  const body = [
-    'processUnifiedCitations',
-    'addUnifiedCitation',
-    'getCitationUrl',
-    'enhanceGeneAttributeWithLinks',
-    'splitAnnotationNoteSections',
-    'renderAnnotationNoteBody',
-    'renderAnnotationNoteSources',
-  ]
-    .map(extractMethod)
-    .join('\n');
-  const Harness = vm.runInNewContext(`(class CitationHarness {
-    constructor() { this.citationCollector = new Map(); this.citationCounter = 0; }
-    ${body}
-  })`);
-  const harness = new Harness();
+  const harness = {
+    citationCollector: new Map(),
+    citationCounter: 0,
+    getCitationUrl: AnnotationCitations.getCitationUrl,
+    enhanceGeneAttributeWithLinks: GeneLinks.enhanceGeneAttributeWithLinks,
+    splitAnnotationNoteSections: AnnotationCitations.splitAnnotationNoteSections,
+    addUnifiedCitation: (...args) => AnnotationCitations.addUnifiedCitation(harness, ...args),
+    processUnifiedCitations: text => AnnotationCitations.processUnifiedCitations(harness, text),
+    renderAnnotationNoteBody: value => AnnotationCitations.renderAnnotationNoteBody(harness, value),
+    renderAnnotationNoteSources: sources => AnnotationCitations.renderAnnotationNoteSources(harness, sources),
+  };
   return {
     harness,
     render: value => harness.processUnifiedCitations(harness.enhanceGeneAttributeWithLinks(value)),

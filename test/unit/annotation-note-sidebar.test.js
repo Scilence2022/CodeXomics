@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { rendererSource } from '../helpers/renderer-scripts.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
 describe('Gene Details annotation note presentation', () => {
   it('places the genome annotation note in General and keeps User Notes separate', () => {
-    const renderer = fs.readFileSync(path.join(process.cwd(), 'src/renderer/renderer-modular.js'), 'utf8');
+    const renderer = rendererSource('renderer-modular.js', 'browser');
     const notesManager = fs.readFileSync(path.join(process.cwd(), 'src/renderer/modules/GeneNotesManager.js'), 'utf8');
     const index = fs.readFileSync(path.join(process.cwd(), 'src/renderer/index.html'), 'utf8');
 
@@ -23,7 +24,7 @@ describe('Gene Details annotation note presentation', () => {
   });
 
   it('visually distinguishes Deep Gene Research notes from the original annotation', () => {
-    const renderer = fs.readFileSync(path.join(process.cwd(), 'src/renderer/renderer-modular.js'), 'utf8');
+    const renderer = rendererSource('renderer-modular.js', 'browser');
     const css = fs.readFileSync(path.join(process.cwd(), 'src/renderer/css/legacy/02-primer-gene-details.css'), 'utf8');
 
     // Research-curated /note values are detected via their provenance clause
@@ -42,7 +43,7 @@ describe('Gene Details annotation note presentation', () => {
   });
 
   it('renders the note bibliography as a footer chip row instead of inline prose', () => {
-    const renderer = fs.readFileSync(path.join(process.cwd(), 'src/renderer/renderer-modular.js'), 'utf8');
+    const renderer = rendererSource('renderer-modular.js', 'browser');
     const css = fs.readFileSync(path.join(process.cwd(), 'src/renderer/css/legacy/02-primer-gene-details.css'), 'utf8');
 
     expect(renderer).toContain('renderAnnotationNoteBody(String(value))');

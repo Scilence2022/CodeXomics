@@ -1,4 +1,4 @@
-import { rendererSource } from '../helpers/renderer-scripts.js';
+import { rendererSource, runRendererScripts } from '../helpers/renderer-scripts.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -89,7 +89,7 @@ beforeAll(() => {
   });
 
   loadRendererClass('src/renderer/modules/GenomeDataProxy.js');
-  vm.runInContext(rendererSource('modules/ActionManager.js', 'actions'), vmContext);
+  runRendererScripts('modules/ActionManager.js', 'actions', vmContext);
   vmContext.GenomeDataProxy = window.GenomeDataProxy;
   ActionManager = window.ActionManager;
 });
