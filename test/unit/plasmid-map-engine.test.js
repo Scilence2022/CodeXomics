@@ -251,4 +251,49 @@ describe('PlasmidMapEngine', () => {
     expect(gel).toContain('data-fragment="0"');
     expect(gel).toContain('data-fragment="1"');
   });
+
+  it('packs primers into outer concentric lanes and generates outer half-arrow paths', () => {
+    const primers = [
+      { start: 100, end: 120, strand: 1 },
+      { start: 110, end: 130, strand: -1 }, // overlaps #0
+      { start: 500, end: 520, strand: 1 }, // disjoint from #0 and #1
+    ];
+    const layout = PlasmidMapEngine.assignPrimerLanes(primers, 1000, { baseR: 152 });
+    const l0 = layout.laneMap.get(0);
+    const l1 = layout.laneMap.get(1);
+    const l2 = layout.laneMap.get(2);
+
+    expect(l0.innerR).toBe(152);
+    expect(l1.lane).toBe(1);
+    expect(l1.innerR).toBeGreaterThan(l0.outerR);
+    expect(l2.lane).toBe(0);
+    expect(layout.maxOuterR).toBe(l1.outerR);
+
+    const dFwd = PlasmidMapEngine.primerHalfArrowPath({
+      start0: 99,
+      span: 21,
+      length: 1000,
+      radius: l0.innerR,
+      direction: 'forward',
+      cx: 320,
+      cy: 230,
+    });
+    const dRev = PlasmidMapEngine.primerHalfArrowPath({
+      start0: 109,
+      span: 21,
+      length: 1000,
+      radius: l1.innerR,
+      direction: 'reverse',
+      cx: 320,
+      cy: 230,
+    });
+    expect(dFwd).toMatch(/^M /);
+    expect(dFwd).toMatch(/Z$/);
+    expect(dFwd).not.toContain('NaN');
+    expect(dFwd).toContain('A 152.00,152.00');
+    expect(dFwd).toContain('A 153.80,153.80');
+    expect(dRev).toMatch(/^M /);
+    expect(dRev).toMatch(/Z$/);
+    expect(dRev).not.toContain('NaN');
+  });
 });

@@ -84,8 +84,8 @@ function attachView(browser) {
 
 const el = id => document.getElementById(id);
 
-function pointer(target, type, clientX, clientY) {
-  const event = new MouseEvent(type, { bubbles: true, button: 0, clientX, clientY });
+function pointer(target, type, clientX, clientY, extra = {}) {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX, clientY, ...extra });
   Object.defineProperty(event, 'pointerId', { value: 1 });
   target.dispatchEvent(event);
 }
@@ -238,6 +238,34 @@ describe('Plasmid view', () => {
     el('plasmidMapReset').click();
     expect(el('plasmidRotateReset').textContent).toBe('0°');
     expect(el('plasmidMapStage').hasAttribute('transform')).toBe(false);
+  });
+
+  it('rotates around the plasmid center on Shift+drag without panning or selecting backbone', async () => {
+    const browser = await parse(fixture);
+    const { view } = attachView(browser);
+    el('plasmidModeBtn').click();
+    const map = el('plasmidMap');
+    const surface = map.closest('.plasmid-map-stage');
+    const backbone = el('plasmidBackboneHit');
+    vi.spyOn(map, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 640, height: 460 });
+
+    const { CENTER_X: cx, CENTER_Y: cy, BACKBONE_R: r } = PlasmidView;
+    const beforePan = { ...view.pan };
+
+    // Shift+drag from 12 o'clock (cx, cy - r) clockwise to 3 o'clock (cx + r, cy) -> +90°
+    pointer(backbone, 'pointerdown', cx, cy - r, { shiftKey: true });
+    expect(surface.classList.contains('is-rotating')).toBe(true);
+    expect(view._dragState).toBeNull();
+
+    pointer(surface, 'pointermove', cx + r, cy, { shiftKey: true });
+    expect(view.rotationDeg).toBeCloseTo(90, 1);
+    expect(el('plasmidRotateReset').textContent).toBe('90°');
+    expect(el('plasmidHoverCoord').textContent).toBe('90°');
+    expect(view.pan).toEqual(beforePan);
+
+    pointer(surface, 'pointerup', cx + r, cy, { shiftKey: true });
+    expect(surface.classList.contains('is-rotating')).toBe(false);
+    expect(el('plasmidHoverCoord').hidden).toBe(true);
   });
 
   it.each([
@@ -561,9 +589,13 @@ describe('Plasmid view', () => {
     const { view } = attachView(browser);
     el('plasmidModeBtn').click();
 
-    // Primers overlay & tab
+    // Primers overlay & tab (rendered outside the plasmid DNA circle as half-arrows)
+    const primerPath = el('plasmidMapPrimers').querySelector('path');
     expect(el('plasmidMapPrimers').querySelectorAll('path')).toHaveLength(1);
-    expect(el('plasmidMapPrimers').querySelector('path').getAttribute('fill')).toBe('#4477aa');
+    expect(primerPath.getAttribute('fill')).toBe('#4477aa');
+    const primerArcRadii = [...primerPath.getAttribute('d').matchAll(/A ([0-9.]+),/g)].map(m => Number(m[1]));
+    expect(primerArcRadii.length).toBeGreaterThanOrEqual(2);
+    expect(Math.min(...primerArcRadii)).toBeGreaterThan(PlasmidView.BACKBONE_R);
     expect(el('plasmidTabCountPrimers').textContent).toBe('1');
     const primerCallout = () => el('plasmidMapLabels').querySelector('[data-primer="0"]');
     expect(primerCallout().textContent).toBe('Fwd_check');

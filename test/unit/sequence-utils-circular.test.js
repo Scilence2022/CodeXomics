@@ -755,4 +755,39 @@ describe('SequenceUtils circular bottom sequence track', () => {
       expect.objectContaining({ name: 'R-primer', start: 10, end: 15 })
     );
   });
+
+  it('renders decorative base-pair vertical ticks automatically when showComplementary is enabled', () => {
+    expect(utils.buildBasePairBondString('ACGTNacgt-')).toBe('|||| |||| ');
+
+    const withoutComp = utils.renderSequenceLine(
+      'ATGNCC',
+      0,
+      'chr1',
+      [],
+      [],
+      10,
+      { showComplementary: false },
+      new Map()
+    );
+    expect(withoutComp.querySelector('.base-pair-bond-row')).toBeNull();
+
+    const withComp = utils.renderSequenceLine(
+      'ATGNCC',
+      0,
+      'chr1',
+      [],
+      [],
+      10,
+      { showComplementary: true },
+      new Map()
+    );
+    const rows = [...withComp.querySelectorAll('.strand-container > .strand-row')];
+    expect(rows.map(r => r.className)).toEqual([
+      'strand-row main-strand-row',
+      'strand-row base-pair-bond-row',
+      'strand-row complement-strand-row',
+    ]);
+    expect(rows[1].getAttribute('aria-hidden')).toBe('true');
+    expect(rows[1].querySelector('.base-pair-bonds').textContent).toBe('||| ||');
+  });
 });
