@@ -5558,7 +5558,6 @@ class GenomeBrowser {
     const geneDetailsSection = document.getElementById('geneDetailsSection');
     if (geneDetailsSection) {
       geneDetailsSection.style.display = 'block';
-      this.uiManager.showSidebarIfHidden();
 
       // Update tab manager about sidebar panel state change
       if (syncTabState && this.tabManager) {
@@ -5566,7 +5565,7 @@ class GenomeBrowser {
       }
 
       // Scroll sidebar to bring gene details section into view
-      this.scrollSidebarToSection(geneDetailsSection);
+      this.scrollSidebarToSection(geneDetailsSection, { automatic: true });
     }
   }
 
@@ -5611,14 +5610,13 @@ class GenomeBrowser {
     const primerDetailsSection = document.getElementById('primerDetailsSection');
     if (primerDetailsSection) {
       primerDetailsSection.style.display = 'block';
-      this.uiManager.showSidebarIfHidden();
 
       if (this.tabManager) {
         this.tabManager.updateCurrentTabSidebarPanel('geneDetailsSection', false, null);
         this.tabManager.updateCurrentTabSidebarPanel('primerDetailsSection', true, primerDetailsSection.innerHTML);
       }
 
-      this.scrollSidebarToSection(primerDetailsSection);
+      this.scrollSidebarToSection(primerDetailsSection, { automatic: true });
     }
   }
 
@@ -5626,7 +5624,6 @@ class GenomeBrowser {
     const readDetailsSection = document.getElementById('readDetailsSection');
     if (readDetailsSection) {
       readDetailsSection.style.display = 'block';
-      this.uiManager.showSidebarIfHidden();
 
       // Update tab manager about sidebar panel state change
       if (this.tabManager) {
@@ -5634,7 +5631,7 @@ class GenomeBrowser {
       }
 
       // Scroll sidebar to bring read details section into view
-      this.scrollSidebarToSection(readDetailsSection);
+      this.scrollSidebarToSection(readDetailsSection, { automatic: true });
     }
   }
 
@@ -5642,7 +5639,6 @@ class GenomeBrowser {
     const variantDetailsSection = document.getElementById('variantDetailsSection');
     if (variantDetailsSection) {
       variantDetailsSection.style.display = 'block';
-      this.uiManager.showSidebarIfHidden();
 
       // Update tab manager about sidebar panel state change
       if (this.tabManager) {
@@ -5655,7 +5651,7 @@ class GenomeBrowser {
       }
 
       // Scroll sidebar to bring variant details section into view
-      this.scrollSidebarToSection(variantDetailsSection);
+      this.scrollSidebarToSection(variantDetailsSection, { automatic: true });
     }
   }
 
@@ -9019,11 +9015,13 @@ class GenomeBrowser {
    * Scroll sidebar to bring the specified section into view
    * @param {HTMLElement} sectionElement - The sidebar section element to scroll to
    */
-  scrollSidebarToSection(sectionElement) {
+  scrollSidebarToSection(sectionElement, { automatic = false } = {}) {
     if (!sectionElement) return;
 
     // Switch the sidebar to the view holding this section (Inspect for details panels)
-    this.uiManager?.revealSidebarPanel?.(sectionElement.id);
+    const revealed = this.uiManager?.revealSidebarPanel?.(sectionElement.id, { automatic });
+    if (revealed === false) return;
+    if (automatic) this.uiManager?.showSidebarIfHidden();
 
     const sidebar = document.getElementById('sidebar');
     if (!sidebar) return;
@@ -9031,6 +9029,7 @@ class GenomeBrowser {
     // Add a small delay to ensure the section is fully displayed and rendered
     setTimeout(() => {
       if (
+        (automatic && this.uiManager?.sidebarFollowLocked) ||
         !sectionElement.getClientRects().length ||
         this.navigationManager?.searchInspectionPanel === sectionElement.id
       ) {

@@ -844,8 +844,8 @@ class ProteinService {
 
       const panel = this.refreshSidebarUI();
       if (panel) {
-        this.app.uiManager.showPanel(panel.id);
-        this.app.scrollSidebarToSection?.(panel);
+        this.app.uiManager.showPanel(panel.id, { automatic: true });
+        this.app.scrollSidebarToSection?.(panel, { automatic: true });
       }
 
       return {

@@ -1396,14 +1396,11 @@ class NavigationManager {
     // Show the search results panel
     searchResultsSection.style.display = 'block';
 
-    // Switch the sidebar to the Explore view that holds the results
-    this.genomeBrowser.uiManager.revealSidebarPanel?.('searchResultsSection');
-
-    // Ensure sidebar is visible when showing search results
-    this.genomeBrowser.uiManager.showSidebarIfHidden();
-
+    const ui = this.genomeBrowser.uiManager;
+    const revealed = ui.revealSidebarPanel?.('searchResultsSection', { automatic: true });
+    if (revealed !== false) ui.showSidebarIfHidden();
     this.renderSearchResultsList(results, searchQuery);
-    this.restoreSearchResultsScroll();
+    if (revealed !== false) this.restoreSearchResultsScroll();
   }
 
   renderSearchResultsList(results, searchQuery, selectedIndex = 0) {
@@ -1547,7 +1544,7 @@ class NavigationManager {
     }
 
     this.setSearchResultInspection(panelId);
-    genome.uiManager.revealSidebarPanel(panelId);
+    if (!genome.uiManager.revealSidebarPanel(panelId, { automatic: true })) return;
     genome.uiManager.showSidebarIfHidden();
     const sidebar = document.getElementById('sidebar');
     if (sidebar) sidebar.scrollTop = 0;
