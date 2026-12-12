@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { runInNewContext } from 'vm';
-import { chatFileForSender, mergeEditedFields } from '../../src/main/config-persistence.js';
+import { ConfigStore, chatFileForSender, mergeEditedFields } from '../../src/main/config-persistence.js';
 import configurationCredentials from '../../src/shared/configuration-credentials.js';
 import GeneralSettingsManager from '../../src/renderer/modules/GeneralSettingsManager.js';
 
@@ -50,7 +50,7 @@ function loadConfigManager(localStorage = memoryStorage()) {
 
 describe('preferences.json', () => {
   it('is a config file the main process reads and writes', () => {
-    expect(read('src/main/ipc-handlers.js')).toMatch(/preferences: 'preferences\.json'/);
+    expect(new ConfigStore('profile').paths.preferences).toBe(path.join('profile', 'config', 'preferences.json'));
   });
 
   it('carries the preference sections and drops per-file track overrides', () => {

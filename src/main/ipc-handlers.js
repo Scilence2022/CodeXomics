@@ -13,7 +13,7 @@ const { ipcMain, app, dialog, BrowserWindow, nativeImage, clipboard, shell } = r
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { chatFileForSender, mergeEditedFields } = require('./config-persistence');
+const { ConfigStore } = require('./config-persistence');
 const { registerCircosIpc } = require('./circos-ipc');
 const { requestResourceSnapshot } = require('./resource-snapshot');
 const { GenePathwayService } = require('./gene-pathway-service');
@@ -21,7 +21,6 @@ const { inspectPluginPackage } = require('./plugin-package-inspector');
 const pluginPackageStore = require('./plugin-package-store');
 const { registerPluginVersionIpc } = require('./plugin-version-ipc');
 const { extractPluginArchive } = require('./plugin-archive');
-const { prepareConfigForStorage, decryptSecretsInPlace } = require('./secret-store');
 const workspaceHostManager = require('./workspace-host-manager');
 const {
   createSecureWebPreferences,
@@ -72,21 +71,6 @@ const FILE_LOAD_TOOLS = new Set([
 ]);
 const LOCALE_NAMESPACES = new Set(['common', 'menu', 'dialogs', 'notifications', 'tracks', 'settings', 'ui']);
 const LOCALE_CODE_PATTERN = /^[A-Za-z]{2}(?:-[A-Za-z0-9]+)?$/;
-const CONFIG_FILES = Object.freeze({
-  main: 'config.json',
-  llm: 'llm-config.json',
-  ui: 'ui-preferences.json',
-  chat: 'chat-history.json',
-  app: 'app-settings.json',
-  generalSettings: 'general-settings.json',
-  chatboxSettings: 'chatbox-settings.json',
-  evolution: 'conversation-evolution-data.json',
-  blast: 'blast-databases.json',
-  marketplace: 'marketplace-settings.json',
-  // Every other preference section (search, tracks, agents, MCP servers, ...);
-  // see ConfigManager.PREFERENCE_SECTIONS.
-  preferences: 'preferences.json',
-});
 
 function getBamReaderClass() {
   if (!BamReaderClass) {
@@ -289,52 +273,17 @@ function readLocaleNamespace(language, namespace) {
   };
 }
 
-function getConfigStorageDir() {
-  return path.join(app.getPath('userData'), 'config');
-}
-
-function getConfigStoragePaths() {
-  const dir = getConfigStorageDir();
-  return Object.fromEntries(
-    Object.entries(CONFIG_FILES).map(([section, filename]) => [section, path.join(dir, filename)])
-  );
-}
-
-function readConfigFileIfPresent(filePath) {
-  if (!fs.existsSync(filePath)) {
-    return null;
-  }
-  return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-}
-
-function writeJsonFile(filePath, data) {
-  const payload = JSON.stringify(data || {}, null, 2);
-  const byteLength = Buffer.byteLength(payload, 'utf8');
-  if (byteLength > 100 * 1024 * 1024) {
-    throw new Error(
-      `Configuration section is too large to persist safely: ${(byteLength / 1024 / 1024).toFixed(1)} MB`
-    );
-  }
-  const temporaryPath = `${filePath}.${crypto.randomUUID()}.tmp`;
-  try {
-    fs.writeFileSync(temporaryPath, payload, { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(temporaryPath, filePath);
-  } finally {
-    fs.rmSync(temporaryPath, { force: true });
-  }
+function getConfigStore() {
+  return new ConfigStore(app.getPath('userData'));
 }
 
 function readInterfaceLanguage() {
-  const paths = getConfigStoragePaths();
-  const appSettings = readConfigFileIfPresent(paths.app);
-  if (appSettings?.language) return appSettings.language;
-  const legacy = readConfigFileIfPresent(paths.main);
-  return legacy?.app?.language || legacy?.general?.language;
+  return getConfigStore().readInterfaceLanguage();
 }
 
 function readGeneralSettingsIfPresent() {
   try {
-    return readConfigFileIfPresent(getConfigStoragePaths().generalSettings) || {};
+    return getConfigStore().readGeneralSettings();
   } catch (error) {
     return {};
   }
@@ -2793,10 +2742,7 @@ function registerIpcHandlers(deps) {
     onLanguageChange: deps.onLanguageChange,
     persistLanguage(event, language) {
       if (!isMainFrameAtFile(event, genomePage)) throw new Error('Untrusted language settings IPC sender');
-      const paths = getConfigStoragePaths();
-      const current = readConfigFileIfPresent(paths.app) ?? readConfigFileIfPresent(paths.main)?.app;
-      fs.mkdirSync(getConfigStorageDir(), { recursive: true });
-      writeJsonFile(paths.app, { ...current, language });
+      getConfigStore().persistLanguage(language);
     },
   });
 
@@ -2811,36 +2757,11 @@ function registerIpcHandlers(deps) {
       return { success: false, error: 'Untrusted configuration IPC sender', config: {} };
     }
     try {
-      const dir = getConfigStorageDir();
-      const paths = getConfigStoragePaths();
+      const store = getConfigStore();
       if (isMainFrameAtFile(event, workspacePage)) {
-        const uiStyle =
-          readConfigFileIfPresent(paths.generalSettings)?.uiStyle ||
-          readConfigFileIfPresent(paths.main)?.generalSettings?.uiStyle;
-        return { success: true, config: { generalSettings: { uiStyle } } };
+        return { success: true, config: { generalSettings: { uiStyle: store.readWorkspaceStyle() } } };
       }
-
-      const primaryChat = paths.chat;
-      paths.chat = chatFileForSender(dir, windowRegistry, event.sender);
-      const config = {};
-      for (const [section, filePath] of Object.entries(paths)) {
-        const data = readConfigFileIfPresent(filePath);
-        if (data !== null) {
-          // Decrypt any safeStorage-encrypted secret fields back to plaintext so
-          // the renderer continues to work with plaintext keys in memory.
-          config[section] = decryptSecretsInPlace(data);
-        }
-      }
-
-      if (paths.chat !== primaryChat && config.main) delete config.main.chat;
-      return {
-        success: true,
-        config,
-        configPath: {
-          dir,
-          ...paths,
-        },
-      };
+      return { success: true, ...store.load(windowRegistry, event.sender) };
     } catch (error) {
       return { success: false, error: error.message, config: {} };
     }
@@ -2852,52 +2773,7 @@ function registerIpcHandlers(deps) {
     }
 
     try {
-      const dir = getConfigStorageDir();
-      const paths = getConfigStoragePaths();
-      fs.mkdirSync(dir, { recursive: true });
-
-      const primaryChat = paths.chat;
-      paths.chat = chatFileForSender(dir, windowRegistry, event.sender);
-      const legacyConfig = readConfigFileIfPresent(paths.main);
-      // A secondary window may be the first to migrate the old shared file.
-      if (config.version && legacyConfig?.chat && !fs.existsSync(primaryChat)) {
-        writeJsonFile(primaryChat, legacyConfig.chat);
-      }
-      let credentialsPersisted = true;
-      for (const [section, filePath] of Object.entries(paths)) {
-        if (section === 'main' || config[section] === undefined) continue;
-        const changes = config.editedFields ? config.editedFields[section] : true;
-        // Avoid parsing large, unchanged history files on unrelated saves.
-        if (!changes && fs.existsSync(filePath)) continue;
-        const stored = readConfigFileIfPresent(filePath);
-        const previous = stored ?? (section === 'chat' ? undefined : legacyConfig?.[section]);
-        // A save from another genome tab can carry an older language preference.
-        const incoming =
-          section === 'app' && deps.i18n?.isReady()
-            ? { ...config.app, language: previous?.language ?? deps.i18n.getCurrentLanguage() }
-            : config[section];
-        const result = prepareConfigForStorage(incoming, previous);
-        writeJsonFile(filePath, stored === null ? result.config : mergeEditedFields(stored, result.config, changes));
-        credentialsPersisted = credentialsPersisted && result.credentialsPersisted;
-      }
-
-      // A chat-only checkpoint must leave a legacy monolithic config intact
-      // until the next full save has migrated its other sections.
-      if (config.version) {
-        writeJsonFile(paths.main, {
-          version: config.version,
-          lastModified: new Date().toISOString(),
-        });
-      }
-
-      return {
-        success: true,
-        credentialsPersisted,
-        configPath: {
-          dir,
-          ...paths,
-        },
-      };
+      return { success: true, ...getConfigStore().save(windowRegistry, event.sender, config, deps.i18n) };
     } catch (error) {
       return { success: false, error: error.message };
     }
