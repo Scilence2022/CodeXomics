@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 
 const WORKSPACE_HOST_MANAGER_PATH = path.join(process.cwd(), 'src/main/workspace-host-manager.js');
-const MENU_BUILDER_PATH = path.join(process.cwd(), 'src/main/menu-builder.js');
+const MENU_BUILDER_PATH = path.join(process.cwd(), 'src/main/menus/genome.js');
 const WORKSPACE_HOST_PATH = path.join(process.cwd(), 'src/renderer/workspace-host.html');
 const WINDOW_TAB_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/WindowTabManager.js');
 const TABS_CSS_PATH = path.join(process.cwd(), 'src/renderer/css/tabs.css');
@@ -32,13 +32,7 @@ describe('Windows window chrome', () => {
   });
 
   it('keeps macOS-only app menu items out of the Windows main menu template', () => {
-    const content = fs.readFileSync(MENU_BUILDER_PATH, 'utf8');
-    const createMenuStart = content.indexOf('function createMenu()');
-    const createMenuEnd = content.indexOf('// Create specialized menu for Deep Gene Research window');
-    const createMenuBody = content.slice(createMenuStart, createMenuEnd);
-
-    expect(createMenuStart).toBeGreaterThan(-1);
-    expect(createMenuEnd).toBeGreaterThan(createMenuStart);
+    const createMenuBody = fs.readFileSync(MENU_BUILDER_PATH, 'utf8');
     expect(createMenuBody).not.toContain('label: APP_NAME');
     expect(createMenuBody).not.toContain("role: 'services'");
     expect(createMenuBody).toContain("process.platform !== 'darwin'");

@@ -85,6 +85,11 @@ function harness(platform = 'darwin', savedProjects = {}) {
     setTimeout,
     clearTimeout,
     require: name => {
+      if (name.startsWith('./menus/')) {
+        const child = { ...context, module: { exports: {} } };
+        vm.runInNewContext(source('src/main/' + name.slice(2) + '.js'), child);
+        return child.module.exports;
+      }
       if (name === 'electron') {
         return {
           Menu: menus,
@@ -98,9 +103,9 @@ function harness(platform = 'darwin', savedProjects = {}) {
         };
       }
       if (name === 'fs') return { promises: { readFile: async () => JSON.stringify(savedProjects) } };
-      if (name === './security-utils') return { rememberApprovedDialogPaths: vi.fn() };
+      if (name === './security-utils' || name === '../security-utils') return { rememberApprovedDialogPaths: vi.fn() };
       if (name === './project-manager-dispatch') return { dispatchProjectManagerAction: dispatch };
-      if (name === './updater') return { checkForUpdates: vi.fn() };
+      if (name === './updater' || name === '../updater') return { checkForUpdates: vi.fn() };
       if (name === './workspace-host-manager') {
         return {
           getActiveWindowIdForHost: win => (win === host ? handle.windowId : null),
