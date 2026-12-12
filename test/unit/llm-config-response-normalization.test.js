@@ -1,15 +1,5 @@
-/* eslint-disable no-new-func */
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import fs from 'fs';
-import path from 'path';
-
-const LLM_CONFIG_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/LLMConfigManager.js');
-
-function loadLLMConfigManager() {
-  const code = fs.readFileSync(LLM_CONFIG_MANAGER_PATH, 'utf-8');
-  const fn = new Function(`${code}; return LLMConfigManager;`);
-  return fn();
-}
+import LLMConfigManagerClass from '../../src/renderer/modules/LLMConfigManager.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 function jsonResponse(data) {
   return {
@@ -22,12 +12,7 @@ function jsonResponse(data) {
 }
 
 describe('LLM provider response normalization', () => {
-  let LLMConfigManagerClass;
   let manager;
-
-  beforeAll(() => {
-    LLMConfigManagerClass = loadLLMConfigManager();
-  });
 
   beforeEach(() => {
     manager = new LLMConfigManagerClass({}, null);

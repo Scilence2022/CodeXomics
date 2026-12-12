@@ -1,22 +1,14 @@
-/* eslint-disable no-new-func */
 /**
  * Tests for per-provider model list auto-refresh in LLMConfigManager:
  * building the listing request, parsing each provider's response shape,
  * repopulating the model dropdown, cache staleness, and failure handling.
  */
+import LLMConfigManagerClass from '../../src/renderer/modules/LLMConfigManager.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 
-const LLM_CONFIG_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/LLMConfigManager.js');
 const INDEX_HTML_PATH = path.join(process.cwd(), 'src/renderer/index.html');
-
-function loadLLMConfigManager() {
-  const code = fs.readFileSync(LLM_CONFIG_MANAGER_PATH, 'utf-8');
-  return new Function(`${code}; return LLMConfigManager;`)();
-}
-
-const LLMConfigManagerClass = loadLLMConfigManager();
 
 function createManager() {
   return new LLMConfigManagerClass({}, null);

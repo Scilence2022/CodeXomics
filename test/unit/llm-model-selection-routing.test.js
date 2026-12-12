@@ -1,23 +1,10 @@
 /* eslint-disable no-new-func */
-import { describe, it, expect, beforeAll, vi } from 'vitest';
+import LLMConfigManagerClass from '../../src/renderer/modules/LLMConfigManager.js';
+import { describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 
-const LLM_CONFIG_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/LLMConfigManager.js');
-
-function loadLLMConfigManager() {
-  const code = fs.readFileSync(LLM_CONFIG_MANAGER_PATH, 'utf-8');
-  const fn = new Function(`${code}; return LLMConfigManager;`);
-  return fn();
-}
-
 describe('LLM model selection request routing', () => {
-  let LLMConfigManagerClass;
-
-  beforeAll(() => {
-    LLMConfigManagerClass = loadLLMConfigManager();
-  });
-
   function createManager() {
     const manager = Object.create(LLMConfigManagerClass.prototype);
     manager.providers = {

@@ -1,10 +1,10 @@
 /* eslint-disable no-new-func */
+import LLMConfigManagerClass from '../../src/renderer/modules/LLMConfigManager.js';
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 
 const CONFIG_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/ConfigManager.js');
-const LLM_CONFIG_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/LLMConfigManager.js');
 
 function loadConfigManager() {
   const code = fs.readFileSync(CONFIG_MANAGER_PATH, 'utf-8');
@@ -13,19 +13,11 @@ function loadConfigManager() {
   return fn();
 }
 
-function loadLLMConfigManager() {
-  const code = fs.readFileSync(LLM_CONFIG_MANAGER_PATH, 'utf-8');
-  const fn = new Function(`${code}; return LLMConfigManager;`);
-  return fn();
-}
-
 describe('MiniMax Provider Configuration', () => {
   let ConfigManagerClass;
-  let LLMConfigManagerClass;
 
   beforeAll(() => {
     ConfigManagerClass = loadConfigManager();
-    LLMConfigManagerClass = loadLLMConfigManager();
   });
 
   it('ConfigManager should include minimax and minimax_cn default configurations', () => {
@@ -105,12 +97,6 @@ describe('MiniMax Provider Configuration', () => {
 });
 
 describe('Provider enablement', () => {
-  let LLMConfigManagerClass;
-
-  beforeAll(() => {
-    LLMConfigManagerClass = loadLLMConfigManager();
-  });
-
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -157,12 +143,6 @@ describe('Provider enablement', () => {
 });
 
 describe('Model enablement', () => {
-  let LLMConfigManagerClass;
-
-  beforeAll(() => {
-    LLMConfigManagerClass = loadLLMConfigManager();
-  });
-
   afterEach(() => {
     vi.restoreAllMocks();
   });

@@ -4,15 +4,13 @@
  * markup, custom models entered through "Other", and the ChatBox composer
  * picker that reports what Auto resolves to.
  */
+import LLMConfigManagerClass from '../../src/renderer/modules/LLMConfigManager.js';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 
 const read = relative => fs.readFileSync(path.join(process.cwd(), relative), 'utf-8');
 
-const LLMConfigManagerClass = new Function(
-  `${read('src/renderer/modules/LLMConfigManager.js')}; return LLMConfigManager;`
-)();
 new Function(read('src/renderer/modules/ChatModelSelector.js'))();
 const ChatModelSelector = window.ChatModelSelector;
 

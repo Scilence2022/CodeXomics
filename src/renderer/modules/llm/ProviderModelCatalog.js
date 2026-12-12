@@ -1,0 +1,644 @@
+class ProviderModelCatalog {
+  // ==========================================
+  // Provider Model List Auto-Refresh
+  // ==========================================
+
+  /**
+   * Build the model-listing request for a provider.
+   * @returns {{url: string, headers: Object}|null} null when the provider
+   *          still lacks the credentials or endpoint needed to list models.
+   */
+  static buildModelListRequest(manager, providerKey, config = {}) {
+    const provider = manager.providers[providerKey];
+    if (!provider) return null;
+
+    const apiKey = (config.apiKey || '').trim();
+    const baseUrl = (config.baseUrl || provider.baseUrl || '').trim().replace(/\/+$/, '');
+    if (!baseUrl) return null;
+
+    if (providerKey === 'anthropic') {
+      if (!apiKey) return null;
+      return {
+        url: `${baseUrl}/v1/models?limit=1000`,
+        headers: {
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        },
+      };
+    }
+
+    if (providerKey === 'google') {
+      if (!apiKey) return null;
+      // Same v1beta path used by sendGoogleMessage/testGoogle
+      return {
+        url: `${baseUrl}/v1beta/models?pageSize=1000&key=${encodeURIComponent(apiKey)}`,
+        headers: {},
+      };
+    }
+
+    // OpenAI-compatible listing for every other provider. Only the custom
+    // endpoint is allowed to list models without an API key.
+    if (!apiKey && providerKey !== 'local') return null;
+    const headers = { 'Content-Type': 'application/json' };
+    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+    return { url: `${baseUrl}/models`, headers };
+  }
+
+  /**
+   * Pull the model id list out of a provider's listing response.
+   */
+  static extractModelIds(manager, providerKey, data) {
+    if (providerKey === 'google') {
+      const models = Array.isArray(data?.models) ? data.models : [];
+      return manager.dedupeModelIds(models.map(entry => String(entry?.name || '').replace(/^models\//, '')));
+    }
+
+    // OpenAI-compatible providers and Anthropic both answer with { data: [...] }
+    const entries = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+    return manager.dedupeModelIds(entries.map(entry => (typeof entry === 'string' ? entry : entry?.id || entry?.name)));
+  }
+  static dedupeModelIds(ids) {
+    const seen = new Set();
+    const result = [];
+    (ids || []).forEach(id => {
+      const value = typeof id === 'string' ? id.trim() : '';
+      if (!value || seen.has(value)) return;
+      seen.add(value);
+      result.push(value);
+    });
+    return result;
+  }
+
+  /**
+   * Fetch the live model list for a provider.
+   * @throws {Error} with code 'MODEL_LIST_UNSUPPORTED' when the provider has
+   *         no listing endpoint, so callers can keep the built-in list quietly.
+   */
+  static async fetchProviderModels(manager, providerKey, config = {}) {
+    const request = manager.buildModelListRequest(providerKey, config);
+    if (!request) {
+      throw new Error('An API key and endpoint are required before models can be listed');
+    }
+
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), manager.modelRefreshTimeoutMs) : null;
+
+    let response;
+    try {
+      response = await fetch(request.url, {
+        method: 'GET',
+        headers: request.headers,
+        signal: controller ? controller.signal : undefined,
+      });
+    } catch (error) {
+      if (error && error.name === 'AbortError') {
+        throw new Error(`Timed out after ${Math.round(manager.modelRefreshTimeoutMs / 1000)}s`);
+      }
+      throw error;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+
+    if (response.status === 404 || response.status === 405) {
+      const unsupported = new Error('This provider does not publish a model list endpoint');
+      unsupported.code = 'MODEL_LIST_UNSUPPORTED';
+      throw unsupported;
+    }
+
+    if (!response.ok) {
+      const errorBody = await response.text().catch(() => '');
+      throw new Error(
+        `HTTP ${response.status}: ${response.statusText}${errorBody ? ` - ${errorBody.slice(0, 200)}` : ''}`
+      );
+    }
+
+    const data = await response.json();
+    const models = manager.extractModelIds(providerKey, data);
+    if (models.length === 0) {
+      throw new Error('The provider returned an empty model list');
+    }
+    return models;
+  }
+
+  /**
+   * Order a refreshed list so the models shipped with the app come first (in
+   * their curated order), then everything else alphabetically.
+   *
+   * A successful refresh is authoritative: models the provider did not report
+   * are dropped, so the dropdown never offers a retired model that would fail
+   * at request time. A saved model the listing endpoint omits is still usable
+   * through the "Other (specify below)" custom entry.
+   */
+  static orderFetchedModels(manager, providerKey, fetchedModels) {
+    const builtIn = manager.builtInModels[providerKey] || [];
+    const fetchedSet = new Set(fetchedModels);
+    const known = builtIn.filter(model => fetchedSet.has(model));
+    const knownSet = new Set(known);
+    const discovered = fetchedModels.filter(model => !knownSet.has(model)).sort((a, b) => a.localeCompare(b));
+    return [...known, ...discovered];
+  }
+
+  /**
+   * Fingerprint of the credentials a model list was fetched with, so changing
+   * the key or endpoint invalidates the cached list.
+   */
+  static getProviderCredentialFingerprint(config = {}) {
+    const apiKey = (config.apiKey || '').trim();
+    const baseUrl = (config.baseUrl || '').trim().replace(/\/+$/, '');
+    // Only the tail of the key is kept — enough to notice a change, not enough
+    // to be a second copy of the secret in the config file.
+    return `${baseUrl}#${apiKey.length}:${apiKey.slice(-4)}`;
+  }
+
+  /**
+   * Current credentials for a provider: form values when the modal is open,
+   * otherwise the saved configuration.
+   */
+  static getProviderFormConfig(manager, providerKey) {
+    const provider = manager.providers[providerKey] || {};
+    const config = { apiKey: provider.apiKey || '', baseUrl: provider.baseUrl || '' };
+
+    const apiKeyField = document.getElementById(`${providerKey}ApiKey`);
+    if (apiKeyField && apiKeyField.value) config.apiKey = apiKeyField.value;
+
+    const baseUrlField = document.getElementById(providerKey === 'local' ? 'localEndpoint' : `${providerKey}BaseUrl`);
+    if (baseUrlField && baseUrlField.value) config.baseUrl = baseUrlField.value;
+
+    return config;
+  }
+  static getModelRefreshState(manager, providerKey) {
+    if (!manager.modelRefreshState[providerKey]) {
+      manager.modelRefreshState[providerKey] = {
+        inFlight: null,
+        lastAttemptAt: 0,
+        lastError: null,
+        unsupported: false,
+      };
+    }
+    return manager.modelRefreshState[providerKey];
+  }
+
+  /**
+   * Refresh one provider's model list from its API and update the UI.
+   * Never rejects: failures are reported through the returned result, the
+   * status line, and (for explicit refreshes) a notification.
+   * @param {string} providerKey
+   * @param {{silent?: boolean, persist?: boolean}} options
+   */
+  static async refreshProviderModels(manager, providerKey, options = {}) {
+    const provider = manager.providers[providerKey];
+    if (!provider) {
+      return { success: false, error: `Unknown provider: ${providerKey}` };
+    }
+
+    const state = manager.getModelRefreshState(providerKey);
+    if (state.inFlight) return state.inFlight;
+
+    const { silent = false, persist = true } = options;
+    const config = manager.getProviderFormConfig(providerKey);
+
+    state.inFlight = (async () => {
+      state.lastAttemptAt = Date.now();
+      manager.setModelRefreshBusy(providerKey, true);
+
+      try {
+        const models = await manager.fetchProviderModels(providerKey, config);
+        // Order before truncating so the curated models the provider reported
+        // survive the cap even when the listing endpoint is huge.
+        const ordered = manager.orderFetchedModels(providerKey, models);
+        const truncated = ordered.length > manager.maxAvailableModels;
+
+        provider.remoteModels = ordered.slice(0, manager.maxAvailableModels);
+        provider.availableModels = [...provider.remoteModels];
+        provider.modelsSource = 'remote';
+        provider.modelsUpdatedAt = new Date().toISOString();
+        provider.modelsFingerprint = manager.getProviderCredentialFingerprint(config);
+        provider.modelsTruncated = truncated;
+
+        state.lastError = null;
+        state.unsupported = false;
+
+        manager.populateProviderModelSelect(providerKey);
+        if (persist) await manager.persistProviderModelCache();
+        if (!silent) {
+          manager.showNotification(
+            `${provider.name}: ${provider.remoteModels.length} model${provider.remoteModels.length === 1 ? '' : 's'} available`,
+            'success'
+          );
+        }
+        return { success: true, models: provider.remoteModels, truncated };
+      } catch (error) {
+        state.unsupported = error && error.code === 'MODEL_LIST_UNSUPPORTED';
+        state.lastError = error ? error.message : 'Unknown error';
+        if (!silent) {
+          manager.showNotification(
+            `Could not refresh ${provider.name} models: ${state.lastError}`,
+            state.unsupported ? 'warning' : 'error'
+          );
+        }
+        return { success: false, error: state.lastError, unsupported: state.unsupported };
+      } finally {
+        state.inFlight = null;
+        manager.setModelRefreshBusy(providerKey, false);
+      }
+    })();
+
+    return state.inFlight;
+  }
+
+  /**
+   * True when a provider's cached list should be re-fetched: it was never
+   * fetched, the credentials changed, or the cache aged past the TTL.
+   */
+  static isModelListStale(manager, providerKey) {
+    const provider = manager.providers[providerKey];
+    if (!provider) return false;
+    if (provider.modelsSource !== 'remote') return true;
+
+    const fingerprint = manager.getProviderCredentialFingerprint(manager.getProviderFormConfig(providerKey));
+    if (provider.modelsFingerprint && provider.modelsFingerprint !== fingerprint) return true;
+
+    const updatedAt = Date.parse(provider.modelsUpdatedAt || '');
+    if (!Number.isFinite(updatedAt)) return true;
+
+    return Date.now() - updatedAt > manager.modelRefreshTtlMs;
+  }
+
+  /**
+   * Auto-refresh entry point used by the passive triggers (opening the modal,
+   * switching provider tabs). Skips providers without credentials, lists that
+   * are still fresh, and providers attempted in the last few minutes so a
+   * failing endpoint is not hammered on every tab switch.
+   */
+  static async maybeAutoRefreshProviderModels(manager, providerKey) {
+    try {
+      const provider = manager.providers[providerKey];
+      if (!provider) return { success: false, skipped: 'unknown-provider' };
+
+      if (!manager.buildModelListRequest(providerKey, manager.getProviderFormConfig(providerKey))) {
+        return { success: false, skipped: 'no-credentials' };
+      }
+
+      const state = manager.getModelRefreshState(providerKey);
+      if (state.inFlight) return state.inFlight;
+      if (state.lastAttemptAt && Date.now() - state.lastAttemptAt < manager.modelRefreshRetryMs) {
+        return { success: false, skipped: 'recently-attempted' };
+      }
+      if (!manager.isModelListStale(providerKey)) return { success: false, skipped: 'fresh' };
+
+      return await manager.refreshProviderModels(providerKey, { silent: true });
+    } catch (error) {
+      console.error(`Auto-refresh of ${providerKey} models failed:`, error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
+   * Refresh every provider that has credentials. Used by the Default Model
+   * tab, whose dropdown is built from all providers at once.
+   */
+  static async autoRefreshAllProviderModels(manager) {
+    const results = await Promise.all(
+      Object.keys(manager.providers).map(providerKey => manager.maybeAutoRefreshProviderModels(providerKey))
+    );
+
+    // Rebuild the Default Model dropdown if any list actually changed
+    if (results.some(result => result && result.success)) {
+      const select = document.getElementById('mainModel');
+      if (select) {
+        const draft = select.selectedOptions[0]?.cloneNode(true);
+        manager.updateModelTypeOptions('main');
+        if (draft) {
+          if (![...select.options].some(option => option.value === draft.value)) select.appendChild(draft);
+          select.value = draft.value;
+        }
+        manager.toggleCustomModelInput('main');
+      }
+    }
+    return results;
+  }
+
+  /**
+   * Persist refreshed model lists. Only touches provider state already in
+   * memory — form values are not swept in here.
+   */
+  static async persistProviderModelCache(manager) {
+    try {
+      if (manager.configManager) {
+        await manager.configManager.set('llm.providers', manager.providers);
+        await manager.configManager.saveConfig();
+      } else {
+        manager.saveBrowserProviderConfiguration();
+      }
+    } catch (error) {
+      console.error('Error persisting refreshed model lists:', error);
+    }
+  }
+
+  /**
+   * Element id helper: 'minimax_cn' -> 'Minimax_cn', matching the existing
+   * save<Provider>ProviderBtn convention.
+   */
+  static capitalizeProviderKey(providerKey) {
+    return providerKey.charAt(0).toUpperCase() + providerKey.slice(1);
+  }
+  static hasModelOption(select, value) {
+    return Array.from(select.options).some(option => option.value === value);
+  }
+
+  /**
+   * Remember a provider's shipped <select> markup the first time we touch it,
+   * so every repopulation starts from the same baseline.
+   */
+  static captureStaticModelOptions(manager, providerKey, select) {
+    if (manager.staticModelOptionsHtml[providerKey] === undefined) {
+      manager.staticModelOptionsHtml[providerKey] = select.innerHTML;
+    }
+    return manager.staticModelOptionsHtml[providerKey];
+  }
+
+  /**
+   * Rebuild a provider's model dropdown. Once the provider has reported a
+   * model list it replaces the shipped options entirely — the shipped ones only
+   * survive as labels (pricing, sizes) for the models that came back. A model
+   * the provider no longer lists can still be entered through "Other".
+   */
+  static populateProviderModelSelect(manager, providerKey) {
+    const select = document.getElementById(`${providerKey}Model`);
+    if (!select) return;
+
+    const SAVED_CONFIGS_OPTGROUP = 'localSavedModelsOptgroup';
+    const provider = manager.providers[providerKey] || {};
+    const remoteModels = Array.isArray(provider.remoteModels) ? provider.remoteModels : [];
+    const previousValue = select.value;
+
+    // Restore the shipped options, then layer the refreshed list on top
+    select.innerHTML = manager.captureStaticModelOptions(providerKey, select);
+    if (providerKey === 'local') {
+      // This optgroup's contents come from localStorage, not from the markup
+      manager.refreshLocalSavedConfigs();
+    }
+
+    if (remoteModels.length > 0) {
+      // Saved endpoint configurations are named presets, not plain model
+      // entries, so they are neither a label source nor a dedupe target.
+      const isSavedConfigOption = option => option.parentElement && option.parentElement.id === SAVED_CONFIGS_OPTGROUP;
+
+      const labels = new Map();
+      Array.from(select.options).forEach(option => {
+        if (!isSavedConfigOption(option)) labels.set(option.value, option.textContent);
+      });
+
+      // The refreshed list is authoritative: every shipped model option goes,
+      // whether or not the provider reported it. Only the custom entry and the
+      // user's own saved endpoint configurations stay.
+      Array.from(select.options).forEach(option => {
+        if (option.value === 'other' || isSavedConfigOption(option)) return;
+        option.remove();
+      });
+      Array.from(select.querySelectorAll('optgroup')).forEach(group => {
+        if (group.id !== SAVED_CONFIGS_OPTGROUP && group.children.length === 0) {
+          group.remove();
+        }
+      });
+
+      const group = document.createElement('optgroup');
+      group.id = `${providerKey}FetchedModelsOptgroup`;
+      group.label = `Available from ${provider.name || providerKey} (${remoteModels.length})`;
+      manager.orderFetchedModels(providerKey, remoteModels).forEach(modelId => {
+        const option = document.createElement('option');
+        option.value = modelId;
+        option.textContent = labels.get(modelId) || modelId;
+        group.appendChild(option);
+      });
+      select.insertBefore(group, select.firstChild);
+    }
+
+    manager.restoreModelSelection(providerKey, select, previousValue);
+    manager.updateModelRefreshStatus(providerKey);
+    manager.renderModelEnabledList(providerKey);
+  }
+
+  /**
+   * Re-apply a selection after the option list was rebuilt: keep what the user
+   * had selected, else the saved model, else fall back to the custom entry.
+   */
+  static restoreModelSelection(manager, providerKey, select, preferredValue) {
+    const provider = manager.providers[providerKey] || {};
+    const otherInput = document.getElementById(`${providerKey}ModelOther`);
+    const otherGroup = document.getElementById(`${providerKey}ModelOtherGroup`);
+
+    if (preferredValue === 'other') {
+      select.value = 'other';
+    } else if (preferredValue && manager.hasModelOption(select, preferredValue)) {
+      select.value = preferredValue;
+    } else if (provider.model && manager.hasModelOption(select, provider.model)) {
+      select.value = provider.model;
+    } else if (provider.model && manager.hasModelOption(select, 'other')) {
+      select.value = 'other';
+      if (otherInput && !otherInput.value) otherInput.value = provider.model;
+    }
+
+    if (otherGroup) {
+      otherGroup.style.display = select.value === 'other' ? 'block' : 'none';
+    }
+  }
+
+  /**
+   * Friendly labels for a provider's models, read from the option markup the
+   * app ships in index.html ("Claude Sonnet 4.6 (Balanced - $3/$15 per M)").
+   * The markup is the one place those labels live, so every model list — the
+   * provider tab, the Default Model tab, the ChatBox picker — reads them here
+   * rather than keeping a second copy. Headless callers get an empty map and
+   * fall back to the raw model id.
+   * @param {string} providerKey
+   * @returns {Map<string, string>} model id -> label
+   */
+  static getShippedModelLabels(manager, providerKey) {
+    manager.shippedModelLabels = manager.shippedModelLabels || {};
+    if (manager.shippedModelLabels[providerKey]) return manager.shippedModelLabels[providerKey];
+
+    const labels = new Map();
+    if (typeof document === 'undefined') return labels;
+    const select = document.getElementById(`${providerKey}Model`);
+    if (!select) return labels;
+
+    // The pristine markup, even if the live select was already rebuilt from a
+    // refreshed list.
+    const template = document.createElement('template');
+    template.innerHTML = manager.captureStaticModelOptions(providerKey, select);
+    template.content.querySelectorAll('option').forEach(option => {
+      if (option.value === 'other' || option.closest('#localSavedModelsOptgroup')) return;
+      const label = (option.textContent || '').trim();
+      if (option.value && label) labels.set(option.value, label);
+    });
+    manager.shippedModelLabels[providerKey] = labels;
+    return labels;
+  }
+
+  /**
+   * Compact form of a model label for narrow controls: the shipped labels carry
+   * pricing or size notes in a trailing parenthetical.
+   */
+  static shortenModelLabel(label, fallback = '') {
+    const text = String(label || '').trim();
+    const short = text.replace(/\s*\([^()]*\)\s*$/, '').trim();
+    return short || text || fallback;
+  }
+
+  /**
+   * The one model catalog every model picker builds from.
+   *
+   * Each provider's list is its refreshed or shipped `availableModels` (or a
+   * legacy `models` map), plus any model the configuration names that the list
+   * does not: the provider's own default — which is how a model entered through
+   * "Other (specify below)" reaches the pickers — and the global default when it
+   * points at this provider. `extraModels` adds caller-specific ids, such as a
+   * ChatBox selection a refresh has since dropped from the list. Models listed
+   * in the provider's `disabledModels` are omitted unless `includeDisabled` is
+   * set, which keeps the settings tabs complete while the ChatBox picker shows
+   * only enabled models.
+   *
+   * @param {{includeDisabled?: boolean, extraModels?: Object<string, string[]>}} [options]
+   * @returns {Array<{providerKey: string, providerName: string, enabled: boolean,
+   *   defaultModel: string|null, models: Array<{id: string, label: string,
+   *   shortLabel: string, source: 'builtin'|'remote'|'custom'}>}>}
+   */
+  static getModelCatalog(manager, options = {}) {
+    const includeDisabled = options.includeDisabled === true;
+    const extraModels = options.extraModels || {};
+    const placeholders = new Set(['auto', 'other', 'custom', 'disabled']);
+    const catalog = [];
+
+    for (const [providerKey, provider] of Object.entries(manager.providers || {})) {
+      if (!provider || (!includeDisabled && !provider.enabled)) continue;
+
+      const labels = manager.getShippedModelLabels(providerKey);
+      const legacyLabels = provider.models && typeof provider.models === 'object' ? provider.models : null;
+      // Models the user unticked on the provider tab. The settings tabs need
+      // the full list; the ChatBox picker shows only the enabled ones.
+      const disabledModels = new Set(
+        includeDisabled ? [] : Array.isArray(provider.disabledModels) ? provider.disabledModels : []
+      );
+      const seen = new Set();
+      const models = [];
+      const add = (modelId, source) => {
+        if (typeof modelId !== 'string') return;
+        const id = modelId.trim();
+        if (!id || placeholders.has(id) || seen.has(id) || disabledModels.has(id)) return;
+        seen.add(id);
+        const label = labels.get(id) || legacyLabels?.[id] || id;
+        models.push({ id, label, shortLabel: manager.shortenModelLabel(label, id), source });
+      };
+
+      const listed = legacyLabels
+        ? Object.keys(legacyLabels)
+        : Array.isArray(provider.availableModels)
+          ? provider.availableModels
+          : Array.isArray(provider.remoteModels)
+            ? provider.remoteModels
+            : [];
+      const listSource = provider.modelsSource === 'remote' ? 'remote' : 'builtin';
+      listed.forEach(modelId => add(modelId, listSource));
+
+      add(provider.model, 'custom');
+      if (manager.modelTypes?.main?.provider === providerKey) add(manager.modelTypes.main.model, 'custom');
+      (Array.isArray(extraModels[providerKey]) ? extraModels[providerKey] : []).forEach(modelId =>
+        add(modelId, 'custom')
+      );
+
+      catalog.push({
+        providerKey,
+        providerName: provider.name || providerKey,
+        enabled: Boolean(provider.enabled),
+        defaultModel: typeof provider.model === 'string' && provider.model ? provider.model : null,
+        models,
+      });
+    }
+
+    return catalog;
+  }
+
+  /**
+   * Display form of one model, from the catalog's label source.
+   * @returns {{label: string, shortLabel: string}}
+   */
+  static describeModel(manager, providerKey, modelId) {
+    const label = manager.getShippedModelLabels(providerKey).get(modelId) || modelId || '';
+    return { label, shortLabel: manager.shortenModelLabel(label, modelId || '') };
+  }
+
+  /**
+   * Spinner state for a provider's refresh button.
+   */
+  static setModelRefreshBusy(manager, providerKey, busy) {
+    const button = document.getElementById(`refresh${manager.capitalizeProviderKey(providerKey)}ModelsBtn`);
+    if (button) {
+      button.disabled = !!busy;
+      button.innerHTML = busy ? '<i class="fas fa-sync fa-spin"></i> Refresh' : '<i class="fas fa-sync"></i> Refresh';
+    }
+    manager.updateModelRefreshStatus(providerKey);
+  }
+
+  /**
+   * Render the "where this model list came from" line under a provider's
+   * model dropdown.
+   */
+  static updateModelRefreshStatus(manager, providerKey) {
+    const statusEl = document.getElementById(`${providerKey}ModelsStatus`);
+    if (!statusEl) return;
+
+    const provider = manager.providers[providerKey] || {};
+    const state = manager.getModelRefreshState(providerKey);
+    statusEl.classList.remove('is-error', 'is-warning');
+
+    if (state.inFlight) {
+      statusEl.textContent = 'Refreshing model list…';
+      return;
+    }
+
+    if (state.lastError) {
+      statusEl.classList.add(state.unsupported ? 'is-warning' : 'is-error');
+      statusEl.textContent = state.unsupported
+        ? `${provider.name} does not publish a model list — using the built-in list.`
+        : `Model refresh failed: ${state.lastError}`;
+      return;
+    }
+
+    if (provider.modelsSource === 'remote' && provider.modelsUpdatedAt) {
+      const count = (provider.remoteModels || []).length;
+      const truncated = provider.modelsTruncated ? ` Showing the first ${manager.maxAvailableModels}.` : '';
+      statusEl.textContent =
+        `${count} model${count === 1 ? '' : 's'} reported by ${provider.name}, ` +
+        `updated ${manager.formatRelativeTime(provider.modelsUpdatedAt)}.${truncated}`;
+      return;
+    }
+
+    statusEl.textContent = 'Built-in model list. Models refresh automatically once credentials are saved.';
+  }
+  static formatRelativeTime(timestamp) {
+    const time = Date.parse(timestamp);
+    if (!Number.isFinite(time)) return 'recently';
+
+    const seconds = Math.max(0, Math.round((Date.now() - time) / 1000));
+    if (seconds < 60) return 'just now';
+
+    const minutes = Math.round(seconds / 60);
+    if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
+
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+
+    const days = Math.round(hours / 24);
+    if (days <= 7) return `${days} day${days === 1 ? '' : 's'} ago`;
+
+    return new Date(time).toLocaleDateString();
+  }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = ProviderModelCatalog;
+} else {
+  window.ProviderModelCatalog = ProviderModelCatalog;
+}
