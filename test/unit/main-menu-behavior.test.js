@@ -142,6 +142,17 @@ function flatten(items) {
 
 for (const platform of ['darwin', 'win32', 'linux']) {
   describe(`Main menu behavior (${platform})`, () => {
+    it('keeps existing menu items connected to updated window callbacks', () => {
+      const h = harness(platform);
+      const item = h.find('New Window');
+      const createWindow = vi.fn();
+      h.builder.setMenuDependencies({ createWindow });
+      h.builder.setMenuDependencies({ createWindow: undefined });
+      item.click();
+      expect(createWindow).toHaveBeenCalledOnce();
+      expect(h.dependencies.createWindow).not.toHaveBeenCalled();
+    });
+
     it('has unique accelerators, including native role shortcuts', () => {
       const h = harness(platform);
       const seen = new Map();

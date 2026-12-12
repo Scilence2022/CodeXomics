@@ -57,8 +57,9 @@ function localizeMenu(template, customItems = []) {
   if (
     !menuDependencies.i18n?.isReady() ||
     menuDependencies.i18n.getCurrentLanguage() === menuDependencies.i18n.DEFAULT_LANGUAGE
-  )
+  ) {
     return template;
+  }
   const labels = menuDependencies.i18n.t('menu:genomeLabels', { returnObjects: true });
 
   const visit = items =>
@@ -487,51 +488,45 @@ function createMCPServerManagerMenu(mcpWindow) {
   return menu;
 }
 
-// Set all external dependencies at once
+// Templates keep a reference to this object so existing menu callbacks see later updates.
+const menuDependencyKeys = [
+  'i18n',
+  'APP_NAME',
+  'VERSION_INFO',
+  'mainWindow',
+  'openCliConsoleWindow',
+  'sendToCurrentMainWindow',
+  'getCurrentMainWindow',
+  'createWindow',
+  'createProjectManagerWindow',
+  'createCircosWindow',
+  'createKEGGWindow',
+  'createGOWindow',
+  'createInterProWindow',
+  'createDeepGeneResearchWindow',
+  'createChopchopWindow',
+  'createProGenFixerWindow',
+  'createBlastDownloaderWindow',
+  'createBlastConfigWindow',
+  'createMCPServerManagerWindow',
+  'createGenomicDownloadWindow',
+  'getCustomExternalToolsMenuItems',
+  'arrangeWindowsOptimal',
+  'arrangeWindowsSideBySide',
+  'arrangeMainWindowFocus',
+  'arrangeProjectManagerFocus',
+  'arrangeWindowsVertical',
+  'arrangeWindowsCascade',
+  'closeWindowTab',
+  'resetWindowPositions',
+];
+
 function setMenuDependencies(deps) {
-  if (deps.i18n !== undefined) menuDependencies.i18n = deps.i18n;
-  if (deps.APP_NAME !== undefined) menuDependencies.APP_NAME = deps.APP_NAME;
-  if (deps.VERSION_INFO !== undefined) menuDependencies.VERSION_INFO = deps.VERSION_INFO;
-  if (deps.mainWindow !== undefined) menuDependencies.mainWindow = deps.mainWindow;
-  if (deps.openCliConsoleWindow !== undefined) menuDependencies.openCliConsoleWindow = deps.openCliConsoleWindow;
+  for (const key of menuDependencyKeys) {
+    if (deps[key] !== undefined) menuDependencies[key] = deps[key];
+  }
   if (deps.toolMenuTemplates !== undefined) toolMenuTemplates = deps.toolMenuTemplates;
   if (deps.currentActiveWindow !== undefined) currentActiveWindow = deps.currentActiveWindow;
-  if (deps.sendToCurrentMainWindow !== undefined)
-    menuDependencies.sendToCurrentMainWindow = deps.sendToCurrentMainWindow;
-  if (deps.getCurrentMainWindow !== undefined) menuDependencies.getCurrentMainWindow = deps.getCurrentMainWindow;
-  if (deps.createWindow !== undefined) menuDependencies.createWindow = deps.createWindow;
-  if (deps.createProjectManagerWindow !== undefined)
-    menuDependencies.createProjectManagerWindow = deps.createProjectManagerWindow;
-  if (deps.createCircosWindow !== undefined) menuDependencies.createCircosWindow = deps.createCircosWindow;
-  if (deps.createKEGGWindow !== undefined) menuDependencies.createKEGGWindow = deps.createKEGGWindow;
-  if (deps.createGOWindow !== undefined) menuDependencies.createGOWindow = deps.createGOWindow;
-  if (deps.createInterProWindow !== undefined) menuDependencies.createInterProWindow = deps.createInterProWindow;
-  if (deps.createDeepGeneResearchWindow !== undefined)
-    menuDependencies.createDeepGeneResearchWindow = deps.createDeepGeneResearchWindow;
-  if (deps.createChopchopWindow !== undefined) menuDependencies.createChopchopWindow = deps.createChopchopWindow;
-  if (deps.createProGenFixerWindow !== undefined)
-    menuDependencies.createProGenFixerWindow = deps.createProGenFixerWindow;
-  if (deps.createBlastDownloaderWindow !== undefined)
-    menuDependencies.createBlastDownloaderWindow = deps.createBlastDownloaderWindow;
-  if (deps.createBlastConfigWindow !== undefined)
-    menuDependencies.createBlastConfigWindow = deps.createBlastConfigWindow;
-  if (deps.createMCPServerManagerWindow !== undefined)
-    menuDependencies.createMCPServerManagerWindow = deps.createMCPServerManagerWindow;
-  if (deps.createGenomicDownloadWindow !== undefined)
-    menuDependencies.createGenomicDownloadWindow = deps.createGenomicDownloadWindow;
-  if (deps.getCustomExternalToolsMenuItems !== undefined) {
-    menuDependencies.getCustomExternalToolsMenuItems = deps.getCustomExternalToolsMenuItems;
-  }
-  if (deps.arrangeWindowsOptimal !== undefined) menuDependencies.arrangeWindowsOptimal = deps.arrangeWindowsOptimal;
-  if (deps.arrangeWindowsSideBySide !== undefined)
-    menuDependencies.arrangeWindowsSideBySide = deps.arrangeWindowsSideBySide;
-  if (deps.arrangeMainWindowFocus !== undefined) menuDependencies.arrangeMainWindowFocus = deps.arrangeMainWindowFocus;
-  if (deps.arrangeProjectManagerFocus !== undefined)
-    menuDependencies.arrangeProjectManagerFocus = deps.arrangeProjectManagerFocus;
-  if (deps.arrangeWindowsVertical !== undefined) menuDependencies.arrangeWindowsVertical = deps.arrangeWindowsVertical;
-  if (deps.arrangeWindowsCascade !== undefined) menuDependencies.arrangeWindowsCascade = deps.arrangeWindowsCascade;
-  if (deps.closeWindowTab !== undefined) menuDependencies.closeWindowTab = deps.closeWindowTab;
-  if (deps.resetWindowPositions !== undefined) menuDependencies.resetWindowPositions = deps.resetWindowPositions;
 }
 
 module.exports = {
