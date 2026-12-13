@@ -447,3 +447,96 @@ describe('Actions interface language adherence', () => {
     expect(dialog.querySelector('.action-local-button').textContent).toBe('Preview CDS translation');
   });
 });
+
+describe('Actions workspace', () => {
+  function openWorkspace() {
+    window.actionReference.open({ id: 'rna' });
+    return document.querySelector('.action-reference');
+  }
+
+  it('filters grouped topics in either language and handles Escape before closing', () => {
+    const dialog = openWorkspace();
+    const search = dialog.querySelector('.topic-search');
+    const press = key => search.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    expect(dialog.querySelectorAll('[data-group]')).toHaveLength(6);
+    search.value = 'no matches';
+    search.oninput();
+    expect(dialog.querySelector('.topic-empty').hidden).toBe(false);
+    press('Escape');
+    expect(search.value).toBe('');
+    expect(dialog.open).toBe(true);
+    search.value = '蛋白质';
+    search.oninput();
+    expect(dialog.querySelectorAll('[data-group]:not([hidden])')).toHaveLength(1);
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }));
+    expect(dialog.querySelector('[aria-current=true]').dataset.topic).toBe('rna');
+    press('Enter');
+    expect(dialog.querySelector('[aria-current=true]').dataset.topic).toBe('protein');
+    expect(dialog.querySelector('.action-topic').value).toBe('protein');
+    window.actionReference.open({ id: 'rna' });
+    expect(search.value).toBe('');
+    expect(dialog.querySelectorAll('[data-topic]:not([hidden])')).toHaveLength(17);
+  });
+
+  it('retains the notebook pane across topic switches and session notes across dialog close', () => {
+    const dialog = openWorkspace();
+    dialog.querySelector('[data-pane=notes]').click();
+    const field = dialog.querySelector('.action-notes');
+    field.value = 'memo';
+    field.oninput();
+    expect(dialog.querySelector('.note-count').textContent).toBe('4 / 8000');
+    dialog.querySelector('[data-topic=protein]').click();
+    expect(dialog.querySelector('[data-panel=notes]').hidden).toBe(false);
+    expect(field.value).toBe('');
+    expect(dialog.querySelector('.save-notes').disabled).toBe(true);
+    dialog.close();
+    openWorkspace();
+    expect(field.value).toBe('memo');
+    expect(dialog.querySelector('[data-pane=overview]').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('handles local drops without passing them to the genome window', async () => {
+    const dialog = openWorkspace();
+    const picker = dialog.querySelector('.report-picker');
+    const file = new File(['note'], 'note.txt');
+    file.text = async () => 'note';
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', { value: { files: [file] } });
+    const onDrop = vi.fn();
+    dialog.addEventListener('drop', onDrop);
+    picker.dispatchEvent(drop);
+    await Promise.resolve();
+    expect(drop.defaultPrevented).toBe(true);
+    expect(onDrop).not.toHaveBeenCalled();
+    expect(dialog.querySelector('.report-preview').textContent).toBe('note');
+    dialog.removeEventListener('drop', onDrop);
+  });
+
+  it('imports mixed batches once, links to the selected report and discards stale async previews', async () => {
+    const dialog = openWorkspace();
+    const input = dialog.querySelector('input[type=file]');
+    const first = new File(['abc'], 'first.txt');
+    first.text = async () => 'abc';
+    const last = new File(['xyz'], 'last.csv');
+    let finish;
+    last.text = () =>
+      new Promise(resolve => {
+        finish = resolve;
+      });
+    const files = [first, new File(['x'], 'bad.exe'), new File([], 'empty.md'), last];
+    Object.defineProperty(input, 'files', { value: files, configurable: true });
+    const before = window.actionReference.listReports({ id: 'rna' }).count;
+    const pending = input.onchange();
+    const result = window.actionReference.listReports({ id: 'rna' });
+    expect(result.count).toBe(before + 2);
+    expect(JSON.stringify(result)).not.toContain('first.txt');
+    expect(dialog.querySelector('.report-status').textContent).toContain('bad.exe');
+    expect(dialog.querySelector('.report-status').textContent).toContain('empty.md');
+    window.actionReference.open({ id: 'rna', report_key: result.reports.at(-2).key });
+    expect(dialog.querySelector('[data-panel=reports]').hidden).toBe(false);
+    finish('xyz');
+    await pending;
+    expect(dialog.querySelector('.report-preview').textContent).toBe('abc');
+    expect(dialog.querySelector('.report-meta').textContent).toBe('TXT · 3 B');
+  });
+});

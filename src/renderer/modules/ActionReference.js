@@ -658,6 +658,7 @@ function createActionReference() {
 
   function refreshHistory() {
     const history = dialog.querySelector('.test-history');
+    const selected = history.value;
     const { runs } = simulator.list({ limit: 50 });
     history.replaceChildren(new Option(translateCopy('Session audit (last 50 runs)'), ''));
     for (const run of runs) {
@@ -665,6 +666,7 @@ function createActionReference() {
         new Option([run.run_id, run.source, run.id, run.scenario, run.status, run.started_at].join(' · '), run.run_id)
       );
     }
+    if (runs.some(run => run.run_id === selected)) history.value = selected;
     history.disabled = !runs.length;
   }
 
@@ -717,6 +719,101 @@ function createActionReference() {
   let activeId;
   let previewVersion = 0;
   let videoUrl;
+
+  const topicButtons = new Map();
+  let currentPane = 'overview';
+
+  function showPane(name) {
+    currentPane = name;
+    for (const button of dialog.querySelectorAll('[data-pane]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.pane === name));
+    }
+    for (const panel of dialog.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== name;
+    if (name !== 'reports') dialog.querySelector('video')?.pause();
+    dialog.querySelector('.action-body').scrollTop = 0;
+  }
+
+  function updateNotes() {
+    const field = dialog.querySelector('.action-notes');
+    dialog.querySelector('.note-count').textContent = field.value.length + ' / ' + field.maxLength;
+    dialog.querySelector('.save-notes').disabled = !field.value.trim();
+    topicButtons.get(activeId).classList.toggle('has-note', Boolean(field.value.trim()));
+  }
+
+  function bindNavigation(reference) {
+    const search = dialog.querySelector('.topic-search');
+    const nav = dialog.querySelector('.topic-list');
+    const select = dialog.querySelector('.action-topic');
+    let group;
+    for (const topic of actionReferenceTopics) {
+      if (group?.dataset.group !== topic.group) {
+        group = document.createElement('div');
+        group.dataset.group = topic.group;
+        group.append(document.createElement('h4'));
+        nav.append(group);
+      }
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.topic = topic.id;
+      button.append(document.createElement('span'), document.createElement('small'));
+      button.onclick = () => {
+        if (activeId !== topic.id) reference.open({ id: topic.id }, true);
+      };
+      group.append(button);
+      topicButtons.set(topic.id, button);
+      select.add(new Option('', topic.id));
+    }
+    select.onchange = () => reference.open({ id: select.value }, true);
+    search.oninput = () => {
+      const { topics } = reference.list({ query: search.value });
+      const matches = new Set(topics.map(topic => topic.id));
+      for (const [id, button] of topicButtons) button.hidden = !matches.has(id);
+      for (const section of nav.children) section.hidden = !section.querySelector('button:not([hidden])');
+      dialog.querySelector('.topic-empty').hidden = matches.size > 0;
+    };
+    search.onkeydown = event => {
+      if (event.isComposing) return;
+      if (event.key === 'Escape' && search.value) {
+        event.preventDefault();
+        search.value = '';
+        search.oninput();
+      } else if (event.key === 'Enter' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        const first = nav.querySelector('button:not([hidden])');
+        first?.focus();
+        if (event.key === 'Enter') first?.click();
+      }
+    };
+    nav.onkeydown = event => {
+      if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+      event.preventDefault();
+      const items = [...nav.querySelectorAll('button:not([hidden])')];
+      const next = items.indexOf(event.target) + (event.key === 'ArrowUp' ? -1 : 1);
+      if (next < 0) search.focus();
+      else items[next]?.focus();
+    };
+    for (const button of dialog.querySelectorAll('[data-pane]')) {
+      button.onclick = () => showPane(button.dataset.pane);
+    }
+    const field = dialog.querySelector('.action-notes');
+    field.oninput = () => {
+      notes.set(activeId, field.value);
+      updateNotes();
+    };
+    translateNavigation();
+  }
+
+  function translateNavigation() {
+    for (const section of dialog.querySelectorAll('[data-group]')) {
+      section.firstChild.textContent = translateCopy(section.dataset.group);
+    }
+    const select = dialog.querySelector('.action-topic');
+    actionReferenceTopics.forEach((topic, index) => {
+      const title = translateCopy(topic.title);
+      select.options[index].dataset.label = title;
+      topicButtons.get(topic.id).firstChild.textContent = title;
+    });
+  }
 
   function clearLocalView() {
     dialog.querySelector('.action-local-status').textContent = '';
@@ -935,6 +1032,7 @@ function createActionReference() {
     if (!report) return;
     lastReport.set(activeId, dialog.querySelector('.report-list').value);
     const { file, format } = report;
+    dialog.querySelector('.report-meta').textContent = format.toUpperCase() + ' · ' + file.size.toLocaleString() + ' B';
     try {
       if (format === 'video') {
         const player = document.createElement('video');
@@ -972,8 +1070,10 @@ function createActionReference() {
     for (const { id } of reports.values()) counts.set(id, (counts.get(id) || 0) + 1);
     for (const option of dialog.querySelector('.action-topic').options) {
       const count = counts.get(option.value);
+      topicButtons.get(option.value).lastChild.textContent = count || '';
       option.text = option.dataset.label + (count ? ' · ' + count + ' 📎' : '');
     }
+    dialog.querySelector('.report-count').textContent = list.length || '';
     dialog.querySelector('.report-details').hidden = !list.length;
     dialog.querySelector('.report-status').textContent = '';
     return preview();
@@ -989,28 +1089,53 @@ function createActionReference() {
 
   function bindReports() {
     const input = dialog.querySelector('input[type=file]');
-    input.onchange = () => {
-      const file = input.files[0];
-      if (!file) return;
-      input.value = '';
-      const status = dialog.querySelector('.report-status');
-      const video =
-        actionReferenceTopics.find(topic => topic.id === activeId).capabilities.localVideo &&
-        /\.(mp4|webm)$/i.test(file.name);
-      if (!video && !/\.(txt|csv|tsv|json|md)$/i.test(file.name)) {
-        status.textContent = translateCopy('Unsupported file type.');
-        return;
-      }
-      if (!file.size || (!video && file.size > 2 * 1024 * 1024) || reports.size >= 100) {
-        status.textContent = translateCopy(
-          'Choose a nonempty file. Text limit is 2 MiB. The window holds up to 100 files.'
-        );
-        return;
-      }
-      const key = 'R' + ++serial;
-      reports.set(key, { id: activeId, file, format: video ? 'video' : file.name.split('.').pop().toLowerCase() });
-      return refreshReports(key);
+    const picker = dialog.querySelector('.report-picker');
+    picker.onclick = () => input.click();
+    picker.ondragover = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      picker.classList.add('drag-over');
     };
+    picker.ondragleave = () => picker.classList.remove('drag-over');
+    picker.ondrop = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      picker.classList.remove('drag-over');
+      return importReports(event.dataTransfer.files);
+    };
+    input.onchange = () => {
+      const files = Array.from(input.files);
+      input.value = '';
+      return importReports(files);
+    };
+
+    function importReports(files) {
+      if (!files.length) return;
+      const allowVideo = actionReferenceTopics.find(topic => topic.id === activeId).capabilities.localVideo;
+      const errors = [];
+      let newest;
+      for (const file of files) {
+        const video = allowVideo && /\.(mp4|webm)$/i.test(file.name);
+        if (reports.size >= 100) {
+          errors.push(translateCopy('File limit reached. This window holds up to 100 files.'));
+          break;
+        }
+        if (!video && !/\.(txt|csv|tsv|json|md)$/i.test(file.name)) {
+          errors.push(file.name + ' · ' + translateCopy('Unsupported file type.'));
+          continue;
+        }
+        if (!file.size || (!video && file.size > 2 * 1024 * 1024)) {
+          errors.push(file.name + ' · ' + translateCopy('Choose a nonempty file. Text limit is 2 MiB.'));
+          continue;
+        }
+        newest = 'R' + ++serial;
+        reports.set(newest, { id: activeId, file, format: video ? 'video' : file.name.split('.').pop().toLowerCase() });
+      }
+      const pending = newest && refreshReports(newest);
+      dialog.querySelector('.report-status').textContent = errors.join('\n');
+      return pending;
+    }
+
     dialog.querySelector('.report-list').onchange = preview;
     dialog.querySelector('.remove-report').onclick = () => {
       reports.delete(dialog.querySelector('.report-list').value);
@@ -1058,7 +1183,7 @@ function createActionReference() {
       const words = actionSearchText(query).split(' ');
       const topics = actionReferenceTopics.filter(({ id, title, zh, group }) => {
         const aliases = id === 'pcr_overview' ? 'Local Video 本地视频' : '';
-        const labels = [id, title, zh, group, aliases].map(actionSearchText);
+        const labels = [id, title, zh, group, translateCopy(group), aliases].map(actionSearchText);
         return words.every(word => labels.some(label => label.replaceAll(' ', '').includes(word)));
       });
       return { success: true, count: topics.length, topics };
@@ -1075,7 +1200,7 @@ function createActionReference() {
       }
       return { success: true, count: items.length, reports: items };
     },
-    open({ id, report_key: key } = {}) {
+    open({ id, report_key: key } = {}, fromNavigation = false) {
       const topic = actionReferenceTopics.find(item => item.id === id);
       if (!topic) return { success: false, error: 'Unknown topic. Use list_action_topics for valid ids.' };
       if (key !== undefined && reports.get(key)?.id !== id) {
@@ -1093,70 +1218,94 @@ function createActionReference() {
               <button type="button" class="modal-close" aria-label="Close Actions" data-i18n-copy-attrs="aria-label">&times;</button>
             </header>
             <div class="action-reference-layout">
-              <select class="action-topic" aria-label="Topic" data-i18n-copy-attrs="aria-label"></select>
-              <div class="action-capabilities" data-i18n-copy>
-                <div class="action-capability-summary"></div>
-                <div class="video-hint" data-i18n-copy>Import your own MP4 or WebM. No tutorial video is bundled.</div>
+              <aside class="topic-sidebar">
+                <input type="search" class="topic-search" aria-label="Search topics" placeholder="Search topics" data-i18n-copy-attrs="aria-label placeholder">
+                <div class="topic-list"></div>
+                <small class="topic-empty" role="status" hidden data-i18n-copy>No matching topics</small>
+              </aside>
+              <div class="action-workspace">
+                <select class="action-topic" aria-label="Topic" data-i18n-copy-attrs="aria-label"></select>
+                <h2 class="topic-heading"></h2>
+                <div class="action-panes">
+                  <button type="button" data-pane="overview" data-i18n-copy>Overview</button>
+                  <button type="button" data-pane="reports"><span data-i18n-copy>Reports</span><small class="report-count"></small></button>
+                  <button type="button" data-pane="notes" data-i18n-copy>Notes</button>
+                  <button type="button" data-pane="checks" data-i18n-copy>Checks</button>
+                </div>
+                <div class="action-body">
+                  <div data-panel="overview">
+                    <p class="action-summary"></p>
+                    <div class="action-capabilities">
+                      <div class="action-capability-summary"></div>
+                    </div>
+                    <section class="action-local-view" hidden>
+                      <div class="action-local-help"></div>
+                      <button type="button" class="btn btn-primary action-local-button"></button>
+                      <div class="action-local-status" role="status"></div>
+                      <pre class="action-local-sequence" data-selectable-text hidden></pre>
+                    </section>
+                    <section class="action-simulation" hidden>
+                      <div class="action-sim-help"></div>
+                      <div class="action-sim-fields"></div>
+                      <div class="action-sim-controls">
+                        <button type="button" class="btn btn-primary action-sim-run"></button>
+                      </div>
+                      <div class="action-sim-status" role="status"></div>
+                      <ul class="action-sim-detail" hidden></ul>
+                      <pre class="action-sim-sequence" data-selectable-text hidden></pre>
+                      <div class="action-sim-export" hidden>
+                        <button type="button" class="btn btn-primary sim-load-browser" data-i18n-copy>Load in Browser</button>
+                        <button type="button" class="btn btn-secondary sim-export-gbk" data-i18n-copy>Export GenBank (.gbk)</button>
+                        <button type="button" class="btn btn-secondary sim-export-fasta" data-i18n-copy>Export FASTA (.fasta)</button>
+                        <button type="button" class="btn btn-secondary sim-copy-seq" data-i18n-copy>Copy sequence</button>
+                      </div>
+                    </section>
+                  </div>
+                  <section data-panel="checks" class="action-tests" hidden>
+                    <h4 data-i18n-copy>Safety simulator</h4>
+                    <small data-i18n-copy>Virtual records only. Each check verifies the result and record state. Files and sequences are never used.</small>
+                    <div class="test-options">
+                      <select class="test-scope" aria-label="Test scope" data-i18n-copy-attrs="aria-label">
+                        <option value="current" data-i18n-copy>Current topic</option><option value="all" data-i18n-copy>All topics</option>
+                      </select>
+                      <select class="test-scenario" aria-label="Test scenario" data-i18n-copy-attrs="aria-label">
+                        <option value="all" data-i18n-copy>All checks</option><option value="normal" data-i18n-copy>Normal update</option>
+                        <option value="invalid" data-i18n-copy>Invalid ID</option><option value="denied" data-i18n-copy>Access denied</option>
+                        <option value="fault" data-i18n-copy>Injected fault</option><option value="timeout" data-i18n-copy>Timeout</option>
+                        <option value="cancel" data-i18n-copy>Cancellation</option>
+                      </select>
+                    </div>
+                    <label data-i18n-copy>Virtual IDs (1–8 unique IDs, comma separated)
+                      <input class="fixture-ids" type="text" maxlength="64" value="F-001, F-002" spellcheck="false">
+                    </label>
+                    <button class="btn btn-primary run-tests" data-i18n-copy>Run tests</button>
+                    <button class="btn btn-secondary stop-tests" disabled data-i18n-copy>Stop</button>
+                    <select class="test-history" aria-label="Session audit" data-i18n-copy-attrs="aria-label"></select>
+                    <pre class="test-output" role="status"></pre>
+                  </section>
+                  <section data-panel="reports" hidden>
+                    <div class="video-hint" data-i18n-copy>Import your own MP4 or WebM. No tutorial video is bundled.</div>
+                    <p id="reportFormats" data-i18n-copy>Import local reports (TXT, MD, CSV, TSV or JSON, up to 2 MiB each)</p>
+                    <input type="file" multiple hidden>
+                    <button type="button" class="report-picker" aria-describedby="reportFormats" data-i18n-copy>Choose files or drop them here</button>
+                    <small data-i18n-copy>Reports stay in this genome window until it closes or reloads. ChatBox can list IDs, types and sizes.</small>
+                    <div role="status" class="report-status"></div>
+                    <section class="report-details" hidden>
+                      <select class="report-list" aria-label="Imported files" data-i18n-copy-attrs="aria-label"></select>
+                      <small class="report-meta"></small>
+                      <div class="report-preview"></div>
+                      <button class="btn btn-secondary save-report" data-i18n-copy>Save a copy</button>
+                      <button class="btn btn-secondary remove-report" data-i18n-copy>Remove from list</button>
+                    </section>
+                  </section>
+                  <section data-panel="notes" hidden>
+                    <label data-i18n-copy>Personal notes
+                    <textarea class="action-notes" rows="10" maxlength="8000"></textarea></label>
+                    <div class="note-info"><small data-i18n-copy>Notes are private to this topic until the genome window closes or reloads.</small><small class="note-count"></small></div>
+                    <button class="btn btn-secondary save-notes" data-i18n-copy>Export notes</button>
+                  </section>
+                </div>
               </div>
-              <p class="action-summary"></p>
-              <section class="action-local-view" hidden>
-                <div class="action-local-help"></div>
-                <button type="button" class="btn btn-primary action-local-button"></button>
-                <div class="action-local-status" role="status"></div>
-                <pre class="action-local-sequence" data-selectable-text hidden></pre>
-              </section>
-              <section class="action-simulation" hidden>
-                <div class="action-sim-help"></div>
-                <div class="action-sim-fields"></div>
-                <div class="action-sim-controls">
-                  <button type="button" class="btn btn-primary action-sim-run"></button>
-                </div>
-                <div class="action-sim-status" role="status"></div>
-                <ul class="action-sim-detail" hidden></ul>
-                <pre class="action-sim-sequence" data-selectable-text hidden></pre>
-                <div class="action-sim-export" hidden>
-                  <button type="button" class="btn btn-primary sim-load-browser" data-i18n-copy>Load in Browser</button>
-                  <button type="button" class="btn btn-secondary sim-export-gbk" data-i18n-copy>Export GenBank (.gbk)</button>
-                  <button type="button" class="btn btn-secondary sim-export-fasta" data-i18n-copy>Export FASTA (.fasta)</button>
-                  <button type="button" class="btn btn-secondary sim-copy-seq" data-i18n-copy>Copy sequence</button>
-                </div>
-              </section>
-              <details class="action-tests">
-                <summary data-i18n-copy>Safety simulator</summary>
-                <small data-i18n-copy>Virtual records only. Each check verifies the result and record state. Files and sequences are never used.</small>
-                <div class="test-options">
-                  <select class="test-scope" aria-label="Test scope" data-i18n-copy-attrs="aria-label">
-                    <option value="current" data-i18n-copy>Current topic</option><option value="all" data-i18n-copy>All topics</option>
-                  </select>
-                  <select class="test-scenario" aria-label="Test scenario" data-i18n-copy-attrs="aria-label">
-                    <option value="all" data-i18n-copy>All checks</option><option value="normal" data-i18n-copy>Normal update</option>
-                    <option value="invalid" data-i18n-copy>Invalid ID</option><option value="denied" data-i18n-copy>Access denied</option>
-                    <option value="fault" data-i18n-copy>Injected fault</option><option value="timeout" data-i18n-copy>Timeout</option>
-                    <option value="cancel" data-i18n-copy>Cancellation</option>
-                  </select>
-                </div>
-                <label data-i18n-copy>Virtual IDs (1–8 unique IDs, comma separated)
-                  <input class="fixture-ids" type="text" maxlength="64" value="F-001, F-002" spellcheck="false">
-                </label>
-                <button class="btn btn-primary run-tests" data-i18n-copy>Run tests</button>
-                <button class="btn btn-secondary stop-tests" disabled data-i18n-copy>Stop</button>
-                <select class="test-history" aria-label="Session audit" data-i18n-copy-attrs="aria-label"></select>
-                <pre class="test-output" role="status"></pre>
-              </details>
-              <label data-i18n-copy>Import a local report (TXT, MD, CSV, TSV or JSON, up to 2 MiB)
-                <input type="file">
-              </label>
-              <small data-i18n-copy>Files and notes are cleared on reload or close of this window. ChatBox can list file IDs, types and sizes.</small>
-              <div role="status" class="report-status"></div>
-              <section class="report-details" hidden>
-                <select class="report-list" aria-label="Imported files" data-i18n-copy-attrs="aria-label"></select>
-                <div class="report-preview"></div>
-                <button class="btn btn-secondary save-report" data-i18n-copy>Save a copy</button>
-                <button class="btn btn-secondary remove-report" data-i18n-copy>Remove from list</button>
-              </section>
-              <label data-i18n-copy>Personal notes
-              <textarea class="action-notes" rows="5" maxlength="8000"></textarea></label>
-              <button class="btn btn-secondary save-notes" data-i18n-copy>Export notes</button>
             </div>
             <div class="resize-handle resize-handle-n"></div>
             <div class="resize-handle resize-handle-s"></div>
@@ -1171,7 +1320,7 @@ function createActionReference() {
         bindSafetyTests();
         dialog.querySelector('.modal-close').addEventListener('click', () => dialog.close());
         dialog.addEventListener('keydown', event => {
-          if (event.key === 'Escape' && !event.defaultPrevented) {
+          if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
             event.stopPropagation();
             dialog.close();
           }
@@ -1203,19 +1352,18 @@ function createActionReference() {
           if (!lastProduct) return;
           navigator.clipboard?.writeText?.(lastProduct.sequence).catch(() => {});
         };
-        const select = dialog.querySelector('.action-topic');
-        const textarea = dialog.querySelector('.action-notes');
-        for (const item of actionReferenceTopics) {
-          const option = new Option(translateCopy(item.title), item.id);
-          option.dataset.label = option.text;
-          select.add(option);
-        }
-        select.onchange = () => this.open({ id: select.value });
-        textarea.oninput = () => notes.set(select.value, textarea.value);
+        bindNavigation(this);
         document.body.append(dialog);
         window.i18nManager?.observeDOM?.(dialog);
       }
+      if (!fromNavigation) {
+        const search = dialog.querySelector('.topic-search');
+        search.value = '';
+        search.oninput();
+      }
       renderTopic(topic, key);
+      const pane = fromNavigation ? currentPane : 'overview';
+      showPane(key || (topic.capabilities.localVideo && pane === 'overview') ? 'reports' : pane);
       if (!dialog.open) {
         window.modalDragManager?.makeDraggable('#actionReferenceModal');
         window.modalDragManager?.resetPosition('#actionReferenceModal');
@@ -1225,8 +1373,9 @@ function createActionReference() {
           resizableInitialized = true;
           window.resizableModalManager.makeResizable('#actionReferenceModal');
         }
-        window.modalDragManager?.raiseFloatingWindow(dialog);
       }
+      topicButtons.get(id).scrollIntoView?.({ block: 'nearest' });
+      window.modalDragManager?.raiseFloatingWindow(dialog);
       return { success: true, topic };
     },
   };
@@ -1259,20 +1408,18 @@ function createActionReference() {
     dialog.querySelector('.action-topic').value = id;
     dialog.querySelector('.action-summary').textContent = translateCopy(topic.summary);
     dialog.querySelector('.action-notes').value = notes.get(id) || '';
-    dialog.querySelector('.action-reference-layout').scrollTop = 0;
+    dialog.querySelector('.topic-heading').textContent = translateCopy(topic.title);
+    for (const [topicId, button] of topicButtons) button.setAttribute('aria-current', String(id === topicId));
+    updateNotes();
   }
 
   function applyLanguageUI() {
     if (!dialog) return;
-    const select = dialog.querySelector('.action-topic');
-    for (const option of select.options) {
-      const topic = actionReferenceTopics.find(item => item.id === option.value);
-      option.dataset.label = translateCopy(topic.title);
-      option.text = option.dataset.label;
-    }
-    refreshReports();
+    translateNavigation();
+    refreshHistory();
     if (dialog.open) {
-      renderTopic(actionReferenceTopics.find(item => item.id === activeId) || { id: activeId });
+      renderTopic(actionReferenceTopics.find(item => item.id === activeId));
+      dialog.querySelector('.topic-search').oninput();
     }
     window.i18nManager?.updateDOM?.(dialog);
   }
