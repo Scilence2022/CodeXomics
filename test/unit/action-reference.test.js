@@ -1,5 +1,6 @@
 import { beforeAll, describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'module';
+import { readFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const topics = require('../../src/renderer/modules/ActionReference');
@@ -347,5 +348,78 @@ describe('Actions in-silico cloning simulations UI', () => {
     });
     expect(annealed.success).toBe(true);
     expect(annealed.product.sequence).toBe('ACGTACGTACGTACGT');
+  });
+});
+
+describe('Actions interface language adherence', () => {
+  const zhUi = JSON.parse(readFileSync(require.resolve('../../src/locales/zh-CN/ui.json'), 'utf8')).messages;
+  const zhMenu = JSON.parse(readFileSync(require.resolve('../../src/locales/zh-CN/menu.json'), 'utf8')).genomeLabels;
+
+  function collectAuthoredCopy() {
+    const strings = [];
+    for (const topic of topics) {
+      strings.push(topic.title, topic.summary);
+      const view = topics.actionLocalViews.get(topic.id);
+      if (view) strings.push(view.label, view.help);
+      const sim = topics.actionSimulations.get(topic.id);
+      if (sim) {
+        strings.push(sim.label, sim.help);
+        for (const field of sim.fields) {
+          strings.push(field.label);
+          for (const [, text] of field.options || []) strings.push(text);
+        }
+      }
+    }
+    return strings;
+  }
+
+  it('keeps every authored Actions string translatable through the ui catalog', () => {
+    const missing = collectAuthoredCopy().filter(text => !Object.hasOwn(zhUi, text));
+    expect(missing).toEqual([]);
+    expect(zhUi['Actions']).toBeTruthy();
+    expect(zhMenu['Actions']).toBeTruthy();
+    expect(zhMenu['Read-only views, reference and reports']).toBeTruthy();
+    for (const topic of topics) {
+      expect(zhMenu[topic.title + '…']).toBe(topic.zh + '…');
+    }
+  });
+
+  it('renders one language at a time and follows language changes', () => {
+    const ref = window.actionReference;
+    // English: the dialog must not leak the authored Chinese metadata.
+    ref.open({ id: 'restriction_insertion' });
+    let dialog = document.querySelector('.action-reference');
+    expect(dialog.querySelector('.action-summary').textContent).toBe(topics[0].summary);
+    expect(/[\u4e00-\u9fff]/.test(dialog.textContent)).toBe(false);
+
+    const stub = { copy: text => zhUi[text] ?? text, updateDOM: vi.fn() };
+    vi.stubGlobal('i18nManager', stub);
+    try {
+      // A language-change broadcast re-renders the topic list and the open topic.
+      window.dispatchEvent(new CustomEvent('app-language-changed', { detail: 'zh-CN' }));
+      ref.open({ id: 'restriction_insertion' });
+      dialog = document.querySelector('.action-reference');
+      expect(dialog.querySelector('.action-sim-run').textContent).toBe(zhUi['Simulate restriction cloning']);
+      expect(dialog.querySelector('.action-summary').textContent).toBe(zhUi[topics[0].summary]);
+      const option = dialog.querySelector('.action-topic').selectedOptions[0];
+      expect(option.dataset.label).toBe(zhUi[topics[0].title]);
+      expect(dialog.querySelector('[data-field="enzymes"]').closest('label').textContent).toBe(zhUi['Vector enzymes']);
+      expect(stub.updateDOM).toHaveBeenCalled();
+
+      // Switching topics under zh keeps the rendered chrome in zh.
+      ref.open({ id: 'gibson' });
+      expect(dialog.querySelector('.action-sim-run').textContent).toBe(zhUi['Simulate Gibson Assembly®']);
+      expect(dialog.querySelector('.action-capability-summary').textContent).toBe(
+        zhUi['In-silico sequence simulation with GenBank/FASTA export, local reports and notes']
+      );
+    } finally {
+      vi.unstubAllGlobals();
+      // Return the singleton to its English default for the rest of the suite.
+      window.dispatchEvent(new CustomEvent('app-language-changed', { detail: 'en' }));
+    }
+    ref.open({ id: 'protein' });
+    dialog = document.querySelector('.action-reference');
+    expect(/[\u4e00-\u9fff]/.test(dialog.textContent)).toBe(false);
+    expect(dialog.querySelector('.action-local-button').textContent).toBe('Preview CDS translation');
   });
 });

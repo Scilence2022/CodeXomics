@@ -4,28 +4,28 @@ const actionLocalViews = new Map([
   [
     'linearize',
     {
-      label: 'Show linear genome view · 打开线性基因组视图',
+      label: 'Show linear genome view',
       help: 'Displays the current record in the genome tracks. The record keeps its original topology.',
     },
   ],
   [
     'single_stranded',
     {
-      label: 'Preview selected strand · 预览选中的链',
+      label: 'Preview selected strand',
       help: 'Select a feature to preview the strand and location recorded in its annotation.',
     },
   ],
   [
     'rna',
     {
-      label: 'Preview annotated RNA · 预览已注释 RNA',
+      label: 'Preview annotated RNA',
       help: 'Select an RNA feature such as mRNA, tRNA, or rRNA. The preview follows the annotated strand and joins.',
     },
   ],
   [
     'protein',
     {
-      label: 'Preview CDS translation · 预览 CDS 翻译',
+      label: 'Preview CDS translation',
       help: 'Select a CDS annotation. The preview uses its recorded translation or derives it using the genetic code and codon start.',
     },
   ],
@@ -35,21 +35,21 @@ const actionSimulations = new Map([
   [
     'restriction_insertion',
     {
-      label: 'Simulate restriction cloning · 模拟酶切与插入克隆',
+      label: 'Simulate restriction cloning',
       help: 'Digests the current record and insert with the specified enzymes, verifies sticky/blunt end compatibility, and builds a new derived construct.',
       fields: [
-        { name: 'enzymes', type: 'text', label: 'Vector enzyme(s) · 载体酶切位点', placeholder: 'EcoRI, XhoI' },
+        { name: 'enzymes', type: 'text', label: 'Vector enzymes', placeholder: 'EcoRI, XhoI' },
         {
           name: 'insertEnzymes',
           type: 'text',
-          label: 'Insert enzyme(s) (optional) · 插入片段酶切位点（留空同载体）',
+          label: 'Insert enzymes (optional)',
           placeholder: 'Same as vector',
         },
         {
           name: 'insertSequence',
           type: 'textarea',
           rows: 3,
-          label: 'Insert DNA / FASTA (or leave blank to use selected feature) · 插入序列',
+          label: 'Insert DNA / FASTA (blank to use the selected feature)',
           placeholder: 'GAATTC...CTCGAG',
         },
       ],
@@ -58,24 +58,24 @@ const actionSimulations = new Map([
   [
     'linear_ligation',
     {
-      label: 'Simulate linear ligation · 模拟线性连接',
+      label: 'Simulate linear ligation',
       help: 'Joins pasted DNA fragments in order as blunt ends into a linear or circular product.',
       fields: [
         {
           name: 'fragments',
           type: 'textarea',
           rows: 4,
-          label: 'Fragments (multi-FASTA or one sequence per line) · 待连接片段',
+          label: 'Fragments (multi-FASTA or one sequence per line)',
           placeholder: '>frag1\nATGC...\n>frag2\nGCTA...',
         },
         {
           name: 'topology',
           type: 'select',
-          label: 'Product topology · 产物拓扑',
+          label: 'Product topology',
           defaultValue: 'linear',
           options: [
-            ['linear', 'Linear · 线性'],
-            ['circular', 'Circular · 环状'],
+            ['linear', 'Linear'],
+            ['circular', 'Circular'],
           ],
         },
       ],
@@ -84,36 +84,36 @@ const actionSimulations = new Map([
   [
     'pcr',
     {
-      label: 'Simulate PCR · 模拟 PCR 扩增',
+      label: 'Simulate PCR',
       help: 'Finds 3′-anchored binding sites on the current record, carries 5′ primer tails, and produces a linear amplicon.',
       fields: [
-        { name: 'forward', type: 'text', label: 'Forward primer (5′→3′) · 正向引物', placeholder: 'At least 12 nt' },
-        { name: 'reverse', type: 'text', label: 'Reverse primer (5′→3′) · 反向引物', placeholder: 'At least 12 nt' },
+        { name: 'forward', type: 'text', label: 'Forward primer (5′→3′)', placeholder: 'At least 12 nt' },
+        { name: 'reverse', type: 'text', label: 'Reverse primer (5′→3′)', placeholder: 'At least 12 nt' },
       ],
     },
   ],
   [
     'overlap_pcr',
     {
-      label: 'Simulate Overlap Extension PCR · 模拟重叠延伸 PCR',
+      label: 'Simulate Overlap Extension PCR',
       help: 'Stitches DNA fragments in order through unique terminal overlaps (auto-flipping antiparallel fragments).',
       fields: [
         {
           name: 'fragments',
           type: 'textarea',
           rows: 4,
-          label: 'Fragments (multi-FASTA or one per line) · 重叠片段',
+          label: 'Fragments (multi-FASTA or one sequence per line)',
           placeholder: '>part1\n...\n>part2\n...',
         },
-        { name: 'minOverlap', type: 'number', label: 'Minimum overlap (bp) · 最小重叠长度', defaultValue: '15', min: '8', max: '80' },
+        { name: 'minOverlap', type: 'number', label: 'Minimum overlap (bp)', defaultValue: '15', min: '8', max: '80' },
         {
           name: 'topology',
           type: 'select',
-          label: 'Product topology · 产物拓扑',
+          label: 'Product topology',
           defaultValue: 'linear',
           options: [
-            ['linear', 'Linear · 线性'],
-            ['circular', 'Circular · 环状'],
+            ['linear', 'Linear'],
+            ['circular', 'Circular'],
           ],
         },
       ],
@@ -122,38 +122,64 @@ const actionSimulations = new Map([
   [
     'mutagenesis',
     {
-      label: 'Simulate mutagenesis · 模拟定点诱变',
+      label: 'Simulate mutagenesis',
       help: 'Introduces a site-directed edit (substitution, insertion, or deletion) or circularizes a whole-plasmid mutagenic PCR amplicon.',
       fields: [
         {
           name: 'mode',
           type: 'select',
-          label: 'Mode · 诱变模式',
+          label: 'Mode',
           defaultValue: 'edit',
           options: [
-            ['edit', 'Site edit · 位点编辑'],
-            ['primers', 'Opposing primers · 反向引物扩增'],
+            ['edit', 'Site edit'],
+            ['primers', 'Opposing primers'],
           ],
         },
-        { name: 'position', type: 'number', label: 'Start position (1-based) · 起始位点', defaultValue: '1', min: '1', when: { mode: 'edit' } },
-        { name: 'length', type: 'number', label: 'Bases to replace · 替换长度', defaultValue: '1', min: '1', when: { mode: 'edit' } },
+        {
+          name: 'position',
+          type: 'number',
+          label: 'Start position (1-based)',
+          defaultValue: '1',
+          min: '1',
+          when: { mode: 'edit' },
+        },
+        {
+          name: 'length',
+          type: 'number',
+          label: 'Bases to replace',
+          defaultValue: '1',
+          min: '1',
+          when: { mode: 'edit' },
+        },
         {
           name: 'replacement',
           type: 'text',
-          label: 'Replacement bases (blank to delete) · 替换碱基（留空为缺失）',
+          label: 'Replacement bases (blank to delete)',
           placeholder: 'e.g. GGGG',
           when: { mode: 'edit' },
         },
-        { name: 'forward', type: 'text', label: 'Forward primer (5′→3′) · 正向引物', placeholder: 'At least 12 nt', when: { mode: 'primers' } },
-        { name: 'reverse', type: 'text', label: 'Reverse primer (5′→3′) · 反向引物', placeholder: 'At least 12 nt', when: { mode: 'primers' } },
+        {
+          name: 'forward',
+          type: 'text',
+          label: 'Forward primer (5′→3′)',
+          placeholder: 'At least 12 nt',
+          when: { mode: 'primers' },
+        },
+        {
+          name: 'reverse',
+          type: 'text',
+          label: 'Reverse primer (5′→3′)',
+          placeholder: 'At least 12 nt',
+          when: { mode: 'primers' },
+        },
         {
           name: 'circularize',
           type: 'select',
-          label: 'Product topology · 产物拓扑',
+          label: 'Product topology',
           defaultValue: 'true',
           options: [
-            ['true', 'Circular · 环化产物'],
-            ['false', 'Linear · 线性产物'],
+            ['true', 'Circular'],
+            ['false', 'Linear'],
           ],
           when: { mode: 'primers' },
         },
@@ -163,13 +189,13 @@ const actionSimulations = new Map([
   [
     'gateway',
     {
-      label: 'Simulate Gateway® recombination · 模拟 Gateway 重组',
+      label: 'Simulate Gateway® recombination',
       help: 'Simulates BP (attB insert × Donor → Entry clone) or LR (Entry clone × Destination → Expression clone) recombination around att crossover cores.',
       fields: [
         {
           name: 'reaction',
           type: 'select',
-          label: 'Reaction · 重组反应',
+          label: 'Reaction',
           defaultValue: 'BP',
           options: [
             ['BP', 'BP (attB × Donor → Entry)'],
@@ -180,15 +206,15 @@ const actionSimulations = new Map([
           name: 'insertSequence',
           type: 'textarea',
           rows: 3,
-          label: 'attB insert / Entry clone (blank to use selected feature) · 插入/入门克隆序列',
+          label: 'attB insert / Entry clone (blank to use the selected feature)',
           placeholder: 'ACAAGTTTGTACAAAAAAGCAGGCT...',
         },
         {
           name: 'vectorSequence',
           type: 'textarea',
           rows: 3,
-          label: 'Donor / Destination vector (blank to use current record) · 供体/目的载体序列',
-          placeholder: 'Leave blank to use current genome tab',
+          label: 'Donor / Destination vector (blank to use the current record)',
+          placeholder: 'Leave blank to use the current genome tab',
         },
       ],
     },
@@ -196,25 +222,25 @@ const actionSimulations = new Map([
   [
     'gibson',
     {
-      label: 'Simulate Gibson Assembly® · 模拟 Gibson 组装',
+      label: 'Simulate Gibson Assembly®',
       help: 'Assembles overlapping DNA fragments seamlessly in order (default 20 bp overlap, circular product).',
       fields: [
         {
           name: 'fragments',
           type: 'textarea',
           rows: 4,
-          label: 'Fragments (multi-FASTA or one per line) · 组装片段',
+          label: 'Fragments (multi-FASTA or one sequence per line)',
           placeholder: '>vector\n...\n>insert\n...',
         },
-        { name: 'minOverlap', type: 'number', label: 'Minimum overlap (bp) · 最小重叠长度', defaultValue: '20', min: '8', max: '80' },
+        { name: 'minOverlap', type: 'number', label: 'Minimum overlap (bp)', defaultValue: '20', min: '8', max: '80' },
         {
           name: 'topology',
           type: 'select',
-          label: 'Product topology · 产物拓扑',
+          label: 'Product topology',
           defaultValue: 'circular',
           options: [
-            ['circular', 'Circular · 环状'],
-            ['linear', 'Linear · 线性'],
+            ['circular', 'Circular'],
+            ['linear', 'Linear'],
           ],
         },
       ],
@@ -223,25 +249,25 @@ const actionSimulations = new Map([
   [
     'nebuilder',
     {
-      label: 'Simulate NEBuilder® HiFi Assembly · 模拟 NEBuilder 高保真组装',
+      label: 'Simulate NEBuilder® HiFi Assembly',
       help: 'Assembles overlapping DNA fragments seamlessly in order (default 20 bp overlap, circular product).',
       fields: [
         {
           name: 'fragments',
           type: 'textarea',
           rows: 4,
-          label: 'Fragments (multi-FASTA or one per line) · 组装片段',
+          label: 'Fragments (multi-FASTA or one sequence per line)',
           placeholder: '>vector\n...\n>insert\n...',
         },
-        { name: 'minOverlap', type: 'number', label: 'Minimum overlap (bp) · 最小重叠长度', defaultValue: '20', min: '8', max: '80' },
+        { name: 'minOverlap', type: 'number', label: 'Minimum overlap (bp)', defaultValue: '20', min: '8', max: '80' },
         {
           name: 'topology',
           type: 'select',
-          label: 'Product topology · 产物拓扑',
+          label: 'Product topology',
           defaultValue: 'circular',
           options: [
-            ['circular', 'Circular · 环状'],
-            ['linear', 'Linear · 线性'],
+            ['circular', 'Circular'],
+            ['linear', 'Linear'],
           ],
         },
       ],
@@ -250,25 +276,25 @@ const actionSimulations = new Map([
   [
     'in_fusion',
     {
-      label: 'Simulate In-Fusion® Cloning · 模拟 In-Fusion 无缝克隆',
+      label: 'Simulate In-Fusion® Cloning',
       help: 'Assembles overlapping DNA fragments seamlessly in order (default 15 bp overlap, circular product).',
       fields: [
         {
           name: 'fragments',
           type: 'textarea',
           rows: 4,
-          label: 'Fragments (multi-FASTA or one per line) · 组装片段',
+          label: 'Fragments (multi-FASTA or one sequence per line)',
           placeholder: '>vector\n...\n>insert\n...',
         },
-        { name: 'minOverlap', type: 'number', label: 'Minimum overlap (bp) · 最小重叠长度', defaultValue: '15', min: '8', max: '80' },
+        { name: 'minOverlap', type: 'number', label: 'Minimum overlap (bp)', defaultValue: '15', min: '8', max: '80' },
         {
           name: 'topology',
           type: 'select',
-          label: 'Product topology · 产物拓扑',
+          label: 'Product topology',
           defaultValue: 'circular',
           options: [
-            ['circular', 'Circular · 环状'],
-            ['linear', 'Linear · 线性'],
+            ['circular', 'Circular'],
+            ['linear', 'Linear'],
           ],
         },
       ],
@@ -277,21 +303,27 @@ const actionSimulations = new Map([
   [
     'ta_gc',
     {
-      label: 'Simulate TA / GC Cloning · 模拟 TA / GC 克隆',
+      label: 'Simulate TA / GC Cloning',
       help: 'Inserts a 3′-overhang PCR product into a complementary linear vector (T/A or G/C).',
       fields: [
-        { name: 'vector', type: 'textarea', rows: 3, label: 'Linear vector sequence · 线性载体序列', placeholder: 'Paste linear vector DNA/FASTA' },
+        {
+          name: 'vector',
+          type: 'textarea',
+          rows: 3,
+          label: 'Linear vector sequence',
+          placeholder: 'Paste linear vector DNA/FASTA',
+        },
         {
           name: 'insertSequence',
           type: 'textarea',
           rows: 3,
-          label: 'Insert sequence (blank to use current record / feature) · 插入序列',
-          placeholder: 'Leave blank to use current record or selected feature',
+          label: 'Insert sequence (blank to use the current record or selected feature)',
+          placeholder: 'Leave blank to use the current record or selected feature',
         },
         {
           name: 'vectorEnd',
           type: 'select',
-          label: 'Vector 3′ overhang · 载体 3′ 突出',
+          label: 'Vector 3′ overhang',
           defaultValue: 'T',
           options: [
             ['T', '3′-T (T-vector)'],
@@ -303,7 +335,7 @@ const actionSimulations = new Map([
         {
           name: 'insertEnd',
           type: 'select',
-          label: 'Insert 3′ overhang · 插入片段 3′ 突出',
+          label: 'Insert 3′ overhang',
           defaultValue: 'A',
           options: [
             ['A', '3′-A (Taq PCR)'],
@@ -318,35 +350,41 @@ const actionSimulations = new Map([
   [
     'topo',
     {
-      label: 'Simulate TOPO® Cloning · 模拟 TOPO 克隆',
+      label: 'Simulate TOPO® Cloning',
       help: 'Joins a blunt or 3′-A PCR product into a linear TOPO vector to form a circular construct.',
       fields: [
-        { name: 'vector', type: 'textarea', rows: 3, label: 'Linear TOPO vector sequence · 线性 TOPO 载体序列', placeholder: 'Paste linear TOPO vector DNA/FASTA' },
+        {
+          name: 'vector',
+          type: 'textarea',
+          rows: 3,
+          label: 'Linear TOPO vector sequence',
+          placeholder: 'Paste linear TOPO vector DNA/FASTA',
+        },
         {
           name: 'insertSequence',
           type: 'textarea',
           rows: 3,
-          label: 'Insert sequence (blank to use current record / feature) · 插入序列',
-          placeholder: 'Leave blank to use current record or selected feature',
+          label: 'Insert sequence (blank to use the current record or selected feature)',
+          placeholder: 'Leave blank to use the current record or selected feature',
         },
         {
           name: 'vectorEnd',
           type: 'select',
-          label: 'Vector end · 载体末端',
+          label: 'Vector end',
           defaultValue: 'blunt',
           options: [
-            ['blunt', 'Blunt · 平末端 (Zero Blunt TOPO)'],
-            ['T', '3′-T · TA TOPO'],
+            ['blunt', 'Blunt (Zero Blunt TOPO)'],
+            ['T', '3′-T (TA TOPO)'],
           ],
         },
         {
           name: 'insertEnd',
           type: 'select',
-          label: 'Insert end · 插入片段末端',
+          label: 'Insert end',
           defaultValue: 'blunt',
           options: [
-            ['blunt', 'Blunt · 平末端'],
-            ['A', '3′-A · Taq PCR'],
+            ['blunt', 'Blunt'],
+            ['A', '3′-A (Taq PCR)'],
           ],
         },
       ],
@@ -355,12 +393,19 @@ const actionSimulations = new Map([
   [
     'anneal',
     {
-      label: 'Simulate oligo annealing · 模拟寡核苷酸退火',
+      label: 'Simulate oligo annealing',
       help: 'Checks complementarity between two single-stranded oligos and constructs the annealed duplex.',
       fields: [
-        { name: 'oligo1', type: 'text', label: 'Oligo 1 (5′→3′, top strand) · 寡核苷酸 1', placeholder: 'At least 12 nt' },
-        { name: 'oligo2', type: 'text', label: 'Oligo 2 (5′→3′, bottom strand) · 寡核苷酸 2', placeholder: 'At least 12 nt' },
-        { name: 'maxMismatches', type: 'number', label: 'Max allowed mismatches · 最大错配数', defaultValue: '0', min: '0', max: '5' },
+        { name: 'oligo1', type: 'text', label: 'Oligo 1 (5′→3′, top strand)', placeholder: 'At least 12 nt' },
+        { name: 'oligo2', type: 'text', label: 'Oligo 2 (5′→3′, bottom strand)', placeholder: 'At least 12 nt' },
+        {
+          name: 'maxMismatches',
+          type: 'number',
+          label: 'Max allowed mismatches',
+          defaultValue: '0',
+          min: '0',
+          max: '5',
+        },
       ],
     },
   ],
@@ -526,6 +571,12 @@ function actionSearchText(value) {
   return value.toLowerCase().replace(/®/g, '').replace(/[_·-]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+/** Resolve authored English interface copy through the app's ui.messages catalog. */
+function translateCopy(text, values) {
+  const manager = typeof window !== 'undefined' ? window.i18nManager : null;
+  return manager?.copy && typeof text === 'string' ? manager.copy(text, values) : text;
+}
+
 function readSelectedAnnotation(id, browser, chromosome, sequence, feature) {
   if (id === 'single_stranded') {
     if (!feature) throw new Error('Select a feature in the current genome tab first.');
@@ -564,7 +615,11 @@ function readSelectedAnnotation(id, browser, chromosome, sequence, feature) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = actionReferenceTopics;
+if (typeof module !== 'undefined') {
+  module.exports = actionReferenceTopics;
+  module.exports.actionLocalViews = actionLocalViews;
+  module.exports.actionSimulations = actionSimulations;
+}
 if (typeof window !== 'undefined') window.actionReference = createActionReference();
 
 function createActionReference() {
@@ -604,7 +659,7 @@ function createActionReference() {
   function refreshHistory() {
     const history = dialog.querySelector('.test-history');
     const { runs } = simulator.list({ limit: 50 });
-    history.replaceChildren(new Option('Session audit · last 50 runs', ''));
+    history.replaceChildren(new Option(translateCopy('Session audit (last 50 runs)'), ''));
     for (const run of runs) {
       history.add(
         new Option([run.run_id, run.source, run.id, run.scenario, run.status, run.started_at].join(' · '), run.run_id)
@@ -640,7 +695,7 @@ function createActionReference() {
       uiController = new AbortController();
       run.disabled = true;
       cancel.disabled = false;
-      output.textContent = 'Running · ' + id;
+      output.textContent = translateCopy('Running') + ' · ' + id;
       try {
         const entry = await runSafetyTest({ id, scenario, fixture_ids }, { signal: uiController.signal });
         showRun(entry);
@@ -719,7 +774,7 @@ function createActionReference() {
     if (!spec) return;
     for (const field of spec.fields) {
       const label = document.createElement('label');
-      label.textContent = field.label;
+      label.textContent = translateCopy(field.label);
       if (field.when) {
         const [whenKey, whenVal] = Object.entries(field.when)[0];
         label.dataset.whenField = whenKey;
@@ -729,11 +784,11 @@ function createActionReference() {
       if (field.type === 'textarea') {
         control = document.createElement('textarea');
         control.rows = field.rows || 3;
-        if (field.placeholder) control.placeholder = field.placeholder;
+        if (field.placeholder) control.placeholder = translateCopy(field.placeholder);
       } else if (field.type === 'select') {
         control = document.createElement('select');
         for (const [value, text] of field.options) {
-          control.add(new Option(text, value));
+          control.add(new Option(translateCopy(text), value));
         }
         if (field.defaultValue !== undefined) control.value = field.defaultValue;
         control.onchange = updateConditionalFields;
@@ -791,14 +846,16 @@ function createActionReference() {
       seqEl.textContent =
         (previewText.match(/[\s\S]{1,60}/g) || []).join('\n') +
         (product.sequence.length > previewLimit
-          ? `\n… (${product.sequence.length.toLocaleString()} bp total; export to view full sequence)`
+          ? `\n… ${translateCopy('Sequence truncated; export to view the full {{count}} bp.', {
+              count: product.sequence.length.toLocaleString(),
+            })}`
           : '');
       seqEl.hidden = false;
       dialog.querySelector('.action-sim-export').hidden = false;
       const loadBtn = dialog.querySelector('.sim-load-browser');
       loadBtn.hidden = !ctx.browser?.fileManager?.parseGenBank;
     } catch (error) {
-      status.textContent = error.message;
+      status.textContent = translateCopy(error.message);
       status.classList.add('error');
     }
   }
@@ -827,7 +884,7 @@ function createActionReference() {
     const chromosome = browser?.currentChromosome;
     const sequence = browser?.currentSequence?.[chromosome];
     if (!sequence) {
-      status.textContent = 'Load a sequence record in the current genome tab first.';
+      status.textContent = translateCopy('Load a sequence record in the current genome tab first.');
       return;
     }
     try {
@@ -843,15 +900,17 @@ function createActionReference() {
       if (!result.sequence) throw new Error('No sequence is available for this selection.');
       const previewLimit = 1200;
       const preview = result.sequence.slice(0, previewLimit).toUpperCase();
-      status.textContent = `${chromosome} · ${result.label} · ${result.sequence.length.toLocaleString()} ${result.unit || 'nt'}`;
+      status.textContent = `${chromosome} · ${translateCopy(result.label)} · ${result.sequence.length.toLocaleString()} ${result.unit || 'nt'}`;
       if (result.sequence.length > previewLimit) {
-        status.textContent += ` · Showing the first ${previewLimit.toLocaleString()}`;
+        status.textContent += ` · ${translateCopy('Showing the first {{count}}', {
+          count: previewLimit.toLocaleString(),
+        })}`;
       }
       const output = dialog.querySelector('.action-local-sequence');
       output.textContent = preview.match(/[\s\S]{1,60}/g).join('\n');
       output.hidden = false;
     } catch (error) {
-      status.textContent = error.message;
+      status.textContent = translateCopy(error.message);
     }
   }
 
@@ -881,7 +940,7 @@ function createActionReference() {
         player.controls = true;
         player.preload = 'metadata';
         player.onerror = () => {
-          if (version === previewVersion) host.textContent = 'Unable to play this video format.';
+          if (version === previewVersion) host.textContent = translateCopy('Unable to play this video format.');
         };
         videoUrl = URL.createObjectURL(file);
         player.src = videoUrl;
@@ -894,7 +953,8 @@ function createActionReference() {
       body.textContent = text;
       host.append(body);
     } catch {
-      if (version === previewVersion) host.textContent = 'Unable to read the local file. Please import it again.';
+      if (version === previewVersion)
+        host.textContent = translateCopy('Unable to read the local file. Please import it again.');
     }
   }
 
@@ -937,11 +997,13 @@ function createActionReference() {
         actionReferenceTopics.find(topic => topic.id === activeId).capabilities.localVideo &&
         /\.(mp4|webm)$/i.test(file.name);
       if (!video && !/\.(txt|csv|tsv|json|md)$/i.test(file.name)) {
-        status.textContent = 'Unsupported file type.';
+        status.textContent = translateCopy('Unsupported file type.');
         return;
       }
       if (!file.size || (!video && file.size > 2 * 1024 * 1024) || reports.size >= 100) {
-        status.textContent = 'Choose a nonempty file. Text limit is 2 MiB. The window holds up to 100 files.';
+        status.textContent = translateCopy(
+          'Choose a nonempty file. Text limit is 2 MiB. The window holds up to 100 files.'
+        );
         return;
       }
       const key = 'R' + ++serial;
@@ -968,6 +1030,10 @@ function createActionReference() {
         clearPreview();
       }
     };
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('app-language-changed', () => applyLanguageUI());
   }
 
   return {
@@ -1018,13 +1084,13 @@ function createActionReference() {
         dialog.className = 'action-reference';
         dialog.setAttribute('aria-label', 'Actions reference');
         dialog.innerHTML = `
-          <form method="dialog"><strong>Actions</strong><button class="btn btn-secondary">Close</button></form>
-          <select class="action-topic" aria-label="Topic"></select>
-          <div class="action-capabilities">
+          <form method="dialog"><strong data-i18n-copy>Actions</strong><button class="btn btn-secondary" data-i18n-copy>Close</button></form>
+          <select class="action-topic" aria-label="Topic" data-i18n-copy-attrs="aria-label"></select>
+          <div class="action-capabilities" data-i18n-copy>
             <div class="action-capability-summary"></div>
-            <div class="video-hint">Import your own MP4 or WebM. 请导入本地视频，未内置教程。</div>
+            <div class="video-hint" data-i18n-copy>Import your own MP4 or WebM. No tutorial video is bundled.</div>
           </div>
-          <p></p><p lang="zh"></p>
+          <p class="action-summary"></p>
           <section class="action-local-view" hidden>
             <div class="action-local-help"></div>
             <button type="button" class="btn btn-primary action-local-button"></button>
@@ -1041,48 +1107,48 @@ function createActionReference() {
             <ul class="action-sim-detail" hidden></ul>
             <pre class="action-sim-sequence" data-selectable-text hidden></pre>
             <div class="action-sim-export" hidden>
-              <button type="button" class="btn btn-primary sim-load-browser">Load in Browser · 在浏览器中打开</button>
-              <button type="button" class="btn btn-secondary sim-export-gbk">Export GenBank (.gbk)</button>
-              <button type="button" class="btn btn-secondary sim-export-fasta">Export FASTA (.fasta)</button>
-              <button type="button" class="btn btn-secondary sim-copy-seq">Copy sequence</button>
+              <button type="button" class="btn btn-primary sim-load-browser" data-i18n-copy>Load in Browser</button>
+              <button type="button" class="btn btn-secondary sim-export-gbk" data-i18n-copy>Export GenBank (.gbk)</button>
+              <button type="button" class="btn btn-secondary sim-export-fasta" data-i18n-copy>Export FASTA (.fasta)</button>
+              <button type="button" class="btn btn-secondary sim-copy-seq" data-i18n-copy>Copy sequence</button>
             </div>
           </section>
           <details class="action-tests">
-            <summary>Safety simulator · 安全测试</summary>
-            <small>Virtual records only. Each check verifies the result and record state. Files and sequences are never used.</small>
+            <summary data-i18n-copy>Safety simulator</summary>
+            <small data-i18n-copy>Virtual records only. Each check verifies the result and record state. Files and sequences are never used.</small>
             <div class="test-options">
-              <select class="test-scope" aria-label="Test scope">
-                <option value="current">Current topic</option><option value="all">All topics</option>
+              <select class="test-scope" aria-label="Test scope" data-i18n-copy-attrs="aria-label">
+                <option value="current" data-i18n-copy>Current topic</option><option value="all" data-i18n-copy>All topics</option>
               </select>
-              <select class="test-scenario" aria-label="Test scenario">
-                <option value="all">All checks</option><option value="normal">Normal update</option>
-                <option value="invalid">Invalid ID</option><option value="denied">Access denied</option>
-                <option value="fault">Injected fault</option><option value="timeout">Timeout</option>
-                <option value="cancel">Cancellation</option>
+              <select class="test-scenario" aria-label="Test scenario" data-i18n-copy-attrs="aria-label">
+                <option value="all" data-i18n-copy>All checks</option><option value="normal" data-i18n-copy>Normal update</option>
+                <option value="invalid" data-i18n-copy>Invalid ID</option><option value="denied" data-i18n-copy>Access denied</option>
+                <option value="fault" data-i18n-copy>Injected fault</option><option value="timeout" data-i18n-copy>Timeout</option>
+                <option value="cancel" data-i18n-copy>Cancellation</option>
               </select>
             </div>
-            <label>Virtual IDs · 1–8 unique IDs separated by commas
+            <label data-i18n-copy>Virtual IDs (1–8 unique IDs, comma separated)
               <input class="fixture-ids" type="text" maxlength="64" value="F-001, F-002" spellcheck="false">
             </label>
-            <button class="btn btn-primary run-tests">Run tests</button>
-            <button class="btn btn-secondary stop-tests" disabled>Stop</button>
-            <select class="test-history" aria-label="Session audit"></select>
+            <button class="btn btn-primary run-tests" data-i18n-copy>Run tests</button>
+            <button class="btn btn-secondary stop-tests" disabled data-i18n-copy>Stop</button>
+            <select class="test-history" aria-label="Session audit" data-i18n-copy-attrs="aria-label"></select>
             <pre class="test-output" role="status"></pre>
           </details>
-          <label>Import a local report · TXT, MD, CSV, TSV or JSON up to 2 MiB
+          <label data-i18n-copy>Import a local report (TXT, MD, CSV, TSV or JSON, up to 2 MiB)
             <input type="file">
           </label>
-          <small>Files and notes are cleared on reload or close of this window. ChatBox can list file IDs, types and sizes.</small>
+          <small data-i18n-copy>Files and notes are cleared on reload or close of this window. ChatBox can list file IDs, types and sizes.</small>
           <div role="status" class="report-status"></div>
           <section class="report-details" hidden>
-            <select class="report-list" aria-label="Imported files"></select>
+            <select class="report-list" aria-label="Imported files" data-i18n-copy-attrs="aria-label"></select>
             <div class="report-preview"></div>
-            <button class="btn btn-secondary save-report">Save a copy</button>
-            <button class="btn btn-secondary remove-report">Remove from list</button>
+            <button class="btn btn-secondary save-report" data-i18n-copy>Save a copy</button>
+            <button class="btn btn-secondary remove-report" data-i18n-copy>Remove from list</button>
           </section>
-          <label>Personal notes
+          <label data-i18n-copy>Personal notes
           <textarea class="action-notes" rows="5" maxlength="8000"></textarea></label>
-          <button class="btn btn-secondary save-notes">Export notes</button>`;
+          <button class="btn btn-secondary save-notes" data-i18n-copy>Export notes</button>`;
         bindReports();
         bindSafetyTests();
         dialog.querySelector('.action-local-button').onclick = showLocalView;
@@ -1090,7 +1156,7 @@ function createActionReference() {
         dialog.querySelector('.sim-load-browser').onclick = () => {
           loadProductInBrowser().catch(err => {
             const status = dialog.querySelector('.action-sim-status');
-            status.textContent = err.message;
+            status.textContent = translateCopy(err.message);
             status.classList.add('error');
           });
         };
@@ -1115,42 +1181,64 @@ function createActionReference() {
         const select = dialog.querySelector('.action-topic');
         const textarea = dialog.querySelector('.action-notes');
         for (const item of actionReferenceTopics) {
-          const option = new Option(item.title + ' · ' + item.zh, item.id);
+          const option = new Option(translateCopy(item.title), item.id);
           option.dataset.label = option.text;
           select.add(option);
         }
         select.onchange = () => this.open({ id: select.value });
         textarea.oninput = () => notes.set(select.value, textarea.value);
         document.body.append(dialog);
+        window.i18nManager?.updateDOM?.(dialog);
       }
-      activeId = id;
-      const tutorial = topic.capabilities.localVideo;
-      const localView = actionLocalViews.get(id);
-      const simSpec = actionSimulations.get(id);
-      clearLocalView();
-      clearSimulationOutput();
-      dialog.querySelector('.action-local-view').hidden = !localView;
-      dialog.querySelector('.action-local-button').textContent = localView?.label ?? '';
-      dialog.querySelector('.action-local-help').textContent = localView?.help ?? '';
-      dialog.querySelector('.action-simulation').hidden = !simSpec;
-      dialog.querySelector('.action-sim-run').textContent = simSpec?.label ?? '';
-      dialog.querySelector('.action-sim-help').textContent = simSpec?.help ?? '';
-      renderSimulationForm(simSpec);
-      dialog.querySelector('.action-capability-summary').textContent = simSpec
-        ? 'In-silico sequence simulation, GenBank/FASTA export, local reports & notes · 序列模拟、导出、本地报告与笔记'
-        : localView
-          ? 'Read-only genome view, local reports & notes · 只读基因组视图、本地报告与笔记'
-          : 'Local video, reports, notes & virtual tests · 本地视频、报告、笔记与虚拟测试';
-      dialog.querySelector('.video-hint').hidden = !tutorial;
-      dialog.querySelector('input[type=file]').accept = '.txt,.md,.csv,.tsv,.json' + (tutorial ? ',.mp4,.webm' : '');
-      refreshReports(key);
-      dialog.querySelector('.action-topic').value = id;
-      dialog.querySelector('p').textContent = topic.summary;
-      dialog.querySelector('[lang="zh"]').textContent = topic.summaryZh;
-      dialog.querySelector('.action-notes').value = notes.get(id) || '';
-      if (!dialog.open) dialog.showModal();
-      dialog.scrollTop = 0;
+      renderTopic(topic, key);
       return { success: true, topic };
     },
   };
+
+  function renderTopic(topic, key) {
+    const id = topic.id;
+    activeId = id;
+    const tutorial = topic.capabilities.localVideo;
+    const localView = actionLocalViews.get(id);
+    const simSpec = actionSimulations.get(id);
+    clearLocalView();
+    clearSimulationOutput();
+    dialog.querySelector('.action-local-view').hidden = !localView;
+    dialog.querySelector('.action-local-button').textContent = localView ? translateCopy(localView.label) : '';
+    dialog.querySelector('.action-local-help').textContent = localView ? translateCopy(localView.help) : '';
+    dialog.querySelector('.action-simulation').hidden = !simSpec;
+    dialog.querySelector('.action-sim-run').textContent = simSpec ? translateCopy(simSpec.label) : '';
+    dialog.querySelector('.action-sim-help').textContent = simSpec ? translateCopy(simSpec.help) : '';
+    renderSimulationForm(simSpec);
+    dialog.querySelector('.action-capability-summary').textContent = translateCopy(
+      simSpec
+        ? 'In-silico sequence simulation with GenBank/FASTA export, local reports and notes'
+        : localView
+          ? 'Read-only genome view with local reports and notes'
+          : 'Local video, reports, notes and virtual tests'
+    );
+    dialog.querySelector('.video-hint').hidden = !tutorial;
+    dialog.querySelector('input[type=file]').accept = '.txt,.md,.csv,.tsv,.json' + (tutorial ? ',.mp4,.webm' : '');
+    refreshReports(key);
+    dialog.querySelector('.action-topic').value = id;
+    dialog.querySelector('.action-summary').textContent = translateCopy(topic.summary);
+    dialog.querySelector('.action-notes').value = notes.get(id) || '';
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+
+  function applyLanguageUI() {
+    if (!dialog) return;
+    const select = dialog.querySelector('.action-topic');
+    for (const option of select.options) {
+      const topic = actionReferenceTopics.find(item => item.id === option.value);
+      option.dataset.label = translateCopy(topic.title);
+      option.text = option.dataset.label;
+    }
+    refreshReports();
+    if (dialog.open) {
+      renderTopic(actionReferenceTopics.find(item => item.id === activeId) || { id: activeId });
+    }
+    window.i18nManager?.updateDOM?.(dialog);
+  }
 }
