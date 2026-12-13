@@ -255,15 +255,13 @@ class ActionTools {
 
       execute_actions: {
         name: 'execute_actions',
-        description:
-          'Execute all pending sequence actions and generate a modified GenBank file. When auto_save is true, saves the file directly without showing a save dialog (essential for LLM/automated workflows).',
+        description: 'Request human approval for the entire pending edit queue and export a new GenBank file.',
         parameters: {
           type: 'object',
           properties: {
             auto_save: {
               type: 'boolean',
-              description:
-                'When true, automatically save the generated GenBank file without showing a save dialog prompt. Essential for LLM/automated workflows where interactive dialogs would block execution. Default is false, but LLMs should always set this to true.',
+              description: 'Choose the output destination automatically. Human approval is still required.',
               default: false,
             },
             filename: {
@@ -273,8 +271,7 @@ class ActionTools {
             },
             confirm: {
               type: 'boolean',
-              description:
-                'Confirm execution without additional user prompt (auto-resolves conflicts). Implied when auto_save is true.',
+              description: 'Deprecated. Execution always requires interactive human approval, including conflicts.',
               default: false,
             },
           },

@@ -23,11 +23,7 @@ parameters:
     auto_save:
       type: boolean
       description: >-
-        When true, automatically save the generated GenBank file without showing
-        a save dialog prompt. This is essential for LLM/automated workflows where
-        interactive dialogs would block execution. When false or omitted, a save
-        dialog will be shown. Default is false for backward compatibility, but
-        LLMs should always set this to true.
+        Select the output path automatically. A person must still review and approve the entire queue.
       default: false
     filename:
       type: string
@@ -39,8 +35,7 @@ parameters:
         auto_save is true.
     confirm:
       type: boolean
-      description: Confirm execution without additional user prompt (auto-resolves conflicts). Implied when auto_save
-        is true.
+      description: Deprecated. Execution always requires interactive human approval, including conflicts.
       default: false
   required: []
 sample_usages:
