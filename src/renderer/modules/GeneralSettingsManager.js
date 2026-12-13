@@ -42,6 +42,7 @@ class GeneralSettingsManager {
       sequenceFont: 'monaco',
       compactMode: false,
       genomeToolbarIconsOnly: false,
+      genomeToolbarLayout: {},
       showWelcomeScreen: true,
       minLineSpacing: 12, // Minimum line spacing for sequence display
 
@@ -177,6 +178,10 @@ class GeneralSettingsManager {
     this.setupModalHandlers();
     // Note: setupTabHandlers is now called from initializeTabs after elements are confirmed to exist
 
+    if (document.getElementById('genomeToolbar')) {
+      this.toolbar = new window.GenomeToolbar(this);
+    }
+
     // Theme mode change
     const themeSelect = document.getElementById('themeMode');
     if (themeSelect) {
@@ -195,6 +200,7 @@ class GeneralSettingsManager {
         const languageInfo = document.getElementById('languageInfo');
         if (languageInfo && language) languageInfo.textContent = language;
         this.updateGenomeToolbarLanguage();
+        this.toolbar?.render();
         if (document.getElementById('about-tab')?.classList.contains('active')) this.updateSystemInfo();
       };
       window.addEventListener('app-language-changed', syncLanguage);
@@ -704,6 +710,7 @@ class GeneralSettingsManager {
 
     // Layout settings
     this.applyGenomeToolbarIconsOnly(this.settings.genomeToolbarIconsOnly);
+    this.toolbar?.apply();
     const compactModeCheckbox = document.getElementById('compactMode');
     if (compactModeCheckbox) compactModeCheckbox.checked = this.settings.compactMode;
 
@@ -860,6 +867,7 @@ class GeneralSettingsManager {
     this.applySequenceFont(this.settings.sequenceFont);
     this.applyCompactMode(this.settings.compactMode);
     this.applyGenomeToolbarIconsOnly(this.settings.genomeToolbarIconsOnly);
+    this.toolbar?.apply();
     this.applyTrackHeight(this.settings.trackHeight);
     this.applyAnimations(this.settings.enableAnimations);
     this.applyMinLineSpacing(this.settings.minLineSpacing);

@@ -428,3 +428,34 @@
     background: var(--bg-tertiary);
   }
 }
+
+#genomeToolbar > [hidden] {
+  display: none;
+}
+
+#genomeToolbar[data-spacing='compact'] {
+  padding: 4px 8px;
+  gap: 4px;
+}
+
+#genomeToolbar[data-spacing='roomy'] {
+  padding: 12px 18px;
+  gap: 12px;
+}
+
+#genomeToolbar[data-spacing='roomy'] > .toolbar-section > button {
+  min-height: 38px;
+  min-width: 38px;
+}
+
+#genomeToolbar .chat-toggle-section:not(:nth-last-child(2)) {
+  margin-left: 0;
+}
+
+#genomeToolbar .toolbar-customize {
+  margin-inline-start: auto;
+}
+
+#genomeToolbar .chat-toggle-section:not([hidden]) + .toolbar-customize {
+  margin-inline-start: 0;
+}

@@ -18,6 +18,40 @@
     "help": "界面语言会立即切换并自动保存。",
     "saveFailed": "无法保存界面语言。"
   },
+  "toolbar": {
+    "sidebar": "侧边栏",
+    "chromosome": "染色体选择器",
+    "navigation": "翻页与首尾跳转",
+    "zoom": "缩放与重置",
+    "labels": "切换图标和文字",
+    "editing": "序列编辑",
+    "tracks": "轨道",
+    "filters": "筛选特征",
+    "add": "添加特征",
+    "primers": "引物",
+    "bookmarks": "书签",
+    "highlights": "高亮",
+    "plasmid": "质粒视图",
+    "cli": "命令行",
+    "chat": "聊天框",
+    "search": "高级搜索",
+    "trackSettings": "轨道设置",
+    "name": "基因组工具栏",
+    "configure": "自定义工具栏",
+    "display": "显示",
+    "spacing": "间距",
+    "compact": "紧凑",
+    "normal": "标准",
+    "roomy": "宽松",
+    "controls": "可见控件与顺序",
+    "browse": "浏览",
+    "edit": "编辑",
+    "all": "全部显示",
+    "reset": "重置工具栏",
+    "help": "浏览和编辑预设仅更改可见性。自定义按钮始终可用。",
+    "up": "上移{{name}}",
+    "down": "下移{{name}}"
+  },
   "appearance": {
     "theme": "主题设置",
     "uiStyle": "界面风格",
@@ -59,6 +93,7 @@
     "animationsHelp": "启用淡入淡出、滑动、悬停及脉冲高亮等动画。需要减少动态效果或设备较慢时，可关闭此设置。加载指示器仍会转动。"
   },
   "general": {
+    "toolbar": "工具栏",
     "settings": "常规设置",
     "appearance": "外观",
     "visualization": "可视化",
@@ -230,6 +265,10 @@
   },
   "panes": {
     "general": {
+      "toolbar": {
+        "title": "工具栏",
+        "description": "选择并排列基因组工具栏中的控件。更改会自动保存。"
+      },
       "appearance": {
         "title": "外观",
         "description": "语言、界面风格、强调色、字体与动画。"

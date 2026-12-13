@@ -21,6 +21,7 @@ describe('General Settings tab layout', () => {
     expect(tabs).toEqual([
       'appearance',
       'visualization',
+      'toolbar',
       'navigation',
       'features',
       'caching',
