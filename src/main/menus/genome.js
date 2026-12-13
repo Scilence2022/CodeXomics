@@ -16,7 +16,7 @@ function buildActionReferenceMenu(deps) {
       click: () => deps.sendToCurrentMainWindow('open-action-reference', topic.id),
     });
   }
-  return [{ label: 'Read-only views, reference and reports', enabled: false }, ...submenu];
+  return submenu;
 }
 
 function buildGenomeMenuTemplate(customItems, deps, commands) {

@@ -18,8 +18,10 @@
 #actionReferenceModal > .modal-content {
   display: flex;
   flex-direction: column;
-  width: min(680px, calc(100vw - 32px));
-  height: min(720px, calc(100vh - 32px));
+  container: actions / inline-size;
+  min-width: min(360px, 95vw);
+  width: min(980px, calc(100vw - 32px));
+  height: min(740px, calc(100vh - 32px));
   max-width: none !important;
   max-height: none !important;
   margin: 0 !important;
@@ -50,18 +52,178 @@
 }
 
 .action-reference-layout {
+  --action-tint: color-mix(in srgb, var(--primary-color) 12%, var(--bg-primary));
   flex: 1;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 14px 16px 18px;
+  display: grid;
+  grid-template-columns: clamp(218px, 28%, 280px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   line-height: 1.5;
+  font-size: 14px;
 }
 
-.action-reference-layout > .action-topic {
+.action-reference .topic-sidebar,
+.action-reference .action-workspace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.action-reference .topic-sidebar {
+  border-right: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+}
+.action-reference .topic-search {
+  margin: 14px 12px 6px;
+  width: auto;
+  padding: 9px 10px;
+  background: var(--bg-primary);
+  color: inherit;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  font: inherit;
+}
+.action-reference .topic-list,
+.action-reference .action-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.action-reference .topic-list {
+  padding: 0 8px 16px;
+}
+.action-reference .topic-list h4 {
+  margin: 14px 10px 4px;
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.action-reference .topic-empty {
+  margin: 12px;
+}
+.action-reference :is(.topic-list, .action-panes) button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  border: 0;
+  cursor: pointer;
+}
+.action-reference .topic-list button {
+  width: 100%;
+  border-radius: 6px;
+  line-height: 1.4;
+}
+.action-reference .topic-list button span {
+  flex: 1;
+}
+.action-reference .has-note span::after {
+  content: ' •';
+  color: var(--primary-color);
+}
+.action-reference :is(.topic-list, .action-panes) small:not(:empty) {
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--action-tint);
+  font-weight: 600;
+}
+.action-reference :is(.topic-list, .action-panes) button:hover,
+.action-reference .topic-list button[aria-current='true'] {
+  background: var(--action-tint);
+}
+.action-reference .topic-list button[aria-current='true'] {
+  box-shadow: inset 3px 0 var(--primary-color);
+  font-weight: 650;
+}
+.action-reference :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 1px;
+}
+.action-reference .topic-heading {
+  font-size: 20px;
+  line-height: 1.3;
+  margin: 20px 22px 10px;
+}
+.action-reference .action-panes {
+  display: flex;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border-color);
+  overflow-x: auto;
   flex: none;
+}
+.action-reference .action-panes button {
+  padding: 9px 12px;
+  color: var(--text-secondary);
+  border-bottom: 3px solid transparent;
+}
+.action-reference .action-panes button[aria-pressed='true'] {
+  color: var(--text-primary);
+  border-color: var(--primary-color);
+  font-weight: 650;
+}
+.action-reference .action-panes button:focus-visible {
+  outline-offset: -3px;
+}
+.action-reference .action-body {
+  padding: 18px 22px;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.action-reference .action-body :is(h4, p, section > label:first-child) {
+  margin-top: 0;
+}
+.action-reference .action-body small {
+  color: var(--text-secondary);
+}
+.action-reference .note-info {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 6px 0 16px;
+}
+.action-reference .note-count {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.action-reference .report-meta {
+  display: block;
+  margin-top: 6px;
+}
+.action-reference .report-preview pre {
+  background: var(--bg-secondary);
+  padding: 12px;
+  border-radius: 6px;
+}
+.action-reference .action-workspace > .action-topic {
+  display: none;
+}
+@container actions (max-width: 680px) {
+  .action-reference-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .action-reference .topic-sidebar,
+  .action-reference .topic-heading {
+    display: none;
+  }
+  .action-reference .action-workspace > .action-topic {
+    display: block;
+    width: calc(100% - 24px);
+    margin: 12px;
+  }
+  .action-reference .action-panes {
+    padding: 0 4px;
+  }
+  .action-reference .action-panes button {
+    padding: 8px;
+  }
+  .action-reference .action-body {
+    padding: 14px;
+  }
 }
 
 .action-reference label {
@@ -84,10 +246,6 @@
 .action-reference textarea {
   resize: vertical;
 }
-.action-reference input[type='file'] {
-  display: block;
-  margin: 8px 0;
-}
 .action-reference .report-preview pre {
   max-height: 30vh;
   overflow: auto;
@@ -102,16 +260,6 @@
 }
 .action-reference .report-status {
   color: var(--danger-color, #bb3838);
-}
-.action-reference .action-tests {
-  margin: 14px 0;
-  padding: 12px;
-  border: 1px solid var(--border-color, #ccc);
-  border-radius: 8px;
-}
-.action-tests summary {
-  cursor: pointer;
-  font-weight: 600;
 }
 .action-tests .test-options {
   display: flex;
@@ -223,4 +371,36 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
+}
+
+.action-reference .report-status:not(:empty) {
+  margin-top: 10px;
+  white-space: pre-line;
+  max-height: 8em;
+  overflow: auto;
+}
+.action-reference .report-picker {
+  display: block;
+  width: 100%;
+  padding: 24px 12px;
+  margin: 12px 0;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  background: var(--bg-secondary);
+  border: 1px dashed var(--text-secondary);
+  color: inherit;
+  cursor: pointer;
+}
+.action-reference .report-picker:is(:hover, .drag-over) {
+  background: var(--action-tint);
+  border-color: var(--primary-color);
+}
+.action-reference .action-notes {
+  background: var(--bg-primary);
+  line-height: 1.6;
+}
+.action-reference .save-notes:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
