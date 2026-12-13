@@ -710,6 +710,7 @@ function createActionReference() {
   }
 
   let dialog;
+  let resizableInitialized = false;
   const reports = new Map();
   const lastReport = new Map();
   let serial = 0;
@@ -1024,6 +1025,7 @@ function createActionReference() {
     };
     dialog.onclose = () => {
       if (!dialog.open) {
+        dialog.classList.remove('show');
         uiController?.abort();
         clearLocalView();
         clearSimulationOutput();
@@ -1081,76 +1083,99 @@ function createActionReference() {
       }
       if (!dialog) {
         dialog = document.createElement('dialog');
-        dialog.className = 'action-reference';
-        dialog.setAttribute('aria-label', 'Actions reference');
+        dialog.id = 'actionReferenceModal';
+        dialog.className = 'modal floating-tool-window action-reference';
+        dialog.setAttribute('aria-labelledby', 'actionReferenceTitle');
         dialog.innerHTML = `
-          <form method="dialog"><strong data-i18n-copy>Actions</strong><button class="btn btn-secondary" data-i18n-copy>Close</button></form>
-          <select class="action-topic" aria-label="Topic" data-i18n-copy-attrs="aria-label"></select>
-          <div class="action-capabilities" data-i18n-copy>
-            <div class="action-capability-summary"></div>
-            <div class="video-hint" data-i18n-copy>Import your own MP4 or WebM. No tutorial video is bundled.</div>
-          </div>
-          <p class="action-summary"></p>
-          <section class="action-local-view" hidden>
-            <div class="action-local-help"></div>
-            <button type="button" class="btn btn-primary action-local-button"></button>
-            <div class="action-local-status" role="status"></div>
-            <pre class="action-local-sequence" data-selectable-text hidden></pre>
-          </section>
-          <section class="action-simulation" hidden>
-            <div class="action-sim-help"></div>
-            <div class="action-sim-fields"></div>
-            <div class="action-sim-controls">
-              <button type="button" class="btn btn-primary action-sim-run"></button>
+          <div class="modal-content resizable">
+            <header class="modal-header">
+              <h3 id="actionReferenceTitle" data-i18n-copy><i class="fas fa-flask" aria-hidden="true"></i> Actions</h3>
+              <button type="button" class="modal-close" aria-label="Close Actions" data-i18n-copy-attrs="aria-label">&times;</button>
+            </header>
+            <div class="action-reference-layout">
+              <select class="action-topic" aria-label="Topic" data-i18n-copy-attrs="aria-label"></select>
+              <div class="action-capabilities" data-i18n-copy>
+                <div class="action-capability-summary"></div>
+                <div class="video-hint" data-i18n-copy>Import your own MP4 or WebM. No tutorial video is bundled.</div>
+              </div>
+              <p class="action-summary"></p>
+              <section class="action-local-view" hidden>
+                <div class="action-local-help"></div>
+                <button type="button" class="btn btn-primary action-local-button"></button>
+                <div class="action-local-status" role="status"></div>
+                <pre class="action-local-sequence" data-selectable-text hidden></pre>
+              </section>
+              <section class="action-simulation" hidden>
+                <div class="action-sim-help"></div>
+                <div class="action-sim-fields"></div>
+                <div class="action-sim-controls">
+                  <button type="button" class="btn btn-primary action-sim-run"></button>
+                </div>
+                <div class="action-sim-status" role="status"></div>
+                <ul class="action-sim-detail" hidden></ul>
+                <pre class="action-sim-sequence" data-selectable-text hidden></pre>
+                <div class="action-sim-export" hidden>
+                  <button type="button" class="btn btn-primary sim-load-browser" data-i18n-copy>Load in Browser</button>
+                  <button type="button" class="btn btn-secondary sim-export-gbk" data-i18n-copy>Export GenBank (.gbk)</button>
+                  <button type="button" class="btn btn-secondary sim-export-fasta" data-i18n-copy>Export FASTA (.fasta)</button>
+                  <button type="button" class="btn btn-secondary sim-copy-seq" data-i18n-copy>Copy sequence</button>
+                </div>
+              </section>
+              <details class="action-tests">
+                <summary data-i18n-copy>Safety simulator</summary>
+                <small data-i18n-copy>Virtual records only. Each check verifies the result and record state. Files and sequences are never used.</small>
+                <div class="test-options">
+                  <select class="test-scope" aria-label="Test scope" data-i18n-copy-attrs="aria-label">
+                    <option value="current" data-i18n-copy>Current topic</option><option value="all" data-i18n-copy>All topics</option>
+                  </select>
+                  <select class="test-scenario" aria-label="Test scenario" data-i18n-copy-attrs="aria-label">
+                    <option value="all" data-i18n-copy>All checks</option><option value="normal" data-i18n-copy>Normal update</option>
+                    <option value="invalid" data-i18n-copy>Invalid ID</option><option value="denied" data-i18n-copy>Access denied</option>
+                    <option value="fault" data-i18n-copy>Injected fault</option><option value="timeout" data-i18n-copy>Timeout</option>
+                    <option value="cancel" data-i18n-copy>Cancellation</option>
+                  </select>
+                </div>
+                <label data-i18n-copy>Virtual IDs (1–8 unique IDs, comma separated)
+                  <input class="fixture-ids" type="text" maxlength="64" value="F-001, F-002" spellcheck="false">
+                </label>
+                <button class="btn btn-primary run-tests" data-i18n-copy>Run tests</button>
+                <button class="btn btn-secondary stop-tests" disabled data-i18n-copy>Stop</button>
+                <select class="test-history" aria-label="Session audit" data-i18n-copy-attrs="aria-label"></select>
+                <pre class="test-output" role="status"></pre>
+              </details>
+              <label data-i18n-copy>Import a local report (TXT, MD, CSV, TSV or JSON, up to 2 MiB)
+                <input type="file">
+              </label>
+              <small data-i18n-copy>Files and notes are cleared on reload or close of this window. ChatBox can list file IDs, types and sizes.</small>
+              <div role="status" class="report-status"></div>
+              <section class="report-details" hidden>
+                <select class="report-list" aria-label="Imported files" data-i18n-copy-attrs="aria-label"></select>
+                <div class="report-preview"></div>
+                <button class="btn btn-secondary save-report" data-i18n-copy>Save a copy</button>
+                <button class="btn btn-secondary remove-report" data-i18n-copy>Remove from list</button>
+              </section>
+              <label data-i18n-copy>Personal notes
+              <textarea class="action-notes" rows="5" maxlength="8000"></textarea></label>
+              <button class="btn btn-secondary save-notes" data-i18n-copy>Export notes</button>
             </div>
-            <div class="action-sim-status" role="status"></div>
-            <ul class="action-sim-detail" hidden></ul>
-            <pre class="action-sim-sequence" data-selectable-text hidden></pre>
-            <div class="action-sim-export" hidden>
-              <button type="button" class="btn btn-primary sim-load-browser" data-i18n-copy>Load in Browser</button>
-              <button type="button" class="btn btn-secondary sim-export-gbk" data-i18n-copy>Export GenBank (.gbk)</button>
-              <button type="button" class="btn btn-secondary sim-export-fasta" data-i18n-copy>Export FASTA (.fasta)</button>
-              <button type="button" class="btn btn-secondary sim-copy-seq" data-i18n-copy>Copy sequence</button>
-            </div>
-          </section>
-          <details class="action-tests">
-            <summary data-i18n-copy>Safety simulator</summary>
-            <small data-i18n-copy>Virtual records only. Each check verifies the result and record state. Files and sequences are never used.</small>
-            <div class="test-options">
-              <select class="test-scope" aria-label="Test scope" data-i18n-copy-attrs="aria-label">
-                <option value="current" data-i18n-copy>Current topic</option><option value="all" data-i18n-copy>All topics</option>
-              </select>
-              <select class="test-scenario" aria-label="Test scenario" data-i18n-copy-attrs="aria-label">
-                <option value="all" data-i18n-copy>All checks</option><option value="normal" data-i18n-copy>Normal update</option>
-                <option value="invalid" data-i18n-copy>Invalid ID</option><option value="denied" data-i18n-copy>Access denied</option>
-                <option value="fault" data-i18n-copy>Injected fault</option><option value="timeout" data-i18n-copy>Timeout</option>
-                <option value="cancel" data-i18n-copy>Cancellation</option>
-              </select>
-            </div>
-            <label data-i18n-copy>Virtual IDs (1–8 unique IDs, comma separated)
-              <input class="fixture-ids" type="text" maxlength="64" value="F-001, F-002" spellcheck="false">
-            </label>
-            <button class="btn btn-primary run-tests" data-i18n-copy>Run tests</button>
-            <button class="btn btn-secondary stop-tests" disabled data-i18n-copy>Stop</button>
-            <select class="test-history" aria-label="Session audit" data-i18n-copy-attrs="aria-label"></select>
-            <pre class="test-output" role="status"></pre>
-          </details>
-          <label data-i18n-copy>Import a local report (TXT, MD, CSV, TSV or JSON, up to 2 MiB)
-            <input type="file">
-          </label>
-          <small data-i18n-copy>Files and notes are cleared on reload or close of this window. ChatBox can list file IDs, types and sizes.</small>
-          <div role="status" class="report-status"></div>
-          <section class="report-details" hidden>
-            <select class="report-list" aria-label="Imported files" data-i18n-copy-attrs="aria-label"></select>
-            <div class="report-preview"></div>
-            <button class="btn btn-secondary save-report" data-i18n-copy>Save a copy</button>
-            <button class="btn btn-secondary remove-report" data-i18n-copy>Remove from list</button>
-          </section>
-          <label data-i18n-copy>Personal notes
-          <textarea class="action-notes" rows="5" maxlength="8000"></textarea></label>
-          <button class="btn btn-secondary save-notes" data-i18n-copy>Export notes</button>`;
+            <div class="resize-handle resize-handle-n"></div>
+            <div class="resize-handle resize-handle-s"></div>
+            <div class="resize-handle resize-handle-e"></div>
+            <div class="resize-handle resize-handle-w"></div>
+            <div class="resize-handle resize-handle-ne"></div>
+            <div class="resize-handle resize-handle-nw"></div>
+            <div class="resize-handle resize-handle-se"></div>
+            <div class="resize-handle resize-handle-sw"></div>
+          </div>`;
         bindReports();
         bindSafetyTests();
+        dialog.querySelector('.modal-close').addEventListener('click', () => dialog.close());
+        dialog.addEventListener('keydown', event => {
+          if (event.key === 'Escape' && !event.defaultPrevented) {
+            event.stopPropagation();
+            dialog.close();
+          }
+        });
         dialog.querySelector('.action-local-button').onclick = showLocalView;
         dialog.querySelector('.action-sim-run').onclick = runSimulationUI;
         dialog.querySelector('.sim-load-browser').onclick = () => {
@@ -1188,9 +1213,20 @@ function createActionReference() {
         select.onchange = () => this.open({ id: select.value });
         textarea.oninput = () => notes.set(select.value, textarea.value);
         document.body.append(dialog);
-        window.i18nManager?.updateDOM?.(dialog);
+        window.i18nManager?.observeDOM?.(dialog);
       }
       renderTopic(topic, key);
+      if (!dialog.open) {
+        window.modalDragManager?.makeDraggable('#actionReferenceModal');
+        window.modalDragManager?.resetPosition('#actionReferenceModal');
+        dialog.classList.add('show');
+        dialog.show();
+        if (!resizableInitialized && window.resizableModalManager) {
+          resizableInitialized = true;
+          window.resizableModalManager.makeResizable('#actionReferenceModal');
+        }
+        window.modalDragManager?.raiseFloatingWindow(dialog);
+      }
       return { success: true, topic };
     },
   };
@@ -1223,8 +1259,7 @@ function createActionReference() {
     dialog.querySelector('.action-topic').value = id;
     dialog.querySelector('.action-summary').textContent = translateCopy(topic.summary);
     dialog.querySelector('.action-notes').value = notes.get(id) || '';
-    if (!dialog.open) dialog.showModal();
-    dialog.scrollTop = 0;
+    dialog.querySelector('.action-reference-layout').scrollTop = 0;
   }
 
   function applyLanguageUI() {
