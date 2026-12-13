@@ -103,7 +103,7 @@ function harness(platform = 'darwin', savedProjects = {}) {
           },
           dialog,
           shell,
-          app: { quit: vi.fn(), getPath: () => '/tmp/menu-audit' },
+          app: { quit: vi.fn(), getPath: () => '/tmp/menu-audit', getName: () => 'CodeXomics' },
           BrowserWindow: { getFocusedWindow: () => host },
         };
       }
@@ -223,6 +223,21 @@ for (const platform of ['darwin', 'win32', 'linux']) {
       await h.find('User Guide').click();
       expect(h.dialog.showMessageBox).toHaveBeenCalledWith(expect.objectContaining({ message: 'CodeXomics v0.722' }));
       expect(h.shell.openExternal).toHaveBeenCalledWith(expect.stringContaining('/user-guides/GETTING_STARTED/'));
+    });
+
+    it('updates recent projects in the standalone manager and selects by id', () => {
+      const h = harness(platform);
+      const win = { __codexomicsProjectManager: true, webContents: h.contents };
+      h.menus.setApplicationMenu(h.builder.createProjectManagerMenu(win));
+      h.builder.updateRecentProjectsMenu([{ id: 'a', name: 'A & B' }]);
+      h.find('A && B').click({}, win);
+      expect(h.contents.send).toHaveBeenCalledWith('project-manager-action', {
+        action: 'selectProject',
+        projectId: 'a',
+      });
+      h.find('Clear Recent Projects').click({}, win);
+      expect(h.contents.send).toHaveBeenCalledWith('project-manager-action', { action: 'clearRecentProjects' });
+      expect(h.send).not.toHaveBeenCalled();
     });
 
     it('keeps recent projects across menu rebuilds and auxiliary-window menus', async () => {

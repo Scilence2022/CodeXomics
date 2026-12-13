@@ -1,0 +1,227 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import ProjectUtils from '../../src/renderer/modules/ProjectUtils.js';
+import '../../src/renderer/modules/ProjectPersistenceService.js';
+import '../../src/renderer/modules/ProjectManagerWindow.js';
+
+describe('Project Manager actions', () => {
+  let manager;
+  let project;
+  let api;
+  beforeEach(() => {
+    vi.stubGlobal('ProjectUtils', ProjectUtils);
+    api = { saveFile: vi.fn(), setActiveProject: vi.fn().mockResolvedValue(true), deletePhysicalFile: vi.fn() };
+    vi.stubGlobal('electronAPI', api);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.spyOn(window.ProjectManagerWindow.prototype, 'initialize').mockResolvedValue();
+    manager = new window.ProjectManagerWindow();
+    project = ProjectUtils.normalizeProject({
+      id: 'a',
+      name: 'Alpha',
+      dataFolderPath: '/alpha',
+      projectFilePath: '/alpha/Project.GAI',
+      folders: [
+        { name: 'Data', path: ['data'], custom: true },
+        { name: 'Child', path: ['data', 'child'], custom: true },
+        { name: 'Deep', path: ['data', 'child', 'deep'], custom: true },
+        { name: 'Database', path: ['database'] },
+      ],
+      files: [
+        { id: '1', name: 'sample.fa', path: 'data/sample.fa', folder: ['data', 'child', 'deep'], size: 10 },
+        { id: '2', name: 'other', path: 'other', folder: ['database'], size: 5 },
+      ],
+    });
+    manager.currentProject = project;
+    manager.projects.set('a', project);
+    manager.recentProjects = ['a'];
+    manager.currentContextFolderPath = ['data'];
+    manager.currentPath = ['data', 'child', 'deep'];
+    manager.expandedFolders = new Set(['data', 'data/child', 'data/child/deep']);
+    manager.selectedFiles.add('1');
+    manager.saveProjectAndAutoUpdateFile = vi.fn().mockResolvedValue(true);
+    manager.saveProjects = vi.fn().mockResolvedValue(true);
+    manager.showNotification = vi.fn();
+    manager.updateSaveButtonState = vi.fn();
+  });
+
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows descendants once, only under expanded ancestors, and treats folder icons as text', () => {
+    project.folders[3].icon = '<b>text</b>';
+    const render = () => {
+      document.body.innerHTML = manager.renderFolderTree(project.folders, project.files);
+    };
+    render();
+    expect(document.querySelectorAll('.folder')).toHaveLength(4);
+    expect(document.querySelectorAll('[data-file-id="1"]')).toHaveLength(1);
+    expect(document.querySelector('b')).toBeNull();
+    manager.expandedFolders.delete('data');
+    render();
+    expect(document.querySelectorAll('.folder')).toHaveLength(2);
+    expect(document.body.textContent).not.toContain('Deep');
+  });
+
+  it('renames an entire subtree without rewriting physical locations', async () => {
+    manager.requestText = async () => 'Results';
+    await manager.renameFolder();
+    expect(project.folders[2].parent).toEqual(['results', 'child']);
+    expect(project.files[0].path).toBe('data/sample.fa');
+    expect(project.files[0].folder).toEqual(['results', 'child', 'deep']);
+    expect(manager.currentPath).toEqual(project.files[0].folder);
+    expect(manager.expandedFolders.has('results/child')).toBe(true);
+    expect(manager.saveProjectAndAutoUpdateFile).toHaveBeenCalledWith(project);
+  });
+
+  it.each(['Database', '../other', '..', 'a/b'])('rejects conflicting or invalid folder name %s', async name => {
+    manager.requestText = async () => name;
+    await manager.renameFolder();
+    expect(project.folders[0].name).toBe('Data');
+    expect(manager.saveProjectAndAutoUpdateFile).not.toHaveBeenCalled();
+  });
+
+  it('keeps occupied ancestors during cleanup and removes a subtree by segment', async () => {
+    await manager.cleanEmptyFolders();
+    expect(project.folders).toHaveLength(4);
+    await manager.deleteFolder();
+    expect(project.folders.map(item => item.name)).toEqual(['Database']);
+    expect(project.files.map(item => item.id)).toEqual(['2']);
+    expect(project.metadata.totalSize).toBe(5);
+    expect(manager.selectedFiles.size).toBe(0);
+    expect(manager.currentPath).toEqual([]);
+    expect(api.deletePhysicalFile).not.toHaveBeenCalled();
+  });
+
+  it('discards late scan results and resets a cut selection on switch', async () => {
+    api.scanProjectFolder = vi.fn().mockResolvedValue({ success: true, newFiles: [{ name: 'late', path: 'late' }] });
+    manager.cutSelectedFiles();
+    const scan = manager.scanAndAddNewFiles();
+    const other = { id: 'b', name: 'Beta', files: [] };
+    manager.projects.set('b', other);
+    manager.selectProject('b');
+    expect(await scan).toBe(false);
+    expect(other.files).toEqual([]);
+    expect(manager.clipboard).toBeNull();
+    expect(manager.selectedFiles.size).toBe(0);
+    expect(manager.saveProjectAndAutoUpdateFile).not.toHaveBeenCalled();
+  });
+
+  it.each([{ canceled: true }, { success: false, error: 'disk full' }])(
+    'keeps projects when archive backup fails or is cancelled (%j)',
+    async result => {
+      api.saveFile.mockResolvedValue(result);
+      await manager.archiveProject();
+      expect(manager.projects.get('a')).toBe(project);
+      expect(manager.saveProjects).not.toHaveBeenCalled();
+      expect(manager.showNotification).not.toHaveBeenCalledWith(expect.anything(), 'success');
+    }
+  );
+
+  it('keeps edits made while the backup dialog was open', async () => {
+    api.saveFile.mockResolvedValue({ success: true, filePath: 'backup.json' });
+    const pending = manager.archiveProject();
+    project.name = 'Edited';
+    await pending;
+    expect(manager.currentProject).toBe(project);
+    expect(manager.projects.has('a')).toBe(true);
+  });
+
+  it('clears the active project and recent menu after a confirmed archive', async () => {
+    api.saveFile.mockResolvedValue({ success: true, filePath: 'backup.json' });
+    await manager.archiveProject();
+    expect(JSON.parse(api.saveFile.mock.calls[0][1]).id).toBe('a');
+    expect(manager.recentProjects).toEqual([]);
+    expect(manager.currentProject).toBeNull();
+    expect(api.setActiveProject).toHaveBeenCalledWith(null);
+    expect(manager.saveProjects).toHaveBeenCalledOnce();
+  });
+
+  it('exports XML separately without changing the destination or dirty state', async () => {
+    manager.xmlHandler = { projectToXML: () => '<project/>' };
+    project.hasUnsavedChanges = true;
+    api.saveFile.mockResolvedValue({ canceled: true });
+    await manager.exportProjectAsXML();
+    expect(api.saveFile).toHaveBeenCalledWith('Alpha.xml', '<project/>');
+    expect(project.projectFilePath).toBe('/alpha/Project.GAI');
+    expect(project.hasUnsavedChanges).toBe(true);
+    expect(manager.showNotification).not.toHaveBeenCalled();
+  });
+
+  it('never unlinks a project manifest left over from an older scan', async () => {
+    project.files[0].path = 'Project.GAI';
+    await manager.deleteFile('1');
+    expect(api.deletePhysicalFile).not.toHaveBeenCalled();
+    expect(project.files).toHaveLength(1);
+  });
+
+  it('renames files with dotted stems and no extension and persists each batch once', async () => {
+    project.files[0].name = 'sample.v2.fa';
+    manager.selectedFiles.add('2');
+    await manager.batchRenameFiles('{n}_{name}');
+    expect(project.files.map(file => file.name)).toEqual(['1_sample.v2.fa', '2_other']);
+    expect(manager.saveProjectAndAutoUpdateFile).toHaveBeenCalledOnce();
+    await manager.batchDeleteFiles();
+    expect(project.files).toEqual([]);
+    expect(manager.saveProjectAndAutoUpdateFile).toHaveBeenCalledTimes(2);
+    expect(api.deletePhysicalFile).not.toHaveBeenCalled();
+  });
+
+  it('selects only filtered files and synchronizes every visible representation', () => {
+    document.body.innerHTML =
+      '<div class="file-list-item" data-file-id="1"></div><div data-file-id="1"></div><div data-file-id="2"></div>';
+    manager.selectedFiles.add('2');
+    manager.searchTerm = 'sample';
+    manager.selectAllFiles();
+    expect([...manager.selectedFiles]).toEqual(['1']);
+    expect(document.querySelectorAll('.selected')).toHaveLength(2);
+  });
+
+  it('keeps a file record when disk deletion fails', async () => {
+    api.deletePhysicalFile.mockResolvedValue({ success: false, error: 'denied' });
+    await manager.deleteFile('1');
+    expect(project.files).toHaveLength(2);
+    expect(manager.showNotification).toHaveBeenCalledWith(expect.stringContaining('denied'), 'error');
+  });
+
+  it('removes only the reference to a shared file', async () => {
+    manager.projects.set('clone', ProjectUtils.deepClone(project));
+    await manager.deleteFile('1');
+    expect(api.deletePhysicalFile).not.toHaveBeenCalled();
+    expect(project.files).toHaveLength(1);
+  });
+
+  it('binds disk deletion to its source even if another project uses the same file id', async () => {
+    api.deletePhysicalFile.mockResolvedValue({ success: true });
+    const pending = manager.deleteFile('1');
+    manager.currentProject = { id: 'b', files: [{ id: '1' }] };
+    await pending;
+    expect(manager.currentProject.files).toHaveLength(1);
+    expect(project.files.map(file => file.id)).toEqual(['2']);
+    expect(manager.saveProjectAndAutoUpdateFile).toHaveBeenCalledWith(project);
+  });
+
+  it('uses the dialog return value and supports cancelling a second request', async () => {
+    const html = fs.readFileSync('src/project-manager.html', 'utf8');
+    document.body.innerHTML = html.match(/<dialog id="projectTextDialog"[\s\S]*?<\/dialog>/)[0];
+    const dialog = document.querySelector('dialog');
+    dialog.showModal = () => {
+      dialog.open = true;
+    };
+    const finish = value => {
+      dialog.returnValue = value;
+      dialog.open = false;
+      dialog.dispatchEvent(new Event('close'));
+    };
+    const first = manager.requestText('Name', 'Alpha');
+    expect(dialog.querySelector('input').value).toBe('Alpha');
+    dialog.querySelector('input').value = 'Beta';
+    finish('ok');
+    expect(await first).toBe('Beta');
+    const second = manager.requestText('Name');
+    finish('');
+    expect(await second).toBeNull();
+  });
+});

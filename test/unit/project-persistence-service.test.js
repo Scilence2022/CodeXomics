@@ -42,3 +42,58 @@ describe('ProjectPersistenceService', () => {
     ]);
   });
 });
+
+describe('Project list refresh', () => {
+  it('keeps the open object and pending edits attached to the next saved list', async () => {
+    const manager = projectWindow();
+    manager.currentProject = { id: 'a', name: 'Live' };
+    manager.projects.set('a', manager.currentProject);
+    manager.projects.set('dirty', { id: 'dirty', hasUnsavedChanges: true });
+    const api = {
+      loadProjectsData: async () => ({
+        success: true,
+        data: JSON.stringify({
+          projects: { a: { name: 'Old' }, b: { name: 'Other' } },
+          recentProjects: ['a', 'a', 'missing', 'b'],
+        }),
+      }),
+      saveProjectsData: vi.fn().mockResolvedValue({ success: true }),
+    };
+    const service = new ProjectPersistenceService(manager, api);
+    expect(await service.loadProjects()).toBe(true);
+    manager.currentProject.name = 'Edited';
+    await service.saveProjects();
+    expect(api.saveProjectsData.mock.calls[0][0]).toMatchObject({
+      projects: { a: { name: 'Edited' }, dirty: { hasUnsavedChanges: true }, b: { id: 'b' } },
+      recentProjects: ['a', 'b'],
+    });
+  });
+
+  it('discards a read that started before a new save', async () => {
+    const manager = projectWindow();
+    let finish;
+    const service = new ProjectPersistenceService(manager, {
+      loadProjectsData: () =>
+        new Promise(resolve => {
+          finish = resolve;
+        }),
+      saveProjectsData: async () => ({ success: true }),
+    });
+    const read = service.loadProjects();
+    manager.projects.set('new', { id: 'new' });
+    await service.saveProjects();
+    finish({ success: true, data: '{"projects":{}}' });
+    expect(await read).toBe(false);
+    expect(manager.projects.has('new')).toBe(true);
+  });
+
+  it('leaves the previous list intact on malformed records', async () => {
+    const manager = projectWindow();
+    manager.projects.set('a', { id: 'a' });
+    const service = new ProjectPersistenceService(manager, {
+      loadProjectsData: async () => ({ success: true, data: '{"projects":{"a":null}}' }),
+    });
+    expect(await service.loadProjects()).toBe(false);
+    expect(manager.projects.get('a').id).toBe('a');
+  });
+});
