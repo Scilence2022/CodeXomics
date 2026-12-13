@@ -105,6 +105,134 @@ describe('Plasmid view', () => {
     );
   });
 
+  it('reveals more callouts at higher zoom and keeps the selected annotation labeled', async () => {
+    const browser = await parse(fixture);
+    browser.currentSequence.CIRCLE = 'A'.repeat(1000);
+    browser.currentAnnotations.CIRCLE = Array.from({ length: 28 }, (_, i) => ({
+      type: 'misc_feature',
+      start: i * 15 + 1,
+      end: i * 15 + 9,
+      strand: 1,
+      qualifiers: { label: 'Item ' + i },
+    }));
+    const { view } = attachView(browser);
+    el('plasmidModeBtn').click();
+    const labels = () => el('plasmidMapLabels').querySelectorAll('[data-feature]');
+    expect(labels()).toHaveLength(18);
+    expect(el('plasmidLabelCount').hidden).toBe(false);
+    view.selectFeature(view.features[27]);
+    expect(el('plasmidMapLabels').querySelector('[data-feature="27"].is-selected')).not.toBeNull();
+    view.setZoom(2);
+    expect(labels()).toHaveLength(28);
+    expect(el('plasmidLabelCount').hidden).toBe(true);
+    view.setZoom(1);
+    expect(labels()).toHaveLength(18);
+  });
+
+  it('cycles through live matches, reveals hidden types and clears highlighting', async () => {
+    const browser = await parse(fixture);
+    browser.currentAnnotations.CIRCLE = Array.from({ length: 8 }, (_, i) => ({
+      type: 'type_' + i,
+      start: 1 + i * 3,
+      end: 2 + i * 3,
+      strand: 1,
+      qualifiers: { label: 'Item ' + i, note: i > 5 ? 'shared' : 'other' },
+    }));
+    const { view } = attachView(browser);
+    el('plasmidModeBtn').click();
+    expect(el('plasmidTypeFilters').children).toHaveLength(9);
+    el('plasmidTypeFilters').lastElementChild.click();
+    expect(view.matches).toHaveLength(1);
+    el('plasmidTypeFilters').firstElementChild.click();
+    const input = el('plasmidFeatureSearch');
+    input.value = 'SHARED';
+    input.dispatchEvent(new Event('input'));
+    expect(el('plasmidMapFeatures').querySelectorAll('.is-match')).toHaveLength(2);
+    expect(el('plasmidMapFeatures').querySelectorAll('.is-muted')).toHaveLength(6);
+    el('plasmidMapLegend').querySelector('[data-plasmid-feature-type="type_7"]').click();
+    el('plasmidAutoZoom').click();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true }));
+    expect(view.selectedFeature).toBe(view.features[7].feature);
+    expect(view.hiddenFeatureTypes.has('type_7')).toBe(false);
+    expect(view.zoom).toBe(1.5);
+    expect(el('plasmidMatches').textContent).toBe('2 / 2');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(view.selectedFeature).toBe(view.features[6].feature);
+    input.value = 'absent';
+    input.dispatchEvent(new Event('input'));
+    expect(el('plasmidNext').disabled).toBe(true);
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+    expect(el('plasmidMap').querySelector('.is-muted, .is-match')).toBeNull();
+  });
+
+  it('restores figure presets and record-specific edits without changing annotations', async () => {
+    const browser = await parse(fixture);
+    const saved = {};
+    browser.configManager = {
+      waitForInit: async () => {},
+      get: key => saved[key],
+      set: (key, value) => {
+        saved[key] = structuredClone(value);
+      },
+    };
+    const { view } = attachView(browser);
+    await browser.configManager.waitForInit();
+    el('plasmidModeBtn').click();
+    const change = (id, value, event = 'change') => {
+      el(id).value = value;
+      el(id).dispatchEvent(new Event(event));
+    };
+    change('plasmidPreset', 'paper');
+    expect(view.showHints).toBe(false);
+    change('plasmidPresetName', 'My style', 'input');
+    el('plasmidSavePreset').click();
+    change('plasmidPreset', 'explore');
+    change('plasmidPreset', '0');
+    expect(view.figure.options.Scale).toBe('4');
+    expect(view.showHints).toBe(false);
+    const entry = view.features[0];
+    const original = JSON.stringify(entry.feature);
+    view.focusFeature(entry);
+    const leader = () => el('plasmidMapLabels').querySelector('[data-feature] polyline').getAttribute('points');
+    const before = leader();
+    change('plasmidDy', '40', 'input');
+    expect(leader()).not.toBe(before);
+    change('plasmidInk', '#123abc', 'input');
+    change('plasmidTitle', 'My figure', 'input');
+    expect(el('plasmidMapName').textContent).toBe('My figure');
+    expect(view.getFeaturePaint(entry).fill).toBe('#123abc');
+    expect(JSON.stringify(entry.feature)).toBe(original);
+    view.figure.load(saved.plasmidFigures);
+    view.figure.useRecord('CIRCLE', 'T'.repeat(24));
+    expect(view.figure.style(entry)).toEqual({});
+    view.figure.useRecord('CIRCLE', browser.currentSequence.CIRCLE);
+    expect(view.figure.style(entry).Ink).toBe('#123abc');
+    el('plasmidClearStyle').click();
+    expect(view.figure.style(entry)).toEqual({});
+    el('plasmidPreset').value = '0';
+    el('plasmidPreset').dispatchEvent(new Event('change'));
+    el('plasmidDeletePreset').click();
+    expect(saved.plasmidFigures.presets).toHaveLength(0);
+  });
+
+  it('sizes the figure key and removes transient styles and backgrounds from transparent exports', async () => {
+    const { view } = attachView(await parse(fixture));
+    el('plasmidModeBtn').click();
+    view.focusFeature(view.features[0]);
+    Object.assign(view.figure.options, { Background: 'transparent', Key: 'right' });
+    const options = view.figure.exportOptions();
+    const content = view.engine.buildStandaloneSvg(el('plasmidMap'), options.theme, options);
+    const doc = new DOMParser().parseFromString(content, 'image/svg+xml');
+    expect(doc.querySelector('parsererror')).toBeNull();
+    expect(doc.documentElement.getAttribute('viewBox')).toBe('0 0 820 460');
+    expect(doc.querySelector('svg > rect, .is-selected')).toBeNull();
+    expect(doc.querySelector('.figure-key text').textContent).toBe('misc_feature');
+    expect(el('plasmidMap').querySelector('.is-selected')).not.toBeNull();
+    view.figure.options.Key = 'bottom';
+    expect(view.figure.exportOptions().height).toBe(482);
+  });
+
   it('maps both sides of a reverse cross-origin feature to the matching linear intervals', async () => {
     const browser = await parse(fixture);
     browser.currentPosition = { start: 7, end: 12 };

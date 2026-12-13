@@ -1,4 +1,4 @@
-/* global PlasmidMapEngine, RestrictionEnzymeDatabase */
+/* global PlasmidFigure, PlasmidMapEngine, RestrictionEnzymeDatabase */
 
 /**
  * Professional circular plasmid viewer & inspector integrated with CodeXomics.
@@ -116,6 +116,11 @@ class PlasmidView {
     this._suppressNextClick = false;
 
     const ids = [
+      'plasmidMatches',
+      'plasmidLabelCount',
+      'plasmidNext',
+      'plasmidPrevious',
+      'plasmidFocus',
       'plasmidModeBtn',
       'genomeViewerSection',
       'genomeViewer',
@@ -208,10 +213,15 @@ class PlasmidView {
       'plasmidPrimerList',
     ];
     this.elements = Object.fromEntries(ids.map(id => [id, root.getElementById(id)]));
+    const Figure = typeof PlasmidFigure !== 'undefined' ? PlasmidFigure : require('./PlasmidFigure');
+    this.figure = new Figure(this);
     this.applyDisplaySettings({});
     this._bindEvents();
     const config = browser.configManager;
-    config?.waitForInit().then(() => this.applyDisplaySettings(config.get('plasmidDisplay', {})));
+    config?.waitForInit().then(() => {
+      this.figure.load(config.get('plasmidFigures', {}));
+      this.applyDisplaySettings(config.get('plasmidDisplay', {}));
+    });
   }
 
   applyDisplaySettings(settings = {}, { save = false } = {}) {
@@ -232,6 +242,7 @@ class PlasmidView {
     if (el.plasmidMapHint) el.plasmidMapHint.hidden = !this.showHints;
     if (el.plasmidMapFooter) el.plasmidMapFooter.hidden = !this.showLegend && !this.showHints;
     this.displaySettings = display;
+    this.figure.sync();
 
     if (this.active && this.circular) {
       this.renderMapLayers();
@@ -260,7 +271,7 @@ class PlasmidView {
 
     el.plasmidFeature?.addEventListener('change', () => {
       const feature = this.features[el.plasmidFeature.value];
-      this.selectFeature(feature, feature?.segments[0]);
+      this.focusFeature(feature);
     });
 
     el.plasmidAddPrimer?.addEventListener('click', () => browser.showAddFeatureModal('primer'));
@@ -376,7 +387,16 @@ class PlasmidView {
     el.plasmidFeatureSearch?.addEventListener('input', () => {
       this.featureSearch = el.plasmidFeatureSearch.value.trim().toLowerCase();
       this.renderFeatureList();
+      this.renderMapLayers();
     });
+    el.plasmidFeatureSearch?.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      this.stepMatch(event.shiftKey ? -1 : 1);
+    });
+    el.plasmidNext?.addEventListener('click', () => this.stepMatch(1));
+    el.plasmidPrevious?.addEventListener('click', () => this.stepMatch(-1));
+    el.plasmidFocus?.addEventListener('click', () => this.focusFeature(this.getFeatureEntry(this.selectedFeature)));
 
     // Enzyme filtering & digest triggers
     el.plasmidEnzymePreset?.addEventListener('change', () => {
@@ -557,7 +577,9 @@ class PlasmidView {
       this.pan.x += (anchor.x - PlasmidView.CENTER_X - this.pan.x) * ratio;
       this.pan.y += (anchor.y - PlasmidView.CENTER_Y - this.pan.y) * ratio;
     }
+    const densityChanged = this.labelLimit(zoom) !== this.labelLimit(this.zoom);
     this.zoom = zoom;
+    if (densityChanged && this.active && this.circular) this.renderMapLayers();
     const el = this.elements;
     for (const button of [el.plasmidZoomReset, el.plasmidMapZoomReset]) {
       if (button) button.textContent = `${Math.round(zoom * 100)}%`;
@@ -569,6 +591,11 @@ class PlasmidView {
       if (button) button.disabled = zoom === MIN_ZOOM;
     }
     this._updateMapTransform();
+  }
+
+  labelLimit(zoom) {
+    const capacity = Math.floor(428 / (Number(this.figure.options.Font) + 3)) + 1;
+    return Math.min(capacity, Math.floor(18 * Math.max(1, zoom)));
   }
 
   resetZoomAndPan() {
@@ -727,6 +754,9 @@ class PlasmidView {
       this.selectedEnzymeName = null;
       this.highlightedFragmentIndex = -1;
       this.featureTypeFilter = 'all';
+      this.featureSearch = '';
+      if (el.plasmidFeatureSearch) el.plasmidFeatureSearch.value = '';
+      this.figure.useRecord(chromosome, seq);
       this.hiddenFeatureTypes.clear();
       this.digestEnzymeNames.clear();
       this._enzymeCacheKey = null;
@@ -766,12 +796,13 @@ class PlasmidView {
       this.annotations = annotations;
       this.annotationCount = annotations?.length;
       this.buildFeatureModel(chromosome, length);
+      if (!this.features.some(entry => entry.type === this.featureTypeFilter)) this.featureTypeFilter = 'all';
+      this.renderFeatureList();
       this.updateEnzymes();
       if (el.plasmidTabCountPrimers) el.plasmidTabCountPrimers.textContent = this.primers.length.toLocaleString();
       this.renderMapLayers();
       this.renderLegend();
       this.renderTypeFilters();
-      this.renderFeatureList();
       this.renderPrimerList();
       this.updateDigest();
       this.selectFeature(
@@ -870,6 +901,7 @@ class PlasmidView {
         feature,
         segments,
         shortName,
+        styleKey: JSON.stringify([label, segments.map(s => [s.start, s.end, s.strand])]),
         label,
         type: feature.type || 'misc_feature',
         direction,
@@ -889,7 +921,11 @@ class PlasmidView {
     const shapes = PlasmidView.geneShapes;
     const override =
       this.colorMode === 'strand' ? this.engine.featureColor(entry.feature, entry.direction, 'strand').fill : undefined;
-    return shapes.paint(entry.feature, shapes.operonInfo(this.browser, entry.feature, this.operons), override);
+    return shapes.paint(
+      entry.feature,
+      shapes.operonInfo(this.browser, entry.feature, this.operons),
+      this.figure.style(entry).Ink || override
+    );
   }
 
   // Coalesce adjacent same-strand pieces at the origin into one glyph.
@@ -1097,14 +1133,23 @@ class PlasmidView {
     const rot = this.rotationDeg;
 
     // 1. Center medallion
-    const displayName = this.chromosome.length > 22 ? `${this.chromosome.slice(0, 20)}…` : this.chromosome;
+    const { Center, Font } = this.figure.options;
+    const displayName =
+      this.figure.record?.title || (this.chromosome.length > 22 ? `${this.chromosome.slice(0, 20)}…` : this.chromosome);
     if (el.plasmidMapName) el.plasmidMapName.textContent = this.showCenter ? displayName : '';
-    if (el.plasmidMapLength) el.plasmidMapLength.textContent = this.showCenter ? `${length.toLocaleString()} bp` : '';
+    if (el.plasmidMapLength) {
+      el.plasmidMapLength.textContent = this.showCenter && Center !== 'name' ? `${length.toLocaleString()} bp` : '';
+    }
     if (el.plasmidMapStats) {
       const stats = this._getSequenceStats(this.chromosome, seq);
-      el.plasmidMapStats.textContent = this.showCenter
-        ? `GC ${stats.gcPercent.toFixed(1)}% · ${Math.round(stats.mwKda).toLocaleString()} kDa`
-        : '';
+      el.plasmidMapStats.textContent =
+        this.showCenter && Center === 'stats'
+          ? `GC ${stats.gcPercent.toFixed(1)}% · ${Math.round(stats.mwKda).toLocaleString()} kDa`
+          : '';
+    }
+
+    for (const node of el.plasmidMap.querySelectorAll('#plasmidMapCenter text')) {
+      node.style.fontFamily = this.figure.family;
     }
 
     // 2. Lane packing for collision-free feature tracks
@@ -1242,6 +1287,8 @@ class PlasmidView {
           selected: isSelected,
           priority:
             (isSelected ? 100000 : 0) +
+            (this.matchSet?.has(entry.index) ? 50000 : 0) +
+            (this.figure.style(entry).Dy || this.figure.style(entry).Dx ? 20000 : 0) +
             (entry.type === 'CDS' ? 400 : 150) +
             (entry.totalLength / Math.max(1, length)) * 500,
         });
@@ -1392,6 +1439,7 @@ class PlasmidView {
     // 8. Anti-collision radial callout labels
     if (el.plasmidMapLabels) {
       el.plasmidMapLabels.replaceChildren();
+      if (el.plasmidLabelCount) el.plasmidLabelCount.hidden = true;
       if (labelCandidates.length) {
         const labelRadius = Math.max(outerContentR + 16, 174);
         const placed = this.engine.computeRadialLabels(labelCandidates, {
@@ -1400,12 +1448,22 @@ class PlasmidView {
           labelRadius,
           minY: 16,
           maxY: 444,
-          minGap: 14,
-          maxPerSide: 18,
+          minGap: Number(Font) + 3,
+          maxPerSide: this.labelLimit(this.zoom),
           elbowLength: 12,
           leftEdge: 8,
           rightEdge: 632,
         });
+        if (el.plasmidLabelCount && placed.length < labelCandidates.length) {
+          el.plasmidLabelCount.hidden = false;
+          el.plasmidLabelCount.textContent = this._t(
+            'Showing {{shown}} of {{total}} labels. Search to prioritize matches.',
+            {
+              shown: placed.length,
+              total: labelCandidates.length,
+            }
+          );
+        }
         const labelFrag = this.root.createDocumentFragment();
         for (const item of placed) {
           const g = this.root.createElementNS(ns, 'g');
@@ -1417,6 +1475,7 @@ class PlasmidView {
           if (item.selected) classes.push('is-selected');
           g.setAttribute('class', classes.join(' '));
           if (item.kind === 'feature') {
+            this.figure.position(item, this.features[item.featureIndex]);
             g.dataset.feature = String(item.featureIndex);
             g.dataset.segment = '0';
           } else if (item.kind === 'enzyme') {
@@ -1449,7 +1508,12 @@ class PlasmidView {
           text.setAttribute('y', this.engine.formatCoord(item.y));
           text.setAttribute('text-anchor', item.textAnchor);
           text.setAttribute('dominant-baseline', 'central');
-          text.textContent = item.text;
+          text.style.fontSize = Font + 'px';
+          text.style.fontFamily = this.figure.family;
+          const space = item.textAnchor === 'start' ? 634 - item.textX : item.textX - 6;
+          const chars = Math.max(3, Math.floor(space / (Number(Font) * 0.62)));
+          text.textContent = item.text.length > chars ? item.text.slice(0, chars - 1) + '…' : item.text;
+          g.setAttribute('aria-label', item.fullText || item.text);
 
           g.append(poly, text);
           labelFrag.append(g);
@@ -1458,6 +1522,11 @@ class PlasmidView {
       }
     }
 
+    if (this.matchSet) {
+      for (const node of el.plasmidMap.querySelectorAll('[data-feature]')) {
+        node.classList.add(this.matchSet.has(Number(node.dataset.feature)) ? 'is-match' : 'is-muted');
+      }
+    }
     this.renderDigestArc();
   }
 
@@ -1590,14 +1659,20 @@ class PlasmidView {
       btn.textContent = `${label} (${count})`;
       btn.addEventListener('click', () => {
         this.featureTypeFilter = typeKey;
-        this.renderTypeFilters();
+        for (const chip of container.children) {
+          chip.classList.toggle('is-active', chip === btn);
+          chip.setAttribute('aria-pressed', String(chip === btn));
+        }
+
         this.renderFeatureList();
+        this.renderMapLayers();
       });
+      btn.setAttribute('aria-pressed', String(this.featureTypeFilter === typeKey));
       return btn;
     };
 
     frag.append(makeChip('all', this._t('All'), this.features.length));
-    const sortedTypes = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const sortedTypes = [...counts.entries()].sort((a, b) => b[1] - a[1]);
     for (const [typeName, count] of sortedTypes) {
       frag.append(makeChip(typeName, typeName, count));
     }
@@ -1620,6 +1695,9 @@ class PlasmidView {
       return haystack.includes(query);
     });
 
+    this.matches = matches;
+    this.matchSet = query || typeFilter !== 'all' ? new Set(matches.map(entry => entry.index)) : null;
+    this.updateMatchControls();
     const placeholderText = matches.length
       ? 'Choose an annotation to inspect'
       : this.features.length
@@ -1638,6 +1716,51 @@ class PlasmidView {
     const selected = this.features.indexOf(this.getFeatureEntry(this.selectedFeature));
     select.value =
       selected >= 0 && matches.includes(this.getFeatureEntry(this.selectedFeature)) ? String(selected) : '';
+  }
+
+  updateMatchControls() {
+    const el = this.elements;
+    const matches = this.matches || [];
+    const current = this.getFeatureEntry(this.selectedFeature);
+    const index = matches.indexOf(current);
+    if (el.plasmidMatches) {
+      el.plasmidMatches.textContent =
+        index < 0 ? this._t('{{count}} matches', { count: matches.length }) : `${index + 1} / ${matches.length}`;
+    }
+    if (el.plasmidFocus) el.plasmidFocus.disabled = !current;
+    for (const button of [el.plasmidPrevious, el.plasmidNext]) if (button) button.disabled = !matches.length;
+  }
+
+  stepMatch(direction) {
+    const matches = this.matches;
+    if (!matches?.length) return;
+    const current = matches.indexOf(this.getFeatureEntry(this.selectedFeature));
+    const start = current < 0 && direction < 0 ? 0 : current;
+    this.focusFeature(matches[(start + direction + matches.length) % matches.length]);
+  }
+
+  focusFeature(entry) {
+    if (!entry) return;
+    if (this.hiddenFeatureTypes.delete(entry.type)) this.renderLegend();
+    const span = PlasmidView.featureGlyphSpans(entry, this.sequenceLength).reduce((a, b) => (a.span >= b.span ? a : b));
+    const angle = (-360 * (span.start - 1 + span.span / 2)) / this.sequenceLength;
+    const delta = ((((angle - this.rotationDeg) % 360) + 540) % 360) - 180;
+    this.pan = { x: 0, y: 0 };
+    this.setZoom(this.figure.options.AutoZoom ? 1.5 : this.zoom);
+    if (this.zoom > 1.1) {
+      this.pan.y = (this.zoom - 1) * PlasmidView.BACKBONE_R;
+      this._updateMapTransform();
+    }
+    this.selectFeature(entry, entry.segments[span.index], { redraw: !delta });
+    this.setRotation(angle);
+    const stage = this.elements.plasmidMap;
+    this.focusAnimation?.cancel();
+    if (delta && stage?.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      this.focusAnimation = stage.animate([{ rotate: `${-delta}deg` }, { rotate: '0deg' }], {
+        duration: 220,
+        easing: 'ease-out',
+      });
+    }
   }
 
   _syncEnzymeSelectionUI() {
@@ -1947,22 +2070,15 @@ class PlasmidView {
     }
   }
 
-  selectFeature(entry, segment, { syncBrowser = true } = {}) {
+  selectFeature(entry, segment, { syncBrowser = true, redraw = syncBrowser } = {}) {
     const el = this.elements;
     this.selectedFeature = entry?.feature || null;
     const selected = this.features.indexOf(entry);
     if (el.plasmidFeature) el.plasmidFeature.value = selected < 0 ? '' : String(selected);
 
-    el.plasmidMapFeatures?.querySelectorAll('.is-selected').forEach(node => node.classList.remove('is-selected'));
-    el.plasmidMapLabels?.querySelectorAll('.is-selected').forEach(node => node.classList.remove('is-selected'));
-    if (selected >= 0) {
-      el.plasmidMapFeatures
-        ?.querySelectorAll(`[data-feature="${selected}"]`)
-        .forEach(node => node.classList.add('is-selected'));
-      el.plasmidMapLabels
-        ?.querySelectorAll(`[data-feature="${selected}"]`)
-        .forEach(node => node.classList.add('is-selected'));
-    }
+    this.updateMatchControls();
+    this.figure.sync();
+    if (redraw) this.renderMapLayers();
 
     if (!entry || !syncBrowser) return;
 
@@ -2346,7 +2462,8 @@ class PlasmidView {
     const svg = this.elements.plasmidMap;
     if (!svg || !this.chromosome || !this.canExportMap()) return;
     try {
-      const content = this.engine.buildStandaloneSvg(svg, this._resolveThemeColors());
+      const options = this.figure.exportOptions();
+      const content = this.engine.buildStandaloneSvg(svg, options.theme, options);
       const defaultPath = `${this.chromosome.replace(/[^a-z0-9._-]+/gi, '_')}_plasmid_map.svg`;
       if (window.electronAPI?.showSaveDialog && window.electronAPI?.writeFile) {
         const result = await window.electronAPI.showSaveDialog({
@@ -2370,10 +2487,11 @@ class PlasmidView {
     const svg = this.elements.plasmidMap;
     if (!svg || !this.chromosome || !this.canExportMap()) return;
     try {
-      const content = this.engine.buildStandaloneSvg(svg, this._resolveThemeColors());
-      const scale = 2;
-      const width = PlasmidView.VIEWBOX_W * scale;
-      const height = PlasmidView.VIEWBOX_H * scale;
+      const options = this.figure.exportOptions();
+      const content = this.engine.buildStandaloneSvg(svg, options.theme, options);
+      const scale = Number(this.figure.options.Scale);
+      const width = options.width * scale;
+      const height = options.height * scale;
       const blob = new Blob([content], { type: 'image/svg+xml;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       try {
@@ -2388,8 +2506,9 @@ class PlasmidView {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         ctx.scale(scale, scale);
-        ctx.drawImage(img, 0, 0, PlasmidView.VIEWBOX_W, PlasmidView.VIEWBOX_H);
+        ctx.drawImage(img, 0, 0, options.width, options.height);
         const pngBlob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (!pngBlob) throw new Error(this._t('PNG encoding failed'));
         const defaultPath = `${this.chromosome.replace(/[^a-z0-9._-]+/gi, '_')}_plasmid_map.png`;
         this._downloadBlob(pngBlob, defaultPath);
         this.browser.showNotification(this._t('Plasmid PNG map exported.'), 'success');

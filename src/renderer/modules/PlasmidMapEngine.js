@@ -1562,11 +1562,13 @@ class PlasmidMapEngine {
    * and explicit background fill so the exported map opens cleanly in Illustrator,
    * Inkscape, PowerPoint, and web browsers.
    */
-  static buildStandaloneSvg(svgElement, theme = {}) {
+  static buildStandaloneSvg(svgElement, theme = {}, options = {}) {
     if (!svgElement) return '';
     const clone = svgElement.cloneNode(true);
     const viewBox = clone.getAttribute('viewBox') || '0 0 620 560';
-    const [, , vbW = '620', vbH = '560'] = viewBox.split(/\s+/);
+    const [, , originalWidth, originalHeight] = viewBox.split(/\s+/);
+    const { width: vbW = originalWidth, height: vbH = originalHeight, legend = [], key } = options;
+    clone.setAttribute('viewBox', `0 0 ${vbW} ${vbH}`);
     const bg = theme.background || '#ffffff';
     const textPrimary = theme.textPrimary || '#0f172a';
     const textSecondary = theme.textSecondary || '#475569';
@@ -1575,7 +1577,8 @@ class PlasmidMapEngine {
     const enzymeUnique = theme.enzymeUnique || '#be123c';
     const primerColor = theme.primerColor || '#7c3aed';
 
-    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.removeAttribute('xmlns');
+    clone.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns', 'http://www.w3.org/2000/svg');
     clone.setAttribute('width', vbW);
     clone.setAttribute('height', vbH);
     clone.removeAttribute('style');
@@ -1621,7 +1624,35 @@ class PlasmidMapEngine {
     bgRect.setAttribute('height', vbH);
     bgRect.setAttribute('fill', bg);
 
-    clone.insertBefore(bgRect, clone.firstChild);
+    if (!options.transparent) clone.insertBefore(bgRect, clone.firstChild);
+    for (const node of clone.querySelectorAll('.is-selected, .is-muted, .is-match')) {
+      node.classList.remove('is-selected', 'is-muted', 'is-match');
+    }
+    const make = tag => svgElement.ownerDocument.createElementNS('http://www.w3.org/2000/svg', tag);
+    legend.forEach(({ name, fills }, index) => {
+      const group = make('g');
+      const x = key === 'right' ? 648 : 16 + (index % 3) * 210;
+      const y = key === 'right' ? 24 + index * 22 : 472 + Math.floor(index / 3) * 22;
+      group.setAttribute('transform', `translate(${x},${y})`);
+      group.setAttribute('class', 'figure-key');
+      const swatches = fills.slice(0, 4);
+      swatches.forEach((fill, i) => {
+        const rect = make('rect');
+        rect.setAttribute('x', (i * 16) / swatches.length);
+        rect.setAttribute('y', -6);
+        rect.setAttribute('width', 16 / swatches.length);
+        rect.setAttribute('height', 10);
+        rect.setAttribute('fill', fill);
+        group.append(rect);
+      });
+      const label = make('text');
+      label.setAttribute('x', 22);
+      label.setAttribute('y', 3);
+      label.setAttribute('font-size', 11);
+      label.textContent = name.length > 21 ? name.slice(0, 20) + '…' : name;
+      group.append(label);
+      clone.append(group);
+    });
     clone.insertBefore(styleEl, clone.firstChild);
 
     const serialized =

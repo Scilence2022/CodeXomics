@@ -1428,80 +1428,83 @@
                   data-i18n-copy-attrs="aria-label"
                   hidden
                 >
-                  <div class="plasmid-sidebar-steppers">
-                    <div
-                      class="plasmid-step-group"
-                      role="group"
-                      aria-label="Rotate map"
-                      data-i18n-copy-attrs="aria-label"
-                    >
-                      <button
-                        id="plasmidRotateCCW"
-                        type="button"
-                        class="plasmid-step-btn"
-                        title="Rotate counter-clockwise"
-                        aria-label="Rotate counter-clockwise"
-                        data-i18n-copy-attrs="title aria-label"
+                  <details class="plasmid-tools">
+                    <summary data-i18n-copy>Zoom and rotation</summary>
+                    <div class="plasmid-sidebar-steppers">
+                      <div
+                        class="plasmid-step-group"
+                        role="group"
+                        aria-label="Rotate map"
+                        data-i18n-copy-attrs="aria-label"
                       >
-                        ↺
-                      </button>
-                      <button
-                        id="plasmidRotateReset"
-                        type="button"
-                        class="plasmid-step-btn plasmid-step-readout"
-                        title="Reset rotation"
-                        data-i18n-copy-attrs="title"
+                        <button
+                          id="plasmidRotateCCW"
+                          type="button"
+                          class="plasmid-step-btn"
+                          title="Rotate counter-clockwise"
+                          aria-label="Rotate counter-clockwise"
+                          data-i18n-copy-attrs="title aria-label"
+                        >
+                          ↺
+                        </button>
+                        <button
+                          id="plasmidRotateReset"
+                          type="button"
+                          class="plasmid-step-btn plasmid-step-readout"
+                          title="Reset rotation"
+                          data-i18n-copy-attrs="title"
+                        >
+                          0°
+                        </button>
+                        <button
+                          id="plasmidRotateCW"
+                          type="button"
+                          class="plasmid-step-btn"
+                          title="Rotate clockwise"
+                          aria-label="Rotate clockwise"
+                          data-i18n-copy-attrs="title aria-label"
+                        >
+                          ↻
+                        </button>
+                      </div>
+                      <div
+                        class="plasmid-step-group"
+                        role="group"
+                        aria-label="Zoom map"
+                        data-i18n-copy-attrs="aria-label"
                       >
-                        0°
-                      </button>
-                      <button
-                        id="plasmidRotateCW"
-                        type="button"
-                        class="plasmid-step-btn"
-                        title="Rotate clockwise"
-                        aria-label="Rotate clockwise"
-                        data-i18n-copy-attrs="title aria-label"
-                      >
-                        ↻
-                      </button>
+                        <button
+                          id="plasmidZoomOut"
+                          type="button"
+                          class="plasmid-step-btn"
+                          title="Zoom out"
+                          aria-label="Zoom out"
+                          data-i18n-copy-attrs="title aria-label"
+                        >
+                          −
+                        </button>
+                        <button
+                          id="plasmidZoomReset"
+                          type="button"
+                          class="plasmid-step-btn plasmid-step-readout"
+                          title="Reset zoom"
+                          data-i18n-copy-attrs="title"
+                        >
+                          100%
+                        </button>
+                        <button
+                          id="plasmidZoomIn"
+                          type="button"
+                          class="plasmid-step-btn"
+                          title="Zoom in"
+                          aria-label="Zoom in"
+                          data-i18n-copy-attrs="title aria-label"
+                        >
+                          +
+                        </button>
+                      </div>
                     </div>
-                    <div
-                      class="plasmid-step-group"
-                      role="group"
-                      aria-label="Zoom map"
-                      data-i18n-copy-attrs="aria-label"
-                    >
-                      <button
-                        id="plasmidZoomOut"
-                        type="button"
-                        class="plasmid-step-btn"
-                        title="Zoom out"
-                        aria-label="Zoom out"
-                        data-i18n-copy-attrs="title aria-label"
-                      >
-                        −
-                      </button>
-                      <button
-                        id="plasmidZoomReset"
-                        type="button"
-                        class="plasmid-step-btn plasmid-step-readout"
-                        title="Reset zoom"
-                        data-i18n-copy-attrs="title"
-                      >
-                        100%
-                      </button>
-                      <button
-                        id="plasmidZoomIn"
-                        type="button"
-                        class="plasmid-step-btn"
-                        title="Zoom in"
-                        aria-label="Zoom in"
-                        data-i18n-copy-attrs="title aria-label"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
+                  </details>
                   <div class="plasmid-feature-navigation">
                     <label class="plasmid-sidebar-field">
                       <span data-i18n-copy>Find an annotation</span>
@@ -1524,6 +1527,132 @@
                       ></select>
                     </div>
                   </div>
+                  <div class="plasmid-row">
+                    <output id="plasmidMatches" aria-live="polite"></output>
+                    <button
+                      type="button"
+                      id="plasmidPrevious"
+                      data-i18n-copy-attrs="aria-label title"
+                      aria-label="Previous match"
+                      title="Previous match (Shift+Enter)"
+                    >
+                      ‹
+                    </button>
+                    <button
+                      type="button"
+                      id="plasmidNext"
+                      data-i18n-copy-attrs="aria-label title"
+                      aria-label="Next match"
+                      title="Next match (Enter)"
+                    >
+                      ›
+                    </button>
+                    <button type="button" id="plasmidFocus" data-i18n-copy>Focus</button>
+                  </div>
+                  <small id="plasmidLabelCount" hidden></small>
+                  <details class="plasmid-tools" id="plasmidFigure">
+                    <summary data-i18n-copy>Figure and export</summary>
+                    <div class="plasmid-figure-fields">
+                      <label
+                        ><span data-i18n-copy>Preset</span
+                        ><select id="plasmidPreset">
+                          <option value="" data-i18n-copy>Choose…</option>
+                          <option value="explore" data-i18n-copy>Exploration</option>
+                          <option value="paper" data-i18n-copy>Publication</option>
+                          <option value="slides" data-i18n-copy>Presentation</option>
+                        </select></label
+                      >
+                      <div class="plasmid-row">
+                        <input
+                          id="plasmidPresetName"
+                          data-i18n-copy-attrs="aria-label placeholder"
+                          aria-label="Preset name"
+                          placeholder="Preset name"
+                          maxlength="36"
+                        />
+                        <button type="button" id="plasmidSavePreset" data-i18n-copy>Save</button>
+                        <button type="button" id="plasmidDeletePreset" data-i18n-copy>Delete</button>
+                      </div>
+                      <label
+                        ><span data-i18n-copy>Label size</span
+                        ><select id="plasmidFont">
+                          <option>9</option>
+                          <option>10.5</option>
+                          <option>12</option>
+                          <option>14</option>
+                        </select></label
+                      >
+                      <label
+                        ><span data-i18n-copy>Typeface</span
+                        ><select id="plasmidFamily">
+                          <option value="system" data-i18n-copy>System</option>
+                          <option value="serif" data-i18n-copy>Serif</option>
+                          <option value="mono" data-i18n-copy>Monospace</option>
+                        </select></label
+                      >
+                      <label
+                        ><span data-i18n-copy>Center details</span
+                        ><select id="plasmidCenter">
+                          <option value="stats" data-i18n-copy>Statistics</option>
+                          <option value="length" data-i18n-copy>Name and length</option>
+                          <option value="name" data-i18n-copy>Name only</option>
+                        </select></label
+                      >
+                      <label
+                        ><span data-i18n-copy>PNG scale</span
+                        ><select id="plasmidScale">
+                          <option value="1">1×</option>
+                          <option value="2">2×</option>
+                          <option value="4">4×</option>
+                          <option value="8">8×</option>
+                        </select></label
+                      >
+                      <label
+                        ><span data-i18n-copy>Background</span
+                        ><select id="plasmidBackground">
+                          <option value="theme" data-i18n-copy>Theme</option>
+                          <option value="white" data-i18n-copy>White</option>
+                          <option value="transparent" data-i18n-copy>Transparent</option>
+                        </select></label
+                      >
+                      <label
+                        ><span data-i18n-copy>Export key</span
+                        ><select id="plasmidKey">
+                          <option value="none" data-i18n-copy>None</option>
+                          <option value="bottom" data-i18n-copy>Below map</option>
+                          <option value="right" data-i18n-copy>Right of map</option>
+                        </select></label
+                      >
+                      <label
+                        ><span data-i18n-copy>Zoom on focus</span><input type="checkbox" id="plasmidAutoZoom"
+                      /></label>
+                      <strong data-i18n-copy>This record</strong>
+                      <input
+                        id="plasmidTitle"
+                        placeholder="Center title"
+                        data-i18n-copy-attrs="aria-label placeholder"
+                        aria-label="Center title"
+                        maxlength="22"
+                      />
+                      <fieldset id="plasmidSelectedStyle">
+                        <legend data-i18n-copy>Selected annotation</legend>
+                        <label><span data-i18n-copy>Color</span><input type="color" id="plasmidInk" /></label>
+                        <label
+                          ><span data-i18n-copy>Label X offset</span
+                          ><input type="range" min="-120" max="120" id="plasmidDx"
+                        /></label>
+                        <label
+                          ><span data-i18n-copy>Label Y offset</span
+                          ><input type="range" min="-180" max="180" id="plasmidDy"
+                        /></label>
+                        <button type="button" id="plasmidClearStyle" data-i18n-copy>Reset annotation style</button>
+                      </fieldset>
+                      <div class="plasmid-row">
+                        <button type="button" id="plasmidFigureSvg" data-i18n-copy>Export SVG</button
+                        ><button type="button" id="plasmidFigurePng" data-i18n-copy>Export PNG</button>
+                      </div>
+                    </div>
+                  </details>
                 </div>
               </div>
             </div>
@@ -8260,6 +8389,7 @@ skills/
     <script defer src="modules/export/AnnotationExporter.js"></script>
     <script defer src="modules/ExportManager.js"></script>
     <script defer src="modules/PlasmidMapEngine.js"></script>
+    <script defer src="modules/PlasmidFigure.js"></script>
     <script defer src="modules/PlasmidView.js"></script>
     <script defer src="modules/ScreenshotManager.js"></script>
     <script defer src="modules/LLMStreamClient.js"></script>
