@@ -15,6 +15,7 @@ class ConfigManager {
     'search',
     'geneDetailSettings',
     'plasmidDisplay',
+    'plasmidFigures',
     'tracks',
     'mcpSettings',
     'mcpGlobalSettings',

@@ -1242,3 +1242,77 @@
   background: color-mix(in srgb, var(--plasmid-digest) 14%, var(--plasmid-surface));
   font-weight: 600;
 }
+
+.plasmid-tools summary {
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.plasmid-tools[open] summary {
+  margin-bottom: 9px;
+}
+.plasmid-figure-fields,
+.plasmid-figure-fields fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 0.76rem;
+}
+.plasmid-figure-fields fieldset {
+  border: 1px solid var(--plasmid-border);
+  border-radius: 7px;
+  padding: 8px;
+}
+.plasmid-row,
+.plasmid-figure-fields label {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.76rem;
+}
+.plasmid-row output,
+.plasmid-row input {
+  flex: 1;
+  min-width: 0;
+}
+.plasmid-row button,
+.plasmid-figure-fields :is(button, select, input:not([type='range'], [type='checkbox'])) {
+  min-width: 0;
+  border: 1px solid var(--plasmid-border);
+  background: var(--plasmid-panel);
+  border-radius: 5px;
+  padding: 4px 7px;
+  color: var(--text-primary);
+  font: inherit;
+}
+.plasmid-figure-fields label :is(input, select) {
+  max-width: 58%;
+}
+.plasmid-row button,
+.plasmid-figure-fields button {
+  cursor: pointer;
+}
+.plasmid-row button:enabled:hover,
+.plasmid-figure-fields button:enabled:hover {
+  border-color: var(--primary-color);
+}
+.plasmid-row button:disabled,
+.plasmid-figure-fields fieldset:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.plasmid-type-filters {
+  max-height: 100px;
+  overflow: auto;
+}
+#plasmidMap [data-feature].is-muted {
+  opacity: 0.17;
+}
+#plasmidMap .plasmid-feature.is-match {
+  filter: drop-shadow(0 0 2px var(--text-secondary));
+}
+#plasmidMap .plasmid-callout.is-match text {
+  font-weight: 700;
+}
