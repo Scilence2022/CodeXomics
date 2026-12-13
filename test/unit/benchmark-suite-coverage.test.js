@@ -53,6 +53,7 @@ const BUILTIN_TOOL_EXEMPTIONS = {
   // tools are unreachable during a benchmark run by design; benchmark prompts and the
   // oracle baseline are unaffected by installed skills. Covered by test/unit/skill-service.test.js.
   list_action_topics: 'In-app reference help covered by action-reference tests.',
+  list_action_reports: 'Window-local report metadata covered by action-reference tests.',
   open_action_topic: 'In-app reference help covered by action-reference tests.',
   list_skills: 'Agent Skill discovery tool; skills are suppressed during benchmark runs by design.',
   get_skill: 'Agent Skill loader; skills are suppressed during benchmark runs by design.',

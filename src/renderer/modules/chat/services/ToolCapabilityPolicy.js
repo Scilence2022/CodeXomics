@@ -124,6 +124,7 @@ class ToolCapabilityPolicy {
         tools: [
           'set_working_directory',
           'list_action_topics',
+          'list_action_reports',
           'open_action_topic',
           'list_skills',
           'get_skill',

@@ -68,6 +68,7 @@ class FunctionCallsOrganizer {
           'view_markdown_file',
           'list_available_tools',
           'list_action_topics',
+          'list_action_reports',
           'open_action_topic',
           'list_skills',
           'get_skill',

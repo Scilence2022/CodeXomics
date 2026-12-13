@@ -157,7 +157,8 @@ categories:
       - 'interface_controls'
       - 'agent_skills'
       - 'action_reference'
-    tools_count: 19
+      - 'action_reports'
+    tools_count: 20
 
   benchmark:
     name: 'Benchmark Management'

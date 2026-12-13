@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-13T01:25:01.952Z",
-  "registryHash": "f15afecca46bf39e94ddb7af7df7ac9de8305285456632ad5c3418827e54f0d0",
+  "generatedAt": "2026-12-13T01:40:55.481Z",
+  "registryHash": "f90b94d3f8d615d177e1f299b77c5bf203e2dce0c5433b6573de396ac34d99c4",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 220,
-    "appTools": 220,
+    "tools": 221,
+    "appTools": 221,
     "userTools": 0,
-    "uniqueTools": 220,
+    "uniqueTools": 221,
     "categories": 18,
-    "builtInTools": 187,
+    "builtInTools": 188,
     "diagnostics": 0
   },
   "categories": {
@@ -183,9 +183,10 @@
           "system_configuration",
           "interface_controls",
           "agent_skills",
-          "action_reference"
+          "action_reference",
+          "action_reports"
         ],
-        "tools_count": 19
+        "tools_count": 20
       },
       "benchmark": {
         "name": "Benchmark Management",
@@ -24579,6 +24580,75 @@
       }
     },
     {
+      "name": "list_action_reports",
+      "version": "1.0.0",
+      "description": "List imported Actions reports and videos in this window. Only returns opaque keys, topic ids, formats and byte sizes.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "action reports",
+        "local video",
+        "查看报告",
+        "本地视频",
+        "actions reference",
+        "action topics",
+        "cloning",
+        "PCR",
+        "ligation",
+        "mutagenesis",
+        "assembly",
+        "克隆",
+        "诱变",
+        "组装"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Optional topic id from list_action_topics"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returns": {
+        "success": "boolean - Whether the request succeeded",
+        "reports": "array - File metadata for the selected topics"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/list_action_reports.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listActionReports"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "list_action_reports",
+        "method": "listActionReports",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
       "name": "list_action_topics",
       "version": "1.0.0",
       "description": "Search the Actions reference by title, group or id. Returns ids and conceptual descriptions only.",
@@ -24936,12 +25006,16 @@
     {
       "name": "open_action_topic",
       "version": "1.0.0",
-      "description": "Open an Actions reference topic in the current window by id from list_action_topics. No sequence changes or access to personal notes.",
+      "description": "Display a topic or an imported report in the local Actions viewer. Use list_action_reports for the topic id and report_key. Returns only the topic description.",
       "category": "system",
       "surfaces": [
         "chatbox"
       ],
       "keywords": [
+        "action reports",
+        "local video",
+        "查看报告",
+        "本地视频",
         "actions reference",
         "action topics",
         "cloning",
@@ -24968,6 +25042,10 @@
           "id": {
             "type": "string",
             "description": "Exact topic id returned by list_action_topics"
+          },
+          "report_key": {
+            "type": "string",
+            "description": "Optional key returned by list_action_reports for this topic"
           }
         },
         "required": [
@@ -51391,6 +51469,75 @@
         "source": "builtin_tools_map"
       }
     },
+    "list_action_reports": {
+      "name": "list_action_reports",
+      "version": "1.0.0",
+      "description": "List imported Actions reports and videos in this window. Only returns opaque keys, topic ids, formats and byte sizes.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "action reports",
+        "local video",
+        "查看报告",
+        "本地视频",
+        "actions reference",
+        "action topics",
+        "cloning",
+        "PCR",
+        "ligation",
+        "mutagenesis",
+        "assembly",
+        "克隆",
+        "诱变",
+        "组装"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Optional topic id from list_action_topics"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returns": {
+        "success": "boolean - Whether the request succeeded",
+        "reports": "array - File metadata for the selected topics"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/list_action_reports.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listActionReports"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "list_action_reports",
+        "method": "listActionReports",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "list_action_topics": {
       "name": "list_action_topics",
       "version": "1.0.0",
@@ -51749,12 +51896,16 @@
     "open_action_topic": {
       "name": "open_action_topic",
       "version": "1.0.0",
-      "description": "Open an Actions reference topic in the current window by id from list_action_topics. No sequence changes or access to personal notes.",
+      "description": "Display a topic or an imported report in the local Actions viewer. Use list_action_reports for the topic id and report_key. Returns only the topic description.",
       "category": "system",
       "surfaces": [
         "chatbox"
       ],
       "keywords": [
+        "action reports",
+        "local video",
+        "查看报告",
+        "本地视频",
         "actions reference",
         "action topics",
         "cloning",
@@ -51781,6 +51932,10 @@
           "id": {
             "type": "string",
             "description": "Exact topic id returned by list_action_topics"
+          },
+          "report_key": {
+            "type": "string",
+            "description": "Optional key returned by list_action_reports for this topic"
           }
         },
         "required": [
@@ -54485,6 +54640,16 @@
       "source": "builtin_tools_map"
     },
     {
+      "name": "list_action_reports",
+      "method": "listActionReports",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
       "name": "open_action_topic",
       "method": "openActionTopic",
       "category": "system",
@@ -56350,6 +56515,16 @@
     "list_action_topics": {
       "name": "list_action_topics",
       "method": "listActionTopics",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "list_action_reports": {
+      "name": "list_action_reports",
+      "method": "listActionReports",
       "category": "system",
       "type": "built-in",
       "priority": 1,

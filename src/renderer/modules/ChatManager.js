@@ -1180,6 +1180,10 @@ class ChatManager {
     return window.actionReference.list(parameters);
   }
 
+  listActionReports(parameters = {}) {
+    return window.actionReference.listReports(parameters);
+  }
+
   openActionTopic(parameters = {}) {
     return window.actionReference.open(parameters);
   }
@@ -7695,6 +7699,7 @@ ${coreTools}
       set_working_directory: () => this.setWorkingDirectory(parameters),
       list_available_tools: () => this.listAvailableTools(parameters),
       list_action_topics: () => this.listActionTopics(parameters),
+      list_action_reports: () => this.listActionReports(parameters),
       open_action_topic: () => this.openActionTopic(parameters),
       list_skills: () => this.listSkills(parameters),
       get_skill: () => this.getSkill(parameters),

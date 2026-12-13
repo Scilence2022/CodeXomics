@@ -44,8 +44,8 @@ const actionReferenceTopics = [
   ],
   [
     'pcr_overview',
-    'PCR and Mutagenesis Overview',
-    'PCR 与诱变概览',
+    'PCR and Mutagenesis · Local Video',
+    'PCR 与诱变 · 本地视频',
     'Amplification describes a change in copy number. Mutation describes a change in sequence. These are distinct properties of a record.',
     'PCR and variation',
     '扩增描述拷贝数变化，突变描述序列变化。记录时应区分这两个概念。',
@@ -141,10 +141,117 @@ const actionReferenceTopics = [
 ].map(([id, title, zh, summary, group, summaryZh]) => ({ id, title, zh, summary, group, summaryZh }));
 
 if (typeof module !== 'undefined') module.exports = actionReferenceTopics;
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined') window.actionReference = createActionReference();
+
+function createActionReference() {
   const notes = new Map();
   let dialog;
-  window.actionReference = {
+  const reports = new Map();
+  let serial = 0;
+  let activeId;
+  let previewVersion = 0;
+  let videoUrl;
+
+  function clearPreview() {
+    previewVersion++;
+    dialog.querySelector('video')?.pause();
+    dialog.querySelector('.report-preview').replaceChildren();
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    videoUrl = null;
+  }
+
+  function selectedReport() {
+    return reports.get(dialog.querySelector('.report-list').value);
+  }
+
+  async function preview() {
+    clearPreview();
+    const version = previewVersion;
+    const host = dialog.querySelector('.report-preview');
+    const report = selectedReport();
+    if (!report) return;
+    const { file, format } = report;
+    try {
+      if (format === 'video') {
+        const player = document.createElement('video');
+        player.controls = true;
+        player.preload = 'metadata';
+        player.onerror = () => {
+          if (version === previewVersion) host.textContent = 'Unable to play this video format.';
+        };
+        videoUrl = URL.createObjectURL(file);
+        player.src = videoUrl;
+        host.append(player);
+        return;
+      }
+      const text = await file.text();
+      if (version !== previewVersion) return;
+      const body = document.createElement('pre');
+      body.textContent = text;
+      host.append(body);
+    } catch {
+      if (version === previewVersion) host.textContent = 'Unable to read the local file. Please import it again.';
+    }
+  }
+
+  function refreshReports(preferred) {
+    const list = dialog.querySelector('.report-list');
+    list.replaceChildren();
+    for (const [key, report] of reports) {
+      if (report.id === activeId) list.add(new Option(key + ' · ' + report.file.name, key));
+    }
+    if (preferred) list.value = preferred;
+    dialog.querySelector('.report-details').hidden = !list.length;
+    dialog.querySelector('.report-status').textContent = '';
+    return preview();
+  }
+
+  function download(blob, name) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  }
+
+  function bindReports() {
+    const input = dialog.querySelector('input');
+    input.onchange = () => {
+      const file = input.files[0];
+      if (!file) return;
+      input.value = '';
+      const status = dialog.querySelector('.report-status');
+      const video = activeId === 'pcr_overview' && /\.(mp4|webm)$/i.test(file.name);
+      if (!video && !/\.(txt|csv|tsv|json|md)$/i.test(file.name)) {
+        status.textContent = 'Unsupported file type.';
+        return;
+      }
+      if (!file.size || (!video && file.size > 2 * 1024 * 1024) || reports.size >= 100) {
+        status.textContent = 'Choose a nonempty file. Text limit is 2 MiB. The window holds up to 100 files.';
+        return;
+      }
+      const key = 'R' + ++serial;
+      reports.set(key, { id: activeId, file, format: video ? 'video' : file.name.split('.').pop().toLowerCase() });
+      return refreshReports(key);
+    };
+    dialog.querySelector('.report-list').onchange = preview;
+    dialog.querySelector('.remove-report').onclick = () => {
+      reports.delete(dialog.querySelector('.report-list').value);
+      refreshReports();
+    };
+    dialog.querySelector('.save-report').onclick = () => {
+      const { file } = selectedReport();
+      download(file, file.name);
+    };
+    dialog.querySelector('.save-notes').onclick = () => {
+      download(new Blob([notes.get(activeId) || ''], { type: 'text/plain;charset=utf-8' }), activeId + '-notes.txt');
+    };
+    dialog.onclose = () => {
+      if (!dialog.open) clearPreview();
+    };
+  }
+
+  return {
     list({ query = '' } = {}) {
       if (typeof query !== 'string') return { success: false, error: 'Expected a text query.' };
       const words = query.toLowerCase().trim().split(/\s+/);
@@ -154,20 +261,49 @@ if (typeof window !== 'undefined') {
       });
       return { success: true, count: topics.length, topics };
     },
-    open({ id } = {}) {
+    listReports({ id } = {}) {
+      if (id !== undefined && !actionReferenceTopics.some(topic => topic.id === id)) {
+        return { success: false, error: 'Unknown topic. Use list_action_topics for valid ids.' };
+      }
+      const items = [];
+      for (const [key, report] of reports) {
+        if (id === undefined || report.id === id) {
+          items.push({ key, id: report.id, format: report.format, bytes: report.file.size });
+        }
+      }
+      return { success: true, count: items.length, reports: items };
+    },
+    open({ id, report_key: key } = {}) {
       const topic = actionReferenceTopics.find(item => item.id === id);
       if (!topic) return { success: false, error: 'Unknown topic. Use list_action_topics for valid ids.' };
+      if (key !== undefined && reports.get(key)?.id !== id) {
+        return { success: false, error: 'No such report for this topic.' };
+      }
       if (!dialog) {
         dialog = document.createElement('dialog');
         dialog.className = 'action-reference';
         dialog.setAttribute('aria-label', 'Actions reference');
         dialog.innerHTML = `
-          <form method="dialog"><strong>Actions · Reference</strong><button class="btn btn-secondary">Close</button></form>
+          <form method="dialog"><strong>Actions · Reports and notes</strong><button class="btn btn-secondary">Close</button></form>
           <select aria-label="Topic"></select>
           <p></p><p lang="zh"></p>
-          <small>Reference only. No sequence is created or changed.</small>
-          <label>Personal notes · kept until this window reloads or closes
-          <textarea rows="5" maxlength="8000"></textarea></label>`;
+          <small>View existing files only. No sequence is created or changed.</small>
+          <label>Import a local report · TXT, MD, CSV, TSV or JSON up to 2 MiB
+            <span class="video-hint"> · or a local MP4 / WebM tutorial</span>
+            <input type="file">
+          </label>
+          <small>Files and notes are cleared on reload or close of this window. ChatBox can list file IDs, types and sizes.</small>
+          <div role="status" class="report-status"></div>
+          <section class="report-details" hidden>
+            <select class="report-list" aria-label="Imported files"></select>
+            <div class="report-preview"></div>
+            <button class="btn btn-secondary save-report">Save a copy</button>
+            <button class="btn btn-secondary remove-report">Remove from list</button>
+          </section>
+          <label>Personal notes
+          <textarea rows="5" maxlength="8000"></textarea></label>
+          <button class="btn btn-secondary save-notes">Export notes</button>`;
+        bindReports();
         const select = dialog.querySelector('select');
         const textarea = dialog.querySelector('textarea');
         for (const item of actionReferenceTopics) select.add(new Option(item.title + ' · ' + item.zh, item.id));
@@ -175,6 +311,11 @@ if (typeof window !== 'undefined') {
         textarea.oninput = () => notes.set(select.value, textarea.value);
         document.body.append(dialog);
       }
+      activeId = id;
+      const tutorial = id === 'pcr_overview';
+      dialog.querySelector('.video-hint').hidden = !tutorial;
+      dialog.querySelector('input').accept = '.txt,.md,.csv,.tsv,.json' + (tutorial ? ',.mp4,.webm' : '');
+      refreshReports(key);
       dialog.querySelector('select').value = id;
       dialog.querySelector('p').textContent = topic.summary;
       dialog.querySelector('[lang="zh"]').textContent = topic.summaryZh;

@@ -439,6 +439,13 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
+    this.builtInToolsMap.set('list_action_reports', {
+      method: 'listActionReports',
+      category: 'system',
+      type: 'built-in',
+      priority: 1,
+    });
+
     this.builtInToolsMap.set('open_action_topic', {
       method: 'openActionTopic',
       category: 'system',
@@ -1421,7 +1428,12 @@ class BuiltInToolsIntegration {
       });
     }
 
-    if (/\b(action topics?|actions (menu|reference)|cloning|ligation|pcr|mutagenesis|gateway|gibson|nebuilder|in-fusion|topo|dna assembly|linearize|single.stranded|anneal oligos?|make (rna|protein))\b|克隆|连接概览|诱变|组装|线性化|单链|退火|生成蛋白质|生成RNA/i.test(query)) {
+    if (/\b(actions?|imported|local|pcr|cloning|assembly|mutagenesis)\b.*?\b(reports?|videos?)\b|导入.*?报告|本地视频|实验报告|报告列表|查看.*?报告|打开.*?报告/i.test(query)) {
+      relevantTools.push({ name: 'list_action_reports', confidence: 0.95, reason: 'Window-local report inventory' });
+      if (/\b(open|show|display|view)\b|打开|显示|查看/i.test(query)) {
+        relevantTools.push({ name: 'open_action_topic', confidence: 0.9, reason: 'View a local report' });
+      }
+    } else if (/\b(action topics?|actions (menu|reference)|cloning|ligation|pcr|mutagenesis|gateway|gibson|nebuilder|in-fusion|topo|dna assembly|linearize|single.stranded|anneal oligos?|make (rna|protein))\b|克隆|连接概览|诱变|组装|线性化|单链|退火|生成蛋白质|生成RNA/i.test(query)) {
       relevantTools.push({ name: 'list_action_topics', confidence: 0.85, reason: 'Actions reference topic' });
       if (/\b(open|show|display|view)\b|打开|显示|查看/i.test(query)) {
         relevantTools.push({ name: 'open_action_topic', confidence: 0.9, reason: 'Open Actions reference' });

@@ -35,3 +35,22 @@
 .action-reference textarea {
   resize: vertical;
 }
+.action-reference input[type='file'] {
+  display: block;
+  margin: 8px 0;
+}
+.action-reference .report-preview pre {
+  max-height: 30vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  user-select: text;
+}
+.action-reference video {
+  width: 100%;
+  max-height: 35vh;
+}
+.action-reference .report-status {
+  color: var(--danger-color, #bb3838);
+}
