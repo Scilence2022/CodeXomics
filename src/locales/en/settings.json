@@ -18,6 +18,40 @@
     "help": "The interface language changes immediately and is saved automatically.",
     "saveFailed": "Could not save the interface language."
   },
+  "toolbar": {
+    "sidebar": "Sidebar toggle",
+    "chromosome": "Chromosome selector",
+    "navigation": "Page navigation",
+    "zoom": "Zoom and reset",
+    "labels": "Icon and label toggle",
+    "editing": "Sequence Editing",
+    "tracks": "Tracks",
+    "filters": "Filter Features",
+    "add": "Add Features",
+    "primers": "Primers",
+    "bookmarks": "Bookmarks",
+    "highlights": "Highlights",
+    "plasmid": "Plasmid View",
+    "cli": "Command line",
+    "chat": "ChatBox",
+    "search": "Advanced Search",
+    "trackSettings": "Track Settings",
+    "name": "Genome toolbar",
+    "configure": "Customize toolbar",
+    "display": "Display",
+    "spacing": "Spacing",
+    "compact": "Compact",
+    "normal": "Standard",
+    "roomy": "Spacious",
+    "controls": "Visible controls and order",
+    "browse": "Browsing",
+    "edit": "Editing",
+    "all": "Show all",
+    "reset": "Reset toolbar",
+    "help": "Browsing and Editing change visibility only. Customize always stays available.",
+    "up": "Move {{name}} up",
+    "down": "Move {{name}} down"
+  },
   "appearance": {
     "theme": "Theme Settings",
     "uiStyle": "UI Style",
@@ -59,6 +93,7 @@
     "animationsHelp": "Interface transitions and animations: fades, slides, hover effects and pulsing highlights. Turn off for a calmer screen or on slower devices; loading spinners keep turning."
   },
   "general": {
+    "toolbar": "Toolbar",
     "settings": "General Settings",
     "appearance": "Appearance",
     "visualization": "Visualization",
@@ -230,6 +265,10 @@
   },
   "panes": {
     "general": {
+      "toolbar": {
+        "title": "Toolbar",
+        "description": "Choose and arrange genome toolbar controls. Changes are saved automatically."
+      },
       "appearance": {
         "title": "Appearance",
         "description": "Language, interface style, accent color, fonts and animations."

@@ -415,6 +415,7 @@ body.settings-center-open > :is(.notification, .success-message, .error-message)
   white-space: normal;
 }
 
+#settingsCenterModal [data-pane='general.toolbar'] #generalSettingsModal .modal-footer,
 #settingsCenterModal [data-pane='system.about'] #generalSettingsModal .modal-footer,
 #settingsCenterModal #pluginManagementModal:not(:has(#settings-plugins-tab.active)) .modal-footer {
   display: none;
@@ -1245,4 +1246,89 @@ body.settings-center-open > :is(.notification, .success-message, .error-message)
 
 .no-animations .settings-center-flash {
   outline: 2px solid var(--primary-color);
+}
+
+#toolbar-tab .toolbar-options,
+#toolbarControls .toolbar-control-row,
+#toolbarControls label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#toolbar-tab .toolbar-options {
+  flex-wrap: wrap;
+}
+
+#toolbar-tab .toolbar-options :is(.form-group, label),
+#toolbarControls label {
+  margin: 0;
+}
+
+#toolbar-tab .toolbar-options .form-group,
+#toolbarControls label {
+  flex: 1 1 180px;
+}
+
+#toolbarSpacing {
+  width: auto;
+}
+
+#toolbarControls {
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+#toolbarControls .toolbar-control-row {
+  padding: 4px 10px;
+  gap: 4px;
+}
+
+#toolbarControls .toolbar-control-row + .toolbar-control-row {
+  border-top: 1px solid var(--border-color);
+}
+
+#toolbarControls label {
+  cursor: pointer;
+  min-height: 32px;
+}
+
+#toolbarControls input {
+  accent-color: var(--primary-color);
+}
+
+#toolbarControls button {
+  min-width: 32px;
+  min-height: 32px;
+}
+
+#toolbarControls button:disabled {
+  opacity: 0.3;
+}
+
+#toolbarControls label i {
+  width: 22px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+#toolbarControls .toolbar-control-row:is(:hover, :focus-within),
+#toolbar-tab .toolbar-options [data-layout][aria-pressed='true'] {
+  background: rgba(var(--primary-rgb), 0.09);
+}
+
+#toolbar-tab .toolbar-options [data-layout] {
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  min-height: 34px;
+}
+
+#toolbar-tab .toolbar-options [data-layout]:is(:hover, [aria-pressed='true']) {
+  border-color: var(--primary-color);
+}
+
+#toolbar-tab [data-layout='reset'] {
+  margin-inline-start: auto;
 }

@@ -744,8 +744,14 @@
       </div>
 
       <!-- Toolbar -->
-      <div class="toolbar">
-        <div class="toolbar-section">
+      <div
+        class="toolbar"
+        id="genomeToolbar"
+        role="group"
+        aria-label="Genome toolbar"
+        data-i18n-aria-label="settings:toolbar.name"
+      >
+        <div data-control="sidebar" class="toolbar-section">
           <label
             class="mac-toggle"
             data-tooltip="Show or hide the sidebar"
@@ -760,13 +766,13 @@
             <span class="mac-toggle-slider"></span>
           </label>
         </div>
-        <div class="toolbar-section">
+        <div data-control="chromosome" class="toolbar-section">
           <!-- <label for="chromosomeSelect">Chromosome:</label> -->
           <select id="chromosomeSelect" class="select">
             <option value="" data-i18n="common:workspace.selectChromosome">Select chromosome...</option>
           </select>
         </div>
-        <div class="toolbar-section toolbar-navigation-section">
+        <div data-control="navigation" class="toolbar-section toolbar-navigation-section">
           <!-- <label>Navigate:</label> -->
           <button
             id="goToStartBtn"
@@ -809,7 +815,7 @@
             <i class="fas fa-fast-forward" aria-hidden="true"></i>
           </button>
         </div>
-        <div class="toolbar-section toolbar-zoom-section">
+        <div data-control="zoom" class="toolbar-section toolbar-zoom-section">
           <!-- <label>Zoom:</label> -->
           <button
             id="zoomInBtn"
@@ -843,7 +849,7 @@
           </button>
         </div>
 
-        <div class="toolbar-section">
+        <div data-control="labels" class="toolbar-section">
           <button
             id="toggleGenomeToolbarDisplay"
             type="button"
@@ -856,7 +862,7 @@
           </button>
         </div>
 
-        <div class="toolbar-section">
+        <div data-control="editing" class="toolbar-section">
           <button
             id="actionsMenuBtn"
             class="btn genome-toolbar-button"
@@ -1001,7 +1007,7 @@
           </div>
         </div>
 
-        <div class="toolbar-section">
+        <div data-control="tracks" class="toolbar-section">
           <button
             id="toggleTracks"
             class="btn genome-toolbar-button"
@@ -1052,7 +1058,7 @@
           </div>
         </div>
 
-        <div class="toolbar-section">
+        <div data-control="filters" class="toolbar-section">
           <button
             id="toggleFeatureFilters"
             class="btn genome-toolbar-button"
@@ -1102,7 +1108,7 @@
           </div>
         </div>
 
-        <div class="toolbar-section">
+        <div data-control="add" class="toolbar-section">
           <button
             id="addFeaturesBtn"
             class="btn genome-toolbar-button"
@@ -1198,7 +1204,7 @@
           </div>
         </div>
 
-        <div class="toolbar-section">
+        <div data-control="primers" class="toolbar-section">
           <button
             id="primerTrackBtn"
             class="btn genome-toolbar-button"
@@ -1248,7 +1254,7 @@
           </div>
         </div>
 
-        <div class="toolbar-section">
+        <div data-control="bookmarks" class="toolbar-section">
           <button
             id="bookmarksBtn"
             class="btn genome-toolbar-button"
@@ -1261,7 +1267,7 @@
             <span data-i18n="common:workspace.bookmarks">Bookmarks</span>
           </button>
         </div>
-        <div class="toolbar-section">
+        <div data-control="highlights" class="toolbar-section">
           <button
             id="highlightsBtn"
             class="btn genome-toolbar-button"
@@ -1274,7 +1280,7 @@
             <span data-i18n="common:workspace.highlights">Highlights</span>
           </button>
         </div>
-        <div class="toolbar-section">
+        <div data-control="plasmid" class="toolbar-section">
           <button
             id="plasmidModeBtn"
             type="button"
@@ -1290,7 +1296,7 @@
             <span data-i18n-copy>Plasmid View</span>
           </button>
         </div>
-        <div class="toolbar-section">
+        <div data-control="cli" class="toolbar-section">
           <button
             id="cliConsoleBtn"
             class="btn genome-toolbar-button"
@@ -1301,6 +1307,48 @@
           >
             <i class="fas fa-terminal" aria-hidden="true"></i>
             <span>CLI</span>
+          </button>
+        </div>
+        <div class="toolbar-section" data-control="search" hidden>
+          <button
+            id="toolbarSearch"
+            type="button"
+            class="btn genome-toolbar-button"
+            aria-label="Advanced Search"
+            data-i18n-aria-label="settings:toolbar.search"
+            data-tooltip="Advanced Search"
+            data-i18n-tooltip="settings:toolbar.search"
+          >
+            <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+            <span data-i18n="settings:toolbar.search">Advanced Search</span>
+          </button>
+        </div>
+        <div class="toolbar-section" data-control="trackSettings" hidden>
+          <button
+            id="toolbarTracks"
+            type="button"
+            class="btn genome-toolbar-button"
+            aria-label="Track Settings"
+            data-i18n-aria-label="settings:toolbar.trackSettings"
+            data-tooltip="Track Settings"
+            data-i18n-tooltip="settings:toolbar.trackSettings"
+          >
+            <i class="fas fa-layer-group" aria-hidden="true"></i>
+            <span data-i18n="settings:toolbar.trackSettings">Track Settings</span>
+          </button>
+        </div>
+        <div class="toolbar-section toolbar-customize">
+          <button
+            id="customizeGenomeToolbar"
+            type="button"
+            class="btn genome-toolbar-button"
+            aria-label="Customize toolbar"
+            data-i18n-aria-label="settings:toolbar.configure"
+            data-tooltip="Customize toolbar"
+            data-i18n-tooltip="settings:toolbar.configure"
+            aria-haspopup="dialog"
+          >
+            <i class="fas fa-sliders" aria-hidden="true"></i>
           </button>
         </div>
       </div>
@@ -5977,6 +6025,9 @@ Supported formats:
             <button class="tab-button" data-tab="visualization" data-i18n="settings:general.visualization">
               <i class="fas fa-chart-line"></i> Visualization
             </button>
+            <button class="tab-button" data-tab="toolbar" data-i18n="settings:general.toolbar">
+              <i class="fas fa-sliders"></i> Toolbar
+            </button>
             <button class="tab-button" data-tab="navigation" data-i18n="settings:general.navigation">
               <i class="fas fa-compass"></i> Navigation
             </button>
@@ -6172,12 +6223,6 @@ Supported formats:
               <div class="settings-section">
                 <h4 data-i18n="settings:appearance.interface"><i class="fas fa-desktop"></i> Interface</h4>
                 <div class="form-group">
-                  <label data-i18n="settings:appearance.iconsOnly">
-                    <input type="checkbox" id="genomeToolbarIconsOnly" />
-                    Show Only Icons in the Genome Toolbar
-                  </label>
-                </div>
-                <div class="form-group">
                   <label data-i18n="settings:appearance.compact">
                     <input type="checkbox" id="compactMode" />
                     Compact Mode
@@ -6292,6 +6337,57 @@ Supported formats:
                     release. Works with either setting above.</small
                   >
                 </div>
+              </div>
+            </div>
+
+            <div id="toolbar-tab" class="tab-content">
+              <div class="settings-section">
+                <h4 data-i18n="settings:toolbar.display">Display</h4>
+                <div class="toolbar-options">
+                  <div class="form-group">
+                    <label data-i18n="settings:appearance.iconsOnly">
+                      <input type="checkbox" id="genomeToolbarIconsOnly" />
+                      Show Only Icons in the Genome Toolbar
+                    </label>
+                  </div>
+                  <label for="toolbarSpacing" data-i18n="settings:toolbar.spacing">Spacing</label>
+                  <select id="toolbarSpacing" class="input-full">
+                    <option value="compact" data-i18n="settings:toolbar.compact">Compact</option>
+                    <option value="normal" data-i18n="settings:toolbar.normal">Standard</option>
+                    <option value="roomy" data-i18n="settings:toolbar.roomy">Spacious</option>
+                  </select>
+                </div>
+              </div>
+              <div class="settings-section">
+                <h4 data-i18n="settings:toolbar.controls">Visible controls and order</h4>
+                <div class="toolbar-options">
+                  <button
+                    type="button"
+                    class="btn btn-secondary"
+                    data-layout="browse"
+                    data-i18n="settings:toolbar.browse"
+                  >
+                    Browsing
+                  </button>
+                  <button type="button" class="btn btn-secondary" data-layout="edit" data-i18n="settings:toolbar.edit">
+                    Editing
+                  </button>
+                  <button type="button" class="btn btn-secondary" data-layout="all" data-i18n="settings:toolbar.all">
+                    Show all
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-secondary"
+                    data-layout="reset"
+                    data-i18n="settings:toolbar.reset"
+                  >
+                    Reset toolbar
+                  </button>
+                </div>
+                <p class="help-text" data-i18n="settings:toolbar.help">
+                  Browsing and Editing change visibility only. Customize always stays available.
+                </p>
+                <div id="toolbarControls"></div>
               </div>
             </div>
 
@@ -8405,6 +8501,7 @@ skills/
     <script defer src="modules/SkillsSettingsManager.js"></script>
     <script defer src="modules/ChatModelSelector.js"></script>
     <script defer src="modules/ThemeManager.js"></script>
+    <script defer src="modules/GenomeToolbar.js"></script>
     <script defer src="modules/GeneralSettingsManager.js"></script>
     <script defer src="modules/SidecarManager.js"></script>
     <script defer src="modules/GeneAttachmentsManager.js"></script>

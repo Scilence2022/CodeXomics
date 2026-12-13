@@ -126,7 +126,9 @@ class ChatPanelLayout {
                 </button>
             `;
 
+      chatSection.dataset.control = 'chat';
       toolbar.appendChild(chatSection);
+      window.generalSettingsManager?.toolbar?.apply();
 
       document.getElementById('toggleChatBtn').addEventListener('click', () => {
         chat.toggleChatVisibility();
