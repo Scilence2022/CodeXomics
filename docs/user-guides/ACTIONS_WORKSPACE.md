@@ -1,0 +1,32 @@
+# Actions workspace
+
+Open a topic from **Actions**. The workspace starts in **Session only** mode. Closing the floating panel keeps your work available until the genome window closes or reloads.
+
+## Resume a project
+
+1. Open **Library**, enter a unique project name and select **Save as project**. This creates a local copy of the current workspace, including private notes.
+2. Check that the footer says **Saved** before closing the window. Changes now save automatically. If another window has changed this project, use a new project name to keep both copies.
+3. After relaunch, open any topic, choose the saved project in **Library** and select **Open**. To start with a blank workspace, choose **New session**.
+
+Projects live in this application's local browser storage on this device. Clearing that storage removes the projects. **Delete project** removes the stored copy. The open workspace remains in memory until replaced or closed.
+
+## Navigate and inspect
+
+- Use **Ctrl/Cmd + K** to focus search or the compact topic selector. In search, use the arrow keys and Enter. Escape clears a query before closing the window.
+- Open topics in tabs and switch with **Ctrl/Cmd + Page Up** or **Page Down**. The star pins a shortcut. Closing a tab keeps its notes and reports.
+- **Inspector** shows a schematic of the current Genome Browser record and up to 50 annotations in view, plus the selected annotation. Click a feature to navigate. Use **Refresh** after changing records. Zoom changes the drawing. **Export SVG** saves a vector copy of the displayed features.
+- **History** shows up to 100 recent topic, version and report events. For virtual checks and their separate audit log, use **View → Actions Diagnostics**.
+
+## Review reports and notes
+
+**Reports** accepts TXT, Markdown, JSON, CSV and TSV files up to 2 MiB each. The limit is 100 files per workspace. Tutorial videos stay in memory. Text reports are copied into saved projects. Use **Compare with** to inspect two text reports together. Tables support sorting and filtering. Large or irregular tables fall back to plain text. **Library** lets you restore the last ten removed files.
+
+Each topic has a private note of up to 8,000 characters. **Save version** keeps a checkpoint. The workspace retains the most recent 50 checkpoints across topics. Restoring a version also saves the current nonempty note. Markdown previews support headings, list items, bold text and inline code.
+
+**Export archive** includes private notes and versions, tabs, favorites and up to 20 MB of text reports with their original names. The JSON archive is unencrypted. Videos, removed files, activity history, genome data, temporary form inputs and ChatBox suggestions are excluded. **Import archive** opens a temporary session. Save it under a new name to keep it. **Export index** produces a Markdown report inventory and activity log, including filenames.
+
+## Work with ChatBox
+
+Ask ChatBox to show the Actions workspace history, open a topic's notes, find an imported report by format or suggest a note. Suggestions require **Append to notes**. The workspace tools expose topic identifiers, pane names, recent activity metadata, report IDs, formats and sizes. They do not return private notes, filenames or report contents.
+
+To discuss content, choose **Review for ChatBox** on a note or text report. Edit the excerpt and select **Add to ChatBox draft**. Check the draft before sending. Sending may share it with the configured model provider.

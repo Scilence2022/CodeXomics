@@ -18,6 +18,14 @@ parameters:
     id:
       type: string
       description: 'Exact topic id returned by list_action_topics'
+    pane:
+      type: string
+      enum: [overview, reports, notes, library, history, checks]
+      description: 'Optional workspace pane. A report key opens Reports.'
+    note_draft:
+      type: string
+      maxLength: 8000
+      description: 'Suggest a note for manual review. Cannot read or replace notes. Do not combine with report_key.'
     report_key:
       type: string
       description: 'Optional key returned by list_action_reports for this topic'

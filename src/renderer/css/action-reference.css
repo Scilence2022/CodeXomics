@@ -404,3 +404,280 @@
   opacity: 0.55;
   cursor: default;
 }
+
+/* Project navigation stays visible while the active pane scrolls. */
+.action-reference .aw-bar,
+.action-reference .aw-status,
+.action-reference .aw-tabs,
+.action-reference .aw-tabs > div,
+.action-reference .aw-controls,
+.action-reference .aw-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.action-reference .aw-status {
+  font-size: 12px;
+  background: var(--bg-secondary);
+  border-top: 1px solid var(--border-color);
+  justify-content: space-between;
+  padding: 7px 16px;
+  overflow-wrap: anywhere;
+}
+.action-reference .aw-name {
+  max-width: 45%;
+  font-weight: 600;
+}
+.action-reference .aw-total {
+  white-space: nowrap;
+}
+.action-reference .aw-tabs,
+.action-reference .aw-shortcuts {
+  overflow: auto;
+  padding: 7px 12px;
+}
+.action-reference .aw-tabs {
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+}
+.action-reference .aw-tabs > div {
+  gap: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+.action-reference .aw-tabs > div:has([aria-current='true']) {
+  background: var(--bg-primary);
+  border-color: var(--border-color);
+}
+.action-reference .aw-bar {
+  padding: 10px 16px 0;
+}
+.action-reference .aw-bar + .topic-heading {
+  margin-top: 8px;
+}
+.action-reference .aw-toggle {
+  margin-left: auto;
+}
+.action-reference
+  :is(
+    .aw-tabs,
+    .aw-bar,
+    .aw-controls,
+    .aw-inspector,
+    .aw-proposal,
+    .aw-share,
+    .aw-shortcuts,
+    .aw-versions,
+    .aw-files,
+    .aw-trash,
+    .aw-events,
+    .report-preview,
+    .aw-second
+  )
+  button {
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  cursor: pointer;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: var(--bg-primary);
+}
+.action-reference
+  :is(.aw-tabs, .aw-bar, .aw-shortcuts, .aw-features, .aw-files, .aw-trash, .aw-events, .aw-versions)
+  button {
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 5px 8px;
+}
+.action-reference :is(.aw-tabs, .aw-shortcuts) button {
+  max-width: 175px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
+}
+.action-reference .aw-shortcuts:empty {
+  display: none;
+}
+.action-reference .aw-shortcuts button {
+  font-size: 12px;
+  background: var(--bg-primary);
+}
+.action-reference .aw-bar .aw-star {
+  font-size: 20px;
+  padding: 0 5px;
+}
+.action-reference :is(.aw-bar, .aw-tabs) :is([aria-current='true'], [aria-pressed='true'], [aria-expanded='true']) {
+  font-weight: 650;
+  color: var(--primary-color);
+}
+.action-reference
+  :is(
+    .aw-bar,
+    .aw-tabs,
+    .aw-controls,
+    .aw-inspector,
+    .aw-shortcuts,
+    .aw-versions,
+    .aw-files,
+    .aw-trash,
+    .aw-events,
+    .aw-proposal,
+    .report-preview,
+    .aw-second
+  )
+  button:hover {
+  background: var(--action-tint);
+}
+.action-reference .aw-controls {
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.action-reference .aw-controls :is(input, select) {
+  flex: 1 1 130px;
+  min-width: 0;
+  margin: 0;
+}
+.action-reference :is(.aw-new, .aw-find, .report-preview input, .aw-second input) {
+  display: block;
+  border-radius: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-color);
+  width: 100%;
+  color: inherit;
+  background: var(--bg-primary);
+  font: inherit;
+}
+.action-reference :is(.aw-features, .aw-files, .aw-trash, .aw-events, .aw-versions) button {
+  display: block;
+  width: 100%;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--border-color);
+}
+.action-reference [data-panel='library'] h4:not(:first-child) {
+  margin: 20px 0 8px;
+}
+.action-reference .aw-inspector {
+  width: 100%;
+  padding: 12px;
+  border-left: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+  font-size: 13px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.action-reference .aw-map svg {
+  width: 100%;
+  max-height: 210px;
+}
+.action-reference .aw-map :is(rect, circle[stroke-width]) {
+  cursor: pointer;
+}
+.action-reference .aw-features {
+  max-height: 220px;
+  overflow: auto;
+  margin-bottom: 12px;
+}
+.action-reference .action-reference-layout:has(.aw-inspector:not([hidden])) {
+  grid-template-columns: 230px minmax(0, 1fr) 248px;
+}
+.action-reference .aw-share,
+.action-reference .aw-proposal {
+  background: var(--bg-secondary);
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-color);
+  max-height: 50%;
+  overflow: auto;
+  flex: none;
+}
+.action-reference .aw-share label {
+  margin: 0;
+}
+.action-reference .aw-share textarea {
+  display: block;
+  background: var(--bg-primary);
+}
+.action-reference :is(.aw-second, .report-preview, .aw-proposal, .aw-md) {
+  overflow: auto;
+  max-height: 38vh;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.action-reference :is(.aw-second, .aw-proposal) pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.action-reference .aw-table {
+  overflow: auto;
+  max-height: 26vh;
+}
+.action-reference .aw-table table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.action-reference .aw-table th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-secondary);
+}
+.action-reference .aw-table td {
+  padding: 4px 8px;
+  white-space: pre;
+  border-bottom: 1px solid var(--border-color);
+}
+.action-reference .aw-table [aria-sort='ascending'] button::after {
+  content: ' ↑';
+}
+.action-reference .aw-table [aria-sort='descending'] button::after {
+  content: ' ↓';
+}
+.action-reference .report-details {
+  container: report / inline-size;
+}
+@container report (min-width:520px) {
+  .comparing .aw-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+@container actions (max-width:940px) {
+  .action-reference .action-reference-layout:has(.aw-inspector:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) 226px;
+  }
+  .action-reference-layout:has(.aw-inspector:not([hidden])) .topic-sidebar {
+    display: none;
+  }
+  .action-reference-layout:has(.aw-inspector:not([hidden])) .action-topic {
+    display: block;
+    width: calc(100% - 24px);
+    margin: 10px 12px 0;
+  }
+}
+@container actions (max-width:620px) {
+  .action-reference .action-reference-layout:has(.aw-inspector:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 35%);
+  }
+  .action-reference .aw-inspector {
+    border-top: 1px solid var(--border-color);
+  }
+  .action-reference .aw-bar {
+    padding: 4px 6px 0;
+    gap: 0;
+  }
+  .action-reference .aw-controls {
+    gap: 4px;
+  }
+}
+#actionReferenceModal.is-front {
+  z-index: 10002;
+}
+.action-reference .aw-map {
+  overflow: auto;
+  max-height: 280px;
+}

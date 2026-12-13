@@ -1854,7 +1854,8 @@ class GenomeBrowser {
     });
 
     ipcRenderer.on('open-action-reference', (event, id) => {
-      window.actionReference.open({ id });
+      if (id === 'diagnostics') window.actionReference.openDiagnostics();
+      else window.actionReference.open({ id });
     });
 
     ipcRenderer.on('open-enzyme-browser', () => {

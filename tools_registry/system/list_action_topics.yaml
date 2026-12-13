@@ -15,6 +15,9 @@ execution:
 parameters:
   type: object
   properties:
+    include_workspace:
+      type: boolean
+      description: 'Include current Actions workspace pane, topic tabs and last 20 activity events. No filenames, file contents or notes.'
     query:
       type: string
       description: 'Optional English or Chinese search text'
