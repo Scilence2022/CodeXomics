@@ -1,0 +1,33 @@
+name: list_action_test_runs
+version: 1.0.0
+description: 'Read the current window’s Actions safety simulator audit. Returns recent run summaries or details for a single run. Only the last 50 completed attempts are retained in memory.'
+category: system
+surfaces: [chatbox]
+keywords: [action test history, simulation audit, safety test results, 测试历史, 模拟记录, 安全测试结果, 测试审计]
+priority: 1
+execution:
+  type: client
+  timeout: 10000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    run_id:
+      type: string
+      pattern: '^S-[1-9][0-9]*$'
+      description: 'Optional local run id such as S-1. When provided, returns that run including individual checks.'
+    limit:
+      type: integer
+      minimum: 1
+      maximum: 50
+      default: 10
+      description: 'Maximum number of summaries, newest first. Ignored for a single run.'
+  required: []
+  additionalProperties: false
+returns:
+  success: boolean - Whether the query succeeded
+  runs: array - Recent audit summaries
+  run: object - Detailed results when a run id was supplied

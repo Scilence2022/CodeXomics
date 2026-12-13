@@ -54,3 +54,41 @@
 .action-reference .report-status {
   color: var(--danger-color, #bb3838);
 }
+.action-reference .action-tests {
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid var(--border-color, #ccc);
+  border-radius: 8px;
+}
+.action-tests summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.action-tests .test-options {
+  display: flex;
+  gap: 10px;
+}
+.action-tests select {
+  min-width: 0;
+  font-size: 14px;
+}
+.action-tests .fixture-ids {
+  display: block;
+  margin: 4px 0 12px;
+  padding: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  color: inherit;
+  background: inherit;
+  border: 1px solid var(--border-color, #ccc);
+  border-radius: 4px;
+}
+.action-tests .test-output {
+  overflow: auto;
+  max-height: 180px;
+  font-size: 12px;
+  user-select: text;
+}
+.action-tests .test-output:empty {
+  display: none;
+}

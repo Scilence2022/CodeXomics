@@ -1,0 +1,41 @@
+name: run_action_safety_test
+version: 1.0.0
+description: 'Run isolated software checks on synthetic records in Actions. Verifies status and state after each test. Never reads files or sequences, executes biological operations or changes user data. An expected denial, timeout or cancellation counts as a passed check.'
+category: system
+surfaces: [chatbox]
+keywords: [action safety test, simulation, fault injection, safety simulator, 安全测试, 模拟测试, 故障注入]
+priority: 1
+execution:
+  type: client
+  timeout: 10000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    id:
+      type: string
+      description: 'A topic id returned by list_action_topics or all for the complete set.'
+    scenario:
+      type: string
+      enum: [all, normal, invalid, denied, fault, timeout, cancel]
+      default: all
+      description: 'All checks by default, or one simulated software condition.'
+    fixture_ids:
+      type: array
+      description: 'Optional distinct virtual IDs such as F-001 and F-002. Omit for built-in test records.'
+      minItems: 1
+      maxItems: 8
+      uniqueItems: true
+      items:
+        type: string
+        pattern: '^F-[0-9]{3}$'
+  required: [id]
+  additionalProperties: false
+returns:
+  success: boolean - All requested checks passed
+  run_id: string - Local audit id
+  status: string - Overall test status
+  checks: array - Expected and observed outcomes and state checks

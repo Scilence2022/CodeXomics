@@ -158,7 +158,8 @@ categories:
       - 'agent_skills'
       - 'action_reference'
       - 'action_reports'
-    tools_count: 20
+      - 'action_safety_tests'
+    tools_count: 22
 
   benchmark:
     name: 'Benchmark Management'

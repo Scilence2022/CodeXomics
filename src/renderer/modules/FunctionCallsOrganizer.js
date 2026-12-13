@@ -69,6 +69,8 @@ class FunctionCallsOrganizer {
           'list_available_tools',
           'list_action_topics',
           'list_action_reports',
+          'run_action_safety_test',
+          'list_action_test_runs',
           'open_action_topic',
           'list_skills',
           'get_skill',

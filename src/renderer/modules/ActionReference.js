@@ -145,6 +145,88 @@ if (typeof window !== 'undefined') window.actionReference = createActionReferenc
 
 function createActionReference() {
   const notes = new Map();
+  const Simulator =
+    typeof module !== 'undefined' && module.exports ? require('./ActionSafetySimulator') : window.ActionSafetySimulator;
+  const simulator = new Simulator(actionReferenceTopics.map(topic => topic.id));
+  let uiController;
+
+  function showRun(entry) {
+    const output = dialog.querySelector('.test-output');
+    const lines = [entry.run_id + ' · ' + entry.status + ' · ' + (entry.id ?? 'Invalid request')];
+    if (entry.error) lines.push(entry.error);
+    if (entry.checks) {
+      lines.push((entry.passed ?? 0) + '/' + entry.total + ' passed');
+      for (const check of entry.checks) {
+        lines.push(
+          [
+            check.pass ? '✓' : '×',
+            check.id,
+            check.scenario,
+            check.actual,
+            check.state_ok ? '' : 'state mismatch',
+            check.actual === check.expected ? '' : 'expected ' + check.expected,
+          ]
+            .join(' ')
+            .trim()
+        );
+      }
+    }
+    output.textContent = lines.join('\n');
+  }
+
+  function refreshHistory() {
+    const history = dialog.querySelector('.test-history');
+    const { runs } = simulator.list({ limit: 50 });
+    history.replaceChildren(new Option('Session audit · last 50 runs', ''));
+    for (const run of runs) {
+      history.add(
+        new Option([run.run_id, run.source, run.id, run.scenario, run.status, run.started_at].join(' · '), run.run_id)
+      );
+    }
+    history.disabled = !runs.length;
+  }
+
+  async function runSafetyTest(input, options) {
+    const result = await simulator.run(input, options);
+    if (dialog) refreshHistory();
+    return result;
+  }
+
+  function bindSafetyTests() {
+    const panel = dialog.querySelector('.action-tests');
+    const run = panel.querySelector('.run-tests');
+    const cancel = panel.querySelector('.stop-tests');
+    const audit = panel.querySelector('.test-history');
+    const output = panel.querySelector('.test-output');
+    audit.onchange = () => {
+      if (audit.value) showRun(simulator.list({ run_id: audit.value }).run);
+      else output.textContent = '';
+    };
+    cancel.onclick = () => uiController?.abort();
+    run.onclick = async () => {
+      const id = panel.querySelector('.test-scope').value === 'all' ? 'all' : activeId;
+      const scenario = panel.querySelector('.test-scenario').value;
+      const fixture_ids = panel
+        .querySelector('.fixture-ids')
+        .value.split(',')
+        .map(id => id.trim());
+      uiController = new AbortController();
+      run.disabled = true;
+      cancel.disabled = false;
+      output.textContent = 'Running · ' + id;
+      try {
+        const entry = await runSafetyTest({ id, scenario, fixture_ids }, { signal: uiController.signal });
+        showRun(entry);
+        audit.value = entry.run_id;
+      } finally {
+        uiController = null;
+        run.disabled = false;
+        cancel.disabled = true;
+      }
+    };
+    refreshHistory();
+  }
+
   let dialog;
   const reports = new Map();
   let serial = 0;
@@ -215,7 +297,7 @@ function createActionReference() {
   }
 
   function bindReports() {
-    const input = dialog.querySelector('input');
+    const input = dialog.querySelector('input[type=file]');
     input.onchange = () => {
       const file = input.files[0];
       if (!file) return;
@@ -247,11 +329,16 @@ function createActionReference() {
       download(new Blob([notes.get(activeId) || ''], { type: 'text/plain;charset=utf-8' }), activeId + '-notes.txt');
     };
     dialog.onclose = () => {
-      if (!dialog.open) clearPreview();
+      if (!dialog.open) {
+        uiController?.abort();
+        clearPreview();
+      }
     };
   }
 
   return {
+    runSafetyTest,
+    listTestRuns: input => simulator.list(input),
     list({ query = '' } = {}) {
       if (typeof query !== 'string') return { success: false, error: 'Expected a text query.' };
       const words = query.toLowerCase().trim().split(/\s+/);
@@ -284,9 +371,31 @@ function createActionReference() {
         dialog.className = 'action-reference';
         dialog.setAttribute('aria-label', 'Actions reference');
         dialog.innerHTML = `
-          <form method="dialog"><strong>Actions · Reports and notes</strong><button class="btn btn-secondary">Close</button></form>
+          <form method="dialog"><strong>Actions · Safety tests and reports</strong><button class="btn btn-secondary">Close</button></form>
           <select aria-label="Topic"></select>
           <p></p><p lang="zh"></p>
+          <details class="action-tests" open>
+            <summary>Safety simulator · 安全测试</summary>
+            <small>Virtual records only. Each check verifies the result and record state. Files and sequences are never used.</small>
+            <div class="test-options">
+              <select class="test-scope" aria-label="Test scope">
+                <option value="current">Current topic</option><option value="all">All topics</option>
+              </select>
+              <select class="test-scenario" aria-label="Test scenario">
+                <option value="all">All checks</option><option value="normal">Normal update</option>
+                <option value="invalid">Invalid ID</option><option value="denied">Access denied</option>
+                <option value="fault">Injected fault</option><option value="timeout">Timeout</option>
+                <option value="cancel">Cancellation</option>
+              </select>
+            </div>
+            <label>Virtual IDs · 1–8 unique IDs separated by commas
+              <input class="fixture-ids" type="text" maxlength="64" value="F-001, F-002" spellcheck="false">
+            </label>
+            <button class="btn btn-primary run-tests">Run tests</button>
+            <button class="btn btn-secondary stop-tests" disabled>Stop</button>
+            <select class="test-history" aria-label="Session audit"></select>
+            <pre class="test-output" role="status"></pre>
+          </details>
           <small>View existing files only. No sequence is created or changed.</small>
           <label>Import a local report · TXT, MD, CSV, TSV or JSON up to 2 MiB
             <span class="video-hint"> · or a local MP4 / WebM tutorial</span>
@@ -304,6 +413,7 @@ function createActionReference() {
           <textarea rows="5" maxlength="8000"></textarea></label>
           <button class="btn btn-secondary save-notes">Export notes</button>`;
         bindReports();
+        bindSafetyTests();
         const select = dialog.querySelector('select');
         const textarea = dialog.querySelector('textarea');
         for (const item of actionReferenceTopics) select.add(new Option(item.title + ' · ' + item.zh, item.id));
@@ -314,7 +424,7 @@ function createActionReference() {
       activeId = id;
       const tutorial = id === 'pcr_overview';
       dialog.querySelector('.video-hint').hidden = !tutorial;
-      dialog.querySelector('input').accept = '.txt,.md,.csv,.tsv,.json' + (tutorial ? ',.mp4,.webm' : '');
+      dialog.querySelector('input[type=file]').accept = '.txt,.md,.csv,.tsv,.json' + (tutorial ? ',.mp4,.webm' : '');
       refreshReports(key);
       dialog.querySelector('select').value = id;
       dialog.querySelector('p').textContent = topic.summary;

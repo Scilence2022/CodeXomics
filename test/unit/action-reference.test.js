@@ -53,7 +53,7 @@ describe('Actions local report viewer', () => {
     };
     for (const topic of topics) {
       ref.open({ id: topic.id });
-      const input = document.querySelector('.action-reference input');
+      const input = document.querySelector('.action-reference input[type=file]');
       const file = new File(['<img>'], 'secret.txt');
       file.text = async () => '<img>';
       Object.defineProperty(input, 'files', { value: [file], configurable: true });
@@ -80,7 +80,7 @@ describe('Actions local report viewer', () => {
       this.open = true;
     };
     ref.open({ id: 'rna' });
-    const input = document.querySelector('.action-reference input');
+    const input = document.querySelector('.action-reference input[type=file]');
     Object.defineProperty(input, 'files', { value: [new File(['local'], 'demo.mp4')], configurable: true });
     await input.onchange();
     expect(document.querySelector('.report-status').textContent).toContain('Unsupported');

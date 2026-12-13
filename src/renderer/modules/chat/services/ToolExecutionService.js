@@ -156,6 +156,17 @@ class ToolExecutionService {
         return service[this._toCamelCase(toolName)](parameters);
       }
 
+      // Keep synthetic tests and their audit inside this ChatBox window.
+      if (['run_action_safety_test', 'list_action_test_runs'].includes(toolName)) {
+        const { __executionContext, ...input } = parameters;
+        if (__executionContext && __executionContext.source !== 'chatbox') {
+          return { success: false, error: 'Actions tests are only available in ChatBox.' };
+        }
+        return toolName === 'run_action_safety_test'
+          ? this.chatManager.runActionSafetyTest(input, options.signal)
+          : this.chatManager.listActionTestRuns(input);
+      }
+
       // Window controls always run against this renderer, including calls delegated by MCP.
       if (
         [
