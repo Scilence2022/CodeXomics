@@ -1449,6 +1449,10 @@ class BuiltInToolsIntegration {
       relevantTools.push({ name: 'list_action_test_runs', confidence: 0.96, reason: 'Actions simulation audit' });
     }
 
+    if (/\bactions?\s+.*?\b(workspaces?|libraries|library|history|notes?|tabs?|projects?)\b|操作.*?(工作区|项目库|历史|笔记|标签页)/i.test(query)) {
+      relevantTools.push({name: 'list_action_topics', confidence: 0.95, reason: 'Actions workspace state'});
+      relevantTools.push({name: 'open_action_topic', confidence: 0.9, reason: 'Show an Actions workspace pane'});
+    }
     if (/\b(actions?|imported|local|pcr|cloning|assembly|mutagenesis)\b.*?\b(reports?|videos?)\b|导入.*?报告|本地视频|实验报告|报告列表|查看.*?报告|打开.*?报告/i.test(query)) {
       relevantTools.push({ name: 'list_action_reports', confidence: 0.95, reason: 'Window-local report inventory' });
       if (/\b(open|show|display|view)\b|打开|显示|查看/i.test(query)) {

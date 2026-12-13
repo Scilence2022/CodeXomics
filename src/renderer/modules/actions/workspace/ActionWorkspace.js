@@ -1,0 +1,702 @@
+'use strict';
+
+class ActionWorkspace {
+  constructor(options) {
+    Object.assign(this, options);
+    const Store =
+      typeof module !== 'undefined' && module.exports ? require('./ActionProjectStore') : window.ActionProjectStore;
+    const Viewer =
+      typeof module !== 'undefined' && module.exports ? require('./ActionReportViewer') : window.ActionReportViewer;
+    this.store = new Store();
+    this.viewer = new Viewer(this.t);
+    this.name = '';
+    this.revision = 0;
+    this.tabs = [];
+    this.pins = [];
+    this.history = [];
+    this.versions = [];
+    this.trash = new Map();
+    this.queue = Promise.resolve();
+    this.panes = new Map();
+    this.suggestions = new Map();
+    this.q = selector => this.dialog.querySelector(selector);
+    this.mount();
+  }
+
+  button(host, label, handler, title = label) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    button.onclick = handler;
+    host.append(button);
+    return button;
+  }
+
+  mount() {
+    const q = this.q;
+    q('.action-workspace').insertAdjacentHTML('afterbegin', '<div class="aw-tabs"></div>');
+    q('.topic-heading').insertAdjacentHTML(
+      'beforebegin',
+      '<div class="aw-bar"><button class="aw-star"></button><button data-pane="library" data-i18n-copy>Library</button><button data-pane="history" data-i18n-copy>History</button><button class="aw-toggle" aria-expanded="false" data-i18n-copy>Inspector</button></div>'
+    );
+    q('.topic-search').insertAdjacentHTML('afterend', '<div class="aw-shortcuts"></div>');
+    q('.action-reference-layout').insertAdjacentHTML(
+      'afterend',
+      '<footer class="aw-status"><span class="aw-name"></span><span role="status" class="aw-save"></span><span class="aw-total"></span></footer>'
+    );
+    q('.action-body').insertAdjacentHTML(
+      'beforeend',
+      `
+      <section data-panel="library" hidden>
+        <div class="aw-controls"><strong data-i18n-copy>Local projects</strong><button class="aw-blank" data-i18n-copy>New session</button></div>
+        <p data-i18n-copy>Save a local copy of notes, reports, history and tabs on this device. Videos stay in memory only.</p>
+        <div class="aw-controls"><input class="aw-new" maxlength="80" placeholder="Project name" aria-label="Project name" data-i18n-copy-attrs="placeholder aria-label"><button class="aw-create" data-i18n-copy>Save as project</button></div>
+        <div class="aw-controls"><select class="aw-projects" aria-label="Local projects" data-i18n-copy-attrs="aria-label"></select><button class="aw-open" data-i18n-copy>Open</button><button class="aw-remove" data-i18n-copy>Delete project</button></div>
+        <small data-i18n-copy>Archives include private notes, versions, tabs, favorites and text reports (20 MB total). They exclude videos, trash and history.</small>
+        <div class="aw-controls"><button class="aw-export" data-i18n-copy>Export archive</button><button class="aw-import" data-i18n-copy>Import archive</button><button class="aw-summary" data-i18n-copy>Export index</button><input hidden type="file" accept=".json" class="aw-archive"></div>
+        <h4 data-i18n-copy>Project reports</h4>
+        <input type="search" class="aw-find" placeholder="Filter by topic, file or format" aria-label="Filter by topic, file or format" data-i18n-copy-attrs="placeholder aria-label">
+        <div class="aw-files"></div>
+        <h4 data-i18n-copy>Recently removed</h4><div class="aw-trash"></div>
+      </section>
+      <section data-panel="history" hidden><h4 data-i18n-copy>Recent activity</h4><div class="aw-events"></div></section>`
+    );
+    q('.action-reference-layout').insertAdjacentHTML(
+      'beforeend',
+      `<aside class="aw-inspector" hidden>
+      <div class="aw-controls"><strong data-i18n-copy>Current record</strong><button class="aw-refresh" data-i18n-copy>Refresh</button></div>
+      <p class="aw-record"></p>
+      <div class="aw-controls"><button class="aw-zoom-out" aria-label="Zoom out" data-i18n-copy-attrs="aria-label">−</button><button class="aw-zoom-reset" data-i18n-copy>Fit</button><button class="aw-zoom-in" aria-label="Zoom in" data-i18n-copy-attrs="aria-label">+</button></div><div class="aw-map"></div><div class="aw-features"></div>
+      <button class="aw-figure" data-i18n-copy>Export SVG</button></aside>`
+    );
+    q('.action-notes').parentElement.insertAdjacentHTML(
+      'afterend',
+      `
+      <div class="aw-proposal" hidden><strong data-i18n-copy>ChatBox suggestion</strong><pre></pre><button class="aw-append" data-i18n-copy>Append to notes</button><button class="aw-dismiss" data-i18n-copy>Dismiss</button></div>
+      <div class="aw-controls"><button class="aw-preview" data-i18n-copy>Markdown preview</button><button class="aw-version" data-i18n-copy>Save version</button><button class="aw-note-chat" data-i18n-copy>Review for ChatBox</button></div>
+      <div class="aw-md" hidden></div><div class="aw-versions"></div>`
+    );
+    q('.report-preview').insertAdjacentHTML(
+      'afterend',
+      `
+      <div class="aw-tools"><div class="aw-controls"><select class="aw-compare" aria-label="Compare with" data-i18n-copy-attrs="aria-label"></select><button class="aw-report-chat" data-i18n-copy>Review for ChatBox</button></div><div class="aw-second"></div></div>`
+    );
+    const pair = document.createElement('div');
+    pair.className = 'aw-pair';
+    q('.aw-tools').before(pair);
+    pair.append(q('.report-preview'), q('.aw-second'));
+    q('.action-workspace').insertAdjacentHTML(
+      'beforeend',
+      `<section class="aw-share" hidden>
+      <label data-i18n-copy>Review excerpt before sharing (up to 8,000 characters)<textarea rows="5" maxlength="8000"></textarea></label>
+      <small data-i18n-copy>Only the edited text will be added to your ChatBox draft. Review it there before sending.</small>
+      <div class="aw-controls"><button class="aw-copy" data-i18n-copy>Add to ChatBox draft</button><button class="aw-cancel" data-i18n-copy>Cancel</button></div></section>`
+    );
+    q('.aw-copy').onclick = () => {
+      const input = document.getElementById('chatInput');
+      const text = q('.aw-share textarea').value;
+      if (!input || !text.trim()) return this.status('Open ChatBox and enter an excerpt first.');
+      input.value += (input.value ? '\n' : '') + text;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      this.hideShare();
+      window.genomeBrowser?.chatManager?.showChatBox?.();
+      this.status('Added to ChatBox draft');
+    };
+    q('.aw-cancel').onclick = () => this.hideShare();
+    q('.aw-note-chat').onclick = () => this.share(q('.action-notes').value);
+    q('.aw-preview').onclick = () => {
+      const md = q('.aw-md');
+      md.hidden = !md.hidden;
+      this.noteChanged();
+    };
+    q('.aw-version').onclick = () => this.saveVersion();
+    q('.aw-dismiss').onclick = () => this.suggest('');
+    q('.aw-append').onclick = () => {
+      const field = q('.action-notes');
+      const text = [field.value, q('.aw-proposal pre').textContent].filter(Boolean).join('\n');
+      if (text.length > field.maxLength) return this.status('Note limit reached');
+      this.saveVersion();
+      field.value = text;
+      field.oninput();
+      this.suggest('');
+    };
+    q('.aw-star').onclick = () => {
+      this.pins = this.pins.includes(this.id) ? this.pins.filter(id => id !== this.id) : [this.id, ...this.pins];
+      this.drawTabs();
+      this.changed();
+    };
+    q('.aw-toggle').onclick = () => {
+      const inspector = q('.aw-inspector');
+      inspector.hidden = !inspector.hidden;
+      q('.aw-toggle').setAttribute('aria-expanded', String(!inspector.hidden));
+      if (!inspector.hidden) this.inspect();
+    };
+    q('.aw-refresh').onclick = () => this.inspect();
+    q('.aw-blank').onclick = () =>
+      this.switchProject(
+        'import',
+        this.decode({
+          schema: 1,
+          id: this.id,
+          tabs: [this.id],
+          pins: [],
+          files: [],
+          notes: [],
+          versions: [],
+        })
+      );
+    q('.aw-create').onclick = () => this.switchProject('create');
+    q('.aw-open').onclick = () => this.switchProject('open');
+    q('.aw-remove').onclick = () => this.switchProject('delete');
+    q('.aw-summary').onclick = () => {
+      const lines = ['# ' + this.t('Project reports'), ''];
+      for (const [key, item] of this.reports) {
+        const safeName = item.file.name.replace(/[\r\n]/g, ' ').replace(/[<>&]/g, '_');
+        lines.push('    ' + [key, this.title(item.id), safeName, item.file.size + ' B'].join(' · '));
+      }
+      lines.push('', '## ' + this.t('Recent activity'), '');
+      for (const item of this.history) {
+        lines.push('- ' + [new Date(item.time).toISOString(), this.t(item.event), this.title(item.id)].join(' · '));
+      }
+      this.download(new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' }), 'actions-index.md');
+    };
+    q('.aw-export').onclick = () => this.exportArchive().catch(() => this.status('Unable to export archive'));
+    q('.aw-import').onclick = () => q('.aw-archive').click();
+    q('.aw-archive').onchange = async event => {
+      const file = event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+      try {
+        if (file.size > 32000000) throw new Error();
+        const data = JSON.parse(await file.text());
+        await this.switchProject('import', this.decode(data));
+      } catch {
+        this.status('Invalid archive');
+      }
+    };
+    q('.aw-find').oninput = () => this.files();
+    this.dialog.addEventListener('keydown', event => {
+      if (event.isComposing || !(event.metaKey || event.ctrlKey)) return;
+      if (event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        (q('.topic-search').offsetWidth ? q('.topic-search') : q('.action-topic')).focus();
+      }
+      if (event.key === 'PageUp' || event.key === 'PageDown') {
+        event.preventDefault();
+        this.jump(
+          this.tabs[
+            (this.tabs.indexOf(this.id) + (event.key === 'PageUp' ? -1 : 1) + this.tabs.length) % this.tabs.length
+          ]
+        );
+      }
+    });
+  }
+
+  title(id) {
+    return this.t(this.topics.find(topic => topic.id === id)?.title || '');
+  }
+  status(label) {
+    this.lastStatus = label;
+    this.q('.aw-save').textContent = this.t(this.failed ? 'Not saved. Save as a new project.' : label);
+  }
+  hideShare() {
+    this.q('.aw-share').hidden = true;
+    this.q('.aw-share textarea').value = '';
+  }
+  share(text) {
+    this.q('.aw-share').hidden = false;
+    this.q('.aw-share textarea').value = text.slice(0, 8000);
+    this.q('.aw-share textarea').focus();
+  }
+  suggest(text) {
+    if (text) this.suggestions.set(this.id, text);
+    else this.suggestions.delete(this.id);
+    this.q('.aw-proposal').hidden = !text;
+    this.q('.aw-proposal pre').textContent = text;
+  }
+
+  activate(id) {
+    this.id = id;
+    this.suggest(this.suggestions.get(id) || '');
+    if (!this.tabs.includes(id)) this.tabs.push(id);
+    this.drawTabs();
+    this.drawVersions();
+    this.noteChanged();
+    if (!this.q('.aw-inspector').hidden) this.inspect();
+    if (!this.restoring) this.changed('Opened topic');
+  }
+
+  pane(name) {
+    this.hideShare();
+    if (name !== 'checks' && this.panes.get(this.id) !== name) {
+      this.panes.set(this.id, name);
+      if (this.name && !this.restoring) this.changed();
+    }
+    if (name === 'library') {
+      this.files();
+      this.projects();
+    }
+    if (name === 'history') this.events();
+  }
+
+  drawTabs() {
+    const q = this.q;
+    const host = q('.aw-tabs');
+    host.replaceChildren();
+    for (const id of this.tabs) {
+      const pair = document.createElement('div');
+      host.append(pair);
+      const tab = this.button(pair, this.title(id), () => {
+        if (this.id !== id) this.jump(id);
+      });
+      tab.setAttribute('aria-current', String(this.id === id));
+      if (this.tabs.length > 1) {
+        this.button(
+          pair,
+          '×',
+          () => {
+            this.tabs = this.tabs.filter(item => item !== id);
+            if (this.id === id) this.jump(this.tabs.at(-1));
+            else {
+              this.drawTabs();
+              this.changed();
+            }
+          },
+          this.t('Close tab') + ' ' + this.title(id)
+        );
+      }
+      if (this.id === id) pair.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }
+    const star = q('.aw-star');
+    star.textContent = this.pins.includes(this.id) ? '★' : '☆';
+    star.setAttribute('aria-pressed', String(this.pins.includes(this.id)));
+    star.title = this.t('Favorite');
+    star.setAttribute('aria-label', star.title);
+    const shortcuts = q('.aw-shortcuts');
+    shortcuts.replaceChildren();
+    const recent = [...new Set(this.history.map(item => item.id))]
+      .filter(id => id !== this.id && !this.pins.includes(id))
+      .slice(0, 3);
+    for (const id of [...this.pins, ...recent]) {
+      this.button(shortcuts, (this.pins.includes(id) ? '★ ' : '↶ ') + this.title(id), () => this.jump(id));
+    }
+  }
+
+  noteChanged() {
+    const md = this.q('.aw-md');
+    if (!md.hidden) this.viewer.markdown(md, this.notes.get(this.id) || '');
+  }
+
+  saveVersion() {
+    const text = this.notes.get(this.id);
+    if (!text?.trim()) return;
+    this.versions.unshift({ id: this.id, text, time: Date.now() });
+    this.versions.length = Math.min(50, this.versions.length);
+    this.drawVersions();
+    this.changed('Saved note version');
+  }
+
+  drawVersions() {
+    const host = this.q('.aw-versions');
+    host.replaceChildren();
+    for (const item of this.versions.filter(v => v.id === this.id)) {
+      this.button(
+        host,
+        this.t('Restore') + ' · ' + new Date(item.time).toLocaleString() + ' · ' + item.text.slice(0, 30),
+        () => {
+          this.saveVersion();
+          this.q('.action-notes').value = item.text;
+          this.q('.action-notes').oninput();
+        }
+      );
+    }
+  }
+
+  events() {
+    const host = this.q('.aw-events');
+    host.replaceChildren();
+    for (const item of this.history) {
+      this.button(
+        host,
+        new Date(item.time).toLocaleString() + ' · ' + this.t(item.event) + ' · ' + this.title(item.id),
+        () => this.jump(item.id, 'overview')
+      );
+    }
+  }
+
+  removed(key) {
+    this.trash.set(key, this.reports.get(key));
+    this.reports.delete(key);
+    if (this.trash.size > 10) this.trash.delete(this.trash.keys().next().value);
+    this.changed('Removed report');
+  }
+
+  files() {
+    const q = this.q;
+    const query = q('.aw-find').value.toLowerCase();
+    const host = q('.aw-files');
+    host.replaceChildren();
+    for (const [key, item] of this.reports) {
+      const label = [this.title(item.id), key, item.file.name, item.format].join(' · ');
+      if (label.toLowerCase().includes(query)) this.button(host, label, () => this.jump(item.id, 'reports', key));
+    }
+    if (!host.childElementCount) host.textContent = this.t('No matching reports');
+    const trash = q('.aw-trash');
+    trash.replaceChildren();
+    for (const [key, item] of this.trash) {
+      this.button(trash, this.t('Restore') + ' · ' + item.file.name, () => {
+        if (this.reports.size >= 100) return this.status('File limit reached. This window holds up to 100 files.');
+        this.reports.set(key, item);
+        this.trash.delete(key);
+        this.refresh();
+        this.files();
+        this.changed('Restored report');
+      });
+    }
+  }
+
+  async projects() {
+    try {
+      const names = await this.store.read();
+      const list = this.q('.aw-projects');
+      list.replaceChildren(...names.map(name => new Option(name, name)));
+      if (this.name) list.value = this.name;
+    } catch {
+      this.status('Local storage unavailable');
+    }
+  }
+
+  async snapshot() {
+    const persistent = map => new Map([...map].filter(([, item]) => item.format !== 'video'));
+    const sources = new Map([...this.reports, ...this.trash]);
+    const data = structuredClone({
+      id: this.id,
+      notes: this.notes,
+      reports: persistent(this.reports),
+      trash: persistent(this.trash),
+      tabs: this.tabs,
+      pins: this.pins,
+      history: this.history,
+      versions: this.versions,
+      panes: this.panes,
+      serial: this.serial(),
+    });
+    // A picked File may refer to a mutable path. Persist an independent byte copy.
+    for (const map of [data.reports, data.trash]) {
+      for (const [key, item] of map) {
+        if (item.copied) continue;
+        const file = item.file;
+        item.file = new File([await file.arrayBuffer()], file.name, { lastModified: file.lastModified });
+        item.copied = true;
+        Object.assign(sources.get(key), { file: item.file, copied: true });
+      }
+    }
+    return data;
+  }
+
+  changed(event) {
+    if (event) this.history.unshift({ event, id: this.id, time: Date.now() });
+    this.history.length = Math.min(this.history.length, 100);
+    this.q('.aw-name').textContent = this.name || this.t('Session only');
+    this.q('.aw-total').textContent = this.t('Reports') + ' · ' + this.reports.size;
+    if (!this.name || this.restoring) return;
+    this.status('Saving…');
+    this.dirty = true;
+    if (this.saving) return;
+    this.saving = true;
+    this.queue = this.queue.then(async () => {
+      try {
+        while (this.dirty) {
+          this.dirty = false;
+          this.revision = await this.store.write(this.name, this.revision, await this.snapshot());
+        }
+        this.failed = false;
+        this.status('Saved');
+      } catch {
+        this.failed = true;
+        this.status('Not saved. Save as a new project.');
+      } finally {
+        this.saving = false;
+      }
+    });
+  }
+
+  async switchProject(mode, archive) {
+    if (this.busy) return;
+    const q = this.q;
+    const name = mode === 'create' ? q('.aw-new').value.trim() : q('.aw-projects').value;
+    if (mode !== 'import' && !name) return this.status('Choose a project name');
+    if (mode === 'delete' && !window.confirm(this.t('Delete local project?') + ' ' + name)) return;
+    if (
+      ['open', 'import'].includes(mode) &&
+      !window.confirm(this.t('Replace this workspace? Unsaved changes and session videos will be lost.'))
+    ) {
+      return;
+    }
+    this.busy = true;
+    q('.action-reference-layout').inert = true;
+    try {
+      await this.queue;
+      if (mode === 'create') {
+        this.revision = await this.store.write(name, 0, await this.snapshot());
+        this.name = name;
+        this.failed = false;
+        q('.aw-new').value = '';
+        this.status('Saved');
+      } else if (mode === 'delete') {
+        const stored = await this.store.read(name);
+        await this.store.write(name, this.name === name ? this.revision : stored.revision, null);
+        if (this.name === name) {
+          this.name = '';
+          this.revision = 0;
+          this.failed = false;
+        }
+        this.status('Deleted');
+      } else {
+        if (this.failed) return this.status('Not saved. Save as a new project.');
+        const data = archive || (await this.store.read(name));
+        if (!data) throw new Error();
+        this.name = archive ? '' : name;
+        this.revision = data.revision || 0;
+        for (const key of ['tabs', 'pins', 'history', 'versions', 'panes']) this[key] = data[key];
+        for (const key of ['notes', 'reports', 'trash']) {
+          this[key].clear();
+          for (const [id, value] of data[key]) this[key].set(id, value);
+        }
+        this.serial(data.serial);
+        this.restoring = true;
+        this.suggestions.clear();
+        q('.aw-find').value = '';
+        q('.aw-new').value = '';
+        q('.aw-md').replaceChildren();
+        q('.aw-md').hidden = true;
+        for (const selector of ['.aw-files', '.aw-events', '.aw-trash']) q(selector).replaceChildren();
+        this.reset();
+        this.jump(data.id, this.panes.get(data.id) || 'overview');
+        this.status(archive ? 'Session only' : 'Saved');
+      }
+      this.q('.aw-name').textContent = this.name || this.t('Session only');
+      this.q('.aw-total').textContent = this.t('Reports') + ' · ' + this.reports.size;
+      await this.projects();
+    } catch {
+      this.status('Project unavailable or name already taken');
+    } finally {
+      this.restoring = false;
+      this.busy = false;
+      q('.action-reference-layout').inert = false;
+    }
+  }
+
+  async exportArchive() {
+    if (
+      [...this.reports.values()].reduce((sum, item) => sum + (item.format === 'video' ? 0 : item.file.size), 0) >
+      20000000
+    ) {
+      return this.status('Reports exceed the 20 MB archive limit');
+    }
+    const data = await this.snapshot();
+    const files = [];
+    for (const [key, { id, file, format }] of data.reports) {
+      const content = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      files.push({ id, key, format, name: file.name, content });
+    }
+    const archive = {
+      schema: 1,
+      id: data.id,
+      tabs: data.tabs,
+      pins: data.pins,
+      notes: [...data.notes],
+      versions: data.versions,
+      files,
+    };
+    this.download(new Blob([JSON.stringify(archive)], { type: 'application/json' }), 'actions.json');
+  }
+
+  decode(data) {
+    const valid = id => this.topics.some(topic => topic.id === id);
+    const note = text => typeof text === 'string' && text.length <= 8000;
+    if (
+      data.schema !== 1 ||
+      !valid(data.id) ||
+      ![data.tabs, data.pins].every(
+        list => Array.isArray(list) && list.every(valid) && new Set(list).size === list.length
+      ) ||
+      !data.tabs.includes(data.id)
+    ) {
+      throw new Error();
+    }
+    const notes = new Map(data.notes);
+    for (const [id, text] of notes) if (!valid(id) || !note(text)) throw new Error();
+    if (
+      !Array.isArray(data.versions) ||
+      data.versions.length > 50 ||
+      !data.versions.every(v => valid(v.id) && note(v.text) && Number.isFinite(v.time))
+    ) {
+      throw new Error();
+    }
+    if (!Array.isArray(data.files) || data.files.length > 100) throw new Error();
+    const reports = new Map();
+    let serial = 0;
+    let total = 0;
+    for (const { id, key, name, format, content } of data.files) {
+      if (
+        !valid(id) ||
+        typeof key !== 'string' ||
+        typeof content !== 'string' ||
+        !/^R[1-9]\d{0,8}$/.test(key) ||
+        reports.has(key) ||
+        typeof name !== 'string' ||
+        /[\\/]/.test(name) ||
+        !['txt', 'csv', 'tsv', 'md', 'json'].includes(format) ||
+        !name.toLowerCase().endsWith('.' + format)
+      ) {
+        throw new Error();
+      }
+      const bytes = atob(content);
+      total += bytes.length;
+      if (total > 20000000 || !bytes.length || bytes.length > 2097152) throw new Error();
+      const file = new File([Uint8Array.from(bytes, c => c.charCodeAt(0))], name);
+      reports.set(key, { id, format, file });
+      serial = Math.max(serial, Number(key.slice(1)));
+    }
+    return {
+      id: data.id,
+      tabs: data.tabs,
+      pins: data.pins,
+      versions: data.versions,
+      notes,
+      reports,
+      serial,
+      trash: new Map(),
+      panes: new Map(),
+      history: [],
+    };
+  }
+
+  comparison(key, text) {
+    const q = this.q;
+    const select = q('.aw-compare');
+    const other = q('.aw-second');
+    other.replaceChildren();
+    q('.report-details').classList.remove('comparing');
+    q('.aw-tools').hidden = text === undefined;
+    q('.aw-report-chat').onclick = () => this.share(text);
+    select.replaceChildren(new Option(this.t('Compare with'), ''));
+    for (const [id, item] of this.reports) {
+      if (id !== key && item.format !== 'video') select.add(new Option(id + ' · ' + item.file.name, id));
+    }
+    select.disabled = select.length === 1;
+    select.onchange = async () => {
+      const item = this.reports.get(select.value);
+      other.replaceChildren();
+      q('.report-details').classList.toggle('comparing', Boolean(item));
+      if (!item) return;
+      try {
+        const value = await item.file.text();
+        if (this.reports.get(select.value) === item) this.viewer.render(other, value, item.format);
+      } catch {
+        if (this.reports.get(select.value) === item) {
+          other.textContent = this.t('Unable to read the local file. Please import it again.');
+        }
+      }
+    };
+  }
+
+  inspect() {
+    const q = this.q;
+    const browser = window.genomeBrowser;
+    const chr = browser?.currentChromosome;
+    const length = browser?.currentSequence?.[chr]?.length;
+    const map = q('.aw-map');
+    const list = q('.aw-features');
+    map.replaceChildren();
+    list.replaceChildren();
+    q('.aw-record').textContent = length
+      ? chr + ' · ' + length.toLocaleString() + ' bp'
+      : this.t('Load a sequence record in the current genome tab first.');
+    q('.aw-figure').hidden = !length;
+    q('.aw-zoom-in').parentElement.hidden = !length;
+    if (!length) return;
+    const selected = browser.selectedGene?.gene;
+    const source = selected?._genbankSourceFeature || selected;
+    const features = browser.currentAnnotations?.[chr] || [];
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 240 190');
+    const circular = browser.sourceFeatures?.[chr]?.topology === 'circular';
+    const shape = (tag, attrs) => {
+      const node = document.createElementNS(svg.namespaceURI, tag);
+      for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+      svg.append(node);
+      return node;
+    };
+    if (circular) shape('circle', { cx: 120, cy: 85, r: 68, stroke: '#94a3b8', fill: 'none' });
+    else shape('line', { x1: 10, x2: 230, y1: 80, y2: 80, stroke: '#94a3b8' });
+    const range = browser.currentPosition || { start: 0, end: length };
+    const visible = features.filter(f => f.start <= range.end && f.end >= range.start);
+    const rows = [...new Set([features.includes(source) ? source : null, ...visible.slice(0, 50)])].filter(Boolean);
+    for (const [i, f] of rows.entries()) {
+      const start = Math.max(0, (f.start - 1) / length);
+      const span = Math.max(0, (f.end - f.start + 1) / length);
+      const color = f === source ? '#e57223' : '#138ba4';
+      const radius = 68 - (i % 4) * 6;
+      const node = circular
+        ? shape('circle', {
+            cx: 120,
+            cy: 85,
+            r: radius,
+            fill: 'none',
+            stroke: color,
+            'stroke-width': 4,
+            'stroke-dasharray': Math.max(0.5, span * 2 * Math.PI * radius) + ' 999',
+            transform: 'rotate(' + (360 * start - 90) + ' 120 85)',
+          })
+        : shape('rect', {
+            x: 10 + 220 * start,
+            y: 45 + (i % 8) * 9,
+            width: Math.max(1, span * 220),
+            height: 6,
+            fill: color,
+          });
+      const label = (f.gene || f.name || f.type || '') + ' · ' + f.start + '–' + f.end;
+      const button = this.button(list, label, () => {
+        if (browser.currentChromosome === chr && browser.currentSequence?.[chr]?.length === length) {
+          browser.navigationManager?.navigateToPosition(chr, f.start, f.end);
+        }
+        this.inspect();
+      });
+      node.onclick = () => button.click();
+      button.onfocus = button.onmouseenter = () => node.setAttribute('stroke', '#e57223');
+      button.onblur = button.onmouseleave = () => node.setAttribute('stroke', circular ? color : 'none');
+    }
+    shape('text', { x: 120, y: 181, 'text-anchor': 'middle', fill: '#64748b', 'font-size': 11 }).textContent =
+      rows.length + ' / ' + features.length + ' · ' + length + ' bp';
+    map.append(svg);
+    const zoom = factor => {
+      this.scale = factor ? Math.max(1, Math.min(8, (this.scale || 1) * factor)) : 1;
+      svg.style.width = this.scale * 100 + '%';
+      svg.style.maxHeight = 'none';
+      q('.aw-zoom-in').disabled = this.scale >= 8;
+      q('.aw-zoom-out').disabled = this.scale === 1;
+    };
+    zoom(1);
+    q('.aw-zoom-in').onclick = () => zoom(2);
+    q('.aw-zoom-out').onclick = () => zoom(0.5);
+    q('.aw-zoom-reset').onclick = () => zoom(0);
+    q('.aw-figure').onclick = () => {
+      const figure = svg.cloneNode(true);
+      figure.removeAttribute('style');
+      figure.setAttribute('width', '960');
+      figure.setAttribute('height', '760');
+      this.download(new Blob([new XMLSerializer().serializeToString(figure)], { type: 'image/svg+xml' }), 'record.svg');
+    };
+  }
+}
+if (typeof window !== 'undefined') window.ActionWorkspace = ActionWorkspace;
+if (typeof module !== 'undefined') module.exports = ActionWorkspace;

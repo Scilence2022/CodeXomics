@@ -387,6 +387,10 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
           click: () => executeGenomeViewCommand('forceReload'),
         },
         {
+          label: 'Actions Diagnostics…',
+          click: () => deps.sendToCurrentMainWindow('open-action-reference', 'diagnostics'),
+        },
+        {
           label: 'Toggle Developer Tools',
           accelerator: process.platform === 'darwin' ? 'Alt+Command+I' : 'Ctrl+Shift+I',
           click: toggleCurrentGenomeDevTools,

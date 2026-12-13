@@ -712,6 +712,7 @@ function createActionReference() {
   }
 
   let dialog;
+  let workspace;
   let resizableInitialized = false;
   const reports = new Map();
   const lastReport = new Map();
@@ -725,6 +726,7 @@ function createActionReference() {
 
   function showPane(name) {
     currentPane = name;
+    workspace.pane(name);
     for (const button of dialog.querySelectorAll('[data-pane]')) {
       button.setAttribute('aria-pressed', String(button.dataset.pane === name));
     }
@@ -798,6 +800,8 @@ function createActionReference() {
     const field = dialog.querySelector('.action-notes');
     field.oninput = () => {
       notes.set(activeId, field.value);
+      workspace.noteChanged();
+      workspace.changed();
       updateNotes();
     };
     translateNavigation();
@@ -1014,6 +1018,7 @@ function createActionReference() {
 
   function clearPreview() {
     previewVersion++;
+    workspace.comparison();
     dialog.querySelector('video')?.pause();
     dialog.querySelector('.report-preview').replaceChildren();
     if (videoUrl) URL.revokeObjectURL(videoUrl);
@@ -1048,12 +1053,12 @@ function createActionReference() {
       }
       const text = await file.text();
       if (version !== previewVersion) return;
-      const body = document.createElement('pre');
-      body.textContent = text;
-      host.append(body);
+      workspace.viewer.render(host, text, format);
+      workspace.comparison(dialog.querySelector('.report-list').value, text);
     } catch {
-      if (version === previewVersion)
+      if (version === previewVersion) {
         host.textContent = translateCopy('Unable to read the local file. Please import it again.');
+      }
     }
   }
 
@@ -1131,6 +1136,7 @@ function createActionReference() {
         newest = 'R' + ++serial;
         reports.set(newest, { id: activeId, file, format: video ? 'video' : file.name.split('.').pop().toLowerCase() });
       }
+      if (newest) workspace.changed('Imported reports');
       const pending = newest && refreshReports(newest);
       dialog.querySelector('.report-status').textContent = errors.join('\n');
       return pending;
@@ -1138,7 +1144,7 @@ function createActionReference() {
 
     dialog.querySelector('.report-list').onchange = preview;
     dialog.querySelector('.remove-report').onclick = () => {
-      reports.delete(dialog.querySelector('.report-list').value);
+      workspace.removed(dialog.querySelector('.report-list').value);
       refreshReports();
     };
     dialog.querySelector('.save-report').onclick = () => {
@@ -1150,6 +1156,7 @@ function createActionReference() {
     };
     dialog.onclose = () => {
       if (!dialog.open) {
+        workspace.hideShare();
         dialog.classList.remove('show');
         uiController?.abort();
         clearLocalView();
@@ -1178,7 +1185,10 @@ function createActionReference() {
         return { success: false, error: error.message };
       }
     },
-    list({ query = '' } = {}) {
+    openDiagnostics() {
+      this.open({ id: activeId || actionReferenceTopics[0].id, pane: 'checks' });
+    },
+    list({ query = '', include_workspace = false } = {}) {
       if (typeof query !== 'string') return { success: false, error: 'Expected a text query.' };
       const words = actionSearchText(query).split(' ');
       const topics = actionReferenceTopics.filter(({ id, title, zh, group }) => {
@@ -1186,21 +1196,41 @@ function createActionReference() {
         const labels = [id, title, zh, group, translateCopy(group), aliases].map(actionSearchText);
         return words.every(word => labels.some(label => label.replaceAll(' ', '').includes(word)));
       });
-      return { success: true, count: topics.length, topics };
+      const result = { success: true, count: topics.length, topics };
+      if (include_workspace === true) {
+        result.workspace = {
+          open: Boolean(dialog?.open),
+          id: activeId || null,
+          pane: dialog?.open ? currentPane : null,
+          tabs: workspace?.tabs.slice() || [],
+          history: workspace?.history.slice(0, 20).map(({ id, event, time }) => ({ id, event, time })) || [],
+        };
+      }
+      return result;
     },
-    listReports({ id } = {}) {
+    listReports({ id, format } = {}) {
       if (id !== undefined && !actionReferenceTopics.some(topic => topic.id === id)) {
         return { success: false, error: 'Unknown topic. Use list_action_topics for valid ids.' };
       }
       const items = [];
       for (const [key, report] of reports) {
-        if (id === undefined || report.id === id) {
+        if ((id === undefined || report.id === id) && (!format || format === report.format)) {
           items.push({ key, id: report.id, format: report.format, bytes: report.file.size });
         }
       }
       return { success: true, count: items.length, reports: items };
     },
-    open({ id, report_key: key } = {}, fromNavigation = false) {
+    open({ id, report_key: key, pane: target, note_draft: draft } = {}, fromNavigation = false) {
+      if (workspace?.busy && !workspace.restoring) return { success: false, error: 'Project is switching.' };
+      if (target !== undefined && !['overview', 'reports', 'notes', 'history', 'library', 'checks'].includes(target)) {
+        return { success: false, error: 'Invalid pane.' };
+      }
+      if (
+        draft !== undefined &&
+        (typeof draft !== 'string' || !draft.trim() || draft.length > 8000 || key !== undefined)
+      ) {
+        return { success: false, error: 'Invalid note draft.' };
+      }
       const topic = actionReferenceTopics.find(item => item.id === id);
       if (!topic) return { success: false, error: 'Unknown topic. Use list_action_topics for valid ids.' };
       if (key !== undefined && reports.get(key)?.id !== id) {
@@ -1230,7 +1260,6 @@ function createActionReference() {
                   <button type="button" data-pane="overview" data-i18n-copy>Overview</button>
                   <button type="button" data-pane="reports"><span data-i18n-copy>Reports</span><small class="report-count"></small></button>
                   <button type="button" data-pane="notes" data-i18n-copy>Notes</button>
-                  <button type="button" data-pane="checks" data-i18n-copy>Checks</button>
                 </div>
                 <div class="action-body">
                   <div data-panel="overview">
@@ -1288,7 +1317,7 @@ function createActionReference() {
                     <p id="reportFormats" data-i18n-copy>Import local reports (TXT, MD, CSV, TSV or JSON, up to 2 MiB each)</p>
                     <input type="file" multiple hidden>
                     <button type="button" class="report-picker" aria-describedby="reportFormats" data-i18n-copy>Choose files or drop them here</button>
-                    <small data-i18n-copy>Reports stay in this genome window until it closes or reloads. ChatBox can list IDs, types and sizes.</small>
+                    <small data-i18n-copy>ChatBox can list report IDs, formats and sizes. Save a local project to keep text reports.</small>
                     <div role="status" class="report-status"></div>
                     <section class="report-details" hidden>
                       <select class="report-list" aria-label="Imported files" data-i18n-copy-attrs="aria-label"></select>
@@ -1301,7 +1330,7 @@ function createActionReference() {
                   <section data-panel="notes" hidden>
                     <label data-i18n-copy>Personal notes
                     <textarea class="action-notes" rows="10" maxlength="8000"></textarea></label>
-                    <div class="note-info"><small data-i18n-copy>Notes are private to this topic until the genome window closes or reloads.</small><small class="note-count"></small></div>
+                    <div class="note-info"><small data-i18n-copy>Private to this topic. Save a local project to keep notes after closing.</small><small class="note-count"></small></div>
                     <button class="btn btn-secondary save-notes" data-i18n-copy>Export notes</button>
                   </section>
                 </div>
@@ -1352,6 +1381,31 @@ function createActionReference() {
           if (!lastProduct) return;
           navigator.clipboard?.writeText?.(lastProduct.sequence).catch(() => {});
         };
+        const Workspace =
+          typeof module !== 'undefined' && module.exports
+            ? require('./actions/workspace/ActionWorkspace')
+            : window.ActionWorkspace;
+        workspace = new Workspace({
+          dialog,
+          notes,
+          reports,
+          download,
+          t: translateCopy,
+          topics: actionReferenceTopics,
+          refresh: () => refreshReports(),
+          serial: value => {
+            if (value !== undefined) serial = value;
+            return serial;
+          },
+          reset: () => {
+            lastReport.clear();
+            for (const [itemId, button] of topicButtons) {
+              button.classList.toggle('has-note', Boolean(notes.get(itemId)?.trim()));
+            }
+          },
+          jump: (itemId, pane, reportKey) =>
+            this.open({ id: itemId, pane: pane || workspace.panes.get(itemId) || 'overview', report_key: reportKey }),
+        });
         bindNavigation(this);
         document.body.append(dialog);
         window.i18nManager?.observeDOM?.(dialog);
@@ -1362,8 +1416,12 @@ function createActionReference() {
         search.oninput();
       }
       renderTopic(topic, key);
-      const pane = fromNavigation ? currentPane : 'overview';
-      showPane(key || (topic.capabilities.localVideo && pane === 'overview') ? 'reports' : pane);
+      workspace.activate(id);
+      const pane = target || (fromNavigation ? currentPane : 'overview');
+      if (draft) workspace.suggest(draft);
+      showPane(
+        draft ? 'notes' : key || (topic.capabilities.localVideo && pane === 'overview' && !target) ? 'reports' : pane
+      );
       if (!dialog.open) {
         window.modalDragManager?.makeDraggable('#actionReferenceModal');
         window.modalDragManager?.resetPosition('#actionReferenceModal');
@@ -1419,6 +1477,12 @@ function createActionReference() {
     refreshHistory();
     if (dialog.open) {
       renderTopic(actionReferenceTopics.find(item => item.id === activeId));
+      workspace.drawTabs();
+      workspace.drawVersions();
+      if (workspace.lastStatus) workspace.status(workspace.lastStatus);
+      workspace.q('.aw-name').textContent = workspace.name || translateCopy('Session only');
+      workspace.q('.aw-total').textContent = translateCopy('Reports') + ' · ' + reports.size;
+      workspace.pane(currentPane);
       dialog.querySelector('.topic-search').oninput();
     }
     window.i18nManager?.updateDOM?.(dialog);

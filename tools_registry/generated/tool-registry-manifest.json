@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-13T16:47:19.314Z",
-  "registryHash": "b9d148b136ebce9e892131b3ce03177513e99b64670cfb45bc3e4cf77581115b",
+  "generatedAt": "2026-12-13T16:56:53.521Z",
+  "registryHash": "962464b98e89f61051e618b2dfe8e01c479090518619c2177aedd8df5978a05e",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -24616,6 +24616,18 @@
       "parameters": {
         "type": "object",
         "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "txt",
+              "csv",
+              "tsv",
+              "md",
+              "json",
+              "video"
+            ],
+            "description": "Optional report format filter in the current workspace"
+          },
           "id": {
             "type": "string",
             "description": "Optional topic id from list_action_topics"
@@ -24752,6 +24764,10 @@
       "parameters": {
         "type": "object",
         "properties": {
+          "include_workspace": {
+            "type": "boolean",
+            "description": "Include current Actions workspace pane, topic tabs and last 20 activity events. No filenames, file contents or notes."
+          },
           "query": {
             "type": "string",
             "description": "Optional English or Chinese search text"
@@ -25114,6 +25130,23 @@
           "id": {
             "type": "string",
             "description": "Exact topic id returned by list_action_topics"
+          },
+          "pane": {
+            "type": "string",
+            "enum": [
+              "overview",
+              "reports",
+              "notes",
+              "library",
+              "history",
+              "checks"
+            ],
+            "description": "Optional workspace pane. A report key opens Reports."
+          },
+          "note_draft": {
+            "type": "string",
+            "maxLength": 8000,
+            "description": "Suggest a note for manual review. Cannot read or replace notes. Do not combine with report_key."
           },
           "report_key": {
             "type": "string",
@@ -51668,6 +51701,18 @@
       "parameters": {
         "type": "object",
         "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "txt",
+              "csv",
+              "tsv",
+              "md",
+              "json",
+              "video"
+            ],
+            "description": "Optional report format filter in the current workspace"
+          },
           "id": {
             "type": "string",
             "description": "Optional topic id from list_action_topics"
@@ -51804,6 +51849,10 @@
       "parameters": {
         "type": "object",
         "properties": {
+          "include_workspace": {
+            "type": "boolean",
+            "description": "Include current Actions workspace pane, topic tabs and last 20 activity events. No filenames, file contents or notes."
+          },
           "query": {
             "type": "string",
             "description": "Optional English or Chinese search text"
@@ -52166,6 +52215,23 @@
           "id": {
             "type": "string",
             "description": "Exact topic id returned by list_action_topics"
+          },
+          "pane": {
+            "type": "string",
+            "enum": [
+              "overview",
+              "reports",
+              "notes",
+              "library",
+              "history",
+              "checks"
+            ],
+            "description": "Optional workspace pane. A report key opens Reports."
+          },
+          "note_draft": {
+            "type": "string",
+            "maxLength": 8000,
+            "description": "Suggest a note for manual review. Cannot read or replace notes. Do not combine with report_key."
           },
           "report_key": {
             "type": "string",

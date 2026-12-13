@@ -15,6 +15,10 @@ execution:
 parameters:
   type: object
   properties:
+    format:
+      type: string
+      enum: [txt, csv, tsv, md, json, video]
+      description: 'Optional report format filter in the current workspace'
     id:
       type: string
       description: 'Optional topic id from list_action_topics'

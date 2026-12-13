@@ -96,6 +96,7 @@ nav:
   - Getting Started:
       - Quick Start: user-guides/GETTING_STARTED.md
       - User Guide: user-guides/USER_GUIDE.md
+      - Actions Workspace: user-guides/ACTIONS_WORKSPACE.md
       - Agents & Smart Execution: user-guides/AGENTS_COLLABORATION_GUIDE.md
       - Plugin Marketplace: user-guides/PLUGIN_MARKETPLACE_GUIDE.md
       - MCP Server Integration: user-guides/MCP_SERVER_GUIDE.md
