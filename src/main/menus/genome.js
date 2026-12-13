@@ -164,6 +164,12 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
               },
             },
             {
+              label: 'Plasmid File...',
+              click: () => {
+                deps.sendToCurrentMainWindow('menu-load-plasmid');
+              },
+            },
+            {
               label: 'Annotation (Merge)...',
               click: () => {
                 deps.sendToCurrentMainWindow('menu-load-annotation-merge');
