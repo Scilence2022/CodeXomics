@@ -18,13 +18,18 @@ class ProjectPersistenceService {
     const revision = this.projectRevisions.get(project);
     const { api } = this;
     try {
-      this.manager.xmlHandler ??= new ProjectXMLHandler();
-      const xmlContent = this.manager.xmlHandler.projectToXML(project);
       const existingPath = project.projectFilePath || project.xmlFilePath;
       const direct = !forceDialog && existingPath && api?.saveProjectFileDirect;
+      // The loader uses the extension to choose its parser. Preserve legacy
+      // JSON on direct writes, and use the current XML format for Save As.
+      const json = direct && ProjectUtils.detectProjectFormat(existingPath) === 'json';
+      const content = json
+        ? JSON.stringify({ ...project, hasUnsavedChanges: false }, null, 2)
+        : (this.manager.xmlHandler ??= new ProjectXMLHandler()).projectToXML(project);
+      const suggested = project.xmlFileName?.replace(/\.(json|genomeproj)$/i, '.GAI') || `${project.name}.prj.GAI`;
       const result = direct
-        ? await api.saveProjectFileDirect(existingPath, xmlContent)
-        : await api.saveProjectFile(project.xmlFileName || `${project.name}.prj.GAI`, xmlContent);
+        ? await api.saveProjectFileDirect(existingPath, content)
+        : await api.saveProjectFile(suggested, content);
       if (result?.canceled) return null;
       if (!result?.success || !result.filePath) throw new Error(result?.error || 'Project file was not saved');
 
@@ -111,6 +116,7 @@ class ProjectPersistenceService {
       return false;
     }
     try {
+      const attempt = this.projectListSaveAttempt;
       let projectsData = null;
 
       if (this.api && this.api.loadProjectsData) {
@@ -127,13 +133,28 @@ class ProjectPersistenceService {
         }
       }
 
-      if (projectsData && projectsData.projects) {
-        this.manager.projects = new Map(Object.entries(projectsData.projects));
-        // Earlier Save As versions updated only xmlFilePath.
-        for (const project of this.manager.projects.values()) {
-          if (project?.xmlFilePath) project.projectFilePath = project.xmlFilePath;
+      // A save started during the read. Its in-memory state is newer.
+      if (attempt !== this.projectListSaveAttempt) return false;
+      if (projectsData) {
+        const { projects, recentProjects = [] } = projectsData;
+        if (!projects || typeof projects !== 'object' || Array.isArray(projects) || !Array.isArray(recentProjects)) {
+          throw new Error('Invalid project list');
         }
-        this.manager.recentProjects = projectsData.recentProjects || [];
+        const next = new Map(Object.entries(projects));
+        for (const [id, project] of next) {
+          if (!project || typeof project !== 'object' || Array.isArray(project)) {
+            throw new Error('Invalid project record');
+          }
+          // Earlier Save As versions updated only xmlFilePath.
+          if (project.xmlFilePath) project.projectFilePath = project.xmlFilePath;
+          project.id = id;
+        }
+        // Keep live references (including staged imports and edits) attached to the list.
+        for (const [id, project] of this.manager.projects) {
+          if (project === this.manager.currentProject || project.hasUnsavedChanges) next.set(id, project);
+        }
+        this.manager.projects = next;
+        this.manager.recentProjects = [...new Set(recentProjects)].filter(id => next.has(id)).slice(0, 10);
 
         // Update the menu with recent projects
         await this.updateRecentProjectsMenu();

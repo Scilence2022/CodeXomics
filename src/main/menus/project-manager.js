@@ -3,7 +3,7 @@
 const { app, dialog, BrowserWindow } = require('electron');
 const { rememberApprovedDialogPaths } = require('../security-utils');
 
-function buildProjectManagerMenuTemplate(projectManagerWindow, deps) {
+function buildProjectManagerMenuTemplate(projectManagerWindow, deps, buildRecentProjectsSubmenu) {
   const template = [
     // File Menu
     {
@@ -38,14 +38,9 @@ function buildProjectManagerMenuTemplate(projectManagerWindow, deps) {
           },
         },
         {
+          id: 'recent-projects',
           label: 'Open Recent',
-          submenu: [
-            {
-              label: 'No Recent Projects',
-              enabled: false,
-            },
-            // Recent projects will be dynamically populated
-          ],
+          submenu: buildRecentProjectsSubmenu(),
         },
         { type: 'separator' },
         {

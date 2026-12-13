@@ -35,7 +35,7 @@ class ProjectManagerWindow {
     this.currentContextFolderPath = null;
     this.clipboard = null;
 
-    this.initialize();
+    this.ready = this.initialize();
   }
 
   async initialize() {
@@ -82,12 +82,13 @@ class ProjectManagerWindow {
 
     // Keyboard shortcuts
     document.addEventListener('keydown', e => {
+      if (e.target.closest?.('input, textarea, select, [contenteditable], dialog') || e.defaultPrevented) return;
       if (e.ctrlKey || e.metaKey) {
-        switch (e.key) {
+        switch (e.key.toLowerCase()) {
           case 'n':
             e.preventDefault();
             if (e.shiftKey) {
-              this.createFolder(); // Ctrl+Shift+N
+              this.showCreateSubfolderModal(); // Ctrl+Shift+N
             } else {
               this.createNewProject(); // Ctrl+N
             }
@@ -388,7 +389,21 @@ class ProjectManagerWindow {
   /**
    * Render the folder-tree structure
    */
-  renderFolderTree(folders, files, level = 0) {
+  renderFolderTree(folders, files, level = 1, index = null, parent = '[]') {
+    if (!index) {
+      index = { children: new Map(), files: new Map() };
+      const append = (map, key, item) => {
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(item);
+      };
+      const paths = new Set(folders.map(folder => JSON.stringify(folder.path)));
+      for (const folder of folders) {
+        if (!folder.path?.length) continue;
+        const key = JSON.stringify(folder.path.slice(0, -1));
+        append(index.children, paths.has(key) ? key : '[]', folder);
+      }
+      for (const file of files) append(index.files, JSON.stringify(file.folder), file);
+    }
     let html = '';
     // Determine the indentation size based on the current mode - greatly reduced
     let baseIndent = 8; // reduced to 8px (about half an icon width)
@@ -400,23 +415,19 @@ class ProjectManagerWindow {
     const indent = level * baseIndent;
 
     // Render folders first
-    folders.forEach(folder => {
+    (index.children.get(parent) || []).forEach(folder => {
       const isCurrentPath = this.arraysEqual(this.currentPath, folder.path);
       const folderId = folder.path.join('/');
       const isExpanded = this.expandedFolders && this.expandedFolders.has(folderId);
 
-      // Get the files under this folder
-      const folderFiles = files.filter(file => file.folder && this.arraysEqual(file.folder, folder.path));
-
-      // Get the subfolders under this folder
-      const subFolders = folders.filter(
-        f => f.path.length === folder.path.length + 1 && this.arraysEqual(f.path.slice(0, -1), folder.path)
-      );
+      const key = JSON.stringify(folder.path);
+      const folderFiles = index.files.get(key) || [];
+      const subFolders = index.children.get(key) || [];
 
       const hasChildren = folderFiles.length > 0 || subFolders.length > 0;
 
       // Combined icon: expand state + folder icon
-      let combinedIcon = folder.icon || '📁';
+      let combinedIcon = ProjectUtils.escapeHtml(folder.icon || '📁');
       if (hasChildren) {
         combinedIcon = isExpanded ? '📂' : '📁';
       }
@@ -451,7 +462,7 @@ class ProjectManagerWindow {
 
         // Show subfolders
         if (subFolders.length > 0) {
-          html += this.renderFolderTree(subFolders, files, level + 1);
+          html += this.renderFolderTree(folders, files, level + 1, index, key);
         }
 
         // Show files
@@ -537,6 +548,7 @@ class ProjectManagerWindow {
 
       // In Simple Mode, navigate to the folder when expanding it
       if (this.isCompactMode && folderPath) {
+        this.selectedFiles.clear();
         this.currentPath = folderPath;
         this.renderProjectContent();
         this.updateContentTitle();
@@ -550,111 +562,30 @@ class ProjectManagerWindow {
    * Auto-expand when a project is selected
    */
   selectProject(projectId, { saveRecent = true } = {}) {
-    this.currentProject = this.projects.get(projectId);
+    const project = this.projects.get(projectId);
+    if (!project) return;
+    if (this.currentProject !== project) {
+      if (this.currentProject) this.currentProject.isCurrentlyOpen = false;
+      this.resetProjectSelection();
+    }
+    this.currentProject = project;
+    project.isCurrentlyOpen = true;
+    this.selectedFiles.clear();
     this.currentPath = [];
 
-    if (this.currentProject) {
-      // Normalize older projects that may lack the metadata container
-      ProjectUtils.normalizeProject(this.currentProject);
-      if (saveRecent) {
-        this.currentProject.metadata.lastOpened = new Date().toISOString();
-        this.addToRecentProjects(projectId);
-      }
-
-      // Notify the rest of the app (main window, downloaders) about the
-      // newly active project
-      this.notifyProjectChange(this.currentProject);
-
-      // Auto-expand the selected project
-      if (!this.expandedProjects) {
-        this.expandedProjects = new Set();
-      }
-      this.expandedProjects.add(projectId);
-
-      // Update the UI
-      this.renderProjectContent();
-      this.updateActiveTreeItem(projectId);
-      this.updateContentTitle();
-
-      // Show the project content
-      const overviewEl = document.getElementById('projectOverview');
-      const contentEl = document.getElementById('projectContent');
-      if (overviewEl) overviewEl.style.display = 'none';
-      if (contentEl) contentEl.style.display = 'block';
-
-      this.updateStatusBar(`Opened: ${this.currentProject.name}`);
-      if (saveRecent) this.saveProjects(); // save the last-opened time
-      this.updateSaveButtonState();
-
-      // Update the details panel
-      this.updateDetailsPanel();
-
-      // Auto-refresh the Projects & Workspaces display
-      this.autoRefreshProjectsAndWorkspaces();
+    ProjectUtils.normalizeProject(project);
+    if (saveRecent) {
+      project.metadata.lastOpened = new Date().toISOString();
+      this.addToRecentProjects(projectId);
     }
-  }
-
-  /**
-   * Enhanced subfolder-creation feature
-   */
-  async createSubfolderInPath(parentPath = null) {
-    if (!this.currentProject) {
-      this.showNotification('Please select a project first', 'warning');
-      return;
-    }
-
-    const basePath = parentPath || this.currentPath;
-    const folderName = prompt(`Enter new subfolder name${basePath.length > 0 ? ` in ${basePath.join('/')}` : ''}:`);
-
-    if (!folderName || !folderName.trim()) return;
-
-    // Create proper folder path
-    const newPath = [...basePath, folderName.trim().toLowerCase()];
-
-    const folder = {
-      name: folderName.trim(),
-      icon: '📁',
-      path: newPath,
-      files: [],
-      created: new Date().toISOString(),
-      custom: true,
-      parent: basePath.length > 0 ? basePath : null,
-    };
-
-    // Check if folder already exists
-    const existingFolder = this.currentProject.folders.find(f => this.arraysEqual(f.path, newPath));
-
-    if (existingFolder) {
-      this.showNotification(`Folder "${folderName}" already exists at this location`, 'warning');
-      return;
-    }
-
-    this.currentProject.folders.push(folder);
-    this.currentProject.modified = new Date().toISOString();
-
-    // Auto-expand the parent folder
-    if (basePath.length > 0) {
-      if (!this.expandedFolders) {
-        this.expandedFolders = new Set();
-      }
-      this.expandedFolders.add(basePath.join('/'));
-    }
-
-    // Add to project history
-    if (!this.currentProject.history) {
-      this.currentProject.history = [];
-    }
-    this.currentProject.history.unshift({
-      timestamp: new Date().toISOString(),
-      action: 'subfolder-created',
-      description: `Created subfolder "${folderName}" in ${basePath.length > 0 ? basePath.join('/') : 'root'}`,
-    });
-
-    const saved = await this.saveProjectAndAutoUpdateFile();
+    this.notifyProjectChange(project);
+    this.expandedProjects.add(projectId);
     this.renderProjectTree();
-    if (saved) this.showNotification(`Subfolder "${folderName}" created successfully`, 'success');
-
-    console.log(`📁 Created subfolder: ${folderName} at path: ${newPath.join('/')}`);
+    this.renderProjectContent();
+    this.updateStatusBar(`Opened: ${project.name}`);
+    if (saveRecent) this.saveProjects();
+    this.updateSaveButtonState();
+    this.updateDetailsPanel();
   }
 
   /**
@@ -706,10 +637,10 @@ class ProjectManagerWindow {
    */
 
   navigateToFolder(path) {
+    this.selectedFiles.clear();
     this.currentPath = path;
     this.renderProjectContent();
-    this.updateActiveTreeItem();
-    this.updateContentTitle();
+    this.renderProjectTree();
   }
 
   renderProjectContent() {
@@ -768,6 +699,7 @@ class ProjectManagerWindow {
     const filteredFiles = this.filterFiles(files);
 
     if (filteredFiles.length === 0) {
+      this.updateFileCountDisplay(0);
       container.innerHTML = `
                 <div class="empty-state">
                     <div class="empty-icon">📁</div>
@@ -831,6 +763,8 @@ class ProjectManagerWindow {
     const virtualContainer = document.createElement('div');
     virtualContainer.className = 'virtual-scroll-container';
     virtualContainer.style.cssText = `
+            grid-column: 1 / -1;
+            min-width: 0;
             height: 100%;
             overflow-y: auto;
             position: relative;
@@ -1197,14 +1131,23 @@ class ProjectManagerWindow {
       }
     }
 
-    if (addedCount > 0) {
-      project.modified = new Date().toISOString();
-      project.metadata.totalFiles = project.files.length;
-
-      const saved = await this.saveProjectAndAutoUpdateFile(project);
-      this.renderProjectContent();
-      if (saved) this.showNotification(`Added ${addedCount} file(s) to project`, 'success');
+    if (addedCount < filePaths.length) {
+      this.showNotification(`Could not read ${filePaths.length - addedCount} file(s)`, 'warning');
     }
+    if (addedCount > 0) {
+      await this.persistProjectEdit(`Added ${addedCount} file(s) to project`, project);
+    }
+  }
+
+  async persistProjectEdit(message, project = this.currentProject) {
+    project.modified = new Date().toISOString();
+    project.metadata.totalFiles = project.files.length;
+    project.metadata.totalSize = project.files.reduce((total, file) => total + (Number(file.size) || 0), 0);
+    if (project === this.currentProject) {
+      this.renderProjectTree();
+      this.renderProjectContent();
+    }
+    if (await this.saveProjectAndAutoUpdateFile(project)) this.showNotification(message, 'success');
   }
 
   async processFileObjects(files) {
@@ -1237,56 +1180,31 @@ class ProjectManagerWindow {
     }
   }
 
-  async createFolder() {
-    if (!this.currentProject) {
-      this.showNotification('Please select a project first', 'warning');
-      return;
-    }
+  createFolder() {
+    this.showCreateSubfolderModal();
+  }
 
-    const folderName = prompt('Enter folder name:');
-    if (!folderName || !folderName.trim()) return;
-
-    // Create proper folder path based on current path
-    const newPath =
-      this.currentPath.length > 0
-        ? [...this.currentPath, folderName.trim().toLowerCase()]
-        : [folderName.trim().toLowerCase()];
-
-    const folder = {
-      name: folderName.trim(),
-      icon: '📁',
-      path: newPath,
-      files: [], // Ensure files array is present
-      created: new Date().toISOString(),
-      custom: true, // Mark as user-created folder
-    };
-
-    // Check if folder already exists
-    const existingFolder = this.currentProject.folders.find(f => this.arraysEqual(f.path, newPath));
-
-    if (existingFolder) {
-      this.showNotification(`Folder "${folderName}" already exists at this location`, 'warning');
-      return;
-    }
-
-    this.currentProject.folders.push(folder);
-    this.currentProject.modified = new Date().toISOString();
-
-    // Add to project history
-    if (!this.currentProject.history) {
-      this.currentProject.history = [];
-    }
-    this.currentProject.history.unshift({
-      timestamp: new Date().toISOString(),
-      action: 'folder-created',
-      description: `Created folder "${folderName}" at ${newPath.join('/')}`,
+  // Electron does not implement window.prompt. The native dialog handles
+  // focus trapping, Enter and Escape without blocking the renderer.
+  requestText(message, initial = '') {
+    const dialog = document.getElementById('projectTextDialog');
+    if (dialog.open) return Promise.resolve(null);
+    const project = this.currentProject;
+    const input = dialog.querySelector('input');
+    dialog.querySelector('label').textContent = message;
+    input.value = initial;
+    dialog.returnValue = '';
+    return new Promise(resolve => {
+      dialog.addEventListener(
+        'close',
+        () => {
+          resolve(dialog.returnValue === 'ok' && this.currentProject === project ? input.value : null);
+        },
+        { once: true }
+      );
+      dialog.showModal();
+      input.select();
     });
-
-    const saved = await this.saveProjectAndAutoUpdateFile();
-    this.renderProjectTree();
-    if (saved) this.showNotification(`Folder "${folderName}" created successfully`, 'success');
-
-    console.log(`📁 Created folder: ${folderName} at path: ${newPath.join('/')}`);
   }
 
   get persistence() {
@@ -1363,6 +1281,7 @@ class ProjectManagerWindow {
     }
 
     const visibleFiles = this.filterFiles(this.getCurrentFolderFiles());
+    this.selectedFiles.clear();
     visibleFiles.forEach(file => this.selectedFiles.add(file.id));
 
     this.updateFileCardSelection();
@@ -1450,8 +1369,8 @@ class ProjectManagerWindow {
    * @param {Object} file - the file object
    * @returns {string} the absolute path
    */
-  getFileAbsolutePath(file) {
-    if (!file || !this.currentProject) {
+  getFileAbsolutePath(file, project = this.currentProject) {
+    if (!file || !project) {
       return '';
     }
 
@@ -1466,15 +1385,15 @@ class ProjectManagerWindow {
     }
 
     // If the file has a relative path, build the absolute path
-    if (file.path && this.currentProject.dataFolderPath) {
-      return ProjectUtils.joinPath(this.currentProject.dataFolderPath, file.path);
+    if (file.path && project.dataFolderPath) {
+      return ProjectUtils.joinPath(project.dataFolderPath, file.path);
     }
 
     // Fallback: build from the cached default projects directory (populated
     // asynchronously via IPC; never from process.env, which is unavailable in
     // a context-isolated renderer)
-    if (file.path && this.currentProject.name && this.defaultProjectsDir) {
-      return ProjectUtils.joinPath(this.defaultProjectsDir, this.currentProject.name, file.path);
+    if (file.path && project.name && this.defaultProjectsDir) {
+      return ProjectUtils.joinPath(this.defaultProjectsDir, project.name, file.path);
     }
 
     // The final fallback case
@@ -1689,7 +1608,7 @@ class ProjectManagerWindow {
         file.type,
         ...(file.tags || []),
         ...(file.folder || []),
-        file.path.toLowerCase(),
+        (file.path || '').toLowerCase(),
       ];
 
       // Add metadata search items
@@ -1701,12 +1620,14 @@ class ProjectManagerWindow {
         });
       }
 
-      searchTerms.forEach(term => {
-        if (!this.searchIndex.has(term)) {
-          this.searchIndex.set(term, new Set());
-        }
-        this.searchIndex.get(term).add(file.id);
-      });
+      searchTerms
+        .filter(term => typeof term === 'string' && term)
+        .forEach(term => {
+          if (!this.searchIndex.has(term)) {
+            this.searchIndex.set(term, new Set());
+          }
+          this.searchIndex.get(term).add(file.id);
+        });
     });
   }
 
@@ -1752,19 +1673,15 @@ class ProjectManagerWindow {
     });
   }
 
+  matchesFileFilter(file) {
+    return (
+      (this.showHiddenFiles || !file.name.startsWith('.')) &&
+      (!this.searchTerm || file.name.toLowerCase().includes(this.searchTerm))
+    );
+  }
+
   filterFiles(files) {
-    let result = files;
-
-    // Honor the "show hidden files" toggle (dotfiles are hidden by default)
-    if (!this.showHiddenFiles) {
-      result = result.filter(file => !file.name.startsWith('.'));
-    }
-
-    if (this.searchTerm) {
-      result = result.filter(file => file.name.toLowerCase().includes(this.searchTerm));
-    }
-
-    return this.sortFiles(result);
+    return this.sortFiles(files.filter(file => this.matchesFileFilter(file)));
   }
 
   /**
@@ -1798,7 +1715,7 @@ class ProjectManagerWindow {
   }
 
   updateFileCardSelection() {
-    const fileCards = document.querySelectorAll('.file-card');
+    const fileCards = document.querySelectorAll('[data-file-id]');
     fileCards.forEach(card => {
       const fileId = card.dataset.fileId;
       if (this.selectedFiles.has(fileId)) {
@@ -1821,16 +1738,6 @@ class ProjectManagerWindow {
     titleElement.textContent = title;
   }
 
-  updateActiveTreeItem(projectId = null) {
-    const treeItems = document.querySelectorAll('.tree-item');
-    treeItems.forEach(item => item.classList.remove('active'));
-
-    if (projectId) {
-      const activeItem = document.querySelector(`[data-project-id="${projectId}"]`);
-      if (activeItem) activeItem.classList.add('active');
-    }
-  }
-
   updateStatusBar(message = 'Ready') {
     const statusText = document.getElementById('statusText');
     if (statusText) {
@@ -1846,7 +1753,7 @@ class ProjectManagerWindow {
     if (!fileCountElement) return;
 
     if (count === null && this.currentProject) {
-      count = this.getCurrentFolderFiles().length;
+      count = this.getCurrentFolderFiles().filter(file => this.matchesFileFilter(file)).length;
     }
 
     let text = `${count || 0} items`;
@@ -2020,7 +1927,9 @@ class ProjectManagerWindow {
     // If a project is currently open, scan its folder for new files
     if (this.currentProject && this.currentProject.location) {
       // Check file existence for all files
+      const project = this.currentProject;
       await this.checkFilesExistence();
+      if (this.currentProject !== project) return;
 
       // Then scan for new files
       if (!(await this.scanAndAddNewFiles())) return;
@@ -2119,7 +2028,10 @@ class ProjectManagerWindow {
     }
 
     try {
-      // Determine project path
+      const project = this.currentProject;
+      ProjectUtils.normalizeProject(project);
+      const scan = Symbol();
+      this.latestScan = scan;
       let projectPath;
       if (this.currentProject.dataFolderPath) {
         projectPath = this.currentProject.dataFolderPath;
@@ -2131,10 +2043,10 @@ class ProjectManagerWindow {
       }
 
       // Get existing file paths for comparison
-      const existingFilePaths = (this.currentProject.files || []).map(file => file.path);
+      const existingFilePaths = project.files.map(file => file.absolutePath || file.path);
 
       // Get existing folder structure for comparison
-      const existingFolderStructure = this.currentProject.folders || [];
+      const existingFolderStructure = project.folders.map(({ path }) => ({ path }));
 
       console.log(`🔍 Scanning project folder: ${projectPath}`);
       console.log(`📋 Existing files: ${existingFilePaths.length}`);
@@ -2147,21 +2059,17 @@ class ProjectManagerWindow {
         existingFolderStructure
       );
 
+      if (this.currentProject !== project || this.latestScan !== scan) return false;
       if (scanResult.success) {
-        const newFiles = scanResult.newFiles || [];
-        const newFolders = scanResult.newFolders || [];
+        // An import or folder creation may have completed during the scan.
+        const paths = new Set(project.files.map(file => this.getFileAbsolutePath(file)));
+        const folders = new Set(project.folders.map(folder => JSON.stringify(folder.path)));
+        const newFiles = (scanResult.newFiles || []).filter(file => !paths.has(this.getFileAbsolutePath(file)));
+        const newFolders = (scanResult.newFolders || []).filter(folder => !folders.has(JSON.stringify(folder.path)));
         const totalNewItems = newFiles.length + newFolders.length;
 
         if (totalNewItems > 0) {
           console.log(`🆕 Found ${newFiles.length} new files and ${newFolders.length} new folders`);
-
-          // Initialize arrays if they don't exist
-          if (!this.currentProject.files) {
-            this.currentProject.files = [];
-          }
-          if (!this.currentProject.folders) {
-            this.currentProject.folders = [];
-          }
 
           // Add new files to the project
           newFiles.forEach(file => {
@@ -2201,12 +2109,8 @@ class ProjectManagerWindow {
           this.buildFileRelationships(this.currentProject.files);
           this.buildSearchIndex(this.currentProject.files);
 
-          // Mark the project as modified so the save button saves to the .prj.GAI file
-          this.markProjectAsModified();
-
-          const saved = await this.saveProjectAndAutoUpdateFile();
-
-          // Update UI
+          const saved = await this.saveProjectAndAutoUpdateFile(project);
+          if (this.currentProject !== project || this.latestScan !== scan) return false;
           this.renderProjectTree();
           this.renderProjectContent();
           if (!saved) return false;
@@ -2248,48 +2152,47 @@ class ProjectManagerWindow {
 
   // ==================== FILE MENU METHODS ====================
 
-  async exportProjectAsXML() {
-    if (!this.currentProject) {
-      this.showNotification('No project to export', 'warning');
-      return;
-    }
-    await this.saveProjectAsXML();
+  async exportProjectAsXML(project = this.currentProject) {
+    return this.exportProjectCopy(project, 'xml');
   }
 
   async exportProjectAsJSON() {
-    if (!this.currentProject) {
+    return this.exportProjectCopy(this.currentProject, 'json');
+  }
+
+  async saveProjectCopy(filename, content, format) {
+    if (window.electronAPI?.saveFile) return window.electronAPI.saveFile(filename, content);
+
+    // A browser download can be requested, but cannot confirm a completed
+    // write. In particular, it must never authorize removal during archive.
+    const link = document.createElement('a');
+    link.download = filename;
+    link.href = URL.createObjectURL(new Blob([content], { type: `application/${format}` }));
+    try {
+      link.click();
+      this.showNotification('Download requested. Archiving requires a confirmed backup in the desktop app.', 'info');
+      return { canceled: true };
+    } finally {
+      URL.revokeObjectURL(link.href);
+    }
+  }
+
+  async exportProjectCopy(project, format) {
+    if (!project) {
       this.showNotification('No project to export', 'warning');
       return;
     }
-    await this.exportCurrentProject();
-  }
-
-  /**
-   * Export the current project as a JSON download
-   */
-  async exportCurrentProject() {
-    if (!this.currentProject) {
-      this.showNotification('No project selected', 'warning');
-      return;
-    }
-
     try {
-      const exportData = JSON.stringify(this.currentProject, null, 2);
-      const blob = new Blob([exportData], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${this.currentProject.name}.json`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      this.showNotification(`Project "${this.currentProject.name}" exported as JSON`, 'success');
+      const content =
+        format === 'json'
+          ? JSON.stringify(project, null, 2)
+          : (this.xmlHandler ??= new ProjectXMLHandler()).projectToXML(project);
+      const result = await this.saveProjectCopy(`${project.name}.${format}`, content, format);
+      if (result?.canceled) return;
+      if (!result?.success) throw new Error(result?.error || 'No file was written');
+      this.showNotification(`Project exported to ${result.filePath}`, 'success');
     } catch (error) {
-      console.error('Error exporting project as JSON:', error);
-      this.showNotification('Failed to export project as JSON', 'error');
+      this.showNotification(`Failed to export project: ${error.message}`, 'error');
     }
   }
 
@@ -2301,7 +2204,6 @@ class ProjectManagerWindow {
 
     try {
       await this.processSelectedFiles(filePaths);
-      this.showNotification(`Imported ${filePaths.length} files`, 'success');
     } catch (error) {
       console.error('Error importing files:', error);
       this.showNotification('Failed to import some files', 'error');
@@ -2354,13 +2256,22 @@ class ProjectManagerWindow {
     }
 
     try {
+      const count = this.clipboard.files.length;
+      if (
+        this.clipboard.operation === 'cut' &&
+        this.clipboard.files.some(file => !this.currentProject.files.includes(file))
+      ) {
+        this.clipboard = null;
+        this.showNotification('The cut selection has changed. Select the files again.', 'warning');
+        return;
+      }
       this.clipboard.files.forEach(file => {
         if (this.clipboard.operation === 'cut') {
           // Move file to current location
           file.folder = this.currentPath.slice();
         } else {
           // Copy file (duplicate)
-          const newFile = { ...file };
+          const newFile = ProjectUtils.deepClone(file);
           newFile.id = this.generateId();
           newFile.name = `Copy of ${file.name}`;
           newFile.folder = this.currentPath.slice();
@@ -2373,30 +2284,28 @@ class ProjectManagerWindow {
         this.clipboard = null; // Clear clipboard after cut
       }
 
-      this.markProjectAsModified();
-      this.renderProjectContent();
-      this.showNotification(`Pasted ${this.clipboard ? this.clipboard.files.length : 'files'}`, 'success');
+      return this.persistProjectEdit(`Pasted ${count} file(s)`);
     } catch (error) {
       console.error('Error pasting files:', error);
       this.showNotification('Failed to paste files', 'error');
     }
   }
 
-  showFindDialog() {
-    const searchTerm = prompt('Enter search term to find files:');
+  async showFindDialog() {
+    const searchTerm = await this.requestText('Enter search term to find files:');
     if (searchTerm && searchTerm.trim()) {
       this.searchFiles(searchTerm.trim());
     }
   }
 
-  showFindReplaceDialog() {
-    const findTerm = prompt('Enter term to find in file names:');
+  async showFindReplaceDialog() {
+    const findTerm = await this.requestText('Enter term to find in file names:');
     if (!findTerm || !findTerm.trim()) return;
 
-    const replaceTerm = prompt('Enter replacement term:');
+    const replaceTerm = await this.requestText('Enter replacement term:');
     if (replaceTerm === null) return;
 
-    this.findAndReplaceInFileNames(findTerm.trim(), replaceTerm.trim());
+    return this.findAndReplaceInFileNames(findTerm.trim(), replaceTerm.trim());
   }
 
   searchFiles(searchTerm) {
@@ -2430,16 +2339,14 @@ class ProjectManagerWindow {
     const findPattern = new RegExp(ProjectUtils.escapeRegExp(findTerm), 'g');
     this.currentProject.files.forEach(file => {
       if (file.name.includes(findTerm)) {
-        file.name = file.name.replace(findPattern, replaceTerm);
+        file.name = file.name.replace(findPattern, () => replaceTerm);
         file.modified = new Date().toISOString();
         replacedCount++;
       }
     });
 
     if (replacedCount > 0) {
-      this.markProjectAsModified();
-      this.renderProjectContent();
-      this.showNotification(`Replaced "${findTerm}" with "${replaceTerm}" in ${replacedCount} file names`, 'success');
+      return this.persistProjectEdit(`Replaced "${findTerm}" with "${replaceTerm}" in ${replacedCount} file names`);
     } else {
       this.showNotification(`No files found containing "${findTerm}"`, 'info');
     }
@@ -2523,6 +2430,7 @@ class ProjectManagerWindow {
     const filteredFiles = this.filterFiles(currentFiles);
 
     if (filteredFiles.length === 0) {
+      this.updateFileCountDisplay(0);
       fileList.innerHTML = `
                 <div class="empty-state">
                     <div class="empty-icon">📁</div>
@@ -2585,6 +2493,7 @@ class ProjectManagerWindow {
     const filteredFiles = this.filterFiles(currentFiles);
 
     if (filteredFiles.length === 0) {
+      this.updateFileCountDisplay(0);
       fileDetails.innerHTML = `
                 <div class="empty-state">
                     <div class="empty-icon">📁</div>
@@ -2825,6 +2734,10 @@ ${Object.entries(stats.fileTypes)
       }
 
       if (targetFolder && !this.arraysEqual(file.folder || [], targetFolder)) {
+        if (!this.currentProject.folders.some(item => this.arraysEqual(item.path, targetFolder))) {
+          const template = ProjectUtils.DEFAULT_PROJECT_FOLDERS.find(item => this.arraysEqual(item.path, targetFolder));
+          this.currentProject.folders.push(ProjectUtils.deepClone(template));
+        }
         file.folder = targetFolder;
         file.modified = new Date().toISOString();
         movedCount++;
@@ -2832,9 +2745,7 @@ ${Object.entries(stats.fileTypes)
     });
 
     if (movedCount > 0) {
-      this.markProjectAsModified();
-      this.renderProjectContent();
-      this.showNotification(`Auto-organized ${movedCount} files by type`, 'success');
+      return this.persistProjectEdit(`Auto-organized ${movedCount} files by type`);
     } else {
       this.showNotification('All files are already organized', 'info');
     }
@@ -2885,10 +2796,7 @@ ${Object.entries(stats.fileTypes)
       });
     });
 
-    this.markProjectAsModified();
-    this.renderProjectTree();
-    this.renderProjectContent();
-    this.showNotification(`Grouped files into ${Object.keys(dateGroups).length} date-based folders`, 'success');
+    return this.persistProjectEdit(`Grouped files into ${Object.keys(dateGroups).length} date-based folders`);
   }
 
   cleanEmptyFolders() {
@@ -2897,53 +2805,67 @@ ${Object.entries(stats.fileTypes)
       return;
     }
 
+    const occupied = new Set();
+    const keepAncestors = path => {
+      for (let length = path?.length; length > 0; length--) {
+        occupied.add(JSON.stringify(path.slice(0, length)));
+      }
+    };
+    for (const file of this.currentProject.files) keepAncestors(file.folder);
+    for (const folder of this.currentProject.folders) {
+      if (!folder.custom) keepAncestors(folder.path);
+    }
     let removedCount = 0;
     this.currentProject.folders = this.currentProject.folders.filter(folder => {
-      const hasFiles = this.currentProject.files.some(file => this.arraysEqual(file.folder || [], folder.path));
-
-      if (!hasFiles && folder.custom) {
+      if (folder.custom && !occupied.has(JSON.stringify(folder.path))) {
         removedCount++;
+        this.expandedFolders.delete(folder.path.join('/'));
+        if (this.inFolder(this.currentPath, folder.path)) this.currentPath = [];
         return false;
       }
       return true;
     });
 
     if (removedCount > 0) {
-      this.markProjectAsModified();
-      this.renderProjectTree();
-      this.showNotification(`Removed ${removedCount} empty folders`, 'success');
+      return this.persistProjectEdit(`Removed ${removedCount} empty folders`);
     } else {
       this.showNotification('No empty folders found', 'info');
     }
   }
 
-  backupProject() {
-    if (!this.currentProject) {
+  async backupProject() {
+    const project = this.currentProject;
+    if (!project) {
       this.showNotification('No project selected', 'warning');
-      return;
+      return false;
     }
-
     try {
-      const backupData = JSON.stringify(this.currentProject, null, 2);
+      const snapshot = JSON.stringify(project, null, 2);
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const backupName = `${this.currentProject.name}_backup_${timestamp}.json`;
-
-      const blob = new Blob([backupData], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = backupName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
-      this.showNotification(`Project backed up as ${backupName}`, 'success');
+      const result = await this.saveProjectCopy(`${project.name}_backup_${timestamp}.json`, snapshot, 'json');
+      if (result?.canceled) return false;
+      if (!result?.success) throw new Error(result?.error || 'No backup was written');
+      if (this.currentProject !== project || JSON.stringify(project, null, 2) !== snapshot) {
+        this.showNotification(
+          'Backup saved, but the active project changed. Please try again before archiving.',
+          'warning'
+        );
+        return false;
+      }
+      this.showNotification(`Backup saved to ${result.filePath}`, 'success');
+      return true;
     } catch (error) {
-      console.error('Error backing up project:', error);
-      this.showNotification('Failed to backup project', 'error');
+      this.showNotification(`Backup failed: ${error.message}`, 'error');
+      return false;
     }
+  }
+
+  detachProjectFile(project) {
+    for (const key of ['projectFilePath', 'filePath', 'xmlFilePath', 'xmlFileName', 'justLoaded', 'loadedFromFile']) {
+      delete project[key];
+    }
+    project.hasUnsavedChanges = true;
+    project.isCurrentlyOpen = false;
   }
 
   restoreFromBackup() {
@@ -2964,6 +2886,7 @@ ${Object.entries(stats.fileTypes)
               const newId = this.generateId();
               projectData.id = newId;
               projectData.name += ' (Restored)';
+              this.detachProjectFile(projectData);
               // Older backups may lack metadata/containers — normalize first
               ProjectUtils.normalizeProject(projectData);
               projectData.metadata.lastOpened = new Date().toISOString();
@@ -3004,19 +2927,10 @@ ${Object.entries(stats.fileTypes)
     );
 
     if (confirm) {
-      // Export backup first
-      this.backupProject();
-
-      // Mark as archived and remove
-      this.currentProject.archived = true;
-      this.currentProject.archivedDate = new Date().toISOString();
-
-      const projectName = this.currentProject.name;
-      this.projects.delete(this.currentProject.id);
-      this.currentProject = null;
-      this.renderProjectTree();
-      this.renderProjectContent();
-
+      const project = this.currentProject;
+      if (!(await this.backupProject()) || this.currentProject !== project) return;
+      const projectName = project.name;
+      this.removeProject(project);
       if (await this.saveProjects()) this.showNotification(`Project "${projectName}" archived successfully`, 'success');
     }
   }
@@ -3038,11 +2952,7 @@ ${Object.entries(stats.fileTypes)
 
     if (confirmed) {
       const projectName = this.currentProject.name;
-      this.projects.delete(this.currentProject.id);
-      this.currentProject = null;
-      this.renderProjectTree();
-      this.renderProjectContent();
-
+      this.removeProject(this.currentProject);
       if (await this.saveProjects()) this.showNotification(`Project "${projectName}" deleted permanently`, 'success');
     } else {
       this.showNotification('Project deletion cancelled', 'info');
@@ -3101,7 +3011,7 @@ ${Object.entries(stats.fileTypes)
   /**
    * Close the current project and return to the overview
    */
-  closeCurrentProject() {
+  closeCurrentProject(showMessage = true) {
     if (!this.currentProject) {
       this.showNotification('No project is currently open', 'warning');
       return;
@@ -3110,8 +3020,7 @@ ${Object.entries(stats.fileTypes)
     const projectName = this.currentProject.name;
     this.currentProject.isCurrentlyOpen = false;
     this.currentProject = null;
-    this.currentPath = [];
-    this.selectedFiles.clear();
+    this.resetProjectSelection();
 
     // Clear the app-wide active project
     if (window.electronAPI && window.electronAPI.setActiveProject) {
@@ -3124,7 +3033,29 @@ ${Object.entries(stats.fileTypes)
     this.renderProjectContent();
     this.updateSaveButtonState();
     this.updateStatusBar('Ready');
-    this.showNotification(`Project "${projectName}" closed`, 'info');
+    if (showMessage) this.showNotification(`Project "${projectName}" closed`, 'info');
+  }
+
+  resetProjectSelection() {
+    this.currentPath = [];
+    this.selectedFiles.clear();
+    this.expandedFolders.clear();
+    this.clipboard = null;
+    this.currentContextFolderPath = null;
+    this.currentRenameFile = null;
+    this.subfolderTarget = null;
+    this.latestScan = null;
+    this.fileRelationships.clear();
+    this.searchIndex.clear();
+    for (const id of ['createSubfolderModal', 'renameFileModal', 'addFilesModal']) this.closeModal(id);
+  }
+
+  removeProject(project) {
+    this.projects.delete(project.id);
+    this.recentProjects = this.recentProjects.filter(id => id !== project.id);
+    this.expandedProjects.delete(project.id);
+    if (this.currentProject === project) this.closeCurrentProject(false);
+    else this.renderProjectTree();
   }
 
   // ==================== TOOLS MENU METHODS ====================
@@ -3195,7 +3126,9 @@ ${issues.length > 10 ? `\n... and ${issues.length - 10} more issues` : ''}
 
     this.updateStatusBar('Validating files...');
     try {
+      const project = this.currentProject;
       await this.checkFilesExistence();
+      if (this.currentProject !== project) return;
 
       const missingFiles = this.currentProject.files.filter(file => file.fileExists === false);
       if (missingFiles.length === 0) {
@@ -3270,13 +3203,13 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
     this.showNotification(`Found ${duplicates.length} duplicate group(s); redundant copies selected`, 'warning');
   }
 
-  showBatchRenameDialog() {
+  async showBatchRenameDialog() {
     if (!this.currentProject || this.selectedFiles.size === 0) {
       this.showNotification('Please select files to rename', 'warning');
       return;
     }
 
-    const pattern = prompt(
+    const pattern = await this.requestText(
       `Batch Rename ${this.selectedFiles.size} files\n\n` +
         'Enter rename pattern (use {n} for number, {name} for original name):\n' +
         'Examples:\n' +
@@ -3285,7 +3218,7 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
     );
 
     if (pattern && pattern.trim()) {
-      this.batchRenameFiles(pattern.trim());
+      return this.batchRenameFiles(pattern.trim());
     }
   }
 
@@ -3297,12 +3230,13 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
       const file = this.findFileById(fileId);
       if (file) {
         const originalName = file.name;
-        const nameWithoutExt = originalName.split('.').slice(0, -1).join('.');
-        const extension = originalName.split('.').pop();
+        const dot = originalName.lastIndexOf('.');
+        const nameWithoutExt = dot > 0 ? originalName.slice(0, dot) : originalName;
+        const extension = dot > 0 ? originalName.slice(dot + 1) : '';
 
-        let newName = pattern.replace(/{n}/g, counter).replace(/{name}/g, nameWithoutExt);
+        let newName = pattern.replace(/{n}/g, counter).replace(/{name}/g, () => nameWithoutExt);
 
-        if (!newName.includes('.') && extension) {
+        if (!pattern.includes('.') && extension) {
           newName += '.' + extension;
         }
 
@@ -3314,13 +3248,11 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
     });
 
     if (renamedCount > 0) {
-      this.markProjectAsModified();
-      this.renderProjectContent();
-      this.showNotification(`Batch renamed ${renamedCount} files`, 'success');
+      return this.persistProjectEdit(`Batch renamed ${renamedCount} files`);
     }
   }
 
-  showBatchMoveDialog() {
+  async showBatchMoveDialog() {
     if (!this.currentProject || this.selectedFiles.size === 0) {
       this.showNotification('Please select files to move', 'warning');
       return;
@@ -3335,19 +3267,22 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
       .map(folder => `${folder.name} (${folder.path.join('/')})`)
       .join('\n');
 
-    const choice = prompt(
+    const choice = await this.requestText(
       `Batch Move ${this.selectedFiles.size} files\n\n` +
         `Available folders:\n${folderOptions}\n\n` +
-        'Enter target folder name:'
+        'Enter the target folder path shown in parentheses:'
     );
 
     if (choice && choice.trim()) {
-      this.batchMoveFiles(choice.trim());
+      return this.batchMoveFiles(choice.trim());
     }
   }
 
   batchMoveFiles(targetFolderName) {
-    const targetFolder = this.currentProject.folders.find(f => f.name === targetFolderName);
+    const matches = this.currentProject.folders.filter(f => f.name === targetFolderName);
+    const targetFolder =
+      this.currentProject.folders.find(f => f.path.join('/') === targetFolderName.toLowerCase()) ||
+      (matches.length === 1 && matches[0]);
     if (!targetFolder) {
       this.showNotification('Target folder not found', 'error');
       return;
@@ -3364,9 +3299,7 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
     });
 
     if (movedCount > 0) {
-      this.markProjectAsModified();
-      this.renderProjectContent();
-      this.showNotification(`Batch moved ${movedCount} files to "${targetFolder.name}"`, 'success');
+      return this.persistProjectEdit(`Batch moved ${movedCount} files to "${targetFolder.name}"`);
     }
   }
 
@@ -3377,25 +3310,17 @@ ${duplicates.length > 10 ? `\n... and ${duplicates.length - 10} more groups` : '
     }
 
     const confirm = window.confirm(
-      `Delete ${this.selectedFiles.size} selected files?\n\n` + 'This action cannot be undone!'
+      `Remove ${this.selectedFiles.size} selected file references from this project? Files remain on disk.`
     );
 
     if (confirm) {
-      let deletedCount = 0;
-      Array.from(this.selectedFiles).forEach(fileId => {
-        const fileIndex = this.currentProject.files.findIndex(f => f.id === fileId);
-        if (fileIndex !== -1) {
-          this.currentProject.files.splice(fileIndex, 1);
-          deletedCount++;
-        }
-      });
-
+      const before = this.currentProject.files.length;
+      this.currentProject.files = this.currentProject.files.filter(file => !this.selectedFiles.has(file.id));
+      const deletedCount = before - this.currentProject.files.length;
       this.selectedFiles.clear();
 
       if (deletedCount > 0) {
-        this.markProjectAsModified();
-        this.renderProjectContent();
-        this.showNotification(`Batch deleted ${deletedCount} files`, 'success');
+        return this.persistProjectEdit(`Removed ${deletedCount} files from project`);
       }
     }
   }
@@ -3718,8 +3643,8 @@ Following these practices ensures reliable, efficient project management.
     alert(practices);
   }
 
-  sendFeedback() {
-    const feedback = prompt(
+  async sendFeedback() {
+    const feedback = await this.requestText(
       'Send Feedback\n\n' +
         'Please share your thoughts, suggestions, or feature requests:\n' +
         '(This will prepare an email for you to send)'
@@ -3851,27 +3776,18 @@ System Information:
           project.hasUnsavedChanges = false;
           project.justLoaded = true;
 
-          // Close previous project
-          if (this.currentProject) {
-            this.currentProject.isCurrentlyOpen = false;
-          }
-
-          // Set as current project
-          this.currentProject = project;
+          // Select before awaiting persistence so a later user selection wins.
           this.projects.set(project.id, project);
           this.addToRecentProjects(project.id);
-          const saved = await this.saveProjects();
-
-          // Update UI
-          this.renderProjectTree();
           this.selectProject(project.id, { saveRecent: false });
+          const saved = await this.saveProjects();
+          if (this.currentProject !== project) return;
 
           // Auto-scan the project directory after loading so the workspace
-          // shows current files. The loaded project id is captured so the
+          // shows current files. The loaded object is captured so the
           // delayed scan aborts if the user switched projects meanwhile.
-          const loadedProjectId = project.id;
           setTimeout(async () => {
-            if (!this.currentProject || this.currentProject.id !== loadedProjectId) {
+            if (this.currentProject !== project) {
               return; // user switched projects within the delay — do not clobber
             }
             try {
@@ -3882,7 +3798,7 @@ System Information:
             }
 
             this.renderProjectTree();
-            if (this.currentProject && this.currentProject.id === loadedProjectId) {
+            if (this.currentProject === project) {
               this.renderProjectContent();
             }
           }, 300);
@@ -3976,8 +3892,8 @@ System Information:
   /**
    * Report issue (for help menu)
    */
-  reportIssue() {
-    const issueDetails = prompt(
+  async reportIssue() {
+    const issueDetails = await this.requestText(
       'Report an Issue\n\n' +
         'Please describe the issue you encountered:\n' +
         '(Include steps to reproduce, expected vs actual behavior)'
@@ -4318,7 +4234,12 @@ Built with ❤️ for the bioinformatics community.
    * Show the enhanced subfolder-creation modal
    */
   showCreateSubfolderModal(parentPath = null) {
-    const basePath = parentPath || this.currentContextFolderPath || this.currentPath;
+    if (!this.currentProject) {
+      this.showNotification('Please select a project first', 'warning');
+      return;
+    }
+    const basePath = [...(parentPath || this.currentPath)];
+    this.subfolderTarget = { project: this.currentProject, basePath };
 
     // Update the current-path display in the modal
     const pathDisplay = document.getElementById('currentFolderPath');
@@ -4357,7 +4278,9 @@ Built with ❤️ for the bioinformatics community.
       return;
     }
 
-    const basePath = this.currentContextFolderPath || this.currentPath;
+    if (!this.subfolderTarget || this.subfolderTarget.project !== this.currentProject) return;
+    if (!this.validFolderName(folderName)) return;
+    const { basePath } = this.subfolderTarget;
     const newPath = [...basePath, folderName.toLowerCase()];
 
     const folder = {
@@ -4401,6 +4324,7 @@ Built with ❤️ for the bioinformatics community.
     });
 
     const saved = await this.saveProjectAndAutoUpdateFile();
+    this.subfolderTarget = null;
     this.closeModal('createSubfolderModal');
     this.renderProjectTree();
     if (saved) this.showNotification(`Subfolder "${folderName}" created successfully`, 'success');
@@ -4542,45 +4466,35 @@ Built with ❤️ for the bioinformatics community.
    * File-delete method
    */
   async deleteFile(fileId) {
+    const project = this.currentProject;
     const file = this.findFileById(fileId);
     if (!file) return;
 
-    if (
-      !confirm(
-        `Are you sure you want to delete "${file.name}"?\n\nThis will delete both the project record AND the physical file from disk.`
-      )
-    ) {
-      return;
-    }
+    const filePath = this.getFileAbsolutePath(file);
+    const shared = [...this.projects.values()].some(
+      other =>
+        [other.projectFilePath, other.xmlFilePath, other.filePath].includes(filePath) ||
+        other.files?.some(entry => entry !== file && this.getFileAbsolutePath(entry, other) === filePath)
+    );
+    const deleteFromDisk = !shared && filePath && window.electronAPI?.deletePhysicalFile;
+    const question = deleteFromDisk
+      ? `Delete "${file.name}" from this project AND permanently delete the file at ${filePath}?`
+      : `Remove "${file.name}" from this project? The file will remain on disk.`;
+    if (!window.confirm(question)) return;
 
     try {
-      // Get the absolute path of the file
-      const filePath = this.getFileAbsolutePath(file);
-
-      // Delete the physical file from disk
-      if (window.electronAPI && window.electronAPI.deletePhysicalFile && filePath) {
-        const deleteResult = await window.electronAPI.deletePhysicalFile(filePath);
-        if (!deleteResult.success) {
-          console.warn('Failed to delete physical file:', deleteResult.error);
-          // Continue anyway to remove from project
-        }
+      if (deleteFromDisk) {
+        const result = await window.electronAPI.deletePhysicalFile(filePath);
+        if (!result?.success) throw new Error(result?.error || 'Could not delete file on disk');
       }
-
-      // Remove the file from the project
-      this.currentProject.files = this.currentProject.files.filter(f => f.id !== fileId);
-
-      // Remove it from the selection list
-      this.selectedFiles.delete(fileId);
-
-      this.currentProject.modified = new Date().toISOString();
-      const saved = await this.saveProjectAndAutoUpdateFile();
-
-      this.renderProjectTree();
-      this.renderProjectContent();
-      if (saved) this.showNotification(`File "${file.name}" deleted from project and disk`, 'success');
+      project.files = project.files.filter(entry => entry !== file);
+      if (this.currentProject === project) this.selectedFiles.delete(fileId);
+      await this.persistProjectEdit(
+        deleteFromDisk ? `Deleted "${file.name}" from project and disk` : `Removed "${file.name}" from project`,
+        project
+      );
     } catch (error) {
-      console.error('Error deleting file:', error);
-      this.showNotification('Failed to delete file', 'error');
+      this.showNotification(`Failed to delete file: ${error.message}`, 'error');
     }
   }
 
@@ -4598,7 +4512,7 @@ Built with ❤️ for the bioinformatics community.
       const newName = `${baseName}_copy${fileExtension}`;
 
       const duplicatedFile = {
-        ...file,
+        ...ProjectUtils.deepClone(file),
         id: this.generateId(),
         name: newName,
         created: new Date().toISOString(),
@@ -4606,12 +4520,7 @@ Built with ❤️ for the bioinformatics community.
       };
 
       this.currentProject.files.push(duplicatedFile);
-      this.currentProject.modified = new Date().toISOString();
-      const saved = await this.saveProjectAndAutoUpdateFile();
-
-      this.renderProjectTree();
-      this.renderProjectContent();
-      if (saved) this.showNotification(`File duplicated as "${newName}"`, 'success');
+      await this.persistProjectEdit(`File reference duplicated as "${newName}"`);
     } catch (error) {
       console.error('Error duplicating file:', error);
       this.showNotification('Failed to duplicate file', 'error');
@@ -4628,12 +4537,16 @@ Built with ❤️ for the bioinformatics community.
     const project = this.projects.get(this.currentContextProjectId);
     if (!project) return;
 
-    const newName = prompt('Enter new project name:', project.name);
+    const newName = await this.requestText('Enter new project name:', project.name);
+    if (this.projects.get(project.id) !== project) return;
     if (newName && newName.trim() && newName.trim() !== project.name) {
       project.name = newName.trim();
       project.modified = new Date().toISOString();
-      this.projects.set(this.currentContextProjectId, project);
-      const saved = await this.saveProjects();
+      if (project === this.currentProject) {
+        this.renderProjectContent();
+        await this.notifyProjectChange(project);
+      }
+      const saved = await this.saveProjectAndAutoUpdateFile(project);
       this.renderProjectTree();
       if (saved) this.showNotification(`Project renamed to "${newName}"`, 'success');
     }
@@ -4647,21 +4560,8 @@ Built with ❤️ for the bioinformatics community.
     if (!project) return;
 
     if (confirm(`Are you sure you want to delete project "${project.name}"? This action cannot be undone.`)) {
-      this.projects.delete(this.currentContextProjectId);
-
-      // If deleting the current project, clear it
-      if (this.currentProject && this.currentProject.id === this.currentContextProjectId) {
-        this.currentProject = null;
-        this.currentPath = [];
-        this.selectedFiles.clear();
-
-        // Show the project overview
-        document.getElementById('projectOverview').style.display = 'block';
-        document.getElementById('projectContent').style.display = 'none';
-      }
-
+      this.removeProject(project);
       const saved = await this.saveProjects();
-      this.renderProjectTree();
       if (saved) this.showNotification(`Project "${project.name}" deleted`, 'success');
     }
   }
@@ -4673,7 +4573,7 @@ Built with ❤️ for the bioinformatics community.
     const project = this.projects.get(this.currentContextProjectId);
     if (!project) return;
 
-    const newName = prompt('Enter name for duplicated project:', project.name + ' Copy');
+    const newName = await this.requestText('Enter name for duplicated project:', project.name + ' Copy');
     if (newName && newName.trim()) {
       // Deep-copy so the duplicate never shares files/folders/metadata arrays
       // with the original (a shallow {...project} copy mutates both projects)
@@ -4681,7 +4581,7 @@ Built with ❤️ for the bioinformatics community.
       newProject.id = this.generateId();
       newProject.name = newName.trim();
       // A duplicate must choose its own destination before its first write.
-      for (const key of ['projectFilePath', 'filePath', 'xmlFilePath', 'xmlFileName']) delete newProject[key];
+      this.detachProjectFile(newProject);
       newProject.created = new Date().toISOString();
       newProject.modified = new Date().toISOString();
 
@@ -4694,23 +4594,8 @@ Built with ❤️ for the bioinformatics community.
 
   exportProjectAs() {
     this.hideContextMenus();
-    if (!this.currentContextProjectId) return;
-
     const project = this.projects.get(this.currentContextProjectId);
-    if (!project) return;
-
-    try {
-      if (!this.xmlHandler) {
-        this.xmlHandler = new ProjectXMLHandler();
-      }
-
-      const xmlContent = this.xmlHandler.projectToXML(project);
-      this.downloadXMLFile(xmlContent, `${project.name}.prj.GAI`);
-      this.showNotification(`Project "${project.name}" exported successfully`, 'success');
-    } catch (error) {
-      console.error('Error exporting project:', error);
-      this.showNotification('Failed to export project', 'error');
-    }
+    if (project) return this.exportProjectAsXML(project);
   }
 
   showProjectProperties() {
@@ -4734,92 +4619,85 @@ Modified: ${this.formatDate(project.modified)}
   }
 
   /**
-   * XML-file download method
-   */
-  downloadXMLFile(xmlContent, filename) {
-    try {
-      if (window.electronAPI && window.electronAPI.saveProjectFile) {
-        // Electron environment
-        window.electronAPI.saveProjectFile(filename, xmlContent);
-      } else {
-        // Browser environment
-        const blob = new Blob([xmlContent], { type: 'application/xml' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-      }
-    } catch (error) {
-      console.error('Error downloading XML file:', error);
-      throw error;
-    }
-  }
-
-  /**
    * Additional folder-related methods
    */
+  validFolderName(name) {
+    if (
+      !name ||
+      name === '.' ||
+      name === '..' ||
+      /[\\/]/.test(name) ||
+      [...name].some(char => char.charCodeAt(0) < 32)
+    ) {
+      this.showNotification('Enter a folder name without path separators', 'warning');
+      return false;
+    }
+    return true;
+  }
+
+  inFolder(path, root) {
+    return Array.isArray(path) && root.length > 0 && root.every((segment, i) => path[i] === segment);
+  }
+
   async renameFolder() {
     this.hideContextMenus();
-    if (!this.currentContextFolderPath || !this.currentProject) return;
-
-    const folder = this.currentProject.folders.find(f => this.arraysEqual(f.path, this.currentContextFolderPath));
-
+    const project = this.currentProject;
+    const root = this.currentContextFolderPath;
+    if (!project || !root?.length) return;
+    const folder = project.folders.find(f => this.arraysEqual(f.path, root));
     if (!folder) return;
 
-    const newName = prompt('Enter new folder name:', folder.name);
-    if (newName && newName.trim() && newName.trim() !== folder.name) {
-      folder.name = newName.trim();
-      this.currentProject.modified = new Date().toISOString();
-      const saved = await this.saveProjects();
-      this.renderProjectTree();
-      if (saved) this.showNotification(`Folder renamed to "${newName}"`, 'success');
+    const name = (await this.requestText('Enter new project folder name:', folder.name))?.trim();
+    if (!name || name === folder.name || !this.validFolderName(name) || !project.folders.includes(folder)) return;
+    const target = [...root.slice(0, -1), name.toLowerCase()];
+    if (project.folders.some(f => f !== folder && this.arraysEqual(f.path, target))) {
+      this.showNotification('A folder with that name already exists here', 'warning');
+      return;
     }
+
+    // Folder paths describe the project tree. Physical file locations stay unchanged.
+    const remap = path => (this.inFolder(path, root) ? [...target, ...path.slice(root.length)] : path);
+    folder.name = name;
+    for (const item of project.folders) {
+      if (!this.inFolder(item.path, root)) continue;
+      const expanded = this.expandedFolders.delete(item.path.join('/'));
+      item.path = remap(item.path);
+      item.parent = item.path.length > 1 ? item.path.slice(0, -1) : null;
+      if (expanded) this.expandedFolders.add(item.path.join('/'));
+    }
+    for (const file of project.files) file.folder = remap(file.folder);
+    this.currentPath = remap(this.currentPath);
+    this.currentContextFolderPath = target;
+    await this.persistProjectEdit(`Folder renamed to "${name}"`);
   }
 
   async deleteFolder() {
     this.hideContextMenus();
-    if (!this.currentContextFolderPath || !this.currentProject) return;
-
-    const folder = this.currentProject.folders.find(f => this.arraysEqual(f.path, this.currentContextFolderPath));
-
+    const project = this.currentProject;
+    const root = this.currentContextFolderPath;
+    if (!project || !root?.length) return;
+    const folder = project.folders.find(f => this.arraysEqual(f.path, root));
     if (!folder) return;
 
-    // Check whether the folder contains files
-    const filesInFolder = this.currentProject.files.filter(
-      file => file.folder && this.arraysEqual(file.folder, this.currentContextFolderPath)
-    );
-
-    const confirmMessage =
-      filesInFolder.length > 0
-        ? `Are you sure you want to delete folder "${folder.name}" and its ${filesInFolder.length} file(s)? This action cannot be undone.`
-        : `Are you sure you want to delete folder "${folder.name}"?`;
-
-    if (confirm(confirmMessage)) {
-      // Delete all files in the folder
-      this.currentProject.files = this.currentProject.files.filter(
-        file => !file.folder || !this.arraysEqual(file.folder, this.currentContextFolderPath)
-      );
-
-      // Delete the folder
-      this.currentProject.folders = this.currentProject.folders.filter(
-        f => !this.arraysEqual(f.path, this.currentContextFolderPath)
-      );
-
-      // If currently inside the deleted folder, return to the root directory
-      if (this.arraysEqual(this.currentPath, this.currentContextFolderPath)) {
-        this.currentPath = [];
-      }
-
-      this.currentProject.modified = new Date().toISOString();
-      const saved = await this.saveProjects();
-      this.renderProjectTree();
-      this.renderProjectContent();
-      if (saved) this.showNotification(`Folder "${folder.name}" deleted`, 'success');
+    const removed = project.files.filter(file => this.inFolder(file.folder, root));
+    if (
+      !window.confirm(
+        `Remove "${folder.name}", all subfolders and ${removed.length} file references from this project? Files remain on disk.`
+      )
+    ) {
+      return;
     }
+
+    for (const file of removed) this.selectedFiles.delete(file.id);
+    project.files = project.files.filter(file => !this.inFolder(file.folder, root));
+    project.folders = project.folders.filter(item => {
+      if (!this.inFolder(item.path, root)) return true;
+      this.expandedFolders.delete(item.path.join('/'));
+      return false;
+    });
+    if (this.inFolder(this.currentPath, root)) this.currentPath = root.slice(0, -1);
+    this.currentContextFolderPath = null;
+    await this.persistProjectEdit(`Folder "${folder.name}" removed from project`);
   }
 
   addFilesToFolder() {

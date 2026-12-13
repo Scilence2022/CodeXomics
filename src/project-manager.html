@@ -1685,6 +1685,26 @@
         background: var(--pm-bg-light);
       }
 
+      #projectTextDialog:not([open]) {
+        display: none;
+      }
+
+      #projectTextDialog {
+        margin: auto;
+        border: 1px solid var(--pm-border);
+        color: var(--pm-text);
+        max-width: 90vw;
+      }
+
+      #projectTextDialog::backdrop {
+        background: rgba(0, 0, 0, 0.5);
+      }
+
+      #projectTextDialog label {
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+      }
+
       .modal-close {
         background: none;
         border: none;
@@ -2922,6 +2942,19 @@
       <span id="fileCount" data-i18n-copy>0 items</span>
     </div>
 
+    <dialog id="projectTextDialog" class="modal-content" aria-labelledby="projectTextLabel">
+      <form method="dialog">
+        <div class="modal-body">
+          <label class="form-label" for="projectTextInput" id="projectTextLabel"></label>
+          <input class="form-input" id="projectTextInput" type="text" autofocus />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()" data-i18n-copy>Cancel</button>
+          <button type="submit" class="btn btn-primary" value="ok" data-i18n-copy>Confirm</button>
+        </div>
+      </form>
+    </dialog>
+
     <!-- New Project Modal -->
     <div id="newProjectModal" class="modal">
       <div class="modal-content">
@@ -3258,6 +3291,7 @@
           try {
             const actions = {
               createNewProject: () => projectManagerWindow.createNewProject(),
+              selectProject: () => projectManagerWindow.selectProject(request.projectId),
               loadProjectFromFile: () => projectManagerWindow.loadProjectFromFile(request.filePath),
               saveCurrentProject: () => projectManagerWindow.saveCurrentProject(),
               saveProjectAs: () => projectManagerWindow.saveProjectAs(),
@@ -3265,6 +3299,7 @@
               clearRecentProjects: () => projectManagerWindow.clearRecentProjects(),
             };
             if (!actions[request.action]) throw new Error('Unsupported project action');
+            await projectManagerWindow.ready;
             await actions[request.action]();
           } catch (error) {
             projectManagerWindow.showNotification(error.message, 'error');
@@ -3336,21 +3371,27 @@
             if (projectManagerWindow) projectManagerWindow.closeCurrentProject();
           });
 
+          // Keep native editing accelerators inside the focused text field.
+          const editText = command => {
+            if (!document.activeElement?.matches('input, textarea, [contenteditable]')) return false;
+            document.execCommand(command);
+            return true;
+          };
           // Edit Menu Events
           ipcRenderer.on('menu-cut', () => {
-            if (projectManagerWindow) projectManagerWindow.cutSelectedFiles();
+            if (!editText('cut') && projectManagerWindow) projectManagerWindow.cutSelectedFiles();
           });
 
           ipcRenderer.on('menu-copy', () => {
-            if (projectManagerWindow) projectManagerWindow.copySelectedFiles();
+            if (!editText('copy') && projectManagerWindow) projectManagerWindow.copySelectedFiles();
           });
 
           ipcRenderer.on('menu-paste', () => {
-            if (projectManagerWindow) projectManagerWindow.pasteFiles();
+            if (!editText('paste') && projectManagerWindow) projectManagerWindow.pasteFiles();
           });
 
           ipcRenderer.on('menu-select-all', () => {
-            if (projectManagerWindow) projectManagerWindow.selectAllFiles();
+            if (!editText('selectAll') && projectManagerWindow) projectManagerWindow.selectAllFiles();
           });
 
           ipcRenderer.on('menu-clear-selection', () => {
@@ -3550,6 +3591,7 @@
 
       // Keyboard-shortcut support
       document.addEventListener('keydown', function (event) {
+        if (event.target.closest?.('dialog')) return;
         // The ESC key closes modals and context menus
         if (event.key === 'Escape') {
           projectManagerWindow.hideContextMenus();
@@ -3557,14 +3599,6 @@
           document.querySelectorAll('.modal').forEach(modal => {
             modal.style.display = 'none';
           });
-        }
-
-        // Ctrl/Cmd + Shift + N creates a new folder
-        if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key === 'N') {
-          event.preventDefault();
-          if (projectManagerWindow.currentProject) {
-            projectManagerWindow.showCreateSubfolderModal();
-          }
         }
       });
 

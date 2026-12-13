@@ -787,7 +787,12 @@ function registerProjectIpcHandlers(deps) {
 
       const newFiles = [];
       const newFolders = [];
-      const discoveredFolderPaths = new Set();
+      // Compare whole paths. A suffix match would hide a.fa when data/a.fa exists.
+      const existingPaths = new Set(
+        existingFileIds
+          .filter(value => typeof value === 'string')
+          .map(value => path.resolve(safeProjectPath, value.replace(/\\/g, '/')))
+      );
       const existingFolderPaths = new Set();
 
       // Convert existing folder structure to a set of paths for quick lookup
@@ -797,34 +802,24 @@ function registerProjectIpcHandlers(deps) {
         }
       });
 
-      // Helper function to get project-relative path
-      const getProjectRelativePath = (absolutePath, projectBasePath) => {
-        const relativePath = path.relative(projectBasePath, absolutePath);
-        return relativePath.replace(/\\/g, '/'); // Normalize path separators
-      };
-
-      // Helper function to scan directory recursively
-      const scanDirectory = (dirPath, relativePath = '', currentFolderPath = []) => {
-        const items = fs.readdirSync(dirPath);
-
-        items.forEach(item => {
-          const itemPath = path.join(dirPath, item);
-          const relativeFilePath = relativePath ? path.join(relativePath, item) : item;
-
-          // Skip hidden files, temp files, and system files
+      const scanDirectory = async (dirPath, currentFolderPath = []) => {
+        for (const entry of await fs.promises.readdir(dirPath, { withFileTypes: true })) {
+          const item = entry.name;
           if (
+            entry.isSymbolicLink() ||
             item.startsWith('.') ||
             item.startsWith('~') ||
             item.includes('.tmp') ||
             item.includes('.temp') ||
-            item.endsWith('.prj.GAI') ||
-            item.endsWith('.genomeproj')
+            /^(?:project\.gai|.*\.(?:prj\.gai|genomeproj))$/i.test(item)
           ) {
-            return;
+            continue;
           }
 
+          const itemPath = path.join(dirPath, item);
+          const relativeFilePath = path.relative(safeProjectPath, itemPath).replace(/\\/g, '/');
           try {
-            const stats = fs.statSync(itemPath);
+            const stats = await fs.promises.lstat(itemPath);
 
             if (stats.isDirectory()) {
               // Process folder
@@ -832,8 +827,8 @@ function registerProjectIpcHandlers(deps) {
               const folderPathString = newFolderPath.join('/');
 
               // Check if this folder already exists in project
-              if (!existingFolderPaths.has(folderPathString) && !discoveredFolderPaths.has(folderPathString)) {
-                discoveredFolderPaths.add(folderPathString);
+              if (!existingFolderPaths.has(folderPathString)) {
+                existingFolderPaths.add(folderPathString);
 
                 // Create folder object with relative path
                 newFolders.push({
@@ -851,21 +846,12 @@ function registerProjectIpcHandlers(deps) {
               }
 
               // Recursively scan subdirectories
-              scanDirectory(itemPath, relativeFilePath, newFolderPath);
+              await scanDirectory(itemPath, newFolderPath);
             } else if (stats.isFile()) {
               // Process file
               const tempId = `scan_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-              const projectRelativePath = getProjectRelativePath(itemPath, safeProjectPath);
-
-              // Check if this file path already exists (use relative path for comparison)
-              const isDuplicate = existingFileIds.some(
-                existingPath =>
-                  existingPath === projectRelativePath ||
-                  existingPath === itemPath ||
-                  existingPath.endsWith(relativeFilePath)
-              );
-
-              if (!isDuplicate) {
+              const projectRelativePath = relativeFilePath;
+              if (!existingPaths.has(itemPath)) {
                 newFiles.push({
                   id: tempId,
                   name: item,
@@ -898,11 +884,10 @@ function registerProjectIpcHandlers(deps) {
           } catch (fileError) {
             console.warn(`Error processing ${itemPath}:`, fileError.message);
           }
-        });
+        }
       };
 
-      // Start scanning from project root
-      scanDirectory(safeProjectPath);
+      await scanDirectory(safeProjectPath);
 
       console.log(`📁 Scanned project folder: ${safeProjectPath}`);
       console.log(`🆕 Found ${newFiles.length} new files (using relative paths)`);
@@ -1013,10 +998,11 @@ function registerProjectIpcHandlers(deps) {
   ipcMain.handle('saveFile', async (event, fileName, content) => {
     try {
       const { dialog } = require('electron');
+      const json = /\.json$/i.test(fileName);
       const result = await dialog.showSaveDialog(null, {
         defaultPath: fileName,
         filters: [
-          { name: 'XML Files', extensions: ['xml'] },
+          json ? { name: 'JSON Files', extensions: ['json'] } : { name: 'XML Files', extensions: ['xml'] },
           { name: 'All Files', extensions: ['*'] },
         ],
         title: 'Save Project File',
@@ -1025,7 +1011,7 @@ function registerProjectIpcHandlers(deps) {
       if (!result.canceled && result.filePath) {
         rememberApprovedDialogPaths(result);
         const safeFilePath = assertAllowedFileAccess(app, result.filePath, { operation: 'save file' });
-        fs.writeFileSync(safeFilePath, content, 'utf8');
+        await writeProjectMetadata(safeFilePath, content);
         return { success: true, filePath: safeFilePath };
       }
 
@@ -1055,13 +1041,15 @@ function registerProjectIpcHandlers(deps) {
         filters: [
           { name: 'CodeXomics Project Files', extensions: ['GAI'] },
           { name: 'XML Files', extensions: ['xml'] },
-          { name: 'Project Files', extensions: ['genomeproj'] },
           { name: 'All Files', extensions: ['*'] },
         ],
         title: 'Save Project File',
       });
 
       if (!result.canceled && result.filePath) {
+        if (/\.(json|genomeproj)$/i.test(result.filePath)) {
+          throw new Error('Choose a .GAI or .xml filename, or use Export as JSON');
+        }
         rememberApprovedDialogPaths(result);
         const safeFilePath = assertAllowedFileAccess(app, result.filePath, { operation: 'save project file' });
         await writeProjectMetadata(safeFilePath, content);

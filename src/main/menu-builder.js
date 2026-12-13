@@ -122,12 +122,24 @@ function buildRecentProjectsSubmenu() {
     ...recentProjects.slice(0, 10).map((project, index) => ({
       label: project.name.replace(/&/g, '&&'),
       accelerator: index < 9 ? `CmdOrCtrl+Alt+${index + 1}` : undefined,
-      click: () => menuDependencies.sendToCurrentMainWindow('open-recent-project', project),
+      click: (_, win) => {
+        if (win?.__codexomicsProjectManager && project.id) {
+          win.webContents.send('project-manager-action', { action: 'selectProject', projectId: project.id });
+        } else {
+          menuDependencies.sendToCurrentMainWindow('open-recent-project', project);
+        }
+      },
     })),
     { type: 'separator' },
     {
       label: menuDependencies.i18n?.t('menu:project.clearRecent') || 'Clear Recent Projects',
-      click: () => menuDependencies.sendToCurrentMainWindow('clear-recent-projects'),
+      click: (_, win) => {
+        if (win?.__codexomicsProjectManager) {
+          win.webContents.send('project-manager-action', { action: 'clearRecentProjects' });
+        } else {
+          menuDependencies.sendToCurrentMainWindow('clear-recent-projects');
+        }
+      },
     },
   ];
 }
@@ -476,7 +488,7 @@ function createDeepGeneResearchMenu(deepGeneResearchWindow) {
 
 // Create Project Manager specific menu system
 function createProjectManagerMenu(projectManagerWindow) {
-  const template = buildProjectManagerMenuTemplate(projectManagerWindow, menuDependencies);
+  const template = buildProjectManagerMenuTemplate(projectManagerWindow, menuDependencies, buildRecentProjectsSubmenu);
   return createWindowMenu(projectManagerWindow, template, { native: true });
 }
 

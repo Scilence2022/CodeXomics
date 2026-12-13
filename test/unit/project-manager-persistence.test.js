@@ -48,7 +48,7 @@ describe('Project Manager file import and persistence', () => {
         if (name === 'electron') {
           return {
             app,
-            dialog: { showOpenDialog: choosePaths },
+            dialog: { showOpenDialog: choosePaths, showSaveDialog: choosePaths },
             ipcMain: { handle: (channel, handler) => ipcHandlers.set(channel, handler), on: vi.fn() },
           };
         }
@@ -151,6 +151,32 @@ describe('Project Manager file import and persistence', () => {
     choosePaths.mockResolvedValueOnce({ canceled: false, filePaths: [sourcePath] });
     return sourcePath;
   }
+
+  it('scans complete paths, skipping metadata and linked directories', async () => {
+    const { dataFolderPath: root } = await createExternalProject();
+    for (const name of ['Project.GAI', 'legacy.prj.gai', 'sample.fa', 'reads/sample.fa', 'reads/other.fa']) {
+      fs.writeFileSync(path.join(root, name), 'data');
+    }
+    fs.symlinkSync(path.join(root, 'reads'), path.join(root, 'alias'), 'junction');
+    const result = await window.electronAPI.scanProjectFolder(
+      root,
+      ['reads/sample.fa', path.join(root, 'reads/other.fa')],
+      []
+    );
+    expect(result.success).toBe(true);
+    expect(result.newFiles.map(file => file.path)).toEqual(['sample.fa']);
+    expect(result.newFolders.some(folder => folder.name === 'alias')).toBe(false);
+  });
+
+  it('preserves an existing backup if atomic replacement fails', async () => {
+    const target = path.join(workspace, 'backup.json');
+    fs.writeFileSync(target, 'previous');
+    choosePaths.mockResolvedValueOnce({ canceled: false, filePath: target });
+    writeFailure = target;
+    expect(await window.electronAPI.saveFile('backup.json', 'new')).toMatchObject({ success: false });
+    expect(fs.readFileSync(target, 'utf8')).toBe('previous');
+    expect(choosePaths.mock.calls[0][1].filters[0].extensions).toEqual(['json']);
+  });
 
   it('copies from Add Files into a nested folder under the active custom project and saves its record', async () => {
     const project = await createExternalProject();
@@ -258,6 +284,14 @@ describe('Project Manager file import and persistence', () => {
     delete manager.saveProjectAsXML;
     return project;
   }
+
+  it.each(['json', 'genomeproj'])('keeps legacy .%s projects readable after autosave', async extension => {
+    const project = await openFileProject();
+    project.projectFilePath = path.join(appPaths.documents, 'legacy.' + extension);
+    expect(await manager.saveProjectAndAutoUpdateFile()).toBe(true);
+    const saved = JSON.parse(fs.readFileSync(project.projectFilePath, 'utf8'));
+    expect(saved).toMatchObject({ id: project.id, name: project.name, hasUnsavedChanges: false });
+  });
 
   it('preserves the last good file and reports partial autosave failure until retry', async () => {
     const project = await openFileProject();
