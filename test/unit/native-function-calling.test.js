@@ -1,20 +1,12 @@
-/* eslint-disable no-new-func */
+import LLMConfigManagerClass from '../../src/renderer/modules/LLMConfigManager.js';
 import { describe, expect, it } from 'vitest';
 import { createRequire } from 'module';
-import fs from 'fs';
-import path from 'path';
 
 const require = createRequire(import.meta.url);
 const DynamicToolsSnapshotAdapter = require('../../src/renderer/modules/DynamicToolsSnapshotAdapter.js');
 
-function loadManager() {
-  const source = fs.readFileSync(path.join(process.cwd(), 'src/renderer/modules/LLMConfigManager.js'), 'utf8');
-  return new Function(`${source}; return LLMConfigManager;`)();
-}
-
 function createManager() {
-  const Manager = loadManager();
-  return new Manager({}, { get: () => null });
+  return new LLMConfigManagerClass({}, { get: () => null });
 }
 
 const tools = [

@@ -1,7 +1,6 @@
+import { readIpcSource } from '../helpers/ipc-source.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'module';
-import fs from 'fs';
-import path from 'path';
 
 const require = createRequire(import.meta.url);
 const PluginMarketplace = require('../../src/renderer/modules/PluginMarketplace.js');
@@ -162,7 +161,7 @@ describe('plugin marketplace install hardening', () => {
   });
 
   it('keeps development plugin paths aligned with the security-approved plugin root', () => {
-    const ipcHandlers = fs.readFileSync(path.join(process.cwd(), 'src/main/ipc-handlers.js'), 'utf8');
+    const ipcHandlers = readIpcSource();
 
     expect(ipcHandlers).toContain('function resolvePluginPaths()');
     expect(ipcHandlers).toContain("path.join(__dirname, '..', 'renderer', 'modules', 'Plugins')");

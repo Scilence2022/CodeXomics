@@ -8205,6 +8205,23 @@ skills/
     <script defer src="modules/CanvasGenesRenderer.js"></script>
     <script defer src="modules/AlignmentCoverageRenderer.js"></script>
     <script defer src="modules/tracks/BedGraphChart.js"></script>
+    <script defer src="modules/tracks/GeneTrackRenderer.js"></script>
+    <script defer src="modules/tracks/PrimerTrackRenderer.js"></script>
+    <script defer src="modules/tracks/BlastTrackRenderer.js"></script>
+    <script defer src="modules/tracks/SequenceTrackRenderer.js"></script>
+    <script defer src="modules/tracks/GCTrackRenderer.js"></script>
+    <script defer src="modules/tracks/VariantTrackRenderer.js"></script>
+    <script defer src="modules/tracks/ReadsTrackRenderer.js"></script>
+    <script defer src="modules/tracks/ReadsLayout.js"></script>
+    <script defer src="modules/tracks/ReadsVisualization.js"></script>
+    <script defer src="modules/tracks/ProteinTrackRenderer.js"></script>
+    <script defer src="modules/tracks/OperonPanel.js"></script>
+    <script defer src="modules/tracks/TrackRuler.js"></script>
+    <script defer src="modules/tracks/WigTrackRenderer.js"></script>
+    <script defer src="modules/tracks/ActionsTrackRenderer.js"></script>
+    <script defer src="modules/tracks/TrackSettingsDialog.js"></script>
+    <script defer src="modules/tracks/TrackSettingsTemplates.js"></script>
+    <script defer src="modules/tracks/TrackSettingsRefresh.js"></script>
     <script defer src="modules/TrackRenderer.js"></script>
     <script defer src="modules/tracks/GeneShapeCreators.js"></script>
     <script defer src="modules/tracks/FeatureGlyphLegend.js"></script>
@@ -8228,6 +8245,12 @@ skills/
     <script defer src="modules/ScreenshotManager.js"></script>
     <script defer src="modules/LLMStreamClient.js"></script>
     <script defer src="modules/LLMReasoningProfiles.js"></script>
+    <script defer src="modules/llm/ProviderConnectionTests.js"></script>
+    <script defer src="modules/llm/ProviderModelCatalog.js"></script>
+    <script defer src="modules/llm/ProviderResponses.js"></script>
+    <script defer src="modules/llm/ProviderTranscript.js"></script>
+    <script defer src="modules/llm/ProviderRequestGuards.js"></script>
+    <script defer src="modules/llm/LocalProviderPanel.js"></script>
     <script defer src="modules/LLMConfigManager.js"></script>
     <script defer src="modules/MultiAgentSettingsManager.js"></script>
     <script defer src="modules/SkillsSettingsManager.js"></script>
@@ -8293,6 +8316,7 @@ skills/
     <script defer src="modules/chat/services/ToolCapabilityPolicy.js"></script>
     <script defer src="modules/chat/services/ToolExecutionPolicy.js"></script>
     <script defer src="modules/chat/services/LLMContextService.js"></script>
+    <script defer src="modules/chat/services/ChatHistoryService.js"></script>
     <script defer src="modules/chat/services/UIService.js"></script>
     <script defer src="modules/chat/services/TaskService.js"></script>
     <script defer src="modules/chat/services/ResearchProgressService.js"></script>
@@ -8305,6 +8329,31 @@ skills/
     <!-- ChatManager - loads AFTER plugin system -->
     <script defer src="modules/chat/services/RequestLanguage.js"></script>
     <script defer src="modules/DynamicToolsSnapshotAdapter.js"></script>
+    <script defer src="modules/chat/services/WorkspaceFileService.js"></script>
+    <script defer src="modules/chat/services/ToolCatalogView.js"></script>
+    <script defer src="modules/chat/services/ChatTabService.js"></script>
+    <script defer src="modules/chat/services/FeatureSearchService.js"></script>
+    <script defer src="modules/chat/services/ChatExportService.js"></script>
+    <script defer src="modules/chat/services/ChatPanelLayout.js"></script>
+    <script defer src="modules/chat/services/PromptSections.js"></script>
+    <script defer src="modules/chat/services/ChatWindowCommands.js"></script>
+    <script defer src="modules/chat/services/ChatMessageFormatter.js"></script>
+    <script defer src="modules/chat/services/ChatVisualization.js"></script>
+    <script defer src="modules/chat/services/ChatSelectionService.js"></script>
+    <script defer src="modules/chat/services/SavedViewService.js"></script>
+    <script defer src="modules/chat/services/StreamingMessageView.js"></script>
+    <script defer src="modules/chat/services/AgentActivityView.js"></script>
+    <script defer src="modules/chat/services/ChatActivityPanel.js"></script>
+    <script defer src="modules/chat/services/ToolMessageView.js"></script>
+    <script defer src="modules/chat/services/MessageHistoryNavigation.js"></script>
+    <script defer src="modules/chat/services/ChatTrackSettings.js"></script>
+    <script defer src="modules/chat/services/ChatBenchmarkCommands.js"></script>
+    <script defer src="modules/chat/services/ToolCallReview.js"></script>
+    <script defer src="modules/chat/services/TurnRequirements.js"></script>
+    <script defer src="modules/chat/services/TurnRecovery.js"></script>
+    <script defer src="modules/chat/services/ToolExecutionQueue.js"></script>
+    <script defer src="modules/chat/services/ToolResultReferences.js"></script>
+    <script defer src="modules/chat/services/ToolExecutionLookup.js"></script>
     <script defer src="modules/ChatManager.js"></script>
 
     <!-- CrewAI Multi-Agent System - Removed -->
@@ -8343,6 +8392,14 @@ skills/
     <!-- Edit Queue System -->
     <script defer src="modules/GenomeDataProxy.js"></script>
     <script defer src="modules/export/GenBankExporter.js"></script>
+    <script defer src="modules/actions/ActionDialogs.js"></script>
+    <script defer src="modules/actions/ActionConflicts.js"></script>
+    <script defer src="modules/actions/ActionFileExport.js"></script>
+    <script defer src="modules/actions/ActionQueueView.js"></script>
+    <script defer src="modules/actions/ActionHistory.js"></script>
+    <script defer src="modules/actions/ActionSnapshots.js"></script>
+    <script defer src="modules/actions/ActionCommands.js"></script>
+    <script defer src="modules/actions/ActionTabCommands.js"></script>
     <script defer src="modules/ActionManager.js"></script>
     <script defer src="modules/CheckpointManager.js"></script>
 
@@ -8360,6 +8417,26 @@ skills/
 
     <!-- Main application -->
     <script defer src="modules/SettingsCenter.js"></script>
+    <script defer src="modules/browser/McpSettingsPanel.js"></script>
+    <script defer src="modules/browser/McpServerImportExport.js"></script>
+    <script defer src="modules/browser/TrackLayoutControls.js"></script>
+    <script defer src="modules/browser/SidebarControls.js"></script>
+    <script defer src="modules/browser/OperonDetails.js"></script>
+    <script defer src="modules/browser/AnnotationCitations.js"></script>
+    <script defer src="modules/browser/GeneSelection.js"></script>
+    <script defer src="modules/browser/ReadSelection.js"></script>
+    <script defer src="modules/browser/SequencePanels.js"></script>
+    <script defer src="modules/browser/GeneDetailsSettings.js"></script>
+    <script defer src="modules/browser/OrganismDisplay.js"></script>
+    <script defer src="modules/browser/GeneDetailsPanel.js"></script>
+    <script defer src="modules/browser/ReadDetailsPanel.js"></script>
+    <script defer src="modules/browser/GeneLinks.js"></script>
+    <script defer src="modules/browser/GeneSequenceCards.js"></script>
+    <script defer src="modules/browser/GeneEditDialog.js"></script>
+    <script defer src="modules/browser/UserFeaturesPanel.js"></script>
+    <script defer src="modules/browser/SelectionControls.js"></script>
+    <script defer src="modules/browser/McpStatusPanel.js"></script>
+    <script defer src="modules/browser/TrackStateManager.js"></script>
     <script defer src="renderer-modular.js"></script>
   </body>
 </html>

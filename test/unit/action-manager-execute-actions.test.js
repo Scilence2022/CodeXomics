@@ -1,3 +1,4 @@
+import { rendererSource, runRendererScripts } from '../helpers/renderer-scripts.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -88,7 +89,7 @@ beforeAll(() => {
   });
 
   loadRendererClass('src/renderer/modules/GenomeDataProxy.js');
-  loadRendererClass('src/renderer/modules/ActionManager.js');
+  runRendererScripts('modules/ActionManager.js', 'actions', vmContext);
   vmContext.GenomeDataProxy = window.GenomeDataProxy;
   ActionManager = window.ActionManager;
 });
@@ -130,7 +131,7 @@ describe('ActionManager execute_actions sequencing', () => {
   });
 
   it('routes file writes and dialogs through preload IPC in the hardened renderer', () => {
-    const source = fs.readFileSync(path.join(repoRoot, 'src/renderer/modules/ActionManager.js'), 'utf8');
+    const source = rendererSource('modules/ActionManager.js', 'actions');
 
     expect(source).toContain('getPathModule()');
     expect(source).toContain('window.electronAPI.writeFile');

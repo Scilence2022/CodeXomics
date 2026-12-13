@@ -1,14 +1,19 @@
+const llmModules =
+  typeof module !== 'undefined' && module.exports
+    ? {
+        ProviderConnectionTests: require('./llm/ProviderConnectionTests'),
+        ProviderModelCatalog: require('./llm/ProviderModelCatalog'),
+        ProviderResponses: require('./llm/ProviderResponses'),
+        ProviderTranscript: require('./llm/ProviderTranscript'),
+        ProviderRequestGuards: require('./llm/ProviderRequestGuards'),
+        LocalProviderPanel: require('./llm/LocalProviderPanel'),
+      }
+    : window;
+
 /* eslint-disable no-unused-vars */
 /**
  * LLMConfigManager - Manages LLM provider configurations and API communication
  */
-
-/**
- * Wall-clock budget for a single provider request. Generous enough for a slow
- * reasoning model on a long prompt, short enough that a dead connection cannot
- * pin the round loop open indefinitely. Override with `llm.requestTimeoutMs`.
- */
-const DEFAULT_LLM_REQUEST_TIMEOUT_MS = 180000;
 
 /**
  * Default sampling temperature. Low, because the dominant workload is
@@ -16,20 +21,6 @@ const DEFAULT_LLM_REQUEST_TIMEOUT_MS = 180000;
  * prose. Override per install with `chatboxSettings.chatboxLLMTemperature`.
  */
 const DEFAULT_LLM_TEMPERATURE = 0.3;
-
-/**
- * Openings of user-role messages the ChatBox round loop writes itself — the
- * prose tool-result envelope (ConversationTranscriptService) and the execution
- * state digest (ChatManager.buildToolExecutionStateMessage). They are not user
- * turns; only a transcript without a turn-start marker needs this list.
- */
-const LOOP_MESSAGE_PREFIXES = ['[CodeXomics automated tool-execution record.', '[Tool Execution State]'];
-
-/**
- * The value Google documents for a Gemini 3 function call whose real thought
- * signature is unavailable, such as a turn another model produced.
- */
-const GOOGLE_THOUGHT_SIGNATURE_BYPASS = 'skip_thought_signature_validator';
 
 /**
  * Providers that speak the OpenAI /chat/completions dialect, and the few ways
@@ -1324,1085 +1315,152 @@ class LLMConfigManager {
     // UI updates can be added here for other purposes if needed
   }
 
-  async testConnection() {
-    const activeTab = document.querySelector('#llmConfigModal .tab-button.active').dataset.provider;
-    const testBtn = document.getElementById('testConnectionBtn');
-
-    // The Default Model tab is not a provider — cannot test connection there
-    if (activeTab === 'models') {
-      this.showNotification('Please switch to a provider tab to test the connection.', 'warning');
-      return;
-    }
-
-    // Update button state
-    testBtn.classList.add('testing');
-    testBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Testing...';
-
-    try {
-      // Get current form values based on provider
-      const provider = { ...this.providers[activeTab] };
-      const prefix = activeTab;
-
-      // Read API key from form
-      const apiKeyField = document.getElementById(`${prefix}ApiKey`);
-      if (apiKeyField) {
-        provider.apiKey = apiKeyField.value;
-      }
-
-      // Read model from form (handle "other" custom model)
-      const modelSelect = document.getElementById(`${prefix}Model`);
-      if (modelSelect && modelSelect.value === 'other') {
-        const otherModelInput = document.getElementById(`${prefix}ModelOther`);
-        provider.model = otherModelInput ? otherModelInput.value : '';
-      } else if (modelSelect) {
-        provider.model = modelSelect.value;
-      }
-
-      // Read base URL from form (different ID for local provider)
-      if (activeTab === 'local') {
-        provider.baseUrl = document.getElementById('localEndpoint')?.value || provider.baseUrl;
-      } else {
-        const baseUrlField = document.getElementById(`${prefix}BaseUrl`);
-        if (baseUrlField) {
-          provider.baseUrl = baseUrlField.value;
-        }
-      }
-
-      // Validate required fields before testing
-      if (activeTab !== 'local' && !provider.apiKey) {
-        throw new Error('API Key is required. Please enter your API key before testing.');
-      }
-      if (!provider.model) {
-        throw new Error('Model is required. Please select or enter a model name before testing.');
-      }
-      if (activeTab === 'local' && !provider.baseUrl) {
-        throw new Error('API Endpoint is required. Please enter the endpoint URL before testing.');
-      }
-
-      // Test the connection
-      const result = await this.makeTestRequest(activeTab, provider);
-
-      if (result.success) {
-        testBtn.classList.remove('testing');
-        testBtn.classList.add('success');
-        testBtn.innerHTML = '<i class="fas fa-check"></i> Connected!';
-        this.showNotification('Connection successful!', 'success');
-      } else {
-        throw new Error(result.error);
-      }
-    } catch (error) {
-      testBtn.classList.remove('testing');
-      testBtn.classList.add('error');
-      testBtn.innerHTML = '<i class="fas fa-times"></i> Failed';
-      this.showNotification(`Connection failed: ${error.message}`, 'error');
-    }
-
-    // Reset button after 3 seconds
-    setTimeout(() => {
-      testBtn.classList.remove('testing', 'success', 'error');
-      testBtn.innerHTML = '<i class="fas fa-plug"></i> Test Connection';
-    }, 3000);
+  testConnection() {
+    return llmModules.ProviderConnectionTests.testConnection(this);
   }
 
-  async makeTestRequest(providerType, config) {
-    try {
-      switch (providerType) {
-        case 'openai':
-          return await this.testOpenAI(config);
-        case 'anthropic':
-          return await this.testAnthropic(config);
-        case 'google':
-          return await this.testGoogle(config);
-        case 'deepseek':
-          return await this.testDeepSeek(config);
-        case 'siliconflow':
-          return await this.testSiliconFlow(config);
-        case 'openrouter':
-          return await this.testOpenRouter(config);
-        case 'minimax':
-          return await this.testMinimax(config);
-        case 'minimax_cn':
-          return await this.testMinimax_cn(config);
-        case 'zhongkeyu':
-          return await this.testZhongkeyu(config);
-        case 'local':
-          return await this.testLocal(config);
-        default:
-          throw new Error('Unknown provider type');
-      }
-    } catch (error) {
-      return { success: false, error: error.message };
-    }
+  makeTestRequest(providerType, config) {
+    return llmModules.ProviderConnectionTests.makeTestRequest(this, providerType, config);
   }
 
-  async testOpenAI(config) {
-    const baseUrl = config.baseUrl || 'https://api.openai.com/v1';
-    const response = await fetch(`${baseUrl}/models`, {
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-    });
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => '');
-      throw new Error(`HTTP ${response.status}: ${response.statusText}${errorBody ? ` - ${errorBody}` : ''}`);
-    }
-
-    // Validate that the configured model is accessible
-    try {
-      const data = await response.json();
-      const modelId = data?.data?.find(m => m.id === config.model);
-      if (!modelId) {
-        // Model not found in list, but API key is valid — still a success
-        console.warn(`Model "${config.model}" not found in available models list, but API key is valid.`);
-      }
-    } catch (parseError) {
-      // If we can't parse the model list, still report success since the API responded OK
-    }
-
-    return { success: true };
+  testOpenAI(config) {
+    return llmModules.ProviderConnectionTests.testOpenAI(config);
   }
 
-  async testAnthropic(config) {
-    const baseUrl = config.baseUrl || 'https://api.anthropic.com';
-    const response = await fetch(`${baseUrl}/v1/messages`, {
-      method: 'POST',
-      headers: {
-        'x-api-key': config.apiKey,
-        'Content-Type': 'application/json',
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        max_tokens: 1,
-        messages: [{ role: 'user', content: 'test' }],
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.error?.message) {
-          errorMsg += ` - ${errorData.error.message}`;
-        }
-      } catch (e) {
-        // Ignore parse errors
-      }
-      throw new Error(errorMsg);
-    }
-
-    return { success: true };
+  testAnthropic(config) {
+    return llmModules.ProviderConnectionTests.testAnthropic(config);
   }
 
-  async testGoogle(config) {
-    const baseUrl = config.baseUrl || 'https://generativelanguage.googleapis.com';
-    // Use the same v1beta API path as sendGoogleMessage
-    const apiUrl = `${baseUrl}/v1beta/models/${config.model}:generateContent?key=${config.apiKey}`;
-    const response = await fetch(apiUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: 'test' }] }],
-        generationConfig: { maxOutputTokens: 1 },
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const errorBody = await response.text();
-        if (errorBody) errorMsg += ` - ${errorBody}`;
-      } catch (e) {
-        // Ignore parse errors
-      }
-      throw new Error(errorMsg);
-    }
-
-    return { success: true };
+  testGoogle(config) {
+    return llmModules.ProviderConnectionTests.testGoogle(config);
   }
 
-  async testDeepSeek(config) {
-    const baseUrl = config.baseUrl || 'https://api.deepseek.com/v1';
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [{ role: 'user', content: 'test' }],
-        max_tokens: 1,
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.error?.message) {
-          errorMsg += ` - ${errorData.error.message}`;
-        }
-      } catch (e) {
-        // Ignore parse errors
-      }
-      throw new Error(errorMsg);
-    }
-
-    return { success: true };
+  testDeepSeek(config) {
+    return llmModules.ProviderConnectionTests.testDeepSeek(config);
   }
 
-  async testSiliconFlow(config) {
-    const baseUrl = config.baseUrl || 'https://api.siliconflow.cn/v1';
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [{ role: 'user', content: 'test' }],
-        max_tokens: 1,
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.error?.message) {
-          errorMsg += ` - ${errorData.error.message}`;
-        } else if (errorData.message) {
-          errorMsg += ` - ${errorData.message}`;
-        }
-      } catch (e) {
-        // Ignore parse errors
-      }
-      throw new Error(errorMsg);
-    }
-
-    return { success: true };
+  testSiliconFlow(config) {
+    return llmModules.ProviderConnectionTests.testSiliconFlow(config);
   }
 
-  async testOpenRouter(config) {
-    const baseUrl = config.baseUrl || 'https://openrouter.ai/api/v1';
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': window.location.origin,
-        'X-Title': 'GenomeExplorer',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [{ role: 'user', content: 'test' }],
-        max_tokens: 1,
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.error?.message) {
-          errorMsg += ` - ${errorData.error.message}`;
-        }
-      } catch (e) {
-        // Ignore parse errors
-      }
-      throw new Error(errorMsg);
-    }
-
-    return { success: true };
+  testOpenRouter(config) {
+    return llmModules.ProviderConnectionTests.testOpenRouter(config);
   }
 
-  async testMinimax(config) {
-    const baseUrl = config.baseUrl || 'https://api.minimax.io/v1';
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [{ role: 'user', content: 'test' }],
-        max_tokens: 1,
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.error?.message) {
-          errorMsg += ` - ${errorData.error.message}`;
-        } else if (errorData.message) {
-          errorMsg += ` - ${errorData.message}`;
-        }
-      } catch (e) {
-        // Ignore parse errors
-      }
-      throw new Error(errorMsg);
-    }
-
-    return { success: true };
+  testMinimax(config) {
+    return llmModules.ProviderConnectionTests.testMinimax(config);
   }
 
-  async testMinimax_cn(config) {
-    const baseUrl = config.baseUrl || 'https://api.minimaxi.com/v1';
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [{ role: 'user', content: 'test' }],
-        max_tokens: 1,
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.error?.message) {
-          errorMsg += ` - ${errorData.error.message}`;
-        } else if (errorData.message) {
-          errorMsg += ` - ${errorData.message}`;
-        }
-      } catch (e) {
-        // Ignore parse errors
-      }
-      throw new Error(errorMsg);
-    }
-
-    return { success: true };
+  testMinimax_cn(config) {
+    return llmModules.ProviderConnectionTests.testMinimax_cn(config);
   }
 
-  async testZhongkeyu(config) {
-    const baseUrl = config.baseUrl || 'https://zhongkeyu.com/v1';
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [{ role: 'user', content: 'test' }],
-        max_tokens: 1,
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMsg = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const errorData = await response.json();
-        if (errorData.error?.message) {
-          errorMsg += ` - ${errorData.error.message}`;
-        } else if (errorData.message) {
-          errorMsg += ` - ${errorData.message}`;
-        }
-      } catch (e) {
-        // Ignore parse errors
-      }
-      throw new Error(errorMsg);
-    }
-
-    return { success: true };
+  testZhongkeyu(config) {
+    return llmModules.ProviderConnectionTests.testZhongkeyu(config);
   }
 
-  async testLocal(config) {
-    const baseUrl = config.baseUrl || 'http://localhost:11434/v1';
-    const response = await fetch(`${baseUrl}/models`, {
-      headers: config.apiKey
-        ? {
-            Authorization: `Bearer ${config.apiKey}`,
-            'Content-Type': 'application/json',
-          }
-        : {
-            'Content-Type': 'application/json',
-          },
-    });
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => '');
-      throw new Error(
-        `HTTP ${response.status}: ${response.statusText}${errorBody ? ` - ${errorBody}` : ''}. ` +
-          `Make sure your local LLM server (Ollama, LMStudio, etc.) is running at ${baseUrl}`
-      );
-    }
-
-    // Validate the model exists in local server
-    try {
-      const data = await response.json();
-      const availableModels = data?.data?.map(m => m.id) || [];
-      if (availableModels.length > 0 && config.model && !availableModels.includes(config.model)) {
-        throw new Error(
-          `Model "${config.model}" not found on local server. ` +
-            `Available models: ${availableModels.slice(0, 10).join(', ')}${availableModels.length > 10 ? '...' : ''}`
-        );
-      }
-    } catch (error) {
-      // Re-throw model-not-found errors
-      if (error.message.includes('not found on local server')) {
-        throw error;
-      }
-      // If we can't parse the model list, still report success since the server responded
-    }
-
-    return { success: true };
+  testLocal(config) {
+    return llmModules.ProviderConnectionTests.testLocal(config);
   }
 
-  // ==========================================
-  // Provider Model List Auto-Refresh
-  // ==========================================
-
-  /**
-   * Build the model-listing request for a provider.
-   * @returns {{url: string, headers: Object}|null} null when the provider
-   *          still lacks the credentials or endpoint needed to list models.
-   */
-  buildModelListRequest(providerKey, config = {}) {
-    const provider = this.providers[providerKey];
-    if (!provider) return null;
-
-    const apiKey = (config.apiKey || '').trim();
-    const baseUrl = (config.baseUrl || provider.baseUrl || '').trim().replace(/\/+$/, '');
-    if (!baseUrl) return null;
-
-    if (providerKey === 'anthropic') {
-      if (!apiKey) return null;
-      return {
-        url: `${baseUrl}/v1/models?limit=1000`,
-        headers: {
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
-          'anthropic-dangerous-direct-browser-access': 'true',
-        },
-      };
-    }
-
-    if (providerKey === 'google') {
-      if (!apiKey) return null;
-      // Same v1beta path used by sendGoogleMessage/testGoogle
-      return {
-        url: `${baseUrl}/v1beta/models?pageSize=1000&key=${encodeURIComponent(apiKey)}`,
-        headers: {},
-      };
-    }
-
-    // OpenAI-compatible listing for every other provider. Only the custom
-    // endpoint is allowed to list models without an API key.
-    if (!apiKey && providerKey !== 'local') return null;
-    const headers = { 'Content-Type': 'application/json' };
-    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-    return { url: `${baseUrl}/models`, headers };
+  buildModelListRequest(providerKey, config) {
+    return llmModules.ProviderModelCatalog.buildModelListRequest(this, providerKey, config);
   }
 
-  /**
-   * Pull the model id list out of a provider's listing response.
-   */
   extractModelIds(providerKey, data) {
-    if (providerKey === 'google') {
-      const models = Array.isArray(data?.models) ? data.models : [];
-      return this.dedupeModelIds(models.map(entry => String(entry?.name || '').replace(/^models\//, '')));
-    }
-
-    // OpenAI-compatible providers and Anthropic both answer with { data: [...] }
-    const entries = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
-    return this.dedupeModelIds(entries.map(entry => (typeof entry === 'string' ? entry : entry?.id || entry?.name)));
+    return llmModules.ProviderModelCatalog.extractModelIds(this, providerKey, data);
   }
 
   dedupeModelIds(ids) {
-    const seen = new Set();
-    const result = [];
-    (ids || []).forEach(id => {
-      const value = typeof id === 'string' ? id.trim() : '';
-      if (!value || seen.has(value)) return;
-      seen.add(value);
-      result.push(value);
-    });
-    return result;
+    return llmModules.ProviderModelCatalog.dedupeModelIds(ids);
   }
 
-  /**
-   * Fetch the live model list for a provider.
-   * @throws {Error} with code 'MODEL_LIST_UNSUPPORTED' when the provider has
-   *         no listing endpoint, so callers can keep the built-in list quietly.
-   */
-  async fetchProviderModels(providerKey, config = {}) {
-    const request = this.buildModelListRequest(providerKey, config);
-    if (!request) {
-      throw new Error('An API key and endpoint are required before models can be listed');
-    }
-
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), this.modelRefreshTimeoutMs) : null;
-
-    let response;
-    try {
-      response = await fetch(request.url, {
-        method: 'GET',
-        headers: request.headers,
-        signal: controller ? controller.signal : undefined,
-      });
-    } catch (error) {
-      if (error && error.name === 'AbortError') {
-        throw new Error(`Timed out after ${Math.round(this.modelRefreshTimeoutMs / 1000)}s`);
-      }
-      throw error;
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-
-    if (response.status === 404 || response.status === 405) {
-      const unsupported = new Error('This provider does not publish a model list endpoint');
-      unsupported.code = 'MODEL_LIST_UNSUPPORTED';
-      throw unsupported;
-    }
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => '');
-      throw new Error(
-        `HTTP ${response.status}: ${response.statusText}${errorBody ? ` - ${errorBody.slice(0, 200)}` : ''}`
-      );
-    }
-
-    const data = await response.json();
-    const models = this.extractModelIds(providerKey, data);
-    if (models.length === 0) {
-      throw new Error('The provider returned an empty model list');
-    }
-    return models;
+  fetchProviderModels(providerKey, config) {
+    return llmModules.ProviderModelCatalog.fetchProviderModels(this, providerKey, config);
   }
 
-  /**
-   * Order a refreshed list so the models shipped with the app come first (in
-   * their curated order), then everything else alphabetically.
-   *
-   * A successful refresh is authoritative: models the provider did not report
-   * are dropped, so the dropdown never offers a retired model that would fail
-   * at request time. A saved model the listing endpoint omits is still usable
-   * through the "Other (specify below)" custom entry.
-   */
   orderFetchedModels(providerKey, fetchedModels) {
-    const builtIn = this.builtInModels[providerKey] || [];
-    const fetchedSet = new Set(fetchedModels);
-    const known = builtIn.filter(model => fetchedSet.has(model));
-    const knownSet = new Set(known);
-    const discovered = fetchedModels.filter(model => !knownSet.has(model)).sort((a, b) => a.localeCompare(b));
-    return [...known, ...discovered];
+    return llmModules.ProviderModelCatalog.orderFetchedModels(this, providerKey, fetchedModels);
   }
 
-  /**
-   * Fingerprint of the credentials a model list was fetched with, so changing
-   * the key or endpoint invalidates the cached list.
-   */
-  getProviderCredentialFingerprint(config = {}) {
-    const apiKey = (config.apiKey || '').trim();
-    const baseUrl = (config.baseUrl || '').trim().replace(/\/+$/, '');
-    // Only the tail of the key is kept — enough to notice a change, not enough
-    // to be a second copy of the secret in the config file.
-    return `${baseUrl}#${apiKey.length}:${apiKey.slice(-4)}`;
+  getProviderCredentialFingerprint(config) {
+    return llmModules.ProviderModelCatalog.getProviderCredentialFingerprint(config);
   }
 
-  /**
-   * Current credentials for a provider: form values when the modal is open,
-   * otherwise the saved configuration.
-   */
   getProviderFormConfig(providerKey) {
-    const provider = this.providers[providerKey] || {};
-    const config = { apiKey: provider.apiKey || '', baseUrl: provider.baseUrl || '' };
-
-    const apiKeyField = document.getElementById(`${providerKey}ApiKey`);
-    if (apiKeyField && apiKeyField.value) config.apiKey = apiKeyField.value;
-
-    const baseUrlField = document.getElementById(providerKey === 'local' ? 'localEndpoint' : `${providerKey}BaseUrl`);
-    if (baseUrlField && baseUrlField.value) config.baseUrl = baseUrlField.value;
-
-    return config;
+    return llmModules.ProviderModelCatalog.getProviderFormConfig(this, providerKey);
   }
 
   getModelRefreshState(providerKey) {
-    if (!this.modelRefreshState[providerKey]) {
-      this.modelRefreshState[providerKey] = {
-        inFlight: null,
-        lastAttemptAt: 0,
-        lastError: null,
-        unsupported: false,
-      };
-    }
-    return this.modelRefreshState[providerKey];
+    return llmModules.ProviderModelCatalog.getModelRefreshState(this, providerKey);
   }
 
-  /**
-   * Refresh one provider's model list from its API and update the UI.
-   * Never rejects: failures are reported through the returned result, the
-   * status line, and (for explicit refreshes) a notification.
-   * @param {string} providerKey
-   * @param {{silent?: boolean, persist?: boolean}} options
-   */
-  async refreshProviderModels(providerKey, options = {}) {
-    const provider = this.providers[providerKey];
-    if (!provider) {
-      return { success: false, error: `Unknown provider: ${providerKey}` };
-    }
-
-    const state = this.getModelRefreshState(providerKey);
-    if (state.inFlight) return state.inFlight;
-
-    const { silent = false, persist = true } = options;
-    const config = this.getProviderFormConfig(providerKey);
-
-    state.inFlight = (async () => {
-      state.lastAttemptAt = Date.now();
-      this.setModelRefreshBusy(providerKey, true);
-
-      try {
-        const models = await this.fetchProviderModels(providerKey, config);
-        // Order before truncating so the curated models the provider reported
-        // survive the cap even when the listing endpoint is huge.
-        const ordered = this.orderFetchedModels(providerKey, models);
-        const truncated = ordered.length > this.maxAvailableModels;
-
-        provider.remoteModels = ordered.slice(0, this.maxAvailableModels);
-        provider.availableModels = [...provider.remoteModels];
-        provider.modelsSource = 'remote';
-        provider.modelsUpdatedAt = new Date().toISOString();
-        provider.modelsFingerprint = this.getProviderCredentialFingerprint(config);
-        provider.modelsTruncated = truncated;
-
-        state.lastError = null;
-        state.unsupported = false;
-
-        this.populateProviderModelSelect(providerKey);
-        if (persist) await this.persistProviderModelCache();
-        if (!silent) {
-          this.showNotification(
-            `${provider.name}: ${provider.remoteModels.length} model${provider.remoteModels.length === 1 ? '' : 's'} available`,
-            'success'
-          );
-        }
-        return { success: true, models: provider.remoteModels, truncated };
-      } catch (error) {
-        state.unsupported = error && error.code === 'MODEL_LIST_UNSUPPORTED';
-        state.lastError = error ? error.message : 'Unknown error';
-        if (!silent) {
-          this.showNotification(
-            `Could not refresh ${provider.name} models: ${state.lastError}`,
-            state.unsupported ? 'warning' : 'error'
-          );
-        }
-        return { success: false, error: state.lastError, unsupported: state.unsupported };
-      } finally {
-        state.inFlight = null;
-        this.setModelRefreshBusy(providerKey, false);
-      }
-    })();
-
-    return state.inFlight;
+  refreshProviderModels(providerKey, options) {
+    return llmModules.ProviderModelCatalog.refreshProviderModels(this, providerKey, options);
   }
 
-  /**
-   * True when a provider's cached list should be re-fetched: it was never
-   * fetched, the credentials changed, or the cache aged past the TTL.
-   */
   isModelListStale(providerKey) {
-    const provider = this.providers[providerKey];
-    if (!provider) return false;
-    if (provider.modelsSource !== 'remote') return true;
-
-    const fingerprint = this.getProviderCredentialFingerprint(this.getProviderFormConfig(providerKey));
-    if (provider.modelsFingerprint && provider.modelsFingerprint !== fingerprint) return true;
-
-    const updatedAt = Date.parse(provider.modelsUpdatedAt || '');
-    if (!Number.isFinite(updatedAt)) return true;
-
-    return Date.now() - updatedAt > this.modelRefreshTtlMs;
+    return llmModules.ProviderModelCatalog.isModelListStale(this, providerKey);
   }
 
-  /**
-   * Auto-refresh entry point used by the passive triggers (opening the modal,
-   * switching provider tabs). Skips providers without credentials, lists that
-   * are still fresh, and providers attempted in the last few minutes so a
-   * failing endpoint is not hammered on every tab switch.
-   */
-  async maybeAutoRefreshProviderModels(providerKey) {
-    try {
-      const provider = this.providers[providerKey];
-      if (!provider) return { success: false, skipped: 'unknown-provider' };
-
-      if (!this.buildModelListRequest(providerKey, this.getProviderFormConfig(providerKey))) {
-        return { success: false, skipped: 'no-credentials' };
-      }
-
-      const state = this.getModelRefreshState(providerKey);
-      if (state.inFlight) return state.inFlight;
-      if (state.lastAttemptAt && Date.now() - state.lastAttemptAt < this.modelRefreshRetryMs) {
-        return { success: false, skipped: 'recently-attempted' };
-      }
-      if (!this.isModelListStale(providerKey)) return { success: false, skipped: 'fresh' };
-
-      return await this.refreshProviderModels(providerKey, { silent: true });
-    } catch (error) {
-      console.error(`Auto-refresh of ${providerKey} models failed:`, error);
-      return { success: false, error: error.message };
-    }
+  maybeAutoRefreshProviderModels(providerKey) {
+    return llmModules.ProviderModelCatalog.maybeAutoRefreshProviderModels(this, providerKey);
   }
 
-  /**
-   * Refresh every provider that has credentials. Used by the Default Model
-   * tab, whose dropdown is built from all providers at once.
-   */
-  async autoRefreshAllProviderModels() {
-    const results = await Promise.all(
-      Object.keys(this.providers).map(providerKey => this.maybeAutoRefreshProviderModels(providerKey))
-    );
-
-    // Rebuild the Default Model dropdown if any list actually changed
-    if (results.some(result => result && result.success)) {
-      const select = document.getElementById('mainModel');
-      if (select) {
-        const draft = select.selectedOptions[0]?.cloneNode(true);
-        this.updateModelTypeOptions('main');
-        if (draft) {
-          if (![...select.options].some(option => option.value === draft.value)) select.appendChild(draft);
-          select.value = draft.value;
-        }
-        this.toggleCustomModelInput('main');
-      }
-    }
-    return results;
+  autoRefreshAllProviderModels() {
+    return llmModules.ProviderModelCatalog.autoRefreshAllProviderModels(this);
   }
 
-  /**
-   * Persist refreshed model lists. Only touches provider state already in
-   * memory — form values are not swept in here.
-   */
-  async persistProviderModelCache() {
-    try {
-      if (this.configManager) {
-        await this.configManager.set('llm.providers', this.providers);
-        await this.configManager.saveConfig();
-      } else {
-        this.saveBrowserProviderConfiguration();
-      }
-    } catch (error) {
-      console.error('Error persisting refreshed model lists:', error);
-    }
+  persistProviderModelCache() {
+    return llmModules.ProviderModelCatalog.persistProviderModelCache(this);
   }
 
-  /**
-   * Element id helper: 'minimax_cn' -> 'Minimax_cn', matching the existing
-   * save<Provider>ProviderBtn convention.
-   */
   capitalizeProviderKey(providerKey) {
-    return providerKey.charAt(0).toUpperCase() + providerKey.slice(1);
+    return llmModules.ProviderModelCatalog.capitalizeProviderKey(providerKey);
   }
 
   hasModelOption(select, value) {
-    return Array.from(select.options).some(option => option.value === value);
+    return llmModules.ProviderModelCatalog.hasModelOption(select, value);
   }
 
-  /**
-   * Remember a provider's shipped <select> markup the first time we touch it,
-   * so every repopulation starts from the same baseline.
-   */
   captureStaticModelOptions(providerKey, select) {
-    if (this.staticModelOptionsHtml[providerKey] === undefined) {
-      this.staticModelOptionsHtml[providerKey] = select.innerHTML;
-    }
-    return this.staticModelOptionsHtml[providerKey];
+    return llmModules.ProviderModelCatalog.captureStaticModelOptions(this, providerKey, select);
   }
 
-  /**
-   * Rebuild a provider's model dropdown. Once the provider has reported a
-   * model list it replaces the shipped options entirely — the shipped ones only
-   * survive as labels (pricing, sizes) for the models that came back. A model
-   * the provider no longer lists can still be entered through "Other".
-   */
   populateProviderModelSelect(providerKey) {
-    const select = document.getElementById(`${providerKey}Model`);
-    if (!select) return;
-
-    const SAVED_CONFIGS_OPTGROUP = 'localSavedModelsOptgroup';
-    const provider = this.providers[providerKey] || {};
-    const remoteModels = Array.isArray(provider.remoteModels) ? provider.remoteModels : [];
-    const previousValue = select.value;
-
-    // Restore the shipped options, then layer the refreshed list on top
-    select.innerHTML = this.captureStaticModelOptions(providerKey, select);
-    if (providerKey === 'local') {
-      // This optgroup's contents come from localStorage, not from the markup
-      this.refreshLocalSavedConfigs();
-    }
-
-    if (remoteModels.length > 0) {
-      // Saved endpoint configurations are named presets, not plain model
-      // entries, so they are neither a label source nor a dedupe target.
-      const isSavedConfigOption = option => option.parentElement && option.parentElement.id === SAVED_CONFIGS_OPTGROUP;
-
-      const labels = new Map();
-      Array.from(select.options).forEach(option => {
-        if (!isSavedConfigOption(option)) labels.set(option.value, option.textContent);
-      });
-
-      // The refreshed list is authoritative: every shipped model option goes,
-      // whether or not the provider reported it. Only the custom entry and the
-      // user's own saved endpoint configurations stay.
-      Array.from(select.options).forEach(option => {
-        if (option.value === 'other' || isSavedConfigOption(option)) return;
-        option.remove();
-      });
-      Array.from(select.querySelectorAll('optgroup')).forEach(group => {
-        if (group.id !== SAVED_CONFIGS_OPTGROUP && group.children.length === 0) {
-          group.remove();
-        }
-      });
-
-      const group = document.createElement('optgroup');
-      group.id = `${providerKey}FetchedModelsOptgroup`;
-      group.label = `Available from ${provider.name || providerKey} (${remoteModels.length})`;
-      this.orderFetchedModels(providerKey, remoteModels).forEach(modelId => {
-        const option = document.createElement('option');
-        option.value = modelId;
-        option.textContent = labels.get(modelId) || modelId;
-        group.appendChild(option);
-      });
-      select.insertBefore(group, select.firstChild);
-    }
-
-    this.restoreModelSelection(providerKey, select, previousValue);
-    this.updateModelRefreshStatus(providerKey);
-    this.renderModelEnabledList(providerKey);
+    return llmModules.ProviderModelCatalog.populateProviderModelSelect(this, providerKey);
   }
 
-  /**
-   * Re-apply a selection after the option list was rebuilt: keep what the user
-   * had selected, else the saved model, else fall back to the custom entry.
-   */
   restoreModelSelection(providerKey, select, preferredValue) {
-    const provider = this.providers[providerKey] || {};
-    const otherInput = document.getElementById(`${providerKey}ModelOther`);
-    const otherGroup = document.getElementById(`${providerKey}ModelOtherGroup`);
-
-    if (preferredValue === 'other') {
-      select.value = 'other';
-    } else if (preferredValue && this.hasModelOption(select, preferredValue)) {
-      select.value = preferredValue;
-    } else if (provider.model && this.hasModelOption(select, provider.model)) {
-      select.value = provider.model;
-    } else if (provider.model && this.hasModelOption(select, 'other')) {
-      select.value = 'other';
-      if (otherInput && !otherInput.value) otherInput.value = provider.model;
-    }
-
-    if (otherGroup) {
-      otherGroup.style.display = select.value === 'other' ? 'block' : 'none';
-    }
+    return llmModules.ProviderModelCatalog.restoreModelSelection(this, providerKey, select, preferredValue);
   }
 
-  /**
-   * Friendly labels for a provider's models, read from the option markup the
-   * app ships in index.html ("Claude Sonnet 4.6 (Balanced - $3/$15 per M)").
-   * The markup is the one place those labels live, so every model list — the
-   * provider tab, the Default Model tab, the ChatBox picker — reads them here
-   * rather than keeping a second copy. Headless callers get an empty map and
-   * fall back to the raw model id.
-   * @param {string} providerKey
-   * @returns {Map<string, string>} model id -> label
-   */
   getShippedModelLabels(providerKey) {
-    this.shippedModelLabels = this.shippedModelLabels || {};
-    if (this.shippedModelLabels[providerKey]) return this.shippedModelLabels[providerKey];
-
-    const labels = new Map();
-    if (typeof document === 'undefined') return labels;
-    const select = document.getElementById(`${providerKey}Model`);
-    if (!select) return labels;
-
-    // The pristine markup, even if the live select was already rebuilt from a
-    // refreshed list.
-    const template = document.createElement('template');
-    template.innerHTML = this.captureStaticModelOptions(providerKey, select);
-    template.content.querySelectorAll('option').forEach(option => {
-      if (option.value === 'other' || option.closest('#localSavedModelsOptgroup')) return;
-      const label = (option.textContent || '').trim();
-      if (option.value && label) labels.set(option.value, label);
-    });
-    this.shippedModelLabels[providerKey] = labels;
-    return labels;
+    return llmModules.ProviderModelCatalog.getShippedModelLabels(this, providerKey);
   }
 
-  /**
-   * Compact form of a model label for narrow controls: the shipped labels carry
-   * pricing or size notes in a trailing parenthetical.
-   */
-  shortenModelLabel(label, fallback = '') {
-    const text = String(label || '').trim();
-    const short = text.replace(/\s*\([^()]*\)\s*$/, '').trim();
-    return short || text || fallback;
+  shortenModelLabel(label, fallback) {
+    return llmModules.ProviderModelCatalog.shortenModelLabel(label, fallback);
   }
 
-  /**
-   * The one model catalog every model picker builds from.
-   *
-   * Each provider's list is its refreshed or shipped `availableModels` (or a
-   * legacy `models` map), plus any model the configuration names that the list
-   * does not: the provider's own default — which is how a model entered through
-   * "Other (specify below)" reaches the pickers — and the global default when it
-   * points at this provider. `extraModels` adds caller-specific ids, such as a
-   * ChatBox selection a refresh has since dropped from the list. Models listed
-   * in the provider's `disabledModels` are omitted unless `includeDisabled` is
-   * set, which keeps the settings tabs complete while the ChatBox picker shows
-   * only enabled models.
-   *
-   * @param {{includeDisabled?: boolean, extraModels?: Object<string, string[]>}} [options]
-   * @returns {Array<{providerKey: string, providerName: string, enabled: boolean,
-   *   defaultModel: string|null, models: Array<{id: string, label: string,
-   *   shortLabel: string, source: 'builtin'|'remote'|'custom'}>}>}
-   */
-  getModelCatalog(options = {}) {
-    const includeDisabled = options.includeDisabled === true;
-    const extraModels = options.extraModels || {};
-    const placeholders = new Set(['auto', 'other', 'custom', 'disabled']);
-    const catalog = [];
-
-    for (const [providerKey, provider] of Object.entries(this.providers || {})) {
-      if (!provider || (!includeDisabled && !provider.enabled)) continue;
-
-      const labels = this.getShippedModelLabels(providerKey);
-      const legacyLabels = provider.models && typeof provider.models === 'object' ? provider.models : null;
-      // Models the user unticked on the provider tab. The settings tabs need
-      // the full list; the ChatBox picker shows only the enabled ones.
-      const disabledModels = new Set(
-        includeDisabled ? [] : Array.isArray(provider.disabledModels) ? provider.disabledModels : []
-      );
-      const seen = new Set();
-      const models = [];
-      const add = (modelId, source) => {
-        if (typeof modelId !== 'string') return;
-        const id = modelId.trim();
-        if (!id || placeholders.has(id) || seen.has(id) || disabledModels.has(id)) return;
-        seen.add(id);
-        const label = labels.get(id) || legacyLabels?.[id] || id;
-        models.push({ id, label, shortLabel: this.shortenModelLabel(label, id), source });
-      };
-
-      const listed = legacyLabels
-        ? Object.keys(legacyLabels)
-        : Array.isArray(provider.availableModels)
-          ? provider.availableModels
-          : Array.isArray(provider.remoteModels)
-            ? provider.remoteModels
-            : [];
-      const listSource = provider.modelsSource === 'remote' ? 'remote' : 'builtin';
-      listed.forEach(modelId => add(modelId, listSource));
-
-      add(provider.model, 'custom');
-      if (this.modelTypes?.main?.provider === providerKey) add(this.modelTypes.main.model, 'custom');
-      (Array.isArray(extraModels[providerKey]) ? extraModels[providerKey] : []).forEach(modelId =>
-        add(modelId, 'custom')
-      );
-
-      catalog.push({
-        providerKey,
-        providerName: provider.name || providerKey,
-        enabled: Boolean(provider.enabled),
-        defaultModel: typeof provider.model === 'string' && provider.model ? provider.model : null,
-        models,
-      });
-    }
-
-    return catalog;
+  getModelCatalog(options) {
+    return llmModules.ProviderModelCatalog.getModelCatalog(this, options);
   }
 
-  /**
-   * Display form of one model, from the catalog's label source.
-   * @returns {{label: string, shortLabel: string}}
-   */
   describeModel(providerKey, modelId) {
-    const label = this.getShippedModelLabels(providerKey).get(modelId) || modelId || '';
-    return { label, shortLabel: this.shortenModelLabel(label, modelId || '') };
+    return llmModules.ProviderModelCatalog.describeModel(this, providerKey, modelId);
   }
 
-  /**
-   * Spinner state for a provider's refresh button.
-   */
   setModelRefreshBusy(providerKey, busy) {
-    const button = document.getElementById(`refresh${this.capitalizeProviderKey(providerKey)}ModelsBtn`);
-    if (button) {
-      button.disabled = !!busy;
-      button.innerHTML = busy ? '<i class="fas fa-sync fa-spin"></i> Refresh' : '<i class="fas fa-sync"></i> Refresh';
-    }
-    this.updateModelRefreshStatus(providerKey);
+    return llmModules.ProviderModelCatalog.setModelRefreshBusy(this, providerKey, busy);
   }
 
-  /**
-   * Render the "where this model list came from" line under a provider's
-   * model dropdown.
-   */
   updateModelRefreshStatus(providerKey) {
-    const statusEl = document.getElementById(`${providerKey}ModelsStatus`);
-    if (!statusEl) return;
-
-    const provider = this.providers[providerKey] || {};
-    const state = this.getModelRefreshState(providerKey);
-    statusEl.classList.remove('is-error', 'is-warning');
-
-    if (state.inFlight) {
-      statusEl.textContent = 'Refreshing model list…';
-      return;
-    }
-
-    if (state.lastError) {
-      statusEl.classList.add(state.unsupported ? 'is-warning' : 'is-error');
-      statusEl.textContent = state.unsupported
-        ? `${provider.name} does not publish a model list — using the built-in list.`
-        : `Model refresh failed: ${state.lastError}`;
-      return;
-    }
-
-    if (provider.modelsSource === 'remote' && provider.modelsUpdatedAt) {
-      const count = (provider.remoteModels || []).length;
-      const truncated = provider.modelsTruncated ? ` Showing the first ${this.maxAvailableModels}.` : '';
-      statusEl.textContent =
-        `${count} model${count === 1 ? '' : 's'} reported by ${provider.name}, ` +
-        `updated ${this.formatRelativeTime(provider.modelsUpdatedAt)}.${truncated}`;
-      return;
-    }
-
-    statusEl.textContent = 'Built-in model list. Models refresh automatically once credentials are saved.';
+    return llmModules.ProviderModelCatalog.updateModelRefreshStatus(this, providerKey);
   }
 
   formatRelativeTime(timestamp) {
-    const time = Date.parse(timestamp);
-    if (!Number.isFinite(time)) return 'recently';
-
-    const seconds = Math.max(0, Math.round((Date.now() - time) / 1000));
-    if (seconds < 60) return 'just now';
-
-    const minutes = Math.round(seconds / 60);
-    if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
-
-    const hours = Math.round(minutes / 60);
-    if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
-
-    const days = Math.round(hours / 24);
-    if (days <= 7) return `${days} day${days === 1 ? '' : 's'} ago`;
-
-    return new Date(time).toLocaleDateString();
+    return llmModules.ProviderModelCatalog.formatRelativeTime(timestamp);
   }
 
   async sendMessage(message, context = null, memoryContext = null) {
@@ -2606,176 +1664,28 @@ class LLMConfigManager {
     return null;
   }
 
-  /**
-   * Extract readable text from the content/reasoning shapes used by supported
-   * providers. Structured response envelopes continue to retain their native
-   * blocks; this helper is only used for the legacy plain-text return path.
-   */
   extractProviderText(value) {
-    if (typeof value === 'string') return value;
-    if (!value) return '';
-
-    if (Array.isArray(value)) {
-      return value.map(item => this.extractProviderText(item)).join('');
-    }
-
-    if (typeof value !== 'object') return '';
-    if (typeof value.text === 'string') return value.text;
-    if (typeof value.summary === 'string') return value.summary;
-    if (typeof value.content === 'string') return value.content;
-
-    return '';
+    return llmModules.ProviderResponses.extractProviderText(this, value);
   }
 
-  /**
-   * Preserve the historical <think> representation for ordinary text while
-   * making provider reasoning available even when the visible answer is empty.
-   */
-  formatProviderText(content, reasoning = null) {
-    const contentText = this.extractProviderText(content);
-    const reasoningText = this.extractProviderText(reasoning);
-
-    if (!reasoningText || contentText.includes('<think>')) return contentText;
-    return `<think>\n${reasoningText}\n</think>${contentText ? `\n${contentText}` : ''}`;
+  formatProviderText(content, reasoning) {
+    return llmModules.ProviderResponses.formatProviderText(this, content, reasoning);
   }
 
-  /**
-   * Normalize an OpenAI Chat Completions-compatible response.
-   *
-   * Contract: a normal prose completion returns a string. A completion with
-   * tool_calls, legacy function_call, refusal, or a non-terminal finish reason
-   * returns the native message fields plus { provider, finish_reason }.
-   */
-  normalizeOpenAICompatibleResponse(data, provider = 'openai') {
-    const choice = data?.choices?.[0];
-    const message = choice?.message;
-    if (!message || typeof message !== 'object') {
-      throw new Error(`Invalid response structure from ${provider}. Expected choices[0].message.`);
-    }
-
-    const reasoning = message.reasoning_content ?? message.reasoning ?? message.reasoning_details ?? null;
-    const formattedContent = this.formatProviderText(message.content, reasoning);
-    const hasToolCalls = Array.isArray(message.tool_calls)
-      ? message.tool_calls.length > 0
-      : Boolean(message.tool_calls);
-    const hasFunctionCall = Boolean(message.function_call);
-    const finishReason = choice.finish_reason ?? choice.finishReason ?? null;
-    const normalizedFinishReason = String(finishReason || '').toLowerCase();
-    const hasAbnormalFinish =
-      finishReason !== null && !['', 'stop', 'end_turn', 'stop_sequence'].includes(normalizedFinishReason);
-    const hasRefusal = Boolean(message.refusal);
-
-    if (!hasToolCalls && !hasFunctionCall && !hasAbnormalFinish && !hasRefusal) {
-      return formattedContent;
-    }
-
-    return {
-      ...message,
-      // Keep structured content parts intact; string/null content can safely use
-      // the reasoning-aware display form without changing tool-call structure.
-      content:
-        typeof message.content === 'string' || message.content === null || message.content === undefined
-          ? formattedContent
-          : message.content,
-      finish_reason: finishReason,
-      provider,
-    };
+  normalizeOpenAICompatibleResponse(data, provider) {
+    return llmModules.ProviderResponses.normalizeOpenAICompatibleResponse(this, data, provider);
   }
 
   normalizeLocalResponse(data) {
-    const normalizedResponse = this.normalizeOpenAICompatibleResponse(data, 'local');
-    if (typeof normalizedResponse !== 'string' || normalizedResponse.trim() !== '') {
-      return normalizedResponse;
-    }
-
-    console.warn('Local LLM returned empty content, this might indicate a model issue');
-    return 'I apologize, but the local LLM model returned an empty response. This could indicate:\n\n• The model is still loading or initializing\n• The model encountered an issue processing the request\n• The model requires different parameters\n\nPlease try:\n1. Waiting a moment and trying again\n2. Checking if the local LLM service is running properly\n3. Switching to a different LLM provider temporarily';
+    return llmModules.ProviderResponses.normalizeLocalResponse(this, data);
   }
 
-  /**
-   * Normalize an Anthropic Messages response while preserving mixed content
-   * blocks (including tool_use and thinking blocks) whenever protocol state is
-   * present.
-   */
   normalizeAnthropicResponse(data) {
-    if (!data || !Array.isArray(data.content)) {
-      throw new Error('Invalid response structure from Anthropic. Expected a content block array.');
-    }
-
-    const hasToolUse = data.content.some(block => block?.type === 'tool_use');
-    const stopReason = data.stop_reason ?? data.stopReason ?? null;
-    const normalizedStopReason = String(stopReason || '').toLowerCase();
-    const hasAbnormalStop = stopReason !== null && !['', 'end_turn', 'stop_sequence'].includes(normalizedStopReason);
-
-    if (hasToolUse || hasAbnormalStop) {
-      return {
-        ...data,
-        provider: 'anthropic',
-      };
-    }
-
-    const visibleText = data.content
-      .filter(block => block?.type === 'text')
-      .map(block => block.text || '')
-      .join('');
-    const reasoningText = data.content
-      .filter(block => block?.type === 'thinking')
-      .map(block => block.thinking || block.text || '')
-      .join('\n');
-    return this.formatProviderText(visibleText, reasoningText);
+    return llmModules.ProviderResponses.normalizeAnthropicResponse(this, data);
   }
 
-  /**
-   * Normalize a Gemini generateContent response. Function calls and abnormal
-   * finish states retain the complete first candidate, including its original
-   * content.parts array.
-   */
   normalizeGoogleResponse(data) {
-    const candidate = data?.candidates?.[0];
-    if (!candidate) {
-      const blockReason = data?.promptFeedback?.blockReason ?? data?.prompt_feedback?.block_reason;
-      if (blockReason) {
-        return {
-          ...data,
-          provider: 'google',
-          finishReason: blockReason,
-        };
-      }
-      throw new Error('Invalid response structure from Google API. Expected at least one candidate.');
-    }
-
-    const finishReason = candidate.finishReason ?? candidate.finish_reason ?? null;
-    const normalizedFinishReason = String(finishReason || '').toUpperCase();
-    const hasAbnormalFinish =
-      finishReason !== null && !['', 'STOP', 'END_TURN', 'STOP_SEQUENCE'].includes(normalizedFinishReason);
-    const parts = candidate.content?.parts;
-
-    if (!Array.isArray(parts)) {
-      return {
-        ...candidate,
-        content: { ...(candidate.content || {}), parts: [] },
-        provider: 'google',
-      };
-    }
-
-    const hasFunctionCall = parts.some(part => Boolean(part?.functionCall));
-
-    if (hasFunctionCall || hasAbnormalFinish) {
-      return {
-        ...candidate,
-        provider: 'google',
-      };
-    }
-
-    const visibleText = parts
-      .filter(part => typeof part?.text === 'string' && part.thought !== true)
-      .map(part => part.text)
-      .join('');
-    const reasoningText = parts
-      .filter(part => typeof part?.text === 'string' && part.thought === true)
-      .map(part => part.text)
-      .join('\n');
-    return this.formatProviderText(visibleText, reasoningText);
+    return llmModules.ProviderResponses.normalizeGoogleResponse(this, data);
   }
 
   getRequestTemperature(options = {}) {
@@ -2893,351 +1803,66 @@ class LLMConfigManager {
     return profiles ? profiles.getOutputTokens(providerKey, model, reasoningEffort, base) : base;
   }
 
-  // ==========================================
-  // Reasoning replay across a tool loop
-  // ==========================================
-
-  /**
-   * Index of the first message of the turn in progress. Reasoning state is only
-   * ever replayed inside this span: providers want it back within a turn, and
-   * some reject it from earlier ones.
-   *
-   * The ChatBox marks the user message that opened the turn
-   * (ConversationTranscriptService.createTurnStartMessage), because the round
-   * loop writes user-role messages of its own. Without the marker, the last user
-   * message that is not one of those loop messages is the boundary.
-   */
-  getCurrentTurnStart(conversationHistory = []) {
-    for (let index = conversationHistory.length - 1; index >= 0; index--) {
-      if (conversationHistory[index]?.__codexomicsTurnStart === true) return index + 1;
-    }
-    for (let index = conversationHistory.length - 1; index >= 0; index--) {
-      const message = conversationHistory[index];
-      if (message?.role !== 'user' || message.__codexomicsToolFeedback === true) continue;
-      const content = typeof message.content === 'string' ? message.content : '';
-      if (LOOP_MESSAGE_PREFIXES.some(prefix => content.startsWith(prefix))) continue;
-      return index + 1;
-    }
-    return 0;
+  getCurrentTurnStart(conversationHistory) {
+    return llmModules.ProviderTranscript.getCurrentTurnStart(conversationHistory);
   }
 
-  /**
-   * The reasoning state ConversationTranscriptService attached to an assistant
-   * tool-call message, when it came from the given provider family.
-   * @param {object} message
-   * @param {'anthropic'|'google'|'openai-compatible'} family
-   */
   getReasoningReplay(message, family) {
-    const state = message?.__codexomicsReasoning;
-    return state && typeof state === 'object' && state.family === family ? state : null;
+    return llmModules.ProviderTranscript.getReasoningReplay(message, family);
   }
 
-  historyHasReasoningReplay(conversationHistory = [], family) {
-    const turnStart = this.getCurrentTurnStart(conversationHistory);
-    return conversationHistory.slice(turnStart).some(message => this.getReasoningReplay(message, family));
+  historyHasReasoningReplay(conversationHistory, family) {
+    return llmModules.ProviderTranscript.historyHasReasoningReplay(this, conversationHistory, family);
   }
 
-  /**
-   * Pull the provider-native reasoning state out of a normalized tool-call
-   * response, for the transcript to carry into the next round:
-   * - Anthropic: `thinking` / `redacted_thinking` blocks with their signatures.
-   * - Gemini: the `thoughtSignature` on each functionCall part.
-   * - OpenAI-compatible: the raw `reasoning_content` string.
-   * Returns null when there is nothing a provider needs back.
-   */
   extractReasoningReplayState(response) {
-    if (!response || typeof response !== 'object') return null;
-    const provider = response.provider;
-
-    if (provider === 'anthropic' && Array.isArray(response.content)) {
-      const blocks = [];
-      for (const block of response.content) {
-        if (block?.type === 'thinking' && typeof block.signature === 'string' && block.signature) {
-          // The text may be empty (display "omitted"); the signature is what counts.
-          blocks.push({
-            type: 'thinking',
-            thinking: typeof block.thinking === 'string' ? block.thinking : '',
-            signature: block.signature,
-          });
-        } else if (block?.type === 'redacted_thinking' && typeof block.data === 'string' && block.data) {
-          blocks.push({ type: 'redacted_thinking', data: block.data });
-        }
-      }
-      return blocks.length > 0 ? { family: 'anthropic', blocks } : null;
-    }
-
-    if (provider === 'google') {
-      const parts = Array.isArray(response.content?.parts) ? response.content.parts : [];
-      const functionCalls = parts
-        .filter(part => part?.functionCall)
-        .map(part => ({
-          name: part.functionCall.name,
-          thoughtSignature: typeof part.thoughtSignature === 'string' ? part.thoughtSignature : null,
-        }));
-      return functionCalls.some(call => call.thoughtSignature) ? { family: 'google', functionCalls } : null;
-    }
-
-    if (OPENAI_COMPATIBLE_PROVIDERS[provider]) {
-      const reasoning = response.reasoning_content;
-      return typeof reasoning === 'string' && reasoning
-        ? { family: 'openai-compatible', provider, reasoningContent: reasoning }
-        : null;
-    }
-
-    return null;
+    return llmModules.ProviderTranscript.extractReasoningReplayState(OPENAI_COMPATIBLE_PROVIDERS, response);
   }
 
-  /**
-   * Run a provider request, and if the provider rejects the replayed reasoning
-   * state (a signature from an edited history, a model that does not accept
-   * reasoning_content), run it once more without it rather than failing the
-   * turn. Losing the thinking costs the model some context; failing costs the
-   * user the answer.
-   */
-  async withReasoningReplayFallback(family, conversationHistory, options, send) {
-    try {
-      return await send(options);
-    } catch (error) {
-      const message = String(error?.message || '');
-      const rejectedReplay =
-        !options?.omitReasoningReplay &&
-        error?.status === 400 &&
-        /thinking|signature|reasoning/i.test(message) &&
-        this.historyHasReasoningReplay(conversationHistory, family);
-      if (!rejectedReplay) throw error;
-      console.warn(`[LLM] The provider rejected the replayed reasoning state; retrying without it: ${message}`);
-      options?.onStreamReset?.();
-      return await send({ ...options, omitReasoningReplay: true });
-    }
+  withReasoningReplayFallback(family, conversationHistory, options, send) {
+    return llmModules.ProviderTranscript.withReasoningReplayFallback(this, family, conversationHistory, options, send);
   }
 
-  /**
-   * The canonical transcript as an OpenAI-compatible provider receives it. For a
-   * provider that wants reasoning back within a turn (DeepSeek), the turn's
-   * assistant tool-call messages gain `reasoning_content`; every other provider
-   * gets the transcript unchanged, as the same array.
-   */
-  toOpenAICompatibleMessages(providerKey, conversationHistory = [], options = {}) {
-    const spec = OPENAI_COMPATIBLE_PROVIDERS[providerKey];
-    if (!spec?.replayReasoningContent || options.omitReasoningReplay) return conversationHistory;
-    const turnStart = this.getCurrentTurnStart(conversationHistory);
-    let changed = false;
-    const messages = conversationHistory.map((message, index) => {
-      if (index < turnStart || message?.role !== 'assistant') return message;
-      const replay = this.getReasoningReplay(message, 'openai-compatible');
-      if (!replay || replay.provider !== providerKey) return message;
-      changed = true;
-      return { ...message, reasoning_content: replay.reasoningContent };
-    });
-    return changed ? messages : conversationHistory;
+  toOpenAICompatibleMessages(providerKey, conversationHistory, options) {
+    return llmModules.ProviderTranscript.toOpenAICompatibleMessages(
+      this,
+      OPENAI_COMPATIBLE_PROVIDERS,
+      providerKey,
+      conversationHistory,
+      options
+    );
   }
 
-  /** Gemini 3 and later validate thought signatures on function calls. */
   requiresGoogleThoughtSignatures(model) {
-    const match = /gemini-(\d+)/i.exec(String(model || ''));
-    return Boolean(match) && Number(match[1]) >= 3;
+    return llmModules.ProviderTranscript.requiresGoogleThoughtSignatures(model);
   }
 
-  /**
-   * Put each function call's thought signature back on the part it came from,
-   * matched by name in order. Gemini 3 rejects a current-turn function call
-   * whose step carries no signature at all; when the real one is gone (another
-   * provider produced the round, or the replay was refused) the first call of
-   * the step gets the validator bypass value Google documents for that case.
-   */
-  applyGoogleThoughtSignatures(message, functionCallParts, options = {}) {
-    const replay = options.omitReasoningReplay ? null : this.getReasoningReplay(message, 'google');
-    const pending = (replay?.functionCalls || []).filter(call => call.thoughtSignature).map(call => ({ ...call }));
-    for (const part of functionCallParts) {
-      const matchIndex = pending.findIndex(call => call.name === part.functionCall.name);
-      if (matchIndex === -1) continue;
-      part.thoughtSignature = pending[matchIndex].thoughtSignature;
-      pending.splice(matchIndex, 1);
-    }
-    // A signature whose call was not replayed (the loop rejected that call)
-    // still belongs to this step; the first replayed call carries it.
-    if (pending.length > 0 && functionCallParts.length > 0 && !functionCallParts[0].thoughtSignature) {
-      functionCallParts[0].thoughtSignature = pending[0].thoughtSignature;
-    }
-    const hasSignature = functionCallParts.some(part => part.thoughtSignature);
-    if (!hasSignature && functionCallParts.length > 0 && this.requiresGoogleThoughtSignatures(options.model)) {
-      functionCallParts[0].thoughtSignature = GOOGLE_THOUGHT_SIGNATURE_BYPASS;
-    }
+  applyGoogleThoughtSignatures(message, functionCallParts, options) {
+    return llmModules.ProviderTranscript.applyGoogleThoughtSignatures(this, message, functionCallParts, options);
   }
 
-  /**
-   * Translate the canonical transcript into Anthropic content blocks.
-   *
-   * The loop keeps one transcript in the OpenAI shape — assistant turns carry
-   * `tool_calls`, results come back as `tool` messages bound to a
-   * `tool_call_id`. Anthropic expresses the same protocol as `tool_use` /
-   * `tool_result` blocks, and it requires every tool_result for a turn to sit in
-   * one user message, ahead of any other content.
-   * @param {Array<object>} conversationHistory
-   * @returns {Array<object>} Anthropic messages (system excluded)
-   */
-  toAnthropicMessages(conversationHistory = [], options = {}) {
-    const messages = [];
-    let pendingToolResults = null;
-    const turnStart = options.omitReasoningReplay ? Infinity : this.getCurrentTurnStart(conversationHistory);
-
-    const flushToolResults = () => {
-      if (pendingToolResults) {
-        messages.push({ role: 'user', content: pendingToolResults });
-        pendingToolResults = null;
-      }
-    };
-
-    for (const [index, message] of conversationHistory.entries()) {
-      if (message.role === 'system') continue;
-
-      if (message.role === 'tool') {
-        const block = {
-          type: 'tool_result',
-          tool_use_id: message.tool_call_id,
-          content: String(message.content ?? ''),
-        };
-        if (pendingToolResults) pendingToolResults.push(block);
-        else pendingToolResults = [block];
-        continue;
-      }
-
-      flushToolResults();
-
-      if (message.role === 'assistant' && Array.isArray(message.tool_calls) && message.tool_calls.length > 0) {
-        // Thinking blocks go back first and byte-for-byte: Anthropic verifies
-        // the signature, and a tool loop with thinking on needs them returned.
-        const replay = index >= turnStart ? this.getReasoningReplay(message, 'anthropic') : null;
-        const blocks = replay ? replay.blocks.map(block => ({ ...block })) : [];
-        if (typeof message.content === 'string' && message.content.trim()) {
-          blocks.push({ type: 'text', text: message.content });
-        }
-        for (const call of message.tool_calls) {
-          blocks.push({
-            type: 'tool_use',
-            id: call.id,
-            name: call.function?.name,
-            input: this.parseToolArguments(call.function?.arguments),
-          });
-        }
-        messages.push({ role: 'assistant', content: blocks });
-        continue;
-      }
-
-      messages.push(message);
-    }
-
-    flushToolResults();
-    return messages;
+  toAnthropicMessages(conversationHistory, options) {
+    return llmModules.ProviderTranscript.toAnthropicMessages(this, conversationHistory, options);
   }
 
-  /**
-   * Translate the canonical transcript into Gemini `contents`.
-   * Native calls become functionCall parts and results become functionResponse
-   * parts; Gemini also wants the responses for one turn grouped together.
-   * @param {Array<object>} conversationHistory
-   * @returns {Array<object>} Gemini contents (system excluded)
-   */
-  toGoogleContents(conversationHistory = [], options = {}) {
-    const contents = [];
-    let pendingResponses = null;
-    const turnStart = this.getCurrentTurnStart(conversationHistory);
-
-    const flushResponses = () => {
-      if (pendingResponses) {
-        contents.push({ role: 'user', parts: pendingResponses });
-        pendingResponses = null;
-      }
-    };
-
-    for (const [index, message] of conversationHistory.entries()) {
-      if (message.role === 'system') continue;
-
-      if (message.role === 'tool') {
-        const part = {
-          functionResponse: {
-            name: message.name,
-            // Gemini requires an object here; tool content is a JSON string.
-            response: this.parseToolResponsePayload(message.content),
-          },
-        };
-        if (pendingResponses) pendingResponses.push(part);
-        else pendingResponses = [part];
-        continue;
-      }
-
-      flushResponses();
-
-      if (message.role === 'assistant' && Array.isArray(message.tool_calls) && message.tool_calls.length > 0) {
-        const parts = [];
-        if (typeof message.content === 'string' && message.content.trim()) {
-          parts.push({ text: message.content });
-        }
-        const functionCallParts = message.tool_calls.map(call => ({
-          functionCall: { name: call.function?.name, args: this.parseToolArguments(call.function?.arguments) },
-        }));
-        if (index >= turnStart) this.applyGoogleThoughtSignatures(message, functionCallParts, options);
-        parts.push(...functionCallParts);
-        contents.push({ role: 'model', parts });
-        continue;
-      }
-
-      // A null-content assistant turn would produce an invalid empty part.
-      const text = typeof message.content === 'string' ? message.content : '';
-      if (!text) continue;
-      contents.push({ role: message.role === 'assistant' ? 'model' : 'user', parts: [{ text }] });
-    }
-
-    flushResponses();
-    return contents;
+  toGoogleContents(conversationHistory, options) {
+    return llmModules.ProviderTranscript.toGoogleContents(this, conversationHistory, options);
   }
 
-  /** @returns {object} tool-call arguments, tolerating a malformed JSON string */
   parseToolArguments(argumentsValue) {
-    if (argumentsValue && typeof argumentsValue === 'object') return argumentsValue;
-    try {
-      const parsed = JSON.parse(argumentsValue || '{}');
-      return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch (error) {
-      return {};
-    }
+    return llmModules.ProviderTranscript.parseToolArguments(argumentsValue);
   }
 
-  /** @returns {object} tool-result payload as the object Gemini requires */
   parseToolResponsePayload(content) {
-    const text = String(content ?? '');
-    try {
-      const parsed = JSON.parse(text);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
-      return { result: parsed };
-    } catch (error) {
-      return { result: text };
-    }
+    return llmModules.ProviderTranscript.parseToolResponsePayload(content);
   }
 
-  buildAnthropicTools(options = {}) {
-    return this.getNativeFunctionTools(options).map(tool => ({
-      name: tool.function.name,
-      description: tool.function.description,
-      input_schema: tool.function.parameters,
-    }));
+  buildAnthropicTools(options) {
+    return llmModules.ProviderTranscript.buildAnthropicTools(this, options);
   }
 
-  buildGoogleFunctionDeclarations(options = {}) {
-    const toGoogleSchema = value => {
-      if (Array.isArray(value)) return value.map(toGoogleSchema);
-      if (!value || typeof value !== 'object') return value;
-      return Object.fromEntries(
-        Object.entries(value)
-          .filter(([key]) => !['additionalProperties', '$schema', '$id'].includes(key))
-          .map(([key, child]) => [key, toGoogleSchema(child)])
-      );
-    };
-    return this.getNativeFunctionTools(options).map(tool => ({
-      name: tool.function.name,
-      description: tool.function.description,
-      parameters: toGoogleSchema(tool.function.parameters),
-    }));
+  buildGoogleFunctionDeclarations(options) {
+    return llmModules.ProviderTranscript.buildGoogleFunctionDeclarations(this, options);
   }
 
   // ---------------------------------------------------------------------------
@@ -3899,215 +2524,47 @@ class LLMConfigManager {
     return this.normalizeOpenAICompatibleResponse(data, 'siliconflow');
   }
 
-  /**
-   * Check if an HTTP status code indicates a retryable error
-   */
-  /**
-   * Per-request wall-clock budget. A provider that accepts the connection and
-   * then never answers used to block the round loop forever: there was no
-   * timeout anywhere in the non-streaming paths.
-   * @returns {number} milliseconds, or 0 to disable
-   */
   getRequestTimeoutMs() {
-    const configured = this.configManager?.get('llm.requestTimeoutMs', DEFAULT_LLM_REQUEST_TIMEOUT_MS);
-    const parsed = Number(configured);
-    if (!Number.isFinite(parsed) || parsed < 0) return DEFAULT_LLM_REQUEST_TIMEOUT_MS;
-    return parsed;
+    return llmModules.ProviderRequestGuards.getRequestTimeoutMs(this);
   }
 
-  /**
-   * Build the signal a single provider request runs under: the caller's abort
-   * signal (the stop button) combined with the request timeout.
-   *
-   * AbortSignal.any() would cover the first half, but the result has to report
-   * *why* it aborted so a timeout is not misreported as a user cancellation.
-   * @param {{signal?: AbortSignal}} options
-   */
-  createRequestGuard(options = {}) {
-    const controller = new AbortController();
-    const cleanups = [];
-    let timedOut = false;
-
-    const external = options?.signal;
-    if (external) {
-      if (external.aborted) {
-        controller.abort(external.reason);
-      } else {
-        const onAbort = () => controller.abort(external.reason);
-        external.addEventListener('abort', onAbort, { once: true });
-        cleanups.push(() => external.removeEventListener('abort', onAbort));
-      }
-    }
-
-    const timeoutMs = this.getRequestTimeoutMs();
-    if (timeoutMs > 0 && !controller.signal.aborted) {
-      const timer = setTimeout(() => {
-        timedOut = true;
-        controller.abort(new Error(`LLM request timed out after ${timeoutMs}ms`));
-      }, timeoutMs);
-      cleanups.push(() => clearTimeout(timer));
-    }
-
-    return {
-      signal: controller.signal,
-      get timedOut() {
-        return timedOut;
-      },
-      timeoutMs,
-      dispose() {
-        for (const cleanup of cleanups) cleanup();
-      },
-    };
+  createRequestGuard(options) {
+    return llmModules.ProviderRequestGuards.createRequestGuard(this, options);
   }
 
-  /**
-   * Keep the guard alive through response consumption, including SSE and error bodies.
-   * @param {string} url
-   * @param {RequestInit} init
-   * @param {{signal?: AbortSignal}} options request options from the caller
-   */
-  async fetchWithGuards(url, init = {}, options = {}, consumeResponse = response => response) {
-    const guard = this.createRequestGuard(options);
-    try {
-      const response = await fetch(url, { ...init, signal: guard.signal });
-      const result = await consumeResponse(response, guard.signal);
-      guard.signal.throwIfAborted();
-      return result;
-    } catch (error) {
-      // A timeout aborts the same way a user cancellation does. Re-label it so
-      // the caller does not report "aborted by user" for a dead connection.
-      if (guard.timedOut) {
-        const timeoutError = new Error(`LLM request timed out after ${guard.timeoutMs}ms`);
-        timeoutError.name = 'TimeoutError';
-        timeoutError.isTimeout = true;
-        throw timeoutError;
-      }
-      throw error;
-    } finally {
-      guard.dispose();
-    }
+  fetchWithGuards(url, init, options, consumeResponse) {
+    return llmModules.ProviderRequestGuards.fetchWithGuards(this, url, init, options, consumeResponse);
   }
 
   isProviderTransportError(error) {
-    if (error?.name === 'NetworkError') return true;
-    if (error?.name !== 'TypeError') return false;
-    return /^(?:failed to fetch|fetch failed|load failed|networkerror when attempting to fetch resource|network request failed|terminated)\.?$/i.test(
-      error.message
-    );
+    return llmModules.ProviderRequestGuards.isProviderTransportError(error);
   }
 
   isRetryableError(status) {
-    const retryableStatuses = [
-      429, // Too Many Requests
-      500, // Internal Server Error
-      502, // Bad Gateway
-      503, // Service Unavailable
-      504, // Gateway Timeout
-      520, // Unknown Error (Cloudflare)
-      521, // Web Server Is Down (Cloudflare)
-      522, // Connection Timed Out (Cloudflare)
-      523, // Origin Is Unreachable (Cloudflare)
-      524, // A Timeout Occurred (Cloudflare)
-    ];
-    return retryableStatuses.includes(status);
+    return llmModules.ProviderRequestGuards.isRetryableError(status);
   }
 
-  /**
-   * Calculate exponential backoff delay with jitter
-   */
-  calculateRetryDelay(attempt, baseDelay = 1000, maxDelay = 30000) {
-    const exponentialDelay = Math.min(baseDelay * Math.pow(2, attempt - 1), maxDelay);
-    // Add jitter to prevent thundering herd
-    const jitter = Math.random() * 0.3 * exponentialDelay;
-    return Math.floor(exponentialDelay + jitter);
+  calculateRetryDelay(attempt, baseDelay, maxDelay) {
+    return llmModules.ProviderRequestGuards.calculateRetryDelay(attempt, baseDelay, maxDelay);
   }
 
-  /**
-   * Show user notification for retry status
-   */
   showRetryNotification(providerName, attempt, maxAttempts, delay) {
-    if (this.app && this.app.showNotification) {
-      const message = `${providerName} service temporarily unavailable. Retrying in ${Math.ceil(delay / 1000)}s (attempt ${attempt}/${maxAttempts})...`;
-      this.app.showNotification(message, 'warning', 3000);
-    } else {
-      console.warn(`🔄 [${providerName}] Retrying in ${delay}ms (attempt ${attempt}/${maxAttempts})`);
-    }
+    return llmModules.ProviderRequestGuards.showRetryNotification(this, providerName, attempt, maxAttempts, delay);
   }
 
   waitForProviderRetry(delay, signal) {
-    return new Promise((resolve, reject) => {
-      if (signal?.aborted) {
-        reject(signal.reason);
-        return;
-      }
-      const cancel = () => {
-        clearTimeout(timer);
-        reject(signal.reason);
-      };
-      const timer = setTimeout(() => {
-        signal?.removeEventListener('abort', cancel);
-        resolve();
-      }, delay);
-      signal?.addEventListener('abort', cancel, { once: true });
-    });
+    return llmModules.ProviderRequestGuards.waitForProviderRetry(delay, signal);
   }
 
-  /**
-   * Retry transient HTTP failures and allow one retry for a dropped connection.
-   */
-  async makeRequestWithRetry(requestFunction, providerName, responseProcessor, maxAttempts = 3, options = {}) {
-    let lastError;
-    let transportRetried = false;
-
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      try {
-        const response = await requestFunction();
-        return await responseProcessor(response);
-      } catch (error) {
-        lastError = error;
-
-        // A cancelled or timed-out request is never retried: the user already
-        // asked for it to stop, or the provider exceeded its request deadline.
-        if (
-          error?.name === 'AbortError' ||
-          error?.isTimeout ||
-          options?.signal?.aborted ||
-          options.retryTransient === false
-        ) {
-          throw error;
-        }
-
-        const isTransportFailure = this.isProviderTransportError(error);
-        if ((error.isRetryable || (isTransportFailure && !transportRetried)) && attempt < maxAttempts) {
-          if (isTransportFailure) transportRetried = true;
-          const delay = this.calculateRetryDelay(attempt);
-
-          console.warn(
-            `🔄 [${providerName}] ${isTransportFailure ? 'Network error' : `HTTP ${error.status} error`} on attempt ${attempt}. Retrying in ${delay}ms...`
-          );
-          this.showRetryNotification(providerName, attempt + 1, maxAttempts, delay);
-
-          await this.waitForProviderRetry(delay, options.signal);
-        } else {
-          // No more retries or non-retryable error
-          if (error.isRetryable) {
-            console.error(
-              `❌ [${providerName}] All ${maxAttempts} attempts failed. Service may be experiencing issues.`
-            );
-            if (this.app && this.app.showNotification) {
-              this.app.showNotification(
-                `${providerName} service is currently unavailable. Please try again later or switch to a different LLM provider.`,
-                'error',
-                5000
-              );
-            }
-          }
-          break;
-        }
-      }
-    }
-
-    throw lastError;
+  makeRequestWithRetry(requestFunction, providerName, responseProcessor, maxAttempts, options) {
+    return llmModules.ProviderRequestGuards.makeRequestWithRetry(
+      this,
+      requestFunction,
+      providerName,
+      responseProcessor,
+      maxAttempts,
+      options
+    );
   }
 
   async sendSiliconFlowMessageWithHistory(provider, conversationHistory, context, memoryContext = null, options = {}) {
@@ -4503,7 +2960,7 @@ You have access to tools that can:
 CRITICAL FUNCTION SELECTION RULES:
 - For ANY text-based search (gene names, products, descriptions): ALWAYS use 'search_features'
   Examples: "find DNA polymerase", "search for lacZ", "show ribosomal genes" → use search_features
-- For position-based searches: ONLY use 'get_nearby_features' 
+- For position-based searches: ONLY use 'get_nearby_features'
   Examples: "what's near position 12345", "features around coordinate 50000" → use get_nearby_features
 
 CRITICAL: When a user's request requires one of these actions, you MUST respond with ONLY a JSON object in this exact format:
@@ -4840,278 +3297,40 @@ Current context summary:
     return { providerKey, model };
   }
 
-  // ==========================================
-  // Custom Endpoint - Saved Models Management
-  // ==========================================
-
-  /**
-   * Get all saved configurations for the Custom Endpoint provider
-   * Returns an object keyed by user-defined name, each value contains:
-   * { baseUrl, model, apiKey, streamingSupport, savedAt }
-   */
   getLocalSavedConfigs() {
-    if (this.localSavedConfigs) return this.localSavedConfigs;
-    try {
-      const data = localStorage.getItem('localCustomConfigs');
-      return data ? JSON.parse(data) : {};
-    } catch (e) {
-      console.error('Error loading local saved configs:', e);
-      return {};
-    }
+    return llmModules.LocalProviderPanel.getLocalSavedConfigs(this);
   }
 
   persistLocalSavedConfigs(configs) {
-    this.localSavedConfigs = configs;
+    return llmModules.LocalProviderPanel.persistLocalSavedConfigs(this, configs);
   }
 
-  /**
-   * Refresh the saved configurations dropdown and the optgroup in the model select
-   */
   refreshLocalSavedConfigs() {
-    const configs = this.getLocalSavedConfigs();
-    const names = Object.keys(configs);
-
-    // Update the optgroup inside the main model select
-    const optgroup = document.getElementById('localSavedModelsOptgroup');
-    if (optgroup) {
-      optgroup.innerHTML = '';
-      if (names.length > 0) {
-        optgroup.style.display = '';
-        names.forEach(name => {
-          const option = document.createElement('option');
-          option.value = configs[name].model;
-          option.textContent = `${name} (${configs[name].model})`;
-          option.dataset.configName = name;
-          optgroup.appendChild(option);
-        });
-      } else {
-        optgroup.style.display = 'none';
-      }
-    }
-
-    // Update the saved configurations list dropdown
-    const listSelect = document.getElementById('localSavedConfigsList');
-    if (listSelect) {
-      listSelect.innerHTML = '<option value="" data-i18n-copy>-- Select a saved configuration --</option>';
-      names.forEach(name => {
-        const option = document.createElement('option');
-        option.value = name;
-        const cfg = configs[name];
-        const date = cfg.savedAt ? new Date(cfg.savedAt).toLocaleDateString() : '';
-        option.textContent = `${name} - ${cfg.model} @ ${cfg.baseUrl || 'default'}${date ? ` (${date})` : ''}`;
-        listSelect.appendChild(option);
-      });
-    }
+    return llmModules.LocalProviderPanel.refreshLocalSavedConfigs(this);
   }
 
-  /**
-   * Collect current Custom Endpoint form values into a config object
-   */
   collectLocalConfig() {
-    const config = {};
-
-    const nameField = document.getElementById('localConfigName');
-    if (nameField) config.name = nameField.value.trim();
-
-    const endpointField = document.getElementById('localEndpoint');
-    if (endpointField) config.baseUrl = endpointField.value;
-
-    const modelSelect = document.getElementById('localModel');
-    if (modelSelect) {
-      if (modelSelect.value === 'other') {
-        const otherInput = document.getElementById('localModelOther');
-        config.model = otherInput ? otherInput.value : '';
-      } else {
-        config.model = modelSelect.value;
-      }
-    }
-
-    const apiKeyField = document.getElementById('localApiKey');
-    if (apiKeyField) config.apiKey = apiKeyField.value;
-
-    const streamingField = document.getElementById('localStreamingSupport');
-    if (streamingField) config.streamingSupport = streamingField.checked;
-
-    return config;
+    return llmModules.LocalProviderPanel.collectLocalConfig();
   }
 
-  /**
-   * Apply a saved configuration to the Custom Endpoint form fields
-   */
   applyLocalConfig(config) {
-    const nameField = document.getElementById('localConfigName');
-    if (nameField) nameField.value = config.name || '';
-
-    const endpointField = document.getElementById('localEndpoint');
-    if (endpointField) endpointField.value = config.baseUrl || 'http://localhost:11434/v1';
-
-    const apiKeyField = document.getElementById('localApiKey');
-    if (apiKeyField) apiKeyField.value = config.apiKey || '';
-
-    const streamingField = document.getElementById('localStreamingSupport');
-    if (streamingField) streamingField.checked = !!config.streamingSupport;
-
-    // Set model: try to find it in the dropdown, otherwise use "other"
-    const modelSelect = document.getElementById('localModel');
-    const otherGroup = document.getElementById('localModelOtherGroup');
-    const otherInput = document.getElementById('localModelOther');
-
-    if (modelSelect && config.model) {
-      let found = false;
-      for (let i = 0; i < modelSelect.options.length; i++) {
-        if (modelSelect.options[i].value === config.model) {
-          modelSelect.value = config.model;
-          found = true;
-          break;
-        }
-      }
-      if (!found) {
-        modelSelect.value = 'other';
-        if (otherInput) otherInput.value = config.model;
-      }
-      // Show/hide the "other" input
-      if (otherGroup) {
-        otherGroup.style.display = modelSelect.value === 'other' ? 'block' : 'none';
-      }
-    }
+    return llmModules.LocalProviderPanel.applyLocalConfig(config);
   }
 
-  /**
-   * Save current Custom Endpoint settings as a named configuration
-   */
-  async saveLocalConfig() {
-    const config = this.collectLocalConfig();
-
-    if (!config.model) {
-      this.showNotification('Please select or enter a model name before saving', 'warning');
-      return;
-    }
-
-    const name = config.name;
-    if (!name) {
-      this.showNotification('Please enter a configuration name before saving', 'warning');
-      return;
-    }
-
-    const configs = this.getLocalSavedConfigs();
-
-    // Check for overwrite
-    if (configs[name]) {
-      if (!confirm(`Configuration "${name}" already exists. Overwrite?`)) {
-        return;
-      }
-    }
-
-    config.savedAt = new Date().toISOString();
-    configs[name] = config;
-    this.persistLocalSavedConfigs(configs);
-    this.refreshLocalSavedConfigs();
-
-    // Select the newly saved config in the list
-    const listSelect = document.getElementById('localSavedConfigsList');
-    if (listSelect) listSelect.value = name;
-
-    // Also update the active local provider so this.providers.local
-    // stays in sync with what the user just saved to the named config.
-    this.providers.local.model = config.model;
-    this.providers.local.baseUrl = config.baseUrl || this.providers.local.baseUrl;
-    this.providers.local.apiKey = config.apiKey ?? this.providers.local.apiKey;
-    this.providers.local.streamingSupport = config.streamingSupport ?? this.providers.local.streamingSupport;
-    this.syncDisabledModelsFromForm('local');
-    this.providers.local.enabled = this.resolveProviderEnabled('local', this.providers.local);
-
-    // Persist active provider and saved configs to ConfigManager
-    const result = await this.persistProviderConfiguration();
-    this.notifyConfigurationSave(result, `Configuration "${name}" saved`);
+  saveLocalConfig() {
+    return llmModules.LocalProviderPanel.saveLocalConfig(this);
   }
 
-  /**
-   * Clear the Custom Endpoint form for creating a new configuration
-   */
   newLocalConfig() {
-    // Clear all form fields
-    const nameField = document.getElementById('localConfigName');
-    if (nameField) nameField.value = '';
-
-    const endpointField = document.getElementById('localEndpoint');
-    if (endpointField) endpointField.value = 'http://localhost:11434/v1';
-
-    const modelSelect = document.getElementById('localModel');
-    if (modelSelect) modelSelect.value = 'qwen3:8b';
-
-    const otherGroup = document.getElementById('localModelOtherGroup');
-    if (otherGroup) otherGroup.style.display = 'none';
-
-    const otherInput = document.getElementById('localModelOther');
-    if (otherInput) otherInput.value = '';
-
-    const apiKeyField = document.getElementById('localApiKey');
-    if (apiKeyField) apiKeyField.value = '';
-
-    const streamingField = document.getElementById('localStreamingSupport');
-    if (streamingField) streamingField.checked = true;
-
-    // Deselect in the saved configs dropdown
-    const listSelect = document.getElementById('localSavedConfigsList');
-    if (listSelect) listSelect.value = '';
-
-    // Focus on the name field for immediate input
-    if (nameField) nameField.focus();
-
-    this.showNotification('Form cleared — enter a name and configure your new endpoint', 'info');
+    return llmModules.LocalProviderPanel.newLocalConfig(this);
   }
 
-  /**
-   * Load a selected configuration from the dropdown and apply it
-   */
   loadLocalConfig() {
-    const listSelect = document.getElementById('localSavedConfigsList');
-    if (!listSelect || !listSelect.value) {
-      this.showNotification('Please select a configuration to load', 'warning');
-      return;
-    }
-
-    const configName = listSelect.value;
-    const configs = this.getLocalSavedConfigs();
-    const config = configs[configName];
-
-    if (!config) {
-      this.showNotification(`Configuration "${configName}" not found`, 'error');
-      return;
-    }
-
-    // Ensure the name field is present (backward compatibility for old data)
-    if (!config.name) {
-      config.name = configName;
-    }
-
-    this.applyLocalConfig(config);
-    this.showNotification(`Configuration "${configName}" loaded`, 'success');
+    return llmModules.LocalProviderPanel.loadLocalConfig(this);
   }
 
-  /**
-   * Delete a selected configuration from the saved list
-   */
-  async deleteLocalConfig() {
-    const listSelect = document.getElementById('localSavedConfigsList');
-    if (!listSelect || !listSelect.value) {
-      this.showNotification('Please select a configuration to delete', 'warning');
-      return;
-    }
-
-    const configName = listSelect.value;
-    if (!confirm(`Delete configuration "${configName}"?`)) {
-      return;
-    }
-
-    const configs = this.getLocalSavedConfigs();
-    delete configs[configName];
-    this.persistLocalSavedConfigs(configs);
-    this.refreshLocalSavedConfigs();
-
-    // Sync deletion to ConfigManager
-    const result = await this.persistProviderConfiguration();
-    this.notifyConfigurationSave(result, `Configuration "${configName}" deleted`);
+  deleteLocalConfig() {
+    return llmModules.LocalProviderPanel.deleteLocalConfig(this);
   }
 
   /**

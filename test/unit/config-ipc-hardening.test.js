@@ -1,3 +1,4 @@
+import { readIpcSource } from '../helpers/ipc-source.js';
 import { describe, expect, it } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -22,7 +23,7 @@ describe('ConfigManager IPC hardening', () => {
 
   it('exposes config persistence through preload and main IPC', () => {
     const preload = fs.readFileSync(PRELOAD, 'utf8');
-    const ipcHandlers = fs.readFileSync(IPC_HANDLERS, 'utf8');
+    const ipcHandlers = readIpcSource(IPC_HANDLERS);
 
     expect(preload).toContain("'config:load'");
     expect(preload).toContain("'config:save'");

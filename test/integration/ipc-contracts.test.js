@@ -1,3 +1,4 @@
+import { readIpcSource } from '../helpers/ipc-source.js';
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -10,7 +11,7 @@ const PRELOAD_JS = path.join(process.cwd(), 'src', 'preload.js');
 function readAllIpcSources() {
   let content = '';
   if (fs.existsSync(MAIN_JS)) content += fs.readFileSync(MAIN_JS, 'utf-8') + '\n';
-  if (fs.existsSync(IPC_HANDLERS_JS)) content += fs.readFileSync(IPC_HANDLERS_JS, 'utf-8') + '\n';
+  if (fs.existsSync(IPC_HANDLERS_JS)) content += readIpcSource(IPC_HANDLERS_JS) + '\n';
   return content;
 }
 

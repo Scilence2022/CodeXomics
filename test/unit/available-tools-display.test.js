@@ -25,6 +25,8 @@ function loadChatManagerClass(i18nManager) {
   vm.createContext(sandbox);
   const requestLanguagePath = path.join(process.cwd(), 'src/renderer/modules/chat/services/RequestLanguage.js');
   vm.runInContext(fs.readFileSync(requestLanguagePath, 'utf8'), sandbox, { filename: 'RequestLanguage.js' });
+  const catalog = path.join(path.dirname(CHAT_MANAGER_PATH), 'chat/services/ToolCatalogView.js');
+  vm.runInContext(fs.readFileSync(catalog, 'utf8'), sandbox, { filename: catalog });
   const src = fs.readFileSync(CHAT_MANAGER_PATH, 'utf8') + '\nglobalThis.__ChatManager = ChatManager;';
   vm.runInContext(src, sandbox, { filename: 'ChatManager.js' });
   return sandbox.__ChatManager;

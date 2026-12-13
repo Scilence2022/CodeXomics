@@ -1,3 +1,4 @@
+import { readIpcSource } from '../helpers/ipc-source.js';
 import { describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -59,7 +60,7 @@ describe('benchmark runtime hardening', () => {
   });
 
   it('sets ChatBox working directory through path-info IPC in hardened renderer', () => {
-    const source = readSource('src/renderer/modules/ChatManager.js');
+    const source = readSource('src/renderer/modules/chat/services/WorkspaceFileService.js');
     const methodStart = source.indexOf('async setWorkingDirectory');
     const methodEnd = source.indexOf('/**\n   * Get current working directory', methodStart);
     const methodSource = source.slice(methodStart, methodEnd);
@@ -153,7 +154,7 @@ describe('benchmark runtime hardening', () => {
   });
 
   it('path info IPC returns file and directory type metadata', () => {
-    const source = readSource('src/main/ipc-handlers.js');
+    const source = readIpcSource();
 
     expect(source).toContain('isDirectory: stats.isDirectory()');
     expect(source).toContain('isFile: stats.isFile()');

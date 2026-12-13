@@ -11,7 +11,10 @@ const security = require('../../src/main/security-utils');
 const readSource = relativePath => fs.readFileSync(new URL(relativePath, import.meta.url), 'utf8');
 const mainSource = readSource('../../src/main/project-ipc.js');
 const preloadSource = readSource('../../src/preload.js');
-const rendererSource = readSource('../../src/renderer/modules/ProjectManagerWindow.js');
+const rendererSource = [
+  readSource('../../src/renderer/modules/ProjectPersistenceService.js'),
+  readSource('../../src/renderer/modules/ProjectManagerWindow.js'),
+].join('\n');
 
 describe('Project Manager file import and persistence', () => {
   let workspace;

@@ -5,11 +5,11 @@
  * safely when a provider cannot stream.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
+import { rendererSource } from '../helpers/renderer-scripts.js';
 import fs from 'fs';
 import path from 'path';
 
 const STREAM_CLIENT_PATH = path.join(process.cwd(), 'src/renderer/modules/LLMStreamClient.js');
-const LLM_CONFIG_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/LLMConfigManager.js');
 
 /**
  * Load both modules into one scope so LLMConfigManager resolves the
@@ -17,7 +17,7 @@ const LLM_CONFIG_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/L
  */
 function loadLLMConfigManager() {
   const streamCode = fs.readFileSync(STREAM_CLIENT_PATH, 'utf-8');
-  const configCode = fs.readFileSync(LLM_CONFIG_MANAGER_PATH, 'utf-8');
+  const configCode = rendererSource('modules/LLMConfigManager.js', 'llm');
   return new Function(`${streamCode}\n${configCode}\nreturn LLMConfigManager;`)();
 }
 

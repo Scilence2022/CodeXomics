@@ -15,7 +15,9 @@ describe('Menu Builder Module', () => {
   let rendererContent;
 
   beforeAll(() => {
-    content = fs.readFileSync(MB_PATH, 'utf-8');
+    content = ['menu-builder', 'menus/genome', 'menus/tool-window']
+      .map(file => fs.readFileSync(path.join(path.dirname(MB_PATH), file + '.js'), 'utf8'))
+      .join('\n');
     indexHtml = fs.readFileSync(INDEX_PATH, 'utf-8');
     rendererContent = fs.readFileSync(RENDERER_PATH, 'utf-8');
   });

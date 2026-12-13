@@ -85,6 +85,11 @@ function harness(platform = 'darwin', savedProjects = {}) {
     setTimeout,
     clearTimeout,
     require: name => {
+      if (name.startsWith('./menus/')) {
+        const child = { ...context, module: { exports: {} } };
+        vm.runInNewContext(source('src/main/' + name.slice(2) + '.js'), child);
+        return child.module.exports;
+      }
       if (name === 'electron') {
         return {
           Menu: menus,
@@ -98,9 +103,9 @@ function harness(platform = 'darwin', savedProjects = {}) {
         };
       }
       if (name === 'fs') return { promises: { readFile: async () => JSON.stringify(savedProjects) } };
-      if (name === './security-utils') return { rememberApprovedDialogPaths: vi.fn() };
+      if (name === './security-utils' || name === '../security-utils') return { rememberApprovedDialogPaths: vi.fn() };
       if (name === './project-manager-dispatch') return { dispatchProjectManagerAction: dispatch };
-      if (name === './updater') return { checkForUpdates: vi.fn() };
+      if (name === './updater' || name === '../updater') return { checkForUpdates: vi.fn() };
       if (name === './workspace-host-manager') {
         return {
           getActiveWindowIdForHost: win => (win === host ? handle.windowId : null),
@@ -137,6 +142,17 @@ function flatten(items) {
 
 for (const platform of ['darwin', 'win32', 'linux']) {
   describe(`Main menu behavior (${platform})`, () => {
+    it('keeps existing menu items connected to updated window callbacks', () => {
+      const h = harness(platform);
+      const item = h.find('New Window');
+      const createWindow = vi.fn();
+      h.builder.setMenuDependencies({ createWindow });
+      h.builder.setMenuDependencies({ createWindow: undefined });
+      item.click();
+      expect(createWindow).toHaveBeenCalledOnce();
+      expect(h.dependencies.createWindow).not.toHaveBeenCalled();
+    });
+
     it('has unique accelerators, including native role shortcuts', () => {
       const h = harness(platform);
       const seen = new Map();

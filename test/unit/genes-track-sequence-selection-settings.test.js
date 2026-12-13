@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import TrackRenderer from '../../src/renderer/modules/TrackRenderer.js';
 
-const CM_PATH = path.join(process.cwd(), 'src/renderer/modules/ChatManager.js');
+const CM_PATH = path.join(process.cwd(), 'src/renderer/modules/chat/services/ChatTrackSettings.js');
 const MCP_TRACK_SETTINGS_PATH = path.join(process.cwd(), 'src/mcp-tools/track/TrackSettingsTools.js');
 
 describe('Genes track sequence selection settings', () => {

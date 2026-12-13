@@ -1,3 +1,4 @@
+/* global ProjectPersistenceService */
 /**
  * ProjectManagerWindow - core class for the standalone project manager window
  * A feature module designed specifically for the project manager window
@@ -1288,48 +1289,13 @@ class ProjectManagerWindow {
     console.log(`📁 Created folder: ${folderName} at path: ${newPath.join('/')}`);
   }
 
-  async saveProjectAsXML(isAutoSave = false, forceDialog = false, project = this.currentProject) {
-    if (!project) return null;
-    this.projectRevisions ??= new WeakMap();
-    const revision = this.projectRevisions.get(project);
-    const api = window.electronAPI;
-    try {
-      this.xmlHandler ??= new ProjectXMLHandler();
-      const xmlContent = this.xmlHandler.projectToXML(project);
-      const existingPath = project.projectFilePath || project.xmlFilePath;
-      const direct = !forceDialog && existingPath && api?.saveProjectFileDirect;
-      const result = direct
-        ? await api.saveProjectFileDirect(existingPath, xmlContent)
-        : await api.saveProjectFile(project.xmlFileName || `${project.name}.prj.GAI`, xmlContent);
-      if (result?.canceled) return null;
-      if (!result?.success || !result.filePath) throw new Error(result?.error || 'Project file was not saved');
+  get persistence() {
+    this.persistenceService ??= new ProjectPersistenceService(this);
+    return this.persistenceService;
+  }
 
-      // Direct writes never redirect a later Save As to the old destination.
-      if (!direct) {
-        project.projectFilePath = result.filePath;
-        project.xmlFilePath = result.filePath;
-        project.xmlFileName = ProjectUtils.getBaseName(result.filePath);
-        if (project.filePath) project.filePath = result.filePath;
-      }
-      if (this.projectRevisions.get(project) === revision) {
-        project.hasUnsavedChanges = false;
-        delete project.justLoaded;
-        if (this.currentProject === project) this.updateSaveButtonState();
-      }
-      if (!direct && this.currentProject === project) await this.notifyProjectChange(project);
-      // Persist the final destination and dirty state, including edits that
-      // arrived while the file write was pending.
-      if (!(await this.saveProjects())) return null;
-      if (!isAutoSave && this.currentProject === project && !project.hasUnsavedChanges) {
-        this.showNotification('Project saved successfully', 'success');
-      }
-      return result.filePath;
-    } catch (error) {
-      project.hasUnsavedChanges = true;
-      if (this.currentProject === project) this.updateSaveButtonState();
-      this.showNotification(`Failed to save project "${project.name}": ${error.message}`, 'error');
-      return null;
-    }
+  saveProjectAsXML(isAutoSave = false, forceDialog = false, project = this.currentProject) {
+    return this.persistence.saveProjectAsXML(isAutoSave, forceDialog, project);
   }
 
   /**
@@ -1337,7 +1303,7 @@ class ProjectManagerWindow {
    */
   async saveCurrentProject() {
     if (!this.currentProject) {
-      if (this.projectListSaveState === 'failed') {
+      if (this.persistence.projectListSaveState === 'failed') {
         if (await this.saveProjects()) this.showNotification('Project list saved', 'success');
       } else {
         this.showNotification('No project to save', 'warning');
@@ -1924,140 +1890,28 @@ class ProjectManagerWindow {
 
   // ====== Data persistence ======
 
-  async saveProjects() {
-    const attempt = (this.projectListSaveAttempt || 0) + 1;
-    this.projectListSaveAttempt = attempt;
-    this.projectListSaveState = 'pending';
-    try {
-      const projectsData = {
-        projects: Object.fromEntries(this.projects),
-        recentProjects: this.recentProjects,
-        lastSaved: new Date().toISOString(),
-      };
-
-      if (window.electronAPI && window.electronAPI.saveProjectsData) {
-        const result = await window.electronAPI.saveProjectsData(projectsData);
-        if (!result?.success) {
-          throw new Error(result?.error || 'Project storage returned no result');
-        }
-      } else {
-        // In a browser environment, save to localStorage
-        localStorage.setItem('genomeExplorer_projects', JSON.stringify(projectsData));
-      }
-
-      if (attempt === this.projectListSaveAttempt) {
-        this.projectListSaveState = 'saved';
-        this.updateSaveButtonState();
-        await this.updateRecentProjectsMenu();
-      }
-      return true;
-    } catch (error) {
-      console.error('Error saving projects:', error);
-      if (attempt === this.projectListSaveAttempt) {
-        this.projectListSaveState = 'failed';
-        this.updateSaveButtonState();
-        this.showNotification(`Could not save project changes: ${error.message}. Press Ctrl/Cmd+S to retry.`, 'error');
-      }
-      return false;
-    }
+  saveProjects() {
+    return this.persistence.saveProjects();
   }
 
-  async saveProjectAndAutoUpdateFile(project = this.currentProject) {
-    const needsFile = project?.projectFilePath || project?.xmlFilePath;
-    if (!needsFile) return this.saveProjects();
-    this.markProjectAsModified(project);
-    const saved = await this.saveProjectAsXML(true, false, project);
-    if (!saved && project.hasUnsavedChanges) await this.saveProjects();
-    return Boolean(saved);
+  saveProjectAndAutoUpdateFile(project = this.currentProject) {
+    return this.persistence.saveProjectAndAutoUpdateFile(project);
   }
 
-  async loadProjects() {
-    if (this.projectListSaveState === 'failed' || this.projectListSaveState === 'pending') {
-      this.showNotification('Save your current project changes before reloading the project list', 'warning');
-      return false;
-    }
-    try {
-      let projectsData = null;
-
-      if (window.electronAPI && window.electronAPI.loadProjectsData) {
-        const result = await window.electronAPI.loadProjectsData();
-        if (!result?.success) throw new Error(result?.error || 'Project storage returned no result');
-        if (result.data) {
-          projectsData = JSON.parse(result.data);
-        }
-      } else {
-        // In a browser environment, load from localStorage
-        const data = localStorage.getItem('genomeExplorer_projects');
-        if (data) {
-          projectsData = JSON.parse(data);
-        }
-      }
-
-      if (projectsData && projectsData.projects) {
-        this.projects = new Map(Object.entries(projectsData.projects));
-        // Earlier Save As versions updated only xmlFilePath.
-        for (const project of this.projects.values()) {
-          if (project?.xmlFilePath) project.projectFilePath = project.xmlFilePath;
-        }
-        this.recentProjects = projectsData.recentProjects || [];
-
-        // Update the menu with recent projects
-        await this.updateRecentProjectsMenu();
-      }
-
-      console.log(`Loaded ${this.projects.size} projects`);
-      return true;
-    } catch (error) {
-      console.error('Error loading projects:', error);
-      this.showNotification(`Could not load the project list: ${error.message}`, 'error');
-      return false;
-    }
+  loadProjects() {
+    return this.persistence.loadProjects();
   }
 
-  /**
-   * Add to recent projects
-   */
   addToRecentProjects(projectId) {
-    this.recentProjects = this.recentProjects.filter(id => id !== projectId);
-    this.recentProjects.unshift(projectId);
-    this.recentProjects = this.recentProjects.slice(0, 10); // keep only the 10 most recent
+    this.persistence.addToRecentProjects(projectId);
   }
 
-  /**
-   * Clear recent projects
-   */
-  async clearRecentProjects() {
-    this.recentProjects = [];
-    if (!(await this.saveProjects())) return;
-    this.showNotification('Recent projects cleared', 'success');
-    console.log('Recent projects cleared');
+  clearRecentProjects() {
+    return this.persistence.clearRecentProjects();
   }
 
-  /**
-   * Update the recent-projects menu
-   */
-  async updateRecentProjectsMenu() {
-    try {
-      if (!window.electronAPI || !window.electronAPI.updateRecentProjects) {
-        return;
-      }
-
-      // Convert recent project IDs to project objects with needed info
-      const recentProjectsData = this.recentProjects
-        .map(id => this.projects.get(id))
-        .filter(project => project != null)
-        .map(project => ({
-          id: project.id,
-          name: project.name,
-          filePath: project.projectFilePath || project.xmlFilePath || project.filePath,
-          location: project.location,
-        }));
-
-      await window.electronAPI.updateRecentProjects(recentProjectsData);
-      console.log('Recent projects menu updated');
-    } catch (error) {
-      console.error('Error updating recent projects menu:', error);
-    }
+  updateRecentProjectsMenu() {
+    return this.persistence.updateRecentProjectsMenu();
   }
 
   // ====== Utility functions (delegating to the shared ProjectUtils module) ======
@@ -5598,16 +5452,8 @@ To view this file, click "Open in Main Window".`;
     }
   }
 
-  /**
-   * Mark project as modified
-   */
   markProjectAsModified(project = this.currentProject) {
-    if (!project) return;
-    this.projectRevisions ??= new WeakMap();
-    this.projectRevisions.set(project, (this.projectRevisions.get(project) || 0) + 1);
-    project.hasUnsavedChanges = true;
-    project.modified = new Date().toISOString();
-    if (this.currentProject === project) this.updateSaveButtonState();
+    this.persistence.markProjectAsModified(project);
   }
 
   /**
@@ -5615,7 +5461,7 @@ To view this file, click "Open in Main Window".`;
    * selector) and on the dedicated status-bar indicator.
    */
   updateSaveButtonState() {
-    const listSaveFailed = this.projectListSaveState === 'failed';
+    const listSaveFailed = this.persistence.projectListSaveState === 'failed';
     const hasChanges = listSaveFailed || !!this.currentProject?.hasUnsavedChanges;
 
     document.querySelectorAll('.btn-save-project').forEach(btn => {

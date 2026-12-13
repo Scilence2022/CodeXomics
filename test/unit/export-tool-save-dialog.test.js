@@ -1,3 +1,4 @@
+import ChatManager from '../../src/renderer/modules/ChatManager.js';
 import { describe, expect, it } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -60,16 +61,6 @@ function createHarness({ benchmark = false, dialogResult = { canceled: true } } 
 
   const FileOperationService = loadFileOperationService(electronAPI);
   return { service: new FileOperationService(app, chatManager), calls };
-}
-
-function loadExportDataClass() {
-  const source = fs.readFileSync(path.join(process.cwd(), 'src/renderer/modules/ChatManager.js'), 'utf8');
-  const start = source.indexOf('  async exportData(params = {}) {');
-  const end = source.indexOf('\n  /**\n   * Open the export configuration dialog', start);
-  if (start === -1 || end === -1) throw new Error('Unable to extract ChatManager.exportData');
-  const methods = source.slice(start, end);
-  // eslint-disable-next-line no-new-func -- loads the real source methods into an isolated class
-  return new Function(`return class ExportDataSupport {\n${methods}\n}`)();
 }
 
 const EXPORT_TOOLS = [
@@ -142,8 +133,7 @@ describe('export tools never block on a save dialog', () => {
 
   it('routes export_data through the same non-interactive export path', async () => {
     const { service, calls } = createHarness();
-    const ExportDataSupport = loadExportDataClass();
-    const manager = new ExportDataSupport();
+    const manager = Object.create(ChatManager.prototype);
     manager.services = { file: service };
 
     const formats = [
@@ -167,8 +157,7 @@ describe('export tools never block on a save dialog', () => {
 
   it('export_data fails fast during benchmark automation instead of opening a dialog', async () => {
     const { service, calls } = createHarness({ benchmark: true });
-    const ExportDataSupport = loadExportDataClass();
-    const manager = new ExportDataSupport();
+    const manager = Object.create(ChatManager.prototype);
     manager.services = { file: service };
 
     await expect(manager.exportData({})).rejects.toThrow(/during benchmark automation/);
@@ -177,8 +166,7 @@ describe('export tools never block on a save dialog', () => {
 
   it('export_data returns a region FASTA inline when no destination is given', async () => {
     const { service, calls } = createHarness();
-    const ExportDataSupport = loadExportDataClass();
-    const manager = new ExportDataSupport();
+    const manager = Object.create(ChatManager.prototype);
     manager.services = { file: service };
     manager.app = { getSequenceForRegion: async () => 'ATGAAACGC' };
 
@@ -191,8 +179,7 @@ describe('export tools never block on a save dialog', () => {
 
   it('export_data writes a region FASTA when a destination is given', async () => {
     const { service, calls } = createHarness();
-    const ExportDataSupport = loadExportDataClass();
-    const manager = new ExportDataSupport();
+    const manager = Object.create(ChatManager.prototype);
     manager.services = { file: service };
     manager.app = { getSequenceForRegion: async () => 'ATGAAACGC' };
 

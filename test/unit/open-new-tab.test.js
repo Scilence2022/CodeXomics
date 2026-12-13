@@ -1,3 +1,4 @@
+import ChatManager from '../../src/renderer/modules/ChatManager.js';
 /**
  * open_new_tab tool contract tests
  */
@@ -14,16 +15,6 @@ const settingsPath = path.join(process.cwd(), 'src/renderer/modules/ChatBoxSetti
 // The multi-tab controls are rendered in the Agent Settings modal (Execution tab); their
 // defaults and normalisation still live in ChatBoxSettingsManager, which owns the storage.
 const agentSettingsMarkupPath = path.join(process.cwd(), 'src/renderer/index.html');
-
-function loadOpenNewTabHarness() {
-  const managerPath = path.join(process.cwd(), 'src/renderer/modules/ChatManager.js');
-  const content = fs.readFileSync(managerPath, 'utf-8');
-  const methodStart = content.indexOf('  async openNewTab(params) {');
-  const methodEnd = content.indexOf('\n  // NOTE: switchToTab', methodStart);
-  const methodSource = content.substring(methodStart, methodEnd);
-
-  return new Function(`return class OpenNewTabHarness {\n${methodSource}\n}`)();
-}
 
 function loadTabManagerClass() {
   const managerPath = path.join(process.cwd(), 'src/renderer/modules/TabManager.js');
@@ -85,7 +76,6 @@ describe('open_new_tab tool', () => {
   });
 
   it('preserves a custom title when creating a tab for the current view', async () => {
-    const OpenNewTabHarness = loadOpenNewTabHarness();
     let receivedTitle = null;
     window.genomeBrowser = {
       tabManager: {
@@ -97,14 +87,13 @@ describe('open_new_tab tool', () => {
       },
     };
 
-    const result = await new OpenNewTabHarness().openNewTab({ title: 'Comparison View' });
+    const result = await Object.create(ChatManager.prototype).openNewTab({ title: 'Comparison View' });
 
     expect(receivedTitle).toBe('Comparison View');
     expect(result).toMatchObject({ success: true, tabId: 'tab-2', title: 'Comparison View' });
   });
 
   it('reports the generated tab title and rejects failed tab creation', async () => {
-    const OpenNewTabHarness = loadOpenNewTabHarness();
     window.genomeBrowser = {
       tabManager: {
         tabStates: new Map([['tab-3', { title: 'U00096:1-1,000' }]]),
@@ -112,11 +101,11 @@ describe('open_new_tab tool', () => {
       },
     };
 
-    const result = await new OpenNewTabHarness().openNewTab({});
+    const result = await Object.create(ChatManager.prototype).openNewTab({});
     expect(result.title).toBe('U00096:1-1,000');
 
     window.genomeBrowser.tabManager.createNewTab = () => null;
-    await expect(new OpenNewTabHarness().openNewTab({})).rejects.toThrow('did not create a new tab');
+    await expect(Object.create(ChatManager.prototype).openNewTab({})).rejects.toThrow('did not create a new tab');
   });
 
   it('carries the requested chromosome into position-based tab state', () => {

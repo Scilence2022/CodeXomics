@@ -1,3 +1,4 @@
+import { readIpcSource } from '../helpers/ipc-source.js';
 /**
  * Settings window (SettingsCenter).
  *
@@ -459,9 +460,9 @@ describe('Settings entry points', () => {
   const read = file => fs.readFileSync(path.join(process.cwd(), file), 'utf8');
 
   it('binds Cmd/Ctrl+, to the Settings window', () => {
-    const menu = read('src/main/menu-builder.js');
+    const menu = read('src/main/menus/genome.js');
     expect(menu).toMatch(
-      /label: 'Settings…',\s*accelerator: 'Cmd\+,',\s*click: \(\) => \{\s*sendToCurrentMainWindow\('open-settings'\)/
+      /label: 'Settings…',\s*accelerator: 'Cmd\+,',\s*click: \(\) => \{\s*deps\.sendToCurrentMainWindow\('open-settings'\)/
     );
     expect(menu).toContain("accelerator: 'Ctrl+,'");
   });
@@ -471,7 +472,7 @@ describe('Settings entry points', () => {
     expect(preload).toContain("'open-settings'");
     expect(preload).toContain("'open-blast-config-window'");
     expect(preload).toContain("'open-blast-downloader-window'");
-    expect(read('src/main/ipc-handlers.js')).toContain("ipcMain.on('open-blast-config-window'");
+    expect(readIpcSource()).toContain("ipcMain.on('open-blast-config-window'");
     expect(read('src/renderer/renderer-modular.js')).toContain("ipcRenderer.on('open-settings'");
   });
 });

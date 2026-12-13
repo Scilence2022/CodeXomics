@@ -1,4 +1,4 @@
-/* global ActionManager, AdvancedSearchManager, AnnotationReviewManager, BaseCompositionAnalyzer, BenchmarkManager, BlastManager, BookmarkPanelUI, ChatManager, CheckpointManager, ConfigManager, EnhancedCitationDisplay, ExportManager, ExternalToolsManager, FileManager, GeneAttachmentsManager, GeneNotesManager, GeneralSettingsManager, GenomeNavigationBar, HighlightManager, HighlightRegionsUI, InternalMCPServer, LLMConfigManager, MCPBridge, ModalDragManager, MultiAgentSettingsManager, MultiFileManager, NavigationManager, NotificationService, OperonLookupIndex, PluginManagementUI, PrimerDetailsPanel, PrimerManager, PrimerBindingService, PrimerLibraryUI, ReadsManager, ResizableModalManager, ScreenshotManager, SequenceUtils, SidecarManager, TabManager, ThemeManager, TrackRenderer, UIManager, VERSION_INFO, WindowTabManager, ipcRenderer */
+/* global ActionManager, AdvancedSearchManager, AnnotationReviewManager, BaseCompositionAnalyzer, BenchmarkManager, BlastManager, BookmarkPanelUI, ChatManager, CheckpointManager, ConfigManager, EnhancedCitationDisplay, ExportManager, ExternalToolsManager, FileManager, GeneAttachmentsManager, GeneNotesManager, GeneralSettingsManager, GenomeNavigationBar, HighlightManager, HighlightRegionsUI, InternalMCPServer, LLMConfigManager, MCPBridge, ModalDragManager, MultiAgentSettingsManager, MultiFileManager, NavigationManager, NotificationService, TrackStateManager, PluginManagementUI, PrimerDetailsPanel, PrimerManager, PrimerBindingService, PrimerLibraryUI, ReadsManager, ResizableModalManager, ScreenshotManager, SequenceUtils, SidecarManager, TabManager, ThemeManager, TrackRenderer, UIManager, VERSION_INFO, WindowTabManager, ipcRenderer */
 console.log('Executing src/renderer/renderer-modular.js');
 /* global PlasmidView */
 // ipcRenderer is exposed globally by PluginManagementUI.js (window.ipcRenderer)
@@ -28,13 +28,6 @@ const notify = (function () {
     }
   };
 })();
-
-const EDIT_GENE_QUALIFIER_FIELDS = {
-  gene: 'editGeneName',
-  product: 'editGeneProduct',
-  locus_tag: 'editGeneLocusTag',
-  note: 'editGeneNote',
-};
 
 // Force reload - timestamp: 2025-05-31 15:01
 
@@ -405,145 +398,28 @@ class GenomeBrowser {
     this.init();
   }
 
-  /**
-   * Helper function to get the first value from a qualifier (supports both single values and arrays)
-   */
   getQualifierValue(qualifiers, key) {
-    if (!qualifiers || !qualifiers[key]) return null;
-
-    const value = qualifiers[key];
-    if (Array.isArray(value)) {
-      return value.length > 0 ? value[0] : null;
-    }
-    return value;
+    return window.AnnotationCitations.getQualifierValue(qualifiers, key);
   }
 
-  /**
-   * Helper function to get all values from a qualifier as an array
-   */
   getAllQualifierValues(qualifiers, key) {
-    if (!qualifiers || !qualifiers[key]) return [];
-
-    const value = qualifiers[key];
-    if (Array.isArray(value)) {
-      return value;
-    }
-    return [value];
+    return window.AnnotationCitations.getAllQualifierValues(qualifiers, key);
   }
 
-  /**
-   * Extract the Deep Gene Research provenance date from a GenBank /note value.
-   * Curation notes applied by the research workflow end with a verbatim
-   * "Annotation by Deep Gene Research on <Month D, YYYY>." clause; original
-   * GenBank annotations do not. Returns the date string, or null for values
-   * that were not added by Deep Gene Research.
-   */
   getAnnotationNoteResearchDate(value) {
-    const match = String(value).match(/Annotation by Deep Gene Research on ([A-Z][a-z]+ \d{1,2}, \d{4})\.\s*$/);
-    return match ? match[1] : null;
+    return window.AnnotationCitations.getAnnotationNoteResearchDate(value);
   }
 
-  /**
-   * Split a Deep Gene Research /note value into the parts the sidebar renders
-   * differently. A curated note is "<narrative> Supporting sources: L1. L2. …
-   * Annotation by Deep Gene Research on <date>." — rendering the bibliography
-   * inline turns it into a wall of citation chips glued together by full stops,
-   * and the provenance sentence just repeats the source badge. Both clauses are
-   * peeled off here so each can be presented on its own terms; the stored
-   * qualifier (and therefore the GenBank export) is untouched.
-   * @param {string} value - Raw /note qualifier value
-   * @returns {{body: string, sources: Array<{type: string, id: string, label: string}>, provenanceDate: string|null}}
-   */
   splitAnnotationNoteSections(value) {
-    const result = { body: '', sources: [], provenanceDate: null };
-    let text = String(value == null ? '' : value).trim();
-
-    const provenanceMatch = text.match(/\s*Annotation by Deep Gene Research on ([A-Z][a-z]+ \d{1,2}, \d{4})\.$/);
-    if (provenanceMatch) {
-      result.provenanceDate = provenanceMatch[1];
-      text = text.slice(0, provenanceMatch.index).trim();
-    }
-
-    const clauseMatch = text.match(/(?:^|\s)Supporting sources:\s*([\s\S]*)$/);
-    if (clauseMatch) {
-      const clause = clauseMatch[1];
-      const labelPattern = /(?:PMID):\s*(\d{1,10})\.(?=\s|$)|(?:DOI):\s*(10\.\d{4,9}\/\S+?)\.(?=\s|$)/gi;
-      const sources = [];
-      let consumed = 0;
-      let match = labelPattern.exec(clause);
-      // Only take the clause apart when it is exactly the list of labels the
-      // note contract produces. Anything else stays in the body so no curated
-      // prose is lost to a parsing guess.
-      while (match !== null && !clause.slice(consumed, match.index).trim()) {
-        const type = match[1] ? 'PMID' : 'DOI';
-        const id = match[1] || match[2];
-        sources.push({ type, id, label: `${type}:${id}` });
-        consumed = labelPattern.lastIndex;
-        match = labelPattern.exec(clause);
-      }
-      if (match === null && sources.length > 0 && !clause.slice(consumed).trim()) {
-        result.sources = sources;
-        text = text.slice(0, clauseMatch.index).trim();
-      }
-    }
-
-    result.body = text;
-    return result;
+    return window.AnnotationCitations.splitAnnotationNoteSections(value);
   }
 
-  /**
-   * Render the annotation note body plus its bibliography footer.
-   * @param {string} value - Raw /note qualifier value
-   * @returns {string} HTML
-   */
   renderAnnotationNoteBody(value) {
-    const sections = this.splitAnnotationNoteSections(value);
-    const bodyHtml = sections.body
-      ? this.processUnifiedCitations(this.enhanceGeneAttributeWithLinks(sections.body))
-      : '';
-    let html = `<div class="gene-annotation-note-text" data-selectable-text tabindex="0">${bodyHtml}</div>`;
-    if (sections.sources.length > 0) {
-      html += this.renderAnnotationNoteSources(sections.sources);
-    }
-    return html;
+    return window.AnnotationCitations.renderAnnotationNoteBody(this, value);
   }
 
-  /**
-   * Render the "Supporting sources" bibliography as one compact row of numbered
-   * citation chips that resolve against the unified reference list below.
-   * @param {Array<{type: string, id: string, label: string}>} sources
-   * @returns {string} HTML
-   */
   renderAnnotationNoteSources(sources) {
-    const escapeAttribute = text =>
-      String(text)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-
-    // Numbers come from the shared collector, so sources already cited in the
-    // narrative keep their number. The chips are then shown in ascending order
-    // to read as a reference run rather than a shuffled list.
-    const chips = sources
-      .map(source => ({
-        number: this.addUnifiedCitation(source.type, source.id, source.label),
-        url: this.getCitationUrl(source.type, source.id),
-        label: escapeAttribute(source.label),
-      }))
-      .sort((a, b) => a.number - b.number)
-      .map(chip => {
-        if (!chip.url) {
-          return `<span class="pmid-link" title="${chip.label}"><sup>${chip.number}</sup></span>`;
-        }
-        return `<a href="${escapeAttribute(encodeURI(chip.url))}" target="_blank" class="pmid-link" title="${chip.label}"><sup>${chip.number}</sup></a>`;
-      })
-      .join('');
-
-    // No stray indentation: the note body preserves whitespace, so a leading
-    // newline here would render as a blank line above the footer.
-    return `<div class="gene-annotation-note-sources"><span class="gene-annotation-note-sources-label">Supporting sources (${sources.length})</span><span class="gene-annotation-note-sources-list">${chips}</span></div>`;
+    return window.AnnotationCitations.renderAnnotationNoteSources(this, sources);
   }
 
   init() {
@@ -1516,42 +1392,7 @@ class GenomeBrowser {
   }
 
   showMCPSettingsModal() {
-    const modal = document.getElementById('mcpSettingsModal');
-    if (modal) {
-      // Load current settings with proper fallback
-      const defaultSettings = {
-        allowAutoActivation: false, // NEW: Default to false (disabled)
-        autoConnect: false,
-        serverUrl: 'ws://localhost:3001',
-        reconnectDelay: 5,
-      };
-
-      const mcpSettings = this.configManager ? this.configManager.get('mcpSettings', defaultSettings) : defaultSettings;
-
-      // Populate modal fields
-      document.getElementById('mcpAllowAutoActivation').checked = mcpSettings.allowAutoActivation;
-      document.getElementById('mcpAutoConnect').checked = mcpSettings.autoConnect;
-      document.getElementById('mcpServerUrl').value = mcpSettings.serverUrl;
-      document.getElementById('mcpReconnectDelay').value = mcpSettings.reconnectDelay;
-
-      // Populate new server management interface
-      this.populateMCPServersList();
-      this.populateMCPToolsList();
-
-      // Update connection status
-      this.updateMCPConnectionStatus();
-
-      // Setup modal event listeners if not already done
-      this.setupMCPModalListeners();
-
-      // Reset drag position so modal re-centers on open
-      if (window.modalDragManager) {
-        window.modalDragManager.resetPosition('#mcpSettingsModal');
-      }
-
-      // Show modal
-      modal.classList.add('show');
-    }
+    return window.McpSettingsPanel.showMCPSettingsModal(this);
   }
 
   /**
@@ -1692,1257 +1533,127 @@ class GenomeBrowser {
   }
 
   setupMCPModalListeners() {
-    const modal = document.getElementById('mcpSettingsModal');
-    if (!modal || modal.hasAttribute('data-listeners-setup')) return;
-
-    modal.setAttribute('data-listeners-setup', 'true');
-
-    // Save settings button
-    document.getElementById('saveMCPSettingsBtn')?.addEventListener('click', () => {
-      this.saveMCPSettings();
-    });
-
-    // Add Server button - NEW
-    document.getElementById('addMcpServerBtn')?.addEventListener('click', () => {
-      this.showAddServerModal();
-    });
-
-    // JSON Import/Export buttons
-    document.getElementById('importJsonServersBtn')?.addEventListener('click', () => {
-      this.showJsonImportModal();
-    });
-
-    document.getElementById('exportJsonServersBtn')?.addEventListener('click', e => {
-      e.stopPropagation();
-      this.toggleExportDropdown();
-    });
-
-    // Export dropdown options
-    document.querySelectorAll('.export-option').forEach(option => {
-      option.addEventListener('click', e => {
-        e.stopPropagation();
-        const format = e.currentTarget.dataset.format;
-        this.exportJsonServers(format);
-        this.hideExportDropdown();
-      });
-    });
-
-    // Close dropdown when clicking outside
-    document.addEventListener('click', () => {
-      this.hideExportDropdown();
-    });
-
-    // Legacy connect/disconnect buttons
-    document.getElementById('mcpConnectBtn')?.addEventListener('click', () => {
-      if (this.chatManager) {
-        this.chatManager.setupMCPConnection();
-      }
-    });
-
-    document.getElementById('mcpDisconnectBtn')?.addEventListener('click', () => {
-      if (this.chatManager) {
-        this.chatManager.disconnectMCP();
-      }
-    });
-
-    // New server management buttons
-    document.getElementById('mcpConnectAllBtn')?.addEventListener('click', () => {
-      this.connectAllMCPServers();
-    });
-
-    document.getElementById('mcpDisconnectAllBtn')?.addEventListener('click', () => {
-      this.disconnectAllMCPServers();
-    });
-
-    document.getElementById('mcpRefreshServersBtn')?.addEventListener('click', () => {
-      this.populateMCPServersList();
-      this.updateMCPConnectionStatus();
-      this.populateMCPToolsList();
-    });
-
-    // JSON Import modal event listeners
-    const jsonImportModal = document.getElementById('jsonImportModal');
-    if (jsonImportModal) {
-      // Tab switching
-      document.getElementById('fileImportTab')?.addEventListener('click', () => {
-        this.switchJsonImportTab('file');
-      });
-
-      document.getElementById('textImportTab')?.addEventListener('click', () => {
-        this.switchJsonImportTab('text');
-      });
-
-      // File input change
-      document.getElementById('jsonFileInput')?.addEventListener('change', e => {
-        this.handleJsonFileSelect(e);
-      });
-
-      // Process import button
-      document.getElementById('processImportBtn')?.addEventListener('click', () => {
-        this.processJsonImport();
-      });
-    }
-
-    // Add Server modal event listeners
-    const addServerModal = document.getElementById('mcpServerEditModal');
-    if (addServerModal) {
-      // Save server button - add event listener
-      document.getElementById('saveServerBtn')?.addEventListener('click', e => {
-        e.preventDefault();
-        const editingServerId = document.getElementById('editingServerId').value;
-        this.saveServer(editingServerId || null);
-      });
-
-      // Test connection button
-      document.getElementById('testServerConnectionBtn')?.addEventListener('click', () => {
-        this.testMCPServerConnectionFromForm();
-      });
-
-      // Close modal handlers for add server modal
-      addServerModal.querySelectorAll('.modal-close').forEach(btn => {
-        btn.addEventListener('click', () => {
-          addServerModal.classList.remove('show');
-        });
-      });
-
-      // Close modal only on close button click, not background
-      addServerModal.addEventListener('click', e => {
-        if (e.target.classList.contains('modal-close')) {
-          addServerModal.classList.remove('show');
-        }
-      });
-    }
-
-    // Close modal handlers for main MCP settings modal
-    modal.querySelectorAll('.modal-close').forEach(btn => {
-      btn.addEventListener('click', () => {
-        modal.classList.remove('show');
-      });
-    });
-
-    // Close modal when clicking outside
-    modal.addEventListener('click', e => {
-      if (e.target.classList.contains('modal-close')) {
-        modal.classList.remove('show');
-      }
-    });
-
-    // Listen for server status changes to update UI
-    if (this.chatManager?.mcpServerManager) {
-      this.chatManager.mcpServerManager.on('serverConnected', () => {
-        this.populateMCPServersList();
-        this.updateMCPConnectionStatus();
-        this.populateMCPToolsList();
-      });
-
-      this.chatManager.mcpServerManager.on('serverDisconnected', () => {
-        this.populateMCPServersList();
-        this.updateMCPConnectionStatus();
-        this.populateMCPToolsList();
-      });
-
-      this.chatManager.mcpServerManager.on('serverAdded', () => {
-        this.populateMCPServersList();
-        this.updateMCPConnectionStatus();
-      });
-
-      this.chatManager.mcpServerManager.on('serverRemoved', () => {
-        this.populateMCPServersList();
-        this.updateMCPConnectionStatus();
-        this.populateMCPToolsList();
-      });
-
-      this.chatManager.mcpServerManager.on('toolsDiscovered', () => {
-        this.populateMCPToolsList();
-      });
-    }
+    return window.McpSettingsPanel.setupMCPModalListeners(this);
   }
 
   saveMCPSettings() {
-    const mcpSettings = {
-      allowAutoActivation: document.getElementById('mcpAllowAutoActivation').checked,
-      autoConnect: document.getElementById('mcpAutoConnect').checked,
-      serverUrl: document.getElementById('mcpServerUrl').value.trim(),
-      reconnectDelay: parseInt(document.getElementById('mcpReconnectDelay').value) || 5,
-    };
-
-    // Validate settings
-    if (!mcpSettings.serverUrl) {
-      notify('Please enter a valid MCP server URL');
-      return;
-    }
-
-    if (mcpSettings.reconnectDelay < 1 || mcpSettings.reconnectDelay > 60) {
-      notify('Reconnection delay must be between 1 and 60 seconds');
-      return;
-    }
-
-    // Save settings if configManager is available
-    if (this.configManager) {
-      this.configManager.set('mcpSettings', mcpSettings);
-    } else {
-      console.warn('ConfigManager not available, settings not saved');
-    }
-
-    // Close modal
-    document.getElementById('mcpSettingsModal').classList.remove('show');
-
-    // Show confirmation
-    this.updateStatus('MCP settings saved successfully');
-
-    // If auto-connect is now enabled and not currently connected, try to connect (only if auto-activation is allowed)
-    if (
-      mcpSettings.allowAutoActivation &&
-      mcpSettings.autoConnect &&
-      this.chatManager &&
-      !this.chatManager.isConnected
-    ) {
-      this.chatManager.setupMCPConnection();
-    }
-
-    // If auto-connect is disabled and currently connected, disconnect
-    if (!mcpSettings.autoConnect && this.chatManager && this.chatManager.isConnected) {
-      this.chatManager.disconnectMCP();
-    }
+    return window.McpSettingsPanel.saveMCPSettings(this);
   }
 
-  // JSON Import/Export Methods
   showJsonImportModal() {
-    const modal = document.getElementById('jsonImportModal');
-    if (!modal) return;
-
-    // Reset form
-    document.getElementById('jsonFileInput').value = '';
-    document.getElementById('jsonTextInput').value = '';
-    document.getElementById('overwriteExisting').checked = true;
-    document.getElementById('validateBeforeImport').checked = true;
-
-    // Hide status and results
-    const statusDiv = document.getElementById('importStatus');
-    const resultsDiv = document.getElementById('importResults');
-    if (statusDiv) statusDiv.style.display = 'none';
-    if (resultsDiv) resultsDiv.style.display = 'none';
-
-    // Reset to file tab
-    this.switchJsonImportTab('file');
-
-    modal.classList.add('show');
+    return window.McpServerImportExport.showJsonImportModal(this);
   }
 
   switchJsonImportTab(tab) {
-    const fileTab = document.getElementById('fileImportTab');
-    const textTab = document.getElementById('textImportTab');
-    const fileContent = document.getElementById('fileImportContent');
-    const textContent = document.getElementById('textImportContent');
-
-    if (tab === 'file') {
-      fileTab?.classList.add('active');
-      textTab?.classList.remove('active');
-      fileContent?.classList.add('active');
-      textContent?.classList.remove('active');
-    } else {
-      fileTab?.classList.remove('active');
-      textTab?.classList.add('active');
-      fileContent?.classList.remove('active');
-      textContent?.classList.add('active');
-    }
+    return window.McpServerImportExport.switchJsonImportTab(tab);
   }
 
   handleJsonFileSelect(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = e => {
-      try {
-        const content = e.target.result;
-        const jsonData = JSON.parse(content);
-
-        // Show preview
-        const previewDiv = document.getElementById('filePreview');
-        const previewContent = document.getElementById('filePreviewContent');
-        if (previewDiv && previewContent) {
-          previewDiv.style.display = 'block';
-          previewContent.textContent = JSON.stringify(jsonData, null, 2);
-        }
-      } catch (error) {
-        console.error('Error reading JSON file:', error);
-        this.showImportStatus('error', 'Invalid JSON file format');
-      }
-    };
-    reader.readAsText(file);
+    return window.McpServerImportExport.handleJsonFileSelect(this, event);
   }
 
-  async processJsonImport() {
-    const fileInput = document.getElementById('jsonFileInput');
-    const textInput = document.getElementById('jsonTextInput');
-    const fileTab = document.getElementById('fileImportTab');
-    const isFileMode = fileTab?.classList.contains('active');
-
-    let jsonData;
-
-    try {
-      if (isFileMode) {
-        const file = fileInput.files[0];
-        if (!file) {
-          this.showImportStatus('error', 'Please select a JSON file');
-          return;
-        }
-
-        const content = await this.readFileAsText(file);
-        jsonData = JSON.parse(content);
-      } else {
-        const text = textInput.value.trim();
-        if (!text) {
-          this.showImportStatus('error', 'Please enter JSON configuration');
-          return;
-        }
-
-        jsonData = JSON.parse(text);
-      }
-
-      // Validate JSON structure
-      const validationResult = this.validateJsonImport(jsonData);
-      if (!validationResult.valid) {
-        this.showImportStatus('error', `Validation failed: ${validationResult.error}`);
-        return;
-      }
-
-      // Process import based on format
-      const importResult = await this.importJsonServers(jsonData, validationResult.format);
-      this.showImportResults(importResult);
-    } catch (error) {
-      console.error('Error processing JSON import:', error);
-      this.showImportStatus('error', `Error processing JSON: ${error.message}`);
-    }
+  processJsonImport() {
+    return window.McpServerImportExport.processJsonImport(this);
   }
 
   readFileAsText(file) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = e => resolve(e.target.result);
-      reader.onerror = e => reject(e);
-      reader.readAsText(file);
-    });
+    return window.McpServerImportExport.readFileAsText(file);
   }
 
   validateJsonImport(jsonData) {
-    // Check if it's an object
-    if (typeof jsonData !== 'object' || jsonData === null) {
-      return { valid: false, error: 'JSON must be an object' };
-    }
-
-    // Check for new format: mcpServers object
-    if (jsonData.mcpServers && typeof jsonData.mcpServers === 'object') {
-      const serverNames = Object.keys(jsonData.mcpServers);
-      if (serverNames.length === 0) {
-        return { valid: false, error: 'mcpServers object is empty' };
-      }
-
-      // Validate each server in the object
-      for (let i = 0; i < serverNames.length; i++) {
-        const serverName = serverNames[i];
-        const server = jsonData.mcpServers[serverName];
-        const serverValidation = this.validateServerConfigV2(server, serverName, i);
-        if (!serverValidation.valid) {
-          return { valid: false, error: `Server "${serverName}": ${serverValidation.error}` };
-        }
-      }
-
-      return { valid: true, format: 'mcpServers' };
-    }
-
-    // Check for legacy format: servers array
-    if (Array.isArray(jsonData.servers)) {
-      if (jsonData.servers.length === 0) {
-        return { valid: false, error: 'servers array is empty' };
-      }
-
-      // Validate each server
-      for (let i = 0; i < jsonData.servers.length; i++) {
-        const server = jsonData.servers[i];
-        const serverValidation = this.validateServerConfig(server, i);
-        if (!serverValidation.valid) {
-          return { valid: false, error: `Server ${i + 1}: ${serverValidation.error}` };
-        }
-      }
-
-      return { valid: true, format: 'servers' };
-    }
-
-    // Check for servers object format (similar to mcpServers but with "servers" key)
-    if (jsonData.servers && typeof jsonData.servers === 'object' && !Array.isArray(jsonData.servers)) {
-      const serverNames = Object.keys(jsonData.servers);
-      if (serverNames.length === 0) {
-        return { valid: false, error: 'servers object is empty' };
-      }
-
-      // Validate each server in the object
-      for (let i = 0; i < serverNames.length; i++) {
-        const serverName = serverNames[i];
-        const server = jsonData.servers[serverName];
-        const serverValidation = this.validateServerConfigV2(server, serverName, i);
-        if (!serverValidation.valid) {
-          return { valid: false, error: `Server "${serverName}": ${serverValidation.error}` };
-        }
-      }
-
-      return { valid: true, format: 'serversObject' };
-    }
-
-    return { valid: false, error: 'JSON must contain "mcpServers" object, "servers" array, or "servers" object' };
+    return window.McpServerImportExport.validateJsonImport(this, jsonData);
   }
 
   validateServerConfig(server, index) {
-    if (typeof server !== 'object' || server === null) {
-      return { valid: false, error: 'Server must be an object' };
-    }
-
-    // Required fields
-    const requiredFields = ['name', 'url'];
-    for (const field of requiredFields) {
-      if (!server[field] || typeof server[field] !== 'string') {
-        return { valid: false, error: `Missing or invalid required field: ${field}` };
-      }
-    }
-
-    // Validate URL format
-    if (!this.isValidUrl(server.url)) {
-      return { valid: false, error: 'Invalid URL format' };
-    }
-
-    // Validate optional fields
-    if (server.enabled !== undefined && typeof server.enabled !== 'boolean') {
-      return { valid: false, error: 'enabled must be a boolean' };
-    }
-
-    if (server.autoConnect !== undefined && typeof server.autoConnect !== 'boolean') {
-      return { valid: false, error: 'autoConnect must be a boolean' };
-    }
-
-    if (
-      server.reconnectDelay !== undefined &&
-      (typeof server.reconnectDelay !== 'number' || server.reconnectDelay < 1 || server.reconnectDelay > 60)
-    ) {
-      return { valid: false, error: 'reconnectDelay must be a number between 1 and 60' };
-    }
-
-    if (server.capabilities !== undefined && !Array.isArray(server.capabilities)) {
-      return { valid: false, error: 'capabilities must be an array' };
-    }
-
-    return { valid: true };
+    return window.McpServerImportExport.validateServerConfig(this, server, index);
   }
 
   validateServerConfigV2(server, serverName, index) {
-    if (typeof server !== 'object' || server === null) {
-      return { valid: false, error: 'Server must be an object' };
-    }
-
-    // Required fields for new format
-    const requiredFields = ['url'];
-    for (const field of requiredFields) {
-      if (!server[field] || typeof server[field] !== 'string') {
-        return { valid: false, error: `Missing or invalid required field: ${field}` };
-      }
-    }
-
-    // Validate URL format
-    if (!this.isValidUrl(server.url)) {
-      return { valid: false, error: 'Invalid URL format' };
-    }
-
-    // Validate transportType if present
-    if (server.transportType !== undefined) {
-      const validTransportTypes = ['websocket', 'streamable-http', 'http', 'https', 'sse', 'server-sent-events'];
-      if (!validTransportTypes.includes(server.transportType)) {
-        return { valid: false, error: `Invalid transportType. Must be one of: ${validTransportTypes.join(', ')}` };
-      }
-    }
-
-    // Validate timeout if present
-    if (
-      server.timeout !== undefined &&
-      (typeof server.timeout !== 'number' || server.timeout < 1 || server.timeout > 3600)
-    ) {
-      return { valid: false, error: 'timeout must be a number between 1 and 3600 seconds' };
-    }
-
-    // Validate headers if present
-    if (
-      server.headers !== undefined &&
-      (typeof server.headers !== 'object' || server.headers === null || Array.isArray(server.headers))
-    ) {
-      return { valid: false, error: 'headers must be an object' };
-    }
-
-    // Validate other optional fields
-    if (server.enabled !== undefined && typeof server.enabled !== 'boolean') {
-      return { valid: false, error: 'enabled must be a boolean' };
-    }
-
-    if (server.autoConnect !== undefined && typeof server.autoConnect !== 'boolean') {
-      return { valid: false, error: 'autoConnect must be a boolean' };
-    }
-
-    if (
-      server.reconnectDelay !== undefined &&
-      (typeof server.reconnectDelay !== 'number' || server.reconnectDelay < 1 || server.reconnectDelay > 60)
-    ) {
-      return { valid: false, error: 'reconnectDelay must be a number between 1 and 60' };
-    }
-
-    if (server.capabilities !== undefined && !Array.isArray(server.capabilities)) {
-      return { valid: false, error: 'capabilities must be an array' };
-    }
-
-    return { valid: true };
+    return window.McpServerImportExport.validateServerConfigV2(this, server, serverName, index);
   }
 
   isValidUrl(url) {
-    try {
-      new URL(url);
-      return true;
-    } catch {
-      return false;
-    }
+    return window.McpServerImportExport.isValidUrl(url);
   }
 
   convertToWebSocketUrl(url) {
-    if (!url) return url;
-
-    try {
-      const urlObj = new URL(url);
-
-      // If it's already a WebSocket URL, return as is
-      if (urlObj.protocol === 'ws:' || urlObj.protocol === 'wss:') {
-        return url;
-      }
-
-      // Convert HTTP/HTTPS to WebSocket
-      if (urlObj.protocol === 'http:') {
-        return `ws://${urlObj.host}${urlObj.pathname}${urlObj.search}${urlObj.hash}`;
-      } else if (urlObj.protocol === 'https:') {
-        return `wss://${urlObj.host}${urlObj.pathname}${urlObj.search}${urlObj.hash}`;
-      }
-
-      // For other protocols, try to convert to WebSocket
-      // Common MCP server patterns
-      if (url.includes('/api/mcp')) {
-        // Convert http://localhost:3000/api/mcp to ws://localhost:3000/api/mcp
-        return url.replace(/^https?:\/\//, 'ws://');
-      }
-
-      // Default: assume it should be WebSocket
-      return url.startsWith('ws') ? url : `ws://${url}`;
-    } catch (error) {
-      console.warn('Failed to convert URL to WebSocket:', url, error);
-      // If conversion fails, try to make it a WebSocket URL
-      if (url.startsWith('http://')) {
-        return url.replace('http://', 'ws://');
-      } else if (url.startsWith('https://')) {
-        return url.replace('https://', 'wss://');
-      } else if (!url.startsWith('ws')) {
-        return `ws://${url}`;
-      }
-      return url;
-    }
+    return window.McpServerImportExport.convertToWebSocketUrl(url);
   }
 
   convertUrlBasedOnTransport(url, transportType) {
-    if (!url) return url;
-
-    // If transport type is WebSocket, convert to WebSocket URL
-    if (transportType === 'websocket') {
-      return this.convertToWebSocketUrl(url);
-    }
-
-    // For HTTP-based transports, ensure URL has correct protocol
-    if (transportType === 'streamable-http' || transportType === 'http') {
-      if (url.startsWith('ws://') || url.startsWith('wss://')) {
-        // Convert WebSocket URL to HTTP
-        if (url.startsWith('ws://')) {
-          return url.replace('ws://', 'http://');
-        } else if (url.startsWith('wss://')) {
-          return url.replace('wss://', 'https://');
-        }
-      } else if (!url.startsWith('http://') && !url.startsWith('https://')) {
-        // Add http:// if no protocol specified
-        return `http://${url}`;
-      }
-      return url;
-    }
-
-    if (transportType === 'https') {
-      if (url.startsWith('ws://') || url.startsWith('http://')) {
-        return url.replace(/^(ws|http):\/\//, 'https://');
-      } else if (!url.startsWith('https://')) {
-        return `https://${url}`;
-      }
-      return url;
-    }
-
-    // For unknown transport types, return as is
-    return url;
+    return window.McpServerImportExport.convertUrlBasedOnTransport(this, url, transportType);
   }
 
-  async importJsonServers(jsonData, format = 'servers') {
-    const mcpManager = this.chatManager?.mcpServerManager;
-    if (!mcpManager) {
-      return { success: false, error: 'MCP Server Manager not available' };
-    }
-
-    const results = {
-      success: true,
-      imported: 0,
-      skipped: 0,
-      errors: 0,
-      details: [],
-    };
-
-    const overwriteExisting = document.getElementById('overwriteExisting').checked;
-
-    let serversToImport = [];
-
-    if (format === 'mcpServers') {
-      // Convert mcpServers object format to array
-      serversToImport = Object.entries(jsonData.mcpServers).map(([serverName, serverConfig]) => {
-        const transportType = serverConfig.transportType || 'websocket';
-        return {
-          name: serverName,
-          url: this.convertUrlBasedOnTransport(serverConfig.url, transportType),
-          description: serverConfig.description || '',
-          category: serverConfig.category || 'general',
-          enabled: serverConfig.enabled !== false,
-          autoConnect: serverConfig.autoConnect !== false,
-          reconnectDelay: serverConfig.reconnectDelay || 5,
-          capabilities: serverConfig.capabilities || [],
-          protocol: transportType,
-          headers: serverConfig.headers || {},
-          timeout: serverConfig.timeout || 30,
-        };
-      });
-    } else if (format === 'serversObject') {
-      // Convert servers object format to array
-      serversToImport = Object.entries(jsonData.servers).map(([serverName, serverConfig]) => {
-        const transportType = serverConfig.transportType || 'websocket';
-        return {
-          name: serverName,
-          url: this.convertUrlBasedOnTransport(serverConfig.url, transportType),
-          description: serverConfig.description || '',
-          category: serverConfig.category || 'general',
-          enabled: serverConfig.enabled !== false,
-          autoConnect: serverConfig.autoConnect !== false,
-          reconnectDelay: serverConfig.reconnectDelay || 5,
-          capabilities: serverConfig.capabilities || [],
-          protocol: transportType,
-          headers: serverConfig.headers || {},
-          timeout: serverConfig.timeout || 30,
-        };
-      });
-    } else {
-      // Use existing servers array format
-      serversToImport = jsonData.servers.map(server => ({
-        ...server,
-        url: this.convertUrlBasedOnTransport(server.url, server.protocol || 'websocket'),
-      }));
-    }
-
-    for (const serverConfig of serversToImport) {
-      try {
-        // Check if server with same name already exists
-        const existingServers = Array.from(mcpManager.servers.values());
-        const existingServer = existingServers.find(s => s.name === serverConfig.name);
-
-        if (existingServer) {
-          if (overwriteExisting) {
-            // Remove existing server
-            mcpManager.removeServer(existingServer.id);
-            results.details.push({
-              name: serverConfig.name,
-              status: 'overwritten',
-              message: 'Overwritten existing server',
-            });
-          } else {
-            results.skipped++;
-            results.details.push({
-              name: serverConfig.name,
-              status: 'skipped',
-              message: 'Server with same name already exists',
-            });
-            continue;
-          }
-        }
-
-        // Add server
-        const serverId = mcpManager.addServer(serverConfig);
-        results.imported++;
-
-        // Check if URL was converted
-        const originalUrl = jsonData.servers
-          ? Array.isArray(jsonData.servers)
-            ? jsonData.servers.find(s => s.name === serverConfig.name)?.url
-            : Object.values(jsonData.servers).find(s => s.name === serverConfig.name)?.url
-          : jsonData.mcpServers
-            ? Object.values(jsonData.mcpServers).find(s => s.name === serverConfig.name)?.url
-            : null;
-
-        const urlConverted = originalUrl && originalUrl !== serverConfig.url;
-        const message = urlConverted
-          ? `Successfully imported (URL converted: ${originalUrl} → ${serverConfig.url})`
-          : 'Successfully imported';
-
-        results.details.push({
-          name: serverConfig.name,
-          status: 'imported',
-          message: message,
-          serverId: serverId,
-        });
-      } catch (error) {
-        results.errors++;
-        results.success = false;
-        results.details.push({
-          name: serverConfig.name || 'Unknown',
-          status: 'error',
-          message: error.message,
-        });
-      }
-    }
-
-    // Refresh the UI
-    this.populateMCPServersList();
-
-    return results;
+  importJsonServers(jsonData, format) {
+    return window.McpServerImportExport.importJsonServers(this, jsonData, format);
   }
 
   showImportStatus(type, message) {
-    const statusDiv = document.getElementById('importStatus');
-    const messageDiv = document.getElementById('importStatusMessage');
-    const resultsDiv = document.getElementById('importResults');
-
-    if (statusDiv && messageDiv) {
-      statusDiv.className = `import-status ${type}`;
-      statusDiv.style.display = 'block';
-      messageDiv.textContent = message;
-    }
-
-    if (resultsDiv) {
-      resultsDiv.style.display = 'none';
-    }
+    return window.McpServerImportExport.showImportStatus(type, message);
   }
 
   showImportResults(results) {
-    const statusDiv = document.getElementById('importStatus');
-    const messageDiv = document.getElementById('importStatusMessage');
-    const resultsDiv = document.getElementById('importResults');
-    const resultsContent = document.getElementById('importResultsContent');
-
-    if (statusDiv && messageDiv) {
-      const statusType = results.success ? 'success' : 'warning';
-      const message = `Import completed: ${results.imported} imported, ${results.skipped} skipped, ${results.errors} errors`;
-
-      statusDiv.className = `import-status ${statusType}`;
-      statusDiv.style.display = 'block';
-      messageDiv.textContent = message;
-    }
-
-    if (resultsDiv && resultsContent) {
-      resultsDiv.style.display = 'block';
-      resultsContent.innerHTML = results.details
-        .map(detail => {
-          const statusClass = `result-${detail.status}`;
-          return `<div class="result-item ${statusClass}">
-                    <strong>${detail.name}</strong>: ${detail.message}
-                </div>`;
-        })
-        .join('');
-    }
+    return window.McpServerImportExport.showImportResults(results);
   }
 
-  exportJsonServers(format = 'mcpServers') {
-    const mcpManager = this.chatManager?.mcpServerManager;
-    if (!mcpManager) {
-      notify('MCP Server Manager not available');
-      return;
-    }
-
-    const servers = Array.from(mcpManager.servers.values());
-    let exportData;
-
-    if (format === 'mcpServers') {
-      // New mcpServers object format
-      const mcpServers = {};
-      servers.forEach(server => {
-        mcpServers[server.name] = {
-          url: server.url,
-          transportType:
-            server.protocol === 'websocket'
-              ? 'websocket'
-              : server.protocol === 'http'
-                ? 'streamable-http'
-                : server.protocol || 'websocket',
-          timeout: server.timeout || 30,
-          headers: server.headers || {},
-          description: server.description || '',
-          category: server.category || 'general',
-          enabled: server.enabled,
-          autoConnect: server.autoConnect,
-          reconnectDelay: server.reconnectDelay,
-          capabilities: server.capabilities || [],
-        };
-      });
-
-      exportData = {
-        mcpServers: mcpServers,
-      };
-    } else {
-      // Legacy servers array format
-      exportData = {
-        version: '1.0',
-        exportDate: new Date().toISOString(),
-        servers: servers.map(server => ({
-          name: server.name,
-          description: server.description,
-          url: server.url,
-          category: server.category,
-          enabled: server.enabled,
-          autoConnect: server.autoConnect,
-          reconnectDelay: server.reconnectDelay,
-          capabilities: server.capabilities,
-          protocol: server.protocol,
-          headers: server.headers,
-        })),
-      };
-    }
-
-    const jsonString = JSON.stringify(exportData, null, 2);
-    const blob = new Blob([jsonString], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-
-    const formatSuffix = format === 'mcpServers' ? 'mcpServers' : 'servers';
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `mcp-servers-export-${formatSuffix}-${new Date().toISOString().split('T')[0]}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+  exportJsonServers(format) {
+    return window.McpServerImportExport.exportJsonServers(this, format);
   }
 
   toggleExportDropdown() {
-    const dropdown = document.getElementById('exportDropdownMenu');
-    if (dropdown) {
-      const isVisible = dropdown.style.display !== 'none';
-      dropdown.style.display = isVisible ? 'none' : 'block';
-    }
+    return window.McpServerImportExport.toggleExportDropdown();
   }
 
   hideExportDropdown() {
-    const dropdown = document.getElementById('exportDropdownMenu');
-    if (dropdown) {
-      dropdown.style.display = 'none';
-    }
+    return window.McpServerImportExport.hideExportDropdown();
   }
 
-  // External MCP Servers Methods
   populateMCPServersList() {
-    const serversList = document.getElementById('mcpServersList');
-    if (!serversList) return;
-
-    // Get servers from MCPServerManager
-    const mcpManager = this.chatManager?.mcpServerManager;
-    if (!mcpManager) {
-      serversList.innerHTML = '<div class="empty-state">MCPServerManager not available</div>';
-      return;
-    }
-
-    const servers = mcpManager.getServerStatus(); // Use getServerStatus instead of getServers
-
-    if (servers.length === 0) {
-      serversList.innerHTML = '<div class="empty-state">No MCP servers configured</div>';
-      return;
-    }
-
-    serversList.innerHTML = '';
-
-    servers.forEach(server => {
-      const serverItem = document.createElement('div');
-      serverItem.className = 'server-item';
-      serverItem.innerHTML = `
-                <div class="server-info">
-                    <div class="server-header">
-                        <span class="server-name">${this.escapeHtml(server.name)}</span>
-                        <div class="server-status ${server.connected ? 'connected' : 'disconnected'}">
-                            ${server.connected ? '●' : '○'}
-                        </div>
-                    </div>
-                    <div class="server-details">
-                        <span class="server-url">${this.escapeHtml(server.url)}</span>
-                        <span class="server-category">${this.escapeHtml(server.category || 'general')}</span>
-                        ${server.connected ? `<span class="tool-count">${server.toolCount} tools</span>` : ''}
-                    </div>
-                </div>
-                <div class="server-actions">
-                    <button class="btn-small ${server.enabled ? 'btn-secondary' : 'btn-primary'}" 
-                            onclick="genomeBrowser.toggleMCPServer('${server.id}')">
-                        ${server.enabled ? 'Disable' : 'Enable'}
-                    </button>
-                    <button class="btn-small btn-secondary" 
-                            onclick="genomeBrowser.editMCPServer('${server.id}')">
-                        Edit
-                    </button>
-                    ${
-                      !server.isBuiltin
-                        ? `<button class="btn-small btn-danger" 
-                            onclick="genomeBrowser.removeMCPServer('${server.id}')">
-                        Remove
-                    </button>`
-                        : ''
-                    }
-                </div>
-            `;
-      serversList.appendChild(serverItem);
-    });
-
-    // Add "Add Server" button
-    const addButton = document.createElement('button');
-    addButton.className = 'btn btn-primary add-server-btn';
-    addButton.textContent = '+ Add Server';
-    addButton.onclick = () => this.showAddServerModal();
-    serversList.appendChild(addButton);
+    return window.McpSettingsPanel.populateMCPServersList(this);
   }
 
   populateMCPToolsList() {
-    const toolsList = document.getElementById('mcpToolsList');
-    if (!toolsList) return;
-
-    const mcpManager = this.chatManager?.mcpServerManager;
-    if (!mcpManager) {
-      toolsList.innerHTML = '<div class="empty-state">MCPServerManager not available</div>';
-      return;
-    }
-
-    const allTools = mcpManager.getAllAvailableTools(); // Use getAllAvailableTools instead of getAllTools
-
-    if (allTools.length === 0) {
-      toolsList.innerHTML = '<div class="empty-state">No tools available from connected servers</div>';
-      return;
-    }
-
-    // Group tools by category
-    const toolsByCategory = {};
-    allTools.forEach(tool => {
-      const category = tool.category || 'general';
-      if (!toolsByCategory[category]) {
-        toolsByCategory[category] = [];
-      }
-      toolsByCategory[category].push(tool);
-    });
-
-    toolsList.innerHTML = '';
-
-    Object.entries(toolsByCategory).forEach(([category, tools]) => {
-      const categorySection = document.createElement('div');
-      categorySection.className = 'tools-category';
-      categorySection.innerHTML = `
-                <h4 class="category-title">${this.escapeHtml(category)}</h4>
-                <div class="tools-list">
-                    ${tools
-                      .map(
-                        tool => `
-                        <div class="tool-item">
-                            <div class="tool-info">
-                                <span class="tool-name">${this.escapeHtml(tool.name)}</span>
-                                <span class="tool-server">(${this.escapeHtml(tool.serverName)})</span>
-                            </div>
-                            <div class="tool-description">${this.escapeHtml(tool.description || 'No description')}</div>
-                        </div>
-                    `
-                      )
-                      .join('')}
-                </div>
-            `;
-      toolsList.appendChild(categorySection);
-    });
+    return window.McpSettingsPanel.populateMCPToolsList(this);
   }
 
   updateMCPConnectionStatus() {
-    const statusTextElement = document.getElementById('mcpStatusText');
-    const statusIconElement = document.getElementById('mcpStatusIcon');
-
-    if (!statusTextElement || !statusIconElement) return;
-
-    let statusText;
-    let statusClass;
-
-    const mcpManager = this.chatManager?.mcpServerManager;
-    if (!mcpManager) {
-      statusText = 'MCPServerManager not available';
-      statusClass = 'fas fa-circle status-none';
-    } else {
-      const servers = mcpManager.getServerStatus(); // Use getServerStatus instead of getServers
-      const connectedCount = servers.filter(s => s.connected).length;
-      const totalCount = servers.length;
-
-      if (totalCount === 0) {
-        statusText = 'No servers configured';
-        statusClass = 'fas fa-circle status-none';
-      } else if (connectedCount === 0) {
-        statusText = `0/${totalCount} servers connected`;
-        statusClass = 'fas fa-circle status-disconnected';
-      } else if (connectedCount === totalCount) {
-        statusText = `All ${totalCount} servers connected`;
-        statusClass = 'fas fa-circle status-connected';
-      } else {
-        statusText = `${connectedCount}/${totalCount} servers connected`;
-        statusClass = 'fas fa-circle status-partial';
-      }
-    }
-
-    statusTextElement.textContent = statusText;
-    statusIconElement.className = statusClass;
+    return window.McpSettingsPanel.updateMCPConnectionStatus(this);
   }
 
   showAddServerModal() {
-    const modal = document.getElementById('mcpServerEditModal');
-    if (!modal) return;
-
-    // Clear form
-    document.getElementById('serverName').value = '';
-    document.getElementById('serverDescription').value = '';
-    document.getElementById('serverUrl').value = '';
-    document.getElementById('serverCategory').value = 'general';
-    document.getElementById('serverEnabled').checked = true;
-    document.getElementById('serverAutoConnect').checked = false;
-    document.getElementById('serverApiKey').value = '';
-    document.getElementById('serverReconnectDelay').value = '5';
-    document.getElementById('serverCapabilities').value = '';
-    document.getElementById('editingServerId').value = '';
-
-    // Set modal title
-    document.getElementById('mcpServerEditTitle').textContent = 'Add MCP Server';
-
-    modal.classList.add('show');
+    return window.McpSettingsPanel.showAddServerModal();
   }
 
   editMCPServer(serverId) {
-    const mcpManager = this.chatManager?.mcpServerManager;
-    if (!mcpManager) return;
-
-    const server = mcpManager.getServer(serverId);
-    if (!server) return;
-
-    const modal = document.getElementById('mcpServerEditModal');
-    if (!modal) return;
-
-    // Populate form with server data
-    document.getElementById('serverName').value = server.name;
-    document.getElementById('serverDescription').value = server.description || '';
-    document.getElementById('serverUrl').value = server.url;
-    document.getElementById('serverCategory').value = server.category || 'general';
-    document.getElementById('serverEnabled').checked = server.enabled;
-    document.getElementById('serverAutoConnect').checked = server.autoConnect;
-    document.getElementById('serverApiKey').value = server.apiKey || '';
-    document.getElementById('serverReconnectDelay').value = server.reconnectDelay || 5;
-    document.getElementById('serverTimeout').value = server.timeout || 300;
-    document.getElementById('serverCapabilities').value = server.capabilities ? server.capabilities.join(', ') : '';
-    document.getElementById('editingServerId').value = serverId;
-
-    // Set modal title
-    document.getElementById('mcpServerEditTitle').textContent = 'Edit MCP Server';
-
-    modal.classList.add('show');
+    return window.McpSettingsPanel.editMCPServer(this, serverId);
   }
 
-  saveServer(serverId = null) {
-    const serverData = {
-      name: document.getElementById('serverName').value.trim(),
-      description: document.getElementById('serverDescription').value.trim(),
-      url: document.getElementById('serverUrl').value.trim(),
-      category: document.getElementById('serverCategory').value,
-      enabled: document.getElementById('serverEnabled').checked,
-      autoConnect: document.getElementById('serverAutoConnect').checked,
-      apiKey: document.getElementById('serverApiKey').value.trim() || null,
-      reconnectDelay: parseInt(document.getElementById('serverReconnectDelay').value) || 5,
-      timeout: parseInt(document.getElementById('serverTimeout').value) || 300,
-      capabilities: document
-        .getElementById('serverCapabilities')
-        .value.trim()
-        .split(',')
-        .map(c => c.trim())
-        .filter(c => c),
-    };
-
-    // Validate
-    if (!serverData.name) {
-      notify('Please enter a server name');
-      return;
-    }
-    if (!serverData.url) {
-      notify('Please enter a server URL');
-      return;
-    }
-
-    const mcpManager = this.chatManager?.mcpServerManager;
-    if (!mcpManager) {
-      notify('MCPServerManager not available');
-      return;
-    }
-
-    try {
-      if (serverId) {
-        // Update existing server
-        mcpManager.updateServer(serverId, serverData);
-      } else {
-        // Add new server
-        mcpManager.addServer(serverData);
-      }
-
-      // Close modal
-      document.getElementById('mcpServerEditModal').classList.remove('show');
-
-      // Refresh server list
-      this.populateMCPServersList();
-      this.updateMCPConnectionStatus();
-
-      this.updateStatus(serverId ? 'Server updated successfully' : 'Server added successfully');
-    } catch (error) {
-      notify(`Error saving server: ${error.message}`);
-    }
+  saveServer(serverId) {
+    return window.McpSettingsPanel.saveServer(this, serverId);
   }
 
   toggleMCPServer(serverId) {
-    const mcpManager = this.chatManager?.mcpServerManager;
-    if (!mcpManager) return;
-
-    const server = mcpManager.getServer(serverId);
-    if (!server) return;
-
-    try {
-      mcpManager.updateServer(serverId, { enabled: !server.enabled });
-      this.populateMCPServersList();
-      this.updateMCPConnectionStatus();
-      this.updateStatus(`Server ${server.enabled ? 'disabled' : 'enabled'}`);
-    } catch (error) {
-      notify(`Error toggling server: ${error.message}`);
-    }
+    return window.McpSettingsPanel.toggleMCPServer(this, serverId);
   }
 
   removeMCPServer(serverId) {
-    const mcpManager = this.chatManager?.mcpServerManager;
-    if (!mcpManager) return;
-
-    const server = mcpManager.getServer(serverId);
-    if (!server) return;
-
-    if (confirm(`Are you sure you want to remove server "${server.name}"?`)) {
-      try {
-        mcpManager.removeServer(serverId);
-        this.populateMCPServersList();
-        this.updateMCPConnectionStatus();
-        this.updateStatus('Server removed successfully');
-      } catch (error) {
-        notify(`Error removing server: ${error.message}`);
-      }
-    }
+    return window.McpSettingsPanel.removeMCPServer(this, serverId);
   }
 
   connectAllMCPServers() {
-    const mcpManager = this.chatManager?.mcpServerManager;
-    if (!mcpManager) return;
-
-    mcpManager.connectAll();
-    this.updateStatus('Connecting to all servers...');
-
-    // Update UI after a short delay
-    setTimeout(() => {
-      this.populateMCPServersList();
-      this.updateMCPConnectionStatus();
-    }, 1000);
+    return window.McpSettingsPanel.connectAllMCPServers(this);
   }
 
   disconnectAllMCPServers() {
-    const mcpManager = this.chatManager?.mcpServerManager;
-    if (!mcpManager) return;
-
-    mcpManager.disconnectAll();
-    this.updateStatus('Disconnecting from all servers...');
-
-    // Update UI immediately
-    this.populateMCPServersList();
-    this.updateMCPConnectionStatus();
+    return window.McpSettingsPanel.disconnectAllMCPServers(this);
   }
 
   testMCPServerConnection(serverId) {
-    const mcpManager = this.chatManager?.mcpServerManager;
-    if (!mcpManager) return;
-
-    this.updateStatus('Testing connection...');
-    mcpManager
-      .testConnection(serverId)
-      .then(result => {
-        this.updateStatus(result.success ? 'Connection test successful' : `Connection test failed: ${result.error}`);
-      })
-      .catch(error => {
-        this.updateStatus(`Connection test error: ${error.message}`);
-      });
+    return window.McpSettingsPanel.testMCPServerConnection(this, serverId);
   }
 
   testMCPServerConnectionFromForm() {
-    const testStatus = document.getElementById('testConnectionStatus');
-
-    // Get form data
-    const serverConfig = {
-      name: document.getElementById('serverName').value.trim(),
-      url: document.getElementById('serverUrl').value.trim(),
-      apiKey: document.getElementById('serverApiKey').value.trim(),
-    };
-
-    if (!serverConfig.url) {
-      if (testStatus) testStatus.textContent = 'Please enter a server URL';
-      return;
-    }
-
-    // Auto-detect transport type from URL scheme
-    let transportType = 'websocket';
-    if (serverConfig.url.startsWith('http://') || serverConfig.url.startsWith('https://')) {
-      transportType = 'http';
-    } else if (serverConfig.url.startsWith('ws://') || serverConfig.url.startsWith('wss://')) {
-      transportType = 'websocket';
-    }
-
-    serverConfig.transportType = transportType;
-
-    if (testStatus) {
-      testStatus.textContent = `Testing ${transportType.toUpperCase()} connection...`;
-      testStatus.className = 'test-status testing';
-    }
-
-    const mcpManager = this.chatManager?.mcpServerManager;
-    if (!mcpManager) {
-      if (testStatus) {
-        testStatus.textContent = 'MCPServerManager not available';
-        testStatus.className = 'test-status error';
-      }
-      return;
-    }
-
-    mcpManager
-      .testServerConnection(serverConfig)
-      .then(result => {
-        if (testStatus) {
-          testStatus.textContent = `${transportType.toUpperCase()} connection successful!`;
-          testStatus.className = 'test-status success';
-        }
-        this.updateStatus(`${transportType.toUpperCase()} connection test successful`);
-      })
-      .catch(error => {
-        if (testStatus) {
-          testStatus.textContent = `${transportType.toUpperCase()} connection failed: ${error.message}`;
-          testStatus.className = 'test-status error';
-        }
-        this.updateStatus(`${transportType.toUpperCase()} connection test failed: ${error.message}`);
-      });
+    return window.McpSettingsPanel.testMCPServerConnectionFromForm(this);
   }
 
   // Helper method to escape HTML
@@ -4050,907 +2761,68 @@ class GenomeBrowser {
     return;
   }
 
-  // Create a resizable splitter between tracks
   createTrackSplitter(topTrackType, bottomTrackType) {
-    const splitter = document.createElement('div');
-    splitter.className = 'track-splitter';
-    splitter.setAttribute('data-top-track', topTrackType);
-    splitter.setAttribute('data-bottom-track', bottomTrackType);
-
-    // Add visual indicator
-    const handle = document.createElement('div');
-    handle.className = 'track-splitter-handle';
-    handle.innerHTML = '⋯';
-    splitter.appendChild(handle);
-
-    // Add resize functionality
-    this.makeTrackSplitterResizable(splitter);
-
-    return splitter;
+    return window.TrackLayoutControls.createTrackSplitter(this, topTrackType, bottomTrackType);
   }
 
-  // Make track splitter resizable
   makeTrackSplitterResizable(splitter) {
-    let isResizing = false;
-    let startY = 0;
-    let startTopHeight = 0;
-    let startBottomHeight = 0;
-    let topTrack = null;
-    let bottomTrack = null;
-
-    const startResize = e => {
-      isResizing = true;
-      startY = e.clientY || e.touches[0].clientY;
-      document.body.setAttribute('data-splitter-resizing', 'true');
-      topTrack = splitter.previousElementSibling;
-      bottomTrack = splitter.nextElementSibling;
-      if (topTrack && bottomTrack) {
-        const topContent = topTrack.querySelector('.track-content');
-        const bottomContent = bottomTrack.querySelector('.track-content');
-        if (topContent && bottomContent) {
-          startTopHeight = topContent.offsetHeight;
-          startBottomHeight = bottomContent.offsetHeight;
-        }
-      }
-      splitter.classList.add('resizing');
-      document.body.style.cursor = 'row-resize';
-      document.body.style.userSelect = 'none';
-      e.preventDefault();
-    };
-
-    const doResize = e => {
-      if (!isResizing || !topTrack || !bottomTrack) return;
-      const currentY = e.clientY || e.touches[0].clientY;
-      const deltaY = currentY - startY;
-      const topContent = topTrack.querySelector('.track-content');
-      const bottomContent = bottomTrack.querySelector('.track-content');
-      if (topContent && bottomContent) {
-        const newTopHeight = startTopHeight + deltaY;
-        const newBottomHeight = startBottomHeight - deltaY;
-        const minHeight = 40;
-        if (newTopHeight >= minHeight && newBottomHeight >= minHeight) {
-          topContent.style.height = `${newTopHeight}px`;
-          bottomContent.style.height = `${newBottomHeight}px`;
-          // --- Dynamic adjustment for sequence track window ---
-          if (bottomTrack.classList.contains('sequence-track') || bottomTrack.id === 'sequenceDisplaySection') {
-            const parent = bottomTrack.parentElement;
-            const parentHeight = parent ? parent.offsetHeight : window.innerHeight;
-            // If the remaining space is less than 10px, restore flex auto-sizing
-            if (
-              parentHeight - (topTrack.offsetHeight + splitter.offsetHeight + newBottomHeight) < 10 ||
-              newBottomHeight > parentHeight * 0.75
-            ) {
-              bottomTrack.style.flex = '1 0 auto';
-              bottomTrack.style.height = '';
-            } else {
-              bottomTrack.style.flex = 'none';
-              bottomTrack.style.height = `${newBottomHeight}px`;
-            }
-          }
-        }
-      }
-      e.preventDefault();
-    };
-
-    const stopResize = () => {
-      if (!isResizing) return;
-
-      isResizing = false;
-      splitter.classList.remove('resizing');
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-
-      // Remove the global flag to allow track content dragging again
-      document.body.removeAttribute('data-splitter-resizing');
-
-      // Trigger sequence track window re-render if it was affected
-      if (
-        bottomTrack &&
-        (bottomTrack.classList.contains('sequence-track') || bottomTrack.id === 'sequenceDisplaySection')
-      ) {
-        const currentChr = document.getElementById('chromosomeSelect')?.value;
-        if (currentChr && this.currentSequence && this.currentSequence[currentChr]) {
-          console.log('🔄 Triggering sequence track window re-render after splitter adjustment');
-          // Use a small delay to ensure DOM updates are complete
-          setTimeout(() => {
-            this.displayEnhancedSequence(currentChr, this.currentSequence[currentChr]);
-          }, 50);
-        }
-      }
-
-      topTrack = null;
-      bottomTrack = null;
-    };
-
-    // Auto-adjust height calculation - triggered on double-click
-    const autoAdjustHeight = () => {
-      const topTrack = splitter.previousElementSibling;
-      const bottomTrack = splitter.nextElementSibling;
-
-      if (topTrack && bottomTrack) {
-        const topContent = topTrack.querySelector('.track-content');
-        const bottomContent = bottomTrack.querySelector('.track-content');
-
-        if (topContent && bottomContent) {
-          // Add visual feedback
-          splitter.classList.add('auto-adjusting');
-
-          // Calculate optimal height for top track based on its content
-          let optimalHeight = 80;
-
-          // Get track type from data attributes
-          const topTrackType = splitter.getAttribute('data-top-track');
-
-          switch (topTrackType) {
-            case 'genes':
-              // Use TrackRenderer's layout data for accurate height calculation
-              // Genes are rendered via canvas, not DOM elements
-              if (this.trackRenderer) {
-                const settings = this.trackRenderer.getGeneTrackSettings?.() || {};
-                // Glyph size is fixed (full-size) across all layout modes
-                const geneHeight = settings.geneHeight || 12;
-                const rowSpacing = 6;
-                const rulerHeight = 35;
-                const maxRows = settings.maxRows || 6;
-
-                // Get actual canvas element to determine if there's content
-                const canvas = topContent.querySelector('canvas');
-                if (canvas && canvas.height > 0) {
-                  // Use canvas height as a reference, but apply minimum
-                  optimalHeight = Math.max(120, canvas.height);
-                } else {
-                  // Calculate based on maxRows setting
-                  optimalHeight = rulerHeight + 10 + maxRows * (geneHeight + rowSpacing);
-                }
-
-                // Ensure reasonable bounds
-                optimalHeight = Math.max(100, Math.min(optimalHeight, 400));
-              } else {
-                // Fallback: reasonable default for genes track
-                optimalHeight = 160;
-              }
-              break;
-            case 'reads':
-              // Reads are also canvas-rendered
-              if (this.trackRenderer) {
-                const canvas = topContent.querySelector('canvas');
-                if (canvas && canvas.height > 0) {
-                  optimalHeight = Math.max(100, Math.min(canvas.height, 300));
-                } else {
-                  optimalHeight = 150;
-                }
-              } else {
-                optimalHeight = 150;
-              }
-              break;
-            case 'gc':
-              optimalHeight = 120; // Fixed height for GC Content & Skew track
-              break;
-            case 'variants': {
-              // Check for canvas-based variants or SVG elements
-              const canvas = topContent.querySelector('canvas');
-              const variantSvg = topContent.querySelector('svg');
-              if (canvas && canvas.height > 0) {
-                optimalHeight = Math.max(60, Math.min(canvas.height, 150));
-              } else if (variantSvg) {
-                optimalHeight = 80;
-              } else {
-                optimalHeight = 60;
-              }
-              break;
-            }
-            case 'proteins':
-              optimalHeight = 90;
-              break;
-            case 'wigTracks':
-              // WIG tracks typically use fixed height
-              optimalHeight = 120;
-              break;
-            case 'blast':
-              optimalHeight = 100;
-              break;
-            case 'actions':
-              optimalHeight = 60;
-              break;
-            case 'sequenceLine':
-              optimalHeight = 40;
-              break;
-            default:
-              optimalHeight = 80;
-          }
-
-          // Apply the optimal height with smooth transition
-          topContent.style.transition = 'height 0.3s ease';
-          topContent.style.height = `${optimalHeight}px`;
-
-          // Remove transition and animation classes after animation completes
-          setTimeout(() => {
-            topContent.style.transition = '';
-            splitter.classList.remove('auto-adjusting');
-          }, 300);
-        }
-      }
-    };
-
-    // Mouse events
-    splitter.addEventListener('mousedown', startResize);
-    document.addEventListener('mousemove', doResize);
-    document.addEventListener('mouseup', stopResize);
-
-    // Touch events for mobile
-    splitter.addEventListener('touchstart', startResize, { passive: false });
-    document.addEventListener('touchmove', doResize, { passive: false });
-    document.addEventListener('touchend', stopResize);
-
-    // Double-click for auto-adjust
-    splitter.addEventListener('dblclick', autoAdjustHeight);
-
-    // Make splitter focusable for keyboard navigation
-    splitter.setAttribute('tabindex', '0');
-    splitter.addEventListener('keydown', e => {
-      const step = 10; // pixels to move per keypress
-      let deltaY = 0;
-
-      switch (e.key) {
-        case 'ArrowUp':
-          deltaY = -step;
-          break;
-        case 'ArrowDown':
-          deltaY = step;
-          break;
-        case 'Home':
-          autoAdjustHeight();
-          e.preventDefault();
-          return;
-        default:
-          return;
-      }
-
-      e.preventDefault();
-
-      // Apply keyboard movement
-      const topTrack = splitter.previousElementSibling;
-      const bottomTrack = splitter.nextElementSibling;
-
-      if (topTrack && bottomTrack) {
-        const topContent = topTrack.querySelector('.track-content');
-        const bottomContent = bottomTrack.querySelector('.track-content');
-
-        if (topContent && bottomContent) {
-          const currentTopHeight = topContent.offsetHeight;
-          const currentBottomHeight = bottomContent.offsetHeight;
-
-          const newTopHeight = currentTopHeight + deltaY;
-          const newBottomHeight = currentBottomHeight - deltaY;
-
-          const minHeight = 40;
-
-          if (newTopHeight >= minHeight && newBottomHeight >= minHeight) {
-            topContent.style.height = `${newTopHeight}px`;
-            bottomContent.style.height = `${newBottomHeight}px`;
-          }
-        }
-      }
-    });
+    return window.TrackLayoutControls.makeTrackSplitterResizable(this, splitter);
   }
 
-  // Make individual tracks draggable for reordering
   makeTrackDraggable(trackElement, trackType) {
-    // Add drag handle to track header
-    const trackHeader = trackElement.querySelector('.track-header');
-    if (trackHeader) {
-      trackHeader.style.cursor = 'move';
-      trackHeader.setAttribute('draggable', true);
-      trackHeader.setAttribute('data-track-type', trackType);
-
-      // Add drag handle icon
-      const dragHandle = document.createElement('div');
-      dragHandle.className = 'track-drag-handle';
-      dragHandle.innerHTML = '<i class="fas fa-grip-vertical"></i>';
-      dragHandle.style.cssText = `
-                position: absolute;
-                left: 8px;
-                top: 50%;
-                transform: translateY(-50%);
-                color: #6c757d;
-                cursor: grab;
-                font-size: 12px;
-                z-index: 10;
-            `;
-      trackHeader.style.position = 'relative';
-      trackHeader.style.paddingLeft = '30px';
-      trackHeader.insertBefore(dragHandle, trackHeader.firstChild);
-
-      // Drag event handlers
-      trackHeader.addEventListener('dragstart', e => {
-        e.dataTransfer.setData('text/plain', trackType);
-        e.dataTransfer.effectAllowed = 'move';
-        trackElement.classList.add('dragging');
-        dragHandle.style.cursor = 'grabbing';
-      });
-
-      trackHeader.addEventListener('dragend', e => {
-        trackElement.classList.remove('dragging');
-        dragHandle.style.cursor = 'grab';
-
-        // Remove all drop indicators
-        document.querySelectorAll('.track-drop-indicator').forEach(indicator => {
-          indicator.remove();
-        });
-      });
-    }
-
-    // Make track a drop target
-    trackElement.addEventListener('dragover', e => {
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-
-      const draggingElement = document.querySelector('.dragging');
-      if (draggingElement && draggingElement !== trackElement) {
-        this.showDropIndicator(trackElement, e.clientY);
-      }
-    });
-
-    trackElement.addEventListener('dragleave', e => {
-      if (!trackElement.contains(e.relatedTarget)) {
-        this.hideDropIndicator(trackElement);
-      }
-    });
-
-    trackElement.addEventListener('drop', e => {
-      e.preventDefault();
-      const draggedElement = document.querySelector('.dragging');
-
-      if (draggedElement && draggedElement !== trackElement) {
-        this.reorderTracks(draggedElement, trackElement, e.clientY);
-      }
-
-      this.hideDropIndicator(trackElement);
-    });
+    return window.TrackLayoutControls.makeTrackDraggable(this, trackElement, trackType);
   }
 
-  // Add resize handle to track
   addTrackResizeHandle(trackElement, trackType) {
-    const resizeHandle = document.createElement('div');
-    resizeHandle.className = 'track-resize-handle';
-    resizeHandle.innerHTML = '<i class="fas fa-grip-horizontal"></i>';
-    resizeHandle.style.cssText = `
-            position: absolute;
-            bottom: -4px;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 40px;
-            height: 8px;
-            background: linear-gradient(to bottom, #e9ecef, #dee2e6, #e9ecef);
-            border: 1px solid #ced4da;
-            border-radius: 4px;
-            cursor: row-resize;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: #6c757d;
-            font-size: 8px;
-            opacity: 0.7;
-            transition: all 0.2s ease;
-            z-index: 10;
-        `;
-
-    trackElement.style.position = 'relative';
-    trackElement.appendChild(resizeHandle);
-
-    // Hover effects
-    resizeHandle.addEventListener('mouseenter', () => {
-      resizeHandle.style.opacity = '1';
-      resizeHandle.style.height = '10px';
-      resizeHandle.style.bottom = '-5px';
-    });
-
-    resizeHandle.addEventListener('mouseleave', () => {
-      resizeHandle.style.opacity = '0.7';
-      resizeHandle.style.height = '8px';
-      resizeHandle.style.bottom = '-4px';
-    });
-
-    // Resize functionality
-    this.makeResizeHandleResizable(resizeHandle, trackElement, trackType);
+    return window.TrackLayoutControls.addTrackResizeHandle(this, trackElement, trackType);
   }
 
-  // Make resize handle functional
   makeResizeHandleResizable(resizeHandle, trackElement, trackType) {
-    let isResizing = false;
-    let startY = 0;
-    let startHeight = 0;
-
-    const startResize = e => {
-      isResizing = true;
-      startY = e.clientY || e.touches[0].clientY;
-
-      const trackContent = trackElement.querySelector('.track-content');
-      if (trackContent) {
-        startHeight = trackContent.offsetHeight;
-      }
-
-      document.body.style.cursor = 'row-resize';
-      document.body.style.userSelect = 'none';
-      resizeHandle.style.background = 'linear-gradient(to bottom, #ced4da, #adb5bd, #ced4da)';
-
-      e.preventDefault();
-      e.stopPropagation();
-    };
-
-    const doResize = e => {
-      if (!isResizing) return;
-
-      const currentY = e.clientY || e.touches[0].clientY;
-      const deltaY = currentY - startY;
-
-      const trackContent = trackElement.querySelector('.track-content');
-      if (trackContent) {
-        const newHeight = Math.max(50, startHeight + deltaY);
-        trackContent.style.height = `${newHeight}px`;
-        // The user's drag beats any content-derived height from here on.
-        delete trackContent.dataset.autoHeight;
-
-        // Save the new size to track state manager
-        this.trackStateManager.saveTrackSize(trackType, `${newHeight}px`);
-      }
-
-      e.preventDefault();
-    };
-
-    const stopResize = () => {
-      if (!isResizing) return;
-
-      isResizing = false;
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-      resizeHandle.style.background = 'linear-gradient(to bottom, #e9ecef, #dee2e6, #e9ecef)';
-    };
-
-    // Mouse events
-    resizeHandle.addEventListener('mousedown', startResize);
-    document.addEventListener('mousemove', doResize);
-    document.addEventListener('mouseup', stopResize);
-
-    // Touch events
-    resizeHandle.addEventListener('touchstart', startResize, { passive: false });
-    document.addEventListener('touchmove', doResize, { passive: false });
-    document.addEventListener('touchend', stopResize);
-
-    // Double-click to auto-adjust height
-    resizeHandle.addEventListener('dblclick', () => {
-      const trackContent = trackElement.querySelector('.track-content');
-      if (trackContent) {
-        let optimalHeight = 80;
-
-        switch (trackType) {
-          case 'genes': {
-            const geneElements = trackContent.querySelectorAll('.gene-element');
-            if (geneElements.length > 0) {
-              let maxRow = 0;
-              geneElements.forEach(gene => {
-                const top = parseInt(gene.style.top) || 0;
-                const height = parseInt(gene.style.height) || 23;
-                maxRow = Math.max(maxRow, top + height);
-              });
-              optimalHeight = Math.max(100, maxRow + 60);
-            }
-            break;
-          }
-          case 'reads': {
-            const readElements = trackContent.querySelectorAll('.read-element');
-            if (readElements.length > 0) {
-              let maxRow = 0;
-              readElements.forEach(read => {
-                const top = parseInt(read.style.top) || 0;
-                const height = parseInt(read.style.height) || 12;
-                maxRow = Math.max(maxRow, top + height);
-              });
-              optimalHeight = Math.max(80, maxRow + 40);
-            }
-            break;
-          }
-          case 'gc':
-            optimalHeight = 120; // Updated for enhanced GC Content & Skew track
-            break;
-          case 'variants':
-            optimalHeight = 80;
-            break;
-          case 'proteins':
-            optimalHeight = 90;
-            break;
-          case 'wigTracks':
-            // For WIG tracks, use a default optimal height
-            optimalHeight = 120;
-            break;
-          default:
-            optimalHeight = 80;
-        }
-
-        trackContent.style.height = `${optimalHeight}px`;
-
-        // Save the new size to track state manager
-        this.trackStateManager.saveTrackSize(trackType, `${optimalHeight}px`);
-
-        // Visual feedback
-        resizeHandle.style.background = 'linear-gradient(to bottom, #28a745, #20c997, #28a745)';
-        setTimeout(() => {
-          resizeHandle.style.background = 'linear-gradient(to bottom, #e9ecef, #dee2e6, #e9ecef)';
-        }, 300);
-      }
-    });
+    return window.TrackLayoutControls.makeResizeHandleResizable(this, resizeHandle, trackElement, trackType);
   }
 
-  // Show drop indicator when dragging tracks
   showDropIndicator(targetElement, mouseY) {
-    this.hideDropIndicator(targetElement);
-
-    const rect = targetElement.getBoundingClientRect();
-    const midPoint = rect.top + rect.height / 2;
-    const isAbove = mouseY < midPoint;
-
-    const indicator = document.createElement('div');
-    indicator.className = 'track-drop-indicator';
-    indicator.style.cssText = `
-            position: absolute;
-            left: 0;
-            right: 0;
-            height: 3px;
-            background: #007bff;
-            z-index: 1000;
-            box-shadow: 0 0 4px rgba(0, 123, 255, 0.5);
-            ${isAbove ? 'top: -2px;' : 'bottom: -2px;'}
-        `;
-
-    targetElement.style.position = 'relative';
-    targetElement.appendChild(indicator);
+    return window.TrackLayoutControls.showDropIndicator(this, targetElement, mouseY);
   }
 
-  // Hide drop indicator
   hideDropIndicator(targetElement) {
-    const indicator = targetElement.querySelector('.track-drop-indicator');
-    if (indicator) {
-      indicator.remove();
-    }
+    return window.TrackLayoutControls.hideDropIndicator(targetElement);
   }
 
-  // Reorder tracks based on drop position
   reorderTracks(draggedElement, targetElement, mouseY) {
-    const container = targetElement.parentElement;
-    const rect = targetElement.getBoundingClientRect();
-    const midPoint = rect.top + rect.height / 2;
-    const insertBefore = mouseY < midPoint;
-
-    if (insertBefore) {
-      container.insertBefore(draggedElement, targetElement);
-    } else {
-      container.insertBefore(draggedElement, targetElement.nextSibling);
-    }
-
-    // Update track visibility state based on new order
-    this.updateTrackOrder();
+    return window.TrackLayoutControls.reorderTracks(this, draggedElement, targetElement, mouseY);
   }
 
-  // Update internal track order state
   updateTrackOrder() {
-    const container = document.querySelector('.genome-browser-container');
-    if (!container) return;
-
-    const trackElements = Array.from(container.querySelectorAll('[class*="-track"]'));
-    const newOrder = [];
-
-    trackElements.forEach(element => {
-      // Prioritize explicit track type from data attribute
-      let trackType = element.dataset.trackType;
-
-      if (!trackType) {
-        // Fallback to class-based detection for legacy tracks
-        const classList = Array.from(element.classList);
-        const trackClass = classList.find(cls => cls.endsWith('-track'));
-        if (trackClass) {
-          const rawType = trackClass.replace('-track', '');
-          const typeMapping = {
-            gene: 'genes',
-            gc: 'gc',
-            variant: 'variants',
-            reads: 'reads',
-            protein: 'proteins',
-            proteins: 'proteins',
-            wig: 'wigTracks',
-            'sequence-line': 'sequenceLine',
-            sequence: 'sequence',
-            actions: 'actions',
-            blast: 'blast',
-          };
-          trackType = typeMapping[rawType] || rawType;
-        }
-      }
-
-      if (trackType && !newOrder.includes(trackType)) {
-        newOrder.push(trackType);
-      }
-    });
-
-    console.log('New track order:', newOrder);
-
-    // Save the new order to TabManager for tab-specific persistence
-    if (this.tabManager) {
-      this.tabManager.onTrackOrderChanged(newOrder);
-    }
-
-    // Also save to track state manager (internal memory)
-    this.trackStateManager.saveTrackOrder(newOrder);
-
-    // Store the order preference if needed
-    if (this.configManager) {
-      this.configManager.set('trackOrder', newOrder);
-    }
-
-    // Notify TabManager of track order change IMMEDIATELY
-    // to ensure track state is synchronized before any re-rendering
-    if (this.tabManager) {
-      this.tabManager.onTrackOrderChanged(newOrder);
-      console.log('Track order change notified to TabManager:', newOrder);
-    }
+    return window.TrackLayoutControls.updateTrackOrder(this);
   }
 
-  /**
-   * Dynamically populate the sidebar tracks section based on current instances
-   */
   populateSidebarTracks() {
-    const container = document.getElementById('sidebarTrackControls');
-    if (!container) return;
-
-    // Save scroll position or other UI state if needed
-    container.innerHTML = '';
-
-    // Define track instances to show
-    const instances = [];
-
-    // 1. Add base tracks
-    const baseTracks = [
-      { id: 'genes', name: 'Primary Genes & Features', category: 'genes' },
-      { id: 'gc', name: 'GC Content & Skew', category: 'gc' },
-      { id: 'variants', name: 'Primary VCF Variants', category: 'variants' },
-      { id: 'reads', name: 'Primary Aligned Reads', category: 'reads' },
-      { id: 'wigTracks', name: 'Primary WIG Tracks', category: 'wigTracks' },
-      { id: 'proteins', name: 'Proteins', category: 'proteins' },
-      { id: 'primers', name: 'Primers', category: 'primers' },
-      { id: 'sequence', name: 'Bottom Sequence Panel', category: 'sequence' },
-      { id: 'sequenceLine', name: 'Single-line Sequence', category: 'sequenceLine' },
-      { id: 'actions', name: 'Sequence Edits', category: 'actions' },
-      { id: 'blast', name: 'Blast Results', category: 'blast' },
-    ];
-
-    baseTracks.forEach(track => {
-      instances.push(track);
-    });
-
-    // 2. Add extra annotation tracks (GFF/BED files)
-    if (this.annotationTracks && this.annotationTracks.length > 0) {
-      this.annotationTracks.forEach(track => {
-        instances.push({
-          id: `annotation_${track.id}`,
-          name: 'Annotation: {{name}}',
-          values: { name: track.name || track.id },
-          category: 'genes',
-          isAnnotation: true,
-        });
-      });
-    }
-
-    // Populate container
-    instances.forEach(instance => {
-      const label = document.createElement('label');
-      label.className = 'track-control-item';
-
-      const checkbox = document.createElement('input');
-      checkbox.type = 'checkbox';
-      checkbox.id = `sidebar_instance_${instance.id}`;
-      checkbox.value = instance.id;
-      checkbox.dataset.category = instance.category;
-      checkbox.checked = this.visibleTracks.has(instance.id);
-
-      const span = document.createElement('span');
-      window.i18nManager.bindMessage(span, instance.name, instance.values);
-
-      label.appendChild(checkbox);
-      label.appendChild(span);
-      container.appendChild(label);
-    });
-
-    if (instances.length === 0) {
-      container.innerHTML = '<div style="padding: 10px; color: #888; font-style: italic;">No tracks available</div>';
-    }
+    return window.SidebarControls.populateSidebarTracks(this);
   }
 
-  // Track management methods
   updateVisibleTracks() {
-    // Clear any existing timeout to debounce rapid calls
-    if (this._updateTracksTimeout) {
-      clearTimeout(this._updateTracksTimeout);
-    }
-
-    this._updateTracksTimeout = setTimeout(() => {
-      this._doUpdateVisibleTracks();
-    }, 50); // 50ms debounce
+    return window.SidebarControls.updateVisibleTracks(this);
   }
 
   _doUpdateVisibleTracks() {
-    // Dropdown now handles fixed categories
-    const categoryMapping = {
-      trackGenes: 'genes',
-      trackGC: 'gc',
-      trackVariants: 'variants',
-      trackReads: 'reads',
-      trackWIG: 'wigTracks',
-      trackProteins: 'proteins',
-      trackPrimers: 'primers',
-      trackSequence: 'sequence',
-      trackSequenceLine: 'sequenceLine',
-      trackActions: 'actions',
-      trackBlast: 'blast',
-    };
-
-    const tracks = new Set(this.visibleTracks);
-
-    Object.entries(categoryMapping).forEach(([cbId, category]) => {
-      const checkbox = document.getElementById(cbId);
-      if (!checkbox) return;
-
-      const isVisible = checkbox.checked;
-
-      // When a category is toggled, update all related instances
-      if (isVisible) {
-        tracks.add(category);
-        if (category === 'genes' && this.annotationTracks) {
-          this.annotationTracks.forEach(at => tracks.add(`annotation_${at.id}`));
-        }
-      } else {
-        tracks.delete(category);
-        if (category === 'genes' && this.annotationTracks) {
-          this.annotationTracks.forEach(at => tracks.delete(`annotation_${at.id}`));
-        }
-      }
-    });
-
-    this.visibleTracks = tracks;
-
-    // Use unified sync to ensure consistency
-    this.updateTrackVisibilityUI();
-
-    // Notify TabManager
-    if (this.tabManager) {
-      this.tabManager.onTrackVisibilityChanged();
-    }
-
-    // Refresh view
-    const currentChr = document.getElementById('chromosomeSelect').value;
-    if (currentChr && this.currentSequence && this.currentSequence[currentChr]) {
-      this.displayGenomeView(currentChr, this.currentSequence[currentChr]);
-    }
+    return window.SidebarControls._doUpdateVisibleTracks(this);
   }
 
   updateVisibleTracksFromSidebar() {
-    // Clear any existing timeout to debounce rapid calls
-    if (this._updateTracksFromSidebarTimeout) {
-      clearTimeout(this._updateTracksFromSidebarTimeout);
-    }
-
-    this._updateTracksFromSidebarTimeout = setTimeout(() => {
-      this._doUpdateVisibleTracksFromSidebar();
-    }, 50); // 50ms debounce
+    return window.SidebarControls.updateVisibleTracksFromSidebar(this);
   }
 
   _doUpdateVisibleTracksFromSidebar() {
-    // Sidebar now handles dynamic instances
-    const tracks = new Set();
-    const container = document.getElementById('sidebarTrackControls');
-    if (container) {
-      const checkboxes = container.querySelectorAll('input[type="checkbox"]');
-      checkboxes.forEach(cb => {
-        if (cb.checked) {
-          tracks.add(cb.value);
-        }
-      });
-    }
-
-    this.visibleTracks = tracks;
-
-    // Use unified sync to ensure consistency across toolbar and sidebar
-    this.updateTrackVisibilityUI();
-
-    // Notify TabManager of track visibility change
-    if (this.tabManager) {
-      this.tabManager.onTrackVisibilityChanged();
-    }
-
-    // Refresh the genome view if a file is loaded
-    const currentChr = document.getElementById('chromosomeSelect').value;
-    if (currentChr && this.currentSequence && this.currentSequence[currentChr]) {
-      this.displayGenomeView(currentChr, this.currentSequence[currentChr]);
-    }
+    return window.SidebarControls._doUpdateVisibleTracksFromSidebar(this);
   }
 
-  /**
-   * Universal method to synchronize all track checkboxes/UI with internal visibility state
-   */
   updateTrackVisibilityUI() {
-    const tracks = this.visibleTracks;
-
-    // 1. Sync the dropdown category checkboxes
-    const dropdownMapping = {
-      genes: 'trackGenes',
-      gc: 'trackGC',
-      variants: 'trackVariants',
-      reads: 'trackReads',
-      wigTracks: 'trackWIG',
-      proteins: 'trackProteins',
-      primers: 'trackPrimers',
-      sequence: 'trackSequence',
-      sequenceLine: 'trackSequenceLine',
-      actions: 'trackActions',
-      blast: 'trackBlast',
-    };
-
-    Object.entries(dropdownMapping).forEach(([trackType, cbId]) => {
-      const checkbox = document.getElementById(cbId);
-      if (checkbox) {
-        // Category should be checked if its primary track OR any of its instances are visible
-        let isVisible = tracks.has(trackType);
-        if (trackType === 'genes' && !isVisible) {
-          isVisible = this.annotationTracks && this.annotationTracks.some(at => tracks.has(`annotation_${at.id}`));
-        }
-        checkbox.checked = isVisible;
-      }
-    });
-
-    // 2. Sync the dynamic sidebar instance checkboxes
-    const sidebarContainer = document.getElementById('sidebarTrackControls');
-    if (sidebarContainer) {
-      const sidebarCheckboxes = sidebarContainer.querySelectorAll('input[type="checkbox"]');
-      sidebarCheckboxes.forEach(cb => {
-        cb.checked = tracks.has(cb.value);
-      });
-    }
-
-    // 3. Ensure trackVisibility object is synchronized for TabManager/persistence
-    this.trackVisibility.genes = tracks.has('genes');
-    this.trackVisibility.gc = tracks.has('gc');
-    this.trackVisibility.variants = tracks.has('variants');
-    this.trackVisibility.reads = tracks.has('reads');
-    this.trackVisibility.wig = tracks.has('wigTracks');
-    this.trackVisibility.proteins = tracks.has('proteins');
-    this.trackVisibility.primers = tracks.has('primers');
-    this.trackVisibility.sequence = tracks.has('sequence');
-    this.trackVisibility.sequenceLine = tracks.has('sequenceLine');
-    this.trackVisibility.actions = tracks.has('actions');
-    this.trackVisibility.blast = tracks.has('blast');
-
-    if (typeof this.updatePrimerTrackButtonState === 'function') {
-      this.updatePrimerTrackButtonState(tracks.has('primers'));
-    }
+    return window.SidebarControls.updateTrackVisibilityUI(this);
   }
 
-  // Helper method to programmatically enable Actions track
   enableActionsTrack() {
-    // Add to visible tracks
-    this.visibleTracks.add('actions');
-
-    // Update checkboxes to reflect the change
-    const trackActions = document.getElementById('trackActions');
-    const sidebarTrackActions = document.getElementById('sidebarTrackActions');
-
-    if (trackActions) trackActions.checked = true;
-    if (sidebarTrackActions) sidebarTrackActions.checked = true;
-
-    // Refresh the display to show the track
-    const currentChr = document.getElementById('chromosomeSelect').value;
-    if (currentChr && this.currentSequence && this.currentSequence[currentChr]) {
-      this.displayGenomeView(currentChr, this.currentSequence[currentChr]);
-    }
-
-    console.log('✅ Actions track enabled and displayed');
+    return window.SidebarControls.enableActionsTrack(this);
   }
 
   // Gene filter methods
@@ -4977,231 +2849,32 @@ class GenomeBrowser {
     return this.geneFilters[filterKey];
   }
 
-  // Operon detection and color assignment methods
   detectOperons(annotations, chromosome) {
-    // If user-loaded operons exist, use cached mapped version if available
-    if (this.loadedOperons && this.loadedOperons.length > 0) {
-      // Check if we have cached mapped operons for this chromosome
-      if (this.mappedOperons && this.operonMappingChromosome === chromosome) {
-        console.log(`🚀 Using cached ${this.mappedOperons.length} mapped operons (no re-mapping needed)`);
-        return this.mappedOperons;
-      }
-
-      // Need to map operons for the first time or for a new chromosome
-      console.log(
-        `📋 Mapping ${this.loadedOperons.length} loaded operons to annotations for chromosome ${chromosome}...`
-      );
-      const startTime = performance.now();
-
-      this.mappedOperons = this.loadedOperons.map(operon => ({
-        ...operon,
-        genes: this.mapOperonGenesToAnnotations(operon, annotations),
-      }));
-
-      this.operonMappingChromosome = chromosome;
-
-      const endTime = performance.now();
-      console.log(`✅ Operon mapping completed in ${(endTime - startTime).toFixed(2)}ms, cached for future use`);
-
-      return this.mappedOperons;
-    }
-
-    // Fall back to simple operon detection based on gene proximity and strand
-    const operons = [];
-    const genes = annotations
-      .filter(feature => ['CDS', 'mRNA', 'tRNA', 'rRNA'].includes(feature.type))
-      .sort((a, b) => a.start - b.start);
-
-    if (genes.length === 0) return operons;
-
-    let currentOperon = [genes[0]];
-    const maxGap = 500; // Maximum gap between genes in an operon (bp)
-
-    for (let i = 1; i < genes.length; i++) {
-      const prevGene = genes[i - 1];
-      const currentGene = genes[i];
-
-      // Check if genes are close enough and on the same strand to be in the same operon
-      const gap = currentGene.start - prevGene.end;
-      const sameStrand = prevGene.strand === currentGene.strand;
-
-      if (gap <= maxGap && sameStrand && gap >= 0) {
-        currentOperon.push(currentGene);
-      } else {
-        // Finalize current operon if it has multiple genes
-        if (currentOperon.length > 1) {
-          operons.push({
-            genes: [...currentOperon],
-            start: currentOperon[0].start,
-            end: currentOperon[currentOperon.length - 1].end,
-            strand: currentOperon[0].strand,
-            name: this.generateOperonName(currentOperon),
-          });
-        }
-        currentOperon = [currentGene];
-      }
-    }
-
-    // Don't forget the last operon
-    if (currentOperon.length > 1) {
-      operons.push({
-        genes: [...currentOperon],
-        start: currentOperon[0].start,
-        end: currentOperon[currentOperon.length - 1].end,
-        strand: currentOperon[0].strand,
-        name: this.generateOperonName(currentOperon),
-      });
-    }
-
-    return operons;
+    return window.OperonDetails.detectOperons(this, annotations, chromosome);
   }
 
   mapOperonGenesToAnnotations(operon, annotations) {
-    // Map operon gene names to actual annotation features
-    const mappedGenes = [];
-
-    for (const geneName of operon.genes) {
-      // Try to find matching annotation by gene name or locus tag
-      const matchingFeature = annotations.find(feature => {
-        const featureGeneName = feature.qualifiers?.gene || '';
-        const featureLocus = feature.qualifiers?.locus_tag || '';
-
-        // Try exact match first
-        if (featureGeneName === geneName || featureLocus === geneName) {
-          return true;
-        }
-
-        // Try case-insensitive match
-        if (
-          featureGeneName.toLowerCase() === geneName.toLowerCase() ||
-          featureLocus.toLowerCase() === geneName.toLowerCase()
-        ) {
-          return true;
-        }
-
-        // Try partial match
-        if (featureGeneName && geneName && (featureGeneName.includes(geneName) || geneName.includes(featureGeneName))) {
-          return true;
-        }
-
-        if (featureLocus && geneName && (featureLocus.includes(geneName) || geneName.includes(featureLocus))) {
-          return true;
-        }
-
-        return false;
-      });
-
-      if (matchingFeature) {
-        mappedGenes.push(matchingFeature);
-      }
-      // Skip unmapped genes silently - allows operons to work even if some genes can't be mapped
-    }
-
-    return mappedGenes;
+    return window.OperonDetails.mapOperonGenesToAnnotations(operon, annotations);
   }
 
   generateOperonName(genes) {
-    // Generate operon name based on first gene or common prefix
-    const firstGene = genes[0];
-    const geneName =
-      this.getQualifierValue(firstGene.qualifiers, 'gene') ||
-      this.getQualifierValue(firstGene.qualifiers, 'locus_tag') ||
-      'unknown';
-
-    // Try to find common prefix among gene names
-    const geneNames = genes
-      .map(g => this.getQualifierValue(g.qualifiers, 'gene') || this.getQualifierValue(g.qualifiers, 'locus_tag') || '')
-      .filter(n => n);
-    if (geneNames.length > 1) {
-      const commonPrefix = this.findCommonPrefix(geneNames);
-      if (commonPrefix.length > 2) {
-        return `${commonPrefix}_operon`;
-      }
-    }
-
-    return `${geneName}_operon`;
+    return window.OperonDetails.generateOperonName(this, genes);
   }
 
   findCommonPrefix(strings) {
-    if (strings.length === 0) return '';
-
-    let prefix = strings[0];
-    for (let i = 1; i < strings.length; i++) {
-      while (strings[i].indexOf(prefix) !== 0) {
-        prefix = prefix.substring(0, prefix.length - 1);
-        if (prefix === '') return '';
-      }
-    }
-    return prefix;
+    return window.OperonDetails.findCommonPrefix(strings);
   }
 
   assignOperonColor(operonName) {
-    if (!this.operonColorMap.has(operonName)) {
-      const color = this.operonColors[this.operonColorIndex];
-      this.operonColorMap.set(operonName, color);
-      this.operonColorIndex = (this.operonColorIndex + 1) % this.operonColors.length;
-    }
-    return this.operonColorMap.get(operonName);
+    return window.OperonDetails.assignOperonColor(this, operonName);
   }
 
-  /**
-   * Operon lookup index for `operons`, shared by every getGeneOperonInfo() call
-   * in the current synchronous pass (row layout, canvas render, operon panel,
-   * sequence colouring). It is dropped in a microtask, so the next pass, after
-   * any annotation edit, builds a fresh one from current coordinates and names.
-   */
   getOperonLookupIndex(operons) {
-    const list = Array.isArray(operons) ? operons : [];
-    const cached = this._operonLookupCache;
-    if (cached && cached.operons === list) return cached.index;
-
-    const index = new OperonLookupIndex(
-      list,
-      g => this.getQualifierValue(g.qualifiers, 'gene') || this.getQualifierValue(g.qualifiers, 'locus_tag') || ''
-    );
-    const entry = { operons: list, index };
-    this._operonLookupCache = entry;
-    queueMicrotask(() => {
-      if (this._operonLookupCache === entry) this._operonLookupCache = null;
-    });
-    return index;
+    return window.OperonDetails.getOperonLookupIndex(this, operons);
   }
 
-  // Override getGeneOperonInfo to handle user-defined features
   getGeneOperonInfo(gene, operons) {
-    // If it's a user-defined feature, return a special color
-    if (gene.userDefined) {
-      return {
-        isInOperon: false,
-        operonName: null,
-        color: '#10b981', // Success green for user-defined features
-        name: null,
-      };
-    }
-
-    // Find which operon this gene belongs to. The index applies the three
-    // checks (exact feature, start/end match, name inside the operon span on
-    // the same strand) with the same first-operon-wins precedence as a linear
-    // scan, without scanning every operon for every gene.
-    const operon = this.getOperonLookupIndex(operons).find(gene);
-    if (operon) {
-      return {
-        operonName: operon.name,
-        color: this.assignOperonColor(operon.name),
-        isInOperon: true,
-      };
-    }
-
-    // Gene is not in an operon, assign individual color
-    const geneName =
-      this.getQualifierValue(gene.qualifiers, 'gene') ||
-      this.getQualifierValue(gene.qualifiers, 'locus_tag') ||
-      `${gene.type}_${gene.start}`;
-    return {
-      operonName: geneName,
-      color: this.assignOperonColor(geneName),
-      isInOperon: false,
-    };
+    return window.OperonDetails.getGeneOperonInfo(this, gene, operons);
   }
 
   updateGeneDisplay() {
@@ -5369,237 +3042,36 @@ class GenomeBrowser {
     this.navigationManager.makeDraggable(element, chromosome);
   }
 
-  // Gene Selection Methods
-  selectGene(gene, operonInfo = null) {
-    const type = (gene.type || '').toLowerCase();
-    if (type === 'primer' || type === 'primer_bind') {
-      this.selectPrimer(gene);
-      return;
-    }
-
-    const genesSettings = this.trackRenderer?.getTrackSettings('genes') || {};
-
-    // Transition directly between selections. A full clear used to redraw the
-    // genes canvas, scan the sequence DOM, and update sidebar state before the
-    // new selection repeated the same work. Suppress those redundant steps;
-    // highlightSelectedGene() performs the single required redraw/highlight.
-    this.clearGeneSelection({
-      renderCanvas: false,
-      // When automatic sequence highlighting is disabled there is no incoming
-      // range to replace the old one, so clear it here exactly once.
-      clearSequence: genesSettings.autoHighlightSequence === false,
-      updateSidebar: false,
-    });
-
-    // Set new selected gene
-    this.selectedGene = { gene, operonInfo };
-    this.plasmidView?.showLinearFeature(gene);
-
-    // Add selection styling to gene elements using multiple identification methods
-    this.highlightSelectedGene(gene, genesSettings);
-
-    console.log('Selected gene:', gene.qualifiers?.gene || gene.qualifiers?.locus_tag || gene.type);
-
-    // Show visual feedback that a gene was selected
-    this.showGeneSelectionFeedback(gene);
+  selectGene(gene, operonInfo) {
+    return window.GeneSelection.selectGene(this, gene, operonInfo);
   }
 
-  /**
-   * Show visual feedback when a gene is selected
-   */
   showGeneSelectionFeedback(gene) {
-    const geneName = gene.qualifiers?.gene || gene.qualifiers?.locus_tag || gene.type;
-    const message = `Selected gene: ${geneName}`;
-
-    // Show notification if available
-    if (typeof this.showNotification === 'function') {
-      this.showNotification(message, 'info');
-    }
-
-    // Update status bar using unified updateStatus method
-    this.updateStatus(message, {
-      highlight: true,
-      color: '#3b82f6',
-      duration: 3000,
-      restore: true,
-    });
+    return window.GeneSelection.showGeneSelectionFeedback(this, gene);
   }
 
-  /**
-   * Highlight the selected gene in the track
-   * Uses multiple methods to identify and highlight the correct gene element
-   */
-  highlightSelectedGene(gene, resolvedGenesSettings = null) {
-    // Get highlight effect setting from genes track settings
-    const genesSettings = resolvedGenesSettings || this.trackRenderer?.getTrackSettings('genes') || {};
-    if (this.plasmidView?.active) {
-      if (genesSettings.autoHighlightSequence !== false) this.highlightGeneSequence(gene);
-      return;
-    }
-    const highlightEffect = genesSettings.highlightEffect || 'pulse';
-
-    // Canvas mode: trigger Canvas renderer re-render for selection highlight
-    // Canvas renderers draw selection state (shadow/glow) directly via their render() method,
-    // so we don't need to search for DOM elements — just tell the renderer to redraw.
-    const renderingMode = genesSettings.renderingMode || 'svg';
-    if (renderingMode === 'canvas') {
-      const canvasRenderer = this.trackRenderer?.canvasRenderers?.get('genes');
-      if (canvasRenderer && typeof canvasRenderer.render === 'function') {
-        canvasRenderer.render();
-        console.log(
-          'Highlighted gene via Canvas renderer for:',
-          gene.qualifiers?.gene || gene.qualifiers?.locus_tag || gene.type
-        );
-
-        // Auto-highlight sequence region if enabled
-        if (genesSettings.autoHighlightSequence !== false) {
-          this.highlightGeneSequence(gene);
-        }
-        return; // Canvas mode handled — skip SVG/DOM logic below
-      }
-      // Canvas renderer not available yet (shouldn't happen), fall through to SVG logic
-    }
-
-    // SVG/HTML mode: data attributes are present on both renderer variants, so
-    // one targeted lookup replaces several document-wide scans of the same
-    // elements. Keep the title fallback for legacy/custom elements.
-    let matchingElements = Array.from(
-      document.querySelectorAll(
-        `.gene-element[data-gene-start="${gene.start}"][data-gene-end="${gene.end}"], ` +
-          `.svg-gene-element[data-gene-start="${gene.start}"][data-gene-end="${gene.end}"]`
-      )
-    );
-    if (matchingElements.length === 0) {
-      const genePosition = `${gene.start}-${gene.end}`;
-      matchingElements = Array.from(document.querySelectorAll('.gene-element, .svg-gene-element')).filter(el =>
-        (el.title || '').includes(genePosition)
-      );
-    }
-    matchingElements.forEach(el => {
-      el.classList.add('selected');
-      this.applyHighlightEffect(el, highlightEffect);
-    });
-
-    if (matchingElements.length === 0) {
-      // In Canvas mode, it's expected that no SVG/DOM elements exist — don't trigger a full refresh.
-      // Only refresh in SVG mode where missing elements indicate a rendering issue.
-      if (renderingMode !== 'canvas') {
-        console.warn('No gene elements found to highlight for gene:', gene);
-        // Force refresh of the gene track to ensure elements are present
-        this.refreshGeneTrackIfNeeded();
-      }
-    } else {
-      console.log(
-        `Highlighted ${matchingElements.length} gene element(s) for gene:`,
-        gene.qualifiers?.gene || gene.qualifiers?.locus_tag || gene.type
-      );
-    }
-
-    // Auto-highlight sequence region if enabled
-    if (genesSettings.autoHighlightSequence !== false) {
-      this.highlightGeneSequence(gene);
-    }
+  highlightSelectedGene(gene, resolvedGenesSettings) {
+    return window.GeneSelection.highlightSelectedGene(this, gene, resolvedGenesSettings);
   }
 
-  scrollBottomSequenceToGene(gene, mode = 'instant') {
-    if (!gene || !this.sequenceUtils || !this.currentPosition) return;
-
-    const start = Number(gene._sourceStart ?? gene.start) - 1;
-    const end = Number(gene._sourceEnd ?? gene.end);
-    const range = this.sequenceUtils.getSequenceViewRange();
-    const [segment] = this.trackRenderer.getFeatureRangeDisplaySegments(start, end, range, {
-      includeZeroLength: false,
-      chromosome: this.currentChromosome,
-    });
-    if (segment) this.sequenceUtils.scrollToPosition(Math.max(segment.start, range.start), mode);
+  scrollBottomSequenceToGene(gene, mode) {
+    return window.GeneSelection.scrollBottomSequenceToGene(this, gene, mode);
   }
 
-  /**
-   * Apply the appropriate highlight effect to a gene element
-   * @param {HTMLElement} element - The gene element to apply effect to
-   * @param {string} effect - The highlight effect ('pulse', 'border', 'both')
-   */
   applyHighlightEffect(element, effect) {
-    // Remove existing highlight effect classes
-    element.classList.remove('border-highlight');
-
-    // Apply the selected effect
-    switch (effect) {
-      case 'border':
-        element.classList.add('border-highlight');
-        break;
-      case 'both':
-        element.classList.add('border-highlight');
-        // Keep the default pulse animation (already applied by .selected class)
-        break;
-      case 'pulse':
-      default:
-        // Default pulse effect is already applied by .selected class
-        break;
-    }
+    return window.GeneSelection.applyHighlightEffect(element, effect);
   }
 
-  /**
-   * Refresh gene track if no elements were found for highlighting
-   */
   refreshGeneTrackIfNeeded() {
-    const currentChr = document.getElementById('chromosomeSelect')?.value;
-    if (currentChr && this.currentSequence && this.currentSequence[currentChr]) {
-      console.log('Refreshing gene track to ensure elements are present...');
-      // Small delay to ensure the refresh happens after current execution
-      setTimeout(() => {
-        this.displayGenomeView(currentChr, this.currentSequence[currentChr]);
-      }, 100);
-    }
+    return window.GeneSelection.refreshGeneTrackIfNeeded(this);
   }
 
-  showGeneDetailsPanel(options = {}) {
-    const { syncTabState = true } = options;
-    const geneDetailsSection = document.getElementById('geneDetailsSection');
-    if (geneDetailsSection) {
-      geneDetailsSection.style.display = 'block';
-
-      // Update tab manager about sidebar panel state change
-      if (syncTabState && this.tabManager) {
-        this.tabManager.updateCurrentTabSidebarPanel('geneDetailsSection', true, null);
-      }
-
-      // Scroll sidebar to bring gene details section into view
-      this.scrollSidebarToSection(geneDetailsSection, { automatic: true });
-    }
+  showGeneDetailsPanel(options) {
+    return window.GeneSelection.showGeneDetailsPanel(this, options);
   }
 
-  /**
-   * Coalesce rapid gene clicks and render the expensive details panel after the
-   * browser has painted the track selection. This keeps hit feedback immediate
-   * and prevents superseded clicks from building sidebar HTML unnecessarily.
-   */
-  scheduleGeneDetailsPanelUpdate(gene, operonInfo = null) {
-    this._pendingGeneDetailsPanelUpdate = { gene, operonInfo, selection: this.selectedGene };
-
-    if (this._geneDetailsPanelFrame !== undefined && this._geneDetailsPanelFrame !== null) {
-      cancelAnimationFrame(this._geneDetailsPanelFrame);
-    }
-    if (this._geneDetailsPanelTimer !== undefined && this._geneDetailsPanelTimer !== null) {
-      clearTimeout(this._geneDetailsPanelTimer);
-      this._geneDetailsPanelTimer = null;
-    }
-
-    this._geneDetailsPanelFrame = requestAnimationFrame(() => {
-      this._geneDetailsPanelFrame = null;
-      this._geneDetailsPanelTimer = setTimeout(() => {
-        this._geneDetailsPanelTimer = null;
-        const pending = this._pendingGeneDetailsPanelUpdate;
-        this._pendingGeneDetailsPanelUpdate = null;
-        if (!pending || this.selectedGene !== pending.selection) return;
-
-        const panelWasVisible = document.getElementById('geneDetailsSection')?.style.display !== 'none';
-        this.populateGeneDetails(pending.gene, pending.operonInfo);
-        // populateGeneDetails already synchronized content when the panel was
-        // visible; a hidden panel needs one synchronization when it is shown.
-        this.showGeneDetailsPanel({ syncTabState: !panelWasVisible });
-      }, 0);
-    });
+  scheduleGeneDetailsPanelUpdate(gene, operonInfo) {
+    return window.GeneSelection.scheduleGeneDetailsPanelUpdate(this, gene, operonInfo);
   }
 
   showPrimerDetailsPanel() {
@@ -5655,197 +3127,20 @@ class GenomeBrowser {
     }
   }
 
-  /**
-   * Unified Citation System for Gene Details
-   * Collects and numbers all citations across all sections
-   */
-
-  /**
-   * Add a citation to the unified citation collector
-   * @param {string} citationType - Type of citation (PMID, DOI, etc.)
-   * @param {string} citationId - The citation identifier
-   * @param {string} citationText - Display text for the citation
-   * @returns {number} The unified citation number
-   */
-  addUnifiedCitation(citationType, citationId, citationText = null) {
-    const citationKey = `${citationType}:${citationId}`;
-
-    if (!this.citationCollector.has(citationKey)) {
-      this.citationCounter++;
-      this.citationCollector.set(citationKey, {
-        number: this.citationCounter,
-        type: citationType,
-        id: citationId,
-        text: citationText || `${citationType}:${citationId}`,
-        url: this.getCitationUrl(citationType, citationId),
-      });
-    }
-
-    return this.citationCollector.get(citationKey).number;
+  addUnifiedCitation(citationType, citationId, citationText) {
+    return window.AnnotationCitations.addUnifiedCitation(this, citationType, citationId, citationText);
   }
 
-  /**
-   * Get URL for a citation based on its type
-   */
   getCitationUrl(citationType, citationId) {
-    switch (citationType.toLowerCase()) {
-      case 'pmid':
-        return `https://pubmed.ncbi.nlm.nih.gov/${citationId}/`;
-      case 'doi':
-        return `https://doi.org/${citationId}`;
-      case 'arxiv':
-        return `https://arxiv.org/abs/${citationId}`;
-      case 'biorxiv':
-        return `https://www.biorxiv.org/content/10.1101/${citationId}`;
-      case 'isbn':
-        return `https://www.worldcat.org/isbn/${citationId}`;
-      default:
-        return null;
-    }
+    return window.AnnotationCitations.getCitationUrl(citationType, citationId);
   }
 
-  /**
-   * Process text and replace citations with unified numbered references
-   * @param {string} text - The text to process
-   * @returns {string} Text with unified citation numbers
-   */
   processUnifiedCitations(text) {
-    if (!text || typeof text !== 'string') return text;
-
-    let processedText = text;
-
-    // Pattern for CITS format: |CITS: [PMID1 PMID2]| or |CITS: 1 2 3|.
-    // This runs before the patterns below so the bracketed PMID form is consumed as a
-    // whole marker; otherwise genericPmidPattern eats the [PMID] and leaves the
-    // surrounding "|CITS:" and "|" as literal text in the note.
-    const citsPattern = /\|CITS:\s*(\[[\d\s,]*\]|[\d\s,]*)\|/gi;
-    processedText = processedText.replace(citsPattern, (match, content) => {
-      const ids = content
-        .replace(/[[\]]/g, '')
-        .split(/[\s,]+/)
-        .filter(id => id.trim());
-      if (ids.length === 0) return '';
-      return ids
-        .map(id => {
-          // 6-10 digit values are PubMed IDs. Shorter values are reference numbers the
-          // note already resolved elsewhere, so they must not become PubMed links.
-          if (/^\d{6,10}$/.test(id)) {
-            const citationNumber = this.addUnifiedCitation('PMID', id);
-            return `<a href="https://pubmed.ncbi.nlm.nih.gov/${id}/" target="_blank" class="pmid-link" title="View PubMed article ${id}"><sup>${citationNumber}</sup></a>`;
-          }
-          return `<sup class="cits-ref">${id}</sup>`;
-        })
-        .join('');
-    });
-
-    // Pattern for PMID references: PMID:1234567 or PMID 1234567.
-    // Older PubMed records have short identifiers (PMID:28751), so the explicit
-    // PMID prefix — not a digit-count guess — is what makes the match safe.
-    const pmidPattern = /\b(PMID:?\s*(\d{1,10}))\b/gi;
-    processedText = processedText.replace(pmidPattern, (match, fullMatch, pmidId) => {
-      const citationNumber = this.addUnifiedCitation('PMID', pmidId);
-      return `<a href="https://pubmed.ncbi.nlm.nih.gov/${pmidId}/" target="_blank" class="pmid-link" title="View PubMed article ${pmidId}"><sup>${citationNumber}</sup></a>`;
-    });
-
-    // Pattern for DOI references: doi:10.xxxx/xxxx or DOI:10.xxxx/xxxx
-    const doiPattern = /\b(DOI|doi):\s*(10\.\d{4,}\/\S+)/gi;
-    processedText = processedText.replace(doiPattern, (match, prefix, rawDoi) => {
-      // A DOI that ends a sentence swallows the full stop; keep the sentence
-      // punctuation as text so the link points at the DOI itself.
-      const doiId = rawDoi.replace(/[.,;:]+$/, '');
-      const trailing = rawDoi.slice(doiId.length);
-      if (!doiId.includes('/')) return match;
-      const citationNumber = this.addUnifiedCitation('DOI', doiId);
-      return `<a href="https://doi.org/${doiId}" target="_blank" class="pmid-link" title="DOI:${doiId}"><sup>${citationNumber}</sup></a>${trailing}`;
-    });
-
-    // Pattern for ArXiv references: arXiv:1234.5678
-    const arxivPattern = /\barXiv:(\d{4}\.\d{4,5}(v\d+)?)\b/gi;
-    processedText = processedText.replace(arxivPattern, (match, arxivId) => {
-      const citationNumber = this.addUnifiedCitation('arXiv', arxivId);
-      return `<a href="https://arxiv.org/abs/${arxivId}" target="_blank" class="pmid-link" title="View on ArXiv"><sup>${citationNumber}</sup></a>`;
-    });
-
-    // Pattern for bioRxiv references: bioRxiv:1234.5678
-    const biorxivPattern = /\bbioRxiv[:\s]+(\d{4}\.\d{2}\.\d{2}\.\d+)\b/gi;
-    processedText = processedText.replace(biorxivPattern, (match, biorxivId) => {
-      const citationNumber = this.addUnifiedCitation('bioRxiv', biorxivId);
-      return `<a href="https://www.biorxiv.org/content/10.1101/${biorxivId}" target="_blank" class="pmid-link" title="View bioRxiv preprint"><sup>${citationNumber}</sup></a>`;
-    });
-
-    // Pattern for ISBN references: ISBN-13 or ISBN-10
-    const isbnPattern = /\bISBN[:\s-]*(97[89][\d\s-]{10,17}|\d[\d\s-]{8,13}[0-9X])\b/gi;
-    processedText = processedText.replace(isbnPattern, match => {
-      const cleanIsbn = match.replace(/[^\d]/g, '');
-      const citationNumber = this.addUnifiedCitation('ISBN', cleanIsbn);
-      return `<a href="https://www.worldcat.org/isbn/${cleanIsbn}" target="_blank" class="pmid-link" title="Search book in WorldCat"><sup>${citationNumber}</sup></a>`;
-    });
-
-    // Pattern for generic numeric references in brackets: [1234567]
-    const genericPmidPattern = /\[(\d{6,10})\]/g;
-    processedText = processedText.replace(genericPmidPattern, (match, pmidId) => {
-      // Skip if it's already part of a link
-      if (processedText.includes(`href="https://pubmed.ncbi.nlm.nih.gov/${pmidId}"`)) {
-        return match;
-      }
-      const citationNumber = this.addUnifiedCitation('PMID', pmidId);
-      return `<a href="https://pubmed.ncbi.nlm.nih.gov/${pmidId}" target="_blank" class="pmid-link" title="View PubMed article ${pmidId}"><sup>${citationNumber}</sup></a>`;
-    });
-
-    return processedText;
+    return window.AnnotationCitations.processUnifiedCitations(this, text);
   }
 
-  /**
-   * Generate unified citation list HTML
-   * @returns {string} HTML for the citation list
-   */
   generateUnifiedCitationList() {
-    if (!this.citationCollector || this.citationCollector.size === 0) {
-      return '';
-    }
-
-    console.log('Generating citation list...');
-    console.log('Enhanced citation display available:', !!this.enhancedCitationDisplay);
-    console.log('Citation count:', this.citationCollector.size);
-
-    // Use enhanced citation display if available
-    if (this.enhancedCitationDisplay) {
-      console.log('Using enhanced citation display');
-      const citations = Array.from(this.citationCollector.values());
-      const result = this.enhancedCitationDisplay.generateEnhancedCitationList(citations);
-      console.log('Enhanced citation display result length:', result.length);
-      return result;
-    }
-
-    console.log('Using fallback citation display');
-    // Fallback to original simple citation list
-    const sortedCitations = Array.from(this.citationCollector.values()).sort((a, b) => a.number - b.number);
-
-    let html = `
-            <div class="gene-citations">
-                <h4>References</h4>
-                <div class="citation-list">
-        `;
-
-    sortedCitations.forEach(citation => {
-      const linkText = citation.url
-        ? `<a href="${citation.url}" target="_blank" class="citation-link">${citation.text}</a>`
-        : citation.text;
-
-      html += `
-                <div class="citation-item">
-                    <span class="citation-number">${citation.number}</span>
-                    <span class="citation-content">${linkText}</span>
-                </div>
-            `;
-    });
-
-    html += `
-                </div>
-            </div>
-        `;
-
-    return html;
+    return window.AnnotationCitations.generateUnifiedCitationList(this);
   }
 
   selectPrimer(primer) {
@@ -5919,1960 +3214,148 @@ class GenomeBrowser {
     });
   }
 
-  populateGeneDetails(gene, operonInfo = null) {
-    const geneDetailsContent = document.getElementById('geneDetailsContent');
-    if (!geneDetailsContent) return;
-
-    // Get basic gene information
-    const geneNameQualifier = ['gene', 'label', 'locus_tag', 'product'].find(key => gene.qualifiers?.[key]);
-    const geneName = String(gene.qualifiers?.[geneNameQualifier] || 'Unknown Gene');
-    const geneType = gene.type;
-    const plasmidEntry = this.plasmidView?.getFeatureEntry(gene);
-    const featureLocation = gene.genbankLocation || gene.location;
-    const position = this.escapeHtml(
-      typeof featureLocation === 'string' && featureLocation
-        ? featureLocation
-        : `${gene.start.toLocaleString()}-${gene.end.toLocaleString()}`
-    );
-    const length = (plasmidEntry?.totalLength ?? gene.end - gene.start + 1).toLocaleString();
-    const strand = gene.strand === -1 || gene.strand === '-' ? 'Reverse (-)' : 'Forward (+)';
-
-    const currentChr = this.currentChromosome || document.getElementById('chromosomeSelect')?.value;
-
-    // Initialize unified citation system
-    this.citationCollector = new Map(); // Will store all citations with their unified numbers
-    this.citationCounter = 0;
-
-    // Ensure enhanced citation display is available
-    if (!this.enhancedCitationDisplay && window.EnhancedCitationDisplay && window.LiteratureAPIService) {
-      console.log('Initializing enhanced citation display on demand...');
-      try {
-        this.enhancedCitationDisplay = new EnhancedCitationDisplay(this);
-        this.enhancedCitationDisplay.init();
-        window.enhancedCitationDisplay = this.enhancedCitationDisplay;
-        console.log('Enhanced citation display initialized on demand');
-      } catch (error) {
-        console.error('Error initializing enhanced citation display on demand:', error);
-      }
-    }
-
-    // Parse qualifiers to separate General, GO, EC, Pathways and Resources attributes
-    let generalAttributesHtml = '';
-    let functionAttributesHtml = '';
-    let ecAttributesHtml = '';
-    let pathwayAttributesHtml = '';
-    let resourceAttributesHtml = '';
-
-    if (gene.qualifiers && Object.keys(gene.qualifiers).length > 0) {
-      Object.entries(gene.qualifiers).forEach(([key, value]) => {
-        let valuesToDisplay = [];
-        if (Array.isArray(value)) {
-          valuesToDisplay = value.filter(v => {
-            const stringValue = v != null ? String(v) : '';
-            return stringValue && stringValue !== 'Unknown' && stringValue.trim() !== '';
-          });
-        } else {
-          const stringValue = value != null ? String(value) : '';
-          if (stringValue && stringValue !== 'Unknown' && stringValue.trim() !== '') {
-            valuesToDisplay = [stringValue];
-          }
-        }
-
-        valuesToDisplay.forEach((val, index) => {
-          const lowerKey = key.toLowerCase();
-          const normalizedKey = lowerKey.replace(/[\s-]+/g, '_');
-
-          // GenBank notes and sequence qualifiers have dedicated sections.
-          if (normalizedKey === 'note') return;
-          if (key === geneNameQualifier || normalizedKey === 'translation' || normalizedKey === 'codon_start') return;
-
-          const displayLabel = index === 0 ? this.escapeHtml(key.replace(/_/g, ' ')) : '';
-          const attrHtml = `
-                        <div class="gene-attribute">
-                            <div class="gene-attribute-label">${displayLabel}</div>
-                            <div class="gene-attribute-value" data-selectable-text tabindex="0" aria-label="${this.escapeHtml(key.replace(/_/g, ' '))}">${this.processUnifiedCitations(this.enhanceGeneAttributeWithLinks(String(val)))}</div>
-                        </div>
-                    `;
-          const looksLikeEcValue = /\b(?:EC[:\s]*)?\d{1,2}\.\d{1,3}\.\d{1,3}\.(?:\d{1,3}|-)\b/i.test(String(val));
-          const isEcQualifier =
-            normalizedKey === 'ec' ||
-            normalizedKey === 'ec_number' ||
-            normalizedKey === 'ec_numbers' ||
-            normalizedKey.includes('enzyme_commission') ||
-            (normalizedKey.includes('ec') && looksLikeEcValue);
-          if (
-            lowerKey.startsWith('go_') ||
-            lowerKey.startsWith('go ') ||
-            lowerKey === 'ontology_term' ||
-            lowerKey.includes('go process') ||
-            key === 'GO Process'
-          ) {
-            functionAttributesHtml += attrHtml;
-          } else if (isEcQualifier) {
-            ecAttributesHtml += attrHtml;
-          } else if (lowerKey === 'ko' || lowerKey === 'kegg' || lowerKey === 'pathway') {
-            pathwayAttributesHtml += attrHtml;
-          } else if (lowerKey === 'db_xref') {
-            resourceAttributesHtml += attrHtml;
-          } else {
-            generalAttributesHtml += attrHtml;
-          }
-        });
-      });
-    }
-
-    if (generalAttributesHtml) {
-      generalAttributesHtml = `<div class="gene-attributes gene-general-attributes">${generalAttributesHtml}</div>`;
-    }
-    if (functionAttributesHtml) {
-      functionAttributesHtml = `<div class="gene-attributes"><h4>GO Annotations</h4>${functionAttributesHtml}</div>`;
-    }
-    if (ecAttributesHtml) {
-      ecAttributesHtml = `<div class="gene-attributes"><h4>Enzyme Commission</h4>${ecAttributesHtml}</div>`;
-    }
-    if (pathwayAttributesHtml) {
-      pathwayAttributesHtml = `<div class="gene-attributes"><h4>Recorded Pathway Annotations</h4>${pathwayAttributesHtml}</div>`;
-    }
-    if (resourceAttributesHtml) {
-      resourceAttributesHtml = `<div class="gene-attributes"><h4>Database Cross-References</h4>${resourceAttributesHtml}</div>`;
-    }
-
-    // Create the gene details HTML container
-    let html = `
-            <div class="gene-details-info">
-                <div class="gene-basic-info">
-                    <div class="gene-name" data-selectable-text tabindex="0">${this.escapeHtml(geneName)}</div>
-                    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
-                        <span class="gene-type-badge" style="margin-bottom: 0;">${this.escapeHtml(geneType)}</span>
-                        ${
-                          operonInfo
-                            ? `
-                            <div class="gene-operon-tag" style="display: flex; align-items: center; gap: 6px; padding: 1px 8px; background: var(--bg-hover); border-radius: 4px; border: 1px solid var(--border-color); font-size: 11px; font-weight: 600; color: var(--text-color);">
-                                <div class="gene-operon-color" style="width: 8px; height: 8px; border-radius: 2px; border: 1px solid rgba(0,0,0,0.2);"></div>
-                                <span>Operon: ${this.escapeHtml(String(operonInfo.operonName || operonInfo.name))}</span>
-                            </div>
-                        `
-                            : ''
-                        }
-                    </div>
-                    <div class="gene-position">Position: ${position}</div>
-                    <div class="gene-strand">Strand: ${strand} | Length: ${length} bp</div>
-                </div>
-    `;
-
-    html += `</div>`; // Close gene-details-info
-
-    // Add Edit Annotation button above tabs
-    html += `
-            <div class="gene-actions" style="margin-bottom: 12px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 8px;">
-                <button class="btn gene-edit-btn gene-action-btn">
-                    <i class="fas fa-edit"></i> Edit Annotation
-                </button>
-                <button class="btn gene-zoom-btn gene-action-btn">
-                    <i class="fas fa-search-plus"></i> Zoom to
-                </button>
-                ${
-                  plasmidEntry?.segments.length > 1
-                    ? plasmidEntry.segments
-                        .map(
-                          (segment, index) => `
-                <button class="btn gene-segment-btn gene-action-btn" data-segment-index="${index}" title="Go to GenBank segment ${index + 1}">
-                    <i class="fas fa-location-arrow"></i> ${segment.start.toLocaleString()}–${segment.end.toLocaleString()}
-                </button>`
-                        )
-                        .join('')
-                    : ''
-                }
-                ${
-                  plasmidEntry
-                    ? `<button class="btn gene-delete-btn gene-action-btn" title="Delete this annotation from the current record">
-                    <i class="fas fa-trash"></i> Delete Annotation
-                </button>`
-                    : ''
-                }
-                <div id="deep-research-report-container" style="display: contents;"></div>
-                <button class="btn gene-deep-research-btn gene-action-btn" title="Open Deep Research for this gene">
-                    <i class="fas fa-search-plus"></i> Deep Research
-                </button>
-    `;
-
-    if (geneType === 'CDS' || geneType === 'gene') {
-      html += `
-                <button class="btn gene-search-pdb-btn gene-action-btn" title="Search experimental structures in PDB">
-                    <i class="fas fa-microscope"></i> Search PDB
-                </button>
-                <button class="btn gene-search-alphafold-btn gene-action-btn" title="Search AI-predicted structures in AlphaFold">
-                    <i class="fas fa-brain"></i> Search AlphaFold
-                </button>
-            `;
-    }
-
-    html += `</div>`; // Close gene-actions
-
-    // Calculate geneId for notes and attachments
-    const geneId = this.geneAttachmentsManager
-      ? this.geneAttachmentsManager.getGeneIdentifier(gene)
-      : gene.qualifiers?.locus_tag || gene.qualifiers?.gene || `${gene.type}_${gene.start}_${gene.end}`;
-
-    const renderTabEmptyState = message => `<div class="gene-tab-empty">${message}</div>`;
-
-    const annotationNoteValues = this.getAllQualifierValues(gene.qualifiers, 'note').filter(
-      value => value != null && String(value).trim()
-    );
-    // Deep Gene Research appends its curated note as an additional /note value.
-    // Tag those values so the AI-curated addition is visually distinct from the
-    // original GenBank annotation instead of blending into a single text block.
-    const hasResearchNote = annotationNoteValues.some(value => this.getAnnotationNoteResearchDate(value));
-    const annotationNoteHtml = `
-      <div class="gene-annotation-note-section">
-        <div class="gene-annotation-note-header">
-          <h4><i class="fas fa-file-signature"></i> Annotation Note</h4>
-          <span class="gene-annotation-note-badge">GenBank /note</span>
-        </div>
-        <p class="gene-annotation-note-help">Part of the genome annotation and included in GenBank exports. Use <strong>Edit Annotation</strong> to change it.</p>
-        <div class="gene-annotation-note-content">
-          ${
-            annotationNoteValues.length > 0
-              ? annotationNoteValues
-                  .map(value => {
-                    const researchDate = this.getAnnotationNoteResearchDate(value);
-                    const sourceBadge = researchDate
-                      ? `<span class="gene-annotation-note-source-badge research" title="Added by Deep Gene Research"><i class="fas fa-robot"></i> Deep Gene Research &middot; ${researchDate}</span>`
-                      : hasResearchNote
-                        ? '<span class="gene-annotation-note-source-badge original">Original annotation</span>'
-                        : '';
-                    const valueClass = researchDate
-                      ? 'gene-annotation-note-value research-note'
-                      : 'gene-annotation-note-value';
-                    return `<div class="${valueClass}">${sourceBadge}${this.renderAnnotationNoteBody(String(value))}</div>`;
-                  })
-                  .join('')
-              : '<div class="gene-tab-empty">No annotation note has been applied.</div>'
-          }
-        </div>
-      </div>`;
-
-    // ---------------- General Tab ----------------
-    const citationList = this.generateUnifiedCitationList();
-    let generalTabHtml = generalAttributesHtml + annotationNoteHtml;
-    if (citationList) {
-      generalTabHtml += citationList;
-    }
-    if (!generalTabHtml) {
-      generalTabHtml = renderTabEmptyState('No general annotation qualifiers available.');
-    }
-
-    // ---------------- GO Tab ----------------
-    const goTabHtml = functionAttributesHtml || renderTabEmptyState('No GO annotations available for this gene.');
-
-    // ---------------- EC Tab ----------------
-    const ecTabHtml =
-      ecAttributesHtml || renderTabEmptyState('No Enzyme Commission annotations available for this gene.');
-
-    // ---------------- Pathways Tab ----------------
-    const pathwaysTabHtml = '<div class="gene-pathway-lookup"></div>' + pathwayAttributesHtml;
-
-    // ---------------- User Notes Tab ----------------
-    let userNotesTabHtml = '';
-    if (this.geneNotesManager) {
-      userNotesTabHtml = this.geneNotesManager.renderNotesSection(geneId);
-    } else {
-      userNotesTabHtml = `
-                <div class="gene-notes-section gene-user-notes-section">
-                    <div class="gene-notes-header">
-                        <h4><i class="fas fa-sticky-note"></i> User Notes</h4>
-                    </div>
-                    <div class="gene-notes-content">
-                        <p style="color: var(--text-muted);">User notes are initializing...</p>
-                    </div>
-                </div>
-            `;
-    }
-
-    // ---------------- Resources Tab ----------------
-    let resourcesTabHtml = '';
-    if (this.geneAttachmentsManager) {
-      resourcesTabHtml += this.geneAttachmentsManager.renderAttachmentsSection(geneId);
-    } else {
-      resourcesTabHtml += `
-                <div class="gene-attachments">
-                    <div class="gene-attachments-header">
-                        <h4><i class="fas fa-paperclip"></i> Attachments</h4>
-                        <button class="btn btn-sm gene-add-attachment-btn" disabled title="Attachments system not available">
-                            <i class="fas fa-plus"></i> Add
-                        </button>
-                    </div>
-                    <div class="gene-attachments-empty">
-                        <p>Attachments system initializing...</p>
-                    </div>
-                </div>
-            `;
-    }
-    resourcesTabHtml += resourceAttributesHtml;
-
-    // ---------------- Review Tab ----------------
-    const reviewTabHtml = `
-      <div id="geneAnnotationReviewContent">
-        <div class="annotation-review-loading"><i class="fas fa-spinner fa-spin"></i> Loading review status…</div>
-      </div>`;
-
-    const geneTabs = [
-      { id: 'general', label: 'General', content: generalTabHtml },
-      { id: 'go', label: 'GO', content: goTabHtml },
-      { id: 'ec', label: 'EC', content: ecTabHtml },
-      { id: 'pathways', label: 'Pathways', content: pathwaysTabHtml },
-      { id: 'sequence', label: 'Sequence', content: '' },
-      { id: 'user-notes', label: 'User Notes', content: userNotesTabHtml },
-      { id: 'resources', label: 'Resources', content: resourcesTabHtml },
-      { id: 'review', label: 'Review', content: reviewTabHtml },
-    ];
-
-    // Begin Tabs implementation
-    html += `
-        <div class="gene-tabs-container">
-            <div class="gene-tabs-header">
-                ${geneTabs
-                  .map(
-                    (tab, index) =>
-                      `<button class="gene-tab-btn${index === 0 ? ' active' : ''}" data-tab="${tab.id}">${tab.label}</button>`
-                  )
-                  .join('')}
-            </div>
-            ${geneTabs
-              .map(
-                (tab, index) =>
-                  `<div class="gene-tab-content${index === 0 ? ' active' : ''}" id="tab-${tab.id}">${tab.content}</div>`
-              )
-              .join('')}
-        `;
-
-    html += `</div>`; // Close gene-tabs-container
-
-    geneDetailsContent.innerHTML = html;
-    const operonColor = geneDetailsContent.querySelector('.gene-operon-color');
-    if (operonColor) operonColor.style.backgroundColor = operonInfo.color;
-    const actions = [
-      ['.gene-edit-btn', () => this.editGeneAnnotation()],
-      ['.gene-zoom-btn', () => this.zoomToGene()],
-      ['.gene-deep-research-btn', () => this.openDeepGeneResearch(geneName)],
-      ['.gene-search-pdb-btn', () => this.searchPDBStructures(geneName)],
-      ['.gene-search-alphafold-btn', () => this.searchAlphaFoldStructures(geneName)],
-      ['.gene-add-attachment-btn', () => this.addGeneAttachment()],
-    ];
-    for (const [selector, handler] of actions) {
-      geneDetailsContent.querySelector(selector)?.addEventListener('click', handler);
-    }
-    geneDetailsContent.querySelectorAll('.gene-segment-btn').forEach(button => {
-      button.addEventListener('click', () => {
-        const segment = plasmidEntry?.segments[Number(button.dataset.segmentIndex)];
-        if (segment) this.plasmidView.navigateToSegment(segment);
-      });
-    });
-    geneDetailsContent.querySelector('.gene-delete-btn')?.addEventListener('click', () => {
-      this.plasmidView.deleteSelectedAnnotation(gene);
-    });
-    geneDetailsContent.querySelector('#geneNoteTextarea')?.addEventListener('blur', () => this.saveGeneNote(geneId));
-    geneDetailsContent.querySelector('#geneAttachmentsList')?.addEventListener('click', event => {
-      const button = event.target.closest('.gene-attachment-btn');
-      const item = button?.closest('[data-attachment-id]');
-      if (!item) return;
-      const { attachmentId } = item.dataset;
-      if (button.classList.contains('open-btn')) this.openGeneAttachment(attachmentId, geneId);
-      if (button.classList.contains('delete-btn')) this.removeGeneAttachment(attachmentId, geneId);
-    });
-    const reportContainer = geneDetailsContent.querySelector('#deep-research-report-container');
-    this.annotationReviewManager?.addGeneResearchReportButtons(reportContainer, gene.qualifiers);
-    void this.addGeneResearchReportButton(geneName, reportContainer);
-
-    this.setupGeneDetailsTabs();
-    geneDetailsContent
-      .querySelector('[data-tab="sequence"]')
-      .addEventListener(
-        'click',
-        () => this.renderGeneSequences(geneDetailsContent.querySelector('#tab-sequence'), gene, geneName, currentChr),
-        { once: true }
-      );
-    geneDetailsContent
-      .querySelector('[data-tab="pathways"]')
-      .addEventListener(
-        'click',
-        () => this.setupGenePathwayLookup(geneDetailsContent.querySelector('.gene-pathway-lookup'), gene, currentChr),
-        { once: true }
-      );
-    if (this.annotationReviewManager) {
-      void this.annotationReviewManager.renderGeneReview(geneId);
-    }
-
-    // Load literature data if enhanced citation display is available
-    if (this.enhancedCitationDisplay && this.citationCollector.size > 0) {
-      console.log('Loading literature data for citations...');
-      this.enhancedCitationDisplay.loadLiteratureDataIfNeeded();
-    } else {
-      console.log('Enhanced citation display not available or no citations');
-      console.log('Enhanced citation display available:', !!this.enhancedCitationDisplay);
-      console.log('Citation count:', this.citationCollector.size);
-    }
-
-    // Update tab manager about gene details content change
-    if (this.tabManager) {
-      const geneDetailsSection = document.getElementById('geneDetailsSection');
-      if (geneDetailsSection && geneDetailsSection.style.display !== 'none') {
-        this.tabManager.updateCurrentTabSidebarPanel('geneDetailsSection', true, null);
-      }
-    }
+  populateGeneDetails(gene, operonInfo) {
+    return window.GeneDetailsPanel.populateGeneDetails(this, gene, operonInfo);
   }
 
-  showAnnotationReviewCenter(changeSetId = null) {
-    if (!this.annotationReviewManager) {
-      this.showNotification('Annotation Review is not available.', 'error');
-      return;
-    }
-    this.annotationReviewManager.showReviewCenter({ changeSetId });
+  showAnnotationReviewCenter(changeSetId) {
+    return window.GeneDetailsPanel.showAnnotationReviewCenter(this, changeSetId);
   }
 
-  async addGeneResearchReportButton(geneName, container) {
-    if (!container) return;
-    try {
-      const api = window.electronAPI;
-      if (
-        !api ||
-        typeof api.checkGeneResearchReport !== 'function' ||
-        typeof api.openGeneResearchReport !== 'function' ||
-        typeof api.readGeneResearchReport !== 'function'
-      ) {
-        return;
-      }
-
-      const report = await api.checkGeneResearchReport(geneName || 'Unknown', {
-        genomePath: this.loadedGenomePath || undefined,
-      });
-      if (!report || !report.success || !report.exists) {
-        return;
-      }
-
-      if (!container.isConnected || container.querySelector('.gene-research-report-btn')) {
-        return;
-      }
-
-      const btn = document.createElement('button');
-      btn.className = 'btn gene-action-btn gene-research-report-btn';
-      btn.style.backgroundColor = '#e3f2fd'; // Light blue background
-      btn.style.color = '#1565C0'; // Darker blue text
-      btn.style.borderColor = '#90CAF9';
-      btn.style.marginBottom = '8px';
-      btn.style.width = '100%';
-      btn.style.fontWeight = '600';
-      const label = container.childElementCount ? 'View Local Research Report' : 'View Research Report';
-      btn.innerHTML = `<i class="fas fa-file-alt"></i> ${label}`;
-      btn.title = `Open report: ${report.fileName || 'Gene research report'}`;
-
-      btn.onclick = async () => {
-        try {
-          const result = await api.openGeneResearchReport(geneName || 'Unknown', {
-            genomePath: this.loadedGenomePath || undefined,
-          });
-          if (!result || !result.success) {
-            notify(result?.error || 'Failed to open report file.', 'error');
-          }
-        } catch (error) {
-          console.error('Failed to open report:', error);
-          notify('Failed to open report file.', 'error');
-        }
-      };
-
-      container.appendChild(btn);
-
-      const mergeBtn = document.createElement('button');
-      mergeBtn.className = 'btn gene-action-btn gene-research-report-merge-btn';
-      mergeBtn.style.backgroundColor = '#e8f5e9';
-      mergeBtn.style.color = '#1b5e20';
-      mergeBtn.style.borderColor = '#a5d6a7';
-      mergeBtn.style.marginBottom = '8px';
-      mergeBtn.style.width = '100%';
-      mergeBtn.style.fontWeight = '600';
-      mergeBtn.innerHTML = '<i class="fas fa-code-merge"></i> Merge Research Report';
-      mergeBtn.title = `Merge report evidence into ${geneName || 'selected gene'} annotation`;
-
-      mergeBtn.onclick = async () => {
-        await this.mergeDeepGeneResearchReport(geneName || 'Unknown');
-      };
-
-      container.appendChild(mergeBtn);
-    } catch (error) {
-      console.warn('Unable to check gene research report:', error.message || error);
-    }
+  addGeneResearchReportButton(geneName, container) {
+    return window.GeneDetailsPanel.addGeneResearchReportButton(this, geneName, container);
   }
 
-  async mergeDeepGeneResearchReport(geneName) {
-    try {
-      const api = window.electronAPI;
-      if (!api || typeof api.readGeneResearchReport !== 'function') {
-        notify('Gene research report reader is not available.', 'error');
-        return;
-      }
-      if (!this.chatManager || typeof this.chatManager.executeToolByName !== 'function') {
-        notify('ChatManager tool execution is not available.', 'error');
-        return;
-      }
-
-      const readResult = await api.readGeneResearchReport(geneName || 'Unknown', {
-        genomePath: this.loadedGenomePath || undefined,
-      });
-      if (!readResult || !readResult.success) {
-        notify(readResult?.error || 'Failed to read gene research report.', 'error');
-        return;
-      }
-
-      const normalizeIdentifier = value => (Array.isArray(value) ? value[0] : value);
-      const selectedQualifiers = this.selectedGene?.gene?.qualifiers || {};
-      const identifier =
-        normalizeIdentifier(selectedQualifiers.locus_tag) || normalizeIdentifier(selectedQualifiers.gene) || geneName;
-      let parsedReport = null;
-      if (typeof readResult.report === 'string') {
-        const trimmedReport = readResult.report.trim();
-        if (trimmedReport.startsWith('{') || trimmedReport.startsWith('[')) {
-          try {
-            parsedReport = JSON.parse(trimmedReport);
-          } catch {
-            parsedReport = null;
-          }
-        }
-      }
-
-      const reportPayload = parsedReport?.result || parsedReport;
-      const result = await this.chatManager.executeToolByName(
-        'merge_gene_research_report',
-        {
-          identifier,
-          geneName,
-          chromosome: this.currentChromosome,
-          annotationProposal: reportPayload?.annotationProposal,
-          report: reportPayload || readResult.report,
-          sources: reportPayload?.sources,
-          reportUrl: readResult.fileName ? `reports/${readResult.fileName}` : undefined,
-          agent: 'deep-gene-research',
-        },
-        { bypassAgent: true }
-      );
-
-      if (!result || result.success === false) {
-        notify(result?.error || 'Failed to merge gene research report.', 'error');
-        return;
-      }
-
-      const updatedCount = result.updatedFields?.length || Object.keys(result.proposedUpdates || {}).length;
-      notify(`Merged Deep Gene Research report into ${identifier} (${updatedCount} field updates).`, 'success');
-    } catch (error) {
-      console.error('Failed to merge Deep Gene Research report:', error);
-      notify(`Failed to merge gene research report: ${error.message}`, 'error');
-    }
+  mergeDeepGeneResearchReport(geneName) {
+    return window.GeneDetailsPanel.mergeDeepGeneResearchReport(this, geneName);
   }
 
-  /**
-   * Set up tab switching logic for the Gene Details sidebar
-   */
   setupGeneDetailsTabs() {
-    const tabBtns = document.querySelectorAll('#geneDetailsContent .gene-tab-btn');
-    const tabContents = document.querySelectorAll('#geneDetailsContent .gene-tab-content');
-    const notesBtn = document.getElementById('geneNotesBtn');
-    const syncNotesShortcut = activeTab => {
-      if (notesBtn) {
-        notesBtn.classList.toggle('active', activeTab?.dataset.tab === 'user-notes');
-      }
-    };
-
-    syncNotesShortcut(document.querySelector('#geneDetailsContent .gene-tab-btn.active'));
-
-    tabBtns.forEach(btn => {
-      btn.addEventListener('click', () => {
-        // Remove active class from all buttons and contents
-        tabBtns.forEach(b => b.classList.remove('active'));
-        tabContents.forEach(c => c.classList.remove('active'));
-
-        // Add active class to clicked button
-        btn.classList.add('active');
-
-        // Show corresponding content
-        const tabId = `tab-${btn.dataset.tab}`;
-        const targetContent = document.getElementById(tabId);
-        if (targetContent) {
-          targetContent.classList.add('active');
-        }
-
-        syncNotesShortcut(btn);
-      });
-    });
+    return window.GeneDetailsPanel.setupGeneDetailsTabs();
   }
 
-  /**
-   * Add an attachment to the currently selected gene
-   */
-  async addGeneAttachment() {
-    if (!this.selectedGene || !this.selectedGene.gene) {
-      this.showNotification('No gene selected', 'error');
-      return;
-    }
-
-    if (!this.geneAttachmentsManager) {
-      this.showNotification('Attachments system not available', 'error');
-      return;
-    }
-
-    const gene = this.selectedGene.gene;
-    const geneId = this.geneAttachmentsManager.getGeneIdentifier(gene);
-
-    const result = await this.geneAttachmentsManager.addAttachment(geneId);
-
-    if (result) {
-      // Refresh the gene details to show new attachments
-      this.refreshGeneAttachments(geneId);
-    }
+  addGeneAttachment() {
+    return window.GeneDetailsPanel.addGeneAttachment(this);
   }
 
-  /**
-   * Remove an attachment from a gene
-   */
-  async removeGeneAttachment(attachmentId, geneId) {
-    if (!this.geneAttachmentsManager) {
-      this.showNotification('Attachments system not available', 'error');
-      return;
-    }
-
-    // Confirm deletion
-    const confirmed = confirm('Are you sure you want to remove this attachment?');
-    if (!confirmed) return;
-
-    const success = await this.geneAttachmentsManager.removeAttachment(geneId, attachmentId);
-
-    if (success) {
-      // Refresh the attachments list
-      this.refreshGeneAttachments(geneId);
-    }
+  removeGeneAttachment(attachmentId, geneId) {
+    return window.GeneDetailsPanel.removeGeneAttachment(this, attachmentId, geneId);
   }
 
-  /**
-   * Open an attachment file
-   */
-  async openGeneAttachment(attachmentId, geneId) {
-    if (!this.geneAttachmentsManager) {
-      this.showNotification('Attachments system not available', 'error');
-      return;
-    }
-
-    await this.geneAttachmentsManager.openAttachment(attachmentId, geneId);
+  openGeneAttachment(attachmentId, geneId) {
+    return window.GeneDetailsPanel.openGeneAttachment(this, attachmentId, geneId);
   }
 
-  /**
-   * Refresh the attachments section in the gene details panel
-   */
   refreshGeneAttachments(geneId) {
-    if (!this.geneAttachmentsManager) return;
-
-    const attachmentsList = document.getElementById('geneAttachmentsList');
-    if (!attachmentsList) return;
-    attachmentsList.innerHTML = this.geneAttachmentsManager.renderAttachmentsList(geneId);
+    return window.GeneDetailsPanel.refreshGeneAttachments(this, geneId);
   }
 
-  /**
-   * Open User Notes from the shortcut button in the Gene Details header.
-   */
   toggleGeneNotes() {
-    const userNotesTab = document.querySelector('#geneDetailsContent .gene-tab-btn[data-tab="user-notes"]');
-    const notesSection = document.querySelector('#tab-user-notes .gene-notes-section');
-    if (!userNotesTab || !notesSection) {
-      this.showNotification('User Notes are not available. Please select a gene first.', 'warning');
-      return;
-    }
-
-    userNotesTab.click();
-    const textarea = notesSection.querySelector('.gene-notes-textarea');
-    if (textarea) {
-      textarea.focus();
-    }
+    return window.GeneDetailsPanel.toggleGeneNotes(this);
   }
 
-  /**
-   * Save the current gene note
-   */
-  async saveGeneNote(geneId) {
-    if (!this.geneNotesManager || !geneId) return;
-
-    const textarea = document.getElementById('geneNoteTextarea');
-    if (!textarea) return;
-
-    const content = textarea.value;
-    if (!(await this.geneNotesManager.saveNote(geneId, content))) return;
-
-    // Update the "updated" timestamp display
-    const updatedSpan = document.querySelector('.gene-notes-updated');
-    if (updatedSpan) {
-      updatedSpan.textContent = 'Updated just now';
-    }
+  saveGeneNote(geneId) {
+    return window.GeneDetailsPanel.saveGeneNote(this, geneId);
   }
 
-  populateReadDetails(read, fileInfo = null) {
-    const readDetailsContent = document.getElementById('readDetailsContent');
-    if (!readDetailsContent) return;
-
-    // Ensure selectedRead is set for copy button functionality
-    this.selectedRead = { read: read, fileInfo: fileInfo };
-    console.log(
-      'populateReadDetails called with read:',
-      read.id || read.qname,
-      'selectedRead set:',
-      !!this.selectedRead
-    );
-
-    // Get basic read information
-    const readName = read.id || read.qname || 'Unknown Read';
-    const position = this.escapeHtml(`${read.start.toLocaleString()}-${read.end.toLocaleString()}`);
-    const length = (read.end - read.start + 1).toLocaleString();
-    const strand = read.strand === '+' || read.strand === 1 ? 'Forward (+)' : 'Reverse (-)';
-
-    // Create the read details HTML
-    let html = `
-            <div class="read-details-info">
-                <div class="read-basic-info">
-                    <div class="read-name">${this.escapeHtml(String(readName))}</div>
-                    <div class="read-type-badge">Aligned Read</div>
-                    <div class="read-position">Position: ${position}</div>
-                    <div class="read-strand">Strand: ${strand} | Length: ${length} bp</div>
-        `;
-
-    // Add file information if available
-    if (fileInfo) {
-      html += `
-                    <div class="read-file-info" style="margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-color);">
-                        <div style="font-size: 12px; color: var(--text-secondary);">
-                            <strong>File:</strong> ${this.escapeHtml(String(fileInfo.name || 'Unknown File'))}
-                        </div>
-                    </div>
-            `;
-    }
-
-    html += `</div>`;
-
-    // Add sequences section if we have sequence data
-    if (read.sequence || read.quality) {
-      html += this.createReadSequencesSection(read);
-    }
-
-    // Add read attributes if available
-    const attributes = this.getReadAttributes(read);
-    if (Object.keys(attributes).length > 0) {
-      html += `
-                <div class="read-attributes">
-                    <h4>Read Properties</h4>
-            `;
-
-      Object.entries(attributes).forEach(([key, value]) => {
-        if (value != null && String(value).trim() !== '') {
-          html += `
-                        <div class="read-attribute">
-                            <div class="read-attribute-label">${this.escapeHtml(key.replace(/_/g, ' '))}</div>
-                            <div class="read-attribute-value">${this.formatReadAttributeValue(key, value)}</div>
-                        </div>
-                    `;
-        }
-      });
-
-      html += `</div>`;
-    }
-
-    // Add action buttons
-    html += `
-            <div class="read-actions">
-                <button class="btn read-zoom-btn read-action-btn">
-                    <i class="fas fa-search-plus"></i> Zoom to Read
-                </button>
-                <button class="btn read-copy-btn read-action-btn">
-                    <i class="fas fa-copy"></i> Copy Sequence
-                </button>
-        `;
-
-    // Add copy quality button if quality data is available
-    if (read.quality && read.quality.length > 0) {
-      html += `
-                <button class="btn read-copy-quality-btn read-action-btn">
-                    <i class="fas fa-copy"></i> Copy Quality
-                </button>
-            `;
-    }
-
-    html += `</div></div>`;
-
-    readDetailsContent.innerHTML = html;
-
-    readDetailsContent.querySelector('.read-zoom-btn').addEventListener('click', () => this.zoomToRead());
-    readDetailsContent.querySelector('.read-copy-btn').addEventListener('click', () => this.copyReadSequence());
-    readDetailsContent.querySelector('.read-copy-quality-btn')?.addEventListener('click', () => this.copyReadQuality());
-    this.setupExpandableReadSequences(readDetailsContent, readName);
+  populateReadDetails(read, fileInfo) {
+    return window.ReadDetailsPanel.populateReadDetails(this, read, fileInfo);
   }
 
   createReadSequencesSection(read) {
-    let html = `
-            <div class="read-sequences">
-                <h4>Sequences</h4>
-        `;
-
-    // Add DNA sequence if available
-    if (read.sequence && read.sequence.length > 0) {
-      const sequencePreview = this.formatSequencePreview(read.sequence, 100);
-      const sequenceFormatted = this.formatSequenceFull(read.sequence);
-
-      html += `
-                <div class="read-sequence-section">
-                    <div class="read-sequence-header">
-                        <span>DNA Sequence</span>
-                        <div class="read-sequence-actions">
-                            <button class="toggle-read-sequence-btn">
-                                <i class="fas fa-expand-alt"></i> Show Full
-                            </button>
-                            <button class="copy-read-sequence-btn" data-read-copy="dna">
-                                <i class="fas fa-copy"></i> Copy
-                            </button>
-                        </div>
-                    </div>
-                    <div class="read-sequence-content">
-                        <div class="read-sequence-preview">
-                            ${sequencePreview}
-                        </div>
-                        <div class="read-sequence-full">
-                            <div class="read-sequence-formatted">
-                                ${sequenceFormatted}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            `;
-    }
-
-    // Add quality scores if available
-    if (read.quality && read.quality.length > 0) {
-      const qualityPreview = this.escapeHtml(this.formatQualityPreview(read.quality, 100));
-      const qualityFormatted = this.formatQualityFull(read.quality);
-
-      html += `
-                <div class="read-sequence-section">
-                    <div class="read-sequence-header">
-                        <span>Quality Scores</span>
-                        <div class="read-sequence-actions">
-                            <button class="toggle-read-sequence-btn">
-                                <i class="fas fa-expand-alt"></i> Show Full
-                            </button>
-                            <button class="copy-read-sequence-btn" data-read-copy="quality">
-                                <i class="fas fa-copy"></i> Copy
-                            </button>
-                        </div>
-                    </div>
-                    <div class="read-sequence-content">
-                        <div class="read-sequence-preview">
-                            ${qualityPreview}
-                        </div>
-                        <div class="read-sequence-full">
-                            <div class="read-sequence-formatted">
-                                ${qualityFormatted}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            `;
-    }
-
-    // Add CIGAR string if available
-    if (read.cigar && read.cigar.length > 0) {
-      html += `
-                <div class="read-sequence-section">
-                    <div class="read-sequence-header">
-                        <span>CIGAR String</span>
-                        <div class="read-sequence-actions">
-                            <button class="copy-read-sequence-btn" data-read-copy="cigar">
-                                <i class="fas fa-copy"></i> Copy
-                            </button>
-                        </div>
-                    </div>
-                    <div class="read-sequence-content">
-                        <div class="read-sequence-preview">
-                            <code style="font-family: 'Courier New', monospace; font-size: 12px; word-break: break-all;">${this.escapeHtml(read.cigar)}</code>
-                        </div>
-                    </div>
-                </div>
-            `;
-    }
-
-    html += `</div>`;
-    return html;
+    return window.ReadDetailsPanel.createReadSequencesSection(this, read);
   }
 
   getReadAttributes(read) {
-    const attributes = {};
-
-    // Basic read properties
-    if (read.mappingQuality != null) {
-      attributes['Mapping Quality'] = read.mappingQuality;
-    }
-
-    if (read.flags != null) {
-      attributes['SAM Flags'] = `${read.flags} (${this.interpretSamFlags(read.flags)})`;
-    }
-
-    if (read.templateLength != null && read.templateLength !== 0) {
-      attributes['Template Length'] = read.templateLength;
-    }
-
-    if (read.chromosome) {
-      attributes['Reference'] = read.chromosome;
-    }
-
-    // Add mutations if available
-    if (read.mutations && read.mutations.length > 0) {
-      attributes['Mutations'] = `${read.mutations.length} variants detected`;
-    }
-
-    // Add tags if available
-    if (read.tags && Object.keys(read.tags).length > 0) {
-      Object.entries(read.tags).forEach(([tag, value]) => {
-        attributes[`Tag ${tag}`] = value;
-      });
-    }
-
-    return attributes;
+    return window.ReadDetailsPanel.getReadAttributes(this, read);
   }
 
   formatReadAttributeValue(key, value) {
-    const displayValue = this.escapeHtml(String(value));
-    // Special formatting for certain attributes
-    if (key.toLowerCase().includes('quality')) {
-      const numValue = parseFloat(value);
-      if (!isNaN(numValue)) {
-        let qualityClass = 'quality-low';
-        if (numValue >= 30) qualityClass = 'quality-high';
-        else if (numValue >= 20) qualityClass = 'quality-medium';
-
-        return `<span class="${qualityClass}" style="font-weight: 600;">${displayValue}</span>`;
-      }
-    }
-
-    if (key.toLowerCase().includes('flags')) {
-      return `<code style="font-family: 'Courier New', monospace; font-size: 11px;">${displayValue}</code>`;
-    }
-
-    return displayValue;
+    return window.ReadDetailsPanel.formatReadAttributeValue(this, key, value);
   }
 
-  /**
-   * Populate sidebar with details for a specific read mutation
-   */
   populateReadMutationDetails(read, mutation) {
-    const variantContent = document.getElementById('variantDetailsContent');
-    if (!variantContent) return;
-
-    const readId = read.id || read.qname;
-    const readName = this.escapeHtml(String(readId || 'Unknown Read'));
-    const position = this.escapeHtml(mutation.position.toLocaleString());
-    const type = this.escapeHtml(mutation.type.charAt(0).toUpperCase() + mutation.type.slice(1));
-    const reference = this.escapeHtml(mutation.refSequence || (mutation.type === 'insertion' ? '-' : 'N'));
-    const alternate = this.escapeHtml(mutation.sequence || (mutation.type === 'deletion' ? '-' : 'N'));
-    const quality = this.escapeHtml(String(read.mappingQuality || 0));
-
-    const detailsHTML = `
-            <div class="read-mutation-details">
-                <div class="mutation-header" style="background: rgba(255, 152, 0, 0.1); border-left: 4px solid #FF9800; padding: 12px; margin-bottom: 15px; border-radius: 0 4px 4px 0;">
-                    <div style="font-size: 14px; font-weight: 600; color: #E65100;">READ-LEVEL MUTATION</div>
-                    <div style="font-size: 18px; font-weight: 700; margin: 5px 0;">${type} at ${position}</div>
-                    <div style="font-size: 12px; color: #555;">Detected in aligned sequence of read ${readName}</div>
-                </div>
-
-                <div class="mutation-info-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px;">
-                    <div class="info-item" style="background: #f8f9fa; padding: 10px; border-radius: 4px; border: 1px solid #eee;">
-                        <div style="font-size: 11px; color: #777; text-transform: uppercase;">Mutation Type</div>
-                        <div style="font-weight: 600;">${type}</div>
-                    </div>
-                    <div class="info-item" style="background: #f8f9fa; padding: 10px; border-radius: 4px; border: 1px solid #eee;">
-                        <div style="font-size: 11px; color: #777; text-transform: uppercase;">Genomic Position</div>
-                        <div style="font-weight: 600;">${position}</div>
-                    </div>
-                    <div class="info-item" style="background: #f8f9fa; padding: 10px; border-radius: 4px; border: 1px solid #eee;">
-                        <div style="font-size: 11px; color: #777; text-transform: uppercase;">Reference</div>
-                        <div style="font-weight: 700; color: #d32f2f;">${reference}</div>
-                    </div>
-                    <div class="info-item" style="background: #f8f9fa; padding: 10px; border-radius: 4px; border: 1px solid #eee;">
-                        <div style="font-size: 11px; color: #777; text-transform: uppercase;">Alternate</div>
-                        <div style="font-weight: 700; color: #2e7d32;">${alternate}</div>
-                    </div>
-                </div>
-
-                <div class="read-context" style="margin-top: 20px; padding-top: 15px; border-top: 1px solid #eee;">
-                    <h4 style="margin: 0 0 10px 0; font-size: 14px;">Source Read Context</h4>
-                    <div style="font-size: 12px; margin-bottom: 5px;"><strong>Read ID:</strong> ${readName}</div>
-                    <div style="font-size: 12px; margin-bottom: 5px;"><strong>Mapping Quality:</strong> ${quality}</div>
-                    <div style="font-size: 12px; margin-bottom: 10px;"><strong>Strand:</strong> ${read.strand === '+' || read.strand === 1 ? 'Forward (+)' : 'Reverse (-)'}</div>
-                    
-                    <button class="btn btn-sm read-mutation-view-btn" style="width: 100%; margin-top: 10px; background: #fff; border: 1px solid #ccc;">
-                        <i class="fas fa-align-left"></i> View Full Read Details
-                    </button>
-                </div>
-            </div>
-        `;
-
-    variantContent.innerHTML = detailsHTML;
-    variantContent
-      .querySelector('.read-mutation-view-btn')
-      .addEventListener('click', () => this.selectReadById(readId));
+    return window.ReadDetailsPanel.populateReadMutationDetails(this, read, mutation);
   }
 
   interpretSamFlags(flags) {
-    const flagMeanings = [];
-    if (flags & 0x1) flagMeanings.push('paired');
-    if (flags & 0x2) flagMeanings.push('proper_pair');
-    if (flags & 0x4) flagMeanings.push('unmapped');
-    if (flags & 0x8) flagMeanings.push('mate_unmapped');
-    if (flags & 0x10) flagMeanings.push('reverse');
-    if (flags & 0x20) flagMeanings.push('mate_reverse');
-    if (flags & 0x40) flagMeanings.push('read1');
-    if (flags & 0x80) flagMeanings.push('read2');
-    if (flags & 0x100) flagMeanings.push('secondary');
-    if (flags & 0x200) flagMeanings.push('qcfail');
-    if (flags & 0x400) flagMeanings.push('duplicate');
-    if (flags & 0x800) flagMeanings.push('supplementary');
-
-    return flagMeanings.length > 0 ? flagMeanings.join(', ') : 'none';
+    return window.ReadDetailsPanel.interpretSamFlags(flags);
   }
 
-  formatQualityPreview(quality, maxLength = 60) {
-    if (!quality || quality.length === 0) return 'No quality data';
-
-    const qualityStr =
-      typeof quality === 'string' ? quality : Array.isArray(quality) ? quality.join(' ') : String(quality);
-
-    if (qualityStr.length <= maxLength) {
-      return qualityStr;
-    }
-
-    return qualityStr.substring(0, maxLength) + '...';
+  formatQualityPreview(quality, maxLength) {
+    return window.ReadDetailsPanel.formatQualityPreview(quality, maxLength);
   }
 
-  formatQualityWithLineNumbers(quality, startPosition = 1) {
-    if (!quality || quality.length === 0) return 'No quality data';
-
-    const qualityStr =
-      typeof quality === 'string' ? quality : Array.isArray(quality) ? quality.join(' ') : String(quality);
-
-    const lines = [];
-    const charsPerLine = 60;
-
-    for (let i = 0; i < qualityStr.length; i += charsPerLine) {
-      const lineNumber = Math.floor(i / charsPerLine) * charsPerLine + startPosition;
-      const line = qualityStr.substring(i, i + charsPerLine);
-      lines.push(
-        `<span class="sequence-position">${lineNumber.toString().padStart(8, ' ')}</span>${this.escapeHtml(line)}`
-      );
-    }
-
-    return lines.join('<br>');
+  formatQualityWithLineNumbers(quality, startPosition) {
+    return window.ReadDetailsPanel.formatQualityWithLineNumbers(this, quality, startPosition);
   }
 
-  /**
-   * Format quality scores for full display without line numbers (for read details)
-   */
   formatQualityFull(quality) {
-    if (!quality || quality.length === 0) return 'No quality data';
-
-    const qualityStr =
-      typeof quality === 'string' ? quality : Array.isArray(quality) ? quality.join(' ') : String(quality);
-
-    // Display entire quality string as one continuous line without breaking
-    return `<div class="quality-full-line">${this.escapeHtml(qualityStr)}</div>`;
+    return window.ReadDetailsPanel.formatQualityFull(this, quality);
   }
 
   setupExpandableReadSequences(container, readName) {
-    for (const button of container.querySelectorAll('.toggle-read-sequence-btn')) {
-      button.addEventListener('click', () => this.toggleReadSequence(button));
-    }
-    for (const button of container.querySelectorAll('[data-read-copy]')) {
-      button.addEventListener('click', () => this.copySpecificReadSequence(button.dataset.readCopy, readName));
-    }
+    return window.ReadDetailsPanel.setupExpandableReadSequences(this, container, readName);
   }
 
-  /**
-   * Enhance gene attribute values with clickable links for GO terms, PMIDs, and other database references
-   */
   enhanceGeneAttributeWithLinks(attributeValue) {
-    if (!attributeValue || typeof attributeValue !== 'string') {
-      return attributeValue;
-    }
-
-    // Qualifiers may originate in external research records. Escape the raw
-    // value before selectively adding the trusted links below so a citation-
-    // rich DGR note cannot inject markup into the gene sidebar.
-    let enhancedValue = attributeValue
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-
-    // Notes routinely italicise species and gene names (<i>E. coli</i>). Restore that
-    // small set of attribute-free inline tags after escaping so they render instead of
-    // showing as literal markup, while every other tag stays escaped.
-    enhancedValue = enhancedValue
-      .replace(/&lt;(\/?)(i|em|b|strong|sub|sup|u)&gt;/gi, '<$1$2>')
-      .replace(/&lt;br\s*\/?&gt;/gi, '<br>');
-
-    // Pattern for GO terms: GO:XXXXXXX or goid XXXXXXX
-    const goTermPattern = /\b(GO:\d{7}|goid\s+(\d{7}))\b/gi;
-    enhancedValue = enhancedValue.replace(goTermPattern, (match, fullMatch, goidNumber) => {
-      const goId = goidNumber ? `GO:${goidNumber}` : fullMatch;
-      return `<a href="https://amigo.geneontology.org/amigo/term/${goId}" target="_blank" class="go-term-link" title="View in Gene Ontology database">${goId}</a>`;
-    });
-
-    // PMID references are now handled by the unified citation system in processUnifiedCitations()
-
-    // Pattern for evidence codes in brackets: [evidence XXX]
-    const evidencePattern = /\[evidence\s+([A-Z]{2,4})\]/gi;
-    enhancedValue = enhancedValue.replace(evidencePattern, (match, evidenceCode) => {
-      return `<span class="evidence-tag" title="Evidence code: ${evidenceCode}">${evidenceCode}</span>`;
-    });
-
-    // Pattern for database cross-references - expanded to include many more databases.
-    // DOI is deliberately absent: its identifiers contain "/", which this id
-    // character class cannot hold, so a DOI matched here would be truncated at
-    // the registrant prefix. DOIs are citations and are numbered by
-    // processUnifiedCitations() instead.
-    const dbXrefPattern =
-      /\b(UniProt|SwissProt|TrEMBL|InterPro|Pfam|KEGG|COG|KO|PROSITE|SMART|SUPERFAMILY|PRINTS|PANTHER|TIGRFAM|HAMAP|PIR|PDB|RefSeq|GenBank|EMBL|DDBJ|CDD|OrthoDB|EggNOG|STRING|Reactome|BioCyc|MetaCyc|EcoCyc|ENZYME|BRENDA|ExPASy|NCBI|ENSEMBL|FlyBase|WormBase|SGD|MGI|RGD|ZFIN|TAIR|MaizeGDB|Gramene|PlantGDB|Phytozome|JGI|PubChem|ChEBI|ChEMBL|DrugBank)[:=]\s*([A-Za-z0-9_\-.:]+)\b/gi;
-    enhancedValue = enhancedValue.replace(dbXrefPattern, (match, database, id) => {
-      let url = '';
-      let title = '';
-
-      switch (database.toLowerCase()) {
-        case 'uniprot':
-        case 'swissprot':
-        case 'trembl':
-          url = `https://www.uniprot.org/uniprot/${id}`;
-          title = 'View in UniProt';
-          break;
-        case 'interpro':
-          url = `https://www.ebi.ac.uk/interpro/entry/${id}`;
-          title = 'View in InterPro';
-          break;
-        case 'pfam':
-          url = `https://pfam.xfam.org/family/${id}`;
-          title = 'View in Pfam';
-          break;
-        case 'kegg':
-          // Handle KEGG IDs like 'eco:b4024'
-          if (id.includes(':')) {
-            const [org, keggId] = id.split(':');
-            url = `https://www.genome.jp/dbget-bin/www_bget?${org}:${keggId}`;
-          } else {
-            url = `https://www.genome.jp/dbget-bin/www_bget?${id}`;
-          }
-          title = 'View in KEGG';
-          break;
-        case 'ecocyc':
-          url = `https://ecocyc.org/gene?orgid=ECOLI&id=${id}`;
-          title = 'View in EcoCyc';
-          break;
-        case 'cog':
-          url = `https://www.ncbi.nlm.nih.gov/Structure/cdd/cddsrv.cgi?uid=${id}`;
-          title = 'View in COG database';
-          break;
-        case 'ko':
-          url = `https://www.genome.jp/kegg-bin/show_pathway?ko${id}`;
-          title = 'View in KEGG Orthology';
-          break;
-        case 'prosite':
-          url = `https://prosite.expasy.org/PS${id}`;
-          title = 'View in PROSITE';
-          break;
-        case 'smart':
-          url = `http://smart.embl-heidelberg.de/smart/do_annotation.pl?DOMAIN=${id}`;
-          title = 'View in SMART';
-          break;
-        case 'superfamily':
-          url = `https://supfam.org/SUPERFAMILY/cgi-bin/scop.cgi?ipid=${id}`;
-          title = 'View in SUPERFAMILY';
-          break;
-        case 'prints':
-          url = `http://www.bioinf.manchester.ac.uk/cgi-bin/dbbrowser/sprint/searchprintss.cgi?prints_accn=${id}`;
-          title = 'View in PRINTS';
-          break;
-        case 'panther':
-          url = `http://www.pantherdb.org/panther/family.do?clsAccession=${id}`;
-          title = 'View in PANTHER';
-          break;
-        case 'tigrfam':
-          url = `https://www.jcvi.org/cgi-bin/tigrfams/HmmReportPage.cgi?acc=${id}`;
-          title = 'View in TIGRFAMs';
-          break;
-        case 'hamap':
-          url = `https://hamap.expasy.org/signature/${id}`;
-          title = 'View in HAMAP';
-          break;
-        case 'pir':
-          url = `https://pir.georgetown.edu/cgi-bin/ipcEntry?id=${id}`;
-          title = 'View in PIR';
-          break;
-        case 'pdb':
-          url = `https://www.rcsb.org/structure/${id}`;
-          title = 'View in Protein Data Bank';
-          break;
-        case 'refseq':
-          url = `https://www.ncbi.nlm.nih.gov/protein/${id}`;
-          title = 'View in RefSeq';
-          break;
-        case 'genbank':
-        case 'embl':
-        case 'ddbj':
-          url = `https://www.ncbi.nlm.nih.gov/nuccore/${id}`;
-          title = 'View in GenBank/EMBL/DDBJ';
-          break;
-        case 'cdd':
-          url = `https://www.ncbi.nlm.nih.gov/Structure/cdd/cddsrv.cgi?uid=${id}`;
-          title = 'View in Conserved Domain Database';
-          break;
-        case 'orthodb':
-          url = `https://www.orthodb.org/?query=${id}`;
-          title = 'View in OrthoDB';
-          break;
-        case 'eggnog':
-          url = `http://eggnog5.embl.de/#/app/results?target_nogs=${id}`;
-          title = 'View in eggNOG';
-          break;
-        case 'string':
-          url = `https://string-db.org/network/${id}`;
-          title = 'View in STRING';
-          break;
-        case 'reactome':
-          url = `https://reactome.org/content/detail/${id}`;
-          title = 'View in Reactome';
-          break;
-        case 'biocyc':
-        case 'metacyc':
-          url = `https://biocyc.org/gene?orgid=META&id=${id}`;
-          title = 'View in BioCyc/MetaCyc';
-          break;
-        case 'enzyme':
-          url = `https://enzyme.expasy.org/EC/${id}`;
-          title = 'View in ENZYME';
-          break;
-        case 'brenda':
-          url = `https://www.brenda-enzymes.org/enzyme.php?ecno=${id}`;
-          title = 'View in BRENDA';
-          break;
-        case 'expasy':
-          url = `https://enzyme.expasy.org/EC/${id}`;
-          title = 'View in ExPASy';
-          break;
-        case 'ncbi':
-          url = `https://www.ncbi.nlm.nih.gov/gene/${id}`;
-          title = 'View in NCBI Gene';
-          break;
-        case 'ensembl':
-          url = `https://www.ensembl.org/id/${id}`;
-          title = 'View in Ensembl';
-          break;
-        case 'flybase':
-          url = `https://flybase.org/reports/${id}`;
-          title = 'View in FlyBase';
-          break;
-        case 'wormbase':
-          url = `https://wormbase.org/species/c_elegans/gene/${id}`;
-          title = 'View in WormBase';
-          break;
-        case 'sgd':
-          url = `https://www.yeastgenome.org/locus/${id}`;
-          title = 'View in SGD (Yeast)';
-          break;
-        case 'mgi':
-          url = `http://www.informatics.jax.org/marker/${id}`;
-          title = 'View in MGI (Mouse)';
-          break;
-        case 'rgd':
-          url = `https://rgd.mcw.edu/rgdweb/report/gene/main.html?id=${id}`;
-          title = 'View in RGD (Rat)';
-          break;
-        case 'zfin':
-          url = `https://zfin.org/${id}`;
-          title = 'View in ZFIN (Zebrafish)';
-          break;
-        case 'tair':
-          url = `https://www.arabidopsis.org/servlets/TairObject?type=locus&name=${id}`;
-          title = 'View in TAIR (Arabidopsis)';
-          break;
-        case 'maizegdb':
-          url = `https://www.maizegdb.org/gene_center/gene/${id}`;
-          title = 'View in MaizeGDB';
-          break;
-        case 'gramene':
-          url = `http://www.gramene.org/genes/${id}`;
-          title = 'View in Gramene';
-          break;
-        case 'plantgdb':
-          url = `http://www.plantgdb.org/cgi-bin/searchdb.cgi?input=${id}`;
-          title = 'View in PlantGDB';
-          break;
-        case 'phytozome':
-          url = `https://phytozome.jgi.doe.gov/pz/portal.html#!gene?search=0&detail=0&method=5450&searchText=${id}`;
-          title = 'View in Phytozome';
-          break;
-        case 'jgi':
-          url = `https://genome.jgi.doe.gov/portal/pages/dynamicOrganismDownload.jsf?organism=${id}`;
-          title = 'View in JGI';
-          break;
-        case 'pubchem':
-          url = `https://pubchem.ncbi.nlm.nih.gov/compound/${id}`;
-          title = 'View in PubChem';
-          break;
-        case 'chebi':
-          url = `https://www.ebi.ac.uk/chebi/searchId.do?chebiId=${id}`;
-          title = 'View in ChEBI';
-          break;
-        case 'chembl':
-          url = `https://www.ebi.ac.uk/chembl/compound_report_card/${id}`;
-          title = 'View in ChEMBL';
-          break;
-        case 'drugbank':
-          url = `https://go.drugbank.com/drugs/${id}`;
-          title = 'View in DrugBank';
-          break;
-      }
-
-      if (url) {
-        return `<a href="${url}" target="_blank" class="db-xref-link" title="${title}">${database}:${id}</a>`;
-      }
-      return match;
-    });
-
-    // Pattern for EC numbers: EC:X.X.X.X or EC X.X.X.X
-    const ecPattern = /\b(EC:?\s*([\d.-]+))\b/gi;
-    enhancedValue = enhancedValue.replace(ecPattern, (match, fullMatch, ecNumber) => {
-      return `<a href="https://enzyme.expasy.org/EC/${ecNumber}" target="_blank" class="db-xref-link" title="View in ENZYME database">EC:${ecNumber}</a>`;
-    });
-
-    // Pattern for standalone EC numbers: X.X.X.X (without EC: prefix)
-    const standaloneEcPattern = /\b(\d{1,2}\.\d{1,3}\.\d{1,3}\.\d{1,3})\b/gi;
-    enhancedValue = enhancedValue.replace(standaloneEcPattern, match => {
-      // Don't replace if it's already part of an EC: link or other context
-      if (enhancedValue.includes(`EC:${match}`) || enhancedValue.includes(`>${match}<`)) {
-        return match;
-      }
-      return `<a href="https://enzyme.expasy.org/EC/${match}" target="_blank" class="db-xref-link" title="View in ENZYME database">${match}</a>`;
-    });
-
-    // CITS format is now handled by the unified citation system in processUnifiedCitations()
-
-    // Pattern for GenBank/RefSeq accessions: Various formats
-    const accessionPattern =
-      /\b([A-Z]{1,2}_?[0-9]{6,9}(\.[0-9]+)?|[A-Z]{2}[0-9]{6}(\.[0-9]+)?|[A-Z]{4}[0-9]{8}(\.[0-9]+)?|NC_[0-9]{6}(\.[0-9]+)?|NP_[0-9]{6}(\.[0-9]+)?|XP_[0-9]{6}(\.[0-9]+)?|YP_[0-9]{6}(\.[0-9]+)?|WP_[0-9]{6}(\.[0-9]+)?)\b/gi;
-    enhancedValue = enhancedValue.replace(accessionPattern, match => {
-      let url = '';
-      let title = '';
-
-      if (match.match(/^(NC_|NP_|XP_|YP_|WP_|[A-Z]{1,2}_)/)) {
-        // RefSeq accessions
-        if (match.startsWith('NP_') || match.startsWith('XP_') || match.startsWith('YP_') || match.startsWith('WP_')) {
-          url = `https://www.ncbi.nlm.nih.gov/protein/${match}`;
-          title = 'View protein in NCBI';
-        } else {
-          url = `https://www.ncbi.nlm.nih.gov/nuccore/${match}`;
-          title = 'View nucleotide in NCBI';
-        }
-      } else {
-        // GenBank accessions
-        url = `https://www.ncbi.nlm.nih.gov/nuccore/${match}`;
-        title = 'View in GenBank';
-      }
-
-      return `<a href="${url}" target="_blank" class="db-xref-link" title="${title}">${match}</a>`;
-    });
-
-    // Pattern for Taxonomy IDs: taxon:12345 or NCBI:txid12345
-    const taxonPattern = /\b(taxon:(\d+)|NCBI:txid(\d+))\b/gi;
-    enhancedValue = enhancedValue.replace(taxonPattern, (match, fullMatch, taxonId1, taxonId2) => {
-      const taxId = taxonId1 || taxonId2;
-      return `<a href="https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=${taxId}" target="_blank" class="db-xref-link" title="View in NCBI Taxonomy">${match}</a>`;
-    });
-
-    // Pattern for Gene IDs: GeneID:12345
-    const geneIdPattern = /\bGeneID:(\d+)\b/gi;
-    enhancedValue = enhancedValue.replace(geneIdPattern, (match, geneId) => {
-      return `<a href="https://www.ncbi.nlm.nih.gov/gene/${geneId}" target="_blank" class="db-xref-link" title="View in NCBI Gene">GeneID:${geneId}</a>`;
-    });
-
-    // Pattern for OMIM IDs: OMIM:123456
-    const omimPattern = /\bOMIM:(\d+)\b/gi;
-    enhancedValue = enhancedValue.replace(omimPattern, (match, omimId) => {
-      return `<a href="https://omim.org/entry/${omimId}" target="_blank" class="db-xref-link" title="View in OMIM">${match}</a>`;
-    });
-
-    // Pattern for dbSNP IDs: rs123456789
-    const dbsnpPattern = /\brs(\d+)\b/gi;
-    enhancedValue = enhancedValue.replace(dbsnpPattern, (match, snpId) => {
-      return `<a href="https://www.ncbi.nlm.nih.gov/snp/rs${snpId}" target="_blank" class="db-xref-link" title="View in dbSNP">${match}</a>`;
-    });
-
-    // Pattern for Protein IDs: protein_id="XXX"
-    const proteinIdPattern = /protein_id="([A-Z]{2,3}[0-9]{5,9}(\.[0-9]+)?)"/gi;
-    enhancedValue = enhancedValue.replace(proteinIdPattern, (match, proteinId) => {
-      return `protein_id="<a href="https://www.ncbi.nlm.nih.gov/protein/${proteinId}" target="_blank" class="db-xref-link" title="View protein in NCBI">${proteinId}</a>"`;
-    });
-
-    // Pattern for locus_tag: locus_tag="XXX"
-    const locusTagPattern = /locus_tag="([^"]+)"/gi;
-    enhancedValue = enhancedValue.replace(locusTagPattern, (match, locusTag) => {
-      return `locus_tag="<a href="https://www.ncbi.nlm.nih.gov/gene/?term=${encodeURIComponent(locusTag)}" target="_blank" class="db-xref-link" title="Search locus tag in NCBI">${locusTag}</a>"`;
-    });
-
-    // Pattern for Gene Symbols: gene="XXX"
-    const geneSymbolPattern = /gene="([^"]+)"/gi;
-    enhancedValue = enhancedValue.replace(geneSymbolPattern, (match, geneSymbol) => {
-      return `gene="<a href="https://www.ncbi.nlm.nih.gov/gene/?term=${encodeURIComponent(geneSymbol)}" target="_blank" class="db-xref-link" title="Search gene symbol in NCBI">${geneSymbol}</a>"`;
-    });
-
-    // Pattern for ORCID IDs: 0000-0000-0000-0000
-    const orcidPattern = /\b(\d{4}-\d{4}-\d{4}-\d{3}[0-9X])\b/gi;
-    enhancedValue = enhancedValue.replace(orcidPattern, match => {
-      return `<a href="https://orcid.org/${match}" target="_blank" class="db-xref-link" title="View ORCID profile">${match}</a>`;
-    });
-
-    // Pattern for ArXiv IDs: arXiv:1234.5678
-    const arxivPattern = /\barXiv:(\d{4}\.\d{4,5}(v\d+)?)\b/gi;
-    enhancedValue = enhancedValue.replace(arxivPattern, (match, arxivId) => {
-      return `<a href="https://arxiv.org/abs/${arxivId}" target="_blank" class="pmid-link" title="View on ArXiv">${match}</a>`;
-    });
-
-    // Pattern for bioRxiv DOIs: bioRxiv preprint
-    const biorxivPattern = /\bbioRxiv[:\s]+(\d{4}\.\d{2}\.\d{2}\.\d+)\b/gi;
-    enhancedValue = enhancedValue.replace(biorxivPattern, (match, biorxivId) => {
-      return `<a href="https://www.biorxiv.org/content/10.1101/${biorxivId}" target="_blank" class="pmid-link" title="View bioRxiv preprint">bioRxiv:${biorxivId}</a>`;
-    });
-
-    // Pattern for ISBN: ISBN-13 or ISBN-10
-    const isbnPattern = /\bISBN[:\s-]*(97[89][\d\s-]{10,17}|\d[\d\s-]{8,13}[0-9X])\b/gi;
-    enhancedValue = enhancedValue.replace(isbnPattern, match => {
-      const cleanIsbn = match.replace(/[^\d]/g, '');
-      return `<a href="https://www.worldcat.org/isbn/${cleanIsbn}" target="_blank" class="pmid-link" title="Search book in WorldCat">${match}</a>`;
-    });
-
-    // Generic PMID references are now handled by the unified citation system in processUnifiedCitations()
-
-    // DOI references are now handled by the unified citation system in processUnifiedCitations()
-
-    // Pattern for enzyme class numbers: EC N.N.N.-
-    const ecClassPattern = /\bEC\s+(\d{1,2}\.\d{1,3}\.\d{1,3}\.-)(?!\d)/gi;
-    enhancedValue = enhancedValue.replace(ecClassPattern, (match, ecClass) => {
-      return `<a href="https://enzyme.expasy.org/EC/${ecClass}" target="_blank" class="db-xref-link" title="View EC class in ENZYME database">EC ${ecClass}</a>`;
-    });
-
-    // Pattern for literature references with "et al." format: Author et al. (YYYY)
-    const authorYearPattern = /\b([A-Z][a-z]+(?: [A-Z][a-z]+)?)\s+et\s+al\.\s*\((\d{4})\)/gi;
-    enhancedValue = enhancedValue.replace(authorYearPattern, (match, author, year) => {
-      const searchQuery = encodeURIComponent(`${author} ${year}`);
-      return `<a href="https://pubmed.ncbi.nlm.nih.gov/?term=${searchQuery}" target="_blank" class="pmid-link" title="Search in PubMed">${match}</a>`;
-    });
-
-    return enhancedValue;
+    return window.GeneLinks.enhanceGeneAttributeWithLinks(attributeValue);
   }
 
   getGenePathwayInputs(gene, chromosome) {
-    const goIds = new Set();
-    const negated = new Set();
-    const ecNumbers = new Set();
-    const koIds = new Set();
-    const parseValues = (value, pattern, target) => {
-      for (const item of [value].flat()) {
-        for (const match of String(item ?? '').matchAll(pattern)) target.add(match[0].toUpperCase());
-      }
-    };
-    const qualifiers = gene.qualifiers || {};
-    for (const [key, value] of Object.entries(qualifiers)) {
-      const field = key.toLowerCase().replace(/[\s-]+/g, '_');
-      if (/^(?:go(?:_|$)|ontology_term$)/.test(field)) {
-        for (const item of [value].flat()) {
-          parseValues(item, /\bGO:\d{7}\b/gi, /\bNOT\b/.test(String(item)) ? negated : goIds);
-        }
-      } else if (/^(?:ec|ec_numbers?|enzyme_commission(?:_number)?)$/.test(field)) {
-        parseValues(value, /(?<![\w.])[1-7]\.\d{1,4}\.\d{1,4}\.\d{1,4}(?![\w.])/g, ecNumbers);
-      } else if (field === 'ko' || field === 'kegg' || field === 'db_xref') {
-        parseValues(value, /\bK\d{5}\b/gi, koIds);
-        if (field === 'db_xref') {
-          for (const item of [value].flat()) {
-            if (/^\s*GO:\d{7}\s*$/i.test(String(item))) parseValues(item, /GO:\d{7}/gi, goIds);
-          }
-        }
-      }
-    }
-    for (const go of negated) goIds.delete(go);
-
-    const source = this.currentAnnotations?.[chromosome]?.find(feature => feature.type?.toLowerCase() === 'source');
-    const taxonIds = new Set();
-    parseValues(source?.qualifiers?.db_xref, /\bTAXON:\d{1,10}\b/gi, taxonIds);
-    parseValues(qualifiers.db_xref, /\bTAXON:\d{1,10}\b/gi, taxonIds);
-    const [taxon] = taxonIds.size === 1 ? [...taxonIds] : [];
-    const locus = this.getQualifierValue(qualifiers, 'locus_tag');
-    const limit = 24;
-    return {
-      goIds: [...goIds].sort().slice(0, limit),
-      ecNumbers: [...ecNumbers].sort().slice(0, limit),
-      koIds: [...koIds].sort().slice(0, limit),
-      taxon: taxon?.split(':')[1],
-      locus,
-      truncated: [goIds, ecNumbers, koIds].some(terms => terms.size > limit),
-    };
+    return window.GeneLinks.getGenePathwayInputs(this, gene, chromosome);
   }
 
   setupGenePathwayLookup(container, gene, chromosome) {
-    const { truncated, ...input } = this.getGenePathwayInputs(gene, chromosome);
-    if (!input.goIds.length && !input.ecNumbers.length && !input.koIds.length) {
-      container.innerHTML = '<p class="gene-tab-empty">No GO IDs, complete EC numbers, or KO IDs are annotated.</p>';
-      return;
-    }
-
-    container.innerHTML = `
-      <div class="gene-pathway-controls">
-        <button type="button" class="btn btn-sm btn-primary gene-pathway-search">
-          <i class="fas fa-search" aria-hidden="true"></i> Find pathways
-        </button>
-        <label><input type="checkbox" class="gene-pathway-kegg"> Include KEGG (academic use)</label>
-      </div>
-      <div class="gene-pathway-status" role="status"></div>
-      <div class="gene-pathway-results"></div>
-    `;
-    const button = container.querySelector('.gene-pathway-search');
-    const includeKegg = container.querySelector('.gene-pathway-kegg');
-    const status = container.querySelector('.gene-pathway-status');
-    const results = container.querySelector('.gene-pathway-results');
-    includeKegg.checked = Boolean(this.includeKeggPathways);
-
-    let latestRequestId = 0;
-    const canLookup = () => includeKegg.checked || input.goIds.length > 0;
-    const updateControls = () => {
-      button.disabled = !canLookup();
-      status.textContent = button.disabled ? 'Enable KEGG to look up EC or KO annotations.' : '';
-    };
-    const runLookup = async () => {
-      if (!canLookup()) {
-        results.replaceChildren();
-        updateControls();
-        return;
-      }
-      const requestId = ++latestRequestId;
-      button.disabled = true;
-      includeKegg.disabled = true;
-      status.textContent = 'Looking up pathway associations…';
-      results.replaceChildren();
-      try {
-        const { pathways, unavailable } = await ipcRenderer.invoke('gene-pathways:lookup', {
-          ...input,
-          useKegg: includeKegg.checked,
-        });
-        if (!container.isConnected || requestId !== latestRequestId) return;
-        const messages = [];
-        if (pathways.length) {
-          this.renderGenePathwayResults(results, pathways);
-        } else if (!unavailable.length) {
-          messages.push('No pathways matched the selected sources.');
-        }
-        if (unavailable.length) messages.push(`Unavailable sources: ${unavailable.join(', ')}.`);
-        if (truncated) messages.push('The lookup used up to 24 identifiers of each type.');
-        status.textContent = messages.join(' ');
-      } catch {
-        if (!container.isConnected || requestId !== latestRequestId) return;
-        status.textContent = 'Pathway lookup failed. Try again.';
-      } finally {
-        if (container.isConnected && requestId === latestRequestId) {
-          includeKegg.disabled = false;
-          button.disabled = !canLookup();
-        }
-      }
-    };
-
-    includeKegg.addEventListener('change', () => {
-      this.includeKeggPathways = includeKegg.checked;
-      void runLookup();
-    });
-    button.addEventListener('click', () => {
-      void runLookup();
-    });
-
-    results.addEventListener('click', async event => {
-      const link = event.target.closest('a');
-      if (!link) return;
-      event.preventDefault();
-      try {
-        await ipcRenderer.invoke('gene-pathways:open-entry', link.href);
-      } catch (error) {
-        console.error('Failed to open pathway entry:', error);
-        this.showNotification('Could not open the pathway in your browser.', 'error');
-      }
-    });
-
-    if (canLookup()) {
-      void runLookup();
-    } else {
-      updateControls();
-    }
+    return window.GeneLinks.setupGenePathwayLookup(this, container, gene, chromosome);
   }
 
   renderGenePathwayResults(container, pathways) {
-    const renderRows = items =>
-      `<ul class="gene-pathway-list">${items
-        .map(pathway => {
-          const id = encodeURIComponent(pathway.id);
-          const url =
-            pathway.source === 'KEGG'
-              ? `https://www.kegg.jp/entry/${id}`
-              : `https://metacyc.org/pathway?orgid=META&amp;id=${id}`;
-          const scope = pathway.geneLinked ? 'Gene linked in KEGG' : 'Reference candidate';
-          return `<li>
-          <a href="${url}" target="_blank" rel="noopener noreferrer">${this.escapeHtml(pathway.title)}</a>
-          <div class="gene-pathway-scope">${pathway.source} · ${scope}</div>
-          <div class="gene-pathway-evidence" data-selectable-text>${this.escapeHtml(pathway.evidence.join(' · '))}</div>
-        </li>`;
-        })
-        .join('')}</ul>`;
-    const primary = pathways.filter(pathway => !pathway.overview);
-    const overview = pathways.filter(pathway => pathway.overview);
-    container.innerHTML = [
-      primary.length ? renderRows(primary) : '',
-      overview.length
-        ? `<details class="gene-pathway-overview"><summary>Overview maps (${overview.length})</summary>${renderRows(overview)}</details>`
-        : '',
-    ].join('');
+    return window.GeneLinks.renderGenePathwayResults(this, container, pathways);
   }
 
   renderGeneSequences(container, gene, geneName, chromosome) {
-    const fullSequence = this.currentSequence?.[chromosome];
-    const qualifiers = gene.qualifiers || {};
-    const isCoding = gene.type === 'CDS';
-    const reverse = gene.strand === -1 || gene.strand === '-';
-    let dna = '';
-    let dnaStatus = 'Sequence data is unavailable for this chromosome.';
-    if (fullSequence) {
-      try {
-        dna = this.exportManager.extractFeatureSequence(fullSequence, gene);
-      } catch {
-        dnaStatus = 'The feature location could not be resolved from the loaded sequence.';
-      }
-    }
-    this.appendGeneSequenceCard(container, {
-      type: isCoding ? 'cds' : 'dna',
-      title: isCoding ? 'Coding DNA' : 'Nucleotide Sequence',
-      unit: 'bp',
-      sequence: dna,
-      detail: reverse ? '5′ → 3′ · Reverse strand' : '5′ → 3′ · Forward strand',
-      emptyMessage: dnaStatus,
-      copy: () => this.copySpecificSequence(isCoding ? 'cds' : 'dna', geneName, chromosome, gene, dna),
-    });
-
-    const annotation = String(this.getQualifierValue(qualifiers, 'translation') || '').replace(/\s+/g, '');
-    const codonStart = this.getQualifierValue(qualifiers, 'codon_start');
-    if (!isCoding && !annotation && !codonStart) return;
-
-    const edited = Object.hasOwn(gene, 'genbankCdsTranslationBeforeEdit');
-    const annotated = !edited && /^[a-z*]+$/i.test(annotation);
-    let protein = annotated ? annotation : '';
-    if (!annotated && dna && isCoding && !qualifiers.pseudo && !qualifiers.pseudogene) {
-      try {
-        const table =
-          !edited && !qualifiers.transl_table ? this.getTranslationOptions(gene, chromosome).geneticCode : undefined;
-        protein = this.exportManager.extractFeatureProtein(fullSequence, gene, table);
-      } catch {
-        // A local translation may be unavailable for unsupported qualifiers or edited locations.
-      }
-    }
-    const details = [];
-    if (protein) details.push(annotated ? 'From annotation' : 'Translated from coding DNA');
-    if (codonStart && Number(codonStart) !== 1) details.push(`Codon start: ${codonStart}`);
-    this.appendGeneSequenceCard(container, {
-      type: 'translation',
-      title: 'Protein Translation',
-      unit: 'aa',
-      sequence: protein,
-      detail: details.join(' · '),
-      emptyMessage: 'Protein translation is unavailable for this feature.',
-      copy: () => this.copySpecificSequence('translation', geneName, chromosome, gene, protein),
-    });
+    return window.GeneSequenceCards.renderGeneSequences(this, container, gene, geneName, chromosome);
   }
 
-  appendGeneSequenceCard(container, { type, title, unit, sequence, detail, emptyMessage, copy }) {
-    const previewLength = 90;
-    const canExpand = sequence.length > previewLength;
-    const length = type === 'translation' ? sequence.replace(/\*/g, '').length : sequence.length;
-    const viewerId = `gene-sequence-${type}`;
-    const card = document.createElement('section');
-    card.className = 'gene-sequence-card';
-    card.innerHTML = `
-      <header class="gene-sequence-header">
-        <div>
-          <h4>${title}${sequence ? ` <span class="gene-sequence-length">${length.toLocaleString()} ${unit}</span>` : ''}</h4>
-          ${detail ? `<div class="gene-sequence-detail">${this.escapeHtml(detail)}</div>` : ''}
-        </div>
-        ${
-          sequence
-            ? `
-          <div class="gene-sequence-actions">
-            ${canExpand ? `<button class="gene-sequence-action" type="button" aria-expanded="false" aria-controls="${viewerId}">Show full</button>` : ''}
-            <button class="gene-sequence-action copy-sequence-btn" type="button" aria-label="Copy ${title} as FASTA">
-              <i class="fas fa-copy" aria-hidden="true"></i> Copy FASTA
-            </button>
-          </div>`
-            : ''
-        }
-      </header>
-      ${
-        sequence
-          ? `<div class="gene-sequence-viewer" id="${viewerId}" role="region" aria-label="${title}" tabindex="0" data-selectable-text></div>`
-          : `<p class="gene-sequence-empty">${emptyMessage}</p>`
-      }
-    `;
-
-    if (sequence) {
-      const viewer = card.querySelector('.gene-sequence-viewer');
-      const showSequence = expanded => {
-        const visible = expanded ? sequence : sequence.slice(0, previewLength);
-        const rows = [];
-        for (let offset = 0; offset < visible.length; offset += 30) {
-          const line = visible.slice(offset, offset + 30);
-          const groups = line.match(/.{1,10}/g).join(' ');
-          rows.push(
-            `<div class="gene-sequence-row" data-offset="${(offset + 1).toLocaleString()}">${this.escapeHtml(groups)}</div>`
-          );
-        }
-        viewer.innerHTML = rows.join('');
-        viewer.scrollTop = 0;
-      };
-      showSequence(false);
-      const expandButton = card.querySelector('[aria-expanded]');
-      expandButton?.addEventListener('click', () => {
-        const expanded = expandButton.getAttribute('aria-expanded') === 'false';
-        showSequence(expanded);
-        expandButton.setAttribute('aria-expanded', String(expanded));
-        expandButton.textContent = expanded ? 'Show preview' : 'Show full';
-      });
-      card.querySelector('.copy-sequence-btn').addEventListener('click', copy);
-    }
-
-    container.appendChild(card);
+  appendGeneSequenceCard(...args) {
+    return window.GeneSequenceCards.appendGeneSequenceCard(this, ...args);
   }
 
-  async copySpecificSequence(type, geneName, chromosome, gene, sequence) {
-    const strand = gene.strand === -1 || gene.strand === '-' ? '-' : '+';
-    const identifier = geneName.replace(/[\r\n]+/g, ' ');
-    const reference = String(chromosome ?? '').replace(/[\r\n]+/g, ' ');
-    const header = `>${identifier}_${type.toUpperCase()} ${reference}:${gene.start}-${gene.end} (${strand} strand)`;
-    try {
-      await navigator.clipboard.writeText(`${header}\n${sequence}`);
-      this.showNotification('FASTA copied to clipboard', 'success');
-    } catch (error) {
-      console.error('Failed to copy FASTA:', error);
-      this.showNotification('Failed to copy FASTA to clipboard', 'error');
-    }
+  copySpecificSequence(type, geneName, chromosome, gene, sequence) {
+    return window.GeneSequenceCards.copySpecificSequence(this, type, geneName, chromosome, gene, sequence);
   }
 
-  /**
-   * Format sequence preview (first N characters with ellipsis)
-   */
-  formatSequencePreview(sequence, maxLength = 60) {
-    const previewSequence = sequence.length <= maxLength ? sequence : sequence.substring(0, maxLength);
-    const colorizedSequence = this.colorizeSequenceBases(previewSequence);
-
-    if (sequence.length <= maxLength) {
-      return colorizedSequence;
-    }
-    return colorizedSequence + '<span class="sequence-ellipsis">...</span>';
+  formatSequencePreview(sequence, maxLength) {
+    return window.GeneSequenceCards.formatSequencePreview(this, sequence, maxLength);
   }
 
-  /**
-   * Format sequence for full display without line numbers (for read details)
-   */
   formatSequenceFull(sequence) {
-    // Display entire sequence as one continuous line without breaking
-    const colorizedSequence = this.colorizeSequenceBases(sequence);
-    return `<div class="sequence-full-line">${colorizedSequence}</div>`;
+    return window.GeneSequenceCards.formatSequenceFull(this, sequence);
   }
 
-  /**
-   * Colorize DNA sequence bases
-   */
   colorizeSequenceBases(sequence) {
-    let colorized = '';
-    for (let i = 0; i < sequence.length; i++) {
-      const character = sequence[i];
-      const base = character.toLowerCase();
-      colorized += /^[a-z]$/.test(base)
-        ? `<span class="base-${base}">${character}</span>`
-        : `<span>${this.escapeHtml(character)}</span>`;
-    }
-    return colorized;
+    return window.GeneSequenceCards.colorizeSequenceBases(this, sequence);
   }
 
   highlightGeneSequence(gene) {
-    const currentChr = document.getElementById('chromosomeSelect').value;
-    const start = Number(gene._sourceStart ?? gene.start);
-    const end = Number(gene._sourceEnd ?? gene.end);
-    const range = this.sequenceUtils.getSequenceViewRange(currentChr);
-    const visibleSegments = this.trackRenderer.getFeatureRangeDisplaySegments(start - 1, end, range, {
-      includeZeroLength: false,
-      chromosome: currentChr,
-    });
-    if (!visibleSegments.length) {
-      this.clearSequenceSelection();
-      console.log('Gene is outside current view, skipping sequence highlight');
-      return;
-    }
-
-    // Set the sequence selection to the gene region
-    this.sequenceSelection = {
-      start,
-      end,
-      active: true,
-      chromosome: currentChr,
-      strand: gene.strand,
-      wrapsOrigin: gene.wrapsOrigin,
-      source: 'gene', // Mark that this selection came from a gene click
-      geneName: gene.qualifiers?.gene || gene.qualifiers?.locus_tag || gene.type,
-    };
-    this.currentSequenceSelection = null;
-    this.plasmidView?.updateSelectionOverlay();
-    document.querySelectorAll('.reads-reference-selection').forEach(element => element.remove());
-    const selectionInfo = document.getElementById('sequenceSelectionInfo');
-    if (selectionInfo) selectionInfo.style.display = 'none';
-
-    // Find sequence bases within the gene range and mark them as selected
-    if (this.sequenceUtils && typeof this.sequenceUtils.restoreActiveGeneSequenceHighlight === 'function') {
-      this.sequenceUtils.restoreActiveGeneSequenceHighlight();
-    } else {
-      const sequenceBases = document.querySelectorAll('.sequence-bases span');
-      sequenceBases.forEach(baseElement => {
-        const datasetPosition = baseElement.dataset?.position;
-        let absolutePos = null;
-
-        if (datasetPosition !== undefined) {
-          const sourcePosition = parseInt(datasetPosition, 10);
-          absolutePos = Number.isNaN(sourcePosition) ? null : sourcePosition + 1;
-        } else {
-          const parentLine = baseElement.closest('.sequence-line');
-          if (!parentLine) return;
-
-          const positionElement = parentLine.querySelector('.sequence-position');
-          if (!positionElement) return;
-
-          const lineStartPos = parseInt(positionElement.textContent.replace(/,/g, ''), 10) - 1;
-          const basesDiv = baseElement.closest('.sequence-bases');
-          if (!basesDiv) return;
-
-          const baseIndex = Array.from(basesDiv.querySelectorAll('span')).indexOf(baseElement);
-          absolutePos = lineStartPos + baseIndex + 1;
-        }
-
-        // Update the old and new visual ranges in the same pass.
-        const isSelected =
-          absolutePos !== null &&
-          (start <= end ? absolutePos >= start && absolutePos <= end : absolutePos >= start || absolutePos <= end);
-        baseElement.classList.toggle('sequence-selected', isSelected);
-        baseElement.classList.toggle('gene-sequence-selected', isSelected);
-      });
-    }
-
-    // Update copy button text to indicate gene sequence is selected
-    this.updateCopyButtonState();
-
-    // Update status bar with gene selection information
-    const selectionLength = start <= end ? end - start + 1 : this.currentSequence[currentChr].length - start + end + 1;
-    const geneName = this.sequenceSelection.geneName;
-    const statusMessage = `🔵 Gene Selection: ${geneName} (${start.toLocaleString()}-${end.toLocaleString()}, ${selectionLength.toLocaleString()} bp)`;
-
-    if (this.uiManager) {
-      this.uiManager.updateStatus(statusMessage);
-    } else {
-      const statusElement = document.getElementById('statusText');
-      if (statusElement) {
-        statusElement.textContent = statusMessage;
-        statusElement.style.color = '#3b82f6';
-        statusElement.style.fontWeight = 'bold';
-
-        // Reset to normal after 5 seconds
-        setTimeout(() => {
-          statusElement.style.color = '';
-          statusElement.style.fontWeight = '';
-          statusElement.textContent = 'Ready';
-        }, 5000);
-      }
-    }
-
-    console.log(`Selected gene sequence for ${geneName} (${start}-${end})`);
+    return window.GeneSelection.highlightGeneSequence(this, gene);
   }
 
   updateCopyButtonState() {
-    const copyBtn = document.getElementById('copySequenceBtn');
-    if (!copyBtn) return;
-
-    // Check if there's any active selection (gene or manual)
-    const hasGeneSelection =
-      this.sequenceSelection && this.sequenceSelection.active && this.sequenceSelection.source === 'gene';
-    const hasManualSelection = this.currentSequenceSelection && this.currentSequenceSelection.active !== false;
-    const hasVisualSelection =
-      !hasGeneSelection &&
-      !hasManualSelection &&
-      document.querySelector('#sequenceContent .gene-sequence-selected') !== null;
-
-    if (hasGeneSelection) {
-      copyBtn.innerHTML = '<i class="fas fa-copy"></i> Copy';
-      copyBtn.title = `Copy ${this.sequenceSelection.geneName} sequence`;
-      copyBtn.classList.add('gene-copy-active');
-    } else if (hasManualSelection || hasVisualSelection) {
-      copyBtn.innerHTML = '<i class="fas fa-copy"></i> Copy';
-      copyBtn.title = 'Copy selected sequence';
-      copyBtn.classList.add('gene-copy-active');
-    } else {
-      copyBtn.innerHTML = '<i class="fas fa-copy"></i> Copy';
-      copyBtn.title = 'Copy sequence';
-      copyBtn.classList.remove('gene-copy-active');
-    }
+    return window.GeneSelection.updateCopyButtonState(this);
   }
 
   showSelectionFeedback() {
-    if (this.sequenceSelection && this.sequenceSelection.active && this.sequenceSelection.source === 'gene') {
-      // Show a brief tooltip or notification
-      const message = `${this.sequenceSelection.geneName} sequence is selected. Click "Copy" button to copy.`;
-      this.showNotification(message, 'info');
-    }
+    return window.GeneSelection.showSelectionFeedback(this);
   }
 
   clearSequenceHighlights() {
-    const highlightedBases = document.querySelectorAll('.sequence-selected, .gene-sequence-selected');
-    highlightedBases.forEach(el => {
-      el.classList.remove('sequence-selected');
-      el.classList.remove('gene-sequence-selected');
-    });
+    return window.GeneSelection.clearSequenceHighlights();
   }
 
-  // Action methods for gene details buttons
   zoomToGene() {
-    if (!this.selectedGene) return;
-
-    const gene = this.selectedGene.gene;
-    const geneLength = gene.end - gene.start;
-    const padding = Math.max(500, Math.floor(geneLength * 0.2)); // 20% padding or 500bp minimum
-
-    const newStart = Math.max(0, gene.start - padding);
-    const newEnd = gene.end + padding;
-
-    this.currentPosition = { start: newStart, end: newEnd };
-
-    const currentChr = document.getElementById('chromosomeSelect').value;
-    if (currentChr && this.currentSequence && this.currentSequence[currentChr]) {
-      this.updateStatistics(currentChr, this.currentSequence[currentChr]);
-      this.displayGenomeView(currentChr, this.currentSequence[currentChr]);
-
-      // Update current tab title with new position (from gene navigation)
-      if (this.tabManager) {
-        this.tabManager.updateCurrentTabPosition(currentChr, newStart + 1, newEnd, { source: 'navigation' });
-      }
-    }
+    return window.GeneSelection.zoomToGene(this);
   }
 
   // Zoom methods for LLM function calling
@@ -7989,227 +3472,40 @@ class GenomeBrowser {
       .sequence;
   }
 
-  // Search PDB experimental structures for the selected gene
   searchPDBStructures(geneName) {
-    if (!this.chatManager) {
-      console.error('ChatManager not available for PDB structure search');
-      return;
-    }
-
-    if (!geneName) {
-      console.warn('No gene name provided for PDB structure search');
-      return;
-    }
-
-    // Get current organism/species information
-    const organism = this.getCurrentOrganismInfo();
-
-    // Create a specific PDB search message
-    const searchMessage = `Search PDB experimental structures for gene ${geneName} from ${organism}. Please find experimentally determined protein structures in the Protein Data Bank (PDB) for this protein, including X-ray crystallography, NMR, and cryo-EM structures.`;
-
-    // Send the search message to the chat manager
-    this.chatManager.sendMessageProgrammatically(searchMessage);
-
-    // Optionally show the chat box if it's hidden
-    this.showChatIfHidden();
-
-    // Update status
-    if (this.uiManager) {
-      this.uiManager.updateStatus(`Searching PDB structures for ${geneName} in ${organism}...`);
-    }
+    return window.GeneDetailsSettings.searchPDBStructures(this, geneName);
   }
 
-  // Search AlphaFold predicted structures for the selected gene
   searchAlphaFoldStructures(geneName) {
-    if (!this.chatManager) {
-      console.error('ChatManager not available for AlphaFold structure search');
-      return;
-    }
-
-    if (!geneName) {
-      console.warn('No gene name provided for AlphaFold structure search');
-      return;
-    }
-
-    // Get current organism/species information
-    const organism = this.getCurrentOrganismInfo();
-
-    // Create a specific AlphaFold search message
-    const searchMessage = `Search AlphaFold predicted structures for gene ${geneName} from ${organism}. Please find AI-predicted protein structures from the AlphaFold database for this protein, including confidence scores and structural predictions.`;
-
-    // Send the search message to the chat manager
-    this.chatManager.sendMessageProgrammatically(searchMessage);
-
-    // Optionally show the chat box if it's hidden
-    this.showChatIfHidden();
-
-    // Update status
-    if (this.uiManager) {
-      this.uiManager.updateStatus(`Searching AlphaFold structures for ${geneName} in ${organism}...`);
-    }
+    return window.GeneDetailsSettings.searchAlphaFoldStructures(this, geneName);
   }
 
-  // Send Deep Gene Research prompt to ChatBox for the selected gene
   openDeepGeneResearch(geneName) {
-    if (!geneName) {
-      console.warn('No gene name provided for Deep Gene Research');
-      return;
-    }
-
-    // Get current organism/species information
-    const organism = this.getCurrentOrganismInfo();
-
-    // Get the configurable prompt template and replace placeholders
-    const promptTemplate =
-      this.geneDetailSettings.deepGeneResearchPrompt ||
-      'Please perform a Deep Gene Research of {geneName} gene in {organism}. After research is complete, please provide the downloadable URLs for the final research report and detailed research data (workflow, sources, metadata), and include a CodeXomics annotationProposal with conservative updates, literature evidence, confidence, EC/GO/KO/pathway terms, and source references for merging into the selected gene. If the Deep Gene Research tool is not available, please remind me to connect the Deep Gene Research Server.';
-
-    const prompt = promptTemplate.replace(/\{geneName\}/g, geneName).replace(/\{organism\}/g, organism);
-
-    // Check if ChatManager is available and use it to send the prompt
-    if (this.chatManager) {
-      try {
-        this.chatManager.sendMessageProgrammatically(prompt);
-
-        // Update status
-        if (this.uiManager) {
-          this.uiManager.updateStatus(`Sent Deep Gene Research request for ${geneName} to ChatBox`);
-        }
-
-        console.log(`Sent Deep Gene Research prompt for ${geneName} to ChatBox`);
-      } catch (error) {
-        console.error('Error sending Deep Gene Research prompt to ChatBox:', error);
-        if (this.uiManager) {
-          this.uiManager.updateStatus(`Error sending Deep Gene Research request`);
-        }
-      }
-    } else {
-      console.warn('ChatManager not available for Deep Gene Research');
-      if (this.uiManager) {
-        this.uiManager.updateStatus(`ChatBox not available`);
-      }
-    }
+    return window.GeneDetailsSettings.openDeepGeneResearch(this, geneName);
   }
 
-  // Show Gene Details Settings modal
   showGeneDetailSettings() {
-    const modal = document.getElementById('geneDetailSettingsModal');
-    if (!modal) {
-      console.error('Gene Details Settings modal not found');
-      return;
-    }
-
-    // Populate the prompt textarea with current value
-    const promptTextarea = document.getElementById('deepGeneResearchPrompt');
-    if (promptTextarea) {
-      promptTextarea.value = this.geneDetailSettings.deepGeneResearchPrompt || '';
-    }
-
-    // Show the modal
-    modal.classList.add('show');
+    return window.GeneDetailsSettings.showGeneDetailSettings(this);
   }
 
-  // Save Gene Details Settings
   saveGeneDetailSettings() {
-    const promptTextarea = document.getElementById('deepGeneResearchPrompt');
-    if (promptTextarea) {
-      this.geneDetailSettings.deepGeneResearchPrompt = promptTextarea.value.trim();
-    }
-
-    // Save to configManager for persistence
-    if (this.configManager) {
-      this.configManager.set('geneDetailSettings', this.geneDetailSettings);
-    }
-
-    // Close the modal
-    const modal = document.getElementById('geneDetailSettingsModal');
-    if (modal) {
-      modal.classList.remove('show');
-    }
-
-    // Show confirmation
-    this.showNotification('Gene Details settings saved', 'success');
-    console.log('Gene Details settings saved:', this.geneDetailSettings);
+    return window.GeneDetailsSettings.saveGeneDetailSettings(this);
   }
 
-  // Reset Deep Gene Research prompt to default
   resetDeepGenePromptToDefault() {
-    const defaultPrompt =
-      'Please perform a Deep Gene Research of {geneName} gene in {organism}. After research is complete, please provide the downloadable URLs for the final research report and detailed research data (workflow, sources, metadata). If the Deep Gene Research tool is not available, please remind me to connect the Deep Gene Research Server.';
-
-    const promptTextarea = document.getElementById('deepGeneResearchPrompt');
-    if (promptTextarea) {
-      promptTextarea.value = defaultPrompt;
-    }
-
-    this.showNotification('Prompt reset to default', 'info');
+    return window.GeneDetailsSettings.resetDeepGenePromptToDefault(this);
   }
 
-  // Load Gene Details Settings from configManager
   loadGeneDetailSettings() {
-    if (this.configManager) {
-      const savedSettings = this.configManager.get('geneDetailSettings');
-      if (savedSettings) {
-        this.geneDetailSettings = { ...this.geneDetailSettings, ...savedSettings };
-        console.log('Loaded Gene Details settings:', this.geneDetailSettings);
-      }
-    }
+    return window.GeneDetailsSettings.loadGeneDetailSettings(this);
   }
 
-  // Open Gene Annotation Refine tool
   openGeneAnnotationRefine() {
-    try {
-      // Get the currently selected gene information
-      const selectedGene = this.getSelectedGeneInfo();
-
-      if (!selectedGene) {
-        console.warn('No gene selected for annotation refinement');
-        this.showNotification('Please select a gene first to refine its annotation', 'warning');
-        return;
-      }
-
-      // Open the Gene Annotation Refine tool window
-      // Send message to main process to open the tool window
-      ipcRenderer.send('open-gene-annotation-refine', {
-        gene: selectedGene.name || selectedGene.locusTag,
-        geneInfo: selectedGene,
-      });
-
-      // Update status
-      if (this.uiManager) {
-        this.uiManager.updateStatus(
-          `Opening Gene Annotation Refine tool for ${selectedGene.name || selectedGene.locusTag}...`
-        );
-      }
-    } catch (error) {
-      console.error('Error opening Gene Annotation Refine tool:', error);
-      this.showNotification('Error opening Gene Annotation Refine tool: ' + error.message, 'error');
-    }
+    return window.GeneDetailsSettings.openGeneAnnotationRefine(this);
   }
 
-  // Get currently selected gene information
   getSelectedGeneInfo() {
-    // This method should return the currently selected gene's information
-    // For now, we'll try to get it from the current gene details
-    const geneDetailsContent = document.getElementById('geneDetailsContent');
-    if (!geneDetailsContent || geneDetailsContent.querySelector('.no-gene-selected')) {
-      return null;
-    }
-
-    // Try to extract gene information from the current display
-    // This is a simplified approach - in a real implementation, you'd want to store this more reliably
-    const geneNameElement = geneDetailsContent.querySelector('.gene-name');
-    const locusTagElement = geneDetailsContent.querySelector('.locus-tag');
-
-    if (geneNameElement || locusTagElement) {
-      return {
-        name: geneNameElement ? geneNameElement.textContent : null,
-        locusTag: locusTagElement ? locusTagElement.textContent : null,
-        // Add other gene properties as needed
-      };
-    }
-
-    return null;
+    return window.GeneDetailsSettings.getSelectedGeneInfo();
   }
 
   // Update gene annotation with refined information
@@ -8329,34 +3625,8 @@ class GenomeBrowser {
     return null;
   }
 
-  // Legacy method for backward compatibility - now searches both
   searchProteinStructures(geneName) {
-    if (!this.chatManager) {
-      console.error('ChatManager not available for protein structure search');
-      return;
-    }
-
-    if (!geneName) {
-      console.warn('No gene name provided for structure search');
-      return;
-    }
-
-    // Get current organism/species information
-    const organism = this.getCurrentOrganismInfo();
-
-    // Create a comprehensive search message that will trigger both PDB and AlphaFold searches
-    const searchMessage = `Search protein structures for gene ${geneName} in ${organism}. Please search both PDB experimental structures and AlphaFold predictions for this protein.`;
-
-    // Send the search message to the chat manager
-    this.chatManager.sendMessageProgrammatically(searchMessage);
-
-    // Optionally show the chat box if it's hidden
-    this.showChatIfHidden();
-
-    // Update status
-    if (this.uiManager) {
-      this.uiManager.updateStatus(`Searching protein structures for ${geneName}...`);
-    }
+    return window.GeneDetailsSettings.searchProteinStructures(this, geneName);
   }
 
   // Helper method to show chat if hidden
@@ -8378,1776 +3648,212 @@ class GenomeBrowser {
     }
   }
 
-  // Standardize organism name by removing strain, serovar, and other subspecific information
   standardizeOrganismName(organismName) {
-    if (!organismName || typeof organismName !== 'string') {
-      return 'Unknown organism';
-    }
-
-    // Common patterns to remove (strain, serovar, subspecies, etc.)
-    const cleaningPatterns = [
-      // Strain patterns
-      /\s+str\.\s+\S+/gi, // str. K-12
-      /\s+strain\s+\S+/gi, // strain K-12
-      /\s+K-12\s*\S*/gi, // K-12 MG1655
-      /\s+MG1655/gi, // MG1655
-      /\s+W3110/gi, // W3110
-      /\s+DH5α/gi, // DH5α
-      /\s+BL21/gi, // BL21
-
-      // Serovar patterns
-      /\s+serovar\s+\S+/gi, // serovar Typhimurium
-      /\s+sv\.\s+\S+/gi, // sv. Typhimurium
-
-      // Subspecies patterns
-      /\s+subsp\.\s+\S+/gi, // subsp. enterica
-      /\s+subspecies\s+\S+/gi, // subspecies enterica
-
-      // Other common patterns
-      /\s+ATCC\s+\d+/gi, // ATCC numbers
-      /\s+DSM\s+\d+/gi, // DSM numbers
-      /\s+NCTC\s+\d+/gi, // NCTC numbers
-      /\s+\([^)]*\)/g, // Content in parentheses
-      /\s+var\.\s+\S+/gi, // var. variant
-      /\s+f\.\s+sp\.\s+\S+/gi, // f. sp. formae speciales
-
-      // Plasmid and specific identifiers
-      /\s+plasmid\s+\S+/gi, // plasmid names
-      /\s+chromosome\s+\S+/gi, // chromosome identifiers
-
-      // Generic patterns for numbered strains
-      /\s+[A-Z]+\d+[A-Z]*\d*/gi, // ABC123, K12, etc.
-      /\s+\d+[A-Z]+\d*/gi, // 123ABC, etc.
-    ];
-
-    let cleanName = organismName;
-
-    // Apply all cleaning patterns
-    for (const pattern of cleaningPatterns) {
-      cleanName = cleanName.replace(pattern, '');
-    }
-
-    // Remove extra whitespace and clean up
-    cleanName = cleanName.replace(/\s+/g, ' ').trim();
-
-    // Handle specific known mappings
-    const specificMappings = {
-      'Escherichia coli': 'Escherichia coli',
-      'E. coli': 'Escherichia coli',
-      'Salmonella enterica': 'Salmonella enterica',
-      'S. enterica': 'Salmonella enterica',
-      'Bacillus subtilis': 'Bacillus subtilis',
-      'B. subtilis': 'Bacillus subtilis',
-      'Staphylococcus aureus': 'Staphylococcus aureus',
-      'S. aureus': 'Staphylococcus aureus',
-      'Pseudomonas aeruginosa': 'Pseudomonas aeruginosa',
-      'P. aeruginosa': 'Pseudomonas aeruginosa',
-      'Saccharomyces cerevisiae': 'Saccharomyces cerevisiae',
-      'S. cerevisiae': 'Saccharomyces cerevisiae',
-      'Homo sapiens': 'Homo sapiens',
-      'H. sapiens': 'Homo sapiens',
-      'Mus musculus': 'Mus musculus',
-      'M. musculus': 'Mus musculus',
-      'Arabidopsis thaliana': 'Arabidopsis thaliana',
-      'A. thaliana': 'Arabidopsis thaliana',
-    };
-
-    // Check for specific mappings first
-    for (const [key, value] of Object.entries(specificMappings)) {
-      if (cleanName.toLowerCase().includes(key.toLowerCase())) {
-        return value;
-      }
-    }
-
-    // If we have a valid genus species format, return it
-    const genusSpeciesMatch = cleanName.match(/^([A-Z][a-z]+)\s+([a-z]+)/);
-    if (genusSpeciesMatch) {
-      return `${genusSpeciesMatch[1]} ${genusSpeciesMatch[2]}`;
-    }
-
-    // Return cleaned name or fallback
-    return cleanName || 'Unknown organism';
+    return window.OrganismDisplay.standardizeOrganismName(organismName);
   }
 
-  // Get current organism information for structure searches
   getCurrentOrganismInfo() {
-    // First priority: Check sourceFeatures (parsed from GenBank source features)
-    if (this.sourceFeatures && Object.keys(this.sourceFeatures).length > 0) {
-      const currentChr = document.getElementById('chromosomeSelect')?.value;
-      if (currentChr && this.sourceFeatures[currentChr]) {
-        const organism = this.sourceFeatures[currentChr].organism;
-        if (organism && organism !== 'Unknown') {
-          console.log(`Found organism from sourceFeatures: ${organism}`);
-          return this.standardizeOrganismName(organism);
-        }
-      }
-
-      // If current chromosome not found, try any available chromosome
-      for (const [chr, sourceInfo] of Object.entries(this.sourceFeatures)) {
-        if (sourceInfo.organism && sourceInfo.organism !== 'Unknown') {
-          console.log(`Found organism from sourceFeatures (${chr}): ${sourceInfo.organism}`);
-          return this.standardizeOrganismName(sourceInfo.organism);
-        }
-      }
-    }
-
-    // Second priority: Try to get organism from loaded file metadata
-    if (this.fileManager && this.fileManager.currentFileInfo) {
-      const fileInfo = this.fileManager.currentFileInfo;
-
-      // Check GenBank ORGANISM field
-      if (fileInfo.organism) {
-        console.log(`Found organism from fileInfo.organism: ${fileInfo.organism}`);
-        return this.standardizeOrganismName(fileInfo.organism);
-      }
-
-      // Check other common organism indicators
-      if (fileInfo.source) {
-        console.log(`Found organism from fileInfo.source: ${fileInfo.source}`);
-        return this.standardizeOrganismName(fileInfo.source);
-      }
-
-      // Check for species in features
-      if (fileInfo.features) {
-        for (const feature of fileInfo.features) {
-          if (feature.qualifiers) {
-            const organism = this.getQualifierValue(feature.qualifiers, 'organism');
-            if (organism) {
-              console.log(`Found organism from fileInfo.features: ${organism}`);
-              return this.standardizeOrganismName(organism);
-            }
-            const species = this.getQualifierValue(feature.qualifiers, 'species');
-            if (species) {
-              console.log(`Found organism from fileInfo.features.species: ${species}`);
-              return this.standardizeOrganismName(species);
-            }
-          }
-        }
-      }
-    }
-
-    // Third priority: Try to infer from current chromosome name
-    const currentChr = document.getElementById('chromosomeSelect')?.value;
-    if (currentChr) {
-      // Common organism mappings based on chromosome names
-      const organismMap = {
-        'COLI-K12': 'Escherichia coli K-12',
-        NC_000913: 'Escherichia coli K-12 MG1655',
-        chr: 'Homo sapiens', // Generic human chromosome
-        chrI: 'Saccharomyces cerevisiae',
-        chrII: 'Saccharomyces cerevisiae',
-        chrIII: 'Saccharomyces cerevisiae',
-      };
-
-      // Check for exact matches
-      if (organismMap[currentChr]) {
-        return this.standardizeOrganismName(organismMap[currentChr]);
-      }
-
-      // Check for partial matches
-      if (currentChr.startsWith('chr') && currentChr.length <= 5) {
-        return this.standardizeOrganismName('Homo sapiens');
-      }
-      if (currentChr.includes('COLI') || currentChr.includes('coli')) {
-        return this.standardizeOrganismName('Escherichia coli');
-      }
-    }
-
-    // Default fallback
-    return 'Unknown organism';
+    return window.OrganismDisplay.getCurrentOrganismInfo(this);
   }
 
-  clearGeneSelection(options = {}) {
-    const { renderCanvas = true, clearSequence = true, updateSidebar = true } = options;
-    this.navigationManager?.setSearchResultInspection?.(null);
-    // Clear selected gene
-    this.selectedGene = null;
-    this.selectedPrimer = null;
-
-    // Remove selection styling from all gene elements (both regular and SVG)
-    const selectedElements = document.querySelectorAll(
-      '.gene-element.selected, .svg-gene-element.selected, .primer-binding-element.selected'
-    );
-    selectedElements.forEach(el => {
-      el.classList.remove('selected', 'border-highlight');
-    });
-
-    // Canvas mode: re-render Canvas genes renderer to clear selection visual
-    const canvasRenderer = this.trackRenderer?.canvasRenderers?.get('genes');
-    if (renderCanvas && canvasRenderer && typeof canvasRenderer.render === 'function') {
-      canvasRenderer.render();
-    }
-
-    // Clear sequence highlights and selection
-    if (clearSequence) {
-      this.clearSequenceSelection();
-    }
-
-    // Update tab manager about gene selection clear
-    if (updateSidebar && this.tabManager) {
-      this.tabManager.updateCurrentTabSidebarPanel('geneDetailsSection', false, null);
-      this.tabManager.updateCurrentTabSidebarPanel('primerDetailsSection', false, null);
-    }
-
-    // Hide primer details panel if it was open
-    const primerPanel = document.getElementById('primerDetailsSection');
-    if (primerPanel) primerPanel.style.display = 'none';
-
-    console.log('Cleared gene selection');
+  clearGeneSelection(options) {
+    return window.GeneSelection.clearGeneSelection(this, options);
   }
 
-  // Edit gene annotation functionality
-  editGeneAnnotation(annotation = null) {
-    const gene = annotation || this.selectedGene?.gene;
-    if (!gene) {
-      console.warn('No gene selected for editing');
-      return;
-    }
-
-    const modal = document.getElementById('editGeneModal');
-
-    if (!modal) {
-      console.error('Edit gene modal not found');
-      return;
-    }
-
-    if (annotation && !this.currentAnnotations?.[this.currentChromosome]?.includes(annotation)) {
-      this.plasmidView?.refresh(true);
-      return;
-    }
-    this.plasmidAnnotationEdit = annotation
-      ? {
-          gene,
-          chromosome: this.currentChromosome,
-          sequences: this.currentSequence,
-          qualifiers: JSON.stringify(gene.qualifiers),
-        }
-      : null;
-
-    this.populateEditModal(gene, Boolean(annotation));
-
-    // Show the modal
-    modal.classList.add('show');
-
-    // Enable movement and resizing after the modal becomes visible so the
-    // resize manager can preserve its current dimensions.
-    this.initializeEditModalBehavior();
-
-    // Set up event listeners for the modal
-    this.setupEditModalEventListeners();
+  editGeneAnnotation(annotation) {
+    return window.GeneEditDialog.editGeneAnnotation(this, annotation);
   }
 
   initializeEditModalBehavior() {
-    if (window.modalDragManager) {
-      window.modalDragManager.makeDraggable('#editGeneModal');
-    }
-    if (window.resizableModalManager) {
-      window.resizableModalManager.makeResizable('#editGeneModal');
-    }
+    return window.GeneEditDialog.initializeEditModalBehavior();
   }
 
-  populateEditModal(gene, qualifiersOnly = false) {
-    const geneType = document.getElementById('editGeneType');
-    const geneStart = document.getElementById('editGeneStart');
-    const geneEnd = document.getElementById('editGeneEnd');
-    const geneStrand = document.getElementById('editGeneStrand');
-
-    for (const field of [geneType, geneStart, geneEnd, geneStrand]) {
-      if (field) field.disabled = qualifiersOnly;
-    }
-    if (geneType) geneType.value = gene.type || 'gene';
-    if (geneStart) geneStart.value = gene.start || '';
-    if (geneEnd) geneEnd.value = gene.end || '';
-    if (geneStrand) {
-      const strand = { '+': 1, '-': -1 }[gene.strand] ?? gene.strand;
-      geneStrand.value = strand ?? 1;
-    }
-    for (const [key, id] of Object.entries(EDIT_GENE_QUALIFIER_FIELDS)) {
-      const field = document.getElementById(id);
-      const value = gene.qualifiers?.[key];
-      if (field) field.value = (qualifiersOnly && Array.isArray(value) ? value[0] : value) ?? '';
-    }
-
-    this.populateAdditionalQualifiers(gene.qualifiers || {});
+  populateEditModal(gene, qualifiersOnly) {
+    return window.GeneEditDialog.populateEditModal(this, gene, qualifiersOnly);
   }
 
   populateAdditionalQualifiers(qualifiers) {
-    const qualifiersList = document.getElementById('editGeneQualifiers');
-    if (!qualifiersList) return;
-
-    qualifiersList.replaceChildren();
-    this.editQualifierValues = new WeakMap();
-    for (const [key, value] of Object.entries(qualifiers)) {
-      if (!Object.hasOwn(EDIT_GENE_QUALIFIER_FIELDS, key)) {
-        for (const item of Array.isArray(value) ? value : [value]) {
-          if (item != null && item !== false) this.addQualifierRow(key, item);
-        }
-      }
-    }
+    return window.GeneEditDialog.populateAdditionalQualifiers(this, qualifiers);
   }
 
-  addQualifierRow(key = '', value) {
-    const qualifiersList = document.getElementById('editGeneQualifiers');
-    if (!qualifiersList) return;
-
-    const qualifierDiv = document.createElement('div');
-    qualifierDiv.className = 'qualifier-row';
-    qualifierDiv.innerHTML = `
-            <div class="qualifier-inputs">
-                <input type="text" class="qualifier-key input-full" placeholder="Qualifier name">
-                <input type="text" class="qualifier-value input-full" placeholder="Qualifier value">
-                <button type="button" class="btn btn-sm btn-danger remove-qualifier-btn" title="Remove qualifier">
-                    <i class="fas fa-times"></i>
-                </button>
-            </div>
-        `;
-
-    qualifierDiv.querySelector('.qualifier-key').defaultValue = key;
-    const valueInput = qualifierDiv.querySelector('.qualifier-value');
-    valueInput.defaultValue = value ?? '';
-    if (value !== undefined) this.editQualifierValues.set(valueInput, { text: valueInput.value, value });
-
-    // Add event listener for remove button
-    const removeBtn = qualifierDiv.querySelector('.remove-qualifier-btn');
-    removeBtn.addEventListener('click', () => {
-      qualifierDiv.remove();
-    });
-
-    qualifiersList.appendChild(qualifierDiv);
+  addQualifierRow(key, value) {
+    return window.GeneEditDialog.addQualifierRow(this, key, value);
   }
 
   setupEditModalEventListeners() {
-    if (!this.editModalEventHandlers) {
-      this.editModalEventHandlers = {
-        addQualifier: this.handleAddQualifier.bind(this),
-        save: this.handleSaveGeneEdit.bind(this),
-        close: this.handleCloseEditModal.bind(this),
-      };
-    }
-
-    // Add qualifier button
-    const addQualifierBtn = document.getElementById('addQualifierBtn');
-    if (addQualifierBtn) {
-      addQualifierBtn.removeEventListener('click', this.editModalEventHandlers.addQualifier);
-      addQualifierBtn.addEventListener('click', this.editModalEventHandlers.addQualifier);
-    }
-
-    // Save button
-    const saveBtn = document.getElementById('saveGeneEditBtn');
-    if (saveBtn) {
-      saveBtn.removeEventListener('click', this.editModalEventHandlers.save);
-      saveBtn.addEventListener('click', this.editModalEventHandlers.save);
-    }
-
-    // Modal close buttons
-    const modal = document.getElementById('editGeneModal');
-    const closeButtons = modal.querySelectorAll('.modal-close');
-    closeButtons.forEach(btn => {
-      btn.removeEventListener('click', this.editModalEventHandlers.close);
-      btn.addEventListener('click', this.editModalEventHandlers.close);
-    });
+    return window.GeneEditDialog.setupEditModalEventListeners(this);
   }
 
   handleAddQualifier() {
-    this.addQualifierRow();
+    return window.GeneEditDialog.handleAddQualifier(this);
   }
 
   handleCloseEditModal() {
-    this.plasmidAnnotationEdit = null;
-    const modal = document.getElementById('editGeneModal');
-    if (modal) {
-      modal.classList.remove('show');
-    }
+    return window.GeneEditDialog.handleCloseEditModal(this);
   }
 
-  async handleSaveGeneEdit() {
-    const pinned = this.plasmidAnnotationEdit;
-    const { gene, operonInfo } = pinned || this.selectedGene || {};
-    if (!gene) {
-      console.warn('No gene selected for saving');
-      return;
-    }
-
-    if (
-      pinned &&
-      (pinned.chromosome !== this.currentChromosome ||
-        pinned.sequences !== this.currentSequence ||
-        !this.currentAnnotations?.[pinned.chromosome]?.includes(gene) ||
-        pinned.qualifiers !== JSON.stringify(gene.qualifiers))
-    ) {
-      this.handleCloseEditModal();
-      this.plasmidView?.refresh(true);
-      const message = 'This annotation changed while the editor was open. Reopen it to edit the current version.';
-      notify(window.i18nManager?.copy(message) ?? message);
-      return;
-    }
-
-    const formData = this.collectEditFormData(gene, Boolean(pinned));
-    if (!formData) return;
-
-    this.updateGeneData(gene, formData);
-    this.handleCloseEditModal();
-
-    try {
-      if (!pinned || this.selectedGene?.gene === gene) {
-        this.populateGeneDetails(gene, pinned ? this.selectedGene.operonInfo : operonInfo);
-      }
-      this.tabManager?.clearAllCache();
-      this.plasmidView?.refresh(true);
-      await this.refreshTrackDisplay();
-    } catch (error) {
-      console.error('Error refreshing the genome view after updating the annotation:', error);
-      const message = 'Annotation updated. The genome view could not refresh.';
-      notify(window.i18nManager?.copy(message) ?? message, 'error');
-    }
-
-    const name =
-      this.getQualifierValue(gene.qualifiers, 'gene') ||
-      this.getQualifierValue(gene.qualifiers, 'locus_tag') ||
-      gene.type;
-    this.uiManager?.updateStatus('Updated annotation for {{gene}}. Export as GenBank to save the changes to a file.', {
-      values: { gene: name },
-    });
+  handleSaveGeneEdit() {
+    return window.GeneEditDialog.handleSaveGeneEdit(this);
   }
 
-  collectEditFormData(gene, qualifiersOnly = false) {
-    try {
-      const type = qualifiersOnly ? gene.type : document.getElementById('editGeneType').value || gene.type || 'gene';
-      const start = qualifiersOnly ? gene.start : document.getElementById('editGeneStart').valueAsNumber;
-      const end = qualifiersOnly ? gene.end : document.getElementById('editGeneEnd').valueAsNumber;
-      const strand = qualifiersOnly ? gene.strand : Number(document.getElementById('editGeneStrand').value);
-
-      if (!qualifiersOnly && (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start)) {
-        const message = 'Enter positive whole-number positions with start at or before end.';
-        notify(window.i18nManager?.copy(message) ?? message);
-        return null;
-      }
-
-      const qualifierValues = new Map();
-      for (const row of document.querySelectorAll('#editGeneQualifiers .qualifier-row')) {
-        const key = row.querySelector('.qualifier-key').value.trim();
-        const valueInput = row.querySelector('.qualifier-value');
-        if (!key || Object.hasOwn(EDIT_GENE_QUALIFIER_FIELDS, key)) continue;
-        const previous = this.editQualifierValues.get(valueInput);
-        const value = previous?.text === valueInput.value ? previous.value : valueInput.value.trim() || undefined;
-        if (value === undefined) continue;
-        if (!qualifierValues.has(key)) qualifierValues.set(key, []);
-        qualifierValues.get(key).push(value);
-      }
-
-      const qualifiers = Object.fromEntries(
-        [...qualifierValues].map(([key, values]) => [key, values.length === 1 ? values[0] : values])
-      );
-      for (const [key, id] of Object.entries(EDIT_GENE_QUALIFIER_FIELDS)) {
-        const field = document.getElementById(id);
-        const original = gene.qualifiers?.[key];
-        if (qualifiersOnly && Array.isArray(original)) {
-          const values = original.slice(1);
-          if (field.value.trim()) {
-            values.unshift(field.value === String(original[0] ?? '') ? original[0] : field.value);
-          }
-          if (values.length) qualifiers[key] = values.length === 1 ? values[0] : values;
-        } else if (field.value.trim()) {
-          qualifiers[key] = field.value === String(original ?? '') ? original : field.value;
-        }
-      }
-
-      return { type, start, end, strand, qualifiers };
-    } catch (error) {
-      console.error('Error collecting form data:', error);
-      notify('Error collecting form data. Please check your inputs.');
-      return null;
-    }
+  collectEditFormData(gene, qualifiersOnly) {
+    return window.GeneEditDialog.collectEditFormData(this, gene, qualifiersOnly);
   }
 
   updateGeneData(gene, formData) {
-    Object.assign(gene, formData);
-    if (!gene.genbankLocationBounds) return;
-
-    // Keep the GenBank parser's derived fields in sync with the edited qualifiers.
-    const { qualifiers } = formData;
-    const product = this.getQualifierValue(qualifiers, 'product');
-    gene.name =
-      this.getQualifierValue(qualifiers, 'gene') || this.getQualifierValue(qualifiers, 'locus_tag') || product;
-    gene.product = product;
-    gene.note = this.getQualifierValue(qualifiers, 'note');
+    return window.GeneEditDialog.updateGeneData(this, gene, formData);
   }
 
-  async refreshTrackDisplay() {
-    const chromosome = this.currentChromosome || document.getElementById('chromosomeSelect')?.value;
-    const sequence = this.currentSequence?.[chromosome];
-    if (sequence) {
-      this.sequenceUtils?.clearRenderCache?.();
-      await this.displayGenomeView(chromosome, sequence);
-    }
+  refreshTrackDisplay() {
+    return window.GeneEditDialog.refreshTrackDisplay(this);
   }
 
-  selectRead(read, fileInfo = null) {
-    // Store the selected read
-    this.selectedRead = { read: read, fileInfo: fileInfo };
-
-    // Clear any existing read selection
-    this.clearReadSelection(false);
-
-    // Show read selection feedback
-    this.showReadSelectionFeedback(read);
-
-    // Highlight the selected read in the track
-    this.highlightSelectedRead(read);
-
-    // Populate and show read details panel
-    this.populateReadDetails(read, fileInfo);
-    this.showReadDetailsPanel();
-
-    console.log('Read selected:', read.id || read.qname, 'at position', read.start + '-' + read.end);
+  selectRead(read, fileInfo) {
+    return window.ReadSelection.selectRead(this, read, fileInfo);
   }
 
-  /**
-   * Handle selection of a mutation within a read
-   */
   selectMutation(read, mutation) {
-    this.selectedMutation = { read, mutation };
-
-    // Update the header of the variant section to distinguish from VCF variants
-    const variantDetailsSection = document.getElementById('variantDetailsSection');
-    if (variantDetailsSection) {
-      const header = variantDetailsSection.querySelector('h3');
-      if (header) {
-        header.textContent = 'Read Mutation Details';
-        header.classList.add('read-mutation-title');
-      }
-    }
-
-    // Populate and show mutation details
-    this.populateReadMutationDetails(read, mutation);
-    this.showVariantDetailsPanel();
-
-    console.log('Mutation selected:', mutation.type, 'at', mutation.position);
+    return window.ReadSelection.selectMutation(this, read, mutation);
   }
 
-  /**
-   * Select a read by its ID (useful for navigating from mutation details)
-   */
   selectReadById(readId) {
-    if (!this.readsManager) return;
-
-    let read = null;
-
-    // Check raw data (in-memory mode)
-    if (this.readsManager.rawReadsData && Array.isArray(this.readsManager.rawReadsData)) {
-      read = this.readsManager.rawReadsData.find(r => r.id === readId || r.qname === readId);
-    }
-
-    // If not found, check cache (all modes: streaming, BAM, etc.)
-    if (!read && this.readsManager.cache) {
-      for (const region of this.readsManager.cache.values()) {
-        if (region.reads && Array.isArray(region.reads)) {
-          read = region.reads.find(r => r.id === readId || r.qname === readId);
-          if (read) break;
-        }
-      }
-    }
-
-    if (read) {
-      this.selectRead(read);
-    } else {
-      console.warn(`Read with ID ${readId} not found in current view or cache`);
-      this.showNotification(`Read ${readId} is no longer in the current view.`, 'warning');
-    }
+    return window.ReadSelection.selectReadById(this, readId);
   }
 
   showReadSelectionFeedback(read) {
-    const readName = read.id || read.qname || 'Unknown Read';
-    const position = `${read.start.toLocaleString()}-${read.end.toLocaleString()}`;
-
-    this.showNotification(`Selected read: ${readName} at ${position}`, 'info');
+    return window.ReadSelection.showReadSelectionFeedback(this, read);
   }
 
   highlightSelectedRead(read) {
-    // Remove previous selection highlights
-    document.querySelectorAll('.svg-read-element.selected').forEach(element => {
-      element.classList.remove('selected');
-      element.style.filter = '';
-      element.style.stroke = '';
-      element.style.strokeWidth = '';
-    });
-
-    // Find and highlight the selected read element
-    document.querySelectorAll('.svg-read-element').forEach(element => {
-      const readGroup = element.closest('g[class*="svg-read-element"]') || element;
-      const title = readGroup.querySelector('title');
-
-      if (title && title.textContent.includes(read.id || read.qname || '')) {
-        readGroup.classList.add('selected');
-        console.log('Highlighted selected read element');
-      }
-    });
+    return window.ReadSelection.highlightSelectedRead(read);
   }
 
-  clearReadSelection(hidePanel = true) {
-    this.selectedRead = null;
-
-    // Remove selected class from all read elements
-    document.querySelectorAll('.svg-read-element.selected').forEach(element => {
-      element.classList.remove('selected');
-      element.style.filter = '';
-      element.style.stroke = '';
-      element.style.strokeWidth = '';
-    });
-
-    // Hide read details panel if requested
-    if (hidePanel) {
-      const readDetailsSection = document.getElementById('readDetailsSection');
-      if (readDetailsSection) {
-        readDetailsSection.style.display = 'none';
-      }
-
-      // Update tab manager about read selection clear
-      if (this.tabManager) {
-        this.tabManager.updateCurrentTabSidebarPanel('readDetailsSection', false, null);
-      }
-
-      this.uiManager.checkAndHideSidebarIfAllPanelsClosed();
-    }
+  clearReadSelection(hidePanel) {
+    return window.ReadSelection.clearReadSelection(this, hidePanel);
   }
 
-  /**
-   * Scroll sidebar to bring the specified section into view
-   * @param {HTMLElement} sectionElement - The sidebar section element to scroll to
-   */
-  scrollSidebarToSection(sectionElement, { automatic = false } = {}) {
-    if (!sectionElement) return;
-
-    // Switch the sidebar to the view holding this section (Inspect for details panels)
-    const revealed = this.uiManager?.revealSidebarPanel?.(sectionElement.id, { automatic });
-    if (revealed === false) return;
-    if (automatic) this.uiManager?.showSidebarIfHidden();
-
-    const sidebar = document.getElementById('sidebar');
-    if (!sidebar) return;
-
-    // Add a small delay to ensure the section is fully displayed and rendered
-    setTimeout(() => {
-      if (
-        (automatic && this.uiManager?.sidebarFollowLocked) ||
-        !sectionElement.getClientRects().length ||
-        this.navigationManager?.searchInspectionPanel === sectionElement.id
-      ) {
-        return;
-      }
-      // Check if section is already visible in the sidebar viewport
-      const sidebarRect = sidebar.getBoundingClientRect();
-      const sectionRect = sectionElement.getBoundingClientRect();
-
-      // Calculate if section is already visible
-      const isVisible = sectionRect.top >= sidebarRect.top && sectionRect.bottom <= sidebarRect.bottom;
-
-      // Only scroll if section is not fully visible
-      if (!isVisible) {
-        // Use scrollIntoView for smooth scrolling
-        sectionElement.scrollIntoView({
-          behavior: 'smooth',
-          block: 'start',
-          inline: 'nearest',
-        });
-
-        console.log('🔄 [Sidebar] Scrolled to section:', sectionElement.id);
-      } else {
-        console.log('🔄 [Sidebar] Section already visible:', sectionElement.id);
-      }
-    }, 100); // Small delay to ensure UI updates are complete
+  scrollSidebarToSection(...args) {
+    return window.ReadSelection.scrollSidebarToSection(this, ...args);
   }
 
-  // Action methods for read details buttons
   zoomToRead() {
-    if (!this.selectedRead) return;
-
-    const read = this.selectedRead.read;
-    const readLength = read.end - read.start;
-    const padding = Math.max(500, Math.floor(readLength * 2)); // 2x padding or 500bp minimum
-
-    const newStart = Math.max(0, read.start - padding);
-    const newEnd = read.end + padding;
-
-    this.currentPosition = { start: newStart, end: newEnd };
-
-    const currentChr = document.getElementById('chromosomeSelect').value;
-    if (currentChr && this.currentSequence && this.currentSequence[currentChr]) {
-      this.updateStatistics(currentChr, this.currentSequence[currentChr]);
-      this.displayGenomeView(currentChr, this.currentSequence[currentChr]);
-
-      // Update current tab title with new position (from read navigation)
-      if (this.tabManager) {
-        this.tabManager.updateCurrentTabPosition(currentChr, newStart + 1, newEnd, { source: 'navigation' });
-      }
-    }
+    return window.ReadSelection.zoomToRead(this);
   }
 
   copyReadSequence() {
-    if (!this.selectedRead || !this.selectedRead.read.sequence) {
-      this.showNotification('No sequence data available for selected read', 'warning');
-      return;
-    }
-
-    const read = this.selectedRead.read;
-    const readName = read.id || read.qname || 'Unknown Read';
-    const sequence = read.sequence;
-
-    const sequenceText = `>${readName} ${read.start}-${read.end} (${read.strand})\n${sequence}`;
-
-    navigator.clipboard
-      .writeText(sequenceText)
-      .then(() => {
-        this.showNotification(`Read sequence copied to clipboard (${sequence.length} bp)`, 'success');
-      })
-      .catch(err => {
-        console.error('Failed to copy read sequence:', err);
-        this.showNotification('Failed to copy read sequence', 'error');
-      });
+    return window.ReadSelection.copyReadSequence(this);
   }
 
   copyReadQuality() {
-    if (!this.selectedRead || !this.selectedRead.read.quality) {
-      this.showNotification('No quality data available for selected read', 'warning');
-      return;
-    }
-
-    const read = this.selectedRead.read;
-    const readName = read.id || read.qname || 'Unknown Read';
-    const quality = read.quality;
-
-    const qualityText = `>${readName} Quality Scores\n${quality}`;
-
-    navigator.clipboard
-      .writeText(qualityText)
-      .then(() => {
-        this.showNotification(`Read quality scores copied to clipboard`, 'success');
-      })
-      .catch(err => {
-        console.error('Failed to copy read quality:', err);
-        this.showNotification('Failed to copy read quality', 'error');
-      });
+    return window.ReadSelection.copyReadQuality(this);
   }
 
   copySpecificReadSequence(type, readName) {
-    // Use window.genomeBrowser to ensure we have the correct instance
-    const genomeBrowser = window.genomeBrowser || this;
-
-    console.log('Copy button clicked:', {
-      type,
-      readName,
-      selectedRead: genomeBrowser.selectedRead,
-      genomeBrowserInstance: genomeBrowser,
-      windowGenomeBrowser: window.genomeBrowser,
-      isSameInstance: genomeBrowser === window.genomeBrowser,
-    });
-
-    if (!genomeBrowser.selectedRead) {
-      console.error('No selected read available. Current selectedRead:', genomeBrowser.selectedRead);
-      console.error(
-        'Available reads in current view:',
-        genomeBrowser.reads ? genomeBrowser.reads.length : 'no reads loaded'
-      );
-      genomeBrowser.showNotification('No read selected', 'warning');
-      return;
-    }
-
-    const read = genomeBrowser.selectedRead.read;
-    let content = '';
-    let description = '';
-
-    switch (type) {
-      case 'dna':
-        if (read.sequence) {
-          content = read.sequence;
-          description = 'DNA sequence';
-          console.log('DNA sequence content:', content.substring(0, 50) + '...');
-        } else {
-          console.log('No DNA sequence available');
-        }
-        break;
-      case 'quality':
-        if (read.quality) {
-          // Handle quality data format (array, string, or other)
-          content =
-            typeof read.quality === 'string'
-              ? read.quality
-              : Array.isArray(read.quality)
-                ? read.quality.join(' ')
-                : String(read.quality);
-          description = 'quality scores';
-          console.log('Quality content:', content.substring(0, 50) + '...', 'Type:', typeof read.quality);
-        } else {
-          console.log('No quality data available');
-        }
-        break;
-      case 'cigar':
-        if (read.cigar) {
-          content = read.cigar;
-          description = 'CIGAR string';
-          console.log('CIGAR content:', content);
-        } else {
-          console.log('No CIGAR data available');
-        }
-        break;
-    }
-
-    if (content) {
-      // Try modern clipboard API first
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard
-          .writeText(content)
-          .then(() => {
-            genomeBrowser.showNotification(`Read ${description} copied to clipboard`, 'success');
-          })
-          .catch(err => {
-            console.error(`Failed to copy read ${description}:`, err);
-            // Fallback to legacy method
-            genomeBrowser.fallbackCopyToClipboard(content, description);
-          });
-      } else {
-        // Fallback for older browsers
-        genomeBrowser.fallbackCopyToClipboard(content, description);
-      }
-    } else {
-      genomeBrowser.showNotification(`No ${description} available for this read`, 'warning');
-    }
+    return window.ReadSelection.copySpecificReadSequence(this, type, readName);
   }
 
-  /**
-   * Fallback copy method for older browsers or when clipboard API fails
-   */
   fallbackCopyToClipboard(text, description) {
-    try {
-      // Create a temporary textarea element
-      const textArea = document.createElement('textarea');
-      textArea.value = text;
-      textArea.style.position = 'fixed';
-      textArea.style.left = '-999999px';
-      textArea.style.top = '-999999px';
-      document.body.appendChild(textArea);
-      textArea.focus();
-      textArea.select();
-
-      // Execute copy command
-      const successful = document.execCommand('copy');
-      document.body.removeChild(textArea);
-
-      if (successful) {
-        this.showNotification(`Read ${description} copied to clipboard`, 'success');
-      } else {
-        this.showNotification(`Failed to copy read ${description}`, 'error');
-      }
-    } catch (err) {
-      console.error(`Fallback copy failed for ${description}:`, err);
-      this.showNotification(`Failed to copy read ${description}`, 'error');
-    }
+    return window.ReadSelection.fallbackCopyToClipboard(this, text, description);
   }
 
   toggleReadSequence(button) {
-    const section = button.closest('.read-sequence-section');
-    const preview = section.querySelector('.read-sequence-preview');
-    const full = section.querySelector('.read-sequence-full');
-    const showFull = full.style.display !== 'block';
-
-    preview.style.display = showFull ? 'none' : 'block';
-    full.style.display = showFull ? 'block' : 'none';
-    button.innerHTML = showFull
-      ? '<i class="fas fa-compress-alt"></i> Show Preview'
-      : '<i class="fas fa-expand-alt"></i> Show Full';
+    return window.ReadSelection.toggleReadSequence(button);
   }
 
-  // User-defined features functionality
   initializeUserFeatures() {
-    // Add features dropdown toggle
-    document.getElementById('addFeaturesBtn')?.addEventListener('click', e => {
-      e.stopPropagation();
-      this.toggleAddFeaturesDropdown();
-    });
-
-    const primerTrackBtn = document.getElementById('primerTrackBtn');
-    document.getElementById('primersDropdown')?.addEventListener('toggle', e => {
-      primerTrackBtn?.classList.toggle('active', e.newState === 'open');
-    });
-
-    document.getElementById('highlightsBtn')?.addEventListener('click', () => {
-      this.highlightsUI?.open();
-    });
-
-    document.getElementById('bookmarksBtn')?.addEventListener('click', () => {
-      this.bookmarkPanelUI?.open();
-    });
-
-    document.getElementById('cliConsoleBtn')?.addEventListener('click', () => {
-      window.electronAPI
-        ?.openCliConsole?.()
-        .catch(error => notify(`Could not open the command line: ${error.message}`, 'error'));
-    });
-
-    document.getElementById('openPrimerLibraryBtn')?.addEventListener('click', () => {
-      this.hidePrimersDropdown();
-      this.primerLibraryUI?.open();
-    });
-
-    document.getElementById('manualAddPrimerBtn')?.addEventListener('click', () => {
-      this.hidePrimersDropdown();
-      // Primers are oligos, not gene features: open the dedicated primer dialog
-      // (prefilled from any active sequence selection) rather than the annotation
-      // feature modal.
-      if (this.primerLibraryUI) {
-        this.primerLibraryUI.openEdit(null);
-      } else {
-        this.showAddFeatureModal('primer');
-      }
-    });
-
-    document.getElementById('manualEditPrimerBtn')?.addEventListener('click', () => {
-      this.hidePrimersDropdown();
-      if (!this.primerLibraryUI?.openEditForSite(this.selectedPrimer)) {
-        this.primerLibraryUI?.open();
-      }
-    });
-
-    document.getElementById('manualDeletePrimerBtn')?.addEventListener('click', () => {
-      this.hidePrimersDropdown();
-      this.promptDeletePrimers();
-    });
-
-    document.getElementById('togglePrimerTrackMenuBtn')?.addEventListener('click', () => {
-      this.hidePrimersDropdown();
-      this.togglePrimerTrack();
-    });
-
-    // Actions dropdown menu
-    document.getElementById('actionsMenuBtn')?.addEventListener('click', e => {
-      e.stopPropagation();
-      this.toggleActionsDropdown();
-    });
-
-    // Dropdown feature buttons (ONLY in Add Features dropdown, NOT Actions dropdown)
-    document.querySelectorAll('#addFeaturesDropdown .dropdown-feature-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const featureType = btn.getAttribute('data-type');
-        this.showAddFeatureModal(featureType);
-        this.hideAddFeaturesDropdown();
-      });
-    });
-
-    // Add feature modal
-    document.getElementById('addFeatureBtn')?.addEventListener('click', () => this.addUserFeature());
-    document.getElementById('featureType')?.addEventListener('change', e => {
-      this.updatePrimerSequenceFieldVisibility(e.target.value);
-    });
-
-    // Close dropdown when clicking outside
-    document.addEventListener('click', () => {
-      this.hideAddFeaturesDropdown();
-      this.hideActionsDropdown();
-    });
-
-    // Enable sequence selection in bottom panel
-    this.initializeSequenceSelection();
-
-    // Initialize copy button state
-    this.updateCopyButtonState();
+    return window.UserFeaturesPanel.initializeUserFeatures(this);
   }
 
   toggleAddFeaturesDropdown() {
-    const dropdown = document.getElementById('addFeaturesDropdown');
-    const button = document.getElementById('addFeaturesBtn');
-
-    if (dropdown && button) {
-      const isVisible = dropdown.style.display === 'block';
-      dropdown.style.display = isVisible ? 'none' : 'block';
-      button.classList.toggle('active', !isVisible);
-    }
+    return window.UserFeaturesPanel.toggleAddFeaturesDropdown();
   }
 
   hideAddFeaturesDropdown() {
-    const dropdown = document.getElementById('addFeaturesDropdown');
-    const button = document.getElementById('addFeaturesBtn');
-
-    if (dropdown && button) {
-      dropdown.style.display = 'none';
-      button.classList.remove('active');
-    }
+    return window.UserFeaturesPanel.hideAddFeaturesDropdown();
   }
 
   togglePrimerTrack() {
-    const checkbox = document.getElementById('trackPrimers');
-    if (checkbox) {
-      checkbox.checked = !checkbox.checked;
-      checkbox.dispatchEvent(new Event('change', { bubbles: true }));
-      this.updatePrimerTrackButtonState(checkbox.checked);
-      return;
-    }
-
-    if (this.visibleTracks.has('primers')) {
-      this.visibleTracks.delete('primers');
-      this.updatePrimerTrackButtonState(false);
-    } else {
-      this.visibleTracks.add('primers');
-      this.updatePrimerTrackButtonState(true);
-    }
-    this.updateTrackVisibilityUI();
-    const currentChr = document.getElementById('chromosomeSelect')?.value;
-    if (currentChr && this.currentSequence?.[currentChr]) {
-      this.displayGenomeView(currentChr, this.currentSequence[currentChr]);
-    }
+    return window.UserFeaturesPanel.togglePrimerTrack(this);
   }
 
-  updatePrimerTrackButtonState(isVisible = this.visibleTracks?.has('primers')) {
-    // Note: primerTrackBtn is now a dropdown toggle, so we don't update its active state based on track visibility
-    const trackMenuBtn = document.getElementById('togglePrimerTrackMenuBtn');
-    if (trackMenuBtn) {
-      trackMenuBtn.innerHTML = isVisible
-        ? '<i class="fas fa-eye-slash" aria-hidden="true"></i> Hide Primer Track'
-        : '<i class="fas fa-eye" aria-hidden="true"></i> Show Primer Track';
-    }
+  updatePrimerTrackButtonState(isVisible) {
+    return window.UserFeaturesPanel.updatePrimerTrackButtonState(this, isVisible);
   }
 
   hidePrimersDropdown() {
-    document.getElementById('primersDropdown')?.hidePopover();
+    return window.UserFeaturesPanel.hidePrimersDropdown();
   }
 
   toggleActionsDropdown() {
-    const dropdown = document.getElementById('actionsDropdown');
-    const button = document.getElementById('actionsMenuBtn');
-
-    if (dropdown && button) {
-      const isVisible = dropdown.style.display === 'block';
-      dropdown.style.display = isVisible ? 'none' : 'block';
-      button.classList.toggle('active', !isVisible);
-    }
+    return window.UserFeaturesPanel.toggleActionsDropdown();
   }
 
   hideActionsDropdown() {
-    const dropdown = document.getElementById('actionsDropdown');
-    const button = document.getElementById('actionsMenuBtn');
-
-    if (dropdown && button) {
-      dropdown.style.display = 'none';
-      button.classList.remove('active');
-    }
+    return window.UserFeaturesPanel.hideActionsDropdown();
   }
 
-  showAddFeatureModal(featureType = 'gene') {
-    const modal = document.getElementById('addFeatureModal');
-    const titleElement = document.getElementById('addFeatureModalTitle');
-    const typeSelect = document.getElementById('featureType');
-    const chromosomeSelect = document.getElementById('featureChromosome');
-    const selectionInfo = document.getElementById('sequenceSelectionInfo');
-
-    if (!modal) return;
-
-    // Set modal title and feature type
-    const displayFeatureType = featureType || 'gene';
-    titleElement.textContent = `Add ${displayFeatureType.charAt(0).toUpperCase() + displayFeatureType.slice(1)}`;
-    typeSelect.value = displayFeatureType;
-    this.updatePrimerSequenceFieldVisibility(displayFeatureType);
-
-    // Populate chromosome dropdown
-    this.populateChromosomeSelectForFeature(chromosomeSelect);
-
-    // Handle sequence selection
-    if (this.currentSequenceSelection && !this.currentSequenceSelection.wrapsOrigin) {
-      const { chromosome } = this.currentSequenceSelection;
-      const offset = this.currentSequenceSelection.coordinateSystem === 'zero-based-inclusive' ? 1 : 0;
-      const start = Math.min(this.currentSequenceSelection.start, this.currentSequenceSelection.end) + offset;
-      const end = Math.max(this.currentSequenceSelection.start, this.currentSequenceSelection.end) + offset;
-      document.getElementById('featureChromosome').value = chromosome;
-      document.getElementById('featureStart').value = start;
-      document.getElementById('featureEnd').value = end;
-      document.getElementById('selectionText').textContent =
-        `Using selected region: ${chromosome}:${start}-${end} (${end - start + 1} bp)`;
-      selectionInfo.style.display = 'block';
-    } else if (this.currentSequenceSelection?.wrapsOrigin) {
-      document.getElementById('featureChromosome').value = this.currentSequenceSelection.chromosome;
-      document.getElementById('featureStart').value = '';
-      document.getElementById('featureEnd').value = '';
-      document.getElementById('selectionText').textContent =
-        'Cross-origin selections cannot be used to prefill a single feature interval.';
-      selectionInfo.style.display = 'block';
-    } else {
-      // Use current view if no selection
-      const currentChr = document.getElementById('chromosomeSelect')?.value;
-      if (currentChr) {
-        const sequenceLength = this.currentSequence?.[currentChr]?.length || 0;
-        const wrapsOrigin =
-          sequenceLength > 0 &&
-          (Number(this.currentPosition.start) >= sequenceLength || Number(this.currentPosition.end) > sequenceLength);
-        document.getElementById('featureChromosome').value = currentChr;
-        document.getElementById('featureStart').value = wrapsOrigin ? '' : this.currentPosition.start + 1;
-        document.getElementById('featureEnd').value = wrapsOrigin ? '' : this.currentPosition.end;
-        if (wrapsOrigin) {
-          document.getElementById('selectionText').textContent =
-            'A cross-origin circular view cannot prefill one feature interval.';
-          selectionInfo.style.display = 'block';
-        } else {
-          selectionInfo.style.display = 'none';
-        }
-      } else {
-        selectionInfo.style.display = 'none';
-      }
-    }
-
-    // Clear previous values
-    document.getElementById('featureName').value = '';
-    document.getElementById('featureDescription').value = '';
-    const primerSequenceInput = document.getElementById('primerOligoSequence');
-    if (primerSequenceInput) {
-      primerSequenceInput.value = '';
-    }
-
-    // Show modal
-    modal.classList.add('show');
+  showAddFeatureModal(featureType) {
+    return window.UserFeaturesPanel.showAddFeatureModal(this, featureType);
   }
 
   updatePrimerSequenceFieldVisibility(featureType) {
-    const primerSequenceGroup = document.getElementById('primerSequenceGroup');
-    if (!primerSequenceGroup) return;
-    primerSequenceGroup.style.display = String(featureType || '').toLowerCase() === 'primer' ? 'block' : 'none';
+    return window.UserFeaturesPanel.updatePrimerSequenceFieldVisibility(featureType);
   }
 
   populateChromosomeSelectForFeature(selectElement) {
-    if (!selectElement) return;
-
-    selectElement.innerHTML = '';
-
-    // Add chromosomes from current sequence data
-    if (this.currentSequence) {
-      Object.keys(this.currentSequence).forEach(chr => {
-        const option = document.createElement('option');
-        option.value = chr;
-        option.textContent = chr;
-        selectElement.appendChild(option);
-      });
-    }
+    return window.UserFeaturesPanel.populateChromosomeSelectForFeature(this, selectElement);
   }
 
-  async addUserFeature() {
-    const featureType = document.getElementById('featureType').value;
-    const featureName = document.getElementById('featureName').value.trim();
-    const chromosome = document.getElementById('featureChromosome').value;
-    const start = parseInt(document.getElementById('featureStart').value);
-    const end = parseInt(document.getElementById('featureEnd').value);
-    const strand = parseInt(document.getElementById('featureStrand').value);
-    const description = document.getElementById('featureDescription').value.trim();
-    const primerOligoSequence = document.getElementById('primerOligoSequence')?.value.trim();
-
-    // Validation
-    if (!featureName) {
-      notify('Please enter a feature name');
-      return;
-    }
-
-    if (!chromosome) {
-      notify('Please select a chromosome');
-      return;
-    }
-
-    if (isNaN(start) || isNaN(end) || start < 1 || end < 1) {
-      notify('Please enter valid start and end positions');
-      return;
-    }
-
-    if (start > end) {
-      notify('Start position must be less than or equal to end position');
-      return;
-    }
-
-    // Check if position is within sequence bounds
-    if (this.currentSequence[chromosome]) {
-      const seqLength = this.currentSequence[chromosome].length;
-      if (end > seqLength) {
-        notify(`End position (${end}) exceeds sequence length (${seqLength})`);
-        return;
-      }
-    }
-
-    const qualifiers = {
-      gene: featureName,
-      product: description || featureName,
-      note: description,
-      user_defined: true,
-    };
-    let normalizedPrimerSequence = '';
-
-    if (featureType.toLowerCase() === 'primer') {
-      normalizedPrimerSequence = primerOligoSequence ? primerOligoSequence.toUpperCase().replace(/[^ATCGN]/g, '') : '';
-      if (primerOligoSequence && !normalizedPrimerSequence) {
-        notify('Please enter a valid primer sequence using A, T, C, G, or N');
-        return;
-      }
-      if (normalizedPrimerSequence && normalizedPrimerSequence.length !== end - start + 1) {
-        const proceed = confirm(
-          `The primer sequence is ${normalizedPrimerSequence.length} bp, but the binding interval is ${end - start + 1} bp. Add it anyway?`
-        );
-        if (!proceed) return;
-      }
-      if (normalizedPrimerSequence) {
-        qualifiers.sequence = normalizedPrimerSequence;
-      }
-      qualifiers.direction = strand === -1 ? 'reverse' : 'forward';
-    }
-
-    if (featureType.toLowerCase() === 'primer') {
-      if (!this.primerManager) {
-        notify('Primer manager is not available');
-        return;
-      }
-
-      await this.primerManager.addPrimer({
-        name: featureName,
-        sequence: normalizedPrimerSequence,
-        description,
-        source: 'manual',
-        bindingSites: [
-          {
-            chromosome,
-            start,
-            end,
-            strand,
-            source: 'manual',
-          },
-        ],
-      });
-
-      this.visibleTracks.add('primers');
-      const checkbox = document.getElementById('trackPrimers');
-      if (checkbox) checkbox.checked = true;
-      this.updatePrimerTrackButtonState(true);
-
-      document.getElementById('addFeatureModal').classList.remove('show');
-      this.clearSequenceSelection();
-
-      if (chromosome === document.getElementById('chromosomeSelect')?.value) {
-        this.displayGenomeView(chromosome, this.currentSequence[chromosome]);
-        this.sequenceUtils.displayEnhancedSequence(chromosome, this.currentSequence[chromosome]);
-      }
-
-      notify(`Added primer "${featureName}" to ${chromosome}:${start}-${end}`);
-      return;
-    }
-
-    // Create the feature object
-    const feature = {
-      type: featureType,
-      start: start,
-      end: end,
-      strand: strand,
-      qualifiers,
-      userDefined: true,
-      id: `user_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-    };
-
-    // Store the feature
-    if (!this.userDefinedFeatures[chromosome]) {
-      this.userDefinedFeatures[chromosome] = [];
-    }
-    this.userDefinedFeatures[chromosome].push(feature);
-
-    // Add to current annotations for immediate display
-    if (!this.currentAnnotations[chromosome]) {
-      this.currentAnnotations[chromosome] = [];
-    }
-    this.currentAnnotations[chromosome].push(feature);
-
-    // Close modal
-    document.getElementById('addFeatureModal').classList.remove('show');
-
-    // Clear selection
-    this.clearSequenceSelection();
-
-    // Refresh the view
-    if (chromosome === document.getElementById('chromosomeSelect')?.value) {
-      this.displayGenomeView(chromosome, this.currentSequence[chromosome]);
-      this.sequenceUtils.displayEnhancedSequence(chromosome, this.currentSequence[chromosome]);
-    }
-
-    notify(`Added ${featureType} "${featureName}" to ${chromosome}:${start}-${end}`);
+  addUserFeature() {
+    return window.UserFeaturesPanel.addUserFeature(this);
   }
 
-  async promptDeletePrimers() {
-    const currentChr = document.getElementById('chromosomeSelect')?.value || this.currentChromosome;
-    const primers = this.getPrimerAnnotations(currentChr);
-
-    if (primers.length === 0) {
-      notify('No primers found on the current chromosome');
-      return;
-    }
-
-    const primerList = primers
-      .map((primer, index) => {
-        const name =
-          primer.name || primer.qualifiers?.label || primer.qualifiers?.gene || primer.id || 'Unnamed Primer';
-        return `${index + 1}. ${name} (${primer.start}-${primer.end})`;
-      })
-      .join('\n');
-
-    const answer = prompt(
-      `Delete primer by number, name, or id. Type ALL to delete all primers on ${currentChr}.\n\n${primerList}`
-    );
-    if (!answer) return;
-
-    const trimmed = answer.trim();
-    let removed = 0;
-
-    if (trimmed.toUpperCase() === 'ALL') {
-      const confirmed = confirm(`Delete all ${primers.length} primer annotations on ${currentChr}?`);
-      if (!confirmed) return;
-      removed = await this.deletePrimerAnnotations(currentChr, () => true);
-    } else {
-      const numericIndex = Number(trimmed);
-      const target =
-        Number.isInteger(numericIndex) && numericIndex >= 1 && numericIndex <= primers.length
-          ? primers[numericIndex - 1]
-          : primers.find(primer => {
-              const names = [
-                primer.id,
-                primer.name,
-                primer.qualifiers?.label,
-                primer.qualifiers?.gene,
-                primer.qualifiers?.locus_tag,
-              ]
-                .filter(Boolean)
-                .map(value => String(value).toLowerCase());
-              return names.includes(trimmed.toLowerCase());
-            });
-
-      if (!target) {
-        notify(`Primer "${trimmed}" was not found`);
-        return;
-      }
-
-      const targetName = target.name || target.qualifiers?.label || target.qualifiers?.gene || target.id;
-      const confirmed = confirm(`Delete primer "${targetName}"?`);
-      if (!confirmed) return;
-      removed = await this.deletePrimerAnnotations(currentChr, primer => primer === target || primer.id === target.id);
-    }
-
-    if (removed > 0) {
-      this.visibleTracks.add('primers');
-      const checkbox = document.getElementById('trackPrimers');
-      if (checkbox) checkbox.checked = true;
-      this.updatePrimerTrackButtonState(true);
-      if (currentChr && this.currentSequence?.[currentChr]) {
-        this.displayGenomeView(currentChr, this.currentSequence[currentChr]);
-      }
-      notify(`Deleted ${removed} primer${removed === 1 ? '' : 's'}`);
-    }
+  promptDeletePrimers() {
+    return window.UserFeaturesPanel.promptDeletePrimers(this);
   }
 
   getPrimerAnnotations(chromosome) {
-    if (this.primerManager) {
-      return this.primerManager.getRenderableBindingSites(chromosome || null);
-    }
-
-    const annotations = this.currentAnnotations?.[chromosome] || [];
-    return annotations.filter(feature => {
-      const featureType = String(feature?.type || '').toLowerCase();
-      return featureType === 'primer' || featureType === 'primer_bind';
-    });
+    return window.UserFeaturesPanel.getPrimerAnnotations(this, chromosome);
   }
 
-  async deletePrimerAnnotations(chromosome, predicate) {
-    if (this.primerManager) {
-      const primers = this.primerManager.getRenderableBindingSites(chromosome || null);
-      const primerIds = new Set(primers.filter(predicate).map(primer => primer.primerId || primer.id));
-      let removed = 0;
-      for (const primerId of primerIds) {
-        if (await this.primerManager.removePrimer(primerId)) {
-          removed++;
-        }
-      }
-      return removed;
-    }
-
-    let removed = 0;
-    const removeFromCollection = collection => {
-      if (!collection?.[chromosome]) return;
-      const before = collection[chromosome].length;
-      collection[chromosome] = collection[chromosome].filter(feature => {
-        const featureType = String(feature?.type || '').toLowerCase();
-        const isPrimer = featureType === 'primer' || featureType === 'primer_bind';
-        return !isPrimer || !predicate(feature);
-      });
-      removed = Math.max(removed, before - collection[chromosome].length);
-    };
-
-    removeFromCollection(this.currentAnnotations);
-    removeFromCollection(this.userDefinedFeatures);
-
-    return removed;
+  deletePrimerAnnotations(chromosome, predicate) {
+    return window.UserFeaturesPanel.deletePrimerAnnotations(this, chromosome, predicate);
   }
 
   initializeSequenceSelection() {
-    // Add selection capability to sequence content in bottom panel
-    const sequenceContent = document.getElementById('sequenceContent');
-    if (!sequenceContent) return;
-
-    // Remove any existing listeners to prevent duplicates
-    if (this._sequenceSelectionListeners) {
-      sequenceContent.removeEventListener('mousedown', this._sequenceSelectionListeners.mousedown);
-      sequenceContent.removeEventListener('mousemove', this._sequenceSelectionListeners.mousemove);
-      document.removeEventListener('mouseup', this._sequenceSelectionListeners.mouseup);
-      sequenceContent.removeEventListener('mouseover', this._sequenceSelectionListeners.mouseover);
-      sequenceContent.removeEventListener('mouseleave', this._sequenceSelectionListeners.mouseleave);
-    }
-
-    let isSelecting = false;
-    let selectionStart = null;
-    let selectionEnd = null;
-    const baseSelector = '.sequence-bases span[data-position]';
-
-    const mousedownHandler = e => {
-      const base = e.target.closest(baseSelector);
-      if (e.button !== 0 || !base) return;
-
-      selectionStart = this.getSequencePosition(base);
-      if (!selectionStart) return;
-
-      selectionEnd = null;
-      isSelecting = true;
-      this.clearSequenceSelection();
-      window.getSelection()?.removeAllRanges();
-      sequenceContent.focus({ preventScroll: true });
-      e.preventDefault();
-    };
-
-    const mousemoveHandler = e => {
-      if (!isSelecting) return;
-      const base = e.target.closest(baseSelector);
-      const currentPosition = base && this.getSequencePosition(base);
-      if (!currentPosition || currentPosition.displayPosition === (selectionEnd || selectionStart).displayPosition) {
-        return;
-      }
-
-      selectionEnd = currentPosition;
-      this.updateSequenceSelection(selectionStart, selectionEnd);
-    };
-
-    const mouseupHandler = e => {
-      if (!isSelecting || e.button !== 0) return;
-
-      if (selectionEnd) {
-        this.finalizeSequenceSelection(selectionStart, selectionEnd);
-      } else {
-        const base = e.target.closest(baseSelector);
-        if (base && sequenceContent.contains(base)) this.sequenceUtils?.handleSequenceClick(e, base);
-      }
-
-      isSelecting = false;
-      selectionStart = null;
-      selectionEnd = null;
-    };
-
-    // Codon <-> residue hover association: hovering a base highlights the residue
-    // it codes for (and the whole codon); hovering a residue highlights its codon.
-    this.ensureCodonHoverStyles();
-    const mouseoverHandler = e => {
-      if (isSelecting) return; // Don't distract during a drag-selection
-
-      const marker = e.target.closest('.sequence-protein-row .sequence-aligned-marker[data-codon-positions]');
-      if (marker) {
-        this.applyCodonHover(sequenceContent, [marker.dataset.codonPositions.split(' ')], [marker]);
-        return;
-      }
-
-      const base = e.target.closest('.sequence-bases span[data-display-position]');
-      if (base) {
-        const displayPos = base.dataset.displayPosition;
-        // Find every residue whose codon includes this base (may span reading frames / overlapping CDS)
-        const markers = sequenceContent.querySelectorAll(
-          `.sequence-aligned-marker[data-codon-positions~="${displayPos}"]`
-        );
-        if (markers.length) {
-          // One group per residue so each codon can be drawn as a single box
-          const codons = Array.from(markers, m => m.dataset.codonPositions.split(' '));
-          this.applyCodonHover(sequenceContent, codons, markers);
-        } else {
-          this.clearCodonHover(sequenceContent);
-        }
-        return;
-      }
-
-      this.clearCodonHover(sequenceContent);
-    };
-
-    const mouseleaveHandler = () => this.clearCodonHover(sequenceContent);
-
-    // Store listeners for cleanup
-    this._sequenceSelectionListeners = {
-      mousedown: mousedownHandler,
-      mousemove: mousemoveHandler,
-      mouseup: mouseupHandler,
-      mouseover: mouseoverHandler,
-      mouseleave: mouseleaveHandler,
-    };
-
-    // Add event listeners
-    sequenceContent.addEventListener('mousedown', mousedownHandler);
-    sequenceContent.addEventListener('mousemove', mousemoveHandler);
-    document.addEventListener('mouseup', mouseupHandler);
-    sequenceContent.addEventListener('mouseover', mouseoverHandler);
-    sequenceContent.addEventListener('mouseleave', mouseleaveHandler);
+    return window.SelectionControls.initializeSequenceSelection(this);
   }
 
-  /**
-   * Inject (or refresh) the codon/residue hover-highlight styles.
-   *
-   * The codon is drawn as a single overlay <div> sized to span its three base
-   * cells — rather than styling each cell — because sequence-tracks.css gives
-   * every base cell (.base-a/.base-t/...) its own padding, background and
-   * border-radius, which would otherwise fragment the highlight into three
-   * boxes. The style is refreshed (not skipped) so a stale element can't persist.
-   */
   ensureCodonHoverStyles() {
-    let style = document.getElementById('codon-hover-styles');
-    if (!style) {
-      style = document.createElement('style');
-      style.id = 'codon-hover-styles';
-      document.head.appendChild(style);
-    }
-    style.textContent = `
-      .codon-hover-overlay {
-        position: absolute;
-        pointer-events: none;
-        z-index: 3;
-        box-sizing: border-box;
-        border: 1.5px solid rgba(41, 128, 185, 0.95);
-        border-radius: 4px;
-        background: rgba(41, 128, 185, 0.18);
-      }
-      .sequence-aligned-marker.codon-hover-residue {
-        outline: 2px solid rgba(41, 128, 185, 0.95);
-        outline-offset: -1px;
-        box-shadow: 0 0 0 2px rgba(41, 128, 185, 0.35);
-        border-radius: 4px;
-        font-weight: 700;
-      }
-    `;
+    return window.SelectionControls.ensureCodonHoverStyles();
   }
 
-  /**
-   * Highlight one or more codons and their residue markers. `codons` is an array
-   * of groups, each a list of base display-positions. For every group we draw one
-   * overlay box per strand row that holds those bases — so the main and
-   * complementary strands each get a single box, and a codon split across a line
-   * wrap gets one box per line.
-   */
   applyCodonHover(container, codons, markers) {
-    this.clearCodonHover(container);
-    const overlays = [];
-
-    codons.forEach(codon => {
-      // Group the codon's base cells by the strand row (.sequence-bases) they live in
-      const spansByRow = new Map();
-      codon.forEach(displayPos => {
-        container.querySelectorAll(`.sequence-bases span[data-display-position="${displayPos}"]`).forEach(span => {
-          const row = span.parentElement;
-          if (!row) return;
-          if (!spansByRow.has(row)) spansByRow.set(row, []);
-          spansByRow.get(row).push(span);
-        });
-      });
-
-      spansByRow.forEach((spans, row) => {
-        let left = Infinity;
-        let right = -Infinity;
-        let top = Infinity;
-        let bottom = -Infinity;
-        spans.forEach(span => {
-          left = Math.min(left, span.offsetLeft);
-          right = Math.max(right, span.offsetLeft + span.offsetWidth);
-          top = Math.min(top, span.offsetTop);
-          bottom = Math.max(bottom, span.offsetTop + span.offsetHeight);
-        });
-        if (!Number.isFinite(left)) return;
-
-        // The overlay is absolutely positioned within the row, so the row needs
-        // to be a positioning context.
-        if (window.getComputedStyle(row).position === 'static') {
-          row.style.position = 'relative';
-        }
-
-        const overlay = document.createElement('div');
-        overlay.className = 'codon-hover-overlay';
-        overlay.style.left = `${left}px`;
-        overlay.style.top = `${top - 1}px`;
-        overlay.style.width = `${right - left}px`;
-        overlay.style.height = `${bottom - top + 2}px`;
-        row.appendChild(overlay);
-        overlays.push(overlay);
-      });
-    });
-
-    markers.forEach(marker => marker.classList.add('codon-hover-residue'));
-    this._codonHoverOverlays = overlays;
-    this._codonHoverActive = true;
+    return window.SelectionControls.applyCodonHover(this, container, codons, markers);
   }
 
-  /**
-   * Remove any active codon/residue hover highlight.
-   */
   clearCodonHover(container) {
-    const root = container || document.getElementById('sequenceContent');
-    if (this._codonHoverOverlays) {
-      this._codonHoverOverlays.forEach(overlay => overlay.remove());
-    }
-    this._codonHoverOverlays = [];
-    if (root) {
-      // Defensive: drop any overlays/marks left behind by an earlier render
-      root.querySelectorAll('.codon-hover-overlay').forEach(overlay => overlay.remove());
-      root.querySelectorAll('.codon-hover-residue').forEach(el => el.classList.remove('codon-hover-residue'));
-    }
-    this._codonHoverActive = false;
+    return window.SelectionControls.clearCodonHover(this, container);
   }
 
   getSequencePosition(baseElement) {
-    const datasetPosition = baseElement?.dataset?.position;
-    if (datasetPosition !== undefined) {
-      const sourcePosition = parseInt(datasetPosition, 10);
-      if (!Number.isNaN(sourcePosition)) {
-        const displayPosition = parseInt(baseElement.dataset.displayPosition, 10);
-        return {
-          chromosome: document.getElementById('chromosomeSelect')?.value,
-          position: sourcePosition + 1,
-          displayPosition: Number.isNaN(displayPosition) ? sourcePosition : displayPosition,
-          element: baseElement,
-        };
-      }
-    }
-
-    const parentLine = baseElement.closest('.sequence-line');
-    if (!parentLine) return null;
-
-    const positionElement = parentLine.querySelector('.sequence-position');
-    if (!positionElement) return null;
-
-    const lineStartPos = parseInt(positionElement.textContent.replace(/,/g, ''));
-    const basesDiv = baseElement.closest('.sequence-bases');
-    if (!basesDiv) return null;
-    const baseIndex = Array.from(basesDiv.querySelectorAll('span')).indexOf(baseElement);
-
-    return {
-      chromosome: document.getElementById('chromosomeSelect')?.value,
-      position: lineStartPos + baseIndex,
-      displayPosition: lineStartPos + baseIndex - 1,
-      element: baseElement,
-    };
+    return window.SelectionControls.getSequencePosition(baseElement);
   }
 
   updateSequenceSelection(start, end) {
-    if (!start || !end) return;
-
-    this.clearSequenceSelection();
-
-    const displayStart = Math.min(start.displayPosition, end.displayPosition);
-    const displayEnd = Math.max(start.displayPosition, end.displayPosition);
-
-    // Use the same styling as gene selection for consistency
-    const sequenceBases = document.querySelectorAll('#sequenceContent .sequence-bases span[data-position]');
-    sequenceBases.forEach(baseElement => {
-      const pos = this.getSequencePosition(baseElement);
-      if (pos && pos.displayPosition >= displayStart && pos.displayPosition <= displayEnd) {
-        baseElement.classList.add('sequence-selected');
-        baseElement.classList.add('gene-sequence-selected'); // Use same styling as gene selection
-      }
-    });
-
-    // Update copy button state during selection
-    this.updateCopyButtonState();
+    return window.SelectionControls.updateSequenceSelection(this, start, end);
   }
 
   finalizeSequenceSelection(start, end) {
-    if (!start || !end) return;
-
-    const selection =
-      this.trackRenderer?.createManualSelectionFromDisplayRange &&
-      Number.isFinite(start.displayPosition) &&
-      Number.isFinite(end.displayPosition)
-        ? this.trackRenderer.createManualSelectionFromDisplayRange(
-            start.displayPosition,
-            end.displayPosition,
-            'sequence-track',
-            start.chromosome
-          )
-        : {
-            chromosome: start.chromosome,
-            start: Math.min(start.position, end.position),
-            end: Math.max(start.position, end.position),
-            active: true,
-            coordinateSystem: 'one-based-inclusive',
-            source: 'sequence-track',
-            length: Math.abs(end.position - start.position) + 1,
-            wrapsOrigin: false,
-            segments: [
-              {
-                start: Math.min(start.position, end.position),
-                end: Math.max(start.position, end.position),
-              },
-            ],
-          };
-
-    this.applyManualSequenceSelection(selection);
+    return window.SelectionControls.finalizeSequenceSelection(this, start, end);
   }
 
   applyManualSequenceSelection(selection) {
-    this.currentSequenceSelection = selection;
-    this.plasmidView?.updateSelectionOverlay();
-
-    // Update copy button state when manual selection is made
-    this.updateCopyButtonState();
-
-    // Update status bar with selection information
-    const rangeLabel = selection.segments
-      .map(segment => `${segment.start.toLocaleString()}-${segment.end.toLocaleString()}`)
-      .join(' / ');
-    const statusMessage = `🔵 Sequence Track Selection: ${selection.chromosome}:${rangeLabel} (${selection.length.toLocaleString()} bp)`;
-
-    if (this.uiManager) {
-      this.uiManager.updateStatus(statusMessage);
-    } else {
-      const statusElement = document.getElementById('statusText');
-      if (statusElement) {
-        statusElement.textContent = statusMessage;
-        statusElement.style.color = '#3b82f6';
-        statusElement.style.fontWeight = 'bold';
-
-        // Reset to normal after 5 seconds
-        setTimeout(() => {
-          statusElement.style.color = '';
-          statusElement.style.fontWeight = '';
-          statusElement.textContent = 'Ready';
-        }, 5000);
-      }
-    }
-
-    console.log(`Selected sequence: ${selection.chromosome}:${rangeLabel} (${selection.length} bp)`);
+    return window.SelectionControls.applyManualSequenceSelection(this, selection);
   }
 
   clearSequenceSelection() {
-    this.currentSequenceSelection = null;
-    this.sequenceSelection = { start: null, end: null, active: false };
-    this.plasmidView?.updateSelectionOverlay();
-
-    // Remove visual selection (using consistent classes)
-    const selectedElements = document.querySelectorAll('.sequence-selected, .gene-sequence-selected');
-    selectedElements.forEach(element => {
-      element.classList.remove('sequence-selected');
-      element.classList.remove('gene-sequence-selected');
-    });
-    document.querySelectorAll('.reads-reference-selection').forEach(element => element.remove());
-
-    // Hide selection info in modal
-    const selectionInfo = document.getElementById('sequenceSelectionInfo');
-    if (selectionInfo) {
-      selectionInfo.style.display = 'none';
-    }
-
-    // Update copy button state
-    this.updateCopyButtonState();
+    return window.SelectionControls.clearSequenceSelection(this);
   }
 
   // Helper methods for ChatManager
@@ -10213,430 +3919,51 @@ class GenomeBrowser {
   }
 
   handleBottomSequencePanel(chromosome, sequence) {
-    if (this.uiManager.updateSequencePanelLayout()) {
-      this.sequenceUtils.displayEnhancedSequence(chromosome, sequence);
-    }
+    return window.SequencePanels.handleBottomSequencePanel(this, chromosome, sequence);
   }
 
   getBottomSequencePanelHeight() {
-    const defaultHeight = 250;
-    const minHeight = 50;
-    const maxHeight = Math.max(minHeight, Math.floor(window.innerHeight * 0.6));
-    const settings = this.trackRenderer?.getTrackSettings?.('sequence') || {};
-    const savedHeight = Number(settings.panelHeight);
-
-    if (Number.isFinite(savedHeight) && savedHeight > 0) {
-      return Math.min(maxHeight, Math.max(minHeight, savedHeight));
-    }
-
-    return Math.min(defaultHeight, maxHeight);
+    return window.SequencePanels.getBottomSequencePanelHeight(this);
   }
 
   saveBottomSequencePanelHeight(height) {
-    const numericHeight = Number(height);
-    if (!Number.isFinite(numericHeight) || numericHeight <= 0 || !this.trackRenderer?.saveTrackSettings) {
-      return;
-    }
-
-    const minHeight = 50;
-    const maxHeight = Math.max(minHeight, Math.floor(window.innerHeight * 0.6));
-    const panelHeight = Math.round(Math.min(maxHeight, Math.max(minHeight, numericHeight)));
-    const currentSettings = this.trackRenderer.getTrackSettings('sequence') || {};
-
-    this.trackRenderer.saveTrackSettings('sequence', {
-      ...currentSettings,
-      panelHeight,
-    });
+    return window.SequencePanels.saveBottomSequencePanelHeight(this, height);
   }
 
   createGCTrack(chromosome, sequence) {
-    const track = document.createElement('div');
-    track.className = 'gc-track';
-
-    const trackHeader = document.createElement('div');
-    trackHeader.className = 'track-header';
-    trackHeader.textContent = 'GC Content & Skew';
-    window.i18nManager?.bindMessage(trackHeader, 'GC Content & Skew');
-    track.appendChild(trackHeader);
-
-    const trackContent = document.createElement('div');
-    trackContent.className = 'track-content gc-content-skew-display';
-
-    // Add draggable functionality
-    this.makeDraggable(trackContent, chromosome);
-
-    const start = this.currentPosition.start;
-    const end = this.currentPosition.end;
-    const subsequence = sequence.substring(start, end);
-
-    // Get GC track settings
-    const gcSettings = this.trackRenderer.getTrackSettings('gc'); // Retrieve settings
-
-    // Create GC content visualization (now passing settings)
-    const gcCanvas = this.genomeBrowser.createGCContentVisualization(subsequence, gcSettings); // Pass settings
-
-    trackContent.appendChild(gcCanvas);
-    track.appendChild(trackContent);
-
-    // Add track settings button
-    const settingsButton = this.trackRenderer.createTrackSettingsButton('gc'); // Use trackRenderer method
-    trackHeader.appendChild(settingsButton);
-
-    return track;
+    return window.SequencePanels.createGCTrack(this, chromosome, sequence);
   }
 
   createGCContentVisualization(sequence, settings) {
-    const canvas = document.createElement('canvas');
-    canvas.className = 'gc-visualization-canvas';
-    const context = canvas.getContext('2d');
-
-    // Default settings if none provided (should be handled by TrackRenderer, but for safety)
-    const gcSettings = settings || {
-      contentColor: '#3b82f6', // blue
-      skewPositiveColor: '#10b981', // green
-      skewNegativeColor: '#ef4444', // red
-      lineWidth: 2,
-      height: 140,
-    };
-
-    const width = (canvas.width = 800); // Arbitrary width, will be scaled by CSS
-    const height = (canvas.height = 120); // Fixed height for the visualization
-    const barWidth = 1; // Width of each data point
-
-    const step = Math.max(1, Math.floor(sequence.length / width)); // Calculate step size to fit data to canvas width
-
-    const gcContentData = [];
-    const gcSkewData = [];
-
-    // Calculate GC content and skew for sliding windows
-    const windowSize = 500; // Window size for calculation
-    for (let i = 0; i < sequence.length - windowSize; i += step) {
-      const windowSeq = sequence.substring(i, i + windowSize);
-      let g = 0;
-      let c = 0;
-      let total = 0;
-
-      for (let j = 0; j < windowSeq.length; j++) {
-        const base = windowSeq[j].toLowerCase();
-        if (base === 'g') g++;
-        else if (base === 'c') c++;
-        if (base === 'g' || base === 'c' || base === 'a' || base === 't') total++;
-      }
-
-      const gcRatio = total > 0 ? (g + c) / total : 0;
-      const gcSkew = g + c > 0 ? (g - c) / (g + c) : 0;
-
-      gcContentData.push(gcRatio * height); // Scale to canvas height
-      gcSkewData.push(gcSkew * (height / 2) + height / 2); // Scale and offset for skew
-    }
-
-    // Draw GC content and skew
-    context.clearRect(0, 0, width, height);
-
-    // Draw GC Content (blue bars)
-    context.fillStyle = gcSettings.contentColor; // Use setting
-    for (let i = 0; i < gcContentData.length; i++) {
-      const barHeight = gcContentData[i];
-      context.fillRect(i * barWidth, height - barHeight, barWidth, barHeight);
-    }
-
-    // Draw GC Skew (line graph, positive green, negative red)
-    context.lineWidth = gcSettings.lineWidth; // Use setting
-    context.beginPath();
-    context.moveTo(0, gcSkewData[0]);
-
-    for (let i = 1; i < gcSkewData.length; i++) {
-      context.lineTo(i * barWidth, gcSkewData[i]);
-    }
-
-    // Apply color gradient based on skew value
-    const gradient = context.createLinearGradient(0, 0, width, 0);
-    // Create color stops based on skew values across the width
-    for (let i = 0; i < gcSkewData.length; i++) {
-      const skewValue = (gcSkewData[i] - height / 2) / (height / 2);
-      let color;
-      if (skewValue > 0) {
-        // Interpolate between white (0 skew) and positive color
-        const ratio = skewValue; // Skew is already scaled from 0 to 1 relative to height/2
-        color = this.interpolateColor('#ffffff', gcSettings.skewPositiveColor, ratio); // Use setting
-      } else {
-        // Interpolate between white (0 skew) and negative color
-        const ratio = -skewValue; // Use absolute value for interpolation
-        color = this.interpolateColor('#ffffff', gcSettings.skewNegativeColor, ratio); // Use setting
-      }
-      gradient.addColorStop(i / gcSkewData.length, color);
-    }
-
-    context.strokeStyle = gradient;
-    context.stroke();
-
-    return canvas;
+    return window.SequencePanels.createGCContentVisualization(this, sequence, settings);
   }
 
-  // Helper function for color interpolation
   interpolateColor(color1, color2, factor) {
-    const result = color1.slice(); // Copy color1
-    for (let i = 1; i < 7; i += 2) {
-      const c1 = parseInt(color1.substr(i, 2), 16);
-      const c2 = parseInt(color2.substr(i, 2), 16);
-      const c = Math.round(c1 + factor * (c2 - c1)).toString(16);
-      result[i] = ('0' + c).slice(-2);
-      result[i + 1] = ('0' + c).slice(-2);
-    }
-    return result.join('');
+    return window.SequencePanels.interpolateColor(color1, color2, factor);
   }
 
-  // MCP Server Control Methods for Built-in Server
-  async initializeMCPServerStatus() {
-    try {
-      await this.updateMCPServerStatus();
-
-      const refreshStatus = () => {
-        if (document.visibilityState === 'visible') {
-          this.updateMCPServerStatus();
-        }
-      };
-
-      this.mcpStatusInterval = setInterval(refreshStatus, 15000);
-      document.addEventListener('visibilitychange', refreshStatus);
-    } catch (error) {
-      console.error('Error initializing MCP server status:', error);
-    }
+  initializeMCPServerStatus() {
+    return window.McpStatusPanel.initializeMCPServerStatus(this);
   }
 
-  async updateMCPServerStatus() {
-    try {
-      // Check both the main process server and the chat manager connections
-      const mainProcessResult = await ipcRenderer.invoke('mcp-server-status');
-
-      // Check if ChatManager has connections to the built-in server
-      let hasActiveConnections = false;
-      if (this.chatManager?.mcpServerManager) {
-        const connectedCount = this.chatManager.mcpServerManager.getConnectedServersCount();
-        hasActiveConnections = connectedCount > 0;
-
-        // Check specifically for genome-studio server connection
-        const genomeStudioServer = this.chatManager.mcpServerManager.getServer('genome-studio');
-        const isGenomeStudioConnected =
-          genomeStudioServer && this.chatManager.mcpServerManager.activeServers.has('genome-studio');
-
-        if (isGenomeStudioConnected) {
-          hasActiveConnections = true;
-        }
-      }
-
-      // If main process says running OR we have active connections, show as running
-      if (mainProcessResult.isRunning || hasActiveConnections) {
-        this.setMCPServerUIStatus('running', {
-          httpPort: 3000,
-          wsPort: 3001,
-          connectedClients: hasActiveConnections ? 1 : 0,
-        });
-      } else {
-        this.setMCPServerUIStatus(mainProcessResult.status, mainProcessResult);
-      }
-    } catch (error) {
-      console.error('Error checking MCP server status:', error);
-      this.setMCPServerUIStatus('stopped');
-    }
+  updateMCPServerStatus() {
+    return window.McpStatusPanel.updateMCPServerStatus(this);
   }
 
-  setMCPServerUIStatus(status, info = {}) {
-    const btn = document.getElementById('mcpServerBtn');
-    const statusText = document.getElementById('mcpServerStatus');
-    const statusIndicator = document.getElementById('mcpStatusIndicator');
-    const statusDot = statusIndicator?.querySelector('.status-dot');
-    const statusTextElement = statusIndicator?.querySelector('.status-text');
-
-    if (btn) {
-      btn.classList.remove('starting', 'running', 'stopping');
-    }
-    if (statusDot) {
-      statusDot.classList.remove('status-stopped', 'status-starting', 'status-running', 'status-stopping');
-    }
-
-    switch (status) {
-      case 'stopped':
-        if (statusText) statusText.textContent = 'Start';
-        if (statusTextElement) statusTextElement.textContent = 'Stopped';
-        if (statusDot) statusDot.classList.add('status-stopped');
-        if (btn) {
-          btn.disabled = false;
-          btn.title = 'Start Unified Claude MCP Server';
-        }
-        break;
-      case 'starting':
-        if (statusText) statusText.textContent = 'Starting...';
-        if (statusTextElement) statusTextElement.textContent = 'Starting';
-        if (statusDot) statusDot.classList.add('status-starting');
-        if (btn) {
-          btn.classList.add('starting');
-          btn.disabled = true;
-          btn.title = 'Unified Claude MCP Server is starting...';
-        }
-        break;
-      case 'running': {
-        if (statusText) statusText.textContent = 'Stop';
-        const connectedText = info.connectedClients
-          ? ` (${info.connectedClients} client${info.connectedClients !== 1 ? 's' : ''})`
-          : '';
-        if (statusTextElement) statusTextElement.textContent = `Running${connectedText}`;
-        if (statusDot) statusDot.classList.add('status-running');
-        const serverTypeText = info.serverType === 'unified-claude-mcp' ? 'Unified Claude MCP Server' : 'MCP Server';
-        if (btn) {
-          btn.classList.add('running');
-          btn.disabled = false;
-          btn.title = `Stop ${serverTypeText} (Connect MCP Client to: http://localhost:${info.httpPort || 3000}/mcp)${connectedText}`;
-        }
-        break;
-      }
-      case 'stopping':
-        if (statusText) statusText.textContent = 'Stopping...';
-        if (statusTextElement) statusTextElement.textContent = 'Stopping';
-        if (statusDot) statusDot.classList.add('status-stopping');
-        if (btn) {
-          btn.classList.add('stopping');
-          btn.disabled = true;
-          btn.title = 'Unified Claude MCP Server is stopping...';
-        }
-        break;
-    }
+  setMCPServerUIStatus(status, info) {
+    return window.McpStatusPanel.setMCPServerUIStatus(status, info);
   }
 
-  async toggleMCPBridge() {
-    const toggle = document.getElementById('mcpServerToggle');
-    if (!toggle) return;
-
-    if (!this.mcpBridge) {
-      console.warn('⚠️ MCPBridge not initialized');
-      this.initializeMCPBridge();
-      return;
-    }
-
-    if (toggle.checked) {
-      console.log('🔌 Connecting MCP Bridge...');
-      this.mcpBridge.start();
-      this.showNotification('MCP Bridge connection enabled', 'info');
-    } else {
-      console.log('🔌 Disconnecting MCP Bridge...');
-      this.mcpBridge.stop();
-      this.updateMCPBridgeUI(false);
-      this.showNotification('MCP Bridge connection disabled', 'info');
-    }
-
-    // Persist the toggle state
-    if (this.configManager) {
-      this.configManager.set('mcpBridgeEnabled', toggle.checked);
-    }
+  toggleMCPBridge() {
+    return window.McpStatusPanel.toggleMCPBridge(this);
   }
 
   updateMCPBridgeUI(connected) {
-    const dot = document.getElementById('mcpBridgeStatusDot');
-    const toggle = document.getElementById('mcpServerToggle');
-    const container = document.querySelector('.mcp-server-toggle-container');
-
-    if (dot) {
-      if (connected) {
-        dot.classList.add('connected');
-      } else {
-        dot.classList.remove('connected');
-      }
-    }
-
-    if (toggle) {
-      // Don't change checked state if it was user-initiated via toggleMCPBridge
-      // But ensure it matches if we got an external status change
-      if (connected && !toggle.checked) {
-        toggle.checked = true;
-        // Persist the state change from external source
-        if (this.configManager) {
-          this.configManager.set('mcpBridgeEnabled', true);
-        }
-      }
-    }
-
-    if (container) {
-      container.title = connected
-        ? 'CodeXomics MCP Bridge: CONNECTED (Tools available to third-party callers)'
-        : 'CodeXomics MCP Bridge: DISCONNECTED (Connect to enable external tools)';
-    }
+    return window.McpStatusPanel.updateMCPBridgeUI(this, connected);
   }
 
-  async toggleLocalMCPServer() {
-    try {
-      const statusResult = await ipcRenderer.invoke('mcp-server-status');
-
-      // Check if we have active connections through ChatManager
-      let hasActiveConnections = false;
-      if (this.chatManager?.mcpServerManager) {
-        const connectedCount = this.chatManager.mcpServerManager.getConnectedServersCount();
-        hasActiveConnections = connectedCount > 0;
-
-        // Check specifically for genome-studio server connection
-        const genomeStudioServer = this.chatManager.mcpServerManager.getServer('genome-studio');
-        const isGenomeStudioConnected =
-          genomeStudioServer && this.chatManager.mcpServerManager.activeServers.has('genome-studio');
-
-        if (isGenomeStudioConnected) {
-          hasActiveConnections = true;
-        }
-      }
-
-      const isCurrentlyRunning = statusResult.isRunning || hasActiveConnections;
-
-      if (isCurrentlyRunning) {
-        // Stop the server and disconnect clients
-        this.setMCPServerUIStatus('stopping');
-
-        // Disconnect from ChatManager first if connected
-        if (hasActiveConnections && this.chatManager?.mcpServerManager) {
-          this.chatManager.mcpServerManager.disconnectAll();
-        }
-
-        const result = await ipcRenderer.invoke('mcp-server-stop');
-
-        if (result.success) {
-          this.showNotification('MCP Server stopped successfully', 'success');
-        } else {
-          this.showNotification(`Failed to stop MCP Server: ${result.message}`, 'error');
-        }
-      } else {
-        // Start the server
-        this.setMCPServerUIStatus('starting');
-        const result = await ipcRenderer.invoke('mcp-server-start');
-
-        if (result.success) {
-          const serverTypeText =
-            result.serverType === 'unified-claude-mcp' ? 'Unified Claude MCP Server' : 'MCP Server';
-          this.showNotification(
-            `${serverTypeText} started successfully! MCP Client can connect via custom connector: http://localhost:${result.httpPort}/mcp`,
-            'success'
-          );
-
-          // Auto-connect the ChatManager to the built-in server after starting (only if auto-activation is allowed)
-          const currentSettings = this.configManager
-            ? this.configManager.get('mcpSettings', { allowAutoActivation: false })
-            : { allowAutoActivation: false };
-
-          if (currentSettings.allowAutoActivation) {
-            // For unified RPC server, no WebSocket connection needed
-            // The RPC interface is automatically available when the server starts
-            console.log('✅ Unified Claude MCP Server RPC interface is ready');
-          }
-        } else {
-          this.showNotification(`Failed to start MCP Server: ${result.message}`, 'error');
-        }
-      }
-
-      // Update status after action
-      setTimeout(() => {
-        this.updateMCPServerStatus();
-      }, 1500);
-    } catch (error) {
-      console.error('Error toggling MCP server:', error);
-      this.showNotification(`Error controlling MCP Server: ${error.message}`, 'error');
-      this.setMCPServerUIStatus('stopped');
-    }
+  toggleLocalMCPServer() {
+    return window.McpStatusPanel.toggleLocalMCPServer(this);
   }
 
   // Global notification method
@@ -10970,192 +4297,6 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 });
-
-/**
- * TrackStateManager - Manages track sizes and order persistence
- */
-class TrackStateManager {
-  constructor(genomeBrowser) {
-    this.genomeBrowser = genomeBrowser;
-    this.trackSizes = new Map();
-    this.trackOrder = [];
-
-    // Mapping between DOM class suffixes and internal track type keys (consistent with TabManager)
-    this.trackTypeMapping = {
-      gene: 'genes',
-      gc: 'gc',
-      variant: 'variants',
-      reads: 'reads',
-      protein: 'proteins',
-      proteins: 'proteins',
-      wig: 'wigTracks',
-      'sequence-line': 'sequenceLine',
-      sequence: 'sequence',
-      actions: 'actions',
-      blast: 'blast',
-    };
-
-    this.loadState();
-  }
-
-  // Save track size
-  saveTrackSize(trackType, height) {
-    const mappedType = this.trackTypeMapping[trackType] || trackType;
-    console.log(`[TrackStateManager] Saving track size: ${mappedType} (from ${trackType}) = ${height}`);
-    this.trackSizes.set(mappedType, height);
-
-    // Notify TabManager for tab-specific persistence
-    if (this.genomeBrowser.tabManager) {
-      this.genomeBrowser.tabManager.onTrackSizeChanged(mappedType, height);
-    }
-
-    this.saveState();
-    console.log(`Saved track size: ${mappedType} = ${height}`);
-  }
-
-  // Get saved track size
-  getTrackSize(trackType) {
-    const mappedType = this.trackTypeMapping[trackType] || trackType;
-
-    // Prioritize TabManager for tab-specific results
-    if (this.genomeBrowser.tabManager) {
-      const tabState = this.genomeBrowser.tabManager.getCurrentTabState();
-      if (tabState && tabState.trackSizes && tabState.trackSizes[mappedType]) {
-        return tabState.trackSizes[mappedType];
-      }
-    }
-
-    return this.trackSizes.get(mappedType) || null;
-  }
-
-  // Save track order
-  saveTrackOrder(order) {
-    this.trackOrder = [...order];
-    this.saveState();
-    console.log('Saved track order:', this.trackOrder);
-  }
-
-  // Get saved track order
-  getTrackOrder() {
-    // Prioritize TabManager for tab-specific results
-    if (this.genomeBrowser.tabManager) {
-      const tabState = this.genomeBrowser.tabManager.getCurrentTabState();
-      if (tabState && tabState.trackOrder && tabState.trackOrder.length > 0) {
-        return [...tabState.trackOrder];
-      }
-    }
-
-    return [...this.trackOrder];
-  }
-
-  // Apply saved track sizes to newly created tracks
-  applyTrackSizes(container) {
-    const trackElements = container.querySelectorAll('[class*="-track"]');
-
-    trackElements.forEach(element => {
-      const classList = Array.from(element.classList);
-      const trackClass = classList.find(cls => cls.endsWith('-track'));
-      if (trackClass) {
-        const trackType = trackClass.replace('-track', '');
-        const mappedType = this.trackTypeMapping[trackType] || trackType;
-        const savedSize = this.getTrackSize(mappedType);
-
-        console.log(
-          `[TrackStateManager] Processing track: class="${trackClass}", type="${trackType}", mapped="${mappedType}", savedSize="${savedSize}"`
-        );
-
-        if (savedSize) {
-          const trackContent = element.querySelector('.track-content');
-          if (trackContent) {
-            trackContent.style.height = savedSize;
-            console.log(`Applied saved size to ${mappedType}: ${savedSize}`);
-          }
-        }
-      }
-    });
-  }
-
-  // Apply saved track order
-  applyTrackOrder(container) {
-    if (this.trackOrder.length === 0) return;
-
-    const trackElements = Array.from(container.querySelectorAll('[class*="-track"]'));
-
-    // Create a map of current tracks by type
-    const tracksByType = new Map();
-    trackElements.forEach(element => {
-      const classList = Array.from(element.classList);
-      const trackClass = classList.find(cls => cls.endsWith('-track'));
-      if (trackClass) {
-        const trackType = trackClass.replace('-track', '');
-        const mappedType = this.trackTypeMapping[trackType] || trackType;
-        tracksByType.set(mappedType, element);
-      }
-    });
-
-    // Reorder tracks according to saved order
-    this.trackOrder.forEach((trackType, index) => {
-      const trackElement = tracksByType.get(trackType);
-      if (trackElement) {
-        container.appendChild(trackElement); // This moves it to the end
-        console.log(`Reordered track ${trackType} to position ${index}`);
-      }
-    });
-  }
-
-  // Save state to localStorage
-  saveState() {
-    try {
-      const state = {
-        trackSizes: Object.fromEntries(this.trackSizes),
-        trackOrder: this.trackOrder,
-      };
-      localStorage.setItem('genomeViewer_trackState', JSON.stringify(state));
-    } catch (error) {
-      console.error('Error saving track state:', error);
-    }
-  }
-
-  // Load state from localStorage
-  loadState() {
-    // If we have a TabManager, it should be the primary source of truth
-    if (this.genomeBrowser.tabManager) {
-      const tabState = this.genomeBrowser.tabManager.getCurrentTabState();
-      if (tabState) {
-        if (tabState.trackSizes) {
-          this.trackSizes = new Map(Object.entries(tabState.trackSizes));
-        }
-        if (tabState.trackOrder) {
-          this.trackOrder = [...tabState.trackOrder];
-        }
-        console.log('[TrackStateManager] Loaded state from TabManager');
-        return;
-      }
-    }
-
-    try {
-      const saved = localStorage.getItem('genomeViewer_trackState');
-      if (saved) {
-        const state = JSON.parse(saved);
-        this.trackSizes = new Map(Object.entries(state.trackSizes || {}));
-        this.trackOrder = state.trackOrder || [];
-        console.log('Loaded track state:', { sizes: state.trackSizes, order: state.trackOrder });
-      }
-    } catch (error) {
-      console.error('Error loading track state:', error);
-      this.trackSizes = new Map();
-      this.trackOrder = [];
-    }
-  }
-
-  // Clear all saved state
-  clearState() {
-    this.trackSizes.clear();
-    this.trackOrder = [];
-    localStorage.removeItem('genomeViewer_trackState');
-    console.log('Cleared track state');
-  }
-}
 
 // Load MicrobeGenomicsFunctions for chat integration
 document.addEventListener('DOMContentLoaded', function () {

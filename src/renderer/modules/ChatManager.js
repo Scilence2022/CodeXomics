@@ -1,15 +1,39 @@
+const chatModules =
+  typeof module !== 'undefined' && module.exports
+    ? {
+        ToolCallReview: require('./chat/services/ToolCallReview'),
+        TurnRequirements: require('./chat/services/TurnRequirements'),
+        TurnRecovery: require('./chat/services/TurnRecovery'),
+        ToolExecutionQueue: require('./chat/services/ToolExecutionQueue'),
+        ToolResultReferences: require('./chat/services/ToolResultReferences'),
+        ToolExecutionLookup: require('./chat/services/ToolExecutionLookup'),
+        WorkspaceFileService: require('./chat/services/WorkspaceFileService'),
+        ToolCatalogView: require('./chat/services/ToolCatalogView'),
+        ChatTabService: require('./chat/services/ChatTabService'),
+        FeatureSearchService: require('./chat/services/FeatureSearchService'),
+        ChatExportService: require('./chat/services/ChatExportService'),
+        ChatPanelLayout: require('./chat/services/ChatPanelLayout'),
+        PromptSections: require('./chat/services/PromptSections'),
+        ChatWindowCommands: require('./chat/services/ChatWindowCommands'),
+        ChatMessageFormatter: require('./chat/services/ChatMessageFormatter'),
+        ChatVisualization: require('./chat/services/ChatVisualization'),
+        ChatSelectionService: require('./chat/services/ChatSelectionService'),
+        SavedViewService: require('./chat/services/SavedViewService'),
+        StreamingMessageView: require('./chat/services/StreamingMessageView'),
+        AgentActivityView: require('./chat/services/AgentActivityView'),
+        ChatActivityPanel: require('./chat/services/ChatActivityPanel'),
+        ToolMessageView: require('./chat/services/ToolMessageView'),
+        MessageHistoryNavigation: require('./chat/services/MessageHistoryNavigation'),
+        ChatTrackSettings: require('./chat/services/ChatTrackSettings'),
+        ChatBenchmarkCommands: require('./chat/services/ChatBenchmarkCommands'),
+      }
+    : window;
+
 /* global RequestLanguage */
 /**
  * ChatManager - Handles LLM chat interface and MCP communication
  */
-/**
- * Reason recorded when a model asks for a tool the prompt did not advertise.
- * Produced by analyzeLLMResponse(), consumed by
- * expandAdvertisedToolsForRejectedCalls(); they must not drift apart.
- */
-const UNADVERTISED_TOOL_REASON = 'Tool was not advertised for the current request';
-/** Bound on how many times one turn may widen its advertised tool set. */
-const MAX_TOOL_EXPANSIONS_PER_TURN = 3;
+
 const ChatRequestLanguage =
   typeof module !== 'undefined' && module.exports ? require('./chat/services/RequestLanguage') : RequestLanguage;
 const RETRIEVAL_TRANSLATION_TIMEOUT_MS = 6000;
@@ -217,6 +241,18 @@ class ChatManager {
     return this.services.transcript;
   }
 
+  getChatHistoryService() {
+    this.services ??= {};
+    if (!this.services.history) {
+      const HistoryService =
+        typeof module !== 'undefined' && module.exports
+          ? require('./chat/services/ChatHistoryService')
+          : window.ChatHistoryService;
+      this.services.history = new HistoryService(this.app, this);
+    }
+    return this.services.history;
+  }
+
   initializeServices() {
     const serviceDefinitions = [
       ['execution', 'ToolExecutionService'],
@@ -230,6 +266,7 @@ class ChatManager {
       ['intent', 'IntentParserService'],
       ['context', 'LLMContextService'],
       ['ui', 'UIService'],
+      ['history', 'ChatHistoryService'],
       ['restriction', 'RestrictionDigestService'],
       ['gel', 'GelElectrophoresisService'],
       ['task', 'TaskService'],
@@ -1115,272 +1152,28 @@ class ChatManager {
     return this.services.file.downloadInternetFile(parameters);
   }
 
-  async viewMarkdownFile(parameters = {}) {
-    try {
-      const { filePath, title } = parameters;
-
-      if (!filePath) {
-        throw new Error('File path is required');
-      }
-
-      if (!window.electronAPI?.openMarkdownViewer) {
-        throw new Error('Markdown viewer IPC bridge is unavailable');
-      }
-
-      const result = await window.electronAPI.openMarkdownViewer({ filePath, title });
-
-      if (result.success) {
-        return {
-          success: true,
-          message: `Opened markdown viewer for: ${result.fileName}`,
-          filePath: result.filePath,
-          fileName: result.fileName,
-          windowTitle: result.windowTitle,
-          tool: 'view_markdown_file',
-        };
-      }
-
-      throw new Error(result.error || 'Failed to open markdown viewer');
-    } catch (error) {
-      console.error('❌ [ChatManager] Error opening markdown viewer:', error);
-      return {
-        success: false,
-        error: error.message,
-        tool: 'view_markdown_file',
-      };
-    }
+  viewMarkdownFile(parameters) {
+    return chatModules.WorkspaceFileService.viewMarkdownFile(parameters);
   }
 
-  async getLoadedFilesList(parameters = {}) {
-    try {
-      const { includeMetadata = true } = parameters;
-
-      if (!this.app) {
-        throw new Error('Application not available');
-      }
-
-      const loadedFiles = this.app.loadedFiles || [];
-      const filesList = loadedFiles.map(file => {
-        const baseInfo = {
-          name: file.name,
-          path: file.path,
-          type: file.type,
-        };
-
-        if (includeMetadata) {
-          return {
-            ...baseInfo,
-            size: file.size,
-            sizeFormatted: file.size ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : 'Unknown',
-            loadedAt: file.loadedAt,
-          };
-        }
-
-        return baseInfo;
-      });
-
-      return {
-        success: true,
-        message: `Found ${filesList.length} loaded file(s)`,
-        filesCount: filesList.length,
-        files: filesList,
-        tool: 'get_loaded_files_list',
-        timestamp: new Date().toISOString(),
-      };
-    } catch (error) {
-      return {
-        success: false,
-        error: error.message,
-        filesCount: 0,
-        files: [],
-        tool: 'get_loaded_files_list',
-        timestamp: new Date().toISOString(),
-      };
-    }
+  getLoadedFilesList(parameters) {
+    return chatModules.WorkspaceFileService.getLoadedFilesList(this, parameters);
   }
 
-  /**
-   * Set working directory - Built-in function tool
-   * @param {Object} parameters - Tool parameters
-   * @param {string} parameters.directory_path - Absolute or relative path to set as working directory
-   * @param {boolean} parameters.use_home_directory - Set to true to use user home directory
-   * @param {boolean} parameters.create_if_missing - Create directory if it doesn't exist (default: false)
-   * @param {boolean} parameters.validate_permissions - Validate read/write permissions (default: true)
-   * @returns {Object} Set directory result
-   */
-  async setWorkingDirectory(parameters = {}) {
-    // Support both parameter names for compatibility
-    const directory_path = parameters.directory_path || parameters.working_directory;
-    const { use_home_directory = false, create_if_missing = false, validate_permissions = true } = parameters;
-
-    try {
-      let targetPath;
-      const previousDirectory = this.getCurrentWorkingDirectory();
-      const pathModule = this.getPathModule();
-      const isAbsolutePath = candidatePath => {
-        if (pathModule && typeof pathModule.isAbsolute === 'function') {
-          return pathModule.isAbsolute(candidatePath);
-        }
-        return /^(?:\/|[A-Za-z]:[\\/])/.test(String(candidatePath || ''));
-      };
-
-      if (use_home_directory) {
-        const osModule = typeof window !== 'undefined' ? window.os : null;
-        targetPath =
-          osModule && typeof osModule.homedir === 'function' && osModule.homedir()
-            ? osModule.homedir()
-            : this.getCurrentWorkingDirectory();
-      } else if (directory_path) {
-        targetPath = isAbsolutePath(directory_path)
-          ? directory_path
-          : pathModule && typeof pathModule.resolve === 'function'
-            ? pathModule.resolve(this.getCurrentWorkingDirectory(), directory_path)
-            : `${this.getCurrentWorkingDirectory().replace(/\/+$/g, '')}/${directory_path}`;
-      } else {
-        throw new Error('Either directory_path or use_home_directory must be provided');
-      }
-
-      let createdDirectory = false;
-      const permissions = { readable: false, writable: false };
-
-      if (typeof window !== 'undefined' && window.electronAPI?.approveWorkingDirectory) {
-        const approvalResult = await window.electronAPI.approveWorkingDirectory(targetPath, {
-          createIfMissing: create_if_missing,
-        });
-        if (!approvalResult?.success) {
-          throw new Error(approvalResult?.error || `Directory '${targetPath}' is not available`);
-        }
-
-        targetPath = approvalResult.path || targetPath;
-        createdDirectory = !!approvalResult.created;
-        permissions.readable = !!approvalResult.permissions?.readable;
-        permissions.writable = validate_permissions ? !!approvalResult.permissions?.writable : false;
-      } else if (typeof window !== 'undefined' && window.electronAPI?.getSelectedFileInfo) {
-        let infoResult = await window.electronAPI.getSelectedFileInfo(targetPath);
-        if ((!infoResult || !infoResult.success) && create_if_missing && window.electronAPI.ensureDirectory) {
-          const createResult = await window.electronAPI.ensureDirectory(targetPath);
-          if (!createResult?.success) {
-            throw new Error(createResult?.error || `Failed to create directory '${targetPath}'`);
-          }
-          createdDirectory = true;
-          infoResult = await window.electronAPI.getSelectedFileInfo(targetPath);
-        }
-
-        if (!infoResult || !infoResult.success) {
-          throw new Error(infoResult?.error || `Directory '${targetPath}' does not exist`);
-        }
-
-        if (!infoResult.info?.isDirectory) {
-          throw new Error(`Path '${targetPath}' is not a directory`);
-        }
-
-        permissions.readable = true;
-        permissions.writable = validate_permissions ? true : false;
-        targetPath = infoResult.info.path || targetPath;
-      } else {
-        throw new Error('Working directory validation requires electronAPI.approveWorkingDirectory');
-      }
-
-      if (typeof process !== 'undefined' && typeof process.chdir === 'function') {
-        process.chdir(targetPath);
-      }
-
-      this.currentWorkingDirectory = targetPath;
-
-      if (this.configManager) {
-        this.configManager.set('workingDirectory', targetPath);
-      }
-
-      return {
-        success: true,
-        message: createdDirectory
-          ? `Working directory set to ${targetPath} (created)`
-          : `Working directory set to ${targetPath}`,
-        current_directory: targetPath,
-        previous_directory: previousDirectory,
-        permissions: permissions,
-        tool: 'set_working_directory',
-        timestamp: new Date().toISOString(),
-      };
-    } catch (error) {
-      return {
-        success: false,
-        error: error.message,
-        attempted_path: directory_path || (use_home_directory ? 'user home directory' : 'undefined'),
-        tool: 'set_working_directory',
-        timestamp: new Date().toISOString(),
-      };
-    }
+  setWorkingDirectory(parameters) {
+    return chatModules.WorkspaceFileService.setWorkingDirectory(this, parameters);
   }
 
-  /**
-   * Get current working directory
-   * @returns {string} Current working directory path
-   */
   getCurrentWorkingDirectory() {
-    if (this.currentWorkingDirectory) {
-      return this.currentWorkingDirectory;
-    }
-
-    if (typeof process !== 'undefined' && typeof process.cwd === 'function') {
-      return process.cwd();
-    }
-
-    const os = typeof window !== 'undefined' ? window.os : null;
-    const homeDir = os && typeof os.homedir === 'function' ? os.homedir() : '';
-    if (homeDir) {
-      return homeDir;
-    }
-
-    return '/';
+    return chatModules.WorkspaceFileService.getCurrentWorkingDirectory(this);
   }
 
   getPathModule() {
-    if (typeof window !== 'undefined' && window.path) {
-      return window.path;
-    }
-    return {
-      isAbsolute: filePath => /^(?:\/|[A-Za-z]:[\\/])/.test(String(filePath || '')),
-      resolve: (...parts) => {
-        const joined = parts.filter(part => part !== undefined && part !== null && part !== '').join('/');
-        const normalized = joined.replace(/\\/g, '/').replace(/\/+/g, '/');
-        return /^(?:\/|[A-Za-z]:[\\/])/.test(normalized) ? normalized : `/${normalized}`;
-      },
-    };
+    return chatModules.WorkspaceFileService.getPathModule();
   }
 
-  /**
-   * Initialize working directory on startup
-   */
   initializeWorkingDirectory() {
-    try {
-      // Check if there's a saved working directory
-      let savedDirectory = null;
-      if (this.configManager) {
-        savedDirectory = this.configManager.get('workingDirectory', null);
-      }
-
-      if (savedDirectory) {
-        this.currentWorkingDirectory = savedDirectory;
-        if (typeof process !== 'undefined' && typeof process.chdir === 'function') {
-          process.chdir(savedDirectory);
-        }
-        // [ChatManager] Restored working directory
-      } else {
-        // Default to user home directory
-        const os = typeof window !== 'undefined' ? window.os : null;
-        const homeDir = os && typeof os.homedir === 'function' ? os.homedir() : this.getCurrentWorkingDirectory();
-        this.currentWorkingDirectory = homeDir;
-        if (typeof process !== 'undefined' && typeof process.chdir === 'function') {
-          process.chdir(homeDir);
-        }
-        // [ChatManager] Initialized working directory to home
-      }
-    } catch (error) {
-      // [ChatManager] Error initializing working directory
-      // Fallback to a stable renderer-safe directory placeholder.
-      this.currentWorkingDirectory = this.getCurrentWorkingDirectory();
-    }
+    return chatModules.WorkspaceFileService.initializeWorkingDirectory(this);
   }
 
   /**
@@ -1420,344 +1213,24 @@ class ChatManager {
     return this.services.skill.getSkill(parameters);
   }
 
-  async listAvailableTools(parameters = {}, selectedTools = null) {
-    const {
-      category = null,
-      include_details = false,
-      format = 'summary',
-      userQuery = null,
-      query = null,
-      tool_name: exactName = null,
-      context = null,
-    } = parameters;
-
-    console.log('📋 [ChatManager] Listing available tools', { category, include_details, format, userQuery });
-
-    try {
-      const result = {
-        success: true,
-        tool: 'list_available_tools',
-        timestamp: new Date().toISOString(),
-        total_tools: 0,
-        total_registered: 0,
-        categories: {},
-        tools: [],
-        filtered_category: category,
-        query_filtered: false,
-      };
-
-      let registryLoaded = false;
-      // Get tools from dynamic tools registry if available
-      if (this.dynamicToolsEnabled && this.dynamicTools) {
-        try {
-          const fullRegistry = await this.dynamicTools.getAllTools();
-          result.total_registered = Array.isArray(fullRegistry) ? fullRegistry.length : 0;
-
-          // When a user query is supplied and the registry can score relevance, narrow
-          // the listing to the same subset that will actually be offered to the LLM for
-          // this request — otherwise the inventory misleadingly shows every registered
-          // tool no matter what the user asked for.
-          let toolsToList = fullRegistry;
-          if (exactName) {
-            toolsToList = fullRegistry.filter(tool => tool.name === exactName);
-            result.filtered_tool = exactName;
-            result.query_filtered = true;
-          } else if (query) {
-            toolsToList = await this.dynamicTools.searchTools(query, this.getDynamicToolsSelectionLimit(), category);
-            result.query_filtered = true;
-          } else if (selectedTools) {
-            const definitions = new Map(fullRegistry.map(tool => [tool.name, tool]));
-            toolsToList = selectedTools.map(tool => definitions.get(tool.name)).filter(Boolean);
-            result.query_filtered = true;
-          } else if (userQuery && typeof this.dynamicTools.selectRelevantTools === 'function') {
-            toolsToList = this.dynamicTools.selectRelevantTools(
-              userQuery,
-              context || {},
-              this.getDynamicToolsSelectionLimit()
-            );
-            result.query_filtered = true;
-          }
-
-          // Organize by category
-          for (const tool of toolsToList) {
-            const cat = tool.category || 'uncategorized';
-
-            // Skip if category filter is set and doesn't match
-            if (category && cat !== category) continue;
-
-            if (!result.categories[cat]) {
-              result.categories[cat] = {
-                name: cat,
-                count: 0,
-                tools: [],
-              };
-            }
-
-            const toolInfo = {
-              name: tool.name,
-              description: tool.description || 'No description available',
-            };
-
-            if (exactName || include_details || format === 'detailed') {
-              toolInfo.keywords = tool.keywords || [];
-              toolInfo.parameters = this.dynamicTools.sanitizeNativeSchema
-                ? this.dynamicTools.sanitizeNativeSchema(this.dynamicTools.normalizeToolSchema(tool), true)
-                : tool.parameters || {};
-            }
-
-            result.categories[cat].tools.push(toolInfo);
-            result.categories[cat].count++;
-            result.tools.push(toolInfo);
-            result.total_tools++;
-          }
-
-          registryLoaded = true;
-          console.log(`✅ [ChatManager] Listed ${result.total_tools} tools from dynamic registry`);
-        } catch (error) {
-          console.warn('⚠️ [ChatManager] Error getting dynamic tools, using fallback:', error);
-        }
-      }
-
-      // Fallback or supplement with core tools from getCoreToolsByCategory
-      if (!registryLoaded) {
-        if (exactName || query) throw new Error('Tool registry unavailable for a filtered lookup');
-        const coreTools = this.getCoreToolsInfo(category, include_details);
-        result.categories = coreTools.categories;
-        result.tools = coreTools.tools;
-        result.total_tools = coreTools.total;
-        console.log(`✅ [ChatManager] Listed ${result.total_tools} tools from core tools`);
-      }
-
-      // Format message based on format type
-      if (format === 'summary') {
-        result.message = this.formatToolsSummary(result);
-      } else {
-        result.message = this.formatToolsDetailed(result);
-      }
-
-      return result;
-    } catch (error) {
-      console.error('❌ [ChatManager] Error listing available tools:', error);
-      return {
-        success: false,
-        error: error.message,
-        tool: 'list_available_tools',
-        timestamp: new Date().toISOString(),
-      };
-    }
+  listAvailableTools(parameters, selectedTools) {
+    return chatModules.ToolCatalogView.listAvailableTools(this, parameters, selectedTools);
   }
 
-  /**
-   * Get core tools information
-   */
-  getCoreToolsInfo(category = null, includeDetails = false) {
-    const coreCategories = {
-      navigation: {
-        name: 'Navigation & State Management',
-        tools: [
-          'navigate_to_position',
-          'jump_to_gene',
-          'find_gene_by_name',
-          'open_new_tab',
-          'zoom_in',
-          'zoom_out',
-          'get_current_state',
-          'save_view_state',
-          'restore_view_state',
-        ],
-      },
-      sequence: {
-        name: 'Sequence Analysis',
-        tools: [
-          'get_sequence',
-          'translate_dna',
-          'reverse_complement',
-          'compute_gc',
-          'calc_region_gc',
-          'get_coding_sequence',
-        ],
-      },
-      database: {
-        name: 'Database Integration',
-        tools: ['search_uniprot_database', 'get_uniprot_entry', 'analyze_interpro_domains', 'search_interpro_entry'],
-      },
-      protein: {
-        name: 'Protein Structure',
-        tools: ['search_pdb_structures', 'fetch_protein_structure', 'search_alphafold_structures'],
-      },
-      file_loading: {
-        name: 'File Loading',
-        tools: ['load_genome_file', 'load_annotation_file', 'load_variant_file', 'load_reads_file'],
-      },
-      system: {
-        name: 'System Management',
-        tools: ['set_working_directory', 'list_available_tools'],
-      },
-      sequence_editing: {
-        name: 'Sequence Editing',
-        tools: ['copy_sequence', 'paste_sequence', 'insert_sequence', 'delete_sequence', 'execute_actions'],
-      },
-    };
-
-    const result = { categories: {}, tools: [], total: 0 };
-
-    for (const [catKey, catInfo] of Object.entries(coreCategories)) {
-      if (category && catKey !== category) continue;
-
-      result.categories[catKey] = {
-        name: catInfo.name,
-        count: catInfo.tools.length,
-        tools: catInfo.tools.map(name => ({
-          name,
-          description: `${catInfo.name} tool`,
-        })),
-      };
-
-      result.tools.push(...result.categories[catKey].tools);
-      result.total += catInfo.tools.length;
-    }
-
-    return result;
+  getCoreToolsInfo(category, includeDetails) {
+    return chatModules.ToolCatalogView.getCoreToolsInfo(category, includeDetails);
   }
 
-  /**
-   * Format tools list as summary
-   */
   formatToolsSummary(result) {
-    let message = `📋 **Available Tools Summary**\n\n`;
-    if (result.query_filtered && result.total_registered > result.total_tools) {
-      message +=
-        `**Tools selected for this request:** ${result.total_tools} ` +
-        `(of ${result.total_registered} registered)\n\n`;
-    } else {
-      message += `**Total Tools:** ${result.total_tools}\n\n`;
-    }
-
-    for (const [catKey, catInfo] of Object.entries(result.categories)) {
-      message += `### ${catInfo.name || catKey} (${catInfo.count} tools)\n`;
-      message += catInfo.tools.map(t => `- ${t.name}`).join('\n');
-      message += '\n\n';
-    }
-
-    return message;
+    return chatModules.ToolCatalogView.formatToolsSummary(result);
   }
 
-  /**
-   * Format tools list with details
-   */
   formatToolsDetailed(result) {
-    let message = `📋 **Available Tools (Detailed)**\n\n`;
-    message += `**Total Tools:** ${result.total_tools}\n\n`;
-
-    for (const [catKey, catInfo] of Object.entries(result.categories)) {
-      message += `### ${catInfo.name || catKey}\n`;
-      for (const tool of catInfo.tools) {
-        message += `- **${tool.name}**: ${tool.description}\n`;
-      }
-      message += '\n';
-    }
-
-    return message;
+    return chatModules.ToolCatalogView.formatToolsDetailed(result);
   }
 
-  /**
-   * Render the Dynamic Tool registration system's available-tools listing into the
-   * thinking-process panel, before the first LLM round of a request. This gives the
-   * user visibility into exactly which dynamically-registered tools the agent can use
-   * for the current query.
-   *
-   * The listing is wrapped in a collapsed <details> so it never dominates the panel;
-   * the user can expand it to inspect the full categorized registry. Failures are
-   * swallowed — surfacing the tool inventory must never block request processing.
-   */
-  async displayAvailableToolsInThinking() {
-    console.log('🧰 [ChatManager] displayAvailableToolsInThinking invoked', {
-      showThinkingProcess: this.showThinkingProcess,
-      showAvailableTools: this.showAvailableTools,
-      dynamicToolsEnabled: this.dynamicToolsEnabled,
-    });
-
-    // Controlled by its own ChatBox setting ("Show available tools"). It renders into
-    // the thinking-process panel, so the thinking process must also be visible.
-    if (this.showAvailableTools === false) return;
-    if (!this.showThinkingProcess) return;
-
-    try {
-      // Pass the current user query/context through so the listing reflects the same
-      // query-relevant subset that buildSystemMessage()/generateDynamicSystemPrompt()
-      // actually hands to the LLM, rather than the full static registry — otherwise
-      // this panel always reports the same total no matter what the user asked.
-      const userQuery = this.getLastUserQuery();
-      let context = null;
-      if (typeof this.getCurrentContextForDynamicTools === 'function') {
-        context = this.getCurrentContextForDynamicTools();
-      } else if (this.getCurrentContext) {
-        context = this.getCurrentContext();
-      }
-      const selection = this.lastSystemPromptMetadata;
-      const selected =
-        selection?.mode === 'dynamic' && selection.userQuery === userQuery ? selection.selectedTools : null;
-      const toolsResult = await this.listAvailableTools({ format: 'summary', userQuery, context }, selected);
-
-      const t = chatToolStatus;
-      const escape = value => this.escapeHtml(value);
-
-      // Even when enumeration fails, surface a brief note so the panel never goes
-      // silently missing — the user explicitly wants tool visibility before round 1.
-      if (!toolsResult || toolsResult.success === false) {
-        console.warn('🧰 [ChatManager] listAvailableTools returned no usable result', toolsResult);
-        this.updateThinkingMessage(
-          `<br><span style="color: #888;">🧰 ${escape(t('toolRegistryUnavailable', 'Tool registry unavailable for this request.'))}</span>`
-        );
-        return;
-      }
-
-      const total = toolsResult.total_tools ?? (Array.isArray(toolsResult.tools) ? toolsResult.tools.length : 0);
-      console.log(`🧰 [ChatManager] Rendering ${total} available tool(s) into thinking process`);
-
-      const sourceLabel =
-        this.dynamicToolsEnabled && this.dynamicTools
-          ? t('dynamicToolRegistry', 'Dynamic Tool registry')
-          : t('coreToolRegistry', 'core registry');
-      const countLabel =
-        toolsResult.query_filtered && toolsResult.total_registered > total
-          ? t('selectedToolCount', '{{count}} selected for this request, of {{registered}} registered', {
-              count: total,
-              registered: toolsResult.total_registered,
-            })
-          : `${total}`;
-
-      if (!total) {
-        this.updateThinkingMessage(
-          `<br><span style="color: #888;">🧰 ${escape(t('noRegisteredTools', 'No tools registered in the {{registry}}.', { registry: sourceLabel }))}</span>`
-        );
-        return;
-      }
-
-      const contextService = this.services && this.services.context;
-      let inner = '';
-      if (contextService && typeof contextService.renderAvailableToolsVisualization === 'function') {
-        inner = contextService.renderAvailableToolsVisualization(toolsResult, {
-          title: t('selectedToolsTitle', 'Selected Tools'),
-          categoriesOpen: false,
-        });
-      } else {
-        inner = `<div style="color: #555;">${escape(t('selectedToolsTitle', 'Selected Tools'))} (${total})</div>`;
-      }
-
-      const block =
-        `<br><details style="margin: 6px 0;">` +
-        `<summary style="cursor: pointer; color: #1565C0; font-weight: 600;">` +
-        `🧰 ${escape(t('availableToolsDetails', 'Available tools from {{registry}} ({{counts}}) — click to expand', { registry: sourceLabel, counts: countLabel }))}</summary>` +
-        `${inner}</details>`;
-
-      this.updateThinkingMessage(block);
-    } catch (error) {
-      console.warn('[ChatManager] Failed to display available tools in thinking process:', error);
-      this.updateThinkingMessage(
-        `<br><span style="color: #888;">🧰 Tool registry unavailable (${this.escapeHtml ? this.escapeHtml(error.message || 'error') : 'error'}).</span>`
-      );
-    }
+  displayAvailableToolsInThinking() {
+    return chatModules.ToolCatalogView.displayAvailableToolsInThinking(this, chatToolStatus);
   }
 
   /**
@@ -2217,9 +1690,9 @@ class ChatManager {
                 </div>
                 <div class="mcp-server-controls">
                     <label class="toggle-label">
-                        <input type="checkbox" 
-                               class="mcp-server-toggle" 
-                               data-server-id="${server.id}" 
+                        <input type="checkbox"
+                               class="mcp-server-toggle"
+                               data-server-id="${server.id}"
                                ${server.enabled ? 'checked' : ''}>
                         <span class="toggle-slider"></span>
                         <span class="toggle-text" data-i18n-copy>${server.enabled ? 'Enabled' : 'Disabled'}</span>
@@ -2675,724 +2148,40 @@ class ChatManager {
     };
   }
 
-  async openNewTab(params) {
-    const { chromosome, start, end, position, title, geneName } = params;
-
-    console.log('🔧 [ChatManager] openNewTab called with params:', params);
-
-    try {
-      // Use window.genomeBrowser instead of this.app for access
-      const genomeBrowser = window.genomeBrowser;
-      if (!genomeBrowser) {
-        throw new Error('Genome browser not available via window.genomeBrowser');
-      }
-
-      // Wait for TabManager to be initialized with retry mechanism
-      if (!genomeBrowser.tabManager) {
-        console.log('⏳ TabManager not ready, waiting...');
-        // Wait for TabManager with retry logic
-        let retries = 0;
-        const maxRetries = 10;
-        while (!genomeBrowser.tabManager && retries < maxRetries) {
-          await new Promise(resolve => setTimeout(resolve, 200));
-          retries++;
-          console.log(`⏳ Waiting for TabManager... attempt ${retries}/${maxRetries}`);
-        }
-
-        if (!genomeBrowser.tabManager) {
-          throw new Error('Tab manager not available after waiting - check TabManager initialization');
-        }
-      }
-
-      const previousTabId = genomeBrowser.tabManager.activeTabId;
-      let tabId;
-      let finalTitle = title;
-      let usedDefaultRange = false;
-
-      // Handle different ways to create a new tab
-      if (geneName) {
-        // Open tab for specific gene
-        const geneResults = await this.searchFeatures({ query: geneName, caseSensitive: false });
-        if (geneResults.count > 0 && geneResults.results.length > 0) {
-          const gene = geneResults.results[0];
-          // Use the UI response function instead of direct manager access
-          tabId = genomeBrowser.tabManager.createTabForGene(gene, 500, finalTitle);
-          finalTitle = finalTitle || `Gene: ${gene.name || gene.id || geneName}`;
-        } else {
-          throw new Error(`Gene '${geneName}' not found`);
-        }
-      } else if (chromosome) {
-        // Open tab for specific position
-        let finalStart = start;
-        let finalEnd = end;
-
-        // Handle position parameter with default 2000bp range
-        if (position !== undefined && (start === undefined || end === undefined)) {
-          const defaultRange = 2000;
-          finalStart = Math.max(1, position - Math.floor(defaultRange / 2));
-          finalEnd = position + Math.floor(defaultRange / 2);
-          usedDefaultRange = true;
-          console.log(`Using position ${position} with default ${defaultRange}bp range: ${finalStart}-${finalEnd}`);
-        }
-
-        // Handle start=end or start-only: center on position with ~2kb window (±1kb)
-        if (start !== undefined && (end === undefined || start === end)) {
-          const center = start;
-          const halfRange = 1000;
-          finalStart = Math.max(1, center - halfRange);
-          finalEnd = center + halfRange;
-          usedDefaultRange = true;
-          console.log(`Centering on position ${center} with ±${halfRange}bp range: ${finalStart}-${finalEnd}`);
-        }
-
-        // Check if chromosome exists before defaulting any coordinates.
-        if (!genomeBrowser.currentSequence || !genomeBrowser.currentSequence[chromosome]) {
-          throw new Error(`Chromosome ${chromosome} not found in loaded genome data`);
-        }
-
-        // A chromosome-only call (no start/end/position) legitimately means
-        // "open a tab for the current view" when that chromosome is the one
-        // being displayed; default to the current view range instead of
-        // failing the tool for a perfectly reasonable request.
-        if (!finalStart || !finalEnd) {
-          const currentPosition = genomeBrowser.currentPosition;
-          if (
-            genomeBrowser.currentChromosome === chromosome &&
-            currentPosition &&
-            Number.isFinite(currentPosition.start) &&
-            Number.isFinite(currentPosition.end)
-          ) {
-            finalStart = currentPosition.start;
-            finalEnd = currentPosition.end;
-            console.log(`[ChatManager] openNewTab chromosome-only: using current view ${finalStart}-${finalEnd}`);
-          }
-        }
-
-        if (finalStart && finalEnd) {
-          // Use the UI response function instead of direct manager access
-          tabId = genomeBrowser.tabManager.createTabForPosition(chromosome, finalStart, finalEnd, finalTitle);
-          finalTitle = finalTitle || `${chromosome}:${finalStart.toLocaleString()}-${finalEnd.toLocaleString()}`;
-        } else {
-          throw new Error('Missing required parameters: start and end positions, or position parameter');
-        }
-      } else {
-        // Use the same TabManager operation as the + button while preserving a supplied title.
-        tabId = genomeBrowser.tabManager.createNewTab(finalTitle);
-        finalTitle = finalTitle || genomeBrowser.tabManager.tabStates?.get(tabId)?.title || 'New Tab';
-      }
-
-      if (!tabId) {
-        throw new Error('Tab manager did not create a new tab');
-      }
-
-      console.log(`✅ [ChatManager] Successfully created new tab: ${tabId} - ${finalTitle}`);
-
-      return {
-        success: true,
-        tabId: tabId,
-        previous_tab_id: previousTabId,
-        title: finalTitle,
-        message: `Opened new tab: ${finalTitle}`,
-        usedDefaultRange: usedDefaultRange,
-      };
-    } catch (error) {
-      console.error('❌ [ChatManager] Error opening new tab:', error);
-      throw error;
-    }
+  openNewTab(params) {
+    return chatModules.ChatTabService.openNewTab(this, params);
   }
 
-  // NOTE: switchToTab is defined below (after closeTab) as the single authoritative implementation.
-  // A previous duplicate definition here was removed — it incorrectly treated
-  // TabManager.tabs entries (DOM elements) as state objects with .title properties.
-
-  /**
-   * Close a specific tab by ID, name, or index - Built-in function tool
-   * @param {Object} params - Tool parameters
-   * @param {string} params.tab_id - Specific tab ID to close
-   * @param {string} params.tab_name - Tab name/title to search for (partial matching)
-   * @param {number} params.tab_index - Zero-based index of tab to close
-   * @param {string} params.clientId - Optional client identifier
-   * @returns {Object} Close result
-   */
-  async closeTab(params = {}) {
-    const { tab_id, tab_name, tab_index, clientId } = params || {};
-
-    console.log('🔧 [ChatManager] closeTab called with params:', params);
-
-    try {
-      // Use window.genomeBrowser instead of this.app for access
-      const genomeBrowser = window.genomeBrowser;
-      if (!genomeBrowser) {
-        throw new Error('Genome browser not available via window.genomeBrowser');
-      }
-
-      // Wait for TabManager to be initialized with retry mechanism
-      if (!genomeBrowser.tabManager) {
-        console.log('⏳ TabManager not ready, waiting...');
-        let retries = 0;
-        const maxRetries = 10;
-        while (!genomeBrowser.tabManager && retries < maxRetries) {
-          await new Promise(resolve => setTimeout(resolve, 200));
-          retries++;
-          console.log(`⏳ Waiting for TabManager... attempt ${retries}/${maxRetries}`);
-        }
-
-        if (!genomeBrowser.tabManager) {
-          throw new Error('Tab manager not available after waiting - check TabManager initialization');
-        }
-      }
-
-      const tabManager = genomeBrowser.tabManager;
-
-      // Prevent closing the last tab
-      if (tabManager.tabs.size <= 1) {
-        throw new Error('Cannot close the last remaining tab');
-      }
-
-      let targetTabId = null;
-      let targetTabTitle = null;
-      const tabEntries = Array.from(tabManager.tabs.entries());
-
-      // Strategy 1: Close by specific tab ID
-      if (tab_id) {
-        if (tabManager.tabs.has(tab_id)) {
-          targetTabId = tab_id;
-          const tabState = tabManager.tabStates?.get(tab_id);
-          targetTabTitle = tabState?.title || `Tab ${tab_id}`;
-        } else {
-          throw new Error(`Tab with ID '${tab_id}' not found`);
-        }
-      }
-      // Strategy 2: Close by tab name/title (case-insensitive partial matching)
-      else if (tab_name) {
-        const foundTab = tabEntries.find(([tabId, tabElement]) => {
-          const tabState = tabManager.tabStates?.get(tabId);
-          if (tabState?.title) {
-            return tabState.title.toLowerCase().includes(tab_name.toLowerCase());
-          }
-          return false;
-        });
-
-        if (foundTab) {
-          targetTabId = foundTab[0];
-          targetTabTitle = tabManager.tabStates?.get(targetTabId)?.title;
-        } else {
-          throw new Error(`No tab found matching name '${tab_name}'`);
-        }
-      }
-      // Strategy 3: Close by tab index (zero-based)
-      else if (tab_index !== undefined) {
-        const tabIds = Array.from(tabManager.tabs.keys());
-        if (tab_index >= 0 && tab_index < tabIds.length) {
-          targetTabId = tabIds[tab_index];
-          const tabState = tabManager.tabStates?.get(targetTabId);
-          targetTabTitle = tabState?.title || `Tab ${targetTabId}`;
-        } else {
-          throw new Error(`Tab index ${tab_index} is out of range (0-${tabIds.length - 1})`);
-        }
-      }
-      // Strategy 4: If no parameters are provided, default to currently active tab
-      else {
-        targetTabId = tabManager.activeTabId;
-        if (targetTabId && tabManager.tabs.has(targetTabId)) {
-          const tabState = tabManager.tabStates?.get(targetTabId);
-          targetTabTitle = tabState?.title || `Tab ${targetTabId}`;
-        } else {
-          throw new Error('No active tab to close');
-        }
-      }
-
-      // Perform the tab close
-      if (targetTabId) {
-        tabManager.closeTab(targetTabId);
-
-        console.log(`✅ [ChatManager] Successfully closed tab: ${targetTabId} - ${targetTabTitle}`);
-
-        return {
-          success: true,
-          closed_tab_id: targetTabId,
-          closed_tab_title: targetTabTitle,
-          remaining_tabs: tabManager.tabs.size,
-          active_tab_id: tabManager.activeTabId,
-          message: `Closed tab: ${targetTabTitle}`,
-          clientId: clientId,
-        };
-      } else {
-        throw new Error('Failed to identify target tab');
-      }
-    } catch (error) {
-      console.error('❌ [ChatManager] Error closing tab:', error);
-      return {
-        success: false,
-        error: error.message,
-        clientId: clientId,
-      };
-    }
+  closeTab(params) {
+    return chatModules.ChatTabService.closeTab(params);
   }
 
-  /**
-   * Switch to a specific tab by ID, name, or index
-   */
-  async switchToTab(params) {
-    const { tab_id, tab_name, tab_index } = params;
-
-    console.log('🔧 [ChatManager] switchToTab called with params:', params);
-
-    try {
-      // Use window.genomeBrowser instead of this.app for access
-      const genomeBrowser = window.genomeBrowser;
-      if (!genomeBrowser) {
-        throw new Error('Genome browser not available via window.genomeBrowser');
-      }
-
-      // Wait for TabManager to be initialized
-      if (!genomeBrowser.tabManager) {
-        console.log('⏳ TabManager not ready, waiting...');
-        let retries = 0;
-        const maxRetries = 10;
-        while (!genomeBrowser.tabManager && retries < maxRetries) {
-          await new Promise(resolve => setTimeout(resolve, 200));
-          retries++;
-          console.log(`⏳ Waiting for TabManager... attempt ${retries}/${maxRetries}`);
-        }
-
-        if (!genomeBrowser.tabManager) {
-          throw new Error('Tab manager not available after waiting - check TabManager initialization');
-        }
-      }
-
-      // Get current active tab for reference
-      const previousTabId = genomeBrowser.tabManager.activeTabId;
-      let targetTabId = null;
-      let targetTabTitle = null;
-
-      // Strategy 1: Switch by specific tab ID
-      if (tab_id) {
-        if (genomeBrowser.tabManager.tabs.has(tab_id)) {
-          targetTabId = tab_id;
-          const tabState = genomeBrowser.tabManager.tabStates.get(tab_id);
-          targetTabTitle = tabState?.title || 'Unknown';
-        } else {
-          throw new Error(`Tab with ID '${tab_id}' not found`);
-        }
-      }
-      // Strategy 2: Switch by tab name/title
-      else if (tab_name) {
-        const tabEntries = Array.from(genomeBrowser.tabManager.tabStates.entries());
-        const foundTab = tabEntries.find(
-          ([tabId, tabState]) => tabState.title && tabState.title.toLowerCase().includes(tab_name.toLowerCase())
-        );
-
-        if (foundTab) {
-          targetTabId = foundTab[0];
-          targetTabTitle = foundTab[1].title;
-        } else {
-          throw new Error(`Tab with name containing '${tab_name}' not found`);
-        }
-      }
-      // Strategy 3: Switch by tab index
-      else if (tab_index !== undefined) {
-        const tabIds = Array.from(genomeBrowser.tabManager.tabs.keys());
-        if (tab_index >= 0 && tab_index < tabIds.length) {
-          targetTabId = tabIds[tab_index];
-          const tabState = genomeBrowser.tabManager.tabStates.get(targetTabId);
-          targetTabTitle = tabState?.title || 'Unknown';
-        } else {
-          throw new Error(`Tab index ${tab_index} is out of range (0-${tabIds.length - 1})`);
-        }
-      } else {
-        throw new Error('Must provide either tab_id, tab_name, or tab_index');
-      }
-
-      // Perform the tab switch
-      genomeBrowser.tabManager.switchToTab(targetTabId);
-
-      console.log(`✅ [ChatManager] Successfully switched to tab: ${targetTabId} - ${targetTabTitle}`);
-
-      return {
-        success: true,
-        tab_id: targetTabId,
-        tab_title: targetTabTitle,
-        previous_tab_id: previousTabId,
-        message: `Switched to tab: ${targetTabTitle}`,
-      };
-    } catch (error) {
-      console.error('❌ [ChatManager] Error switching tab:', error);
-      throw error;
-    }
+  switchToTab(params) {
+    return chatModules.ChatTabService.switchToTab(params);
   }
 
-  async searchFeatures(params) {
-    const { query, caseSensitive = params.case_sensitive ?? false } = params;
-    if (this.app && this.app.navigationManager) {
-      const options = {
-        caseSensitive,
-        exactMatch: params.exact_match,
-        featureType: params.featureType ?? params.feature_type,
-      };
-      if (params.max_results !== undefined) options.maxResults = params.max_results;
-      this.app.navigationManager.performSearch(query, options);
-
-      // Get the results from NavigationManager
-      const searchResults = this.app.navigationManager.searchResults || [];
-
-      // Auto-scroll sidebar to search results panel (similar to Gene Details)
-      if (searchResults.length > 0 && this.app.scrollSidebarToSection) {
-        const searchResultsSection = document.getElementById('searchResultsSection');
-        if (searchResultsSection) {
-          this.app.scrollSidebarToSection(searchResultsSection, { automatic: true });
-        }
-      }
-
-      console.log('Search completed, results:', searchResults);
-
-      // CRITICAL FIX: Filter results to remove verbose data and prevent token overflow
-      const optimizedResults = searchResults.map(result => {
-        if (result.annotation) {
-          // Return only essential annotation data, excluding verbose note field
-          return {
-            ...result,
-            annotation: {
-              start: result.annotation.start,
-              end: result.annotation.end,
-              type: result.annotation.type,
-              strand: result.annotation.strand,
-              qualifiers: {
-                gene: result.annotation.qualifiers?.gene,
-                locus_tag: result.annotation.qualifiers?.locus_tag,
-                product: result.annotation.qualifiers?.product,
-                // NOTE: Intentionally excluding 'note' field to prevent token overflow
-              },
-            },
-          };
-        }
-        return result;
-      });
-
-      console.log(
-        '🔍 [Tool Detection] search_features completed, returning',
-        optimizedResults.length,
-        'optimized results (note fields excluded)'
-      );
-
-      return {
-        query: query,
-        caseSensitive: caseSensitive || false,
-        results: optimizedResults, // Return optimized results instead of raw results
-        count: optimizedResults.length,
-        optimization_note: 'Results optimized to exclude verbose note fields for token efficiency',
-      };
-    }
-
-    throw new Error('Navigation manager not available');
+  searchFeatures(params) {
+    return chatModules.FeatureSearchService.searchFeatures(this, params);
   }
 
-  async findGeneByName(params) {
-    const result = window.UnifiedSequenceProcessing.searchGeneByName(params.name, {
-      partialMatch: !params.exact_match,
-      caseSensitive: params.case_sensitive ?? false,
-      searchFields: ['gene', 'locus_tag'],
-      maxResults: 1,
-    });
-    if (!result.success) return result;
-    const hit = result.results[0];
-    if (!hit) return { success: true, found: false, name: params.name, genes_found: 0, genes: [] };
-    const { feature, chromosome } = hit;
-    if (params.navigate_to_gene === true) {
-      const navigation = await this.navigateToPosition({ chromosome, start: feature.start, end: feature.end });
-      if (navigation?.success === false) return navigation;
-    }
-    const { qualifiers, ...coordinates } = feature;
-    const gene = {
-      chromosome,
-      start: feature.start,
-      end: feature.end,
-      strand: feature.strand === -1 || feature.strand === '-' ? '-' : '+',
-      name: [qualifiers?.gene].flat()[0],
-      locus_tag: [qualifiers?.locus_tag].flat()[0],
-    };
-    return {
-      success: true,
-      found: true,
-      ...hit,
-      feature: params.include_annotations === false ? coordinates : feature,
-      genes_found: 1,
-      genes: [gene],
-    };
+  findGeneByName(params) {
+    return chatModules.FeatureSearchService.findGeneByName(this, params);
   }
 
-  async searchGeneByName(params) {
-    const { name } = params;
-
-    console.log('searchGeneByName called with params:', params);
-
-    if (!this.app || !this.app.navigationManager) {
-      throw new Error('Navigation manager not available');
-    }
-
-    // Use improved gene search logic with relevance scoring
-    const searchResults = this.performIntelligentGeneSearch(name);
-
-    // Display results in sidebar using NavigationManager's populateSearchResults
-    this.app.navigationManager.searchResults = searchResults;
-    this.app.navigationManager.populateSearchResults(searchResults, name);
-
-    // Auto-scroll sidebar to search results panel (similar to Gene Details)
-    if (searchResults.length > 0 && this.app.scrollSidebarToSection) {
-      const searchResultsSection = document.getElementById('searchResultsSection');
-      if (searchResultsSection) {
-        this.app.scrollSidebarToSection(searchResultsSection, { automatic: true });
-      }
-    }
-
-    console.log('Intelligent gene search completed, results:', searchResults);
-
-    return {
-      name: name,
-      results: searchResults,
-      count: searchResults.length,
-      success: true,
-    };
+  searchGeneByName(params) {
+    return chatModules.FeatureSearchService.searchGeneByName(this, params);
   }
 
-  /**
-   * Perform intelligent gene search with relevance scoring and filtering
-   */
   performIntelligentGeneSearch(geneName) {
-    if (!this.app || !this.app.currentAnnotations) {
-      return [];
-    }
-
-    const currentChr = document.getElementById('chromosomeSelect')?.value;
-    if (!currentChr || !this.app.currentAnnotations[currentChr]) {
-      return [];
-    }
-
-    const annotations = this.app.currentAnnotations[currentChr];
-    const searchTerm = geneName.toLowerCase();
-    const results = [];
-
-    console.log(`🔍 Intelligent search for gene: "${geneName}"`);
-    console.log(`📊 Searching in ${annotations.length} annotations`);
-
-    annotations.forEach(annotation => {
-      if (!annotation.qualifiers) return;
-
-      const geneNameValue = this.app.getQualifierValue(annotation.qualifiers, 'gene') || '';
-      const locusTag = this.app.getQualifierValue(annotation.qualifiers, 'locus_tag') || '';
-      const product = this.app.getQualifierValue(annotation.qualifiers, 'product') || '';
-      const note = this.app.getQualifierValue(annotation.qualifiers, 'note') || '';
-
-      // Debug logging for problematic values
-      if (
-        typeof geneNameValue !== 'string' ||
-        typeof locusTag !== 'string' ||
-        typeof product !== 'string' ||
-        typeof note !== 'string'
-      ) {
-        console.warn('Non-string qualifier values found:', {
-          gene: { value: geneNameValue, type: typeof geneNameValue },
-          locus_tag: { value: locusTag, type: typeof locusTag },
-          product: { value: product, type: typeof product },
-          note: { value: note, type: typeof note },
-        });
-      }
-
-      // Calculate relevance score with error handling
-      let relevanceScore;
-      try {
-        relevanceScore = this.calculateGeneRelevanceScore(
-          searchTerm,
-          geneNameValue,
-          locusTag,
-          product
-          // Note: removed note parameter to reduce token usage
-        );
-      } catch (error) {
-        console.error('Error calculating relevance score for annotation:', {
-          geneName: geneNameValue,
-          locusTag: locusTag,
-          product: product,
-          note: note,
-          error: error.message,
-        });
-        // Skip this annotation if there's an error
-        return;
-      }
-
-      // Only include results with meaningful relevance (score > 0)
-      if (relevanceScore && relevanceScore.score > 0) {
-        const result = {
-          type: 'gene',
-          position: annotation.start,
-          end: annotation.end,
-          name: geneNameValue || locusTag || annotation.type,
-          details: `${annotation.type}: ${product || 'No description'}`,
-          // Remove full annotation object to reduce token usage
-          // Only include essential annotation data without note information
-          annotation: {
-            start: annotation.start,
-            end: annotation.end,
-            type: annotation.type,
-            strand: annotation.strand,
-            qualifiers: {
-              gene: geneNameValue,
-              locus_tag: locusTag,
-              product: product,
-              // Note: intentionally excluding 'note' field to reduce token usage
-            },
-          },
-          relevanceScore: relevanceScore.score,
-          matchType: relevanceScore.matchType,
-          matchedField: relevanceScore.matchedField,
-        };
-
-        results.push(result);
-        console.log(
-          `✅ Found match: ${result.name} (score: ${relevanceScore.score}, type: ${relevanceScore.matchType})`
-        );
-      }
-    });
-
-    // Sort by relevance score (highest first), then by position
-    results.sort((a, b) => {
-      if (b.relevanceScore !== a.relevanceScore) {
-        return b.relevanceScore - a.relevanceScore;
-      }
-      return a.position - b.position;
-    });
-
-    // Limit results to most relevant ones (max 20 for gene search)
-    const limitedResults = results.slice(0, 20);
-
-    console.log(`📈 Search completed: ${limitedResults.length} relevant results found`);
-    console.log(
-      `🎯 Top results:`,
-      limitedResults.slice(0, 5).map(r => `${r.name} (${r.relevanceScore})`)
-    );
-
-    return limitedResults;
+    return chatModules.FeatureSearchService.performIntelligentGeneSearch(this, geneName);
   }
 
-  /**
-   * Calculate relevance score for gene search
-   */
   calculateGeneRelevanceScore(searchTerm, geneName, locusTag, product) {
-    let maxScore = 0;
-    let matchType = 'none';
-    let matchedField = '';
-
-    const fields = [
-      { name: 'gene', value: geneName, weight: 100 },
-      { name: 'locus_tag', value: locusTag, weight: 80 },
-      { name: 'product', value: product, weight: 20 },
-      // Note: removed 'note' field to reduce token usage and improve search relevance
-    ];
-
-    fields.forEach(field => {
-      if (!field.value) return;
-
-      // Ensure field.value is a string and convert to lowercase
-      let fieldValue;
-      if (typeof field.value === 'string') {
-        fieldValue = field.value.toLowerCase();
-      } else if (Array.isArray(field.value)) {
-        // Handle array values (join them)
-        fieldValue = field.value.join(' ').toLowerCase();
-      } else if (typeof field.value === 'object' && field.value !== null) {
-        // Handle object values (convert to string)
-        fieldValue = String(field.value).toLowerCase();
-      } else {
-        // Handle other types (numbers, booleans, etc.)
-        fieldValue = String(field.value).toLowerCase();
-      }
-
-      let score = 0;
-      let type = 'none';
-
-      // Exact match (highest priority)
-      if (fieldValue === searchTerm) {
-        score = field.weight * 10;
-        type = 'exact';
-      }
-      // Starts with search term
-      else if (fieldValue.startsWith(searchTerm)) {
-        score = field.weight * 8;
-        type = 'starts_with';
-      }
-      // Ends with search term
-      else if (fieldValue.endsWith(searchTerm)) {
-        score = field.weight * 6;
-        type = 'ends_with';
-      }
-      // Contains search term as whole word
-      else if (new RegExp(`\\b${searchTerm}\\b`).test(fieldValue)) {
-        score = field.weight * 5;
-        type = 'whole_word';
-      }
-      // Contains search term (partial match)
-      else if (fieldValue.includes(searchTerm)) {
-        score = field.weight * 2;
-        type = 'partial';
-      }
-      // Fuzzy match for gene names (allow some character differences)
-      else if (field.name === 'gene' || field.name === 'locus_tag') {
-        const fuzzyScore = this.calculateFuzzyMatch(searchTerm, fieldValue);
-        if (fuzzyScore > 0.7) {
-          // 70% similarity threshold
-          score = field.weight * fuzzyScore;
-          type = 'fuzzy';
-        }
-      }
-
-      if (score > maxScore) {
-        maxScore = score;
-        matchType = type;
-        matchedField = field.name;
-      }
-    });
-
-    return {
-      score: maxScore,
-      matchType: matchType,
-      matchedField: matchedField,
-    };
+    return chatModules.FeatureSearchService.calculateGeneRelevanceScore(this, searchTerm, geneName, locusTag, product);
   }
 
-  /**
-   * Calculate fuzzy match score between two strings
-   */
   calculateFuzzyMatch(str1, str2) {
-    if (str1.length === 0) return str2.length === 0 ? 1 : 0;
-    if (str2.length === 0) return 0;
-
-    const matrix = [];
-
-    // Initialize matrix
-    for (let i = 0; i <= str2.length; i++) {
-      matrix[i] = [i];
-    }
-    for (let j = 0; j <= str1.length; j++) {
-      matrix[0][j] = j;
-    }
-
-    // Fill matrix
-    for (let i = 1; i <= str2.length; i++) {
-      for (let j = 1; j <= str1.length; j++) {
-        if (str2.charAt(i - 1) === str1.charAt(j - 1)) {
-          matrix[i][j] = matrix[i - 1][j - 1];
-        } else {
-          matrix[i][j] = Math.min(
-            matrix[i - 1][j - 1] + 1, // substitution
-            matrix[i][j - 1] + 1, // insertion
-            matrix[i - 1][j] + 1 // deletion
-          );
-        }
-      }
-    }
-
-    const maxLength = Math.max(str1.length, str2.length);
-    return maxLength === 0 ? 1 : (maxLength - matrix[str2.length][str1.length]) / maxLength;
+    return chatModules.FeatureSearchService.calculateFuzzyMatch(str1, str2);
   }
 
   /**
@@ -3901,336 +2690,76 @@ class ChatManager {
     throw new Error('Annotation creation not available');
   }
 
-  /**
-   * Generic export entry point.
-   *
-   * Delegates to the same FileOperationService implementations the dedicated
-   * export_* tools use, so `filename`/`auto_save` behave identically here. The
-   * previous implementation called ExportManager's menu handlers, which write
-   * through an anchor download with a hard-coded default name — a tool call
-   * could only ever open a native save dialog nobody is there to dismiss during
-   * automation, and the exported content was discarded from the result.
-   */
-  async exportData(params = {}) {
-    const { format = 'genbank', chromosome, start, end } = params;
-    const normalizedFormat = String(format).toLowerCase();
-    const fileService = this.services?.file;
-
-    if (!fileService) {
-      throw new Error('Export manager not available');
-    }
-
-    const delegate = async (toolName, method) => {
-      const result = await fileService[method](params);
-      return { ...result, tool: 'export_data', delegated_tool: toolName, format: normalizedFormat };
-    };
-
-    try {
-      switch (normalizedFormat) {
-        case 'fasta':
-          if (chromosome && start && end) {
-            return await this.exportRegionFasta(params, normalizedFormat);
-          }
-          return await delegate('export_fasta_sequence', 'exportFastaSequence');
-        case 'genbank':
-        case 'gb':
-        case 'gbk':
-          return await delegate('export_genbank_format', 'exportGenBankFormat');
-        case 'gff':
-        case 'gff3':
-          return await delegate('export_gff_annotations', 'exportGffAnnotations');
-        case 'bed':
-          return await delegate('export_bed_format', 'exportBedFormat');
-        case 'cds':
-          return await delegate('export_cds_fasta', 'exportCdsFasta');
-        case 'protein':
-          return await delegate('export_protein_fasta', 'exportProteinFasta');
-        default:
-          throw new Error(`Unsupported export format: ${format}`);
-      }
-    } catch (error) {
-      throw new Error(`Export failed: ${error.message}`);
-    }
+  exportData(params) {
+    return chatModules.ChatExportService.exportData(this, params);
   }
 
-  /**
-   * Region-scoped FASTA export. With a destination the region is written to
-   * disk; without one the sequence is returned inline rather than opening a
-   * dialog, because a region export has no menu equivalent to fall back to.
-   */
-  async exportRegionFasta(params, normalizedFormat) {
-    const { chromosome, start, end } = params;
-    const fileService = this.services.file;
-    const sequence = await this.app.getSequenceForRegion(chromosome, start, end);
-    let fastaContent = `>${chromosome}:${start}-${end}\n`;
-    for (let i = 0; i < sequence.length; i += 80) {
-      fastaContent += sequence.substring(i, i + 80) + '\n';
-    }
-
-    const base = {
-      success: true,
-      tool: 'export_data',
-      delegated_tool: 'export_fasta_sequence',
-      exported_format: 'FASTA',
-      format: normalizedFormat,
-      chromosome,
-      start,
-      end,
-      length: sequence.length,
-    };
-
-    if (!fileService.shouldAutoSaveExport(params)) {
-      return {
-        ...base,
-        content: fastaContent,
-        message: `Extracted ${chromosome}:${start}-${end} as FASTA (no destination given, returned inline)`,
-      };
-    }
-
-    const outputFilename = fileService.getExportFilename(params, `${chromosome}_${start}-${end}.fasta`);
-    const writeResult = await fileService.saveExportContent(
-      fastaContent,
-      outputFilename,
-      'FASTA sequence',
-      params,
-      'export_data'
-    );
-
-    return {
-      ...base,
-      filename: outputFilename,
-      file_path: writeResult?.filePath || outputFilename,
-      filePath: writeResult?.filePath || outputFilename,
-      message: `Successfully exported ${chromosome}:${start}-${end} as FASTA`,
-      details: `Saved to ${writeResult?.filePath || outputFilename}`,
-    };
+  exportRegionFasta(params, normalizedFormat) {
+    return chatModules.ChatExportService.exportRegionFasta(this, params, normalizedFormat);
   }
 
-  /**
-   * Open the export configuration dialog (built-in tool equivalent of the
-   * Export Config menu action).
-   */
-  async configureExportSettings(parameters = {}) {
-    if (this.app && this.app.exportManager && typeof this.app.exportManager.showExportConfigDialog === 'function') {
-      this.app.exportManager.showExportConfigDialog();
-      return {
-        success: true,
-        tool: 'configure_export_settings',
-        message: 'Export configuration dialog opened',
-      };
-    }
-    throw new Error('Export manager not available');
+  configureExportSettings(parameters) {
+    return chatModules.ChatExportService.configureExportSettings(this, parameters);
   }
 
-  /**
-   * Export full genome sequence as FASTA format
-   * Built-in tool equivalent for "FASTA Sequence" export dropdown option
-   */
-  async exportFastaSequence(parameters = {}) {
-    return this.services.file.exportFastaSequence(parameters);
+  exportFastaSequence(parameters) {
+    return chatModules.ChatExportService.exportFastaSequence(this, parameters);
   }
 
-  /**
-   * Export genome data as GenBank format
-   * Built-in tool equivalent for "GenBank Format" export dropdown option
-   */
-  async exportGenBankFormat(parameters = {}) {
-    return this.services.file.exportGenBankFormat(parameters);
+  exportGenBankFormat(parameters) {
+    return chatModules.ChatExportService.exportGenBankFormat(this, parameters);
   }
 
-  /**
-   * Export coding sequences as FASTA format
-   * Built-in tool equivalent for "CDS FASTA" export dropdown option
-   */
-  async exportCDSFasta(parameters = {}) {
-    return this.services.file.exportCDSFasta(parameters);
+  exportCDSFasta(parameters) {
+    return chatModules.ChatExportService.exportCDSFasta(this, parameters);
   }
 
-  /**
-   * Export protein sequences as FASTA format
-   * Built-in tool equivalent for "Protein FASTA" export dropdown option
-   */
-  async exportProteinFasta(parameters = {}) {
-    return this.services.file.exportProteinFasta(parameters);
+  exportProteinFasta(parameters) {
+    return chatModules.ChatExportService.exportProteinFasta(this, parameters);
   }
 
-  /**
-   * Export feature annotations as GFF format
-   * Built-in tool equivalent for "GFF Annotations" export dropdown option
-   */
-  async exportGFFAnnotations(parameters = {}) {
-    return this.services.file.exportGFFAnnotations(parameters);
+  exportGFFAnnotations(parameters) {
+    return chatModules.ChatExportService.exportGFFAnnotations(this, parameters);
   }
 
-  /**
-   * Export feature annotations as BED format
-   * Built-in tool equivalent for "BED Format" export dropdown option
-   */
-  async exportBEDFormat(parameters = {}) {
-    return this.services.file.exportBEDFormat(parameters);
+  exportBEDFormat(parameters) {
+    return chatModules.ChatExportService.exportBEDFormat(this, parameters);
   }
 
-  /**
-   * Export current visible region as FASTA format
-   * Built-in tool equivalent for "Current View (FASTA)" export dropdown option
-   */
-  async exportCurrentViewFasta(parameters = {}) {
-    return this.services.file.exportCurrentViewFasta(parameters);
+  exportCurrentViewFasta(parameters) {
+    return chatModules.ChatExportService.exportCurrentViewFasta(this, parameters);
   }
 
-  /**
-   * Capture the application, rendered genome tracks, or plasmid view as an image.
-   */
-  async captureScreenshot(parameters = {}) {
-    if (!this.app?.screenshotManager) {
-      throw new Error('Screenshot manager not available');
-    }
-    const screenshotParameters = this.withAiScreenshotDefaults(parameters);
-    const result = await this.app.screenshotManager.captureScreenshot(screenshotParameters);
-    if (result?.success === false && !result.canceled) {
-      throw new Error(result.error || 'Screenshot capture failed');
-    }
-    return result;
+  captureScreenshot(parameters) {
+    return chatModules.ChatExportService.captureScreenshot(this, parameters);
   }
 
-  hasScreenshotOutputPath(parameters = {}) {
-    return Boolean(
-      parameters.filePath ||
-      parameters.file_path ||
-      parameters.outputPath ||
-      parameters.output_path ||
-      parameters.savePath ||
-      parameters.save_path ||
-      parameters.filename ||
-      parameters.fileName
-    );
+  hasScreenshotOutputPath(parameters) {
+    return chatModules.ChatExportService.hasScreenshotOutputPath(parameters);
   }
 
-  withAiScreenshotDefaults(parameters = {}) {
-    const screenshotParameters = {
-      ...parameters,
-      aiInitiated: true,
-      source: parameters.source || 'ai',
-    };
-
-    const hasAutoSaveSetting =
-      screenshotParameters.auto_save !== undefined || screenshotParameters.autoSave !== undefined;
-    const copyOnly = Boolean(screenshotParameters.copyToClipboard || screenshotParameters.copy_to_clipboard);
-    const saveDisabled = screenshotParameters.save === false || screenshotParameters.saveFile === false;
-    const returnsImageData = Boolean(
-      screenshotParameters.returnImageData ||
-      screenshotParameters.return_image_data ||
-      screenshotParameters.includeImageData ||
-      screenshotParameters.include_image_data ||
-      screenshotParameters.embedImage ||
-      screenshotParameters.embed_image
-    );
-
-    if (
-      !this.hasScreenshotOutputPath(screenshotParameters) &&
-      !hasAutoSaveSetting &&
-      !copyOnly &&
-      !saveDisabled &&
-      !returnsImageData
-    ) {
-      screenshotParameters.auto_save = true;
-    }
-
-    return screenshotParameters;
+  withAiScreenshotDefaults(parameters) {
+    return chatModules.ChatExportService.withAiScreenshotDefaults(this, parameters);
   }
 
-  async openImageFile(parameters = {}) {
-    try {
-      const filePath =
-        parameters.filePath ||
-        parameters.file_path ||
-        parameters.path ||
-        parameters.imagePath ||
-        parameters.image_path ||
-        parameters.filename ||
-        parameters.fileName;
-
-      if (!filePath) {
-        throw new Error('Image file path is required');
-      }
-
-      if (!window.electronAPI?.openImageFile) {
-        throw new Error('Image viewer IPC bridge is unavailable');
-      }
-
-      const resolvedFilePath = this.resolvePathAgainstWorkingDirectory(filePath);
-      const result = await window.electronAPI.openImageFile({
-        ...parameters,
-        filePath: resolvedFilePath,
-        aiInitiated: true,
-        source: parameters.source || 'ai',
-      });
-
-      if (!result?.success) {
-        throw new Error(result?.error || 'Failed to open image file');
-      }
-
-      return {
-        success: true,
-        message: `Opened image file: ${result.filePath}`,
-        filePath: result.filePath,
-        fileName: result.fileName,
-        tool: 'open_image_file',
-      };
-    } catch (error) {
-      console.error('❌ [ChatManager] Error opening image file:', error);
-      return {
-        success: false,
-        error: error.message,
-        tool: 'open_image_file',
-      };
-    }
+  openImageFile(parameters) {
+    return chatModules.ChatExportService.openImageFile(this, parameters);
   }
 
   resolvePathAgainstWorkingDirectory(filePath) {
-    const pathModule = this.getPathModule();
-    if (pathModule && typeof pathModule.isAbsolute === 'function' && pathModule.isAbsolute(filePath)) {
-      return filePath;
-    }
-
-    if (pathModule && typeof pathModule.resolve === 'function') {
-      return pathModule.resolve(this.getCurrentWorkingDirectory(), filePath);
-    }
-
-    return `${this.getCurrentWorkingDirectory().replace(/\/+$/g, '')}/${filePath}`;
+    return chatModules.ChatExportService.resolvePathAgainstWorkingDirectory(this, filePath);
   }
 
-  /**
-   * Helper method to show save dialog for export operations
-   * Uses Electron's native save dialog for file selection
-   */
-  async showExportSaveDialog(content, defaultFilename, formatType, mimeType = 'text/plain') {
-    return this.services.file.showExportSaveDialog(content, defaultFilename, formatType, mimeType);
-  }
-  /**
-   * Helper method for browser-based file download (fallback)
-   */
-  downloadFileAsBrowser(content, filename, mimeType = 'text/plain') {
-    const blob = new Blob([content], { type: mimeType });
-    const url = URL.createObjectURL(blob);
-
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-
-    URL.revokeObjectURL(url);
-    console.log(`💾 [ChatManager] Browser download triggered: ${filename}`);
+  showExportSaveDialog(content, defaultFilename, formatType, mimeType) {
+    return chatModules.ChatExportService.showExportSaveDialog(this, content, defaultFilename, formatType, mimeType);
   }
 
-  /**
-   * Helper method to write file directly without showing dialog
-   * Uses Electron IPC for secure file system access
-   */
-  async writeFileDirectly(content, filename, formatType) {
-    return this.services.file.writeFileDirectly(content, filename, formatType);
+  downloadFileAsBrowser(content, filename, mimeType) {
+    return chatModules.ChatExportService.downloadFileAsBrowser(content, filename, mimeType);
+  }
+
+  writeFileDirectly(content, filename, formatType) {
+    return chatModules.ChatExportService.writeFileDirectly(this, content, filename, formatType);
   }
 
   getVisibleTracks() {
@@ -4414,7 +2943,7 @@ class ChatManager {
                         </div>
                     </div>
                     <div class="chat-input-wrapper">
-                        <textarea id="chatInput" 
+                        <textarea id="chatInput"
                                 placeholder="Ask me anything about your genome data..." data-i18n-placeholder="chat.placeholder"
                                 rows="1"></textarea>
                         <div class="chat-send-controls">
@@ -4533,124 +3062,28 @@ class ChatManager {
     }, 50);
   }
 
-  /**
-   * Calculate default right-bottom position
-   */
   getDefaultChatPosition() {
-    const defaultSize = { width: 400, height: 600 };
-
-    // Get the actual available viewport dimensions - use document.documentElement for better accuracy
-    const viewportWidth = Math.max(document.documentElement.clientWidth || 0, window.innerWidth || 0);
-    const viewportHeight = Math.max(document.documentElement.clientHeight || 0, window.innerHeight || 0);
-
-    // Calculate bottom-right position
-    const x = Math.max(20, viewportWidth - defaultSize.width - 20);
-    const y = Math.max(20, viewportHeight - defaultSize.height - 20);
-
-    console.log('Chat position calculation:', { viewportWidth, viewportHeight, x, y, defaultSize });
-
-    return { x, y };
+    return chatModules.ChatPanelLayout.getDefaultChatPosition();
   }
 
   getChatViewport() {
-    return {
-      width: Math.max(document.documentElement.clientWidth || 0, window.innerWidth || 0),
-      height: Math.max(document.documentElement.clientHeight || 0, window.innerHeight || 0),
-    };
+    return chatModules.ChatPanelLayout.getChatViewport();
   }
 
-  normalizeChatSize(size, fallback = { width: 400, height: 600 }) {
-    const viewport = this.getChatViewport();
-    const width = Number(size?.width);
-    const height = Number(size?.height);
-    const maxWidth = Math.max(320, viewport.width - 20);
-    const maxHeight = Math.max(420, viewport.height - 20);
-
-    return {
-      width: Math.max(300, Math.min(Number.isFinite(width) ? width : fallback.width, maxWidth)),
-      height: Math.max(400, Math.min(Number.isFinite(height) ? height : fallback.height, maxHeight)),
-    };
+  normalizeChatSize(size, fallback) {
+    return chatModules.ChatPanelLayout.normalizeChatSize(this, size, fallback);
   }
 
-  normalizeChatPosition(position, size, fallback = this.getDefaultChatPosition()) {
-    const viewport = this.getChatViewport();
-    const rawX = Number(position?.x);
-    const rawY = Number(position?.y);
-    const x = Number.isFinite(rawX) ? rawX : fallback.x;
-    const y = Number.isFinite(rawY) ? rawY : fallback.y;
-    const maxLeft = Math.max(10, viewport.width - size.width - 10);
-    const maxTop = Math.max(10, viewport.height - size.height - 10);
-
-    return {
-      x: Math.max(10, Math.min(x, maxLeft)),
-      y: Math.max(10, Math.min(y, maxTop)),
-    };
+  normalizeChatPosition(position, size, fallback) {
+    return chatModules.ChatPanelLayout.normalizeChatPosition(this, position, size, fallback);
   }
 
   ensureChatPanelInViewport(chatPanel) {
-    if (!chatPanel || chatPanel.classList.contains('docked')) return;
-
-    const currentSize = {
-      width: parseInt(chatPanel.style.width, 10),
-      height: parseInt(chatPanel.style.height, 10),
-    };
-    const size = this.normalizeChatSize(currentSize);
-    const position = this.normalizeChatPosition(
-      {
-        x: parseInt(chatPanel.style.left, 10),
-        y: parseInt(chatPanel.style.top, 10),
-      },
-      size
-    );
-
-    chatPanel.style.left = position.x + 'px';
-    chatPanel.style.top = position.y + 'px';
-    chatPanel.style.width = size.width + 'px';
-    chatPanel.style.height = size.height + 'px';
+    return chatModules.ChatPanelLayout.ensureChatPanelInViewport(this, chatPanel);
   }
 
-  /**
-   * Setup window resize handler to keep chat panel in bounds
-   */
   setupWindowResizeHandler() {
-    window.addEventListener('resize', () => {
-      const chatPanel = document.getElementById('llmChatPanel');
-      if (chatPanel) {
-        // Use same viewport calculation as getDefaultChatPosition
-        const viewportWidth = Math.max(document.documentElement.clientWidth || 0, window.innerWidth || 0);
-        const viewportHeight = Math.max(document.documentElement.clientHeight || 0, window.innerHeight || 0);
-
-        // Ensure chat panel stays within viewport bounds
-        const currentLeft = parseInt(chatPanel.style.left, 10);
-        const currentTop = parseInt(chatPanel.style.top, 10);
-        const panelWidth = parseInt(chatPanel.style.width, 10);
-        const panelHeight = parseInt(chatPanel.style.height, 10);
-
-        const maxLeft = viewportWidth - panelWidth - 10;
-        const maxTop = viewportHeight - panelHeight - 10;
-
-        let needsUpdate = false;
-        let newLeft = currentLeft;
-        let newTop = currentTop;
-
-        if (currentLeft > maxLeft) {
-          newLeft = Math.max(10, maxLeft);
-          needsUpdate = true;
-        }
-
-        if (currentTop > maxTop) {
-          newTop = Math.max(10, maxTop);
-          needsUpdate = true;
-        }
-
-        if (needsUpdate) {
-          chatPanel.style.left = newLeft + 'px';
-          chatPanel.style.top = newTop + 'px';
-          this.ensureChatPanelInViewport(chatPanel);
-          console.log('Chat position adjusted on resize:', { newLeft, newTop });
-        }
-      }
-    });
+    return chatModules.ChatPanelLayout.setupWindowResizeHandler(this);
   }
 
   setupEventListeners() {
@@ -4841,340 +3274,55 @@ class ChatManager {
   }
 
   addChatToggleButton() {
-    const toolbar = document.querySelector('.toolbar');
-    if (toolbar) {
-      const chatSection = document.createElement('div');
-      chatSection.className = 'toolbar-section chat-toggle-section';
-      chatSection.innerHTML = `
-                <button id="toggleChatBtn" class="btn btn-sm toggle-btn" data-tooltip="Show or hide ChatBox"
-                    aria-label="Toggle ChatBox">
-                    <i class="fas fa-robot" aria-hidden="true"></i>
-                </button>
-            `;
-
-      toolbar.appendChild(chatSection);
-
-      document.getElementById('toggleChatBtn').addEventListener('click', () => {
-        this.toggleChatVisibility();
-      });
-    }
+    return chatModules.ChatPanelLayout.addChatToggleButton(this);
   }
 
   toggleChatVisibility() {
-    const chatPanel = document.getElementById('llmChatPanel');
-    if (chatPanel) {
-      const isVisible = chatPanel.style.display !== 'none';
-      this.setChatVisibility(!isVisible);
-      console.log('ChatBox visibility toggled:', isVisible ? 'hidden' : 'visible');
-    }
+    return chatModules.ChatPanelLayout.toggleChatVisibility(this);
   }
 
   setChatVisibility(visible) {
-    const chatPanel = document.getElementById('llmChatPanel');
-    if (!chatPanel) return;
-
-    chatPanel.style.display = visible ? 'flex' : 'none';
-
-    const isDocked = this.isDocked || chatPanel.classList.contains('docked');
-    if (isDocked) {
-      const dockContainer = document.getElementById('chatDockContainer');
-      const dockSplitter = document.getElementById('chatDockSplitter');
-      if (dockContainer) dockContainer.style.display = visible ? 'flex' : 'none';
-      if (dockSplitter) dockSplitter.style.display = visible ? 'flex' : 'none';
-      this.notifyDockLayoutChanged('visibility');
-    }
-
-    this.configManager.set('chat.visible', visible);
+    return chatModules.ChatPanelLayout.setChatVisibility(this, visible);
   }
 
-  /**
-   * Show/hide the Tasks dock from the ChatBox header
-   */
   toggleTasksPanel() {
-    const taskService = this.services?.task;
-    if (!taskService || typeof taskService.togglePanelVisibility !== 'function') {
-      console.warn('[ChatManager] TaskService unavailable; cannot toggle Tasks panel');
-      return;
-    }
-
-    const visible = taskService.togglePanelVisibility();
-    this.updateTasksPanelToggleButton(visible);
+    return chatModules.ChatPanelLayout.toggleTasksPanel(this);
   }
 
-  /**
-   * Reflect Tasks dock visibility on the header toggle button
-   * @param {boolean} [visible] - resolved from TaskService when omitted
-   */
   updateTasksPanelToggleButton(visible) {
-    const btn = document.getElementById('toggleTasksPanelBtn');
-    if (!btn) return;
-
-    const isVisible = typeof visible === 'boolean' ? visible : !!this.services?.task?.isPanelVisible?.();
-
-    btn.classList.toggle('active', isVisible);
-    btn.setAttribute('aria-pressed', String(isVisible));
-    btn.title = isVisible ? 'Hide Tasks panel' : 'Show Tasks panel';
-    window.i18nManager?.updateDOM(btn);
+    return chatModules.ChatPanelLayout.updateTasksPanelToggleButton(this, visible);
   }
 
-  /**
-   * Toggle between docked and floating ChatBox states
-   */
   toggleDockState() {
-    if (this.isDocked) {
-      this.undockChat();
-    } else {
-      this.dockChat();
-    }
+    return chatModules.ChatPanelLayout.toggleDockState(this);
   }
 
-  /**
-   * Dock the ChatBox to the right side panel
-   */
   dockChat() {
-    const chatPanel = document.getElementById('llmChatPanel');
-    const dockContainer = document.getElementById('chatDockContainer');
-    const dockSplitter = document.getElementById('chatDockSplitter');
-    const dockBtn = document.getElementById('dockChatBtn');
-
-    if (!chatPanel || !dockContainer || !dockSplitter) return;
-
-    // Save current floating position/size before docking
-    this.configManager.set('chat.floatingPosition', {
-      x: parseInt(chatPanel.style.left) || 0,
-      y: parseInt(chatPanel.style.top) || 0,
-    });
-    this.configManager.set('chat.floatingSize', {
-      width: parseInt(chatPanel.style.width) || 400,
-      height: parseInt(chatPanel.style.height) || 600,
-    });
-
-    // If minimized, un-minimize first
-    if (chatPanel.classList.contains('minimized')) {
-      chatPanel.classList.remove('minimized');
-    }
-
-    // Move chat panel into dock container
-    dockContainer.appendChild(chatPanel);
-
-    // Add docked class and show container/splitter
-    chatPanel.classList.add('docked');
-    dockContainer.style.display = 'flex';
-    dockSplitter.style.display = 'flex';
-
-    // Ensure chat panel is visible
-    chatPanel.style.display = 'flex';
-
-    // Restore saved dock width
-    const savedDockWidth = this.configManager.get('chat.dockWidth', 400);
-    dockContainer.style.width = savedDockWidth + 'px';
-
-    // Update button icon and title
-    if (dockBtn) {
-      dockBtn.title = 'Undock to floating window';
-      window.i18nManager?.updateDOM(dockBtn);
-      dockBtn.innerHTML = '<i class="fas fa-window-restore"></i>';
-    }
-
-    // Hide the reset position button when docked (not meaningful)
-    const resetBtn = document.getElementById('resetChatPositionBtn');
-    if (resetBtn) resetBtn.style.display = 'none';
-
-    this.isDocked = true;
-    this.configManager.set('chat.docked', true);
-
-    // Hide any dock indicator
-    this.hideDockIndicator();
-
-    // Setup dock splitter dragging
-    this.setupDockSplitterDragging();
-
-    this.notifyDockLayoutChanged('dock');
-    console.log('ChatBox docked to right panel');
+    return chatModules.ChatPanelLayout.dockChat(this);
   }
 
-  /**
-   * Undock the ChatBox back to floating mode
-   */
   undockChat() {
-    const chatPanel = document.getElementById('llmChatPanel');
-    const dockContainer = document.getElementById('chatDockContainer');
-    const dockSplitter = document.getElementById('chatDockSplitter');
-    const dockBtn = document.getElementById('dockChatBtn');
-    const appDiv = document.getElementById('app');
-
-    if (!chatPanel || !dockContainer || !dockSplitter || !appDiv) return;
-
-    // Save dock width for next time
-    this.configManager.set('chat.dockWidth', parseInt(dockContainer.style.width) || 400);
-
-    // Move chat panel back to app root
-    appDiv.appendChild(chatPanel);
-
-    // Remove docked class and hide container/splitter
-    chatPanel.classList.remove('docked');
-    dockContainer.style.display = 'none';
-    dockSplitter.style.display = 'none';
-
-    // Restore floating position and size
-    const savedPos = this.configManager.get('chat.floatingPosition', this.getDefaultChatPosition());
-    const savedSize = this.configManager.get('chat.floatingSize', { width: 400, height: 600 });
-
-    chatPanel.style.left = savedPos.x + 'px';
-    chatPanel.style.top = savedPos.y + 'px';
-    chatPanel.style.width = savedSize.width + 'px';
-    chatPanel.style.height = savedSize.height + 'px';
-
-    // Ensure visibility
-    chatPanel.style.display = 'flex';
-
-    // Update button icon and title
-    if (dockBtn) {
-      dockBtn.title = 'Dock to right side';
-      window.i18nManager?.updateDOM(dockBtn);
-      dockBtn.innerHTML = '<i class="fas fa-columns"></i>';
-    }
-
-    // Show the reset position button again
-    const resetBtn = document.getElementById('resetChatPositionBtn');
-    if (resetBtn) resetBtn.style.display = '';
-
-    this.isDocked = false;
-    this.configManager.set('chat.docked', false);
-
-    // Hide any undock indicator
-    this.hideUndockIndicator();
-
-    this.notifyDockLayoutChanged('undock');
-    console.log('ChatBox undocked to floating mode');
+    return chatModules.ChatPanelLayout.undockChat(this);
   }
 
-  notifyDockLayoutChanged(reason = 'dock-layout') {
-    if (typeof window === 'undefined') return;
-
-    window.setTimeout(() => {
-      console.log(`🔄 ChatBox ${reason} changed viewport width; triggering adaptive track resize`);
-      window.dispatchEvent(new Event('resize'));
-    }, 50);
+  notifyDockLayoutChanged(reason) {
+    return chatModules.ChatPanelLayout.notifyDockLayoutChanged(reason);
   }
 
-  /**
-   * Setup dock splitter dragging for resizable dock width
-   */
   setupDockSplitterDragging() {
-    const splitter = document.getElementById('chatDockSplitter');
-    const dockContainer = document.getElementById('chatDockContainer');
-    const mainContent = document.querySelector('.main-content');
-
-    if (!splitter || !dockContainer || !mainContent) return;
-
-    // Remove any existing listeners (in case called multiple times)
-    const newSplitter = splitter.cloneNode(true);
-    splitter.parentNode.replaceChild(newSplitter, splitter);
-
-    let isResizing = false;
-    let startX = 0;
-    let startWidth = 0;
-
-    const onMouseDown = e => {
-      if (e.button !== 0) return;
-      isResizing = true;
-      startX = e.clientX;
-      startWidth = parseInt(dockContainer.style.width) || dockContainer.offsetWidth;
-
-      newSplitter.classList.add('resizing');
-      document.body.style.cursor = 'col-resize';
-      document.body.style.userSelect = 'none';
-
-      e.preventDefault();
-    };
-
-    const onMouseMove = e => {
-      if (!isResizing) return;
-
-      const deltaX = startX - e.clientX; // dragging left increases width
-      let newWidth = startWidth + deltaX;
-
-      // Enforce min/max
-      const maxWidth = mainContent.offsetWidth * 0.5;
-      newWidth = Math.max(280, Math.min(maxWidth, newWidth));
-
-      dockContainer.style.width = newWidth + 'px';
-    };
-
-    const onMouseUp = () => {
-      if (!isResizing) return;
-      isResizing = false;
-
-      newSplitter.classList.remove('resizing');
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-
-      // Save the new width
-      const finalWidth = parseInt(dockContainer.style.width) || 400;
-      this.configManager.set('chat.dockWidth', finalWidth);
-      this.notifyDockLayoutChanged('dock splitter');
-    };
-
-    newSplitter.addEventListener('mousedown', onMouseDown);
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
+    return chatModules.ChatPanelLayout.setupDockSplitterDragging(this);
   }
 
-  /**
-   * Force show the ChatBox interface
-   */
   showChatBox() {
-    const chatPanel = document.getElementById('llmChatPanel');
-    if (chatPanel) {
-      this.setChatVisibility(true);
-      this.ensureChatPanelInViewport(chatPanel);
-      console.log('ChatBox forced to visible');
-    }
+    return chatModules.ChatPanelLayout.showChatBox(this);
   }
 
-  /**
-   * Hide the ChatBox interface
-   */
   hideChatBox() {
-    const chatPanel = document.getElementById('llmChatPanel');
-    if (chatPanel) {
-      this.setChatVisibility(false);
-      console.log('ChatBox hidden');
-    }
+    return chatModules.ChatPanelLayout.hideChatBox(this);
   }
 
   toggleChatMinimize() {
-    const chatPanel = document.getElementById('llmChatPanel');
-    const minimizeBtn = document.getElementById('minimizeChatBtn');
-
-    if (chatPanel) {
-      const isMinimized = chatPanel.classList.contains('minimized');
-      const icon = minimizeBtn ? minimizeBtn.querySelector('i') : null;
-
-      if (!isMinimized) {
-        // Minimizing: just add class to shrink height, leave position alone
-        chatPanel.classList.add('minimized');
-
-        if (icon) {
-          icon.className = 'fas fa-window-maximize';
-          minimizeBtn.title = 'Expand window';
-          window.i18nManager?.updateDOM(minimizeBtn);
-        }
-      } else {
-        // Expanding: restore original height
-        chatPanel.classList.remove('minimized');
-
-        if (icon) {
-          icon.className = 'fas fa-minus';
-          minimizeBtn.title = 'Minimize window';
-          window.i18nManager?.updateDOM(minimizeBtn);
-        }
-      }
-
-      // When minimizing/expanding, don't save position to avoid conflicts
-      // Only save the minimized state preference if needed
-    }
+    return chatModules.ChatPanelLayout.toggleChatMinimize();
   }
 
   /**
@@ -7146,411 +5294,47 @@ class ChatManager {
   }
 
   estimatePromptTokens(text) {
-    if (!text) return 0;
-    return Math.ceil(String(text).length / 4);
+    return chatModules.PromptSections.estimatePromptTokens(text);
   }
 
-  /**
-   * Get system prompt section configuration from ChatBox settings
-   * @returns {object} Section config with toggles and order
-   */
   getSystemPromptSectionConfig() {
-    const defaultOrder = [
-      'systemInstructions',
-      'currentContext',
-      'dynamicTools',
-      'toolExamples',
-      'toolGuidelines',
-      'responseFormat',
-      'toolCategories',
-      'memoryContext',
-    ];
-
-    const order = this.configManager.get('chatboxSettings.systemPromptSectionOrder', defaultOrder);
-    const toggles = {};
-    for (const key of defaultOrder) {
-      const settingKey = `chatboxSettings.systemPromptInclude${key.charAt(0).toUpperCase() + key.slice(1)}`;
-      toggles[key] = this.configManager.get(settingKey, true);
-    }
-
-    return { order, toggles };
+    return chatModules.PromptSections.getSystemPromptSectionConfig(this);
   }
 
-  /**
-   * Apply section configuration to a dynamically generated system prompt.
-   * Filters out disabled sections and reorders them based on user configuration.
-   * @param {string} prompt - The original system prompt
-   * @param {object} sectionConfig - Section configuration with toggles and order
-   * @param {string} userQuery - Current user query for memory context
-   * @returns {Promise<string>} - Filtered and reordered system prompt
-   */
-  async applySystemPromptSectionConfig(prompt, sectionConfig, userQuery) {
-    const { order, toggles } = sectionConfig;
-
-    // Parse the dynamic prompt into sections by markdown headers
-    const sections = this.parseSystemPromptSections(prompt);
-
-    // Filter and reorder sections based on configuration
-    const orderedSections = [];
-    for (const sectionKey of order) {
-      if (!toggles[sectionKey]) continue; // Skip disabled sections
-
-      const sectionContent = this.mapSectionKeyToContent(sectionKey, sections);
-      if (sectionContent) {
-        orderedSections.push(sectionContent);
-      }
-    }
-
-    // Add any sections from the original prompt that weren't mapped
-    for (const [header] of Object.entries(sections)) {
-      const isMapped = this.mapHeaderToSectionKey(header);
-      if (!isMapped || !toggles[isMapped]) continue;
-      // Already included above
-    }
-
-    // Add memory context if enabled
-    if (toggles.memoryContext) {
-      const memoryContext = await this.getMemoryContext(userQuery);
-      if (memoryContext) {
-        orderedSections.push(`## Memory Context\n\n${memoryContext}`);
-      }
-    }
-
-    return orderedSections.join('\n\n');
+  applySystemPromptSectionConfig(prompt, sectionConfig, userQuery) {
+    return chatModules.PromptSections.applySystemPromptSectionConfig(this, prompt, sectionConfig, userQuery);
   }
 
-  /**
-   * Parse a system prompt into sections by markdown headers
-   * @param {string} prompt - The system prompt to parse
-   * @returns {object} Map of header -> content
-   */
   parseSystemPromptSections(prompt) {
-    const sections = {};
-    const lines = prompt.split('\n');
-    let currentHeader = null;
-    let currentContent = [];
-
-    for (const line of lines) {
-      if (line.startsWith('## ')) {
-        // Save previous section
-        if (currentHeader !== null) {
-          sections[currentHeader] = currentContent.join('\n').trim();
-        } else if (currentContent.length > 0) {
-          // Content before any ## header is the preamble (system instructions / role definition)
-          sections['_preamble'] = currentContent.join('\n').trim();
-        }
-        currentHeader = line.replace(/^##\s+/, '').trim();
-        currentContent = [line];
-      } else if (currentHeader !== null) {
-        currentContent.push(line);
-      } else {
-        // Content before any header - treat as preamble
-        currentContent.push(line);
-      }
-    }
-
-    // Save last section
-    if (currentHeader !== null) {
-      sections[currentHeader] = currentContent.join('\n').trim();
-    } else if (currentContent.length > 0) {
-      // No headers found, treat entire prompt as one section
-      sections['_preamble'] = currentContent.join('\n').trim();
-    }
-
-    return sections;
+    return chatModules.PromptSections.parseSystemPromptSections(prompt);
   }
 
-  /**
-   * Map a section key (from config) to content from parsed sections
-   * @param {string} sectionKey - Section key from configuration
-   * @param {object} sections - Parsed sections map
-   * @returns {string|null} - Content for this section
-   */
   mapSectionKeyToContent(sectionKey, sections) {
-    const headerMappings = {
-      systemInstructions: ['CodeXomics', 'Enhanced Dynamic Tools System', 'Comprehensive Tools System'],
-      currentContext: ['Current Context', '🧬 Current Context'],
-      dynamicTools: [
-        'Directly Available Tools',
-        '🔧 Directly Available Tools',
-        '🔧 Directly Available Tools (Built-in)',
-        'Built-in Tools',
-        'MCP Server Tools',
-        'Extended Tools',
-        'Plugin Tools',
-      ],
-      toolExamples: ['Tool Usage Examples', '📚 Tool Usage Examples'],
-      toolGuidelines: ['Tool Selection Guidelines', '🎯 Enhanced Tool Selection Guidelines', 'Tool Usage Guidelines'],
-      responseFormat: ['Response Format', '⚡ Response Format'],
-      toolCategories: [
-        'Tool Categories',
-        '🔄 Tool Categories',
-        'Tool Categories & Relationships',
-        '🔄 Tool Categories & Relationships',
-      ],
-    };
-
-    // For systemInstructions, combine _preamble (role definition) with any matched header content
-    if (sectionKey === 'systemInstructions') {
-      const parts = [];
-      if (sections['_preamble']) {
-        parts.push(sections['_preamble']);
-      }
-      const possibleHeaders = headerMappings[sectionKey] || [];
-      for (const header of possibleHeaders) {
-        if (sections[header]) {
-          parts.push(sections[header]);
-        }
-      }
-      return parts.length > 0 ? parts.join('\n\n') : null;
-    }
-
-    const possibleHeaders = headerMappings[sectionKey] || [];
-
-    // For dynamicTools, combine Built-in + Extended tools sections + Plugin tools
-    if (sectionKey === 'dynamicTools') {
-      const toolParts = [];
-      // Collect all built-in tool sections
-      for (const header of possibleHeaders) {
-        if (sections[header]) {
-          toolParts.push(sections[header]);
-        }
-      }
-      if (toolParts.length > 0) {
-        return toolParts.join('\n\n');
-      }
-    }
-
-    for (const header of possibleHeaders) {
-      if (sections[header]) {
-        return sections[header];
-      }
-    }
-
-    return null;
+    return chatModules.PromptSections.mapSectionKeyToContent(sectionKey, sections);
   }
 
-  /**
-   * Map a header text back to a section key
-   * @param {string} header - Header text
-   * @returns {string|null} - Section key or null
-   */
   mapHeaderToSectionKey(header) {
-    const normalizedHeader = header
-      .toLowerCase()
-      .replace(/[^\w\s]/g, '')
-      .trim();
-    if (normalizedHeader.includes('context')) return 'currentContext';
-    if (
-      normalizedHeader.includes('built-in') ||
-      normalizedHeader.includes('directly available') ||
-      normalizedHeader.includes('extended tools') ||
-      normalizedHeader.includes('plugin tools') ||
-      normalizedHeader.includes('mcp server tools')
-    ) {
-      return 'dynamicTools';
-    }
-    if (normalizedHeader.includes('example')) return 'toolExamples';
-    if (normalizedHeader.includes('guideline') || normalizedHeader.includes('selection')) return 'toolGuidelines';
-    if (normalizedHeader.includes('response format')) return 'responseFormat';
-    if (normalizedHeader.includes('categor') || normalizedHeader.includes('relationship')) return 'toolCategories';
-    if (normalizedHeader.includes('memory')) return 'memoryContext';
-    return 'systemInstructions'; // Default to system instructions
+    return chatModules.PromptSections.mapHeaderToSectionKey(header);
   }
 
-  /**
-   * Retrieve memory context for the current user query
-   * @param {string} userQuery - Current user query for context matching
-   * @returns {Promise<string|null>} - Formatted memory context or null if no relevant memories
-   */
-  async getMemoryContext(userQuery) {
-    try {
-      // Check if memory system is available and enabled
-      if (!this.memorySystem || !this.configManager.get('chatboxSettings.memorySystemEnabled', false)) {
-        return null;
-      }
-
-      // Check if ChatBox memory system is enabled (separate from Multi-Agent)
-      const memorySystemEnabled = this.configManager.get('chatboxSettings.memorySystemEnabled', false);
-      if (!memorySystemEnabled) {
-        return null;
-      }
-
-      console.log('🧠 [getMemoryContext] Retrieving memory context for query:', userQuery);
-
-      // Infer task type and prepare context for memory search
-      const taskType = this.inferTaskType(userQuery);
-      const context = {
-        userQuery: userQuery,
-        currentTime: new Date().toISOString(),
-        sessionId: this.getSessionId(),
-        taskType: taskType,
-      };
-
-      // Call memory system to search for relevant context
-      // For general chat context, we use "chat_context" as function name
-      const memoryContext = await this.memorySystem.retrieveMemoryContext('chat_context', context, context);
-
-      if (!memoryContext || !memoryContext.results || memoryContext.results.length === 0) {
-        console.log('🧠 [getMemoryContext] No relevant memories found for query');
-        return null;
-      }
-
-      // Format memory context for LLM
-      const formattedContext = this.formatMemoryContextForLLM(memoryContext);
-      console.log('🧠 [getMemoryContext] Retrieved memory context:', formattedContext);
-
-      return formattedContext;
-    } catch (error) {
-      console.warn('🧠 [getMemoryContext] Failed to retrieve memory context:', error);
-      return null; // Don't fail the entire system message building process
-    }
+  getMemoryContext(userQuery) {
+    return chatModules.PromptSections.getMemoryContext(this, userQuery);
   }
 
-  /**
-   * Format memory context for LLM consumption
-   * @param {object} memoryContext - Raw memory context from MemorySystem
-   * @returns {string} - Formatted memory context
-   */
   formatMemoryContextForLLM(memoryContext) {
-    if (!memoryContext || !memoryContext.results || memoryContext.results.length === 0) {
-      return '';
-    }
-
-    let formatted = '';
-    const results = memoryContext.results.slice(0, 5); // Limit to top 5 most relevant
-
-    for (const result of results) {
-      // Format each memory entry
-      let memoryText = `• ${result.concept || 'Relevant previous action'}`;
-
-      // Add relevance score if available
-      if (result.score !== undefined) {
-        memoryText += ` (relevance: ${(result.score * 100).toFixed(1)}%)`;
-      }
-
-      // Add properties if available
-      if (result.properties) {
-        if (result.properties.usage_count) {
-          memoryText += ` - used ${result.properties.usage_count} times`;
-        }
-
-        if (result.properties.success_rate !== undefined) {
-          memoryText += ` (${Math.round(result.properties.success_rate * 100)}% success rate)`;
-        }
-
-        if (result.properties.type) {
-          memoryText += ` - type: ${result.properties.type}`;
-        }
-
-        if (result.properties.category) {
-          memoryText += ` - category: ${result.properties.category}`;
-        }
-      }
-
-      formatted += memoryText + '\n';
-    }
-
-    if (formatted) {
-      return `Based on previous similar queries, here are relevant patterns:\n${formatted.trim()}`;
-    }
-
-    return '';
+    return chatModules.PromptSections.formatMemoryContextForLLM(memoryContext);
   }
 
-  /**
-   * Infer task type from user query for better memory retrieval
-   * @param {string} userQuery - User query to analyze
-   * @returns {string} - Inferred task type
-   */
   inferTaskType(userQuery) {
-    if (!userQuery) return 'general';
-
-    const query = userQuery.toLowerCase();
-
-    // Gene analysis patterns
-    if (query.includes('gene') || query.includes('sequence') || query.includes('protein')) {
-      return 'gene_analysis';
-    }
-
-    // Search patterns
-    if (query.includes('search') || query.includes('find') || query.includes('lookup')) {
-      return 'search';
-    }
-
-    // Analysis patterns
-    if (query.includes('analyze') || query.includes('analysis') || query.includes('compare')) {
-      return 'analysis';
-    }
-
-    // Navigation patterns
-    if (query.includes('navigate') || query.includes('zoom') || query.includes('goto')) {
-      return 'navigation';
-    }
-
-    // Data retrieval patterns
-    if (query.includes('download') || query.includes('get') || query.includes('fetch')) {
-      return 'data_retrieval';
-    }
-
-    return 'general';
+    return chatModules.PromptSections.inferTaskType(userQuery);
   }
 
-  /**
-   * Get current session ID for memory correlation
-   * @returns {string} - Session identifier
-   */
   getSessionId() {
-    return this.sessionId || `session_${Date.now()}`;
+    return chatModules.PromptSections.getSessionId(this);
   }
 
-  /**
-   * Process variables in user-defined system prompts
-   * Supports variables like {genome_info}, {current_state}, etc.
-   */
   processSystemPromptVariables(systemPrompt) {
-    const context = this.getCurrentContext();
-
-    // Create detailed current state
-    const detailedCurrentState = this.getDetailedCurrentState(context);
-
-    // Create comprehensive tools list
-    const allToolsDetailed = this.getAllToolsDetailed(context);
-
-    // Define available variables
-    const variables = {
-      genome_info: this.getGenomeInfoSummary(),
-      current_state: detailedCurrentState,
-      loaded_files: this.getLoadedFilesSummary(),
-      visible_tracks: this.getVisibleTracksSummary(),
-      current_chromosome: context.genomeBrowser.currentState.currentChromosome || 'None',
-      current_position: this.getCurrentPositionSummary(context),
-      annotations_count: context.genomeBrowser.currentState.annotationsCount || 0,
-      sequence_length: context.genomeBrowser.currentState.sequenceLength || 0,
-      user_features_count: context.genomeBrowser.currentState.userDefinedFeaturesCount || 0,
-      available_tools: context.genomeBrowser.availableTools.join(', '),
-      all_tools: allToolsDetailed,
-      total_tools: context.genomeBrowser.toolSources.total,
-      local_tools: context.genomeBrowser.toolSources.local,
-      plugin_tools: context.genomeBrowser.toolSources.plugins,
-      mcp_tools: context.genomeBrowser.toolSources.mcp,
-      all_available_tools: context.genomeBrowser.availableTools.map(tool => `- ${tool}`).join('\n'),
-      mcp_servers: this.getMCPServersSummary(),
-      plugin_functions: this.getPluginFunctionsSummary(),
-      microbe_functions: this.getMicrobeGenomicsFunctionsDetailed(),
-      timestamp: new Date().toISOString(),
-      date: new Date().toLocaleDateString(),
-      time: new Date().toLocaleTimeString(),
-    };
-
-    // Replace variables in the format {variable_name}
-    let processedPrompt = systemPrompt;
-    for (const [varName, varValue] of Object.entries(variables)) {
-      const regex = new RegExp(`\\{${varName}\\}`, 'gi');
-      processedPrompt = processedPrompt.replace(regex, varValue);
-    }
-
-    return processedPrompt;
+    return chatModules.PromptSections.processSystemPromptVariables(this, systemPrompt);
   }
 
   /**
@@ -7593,1666 +5377,202 @@ class ChatManager {
     return this.services.context.shouldAllowToolExecution(tool, currentTurn, currentRound, toolResults);
   }
 
-  cloneToolParameters(parameters = {}) {
-    if (!parameters || typeof parameters !== 'object') return {};
-    try {
-      return JSON.parse(JSON.stringify(parameters));
-    } catch (error) {
-      console.warn('[ChatManager] Failed to clone tool parameters, using shallow copy:', error);
-      return { ...parameters };
-    }
+  cloneToolParameters(parameters) {
+    return chatModules.ToolExecutionLookup.cloneToolParameters(parameters);
   }
 
-  normalizeToolParams(toolName, parameters = {}) {
-    const normalized = this.normalizeParams(parameters);
-
-    if (toolName === 'list_available_tools') {
-      if (normalized.category === null) delete normalized.category;
-      if (normalized.format === 'summary') delete normalized.format;
-      if (normalized.include_details === false) delete normalized.include_details;
-    }
-
-    if (toolName === 'view_markdown_file') {
-      // A different caption does not open a different document.
-      delete normalized.title;
-    }
-
-    if (toolName === 'design_primers') {
-      const hasResolvedTarget =
-        normalized.geneName ||
-        (normalized.chromosome && (normalized.start !== undefined || normalized.end !== undefined));
-      if (hasResolvedTarget) {
-        delete normalized.targetSequence;
-        delete normalized.targetMetadata;
-      }
-    }
-
-    if (toolName === 'find_primer_binding_sites') {
-      const hasTemplateContext = normalized.chromosome || normalized.sequence || normalized.primerSequence;
-      if (hasTemplateContext) {
-        delete normalized.templateSequence;
-      }
-    }
-
-    return normalized;
+  normalizeToolParams(toolName, parameters) {
+    return chatModules.ToolExecutionLookup.normalizeToolParams(this, toolName, parameters);
   }
 
-  getToolExecutionKey(toolName, parameters = {}) {
-    return `${toolName}:${JSON.stringify(this.normalizeToolParams(toolName, parameters))}`;
+  getToolExecutionKey(toolName, parameters) {
+    return chatModules.ToolExecutionLookup.getToolExecutionKey(this, toolName, parameters);
   }
 
   getRequestedToolExecutionLimit(originalMessage, tool) {
-    if (!tool || !tool.tool_name) return 1;
-
-    let maximumRequestedExecutions = 20;
-    if (tool.tool_name === 'open_new_tab') {
-      const chatboxSettings = this.configManager?.get('chatboxSettings', {}) || {};
-      if (chatboxSettings.enableRepeatedOpenNewTab === false) {
-        return 1;
-      }
-      const configuredLimit = Number(chatboxSettings.maxRepeatedOpenNewTabCalls);
-      if (Number.isFinite(configuredLimit)) {
-        maximumRequestedExecutions = Math.max(1, Math.min(Math.trunc(configuredLimit), 20));
-      }
-    }
-
-    const requestPlan = this.getSequentialActionRequirements(originalMessage);
-    if (requestPlan.actionableClauseCount > 0) {
-      const matchingRequirements = requestPlan.requirements.filter(requirement =>
-        requirement.matcher(tool.tool_name, { tool: tool.tool_name, parameters: tool.parameters || {} })
-      );
-      if (matchingRequirements.length === 0) return 1;
-      const requestedCount = matchingRequirements.reduce(
-        (total, requirement) => total + Math.max(1, Number(requirement.count) || 1),
-        0
-      );
-      return Math.min(requestedCount, maximumRequestedExecutions);
-    }
-
-    const message = String(originalMessage || '').toLowerCase();
-    const numberWords = {
-      once: 1,
-      one: 1,
-      twice: 2,
-      two: 2,
-      thrice: 3,
-      three: 3,
-      four: 4,
-      five: 5,
-      six: 6,
-      seven: 7,
-      eight: 8,
-      nine: 9,
-      ten: 10,
-    };
-
-    const numericMatch = message.match(/\b(\d{1,2})\s*(?:x|times?|rounds?|steps?)\b/);
-    if (numericMatch) {
-      return Math.max(1, Math.min(parseInt(numericMatch[1], 10), maximumRequestedExecutions));
-    }
-
-    const repeatNounsByTool = {
-      open_new_tab: '(?:(?:new|additional|analysis|browser)\\s+)*(?:tabs?|windows?)',
-    };
-    const repeatNoun = repeatNounsByTool[tool.tool_name];
-    if (repeatNoun) {
-      const nounNumericMatch = message.match(new RegExp(`\\b(\\d{1,2})\\s+${repeatNoun}\\b`));
-      if (nounNumericMatch) {
-        return Math.max(1, Math.min(parseInt(nounNumericMatch[1], 10), maximumRequestedExecutions));
-      }
-    }
-
-    for (const [word, count] of Object.entries(numberWords)) {
-      const pattern =
-        word === 'once' || word === 'twice' || word === 'thrice'
-          ? new RegExp(`\\b${word}\\b`)
-          : new RegExp(`\\b${word}\\s+(?:times?|rounds?|steps?)\\b`);
-      if (pattern.test(message)) {
-        return Math.min(count, maximumRequestedExecutions);
-      }
-
-      if (repeatNoun && new RegExp(`\\b${word}\\s+${repeatNoun}\\b`).test(message)) {
-        return Math.min(count, maximumRequestedExecutions);
-      }
-    }
-
-    return 1;
+    return chatModules.ToolExecutionLookup.getRequestedToolExecutionLimit(this, originalMessage, tool);
   }
 
   isInstructionalRequest(message) {
-    const text = ChatRequestLanguage.maskQuoted(message).trim();
-    return (
-      /\b(?:how\s+(?:do|can|should|would)\s+(?:i|we)|how\s+to|show\s+me\s+how|explain\s+how|walk\s+me\s+through|tutorial|examples?\s+(?:of|for)|give\s+me\s+\w*\s*examples?|demonstrate|syntax\s+for|what\s+would[\s\S]{0,80}\bcall\s+look\s+like|what\s+does[\s\S]{0,60}\bdo)\b/i.test(
-        text
-      ) || ChatRequestLanguage.isInstructional(text)
-    );
+    return chatModules.ToolCallReview.isInstructionalRequest(ChatRequestLanguage, message);
   }
 
-  analyzeLLMResponse(response, originalMessage = '') {
-    const intentService = this.services?.intent;
-    if (intentService && typeof intentService.analyzeResponse === 'function') {
-      const analyzed =
-        intentService.analyzeResponse(response, {
-          allowTextToolCalls: !this.isInstructionalRequest(originalMessage),
-        }) || {};
-      let toolCalls = Array.isArray(analyzed.toolCalls) ? analyzed.toolCalls : [];
-      toolCalls = toolCalls.map(call =>
-        call.tool_name === 'capture_screenshot' ? { ...call, tool_name: 'capture_snapshot' } : call
-      );
-      const invalidToolCalls = Array.isArray(analyzed.invalidToolCalls)
-        ? analyzed.invalidToolCalls
-        : Array.isArray(analyzed.malformedToolCalls)
-          ? analyzed.malformedToolCalls
-          : [];
-      const actionRequested = this.requestRequiresToolExecutionAnywhere(originalMessage, '');
-      const mixedWithProhibition = actionRequested && ChatRequestLanguage.isNegative(originalMessage);
-      const permitted = mixedWithProhibition ? this.getSequentialActionRequirements(originalMessage).requirements : [];
-      const suppressedToolCalls = [];
-      toolCalls = toolCalls.filter(toolCall => {
-        if (this.isReadOnlyToolForInformationalRequest(toolCall.tool_name)) return true;
-        if (
-          actionRequested &&
-          (!mixedWithProhibition ||
-            permitted.some(requirement => requirement.matcher(toolCall.tool_name, { parameters: toolCall.parameters })))
-        ) {
-          return true;
-        }
-        suppressedToolCalls.push({
-          ...toolCall,
-          reason: 'State-changing tool call suppressed for an informational request',
-        });
-        return false;
-      });
-      const selectedToolNames = new Set(
-        (this.lastSystemPromptMetadata?.selectedTools || []).map(tool => tool.name).filter(Boolean)
-      );
-      if (selectedToolNames.size > 0) {
-        const advertisedCalls = [];
-        for (const toolCall of toolCalls) {
-          if (selectedToolNames.has(toolCall.tool_name)) {
-            advertisedCalls.push(toolCall);
-          } else {
-            invalidToolCalls.push({
-              ...toolCall,
-              reason: `${UNADVERTISED_TOOL_REASON}: ${toolCall.tool_name}`,
-            });
-          }
-        }
-        toolCalls = advertisedCalls;
-      }
-      const requestConsistentCalls = [];
-      for (const toolCall of toolCalls) {
-        const mismatchReason = this.getToolCallRequestMismatchReason(toolCall, originalMessage);
-        if (mismatchReason) {
-          invalidToolCalls.push({ ...toolCall, reason: mismatchReason });
-          continue;
-        }
-        if (this.dynamicTools && typeof this.dynamicTools.validateToolCall === 'function') {
-          // Execution keys deliberately discard presentation and other fields.
-          // Validate and execute the arguments the caller actually supplied.
-          const validation = this.dynamicTools.validateToolCall(toolCall.tool_name, toolCall.parameters);
-          if (!validation.valid) {
-            invalidToolCalls.push({
-              ...toolCall,
-              reason: `Tool arguments failed schema validation: ${validation.errors.join('; ')}`,
-            });
-            continue;
-          }
-        }
-        requestConsistentCalls.push(toolCall);
-      }
-      toolCalls = requestConsistentCalls;
-      const text = String(analyzed.displayText ?? analyzed.text ?? analyzed.content ?? '');
-      return {
-        ...analyzed,
-        text,
-        toolCalls,
-        suppressedToolCalls,
-        invalidToolCalls,
-        stopReason: analyzed.stopReason || analyzed.finishReason || null,
-        reasoningText: String(analyzed.reasoningText || ''),
-        hasToolCallIntent: Boolean(
-          analyzed.hasToolCallIntent ||
-          analyzed.hasToolLikeContent ||
-          invalidToolCalls.length > 0 ||
-          suppressedToolCalls.length > 0
-        ),
-        isEmpty:
-          text.trim() === '' &&
-          toolCalls.length === 0 &&
-          invalidToolCalls.length === 0 &&
-          suppressedToolCalls.length === 0,
-      };
-    }
-
-    const text =
-      typeof response === 'string'
-        ? response
-        : typeof response?.content === 'string'
-          ? response.content
-          : response === null || response === undefined
-            ? ''
-            : JSON.stringify(response);
-    const toolCalls = this.parseMultipleToolCalls(response);
-    return {
-      text,
-      toolCalls,
-      invalidToolCalls: [],
-      stopReason:
-        response?.stopReason || response?.stop_reason || response?.finishReason || response?.finish_reason || null,
-      hasToolCallIntent: false,
-      isEmpty: text.trim() === '' && toolCalls.length === 0,
-    };
+  analyzeLLMResponse(response, originalMessage) {
+    return chatModules.ToolCallReview.analyzeLLMResponse(this, ChatRequestLanguage, response, originalMessage);
   }
 
-  /**
-   * Widen the advertised tool set when the model asked for a real capability
-   * the prompt did not offer.
-   *
-   * Tool selection runs once, before the first round, off keyword matching
-   * against the user's opening message. Anything that selection missed stays
-   * missing for the rest of the turn: analyzeLLMResponse() rejects the call as
-   * unadvertised, and the model spends the repair budget re-issuing a call that
-   * can never succeed. A composite request ("find the gene, then BLAST it")
-   * fails exactly this way when only the first clause matched.
-   *
-   * Expansion is on demand rather than every round on purpose: the advertised
-   * tool list is part of the request prefix, so growing it invalidates provider
-   * prompt caching. Paying that only when a round actually needed a missing
-   * tool keeps the common case cheap.
-   *
-   * @returns {{expanded: boolean, addedTools: string[], unknownTools: string[]}}
-   */
-  expandAdvertisedToolsForRejectedCalls(responseAnalysis, toolExecutionState = null) {
-    const unavailable = { expanded: false, addedTools: [], unknownTools: [] };
-
-    const rejectedNames = [
-      ...new Set(
-        (responseAnalysis?.invalidToolCalls || [])
-          .filter(call => String(call?.reason || '').startsWith(UNADVERTISED_TOOL_REASON))
-          .map(call => call?.tool_name)
-          .filter(Boolean)
-      ),
-    ];
-    if (rejectedNames.length === 0) return unavailable;
-
-    const state = toolExecutionState || {};
-    if ((state.toolExpansionAttempts || 0) >= MAX_TOOL_EXPANSIONS_PER_TURN) {
-      console.log('[Tool Expansion] Budget exhausted for this request; leaving the advertised set unchanged.');
-      return unavailable;
-    }
-
-    const advertised = this.lastSystemPromptMetadata?.selectedTools;
-    if (!this.dynamicTools || !Array.isArray(advertised)) return unavailable;
-
-    const advertisedNames = new Set(advertised.map(tool => tool.name).filter(Boolean));
-    const addedTools = [];
-    const unknownTools = [];
-    const addedSelections = [];
-    const addedNativeTools = [];
-
-    for (const name of rejectedNames) {
-      if (advertisedNames.has(name)) continue;
-      const tool = this.dynamicTools.getToolDefinition?.(name) || this.dynamicTools.toolsByName?.get?.(name);
-      if (!tool || (tool.category === 'coordination' && !this.agentSystemEnabled)) {
-        // Genuinely not a capability this build has; the existing
-        // unavailable-tool handling gives the model a better answer than
-        // advertising something that does not exist.
-        unknownTools.push(name);
-        continue;
-      }
-      const nativeTool = this.dynamicTools.toNativeFunctionTool?.(tool);
-      if (nativeTool) addedNativeTools.push(nativeTool);
-      addedSelections.push({
-        name: tool.name,
-        category: tool.category || 'uncategorized',
-        executionType: tool.execution_type || tool.executionType || tool.type || 'unknown',
-        source: tool.source || null,
-      });
-      advertisedNames.add(name);
-      addedTools.push(name);
-    }
-
-    if (addedTools.length === 0) return { ...unavailable, unknownTools };
-
-    // Append rather than rebuild: the existing entries keep their order so only
-    // the tail of the request prefix changes.
-    this.currentNativeTools = [...(this.currentNativeTools || []), ...addedNativeTools];
-    this.lastSystemPromptMetadata.selectedTools = [...advertised, ...addedSelections];
-    if (Number.isFinite(this.lastSystemPromptMetadata.selectedToolCount)) {
-      this.lastSystemPromptMetadata.selectedToolCount += addedTools.length;
-    }
-    state.toolExpansionAttempts = (state.toolExpansionAttempts || 0) + 1;
-
-    console.log(
-      `[Tool Expansion] Advertised ${addedTools.length} additional tool(s) mid-request: ${addedTools.join(', ')} ` +
-        `(attempt ${state.toolExpansionAttempts}/${MAX_TOOL_EXPANSIONS_PER_TURN})`
-    );
-    return { expanded: true, addedTools, unknownTools };
+  expandAdvertisedToolsForRejectedCalls(responseAnalysis, toolExecutionState) {
+    return chatModules.ToolCallReview.expandAdvertisedToolsForRejectedCalls(this, responseAnalysis, toolExecutionState);
   }
 
-  /** Protocol message telling the model that a previously missing tool is now callable. */
-  buildToolAvailabilityMessage(addedTools, nativeFunctionCalling = true) {
-    const nativeNames = new Set(nativeFunctionCalling ? this.currentNativeTools.map(tool => tool.function.name) : []);
-    const inlineSchemas = addedTools
-      .filter(name => !nativeNames.has(name))
-      .map(name => {
-        const tool = this.dynamicTools.getToolDefinition(name);
-        return `${name} parameters: ${this.dynamicTools.formatParameterList(tool)}`;
-      });
-    return (
-      `[Tool Availability]\n` +
-      `${addedTools.join(', ')} ${addedTools.length === 1 ? 'is' : 'are'} now available for this request. ` +
-      `No calls from that batch executed. Resubmit the intended calls using the available tools.` +
-      (inlineSchemas.length ? `\nUse JSON tool calls for these schemas:\n${inlineSchemas.join('\n')}` : '')
-    );
+  buildToolAvailabilityMessage(addedTools, nativeFunctionCalling) {
+    return chatModules.ToolCallReview.buildToolAvailabilityMessage(this, addedTools, nativeFunctionCalling);
   }
 
   shouldRecoverBeforeToolExecution(responseAnalysis) {
-    const stopReason = String(responseAnalysis?.stopReason || '').toLowerCase();
-    const refusal =
-      responseAnalysis?.refusal ||
-      responseAnalysis?.isRefusal ||
-      /refusal|safety|content_filter|blocked|prohibited|recitation|blocklist|spii/.test(stopReason);
-    const incomplete = /length|max_tokens|max_output_tokens|model_context_window_exceeded|incomplete/.test(stopReason);
-    const toolProtocolError = /malformed_function_call|unexpected_tool_call|tool_(?:use_)?error/.test(stopReason);
-    return Boolean(
-      refusal ||
-      incomplete ||
-      toolProtocolError ||
-      stopReason === 'pause_turn' ||
-      (responseAnalysis?.invalidToolCalls || []).length > 0
-    );
+    return chatModules.ToolCallReview.shouldRecoverBeforeToolExecution(responseAnalysis);
   }
 
   isReadOnlyToolForInformationalRequest(toolName) {
-    const readOnlyPolicyNames = new Set(['search', 'analysis', 'state', 'external_api']);
-    const readOnlyTools = new Set([
-      'find_gene_by_name',
-      'search_features',
-      'search_annotations',
-      'get_current_state',
-      'get_genome_info',
-      'get_file_info',
-      'get_sequence',
-      'get_coding_sequence',
-      'design_primers',
-      'calculate_primer_properties',
-      'find_primer_binding_sites',
-      'list_primers',
-    ]);
-    if (readOnlyTools.has(toolName)) return true;
-    if (this.isRetrievalOnlyToolName(toolName)) return true;
-    const policyName = this.services?.context
-      ?.getToolExecutionPolicy?.()
-      ?.capabilityPolicy?.getPolicyForTool?.(toolName)?.name;
-    return readOnlyPolicyNames.has(policyName);
+    return chatModules.ToolCallReview.isReadOnlyToolForInformationalRequest(this, toolName);
   }
 
-  // Retrieval-only tools cannot mutate application state, so answering an
-  // informational request with one is always safe. Naming is the reliable
-  // signal: the capability policy groups tools by feature area rather than by
-  // effect, so get_clipboard_content sits under sequence_editing_actions and
-  // get_chromosome_list is absent from the table entirely.
   isRetrievalOnlyToolName(toolName) {
-    const name = String(toolName || '');
-    const retrievalVerb = /^(?:get|list|search|find|calc|calculate|compute|count|describe|inspect|read|detect)$/;
-    const segments = name.split('_');
-    // Bare retrieval tools (get_genome_info) and namespaced ones where the
-    // provider prefixes the verb (blast_get_installation_status,
-    // uniprot_get_protein, blast_list_databases).
-    if (retrievalVerb.test(segments[0])) return true;
-    if (segments.length > 2 && retrievalVerb.test(segments[1])) return true;
-    return /_(?:analysis|status)$/.test(name);
+    return chatModules.ToolCallReview.isRetrievalOnlyToolName(toolName);
   }
 
   getToolCallRequestMismatchReason(toolCall, originalMessage) {
-    if (
-      ['simulate_gel_electrophoresis', 'toggle_gel_electrophoresis'].includes(toolCall?.tool_name) &&
-      this.getSequentialRequestClauses(originalMessage).length === 1
-    ) {
-      const operation = this.getRequestedGelOperation(originalMessage);
-      const handle = toolCall.parameters?.gelWindowId;
-      if (
-        operation?.tool === toolCall.tool_name &&
-        toolCall.parameters?.action !== 'list' &&
-        ((operation.update && !handle) || (operation.gelWindowId && operation.gelWindowId !== handle))
-      ) {
-        return 'Pass the gelWindowId of the requested gel window.';
-      }
-    }
-    if (toolCall?.tool_name !== 'select_gene') return null;
-    const requestedSelection = this.getRequestedGeneSelection(originalMessage);
-    if (!requestedSelection) {
-      return 'select_gene does not match the selection target in the current request';
-    }
-    if (!requestedSelection.geneName) return null;
-
-    const parameters = toolCall.parameters || {};
-    const selectedGene = parameters.geneName || parameters.gene_name || parameters.name;
-    if (typeof selectedGene !== 'string' || selectedGene.toLowerCase() !== requestedSelection.geneName.toLowerCase()) {
-      return `select_gene target does not match the requested gene ${requestedSelection.geneName}`;
-    }
-    return null;
+    return chatModules.ToolCallReview.getToolCallRequestMismatchReason(this, toolCall, originalMessage);
   }
 
   isInterimActionResponse(responseText) {
-    if (!responseText || typeof responseText !== 'string') return false;
-    const text = responseText.toLowerCase();
-    const planningLanguage =
-      /\b(i(?:'|’)ll|i\s+will|let\s+me|i(?:'|’)m\s+going\s+to|i\s+need\s+to|i\s+can\s+start\s+by|first,?\s+i)\b/.test(
-        text
-      );
-    const actionLanguage =
-      /\b(?:us(?:e|ing)|call(?:ing)?|search(?:ing)?|find(?:ing)?|locat(?:e|ing)|select(?:ing)?|navigat(?:e|ing)|open(?:ing)?|load(?:ing)?|fetch(?:ing)?|run(?:ning)?|calculat(?:e|ing)|analy[sz](?:e|ing)|check(?:ing)?|retriev(?:e|ing)|execut(?:e|ing))\b/.test(
-        text
-      );
-    const chinesePlanning =
-      /(我会|我将|让我|接下来|首先).{0,24}(使用|调用|搜索|查找|定位|选择|导航|打开|加载|运行|计算|分析|执行)/.test(
-        responseText
-      );
-    return (planningLanguage && actionLanguage) || chinesePlanning;
+    return chatModules.TurnRequirements.isInterimActionResponse(responseText);
   }
 
-  // The verbs the app's own tools are named after. A gap here is not cosmetic:
-  // requestRequiresToolExecution anchors on the leading verb, so a request whose
-  // first word is missing from this list is read as informational and every
-  // state-changing call the model makes for it is suppressed unexecuted.
-  // "take a screenshot of all tracks" was refused this way until "take" was
-  // listed. The everyday verbs at the end (take, display, plot, go, make, ...)
-  // also read as plain English, so requestRequiresToolExecution additionally
-  // demands app or genomics context for them: "take a break" stays a chat.
   getActionVerbPattern() {
-    return '(?:select|highlight|choose|pick|activate|set|open|close|switch|navigate|jump|zoom|pan|scroll|search|find|locate|detect|identify|load|import|export|download|save|archive|delete|create|add|remove|clear|cut|edit|update|modify|rename|replace|apply|configure|calculate|compute|analy[sz]e|assess|predict|translate|align|run|execute|start|stop|pause|resume|show|hide|toggle|expand|collapse|view|check|change|fetch|get|list|retrieve|filter|sort|extract|annotate|compare|convert|summari[sz]e|generate|perform|design|simulate|copy|paste|insert|bookmark|restore|reset|capture|snapshot|install|uninstall|enable|disable|validate|merge|rollback|reject|cancel|resolve|assign|decompose|balance|optimize|retry|take|display|render|plot|draw|visuali[sz]e|print|go|move|make)';
+    return chatModules.TurnRequirements.getActionVerbPattern();
   }
 
   getRequestedGelOperation(query) {
-    const message = String(query || '').toLowerCase();
-    const handles = new Set(message.match(/\bgel-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/g));
-    const gelWindowId = handles.size === 1 ? [...handles][0] : undefined;
-    const namesGel = handles.size > 0 || /\b(?:gels?|electrophoresis|agarose)\b|凝胶|电泳|琼脂糖/.test(message);
-    const displaySetting =
-      /\b(?:ladder|marker lane|stain(?:ing)?|colou?r scheme|concentration)\b|梯度|标准品|染色|颜色|浓度/.test(message);
-    const refersBack =
-      /\b(?:it|that one|(?:the )?(?:first|second|last|previous) one)\b|把它|(?:这|那|第[一二三四五\d]+)[个张]|上一[个张]/.test(
-        message
-      );
-    const followsGel = Boolean(
-      refersBack &&
-      this.services?.gel?.gelWindows?.size &&
-      (displaySetting ||
-        /\b(?:gels?|electrophoresis|agarose)\b|凝胶|电泳|琼脂糖/i.test(
-          String(this.chatHistory?.findLast(item => item.role === 'assistant')?.content || '')
-        ))
-    );
-    if (!namesGel && !followsGel) return null;
-
-    if (/\bsimulate(?:_gel_electrophoresis)?\b|模拟|\b(?:create|run|visuali[sz]e)\b.*?\bgels?\b/.test(message)) {
-      return { tool: 'simulate_gel_electrophoresis', update: handles.size > 0, gelWindowId };
-    }
-    if (
-      /\b(?:edit|update|modify|change|rename|replace|set|make|configure)\b|编辑|更新|修改|改[为成]|换[为成]|重命名|设置/.test(
-        message
-      ) ||
-      (displaySetting &&
-        /\b(?:show|hide|switch|use)\b|显示|隐藏|切换/.test(message) &&
-        !/\b(?:browser|list)\b|浏览器|列出/.test(message))
-    ) {
-      return { tool: 'simulate_gel_electrophoresis', update: true, gelWindowId };
-    }
-    if (/\b(?:list|which)\b|列出|有哪些/.test(message) && !displaySetting) {
-      return { tool: 'toggle_gel_electrophoresis', action: 'list' };
-    }
-    if (/\b(?:close|hide)\b|关闭|隐藏/.test(message)) {
-      return { tool: 'toggle_gel_electrophoresis', action: 'close', gelWindowId };
-    }
-    if (/\btoggle\b|切换/.test(message) && !displaySetting) {
-      return { tool: 'toggle_gel_electrophoresis', action: 'toggle', gelWindowId };
-    }
-    if (
-      /\b(?:reopen|open)\b|重新打开|打开/.test(message) ||
-      ((gelWindowId || followsGel || /\b(?:windows?|dialogs?)\b|窗口/.test(message)) && /\bshow\b|显示/.test(message))
-    ) {
-      return { tool: 'toggle_gel_electrophoresis', action: 'open', gelWindowId };
-    }
-    return null;
+    return chatModules.TurnRequirements.getRequestedGelOperation(this, query);
   }
 
-  requestRequiresToolExecution(originalMessage, responseText = '') {
-    if (this.isInstructionalRequest(originalMessage) || ChatRequestLanguage.isNegative(originalMessage)) return false;
-    const source = ChatRequestLanguage.normalizeChinese(ChatRequestLanguage.maskQuoted(originalMessage)).trim();
-    const message = source.toLowerCase();
-    const actionVerb = this.getActionVerbPattern();
-    const actionRequest =
-      new RegExp(`^(?:please\\s+|kindly\\s+)?${actionVerb}\\b`).test(message) ||
-      new RegExp(`\\b(?:can|could|would)\\s+you\\s+(?:please\\s+)?${actionVerb}\\b`).test(message) ||
-      new RegExp(`\\b(?:i\\s+(?:want|need)\\s+you\\s+to|help\\s+me(?:\\s+to)?|kindly)\\s+${actionVerb}\\b`).test(
-        message
-      ) ||
-      new RegExp(
-        `\\bi\\s+(?:want|need)\\s+to\\s+${actionVerb}\\b|\\bi\\s+would\\s+like\\s+(?:you\\s+)?to\\s+${actionVerb}\\b|\\bi(?:'|’)d\\s+like\\s+(?:you\\s+)?to\\s+${actionVerb}\\b`
-      ).test(message) ||
-      /\b(?:i\s+(?:want|need)|please\s+have)\s+.+?\b(?:selected|highlighted|activated)\b/.test(message) ||
-      /\bmake\s+.+?\b(?:the\s+)?(?:active\s+gene|active\s+selection|selected|highlighted)\b/.test(message) ||
-      /^(?:选择|选中|高亮|打开|关闭|切换|导航|跳转|缩放|放大|缩小|列出|查看|搜索|查找|定位|加载|载入|导入|导出|保存|删除|创建|新建|添加|移除|编辑|更新|设置|计算|分析|翻译|运行|显示|隐藏|获取|设计|模拟|复制|粘贴|插入|截图|截取|绘制|展示)/.test(
-        ChatRequestLanguage.stripChineseLead(source)
-      ) ||
-      Boolean(ChatRequestLanguage.workspaceAction(originalMessage));
-    const knowledgeAction = /\b(?:calculate|compute|analy[sz]e|show)\b/.test(message);
-    const contextRequiredAction =
-      /\b(?:calculate|compute|analy[sz]e|assess|predict|show|find|search|locate|open|fetch|retrieve|take|display|render|plot|draw|visuali[sz]e|print|go|move|make)\b/.test(
-        message
-      );
-    const genomicsOrAppContext =
-      /\b(?:genomes?|genes?|dna|rna|sequences?|annotations?|features?|chromosomes?|tracks?|tabs?|windows?|files?|images?|primers?|proteins?|blast|tools?|codons?|gc|domains?|motifs?|regions?|positions?|views?|browsers?|states?|tasks?|actions?|bookmarks?|settings?|themes?|styles?|modes?|models?|providers?|options?|sidebars?|panels?|banners?|modals?|plugins?|workflows?|benchmarks?|databases?|uniprot|interpro|reports?|screenshots?|director(?:y|ies)|folders?|reads?|variants?|wig|operons?|fasta|genbank|bed|gff|vcf|molecular|translations?|snapshots?|plasmids?)\b/.test(
-        message
-      ) ||
-      /(?:基因组|基因|序列|注释|染色体|轨道|标签页|文件|引物|蛋白|区域|位置|视图|状态|任务|设置|数据库|截图|目录|变异|操纵子)/.test(
-        source
-      );
-    const conceptualKnowledgeRequest =
-      /\b(?:why|explain|role|essential|function|importance|meaning|how[\s\S]{0,40}\bworks?)\b/.test(message) &&
-      !/\b(?:current|loaded|this\s+(?:genome|sequence|gene)|gc|codon|molecular\s+weight|domains?|motifs?|primers?|length|coordinates?|frequency|entropy|restriction|blast)\b/.test(
-        message
-      );
-    const clarification =
-      /\b(?:which|what|where|when|how many|do you mean|should i|would you like|can you provide)[^?]*\?\s*$/i.test(
-        responseText.trim()
-      ) ||
-      /\b(?:please|could you)\s+(?:specify|provide|choose|clarify)\b/i.test(responseText) ||
-      /(?:哪一个|哪个|什么|哪里|是否|请提供|请指定|请选择|需要您|需要你).*[？?]\s*$/.test(responseText);
-    if (!clarification && this.getRequestedGelOperation(message)) return true;
-    return (
-      actionRequest &&
-      (!contextRequiredAction || genomicsOrAppContext) &&
-      (!knowledgeAction || (genomicsOrAppContext && !conceptualKnowledgeRequest)) &&
-      !clarification
+  requestRequiresToolExecution(originalMessage, responseText) {
+    return chatModules.TurnRequirements.requestRequiresToolExecution(
+      this,
+      ChatRequestLanguage,
+      originalMessage,
+      responseText
     );
   }
 
-  /**
-   * True when the request as a whole, or any step within it, asks for an action.
-   *
-   * requestRequiresToolExecution anchors on the first verb of the text it is
-   * given, which is right for a single-step request but wrong for a workflow:
-   * "Detect the type of X, run a search, then export the results" hinged
-   * entirely on whether "detect" happened to be in the verb list, and when it
-   * was not, every state-changing step after it was suppressed as if the user
-   * had only asked a question. Checking the clauses too means one unfamiliar
-   * leading verb can no longer disarm the rest of the workflow.
-   */
-  requestRequiresToolExecutionAnywhere(originalMessage, responseText = '') {
-    if (this.requestRequiresToolExecution(originalMessage, responseText)) return true;
-    if (this.isInstructionalRequest(originalMessage)) return false;
-    return this.getSequentialActionRequirements(originalMessage).actionableClauseCount > 0;
+  requestRequiresToolExecutionAnywhere(originalMessage, responseText) {
+    return chatModules.TurnRequirements.requestRequiresToolExecutionAnywhere(this, originalMessage, responseText);
   }
 
   getRequestedGeneSelection(originalMessage) {
-    const message = ChatRequestLanguage.normalizeChinese(originalMessage);
-    const token = '([A-Za-z][A-Za-z0-9_.-]*)';
-    const explicitPatterns = [
-      new RegExp(
-        `\\b(?:select(?:\\s+and\\s+highlight)?|highlight|choose|pick|activate)\\s+(?:the\\s+)?gene\\s+(?:(?:named|called)\\s+)?${token}\\b`,
-        'i'
-      ),
-      new RegExp(`\\b(?:select|highlight|choose|pick|activate)\\s+(?:the\\s+)?${token}\\s+gene\\b`, 'i'),
-      new RegExp(`\\bset\\s+(?:the\\s+)?(?:active|current|selected)\\s+gene\\s+(?:to|as)\\s+${token}\\b`, 'i'),
-      new RegExp(`\\bmake\\s+${token}\\s+(?:the\\s+)?(?:active|current|selected)\\s+gene\\b`, 'i'),
-    ];
-    for (const pattern of explicitPatterns) {
-      const match = message.match(pattern);
-      if (match && !/^(?:all|every|multiple|current|active|selected|gene)$/i.test(match[1])) {
-        return { geneName: match[1] };
-      }
-    }
-
-    if (
-      /\b(?:select|highlight|choose|pick|activate)\s+(?:the\s+)?(?:(?:active|current|selected)\s+)?gene\b/i.test(
-        message
-      ) ||
-      /(?:选择|选中|高亮)(?:当前|活跃|选定)?基因(?:\s*[:：]?\s*([A-Za-z][A-Za-z0-9_.-]*))?/.test(message)
-    ) {
-      const chineseTarget = message.match(
-        /(?:选择|选中|高亮)(?:当前|活跃|选定)?基因(?:\s*[:：]?\s*([A-Za-z][A-Za-z0-9_.-]*))?/
-      )?.[1];
-      return { geneName: chineseTarget || null };
-    }
-
-    const chineseSuffixTarget = message.match(/(?:选择|选中|高亮)\s*([A-Za-z][A-Za-z0-9_.-]*)\s*基因/)?.[1];
-    if (chineseSuffixTarget) return { geneName: chineseSuffixTarget };
-
-    const shorthandMatch = message.match(
-      /\b(?:select|highlight|choose|pick|activate)\s+(?:the\s+)?([A-Za-z][A-Za-z0-9_.-]*)\b/i
-    );
-    if (!shorthandMatch) return null;
-
-    const nonGeneSelectionTarget =
-      /\b(?:all|every|multiple|primers?|themes?|styles?|modes?|models?|providers?|options?|items?|tabs?|tracks?|files?|regions?|sequences?|annotations?|features?|chromosomes?|positions?|colou?rs?|accents?|presets?|dna|rna|proteins?)\b/i.test(
-        message
-      );
-    if (nonGeneSelectionTarget) return null;
-
-    const shorthandToken = shorthandMatch[1];
-    const looksLikeGeneSymbol = /[A-Z0-9]/.test(shorthandToken.substring(1));
-    const looksLikeProviderName = /^(?:gpt|claude|gemini|llama|qwen|deepseek|openai|anthropic)/i.test(shorthandToken);
-
-    return !looksLikeProviderName && looksLikeGeneSymbol ? { geneName: shorthandToken } : null;
+    return chatModules.TurnRequirements.getRequestedGeneSelection(ChatRequestLanguage, originalMessage);
   }
 
   isGeneSelectionRequest(originalMessage) {
-    return Boolean(this.getRequestedGeneSelection(originalMessage));
+    return chatModules.TurnRequirements.isGeneSelectionRequest(this, originalMessage);
   }
 
   getRequestedGeneDisplay(actionText) {
-    const message = String(actionText || '')
-      .trim()
-      .replace(/[.!?。！？]+$/, '');
-    const identifier = '["\'“‘]?([A-Za-z0-9][A-Za-z0-9_.-]*)["\'”’]?';
-    const verb = '\\b(?:show|display)\\s+(?:me\\s+)?(?:the\\s+)?';
-    const view = '(?:\\s+region)?(?:\\s+in\\s+(?:the\\s+)?(?:genome\\s+)?(?:browser|view))?$';
-    const patterns = [
-      new RegExp(`${verb}${identifier}\\s+gene${view}`, 'i'),
-      new RegExp(`${verb}gene\\s+(?:(?:named|called)\\s+)?${identifier}${view}`, 'i'),
-      new RegExp(`^(?:(?:请|帮我|麻烦)\\s*)?(?:显示|展示)\\s*${identifier}\\s*基因$`),
-      new RegExp(`^(?:(?:请|帮我|麻烦)\\s*)?(?:显示|展示)\\s*基因\\s*[:：]?\\s*${identifier}$`),
-    ];
-    const target = patterns
-      .map(pattern => message.match(pattern)?.[1])
-      .find(Boolean)
-      ?.toLowerCase();
-    if (
-      /^(?:all|any|active|current|selected|details?|info(?:rmation)?|track|panel|sequence|region|expression|annotation)$/.test(
-        target || ''
-      )
-    ) {
-      return null;
-    }
-    return target || null;
+    return chatModules.TurnRequirements.getRequestedGeneDisplay(actionText);
   }
 
   matchesGeneNavigationTarget(record, target) {
-    const result = record?.resultSummary;
-    if (result?.executed === false) return false;
-    const gene = result?.gene;
-    const qualifiers = gene?.feature?.qualifiers;
-    const identifiers = [gene?.name, gene?.locusTag, qualifiers?.gene, qualifiers?.locus_tag]
-      .flat()
-      .filter(value => typeof value === 'string' && value.length > 0);
-    if (identifiers.length === 0) {
-      // Older tool results can omit the resolved annotation.
-      const params = record?.normalizedParameters || record?.parameters || {};
-      identifiers.push(params.geneName || params.gene_name || params.identifier || params.name);
-    }
-    return identifiers.some(value => typeof value === 'string' && value.trim().toLowerCase() === target);
+    return chatModules.TurnRequirements.matchesGeneNavigationTarget(record, target);
   }
 
   getSequentialRequestClauses(originalMessage) {
-    const actionVerb = this.getActionVerbPattern();
-    return ChatRequestLanguage.splitOutsideQuotes(
-      originalMessage,
-      new RegExp(
-        `[ \\t]*(?:${ChatRequestLanguage.localizedSequence.source}|[,;，；]\\s*(?:(?:and\\s+)?then\\s+)?|\\b(?:and\\s+then|then|after\\s+that|followed\\s+by|next|finally)\\b|\\band(?=\\s+(?:please\\s+)?${actionVerb}\\b)|[。\\n])[ \\t]*`,
-        'giu'
-      )
-    ).reduce((clauses, clause, index, all) => {
-      // “Select and highlight gene X” is one effect, with the target in its second part.
-      if (index > 0 && /\bselect$/i.test(all[index - 1]) && /^highlight\s+(?:the\s+)?gene\b/i.test(clause)) {
-        clauses[clauses.length - 1] = `${clauses.at(-1)} and ${clause}`;
-      } else {
-        clauses.push(clause);
-      }
-      return clauses;
-    }, []);
+    return chatModules.TurnRequirements.getSequentialRequestClauses(this, ChatRequestLanguage, originalMessage);
   }
 
-  /**
-   * Match a tool by the verb that says what it does, wherever that verb sits.
-   *
-   * Tool names in this app are namespaced by provider - blast_create_database,
-   * blast_search_local, uniprot_get_annotation - so the acting verb is often not
-   * the first segment. Anchoring on the first segment made the effect table blind
-   * to every namespaced tool, which read as "the model never did what was asked"
-   * for whole BLAST workflows that had in fact run start to finish.
-   */
   verbToolMatcher(...verbs) {
-    const pattern = new RegExp(`(?:^|_)(?:${verbs.join('|')})_`);
-    return toolName => pattern.test(String(toolName || ''));
+    return chatModules.TurnRequirements.verbToolMatcher(...verbs);
   }
 
-  /**
-   * The part of a clause that says what to do, without the trailing phrase that
-   * says why.
-   *
-   * "perform an InterPro domain analysis to identify key domains" asks for one
-   * effect, the analysis. Reading the goal phrase as the effect demands a tool
-   * matching "identify", which no analysis tool is named for, so the request can
-   * never be satisfied: every finished answer is bounced back for repair, the
-   * model re-runs the analysis it already ran, and the turn burns its whole
-   * budget. Only unambiguous goal wording is stripped, so "jump to gene lacZ"
-   * and "switch to tab 2" keep naming their own action.
-   */
   stripClausePurposePhrase(clause) {
-    const text = String(clause || '').trim();
-    const goalVerb =
-      'identify|detect|determine|find|locate|check|verify|confirm|see|understand|' +
-      'characteri[sz]e|reveal|assess|evaluate|obtain|discover|explore|examine|study|compare|validate';
-    const purposeMarker = new RegExp(`\\s+(?:in order to|so as to|so that|to\\s+(?:${goalVerb})\\b)`, 'i');
-
-    const match = text.match(purposeMarker);
-    if (!match || match.index === undefined || match.index === 0) return text;
-    return text.slice(0, match.index).trim();
+    return chatModules.TurnRequirements.stripClausePurposePhrase(clause);
   }
 
-  getRequestClauseEffectRequirement(clause, inheritedDomain = '') {
-    const fullClause = String(clause || '').trim();
-    const mainAction = this.stripClausePurposePhrase(fullClause);
-
-    if (mainAction && mainAction !== fullClause) {
-      const mainRequirement = this.deriveClauseEffectRequirement(mainAction, fullClause, inheritedDomain);
-      if (mainRequirement) return mainRequirement;
-    }
-
-    return this.deriveClauseEffectRequirement(fullClause, fullClause, inheritedDomain);
+  getRequestClauseEffectRequirement(clause, inheritedDomain) {
+    return chatModules.TurnRequirements.getRequestClauseEffectRequirement(this, clause, inheritedDomain);
   }
 
-  deriveClauseEffectRequirement(actionText, fullClause, inheritedDomain = '') {
-    const text = String(fullClause || '').trim();
-    const message = ChatRequestLanguage.normalizeChinese(ChatRequestLanguage.maskQuoted(actionText))
-      .trim()
-      .toLowerCase();
-    const contextMessage = `${message} ${inheritedDomain}`.trim();
-    const verbTool = (...verbs) => this.verbToolMatcher(...verbs);
-    const requirement = (capability, matcher, repeatToolName = capability) => ({
-      capability,
-      matcher,
-      // Kept so a repair prompt can quote the step the user actually asked for.
-      // Several capabilities map to more than one tool (update_annotation and
-      // edit_annotation both satisfy edit_annotation), so naming one of them
-      // would steer the model toward an arbitrary choice; its own wording will not.
-      clause: text,
-      count: this.getRequestedExecutionCountFallback(text, repeatToolName),
-    });
-
-    const workspaceTool = ChatRequestLanguage.workspaceAction(actionText);
-    if (workspaceTool) return requirement(workspaceTool, name => name === workspaceTool);
-
-    const gel = this.getRequestedGelOperation(contextMessage);
-    if (gel) {
-      return requirement(gel.tool, (toolName, record) => {
-        if (toolName !== gel.tool) return false;
-        const parameters = record?.normalizedParameters || record?.parameters || {};
-        if (gel.gelWindowId && parameters.gelWindowId !== gel.gelWindowId) return false;
-        if (gel.update) return typeof parameters.gelWindowId === 'string';
-        if (gel.action) return parameters.action === gel.action;
-        return !parameters.gelWindowId;
-      });
-    }
-
-    if (
-      /^(?:(?:please|kindly)\s+)?(?:list|show)\s+(?:me\s+)?(?:the\s+)?(?:all\s+)?available\s+tools(?:\s+in\s+(?:the\s+)?(?:codexomics(?:\s+system)?|system))?[.!?]*$/.test(
-        message
-      )
-    ) {
-      return requirement(
-        'list_available_tools',
-        (toolName, record) =>
-          toolName === 'list_available_tools' &&
-          !record?.parameters?.category &&
-          !record?.parameters?.userQuery &&
-          !record?.parameters?.tool_name &&
-          !record?.parameters?.query
-      );
-    }
-
-    // "Remove the highlight spanning 110000 to 112000" names a highlight as the
-    // object being removed, not as the action. Read as the verb, the clause
-    // demanded a select_/highlight_ tool that remove_highlight can never match,
-    // so a removal that had already succeeded was sent back for repair until the
-    // model reached for clear_highlights and wiped every other highlight too.
-    if (
-      /\b(?:remove|delete|clear|erase|drop|unhighlight)\b|(?:删除|移除|清除|取消)/.test(message) &&
-      /\bhighlight(?:s|ed|ing)?\b|高亮/.test(message)
-    ) {
-      return requirement(
-        'remove_highlight',
-        toolName => toolName === 'remove_highlight' || toolName === 'clear_highlights',
-        'remove_highlight'
-      );
-    }
-
-    const requestedGeneSelection = this.getRequestedGeneSelection(text);
-    if (requestedGeneSelection) {
-      return requirement(
-        'gene_selection',
-        (toolName, record) => {
-          if (toolName !== 'select_gene') return false;
-          if (!requestedGeneSelection.geneName) return true;
-          const parameters = record?.normalizedParameters || record?.parameters || {};
-          const selectedGene = parameters.geneName || parameters.gene_name || parameters.name;
-          return (
-            typeof selectedGene === 'string' &&
-            selectedGene.toLowerCase() === requestedGeneSelection.geneName.toLowerCase()
-          );
-        },
-        'select_gene'
-      );
-    }
-    if (/\b(?:select|highlight|choose|pick|activate)\b|(?:选择|选中|高亮)/.test(message)) {
-      return requirement('selection', verbTool('select', 'highlight', 'switch', 'set'), 'select_sequence_region');
-    }
-    const displayedGene = this.getRequestedGeneDisplay(actionText);
-    if (displayedGene) {
-      return {
-        ...requirement(
-          'show_gene',
-          (toolName, record) =>
-            (toolName === 'jump_to_gene' || toolName === 'zoom_to_gene') &&
-            this.matchesGeneNavigationTarget(record, displayedGene)
-        ),
-        target: displayedGene,
-      };
-    }
-    const trackVisibility = message.match(
-      /\b(hide|show|toggle(?:\s+(?:off|on))?)\s+(?:the\s+)?(blast(?:\s+results?)?|gc(?:[\s_-]+content)?|variants?)\s+track\b/
+  deriveClauseEffectRequirement(actionText, fullClause, inheritedDomain) {
+    return chatModules.TurnRequirements.deriveClauseEffectRequirement(
+      this,
+      ChatRequestLanguage,
+      actionText,
+      fullClause,
+      inheritedDomain
     );
-    if (trackVisibility) {
-      const [, action, requestedTrack] = trackVisibility;
-      const track = requestedTrack.startsWith('gc') ? 'gc' : requestedTrack.startsWith('blast') ? 'blast' : 'variants';
-      const names = {
-        gc: ['gc', 'gc_content', 'gccontent'],
-        blast: ['blast', 'blast_results'],
-        variants: ['variants'],
-      }[track];
-      return requirement(
-        `${track}_track_visibility`,
-        (toolName, record) => {
-          const parameters = record?.parameters || {};
-          if (toolName !== 'toggle_track') return false;
-          const name = String(parameters.track_name ?? parameters.trackName ?? '')
-            .toLowerCase()
-            .replace(/[\s-]+/g, '_');
-          if (!names.includes(name)) return false;
-          if (action === 'toggle') return parameters.action === 'toggle' && parameters.visible === undefined;
-          const visible = action === 'show' || action === 'toggle on';
-          return (
-            parameters.visible === visible ||
-            (parameters.visible === undefined && parameters.action === (visible ? 'show' : 'hide'))
-          );
-        },
-        'toggle_track'
-      );
-    }
-    if (
-      /\b(?:check|get|inspect)\b/.test(message) &&
-      /\b(?:track status|(?:visibility )?status of (?:all )?tracks)\b/.test(message)
-    ) {
-      const capability = /\bagain\b/.test(message) ? 'track_status_recheck' : 'track_status';
-      return requirement(capability, toolName => toolName === 'get_track_status');
-    }
-    if (/\b(?:restore|expand)\s+(?:the\s+)?(?:minimized\s+)?chat\s*box\b/.test(message)) {
-      return requirement(
-        'restore_chatbox',
-        (toolName, record) =>
-          /^(?:utility_)?set_chatbox_minimized$/.test(toolName) &&
-          ['restore', 'maximize', 'expand', 'unminimize'].includes(record?.parameters?.action),
-        'set_chatbox_minimized'
-      );
-    }
-    if (
-      /\b(?:open|view)\b/.test(message) &&
-      /\bmarkdown\s+(?:file|document|viewer)\b|\.(?:md|markdown)\b/.test(message)
-    ) {
-      return requirement('view_markdown', toolName => toolName === 'view_markdown_file', 'view_markdown_file');
-    }
-    if (
-      /\b(?:create|add|open)\b|(?:创建|添加|打开)/.test(message) &&
-      /\b(?:tabs?|windows?)\b|标签页|窗口/.test(contextMessage)
-    ) {
-      return requirement('open_tab', toolName => toolName === 'open_new_tab', 'open_new_tab');
-    }
-    const addedObject = message.match(/\badd\s+(.+?)(?=\s+(?:to|into|for)\b|$)/s)?.[1] || '';
-    // In a design-then-save request, "them" can refer to the preceding primer pair.
-    const libraryReference = message.match(
-      /\b(?:add|save)\s+(it|this|that|them|these|those|both(?:\s+of\s+them)?)\s+(?:to|into|in)\s+(?:(?:the|my|our)\s+)?(?:primer\s+)?lib(?:rary)?\b/
-    );
-    const refersToPrimers = inheritedDomain === 'primer' && libraryReference;
-    if (
-      refersToPrimers ||
-      /\bprimers?\b/.test(addedObject) ||
-      /添加(?:两条|设计好的)?引物/.test(message) ||
-      (/\bsave\b|保存/.test(message) && /\bprimers?\b|引物/.test(contextMessage))
-    ) {
-      const save = requirement('save_primer', toolName => toolName === 'save_primer');
-      const refersToPair = refersToPrimers && /^(?:them|these|those|both)\b/.test(libraryReference[1]);
-      if (refersToPair || /\b(?:both\s+(?:designed\s+)?|designed\s+)primers\b/.test(message)) {
-        save.count = Math.max(2, save.count);
-      }
-      return save;
-    }
-    if (/\b(?:create|add)\b|(?:创建|添加)/.test(message) && /\bannotations?\b|注释/.test(contextMessage)) {
-      return requirement(
-        'create_annotation',
-        toolName => /^(?:create_annotation|batch_create_annotations)$/.test(toolName),
-        'create_annotation'
-      );
-    }
-    if (
-      /\b(?:edit|update|modify|rename|apply)\b|(?:编辑|更新|修改|重命名|应用)/.test(message) &&
-      /\bannotations?\b|注释/.test(contextMessage)
-    ) {
-      return requirement(
-        'edit_annotation',
-        toolName =>
-          /^(?:edit_annotation|update_annotation|bulk_update_annotations|apply_annotation_changeset)$/.test(toolName),
-        'edit_annotation'
-      );
-    }
-    if (/\b(?:delete|remove)\b|(?:删除|移除)/.test(message) && /\bannotations?\b|注释/.test(contextMessage)) {
-      return requirement(
-        'delete_annotation',
-        toolName => /^(?:delete_annotation|apply_annotation_changeset)$/.test(toolName),
-        'delete_annotation'
-      );
-    }
-    if (
-      /\b(?:insert|replace|cut|paste|delete)\b|(?:插入|替换|剪切|粘贴|删除)/.test(message) &&
-      /\bsequences?\b|序列/.test(contextMessage)
-    ) {
-      return requirement(
-        'edit_sequence',
-        toolName =>
-          /^(?:insert_sequence|replace_sequence|cut_sequence|paste_sequence|delete_sequence|execute_actions)$/.test(
-            toolName
-          ),
-        'execute_actions'
-      );
-    }
-    if (/\b(?:create|add|insert)\b|(?:创建|添加|插入)/.test(message)) {
-      return requirement('create', verbTool('create', 'add', 'insert'), 'create_annotation');
-    }
-    if (
-      /\b(?:edit|update|modify|rename|replace|apply|set|configure)\b|(?:编辑|更新|修改|重命名|替换|应用|设置|配置)/.test(
-        message
-      )
-    ) {
-      return requirement('edit', verbTool('edit', 'update', 'replace', 'apply', 'set', 'configure'), 'edit_annotation');
-    }
-    if (/\bsave\b|保存/.test(message) && /\bviews?\b|视图/.test(contextMessage)) {
-      return requirement('save_view', toolName => toolName === 'save_view_state', 'save_view_state');
-    }
-    if (/\b(?:save|archive)\b|(?:保存|归档)/.test(message)) {
-      return requirement('save', verbTool('save', 'archive'), 'save_view_state');
-    }
-    if (/\b(?:delete|remove|clear|uninstall)\b|(?:删除|移除|清除|卸载)/.test(message)) {
-      return requirement(
-        'delete',
-        toolName =>
-          verbTool('delete', 'remove', 'clear', 'uninstall')(toolName) || toolName === 'apply_annotation_changeset',
-        'delete_sequence'
-      );
-    }
-    if (/\b(?:export|download)\b|(?:导出|下载)/.test(message)) {
-      // Provider-namespaced tools put the verb in the middle of the name, so an
-      // anchored prefix silently fails to recognize blast_export_results as the
-      // export the user asked for.
-      //
-      // "download" is the user's word for it; the tools that do it are named
-      // fetch_/download_/save_. Matching only export_ left "download its
-      // AlphaFold 3D structure" unsatisfiable even though
-      // fetch_alphafold_structure had already downloaded it.
-      return requirement(
-        'export',
-        toolName => toolName === 'export_data' || verbTool('export', 'download', 'save', 'fetch')(toolName),
-        'export_data'
-      );
-    }
-    if (/\b(?:load|import)\b|(?:加载|导入)/.test(message)) {
-      return requirement('load', verbTool('load', 'import'), 'load_genome_file');
-    }
-    if (/\bopen\b|打开/.test(message)) {
-      const isTabRequest = /\b(?:tabs?|windows?)\b|标签页|窗口/.test(message);
-      return requirement(
-        isTabRequest ? 'open_tab' : 'open',
-        toolName => (isTabRequest ? toolName === 'open_new_tab' : verbTool('open', 'view')(toolName)),
-        isTabRequest ? 'open_new_tab' : 'open_image_file'
-      );
-    }
-    if (/\bclose\b|关闭/.test(message)) {
-      const isTabRequest = /\b(?:tabs?|windows?)\b|标签页|窗口/.test(message);
-      return requirement(
-        isTabRequest ? 'close_tab' : 'close',
-        toolName => (isTabRequest ? toolName === 'close_tab' : verbTool('close', 'hide')(toolName)),
-        isTabRequest ? 'close_tab' : 'close'
-      );
-    }
-    if (/\bswitch\b|切换/.test(message)) {
-      const isTabRequest = /\b(?:tabs?|windows?)\b|标签页|窗口/.test(message);
-      return requirement(
-        isTabRequest ? 'switch_tab' : 'switch',
-        toolName => (isTabRequest ? toolName === 'switch_to_tab' : verbTool('switch', 'set')(toolName)),
-        isTabRequest ? 'switch_to_tab' : 'switch'
-      );
-    }
-    if (/\bzoom\b|缩放/.test(message)) {
-      const direction = /\b(?:out|away)\b|缩小/.test(message) ? 'out' : /\bin\b|放大/.test(message) ? 'in' : null;
-      return requirement(
-        direction ? `zoom_${direction}` : 'zoom',
-        toolName => (direction ? toolName === `zoom_${direction}` : verbTool('zoom')(toolName)),
-        direction ? `zoom_${direction}` : 'zoom_in'
-      );
-    }
-    if (/\b(?:navigate|jump|pan|scroll)\b|(?:导航|跳转|平移|滚动)/.test(message)) {
-      const directionalTool = [
-        ['pan_right', /\bpan\s+right\b|向右平移/],
-        ['pan_left', /\bpan\s+left\b|向左平移/],
-        ['scroll_right', /\bscroll\s+right\b|向右滚动/],
-        ['scroll_left', /\bscroll\s+left\b|向左滚动/],
-      ].find(([, pattern]) => pattern.test(message))?.[0];
-      return requirement(
-        directionalTool || 'navigation',
-        toolName =>
-          directionalTool ? toolName === directionalTool : verbTool('navigate', 'jump', 'pan', 'scroll')(toolName),
-        directionalTool || 'navigate_to_position'
-      );
-    }
-    if (/\b(?:search|find|locate)\b|(?:搜索|查找|定位)/.test(message)) {
-      return requirement('search', verbTool('search', 'find', 'locate', 'get'), 'search_features');
-    }
-    if (/\b(?:detect|identify)\b|(?:检测|识别|鉴定)/.test(message)) {
-      return requirement('detect', verbTool('detect', 'identify'), 'blast_detect_sequence_type');
-    }
-    if (/\b(?:filter|sort)\b|(?:筛选|过滤|排序)/.test(message)) {
-      return requirement('filter', verbTool('filter', 'sort'), 'blast_filter_results');
-    }
-    if (/\btranslate\b|翻译/.test(message)) {
-      return requirement('translate', verbTool('translate'), 'translate_sequence');
-    }
-    // "run blast_search against nt" names a search, but \bsearch\b does not match
-    // inside blast_search, so the clause used to fall through to the generic
-    // execute rule and demand a run_-prefixed tool that does not exist.
-    if (/\bblast/.test(message)) {
-      return requirement('blast', toolName => /^blast_/.test(toolName), 'blast_search');
-    }
-    if (/\balign\b|比对/.test(message)) {
-      return requirement('align', verbTool('align', 'blast'), 'align');
-    }
-    if (/\b(?:calculate|compute)\b|计算/.test(message)) {
-      return requirement(
-        'calculate',
-        toolName => verbTool('calculate', 'compute', 'calc')(toolName) || /_analysis$/.test(toolName),
-        'calculate_molecular_weight'
-      );
-    }
-    // The noun forms matter as much as the verb: requests phrase this step as
-    // "perform a domain analysis" at least as often as "analyze the domains",
-    // and only the verb was recognized, so the noun form fell through to a rule
-    // that no analysis tool can satisfy.
-    if (/\b(?:analy[sz]e|analys[ei]s|assess(?:ment)?|predict(?:ion)?)\b|(?:分析|评估|预测)/.test(message)) {
-      return requirement(
-        'analysis',
-        toolName => verbTool('analy[sz]e', 'assess', 'predict')(toolName) || /_analysis$/.test(toolName),
-        'analyze'
-      );
-    }
-    if (/\bdesign\b|设计/.test(message)) {
-      return requirement('design', verbTool('design', 'create'), 'design_primers');
-    }
-    if (/\bvirtual_digest\b|\b(?:virtual(?: restriction)?|restriction) digest\b|虚拟酶切/.test(message)) {
-      return requirement('virtual_digest', toolName => toolName === 'virtual_digest');
-    }
-    if (
-      /\b(?:run|execute|start|stop|pause|resume|simulate|retry)\b|(?:运行|执行|启动|停止|暂停|恢复|模拟|重试)/.test(
-        message
-      )
-    ) {
-      return requirement(
-        'execute',
-        verbTool('run', 'execute', 'start', 'stop', 'pause', 'resume', 'simulate', 'virtual', 'retry'),
-        'execute_actions'
-      );
-    }
-    if (/\bcopy\b|复制/.test(message)) {
-      return requirement('copy', verbTool('copy'), 'copy_sequence');
-    }
-    if (/\bpaste\b|粘贴/.test(message)) {
-      return requirement('paste', verbTool('paste', 'insert'), 'paste_sequence');
-    }
-    if (/\b(?:show|hide|toggle)\b|(?:显示|隐藏)/.test(message)) {
-      return requirement('display', verbTool('show', 'hide', 'toggle', 'view', 'list', 'get'), 'show');
-    }
-    // "list the annotations", "get its history" and "review the results" are
-    // ordinary closing steps of a workflow. Leaving them unmapped used to make
-    // the whole request permanently unsatisfiable, so the model was asked to
-    // repair a request it had already carried out and then hard-failed.
-    if (/\b(?:fetch|retrieve|list|get|view|inspect|review)\b|(?:获取|列出|查看)/.test(message)) {
-      return requirement(
-        'retrieve',
-        verbTool('fetch', 'retrieve', 'get', 'list', 'search', 'describe', 'read'),
-        'list_annotations'
-      );
-    }
-
-    const directPrefixAction = message.match(
-      /\b(bookmark|restore|reset|capture|snapshot|install|uninstall|enable|disable|validate|merge|rollback|reject|cancel|resolve|assign|decompose|balance|optimize)\b/
-    )?.[1];
-    if (directPrefixAction) {
-      return requirement(
-        directPrefixAction,
-        toolName => toolName === directPrefixAction || verbTool(directPrefixAction)(toolName),
-        directPrefixAction
-      );
-    }
-
-    return null;
   }
 
   getRequestObjectDomain(clause) {
-    const message = ChatRequestLanguage.normalizeChinese(ChatRequestLanguage.maskQuoted(clause)).toLowerCase();
-    if (/\b(?:gels?|electrophoresis|agarose)\b|凝胶|电泳|琼脂糖/.test(message)) return 'gel';
-    if (/\bannotations?\b|注释/.test(message)) return 'annotation';
-    if (/\bsequences?\b|序列/.test(message)) return 'sequence';
-    if (/\bprimers?\b|引物/.test(message)) return 'primer';
-    if (/\bviews?\b|视图/.test(message)) return 'view';
-    if (/\b(?:tabs?|windows?)\b|标签页|窗口/.test(message)) return 'tab';
-    if (/\btracks?\b|轨道/.test(message)) return 'track';
-    if (/\bgenes?\b|基因/.test(message)) return 'gene';
-    return '';
+    return chatModules.TurnRequirements.getRequestObjectDomain(ChatRequestLanguage, clause);
   }
 
   getSequentialActionRequirements(originalMessage) {
-    const clauses = this.getSequentialRequestClauses(originalMessage);
-    const actionableClauses = [];
-    const requirementsByKey = new Map();
-    let inheritedDomain = '';
-
-    for (const clause of clauses) {
-      inheritedDomain = this.getRequestObjectDomain(clause) || inheritedDomain;
-      const clauseWithDomain = inheritedDomain ? `${clause} ${inheritedDomain}` : clause;
-      if (!this.requestRequiresToolExecution(clauseWithDomain)) continue;
-      actionableClauses.push(clause);
-      const requirement = this.getRequestClauseEffectRequirement(clause, inheritedDomain);
-      if (!requirement) continue;
-      // How many times a capability is required is decided by explicit
-      // repetition in the wording ("three times", "2x"), never by how many
-      // clauses the splitter produced. Splitting "run the filter and export
-      // steps" yields a second export fragment, and counting it demanded two
-      // exports of a request that has exactly one export step to perform.
-      const key = requirement.target ? `${requirement.capability}:${requirement.target}` : requirement.capability;
-      const existing = requirementsByKey.get(key);
-      if (!existing) {
-        requirementsByKey.set(key, requirement);
-      } else if (Number(requirement.count) > Number(existing.count)) {
-        existing.count = requirement.count;
-      }
-    }
-
-    return {
-      actionableClauseCount: actionableClauses.length,
-      requirements: [...requirementsByKey.values()].filter(requirement =>
-        this.isRequirementSatisfiableByAnyTool(requirement)
-      ),
-    };
+    return chatModules.TurnRequirements.getSequentialActionRequirements(this, originalMessage);
   }
 
-  /**
-   * Tool names this session can execute, or null when the registry is not loaded.
-   */
   getRegisteredToolNames() {
-    const registry = this.builtInToolsMap;
-    if (!registry || typeof registry.keys !== 'function') return null;
-    const names = [...registry.keys()].filter(name => typeof name === 'string' && name);
-    return names.length > 0 ? names : null;
+    return chatModules.TurnRequirements.getRegisteredToolNames(this);
   }
 
-  /**
-   * Whether any registered tool could satisfy a requirement at all.
-   *
-   * A capability comes from the user's wording while tools are named for the
-   * effect, and the two pick different verbs for the same thing: "download its
-   * AlphaFold structure" is carried out by fetch_alphafold_structure, "identify
-   * key domains" by analyze_interpro_domains. When a requirement matches no
-   * registered tool, no response can satisfy it, so holding it against the model
-   * sends a finished turn into repair it can never pass. That is missing
-   * knowledge on our side, the same reason an unrecognized clause is not held
-   * against the model.
-   *
-   * Only tool-name matchers are probed. A matcher that also inspects the
-   * execution record (arity > 1) constrains parameters, not availability, and
-   * would always fail against a bare name.
-   */
   isRequirementSatisfiableByAnyTool(requirement) {
-    if (typeof requirement?.matcher !== 'function' || requirement.matcher.length > 1) return true;
-
-    const toolNames = this.getRegisteredToolNames();
-    // Registry unknown: keep the requirement rather than silently dropping every check.
-    if (!toolNames) return true;
-
-    return toolNames.some(name => {
-      try {
-        return requirement.matcher(name, { tool: name, parameters: {}, normalizedParameters: {} });
-      } catch (e) {
-        return false;
-      }
-    });
+    return chatModules.TurnRequirements.isRequirementSatisfiableByAnyTool(this, requirement);
   }
 
-  /**
-   * Assign each required occurrence a distinct successful execution, and report
-   * how many of each requirement went unassigned.
-   *
-   * Claiming the first match and moving on makes the verdict depend on the order
-   * the model happened to run its tools: "retrieve the entry, download the
-   * structure" is satisfied by get_uniprot_entry + fetch_alphafold_structure, but
-   * a greedy "retrieve" takes whichever of the two it sees first, and if that is
-   * the fetch then "download" is left with nothing and a finished request looks
-   * unfinished. Re-assigning through an augmenting path finds an assignment
-   * whenever one exists, so the outcome no longer depends on execution order.
-   */
   assignRecordsToRequirements(successfulRecords, requirements) {
-    const records = successfulRecords.slice();
-    const slots = [];
-    requirements.forEach((requirement, requirementIndex) => {
-      const requiredCount = Math.max(1, Number(requirement.count) || 1);
-      for (let occurrence = 0; occurrence < requiredCount; occurrence++) {
-        slots.push({ requirement, requirementIndex });
-      }
-    });
-
-    const recordAssignedTo = new Array(records.length).fill(-1);
-
-    const assign = (slotIndex, visited) => {
-      const { requirement } = slots[slotIndex];
-      for (let recordIndex = 0; recordIndex < records.length; recordIndex++) {
-        if (visited.has(recordIndex)) continue;
-        const record = records[recordIndex];
-        let matches = false;
-        try {
-          matches = requirement.matcher(record.tool, record);
-        } catch (e) {
-          matches = false;
-        }
-        if (!matches) continue;
-
-        visited.add(recordIndex);
-        const heldBy = recordAssignedTo[recordIndex];
-        if (heldBy === -1 || assign(heldBy, visited)) {
-          recordAssignedTo[recordIndex] = slotIndex;
-          return true;
-        }
-      }
-      return false;
-    };
-
-    const unassignedByRequirement = new Map();
-    slots.forEach((slot, slotIndex) => {
-      if (assign(slotIndex, new Set())) return;
-      unassignedByRequirement.set(slot.requirementIndex, (unassignedByRequirement.get(slot.requirementIndex) || 0) + 1);
-    });
-
-    return unassignedByRequirement;
+    return chatModules.TurnRequirements.assignRecordsToRequirements(successfulRecords, requirements);
   }
 
   doSuccessfulRecordsSatisfyRequirements(successfulRecords, requirements) {
-    return this.assignRecordsToRequirements(successfulRecords, requirements).size === 0;
+    return chatModules.TurnRequirements.doSuccessfulRecordsSatisfyRequirements(this, successfulRecords, requirements);
   }
 
   hasSuccessfulExecutionForRequest(toolExecutionState) {
-    const successfulRecords = (toolExecutionState?.records || []).filter(record => record.status === 'success');
-    if (successfulRecords.length === 0) return false;
-
-    const originalMessage = String(toolExecutionState?.originalMessage || '');
-    const requestedActions = this.getSequentialActionRequirements(originalMessage);
-    if (requestedActions.actionableClauseCount === 0) return true;
-    // Every effect that could be recognized still has to be accounted for. What
-    // is deliberately no longer required is that every actionable clause be
-    // recognizable: demanding that made an unmapped verb anywhere in a request
-    // permanently unsatisfiable, so the model was sent into protocol repair for
-    // work it had already completed and the turn ended in a hard failure it had
-    // no way to avoid. An unrecognized clause is missing knowledge on our side,
-    // not evidence that the model failed to act.
-    if (requestedActions.requirements.length === 0) return true;
-    return this.doSuccessfulRecordsSatisfyRequirements(successfulRecords, requestedActions.requirements);
+    return chatModules.TurnRequirements.hasSuccessfulExecutionForRequest(this, toolExecutionState);
   }
 
-  /**
-   * The recognized effects a request asked for that no successful execution covers yet.
-   */
   getOutstandingRequestSteps(toolExecutionState) {
-    const successfulRecords = (toolExecutionState?.records || []).filter(record => record.status === 'success');
-    const { requirements } = this.getSequentialActionRequirements(String(toolExecutionState?.originalMessage || ''));
-    const unassigned = this.assignRecordsToRequirements(successfulRecords, requirements);
-
-    return requirements
-      .map((requirement, requirementIndex) => ({ requirement, remaining: unassigned.get(requirementIndex) || 0 }))
-      .filter(entry => entry.remaining > 0)
-      .map(entry => ({
-        capability: entry.requirement.capability,
-        clause: entry.requirement.clause || '',
-        remaining: entry.remaining,
-      }));
+    return chatModules.TurnRequirements.getOutstandingRequestSteps(this, toolExecutionState);
   }
 
-  /**
-   * Whether a turn that is already ending can report the work it completed.
-   *
-   * The bar is that every recognized effect the request asked for is covered by a
-   * successful execution — a check derived from the request itself. It used to also
-   * require shouldTerminateAfterToolExecution, whose hardcoded tool list decides
-   * something else entirely (whether the turn may end a round early). Any tool
-   * missing from that list therefore reported "the model repeated a tool call
-   * beyond the request limit" for work that had in fact succeeded.
-   */
   canFinalizeFromSuccessfulToolResults(toolExecutionState, successfulResults) {
-    return Boolean(successfulResults.length > 0 && this.hasSuccessfulExecutionForRequest(toolExecutionState));
+    return chatModules.TurnRequirements.canFinalizeFromSuccessfulToolResults(
+      this,
+      toolExecutionState,
+      successfulResults
+    );
   }
 
   getRequestedExecutionCountFallback(originalMessage, toolName) {
-    const message = String(originalMessage || '').toLowerCase();
-    const numberWords = {
-      once: 1,
-      one: 1,
-      twice: 2,
-      two: 2,
-      thrice: 3,
-      three: 3,
-      four: 4,
-      five: 5,
-      six: 6,
-      seven: 7,
-      eight: 8,
-      nine: 9,
-      ten: 10,
-    };
-    const repeatNoun =
-      toolName === 'open_new_tab' ? '(?:(?:new|additional|analysis|browser)\\s+)*(?:tabs?|windows?)' : null;
-    const genericRepeatTarget = '(?:times?|rounds?|steps?)';
-    const repeatTarget = repeatNoun ? `(?:${repeatNoun}|${genericRepeatTarget})` : genericRepeatTarget;
-    // "zoom in 10x" is a magnification factor, not ten zoom steps, so the bare
-    // Nx form is not a repeat count for zoom. Spelled-out repetition ("zoom in
-    // 3 times") still is.
-    const bareMultiplierIsRepeat = !/^zoom(?:_|$)/.test(String(toolName || ''));
-    const numeric = message.match(
-      new RegExp(`\\b(\\d{1,2})\\s*(?:${bareMultiplierIsRepeat ? 'x|' : ''}${repeatTarget})\\b`)
-    );
-    if (numeric) return Math.max(1, Math.min(Number(numeric[1]), 20));
-    for (const [word, count] of Object.entries(numberWords)) {
-      if (new RegExp(`\\b${word}\\s+${repeatTarget}\\b`).test(message)) {
-        return count;
-      }
-    }
-    const standaloneRepeat = message.match(/\b(once|twice|thrice)\b/);
-    if (standaloneRepeat) return numberWords[standaloneRepeat[1]];
-    return 1;
+    return chatModules.TurnRequirements.getRequestedExecutionCountFallback(originalMessage, toolName);
   }
 
-  canAutomaticallyRetryToolFailures(failedResults = []) {
-    const safePolicyNames = new Set([
-      'feature_navigation',
-      'position_navigation',
-      'scroll_operations',
-      'zoom_operations',
-      'search',
-      'analysis',
-      'state',
-      'external_api',
-      'screenshot_operations',
-      'display_operations',
-    ]);
-    const safePrimerTools = new Set([
-      'design_primers',
-      'calculate_primer_properties',
-      'find_primer_binding_sites',
-      'list_primers',
-    ]);
-    const safeFallbackTools = new Set([
-      'select_gene',
-      'select_sequence_region',
-      'jump_to_gene',
-      'find_gene_by_name',
-      'search_features',
-      'get_current_state',
-      'get_genome_info',
-      'get_file_info',
-    ]);
-    const capabilityPolicy = this.services?.context?.getToolExecutionPolicy?.()?.capabilityPolicy;
-
-    return (
-      failedResults.length > 0 &&
-      failedResults.every(result => {
-        const toolName = result.tool || result.tool_name;
-        if (safePrimerTools.has(toolName) || safeFallbackTools.has(toolName)) return true;
-        const policyName = capabilityPolicy?.getPolicyForTool?.(toolName)?.name;
-        return safePolicyNames.has(policyName);
-      })
-    );
+  canAutomaticallyRetryToolFailures(failedResults) {
+    return chatModules.TurnRecovery.canAutomaticallyRetryToolFailures(this, failedResults);
   }
 
-  /**
-   * Whether the provider stop reason means the model ended its turn cleanly.
-   *
-   * A missing stop reason counts as clean: adapters that collapse clean
-   * OpenAI-compatible completions into plain strings drop the finish reason
-   * before ChatManager sees it, so null must keep the legacy behavior instead
-   * of being treated as abnormal. Known abnormal reasons (length, refusal,
-   * tool protocol errors, ...) are handled earlier by
-   * getModelTurnRecoveryDecision; this helper backs the loop's final guard.
-   */
   isCleanCompletionStop(responseAnalysis) {
-    const stopReason = String(responseAnalysis?.stopReason || '')
-      .trim()
-      .toLowerCase();
-    if (!stopReason) return true;
-    return new Set([
-      'stop',
-      'end_turn',
-      'end-turn',
-      'stop_sequence',
-      'stopsequence',
-      'eos',
-      'complete',
-      'completed',
-      'done',
-      'finish',
-      'finished',
-    ]).has(stopReason);
+    return chatModules.TurnRecovery.isCleanCompletionStop(responseAnalysis);
   }
 
-  /** Deterministic message for a turn ended by repeated empty model responses. */
   buildEmptyResponseMessage(currentRound, maxRounds) {
-    return (
-      `The model returned an empty response for two consecutive rounds ` +
-      `(rounds ${Math.max(1, currentRound - 1)}–${currentRound} of ${maxRounds}), so the request could not be ` +
-      `completed and no action was taken. Please rephrase the request or switch to a different model.`
-    );
+    return chatModules.TurnRecovery.buildEmptyResponseMessage(currentRound, maxRounds);
   }
 
-  /**
-   * True for the completion notices this app writes when a turn fails or is cut
-   * short. They are displayed as assistant bubbles but they are not model
-   * speech, and replaying them into a later request as an assistant turn hands
-   * the model a transcript in which "it" already announced a failure — which it
-   * then tends to imitate. buildConversationHistory() filters on this.
-   *
-   * The prefixes are pinned by unit tests against the builders that produce
-   * them; reword a builder and the matching prefix must move with it.
-   */
   isAppGeneratedNotice(message) {
-    const text = String(message || '').trim();
-    return (
-      text.startsWith('I could not complete the requested action because the model repeatedly returned') ||
-      text.startsWith('The requested action was not carried out because the request was read as informational') ||
-      text.startsWith('The model returned an empty response for two consecutive rounds') ||
-      text.startsWith('⚠️ Processing stopped after the configured limit') ||
-      text.startsWith('The requested tool call was blocked by the tool execution policy') ||
-      text.startsWith('The model repeated a tool call beyond the request limit') ||
-      text.startsWith('The model declined this request before the requested action could be completed') ||
-      text.startsWith('Sorry, I encountered an error. Please try again.')
-    );
+    return chatModules.TurnRecovery.isAppGeneratedNotice(message);
   }
 
   getModelTurnRecoveryDecision(responseAnalysis, toolExecutionState, currentRound, maxRounds) {
-    const stopReason = String(responseAnalysis?.stopReason || '').toLowerCase();
-    const responseText = String(responseAnalysis?.text || '');
-    const invalidToolCalls = responseAnalysis?.invalidToolCalls || [];
-    const refusal =
-      responseAnalysis?.refusal ||
-      responseAnalysis?.isRefusal ||
-      /refusal|safety|content_filter|blocked|prohibited|recitation|blocklist|spii/.test(stopReason);
-
-    if (refusal) {
-      return {
-        action: 'fail',
-        reason: 'provider refusal or safety stop',
-        finalResponse:
-          responseText || 'The model declined this request before the requested action could be completed.',
-      };
-    }
-
-    let reason = null;
-    const requiresToolExecution = this.requestRequiresToolExecution(toolExecutionState?.originalMessage, responseText);
-    const hasSuppressedCalls = (responseAnalysis?.suppressedToolCalls || []).length > 0;
-    const safeSuppressedInformationalAnswer =
-      hasSuppressedCalls &&
-      invalidToolCalls.length === 0 &&
-      !requiresToolExecution &&
-      responseText.trim().length > 0 &&
-      !this.isInterimActionResponse(responseText);
-    if (/length|max_tokens|max_output_tokens|model_context_window_exceeded|incomplete/.test(stopReason)) {
-      reason = `truncated model response (${stopReason})`;
-    } else if (stopReason === 'pause_turn') {
-      reason = 'provider requested continuation';
-    } else if (/malformed_function_call|unexpected_tool_call|tool_(?:use_)?error/.test(stopReason)) {
-      reason = `provider rejected the tool protocol (${stopReason})`;
-    } else if (
-      invalidToolCalls.length > 0 ||
-      (responseAnalysis?.hasToolCallIntent && !safeSuppressedInformationalAnswer)
-    ) {
-      reason =
-        responseAnalysis?.suppressedToolCalls?.length > 0
-          ? 'a state-changing tool call was not authorized for this informational request'
-          : 'malformed or unsupported tool call';
-    } else if (responseAnalysis?.isEmpty) {
-      reason = 'empty model response';
-    } else if (requiresToolExecution && this.isInterimActionResponse(responseText)) {
-      reason = 'the response announced an action without issuing a valid tool call';
-    } else if (requiresToolExecution && !this.hasSuccessfulExecutionForRequest(toolExecutionState)) {
-      const failedExecutionWasExplained =
-        toolExecutionState?.records?.some(record => record.status === 'failed') &&
-        /\b(?:could not|unable|failed|not found|unavailable|cannot|can(?:'|’)t)\b/i.test(responseText);
-      if (!failedExecutionWasExplained) {
-        reason = 'an actionable request ended without a verified successful tool execution';
-      }
-    }
-
-    if (!reason) {
-      return { action: 'complete', reason: 'final conversational response' };
-    }
-
-    const outstandingSteps = this.getOutstandingRequestSteps(toolExecutionState);
-    const maxRepairRounds = 2;
-    // A successful tool execution clears the consecutive streak, so a request the
-    // model can never satisfy — one whose requirement no available tool matches —
-    // used to alternate repair, re-run, repair forever without either budget
-    // running out, and the turn only ended when it hit the round cap or the clock.
-    // The cumulative count is not cleared, so that alternation terminates.
-    const maxTotalRepairRounds = 4;
-    const attemptedRepairs = toolExecutionState?.protocolRecoveryAttempts || 0;
-    const totalAttemptedRepairs = toolExecutionState?.totalProtocolRecoveryAttempts || 0;
-    if (
-      currentRound >= maxRounds ||
-      attemptedRepairs >= maxRepairRounds ||
-      totalAttemptedRepairs >= maxTotalRepairRounds
-    ) {
-      const unfinished =
-        outstandingSteps.length > 0
-          ? ` The following requested step(s) were never carried out: ${outstandingSteps
-              .map(step => step.capability)
-              .join(', ')}.`
-          : '';
-      const suppressedNames = [
-        ...new Set((responseAnalysis?.suppressedToolCalls || []).map(call => call.tool_name).filter(Boolean)),
-      ];
-      // A suppressed call is a valid call the app withheld, not a model fault.
-      // Blaming the model ("repeatedly returned ... instead of a valid tool
-      // call") pointed the reader at the wrong component.
-      const finalResponse =
-        suppressedNames.length > 0 && invalidToolCalls.length === 0
-          ? `The requested action was not carried out because the request was read as informational, ` +
-            `so the state-changing tool call(s) the model issued were suppressed: ${suppressedNames.join(', ')}. ` +
-            `Rephrasing it as a direct command (for example "capture ..." or "export ...") will run it.${unfinished}`
-          : `I could not complete the requested action because the model repeatedly returned ${reason} ` +
-            `instead of a valid tool call.${unfinished}`;
-      return {
-        action: 'fail',
-        reason,
-        outstandingSteps,
-        finalResponse,
-      };
-    }
-
-    if (toolExecutionState) {
-      toolExecutionState.protocolRecoveryAttempts = attemptedRepairs + 1;
-      toolExecutionState.totalProtocolRecoveryAttempts = totalAttemptedRepairs + 1;
-      toolExecutionState.updatedAt = new Date().toISOString();
-    }
-    return { action: 'retry', reason, outstandingSteps };
-  }
-
-  buildToolProtocolRecoveryMessage(reason, outstandingSteps = [], options = {}) {
-    // Naming the step that is still missing is what makes this prompt
-    // recoverable. Told only that the request was incomplete, a model that had
-    // folded two steps into one call had no way to work out which one to redo,
-    // and simply restated that it was finished until the round budget ran out.
-    const outstanding = Array.isArray(outstandingSteps) ? outstandingSteps : [];
-    const outstandingLine =
-      outstanding.length > 0
-        ? `These requested steps have not been carried out yet:\n` +
-          outstanding
-            .map(step => `- ${step.clause || step.capability}${step.remaining > 1 ? ` (x${step.remaining})` : ''}`)
-            .join('\n') +
-          `\nIssue a tool call for each one, even when an earlier call already set a similar value; ` +
-          `every step was requested separately and has to be performed separately.\n`
-        : '';
-    // When native tool schemas ride on the request, teaching the text-JSON
-    // protocol actively fights the channel the model should use: a model that
-    // follows the JSON instructions stops emitting the native calls it was
-    // making and starts hand-writing JSON it often gets wrong.
-    const diagnostics = (options.invalidToolCalls || [])
-      .slice(0, 3)
-      .map(
-        call =>
-          `- ${String(call.tool_name || 'Tool call').slice(0, 100)}: ${String(call.reason || 'Invalid call').slice(0, 480)}`
-      );
-    const correction = diagnostics.length
-      ? `This batch did not execute. Correct the rejected calls and resubmit the intended batch:\n${diagnostics.join('\n')}\n`
-      : '';
-    const protocolLine = options.nativeToolsAvailable
-      ? `Invoke attached functions through native function calling: their schemas ` +
-        `are attached to the API call. For those functions, never write tool JSON in your reply text.\n` +
-        `Use the inline response format for tools described only in the prompt. For dependent steps, return only the next call.\n`
-      : `Follow any supplied response schema. Otherwise issue tool calls as canonical JSON in this form:\n` +
-        `{"tool_name":"exact_tool_name","parameters":{"exact_parameter_name":"value"}}\n` +
-        `For independent calls, use a JSON array. For dependent steps, return only the next call and wait for its result.\n`;
-    return (
-      `[Tool Protocol Repair]\n` +
-      `The previous response did not complete the request: ${reason}.\n` +
-      correction +
-      outstandingLine +
-      protocolLine +
-      `Do not announce or describe a tool call without emitting it. If no tool is needed, provide the final answer directly.`
+    return chatModules.TurnRecovery.getModelTurnRecoveryDecision(
+      this,
+      responseAnalysis,
+      toolExecutionState,
+      currentRound,
+      maxRounds
     );
   }
 
-  buildRoundLimitResponse(maxRounds, lastSuccessfulResults = [], lastSuccessfulTools = []) {
-    const header =
-      `Processing stopped after the configured limit of ${maxRounds} rounds before the model produced a final answer. ` +
-      'The request may be incomplete.';
-    if (lastSuccessfulResults.length === 0) {
-      return `⚠️ ${header}`;
-    }
+  buildToolProtocolRecoveryMessage(reason, outstandingSteps, options) {
+    return chatModules.TurnRecovery.buildToolProtocolRecoveryMessage(reason, outstandingSteps, options);
+  }
 
-    const lastResults = this.generateCompletionResponseFromToolResults(lastSuccessfulResults, lastSuccessfulTools);
-    return `⚠️ ${header}\n\nLast successful tool result:\n${lastResults}`;
+  buildRoundLimitResponse(maxRounds, lastSuccessfulResults, lastSuccessfulTools) {
+    return chatModules.TurnRecovery.buildRoundLimitResponse(
+      this,
+      maxRounds,
+      lastSuccessfulResults,
+      lastSuccessfulTools
+    );
   }
 
   /** @see ConversationTranscriptService */
@@ -9337,188 +5657,42 @@ class ChatManager {
   }
 
   createToolExecutionState(originalMessage) {
-    return {
-      originalMessage,
-      records: [],
-      lastInjectedRecordCount: 0,
-      consecutiveSuppressedRounds: 0,
-      consecutiveFailureRounds: 0,
-      protocolRecoveryAttempts: 0,
-      totalProtocolRecoveryAttempts: 0,
-      terminationReason: null,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
+    return chatModules.ToolExecutionQueue.createToolExecutionState(originalMessage);
   }
 
-  recordToolExecutionState(toolExecutionState, tool, status, details = {}) {
-    if (!toolExecutionState || !tool || !tool.tool_name) {
-      return null;
-    }
-
-    const now = new Date().toISOString();
-    const record = {
-      id: details.id || `tool_exec_${toolExecutionState.records.length + 1}`,
-      tool: tool.tool_name,
-      parameters: this.cloneToolParameters(tool.parameters || {}),
-      normalizedParameters: this.normalizeToolParams(tool.tool_name, tool.parameters || {}),
-      status,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    const optionalFields = [
-      'round',
-      'queuedRound',
-      'completedRound',
-      'reason',
-      'error',
-      'resultSummary',
-      'requestedLimit',
-    ];
-    optionalFields.forEach(field => {
-      if (details[field] !== undefined) {
-        record[field] = details[field];
-      }
-    });
-
-    toolExecutionState.records.push(record);
-    toolExecutionState.updatedAt = now;
-    return record;
+  recordToolExecutionState(toolExecutionState, tool, status, details) {
+    return chatModules.ToolExecutionQueue.recordToolExecutionState(this, toolExecutionState, tool, status, details);
   }
 
-  updateToolExecutionStateRecord(toolExecutionState, executionId, updates = {}) {
-    if (!toolExecutionState || !executionId) {
-      return null;
-    }
-
-    const record = toolExecutionState.records.find(item => item.id === executionId);
-    if (!record) {
-      return null;
-    }
-
-    Object.assign(record, updates, { updatedAt: new Date().toISOString() });
-    toolExecutionState.updatedAt = record.updatedAt;
-    return record;
+  updateToolExecutionStateRecord(toolExecutionState, executionId, updates) {
+    return chatModules.ToolExecutionQueue.updateToolExecutionStateRecord(toolExecutionState, executionId, updates);
   }
 
   createToolResultSummary(result) {
-    if (!result) {
-      return null;
-    }
-
-    const resultData = Object.prototype.hasOwnProperty.call(result, 'result') ? result.result : result;
-    if (resultData === null || resultData === undefined) {
-      return resultData;
-    }
-
-    if (typeof this.sanitizeResultForLLM === 'function') {
-      return this.sanitizeResultForLLM(resultData, result.tool);
-    }
-
-    return resultData;
+    return chatModules.ToolExecutionQueue.createToolResultSummary(this, result);
   }
 
   markToolExecutionResults(toolExecutionState, toolsToExecute, toolResults, currentRound) {
-    if (!toolExecutionState || !Array.isArray(toolsToExecute) || !Array.isArray(toolResults)) {
-      return;
-    }
-
-    const unmatchedResultIndices = new Set(toolResults.map((_, index) => index));
-    toolsToExecute.forEach((tool, index) => {
-      if (!tool.executionId) {
-        return;
-      }
-
-      const indexedResult = toolResults[index];
-      const indexedResultMatches =
-        unmatchedResultIndices.has(index) &&
-        indexedResult?.tool === tool.tool_name &&
-        this.areToolParametersEqual(tool.tool_name, indexedResult.parameters || {}, tool.parameters || {});
-      const resultIndex = indexedResultMatches
-        ? index
-        : toolResults.findIndex(
-            (item, candidateIndex) =>
-              unmatchedResultIndices.has(candidateIndex) &&
-              item.tool === tool.tool_name &&
-              this.areToolParametersEqual(tool.tool_name, item.parameters || {}, tool.parameters || {})
-          );
-      const result = resultIndex === -1 ? null : toolResults[resultIndex];
-
-      if (!result) {
-        return;
-      }
-      unmatchedResultIndices.delete(resultIndex);
-
-      this.updateToolExecutionStateRecord(toolExecutionState, tool.executionId, {
-        status: result.success ? 'success' : 'failed',
-        completedRound: currentRound,
-        error: result.success ? null : result.error || 'Unknown error',
-        resultSummary: result.success ? this.createToolResultSummary(result) : null,
-      });
-    });
-  }
-
-  buildToolExecutionStateMessage(toolExecutionState, options = {}) {
-    if (!toolExecutionState || !Array.isArray(toolExecutionState.records) || toolExecutionState.records.length === 0) {
-      return '';
-    }
-
-    const includeAllRecords = options.includeAllRecords === true;
-    const startIndex = includeAllRecords ? 0 : toolExecutionState.lastInjectedRecordCount || 0;
-    const recordsForMessage = toolExecutionState.records.slice(startIndex);
-    if (recordsForMessage.length === 0) {
-      return '';
-    }
-
-    const counts = toolExecutionState.records.reduce((acc, record) => {
-      acc[record.status] = (acc[record.status] || 0) + 1;
-      return acc;
-    }, {});
-
-    const compactRecords = recordsForMessage.map(record => {
-      const item = {
-        id: record.id,
-        tool: record.tool,
-        status: record.status,
-        parameters: record.normalizedParameters,
-      };
-
-      if (record.round !== undefined) item.round = record.round;
-      if (record.queuedRound !== undefined) item.queuedRound = record.queuedRound;
-      if (record.completedRound !== undefined) item.completedRound = record.completedRound;
-      if (record.reason) item.reason = record.reason;
-      if (record.error) item.error = record.error;
-      if (record.resultSummary !== undefined && record.resultSummary !== null) item.result = record.resultSummary;
-
-      return item;
-    });
-
-    return (
-      `[Tool Execution State]\n` +
-      `This is execution state for the current user request, not a new task.\n` +
-      `Original request: ${toolExecutionState.originalMessage}\n` +
-      `Status totals: ${JSON.stringify(counts)}\n` +
-      `New or updated records:\n${JSON.stringify(compactRecords, null, 2)}\n\n` +
-      `Use successful tool results above as context for the next step. ` +
-      `Do not call a tool with status "success" again using the same parameters unless the user explicitly requested a repeat. ` +
-      `If the original request still has unfinished steps, issue the next tool call(s) using the current response format. ` +
-      `If all requested steps are complete, provide the final answer.`
+    return chatModules.ToolExecutionQueue.markToolExecutionResults(
+      this,
+      toolExecutionState,
+      toolsToExecute,
+      toolResults,
+      currentRound
     );
   }
 
-  appendToolExecutionStateMessage(conversationHistory, toolExecutionState, options = {}) {
-    const message = this.buildToolExecutionStateMessage(toolExecutionState, options);
-    if (!message) {
-      return false;
-    }
+  buildToolExecutionStateMessage(toolExecutionState, options) {
+    return chatModules.ToolExecutionQueue.buildToolExecutionStateMessage(toolExecutionState, options);
+  }
 
-    conversationHistory.push({
-      role: 'user',
-      content: message,
-    });
-    toolExecutionState.lastInjectedRecordCount = toolExecutionState.records.length;
-    return true;
+  appendToolExecutionStateMessage(conversationHistory, toolExecutionState, options) {
+    return chatModules.ToolExecutionQueue.appendToolExecutionStateMessage(
+      this,
+      conversationHistory,
+      toolExecutionState,
+      options
+    );
   }
 
   createPendingToolExecutionQueue(
@@ -9527,820 +5701,138 @@ class ChatManager {
     originalMessage,
     conversationHistory,
     currentRound,
-    toolExecutionState = null
+    toolExecutionState
   ) {
-    const executionFilter = this.filterExecutableToolInstances(
+    return chatModules.ToolExecutionQueue.createPendingToolExecutionQueue(
+      this,
       detectedTools,
+      successfulToolExecutionCounts,
+      originalMessage,
+      conversationHistory,
+      currentRound,
+      toolExecutionState
+    );
+  }
+
+  filterExecutableToolInstances(toolsToExecute, successfulToolExecutionCounts, originalMessage, toolExecutionState) {
+    return chatModules.ToolExecutionQueue.filterExecutableToolInstances(
+      this,
+      toolsToExecute,
       successfulToolExecutionCounts,
       originalMessage,
       toolExecutionState
     );
-    const pendingTools = [];
-    const policyBlockedTools = [];
-    const plannedToolResults = [];
-
-    for (const tool of executionFilter.suppressedTools) {
-      this.recordToolExecutionState(toolExecutionState, tool, 'suppressed', {
-        round: currentRound,
-        reason: 'duplicate tool instance in latest response or requested repeat limit reached',
-      });
-    }
-
-    for (const tool of executionFilter.executableTools) {
-      const shouldAllow = this.shouldAllowToolExecution(tool, conversationHistory, currentRound, plannedToolResults);
-      if (!shouldAllow) {
-        console.log(`🚫 [Policy] Blocking execution of: ${tool.tool_name}`);
-        this.showThinkingProcess && this.updateThinkingMessage(`🚫 Policy blocked: ${tool.tool_name}`);
-        policyBlockedTools.push(tool);
-        this.recordToolExecutionState(toolExecutionState, tool, 'blocked', {
-          round: currentRound,
-          reason: 'tool execution policy blocked this call',
-        });
-        continue;
-      }
-
-      console.log(`✅ [Policy] Queueing execution of: ${tool.tool_name}`);
-      const executionRecord = this.recordToolExecutionState(toolExecutionState, tool, 'queued', {
-        queuedRound: currentRound,
-      });
-      const queuedTool = {
-        tool_name: tool.tool_name,
-        parameters: this.cloneToolParameters(tool.parameters),
-        tool_call_id: tool.id ?? tool.tool_call_id ?? tool.call_id ?? null,
-      };
-      if (executionRecord) {
-        queuedTool.executionId = executionRecord.id;
-      }
-      pendingTools.push(queuedTool);
-      plannedToolResults.push({
-        tool: queuedTool.tool_name,
-        parameters: queuedTool.parameters,
-        success: true,
-        pending: true,
-      });
-    }
-
-    return {
-      pendingTools,
-      suppressedTools: executionFilter.suppressedTools,
-      policyBlockedTools,
-    };
   }
 
-  filterExecutableToolInstances(
-    toolsToExecute,
-    successfulToolExecutionCounts,
-    originalMessage,
-    toolExecutionState = null
-  ) {
-    const plannedToolExecutionCounts = new Map();
-    const plannedToolNameCounts = new Map();
-    const successfulToolNameCounts = new Map();
-    const executableTools = [];
-    const suppressedTools = [];
-
-    successfulToolExecutionCounts.forEach((count, toolKey) => {
-      const separatorIndex = toolKey.indexOf(':');
-      const toolName = separatorIndex === -1 ? toolKey : toolKey.substring(0, separatorIndex);
-      successfulToolNameCounts.set(toolName, (successfulToolNameCounts.get(toolName) || 0) + count);
-    });
-
-    for (const tool of toolsToExecute) {
-      const toolKey = this.getToolExecutionKey(tool.tool_name, tool.parameters);
-      const policyEntry = this.services?.context
-        ?.getToolExecutionPolicy?.()
-        ?.capabilityPolicy?.getPolicyForTool(tool.tool_name);
-      const isRequestBoundedRepeat = policyEntry?.policy?.policy === 'bounded_repeat';
-      const requestedLimit = this.getRequestedToolExecutionLimit(originalMessage, tool);
-      const hasExplicitRepeatBudget = requestedLimit > 1;
-      const useToolNameBudget = isRequestBoundedRepeat || hasExplicitRepeatBudget;
-      const alreadySucceeded = useToolNameBudget
-        ? successfulToolNameCounts.get(tool.tool_name) || 0
-        : successfulToolExecutionCounts.get(toolKey) || 0;
-      const alreadyPlanned = useToolNameBudget
-        ? plannedToolNameCounts.get(tool.tool_name) || 0
-        : plannedToolExecutionCounts.get(toolKey) || 0;
-      // Successes from earlier rounds count against the budget for every tool, not
-      // only the ones budgeted by name. They used to be ignored here ("treat a
-      // new-round call as fresh"), which left an identical, already-successful call
-      // executable once per round for the whole round budget: the loop re-prompted
-      // the model with the request still standing, the model re-issued the same
-      // call, and each repeat applied the side effect again — "zoom out" zoomed the
-      // view out once per round until the rounds ran out. Nothing about that is
-      // specific to zoom; it applied to any tool the completion heuristics did not
-      // recognize. The escape hatch below keeps deliberate re-reads working.
-      const usedRequestBudget = alreadySucceeded + alreadyPlanned;
-
-      if (usedRequestBudget >= requestedLimit) {
-        // A repeat can still return something new when the state it observes has
-        // moved on, which another tool's success since then is the generic evidence
-        // for ("navigate, then read the position again"). Requesting a repeat by
-        // name is an explicit count from the user, so it stays capped at that count.
-        const repeatCanObserveNewState =
-          !useToolNameBudget && alreadySucceeded > 0 && this.hasProgressSinceLastSuccess(toolExecutionState, toolKey);
-
-        if (!repeatCanObserveNewState) {
-          console.log(
-            `♻️ [ToolLoop] Suppressing duplicate tool instance: ${tool.tool_name} ` +
-              `(request budget ${usedRequestBudget}/${requestedLimit}, previous successes ${alreadySucceeded})`
-          );
-          suppressedTools.push(tool);
-          continue;
-        }
-
-        console.log(`🔄 [ToolLoop] Allowing repeat of ${tool.tool_name}: another tool succeeded since its last run`);
-      }
-
-      if (useToolNameBudget) {
-        plannedToolNameCounts.set(tool.tool_name, alreadyPlanned + 1);
-      } else {
-        plannedToolExecutionCounts.set(toolKey, alreadyPlanned + 1);
-      }
-      executableTools.push(tool);
-    }
-
-    return { executableTools, suppressedTools };
-  }
-
-  /**
-   * Whether any other tool has succeeded since this exact call last succeeded.
-   *
-   * Re-running a call that already succeeded can only produce something new if the
-   * state it observes has changed in the meantime, and another tool's success is
-   * the generic evidence for that. Deriving it from the execution record keeps the
-   * check free of any per-tool knowledge about which capabilities mutate state —
-   * a list like that is what let the repeat go unnoticed in the first place.
-   *
-   * @param {Object|null} toolExecutionState - execution state for the current request
-   * @param {string} toolKey - `getToolExecutionKey` output for the call being judged
-   * @returns {boolean}
-   */
   hasProgressSinceLastSuccess(toolExecutionState, toolKey) {
-    const records = toolExecutionState?.records;
-    if (!Array.isArray(records) || records.length === 0) return false;
-
-    const keyOf = record => this.getToolExecutionKey(record.tool, record.parameters || {});
-
-    let lastSuccessIndex = -1;
-    for (let index = records.length - 1; index >= 0; index--) {
-      const record = records[index];
-      if (record.status === 'success' && keyOf(record) === toolKey) {
-        lastSuccessIndex = index;
-        break;
-      }
-    }
-    if (lastSuccessIndex === -1) return false;
-
-    for (let index = lastSuccessIndex + 1; index < records.length; index++) {
-      const record = records[index];
-      if (record.status === 'success' && keyOf(record) !== toolKey) return true;
-    }
-    return false;
+    return chatModules.ToolExecutionQueue.hasProgressSinceLastSuccess(this, toolExecutionState, toolKey);
   }
 
-  async executePendingToolExecutionQueue(pendingToolExecutionQueue, referenceToolResults = [], options = {}) {
-    const toolResults = [];
-    const referenceContext = Array.isArray(referenceToolResults) ? referenceToolResults.slice() : [];
-
-    while (pendingToolExecutionQueue.length > 0) {
-      this.throwIfConversationAborted(options.abortController || null);
-
-      const tool = pendingToolExecutionQueue.shift();
-      const recordedParameters = this.cloneToolParameters(tool.parameters);
-      let executionParameters;
-
-      try {
-        executionParameters = this.resolveToolParameterReferences(recordedParameters, referenceContext);
-        const executionStart = Date.now();
-        const result = await this.executeToolByName(tool.tool_name, executionParameters);
-        const explicitFailure = result && typeof result === 'object' && result.success === false;
-        const executionTime = Date.now() - executionStart;
-        const toolResult = {
-          tool: tool.tool_name,
-          tool_name: tool.tool_name,
-          tool_call_id: tool.tool_call_id ?? tool.id ?? null,
-          parameters: recordedParameters,
-          success: !explicitFailure,
-          result: explicitFailure ? null : result,
-          error: explicitFailure ? result.error || result.message || 'Tool reported an unsuccessful result' : null,
-          executionTime,
-        };
-        toolResults.push(toolResult);
-        if (toolResult.success) {
-          referenceContext.push(toolResult);
-        }
-      } catch (error) {
-        toolResults.push({
-          tool: tool.tool_name,
-          tool_name: tool.tool_name,
-          tool_call_id: tool.tool_call_id ?? tool.id ?? null,
-          parameters: recordedParameters,
-          success: false,
-          result: null,
-          error: error.message,
-          executionTime: 0,
-        });
-      }
-    }
-
-    return toolResults;
+  executePendingToolExecutionQueue(pendingToolExecutionQueue, referenceToolResults, options) {
+    return chatModules.ToolExecutionQueue.executePendingToolExecutionQueue(
+      this,
+      pendingToolExecutionQueue,
+      referenceToolResults,
+      options
+    );
   }
 
   addToolResultsToReferenceContext(referenceContext, toolResults) {
-    if (!Array.isArray(referenceContext) || !Array.isArray(toolResults)) {
-      return;
-    }
-
-    for (const result of toolResults) {
-      if (result && result.success && !referenceContext.includes(result)) {
-        referenceContext.push(result);
-      }
-    }
+    return chatModules.ToolResultReferences.addToolResultsToReferenceContext(referenceContext, toolResults);
   }
 
   toolParametersContainReferences(parameters) {
-    if (parameters === null || parameters === undefined) {
-      return false;
-    }
-
-    if (typeof parameters === 'string') {
-      return this.extractToolReferenceExpressions(parameters).length > 0;
-    }
-
-    if (Array.isArray(parameters)) {
-      return parameters.some(value => this.toolParametersContainReferences(value));
-    }
-
-    if (typeof parameters === 'object') {
-      return Object.values(parameters).some(value => this.toolParametersContainReferences(value));
-    }
-
-    return false;
+    return chatModules.ToolResultReferences.toolParametersContainReferences(this, parameters);
   }
 
-  resolveToolParameterReferences(parameters, referenceToolResults = []) {
-    if (parameters === null || parameters === undefined) {
-      return parameters;
-    }
-
-    if (typeof parameters === 'string') {
-      return this.resolveToolReferenceString(parameters, referenceToolResults);
-    }
-
-    if (Array.isArray(parameters)) {
-      return parameters.map(value => this.resolveToolParameterReferences(value, referenceToolResults));
-    }
-
-    if (typeof parameters === 'object') {
-      const resolved = {};
-      for (const [key, value] of Object.entries(parameters)) {
-        resolved[key] = this.resolveToolParameterReferences(value, referenceToolResults);
-      }
-      return resolved;
-    }
-
-    return parameters;
+  resolveToolParameterReferences(parameters, referenceToolResults) {
+    return chatModules.ToolResultReferences.resolveToolParameterReferences(this, parameters, referenceToolResults);
   }
 
-  resolveToolReferenceString(value, referenceToolResults = []) {
-    const references = this.extractToolReferenceExpressions(value);
-    if (references.length === 0) {
-      return value;
-    }
-
-    const trimmed = value.trim();
-    const fullReference = this.extractWholeToolReferenceExpression(trimmed);
-    if (fullReference) {
-      return this.resolveToolReferenceExpression(fullReference, referenceToolResults);
-    }
-
-    return value.replace(this.getToolReferencePattern(), (match, doubleBracedReference, singleBracedReference) => {
-      const reference = doubleBracedReference || singleBracedReference;
-      const resolved = this.resolveToolReferenceExpression(reference, referenceToolResults);
-      if (resolved === null || resolved === undefined) {
-        return '';
-      }
-      if (typeof resolved === 'object') {
-        return JSON.stringify(resolved);
-      }
-      return String(resolved);
-    });
+  resolveToolReferenceString(value, referenceToolResults) {
+    return chatModules.ToolResultReferences.resolveToolReferenceString(this, value, referenceToolResults);
   }
 
   extractToolReferenceExpressions(value) {
-    if (typeof value !== 'string') {
-      return [];
-    }
-
-    const references = [];
-    const pattern = this.getToolReferencePattern();
-    let match;
-    while ((match = pattern.exec(value)) !== null) {
-      references.push(match[1] || match[2]);
-    }
-    return references;
+    return chatModules.ToolResultReferences.extractToolReferenceExpressions(this, value);
   }
 
   extractWholeToolReferenceExpression(value) {
-    if (typeof value !== 'string') {
-      return null;
-    }
-
-    const wholeReference = value.match(
-      /^\{\{\s*([A-Za-z][\w.-]*(?:\[[^\]]+\])?(?:\.[A-Za-z_$][\w$-]*(?:\[[^\]]+\])?)*)\s*\}\}$/
-    );
-    if (wholeReference) {
-      return wholeReference[1];
-    }
-
-    const singleBraceReference = value.match(
-      /^\{\s*([A-Za-z][\w.-]*(?:\[[^\]]+\])?(?:\.[A-Za-z_$][\w$-]*(?:\[[^\]]+\])?)*)\s*\}$/
-    );
-    return singleBraceReference ? singleBraceReference[1] : null;
+    return chatModules.ToolResultReferences.extractWholeToolReferenceExpression(value);
   }
 
   getToolReferencePattern() {
-    return /\{\{\s*([A-Za-z][\w.-]*(?:\[[^\]]+\])?(?:\.[A-Za-z_$][\w$-]*(?:\[[^\]]+\])?)*)\s*\}\}|\{\s*([A-Za-z][\w.-]*(?:\[[^\]]+\])?(?:\.[A-Za-z_$][\w$-]*(?:\[[^\]]+\])?)*)\s*\}/g;
+    return chatModules.ToolResultReferences.getToolReferencePattern();
   }
 
-  resolveToolReferenceExpression(referenceExpression, referenceToolResults = []) {
-    const reference = String(referenceExpression || '').trim();
-    const match = this.findToolResultForReference(reference, referenceToolResults);
-    if (!match) {
-      throw new Error(`Unresolved tool result reference: {${reference}}`);
-    }
-
-    const { toolResult, resultPath } = match;
-    const resultData = Object.prototype.hasOwnProperty.call(toolResult, 'result') ? toolResult.result : toolResult;
-    if (!resultPath) {
-      return resultData;
-    }
-
-    const directValue = this.getValueByReferencePath(resultData, resultPath);
-    if (directValue !== undefined) {
-      return directValue;
-    }
-
-    const wrapperValue = this.getValueByReferencePath(toolResult, resultPath);
-    if (wrapperValue !== undefined) {
-      return wrapperValue;
-    }
-
-    throw new Error(`Unresolved tool result reference path: {${reference}}`);
+  resolveToolReferenceExpression(referenceExpression, referenceToolResults) {
+    return chatModules.ToolResultReferences.resolveToolReferenceExpression(
+      this,
+      referenceExpression,
+      referenceToolResults
+    );
   }
 
-  findToolResultForReference(reference, referenceToolResults = []) {
-    if (!Array.isArray(referenceToolResults) || referenceToolResults.length === 0) {
-      return null;
-    }
-
-    const successfulResults = referenceToolResults.filter(result => result && result.success !== false && result.tool);
-    let bestMatch = null;
-
-    for (let index = successfulResults.length - 1; index >= 0; index--) {
-      const result = successfulResults[index];
-      const toolName = result.tool;
-      if (reference === toolName || reference.startsWith(`${toolName}.`)) {
-        if (!bestMatch || toolName.length > bestMatch.toolResult.tool.length) {
-          bestMatch = {
-            toolResult: result,
-            resultPath: reference === toolName ? '' : reference.substring(toolName.length + 1),
-          };
-        }
-      }
-    }
-
-    return bestMatch;
+  findToolResultForReference(reference, referenceToolResults) {
+    return chatModules.ToolResultReferences.findToolResultForReference(reference, referenceToolResults);
   }
 
   getValueByReferencePath(source, pathExpression) {
-    if (!pathExpression) {
-      return source;
-    }
-
-    if (source === null || source === undefined) {
-      return undefined;
-    }
-
-    const tokens = this.parseReferencePath(pathExpression);
-    let current = source;
-    for (const token of tokens) {
-      if (current === null || current === undefined) {
-        return undefined;
-      }
-      current = current[token];
-    }
-
-    return current;
+    return chatModules.ToolResultReferences.getValueByReferencePath(this, source, pathExpression);
   }
 
   parseReferencePath(pathExpression) {
-    const tokens = [];
-    const pattern = /([A-Za-z_$][\w$-]*)|\[([^\]]+)\]/g;
-    let match;
-    while ((match = pattern.exec(pathExpression)) !== null) {
-      if (match[1] !== undefined) {
-        tokens.push(match[1]);
-      } else if (match[2] !== undefined) {
-        const rawIndex = match[2].trim().replace(/^['"]|['"]$/g, '');
-        const numericIndex = Number(rawIndex);
-        tokens.push(Number.isInteger(numericIndex) && String(numericIndex) === rawIndex ? numericIndex : rawIndex);
-      }
-    }
-    return tokens;
+    return chatModules.ToolResultReferences.parseReferencePath(pathExpression);
   }
 
   normalizeParams(params) {
-    const utils = typeof module !== 'undefined' && module.exports ? require('./ParameterUtils') : window.ParameterUtils;
-    return utils.normalizeParams(params);
+    return chatModules.ToolExecutionLookup.normalizeParams(params);
   }
 
   areParametersEqual(params1, params2) {
-    if (!params1 && !params2) return true;
-    if (!params1 || !params2) return false;
-    try {
-      const norm1 = this.normalizeParams(typeof params1 === 'string' ? JSON.parse(params1) : params1);
-      const norm2 = this.normalizeParams(typeof params2 === 'string' ? JSON.parse(params2) : params2);
-      return JSON.stringify(norm1) === JSON.stringify(norm2);
-    } catch (e) {
-      return false;
-    }
+    return chatModules.ToolExecutionLookup.areParametersEqual(this, params1, params2);
   }
 
   areToolParametersEqual(toolName, params1, params2) {
-    if (!params1 && !params2) return true;
-    if (!params1 || !params2) return false;
-    try {
-      const norm1 = this.normalizeToolParams(toolName, typeof params1 === 'string' ? JSON.parse(params1) : params1);
-      const norm2 = this.normalizeToolParams(toolName, typeof params2 === 'string' ? JSON.parse(params2) : params2);
-      return JSON.stringify(norm1) === JSON.stringify(norm2);
-    } catch (e) {
-      return false;
-    }
+    return chatModules.ToolExecutionLookup.areToolParametersEqual(this, toolName, params1, params2);
   }
 
   extractParametersFromExecutionMessage(content) {
-    const marker = 'with parameters:';
-    const markerIdx = content.indexOf(marker);
-    if (markerIdx === -1) return null;
-
-    const jsonStart = content.indexOf('{', markerIdx + marker.length);
-    if (jsonStart === -1) return null;
-
-    let depth = 0;
-    let inString = false;
-    let escaped = false;
-
-    for (let i = jsonStart; i < content.length; i++) {
-      const char = content[i];
-
-      if (escaped) {
-        escaped = false;
-        continue;
-      }
-
-      if (char === '\\') {
-        escaped = true;
-        continue;
-      }
-
-      if (char === '"') {
-        inString = !inString;
-        continue;
-      }
-
-      if (inString) continue;
-
-      if (char === '{') {
-        depth++;
-      } else if (char === '}') {
-        depth--;
-        if (depth === 0) {
-          return content.substring(jsonStart, i + 1);
-        }
-      }
-    }
-
-    return null;
+    return chatModules.ToolExecutionLookup.extractParametersFromExecutionMessage(content);
   }
 
-  /**
-   * Split one execution-feedback message into a record per tool it reports on.
-   *
-   * A round that runs several tools joins every outcome into a single feedback
-   * message, so reading only the first "with parameters:" block attributes those
-   * parameters to every tool named in the message. Every tool after the first
-   * then looks like it was never run, and the repeat guards let the model call it
-   * again on each subsequent round.
-   */
   parseToolExecutionFeedbackEntries(content) {
-    if (typeof content !== 'string' || !content) {
-      return [];
-    }
-
-    const entries = [];
-    const headerPattern = /([A-Za-z_][A-Za-z0-9_]*) executed( successfully)?/g;
-    const marker = ' with parameters:';
-    let match;
-
-    while ((match = headerPattern.exec(content)) !== null) {
-      const entry = {
-        toolName: match[1],
-        success: Boolean(match[2]),
-        parametersText: null,
-      };
-
-      if (content.startsWith(marker, headerPattern.lastIndex)) {
-        const tail = content.slice(headerPattern.lastIndex);
-        const parametersText = this.extractParametersFromExecutionMessage(tail);
-        if (parametersText) {
-          entry.parametersText = parametersText;
-          // Resume scanning after this tool's parameters so the next header match
-          // belongs to the next tool rather than to text inside these parameters.
-          headerPattern.lastIndex += tail.indexOf(parametersText) + parametersText.length;
-        }
-      }
-
-      entries.push(entry);
-    }
-
-    return entries;
+    return chatModules.ToolExecutionLookup.parseToolExecutionFeedbackEntries(this, content);
   }
 
-  /**
-   * Check whether a feedback entry's parameters describe the same call as a tool key
-   */
   doesFeedbackEntryMatchParameters(toolName, parsedKeyParams, paramsStr, entry) {
-    if (!entry.parametersText) {
-      return false;
-    }
-
-    try {
-      const parsedEntryParams = JSON.parse(entry.parametersText);
-      if (parsedKeyParams) {
-        return this.areToolParametersEqual(toolName, parsedKeyParams, parsedEntryParams);
-      }
-    } catch (e) {}
-
-    return entry.parametersText === paramsStr;
+    return chatModules.ToolExecutionLookup.doesFeedbackEntryMatchParameters(
+      this,
+      toolName,
+      parsedKeyParams,
+      paramsStr,
+      entry
+    );
   }
 
-  /**
-   * Check if a tool with specific parameters was executed successfully in conversation history
-   */
   wasToolExecutedSuccessfully(toolKey, conversationHistory) {
-    // Look for legacy system feedback and provider-portable protocol feedback.
-    const [toolName, ...paramsParts] = toolKey.split(':');
-    const paramsStr = paramsParts.join(':');
-    let parsedKeyParams = null;
-    try {
-      parsedKeyParams = JSON.parse(paramsStr);
-    } catch (e) {}
-
-    for (const msg of conversationHistory) {
-      // Structured records are authoritative: they survive the native `tool`
-      // role and cannot be forged by tool output that quotes the prose phrase.
-      const executions = this.getMessageToolExecutions(msg);
-      if (executions) {
-        const matched = executions.some(
-          execution =>
-            execution.success &&
-            execution.tool === toolName &&
-            this.areParametersEqual(execution.parameters, parsedKeyParams)
-        );
-        if (matched) {
-          console.log(`🔍 Found structured successful execution record for: ${toolName}`);
-          return true;
-        }
-        continue;
-      }
-
-      const isExecutionFeedback = msg.role === 'system' || msg.__codexomicsToolFeedback === true;
-      if (!isExecutionFeedback || !msg.content || !msg.content.includes(`${toolName} executed successfully`)) {
-        continue;
-      }
-
-      if (!msg.content.includes('with parameters:')) {
-        // Legacy support: if message doesn't have the "with parameters" part,
-        // we fall back to name-only match to be safe
-        console.log(`🔍 Found legacy successful execution record for: ${toolName}`);
-        return true;
-      }
-
-      const matched = this.parseToolExecutionFeedbackEntries(msg.content).some(
-        entry =>
-          entry.success &&
-          entry.toolName === toolName &&
-          this.doesFeedbackEntryMatchParameters(toolName, parsedKeyParams, paramsStr, entry)
-      );
-
-      if (matched) {
-        console.log(`🔍 Found successful execution record for: ${toolName} with matching parameters (robust check)`);
-        return true;
-      }
-    }
-    return false;
+    return chatModules.ToolExecutionLookup.wasToolExecutedSuccessfully(this, toolKey, conversationHistory);
   }
 
-  /**
-   * Find recent execution of a tool within a time window
-   */
-  findRecentExecution(toolName, conversationHistory, timeWindowMs = 5000) {
-    const now = Date.now();
-
-    // Look through conversation history for recent executions
-    for (let i = conversationHistory.length - 1; i >= 0; i--) {
-      const msg = conversationHistory[i];
-
-      // Check the structured ledger first, then legacy system feedback and the
-      // provider-portable prose envelope.
-      const executions = this.getMessageToolExecutions(msg);
-      if (executions?.some(execution => execution.success && execution.tool === toolName)) {
-        const estimatedTimestamp = now - (conversationHistory.length - 1 - i) * 1000;
-        if (now - estimatedTimestamp < timeWindowMs) {
-          console.log(`🔍 Found recent execution of ${toolName} within ${timeWindowMs}ms window`);
-          return { toolName, timestamp: estimatedTimestamp, messageIndex: i };
-        }
-      }
-
-      const isExecutionFeedback = msg.role === 'system' || msg.__codexomicsToolFeedback === true;
-      if (isExecutionFeedback && msg.content) {
-        if (msg.content.includes(`${toolName} executed successfully`)) {
-          // Estimate message timestamp (conversations are usually recent)
-          const estimatedTimestamp = now - (conversationHistory.length - 1 - i) * 1000;
-
-          if (now - estimatedTimestamp < timeWindowMs) {
-            console.log(`🔍 Found recent execution of ${toolName} within ${timeWindowMs}ms window`);
-            return {
-              toolName,
-              timestamp: estimatedTimestamp,
-              messageIndex: i,
-            };
-          }
-        }
-      }
-
-      // Check assistant messages for tool calls
-      if (msg.role === 'assistant' && msg.content) {
-        try {
-          // Try to parse as single tool call
-          const parsed = JSON.parse(msg.content);
-          if (parsed.tool_name === toolName) {
-            const estimatedTimestamp = now - (conversationHistory.length - 1 - i) * 1000;
-
-            if (now - estimatedTimestamp < timeWindowMs) {
-              console.log(`🔍 Found recent tool call of ${toolName} within ${timeWindowMs}ms window`);
-              return {
-                toolName,
-                timestamp: estimatedTimestamp,
-                messageIndex: i,
-                parameters: parsed.parameters,
-              };
-            }
-          }
-        } catch (e) {
-          // Try to parse as multiple tool calls
-          try {
-            const multipleToolCalls = this.parseMultipleToolCalls(msg.content);
-            const matchingTool = multipleToolCalls.find(t => t.tool_name === toolName);
-            if (matchingTool) {
-              const estimatedTimestamp = now - (conversationHistory.length - 1 - i) * 1000;
-
-              if (now - estimatedTimestamp < timeWindowMs) {
-                return {
-                  toolName,
-                  timestamp: estimatedTimestamp,
-                  messageIndex: i,
-                  parameters: matchingTool.parameters,
-                };
-              }
-            }
-          } catch (e2) {
-            // Not a tool call, continue
-          }
-        }
-      }
-    }
-
-    return null;
+  findRecentExecution(toolName, conversationHistory, timeWindowMs) {
+    return chatModules.ToolExecutionLookup.findRecentExecution(this, toolName, conversationHistory, timeWindowMs);
   }
 
-  /**
-   * Count how many times a tool with specific parameters has been executed
-   */
   getToolExecutionCount(toolKey, conversationHistory) {
-    const [toolName, ...paramsParts] = toolKey.split(':');
-    const paramsStr = paramsParts.join(':');
-    let parsedKeyParams = null;
-    try {
-      parsedKeyParams = JSON.parse(paramsStr);
-    } catch (e) {}
-    let count = 0;
-
-    for (const msg of conversationHistory) {
-      const executions = this.getMessageToolExecutions(msg);
-      if (executions) {
-        count += executions.filter(
-          execution =>
-            execution.success &&
-            execution.tool === toolName &&
-            this.areParametersEqual(execution.parameters, parsedKeyParams)
-        ).length;
-        continue;
-      }
-
-      const isExecutionFeedback = msg.role === 'system' || msg.__codexomicsToolFeedback === true;
-      if (!isExecutionFeedback || !msg.content || !msg.content.includes(`${toolName} executed successfully`)) {
-        continue;
-      }
-
-      if (!msg.content.includes('with parameters:')) {
-        // Legacy support
-        count++;
-        continue;
-      }
-
-      count += this.parseToolExecutionFeedbackEntries(msg.content).filter(
-        entry =>
-          entry.success &&
-          entry.toolName === toolName &&
-          this.doesFeedbackEntryMatchParameters(toolName, parsedKeyParams, paramsStr, entry)
-      ).length;
-    }
-    return count;
+    return chatModules.ToolExecutionLookup.getToolExecutionCount(this, toolKey, conversationHistory);
   }
 
-  /**
-   * Count how many times a tool name has been executed (any parameters)
-   */
   getToolExecutionCountByName(toolName, conversationHistory) {
-    let count = 0;
-    for (const msg of conversationHistory) {
-      const executions = this.getMessageToolExecutions(msg);
-      if (executions) {
-        count += executions.filter(execution => execution.success && execution.tool === toolName).length;
-        continue;
-      }
-      const isExecutionFeedback = msg.role === 'system' || msg.__codexomicsToolFeedback === true;
-      if (isExecutionFeedback && msg.content && msg.content.includes(`${toolName} executed successfully`)) {
-        count++;
-      }
-    }
-    return count;
+    return chatModules.ToolExecutionLookup.getToolExecutionCountByName(this, toolName, conversationHistory);
   }
 
-  /**
-   * Find existing execution of a tool with specific parameters
-   */
   findExistingExecution(toolKey, conversationHistory) {
-    const [toolName, ...paramsParts] = toolKey.split(':');
-    const paramsStr = paramsParts.join(':');
-    let parsedKeyParams = null;
-    try {
-      parsedKeyParams = JSON.parse(paramsStr);
-    } catch (e) {}
-
-    for (const msg of conversationHistory) {
-      const executions = this.getMessageToolExecutions(msg);
-      if (executions) {
-        const execution = executions.find(
-          candidate => candidate.tool === toolName && this.areParametersEqual(candidate.parameters, parsedKeyParams)
-        );
-        if (execution) {
-          return { success: execution.success, timestamp: new Date().toISOString() };
-        }
-        continue;
-      }
-
-      const isExecutionFeedback = msg.role === 'system' || msg.__codexomicsToolFeedback === true;
-      if (!isExecutionFeedback || !msg.content || !msg.content.includes(`${toolName} executed`)) {
-        continue;
-      }
-
-      if (!msg.content.includes('with parameters:')) {
-        return {
-          success: msg.content.includes('successfully'),
-          timestamp: new Date().toISOString(), // Approximate
-        };
-      }
-
-      // Read the outcome off this tool's own entry: a multi-tool round reports
-      // every tool in one message, so "successfully" anywhere in it says nothing
-      // about the tool being looked up.
-      const entry = this.parseToolExecutionFeedbackEntries(msg.content).find(
-        candidate =>
-          candidate.toolName === toolName &&
-          this.doesFeedbackEntryMatchParameters(toolName, parsedKeyParams, paramsStr, candidate)
-      );
-
-      if (entry) {
-        return {
-          success: entry.success,
-          timestamp: new Date().toISOString(),
-        };
-      }
-    }
-    return null;
+    return chatModules.ToolExecutionLookup.findExistingExecution(this, toolKey, conversationHistory);
   }
 
   /**
@@ -12314,828 +7806,60 @@ ${coreTools}
     return undefined; // Tool not found in local tools
   }
 
-  /**
-   * Zoom in the current genome view
-   */
-  async zoomIn(parameters = {}) {
-    const factor = parameters.factor || 2;
-    if (!this.app.navigationManager) throw new Error('NavigationManager not available');
-    const result = this.app.navigationManager.zoomIn(factor);
-    if (result && result.success === false) {
-      return { success: false, error: result.error || 'Zoom in failed', factor };
-    }
-    const state = this.getCurrentState();
-    const appliedFactor = result?.factor || factor;
-    return {
-      success: true,
-      factor: appliedFactor,
-      message: `Zoomed in by ${appliedFactor}x`,
-      newRange: state.viewingRegion,
-    };
+  zoomIn(parameters) {
+    return chatModules.ChatWindowCommands.zoomIn(this, parameters);
   }
 
-  /**
-   * Zoom out the current genome view
-   */
-  async zoomOut(parameters = {}) {
-    const factor = parameters.factor || 2;
-    if (!this.app.navigationManager) throw new Error('NavigationManager not available');
-    const result = this.app.navigationManager.zoomOut(factor);
-    // NavigationManager reports "no active chromosome or sequence loaded" as
-    // success:false. Reporting that as a success made a no-op zoom look completed,
-    // so the model kept re-issuing the call instead of surfacing the failure.
-    if (result && result.success === false) {
-      return { success: false, error: result.error || 'Zoom out failed', factor };
-    }
-    const state = this.getCurrentState();
-    const appliedFactor = result?.factor || factor;
-    return {
-      success: true,
-      factor: appliedFactor,
-      message: `Zoomed out by ${appliedFactor}x`,
-      newRange: state.viewingRegion,
-    };
+  zoomOut(parameters) {
+    return chatModules.ChatWindowCommands.zoomOut(this, parameters);
   }
 
-  /**
-   * Pan the view left
-   */
-  async panLeft(parameters = {}) {
-    if (!this.app.navigationManager) throw new Error('NavigationManager not available');
-    const amount = parameters.amount || null; // NavigationManager handles default
-    this.app.navigationManager.navigatePrevious(amount);
-    const state = this.getCurrentState();
-    return { success: true, message: 'Panned left', newRange: state.viewingRegion };
+  panLeft(parameters) {
+    return chatModules.ChatWindowCommands.panLeft(this, parameters);
   }
 
-  /**
-   * Pan the view right
-   */
-  async panRight(parameters = {}) {
-    if (!this.app.navigationManager) throw new Error('NavigationManager not available');
-    const amount = parameters.amount || null;
-    this.app.navigationManager.navigateNext(amount);
-    const state = this.getCurrentState();
-    return { success: true, message: 'Panned right', newRange: state.viewingRegion };
+  panRight(parameters) {
+    return chatModules.ChatWindowCommands.panRight(this, parameters);
   }
 
-  /**
-   * List all open genome browser windows via IPC to main process
-   * Works without MCP server - directly queries the window registry
-   */
-  async listGenomeWindows(parameters = {}) {
-    console.log(`[ChatManager] listGenomeWindows called`);
-    console.log(`[ChatManager] this.app.windowId: ${this.app.windowId}`);
-    try {
-      const ipc =
-        (typeof window !== 'undefined' && window.ipcRenderer) ||
-        (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
-      if (!ipc?.invoke) {
-        throw new Error('IPC bridge unavailable');
-      }
-
-      console.log(`[ChatManager] Calling ipc.invoke('list-genome-windows')`);
-      const windows = await ipc.invoke('list-genome-windows');
-      console.log(`[ChatManager] IPC returned ${windows.length} windows:`, windows);
-
-      return {
-        success: true,
-        windowCount: windows.length,
-        windows: windows,
-        currentWindowId: this.app.windowId || null,
-      };
-    } catch (error) {
-      console.error('[ChatManager] listGenomeWindows error:', error);
-      return {
-        success: false,
-        error: error.message,
-        windowCount: 0,
-        windows: [],
-      };
-    }
+  listGenomeWindows(parameters) {
+    return chatModules.ChatWindowCommands.listGenomeWindows(this, parameters);
   }
 
-  /**
-   * Switch focus to a specific genome browser window via IPC
-   * Works without MCP server - directly sends focus command to main process
-   */
-  async switchActiveWindow(parameters = {}) {
-    const { windowId } = parameters;
-    if (!windowId) {
-      return { success: false, error: 'windowId parameter is required. Use list_genome_windows to see available IDs.' };
-    }
-
-    try {
-      const ipc =
-        (typeof window !== 'undefined' && window.ipcRenderer) ||
-        (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
-      if (!ipc?.invoke) {
-        throw new Error('IPC bridge unavailable');
-      }
-
-      const result = await ipc.invoke('focus-genome-window', windowId);
-      return result;
-    } catch (error) {
-      console.error('[ChatManager] switchActiveWindow error:', error);
-      return { success: false, error: error.message };
-    }
+  switchActiveWindow(parameters) {
+    return chatModules.ChatWindowCommands.switchActiveWindow(parameters);
   }
 
-  /**
-   * Toggle settings modal open/close state
-   * Provides a unified interface for opening, closing, or toggling any settings modal
-   */
-  async toggleSettingsModal(parameters = {}) {
-    const { modal_name: modalName, action = 'toggle' } = parameters;
-
-    if (!modalName) {
-      return {
-        success: false,
-        error:
-          'modal_name parameter is required. Supported: llm_config, chatbox_settings, general_settings, track_settings, mcp_settings, multi_agent_settings, tab_settings, search_settings, gene_detail_settings, external_tools, plugin_management, action_list, literature_settings',
-      };
-    }
-
-    // Map modal names to their DOM IDs, open functions, and close functions
-    const modalRegistry = {
-      llm_config: {
-        id: 'llmConfigModal',
-        open: () => {
-          if (window.llmConfigManager) {
-            window.llmConfigManager.showConfigModal();
-          } else {
-            const modal = document.getElementById('llmConfigModal');
-            if (modal) modal.classList.add('show');
-          }
-        },
-        close: () => {
-          if (window.llmConfigManager) {
-            window.llmConfigManager.hideConfigModal();
-          } else {
-            const modal = document.getElementById('llmConfigModal');
-            if (modal) modal.classList.remove('show');
-          }
-        },
-      },
-      chatbox_settings: {
-        id: 'chatboxSettingsModal',
-        open: () => {
-          if (window.chatBoxSettingsManager) {
-            window.chatBoxSettingsManager.showSettingsModal();
-          }
-        },
-        close: () => {
-          const modal = document.getElementById('chatboxSettingsModal');
-          if (modal) {
-            modal.classList.remove('show');
-            modal.style.display = 'none';
-          }
-        },
-      },
-      general_settings: {
-        id: 'generalSettingsModal',
-        open: () => {
-          if (window.genomeBrowser && window.genomeBrowser.showGeneralSettingsModal) {
-            window.genomeBrowser.showGeneralSettingsModal();
-          } else {
-            const modal = document.getElementById('generalSettingsModal');
-            if (modal) modal.classList.add('show');
-          }
-        },
-        close: () => {
-          const modal = document.getElementById('generalSettingsModal');
-          if (modal) modal.classList.remove('show');
-        },
-      },
-      track_settings: {
-        id: 'trackSettingsModal',
-        open: () => {
-          if (
-            window.genomeBrowser &&
-            window.genomeBrowser.trackRenderer &&
-            window.genomeBrowser.trackRenderer.openTrackSettings
-          ) {
-            window.genomeBrowser.trackRenderer.openTrackSettings('genes');
-          }
-        },
-        close: () => {
-          const modal = document.getElementById('trackSettingsModal');
-          if (modal) modal.classList.remove('show');
-        },
-      },
-      mcp_settings: {
-        id: 'mcpSettingsModal',
-        open: () => {
-          if (window.genomeBrowser && window.genomeBrowser.showMCPSettingsModal) {
-            window.genomeBrowser.showMCPSettingsModal();
-          } else {
-            const modal = document.getElementById('mcpSettingsModal');
-            if (modal) modal.classList.add('show');
-          }
-        },
-        close: () => {
-          const modal = document.getElementById('mcpSettingsModal');
-          if (modal) modal.classList.remove('show');
-        },
-      },
-      multi_agent_settings: {
-        id: 'multiAgentSettingsModal',
-        open: () => {
-          if (window.multiAgentSettingsManager) {
-            window.multiAgentSettingsManager.showModal();
-          } else {
-            const modal = document.getElementById('multiAgentSettingsModal');
-            if (modal) modal.classList.add('show');
-          }
-        },
-        close: () => {
-          if (window.multiAgentSettingsManager) {
-            window.multiAgentSettingsManager.hideModal();
-          } else {
-            const modal = document.getElementById('multiAgentSettingsModal');
-            if (modal) modal.classList.remove('show');
-          }
-        },
-      },
-      tab_settings: {
-        id: 'tabSettingsModal',
-        open: () => {
-          if (
-            window.genomeBrowser &&
-            window.genomeBrowser.tabManager &&
-            window.genomeBrowser.tabManager.openTabSettingsModal
-          ) {
-            window.genomeBrowser.tabManager.openTabSettingsModal();
-          } else {
-            const modal = document.getElementById('tabSettingsModal');
-            if (modal) modal.style.display = 'flex';
-          }
-        },
-        close: () => {
-          if (
-            window.genomeBrowser &&
-            window.genomeBrowser.tabManager &&
-            window.genomeBrowser.tabManager.closeTabSettingsModal
-          ) {
-            window.genomeBrowser.tabManager.closeTabSettingsModal();
-          } else {
-            const modal = document.getElementById('tabSettingsModal');
-            if (modal) modal.style.display = 'none';
-          }
-        },
-      },
-      search_settings: {
-        id: 'searchSettingsModal',
-        open: () => {
-          if (
-            window.genomeBrowser &&
-            window.genomeBrowser.navigationManager &&
-            window.genomeBrowser.navigationManager.showSearchSettingsModal
-          ) {
-            window.genomeBrowser.navigationManager.showSearchSettingsModal();
-          } else {
-            const modal = document.getElementById('searchSettingsModal');
-            if (modal) modal.classList.add('show');
-          }
-        },
-        close: () => {
-          const modal = document.getElementById('searchSettingsModal');
-          if (modal) modal.classList.remove('show');
-        },
-      },
-      gene_detail_settings: {
-        id: 'geneDetailSettingsModal',
-        open: () => {
-          if (window.genomeBrowser && window.genomeBrowser.showGeneDetailSettings) {
-            window.genomeBrowser.showGeneDetailSettings();
-          } else {
-            const modal = document.getElementById('geneDetailSettingsModal');
-            if (modal) modal.classList.add('show');
-          }
-        },
-        close: () => {
-          const modal = document.getElementById('geneDetailSettingsModal');
-          if (modal) modal.classList.remove('show');
-        },
-      },
-      external_tools: {
-        id: 'externalToolsModal',
-        open: () => {
-          if (window.genomeBrowser && window.genomeBrowser.showExternalToolsModal) {
-            window.genomeBrowser.showExternalToolsModal();
-          } else {
-            const modal = document.getElementById('externalToolsModal');
-            if (modal) modal.classList.add('show');
-          }
-        },
-        close: () => {
-          const modal = document.getElementById('externalToolsModal');
-          if (modal) modal.classList.remove('show');
-        },
-      },
-      plugin_management: {
-        id: 'pluginManagementModal',
-        open: () => {
-          if (window.pluginManagementUI && window.pluginManagementUI.showPluginModal) {
-            window.pluginManagementUI.showPluginModal();
-          } else {
-            const modal = document.getElementById('pluginManagementModal');
-            if (modal) {
-              modal.style.display = '';
-              if (window.modalDragManager) {
-                window.modalDragManager.resetPosition('#pluginManagementModal');
-              }
-              modal.classList.add('show');
-            }
-          }
-        },
-        close: () => {
-          if (window.pluginManagementUI && window.pluginManagementUI.hidePluginModal) {
-            window.pluginManagementUI.hidePluginModal();
-          } else {
-            const modal = document.getElementById('pluginManagementModal');
-            if (modal) {
-              modal.classList.remove('show');
-              modal.style.display = '';
-            }
-          }
-        },
-      },
-      action_list: {
-        id: 'actionListModal',
-        open: () => {
-          if (window.actionManager && window.actionManager.showActionList) {
-            window.actionManager.showActionList();
-          } else {
-            const modal = document.getElementById('actionListModal');
-            if (modal) modal.classList.add('show');
-          }
-        },
-        close: () => {
-          if (window.actionManager && window.actionManager.closeActionList) {
-            window.actionManager.closeActionList();
-          } else {
-            const modal = document.getElementById('actionListModal');
-            if (modal) modal.classList.remove('show');
-          }
-        },
-      },
-      literature_settings: {
-        id: 'literatureSettingsModal',
-        open: () => {
-          if (window.literatureSettings && window.literatureSettings.showModal) {
-            window.literatureSettings.showModal();
-          }
-        },
-        close: () => {
-          if (window.literatureSettings && window.literatureSettings.closeModal) {
-            window.literatureSettings.closeModal();
-          } else {
-            const modal = document.getElementById('literatureSettingsModal');
-            if (modal) modal.remove();
-          }
-        },
-      },
-    };
-
-    const entry = modalRegistry[modalName];
-    if (!entry) {
-      return {
-        success: false,
-        error: `Unknown modal: '${modalName}'. Supported: ${Object.keys(modalRegistry).join(', ')}`,
-      };
-    }
-
-    // Settings panels live in the Settings window. Opening still goes through the
-    // panel's own loader (entry.open), which brings the window up at that panel;
-    // closing closes the window, since a panel's own hide no longer removes it.
-    const settingsCenter = window.settingsCenter;
-    if (settingsCenter?.managesModal?.(entry.id)) {
-      entry.close = () => settingsCenter.close();
-      if (entry.id === 'literatureSettingsModal') {
-        entry.open = () => settingsCenter.open('ai.literature');
-      }
-    }
-
-    try {
-      // Determine current state and action to perform
-      const modal = document.getElementById(entry.id);
-      const isOpen = settingsCenter?.managesModal?.(entry.id)
-        ? settingsCenter.isModalShown(entry.id)
-        : modal
-          ? modal.classList.contains('show') || modal.style.display === 'flex' || modal.style.display === 'block'
-          : false;
-
-      let effectiveAction = action;
-      if (action === 'toggle') {
-        effectiveAction = isOpen ? 'close' : 'open';
-      }
-
-      if (effectiveAction === 'open') {
-        entry.open();
-        return {
-          success: true,
-          message: `Opened ${modalName} settings modal`,
-          modal_name: modalName,
-          new_state: 'open',
-        };
-      } else if (effectiveAction === 'close') {
-        entry.close();
-        return {
-          success: true,
-          message: `Closed ${modalName} settings modal`,
-          modal_name: modalName,
-          new_state: 'closed',
-        };
-      } else {
-        return {
-          success: false,
-          error: `Invalid action: '${action}'. Use 'open', 'close', or 'toggle'.`,
-        };
-      }
-    } catch (error) {
-      console.error(`[ChatManager] toggleSettingsModal error:`, error);
-      return {
-        success: false,
-        error: error.message,
-        modal_name: modalName,
-      };
-    }
+  toggleSettingsModal(parameters) {
+    return chatModules.ChatWindowCommands.toggleSettingsModal(parameters);
   }
 
-  /**
-   * Show, hide, or toggle the ChatBox panel.
-   */
-  async toggleChatBox(parameters = {}) {
-    const { action = 'toggle' } = parameters;
-    const chatPanel = document.getElementById('llmChatPanel');
-
-    if (!chatPanel) {
-      return { success: false, error: 'ChatBox panel is not available' };
-    }
-
-    if (!['show', 'hide', 'toggle'].includes(action)) {
-      return { success: false, error: `Invalid action: '${action}'. Use 'show', 'hide', or 'toggle'.` };
-    }
-
-    const isVisible = chatPanel.style.display !== 'none';
-    const shouldShow = action === 'show' || (action === 'toggle' && !isVisible);
-
-    if (shouldShow) {
-      this.showChatBox();
-    } else {
-      this.hideChatBox();
-    }
-
-    return {
-      success: true,
-      message: `ChatBox ${shouldShow ? 'shown' : 'hidden'}`,
-      new_state: shouldShow ? 'shown' : 'hidden',
-    };
+  toggleChatBox(parameters) {
+    return chatModules.ChatWindowCommands.toggleChatBox(this, parameters);
   }
 
-  /**
-   * Dock, float, or toggle the ChatBox layout.
-   */
-  async setChatBoxLayout(parameters = {}) {
-    const { mode = 'toggle' } = parameters;
-    const normalizedMode = String(mode).toLowerCase();
-    const modeAliases = {
-      dock: 'docked',
-      docked: 'docked',
-      undock: 'floating',
-      undocked: 'floating',
-      float: 'floating',
-      floating: 'floating',
-      toggle: 'toggle',
-    };
-    const effectiveMode = modeAliases[normalizedMode];
-
-    if (!effectiveMode) {
-      return { success: false, error: `Invalid mode: '${mode}'. Use 'docked', 'floating', or 'toggle'.` };
-    }
-
-    const chatPanel = document.getElementById('llmChatPanel');
-    const dockContainer = document.getElementById('chatDockContainer');
-    const dockSplitter = document.getElementById('chatDockSplitter');
-    const appDiv = document.getElementById('app');
-
-    if (!chatPanel) {
-      return { success: false, error: 'ChatBox panel is not available' };
-    }
-
-    if (!dockContainer || !dockSplitter || !appDiv) {
-      return { success: false, error: 'ChatBox dock layout controls are not available' };
-    }
-
-    const wasVisible = chatPanel.style.display !== 'none';
-    const isDocked = this.isDocked || chatPanel.classList.contains('docked');
-    const shouldDock = effectiveMode === 'toggle' ? !isDocked : effectiveMode === 'docked';
-
-    if (shouldDock !== isDocked) {
-      if (shouldDock) {
-        this.dockChat();
-      } else {
-        this.undockChat();
-      }
-
-      if (!wasVisible) {
-        this.setChatVisibility(false);
-      }
-    }
-
-    const newState = shouldDock ? 'docked' : 'floating';
-    return {
-      success: true,
-      message: `ChatBox layout set to ${newState}`,
-      new_state: newState,
-      minimized: chatPanel.classList.contains('minimized'),
-      visible: wasVisible,
-    };
+  setChatBoxLayout(parameters) {
+    return chatModules.ChatWindowCommands.setChatBoxLayout(this, parameters);
   }
 
-  /**
-   * Minimize, restore, or toggle the ChatBox compact state.
-   */
-  async setChatBoxMinimized(parameters = {}) {
-    const { action = 'toggle' } = parameters;
-    const normalizedAction = String(action).toLowerCase();
-    const actionAliases = {
-      minimize: 'minimize',
-      minimized: 'minimize',
-      restore: 'restore',
-      maximize: 'restore',
-      expand: 'restore',
-      unminimize: 'restore',
-      toggle: 'toggle',
-    };
-    const effectiveAction = actionAliases[normalizedAction];
-
-    if (!effectiveAction) {
-      return { success: false, error: `Invalid action: '${action}'. Use 'minimize', 'restore', or 'toggle'.` };
-    }
-
-    const chatPanel = document.getElementById('llmChatPanel');
-    if (!chatPanel) {
-      return { success: false, error: 'ChatBox panel is not available' };
-    }
-
-    const isMinimized = chatPanel.classList.contains('minimized');
-    const shouldMinimize = effectiveAction === 'toggle' ? !isMinimized : effectiveAction === 'minimize';
-
-    if (shouldMinimize !== isMinimized) {
-      this.toggleChatMinimize();
-    }
-
-    const newState = shouldMinimize ? 'minimized' : 'restored';
-    return {
-      success: true,
-      message: `ChatBox ${newState}`,
-      new_state: newState,
-    };
+  setChatBoxMinimized(parameters) {
+    return chatModules.ChatWindowCommands.setChatBoxMinimized(this, parameters);
   }
 
-  /**
-   * Expand, collapse, or toggle the genome browser Sidebar.
-   */
-  async toggleSidebar(parameters = {}) {
-    const { action = 'toggle' } = parameters;
-    const normalizedActions = {
-      expand: false,
-      show: false,
-      collapse: true,
-      hide: true,
-    };
-
-    if (!['expand', 'collapse', 'show', 'hide', 'toggle'].includes(action)) {
-      return {
-        success: false,
-        error: `Invalid action: '${action}'. Use 'expand', 'collapse', or 'toggle'.`,
-      };
-    }
-
-    const uiManager = this.app?.uiManager || window.genomeBrowser?.uiManager;
-    const sidebar = document.getElementById('sidebar');
-    if (!uiManager || typeof uiManager.setSidebarCollapsed !== 'function' || !sidebar) {
-      return { success: false, error: 'Sidebar controls are not available' };
-    }
-
-    const isCollapsed = sidebar.classList.contains('collapsed') || sidebar.offsetWidth === 0;
-    const shouldCollapse = action === 'toggle' ? !isCollapsed : normalizedActions[action];
-    if (!uiManager.setSidebarCollapsed(shouldCollapse)) {
-      return { success: false, error: 'Sidebar state could not be updated' };
-    }
-
-    return {
-      success: true,
-      message: `Sidebar ${shouldCollapse ? 'collapsed' : 'expanded'}`,
-      new_state: shouldCollapse ? 'collapsed' : 'expanded',
-    };
+  toggleSidebar(parameters) {
+    return chatModules.ChatWindowCommands.toggleSidebar(this, parameters);
   }
 
-  /**
-   * Show, hide, or toggle a specific Sidebar panel.
-   */
-  async toggleSidebarPanel(parameters = {}) {
-    const { panel_name: panelName, action = 'toggle' } = parameters;
-    const normalizedAction = String(action).toLowerCase();
-    const actionAliases = {
-      show: 'show',
-      open: 'show',
-      hide: 'hide',
-      close: 'hide',
-      toggle: 'toggle',
-    };
-    const effectiveAction = actionAliases[normalizedAction];
-    const panelKey = String(panelName || '')
-      .trim()
-      .toLowerCase()
-      .replace(/[\s-]+/g, '_');
-    const panelMap = {
-      gene_details: { id: 'geneDetailsSection', label: 'gene details' },
-      primer_details: { id: 'primerDetailsSection', label: 'primer details' },
-      read_details: { id: 'readDetailsSection', label: 'read details' },
-      variant_details: { id: 'variantDetailsSection', label: 'variant details' },
-      search_results: { id: 'searchResultsSection', label: 'search results' },
-      bookmarks: { id: 'bookmarksSection', label: 'bookmarks' },
-      bookmark: { id: 'bookmarksSection', label: 'bookmarks', normalized: 'bookmarks' },
-      operon: { id: 'operonsSection', label: 'operons', normalized: 'operons' },
-      operons: { id: 'operonsSection', label: 'operons' },
-      tracks: { id: 'tracksSection', label: 'tracks' },
-      track: { id: 'tracksSection', label: 'tracks', normalized: 'tracks' },
-      features: { id: 'featuresSection', label: 'features' },
-      feature: { id: 'featuresSection', label: 'features', normalized: 'features' },
-      file_info: { id: 'fileInfoSection', label: 'file info' },
-      statistics: { id: 'statisticsSection', label: 'statistics' },
-      stats: { id: 'statisticsSection', label: 'statistics', normalized: 'statistics' },
-    };
-
-    if (!panelMap[panelKey]) {
-      return {
-        success: false,
-        error:
-          "Invalid panel_name. Use one of: 'gene_details', 'primer_details', 'read_details', 'variant_details', 'search_results', 'bookmarks', 'operons', 'tracks', 'features', 'file_info', 'statistics'.",
-      };
-    }
-
-    if (!effectiveAction) {
-      return { success: false, error: `Invalid action: '${action}'. Use 'show', 'hide', or 'toggle'.` };
-    }
-
-    const uiManager = this.app?.uiManager || window.genomeBrowser?.uiManager;
-    if (!uiManager || typeof uiManager.showPanel !== 'function' || typeof uiManager.closePanel !== 'function') {
-      return { success: false, error: 'Sidebar panel controls are not available' };
-    }
-
-    const entry = panelMap[panelKey];
-    const panel = document.getElementById(entry.id);
-    if (!panel) {
-      return { success: false, error: `Sidebar panel '${entry.label}' is not available` };
-    }
-
-    const computedDisplay =
-      typeof window !== 'undefined' && window.getComputedStyle
-        ? window.getComputedStyle(panel).display
-        : panel.style.display;
-    const isVisible = !panel.hidden && panel.style.display !== 'none' && computedDisplay !== 'none';
-    const shouldShow = effectiveAction === 'toggle' ? !isVisible : effectiveAction === 'show';
-
-    if (shouldShow !== isVisible) {
-      if (shouldShow) {
-        if (entry.id === 'bookmarksSection') {
-          this.app?.bookmarkPanelUI?.refresh?.();
-        }
-        uiManager.showPanel(entry.id);
-      } else {
-        uiManager.closePanel(entry.id);
-      }
-    }
-
-    const canonicalName = entry.normalized || panelKey;
-    return {
-      success: true,
-      message: `Sidebar ${entry.label} panel ${shouldShow ? 'shown' : 'hidden'}`,
-      panel_name: canonicalName,
-      panel_id: entry.id,
-      new_state: shouldShow ? 'shown' : 'hidden',
-    };
+  toggleSidebarPanel(parameters) {
+    return chatModules.ChatWindowCommands.toggleSidebarPanel(this, parameters);
   }
 
-  /**
-   * Expand, collapse, or toggle the top banner.
-   */
-  async toggleTopBanner(parameters = {}) {
-    const { action = 'toggle' } = parameters;
-    const normalizedActions = {
-      expand: false,
-      show: false,
-      collapse: true,
-      hide: true,
-    };
-
-    if (!['expand', 'collapse', 'show', 'hide', 'toggle'].includes(action)) {
-      return {
-        success: false,
-        error: `Invalid action: '${action}'. Use 'expand', 'collapse', or 'toggle'.`,
-      };
-    }
-
-    const tabManager = this.app?.tabManager || window.genomeBrowser?.tabManager;
-    if (!tabManager || typeof tabManager.setBannerCollapsed !== 'function') {
-      return { success: false, error: 'Top banner controls are not available' };
-    }
-
-    const shouldCollapse = action === 'toggle' ? !tabManager.bannerCollapsed : normalizedActions[action];
-    if (!tabManager.setBannerCollapsed(shouldCollapse)) {
-      return { success: false, error: 'Top banner state could not be updated' };
-    }
-
-    return {
-      success: true,
-      message: `Top banner ${shouldCollapse ? 'collapsed' : 'expanded'}`,
-      new_state: shouldCollapse ? 'collapsed' : 'expanded',
-    };
+  toggleTopBanner(parameters) {
+    return chatModules.ChatWindowCommands.toggleTopBanner(this, parameters);
   }
 
-  /**
-   * Switch UI style / theme
-   * Changes the application's visual style preset. Color scheme is always light.
-   */
-  async switchUiStyle(parameters = {}) {
-    const { style_name: styleName, dark_mode: darkMode } = parameters;
-    const themeManager = window.themeManager;
-    const generalSettingsManager = window.generalSettingsManager;
-
-    if (!themeManager) {
-      return {
-        success: false,
-        error: 'ThemeManager is not available',
-      };
-    }
-
-    const availableStyles = themeManager.getAvailableStyles().map(s => s.id);
-    const results = [];
-
-    try {
-      // Apply style preset if specified
-      if (styleName) {
-        if (!availableStyles.includes(styleName)) {
-          return {
-            success: false,
-            error: `Unknown style: '${styleName}'`,
-            available_styles: availableStyles,
-            message: `Available styles: ${availableStyles.join(', ')}`,
-          };
-        }
-        await themeManager.switchStyle(styleName);
-        results.push(`Style switched to '${styleName}'`);
-
-        // Also sync GeneralSettingsManager
-        if (generalSettingsManager) {
-          generalSettingsManager.settings.uiStyle = styleName;
-          const preset = themeManager.stylePresets[styleName];
-          if (preset) {
-            generalSettingsManager.settings.accentColor = preset.variables['--primary-color'];
-          }
-        }
-      }
-
-      // Dark mode has been removed from the UI style system; keep light mode.
-      if (darkMode) {
-        if (generalSettingsManager) {
-          generalSettingsManager.settings.themeMode = 'light';
-          generalSettingsManager.applyTheme('light');
-        } else {
-          themeManager.applyDarkModeOverrides(false);
-        }
-        results.push('Color scheme kept in light mode');
-      }
-
-      // If neither specified, just return current state
-      if (!styleName && !darkMode) {
-        const currentStyle = themeManager.getCurrentStyle();
-        return {
-          success: true,
-          message: `Current UI style: '${currentStyle}' (light mode)`,
-          style_name: currentStyle,
-          dark_mode: false,
-          available_styles: availableStyles,
-        };
-      }
-
-      return {
-        success: true,
-        message: results.join('. ') || 'UI style updated',
-        style_name: themeManager.getCurrentStyle(),
-        dark_mode: false,
-      };
-    } catch (error) {
-      console.error(`[ChatManager] switchUiStyle error:`, error);
-      return {
-        success: false,
-        error: error.message,
-      };
-    }
+  switchUiStyle(parameters) {
+    return chatModules.ChatWindowCommands.switchUiStyle(parameters);
   }
 
   /**
@@ -13227,13 +7951,13 @@ When a user asks you to perform ANY action that requires using tools, you MUST r
 AVAILABLE TOOLS SUMMARY:
 - Total Available Tools: ${toolCount}
 - Local Tools: ${context.genomeBrowser.toolSources.local}
-- Plugin Tools: ${context.genomeBrowser.toolSources.plugins}  
+- Plugin Tools: ${context.genomeBrowser.toolSources.plugins}
 - MCP Tools: ${context.genomeBrowser.toolSources.mcp}
 
 KEY TOOLS BY CATEGORY:
 Navigation & State: navigate_to_position, get_current_state, jump_to_gene, zoom_to_gene, select_gene, select_sequence_region, open_new_tab, save_view_state, restore_view_state
 Search & Discovery: search_features, find_gene_by_name, search_sequence_motif
-Sequence Analysis: get_sequence, translate_dna, compute_gc, reverse_complement  
+Sequence Analysis: get_sequence, translate_dna, compute_gc, reverse_complement
 Advanced Analysis: predict_promoter, find_restriction_sites
 BLAST & External: blast_search, blast_sequence_from_region
 Protein Structure: open_protein_viewer, fetch_protein_structure
@@ -13769,547 +8493,39 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
   }
 
   copyMessage(messageId) {
-    const messageElement = document.getElementById(messageId);
-    if (messageElement) {
-      // Get the text content, stripping HTML but preserving line breaks
-      const textContent = messageElement.innerText || messageElement.textContent;
-
-      // Copy to clipboard
-      navigator.clipboard
-        .writeText(textContent)
-        .then(() => {
-          // Show brief success indication
-          const copyBtn = messageElement.parentElement.querySelector('.copy-message-btn');
-          const originalHTML = copyBtn.innerHTML;
-          copyBtn.innerHTML = '<i class="fas fa-check"></i>';
-          copyBtn.style.color = '#10b981';
-
-          setTimeout(() => {
-            copyBtn.innerHTML = originalHTML;
-            copyBtn.style.color = '';
-          }, 1000);
-        })
-        .catch(err => {
-          console.error('Failed to copy message: ', err);
-          // Fallback: select the text
-          const range = document.createRange();
-          range.selectNodeContents(messageElement);
-          const selection = window.getSelection();
-          selection.removeAllRanges();
-          selection.addRange(range);
-        });
-    }
+    return chatModules.ChatMessageFormatter.copyMessage(messageId);
   }
 
-  /**
-   * Enhanced Markdown formatting with proper rendering
-   * Handles code blocks, lists, headers, links, tables, and more
-   */
   formatMessage(message) {
-    if (!message || typeof message !== 'string') {
-      return '';
-    }
-    // Trim leading/trailing whitespace
-    let formattedMessage = message.trim();
-
-    // Strip <think>...</think> blocks from final rendered messages to keep them clean
-    formattedMessage = formattedMessage.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-
-    // Remove common leading whitespace while preserving relative indentation
-    const lines = formattedMessage.split('\n');
-    if (lines.length > 1) {
-      const nonEmptyLines = lines.filter(line => line.trim().length > 0);
-      if (nonEmptyLines.length > 0) {
-        const minIndent = Math.min(
-          ...nonEmptyLines.map(line => {
-            const match = line.match(/^(\s*)/);
-            return match ? match[1].length : 0;
-          })
-        );
-
-        if (minIndent > 0) {
-          formattedMessage = lines
-            .map(line => {
-              return line.length > 0 ? line.substring(minIndent) : line;
-            })
-            .join('\n');
-        }
-      }
-    }
-
-    // Preprocess: Convert relative MCP download URLs to absolute clickable links
-    formattedMessage = this.convertMCPDownloadUrls(formattedMessage);
-
-    // Use marked library for proper Markdown rendering if available
-    if (typeof marked !== 'undefined' && marked.parse) {
-      try {
-        // Configure marked options for better rendering
-        marked.setOptions({
-          breaks: true, // Enable GFM line breaks
-          gfm: true, // Enable GitHub Flavored Markdown
-          headerIds: false, // Disable header IDs for security
-          mangle: false, // Don't mangle email addresses
-          sanitize: false, // We'll handle sanitization separately
-          smartLists: true, // Use smarter list behavior
-          smartypants: true, // Use smart typography
-          xhtml: false, // Don't use XHTML tags
-        });
-
-        // Parse markdown to HTML
-        const htmlContent = marked.parse(formattedMessage);
-
-        // Sanitize the HTML output to prevent XSS while preserving formatting
-        const sanitizedHtml = this.sanitizeHTML(htmlContent);
-
-        // Post-process to convert any remaining markdown-style MCP links to clickable HTML
-        return this.postProcessMCPLinks(sanitizedHtml);
-      } catch (error) {
-        console.error('Markdown parsing error:', error);
-        // Fallback to basic formatting if marked fails
-        const basicHtml = this.basicMarkdownFormat(formattedMessage);
-        return this.postProcessMCPLinks(basicHtml);
-      }
-    }
-
-    // Fallback to basic formatting if marked is not available
-    const basicHtml = this.basicMarkdownFormat(formattedMessage);
-    return this.postProcessMCPLinks(basicHtml);
+    return chatModules.ChatMessageFormatter.formatMessage(this, message);
   }
 
-  /**
-   * Basic Markdown formatting fallback
-   * Used when marked library is not available
-   */
   basicMarkdownFormat(text) {
-    return (
-      text
-        // Code blocks (```)
-        .replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
-        // Inline code
-        .replace(/`([^`]+)`/g, '<code>$1</code>')
-        // Bold
-        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-        .replace(/__([^_]+)__/g, '<strong>$1</strong>')
-        // Italic
-        .replace(/\*([^*]+)\*/g, '<em>$1</em>')
-        .replace(/_([^_]+)_/g, '<em>$1</em>')
-        // Headers
-        .replace(/^### (.+)$/gm, '<h3>$1</h3>')
-        .replace(/^## (.+)$/gm, '<h2>$1</h2>')
-        .replace(/^# (.+)$/gm, '<h1>$1</h1>')
-        // Links
-        .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
-        // Unordered lists
-        .replace(/^[*+-] (.+)$/gm, '<li>$1</li>')
-        // Ordered lists
-        .replace(/^\d+\. (.+)$/gm, '<li>$1</li>')
-        // Line breaks
-        .replace(/\n/g, '<br>')
-    );
+    return chatModules.ChatMessageFormatter.basicMarkdownFormat(text);
   }
 
-  /**
-   * Convert relative MCP download URLs to absolute clickable URLs
-   * Converts paths like /api/mcp/download/... to full URLs with the MCP server base URL
-   * Generates both markdown links (for markdown contexts) and HTML links (for direct HTML contexts)
-   */
   convertMCPDownloadUrls(text) {
-    if (!this.services || !this.services.file) {
-      console.error('[ChatManager] file not initialized');
-      return text;
-    }
-    return this.services.file.convertMCPDownloadUrls(text);
+    return chatModules.ChatMessageFormatter.convertMCPDownloadUrls(this, text);
   }
 
-  /**
-   * Post-process HTML to convert remaining markdown-style links to clickable HTML links
-   * Called after sanitizeHTML to handle cases where markdown wasn't parsed
-   */
   postProcessMCPLinks(html) {
-    if (!html || typeof html !== 'string') {
-      return html;
-    }
-
-    try {
-      // Convert escaped markdown links like [text](url) that weren't rendered
-      // This handles cases where content wasn't markdown-parsed
-      html = html.replace(/\[([^\]]+)\]\((http[s]?:\/\/[^\s)]+\/api\/mcp\/[^\s)]+)\)/g, (match, label, url) => {
-        return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="mcp-download-link">${label}</a>`;
-      });
-
-      // Also convert any remaining raw /api/mcp URLs to clickable links
-      html = html.replace(/(?<!href="|">)(http[s]?:\/\/[^\s<>"]+\/api\/mcp\/download\/[^\s<>"]+)/g, (match, url) => {
-        return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="mcp-download-link">${url}</a>`;
-      });
-
-      return html;
-    } catch (error) {
-      console.error('Error post-processing MCP links:', error);
-      return html;
-    }
+    return chatModules.ChatMessageFormatter.postProcessMCPLinks(html);
   }
 
-  /**
-   * Sanitize HTML to prevent XSS attacks while preserving formatting
-   * Allows safe HTML tags and attributes
-   */
   sanitizeHTML(html) {
-    // Use DOMPurify via SanitizeService if available (much more robust than manual sanitization)
-    if (typeof window !== 'undefined' && window.SanitizeService) {
-      return window.SanitizeService.sanitizeMarkdown(html);
-    }
-
-    // Fallback: if DOMPurify is available directly
-    if (typeof DOMPurify !== 'undefined' && DOMPurify.sanitize) {
-      return DOMPurify.sanitize(html, {
-        ALLOWED_TAGS: [
-          'p',
-          'br',
-          'strong',
-          'b',
-          'em',
-          'i',
-          'u',
-          'code',
-          'pre',
-          'h1',
-          'h2',
-          'h3',
-          'h4',
-          'h5',
-          'h6',
-          'ul',
-          'ol',
-          'li',
-          'a',
-          'img',
-          'blockquote',
-          'hr',
-          'table',
-          'thead',
-          'tbody',
-          'tr',
-          'th',
-          'td',
-          'div',
-          'span',
-          'del',
-          'ins',
-          'sup',
-          'sub',
-          'details',
-          'summary',
-          'mark',
-          'kbd',
-          'var',
-          'cite',
-        ],
-        ALLOWED_ATTR: ['href', 'title', 'target', 'rel', 'src', 'alt', 'width', 'height', 'class', 'id', 'style'],
-        ALLOW_DATA_ATTR: true,
-        FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed'],
-        ADD_ATTR: ['target'],
-      });
-    }
-
-    // Last resort fallback: original manual sanitization (less secure than DOMPurify)
-    console.warn('[Security] DOMPurify not available, falling back to manual HTML sanitization');
-    const allowedTags = [
-      'p',
-      'br',
-      'strong',
-      'b',
-      'em',
-      'i',
-      'u',
-      'code',
-      'pre',
-      'h1',
-      'h2',
-      'h3',
-      'h4',
-      'h5',
-      'h6',
-      'ul',
-      'ol',
-      'li',
-      'a',
-      'img',
-      'blockquote',
-      'hr',
-      'table',
-      'thead',
-      'tbody',
-      'tr',
-      'th',
-      'td',
-      'div',
-      'span',
-      'del',
-      'ins',
-      'sup',
-      'sub',
-    ];
-
-    const allowedAttributes = {
-      a: ['href', 'title', 'target', 'rel'],
-      img: ['src', 'alt', 'title', 'width', 'height'],
-      code: ['class'],
-      pre: ['class'],
-      div: ['class', 'style'],
-      span: ['class', 'style'],
-    };
-
-    const tempDiv = document.createElement('div');
-    tempDiv.innerHTML = html;
-
-    const sanitizeNode = node => {
-      if (node.nodeType === Node.TEXT_NODE) {
-        return node.cloneNode(true);
-      }
-
-      if (node.nodeType === Node.ELEMENT_NODE) {
-        const tagName = node.tagName.toLowerCase();
-
-        if (!allowedTags.includes(tagName)) {
-          const textNode = document.createTextNode(node.textContent);
-          return textNode;
-        }
-
-        const newElement = document.createElement(tagName);
-
-        if (allowedAttributes[tagName]) {
-          Array.from(node.attributes).forEach(attr => {
-            if (allowedAttributes[tagName].includes(attr.name)) {
-              if (tagName === 'a' && attr.name === 'href') {
-                const href = attr.value;
-                if (href.startsWith('http://') || href.startsWith('https://') || href.startsWith('mailto:')) {
-                  newElement.setAttribute(attr.name, attr.value);
-                }
-              } else {
-                newElement.setAttribute(attr.name, attr.value);
-              }
-            }
-          });
-
-          if (tagName === 'a' && !newElement.hasAttribute('target')) {
-            newElement.setAttribute('target', '_blank');
-          }
-          if (tagName === 'a' && !newElement.hasAttribute('rel')) {
-            newElement.setAttribute('rel', 'noopener noreferrer');
-          }
-        }
-
-        Array.from(node.childNodes).forEach(child => {
-          const sanitizedChild = sanitizeNode(child);
-          if (sanitizedChild) {
-            newElement.appendChild(sanitizedChild);
-          }
-        });
-
-        return newElement;
-      }
-
-      return null;
-    };
-
-    const sanitizedDiv = document.createElement('div');
-    Array.from(tempDiv.childNodes).forEach(child => {
-      const sanitizedChild = sanitizeNode(child);
-      if (sanitizedChild) {
-        sanitizedDiv.appendChild(sanitizedChild);
-      }
-    });
-
-    return sanitizedDiv.innerHTML;
+    return chatModules.ChatMessageFormatter.sanitizeHTML(html);
   }
 
-  /**
-   * Display visualization DOM element in chat interface
-   * @param {string} toolName - Name of the visualization tool
-   * @param {HTMLElement} domElement - DOM element to display
-   * @param {Object} parameters - Tool parameters for context
-   */
-  displayVisualizationInChat(toolName, domElement, parameters = {}) {
-    try {
-      console.log(`🎨 [ChatManager] Displaying visualization: ${toolName}`);
-
-      const messagesContainer = document.getElementById('chatMessages');
-      if (!messagesContainer) {
-        console.error('❌ [ChatManager] Chat messages container not found');
-        return;
-      }
-
-      // Create visualization message container
-      const vizMessage = document.createElement('div');
-      vizMessage.className = 'chat-message assistant-message visualization-message';
-      vizMessage.style.cssText = `
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                border: none;
-                border-radius: 12px;
-                padding: 0;
-                margin: 12px 0;
-                max-width: 90%;
-                box-shadow: 0 4px 12px rgba(102, 126, 234, 0.25);
-            `;
-
-      // Create header
-      const vizHeader = document.createElement('div');
-      vizHeader.style.cssText = `
-                padding: 12px 16px;
-                border-bottom: 1px solid rgba(255,255,255,0.1);
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                color: white;
-                font-weight: 600;
-                font-size: 14px;
-            `;
-      vizHeader.innerHTML = `
-                <div style="display: flex; align-items: center; gap: 8px;">
-                    <i class="fas fa-chart-network" style="font-size: 16px;"></i>
-                    <span>🎨 Visualization: ${this.formatToolName(toolName)}</span>
-                </div>
-                <button class="viz-expand-btn" title="Expand" style="
-                    background: rgba(255,255,255,0.2);
-                    border: none;
-                    color: white;
-                    padding: 4px 8px;
-                    border-radius: 4px;
-                    cursor: pointer;
-                    font-size: 12px;
-                ">
-                    <i class="fas fa-expand-alt"></i>
-                </button>
-            `;
-
-      // Create content container
-      const vizContent = document.createElement('div');
-      vizContent.className = 'visualization-content';
-      vizContent.style.cssText = `
-                background: white;
-                padding: 16px;
-                border-radius: 0 0 12px 12px;
-                min-height: 200px;
-                max-height: 600px;
-                overflow: auto;
-            `;
-
-      // Validate and append DOM element
-      if (domElement instanceof Node) {
-        // Style the visualization element
-        domElement.style.width = '100%';
-        domElement.style.minHeight = '300px';
-        vizContent.appendChild(domElement);
-        console.log('✅ [ChatManager] Visualization DOM element appended successfully');
-      } else {
-        console.error('❌ [ChatManager] Invalid DOM element', domElement);
-        vizContent.innerHTML =
-          '<div style="color: #e74c3c; padding: 20px; text-align: center;">Invalid visualization element</div>';
-      }
-
-      // Assemble message
-      vizMessage.appendChild(vizHeader);
-      vizMessage.appendChild(vizContent);
-      messagesContainer.appendChild(vizMessage);
-
-      // Add expand functionality
-      const expandBtn = vizHeader.querySelector('.viz-expand-btn');
-      if (expandBtn) {
-        expandBtn.addEventListener('click', () => {
-          this.expandVisualization(domElement, toolName);
-        });
-      }
-
-      // Scroll to show the visualization
-      messagesContainer.scrollTop = messagesContainer.scrollHeight;
-
-      // Track in Evolution data
-      this.addToEvolutionData({
-        type: 'visualization_displayed',
-        timestamp: new Date().toISOString(),
-        toolName: toolName,
-        parameters: parameters,
-        success: true,
-      });
-    } catch (error) {
-      console.error('❌ [ChatManager] Error displaying visualization:', error);
-    }
+  displayVisualizationInChat(toolName, domElement, parameters) {
+    return chatModules.ChatVisualization.displayVisualizationInChat(this, toolName, domElement, parameters);
   }
 
-  /**
-   * Format tool name for display
-   * @param {string} toolName - Tool name (e.g., "protein-interaction-network.visualize")
-   * @returns {string} Formatted name
-   */
   formatToolName(toolName) {
-    return toolName
-      .split('.')
-      .map(part => part.replace(/-/g, ' '))
-      .map(part => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(' → ');
+    return chatModules.ChatVisualization.formatToolName(toolName);
   }
 
-  /**
-   * Expand visualization in full-screen modal
-   * @param {HTMLElement} element - Visualization element
-   * @param {string} toolName - Tool name
-   */
   expandVisualization(element, toolName) {
-    // Create modal
-    const modal = document.createElement('div');
-    modal.style.cssText = `
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            background: rgba(0,0,0,0.9);
-            z-index: 10000;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
-        `;
-
-    // Clone the element for modal display
-    const clonedElement = element.cloneNode(true);
-    clonedElement.style.width = '90%';
-    clonedElement.style.height = '80%';
-    clonedElement.style.maxWidth = '1200px';
-    clonedElement.style.background = 'white';
-    clonedElement.style.borderRadius = '8px';
-    clonedElement.style.padding = '20px';
-
-    // Add close button
-    const closeBtn = document.createElement('button');
-    closeBtn.innerHTML = '<i class="fas fa-times"></i> Close';
-    closeBtn.style.cssText = `
-            position: absolute;
-            top: 30px;
-            right: 30px;
-            background: white;
-            border: none;
-            padding: 10px 20px;
-            border-radius: 6px;
-            cursor: pointer;
-            font-weight: 600;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-        `;
-    closeBtn.onclick = () => document.body.removeChild(modal);
-
-    modal.appendChild(clonedElement);
-    modal.appendChild(closeBtn);
-    document.body.appendChild(modal);
-
-    // Close on escape key
-    const escHandler = e => {
-      if (e.key === 'Escape' && document.body.contains(modal)) {
-        document.body.removeChild(modal);
-        document.removeEventListener('keydown', escHandler);
-      }
-    };
-    document.addEventListener('keydown', escHandler);
+    return chatModules.ChatVisualization.expandVisualization(element, toolName);
   }
 
   showTypingIndicator() {
@@ -14366,76 +8582,8 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     }
   }
 
-  /**
-   * Export chat history
-   */
-  async exportChatHistory(format = 'json') {
-    try {
-      const history = this.configManager.getChatHistory();
-      const exportData = {
-        exported: new Date().toISOString(),
-        messageCount: history.length,
-        format: format,
-        messages: history,
-      };
-
-      let content;
-      let filename;
-      let mimeType;
-
-      switch (format.toLowerCase()) {
-        case 'json':
-          content = JSON.stringify(exportData, null, 2);
-          filename = `chat-history-${new Date().toISOString().split('T')[0]}.json`;
-          mimeType = 'application/json';
-          break;
-
-        case 'txt':
-          content = history
-            .map(msg => {
-              const time = new Date(msg.timestamp).toLocaleString();
-              return `[${time}] ${msg.sender.toUpperCase()}: ${msg.message}`;
-            })
-            .join('\n\n');
-          filename = `chat-history-${new Date().toISOString().split('T')[0]}.txt`;
-          mimeType = 'text/plain';
-          break;
-
-        case 'csv': {
-          const csvHeader = 'Timestamp,Sender,Message\n';
-          const csvContent = history
-            .map(msg => {
-              const escapedMessage = msg.message.replace(/"/g, '""');
-              return `"${msg.timestamp}","${msg.sender}","${escapedMessage}"`;
-            })
-            .join('\n');
-          content = csvHeader + csvContent;
-          filename = `chat-history-${new Date().toISOString().split('T')[0]}.csv`;
-          mimeType = 'text/csv';
-          break;
-        }
-
-        default:
-          throw new Error(`Unsupported export format: ${format}`);
-      }
-
-      // Download the file
-      const blob = new Blob([content], { type: mimeType });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
-      console.log(`Chat history exported as ${format.toUpperCase()}: ${history.length} messages`);
-      return true;
-    } catch (error) {
-      console.error('Error exporting chat history:', error);
-      throw error;
-    }
+  exportChatHistory(format = 'json') {
+    return this.getChatHistoryService().exportChatHistory(format);
   }
 
   /**
@@ -14783,151 +8931,16 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     return this.services.analysis.checkGenomicsEnvironment();
   }
 
-  /**
-   * Get detailed information about the currently selected gene
-   * @returns {Object} Selected gene information or null if no gene selected
-   */
   getSelectedGene() {
-    if (!this.app) {
-      throw new Error('Genome browser not initialized');
-    }
-
-    if (!this.app.selectedGene) {
-      return {
-        selected: false,
-        message: 'No gene currently selected. Click on a gene in the genome view to select it.',
-      };
-    }
-
-    const gene = this.app.selectedGene.gene;
-    const operonInfo = this.app.selectedGene.operonInfo;
-
-    return {
-      selected: true,
-      geneName: gene.qualifiers?.gene || 'Unknown',
-      locusTag: gene.qualifiers?.locus_tag || 'Unknown',
-      product: gene.qualifiers?.product || 'Unknown',
-      chromosome: this.app.currentChromosome,
-      start: gene.start,
-      end: gene.end,
-      length: gene.end - gene.start + 1,
-      strand: gene.strand === -1 ? '-' : '+',
-      type: gene.type || 'Unknown',
-
-      // Additional gene attributes
-      qualifiers: gene.qualifiers || {},
-
-      // Operon information if available
-      operonInfo: operonInfo
-        ? {
-            operonName: operonInfo.name,
-            operonStart: operonInfo.start,
-            operonEnd: operonInfo.end,
-            operonStrand: operonInfo.strand === -1 ? '-' : '+',
-            geneCount: operonInfo.genes?.length || 0,
-            genePosition:
-              operonInfo.genes?.findIndex(g => g.start === gene.start && g.end === gene.end) + 1 || 'Unknown',
-          }
-        : null,
-    };
+    return chatModules.ChatSelectionService.getSelectedGene(this);
   }
 
-  /**
-   * Get detailed information about the current viewing region
-   * @returns {Object} Current region details with features and statistics
-   */
-  async getCurrentRegionDetails() {
-    if (!this.app) {
-      throw new Error('Genome browser not initialized');
-    }
-
-    if (!this.app.currentChromosome || !this.app.currentPosition) {
-      return {
-        hasRegion: false,
-        message: 'No region currently selected. Navigate to a genomic position first.',
-      };
-    }
-
-    const chromosome = this.app.currentChromosome;
-    const start = this.app.currentPosition.start;
-    const end = this.app.currentPosition.end;
-    const length = end - start + 1;
-
-    // Get sequence for the region if available
-    let sequence = null;
-    let gcContent = null;
-    if (this.app.currentSequence && this.app.currentSequence[chromosome]) {
-      sequence = this.app.currentSequence[chromosome].substring(start - 1, end);
-      const gcCount = (sequence.match(/[GC]/gi) || []).length;
-      gcContent = ((gcCount / sequence.length) * 100).toFixed(2);
-    }
-
-    // Get features in the region
-    let featuresInRegion = [];
-    if (this.app.currentAnnotations && this.app.currentAnnotations[chromosome]) {
-      featuresInRegion = this.app.currentAnnotations[chromosome]
-        .filter(feature => feature.start <= end && feature.end >= start)
-        .map(feature => ({
-          type: feature.type,
-          name: feature.qualifiers?.gene || feature.qualifiers?.locus_tag || 'Unknown',
-          product: feature.qualifiers?.product || 'Unknown',
-          start: feature.start,
-          end: feature.end,
-          strand: feature.strand === -1 ? '-' : '+',
-          length: feature.end - feature.start + 1,
-        }));
-    }
-
-    // Get user-defined features in the region
-    let userFeaturesInRegion = [];
-    if (this.app.userDefinedFeatures && this.app.userDefinedFeatures[chromosome]) {
-      userFeaturesInRegion = Object.values(this.app.userDefinedFeatures[chromosome])
-        .filter(feature => feature.start <= end && feature.end >= start)
-        .map(feature => ({
-          type: feature.type,
-          name: feature.name,
-          description: feature.description || '',
-          start: feature.start,
-          end: feature.end,
-          strand: feature.strand === -1 ? '-' : '+',
-          length: feature.end - feature.start + 1,
-        }));
-    }
-
-    return {
-      hasRegion: true,
-      chromosome: chromosome,
-      start: start,
-      end: end,
-      length: length,
-      centerPosition: Math.floor((start + end) / 2),
-
-      // Sequence information
-      hasSequence: !!sequence,
-      gcContent: gcContent,
-      sequencePreview: sequence ? sequence.substring(0, 100) + (sequence.length > 100 ? '...' : '') : null,
-
-      // Features information
-      featuresCount: featuresInRegion.length,
-      features: featuresInRegion,
-      userFeaturesCount: userFeaturesInRegion.length,
-      userFeatures: userFeaturesInRegion,
-
-      // Statistics
-      statistics: {
-        totalFeatures: featuresInRegion.length + userFeaturesInRegion.length,
-        geneCount: featuresInRegion.filter(f => f.type === 'gene' || f.type === 'CDS').length,
-        rnaCount: featuresInRegion.filter(f => f.type.includes('RNA')).length,
-      },
-    };
+  getCurrentRegionDetails() {
+    return chatModules.ChatSelectionService.getCurrentRegionDetails(this);
   }
 
-  /**
-   * Get information about user's sequence selection
-   * @returns {Object} Sequence selection details
-   */
   getSequenceSelection() {
-    return this.services.analysis.getSequenceSelection();
+    return chatModules.ChatSelectionService.getSequenceSelection(this);
   }
 
   async getMultipleCodingSequences(params) {
@@ -15032,573 +9045,44 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     };
   }
 
-  async zoomToGene(params) {
-    const { geneName, chromosome, padding = 1000 } = params;
-    if (!this.app?.currentAnnotations) {
-      return { success: false, error: 'No annotations loaded' };
-    }
-    if (typeof geneName !== 'string' || !geneName.trim()) {
-      return { success: false, error: 'Gene name or locus tag is required' };
-    }
-    const identifier = geneName.trim();
-    const preferredChromosome = chromosome || this.app.currentChromosome;
-    const chromosomes = chromosome
-      ? [chromosome]
-      : [...new Set([preferredChromosome, ...Object.keys(this.app.currentAnnotations)].filter(Boolean))];
-    let target;
-    for (const candidate of chromosomes) {
-      const details = await this.getGeneDetails(
-        { geneName: identifier, chromosome: candidate },
-        { exactIdentifier: true }
-      );
-      if (details.found) {
-        target = details;
-        break;
-      }
-    }
-    if (!target && preferredChromosome) {
-      // Preserve partial matching on the selected or explicitly requested chromosome.
-      target = await this.getGeneDetails({ geneName: identifier, chromosome: preferredChromosome });
-    }
-    if (!target?.found) {
-      return { success: false, error: `Gene "${geneName}" not found` };
-    }
-
-    const gene = target.genes[0];
-    const navigation = await this.navigateToPosition({
-      chromosome: target.chromosome,
-      start: Math.max(1, gene.start - padding),
-      end: gene.end + padding,
-    });
-    if (!navigation.success) return navigation;
-    const viewingRegion = { chromosome: navigation.chromosome, start: navigation.start, end: navigation.end };
-
-    return {
-      success: true,
-      geneName,
-      gene,
-      zoomedRegion: `${viewingRegion.start}-${viewingRegion.end}`,
-      viewingRegion,
-      padding,
-      message: `Zoomed to gene ${gene.name} with ${padding}bp padding`,
-    };
+  zoomToGene(params) {
+    return chatModules.ChatSelectionService.zoomToGene(this, params);
   }
 
-  /**
-   * Select a gene by name or locus tag, highlighting it in the genome view
-   */
-  async selectGene(params) {
-    const { geneName, chromosome } = params;
-
-    if (!this.app) {
-      throw new Error('Genome browser not initialized');
-    }
-
-    if (!geneName) {
-      throw new Error('Gene name is required');
-    }
-
-    // Find the gene across all chromosomes (multi-chromosome support)
-    let searchResults = [];
-    let foundChromosome = null;
-
-    if (this.app.currentAnnotations) {
-      // If a specific chromosome is requested, search only that one
-      if (chromosome && this.app.currentAnnotations[chromosome]) {
-        foundChromosome = chromosome;
-        searchResults = this._searchGeneInChromosome(geneName, chromosome);
-      } else {
-        // Search across all chromosomes
-        const allChromosomes = Object.keys(this.app.currentAnnotations);
-        for (const chr of allChromosomes) {
-          const chrResults = this._searchGeneInChromosome(geneName, chr);
-          // Tag each result with its chromosome
-          chrResults.forEach(r => {
-            r.chromosome = chr;
-          });
-          searchResults = searchResults.concat(chrResults);
-        }
-        // Sort by relevance across all chromosomes
-        searchResults.sort((a, b) => {
-          if (b.relevanceScore !== a.relevanceScore) {
-            return b.relevanceScore - a.relevanceScore;
-          }
-          return a.position - b.position;
-        });
-        searchResults = searchResults.slice(0, 20);
-      }
-    }
-
-    if (searchResults.length === 0) {
-      throw new Error(`Gene "${geneName}" not found. Try using find_gene_by_name to find the correct identifier.`);
-    }
-
-    // Use the best match
-    const bestMatch = searchResults[0];
-    const targetChromosome = bestMatch.chromosome || foundChromosome || this.app.currentChromosome;
-
-    // Get the full annotation object for the gene (search results use a slim 'annotation' field)
-    const geneAnnotation = bestMatch.annotation;
-    if (!geneAnnotation || geneAnnotation.start === undefined) {
-      throw new Error(
-        `Gene "${geneName}" found but annotation data is incomplete. Try using find_gene_by_name instead.`
-      );
-    }
-
-    // If the gene is on a different chromosome, switch to it
-    if (targetChromosome && targetChromosome !== this.app.currentChromosome) {
-      const chromosomeSelect = document.getElementById('chromosomeSelect');
-      if (chromosomeSelect) {
-        chromosomeSelect.value = targetChromosome;
-        // Trigger the change event to actually switch the chromosome
-        const event = new Event('change', { bubbles: true });
-        chromosomeSelect.dispatchEvent(event);
-        // Wait for the chromosome switch to complete
-        await new Promise(resolve => setTimeout(resolve, 300));
-      }
-    }
-
-    // Resolve the richest annotation object for this gene.
-    // _searchGeneInChromosome stores direct references, so geneAnnotation may already
-    // be the full object. However, it might be a 'gene' type feature with minimal
-    // qualifiers (gene, locus_tag only). In GenBank files, the corresponding CDS
-    // feature carries much richer data (product, translation, note, db_xref, etc.).
-    // We always prefer CDS > mRNA > gene to match mouse-click sidebar behavior.
-    let fullGene = geneAnnotation;
-    if (this.app.currentAnnotations && this.app.currentAnnotations[targetChromosome]) {
-      const targetName = geneAnnotation.qualifiers?.gene || geneAnnotation.qualifiers?.locus_tag;
-
-      if (targetName) {
-        // Find ALL annotations sharing this gene name/locus_tag at the same locus
-        const candidates = this.app.currentAnnotations[targetChromosome].filter(a => {
-          if (!a.qualifiers) return false;
-          const aGene = this.app.getQualifierValue(a.qualifiers, 'gene');
-          const aLocus = this.app.getQualifierValue(a.qualifiers, 'locus_tag');
-          return (aGene && aGene === targetName) || (aLocus && aLocus === targetName);
-        });
-
-        if (candidates.length > 0) {
-          // Prefer CDS (richest qualifiers) > mRNA > others > gene (minimal qualifiers)
-          const typePriority = type => {
-            switch ((type || '').toUpperCase()) {
-              case 'CDS':
-                return 3;
-              case 'MRNA':
-                return 2;
-              case 'GENE':
-                return 0;
-              default:
-                return 1;
-            }
-          };
-          candidates.sort((a, b) => {
-            const typeDiff = typePriority(b.type) - typePriority(a.type);
-            if (typeDiff !== 0) return typeDiff;
-            // Among same type, prefer the one with more qualifiers
-            return Object.keys(b.qualifiers || {}).length - Object.keys(a.qualifiers || {}).length;
-          });
-          fullGene = candidates[0];
-        }
-      } else {
-        // No gene name available — fall back to exact position match
-        const posMatch = this.app.currentAnnotations[targetChromosome].find(
-          a =>
-            a.start === geneAnnotation.start &&
-            a.end === geneAnnotation.end &&
-            a.type === geneAnnotation.type &&
-            a.strand === geneAnnotation.strand
-        );
-        if (posMatch) fullGene = posMatch;
-      }
-    }
-
-    // Navigate to the gene if it's not in the current view
-    const currentStart = this.app.currentPosition?.start || 0;
-    const currentEnd = this.app.currentPosition?.end || 0;
-    const needNavigation = fullGene.end < currentStart || fullGene.start > currentEnd;
-    if (needNavigation) {
-      // Gene is outside current view, navigate to it
-      const padding = Math.max(500, Math.floor((fullGene.end - fullGene.start) * 0.2));
-      await this.navigateToPosition({
-        chromosome: targetChromosome,
-        start: Math.max(0, fullGene.start - padding),
-        end: fullGene.end + padding,
-      });
-
-      // Wait for the genome view to finish rendering after navigation
-      // This ensures DOM elements for the gene are available before highlighting
-      await new Promise(resolve => setTimeout(resolve, 400));
-    }
-
-    // Use the same function as user click: TrackRenderer.showGeneDetails()
-    // This ensures 100% consistent behavior with mouse-click selection
-    const operonInfo = bestMatch.operonInfo || null;
-    if (this.app.trackRenderer && typeof this.app.trackRenderer.showGeneDetails === 'function') {
-      this.app.trackRenderer.showGeneDetails(fullGene, operonInfo);
-    } else {
-      // Fallback: call the individual methods directly
-      if (typeof this.app.selectGene === 'function') {
-        this.app.selectGene(fullGene, operonInfo);
-      } else {
-        this.app.selectedGene = { gene: fullGene, operonInfo };
-      }
-      try {
-        this.app.showGeneDetailsPanel?.();
-      } catch (e) {
-        console.warn('Could not show gene details panel:', e.message);
-      }
-      try {
-        this.app.populateGeneDetails?.(fullGene, operonInfo);
-      } catch (e) {
-        console.warn('Could not populate gene details:', e.message);
-      }
-      try {
-        this.app.highlightGeneSequence?.(fullGene);
-      } catch (e) {
-        console.warn('Could not highlight gene sequence:', e.message);
-      }
-    }
-
-    // If navigation occurred, re-apply gene highlighting after render
-    // (highlightSelectedGene may have missed DOM elements during navigation render)
-    if (needNavigation && typeof this.app.highlightSelectedGene === 'function') {
-      setTimeout(() => {
-        try {
-          this.app.highlightSelectedGene(fullGene);
-        } catch (e) {
-          console.warn('Could not re-highlight gene after navigation:', e.message);
-        }
-      }, 600);
-    }
-
-    return {
-      success: true,
-      message: `Selected gene: ${fullGene.qualifiers?.gene || fullGene.qualifiers?.locus_tag || fullGene.type}`,
-      gene_info: {
-        name: fullGene.qualifiers?.gene || 'Unknown',
-        locusTag: fullGene.qualifiers?.locus_tag || 'Unknown',
-        product: fullGene.qualifiers?.product || 'Unknown',
-        start: fullGene.start,
-        end: fullGene.end,
-        length: fullGene.end - fullGene.start + 1,
-        strand: fullGene.strand === -1 ? '-' : '+',
-        type: fullGene.type || 'Unknown',
-        chromosome: targetChromosome,
-      },
-    };
+  selectGene(params) {
+    return chatModules.ChatSelectionService.selectGene(this, params);
   }
 
-  /**
-   * Search for a gene in a specific chromosome (helper for multi-chromosome support)
-   */
   _searchGeneInChromosome(geneName, chromosome) {
-    if (!this.app.currentAnnotations[chromosome]) {
-      return [];
-    }
-
-    document.getElementById('chromosomeSelect')?.value;
-    const annotations = this.app.currentAnnotations[chromosome];
-    const searchTerm = geneName.toLowerCase();
-    const results = [];
-
-    annotations.forEach(annotation => {
-      if (!annotation.qualifiers) return;
-
-      const geneNameValue = this.app.getQualifierValue(annotation.qualifiers, 'gene') || '';
-      const locusTag = this.app.getQualifierValue(annotation.qualifiers, 'locus_tag') || '';
-      const product = this.app.getQualifierValue(annotation.qualifiers, 'product') || '';
-
-      let relevanceScore;
-      try {
-        relevanceScore = this.calculateGeneRelevanceScore(searchTerm, geneNameValue, locusTag, product);
-      } catch (error) {
-        return;
-      }
-
-      if (relevanceScore && relevanceScore.score > 0) {
-        results.push({
-          type: 'gene',
-          position: annotation.start,
-          end: annotation.end,
-          name: geneNameValue || locusTag || annotation.type,
-          details: `${annotation.type}: ${product || 'No description'}`,
-          // Reference the full annotation object directly (not a slim copy)
-          // so that all qualifiers (translation, codon_start, etc.) are preserved
-          annotation: annotation,
-          relevanceScore: relevanceScore.score,
-          matchType: relevanceScore.matchType,
-          matchedField: relevanceScore.matchedField,
-          chromosome: chromosome,
-        });
-      }
-    });
-
-    // Prioritize CDS > mRNA > gene > other feature types when relevance scores tie.
-    // This ensures the richly-annotated CDS feature is selected rather than the
-    // minimal 'gene' feature that only carries gene name and locus_tag qualifiers.
-    const featureTypePriority = type => {
-      switch ((type || '').toUpperCase()) {
-        case 'CDS':
-          return 3;
-        case 'MRNA':
-          return 2;
-        case 'GENE':
-          return 1;
-        default:
-          return 0;
-      }
-    };
-
-    results.sort((a, b) => {
-      if (b.relevanceScore !== a.relevanceScore) {
-        return b.relevanceScore - a.relevanceScore;
-      }
-      // Same relevance: prefer feature types with richer annotation data
-      const typeDiff = featureTypePriority(b.annotation?.type) - featureTypePriority(a.annotation?.type);
-      if (typeDiff !== 0) return typeDiff;
-      return a.position - b.position;
-    });
-
-    return results.slice(0, 20);
+    return chatModules.ChatSelectionService._searchGeneInChromosome(this, geneName, chromosome);
   }
 
-  /**
-   * Select a sequence region by genomic coordinates
-   */
-  async selectSequenceRegion(params) {
-    const { start, end, chromosome } = params;
-
-    if (!this.app) {
-      throw new Error('Genome browser not initialized');
-    }
-
-    if (start === undefined || end === undefined) {
-      throw new Error('Start and end positions are required');
-    }
-
-    const regionStart = parseInt(start);
-    const regionEnd = parseInt(end);
-
-    if (isNaN(regionStart) || isNaN(regionEnd)) {
-      throw new Error('Start and end positions must be valid numbers');
-    }
-
-    if (regionStart > regionEnd) {
-      throw new Error(`Invalid region: start (${regionStart}) cannot be greater than end (${regionEnd})`);
-    }
-
-    // Determine the chromosome
-    const targetChromosome = chromosome || this.app.currentChromosome;
-    if (!targetChromosome) {
-      throw new Error('No chromosome specified and no current chromosome available');
-    }
-
-    // Validate chromosome exists
-    if (this.app.currentSequence && !this.app.currentSequence[targetChromosome]) {
-      throw new Error(`Chromosome "${targetChromosome}" not found in loaded genome`);
-    }
-
-    // Validate positions are within sequence range
-    if (this.app.currentSequence && this.app.currentSequence[targetChromosome]) {
-      const seqLength = this.app.currentSequence[targetChromosome].length;
-      if (regionStart < 1 || regionEnd > seqLength) {
-        console.warn(`Region ${regionStart}-${regionEnd} extends beyond sequence length (${seqLength}), clamping`);
-      }
-    }
-
-    // Clear existing sequence selection
-    if (typeof this.app.clearSequenceSelection === 'function') {
-      this.app.clearSequenceSelection();
-    }
-
-    // Set the sequence selection
-    this.app.sequenceSelection = {
-      start: regionStart,
-      end: regionEnd,
-      active: true,
-      chromosome: targetChromosome,
-      source: 'tool', // Mark that this selection came from a tool call
-      geneName: `Region ${regionStart}-${regionEnd}`,
-    };
-
-    // Repaint the sequence selection overlay. The legacy this.app.highlightSequenceRegion
-    // hook was never implemented (silent no-op); use the HighlightManager render pass,
-    // which redraws any persistent highlights over the current view.
-    if (this.app.highlightManager && typeof this.app.highlightManager.renderHighlights === 'function') {
-      try {
-        this.app.highlightManager.renderHighlights();
-      } catch (e) {
-        console.warn('Could not repaint highlights:', e.message);
-      }
-    }
-
-    // Update status
-    const selectionLength = regionEnd - regionStart + 1;
-    const statusMessage = `🔵 Region Selected: ${regionStart.toLocaleString()}-${regionEnd.toLocaleString()} (${selectionLength.toLocaleString()} bp) on ${targetChromosome}`;
-
-    if (typeof this.app.updateStatus === 'function') {
-      this.app.updateStatus(statusMessage, {
-        highlight: true,
-        color: '#3b82f6',
-        duration: 3000,
-        restore: true,
-      });
-    }
-
-    if (typeof this.app.showNotification === 'function') {
-      this.app.showNotification(statusMessage, 'info');
-    }
-
-    return {
-      success: true,
-      message: `Selected region: ${regionStart}-${regionEnd} on ${targetChromosome}`,
-      region: {
-        chromosome: targetChromosome,
-        start: regionStart,
-        end: regionEnd,
-        length: selectionLength,
-      },
-    };
+  selectSequenceRegion(params) {
+    return chatModules.ChatSelectionService.selectSequenceRegion(this, params);
   }
 
-  /**
-   * Add a persistent positional highlight (a colored box over a genomic range).
-   * Supports multiple and overlapping highlights. Coordinates are 1-based inclusive.
-   */
-  highlightRegion(params = {}) {
-    if (!this.app || !this.app.highlightManager) {
-      throw new Error('Highlight manager not available');
-    }
-    const { start, end, chromosome, label, color } = params;
-    if (start === undefined && end === undefined) {
-      throw new Error('Start or end position is required');
-    }
-    const s = start !== undefined ? parseInt(start, 10) : undefined;
-    const e = end !== undefined ? parseInt(end, 10) : undefined;
-    if ((start !== undefined && isNaN(s)) || (end !== undefined && isNaN(e))) {
-      throw new Error('Highlight position must be a valid number');
-    }
-
-    const targetChromosome = chromosome || this.app.currentChromosome;
-    if (this.app.currentSequence && targetChromosome && !this.app.currentSequence[targetChromosome]) {
-      throw new Error(`Chromosome "${targetChromosome}" not found in loaded genome`);
-    }
-
-    const highlight = this.app.highlightManager.addHighlight({
-      chromosome: targetChromosome,
-      start: s,
-      end: e,
-      label: label ? String(label) : '',
-      color: color || undefined,
-      createdBy: 'ai',
-    });
-
-    const length = highlight.end - highlight.start + 1;
-    return {
-      success: true,
-      message: `Highlighted ${highlight.chromosome || ''}:${highlight.start}-${highlight.end} (${length} bp)`,
-      highlight,
-      count: this.app.highlightManager.listHighlights().length,
-    };
+  highlightRegion(params) {
+    return chatModules.ChatSelectionService.highlightRegion(this, params);
   }
 
-  /**
-   * Remove a single highlight by id, or by exact 1-based start/end match.
-   */
-  removeHighlight(params = {}) {
-    if (!this.app || !this.app.highlightManager) {
-      throw new Error('Highlight manager not available');
-    }
-    const { id, start, end } = params;
-    if (id === undefined && (start === undefined || end === undefined)) {
-      throw new Error('Provide a highlight id, or both start and end, to remove');
-    }
-
-    const selector = id !== undefined ? { id } : { start: parseInt(start, 10), end: parseInt(end, 10) };
-    const removed = this.app.highlightManager.removeHighlight(selector);
-
-    return {
-      success: removed.length > 0,
-      message: removed.length > 0 ? `Removed ${removed.length} highlight(s)` : 'No matching highlight found',
-      removed,
-      count: this.app.highlightManager.listHighlights().length,
-    };
+  removeHighlight(params) {
+    return chatModules.ChatSelectionService.removeHighlight(this, params);
   }
 
-  /**
-   * List all persistent highlights for the current tab.
-   */
   listHighlights() {
-    if (!this.app || !this.app.highlightManager) {
-      throw new Error('Highlight manager not available');
-    }
-    const highlights = this.app.highlightManager.listHighlights();
-    return {
-      success: true,
-      count: highlights.length,
-      highlights,
-      message: highlights.length > 0 ? `${highlights.length} highlighted region(s)` : 'No highlighted regions',
-    };
+    return chatModules.ChatSelectionService.listHighlights(this);
   }
 
-  /**
-   * Remove every persistent highlight for the current tab.
-   */
   clearHighlights() {
-    if (!this.app || !this.app.highlightManager) {
-      throw new Error('Highlight manager not available');
-    }
-    const count = this.app.highlightManager.clearHighlights();
-    return {
-      success: true,
-      message: count > 0 ? `Cleared ${count} highlight(s)` : 'No highlights to clear',
-      cleared: count,
-      count: 0,
-    };
+    return chatModules.ChatSelectionService.clearHighlights(this);
   }
 
   getChromosomeList() {
-    if (!this.app || !this.app.currentSequence) {
-      return {
-        chromosomes: [],
-        count: 0,
-        message: 'No genome sequence loaded',
-      };
-    }
-
-    const chromosomes = Object.keys(this.app.currentSequence);
-    const chromosomeInfo = chromosomes.map(chr => ({
-      name: chr,
-      length: this.app.currentSequence[chr].length,
-      isSelected: chr === this.app.currentChromosome,
-    }));
-
-    return {
-      chromosomes: chromosomeInfo,
-      count: chromosomes.length,
-      currentChromosome: this.app.currentChromosome || 'None selected',
-    };
+    return chatModules.ChatSelectionService.getChromosomeList(this);
   }
 
   getTrackStatus() {
-    if (!this.app) {
-      throw new Error('Genome browser not initialized');
-    }
-
-    const visibleTracks = this.getVisibleTracks();
-    const allTracks = ['genes', 'primers', 'sequence', 'gc', 'variants', 'reads', 'proteins'];
-
-    const trackStatus = allTracks.map(track => ({
-      name: track,
-      visible: visibleTracks.includes(track),
-      description: this.getTrackDescription(track),
-    }));
-
-    return {
-      visibleTracks: visibleTracks,
-      totalTracks: allTracks.length,
-      tracks: trackStatus,
-    };
+    return chatModules.ChatSelectionService.getTrackStatus(this);
   }
 
   getTrackDescription(trackName) {
@@ -16007,377 +9491,56 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     return await this.services.analysis.aminoAcidComposition(params);
   }
 
-  // 5. BOOKMARK AND SESSION MANAGEMENT
-  async bookmarkPosition(params) {
-    const { name, chromosome, start, end, notes = '' } = params;
-
-    const chr = chromosome || this.app.currentChromosome;
-    const currentPosition = this.toExternalGenomePosition(this.app.currentPosition);
-    const bookmarkStart = start ?? currentPosition?.start;
-    const bookmarkEnd = end ?? currentPosition?.end;
-
-    if (!chr || bookmarkStart === undefined || bookmarkEnd === undefined) {
-      throw new Error('Invalid bookmark parameters');
-    }
-
-    const bookmark = {
-      id: Date.now() + Math.random().toString(36).substr(2, 9),
-      name: name,
-      chromosome: chr,
-      start: bookmarkStart,
-      end: bookmarkEnd,
-      notes: notes,
-      created: new Date().toISOString(),
-    };
-
-    // Store in configuration
-    const bookmarks = this.configManager.get('bookmarks', []);
-    bookmarks.push(bookmark);
-    await this.configManager.set('bookmarks', bookmarks);
-    await this.configManager.save();
-    this.app?.bookmarkPanelUI?.refreshIfOpen?.();
-
-    return {
-      success: true,
-      bookmark: bookmark,
-      message: `Bookmarked "${name}" at ${chr}:${bookmarkStart}-${bookmarkEnd}`,
-    };
+  bookmarkPosition(params) {
+    return chatModules.SavedViewService.bookmarkPosition(this, params);
   }
 
   getBookmarks(params) {
-    const { chromosome } = params;
-    const bookmarks = this.configManager.get('bookmarks', []);
-    const viewStates = this.getAllStoredViewStates();
-
-    let filteredBookmarks = bookmarks;
-    if (chromosome) {
-      filteredBookmarks = bookmarks.filter(b => b.chromosome === chromosome);
-    }
-
-    let filteredViewStates = viewStates;
-    if (chromosome) {
-      filteredViewStates = viewStates.filter(state => state.chromosome === chromosome);
-    }
-
-    return {
-      totalBookmarks: bookmarks.length,
-      filteredBookmarks: filteredBookmarks.length,
-      totalViewStates: viewStates.length,
-      filteredViewStates: filteredViewStates.length,
-      chromosome: chromosome || 'all',
-      bookmarks: filteredBookmarks,
-      viewStates: filteredViewStates,
-    };
+    return chatModules.SavedViewService.getBookmarks(this, params);
   }
 
-  async saveViewState(params) {
-    const { name, description = '' } = params;
-
-    const visibleTracks = this.getVisibleTracks();
-    const trackSettings = {};
-    try {
-      if (this.app.genomeBrowser && this.app.genomeBrowser.trackRenderer) {
-        const trackTypes = ['genes', 'sequence', 'gc', 'variants', 'reads', 'proteins'];
-        for (const type of trackTypes) {
-          try {
-            trackSettings[type] = this.app.genomeBrowser.trackRenderer.getTrackSettings(type);
-          } catch (e) {
-            // Track type may not support settings
-          }
-        }
-      }
-    } catch (e) {
-      // trackRenderer not available
-    }
-
-    let activeTabId = null;
-    try {
-      if (this.app.tabManager) {
-        activeTabId = this.app.tabManager.activeTabId;
-      }
-    } catch (e) {
-      // tabManager not available
-    }
-
-    const viewState = {
-      id: Date.now().toString(36) + Math.random().toString(36).substr(2, 9),
-      name: name,
-      description: description,
-      chromosome: this.app.currentChromosome,
-      position: this.app.currentPosition ? { ...this.app.currentPosition } : null,
-      visibleTracks: visibleTracks,
-      trackSettings: trackSettings,
-      activeTabId: activeTabId,
-      created: new Date().toISOString(),
-    };
-
-    const savedStates = this.configManager.get('viewStates', []);
-    savedStates.push(viewState);
-    await this.configManager.set('viewStates', savedStates);
-    await this.configManager.save();
-
-    this.setStoredViewStates(savedStates);
-    this.app?.bookmarkPanelUI?.refreshIfOpen?.();
-
-    return {
-      success: true,
-      viewState: viewState,
-      message: `Saved view state "${name}"`,
-    };
+  saveViewState(params) {
+    return chatModules.SavedViewService.saveViewState(this, params);
   }
 
-  async restoreViewState(params = {}) {
-    const { id, name } = params;
-    const restoreTrackVisibility = this.coerceViewStateBoolean(
-      params.restoreTrackVisibility ?? params.restoreTracks ?? params.applyTrackVisibility,
-      true
-    );
-    const restoreTrackSettings = this.coerceViewStateBoolean(
-      params.restoreTrackSettings ?? params.applyTrackSettings,
-      true
-    );
-    const restoreActiveTab = this.coerceViewStateBoolean(params.restoreActiveTab ?? params.switchTab, true);
-
-    if (!id && !name) {
-      throw new Error('restore_view_state requires either id or name');
-    }
-
-    const { viewState, matchCount } = this.findSavedViewState({ id, name });
-    if (!viewState) {
-      const identifier = id ? `id "${id}"` : `name "${name}"`;
-      throw new Error(`Saved view state with ${identifier} not found`);
-    }
-
-    const position = viewState.position || {};
-    if (!viewState.chromosome || position.start === undefined || position.end === undefined) {
-      throw new Error(`Saved view state "${viewState.name || viewState.id}" does not contain a restorable position`);
-    }
-
-    const warnings = [];
-    const restored = {
-      tab: null,
-      position: null,
-      trackVisibility: [],
-      trackSettings: [],
-    };
-
-    if (restoreActiveTab && viewState.activeTabId) {
-      try {
-        const tabResult = await this.switchToTab({ tab_id: viewState.activeTabId });
-        restored.tab = tabResult.tab_id || viewState.activeTabId;
-      } catch (error) {
-        warnings.push(`Active tab ${viewState.activeTabId} could not be restored: ${error.message}`);
-      }
-    }
-
-    const navigationResult = await this.navigateToPosition({
-      chromosome: viewState.chromosome,
-      start: position.start,
-      end: position.end,
-    });
-    restored.position = {
-      chromosome: viewState.chromosome,
-      start: position.start,
-      end: position.end,
-      navigationResult,
-    };
-
-    if (restoreTrackVisibility && Array.isArray(viewState.visibleTracks)) {
-      const visibilityResult = await this.restoreViewStateTrackVisibility(viewState.visibleTracks);
-      restored.trackVisibility = visibilityResult.restored;
-      warnings.push(...visibilityResult.warnings);
-    }
-
-    if (restoreTrackSettings && viewState.trackSettings && typeof viewState.trackSettings === 'object') {
-      const settingsResult = this.restoreViewStateTrackSettings(viewState.trackSettings);
-      restored.trackSettings = settingsResult.restored;
-      warnings.push(...settingsResult.warnings);
-    }
-
-    return {
-      success: true,
-      viewState,
-      restored,
-      warnings,
-      matchCount,
-      message: `Restored view state "${viewState.name || viewState.id}"`,
-    };
+  restoreViewState(params) {
+    return chatModules.SavedViewService.restoreViewState(this, params);
   }
 
   getAllStoredViewStates() {
-    const states = [];
-    const seen = new Set();
-    const appendStates = candidateStates => {
-      if (!Array.isArray(candidateStates)) return;
-
-      for (const state of candidateStates) {
-        if (!state || typeof state !== 'object') continue;
-        const key = state.id || `${state.name || 'unnamed'}:${state.created || states.length}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        states.push(state);
-      }
-    };
-
-    try {
-      appendStates(this.configManager?.get('viewStates', []));
-    } catch (error) {
-      console.warn('Failed to read view states from configManager:', error);
-    }
-
-    appendStates(this.getStoredViewStates());
-    return states;
+    return chatModules.SavedViewService.getAllStoredViewStates(this);
   }
 
-  findSavedViewState({ id, name }) {
-    const viewStates = this.getAllStoredViewStates();
-    let matches = [];
-
-    if (id) {
-      matches = viewStates.filter(state => state.id === id);
-    } else if (name) {
-      matches = viewStates.filter(state => state.name === name);
-      if (matches.length === 0) {
-        const normalizedName = String(name).trim().toLowerCase();
-        matches = viewStates.filter(
-          state =>
-            String(state.name || '')
-              .trim()
-              .toLowerCase() === normalizedName
-        );
-      }
-    }
-
-    matches.sort((a, b) => {
-      const timeA = Date.parse(a.created || 0) || 0;
-      const timeB = Date.parse(b.created || 0) || 0;
-      return timeB - timeA;
-    });
-
-    return {
-      viewState: matches[0] || null,
-      matchCount: matches.length,
-    };
+  findSavedViewState(...args) {
+    return chatModules.SavedViewService.findSavedViewState(this, ...args);
   }
 
   coerceViewStateBoolean(value, defaultValue) {
-    if (value === undefined || value === null) return defaultValue;
-    if (typeof value === 'boolean') return value;
-    if (typeof value === 'string') {
-      const normalizedValue = value.trim().toLowerCase();
-      if (['true', 'yes', 'y', '1', 'on', 'enable', 'enabled'].includes(normalizedValue)) return true;
-      if (['false', 'no', 'n', '0', 'off', 'disable', 'disabled'].includes(normalizedValue)) return false;
-    }
-    return Boolean(value);
+    return chatModules.SavedViewService.coerceViewStateBoolean(value, defaultValue);
   }
 
   normalizeViewStateTrackName(trackName) {
-    const normalized = String(trackName || '')
-      .trim()
-      .toLowerCase()
-      .replace(/[\s-]+/g, '_');
-    const aliases = {
-      gc_content: 'gc',
-      gccontent: 'gc',
-      wig: 'wigTracks',
-      wig_tracks: 'wigTracks',
-      wigtracks: 'wigTracks',
-      blast_results: 'blast',
-      primer: 'primers',
-      protein: 'proteins',
-    };
-    return aliases[normalized] || normalized;
+    return chatModules.SavedViewService.normalizeViewStateTrackName(trackName);
   }
 
   getRestorableViewStateTrackNames() {
-    return ['genes', 'gc', 'variants', 'reads', 'proteins', 'primers', 'wigTracks', 'sequence', 'actions', 'blast'];
+    return chatModules.SavedViewService.getRestorableViewStateTrackNames();
   }
 
-  async restoreViewStateTrackVisibility(savedVisibleTracks) {
-    const warnings = [];
-    const restored = [];
-    const targetVisibleTracks = new Set(
-      savedVisibleTracks.map(track => this.normalizeViewStateTrackName(track)).filter(Boolean)
-    );
-
-    const candidateTracks = new Set([
-      ...this.getRestorableViewStateTrackNames(),
-      ...Array.from(targetVisibleTracks),
-      ...this.getVisibleTracks().map(track => this.normalizeViewStateTrackName(track)),
-    ]);
-
-    for (const trackName of candidateTracks) {
-      const normalizedTrackName = this.normalizeViewStateTrackName(trackName);
-      if (!normalizedTrackName) continue;
-
-      try {
-        const result = await this.toggleTrack({
-          track_name: normalizedTrackName,
-          visible: targetVisibleTracks.has(normalizedTrackName),
-        });
-        restored.push({
-          track: normalizedTrackName,
-          visible: result.visible,
-          noChangeNeeded: result.noChangeNeeded === true,
-        });
-      } catch (error) {
-        warnings.push(`Track visibility for ${normalizedTrackName} could not be restored: ${error.message}`);
-      }
-    }
-
-    return { restored, warnings };
+  restoreViewStateTrackVisibility(savedVisibleTracks) {
+    return chatModules.SavedViewService.restoreViewStateTrackVisibility(this, savedVisibleTracks);
   }
 
   restoreViewStateTrackSettings(trackSettings) {
-    const warnings = [];
-    const restored = [];
-    const browserWindow = typeof window !== 'undefined' ? window : null;
-    const genomeBrowser = this.app?.genomeBrowser || this.genomeBrowser || browserWindow?.genomeBrowser;
-    const trackRenderer = genomeBrowser?.trackRenderer;
-
-    if (!trackRenderer || typeof trackRenderer.applySettingsToTrack !== 'function') {
-      return {
-        restored,
-        warnings: ['Track settings could not be restored because TrackRenderer is unavailable'],
-      };
-    }
-
-    for (const [trackType, settings] of Object.entries(trackSettings)) {
-      if (!settings || typeof settings !== 'object') continue;
-
-      try {
-        const currentSettings =
-          typeof trackRenderer.getTrackSettings === 'function' ? trackRenderer.getTrackSettings(trackType) : {};
-        const mergedSettings = { ...(currentSettings || {}), ...settings };
-
-        if (typeof trackRenderer.saveTrackSettings === 'function') {
-          trackRenderer.saveTrackSettings(trackType, mergedSettings);
-        }
-        trackRenderer.applySettingsToTrack(trackType, mergedSettings);
-        restored.push(trackType);
-      } catch (error) {
-        warnings.push(`Track settings for ${trackType} could not be restored: ${error.message}`);
-      }
-    }
-
-    return { restored, warnings };
+    return chatModules.SavedViewService.restoreViewStateTrackSettings(this, trackSettings);
   }
 
   getStoredViewStates() {
-    try {
-      const stored = localStorage.getItem('genome_browser_view_states');
-      return stored ? JSON.parse(stored) : [];
-    } catch (error) {
-      return [];
-    }
+    return chatModules.SavedViewService.getStoredViewStates();
   }
 
   setStoredViewStates(viewStates) {
-    try {
-      localStorage.setItem('genome_browser_view_states', JSON.stringify(viewStates));
-    } catch (error) {
-      // localStorage unavailable
-    }
+    return chatModules.SavedViewService.setStoredViewStates(viewStates);
   }
 
   // Helper methods
@@ -16758,760 +9921,101 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     };
   }
 
-  /**
-   * Show chat history in a modal dialog
-   */
+  // Existing menu actions and inline history controls call these entry points.
   showChatHistoryModal() {
-    if (!this.services || !this.services.ui) {
-      console.error('[ChatManager] ui not initialized');
-      return;
-    }
-    return this.services.ui.showChatHistoryModal();
+    return this.getChatHistoryService().showChatHistoryModal();
   }
 
-  /**
-   * Group messages into conversations based on time gaps and conversation separators
-   */
   groupMessagesIntoConversations(history) {
-    if (history.length === 0) return [];
-
-    const conversations = [];
-    let currentConversation = {
-      messages: [],
-      startTime: null,
-      endTime: null,
-    };
-
-    for (let i = 0; i < history.length; i++) {
-      const currentMsg = history[i];
-
-      // Check for conversation separator
-      if (currentMsg.sender === 'system' && currentMsg.message === '--- CONVERSATION_SEPARATOR ---') {
-        // End current conversation if it has messages
-        if (currentConversation.messages.length > 0) {
-          conversations.push(currentConversation);
-          currentConversation = {
-            messages: [],
-            startTime: null,
-            endTime: null,
-          };
-        }
-        continue; // Skip the separator message itself
-      }
-
-      // Initialize conversation times if this is the first message
-      if (currentConversation.messages.length === 0) {
-        currentConversation.startTime = currentMsg.timestamp;
-        currentConversation.endTime = currentMsg.timestamp;
-      }
-
-      // Add message to current conversation
-      currentConversation.messages.push(currentMsg);
-      currentConversation.endTime = currentMsg.timestamp;
-
-      // Check for time-based conversation break (30 minutes gap)
-      if (i > 0) {
-        const previousMsg = history[i - 1];
-        const timeDiff = new Date(currentMsg.timestamp) - new Date(previousMsg.timestamp);
-        const CONVERSATION_GAP = 30 * 60 * 1000; // 30 minutes
-
-        if (timeDiff > CONVERSATION_GAP && currentConversation.messages.length > 1) {
-          // Remove the current message from this conversation
-          currentConversation.messages.pop();
-          currentConversation.endTime = previousMsg.timestamp;
-
-          // End current conversation
-          conversations.push(currentConversation);
-
-          // Start new conversation with current message
-          currentConversation = {
-            messages: [currentMsg],
-            startTime: currentMsg.timestamp,
-            endTime: currentMsg.timestamp,
-          };
-        }
-      }
-    }
-
-    // Add the last conversation if it has messages
-    if (currentConversation.messages.length > 0) {
-      conversations.push(currentConversation);
-    }
-
-    // Sort conversations by start time (newest first)
-    conversations.sort((a, b) => new Date(b.startTime) - new Date(a.startTime));
-
-    return conversations;
+    return this.getChatHistoryService().groupMessagesIntoConversations(history);
   }
 
-  /**
-   * Format duration in human readable format
-   */
   formatDuration(milliseconds) {
-    const seconds = Math.floor(milliseconds / 1000);
-    const minutes = Math.floor(seconds / 60);
-    const hours = Math.floor(minutes / 60);
-
-    if (hours > 0) {
-      return `${hours}h ${minutes % 60}m`;
-    } else if (minutes > 0) {
-      return `${minutes}m ${seconds % 60}s`;
-    } else {
-      return `${seconds}s`;
-    }
+    return this.getChatHistoryService().formatDuration(milliseconds);
   }
 
-  /**
-   * Show detailed view of a specific conversation
-   */
   showConversationDetails(conversationIndex) {
-    const conversation = this.cachedConversations[conversationIndex];
-    if (!conversation) {
-      this.showNotification('❌ Conversation not found', 'error');
-      return;
-    }
-
-    const modal = document.createElement('div');
-    modal.className = 'modal conversation-detail-modal show';
-
-    let messagesHTML = '';
-    conversation.messages.forEach(msg => {
-      const time = new Date(msg.timestamp).toLocaleTimeString();
-      messagesHTML += `
-                <div class="conversation-message ${msg.sender}">
-                    <div class="message-header">
-                        <div class="message-sender">
-                            <i class="fas fa-${msg.sender === 'user' ? 'user' : 'robot'}"></i>
-                            <span>${msg.sender === 'user' ? 'You' : 'AI Assistant'}</span>
-                        </div>
-                        <div class="message-time">${time}</div>
-                    </div>
-                    <div class="message-content">${this.formatMessage(msg.message)}</div>
-                </div>
-            `;
-    });
-
-    modal.innerHTML = `
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h3>
-                        <i class="fas fa-comments"></i>
-                        Conversation ${this.cachedConversations.length - conversationIndex}
-                        <span class="conversation-meta">${conversation.messages.length} messages</span>
-                    </h3>
-                    <button class="modal-close" onclick="this.parentElement.parentElement.parentElement.remove()">
-                        <i class="fas fa-times"></i>
-                    </button>
-                </div>
-                <div class="modal-body">
-                    <div class="conversation-info">
-                        <strong>Started:</strong> ${new Date(conversation.startTime).toLocaleString()}<br>
-                        <strong>Duration:</strong> ${this.formatDuration(new Date(conversation.endTime) - new Date(conversation.startTime))}
-                    </div>
-                    <div class="conversation-messages">
-                        ${messagesHTML}
-                    </div>
-                    <div class="conversation-actions">
-                        <button class="btn btn-sm btn-secondary" onclick="chatManager.copyConversation(${conversationIndex})">
-                            <i class="fas fa-copy"></i>
-                            Copy Conversation
-                        </button>
-                        <button class="btn btn-sm btn-secondary" onclick="chatManager.exportConversation(${conversationIndex})">
-                            <i class="fas fa-download"></i>
-                            Export Conversation
-                        </button>
-                        <button class="btn btn-sm btn-secondary" onclick="chatManager.showChatHistoryModal()">
-                            <i class="fas fa-arrow-left"></i>
-                            Back to History
-                        </button>
-                    </div>
-                </div>
-            </div>
-        `;
-
-    modal.querySelectorAll('.conversation-message').forEach((element, index) => {
-      this.restoreChatActivity(element, conversation.messages[index]);
-    });
-    document.body.appendChild(modal);
+    return this.getChatHistoryService().showConversationDetails(conversationIndex);
   }
 
-  /**
-   * Copy a conversation to clipboard
-   */
   copyConversation(conversationIndex) {
-    const conversation = this.cachedConversations[conversationIndex];
-    if (!conversation) {
-      this.showNotification('❌ Conversation not found', 'error');
-      return;
-    }
-
-    let conversationText = `Conversation ${this.cachedConversations.length - conversationIndex}\n`;
-    conversationText += `Started: ${new Date(conversation.startTime).toLocaleString()}\n`;
-    conversationText += `Duration: ${this.formatDuration(new Date(conversation.endTime) - new Date(conversation.startTime))}\n`;
-    conversationText += `Messages: ${conversation.messages.length}\n\n`;
-    conversationText += `${'='.repeat(50)}\n\n`;
-
-    conversation.messages.forEach(msg => {
-      const time = new Date(msg.timestamp).toLocaleTimeString();
-      const sender = msg.sender === 'user' ? 'You' : 'AI Assistant';
-      conversationText += `[${time}] ${sender}:\n${msg.message}\n\n`;
-    });
-
-    navigator.clipboard
-      .writeText(conversationText)
-      .then(() => {
-        this.showNotification('Conversation copied to clipboard', 'success');
-      })
-      .catch(err => {
-        console.error('Failed to copy conversation:', err);
-        this.showNotification('❌ Failed to copy conversation', 'error');
-      });
+    return this.getChatHistoryService().copyConversation(conversationIndex);
   }
 
-  /**
-   * Export a conversation
-   */
   exportConversation(conversationIndex) {
-    const conversation = this.cachedConversations[conversationIndex];
-    if (!conversation) {
-      this.showNotification('❌ Conversation not found', 'error');
-      return;
-    }
-
-    const exportData = {
-      conversationNumber: this.cachedConversations.length - conversationIndex,
-      startTime: conversation.startTime,
-      endTime: conversation.endTime,
-      duration: new Date(conversation.endTime) - new Date(conversation.startTime),
-      messageCount: conversation.messages.length,
-      messages: conversation.messages,
-      exportedAt: new Date().toISOString(),
-    };
-
-    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `conversation-${exportData.conversationNumber}-${new Date(conversation.startTime).toISOString().split('T')[0]}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-
-    this.showNotification('Conversation exported successfully', 'success');
+    return this.getChatHistoryService().exportConversation(conversationIndex);
   }
 
-  /**
-   * Delete a conversation
-   */
   deleteConversation(conversationIndex) {
-    const conversation = this.cachedConversations[conversationIndex];
-    if (!conversation) {
-      this.showNotification('❌ Conversation not found', 'error');
-      return;
-    }
-
-    const confirmed = confirm(
-      `Are you sure you want to delete this conversation with ${conversation.messages.length} messages?`
-    );
-    if (!confirmed) return;
-
-    try {
-      let history = this.configManager.getChatHistory();
-
-      // Remove all messages from this conversation
-      const messageIds = conversation.messages.map(m => m.id);
-      history = history.filter(msg => !messageIds.includes(msg.id));
-
-      // Save updated history
-      this.configManager.setChatHistory(history);
-      this.configManager.save();
-
-      this.showNotification('Conversation deleted successfully', 'success');
-
-      // Refresh the modal
-      this.closeChatHistoryModal();
-      setTimeout(() => this.showChatHistoryModal(), 100);
-    } catch (error) {
-      console.error('Error deleting conversation:', error);
-      this.showNotification('❌ Failed to delete conversation', 'error');
-    }
+    return this.getChatHistoryService().deleteConversation(conversationIndex);
   }
 
-  /**
-   * Close chat history modal
-   */
   closeChatHistoryModal() {
-    const modal = document.getElementById('chatHistoryModal');
-    if (modal) {
-      modal.remove();
-    }
-    if (this.historyModalKeydown) document.removeEventListener('keydown', this.historyModalKeydown);
+    return this.getChatHistoryService().closeChatHistoryModal();
   }
 
-  /**
-   * Handle escape key for modal
-   */
   handleHistoryModalKeydown(event) {
-    if (event.key === 'Escape') {
-      this.closeChatHistoryModal();
-    }
+    return this.getChatHistoryService().handleHistoryModalKeydown(event);
   }
 
-  /**
-   * Show full message in a popup
-   */
   showFullMessage(messageId) {
-    const history = this.configManager.getChatHistory();
-    const message = history.find(msg => msg.id === messageId);
-
-    if (!message) {
-      this.showNotification('❌ Message not found', 'error');
-      return;
-    }
-
-    const modal = document.createElement('div');
-    modal.className = 'modal message-detail-modal show';
-    modal.innerHTML = `
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h3>
-                        <i class="fas fa-${message.sender === 'user' ? 'user' : 'robot'}"></i>
-                        ${message.sender === 'user' ? 'Your Message' : 'AI Assistant Message'}
-                    </h3>
-                    <button class="modal-close" onclick="this.parentElement.parentElement.parentElement.remove()">
-                        <i class="fas fa-times"></i>
-                    </button>
-                </div>
-                <div class="modal-body">
-                    <div class="message-metadata">
-                        <strong>Time:</strong> ${new Date(message.timestamp).toLocaleString()}<br>
-                        <strong>ID:</strong> ${message.id}
-                    </div>
-<div class="full-message-content">${this.formatMessage(message.message)}</div>
-                    <div class="message-actions">
-                        <button class="btn btn-sm btn-secondary" onclick="chatManager.copyHistoryMessage('${message.id}')">
-                            <i class="fas fa-copy"></i>
-                            Copy Message
-                        </button>
-                    </div>
-                </div>
-            </div>
-        `;
-
-    document.body.appendChild(modal);
+    return this.getChatHistoryService().showFullMessage(messageId);
   }
 
-  /**
-   * Copy a message from history
-   */
   copyHistoryMessage(messageId) {
-    const history = this.configManager.getChatHistory();
-    const message = history.find(msg => msg.id === messageId);
-
-    if (!message) {
-      this.showNotification('❌ Message not found', 'error');
-      return;
-    }
-
-    navigator.clipboard
-      .writeText(message.message)
-      .then(() => {
-        this.showNotification('Message copied to clipboard', 'success');
-      })
-      .catch(err => {
-        console.error('Failed to copy message:', err);
-        this.showNotification('❌ Failed to copy message', 'error');
-      });
+    return this.getChatHistoryService().copyHistoryMessage(messageId);
   }
 
-  /**
-   * Delete a message from history
-   */
   deleteHistoryMessage(messageId) {
-    const confirmed = confirm('Are you sure you want to delete this message from history?');
-    if (!confirmed) return;
-
-    try {
-      const history = this.configManager.getChatHistory();
-      const messageIndex = history.findIndex(msg => msg.id === messageId);
-
-      if (messageIndex === -1) {
-        this.showNotification('❌ Message not found', 'error');
-        return;
-      }
-
-      // Remove the message
-      history.splice(messageIndex, 1);
-
-      // Save updated history
-      this.configManager.setChatHistory(history);
-      this.configManager.save();
-
-      this.showNotification('Message deleted from history', 'success');
-
-      // Refresh the modal
-      this.closeChatHistoryModal();
-      setTimeout(() => this.showChatHistoryModal(), 100);
-    } catch (error) {
-      console.error('Error deleting message:', error);
-      this.showNotification('❌ Failed to delete message', 'error');
-    }
+    return this.getChatHistoryService().deleteHistoryMessage(messageId);
   }
 
-  /**
-   * Confirm clearing all chat history
-   */
   confirmClearHistory() {
-    const confirmed = confirm('Are you sure you want to delete ALL chat history? This action cannot be undone.');
-    if (!confirmed) return;
-
-    const doubleConfirmed = confirm(
-      'This will permanently delete all your chat conversations. Are you absolutely sure?'
-    );
-    if (!doubleConfirmed) return;
-
-    try {
-      this.configManager.clearChatHistory();
-      this.configManager.save();
-
-      this.showNotification('All chat history cleared', 'success');
-      this.closeChatHistoryModal();
-
-      // Also clear the current chat display
-      this.clearChat();
-    } catch (error) {
-      console.error('Error clearing history:', error);
-      this.showNotification('❌ Failed to clear history', 'error');
-    }
+    return this.getChatHistoryService().confirmClearHistory();
   }
 
-  /**
-   * Search through chat history
-   */
   searchChatHistory() {
-    const searchTerm = prompt('Enter search term to find in chat history:');
-    if (!searchTerm) return;
-
-    const history = this.configManager.getChatHistory();
-    const results = history.filter(msg => msg.message.toLowerCase().includes(searchTerm.toLowerCase()));
-
-    if (results.length === 0) {
-      this.showNotification(`🔍 No messages found containing "${searchTerm}"`, 'info');
-      return;
-    }
-
-    // Show search results in the modal
-    this.showSearchResults(searchTerm, results);
+    return this.getChatHistoryService().searchChatHistory();
   }
 
-  /**
-   * Show search results
-   */
   showSearchResults(searchTerm, results) {
-    this.closeChatHistoryModal();
-
-    const modal = document.createElement('div');
-    modal.className = 'modal chat-search-modal show';
-
-    let resultsHTML = '';
-    results.forEach(msg => {
-      const time = new Date(msg.timestamp).toLocaleString();
-      const highlightedMessage = msg.message.replace(new RegExp(`(${searchTerm})`, 'gi'), '<mark>$1</mark>');
-
-      resultsHTML += `
-                <div class="search-result-item" onclick="chatManager.showFullMessage('${msg.id}')">
-                    <div class="result-header">
-                        <span class="result-sender">
-                            <i class="fas fa-${msg.sender === 'user' ? 'user' : 'robot'}"></i>
-                            ${msg.sender === 'user' ? 'You' : 'AI Assistant'}
-                        </span>
-                        <span class="result-time">${time}</span>
-                    </div>
-                    <div class="result-content">${highlightedMessage}</div>
-                </div>
-            `;
-    });
-
-    modal.innerHTML = `
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h3>
-                        <i class="fas fa-search"></i>
-                        Search Results for "${searchTerm}"
-                        <span class="search-count">${results.length} matches</span>
-                    </h3>
-                    <button class="modal-close" onclick="this.parentElement.parentElement.parentElement.remove()">
-                        <i class="fas fa-times"></i>
-                    </button>
-                </div>
-                <div class="modal-body">
-                    <div class="search-actions">
-                        <button class="btn btn-sm btn-secondary" onclick="chatManager.showChatHistoryModal()">
-                            <i class="fas fa-arrow-left"></i>
-                            Back to History
-                        </button>
-                    </div>
-                    <div class="search-results">
-                        ${resultsHTML}
-                    </div>
-                </div>
-            </div>
-        `;
-
-    document.body.appendChild(modal);
+    return this.getChatHistoryService().showSearchResults(searchTerm, results);
   }
 
-  /**
-   * Setup chat panel dragging functionality with drag-and-drop docking support
-   */
   setupChatDragging() {
-    if (!this.services || !this.services.ui) {
-      console.error('[ChatManager] ui not initialized');
-      return;
-    }
-    return this.services.ui.setupChatDragging();
+    return chatModules.ChatPanelLayout.setupChatDragging(this);
   }
 
-  /**
-   * Show visual indicator for docking zone
-   */
   showDockIndicator() {
-    let indicator = document.getElementById('chatDockIndicator');
-    if (!indicator) {
-      indicator = document.createElement('div');
-      indicator.id = 'chatDockIndicator';
-      indicator.innerHTML = '<i class="fas fa-columns"></i><span>Dock Here</span>';
-      document.body.appendChild(indicator);
-
-      // Add styles
-      indicator.style.cssText = `
-        position: fixed;
-        right: 20px;
-        top: 50%;
-        transform: translateY(-50%);
-        background: rgba(13, 110, 253, 0.9);
-        color: white;
-        padding: 15px 20px;
-        border-radius: 8px;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        font-size: 14px;
-        font-weight: 500;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-        z-index: 10000;
-        pointer-events: none;
-        opacity: 0;
-        transition: opacity 0.2s ease;
-      `;
-    }
-    indicator.style.opacity = '1';
+    return chatModules.ChatPanelLayout.showDockIndicator();
   }
 
-  /**
-   * Hide visual indicator for docking zone
-   */
   hideDockIndicator() {
-    const indicator = document.getElementById('chatDockIndicator');
-    if (indicator) {
-      indicator.style.opacity = '0';
-    }
+    return chatModules.ChatPanelLayout.hideDockIndicator();
   }
 
-  /**
-   * Show visual indicator for undocking
-   */
   showUndockIndicator() {
-    let indicator = document.getElementById('chatUndockIndicator');
-    if (!indicator) {
-      indicator = document.createElement('div');
-      indicator.id = 'chatUndockIndicator';
-      indicator.innerHTML = '<i class="fas fa-window-restore"></i><span>Release to Undock</span>';
-      document.body.appendChild(indicator);
-
-      // Add styles
-      indicator.style.cssText = `
-        position: fixed;
-        left: 50%;
-        top: 50%;
-        transform: translate(-50%, -50%);
-        background: rgba(25, 135, 84, 0.9);
-        color: white;
-        padding: 15px 20px;
-        border-radius: 8px;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        font-size: 14px;
-        font-weight: 500;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-        z-index: 10000;
-        pointer-events: none;
-        opacity: 0;
-        transition: opacity 0.2s ease;
-      `;
-    }
-    indicator.style.opacity = '1';
+    return chatModules.ChatPanelLayout.showUndockIndicator();
   }
 
-  /**
-   * Hide visual indicator for undocking
-   */
   hideUndockIndicator() {
-    const indicator = document.getElementById('chatUndockIndicator');
-    if (indicator) {
-      indicator.style.opacity = '0';
-    }
+    return chatModules.ChatPanelLayout.hideUndockIndicator();
   }
 
-  /**
-   * Setup chat panel resizing functionality
-   */
   setupChatResizing() {
-    const chatPanel = document.getElementById('llmChatPanel');
-    const resizeHandles = chatPanel.querySelectorAll('.resize-handle');
-    let isResizing = false;
-    let resizeDirection = '';
-    let startX;
-    let startY;
-    let startWidth;
-    let startHeight;
-    let startLeft;
-    let startTop;
-
-    resizeHandles.forEach(handle => {
-      handle.addEventListener('mousedown', e => {
-        isResizing = true;
-        resizeDirection = handle.dataset.direction;
-        startX = e.clientX;
-        startY = e.clientY;
-        startWidth = parseInt(window.getComputedStyle(chatPanel).width, 10);
-        startHeight = parseInt(window.getComputedStyle(chatPanel).height, 10);
-        startLeft = parseInt(window.getComputedStyle(chatPanel).left, 10);
-        startTop = parseInt(window.getComputedStyle(chatPanel).top, 10);
-
-        chatPanel.classList.add('resizing');
-        document.body.style.userSelect = 'none';
-
-        e.preventDefault();
-        e.stopPropagation();
-      });
-    });
-
-    document.addEventListener('mousemove', e => {
-      if (!isResizing) return;
-
-      const deltaX = e.clientX - startX;
-      const deltaY = e.clientY - startY;
-
-      let newWidth = startWidth;
-      let newHeight = startHeight;
-      let newLeft = startLeft;
-      let newTop = startTop;
-
-      // Apply resize based on direction
-      if (resizeDirection.includes('e')) {
-        newWidth = Math.max(300, startWidth + deltaX);
-      }
-      if (resizeDirection.includes('w')) {
-        newWidth = Math.max(300, startWidth - deltaX);
-        newLeft = startLeft + (startWidth - newWidth);
-      }
-      if (resizeDirection.includes('s')) {
-        newHeight = Math.max(400, startHeight + deltaY);
-      }
-      if (resizeDirection.includes('n')) {
-        newHeight = Math.max(400, startHeight - deltaY);
-        newTop = startTop + (startHeight - newHeight);
-      }
-
-      // Constrain to viewport
-      const maxLeft = window.innerWidth - newWidth;
-      const maxTop = window.innerHeight - newHeight;
-
-      newLeft = Math.max(0, Math.min(newLeft, maxLeft));
-      newTop = Math.max(0, Math.min(newTop, maxTop));
-
-      chatPanel.style.width = newWidth + 'px';
-      chatPanel.style.height = newHeight + 'px';
-      chatPanel.style.left = newLeft + 'px';
-      chatPanel.style.top = newTop + 'px';
-    });
-
-    document.addEventListener('mouseup', () => {
-      if (!isResizing) return;
-
-      isResizing = false;
-      resizeDirection = '';
-      chatPanel.classList.remove('resizing');
-      document.body.style.userSelect = '';
-
-      // Save size and position
-      this.saveChatPosition();
-      this.saveChatSize();
-    });
+    return chatModules.ChatPanelLayout.setupChatResizing(this);
   }
 
-  /**
-   * Save chat panel position to config
-   */
-  async saveChatPosition() {
-    try {
-      const chatPanel = document.getElementById('llmChatPanel');
-      const position = {
-        x: parseInt(chatPanel.style.left, 10),
-        y: parseInt(chatPanel.style.top, 10),
-      };
-      await this.configManager.set('chat.position', position);
-      await this.configManager.saveConfig();
-    } catch (error) {
-      console.error('Error saving chat position:', error);
-    }
+  saveChatPosition() {
+    return chatModules.ChatPanelLayout.saveChatPosition(this);
   }
 
-  /**
-   * Save chat panel size to config
-   */
-  async saveChatSize() {
-    try {
-      const chatPanel = document.getElementById('llmChatPanel');
-      const size = {
-        width: parseInt(chatPanel.style.width, 10),
-        height: parseInt(chatPanel.style.height, 10),
-      };
-      await this.configManager.set('chat.size', size);
-      await this.configManager.saveConfig();
-    } catch (error) {
-      console.error('Error saving chat size:', error);
-    }
+  saveChatSize() {
+    return chatModules.ChatPanelLayout.saveChatSize(this);
   }
 
-  /**
-   * Reset chat panel to default position and size
-   */
-  async resetChatPosition() {
-    try {
-      const chatPanel = document.getElementById('llmChatPanel');
-      const defaultSize = { width: 400, height: 600 };
-      const defaultPosition = this.getDefaultChatPosition();
-
-      chatPanel.style.left = defaultPosition.x + 'px';
-      chatPanel.style.top = defaultPosition.y + 'px';
-      chatPanel.style.width = defaultSize.width + 'px';
-      chatPanel.style.height = defaultSize.height + 'px';
-
-      // Save to config
-      await this.configManager.set('chat.position', defaultPosition);
-      await this.configManager.set('chat.size', defaultSize);
-      await this.configManager.saveConfig();
-
-      // Removed notification message as requested
-    } catch (error) {
-      console.error('Error resetting chat position:', error);
-      // Only show error notifications, not success ones
-      this.showNotification('❌ Failed to reset chat position', 'error');
-    }
+  resetChatPosition() {
+    return chatModules.ChatPanelLayout.resetChatPosition(this);
   }
 
   /**
@@ -18822,89 +11326,20 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Live token streaming
-  //
-  // Tokens arrive faster than the display refreshes, so writes are coalesced
-  // into one DOM update per animation frame. Text lands in a single Text node
-  // via appendData(), which appends in place rather than re-parsing the whole
-  // message the way `innerHTML +=` would.
-  //
-  // Two independent streams run per round: visible answer text into the preview
-  // bubble, and reasoning into a live block inside the thinking panel.
-  // ---------------------------------------------------------------------------
-
-  /** rAF when available; a timer fallback keeps this working outside a browser. */
   scheduleStreamFrame(callback) {
-    const schedule =
-      typeof requestAnimationFrame === 'function' ? requestAnimationFrame : handler => setTimeout(handler, 16);
-    return schedule(callback);
+    return chatModules.StreamingMessageView.scheduleStreamFrame(callback);
   }
 
   cancelStreamFrame(handle) {
-    if (handle === null || handle === undefined) return;
-    const cancel = typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : clearTimeout;
-    cancel(handle);
+    return chatModules.StreamingMessageView.cancelStreamFrame(handle);
   }
 
-  /** Keep the transcript pinned to the newest output when auto-scroll is on. */
   scrollMessagesToBottom() {
-    if (!this.autoScrollToBottom) return;
-    const messagesContainer = document.getElementById('chatMessages');
-    if (messagesContainer) messagesContainer.scrollTop = messagesContainer.scrollHeight;
+    return chatModules.StreamingMessageView.scrollMessagesToBottom(this);
   }
 
-  /**
-   * Create (or reuse) the live response bubble for the current request.
-   * The bubble is a preview only — the final message is still rendered by the
-   * normal path once the round completes.
-   */
   beginStreamingResponse() {
-    const messagesContainer = document.getElementById('chatMessages');
-    if (!messagesContainer) return;
-
-    // A new round streams its own reasoning. Any block left over from a previous
-    // round has already been settled in the DOM, so the handle is simply dropped.
-    this.reasoningStreamState = null;
-
-    if (this.streamingState?.container?.isConnected) return;
-
-    const streamingId = `streamingResponse_${this.conversationState.currentRequestId || Date.now()}`;
-    document.getElementById(streamingId)?.remove();
-
-    const streamingDiv = document.createElement('div');
-    streamingDiv.className = 'message assistant-message streaming-message';
-    streamingDiv.id = streamingId;
-
-    const content = document.createElement('div');
-    content.className = 'message-content';
-
-    const text = document.createElement('div');
-    text.className = 'message-text streaming-text';
-    text.setAttribute('data-selectable-text', '');
-    text.tabIndex = 0;
-
-    const textNode = document.createTextNode('');
-    text.appendChild(textNode);
-
-    const cursor = document.createElement('span');
-    cursor.className = 'streaming-cursor';
-    text.appendChild(cursor);
-
-    content.appendChild(text);
-    streamingDiv.appendChild(content);
-    messagesContainer.appendChild(streamingDiv);
-
-    this.streamingState = {
-      container: streamingDiv,
-      textNode,
-      pending: '',
-      frameHandle: null,
-      hasContent: false,
-      // Inline-reasoning routing state (see routeStreamedToken)
-      inReasoningTag: false,
-      carry: '',
-    };
+    return chatModules.StreamingMessageView.beginStreamingResponse(this);
   }
 
   // Inline reasoning tags. Matches the set IntentParserService extracts reasoning
@@ -18914,322 +11349,56 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
   static REASONING_OPEN_TAG = /<(?:think|thinking|analysis|reasoning)\b[^>]*>/i;
   static REASONING_CLOSE_TAG = /<\/(?:think|thinking|analysis|reasoning)\s*>/i;
 
-  /**
-   * Route one streamed token to the answer bubble or the reasoning block.
-   *
-   * Providers split into two camps: those that stream reasoning on a separate
-   * channel (handled by onReasoningToken) and those that inline it as
-   * <think>…</think> inside the content. Without this split the inline camp
-   * streams raw tags into the answer bubble, then has them stripped when the
-   * finished message renders — reasoning that never reaches the thinking panel
-   * while it is being produced.
-   *
-   * Tags can straddle token boundaries, so a trailing partial tag is carried
-   * over to the next token rather than emitted.
-   */
   appendStreamingToken(token) {
-    if (!token || !this.streamingState) return;
-
-    const state = this.streamingState;
-    let buffer = state.carry + token;
-    state.carry = '';
-
-    while (buffer) {
-      if (state.inReasoningTag) {
-        const close = buffer.match(ChatManager.REASONING_CLOSE_TAG);
-        if (!close) {
-          buffer = this.holdPartialTag(buffer, text => this.appendStreamingReasoningToken(text));
-          return;
-        }
-        if (close.index > 0) this.appendStreamingReasoningToken(buffer.slice(0, close.index));
-        buffer = buffer.slice(close.index + close[0].length);
-        state.inReasoningTag = false;
-      } else {
-        const open = buffer.match(ChatManager.REASONING_OPEN_TAG);
-        if (!open) {
-          buffer = this.holdPartialTag(buffer, text => this.writeStreamingText(text));
-          return;
-        }
-        if (open.index > 0) this.writeStreamingText(buffer.slice(0, open.index));
-        buffer = buffer.slice(open.index + open[0].length);
-        state.inReasoningTag = true;
-      }
-    }
+    return chatModules.StreamingMessageView.appendStreamingToken(this, ChatManager, token);
   }
 
-  /**
-   * Emit everything in `buffer` except a trailing fragment that could still turn
-   * out to be a reasoning tag, which is held for the next token.
-   */
   holdPartialTag(buffer, emit) {
-    const cut = this.findPartialTagStart(buffer);
-    if (cut > 0) emit(buffer.slice(0, cut));
-    this.streamingState.carry = buffer.slice(cut);
-    return '';
+    return chatModules.StreamingMessageView.holdPartialTag(this, buffer, emit);
   }
 
-  /**
-   * Index where a trailing fragment could still grow into a reasoning tag, or
-   * `buffer.length` when nothing needs holding back.
-   *
-   * Held text is invisible until the next token arrives, so the test is kept
-   * narrow: prose like `a < b` or `x <threshold` can never become one of these
-   * tags and must not be stalled waiting for a `>` that never comes.
-   */
   findPartialTagStart(buffer) {
-    const start = buffer.lastIndexOf('<');
-    if (start === -1) return buffer.length;
-
-    const tail = buffer.slice(start).toLowerCase();
-    if (tail.includes('>')) return buffer.length; // a complete tag, and not one of ours
-    const name = tail.startsWith('</') ? tail.slice(2) : tail.slice(1);
-    return ChatManager.REASONING_TAG_NAMES.some(tag => tag.startsWith(name)) ? start : buffer.length;
+    return chatModules.StreamingMessageView.findPartialTagStart(ChatManager, buffer);
   }
 
-  /** Buffer answer text and schedule a single coalesced DOM write for this frame. */
   writeStreamingText(text) {
-    if (!text || !this.streamingState?.textNode) return;
-
-    this.streamingState.pending += text;
-    this.streamingState.hasContent = true;
-
-    if (this.streamingState.frameHandle !== null) return;
-
-    this.streamingState.frameHandle = this.scheduleStreamFrame(() => {
-      this.flushStreamingTokens();
-    });
+    return chatModules.StreamingMessageView.writeStreamingText(this, text);
   }
 
-  /** Write all buffered tokens in one operation. */
   flushStreamingTokens() {
-    const state = this.streamingState;
-    if (!state) return;
-
-    state.frameHandle = null;
-    if (!state.pending || !state.textNode) return;
-
-    // appendData mutates the existing text node in place — no markup re-parse.
-    state.textNode.appendData(state.pending);
-    state.pending = '';
-
-    this.scrollMessagesToBottom();
+    return chatModules.StreamingMessageView.flushStreamingTokens(this);
   }
 
-  /**
-   * Discard streamed text without removing the bubble. Used when a provider
-   * stream fails partway and the request is retried, so partial text is not
-   * duplicated by the retry.
-   */
   resetStreamingResponse() {
-    // A retry regenerates the reasoning too, so the live block goes with it.
-    this.resetStreamingReasoning();
-
-    const state = this.streamingState;
-    if (!state) return;
-
-    this.cancelStreamFrame(state.frameHandle);
-    state.frameHandle = null;
-
-    state.pending = '';
-    state.hasContent = false;
-    // The retry restarts the response from scratch, so tag routing restarts too.
-    state.inReasoningTag = false;
-    state.carry = '';
-    if (state.textNode) state.textNode.data = '';
+    return chatModules.StreamingMessageView.resetStreamingResponse(this);
   }
 
-  /** Tear down the live bubble; the completed message renders through the normal path. */
   endStreamingResponse() {
-    // Runs from a `finally`, so it is also the stop signal on error and abort:
-    // stop the reasoning block animating even when no final render follows.
-    this.settleStreamingReasoning();
-
-    const state = this.streamingState;
-    if (!state) return;
-
-    this.cancelStreamFrame(state.frameHandle);
-
-    state.container?.remove();
-    this.streamingState = null;
+    return chatModules.StreamingMessageView.endStreamingResponse(this);
   }
 
-  // ---------------------------------------------------------------------------
-  // Live reasoning streaming
-  //
-  // Reasoning models emit their chain of thought before (and alongside) the
-  // answer. It renders into the thinking panel as it arrives, then displayLLMThinking()
-  // finalizes the same block once the round resolves — so the reasoning is never
-  // rendered twice.
-  // ---------------------------------------------------------------------------
-
-  /**
-   * Create the live reasoning block on first token. Returns the render state, or
-   * null when the thinking panel is hidden or unavailable.
-   */
   beginStreamingReasoning() {
-    if (!this.showThinkingProcess) return null;
-    if (this.reasoningStreamState?.body?.isConnected) return this.reasoningStreamState;
-
-    // The round's own progress lines create the panel before the request goes
-    // out; create it here too so reasoning is never dropped for want of one.
-    let thinkingContent = this.findThinkingContentElement();
-    if (!thinkingContent) {
-      this.addThinkingMessage('');
-      thinkingContent = this.findThinkingContentElement();
-      if (!thinkingContent) return null;
-    }
-
-    const details = document.createElement('details');
-    details.className = 'reasoning-stream';
-    details.open = true;
-
-    const summary = document.createElement('summary');
-    summary.textContent = '💭 Model reasoning';
-    details.appendChild(summary);
-
-    const body = document.createElement('div');
-    body.className = 'reasoning-stream-body';
-    body.style.paddingTop = '8px';
-    body.style.fontFamily = 'inherit';
-    body.style.fontSize = 'inherit';
-    body.style.whiteSpace = 'pre-wrap';
-
-    const textNode = document.createTextNode('');
-    body.appendChild(textNode);
-
-    const cursor = document.createElement('span');
-    cursor.className = 'streaming-cursor';
-    body.appendChild(cursor);
-
-    details.appendChild(body);
-
-    // Inserted directly rather than through updateThinkingMessage: Evolution
-    // records the finalized reasoning text once the round resolves, which is
-    // more useful than an entry holding a still-empty DOM node.
-    const wrapper = this.appendThinkingStepElement(thinkingContent, details);
-
-    this.reasoningStreamState = {
-      wrapper,
-      details,
-      body,
-      textNode,
-      cursor,
-      pending: '',
-      text: '',
-      frameHandle: null,
-    };
-    return this.reasoningStreamState;
+    return chatModules.StreamingMessageView.beginStreamingReasoning(this);
   }
 
-  /** Buffer a reasoning token and schedule a single coalesced DOM write. */
   appendStreamingReasoningToken(token) {
-    if (!token) return;
-
-    const state = this.beginStreamingReasoning();
-    if (!state) return;
-
-    state.pending += token;
-    state.text += token;
-
-    if (state.frameHandle !== null) return;
-
-    state.frameHandle = this.scheduleStreamFrame(() => {
-      this.flushStreamingReasoningTokens();
-    });
+    return chatModules.StreamingMessageView.appendStreamingReasoningToken(this, token);
   }
 
-  /** Write all buffered reasoning tokens in one operation. */
   flushStreamingReasoningTokens() {
-    const state = this.reasoningStreamState;
-    if (!state) return;
-
-    state.frameHandle = null;
-    if (!state.pending || !state.textNode) return;
-
-    state.textNode.appendData(state.pending);
-    state.pending = '';
-
-    // The body is height-capped while streaming, so keep its own view on the
-    // newest text in addition to scrolling the transcript.
-    if (state.body) state.body.scrollTop = state.body.scrollHeight;
-    this.scrollMessagesToBottom();
+    return chatModules.StreamingMessageView.flushStreamingReasoningTokens(this);
   }
 
-  /**
-   * Discard streamed reasoning entirely. Used when a provider stream fails
-   * partway: the retry regenerates the reasoning from scratch, so a partial
-   * block must not survive to be appended to.
-   */
   resetStreamingReasoning() {
-    const state = this.reasoningStreamState;
-    if (!state) return;
-
-    this.cancelStreamFrame(state.frameHandle);
-    // Remove the whole step, not just the block, so no empty wrapper is left.
-    (state.wrapper || state.details).remove();
-    this.reasoningStreamState = null;
+    return chatModules.StreamingMessageView.resetStreamingReasoning(this);
   }
 
-  /**
-   * Stop the live block animating and commit any buffered text, while keeping
-   * the handle so the round's final render can still format it. Safe to call
-   * when nothing streamed.
-   */
   settleStreamingReasoning() {
-    const state = this.reasoningStreamState;
-    if (!state) return;
-
-    this.cancelStreamFrame(state.frameHandle);
-    state.frameHandle = null;
-    this.flushStreamingReasoningTokens();
-    state.cursor?.remove();
-    state.cursor = null;
+    return chatModules.StreamingMessageView.settleStreamingReasoning(this);
   }
 
-  /**
-   * Replace the streamed raw text with the round's formatted reasoning and
-   * collapse the block, matching how a non-streamed round renders.
-   *
-   * @param {string} finalText Normalized reasoning for the round; falls back to
-   *   the streamed text when the normalizer produced nothing.
-   * @returns {boolean} True when a live block was finalized, so the caller
-   *   should not render a second one.
-   */
-  finalizeStreamingReasoning(finalText = '') {
-    const state = this.reasoningStreamState;
-    if (!state) return false;
-
-    this.settleStreamingReasoning();
-    this.reasoningStreamState = null;
-
-    const streamedText = state.text.trim();
-    if (!streamedText) {
-      // Only whitespace arrived — drop the block so an empty one is not shown.
-      (state.wrapper || state.details).remove();
-      return false;
-    }
-
-    const resolvedText = String(finalText || '').trim() || streamedText;
-    const formatted = this.formatThinkingContent(resolvedText);
-    state.body.textContent = formatted;
-    state.body.style.whiteSpace = 'pre-line';
-    state.details.open = false;
-
-    // Recorded here rather than at creation time so the entry holds the
-    // reasoning text instead of a DOM node that was still empty.
-    this.addToEvolutionData({
-      type: 'thinking_process',
-      timestamp: new Date().toISOString(),
-      content: formatted,
-      visible: true,
-      metadata: {
-        source: 'ai_thinking',
-        requestId: this.conversationState.currentRequestId,
-        step: 'model_reasoning',
-      },
-    });
-
-    return true;
+  finalizeStreamingReasoning(finalText) {
+    return chatModules.StreamingMessageView.finalizeStreamingReasoning(this, finalText);
   }
 
   /**
@@ -19313,866 +11482,104 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     }
   }
 
-  /**
-   * Add a multi-agent-system activation message
-   */
   addMultiAgentActivationMessage() {
-    const messagesContainer = document.getElementById('chatMessages');
-    const activationDiv = document.createElement('div');
-    activationDiv.className = 'message system-message multi-agent-activation';
-    // A quiet, centered status chip. This fires on every request while
-    // multi-agent mode is on, so it stays out of the way; the agent roster and
-    // coordination detail live in the Agent Activity panel instead.
-    activationDiv.innerHTML =
-      `<div class="multi-agent-chip">` +
-      `<i class="fas fa-users-cog" aria-hidden="true"></i>` +
-      `<span>Multi-Agent coordination active</span>` +
-      `</div>`;
-
-    messagesContainer.appendChild(activationDiv);
-
-    // Add to Evolution data
-    this.addToEvolutionData({
-      type: 'multi_agent_activation',
-      timestamp: new Date().toISOString(),
-      content: 'Multi-Agent System Activated',
-      visible: true,
-      metadata: {
-        source: 'multi_agent_system',
-        requestId: this.conversationState.currentRequestId,
-        step: 'system_activation',
-      },
-    });
-
-    if (this.autoScrollToBottom) {
-      messagesContainer.scrollTop = messagesContainer.scrollHeight;
-    }
+    return chatModules.AgentActivityView.addMultiAgentActivationMessage(this);
   }
 
-  /**
-   * Add an agent-decision message
-   */
-  addAgentDecisionMessage(agentName, toolName, reasoning, parameters = {}) {
-    const messagesContainer = document.getElementById('chatMessages');
-    const decisionDiv = document.createElement('div');
-    decisionDiv.className = 'message assistant-message agent-decision';
-    decisionDiv.innerHTML = `
-            <div class="message-content">
-                <div class="agent-decision-content">
-                    <div class="agent-header">
-                        <div class="agent-icon">${this.getAgentIcon(agentName)}</div>
-                        <div class="agent-info">
-                            <div class="agent-name">${agentName}</div>
-                            <div class="agent-action">Selected for: <strong>${toolName}</strong></div>
-                        </div>
-                        <div class="agent-status">
-                            <span class="status-dot processing"></span>
-                            <span class="status-text">Processing</span>
-                        </div>
-                    </div>
-                    <div class="agent-reasoning">
-                        <div class="reasoning-label">Decision Reasoning:</div>
-                        <div class="reasoning-text">${reasoning}</div>
-                    </div>
-                    ${
-                      Object.keys(parameters).length > 0
-                        ? `
-                        <div class="agent-parameters">
-                            <div class="parameters-label">Parameters:</div>
-                            <div class="parameters-content">
-                                <pre><code>${JSON.stringify(parameters, null, 2)}</code></pre>
-                            </div>
-                        </div>
-                    `
-                        : ''
-                    }
-                </div>
-            </div>
-        `;
-
-    messagesContainer.appendChild(decisionDiv);
-
-    // Add to Evolution data
-    this.addToEvolutionData({
-      type: 'agent_decision',
-      timestamp: new Date().toISOString(),
-      content: {
-        agentName,
-        toolName,
-        reasoning,
-        parameters,
-      },
-      visible: true,
-      metadata: {
-        source: 'multi_agent_system',
-        requestId: this.conversationState.currentRequestId,
-        step: 'agent_selection',
-        agentName,
-        toolName,
-      },
-    });
-
-    // Update status after a short delay to show completion
-    setTimeout(() => {
-      const statusDot = decisionDiv.querySelector('.status-dot');
-      const statusText = decisionDiv.querySelector('.status-text');
-      if (statusDot && statusText) {
-        statusDot.className = 'status-dot completed';
-        statusText.textContent = 'Completed';
-      }
-    }, 2000);
-
-    if (this.autoScrollToBottom) {
-      messagesContainer.scrollTop = messagesContainer.scrollHeight;
-    }
+  addAgentDecisionMessage(agentName, toolName, reasoning, parameters) {
+    return chatModules.AgentActivityView.addAgentDecisionMessage(this, agentName, toolName, reasoning, parameters);
   }
 
-  /**
-   * Add an agent-execution-result message
-   */
   addAgentExecutionResult(agentName, toolName, result, executionTime) {
-    const messagesContainer = document.getElementById('chatMessages');
-    const resultDiv = document.createElement('div');
-    resultDiv.className = 'message assistant-message agent-result';
-    resultDiv.innerHTML = `
-            <div class="message-content">
-                <div class="agent-result-content">
-                    <div class="agent-result-header">
-                        <div class="agent-icon">${this.getAgentIcon(agentName)}</div>
-                        <div class="agent-info">
-                            <div class="agent-name">${agentName}</div>
-                            <div class="agent-action">Executed: <strong>${toolName}</strong></div>
-                            <div class="execution-time">⏱️ ${executionTime}ms</div>
-                        </div>
-                        <div class="agent-status">
-                            <span class="status-dot completed"></span>
-                            <span class="status-text">Success</span>
-                        </div>
-                    </div>
-                    <div class="agent-result-data">
-                        <div class="result-label">Execution Result:</div>
-                        <div class="result-content">${this.formatAgentResult(result)}</div>
-                    </div>
-                </div>
-            </div>
-        `;
-
-    messagesContainer.appendChild(resultDiv);
-
-    // Add to Evolution data
-    this.addToEvolutionData({
-      type: 'agent_execution_result',
-      timestamp: new Date().toISOString(),
-      content: {
-        agentName,
-        toolName,
-        result,
-        executionTime,
-      },
-      visible: true,
-      metadata: {
-        source: 'multi_agent_system',
-        requestId: this.conversationState.currentRequestId,
-        step: 'execution_complete',
-        agentName,
-        toolName,
-        executionTime,
-      },
-    });
-
-    if (this.autoScrollToBottom) {
-      messagesContainer.scrollTop = messagesContainer.scrollHeight;
-    }
+    return chatModules.AgentActivityView.addAgentExecutionResult(this, agentName, toolName, result, executionTime);
   }
 
-  /**
-   * Get the agent icon
-   */
   getAgentIcon(agentName) {
-    const agentIcons = {
-      'Navigation Agent': '🧭',
-      'Analysis Agent': '📊',
-      'Data Agent': '💾',
-      'Sequence Agent': '🧬',
-      'Protein Agent': '⚛️',
-      'Network Agent': '🌐',
-      'External Agent': '🔗',
-      'Plugin Agent': '🔌',
-    };
-    return agentIcons[agentName] || '🤖';
+    return chatModules.AgentActivityView.getAgentIcon(agentName);
   }
 
-  /**
-   * Format the agent execution result
-   */
   formatAgentResult(result) {
-    if (typeof result === 'string') {
-      return result;
-    } else if (typeof result === 'object') {
-      return `<pre><code>${JSON.stringify(result, null, 2)}</code></pre>`;
-    } else {
-      return String(result);
-    }
+    return chatModules.AgentActivityView.formatAgentResult(result);
   }
 
-  /**
-   * Determine the responsible agent from the tool name
-   */
   getAgentForTool(toolName) {
-    const toolAgentMap = {
-      // Navigation Agent - navigation and positioning
-      navigate_to_position: 'Navigation Agent',
-      open_new_tab: 'Navigation Agent',
-      scroll_left: 'Navigation Agent',
-      scroll_right: 'Navigation Agent',
-      zoom_in: 'Navigation Agent',
-      zoom_out: 'Navigation Agent',
-      zoom_to_gene: 'Navigation Agent',
-      bookmark_position: 'Navigation Agent',
-      get_bookmarks: 'Navigation Agent',
-      save_view_state: 'Navigation Agent',
-      restore_view_state: 'Navigation Agent',
-      get_current_state: 'Navigation Agent',
-      get_current_region: 'Navigation Agent',
-      jump_to_gene: 'Navigation Agent',
-      select_gene: 'Navigation Agent',
-      select_sequence_region: 'Navigation Agent',
-
-      // Analysis Agent - data analysis and statistics
-      compare_regions: 'Analysis Agent',
-      codon_usage_analysis: 'Analysis Agent',
-      analyze_codon_usage: 'Analysis Agent',
-      calculate_entropy: 'Analysis Agent',
-      calculate_melting_temp: 'Analysis Agent',
-      calculate_molecular_weight: 'Analysis Agent',
-      predict_promoter: 'Analysis Agent',
-      predict_rbs: 'Analysis Agent',
-      predict_terminator: 'Analysis Agent',
-      find_similar_sequences: 'Analysis Agent',
-
-      // Data Agent - data management and export
-      export_data: 'Data Agent',
-      capture_snapshot: 'Data Agent',
-      open_image_file: 'Data Agent',
-      export_region_features: 'Data Agent',
-      get_file_info: 'Data Agent',
-      get_genome_info: 'Data Agent',
-      get_chromosome_list: 'Data Agent',
-      get_track_status: 'Data Agent',
-      add_track: 'Data Agent',
-      add_variant: 'Data Agent',
-
-      // Sequence Agent - sequence analysis
-      get_sequence: 'Sequence Agent',
-      translate_sequence: 'Sequence Agent',
-      translate_dna: 'Sequence Agent',
-      calculate_gc_content: 'Sequence Agent',
-      compute_gc: 'Sequence Agent',
-      calc_region_gc: 'Sequence Agent',
-      reverse_complement: 'Sequence Agent',
-      find_restriction_sites: 'Sequence Agent',
-      virtual_digest: 'Sequence Agent',
-      get_upstream_region: 'Sequence Agent',
-      get_downstream_region: 'Sequence Agent',
-      search_sequence_motif: 'Sequence Agent',
-
-      // Protein Agent - protein-related
-      open_protein_viewer: 'Protein Agent',
-      fetch_protein_structure: 'Protein Agent',
-      search_pdb_structures: 'Protein Agent',
-      get_pdb_details: 'Protein Agent',
-      amino_acid_composition: 'Protein Agent',
-
-      // Network Agent - network and external data
-      blast_search: 'Network Agent',
-      blast_sequence_from_region: 'Network Agent',
-      get_blast_databases: 'Network Agent',
-      batch_blast_search: 'Network Agent',
-      advanced_blast_search: 'Network Agent',
-      show_metabolic_pathway: 'Network Agent',
-      find_pathway_genes: 'Network Agent',
-
-      // External Agent - external tools and APIs
-      search_features: 'External Agent',
-      find_gene_by_name: 'External Agent',
-      find_gene: 'External Agent', // legacy alias
-      search_by_position: 'External Agent',
-      search_motif: 'External Agent',
-      search_pattern: 'External Agent',
-      search_intergenic_regions: 'External Agent',
-      get_nearby_features: 'External Agent',
-      find_intergenic_regions: 'External Agent',
-
-      // Plugin Agent - plugin features
-      get_gene_details: 'Plugin Agent',
-      get_operons: 'Plugin Agent',
-      create_annotation: 'Plugin Agent',
-      add_annotation: 'Plugin Agent',
-      edit_annotation: 'Plugin Agent',
-      delete_annotation: 'Plugin Agent',
-      batch_create_annotations: 'Plugin Agent',
-      merge_annotations: 'Plugin Agent',
-      toggle_track: 'Plugin Agent',
-      toggle_annotation_track: 'Plugin Agent',
-    };
-
-    return toolAgentMap[toolName] || 'System Agent';
+    return chatModules.AgentActivityView.getAgentForTool(toolName);
   }
 
-  /**
-   * Generate the agent's decision reasoning
-   */
   getAgentReasoning(toolName, parameters) {
-    const agentName = this.getAgentForTool(toolName);
-
-    const reasoningTemplates = {
-      'Navigation Agent': `This tool requires navigation and positioning capabilities. ${agentName} specializes in spatial operations and view management, making it the optimal choice for coordinate-based tasks.`,
-      'Analysis Agent': `This tool involves data analysis and statistical computation. ${agentName} is designed for analytical operations and pattern recognition, ensuring accurate and efficient processing.`,
-      'Data Agent': `This tool handles data management and export operations. ${agentName} is optimized for file operations and data transformation, providing reliable data handling capabilities.`,
-      'Sequence Agent': `This tool performs sequence analysis and manipulation. ${agentName} is specialized in DNA/RNA sequence processing and bioinformatics algorithms.`,
-      'Protein Agent': `This tool deals with protein structure and function analysis. ${agentName} is designed for structural biology and protein-related computations.`,
-      'Network Agent': `This tool requires external database access and network operations. ${agentName} is optimized for API calls and external data retrieval.`,
-      'External Agent': `This tool involves search and discovery operations. ${agentName} is specialized in information retrieval and pattern matching across datasets.`,
-      'Plugin Agent': `This tool utilizes plugin functionality and annotation systems. ${agentName} is designed to manage plugin integrations and annotation workflows.`,
-      'System Agent': `This tool requires general system operations. ${agentName} provides standard execution capabilities for system-level tasks.`,
-    };
-
-    return reasoningTemplates[agentName] || reasoningTemplates['System Agent'];
+    return chatModules.AgentActivityView.getAgentReasoning(this, toolName, parameters);
   }
 
-  // ---------------------------------------------------------------------------
-  // Activity panel
-  //
-  // One panel per request, holding a collapsible group per round. Steps land in
-  // the round group that is currently open, so the panel reads as a short list
-  // of rounds rather than one flat wall of progress lines. The panel collapses
-  // to a single summary line when the request finishes.
-  // ---------------------------------------------------------------------------
-
-  /** Resolve the activity panel for this request, or the newest one on screen. */
   findActivityPanelElement() {
-    const requestId = this.conversationState?.currentRequestId;
-    if (requestId) {
-      const scoped = document.getElementById(`thinkingProcess_${requestId}`);
-      if (scoped) return scoped;
-    }
-
-    // No request id to scope by: the benchmark runner calls sendToLLM() without
-    // going through startConversation(), so currentRequestId stays null for the
-    // whole run. Fall back to the panel we last opened, then to the newest one
-    // in the transcript — never the oldest. Resolving with querySelector() sent
-    // every step to the first panel in the chat while addThinkingMessage() kept
-    // appending new panels at the bottom, so the log read out of order.
-    if (this.activityPanelElement?.isConnected) return this.activityPanelElement;
-
-    const live = document.querySelectorAll('.thinking-process:not(.thinking-completed)');
-    if (live.length) return live[live.length - 1];
-
-    const all = document.querySelectorAll('.thinking-process');
-    return all.length ? all[all.length - 1] : null;
+    return chatModules.ChatActivityPanel.findActivityPanelElement(this);
   }
 
-  /**
-   * Resolve the container the next step should be appended to: the open round
-   * group when there is one, otherwise the panel body (pre-round preamble).
-   * Returns null when no panel exists yet.
-   */
   findThinkingContentElement() {
-    const roundBody = this.activityRoundState?.body;
-    if (roundBody?.isConnected) return roundBody;
-    return this.findActivityPanelElement()?.querySelector('.thinking-content') || null;
+    return chatModules.ChatActivityPanel.findThinkingContentElement(this);
   }
 
-  /** Wire the header so clicking (or Enter/Space on) it collapses the panel. */
   bindActivityHeaderToggle(panel) {
-    const header = panel?.querySelector('.thinking-header');
-    if (!header || header.dataset.activityToggleBound === 'true') return;
-    header.dataset.activityToggleBound = 'true';
-
-    const toggle = () => {
-      const collapsed = !panel.classList.contains('activity-collapsed');
-      this.setActivityPanelCollapsed(panel, collapsed);
-      // A manual toggle on a finished panel is a standing preference: the next
-      // request's panel opens the same way instead of snapping back.
-      if (panel.classList.contains('thinking-completed')) {
-        this.activityAutoCollapse = collapsed;
-        this.chatBoxSettingsManager?.setSetting?.('activityAutoCollapse', collapsed);
-      }
-    };
-
-    header.addEventListener('click', toggle);
-    header.addEventListener('keydown', event => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
-      event.preventDefault();
-      toggle();
-    });
+    return chatModules.ChatActivityPanel.bindActivityHeaderToggle(this, panel);
   }
 
-  /** Collapse or expand a panel, keeping the chevron and ARIA state in step. */
   setActivityPanelCollapsed(panel, collapsed) {
-    if (!panel) return;
-    panel.classList.toggle('activity-collapsed', collapsed);
-
-    const header = panel.querySelector('.thinking-header');
-    header?.setAttribute('aria-expanded', String(!collapsed));
-
-    const chevron = panel.querySelector('.activity-chevron');
-    chevron?.classList.toggle('fa-chevron-down', !collapsed);
-    chevron?.classList.toggle('fa-chevron-right', collapsed);
+    return chatModules.ChatActivityPanel.setActivityPanelCollapsed(panel, collapsed);
   }
 
-  /** Format a duration the way the panel summaries want it: 940ms, 12.4s, 2m 05s. */
   formatActivityDuration(ms) {
-    if (!Number.isFinite(ms) || ms < 0) return '';
-    if (ms < 1000) return `${Math.round(ms)}ms`;
-    if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
-    // Round to whole seconds first, then split. Splitting before rounding lets a
-    // remainder above 59.5s round up to "60s" and print as "1m 60s".
-    const totalSeconds = Math.round(ms / 1000);
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
+    return chatModules.ChatActivityPanel.formatActivityDuration(ms);
   }
 
-  /**
-   * Open a collapsible group for a round. Closes the previous one first, so at
-   * most one round is open at a time and finished rounds sit collapsed above.
-   */
   beginActivityRound(round, maxRounds) {
-    if (!this.showThinkingProcess) return null;
-    this.closeActivityRound();
-
-    // The preamble normally creates the panel before round 1; create it here
-    // too so a round is never dropped for want of one.
-    let panelBody = this.findActivityPanelElement()?.querySelector('.thinking-content');
-    if (!panelBody) {
-      this.addThinkingMessage('');
-      panelBody = this.findActivityPanelElement()?.querySelector('.thinking-content');
-      if (!panelBody) return null;
-    }
-
-    const details = document.createElement('details');
-    details.className = 'activity-round';
-    details.open = true;
-
-    const summary = document.createElement('summary');
-    summary.className = 'activity-round-summary';
-    summary.textContent = `Round ${round}/${maxRounds}`;
-    details.appendChild(summary);
-
-    const body = document.createElement('div');
-    body.className = 'activity-round-body';
-    details.appendChild(body);
-
-    panelBody.appendChild(details);
-
-    if (this.activityTotals) this.activityTotals.rounds = round;
-
-    this.activityRoundState = {
-      details,
-      summary,
-      body,
-      round,
-      maxRounds,
-      startedAt: Date.now(),
-      tools: [],
-      failures: 0,
-    };
-    return this.activityRoundState;
+    return chatModules.ChatActivityPanel.beginActivityRound(this, round, maxRounds);
   }
 
-  /** Record the tools a round is about to run, for its collapsed summary. */
   noteActivityRoundTools(toolNames) {
-    const state = this.activityRoundState;
-    if (!state || !Array.isArray(toolNames)) return;
-    for (const name of toolNames) {
-      if (name) state.tools.push(name);
-    }
-    if (this.activityTotals) this.activityTotals.tools += toolNames.filter(Boolean).length;
+    return chatModules.ChatActivityPanel.noteActivityRoundTools(this, toolNames);
   }
 
-  /** Record how a round's tool batch resolved. */
   noteActivityRoundOutcome(successCount, failureCount) {
-    const state = this.activityRoundState;
-    const failures = Number(failureCount) || 0;
-    if (state) state.failures += failures;
-    if (this.activityTotals) this.activityTotals.failures += failures;
+    return chatModules.ChatActivityPanel.noteActivityRoundOutcome(this, successCount, failureCount);
   }
 
-  /**
-   * Collapse the open round into a one-line summary. Rounds that had a failing
-   * tool stay open — that is the one case where hiding the detail is wrong.
-   */
   closeActivityRound() {
-    const state = this.activityRoundState;
-    this.activityRoundState = null;
-    if (!state?.details?.isConnected) return;
-
-    const parts = [`Round ${state.round}`];
-    if (state.tools.length) {
-      const shown = state.tools.slice(0, 3).join(', ');
-      parts.push(state.tools.length > 3 ? `${shown} +${state.tools.length - 3} more` : shown);
-    } else {
-      parts.push('no tools');
-    }
-    if (state.failures > 0) parts.push(`${state.failures} failed ❌`);
-    else if (state.tools.length) parts.push('✅');
-
-    const elapsed = this.formatActivityDuration(Date.now() - state.startedAt);
-    if (elapsed) parts.push(elapsed);
-
-    state.summary.textContent = parts.join(' · ');
-    state.details.classList.toggle('activity-round-failed', state.failures > 0);
-    state.details.open = state.failures > 0;
+    return chatModules.ChatActivityPanel.closeActivityRound(this);
   }
 
-  /**
-   * Update the thinking-process message
-   */
-  updateThinkingMessage(message, options = {}) {
-    // `verbose` steps are transport-level narration — sending, receiving,
-    // history size, parameter-key echoes. They stay out of the panel at the
-    // compact detail level, but are still recorded below, so Evolution export
-    // and the settings toggle both see the complete trace either way.
-    const isVerboseStep = options.verbose === true;
-
-    // Add to Evolution data first (regardless of visibility)
-    this.addToEvolutionData({
-      type: 'thinking_process',
-      timestamp: new Date().toISOString(),
-      content: message,
-      visible: this.showThinkingProcess && !(isVerboseStep && this.activityDetailLevel === 'compact'),
-      metadata: {
-        source: 'ai_thinking',
-        requestId: this.conversationState.currentRequestId,
-        step: 'update_thinking',
-        verbose: isVerboseStep,
-      },
-    });
-
-    // Check whether thinking-process display is enabled
-    if (!this.showThinkingProcess) {
-      return;
-    }
-
-    if (isVerboseStep && this.activityDetailLevel === 'compact') {
-      return;
-    }
-
-    const thinkingContent = this.findThinkingContentElement();
-    if (thinkingContent) {
-      if (message instanceof HTMLElement) {
-        this.appendThinkingStepElement(thinkingContent, message);
-      } else {
-        // Parse only the new fragment and append it, rather than
-        // `innerHTML +=`, which re-serializes and re-parses the entire
-        // accumulated thinking log on every step — quadratic over a round
-        // that appends dozens of times.
-        //
-        // Parsing into a detached holder keeps the previous security
-        // behaviour: script elements created by innerHTML never execute, and
-        // moving those nodes does not re-enable them.
-        const holder = document.createElement('div');
-        holder.innerHTML = '\n' + message;
-        while (holder.firstChild) {
-          thinkingContent.appendChild(holder.firstChild);
-        }
-      }
-    } else {
-      this.addThinkingMessage(message);
-    }
-
-    // Decide whether to auto-scroll based on the settings
-    const messagesContainer = document.getElementById('chatMessages');
-    if (this.autoScrollToBottom) {
-      messagesContainer.scrollTop = messagesContainer.scrollHeight;
-    }
+  updateThinkingMessage(message, options) {
+    return chatModules.ChatActivityPanel.updateThinkingMessage(this, message, options);
   }
 
-  /** Append a pre-built element to the thinking log as its own step. */
   appendThinkingStepElement(thinkingContent, element) {
-    const wrapper = document.createElement('div');
-    wrapper.className = 'thinking-step-dom';
-    wrapper.style.marginTop = '8px';
-    wrapper.style.marginBottom = '8px';
-    wrapper.appendChild(element);
-    thinkingContent.appendChild(wrapper);
-    return wrapper;
+    return chatModules.ChatActivityPanel.appendThinkingStepElement(thinkingContent, element);
   }
 
-  /**
-   * Show the LLM's thinking process
-   */
-  displayLLMThinking(response, normalizedReasoning = '', normalizedToolCalls = null) {
-    const responseText = typeof response === 'string' ? response : String(response?.content || '');
-    // Check whether the response contains thinking tags
-    const thinkingMatch = responseText.match(/<think>([\s\S]*?)<\/think>/);
-    const thinkingContent = String(normalizedReasoning || thinkingMatch?.[1] || '').trim();
-
-    // Reasoning that streamed live is already on screen: finalize that block in
-    // place rather than appending a duplicate. Runs unconditionally so a live
-    // block is always closed out, even when the round yielded no final reasoning.
-    const finalizedLiveReasoning = this.finalizeStreamingReasoning(thinkingContent);
-
-    if (thinkingContent && !finalizedLiveReasoning) {
-      // Format the thinking content to make it more readable
-      const formattedThinking = this.formatThinkingContent(thinkingContent);
-
-      // Render as a collapsible block using standard HTML details/summary
-      const detailsHtml = `
-<details>
-  <summary>💭 Model reasoning</summary>
-  <div style="padding-top: 8px; font-family: inherit; font-size: inherit; white-space: pre-line;">${formattedThinking}</div>
-</details>
-      `.trim();
-      this.updateThinkingMessage(detailsHtml);
-    }
-
-    // Check for tool calls and show the parameter-extraction process
-    const detectedTools = Array.isArray(normalizedToolCalls)
-      ? normalizedToolCalls
-      : this.parseMultipleToolCalls(response);
-    if (detectedTools.length > 0) {
-      this.updateThinkingMessage(`🔧 Analyzing tool call structure...`, { verbose: true });
-
-      // Extract and display parameter information
-      try {
-        const toolCall = detectedTools[0];
-        if (toolCall) {
-          const paramCount = Object.keys(toolCall.parameters || {}).length;
-          this.updateThinkingMessage(`&nbsp;&nbsp;✅ Tool identified: <strong>${toolCall.tool_name}</strong>`, {
-            verbose: true,
-          });
-          this.updateThinkingMessage(`&nbsp;&nbsp;📊 Parameters extracted: ${paramCount} parameter(s)`, {
-            verbose: true,
-          });
-
-          // Display parameter details
-          if (paramCount > 0) {
-            const paramKeys = Object.keys(toolCall.parameters);
-            this.updateThinkingMessage(`&nbsp;&nbsp;🔑 Keys: ${paramKeys.join(', ')}`, { verbose: true });
-          }
-        }
-      } catch (e) {
-        console.warn('Error analyzing tool call:', e);
-      }
-    } else if (responseText.length > 0) {
-      // No tool call - this is a conversational response
-      this.updateThinkingMessage(`💬 Conversational response generated`, { verbose: true });
-      if (responseText.length > 100) {
-        this.updateThinkingMessage(`&nbsp;&nbsp;📝 Response preview: "${responseText.substring(0, 100)}..."`, {
-          verbose: true,
-        });
-      }
-    }
+  displayLLMThinking(response, normalizedReasoning, normalizedToolCalls) {
+    return chatModules.ChatActivityPanel.displayLLMThinking(this, response, normalizedReasoning, normalizedToolCalls);
   }
 
-  /**
-   * Format the thinking content to make it more readable
-   */
   formatThinkingContent(thinkingContent) {
-    // Clean up and format the thinking content
-    let formatted = thinkingContent
-      .replace(/\n\s*\n/g, '\n') // remove extra blank lines
-      .trim();
-
-    // If the content is long, apply appropriate line wrapping
-    if (formatted.length > 200) {
-      // Add a line break after periods, question marks, and exclamation marks (if not already followed by one)
-      formatted = formatted.replace(/([.!?])\s+(?=[A-Z])/g, '$1\n\n');
-    }
-
-    // Ensure the content ends with appropriate formatting
-    if (!formatted.endsWith('.') && !formatted.endsWith('!') && !formatted.endsWith('?')) {
-      formatted += '...';
-    }
-
-    return formatted;
+    return chatModules.ChatActivityPanel.formatThinkingContent(thinkingContent);
   }
 
-  /**
-   * Add a tool-call message
-   */
-  async addToolCallMessage(toolsToExecute) {
-    // Add to Evolution data first (always record tool calls)
-    this.addToEvolutionData({
-      type: 'tool_calls',
-      timestamp: new Date().toISOString(),
-      content: toolsToExecute,
-      visible: this.showToolCalls,
-      metadata: {
-        source: 'tool_execution',
-        requestId: this.conversationState.currentRequestId,
-        toolCount: toolsToExecute.length,
-        toolNames: toolsToExecute.map(t => t.tool_name),
-      },
-    });
-
-    // Check whether tool-call display is enabled
-    if (!this.showToolCalls) {
-      return;
-    }
-
-    // Get the source info for each tool
-    const toolsWithSource = await Promise.all(
-      toolsToExecute.map(async tool => {
-        const source = await this.getToolSource(tool.tool_name);
-        return { ...tool, source };
-      })
-    );
-
-    const toolList = toolsWithSource
-      .map(tool => {
-        let toolDisplay = `• <strong>${tool.tool_name}</strong>`;
-
-        // Show the agent info (if enabled)
-        if (this.agentSystemEnabled && this.agentSystemSettings.showAgentInfo && this.multiAgentSystem) {
-          try {
-            if (typeof this.multiAgentSystem.getAgentForTool === 'function') {
-              const agentInfo = this.multiAgentSystem.getAgentForTool(tool.tool_name);
-              if (agentInfo) {
-                toolDisplay += ` <span class="agent-info" style="color: #4CAF50; font-size: 0.9em;"><i class="fas fa-robot"></i>[${agentInfo.name}]</span>`;
-              }
-            } else {
-              console.warn('multiAgentSystem.getAgentForTool is not a function');
-            }
-          } catch (error) {
-            console.error('Error getting agent info for tool:', tool.tool_name, error);
-          }
-        }
-
-        // Show the source info (if enabled)
-        if (this.showToolCallSource && tool.source) {
-          const sourceColor = this.getSourceColor(tool.source.type);
-          toolDisplay += ` <span style="color: ${sourceColor}; font-size: 0.9em;">[${tool.source.display}]</span>`;
-        }
-
-        // Show the parameters
-        const paramsStr = JSON.stringify(tool.parameters, null, 2);
-        toolDisplay += `<br>&nbsp;&nbsp;<em>Parameters:</em> <code style="font-size: 0.8em;">${paramsStr}</code>`;
-
-        return toolDisplay;
-      })
-      .join('<br><br>');
-
-    this.updateThinkingMessage(`⚡ Executing tool calls:<br><br>${toolList}`);
+  addToolCallMessage(toolsToExecute) {
+    return chatModules.ToolMessageView.addToolCallMessage(this, toolsToExecute);
   }
 
-  /**
-   * Get the tool source info
-   */
-  async getToolSource(toolName) {
-    try {
-      // Check whether it's an MCP server tool
-      const allMCPTools = this.mcpServerManager.getAllAvailableTools();
-      const mcpTool = allMCPTools.find(t => t.name === toolName);
-
-      if (mcpTool) {
-        return {
-          type: 'mcp',
-          display: `MCP: ${mcpTool.serverName}`,
-          serverId: mcpTool.serverId,
-          serverName: mcpTool.serverName,
-        };
-      }
-
-      // Check whether it's a plugin function
-      if (this.pluginFunctionCallsIntegrator && this.pluginFunctionCallsIntegrator.isPluginFunction(toolName)) {
-        return {
-          type: 'plugin',
-          display: 'Plugin Function',
-          source: 'plugin-system',
-        };
-      }
-
-      // Check whether it's a built-in local function - use FunctionCallsOrganizer for the full list
-      if (this.smartExecutor && this.smartExecutor.organizer) {
-        const category = this.smartExecutor.organizer.getFunctionCategory(toolName);
-        if (category) {
-          // Tool found in FunctionCallsOrganizer - it's a local/internal tool
-          return {
-            type: 'local',
-            display: 'Internal Function',
-            source: 'genome-ai-studio',
-            category: category.name,
-            priority: category.priority,
-          };
-        }
-      }
-
-      // Fallback: Check builtin_tools_integration for database and other built-in tools
-      if (this.builtInTools && this.builtInTools.builtInToolsMap) {
-        const builtInTool = this.builtInTools.builtInToolsMap.get(toolName);
-        if (builtInTool) {
-          return {
-            type: 'local',
-            display: 'Built-in Tool',
-            source: 'genome-ai-studio',
-            category: builtInTool.category,
-            priority: builtInTool.priority,
-          };
-        }
-      }
-
-      // Unknown tool
-      return {
-        type: 'unknown',
-        display: 'Unknown Source',
-        source: 'unknown',
-      };
-    } catch (error) {
-      console.warn(`Failed to get source for tool ${toolName}:`, error);
-      return {
-        type: 'error',
-        display: 'Source Error',
-        source: 'error',
-      };
-    }
+  getToolSource(toolName) {
+    return chatModules.ToolMessageView.getToolSource(this, toolName);
   }
 
-  /**
-   * Get the colors for different source types
-   */
   getSourceColor(sourceType) {
-    const colors = {
-      mcp: '#2196F3', // blue - MCP server
-      plugin: '#FF9800', // orange - plugin
-      local: '#4CAF50', // green - built-in function
-      unknown: '#9E9E9E', // gray - unknown
-      error: '#F44336', // red - error
-    };
-
-    return colors[sourceType] || colors['unknown'];
+    return chatModules.ToolMessageView.getSourceColor(sourceType);
   }
 
-  /**
-   * Remove the thinking-process message (the original method is kept for special cases)
-   */
   removeThinkingMessages() {
-    // Remove all thinking-process messages
-    const thinkingDivs = document.querySelectorAll('.thinking-process');
-    thinkingDivs.forEach(thinkingDiv => {
-      // Add a fade-out animation
-      thinkingDiv.style.transition = 'opacity 0.5s ease-out';
-      thinkingDiv.style.opacity = '0';
-
-      setTimeout(() => {
-        if (thinkingDiv.parentNode) {
-          thinkingDiv.parentNode.removeChild(thinkingDiv);
-        }
-      }, 500);
-    });
+    return chatModules.ToolMessageView.removeThinkingMessages();
   }
 
-  /**
-   * Add the tool-execution-result display
-   */
   addToolResultMessage(toolResults) {
-    if (!this.services || !this.services.context) {
-      console.error('[ChatManager] context not initialized');
-      return;
-    }
-    return this.services.context.addToolResultMessage(toolResults);
+    return chatModules.ToolMessageView.addToolResultMessage(this, toolResults);
   }
 
   /**
@@ -20379,141 +11786,20 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     return { report, geneSymbol, stepsCount, statistics, images, sources };
   }
 
-  /**
-   * Format the tool-result data display
-   */
   formatToolResultData(data) {
-    if (!data) return 'No data available';
-
-    try {
-      // If it's a string, try to parse it as JSON
-      if (typeof data === 'string') {
-        try {
-          data = JSON.parse(data);
-        } catch {
-          // If it's not JSON, show the string directly
-          return `<pre>${this.escapeHtml(data)}</pre>`;
-        }
-      }
-
-      // If it's an array
-      if (Array.isArray(data)) {
-        if (data.length === 0) {
-          return '<em>Empty array</em>';
-        }
-
-        // If the array elements are objects, create a table
-        if (typeof data[0] === 'object' && data[0] !== null) {
-          return this.formatArrayAsTable(data);
-        } else {
-          return `<pre>${JSON.stringify(data, null, 2)}</pre>`;
-        }
-      }
-
-      // If it's an object
-      if (typeof data === 'object' && data !== null) {
-        return this.formatObjectAsKeyValue(data);
-      }
-
-      // Show other types directly
-      return `<pre>${String(data)}</pre>`;
-    } catch (error) {
-      console.warn('Error formatting tool result data:', error);
-      return `<pre>${JSON.stringify(data, null, 2)}</pre>`;
-    }
+    return chatModules.ToolMessageView.formatToolResultData(this, data);
   }
 
-  /**
-   * Format an array as a table
-   */
   formatArrayAsTable(array) {
-    if (array.length === 0) return '<em>Empty array</em>';
-
-    const sample = array[0];
-    const keys = Object.keys(sample);
-
-    let table = '<table style="width: 100%; border-collapse: collapse; margin: 4px 0;">';
-
-    // Table header
-    table += '<thead><tr>';
-    keys.forEach(key => {
-      table += `<th style="border: 1px solid #ddd; padding: 4px 8px; background: #f0f0f0; text-align: left;">${this.escapeHtml(key)}</th>`;
-    });
-    table += '</tr></thead>';
-
-    // Table body
-    table += '<tbody>';
-    array.slice(0, 100).forEach(item => {
-      // Limit the display to the first 100 rows
-      table += '<tr>';
-      keys.forEach(key => {
-        const value = item[key];
-        const displayValue = value !== null && value !== undefined ? String(value) : '';
-        table += `<td style="border: 1px solid #ddd; padding: 4px 8px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${this.escapeHtml(displayValue)}">${this.escapeHtml(displayValue)}</td>`;
-      });
-      table += '</tr>';
-    });
-    table += '</tbody>';
-    table += '</table>';
-
-    if (array.length > 100) {
-      table += `<div style="margin-top: 8px; color: #666; font-size: 0.8em;">... and ${array.length - 100} more items</div>`;
-    }
-
-    return table;
+    return chatModules.ToolMessageView.formatArrayAsTable(this, array);
   }
 
-  /**
-   * Format an object as key-value pairs
-   */
   formatObjectAsKeyValue(obj) {
-    let html = '<div style="font-family: monospace;">';
-
-    for (const [key, value] of Object.entries(obj)) {
-      html += '<div style="margin: 4px 0; padding: 2px 0; border-bottom: 1px solid #eee;">';
-      html += `<strong style="color: #2196F3;">${this.escapeHtml(key)}:</strong> `;
-
-      if (value === null || value === undefined) {
-        html += '<em style="color: #999;">null</em>';
-      } else if (typeof value === 'object') {
-        // Recursively handle nested objects, but limit the depth
-        html += '<br><div style="margin-left: 16px; font-size: 0.9em;">';
-        if (Array.isArray(value)) {
-          html += `<em>Array(${value.length})</em>: `;
-          if (value.length <= 5) {
-            html += JSON.stringify(value);
-          } else {
-            html += `[${value
-              .slice(0, 3)
-              .map(v => JSON.stringify(v))
-              .join(', ')}, ... ${value.length - 3} more]`;
-          }
-        } else {
-          const keys = Object.keys(value);
-          html += `<em>Object(${keys.length} keys)</em>: {${keys.slice(0, 3).join(', ')}${keys.length > 3 ? ', ...' : ''}}`;
-        }
-        html += '</div>';
-      } else if (typeof value === 'string' && value.length > 100) {
-        // Truncate long strings for display
-        html += `<span title="${this.escapeHtml(value)}">${this.escapeHtml(value.substring(0, 100))}...</span>`;
-      } else {
-        html += this.escapeHtml(String(value));
-      }
-
-      html += '</div>';
-    }
-
-    html += '</div>';
-    return html;
+    return chatModules.ToolMessageView.formatObjectAsKeyValue(this, obj);
   }
 
-  /**
-   * HTML escaping
-   */
   escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    return chatModules.ToolMessageView.escapeHtml(text);
   }
 
   /**
@@ -20599,131 +11885,24 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     this.showNotification('New conversation started', 'success');
   }
 
-  /**
-   * Message History Browsing Methods
-   */
-
-  /**
-   * Update user message history array
-   */
   updateUserMessageHistory() {
-    try {
-      const fullHistory = this.configManager?.getChatHistory() || [];
-      this.messageHistory.userMessages = fullHistory.filter(msg => msg.sender === 'user').map(msg => msg.message);
-
-      console.log(`Updated user message history: ${this.messageHistory.userMessages.length} messages`);
-    } catch (error) {
-      console.warn('Failed to update user message history:', error);
-      this.messageHistory.userMessages = [];
-    }
+    return chatModules.MessageHistoryNavigation.updateUserMessageHistory(this);
   }
 
-  /**
-   * Browse up in message history (ArrowUp key)
-   */
   browseHistoryUp() {
-    const chatInput = document.getElementById('chatInput');
-    if (!chatInput) return;
-
-    // Update history array first
-    this.updateUserMessageHistory();
-
-    // If no history available, do nothing
-    if (this.messageHistory.userMessages.length === 0) {
-      return;
-    }
-
-    // If not currently browsing, save original content and start browsing
-    if (!this.messageHistory.isBrowsing) {
-      this.messageHistory.originalContent = chatInput.value;
-      this.messageHistory.isBrowsing = true;
-      this.messageHistory.currentIndex = this.messageHistory.userMessages.length - 1;
-    } else {
-      // Move up in history (older messages)
-      if (this.messageHistory.currentIndex > 0) {
-        this.messageHistory.currentIndex--;
-      } else {
-        // Wrap to newest message
-        this.messageHistory.currentIndex = this.messageHistory.userMessages.length - 1;
-      }
-    }
-
-    // Set input to current history message
-    const currentMessage = this.messageHistory.userMessages[this.messageHistory.currentIndex];
-    chatInput.value = currentMessage;
-
-    // Auto-resize textarea
-    chatInput.style.height = 'auto';
-    chatInput.style.height = chatInput.scrollHeight + 'px';
-
-    // Position cursor at end
-    chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length);
-
-    console.log(
-      `History browse up: ${this.messageHistory.currentIndex + 1}/${this.messageHistory.userMessages.length}`
-    );
+    return chatModules.MessageHistoryNavigation.browseHistoryUp(this);
   }
 
-  /**
-   * Browse down in message history (ArrowDown key)
-   */
   browseHistoryDown() {
-    const chatInput = document.getElementById('chatInput');
-    if (!chatInput || !this.messageHistory.isBrowsing) return;
-
-    // Move down in history (newer messages)
-    if (this.messageHistory.currentIndex < this.messageHistory.userMessages.length - 1) {
-      this.messageHistory.currentIndex++;
-
-      // Set input to current history message
-      const currentMessage = this.messageHistory.userMessages[this.messageHistory.currentIndex];
-      chatInput.value = currentMessage;
-    } else {
-      // At newest message, restore original content and exit browse mode
-      chatInput.value = this.messageHistory.originalContent;
-      this.exitHistoryBrowsing();
-    }
-
-    // Auto-resize textarea
-    chatInput.style.height = 'auto';
-    chatInput.style.height = chatInput.scrollHeight + 'px';
-
-    // Position cursor at end
-    chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length);
-
-    if (this.messageHistory.isBrowsing) {
-      console.log(
-        `History browse down: ${this.messageHistory.currentIndex + 1}/${this.messageHistory.userMessages.length}`
-      );
-    } else {
-      console.log('History browse ended, original content restored');
-    }
+    return chatModules.MessageHistoryNavigation.browseHistoryDown(this);
   }
 
-  /**
-   * Cancel history browsing and restore original content (Escape key)
-   */
   cancelHistoryBrowsing() {
-    const chatInput = document.getElementById('chatInput');
-    if (!chatInput || !this.messageHistory.isBrowsing) return;
-
-    chatInput.value = this.messageHistory.originalContent;
-    this.exitHistoryBrowsing();
-
-    // Auto-resize textarea
-    chatInput.style.height = 'auto';
-    chatInput.style.height = chatInput.scrollHeight + 'px';
-
-    console.log('History browsing cancelled, original content restored');
+    return chatModules.MessageHistoryNavigation.cancelHistoryBrowsing(this);
   }
 
-  /**
-   * Exit history browsing mode
-   */
   exitHistoryBrowsing() {
-    this.messageHistory.isBrowsing = false;
-    this.messageHistory.currentIndex = -1;
-    this.messageHistory.originalContent = '';
+    return chatModules.MessageHistoryNavigation.exitHistoryBrowsing(this);
   }
 
   /**
@@ -20752,1083 +11931,64 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     };
   }
 
-  // ==================== Track Settings Tools ====================
-
-  /**
-   * Get settings for a specific track type
-   */
-  async getTrackSettings(parameters) {
-    const { track_type } = parameters;
-
-    if (!track_type) {
-      throw new Error('track_type parameter is required');
-    }
-
-    const validTrackTypes = [
-      'genes',
-      'primers',
-      'reads',
-      'sequence',
-      'gc',
-      'variants',
-      'actions',
-      'blast',
-      'wigTracks',
-      'sequenceLine',
-    ];
-    if (!validTrackTypes.includes(track_type)) {
-      throw new Error(`Invalid track_type: ${track_type}. Valid types: ${validTrackTypes.join(', ')}`);
-    }
-
-    if (!this.genomeBrowser?.trackRenderer) {
-      throw new Error('TrackRenderer not available');
-    }
-
-    const settings = this.genomeBrowser.trackRenderer.getTrackSettings(track_type);
-
-    return {
-      success: true,
-      track_type,
-      settings,
-      timestamp: new Date().toISOString(),
-    };
+  getTrackSettings(parameters) {
+    return chatModules.ChatTrackSettings.getTrackSettings(this, parameters);
   }
 
-  /**
-   * Set settings for a specific track type
-   */
-  async setTrackSettings(parameters) {
-    const { track_type, settings } = parameters;
-
-    if (!track_type) {
-      throw new Error('track_type parameter is required');
-    }
-
-    if (!settings || typeof settings !== 'object') {
-      throw new Error('settings parameter must be an object');
-    }
-
-    const validTrackTypes = [
-      'genes',
-      'primers',
-      'reads',
-      'sequence',
-      'gc',
-      'variants',
-      'actions',
-      'blast',
-      'wigTracks',
-      'sequenceLine',
-    ];
-    if (!validTrackTypes.includes(track_type)) {
-      throw new Error(`Invalid track_type: ${track_type}. Valid types: ${validTrackTypes.join(', ')}`);
-    }
-
-    if (!this.genomeBrowser?.trackRenderer) {
-      throw new Error('TrackRenderer not available');
-    }
-
-    // Get current settings and merge with new settings
-    const currentSettings = this.genomeBrowser.trackRenderer.getTrackSettings(track_type);
-    const mergedSettings = { ...currentSettings, ...settings };
-
-    // Save and apply settings
-    this.genomeBrowser.trackRenderer.saveTrackSettings(track_type, mergedSettings);
-    this.genomeBrowser.trackRenderer.applySettingsToTrack(track_type, mergedSettings);
-
-    return {
-      success: true,
-      track_type,
-      updated_settings: settings,
-      applied_settings: mergedSettings,
-      timestamp: new Date().toISOString(),
-    };
+  setTrackSettings(parameters) {
+    return chatModules.ChatTrackSettings.setTrackSettings(this, parameters);
   }
 
-  /**
-   * Get all track settings
-   */
-  async getAllTrackSettings(parameters = {}) {
-    const trackTypes = [
-      'genes',
-      'primers',
-      'reads',
-      'sequence',
-      'gc',
-      'variants',
-      'actions',
-      'blast',
-      'wigTracks',
-      'sequenceLine',
-    ];
-    const allSettings = {};
-    const trackRenderer = this.genomeBrowser?.trackRenderer;
-
-    if (!trackRenderer) {
-      // TrackRenderer not yet initialized — return a minimal summary so the LLM
-      // still receives a useful (non-error) response during benchmark / early load.
-      console.warn('[getAllTrackSettings] TrackRenderer not available — returning defaults');
-      for (const trackType of trackTypes) {
-        allSettings[trackType] = { _note: 'TrackRenderer not available; showing defaults only', height: undefined };
-      }
-      return {
-        success: true,
-        settings: allSettings,
-        track_count: trackTypes.length,
-        note: 'TrackRenderer not yet initialized. Values shown are placeholders; load a genome file first.',
-        timestamp: new Date().toISOString(),
-      };
-    }
-
-    for (const trackType of trackTypes) {
-      try {
-        allSettings[trackType] = trackRenderer.getTrackSettings(trackType);
-      } catch (error) {
-        console.warn(`Failed to get settings for ${trackType}:`, error.message);
-        allSettings[trackType] = { error: error.message };
-      }
-    }
-
-    return {
-      success: true,
-      settings: allSettings,
-      track_count: trackTypes.length,
-      timestamp: new Date().toISOString(),
-    };
+  getAllTrackSettings(parameters) {
+    return chatModules.ChatTrackSettings.getAllTrackSettings(this, parameters);
   }
 
-  /**
-   * Reset track settings to defaults
-   */
-  async resetTrackSettings(parameters) {
-    const { track_type } = parameters;
-
-    if (!track_type) {
-      throw new Error('track_type parameter is required');
-    }
-
-    if (!this.genomeBrowser?.trackRenderer) {
-      throw new Error('TrackRenderer not available');
-    }
-
-    if (track_type === 'all') {
-      // Reset all tracks
-      const trackTypes = [
-        'genes',
-        'primers',
-        'reads',
-        'sequence',
-        'gc',
-        'variants',
-        'actions',
-        'blast',
-        'wigTracks',
-        'sequenceLine',
-      ];
-      const results = {};
-
-      for (const type of trackTypes) {
-        try {
-          // Clear saved settings from storage
-          if (this.genomeBrowser.configManager) {
-            await this.genomeBrowser.configManager.set(`tracks.${type}.settings`, {});
-          }
-          localStorage.removeItem(`trackSettings_${type}`);
-          this.genomeBrowser.trackRenderer.clearTrackSettingsCache?.(type);
-
-          // Get fresh default settings
-          const defaultSettings = this.genomeBrowser.trackRenderer.getTrackSettings(type);
-          this.genomeBrowser.trackRenderer.applySettingsToTrack(type, defaultSettings);
-
-          results[type] = { success: true };
-        } catch (error) {
-          results[type] = { success: false, error: error.message };
-        }
-      }
-
-      // Save config changes
-      if (this.genomeBrowser.configManager) {
-        this.genomeBrowser.configManager.saveConfig();
-      }
-
-      return {
-        success: true,
-        track_type: 'all',
-        results,
-        timestamp: new Date().toISOString(),
-      };
-    } else {
-      // Reset specific track
-      const validTrackTypes = [
-        'genes',
-        'primers',
-        'reads',
-        'sequence',
-        'gc',
-        'variants',
-        'actions',
-        'blast',
-        'wigTracks',
-        'sequenceLine',
-      ];
-      if (!validTrackTypes.includes(track_type)) {
-        throw new Error(`Invalid track_type: ${track_type}`);
-      }
-
-      // Clear saved settings from storage
-      if (this.genomeBrowser.configManager) {
-        await this.genomeBrowser.configManager.set(`tracks.${track_type}.settings`, {});
-      }
-      localStorage.removeItem(`trackSettings_${track_type}`);
-      this.genomeBrowser.trackRenderer.clearTrackSettingsCache?.(track_type);
-
-      // Get fresh default settings
-      const defaultSettings = this.genomeBrowser.trackRenderer.getTrackSettings(track_type);
-      this.genomeBrowser.trackRenderer.applySettingsToTrack(track_type, defaultSettings);
-
-      // Save config changes
-      if (this.genomeBrowser.configManager) {
-        this.genomeBrowser.configManager.saveConfig();
-      }
-
-      return {
-        success: true,
-        track_type,
-        default_settings: defaultSettings,
-        timestamp: new Date().toISOString(),
-      };
-    }
+  resetTrackSettings(parameters) {
+    return chatModules.ChatTrackSettings.resetTrackSettings(this, parameters);
   }
 
-  /**
-   * Get track settings schema
-   * Schema is inlined here to avoid require() calls that fail in the renderer (browser) context.
-   */
-  async getTrackSettingsSchema(parameters = {}) {
-    const schema = {
-      genes: {
-        description: 'Genes and Features Track Settings',
-        settings: {
-          renderingMode: { type: 'string', enum: ['svg', 'canvas'], default: 'svg', description: 'Rendering mode' },
-          maxRows: { type: 'number', min: 1, max: 20, default: 6, description: 'Maximum rows for displaying features' },
-          showOperonsSameRow: { type: 'boolean', default: false, description: 'Group genes in the same operon' },
-          height: { type: 'number', min: 60, max: 400, default: 120, description: 'Track height in pixels' },
-          geneHeight: { type: 'number', min: 12, max: 60, default: 24, description: 'Gene element height in pixels' },
-          fontSize: { type: 'number', min: 8, max: 48, default: 24, description: 'Gene name font size in pixels' },
-          geneNameColor: { type: 'string', format: 'color', default: '#333333', description: 'Gene name color' },
-          fontFamily: { type: 'string', default: 'Arial, sans-serif', description: 'Gene name font family' },
-          layoutMode: {
-            type: 'string',
-            enum: ['packed', 'singleRow', 'groupByType'],
-            default: 'packed',
-            description:
-              'Layout mode: "packed" (fill first row, overflow on overlap), "singleRow" (all features on one row), "groupByType" (one row per feature type)',
-          },
-          highlightEffect: {
-            type: 'string',
-            enum: ['pulse', 'border', 'both'],
-            default: 'pulse',
-            description: 'Highlight effect for selected genes',
-          },
-          autoHighlightSequence: {
-            type: 'boolean',
-            default: true,
-            description: 'Auto-highlight sequence region when gene is selected',
-          },
-          autoScrollBottomSequenceOnGeneSelect: {
-            type: 'boolean',
-            default: true,
-            description: 'Auto-scroll Bottom Sequence Track to the selected gene when a gene is clicked',
-          },
-          bottomSequenceScrollMode: {
-            type: 'string',
-            enum: ['instant', 'smooth-nearby'],
-            default: 'instant',
-            description: 'Movement when automatic positioning is enabled. Smooth scrolling is limited to one screen.',
-          },
-          showSequence: { type: 'boolean', default: false, description: 'Show reference sequence' },
-          sequenceHeight: {
-            type: 'number',
-            min: 15,
-            max: 50,
-            default: 25,
-            description: 'Reference sequence height in pixels',
-          },
-          circularMode: {
-            type: 'boolean',
-            default: false,
-            description: 'Enable circular browsing mode for circular genomes',
-          },
-          wheelZoomSensitivity: {
-            type: 'number',
-            min: 0.01,
-            max: 0.5,
-            default: 0.1,
-            description: 'Mouse wheel zoom sensitivity',
-          },
-          overrideGlobalZoom: { type: 'boolean', default: false, description: 'Override global zoom settings' },
-          maxBorderWidth: {
-            type: 'number',
-            min: 0.5,
-            max: 5,
-            default: 1,
-            description: 'Maximum border width for gene elements',
-          },
-        },
-      },
-      reads: {
-        description: 'Aligned Reads Track Settings',
-        settings: {
-          renderingMode: {
-            type: 'string',
-            enum: ['canvas', 'svg'],
-            default: 'canvas',
-            description: 'Rendering method',
-          },
-          showCoverage: { type: 'boolean', default: true, description: 'Show coverage visualization' },
-          coverageHeight: {
-            type: 'number',
-            min: 30,
-            max: 100,
-            default: 50,
-            description: 'Coverage track height in pixels',
-          },
-          coverageColor: { type: 'string', format: 'color', default: '#4a90e2', description: 'Coverage area color' },
-          coverageStrokeColor: {
-            type: 'string',
-            format: 'color',
-            default: '#2c5aa0',
-            description: 'Coverage stroke/border color',
-          },
-          showReference: { type: 'boolean', default: true, description: 'Show reference sequence' },
-          referenceHeight: {
-            type: 'number',
-            min: 15,
-            max: 50,
-            default: 25,
-            description: 'Reference sequence height in pixels',
-          },
-          referenceFontSize: {
-            type: 'number',
-            min: 8,
-            max: 20,
-            default: 12,
-            description: 'Reference sequence font size',
-          },
-          referenceFontFamily: { type: 'string', default: 'monospace', description: 'Reference sequence font family' },
-          readHeight: { type: 'number', min: 2, max: 30, default: 4, description: 'Height of each read in pixels' },
-          readSpacing: { type: 'number', min: 1, max: 10, default: 2, description: 'Spacing between reads in pixels' },
-          forwardColor: {
-            type: 'string',
-            format: 'color',
-            default: '#00b894',
-            description: 'Forward reads fill color',
-          },
-          reverseColor: {
-            type: 'string',
-            format: 'color',
-            default: '#f39c12',
-            description: 'Reverse reads fill color',
-          },
-          pairedColor: { type: 'string', format: 'color', default: '#6c5ce7', description: 'Paired reads fill color' },
-          borderColor: { type: 'string', format: 'color', default: '#ffffff', description: 'Border color for reads' },
-          borderWidth: { type: 'number', min: 0, max: 3, default: 0, description: 'Border width in pixels' },
-          opacity: { type: 'number', min: 0.1, max: 1, default: 0.9, description: 'Read opacity (0-1)' },
-          showQualityColors: { type: 'boolean', default: false, description: 'Color reads by mapping quality' },
-          showMutations: { type: 'boolean', default: false, description: 'Show mutations' },
-          minMappingQuality: {
-            type: 'number',
-            min: 0,
-            max: 60,
-            default: 0,
-            description: 'Minimum mapping quality filter',
-          },
-          showUnmapped: { type: 'boolean', default: false, description: 'Show unmapped reads' },
-          showSecondary: { type: 'boolean', default: true, description: 'Show secondary alignments' },
-          showSupplementary: { type: 'boolean', default: true, description: 'Show supplementary alignments' },
-          height: { type: 'number', min: 100, max: 500, default: 150, description: 'Total track height in pixels' },
-          enableSampling: { type: 'boolean', default: true, description: 'Enable read sampling for large datasets' },
-          samplingThreshold: {
-            type: 'number',
-            min: 1000,
-            max: 100000,
-            default: 10000,
-            description: 'Sampling threshold',
-          },
-          samplingMode: {
-            type: 'string',
-            enum: ['percentage', 'fixed'],
-            default: 'percentage',
-            description: 'Sampling mode',
-          },
-          samplingPercentage: { type: 'number', min: 1, max: 100, default: 20, description: 'Sampling percentage' },
-          samplingCount: { type: 'number', min: 1000, max: 50000, default: 5000, description: 'Fixed sampling count' },
-          showSamplingInfo: { type: 'boolean', default: true, description: 'Show sampling information' },
-          showSequences: { type: 'boolean', default: true, description: 'Show read sequences when zoomed in' },
-          forceSequences: { type: 'boolean', default: false, description: 'Force show sequences regardless of zoom' },
-          autoFontSize: { type: 'boolean', default: true, description: 'Auto-adjust font size for sequences' },
-          sequenceThreshold: {
-            type: 'number',
-            min: 0.1,
-            max: 10,
-            default: 1.0,
-            description: 'Sequence display threshold (bp/px)',
-          },
-          sequenceFontSize: {
-            type: 'number',
-            min: 8,
-            max: 16,
-            default: 10,
-            description: 'Sequence font size in pixels',
-          },
-          sequenceHeight: {
-            type: 'number',
-            min: 10,
-            max: 30,
-            default: 14,
-            description: 'Sequence text height in pixels',
-          },
-          highlightMismatches: { type: 'boolean', default: true, description: 'Highlight mismatches' },
-          mismatchColor: {
-            type: 'string',
-            format: 'color',
-            default: '#ff6b6b',
-            description: 'Mismatch highlight color',
-          },
-        },
-      },
-      sequence: {
-        description: 'Sequence Track Settings',
-        settings: {
-          showIndicators: { type: 'boolean', default: true, description: 'Show gene indicator bars' },
-          indicatorHeight: {
-            type: 'number',
-            min: 6,
-            max: 20,
-            default: 8,
-            description: 'Indicator bar height in pixels',
-          },
-          indicatorOpacity: { type: 'number', min: 0.3, max: 1, default: 0.7, description: 'Indicator opacity (0-1)' },
-          showStartMarkers: { type: 'boolean', default: false, description: 'Show gene start markers' },
-          showEndArrows: { type: 'boolean', default: true, description: 'Show gene end arrows' },
-          startMarkerWidth: { type: 'number', min: 1, max: 6, default: 3, description: 'Start marker width in pixels' },
-          startMarkerHeight: {
-            type: 'number',
-            min: 50,
-            max: 100,
-            default: 85,
-            description: 'Start marker height (% of bar)',
-          },
-          arrowSize: { type: 'number', min: 3, max: 12, default: 12, description: 'End arrow size in pixels' },
-          arrowHeight: { type: 'number', min: 50, max: 100, default: 85, description: 'End arrow height (% of bar)' },
-          showCDS: { type: 'boolean', default: true, description: 'Show CDS genes' },
-          showRNA: { type: 'boolean', default: true, description: 'Show RNA genes' },
-          showPromoter: { type: 'boolean', default: true, description: 'Show promoters' },
-          showTerminator: { type: 'boolean', default: true, description: 'Show terminators' },
-          showRegulatory: { type: 'boolean', default: true, description: 'Show regulatory elements' },
-          showTooltips: { type: 'boolean', default: true, description: 'Show tooltips on hover' },
-          showHoverEffects: { type: 'boolean', default: true, description: 'Enable hover effects' },
-          cursorColor: { type: 'string', format: 'color', default: '#000000', description: 'Cursor color' },
-          horizontalOffset: {
-            type: 'number',
-            min: -50,
-            max: 50,
-            default: 0,
-            description: 'Horizontal offset in pixels',
-          },
-          verticalOffset: { type: 'number', min: -20, max: 20, default: 0, description: 'Vertical offset in pixels' },
-          heightCorrection: { type: 'number', min: 50, max: 200, default: 100, description: 'Height correction (%)' },
-          widthCorrection: { type: 'number', min: 50, max: 200, default: 100, description: 'Width correction (%)' },
-          colorMode: {
-            type: 'string',
-            enum: ['uniform', 'geneColors', 'baseColors'],
-            default: 'uniform',
-            description: 'Color mode for DNA bases',
-          },
-          uniformColor: {
-            type: 'string',
-            format: 'color',
-            default: '#000000',
-            description: 'Uniform color for all bases',
-          },
-          intergenicColor: {
-            type: 'string',
-            format: 'color',
-            default: '#666666',
-            description: 'Intergenic region color',
-          },
-          geneColorOpacity: { type: 'number', min: 0.3, max: 1, default: 0.8, description: 'Gene color opacity' },
-          colorA: { type: 'string', format: 'color', default: '#FF0000', description: 'Adenine color' },
-          colorT: { type: 'string', format: 'color', default: '#0000FF', description: 'Thymine color' },
-          colorG: { type: 'string', format: 'color', default: '#00FF00', description: 'Guanine color' },
-          colorC: { type: 'string', format: 'color', default: '#FFFF00', description: 'Cytosine color' },
-          colorN: { type: 'string', format: 'color', default: '#888888', description: 'Unknown base color' },
-        },
-      },
-      gc: {
-        description: 'GC Content Track Settings',
-        settings: {
-          contentColor: { type: 'string', format: 'color', default: '#3b82f6', description: 'GC content color' },
-          skewPositiveColor: {
-            type: 'string',
-            format: 'color',
-            default: '#10b981',
-            description: 'GC skew positive color',
-          },
-          skewNegativeColor: {
-            type: 'string',
-            format: 'color',
-            default: '#ef4444',
-            description: 'GC skew negative color',
-          },
-          lineWidth: { type: 'number', min: 1, max: 5, default: 2, description: 'Line width' },
-          height: { type: 'number', min: 80, max: 300, default: 140, description: 'Track height in pixels' },
-        },
-      },
-      variants: {
-        description: 'Variants Track Settings',
-        settings: {
-          height: { type: 'number', min: 50, max: 300, default: 80, description: 'Track height in pixels' },
-          elementHeight: {
-            type: 'number',
-            min: 8,
-            max: 30,
-            default: 12,
-            description: 'Variant element height in pixels',
-          },
-          rowSpacing: { type: 'number', min: 2, max: 20, default: 8, description: 'Row spacing in pixels' },
-          colorMode: {
-            type: 'string',
-            enum: ['type', 'impact', 'quality', 'custom'],
-            default: 'type',
-            description: 'Color mode',
-          },
-          customColor: { type: 'string', format: 'color', default: '#e74c3c', description: 'Custom variant color' },
-          snpColor: { type: 'string', format: 'color', default: '#e74c3c', description: 'SNP color' },
-          indelColor: { type: 'string', format: 'color', default: '#3498db', description: 'INDEL color' },
-          svColor: { type: 'string', format: 'color', default: '#9b59b6', description: 'Structural variant color' },
-          highImpactColor: { type: 'string', format: 'color', default: '#e74c3c', description: 'HIGH impact color' },
-          moderateImpactColor: {
-            type: 'string',
-            format: 'color',
-            default: '#f39c12',
-            description: 'MODERATE impact color',
-          },
-          lowImpactColor: { type: 'string', format: 'color', default: '#2ecc71', description: 'LOW impact color' },
-          modifierImpactColor: {
-            type: 'string',
-            format: 'color',
-            default: '#95a5a6',
-            description: 'MODIFIER impact color',
-          },
-          minQuality: { type: 'number', min: 0, max: 1000, default: 0, description: 'Minimum quality score filter' },
-          maxDisplayCount: {
-            type: 'number',
-            min: 10,
-            max: 1000,
-            default: 200,
-            description: 'Maximum number of variants to display',
-          },
-          showLabels: { type: 'boolean', default: true, description: 'Show variant labels' },
-          labelFontSize: { type: 'number', min: 8, max: 16, default: 10, description: 'Label font size in pixels' },
-          groupByFile: { type: 'boolean', default: false, description: 'Group variants by VCF file' },
-          fileSpacing: { type: 'number', min: 0, max: 30, default: 10, description: 'Spacing between files in pixels' },
-        },
-      },
-      actions: {
-        description: 'Actions Track Settings',
-        settings: {
-          height: { type: 'number', min: 60, max: 300, default: 120, description: 'Track height in pixels' },
-          actionHeight: {
-            type: 'number',
-            min: 5,
-            max: 30,
-            default: 10,
-            description: 'Action element height in pixels',
-          },
-          rowSpacing: { type: 'number', min: 0, max: 10, default: 2, description: 'Row spacing in pixels' },
-          topPadding: { type: 'number', min: 0, max: 20, default: 5, description: 'Top padding in pixels' },
-          bottomPadding: { type: 'number', min: 0, max: 20, default: 5, description: 'Bottom padding in pixels' },
-          fontSize: { type: 'number', min: 8, max: 16, default: 10, description: 'Font size in pixels' },
-          fontFamily: { type: 'string', default: 'Arial, sans-serif', description: 'Font family' },
-        },
-      },
-      blast: {
-        description: 'BLAST Results Track Settings',
-        settings: {
-          height: { type: 'number', min: 60, max: 300, default: 120, description: 'Track height in pixels' },
-          showRuler: { type: 'boolean', default: false, description: 'Show ruler' },
-          resultHeight: { type: 'number', min: 8, max: 30, default: 12, description: 'Result height in pixels' },
-          resultSpacing: { type: 'number', min: 5, max: 30, default: 14, description: 'Result spacing in pixels' },
-        },
-      },
-      sequenceLine: {
-        description: 'Single-line Sequence Track Settings',
-        settings: {
-          fontSize: { type: 'number', min: 10, max: 20, default: 14, description: 'Font size in pixels' },
-          fontFamily: { type: 'string', default: 'Courier New, monospace', description: 'Font family' },
-          maxHeight: { type: 'number', min: 30, max: 200, default: 50, description: 'Maximum height in pixels' },
-          adaptiveHeight: { type: 'boolean', default: true, description: 'Adaptive height based on content' },
-          showProteinTranslation: {
-            type: 'boolean',
-            default: false,
-            description: 'Show protein translation sequences',
-          },
-          proteinTranslationMode: {
-            type: 'string',
-            enum: ['all_frames', 'cds_only'],
-            default: 'all_frames',
-            description: 'Translation mode',
-          },
-          proteinFramesToShow: {
-            type: 'array',
-            items: { type: 'number', enum: [1, 2, 3] },
-            default: [1, 2, 3],
-            description: 'Reading frames to display',
-          },
-          proteinFontSize: { type: 'number', min: 8, max: 16, default: 12, description: 'Protein font size in pixels' },
-        },
-      },
-      wigTracks: {
-        description: 'WIG Tracks Settings',
-        settings: {
-          trackSpacing: {
-            type: 'number',
-            min: 0,
-            max: 20,
-            default: 5,
-            description: 'Spacing between tracks in pixels',
-          },
-          defaultTrackHeight: {
-            type: 'number',
-            min: 20,
-            max: 100,
-            default: 30,
-            description: 'Default track height in pixels',
-          },
-          trackHeights: { type: 'object', description: 'Individual track heights (trackName -> height)' },
-        },
-      },
-    };
-
-    return {
-      success: true,
-      schema,
-      description: 'Complete schema of available track settings with types, defaults, and validation rules',
-      timestamp: new Date().toISOString(),
-    };
+  getTrackSettingsSchema(parameters) {
+    return chatModules.ChatTrackSettings.getTrackSettingsSchema(parameters);
   }
 
-  /**
-   * Batch set track settings for multiple tracks
-   */
-  async batchSetTrackSettings(parameters) {
-    const { settings_map } = parameters;
-
-    if (!settings_map || typeof settings_map !== 'object') {
-      throw new Error('settings_map parameter must be an object');
-    }
-
-    const results = {};
-    const errors = [];
-
-    for (const [trackType, settings] of Object.entries(settings_map)) {
-      try {
-        const result = await this.setTrackSettings({
-          track_type: trackType,
-          settings: settings,
-        });
-        results[trackType] = result;
-      } catch (error) {
-        results[trackType] = { success: false, error: error.message };
-        errors.push(`${trackType}: ${error.message}`);
-      }
-    }
-
-    return {
-      success: errors.length === 0,
-      track_count: Object.keys(settings_map).length,
-      successful_updates: Object.keys(settings_map).length - errors.length,
-      failed_updates: errors.length,
-      results,
-      errors: errors.length > 0 ? errors : undefined,
-      timestamp: new Date().toISOString(),
-    };
+  batchSetTrackSettings(parameters) {
+    return chatModules.ChatTrackSettings.batchSetTrackSettings(this, parameters);
   }
 
-  // ============================================================
-  // Benchmark Tools
-  // ============================================================
-
-  /**
-   * Helper to get benchmarkManager from app or window global.
-   */
   _getBenchmarkManager() {
-    return (this.app && this.app.benchmarkManager) || window.benchmarkManager || null;
+    return chatModules.ChatBenchmarkCommands._getBenchmarkManager(this);
   }
 
-  /**
-   * Open the benchmark interface.
-   */
-  async openBenchmark(_parameters = {}) {
-    let bm = this._getBenchmarkManager();
-    if (!bm) {
-      // Benchmark modules not yet loaded — initialize on demand via the app
-      if (this.app && typeof this.app.initializeBenchmarkSystemOnDemand === 'function') {
-        try {
-          bm = await this.app.initializeBenchmarkSystemOnDemand();
-        } catch (e) {
-          console.error('[openBenchmark] On-demand initialization failed:', e);
-          return { success: false, error: 'Failed to initialize benchmark system: ' + e.message };
-        }
-      } else {
-        return { success: false, error: 'Benchmark system not available. Please open it manually from the menu.' };
-      }
-    }
-    await bm.showBenchmarkInterface();
-    return { success: true, message: 'Benchmark interface opened' };
+  openBenchmark(_parameters) {
+    return chatModules.ChatBenchmarkCommands.openBenchmark(this, _parameters);
   }
 
-  /**
-   * Start a benchmark run with the given options.
-   */
-  async startBenchmark(parameters = {}) {
-    let bm = this._getBenchmarkManager();
-    if (!bm) {
-      // Benchmark modules not yet loaded — initialize on demand via the app
-      if (this.app && typeof this.app.initializeBenchmarkSystemOnDemand === 'function') {
-        try {
-          bm = await this.app.initializeBenchmarkSystemOnDemand();
-        } catch (e) {
-          console.error('[startBenchmark] On-demand initialization failed:', e);
-          return { success: false, error: 'Failed to initialize benchmark system: ' + e.message };
-        }
-      } else {
-        return { success: false, error: 'Benchmark system not available. Please open it manually from the menu.' };
-      }
-    }
-
-    // Wait for initialization
-    await bm.waitForInitialization();
-
-    const suites = parameters.suites || ['automatic_simple', 'automatic_complex'];
-    const timeout = parameters.timeout !== undefined ? parameters.timeout : 120000;
-    const testDelay = parameters.test_delay !== undefined ? parameters.test_delay : 0;
-    const generateReport = parameters.generate_report !== undefined ? parameters.generate_report : true;
-    const includeCharts = parameters.include_charts !== undefined ? parameters.include_charts : true;
-    const includeRawData = parameters.include_raw_data !== undefined ? parameters.include_raw_data : false;
-    const includeLLMInteractions =
-      parameters.include_llm_interactions !== undefined ? parameters.include_llm_interactions : true;
-    const llmInteractionsFailedOnly =
-      parameters.llm_interactions_failed_only !== undefined ? parameters.llm_interactions_failed_only : false;
-    const stopOnError = parameters.stop_on_error !== undefined ? parameters.stop_on_error : false;
-    const harnessMode = parameters.harness_mode || 'production-parity';
-    if (!['production-parity', 'oracle-assisted'].includes(harnessMode)) {
-      return {
-        success: false,
-        error: `Unknown harness_mode '${harnessMode}'. Use 'production-parity' or 'oracle-assisted'.`,
-      };
-    }
-
-    // Open the interface first so the user can see progress
-    try {
-      await bm.showBenchmarkInterface();
-    } catch (_e) {
-      // Non-fatal — continue even if UI open fails
-    }
-
-    // Pre-configure the UI form to match programmatic options, then delegate to the
-    // UI's own startMainWindowBenchmark() so it owns the running-state, timers,
-    // progress bar, and results display — avoiding the postMessage DataCloneError.
-    setTimeout(() => {
-      try {
-        const setSelectValueSafely = (selectEl, rawVal, labelPrefix) => {
-          if (!selectEl) return;
-          const strVal = String(rawVal);
-          const hasOption = Array.from(selectEl.options).some(opt => opt.value === strVal);
-          if (!hasOption) {
-            const customOpt = document.createElement('option');
-            customOpt.value = strVal;
-            customOpt.textContent = `${labelPrefix} (${strVal}ms)`;
-            selectEl.appendChild(customOpt);
-          }
-          selectEl.value = strVal;
-        };
-
-        // Clear any leftover per-suite manual test subset selection from prior UI sessions
-        if (bm.ui) {
-          bm.ui.selectedTests = {};
-        }
-
-        // Suite checkboxes
-        const allSuiteIds = ['automatic_simple', 'automatic_complex', 'manual_suite', 'manual_complex'];
-        for (const id of allSuiteIds) {
-          const cb = document.getElementById(`suite-${id}`);
-          if (cb) cb.checked = suites.includes(id);
-        }
-        // Timeout (-1 signals individual-test timeouts)
-        const timeoutEl = document.getElementById('testTimeout');
-        setSelectValueSafely(timeoutEl, timeout === null ? '-1' : timeout, 'Custom timeout');
-        // Delay between batches
-        const testDelayEl = document.getElementById('testDelay');
-        setSelectValueSafely(testDelayEl, testDelay, 'Custom delay');
-        // Report options
-        const reportEl = document.getElementById('generateReport');
-        if (reportEl) {
-          reportEl.checked = generateReport;
-          reportEl.dispatchEvent(new Event('change'));
-        }
-        const chartsEl = document.getElementById('includeCharts');
-        if (chartsEl) chartsEl.checked = includeCharts;
-        const rawDataEl = document.getElementById('includeRawData');
-        if (rawDataEl) rawDataEl.checked = includeRawData;
-        const includeLLMEl = document.getElementById('includeLLMInteractions');
-        if (includeLLMEl) {
-          includeLLMEl.checked = includeLLMInteractions;
-          includeLLMEl.dispatchEvent(new Event('change'));
-        }
-        const failedOnlyEl = document.getElementById('llmInteractionsFailedOnly');
-        if (failedOnlyEl) failedOnlyEl.checked = llmInteractionsFailedOnly;
-        const stopOnErrorEl = document.getElementById('stopOnError');
-        if (stopOnErrorEl) stopOnErrorEl.checked = stopOnError;
-        const harnessModeEl = document.getElementById('benchmarkHarnessMode');
-        if (harnessModeEl) harnessModeEl.value = harnessMode;
-
-        // Trigger via the UI so it handles running-state, elapsed timer, and results display
-        if (bm.ui && typeof bm.ui.startMainWindowBenchmark === 'function') {
-          bm.ui.startMainWindowBenchmark();
-        } else {
-          console.warn(
-            '[startBenchmark] BenchmarkUI.startMainWindowBenchmark not available — falling back to direct run'
-          );
-          bm.framework
-            .runAllBenchmarks({
-              suites,
-              timeout,
-              testDelay,
-              generateReport,
-              includeCharts,
-              includeRawData,
-              includeLLMInteractions,
-              llmInteractionsFailedOnly,
-              stopOnError,
-              harnessMode,
-            })
-            .catch(err => console.error('[startBenchmark] Fallback run error:', err));
-        }
-      } catch (e) {
-        console.error('[startBenchmark] Failed to configure and start benchmark via UI:', e);
-      }
-    }, 250);
-
-    return {
-      success: true,
-      message: `Benchmark starting with suites: ${suites.join(', ')} (${harnessMode})`,
-      suites,
-      harness_mode: harnessMode,
-    };
+  startBenchmark(parameters) {
+    return chatModules.ChatBenchmarkCommands.startBenchmark(this, parameters);
   }
 
-  /**
-   * Stop the currently running benchmark.
-   */
-  async stopBenchmark(_parameters = {}) {
-    const bm = this._getBenchmarkManager();
-    if (!bm || !bm.framework) {
-      return { success: false, error: 'Benchmark system not available' };
-    }
-    if (!bm.framework.isRunning) {
-      return { success: false, error: 'No benchmark is currently running' };
-    }
-    if (bm.ui && typeof bm.ui.stopMainWindowBenchmark === 'function') {
-      bm.ui.stopMainWindowBenchmark();
-    } else {
-      bm.framework.stopBenchmark();
-    }
-    return { success: true, message: 'Benchmark stopped' };
+  stopBenchmark(_parameters) {
+    return chatModules.ChatBenchmarkCommands.stopBenchmark(this, _parameters);
   }
 
-  /**
-   * Pause the currently running benchmark.
-   */
-  async pauseBenchmark(_parameters = {}) {
-    const bm = this._getBenchmarkManager();
-    if (!bm || !bm.framework) {
-      return { success: false, error: 'Benchmark system not available' };
-    }
-    if (!bm.framework.isRunning) {
-      return { success: false, error: 'No benchmark is currently running' };
-    }
-    if (bm.ui && typeof bm.ui.pauseMainWindowBenchmark === 'function') {
-      bm.ui.pauseMainWindowBenchmark();
-    } else {
-      bm.framework.pauseBenchmark();
-    }
-    return { success: true, message: 'Benchmark paused' };
+  pauseBenchmark(_parameters) {
+    return chatModules.ChatBenchmarkCommands.pauseBenchmark(this, _parameters);
   }
 
-  /**
-   * Resume a paused benchmark.
-   */
-  async resumeBenchmark(_parameters = {}) {
-    const bm = this._getBenchmarkManager();
-    if (!bm || !bm.framework) {
-      return { success: false, error: 'Benchmark system not available' };
-    }
-    if (!bm.framework.isPaused) {
-      return { success: false, error: 'No benchmark is paused' };
-    }
-    if (bm.ui && typeof bm.ui.resumeMainWindowBenchmark === 'function') {
-      bm.ui.resumeMainWindowBenchmark();
-    } else {
-      bm.framework.resumeBenchmark();
-    }
-    return { success: true, message: 'Benchmark resumed' };
+  resumeBenchmark(_parameters) {
+    return chatModules.ChatBenchmarkCommands.resumeBenchmark(this, _parameters);
   }
 
-  /**
-   * Get benchmark results/history.
-   */
-  async getBenchmarkResults(parameters = {}) {
-    const bm = this._getBenchmarkManager();
-    if (!bm || !bm.framework) {
-      return { success: false, error: 'Benchmark system not available' };
-    }
-
-    const history = bm.framework.getBenchmarkHistory();
-    if (!history || history.length === 0) {
-      return { success: false, error: 'No benchmark history available. Run a benchmark first.' };
-    }
-
-    // If a specific index requested
-    if (parameters.index !== undefined) {
-      const idx = parameters.index === -1 ? history.length - 1 : parameters.index;
-      const run = history[idx];
-      if (!run) {
-        return { success: false, error: `No benchmark run at index ${parameters.index}` };
-      }
-      return {
-        success: true,
-        totalRuns: history.length,
-        run: {
-          index: idx,
-          date: new Date(run.startTime).toLocaleString(),
-          duration: Math.round(run.duration / 1000),
-          successRate: run.overallStats.overallSuccessRate.toFixed(1),
-          totalTests: run.overallStats.totalTests,
-          passedTests: run.overallStats.passedTests,
-          failedTests: run.overallStats.failedTests,
-          suites: run.options && run.options.suites ? run.options.suites : [],
-        },
-      };
-    }
-
-    // Return summary statistics
-    const stats = bm.getBenchmarkStatistics();
-    return {
-      success: true,
-      totalRuns: history.length,
-      latestRun: stats ? stats.latestRun : null,
-      averageSuccessRate: stats ? Number(stats.averageSuccessRate.toFixed(1)) : null,
-      runs: history.map((run, idx) => ({
-        index: idx,
-        date: new Date(run.startTime).toLocaleString(),
-        duration: Math.round(run.duration / 1000),
-        successRate: run.overallStats.overallSuccessRate.toFixed(1),
-        totalTests: run.overallStats.totalTests,
-        passedTests: run.overallStats.passedTests,
-      })),
-    };
+  getBenchmarkResults(parameters) {
+    return chatModules.ChatBenchmarkCommands.getBenchmarkResults(this, parameters);
   }
 
-  /**
-   * Get the current status of the benchmark system.
-   */
-  async getBenchmarkStatus(_parameters = {}) {
-    const bm = this._getBenchmarkManager();
-    if (!bm) {
-      return {
-        success: true,
-        initialized: false,
-        frameworkReady: false,
-        isRunning: false,
-        isPaused: false,
-        testSuitesLoaded: 0,
-        totalRuns: 0,
-        message: 'Benchmark system not yet initialized. Open the benchmark panel to initialize.',
-      };
-    }
-
-    const systemStatus = bm.getSystemStatus();
-    const history = bm.framework ? bm.framework.getBenchmarkHistory() : [];
-    const isRunning = !!(bm.framework && bm.framework.isRunning);
-    const isPaused = !!(bm.framework && bm.framework.isPaused);
-
-    return {
-      success: true,
-      initialized: systemStatus.initialized,
-      frameworkReady: systemStatus.frameworkReady,
-      uiReady: systemStatus.uiReady,
-      isRunning,
-      isPaused,
-      testSuitesLoaded: systemStatus.testSuitesLoaded,
-      totalRuns: history.length,
-    };
+  getBenchmarkStatus(_parameters) {
+    return chatModules.ChatBenchmarkCommands.getBenchmarkStatus(this, _parameters);
   }
 
-  /**
-   * Export benchmark results in the specified format.
-   */
-  async exportBenchmarkResults(parameters = {}) {
-    const bm = this._getBenchmarkManager();
-    if (!bm || !bm.framework) {
-      return { success: false, error: 'Benchmark system not available' };
-    }
-
-    const history = bm.framework.getBenchmarkHistory();
-    if (!history || history.length === 0) {
-      return { success: false, error: 'No benchmark results available to export. Run a benchmark first.' };
-    }
-
-    const format = (parameters.format || 'json').toLowerCase();
-    const llmInteractionsFailedOnly =
-      parameters.llm_interactions_failed_only !== undefined ? parameters.llm_interactions_failed_only : false;
-    const validFormats = ['json', 'csv', 'html'];
-    if (!validFormats.includes(format)) {
-      return { success: false, error: `Invalid format '${format}'. Supported formats: json, csv, html` };
-    }
-
-    try {
-      const exportedContent = await bm.framework.exportResults(format, { llmInteractionsFailedOnly });
-      const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
-      const mimeMap = {
-        json: 'application/json',
-        csv: 'text/csv;charset=utf-8',
-        html: 'text/html;charset=utf-8',
-      };
-      const filename = `benchmark-results-${stamp}.${format}`;
-
-      // Trigger download in browser/Electron renderer context
-      if (typeof document !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined') {
-        const blob = new Blob([exportedContent], { type: mimeMap[format] || 'text/plain' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        a.click();
-        URL.revokeObjectURL(url);
-      }
-
-      return {
-        success: true,
-        format,
-        filename,
-        bytes: typeof exportedContent === 'string' ? new TextEncoder().encode(exportedContent).length : 0,
-        message: `Benchmark results exported as ${format} (${filename})`,
-      };
-    } catch (err) {
-      return { success: false, error: `Export failed: ${err.message}` };
-    }
+  exportBenchmarkResults(parameters) {
+    return chatModules.ChatBenchmarkCommands.exportBenchmarkResults(this, parameters);
   }
 
   // --- Task Service Delegations ---

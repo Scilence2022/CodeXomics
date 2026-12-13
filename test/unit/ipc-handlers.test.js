@@ -1,7 +1,9 @@
+import { readIpcSource } from '../helpers/ipc-source.js';
 /**
  * IPC Handlers Module Structure Tests
  */
 import { describe, it, expect, vi } from 'vitest';
+import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import vm from 'node:vm';
@@ -14,7 +16,7 @@ describe('IPC Handlers Module', () => {
   let content;
 
   beforeAll(() => {
-    content = fs.readFileSync(IPC_PATH, 'utf-8');
+    content = readIpcSource(IPC_PATH);
   });
 
   it('should exist and be substantial', () => {
@@ -114,52 +116,70 @@ describe('IPC Handlers Module', () => {
   it('should use deps parameter pattern', () => {
     expect(content).toContain('function registerIpcHandlers(deps)');
   });
+});
 
-  it('should track duplicate handlers with window-management.js (known P3 issue)', () => {
-    const wmPath = path.join(process.cwd(), 'src/main/window-management.js');
-    const wmContent = fs.readFileSync(wmPath, 'utf-8');
+function registerHandlers(directory, deps = {}) {
+  const handlers = new Map();
+  const ipcMain = new EventEmitter();
+  ipcMain.handle = (channel, handler) => {
+    if (handlers.has(channel)) throw new Error('Duplicate handler for ' + channel);
+    handlers.set(channel, handler);
+  };
+  const requireMain = createRequire(IPC_PATH);
+  const module = { exports: {} };
+  const electron = {
+    ipcMain,
+    app: { getPath: () => directory },
+  };
+  const load = (filename, target) =>
+    vm.runInNewContext(
+      fs.readFileSync(filename, 'utf8'),
+      {
+        module: target,
+        __dirname: path.dirname(IPC_PATH),
+        process,
+        Buffer,
+        console: { ...console, error: vi.fn() },
+        require(name) {
+          if (name === 'electron') return electron;
+          if (name === './evo2-service') return { registerEvo2Ipc: vi.fn() };
+          if (name === './plugin-version-ipc') return { registerPluginVersionIpc: vi.fn() };
+          return requireMain(name);
+        },
+      },
+      { filename }
+    );
+  load(path.join(path.dirname(IPC_PATH), 'window-management.js'), { exports: {} });
+  load(IPC_PATH, module);
+  module.exports.registerIpcHandlers({ windowRegistry: new Map(), ...deps });
+  return { handlers, ipcMain };
+}
 
-    const r = /ipcMain\.on\(\s*['"]([^'"]+)['"]/g;
-    let m;
-    const ipcOns = new Set();
-    while ((m = r.exec(content)) !== null) ipcOns.add(m[1]);
-
-    const wmOns = new Set();
-    while ((m = r.exec(wmContent)) !== null) wmOns.add(m[1]);
-
-    const dups = [...ipcOns].filter(ch => wmOns.has(ch));
-    // Known P3 issue: 19 ipcMain.on handlers duplicated in window-management.js
-    // These were inline with window creation code in original main.js
-    console.warn(`P3: ${dups.length} duplicate ipcMain.on handlers in window-management.js`);
-    // Accept this as known issue, not a test failure
-    expect(dups.length).toBeLessThanOrEqual(20);
+it('registers each IPC endpoint once when window management and handlers load together', () => {
+  const createDeepGeneResearchWindow = vi.fn();
+  const send = vi.fn();
+  const { handlers, ipcMain } = registerHandlers(os.tmpdir(), {
+    createDeepGeneResearchWindow,
+    getCurrentMainWindow: () => ({ webContents: { send } }),
   });
+  const channels = [...readIpcSource(IPC_PATH).matchAll(/ipcMain\.(handle|on)\(\s*'([^']+)'/g)];
+  for (const [, method, channel] of channels) {
+    if (method === 'handle') expect(handlers.get(channel), channel).toBeTypeOf('function');
+    else expect(ipcMain.listenerCount(channel), channel).toBe(1);
+  }
+  ipcMain.emit('open-deep-gene-research-window', {}, { source: 'menu' });
+  expect(createDeepGeneResearchWindow).toHaveBeenCalledExactlyOnceWith({ source: 'menu' });
+  ipcMain.emit('analyze-in-chatbox', {}, { query: 'example' });
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    'chatbox-analyze-request',
+    expect.objectContaining({ query: 'example' })
+  );
 });
 
 it('protects the loaded genome and aliases while writing a separate edit result', async () => {
   const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'codexomics-edit-output-'));
   try {
-    const handlers = new Map();
-    const requireMain = createRequire(IPC_PATH);
-    const module = { exports: {} };
-    const electron = {
-      ipcMain: { handle: (channel, handler) => handlers.set(channel, handler), on: vi.fn() },
-      app: { getPath: () => directory },
-    };
-    vm.runInNewContext(fs.readFileSync(IPC_PATH, 'utf8'), {
-      module,
-      __dirname: path.dirname(IPC_PATH),
-      process,
-      Buffer,
-      console: { ...console, error: vi.fn() },
-      require(name) {
-        if (name === 'electron') return electron;
-        if (name === './evo2-service') return { registerEvo2Ipc: vi.fn() };
-        if (name === './plugin-version-ipc') return { registerPluginVersionIpc: vi.fn() };
-        return requireMain(name);
-      },
-    }, { filename: IPC_PATH });
-    module.exports.registerIpcHandlers({ windowRegistry: new Map() });
+    const { handlers } = registerHandlers(directory);
     const write = handlers.get('write-file');
     const source = path.join(directory, 'source.gbk');
     const alias = path.join(directory, 'alias.gbk');

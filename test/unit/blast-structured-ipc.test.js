@@ -1,3 +1,4 @@
+import { readIpcSource } from '../helpers/ipc-source.js';
 import { describe, expect, it } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -13,7 +14,7 @@ function readFile(relPath) {
 
 describe('BLAST structured IPC hardening', () => {
   it('accepts structured executable and args in main BLAST command IPC', () => {
-    const source = readFile(IPC_HANDLERS);
+    const source = readIpcSource(IPC_HANDLERS);
 
     expect(source).toContain("ipcMain.handle('blast:run-command'");
     expect(source).toContain('options.executable');

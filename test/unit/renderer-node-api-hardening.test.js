@@ -1,3 +1,4 @@
+import { readIpcSource } from '../helpers/ipc-source.js';
 import { describe, expect, it } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -25,7 +26,7 @@ describe('renderer Node API hardening', () => {
   it('routes Deep Gene Research report persistence through preload IPC', () => {
     const service = source('src/renderer/modules/chat/services/LLMContextService.js');
     const preload = source('src/preload.js');
-    const handlers = source('src/main/ipc-handlers.js');
+    const handlers = readIpcSource();
 
     expect(service).toContain('saveGeneResearchReport');
     expect(service).not.toMatch(/\brequire\(['"]fs['"]\)/);

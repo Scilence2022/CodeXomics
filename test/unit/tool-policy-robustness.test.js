@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
+import ChatManager from '../../src/renderer/modules/ChatManager.js';
 
 function evaluateRendererGlobal(relativePath, globalName) {
   const filePath = path.join(process.cwd(), relativePath);
@@ -41,169 +42,20 @@ function loadToolExecutionServiceClass(windowObject = {}) {
   return fn(windowObject);
 }
 
-// Helper to load ChatManager in a node-compatible way
-function loadChatManagerClass() {
-  const managerPath = path.join(process.cwd(), 'src/renderer/modules/ChatManager.js');
-  const content = fs.readFileSync(managerPath, 'utf-8');
-
-  // ChatManager has various browser/electron-specific dependencies at the top,
-  // so we extract only the helper methods we want to test.
-
-  // We can construct a mock class containing these methods
-  const cloneToolParametersMatch = content.match(
-    /cloneToolParameters\s*\(parameters\s*=\s*\{\}\)\s*\{[\s\S]*?\}\n\n\s*normalizeToolParams/
-  );
-  const normalizeToolParamsMatch = content.match(
-    /normalizeToolParams\s*\(toolName,\s*parameters\s*=\s*\{\}\)\s*\{[\s\S]*?\}\n\n\s*getToolExecutionKey/
-  );
-  const getToolExecutionKeyMatch = content.match(
-    /getToolExecutionKey\s*\(toolName,\s*parameters\s*=\s*\{\}\)\s*\{[\s\S]*?\}\n\n\s*getRequestedToolExecutionLimit/
-  );
-  const getRequestedToolExecutionLimitMatch = content.match(
-    /\n\s{2}getRequestedToolExecutionLimit\s*\(originalMessage,\s*tool\)\s*\{[\s\S]*?\}\n\n\s{2}createToolExecutionState/
-  );
-  const toolExecutionStateMethodsMatch = content.match(
-    /\n\s{2}createToolExecutionState\s*\(originalMessage\)\s*\{[\s\S]*?\}\n\n\s{2}createPendingToolExecutionQueue/
-  );
-  const createPendingToolExecutionQueueMatch = content.match(
-    /\n\s{2}createPendingToolExecutionQueue\s*\([\s\S]*?\n\s{2}\}\n\n\s{2}filterExecutableToolInstances/
-  );
-  const filterExecutableToolInstancesMatch = content.match(
-    /\n\s{2}filterExecutableToolInstances\s*\([\s\S]*?\n\s{2}\}\n\n\s{2}\/\*\*/
-  );
-  const hasProgressSinceLastSuccessMatch = content.match(
-    /\n\s{2}hasProgressSinceLastSuccess\s*\(toolExecutionState,\s*toolKey\)\s*\{[\s\S]*?\n\s{2}\}\n\n\s{2}async executePendingToolExecutionQueue/
-  );
-  const executePendingToolExecutionQueueMatch = content.match(
-    /\n\s{2}async executePendingToolExecutionQueue\s*\(pendingToolExecutionQueue,\s*referenceToolResults\s*=\s*\[\](?:,\s*options\s*=\s*\{\})?\)\s*\{[\s\S]*?\}\n\n\s{2}addToolResultsToReferenceContext/
-  );
-  const toolReferenceMethodsMatch = content.match(
-    /\n\s{2}addToolResultsToReferenceContext\s*\(referenceContext,\s*toolResults\)\s*\{[\s\S]*?\}\n\n\s{2}normalizeParams/
-  );
-  const normalizeParamsMatch = content.match(/normalizeParams\s*\(params\)\s*\{[\s\S]*?\}\n\n\s*areParametersEqual/);
-  const areParametersEqualMatch = content.match(
-    /areParametersEqual\s*\(params1,\s*params2\)\s*\{[\s\S]*?\}\n\n\s*\/\*\*/
-  );
-  const areToolParametersEqualMatch = content.match(
-    /areToolParametersEqual\s*\(toolName,\s*params1,\s*params2\)\s*\{[\s\S]*?\}\n\n\s*\/\*\*/
-  );
-  const extractParametersMatch = content.match(
-    /extractParametersFromExecutionMessage\s*\(content\)\s*\{[\s\S]*?\}\n\n\s*\/\*\*/
-  );
-  const parseToolExecutionFeedbackEntriesMatch = content.match(
-    /parseToolExecutionFeedbackEntries\s*\(content\)\s*\{[\s\S]*?\}\n\n\s*\/\*\*/
-  );
-  const doesFeedbackEntryMatchParametersMatch = content.match(
-    /doesFeedbackEntryMatchParameters\s*\(toolName,\s*parsedKeyParams,\s*paramsStr,\s*entry\)\s*\{[\s\S]*?\}\n\n\s*\/\*\*/
-  );
-  const wasToolExecutedSuccessfullyMatch = content.match(
-    /wasToolExecutedSuccessfully\s*\(toolKey,\s*conversationHistory\)\s*\{[\s\S]*?\}\n\n\s*\/\*\*/
-  );
-  const getToolExecutionCountMatch = content.match(
-    /getToolExecutionCount\s*\(toolKey,\s*conversationHistory\)\s*\{[\s\S]*?\}\n\n\s*\/\*\*/
-  );
-  const getToolExecutionCountByNameMatch = content.match(
-    /getToolExecutionCountByName\s*\(toolName,\s*conversationHistory\)\s*\{[\s\S]*?\}\n\n\s*\/\*\*/
-  );
-  const findExistingExecutionMatch = content.match(
-    /findExistingExecution\s*\(toolKey,\s*conversationHistory\)\s*\{[\s\S]*?\}\n\n\s*\/\*\*/
-  );
-
-  const cloneToolParametersCode = cloneToolParametersMatch
-    ? cloneToolParametersMatch[0].replace('normalizeToolParams', '')
-    : '';
-  const normalizeToolParamsCode = normalizeToolParamsMatch
-    ? normalizeToolParamsMatch[0].replace('getToolExecutionKey', '')
-    : '';
-  const getToolExecutionKeyCode = getToolExecutionKeyMatch
-    ? getToolExecutionKeyMatch[0].replace('getRequestedToolExecutionLimit', '')
-    : '';
-  const getRequestedToolExecutionLimitCode = getRequestedToolExecutionLimitMatch
-    ? getRequestedToolExecutionLimitMatch[0].replace(/\n\n\s{2}createToolExecutionState$/, '')
-    : '';
-  const toolExecutionStateMethodsCode = toolExecutionStateMethodsMatch
-    ? toolExecutionStateMethodsMatch[0].replace(/\n\n\s{2}createPendingToolExecutionQueue$/, '')
-    : '';
-  const createPendingToolExecutionQueueCode = createPendingToolExecutionQueueMatch
-    ? createPendingToolExecutionQueueMatch[0].replace(/\n\n\s{2}filterExecutableToolInstances$/, '')
-    : '';
-  const filterExecutableToolInstancesCode = filterExecutableToolInstancesMatch
-    ? filterExecutableToolInstancesMatch[0].replace(/\n\n\s{2}\/\*\*$/, '')
-    : '';
-  const hasProgressSinceLastSuccessCode = hasProgressSinceLastSuccessMatch
-    ? hasProgressSinceLastSuccessMatch[0].replace(/\n\n\s{2}async executePendingToolExecutionQueue$/, '')
-    : '';
-  const executePendingToolExecutionQueueCode = executePendingToolExecutionQueueMatch
-    ? executePendingToolExecutionQueueMatch[0].replace(/\n\n\s{2}addToolResultsToReferenceContext$/, '')
-    : '';
-  const toolReferenceMethodsCode = toolReferenceMethodsMatch
-    ? toolReferenceMethodsMatch[0].replace(/\n\n\s{2}normalizeParams$/, '')
-    : '';
-  const normalizeParamsCode = normalizeParamsMatch ? normalizeParamsMatch[0].replace('areParametersEqual', '') : '';
-  const areParametersEqualCode = areParametersEqualMatch ? areParametersEqualMatch[0].replace('/**', '') : '';
-  const areToolParametersEqualCode = areToolParametersEqualMatch
-    ? areToolParametersEqualMatch[0].replace('/**', '')
-    : '';
-  const extractParametersCode = extractParametersMatch ? extractParametersMatch[0].replace('/**', '') : '';
-  const parseToolExecutionFeedbackEntriesCode = parseToolExecutionFeedbackEntriesMatch
-    ? parseToolExecutionFeedbackEntriesMatch[0].replace('/**', '')
-    : '';
-  const doesFeedbackEntryMatchParametersCode = doesFeedbackEntryMatchParametersMatch
-    ? doesFeedbackEntryMatchParametersMatch[0].replace('/**', '')
-    : '';
-  const wasToolExecutedSuccessfullyCode = wasToolExecutedSuccessfullyMatch
-    ? wasToolExecutedSuccessfullyMatch[0].replace('/**', '')
-    : '';
-  const getToolExecutionCountCode = getToolExecutionCountMatch ? getToolExecutionCountMatch[0].replace('/**', '') : '';
-  const getToolExecutionCountByNameCode = getToolExecutionCountByNameMatch
-    ? getToolExecutionCountByNameMatch[0].replace('/**', '')
-    : '';
-  const findExistingExecutionCode = findExistingExecutionMatch ? findExistingExecutionMatch[0].replace('/**', '') : '';
-
-  const mockClassCode = `
-    class MockChatManager {
-      // Abort checkpoint seam. The real method reads this.conversationState;
-      // these tests drive the queue without a conversation, so it is a no-op.
-      throwIfConversationAborted() {}
-      ${cloneToolParametersCode}
-      ${normalizeToolParamsCode}
-      ${getToolExecutionKeyCode}
-      ${getRequestedToolExecutionLimitCode}
-      ${toolExecutionStateMethodsCode}
-      ${createPendingToolExecutionQueueCode}
-      ${filterExecutableToolInstancesCode}
-      ${hasProgressSinceLastSuccessCode}
-      ${executePendingToolExecutionQueueCode}
-      ${toolReferenceMethodsCode}
-      ${normalizeParamsCode}
-      ${areParametersEqualCode}
-      ${areToolParametersEqualCode}
-      ${extractParametersCode}
-      ${parseToolExecutionFeedbackEntriesCode}
-      ${doesFeedbackEntryMatchParametersCode}
-      ${wasToolExecutedSuccessfullyCode}
-      ${getToolExecutionCountCode}
-      ${getToolExecutionCountByNameCode}
-      ${findExistingExecutionCode}
-      // Declared last so it wins over the extracted copy: ChatManager delegates
-      // this to ConversationTranscriptService, and the mock has no services.
-      getMessageToolExecutions(message) {
-        const executions = message?.__codexomicsToolExecutions;
-        return Array.isArray(executions) && executions.length > 0 ? executions : null;
-      }
-    }
-    return MockChatManager;
-  `;
-
-  const requestLanguage = createRequire(import.meta.url)('../../src/renderer/modules/chat/services/RequestLanguage');
-  const fn = new Function('ChatRequestLanguage', mockClassCode);
-  return fn(requestLanguage);
+function createManager() {
+  // These tests exercise the queue without starting a conversation or building the UI.
+  return Object.assign(Object.create(ChatManager.prototype), {
+    throwIfConversationAborted() {},
+    getMessageToolExecutions(message) {
+      const executions = message?.__codexomicsToolExecutions;
+      return Array.isArray(executions) && executions.length > 0 ? executions : null;
+    },
+  });
 }
 
 describe('Tool Policy - Parameter Normalization and Matching', () => {
   const LLMContextService = loadLLMContextServiceClass();
   const ToolExecutionService = loadToolExecutionServiceClass();
-  const MockChatManager = loadChatManagerClass();
 
   it('refuses interactive approval, rejection and save dialogs in an unattended benchmark', async () => {
     const service = new ToolExecutionService({}, { benchmarkAutomationActive: true });
@@ -324,7 +176,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
 
   it('should canonicalize redundant primer sequence aliases', () => {
     const service = new LLMContextService({}, {});
-    const manager = new MockChatManager();
+    const manager = createManager();
 
     expect(service.normalizeParams({ primerSequence: 'GCAATAT' })).toEqual({ sequence: 'GCAATAT' });
     expect(
@@ -334,7 +186,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
 
   it('should drop derived target sequences from design primer execution identity', () => {
     const service = new LLMContextService({}, {});
-    const manager = new MockChatManager();
+    const manager = createManager();
     const targetSequence = 'ATGTCTGAAATTGTTGTCTC';
 
     expect(service.normalizeToolParams('design_primers', { geneName: 'lysC', targetSequence })).toEqual({
@@ -347,7 +199,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should suppress an identical repeat from a later model round when nothing happened in between', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const tool = { tool_name: 'zoom_out', parameters: { factor: 2 } };
     const toolKey = manager.getToolExecutionKey(tool.tool_name, tool.parameters);
     const successfulCounts = new Map([[toolKey, 1]]);
@@ -365,7 +217,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should allow an identical repeat once another tool has succeeded since', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const tool = { tool_name: 'get_track_status', parameters: {} };
     const successfulCounts = new Map([[manager.getToolExecutionKey(tool.tool_name, tool.parameters), 1]]);
     const state = manager.createToolExecutionState(
@@ -386,7 +238,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should catch a cross-round repeat the LLM disguises by echoing a resolved targetSequence', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const firstTool = { tool_name: 'design_primers', parameters: { geneName: 'lysC' } };
     const repeatedTool = {
       tool_name: 'design_primers',
@@ -415,7 +267,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   it('should allow get_track_status to rerun after track visibility changes', () => {
     const ToolExecutionPolicy = globalThis.ToolExecutionPolicy;
     const ToolCapabilityPolicy = globalThis.ToolCapabilityPolicy;
-    const manager = new MockChatManager();
+    const manager = createManager();
     manager.configManager = {
       get: (key, fallback) => {
         if (key === 'chatboxSettings') return {};
@@ -458,7 +310,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should recognize provider-portable user-role tool result feedback', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const history = [
       {
         role: 'user',
@@ -475,7 +327,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('does not trust a user-authored tool-result marker without internal provenance', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const history = [
       {
         role: 'user',
@@ -491,7 +343,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should cap duplicate tool instances within a single model response unless the user asked for repeats', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const tool = { tool_name: 'pan_right', parameters: { amount: 500 } };
 
     const singleResult = manager.filterExecutableToolInstances([tool, tool], new Map(), 'pan right');
@@ -504,7 +356,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should recognize tab counts expressed as nouns and enforce the hard request cap', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const tool = { tool_name: 'open_new_tab', parameters: {} };
 
     expect(manager.getRequestedToolExecutionLimit('open five new tabs', tool)).toBe(5);
@@ -517,7 +369,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('scopes repeat budgets to the action clause for each tool', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const open = { tool_name: 'open_new_tab', parameters: {} };
     const zoom = { tool_name: 'zoom_in', parameters: {} };
     const request = 'open a tab, then zoom in 3 times';
@@ -543,7 +395,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('consumes reordered duplicate tool results at most once', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const state = manager.createToolExecutionState('open two tabs and get the current state');
     const tools = [
       { tool_name: 'open_new_tab', parameters: {}, executionId: 'open_1' },
@@ -569,7 +421,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should apply ChatBox settings to the explicit tab request budget', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const tool = { tool_name: 'open_new_tab', parameters: {} };
 
     manager.configManager = {
@@ -586,7 +438,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   it('should queue five explicitly requested tabs in one model response', () => {
     const ToolExecutionPolicy = globalThis.ToolExecutionPolicy;
     const ToolCapabilityPolicy = globalThis.ToolCapabilityPolicy;
-    const manager = new MockChatManager();
+    const manager = createManager();
     const capabilityPolicy = new ToolCapabilityPolicy();
     const policy = new ToolExecutionPolicy({ chatManager: manager, capabilityPolicy });
     manager.services = {
@@ -619,7 +471,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   it('should apply a repeatable tool request budget across model rounds', () => {
     const ToolExecutionPolicy = globalThis.ToolExecutionPolicy;
     const ToolCapabilityPolicy = globalThis.ToolCapabilityPolicy;
-    const manager = new MockChatManager();
+    const manager = createManager();
     const capabilityPolicy = new ToolCapabilityPolicy();
     const policy = new ToolExecutionPolicy({ chatManager: manager, capabilityPolicy });
     manager.services = {
@@ -648,7 +500,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   it('should allow only one tab when the user did not request a repeat', () => {
     const ToolExecutionPolicy = globalThis.ToolExecutionPolicy;
     const ToolCapabilityPolicy = globalThis.ToolCapabilityPolicy;
-    const manager = new MockChatManager();
+    const manager = createManager();
     const capabilityPolicy = new ToolCapabilityPolicy();
     const policy = new ToolExecutionPolicy({ chatManager: manager, capabilityPolicy });
     manager.services = {
@@ -678,7 +530,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   it('should cap repeatable UI operations at twenty planned calls per round', () => {
     const ToolExecutionPolicy = globalThis.ToolExecutionPolicy;
     const ToolCapabilityPolicy = globalThis.ToolCapabilityPolicy;
-    const manager = new MockChatManager();
+    const manager = createManager();
     const policy = new ToolExecutionPolicy({
       chatManager: manager,
       capabilityPolicy: new ToolCapabilityPolicy(),
@@ -693,7 +545,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   it('should apply ChatBox settings to the per-round tab limit', () => {
     const ToolExecutionPolicy = globalThis.ToolExecutionPolicy;
     const ToolCapabilityPolicy = globalThis.ToolCapabilityPolicy;
-    const manager = new MockChatManager();
+    const manager = createManager();
     manager.configManager = {
       get: key =>
         key === 'chatboxSettings' ? { enableRepeatedOpenNewTab: true, maxRepeatedOpenNewTabCalls: 3 } : undefined,
@@ -716,7 +568,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should build a pending execution queue from detected tool calls', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     manager.showThinkingProcess = false;
     manager.updateThinkingMessage = () => {};
     manager.shouldAllowToolExecution = tool => tool.parameters.search_query !== 'blocked';
@@ -735,7 +587,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should retain structured execution state for queued, blocked, and same-response suppressed tool calls', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     manager.showThinkingProcess = false;
     manager.updateThinkingMessage = () => {};
     manager.shouldAllowToolExecution = tool => tool.tool_name !== 'blocked_tool';
@@ -770,7 +622,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('bounds cross-round repeats for a tool no completion heuristic knows about', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     manager.showThinkingProcess = false;
     manager.updateThinkingMessage = () => {};
     manager.shouldAllowToolExecution = () => true;
@@ -815,7 +667,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('stops a genome-wide analysis from re-running every round', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     manager.showThinkingProcess = false;
     manager.updateThinkingMessage = () => {};
     manager.shouldAllowToolExecution = () => true;
@@ -868,7 +720,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should update execution state with success/failure results and inject it as a user-visible state message', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     manager.showThinkingProcess = false;
     manager.updateThinkingMessage = () => {};
     manager.shouldAllowToolExecution = () => true;
@@ -917,7 +769,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should match reordered parallel results by tool identity instead of array index', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     manager.showThinkingProcess = false;
     manager.updateThinkingMessage = () => {};
     manager.shouldAllowToolExecution = () => true;
@@ -969,7 +821,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should consume pending tool calls as each item is dispatched', async () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const queue = [
       { tool_name: 'search_uniprot_database', parameters: { search_query: 'DNA polymerase I' } },
       { tool_name: 'search_uniprot_database', parameters: { search_query: 'fail' } },
@@ -1012,7 +864,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should preserve an explicit unsuccessful tool outcome as a failure', async () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const queue = [{ tool_name: 'select_gene', parameters: { geneName: 'lysC' } }];
     const referenceContext = [];
     manager.executeToolByName = async () => ({ success: false, error: 'Gene lysC was not found' });
@@ -1035,7 +887,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should resolve same-batch tool result references before execution', async () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const calls = [];
     const queue = [
       { tool_name: 'get_sequence', parameters: { chromosome: 'U00096', start: 100000, end: 101000 } },
@@ -1066,7 +918,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should preserve referenced object and array values for whole-parameter references', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const fragments = [
       { start: 1, end: 100, length: 100 },
       { start: 101, end: 250, length: 150 },
@@ -1093,7 +945,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should fail unresolved tool result references instead of executing literal placeholders', async () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const calls = [];
     const queue = [{ tool_name: 'calculate_entropy', parameters: { sequence: '{get_sequence.sequence}' } }];
 
@@ -1122,7 +974,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
 
   it('should allow external API follow-up calls with different parameters but block exact repeats', () => {
     const ToolExecutionPolicy = globalThis.ToolExecutionPolicy;
-    const manager = new MockChatManager();
+    const manager = createManager();
     manager.configManager = {
       get: (key, fallback) => {
         if (key === 'chatboxSettings') return {};
@@ -1163,7 +1015,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should compare parameters correctly (ChatManager areParametersEqual)', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const params1 = { sequence: 'GCAATAT', chromosome: 'chr1' };
     const params2 = { chromosome: 'chr1', sequence: 'GCAATAT' };
 
@@ -1172,7 +1024,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should robustly parse and match parameters in wasToolExecutedSuccessfully', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const toolKey = 'find_primer_binding_sites:{"chromosome":"chr1","sequence":"GCAATAT"}';
 
     // Exact match in history
@@ -1207,7 +1059,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should parse execution parameters when JSON results are appended', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const toolKey = 'find_primer_binding_sites:{"sequence":"GCAATATGTCTCTGTGTGGAT"}';
     const history = [
       {
@@ -1223,7 +1075,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
   });
 
   it('should robustly parse and match parameters in getToolExecutionCount', () => {
-    const manager = new MockChatManager();
+    const manager = createManager();
     const toolKey = 'find_primer_binding_sites:{"chromosome":"chr1","sequence":"GCAATAT"}';
 
     const history = [
@@ -1266,7 +1118,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
     const pdbKey = 'search_pdb_structures:{"geneName":"dapA","organism":"Escherichia coli"}';
 
     it('attributes parameters to the tool that reported them', () => {
-      const manager = new MockChatManager();
+      const manager = createManager();
       const entries = manager.parseToolExecutionFeedbackEntries(buildMultiToolFeedback().content);
 
       expect(entries.map(entry => entry.toolName)).toEqual(['search_uniprot_database', 'search_pdb_structures']);
@@ -1282,7 +1134,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
     });
 
     it('detects a tool reported after the first one in the same round', () => {
-      const manager = new MockChatManager();
+      const manager = createManager();
       const history = [buildMultiToolFeedback()];
 
       expect(manager.wasToolExecutedSuccessfully(pdbKey, history)).toBe(true);
@@ -1291,14 +1143,14 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
     });
 
     it('counts repeats of a non-first tool so the identical-execution limit can fire', () => {
-      const manager = new MockChatManager();
+      const manager = createManager();
       const history = [buildMultiToolFeedback(), buildMultiToolFeedback(), buildMultiToolFeedback()];
 
       expect(manager.getToolExecutionCount(pdbKey, history)).toBe(3);
     });
 
     it('does not match a non-first tool called with different parameters', () => {
-      const manager = new MockChatManager();
+      const manager = createManager();
       const otherKey = 'search_pdb_structures:{"geneName":"lysC","organism":"Escherichia coli"}';
 
       expect(manager.wasToolExecutedSuccessfully(otherKey, [buildMultiToolFeedback()])).toBe(false);
@@ -1310,7 +1162,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
       // the UniProt search in every round used to look brand new each time, so it
       // re-ran and re-opened the results viewer until the turn timed out.
       const ToolExecutionPolicy = globalThis.ToolExecutionPolicy;
-      const manager = new MockChatManager();
+      const manager = createManager();
       const policy = new ToolExecutionPolicy({
         chatManager: {
           configManager: { get: (key, fallback) => (key === 'chatboxSettings' ? {} : fallback) },
@@ -1332,7 +1184,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
     });
 
     it('reads failure from the tool own entry, not from a sibling that succeeded', () => {
-      const manager = new MockChatManager();
+      const manager = createManager();
       const history = [
         {
           role: 'system',
