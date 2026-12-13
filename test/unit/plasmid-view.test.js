@@ -930,4 +930,21 @@ describe('Plasmid view', () => {
     expect(svgContent).not.toContain('id="plasmidSelectionOverlay"');
     expect(svgContent).not.toContain('id="plasmidMapStage" transform=');
   });
+
+  it('fills the viewer with the map instead of a bordered card that leaves strips around it', () => {
+    const css = readFileSync(require.resolve('../../src/renderer/css/plasmid-view.css'), 'utf8');
+    const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const declarations = selector => {
+      const pattern = new RegExp('(?:^|\\n)' + escapeRegExp(selector) + '\\s*\\{([^}]*)\\}');
+      return pattern.exec(css)?.[1] || '';
+    };
+    const map = declarations('#plasmidMap');
+    expect(map).toContain('width: 100%;');
+    expect(map).toContain('height: 100%;');
+    expect(map).not.toMatch(/max-height/);
+    expect(declarations('.plasmid-map-pane')).not.toMatch(/border|box-shadow|background/);
+    expect(declarations('.plasmid-map-stage')).not.toMatch(/padding/);
+    expect(css).not.toContain('is-expanded');
+    expect(workspaceHtml).not.toContain('plasmidExpandToggle');
+  });
 });
