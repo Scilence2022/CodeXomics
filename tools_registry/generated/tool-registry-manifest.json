@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-13T01:53:59.411Z",
-  "registryHash": "4761b1c741277024fd070d7676bfebb2282160d1ac69de1ad2585e6d89d19743",
+  "generatedAt": "2026-12-13T05:17:22.518Z",
+  "registryHash": "dcc4cdfc53f70c56793598b98d8eb2f0a36b46cbd566c1bd9f10dad72eea829a",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -24723,7 +24723,7 @@
     {
       "name": "list_action_topics",
       "version": "1.0.0",
-      "description": "Search the Actions reference by title, group or id. Returns ids and conceptual descriptions only.",
+      "description": "Search the Actions reference by title, group or id. Returns ids, descriptions and capabilities (in-silico sequence simulation, read-only genome views, local video, reports).",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -25078,7 +25078,7 @@
     {
       "name": "open_action_topic",
       "version": "1.0.0",
-      "description": "Display a topic or an imported report in the local Actions viewer. Use list_action_reports for the topic id and report_key. Returns only the topic description.",
+      "description": "Display a topic or an imported report in the local Actions dialog. Use list_action_reports for the topic id and report_key. Returns the topic description and capabilities. In-silico cloning/PCR/assembly simulations and read-only genome views are operated from the Actions dialog.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -51775,7 +51775,7 @@
     "list_action_topics": {
       "name": "list_action_topics",
       "version": "1.0.0",
-      "description": "Search the Actions reference by title, group or id. Returns ids and conceptual descriptions only.",
+      "description": "Search the Actions reference by title, group or id. Returns ids, descriptions and capabilities (in-silico sequence simulation, read-only genome views, local video, reports).",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -52130,7 +52130,7 @@
     "open_action_topic": {
       "name": "open_action_topic",
       "version": "1.0.0",
-      "description": "Display a topic or an imported report in the local Actions viewer. Use list_action_reports for the topic id and report_key. Returns only the topic description.",
+      "description": "Display a topic or an imported report in the local Actions dialog. Use list_action_reports for the topic id and report_key. Returns the topic description and capabilities. In-silico cloning/PCR/assembly simulations and read-only genome views are operated from the Actions dialog.",
       "category": "system",
       "surfaces": [
         "chatbox"

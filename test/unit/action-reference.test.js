@@ -228,7 +228,9 @@ describe('Actions discovery and navigation', () => {
         ).toHaveLength(1);
       }
       const { capabilities } = ref.open({ id: topic.id }).topic;
-      expect(capabilities.sequenceExecution).toBe(false);
+      const nonSimIds = new Set(['pcr_overview', 'linearize', 'single_stranded', 'rna', 'protein']);
+      expect(capabilities.sequenceExecution).toBe(!nonSimIds.has(topic.id));
+      expect(document.querySelector('.action-simulation').hidden).toBe(nonSimIds.has(topic.id));
       expect(capabilities.localVideo).toBe(topic.id === 'pcr_overview');
       expect(document.querySelector('.video-hint').hidden).toBe(!capabilities.localVideo);
     }
@@ -258,5 +260,92 @@ describe('Actions discovery and navigation', () => {
     expect(list.selectedOptions[0].text).toContain('one.txt');
     document.querySelector('.remove-report').click();
     expect(document.querySelector('.report-details').hidden).toBe(true);
+  });
+});
+
+describe('Actions in-silico cloning simulations UI', () => {
+  it('runs PCR in the dialog, previews the amplicon, and loads it into the browser', async () => {
+    const template = 'ACGTTGCATGCAATGCTAGCTAGCTAGGCTAATGCTAGCTAGGCTAATGCTAGCTAGCTAGGCTAATGCTAGCTAGGCTA';
+    const parseGenBank = vi.fn(async () => {});
+    const browser = {
+      currentChromosome: 'plasmid',
+      currentSequence: { plasmid: template },
+      currentAnnotations: { plasmid: [] },
+      sourceFeatures: { plasmid: { topology: 'linear' } },
+      fileManager: { currentFile: null, parseGenBank },
+    };
+    vi.stubGlobal('genomeBrowser', browser);
+    try {
+      const ref = window.actionReference;
+      ref.open({ id: 'pcr' });
+      const dialog = document.querySelector('.action-reference');
+      dialog.querySelector('[data-field="forward"]').value = 'GGGG' + template.slice(5, 21);
+      dialog.querySelector('[data-field="reverse"]').value =
+        'AAAA' +
+        template
+          .slice(55, 71)
+          .split('')
+          .reverse()
+          .map(b => ({ A: 'T', T: 'A', G: 'C', C: 'G' })[b])
+          .join('');
+      dialog.querySelector('.action-sim-run').click();
+      expect(dialog.querySelector('.action-sim-status').classList.contains('error')).toBe(false);
+      expect(dialog.querySelector('.action-sim-status').textContent).toContain('Amplicon');
+      expect(dialog.querySelector('.action-sim-sequence').hidden).toBe(false);
+      expect(dialog.querySelector('.action-sim-export').hidden).toBe(false);
+      dialog.querySelector('.sim-load-browser').click();
+      await Promise.resolve();
+      expect(parseGenBank).toHaveBeenCalledTimes(1);
+      expect(browser.fileManager.currentFile.path).toBeNull();
+      expect(browser.fileManager.currentFile.data).toContain('LOCUS       pcr-product');
+      expect(dialog.open).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('toggles conditional fields for mutagenesis modes and reports validation errors', () => {
+    const browser = {
+      currentChromosome: 'chr1',
+      currentSequence: { chr1: 'ACGTACGTACGTACGTACGT' },
+      currentAnnotations: { chr1: [] },
+      sourceFeatures: { chr1: { topology: 'linear' } },
+    };
+    vi.stubGlobal('genomeBrowser', browser);
+    try {
+      const ref = window.actionReference;
+      ref.open({ id: 'mutagenesis' });
+      const dialog = document.querySelector('.action-reference');
+      const mode = dialog.querySelector('[data-field="mode"]');
+      expect(dialog.querySelector('[data-field="position"]').closest('label').hidden).toBe(false);
+      expect(dialog.querySelector('[data-field="forward"]').closest('label').hidden).toBe(true);
+      mode.value = 'primers';
+      mode.dispatchEvent(new Event('change'));
+      expect(dialog.querySelector('[data-field="position"]').closest('label').hidden).toBe(true);
+      expect(dialog.querySelector('[data-field="forward"]').closest('label').hidden).toBe(false);
+      dialog.querySelector('.action-sim-run').click();
+      expect(dialog.querySelector('.action-sim-status').classList.contains('error')).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('exposes runSimulation for all 12 sequence-simulation topics', () => {
+    const ref = window.actionReference;
+    const simIds = topics.filter(t => t.capabilities.sequenceExecution).map(t => t.id);
+    expect(simIds).toHaveLength(12);
+    expect(ref.runSimulation({ id: 'pcr_overview', inputs: {} }).success).toBe(false);
+    const ligated = ref.runSimulation({
+      id: 'linear_ligation',
+      inputs: { fragments: '>a\nACGTACGTACGT\n>b\nTGCATGCATGCA', topology: 'linear' },
+    });
+    expect(ligated.success).toBe(true);
+    expect(ligated.product.sequence).toBe('ACGTACGTACGTTGCATGCATGCA');
+    const annealed = ref.runSimulation({
+      id: 'anneal',
+      inputs: { oligo1: 'ACGTACGTACGTACGT', oligo2: 'ACGTACGTACGTACGT' },
+    });
+    expect(annealed.success).toBe(true);
+    expect(annealed.product.sequence).toBe('ACGTACGTACGTACGT');
   });
 });

@@ -113,3 +113,65 @@
   overflow: auto;
   user-select: text;
 }
+.action-reference .action-simulation {
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid var(--border-color, #ccc);
+  border-radius: 8px;
+}
+.action-reference .action-sim-help {
+  font-size: 13px;
+  color: var(--text-secondary, #555);
+  margin-bottom: 8px;
+}
+.action-reference .action-sim-fields label {
+  margin-top: 10px;
+}
+.action-reference .action-sim-fields input[type='text'],
+.action-reference .action-sim-fields input[type='number'] {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  padding: 7px 8px;
+  font: inherit;
+  color: inherit;
+  background: inherit;
+  border: 1px solid var(--border-color, #ccc);
+  border-radius: 6px;
+}
+.action-reference .action-sim-fields select,
+.action-reference .action-sim-fields textarea {
+  margin-top: 6px;
+}
+.action-reference .action-sim-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.action-reference .action-sim-status {
+  margin-top: 10px;
+  font-size: 13px;
+  white-space: pre-line;
+}
+.action-reference .action-sim-status.error {
+  color: var(--danger-color, #bb3838);
+}
+.action-reference .action-sim-detail {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--text-secondary, #555);
+}
+.action-reference .action-sim-sequence {
+  max-height: 25vh;
+  overflow: auto;
+  font-size: 12px;
+  user-select: text;
+}
+.action-reference .action-sim-export {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
