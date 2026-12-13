@@ -3,6 +3,22 @@
 const { app, dialog } = require('electron');
 const { rememberApprovedDialogPaths } = require('../security-utils');
 
+const actionTopics = require('../../renderer/modules/ActionReference');
+
+function buildActionReferenceMenu(deps) {
+  const submenu = [];
+  let group;
+  for (const topic of actionTopics) {
+    if (group && group !== topic.group) submenu.push({ type: 'separator' });
+    group = topic.group;
+    submenu.push({
+      label: topic.title + '…',
+      click: () => deps.sendToCurrentMainWindow('open-action-reference', topic.id),
+    });
+  }
+  return [{ label: 'Safety tests, reports and notes', enabled: false }, ...submenu];
+}
+
 function buildGenomeMenuTemplate(customItems, deps, commands) {
   const {
     buildRecentProjectsSubmenu,
@@ -530,6 +546,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
         },
       ],
     },
+    { label: 'Actions', submenu: buildActionReferenceMenu(deps) },
     {
       label: 'Tools',
       submenu: [

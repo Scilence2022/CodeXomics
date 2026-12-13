@@ -156,7 +156,10 @@ categories:
       - 'system_configuration'
       - 'interface_controls'
       - 'agent_skills'
-    tools_count: 17
+      - 'action_reference'
+      - 'action_reports'
+      - 'action_safety_tests'
+    tools_count: 22
 
   benchmark:
     name: 'Benchmark Management'

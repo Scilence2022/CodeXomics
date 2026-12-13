@@ -1176,6 +1176,35 @@ class ChatManager {
     return chatModules.WorkspaceFileService.initializeWorkingDirectory(this);
   }
 
+  listActionTopics(parameters = {}) {
+    return window.actionReference.list(parameters);
+  }
+
+  listActionReports(parameters = {}) {
+    return window.actionReference.listReports(parameters);
+  }
+
+  async runActionSafetyTest(parameters = {}, callerSignal) {
+    const controller = this.conversationState?.abortController;
+    this.throwIfConversationAborted(controller);
+    const signals = [controller?.signal, callerSignal].filter(Boolean);
+    const result = await window.actionReference.runSafetyTest(parameters, {
+      source: 'chatbox',
+      signal: signals.length > 1 ? AbortSignal.any(signals) : signals[0],
+    });
+    this.throwIfConversationAborted(controller);
+    callerSignal?.throwIfAborted();
+    return result;
+  }
+
+  listActionTestRuns(parameters = {}) {
+    return window.actionReference.listTestRuns(parameters);
+  }
+
+  openActionTopic(parameters = {}) {
+    return window.actionReference.open(parameters);
+  }
+
   /**
    * List all available tools in the system
    * @param {Object} parameters - Optional parameters
@@ -7686,6 +7715,11 @@ ${coreTools}
       export_data: () => this.exportData(parameters),
       set_working_directory: () => this.setWorkingDirectory(parameters),
       list_available_tools: () => this.listAvailableTools(parameters),
+      list_action_topics: () => this.listActionTopics(parameters),
+      list_action_reports: () => this.listActionReports(parameters),
+      run_action_safety_test: () => this.runActionSafetyTest(parameters),
+      list_action_test_runs: () => this.listActionTestRuns(parameters),
+      open_action_topic: () => this.openActionTopic(parameters),
       list_skills: () => this.listSkills(parameters),
       get_skill: () => this.getSkill(parameters),
       download_internet_file: () => this.downloadInternetFile(parameters),

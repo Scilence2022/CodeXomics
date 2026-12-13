@@ -6,6 +6,7 @@ import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+const requireFromMenu = createRequire(path.resolve('src/main/menus/genome.js'));
 const source = file => fs.readFileSync(path.join(process.cwd(), file), 'utf8');
 
 function harness(platform = 'darwin', savedProjects = {}) {
@@ -86,7 +87,11 @@ function harness(platform = 'darwin', savedProjects = {}) {
     clearTimeout,
     require: name => {
       if (name.startsWith('./menus/')) {
-        const child = { ...context, module: { exports: {} } };
+        const child = {
+          ...context,
+          module: { exports: {} },
+          require: id => (id.startsWith('../../') ? requireFromMenu(id) : context.require(id)),
+        };
         vm.runInNewContext(source('src/main/' + name.slice(2) + '.js'), child);
         return child.module.exports;
       }

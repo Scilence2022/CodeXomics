@@ -232,6 +232,11 @@ const TOOL_NAMES = {
   SYSTEM: {
     SET_WORKING_DIRECTORY: 'set_working_directory',
     LIST_AVAILABLE_TOOLS: 'list_available_tools',
+    LIST_ACTION_TOPICS: 'list_action_topics',
+    LIST_ACTION_REPORTS: 'list_action_reports',
+    RUN_ACTION_SAFETY_TEST: 'run_action_safety_test',
+    LIST_ACTION_TEST_RUNS: 'list_action_test_runs',
+    OPEN_ACTION_TOPIC: 'open_action_topic',
     LIST_SKILLS: 'list_skills',
     GET_SKILL: 'get_skill',
     SWITCH_UI_STYLE: 'switch_ui_style',

@@ -1,0 +1,28 @@
+name: open_action_topic
+version: 1.0.0
+description: 'Display a topic or an imported report in the local Actions viewer. Use list_action_reports for the topic id and report_key. Returns only the topic description.'
+category: system
+surfaces: [chatbox]
+keywords: [action reports, local video, 查看报告, 本地视频, actions reference, action topics, cloning, PCR, ligation, mutagenesis, assembly, 克隆, 诱变, 组装]
+priority: 1
+execution:
+  type: client
+  timeout: 10000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    id:
+      type: string
+      description: 'Exact topic id returned by list_action_topics'
+    report_key:
+      type: string
+      description: 'Optional key returned by list_action_reports for this topic'
+  required: [id]
+  additionalProperties: false
+returns:
+  success: boolean - Whether the request succeeded
+  topic: object - Opened reference topic

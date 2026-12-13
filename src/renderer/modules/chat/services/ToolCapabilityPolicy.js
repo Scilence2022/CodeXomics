@@ -123,6 +123,11 @@ class ToolCapabilityPolicy {
       system_utility: {
         tools: [
           'set_working_directory',
+          'list_action_topics',
+          'list_action_reports',
+          'run_action_safety_test',
+          'list_action_test_runs',
+          'open_action_topic',
           'list_skills',
           'get_skill',
           'utility_download_internet_file',

@@ -1,0 +1,94 @@
+.action-reference {
+  width: min(520px, 85vw);
+  padding: 24px;
+  border: 1px solid var(--border-color, #ccc);
+  border-radius: 12px;
+  background: var(--bg-primary, white);
+  color: var(--text-primary, #222);
+  line-height: 1.5;
+}
+.action-reference::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+.action-reference form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.action-reference label {
+  display: block;
+  margin-top: 20px;
+  font-size: 13px;
+}
+.action-reference select,
+.action-reference textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 12px;
+  padding: 8px;
+  font: inherit;
+  color: inherit;
+  background: inherit;
+  border: 1px solid var(--border-color, #ccc);
+  border-radius: 6px;
+}
+.action-reference textarea {
+  resize: vertical;
+}
+.action-reference input[type='file'] {
+  display: block;
+  margin: 8px 0;
+}
+.action-reference .report-preview pre {
+  max-height: 30vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  user-select: text;
+}
+.action-reference video {
+  width: 100%;
+  max-height: 35vh;
+}
+.action-reference .report-status {
+  color: var(--danger-color, #bb3838);
+}
+.action-reference .action-tests {
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid var(--border-color, #ccc);
+  border-radius: 8px;
+}
+.action-tests summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.action-tests .test-options {
+  display: flex;
+  gap: 10px;
+}
+.action-tests select {
+  min-width: 0;
+  font-size: 14px;
+}
+.action-tests .fixture-ids {
+  display: block;
+  margin: 4px 0 12px;
+  padding: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  color: inherit;
+  background: inherit;
+  border: 1px solid var(--border-color, #ccc);
+  border-radius: 4px;
+}
+.action-tests .test-output {
+  overflow: auto;
+  max-height: 180px;
+  font-size: 12px;
+  user-select: text;
+}
+.action-tests .test-output:empty {
+  display: none;
+}

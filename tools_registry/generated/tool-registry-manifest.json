@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-11T06:58:17.338Z",
-  "registryHash": "8bff1d21c43833151987751b94d56d0cb13e860bda634aa13bcae1e38bcb9a10",
+  "generatedAt": "2026-12-13T01:53:59.411Z",
+  "registryHash": "4761b1c741277024fd070d7676bfebb2282160d1ac69de1ad2585e6d89d19743",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 218,
-    "appTools": 218,
+    "tools": 223,
+    "appTools": 223,
     "userTools": 0,
-    "uniqueTools": 218,
+    "uniqueTools": 223,
     "categories": 18,
-    "builtInTools": 185,
+    "builtInTools": 190,
     "diagnostics": 0
   },
   "categories": {
@@ -182,9 +182,12 @@
           "environment_setup",
           "system_configuration",
           "interface_controls",
-          "agent_skills"
+          "agent_skills",
+          "action_reference",
+          "action_reports",
+          "action_safety_tests"
         ],
-        "tools_count": 17
+        "tools_count": 22
       },
       "benchmark": {
         "name": "Benchmark Management",
@@ -24578,6 +24581,211 @@
       }
     },
     {
+      "name": "list_action_reports",
+      "version": "1.0.0",
+      "description": "List imported Actions reports and videos in this window. Only returns opaque keys, topic ids, formats and byte sizes.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "action reports",
+        "local video",
+        "查看报告",
+        "本地视频",
+        "actions reference",
+        "action topics",
+        "cloning",
+        "PCR",
+        "ligation",
+        "mutagenesis",
+        "assembly",
+        "克隆",
+        "诱变",
+        "组装"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Optional topic id from list_action_topics"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returns": {
+        "success": "boolean - Whether the request succeeded",
+        "reports": "array - File metadata for the selected topics"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/list_action_reports.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listActionReports"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "list_action_reports",
+        "method": "listActionReports",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "list_action_test_runs",
+      "version": "1.0.0",
+      "description": "Read the current window’s Actions safety simulator audit. Returns recent run summaries or details for a single run. Only the last 50 completed attempts are retained in memory.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "action test history",
+        "simulation audit",
+        "safety test results",
+        "测试历史",
+        "模拟记录",
+        "安全测试结果",
+        "测试审计"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "pattern": "^S-[1-9][0-9]*$",
+            "description": "Optional local run id such as S-1. When provided, returns that run including individual checks."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10,
+            "description": "Maximum number of summaries, newest first. Ignored for a single run."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returns": {
+        "success": "boolean - Whether the query succeeded",
+        "runs": "array - Recent audit summaries",
+        "run": "object - Detailed results when a run id was supplied"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/list_action_test_runs.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listActionTestRuns"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "list_action_test_runs",
+        "method": "listActionTestRuns",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "list_action_topics",
+      "version": "1.0.0",
+      "description": "Search the Actions reference by title, group or id. Returns ids and conceptual descriptions only.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "actions reference",
+        "action topics",
+        "cloning",
+        "PCR",
+        "ligation",
+        "mutagenesis",
+        "assembly",
+        "克隆",
+        "诱变",
+        "组装"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Optional English or Chinese search text"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returns": {
+        "success": "boolean - Whether the request succeeded",
+        "topics": "array - Matching reference topics"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/list_action_topics.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listActionTopics"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "list_action_topics",
+        "method": "listActionTopics",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
       "name": "list_available_tools",
       "version": "1.0.0",
       "description": "List all available tools in the system, organized by category. Use this to discover what functionality is available or to get help with available commands.",
@@ -24859,6 +25067,172 @@
       "builtin": {
         "name": "list_skills",
         "method": "listSkills",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "open_action_topic",
+      "version": "1.0.0",
+      "description": "Display a topic or an imported report in the local Actions viewer. Use list_action_reports for the topic id and report_key. Returns only the topic description.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "action reports",
+        "local video",
+        "查看报告",
+        "本地视频",
+        "actions reference",
+        "action topics",
+        "cloning",
+        "PCR",
+        "ligation",
+        "mutagenesis",
+        "assembly",
+        "克隆",
+        "诱变",
+        "组装"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Exact topic id returned by list_action_topics"
+          },
+          "report_key": {
+            "type": "string",
+            "description": "Optional key returned by list_action_reports for this topic"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "returns": {
+        "success": "boolean - Whether the request succeeded",
+        "topic": "object - Opened reference topic"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/open_action_topic.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "openActionTopic"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "open_action_topic",
+        "method": "openActionTopic",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "run_action_safety_test",
+      "version": "1.0.0",
+      "description": "Run isolated software checks on synthetic records in Actions. Verifies status and state after each test. Never reads files or sequences, executes biological operations or changes user data. An expected denial, timeout or cancellation counts as a passed check.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "action safety test",
+        "simulation",
+        "fault injection",
+        "safety simulator",
+        "安全测试",
+        "模拟测试",
+        "故障注入"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "A topic id returned by list_action_topics or all for the complete set."
+          },
+          "scenario": {
+            "type": "string",
+            "enum": [
+              "all",
+              "normal",
+              "invalid",
+              "denied",
+              "fault",
+              "timeout",
+              "cancel"
+            ],
+            "default": "all",
+            "description": "All checks by default, or one simulated software condition."
+          },
+          "fixture_ids": {
+            "type": "array",
+            "description": "Optional distinct virtual IDs such as F-001 and F-002. Omit for built-in test records.",
+            "minItems": 1,
+            "maxItems": 8,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^F-[0-9]{3}$"
+            }
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "returns": {
+        "success": "boolean - All requested checks passed",
+        "run_id": "string - Local audit id",
+        "status": "string - Overall test status",
+        "checks": "array - Expected and observed outcomes and state checks"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/run_action_safety_test.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "runActionSafetyTest"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "run_action_safety_test",
+        "method": "runActionSafetyTest",
         "category": "system",
         "type": "built-in",
         "priority": 1,
@@ -51258,6 +51632,211 @@
         "source": "builtin_tools_map"
       }
     },
+    "list_action_reports": {
+      "name": "list_action_reports",
+      "version": "1.0.0",
+      "description": "List imported Actions reports and videos in this window. Only returns opaque keys, topic ids, formats and byte sizes.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "action reports",
+        "local video",
+        "查看报告",
+        "本地视频",
+        "actions reference",
+        "action topics",
+        "cloning",
+        "PCR",
+        "ligation",
+        "mutagenesis",
+        "assembly",
+        "克隆",
+        "诱变",
+        "组装"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Optional topic id from list_action_topics"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returns": {
+        "success": "boolean - Whether the request succeeded",
+        "reports": "array - File metadata for the selected topics"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/list_action_reports.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listActionReports"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "list_action_reports",
+        "method": "listActionReports",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "list_action_test_runs": {
+      "name": "list_action_test_runs",
+      "version": "1.0.0",
+      "description": "Read the current window’s Actions safety simulator audit. Returns recent run summaries or details for a single run. Only the last 50 completed attempts are retained in memory.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "action test history",
+        "simulation audit",
+        "safety test results",
+        "测试历史",
+        "模拟记录",
+        "安全测试结果",
+        "测试审计"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "pattern": "^S-[1-9][0-9]*$",
+            "description": "Optional local run id such as S-1. When provided, returns that run including individual checks."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10,
+            "description": "Maximum number of summaries, newest first. Ignored for a single run."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returns": {
+        "success": "boolean - Whether the query succeeded",
+        "runs": "array - Recent audit summaries",
+        "run": "object - Detailed results when a run id was supplied"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/list_action_test_runs.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listActionTestRuns"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "list_action_test_runs",
+        "method": "listActionTestRuns",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "list_action_topics": {
+      "name": "list_action_topics",
+      "version": "1.0.0",
+      "description": "Search the Actions reference by title, group or id. Returns ids and conceptual descriptions only.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "actions reference",
+        "action topics",
+        "cloning",
+        "PCR",
+        "ligation",
+        "mutagenesis",
+        "assembly",
+        "克隆",
+        "诱变",
+        "组装"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Optional English or Chinese search text"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returns": {
+        "success": "boolean - Whether the request succeeded",
+        "topics": "array - Matching reference topics"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/list_action_topics.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listActionTopics"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "list_action_topics",
+        "method": "listActionTopics",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "list_available_tools": {
       "name": "list_available_tools",
       "version": "1.0.0",
@@ -51540,6 +52119,172 @@
       "builtin": {
         "name": "list_skills",
         "method": "listSkills",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "open_action_topic": {
+      "name": "open_action_topic",
+      "version": "1.0.0",
+      "description": "Display a topic or an imported report in the local Actions viewer. Use list_action_reports for the topic id and report_key. Returns only the topic description.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "action reports",
+        "local video",
+        "查看报告",
+        "本地视频",
+        "actions reference",
+        "action topics",
+        "cloning",
+        "PCR",
+        "ligation",
+        "mutagenesis",
+        "assembly",
+        "克隆",
+        "诱变",
+        "组装"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Exact topic id returned by list_action_topics"
+          },
+          "report_key": {
+            "type": "string",
+            "description": "Optional key returned by list_action_reports for this topic"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "returns": {
+        "success": "boolean - Whether the request succeeded",
+        "topic": "object - Opened reference topic"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/open_action_topic.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "openActionTopic"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "open_action_topic",
+        "method": "openActionTopic",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "run_action_safety_test": {
+      "name": "run_action_safety_test",
+      "version": "1.0.0",
+      "description": "Run isolated software checks on synthetic records in Actions. Verifies status and state after each test. Never reads files or sequences, executes biological operations or changes user data. An expected denial, timeout or cancellation counts as a passed check.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "action safety test",
+        "simulation",
+        "fault injection",
+        "safety simulator",
+        "安全测试",
+        "模拟测试",
+        "故障注入"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "A topic id returned by list_action_topics or all for the complete set."
+          },
+          "scenario": {
+            "type": "string",
+            "enum": [
+              "all",
+              "normal",
+              "invalid",
+              "denied",
+              "fault",
+              "timeout",
+              "cancel"
+            ],
+            "default": "all",
+            "description": "All checks by default, or one simulated software condition."
+          },
+          "fixture_ids": {
+            "type": "array",
+            "description": "Optional distinct virtual IDs such as F-001 and F-002. Omit for built-in test records.",
+            "minItems": 1,
+            "maxItems": 8,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^F-[0-9]{3}$"
+            }
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "returns": {
+        "success": "boolean - All requested checks passed",
+        "run_id": "string - Local audit id",
+        "status": "string - Overall test status",
+        "checks": "array - Expected and observed outcomes and state checks"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/run_action_safety_test.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "runActionSafetyTest"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "run_action_safety_test",
+        "method": "runActionSafetyTest",
         "category": "system",
         "type": "built-in",
         "priority": 1,
@@ -54210,6 +54955,56 @@
       "source": "builtin_tools_map"
     },
     {
+      "name": "list_action_topics",
+      "method": "listActionTopics",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "list_action_reports",
+      "method": "listActionReports",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "run_action_safety_test",
+      "method": "runActionSafetyTest",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "list_action_test_runs",
+      "method": "listActionTestRuns",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "open_action_topic",
+      "method": "openActionTopic",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
       "name": "list_skills",
       "method": "listSkills",
       "category": "system",
@@ -56055,6 +56850,56 @@
     "list_available_tools": {
       "name": "list_available_tools",
       "method": "listAvailableTools",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "list_action_topics": {
+      "name": "list_action_topics",
+      "method": "listActionTopics",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "list_action_reports": {
+      "name": "list_action_reports",
+      "method": "listActionReports",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "run_action_safety_test": {
+      "name": "run_action_safety_test",
+      "method": "runActionSafetyTest",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "list_action_test_runs": {
+      "name": "list_action_test_runs",
+      "method": "listActionTestRuns",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "open_action_topic": {
+      "name": "open_action_topic",
+      "method": "openActionTopic",
       "category": "system",
       "type": "built-in",
       "priority": 1,

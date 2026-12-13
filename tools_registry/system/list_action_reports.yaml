@@ -1,0 +1,25 @@
+name: list_action_reports
+version: 1.0.0
+description: 'List imported Actions reports and videos in this window. Only returns opaque keys, topic ids, formats and byte sizes.'
+category: system
+surfaces: [chatbox]
+keywords: [action reports, local video, 查看报告, 本地视频, actions reference, action topics, cloning, PCR, ligation, mutagenesis, assembly, 克隆, 诱变, 组装]
+priority: 1
+execution:
+  type: client
+  timeout: 10000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    id:
+      type: string
+      description: 'Optional topic id from list_action_topics'
+  required: []
+  additionalProperties: false
+returns:
+  success: boolean - Whether the request succeeded
+  reports: array - File metadata for the selected topics
