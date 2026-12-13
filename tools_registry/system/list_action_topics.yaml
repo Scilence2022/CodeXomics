@@ -1,6 +1,6 @@
 name: list_action_topics
 version: 1.0.0
-description: 'Search the Actions reference by title, group or id. Returns ids and conceptual descriptions only.'
+description: 'Search the Actions reference by title, group or id. Returns ids, descriptions and viewer capabilities. No sequence execution.'
 category: system
 surfaces: [chatbox]
 keywords: [actions reference, action topics, cloning, PCR, ligation, mutagenesis, assembly, 克隆, 诱变, 组装]

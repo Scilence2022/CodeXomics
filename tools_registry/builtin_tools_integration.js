@@ -1454,9 +1454,11 @@ class BuiltInToolsIntegration {
       if (/\b(open|show|display|view)\b|打开|显示|查看/i.test(query)) {
         relevantTools.push({ name: 'open_action_topic', confidence: 0.9, reason: 'View a local report' });
       }
-    } else if (/\b(action topics?|actions (menu|reference)|cloning|ligation|pcr|mutagenesis|gateway|gibson|nebuilder|in-fusion|topo|dna assembly|linearize|single.stranded|anneal oligos?|make (rna|protein))\b|克隆|连接概览|诱变|组装|线性化|单链|退火|生成蛋白质|生成RNA/i.test(query)) {
+    }
+    if (/\b(action topics?|actions (menu|reference)|cloning|ligation|pcr|mutagenesis|gateway|gibson|nebuilder|in-fusion|topo|dna assembly|linearize|single.stranded|anneal oligos?|make (rna|protein))\b|克隆|连接概览|线性连接|聚合酶链式反应|诱变|组装|线性化|单链|退火|生成蛋白质|生成\s*RNA/i.test(query)) {
       relevantTools.push({ name: 'list_action_topics', confidence: 0.85, reason: 'Actions reference topic' });
-      if (/\b(open|show|display|view)\b|打开|显示|查看/i.test(query)) {
+      if (/\b(open|show|display|view)\b|打开|显示|查看/i.test(query) &&
+          !relevantTools.some(tool => tool.name === 'open_action_topic')) {
         relevantTools.push({ name: 'open_action_topic', confidence: 0.9, reason: 'Open Actions reference' });
       }
     }

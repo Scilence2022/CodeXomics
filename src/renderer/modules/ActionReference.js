@@ -44,8 +44,8 @@ const actionReferenceTopics = [
   ],
   [
     'pcr_overview',
-    'PCR and Mutagenesis · Local Video',
-    'PCR 与诱变 · 本地视频',
+    'PCR and Mutagenesis Tutorial Video',
+    'PCR 与诱变教程视频',
     'Amplification describes a change in copy number. Mutation describes a change in sequence. These are distinct properties of a record.',
     'PCR and variation',
     '扩增描述拷贝数变化，突变描述序列变化。记录时应区分这两个概念。',
@@ -138,7 +138,26 @@ const actionReferenceTopics = [
     'Expression',
     '根据信使 RNA 合成蛋白质的过程称为翻译。',
   ],
-].map(([id, title, zh, summary, group, summaryZh]) => ({ id, title, zh, summary, group, summaryZh }));
+].map(([id, title, zh, summary, group, summaryZh]) => ({
+  id,
+  title,
+  zh,
+  summary,
+  group,
+  summaryZh,
+  capabilities: {
+    reference: true,
+    localReports: true,
+    notes: true,
+    virtualTests: true,
+    localVideo: id === 'pcr_overview',
+    sequenceExecution: false,
+  },
+}));
+
+function actionSearchText(value) {
+  return value.toLowerCase().replace(/®/g, '').replace(/[_·-]/g, ' ').replace(/\s+/g, ' ').trim();
+}
 
 if (typeof module !== 'undefined') module.exports = actionReferenceTopics;
 if (typeof window !== 'undefined') window.actionReference = createActionReference();
@@ -229,6 +248,7 @@ function createActionReference() {
 
   let dialog;
   const reports = new Map();
+  const lastReport = new Map();
   let serial = 0;
   let activeId;
   let previewVersion = 0;
@@ -252,6 +272,7 @@ function createActionReference() {
     const host = dialog.querySelector('.report-preview');
     const report = selectedReport();
     if (!report) return;
+    lastReport.set(activeId, dialog.querySelector('.report-list').value);
     const { file, format } = report;
     try {
       if (format === 'video') {
@@ -282,7 +303,15 @@ function createActionReference() {
     for (const [key, report] of reports) {
       if (report.id === activeId) list.add(new Option(key + ' · ' + report.file.name, key));
     }
-    if (preferred) list.value = preferred;
+    const key = preferred ?? lastReport.get(activeId);
+    if (reports.get(key)?.id === activeId) list.value = key;
+    if (!list.length) lastReport.delete(activeId);
+    const counts = new Map();
+    for (const { id } of reports.values()) counts.set(id, (counts.get(id) || 0) + 1);
+    for (const option of dialog.querySelector('.action-topic').options) {
+      const count = counts.get(option.value);
+      option.text = option.dataset.label + (count ? ' · ' + count + ' 📎' : '');
+    }
     dialog.querySelector('.report-details').hidden = !list.length;
     dialog.querySelector('.report-status').textContent = '';
     return preview();
@@ -303,7 +332,9 @@ function createActionReference() {
       if (!file) return;
       input.value = '';
       const status = dialog.querySelector('.report-status');
-      const video = activeId === 'pcr_overview' && /\.(mp4|webm)$/i.test(file.name);
+      const video =
+        actionReferenceTopics.find(topic => topic.id === activeId).capabilities.localVideo &&
+        /\.(mp4|webm)$/i.test(file.name);
       if (!video && !/\.(txt|csv|tsv|json|md)$/i.test(file.name)) {
         status.textContent = 'Unsupported file type.';
         return;
@@ -341,10 +372,11 @@ function createActionReference() {
     listTestRuns: input => simulator.list(input),
     list({ query = '' } = {}) {
       if (typeof query !== 'string') return { success: false, error: 'Expected a text query.' };
-      const words = query.toLowerCase().trim().split(/\s+/);
+      const words = actionSearchText(query).split(' ');
       const topics = actionReferenceTopics.filter(({ id, title, zh, group }) => {
-        const label = [id, title, zh, group].join(' ').toLowerCase().replace(/[®_-]/g, ' ');
-        return words.every(word => label.includes(word.replace(/[®_-]/g, ' ')));
+        const aliases = id === 'pcr_overview' ? 'Local Video 本地视频' : '';
+        const labels = [id, title, zh, group, aliases].map(actionSearchText);
+        return words.every(word => labels.some(label => label.replaceAll(' ', '').includes(word)));
       });
       return { success: true, count: topics.length, topics };
     },
@@ -371,10 +403,16 @@ function createActionReference() {
         dialog.className = 'action-reference';
         dialog.setAttribute('aria-label', 'Actions reference');
         dialog.innerHTML = `
-          <form method="dialog"><strong>Actions · Safety tests and reports</strong><button class="btn btn-secondary">Close</button></form>
-          <select aria-label="Topic"></select>
+          <form method="dialog"><strong>Actions · Reference and reports</strong><button class="btn btn-secondary">Close</button></form>
+          <select class="action-topic" aria-label="Topic"></select>
+          <div class="action-capabilities">
+            <strong>Reference only · 仅供查阅</strong>
+            <div>Local reports, notes and virtual tests · 本地报告、笔记和虚拟测试</div>
+            <div>No sequence is created or changed. 不生成或修改序列。</div>
+            <div class="video-hint">Import your own MP4 or WebM. 请导入本地视频，未内置教程。</div>
+          </div>
           <p></p><p lang="zh"></p>
-          <details class="action-tests" open>
+          <details class="action-tests">
             <summary>Safety simulator · 安全测试</summary>
             <small>Virtual records only. Each check verifies the result and record state. Files and sequences are never used.</small>
             <div class="test-options">
@@ -396,9 +434,7 @@ function createActionReference() {
             <select class="test-history" aria-label="Session audit"></select>
             <pre class="test-output" role="status"></pre>
           </details>
-          <small>View existing files only. No sequence is created or changed.</small>
           <label>Import a local report · TXT, MD, CSV, TSV or JSON up to 2 MiB
-            <span class="video-hint"> · or a local MP4 / WebM tutorial</span>
             <input type="file">
           </label>
           <small>Files and notes are cleared on reload or close of this window. ChatBox can list file IDs, types and sizes.</small>
@@ -416,13 +452,17 @@ function createActionReference() {
         bindSafetyTests();
         const select = dialog.querySelector('select');
         const textarea = dialog.querySelector('textarea');
-        for (const item of actionReferenceTopics) select.add(new Option(item.title + ' · ' + item.zh, item.id));
+        for (const item of actionReferenceTopics) {
+          const option = new Option(item.title + ' · ' + item.zh, item.id);
+          option.dataset.label = option.text;
+          select.add(option);
+        }
         select.onchange = () => this.open({ id: select.value });
         textarea.oninput = () => notes.set(select.value, textarea.value);
         document.body.append(dialog);
       }
       activeId = id;
-      const tutorial = id === 'pcr_overview';
+      const tutorial = topic.capabilities.localVideo;
       dialog.querySelector('.video-hint').hidden = !tutorial;
       dialog.querySelector('input[type=file]').accept = '.txt,.md,.csv,.tsv,.json' + (tutorial ? ',.mp4,.webm' : '');
       refreshReports(key);
@@ -431,6 +471,7 @@ function createActionReference() {
       dialog.querySelector('[lang="zh"]').textContent = topic.summaryZh;
       dialog.querySelector('textarea').value = notes.get(id) || '';
       if (!dialog.open) dialog.showModal();
+      dialog.scrollTop = 0;
       return { success: true, topic };
     },
   };

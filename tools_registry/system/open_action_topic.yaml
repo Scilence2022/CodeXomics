@@ -1,6 +1,6 @@
 name: open_action_topic
 version: 1.0.0
-description: 'Display a topic or an imported report in the local Actions viewer. Use list_action_reports for the topic id and report_key. Returns only the topic description.'
+description: 'Display a topic or an imported report in the local Actions viewer. Use list_action_reports for the topic id and report_key. Returns the topic description and viewer capabilities. No sequence execution.'
 category: system
 surfaces: [chatbox]
 keywords: [action reports, local video, 查看报告, 本地视频, actions reference, action topics, cloning, PCR, ligation, mutagenesis, assembly, 克隆, 诱变, 组装]

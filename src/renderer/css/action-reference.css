@@ -92,3 +92,10 @@
 .action-tests .test-output:empty {
   display: none;
 }
+.action-reference .action-capabilities {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: var(--bg-secondary, #f4f5f7);
+  border-radius: 6px;
+  font-size: 13px;
+}
