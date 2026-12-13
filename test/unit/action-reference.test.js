@@ -5,11 +5,111 @@ const require = createRequire(import.meta.url);
 const topics = require('../../src/renderer/modules/ActionReference');
 const buildMenu = require('../../src/main/menus/genome');
 const Integration = require('../../tools_registry/builtin_tools_integration');
+const ExportManager = require('../../src/renderer/modules/ExportManager');
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
   };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new Event('close'));
+  };
+});
+
+describe('Actions read-only genome views', () => {
+  function openView(id) {
+    const result = window.actionReference.open({ id });
+    const dialog = document.querySelector('.action-reference');
+    const button = dialog.querySelector('.action-local-button');
+    const output = dialog.querySelector('.action-local-sequence');
+    const status = dialog.querySelector('.action-local-status');
+    expect(output.hidden).toBe(true);
+    expect(button.closest('section').hidden).toBe(false);
+    button.click();
+    return { dialog, output, status, result };
+  }
+
+  it('requires a loaded sequence before switching off the plasmid view', () => {
+    const browser = {
+      currentChromosome: 'record',
+      currentSequence: {},
+      plasmidView: { setOpen: vi.fn() },
+    };
+    vi.stubGlobal('genomeBrowser', browser);
+    try {
+      expect(openView('linearize').status.textContent).toContain('Load a sequence record');
+      expect(browser.plasmidView.setOpen).not.toHaveBeenCalled();
+      browser.currentSequence = Object.freeze({ record: 'ATG' });
+      const { dialog } = openView('linearize');
+      expect(browser.plasmidView.setOpen).toHaveBeenCalledWith(false);
+      expect(dialog.open).toBe(false);
+      expect(browser.currentSequence.record).toBe('ATG');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('uses the annotated strand and explicit joined location for DNA and RNA previews', () => {
+    const feature = {
+      type: 'mRNA',
+      start: 1,
+      end: 9,
+      strand: -1,
+      genbankLocation: 'complement(join(1..3,7..9))',
+      genbankLocationBounds: [1, 9, -1],
+    };
+    const browser = {
+      currentChromosome: 'record',
+      currentSequence: Object.freeze({ record: 'TTTCCCCAT' }),
+      currentAnnotations: { record: [feature] },
+      selectedGene: { gene: feature },
+    };
+    browser.exportManager = Object.assign(Object.create(ExportManager.prototype), { genomeBrowser: browser });
+    vi.stubGlobal('genomeBrowser', browser);
+    try {
+      const { output } = openView('single_stranded');
+      expect(output.textContent).toBe('ATGAAA');
+      const rna = openView('rna');
+      expect(rna.output.textContent).toBe('AUGAAA');
+      expect(rna.status.textContent).toContain('6 nt');
+      expect(JSON.stringify(rna.result)).not.toContain('AUGAAA');
+      rna.dialog.close();
+      expect(output.textContent).toBe('');
+      expect(output.hidden).toBe(true);
+      browser.currentAnnotations.record = [];
+      const stale = openView('rna');
+      expect(stale.status.textContent).toContain('Select an RNA annotation');
+      expect(stale.output.hidden).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('derives a CDS preview using the record translation table and codon offset', () => {
+    const feature = { type: 'CDS', start: 1, end: 10, strand: 1, qualifiers: { codon_start: '2' } };
+    const browser = {
+      currentChromosome: 'record',
+      currentSequence: Object.freeze({ record: 'AATGTGATAA' }),
+      currentAnnotations: { record: [feature] },
+      selectedGene: { gene: feature },
+      getQualifierValue: (qualifiers, key) => qualifiers[key],
+      getTranslationOptions: vi.fn(() => ({ geneticCode: 4 })),
+    };
+    browser.exportManager = Object.assign(Object.create(ExportManager.prototype), { genomeBrowser: browser });
+    vi.stubGlobal('genomeBrowser', browser);
+    try {
+      expect(openView('protein').output.textContent).toBe('MW');
+      expect(browser.getTranslationOptions).toHaveBeenCalledWith(feature, 'record');
+      expect(openView('rna').status.textContent).toContain('Select an RNA annotation');
+      feature.qualifiers.pseudo = true;
+      const pseudo = openView('protein');
+      expect(pseudo.output.hidden).toBe(true);
+      expect(pseudo.status.textContent).toContain('Select a protein-coding CDS');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('Actions reference', () => {

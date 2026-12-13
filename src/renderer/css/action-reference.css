@@ -99,3 +99,17 @@
   border-radius: 6px;
   font-size: 13px;
 }
+.action-reference .action-local-view {
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid var(--border-color, #ccc);
+  border-radius: 8px;
+}
+.action-reference .action-local-button {
+  margin: 8px 0;
+}
+.action-reference .action-local-sequence {
+  max-height: 25vh;
+  overflow: auto;
+  user-select: text;
+}

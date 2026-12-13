@@ -1,5 +1,36 @@
 'use strict';
 
+const actionLocalViews = new Map([
+  [
+    'linearize',
+    {
+      label: 'Show linear genome view · 打开线性基因组视图',
+      help: 'Displays the current record in the genome tracks. The record keeps its original topology.',
+    },
+  ],
+  [
+    'single_stranded',
+    {
+      label: 'Preview selected strand · 预览选中的链',
+      help: 'Select a feature to preview the strand and location recorded in its annotation.',
+    },
+  ],
+  [
+    'rna',
+    {
+      label: 'Preview annotated RNA · 预览已注释 RNA',
+      help: 'Select an RNA feature such as mRNA, tRNA, or rRNA. The preview follows the annotated strand and joins.',
+    },
+  ],
+  [
+    'protein',
+    {
+      label: 'Preview CDS translation · 预览 CDS 翻译',
+      help: 'Select a CDS annotation. The preview uses its recorded translation or derives it using the genetic code and codon start.',
+    },
+  ],
+]);
+
 // The native menu and the renderer use the same stable topic ids.
 const actionReferenceTopics = [
   [
@@ -151,12 +182,51 @@ const actionReferenceTopics = [
     notes: true,
     virtualTests: true,
     localVideo: id === 'pcr_overview',
+    localView: actionLocalViews.get(id)?.label ?? null,
     sequenceExecution: false,
   },
 }));
 
 function actionSearchText(value) {
   return value.toLowerCase().replace(/®/g, '').replace(/[_·-]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function readSelectedAnnotation(id, browser, chromosome, sequence, feature) {
+  if (id === 'single_stranded') {
+    if (!feature) throw new Error('Select a feature in the current genome tab first.');
+    return {
+      sequence: browser.exportManager.extractFeatureSequence(sequence, feature),
+      label: 'Annotated strand, 5′ → 3′',
+    };
+  }
+  if (id === 'rna') {
+    if (
+      !/^(?:RNA|mRNA|tRNA|rRNA|ncRNA|tmRNA|misc_RNA|precursor_RNA|miRNA|lnc_RNA|scRNA|snRNA|snoRNA|transcript)$/i.test(
+        feature?.type || ''
+      )
+    ) {
+      throw new Error('Select an RNA annotation in the current genome tab first.');
+    }
+    return {
+      sequence: browser.exportManager.extractFeatureSequence(sequence, feature).replace(/t/gi, 'U'),
+      label: 'Annotated RNA, 5′ → 3′',
+    };
+  }
+  const qualifiers = feature?.qualifiers || {};
+  if (feature?.type?.toUpperCase() !== 'CDS' || qualifiers.pseudo || qualifiers.pseudogene) {
+    throw new Error('Select a protein-coding CDS in the current genome tab first.');
+  }
+  const annotation = String(browser.getQualifierValue(qualifiers, 'translation') || '').replace(/\s+/g, '');
+  const useRecordTable =
+    !/^[a-z*]+$/i.test(annotation) &&
+    !qualifiers.transl_table &&
+    !Object.hasOwn(feature, 'genbankCdsTranslationBeforeEdit');
+  const table = useRecordTable ? browser.getTranslationOptions(feature, chromosome).geneticCode : undefined;
+  return {
+    sequence: browser.exportManager.extractFeatureProtein(sequence, feature, table),
+    label: 'CDS protein',
+    unit: 'aa',
+  };
 }
 
 if (typeof module !== 'undefined') module.exports = actionReferenceTopics;
@@ -253,6 +323,48 @@ function createActionReference() {
   let activeId;
   let previewVersion = 0;
   let videoUrl;
+
+  function clearLocalView() {
+    dialog.querySelector('.action-local-status').textContent = '';
+    const output = dialog.querySelector('.action-local-sequence');
+    output.textContent = '';
+    output.hidden = true;
+  }
+
+  function showLocalView() {
+    clearLocalView();
+    const status = dialog.querySelector('.action-local-status');
+    const browser = window.genomeBrowser;
+    const chromosome = browser?.currentChromosome;
+    const sequence = browser?.currentSequence?.[chromosome];
+    if (!sequence) {
+      status.textContent = 'Load a sequence record in the current genome tab first.';
+      return;
+    }
+    try {
+      if (activeId === 'linearize') {
+        browser.plasmidView.setOpen(false);
+        dialog.close();
+        return;
+      }
+      const selected = browser.selectedGene?.gene;
+      const source = selected?._genbankSourceFeature || selected;
+      const feature = source && browser.currentAnnotations?.[chromosome]?.includes(source) ? source : null;
+      const result = readSelectedAnnotation(activeId, browser, chromosome, sequence, feature);
+      if (!result.sequence) throw new Error('No sequence is available for this selection.');
+      const previewLimit = 1200;
+      const preview = result.sequence.slice(0, previewLimit).toUpperCase();
+      status.textContent = `${chromosome} · ${result.label} · ${result.sequence.length.toLocaleString()} ${result.unit || 'nt'}`;
+      if (result.sequence.length > previewLimit) {
+        status.textContent += ` · Showing the first ${previewLimit.toLocaleString()}`;
+      }
+      const output = dialog.querySelector('.action-local-sequence');
+      output.textContent = preview.match(/[\s\S]{1,60}/g).join('\n');
+      output.hidden = false;
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  }
 
   function clearPreview() {
     previewVersion++;
@@ -362,6 +474,7 @@ function createActionReference() {
     dialog.onclose = () => {
       if (!dialog.open) {
         uiController?.abort();
+        clearLocalView();
         clearPreview();
       }
     };
@@ -403,15 +516,19 @@ function createActionReference() {
         dialog.className = 'action-reference';
         dialog.setAttribute('aria-label', 'Actions reference');
         dialog.innerHTML = `
-          <form method="dialog"><strong>Actions · Reference and reports</strong><button class="btn btn-secondary">Close</button></form>
+          <form method="dialog"><strong>Actions</strong><button class="btn btn-secondary">Close</button></form>
           <select class="action-topic" aria-label="Topic"></select>
           <div class="action-capabilities">
-            <strong>Reference only · 仅供查阅</strong>
             <div>Local reports, notes and virtual tests · 本地报告、笔记和虚拟测试</div>
-            <div>No sequence is created or changed. 不生成或修改序列。</div>
             <div class="video-hint">Import your own MP4 or WebM. 请导入本地视频，未内置教程。</div>
           </div>
           <p></p><p lang="zh"></p>
+          <section class="action-local-view" hidden>
+            <div class="action-local-help"></div>
+            <button type="button" class="btn btn-primary action-local-button"></button>
+            <div class="action-local-status" role="status"></div>
+            <pre class="action-local-sequence" data-selectable-text hidden></pre>
+          </section>
           <details class="action-tests">
             <summary>Safety simulator · 安全测试</summary>
             <small>Virtual records only. Each check verifies the result and record state. Files and sequences are never used.</small>
@@ -450,6 +567,7 @@ function createActionReference() {
           <button class="btn btn-secondary save-notes">Export notes</button>`;
         bindReports();
         bindSafetyTests();
+        dialog.querySelector('.action-local-button').onclick = showLocalView;
         const select = dialog.querySelector('select');
         const textarea = dialog.querySelector('textarea');
         for (const item of actionReferenceTopics) {
@@ -463,6 +581,11 @@ function createActionReference() {
       }
       activeId = id;
       const tutorial = topic.capabilities.localVideo;
+      const localView = actionLocalViews.get(id);
+      clearLocalView();
+      dialog.querySelector('.action-local-view').hidden = !localView;
+      dialog.querySelector('.action-local-button').textContent = localView?.label ?? '';
+      dialog.querySelector('.action-local-help').textContent = localView?.help ?? '';
       dialog.querySelector('.video-hint').hidden = !tutorial;
       dialog.querySelector('input[type=file]').accept = '.txt,.md,.csv,.tsv,.json' + (tutorial ? ',.mp4,.webm' : '');
       refreshReports(key);
