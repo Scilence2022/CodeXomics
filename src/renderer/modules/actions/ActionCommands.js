@@ -144,15 +144,13 @@ class ActionCommands {
       // Execute actions function
       executeActions: {
         name: 'executeActions',
-        description:
-          'Execute all pending actions and generate a modified GenBank file. Use auto_save=true for LLM/automated workflows to bypass save dialog.',
+        description: 'Request human approval for the entire pending edit queue and export a new GenBank file.',
         parameters: {
           type: 'object',
           properties: {
             auto_save: {
               type: 'boolean',
-              description:
-                'When true, automatically save the GenBank file without showing a save dialog. Essential for LLM/automated workflows. Default is false, but LLMs should always set this to true.',
+              description: 'Choose the output destination automatically. Human approval is still required.',
               default: false,
             },
             filename: {
@@ -162,8 +160,7 @@ class ActionCommands {
             },
             confirm: {
               type: 'boolean',
-              description:
-                'Confirm execution without user prompt (auto-resolves conflicts). Implied when auto_save is true.',
+              description: 'Deprecated. Execution always requires interactive human approval, including conflicts.',
               default: false,
             },
           },
@@ -600,12 +597,16 @@ class ActionCommands {
       success: true,
       totalActions: manager.actions.length,
       filteredActions: actions.length,
+      revision: window.ActionReview.revision(manager),
+      requiresHumanApproval: true,
       actions: actions.map(action => ({
         id: action.id,
         type: action.type,
         target: action.target,
         details: action.details,
         status: action.status,
+        origin: window.ActionReview.origin(action),
+        requestId: action.requestId,
         created: action.created,
         executionStart: action.executionStart,
         executionEnd: action.executionEnd,
@@ -679,9 +680,7 @@ class ActionCommands {
     if (filename) options.filename = filename;
     if (autoSave) {
       options['auto_save'] = true;
-      options.confirm = true; // auto_save implies auto-resolve conflicts
     }
-    if (confirm) options.confirm = true;
 
     console.log(`🔍 [TRACE-EXECUTE_ACTIONS] functionExecuteActions 构建options | options=${JSON.stringify(options)}`);
 

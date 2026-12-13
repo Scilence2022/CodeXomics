@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-13T05:17:22.518Z",
-  "registryHash": "dcc4cdfc53f70c56793598b98d8eb2f0a36b46cbd566c1bd9f10dad72eea829a",
+  "generatedAt": "2026-12-13T16:47:19.314Z",
+  "registryHash": "b9d148b136ebce9e892131b3ce03177513e99b64670cfb45bc3e4cf77581115b",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -23568,7 +23568,7 @@
         "properties": {
           "auto_save": {
             "type": "boolean",
-            "description": "When true, automatically save the generated GenBank file without showing a save dialog prompt. This is essential for LLM/automated workflows where interactive dialogs would block execution. When false or omitted, a save dialog will be shown. Default is false for backward compatibility, but LLMs should always set this to true.",
+            "description": "Select the output path automatically. A person must still review and approve the entire queue.",
             "default": false
           },
           "filename": {
@@ -23577,7 +23577,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "Confirm execution without additional user prompt (auto-resolves conflicts). Implied when auto_save is true.",
+            "description": "Deprecated. Execution always requires interactive human approval, including conflicts.",
             "default": false
           }
         },
@@ -50620,7 +50620,7 @@
         "properties": {
           "auto_save": {
             "type": "boolean",
-            "description": "When true, automatically save the generated GenBank file without showing a save dialog prompt. This is essential for LLM/automated workflows where interactive dialogs would block execution. When false or omitted, a save dialog will be shown. Default is false for backward compatibility, but LLMs should always set this to true.",
+            "description": "Select the output path automatically. A person must still review and approve the entire queue.",
             "default": false
           },
           "filename": {
@@ -50629,7 +50629,7 @@
           },
           "confirm": {
             "type": "boolean",
-            "description": "Confirm execution without additional user prompt (auto-resolves conflicts). Implied when auto_save is true.",
+            "description": "Deprecated. Execution always requires interactive human approval, including conflicts.",
             "default": false
           }
         },

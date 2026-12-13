@@ -57,6 +57,7 @@ function createManager(sequence, features = []) {
   };
 
   const manager = new ActionManager(genomeBrowser);
+  manager.showConflictResolutionDialog = vi.fn(async () => true);
   manager.updateActionListUI = vi.fn();
   manager.updateStats = vi.fn();
   manager.notifyActionsTrackUpdate = vi.fn();
@@ -842,9 +843,10 @@ describe('Edit Queue regression coverage', () => {
     await manager.functionDeleteSequence({ chromosome: 'chr1', start: 2, end: 3 });
     await manager.functionDeleteSequence({ chromosome: 'chr1', start: 3, end: 4 });
     let confirm;
-    manager.showConflictResolutionDialog = () => new Promise(resolve => {
-      confirm = resolve;
-    });
+    manager.showConflictResolutionDialog = () =>
+      new Promise(resolve => {
+        confirm = resolve;
+      });
 
     const pending = manager.executeAllActionsInternal();
     const concurrent = await manager.executeAllActionsInternal({ saveFile: '/tmp/concurrent-edits.gbk' });
@@ -875,16 +877,170 @@ describe('Edit Queue regression coverage', () => {
 
   it('renders imported descriptions as text and only exposes working row controls', () => {
     const { manager } = createManager('ACGT');
-    document.body.innerHTML = manager.renderActionItem({
-      id: 1,
-      status: 'pending',
-      type: 'delete_sequence',
-      target: 'chr1:1-1',
-      details: '<img src=x onerror="alert(1)">',
-    }, 0);
+    document.body.innerHTML = manager.renderActionItem(
+      {
+        id: 1,
+        status: 'pending',
+        type: 'delete_sequence',
+        target: 'chr1:1-1',
+        details: '<img src=x onerror="alert(1)">',
+      },
+      0
+    );
 
     expect(document.querySelector('.action-details').textContent).toBe('<img src=x onerror="alert(1)">');
     expect(document.querySelector('img')).toBeNull();
     expect([...document.querySelectorAll('.action-controls button')].map(button => button.title)).toEqual(['Remove']);
+  });
+});
+
+describe('Queue approval and audit', () => {
+  it.each([{ auto_save: true, confirm: true }, { saveFile: '/tmp/request.gbk' }])(
+    'requires review despite %j',
+    async options => {
+      const { manager } = createManager('ACGT');
+      await manager.functionDeleteSequence({ chromosome: 'chr1', start: 1, end: 2 });
+      await manager.functionDeleteSequence({ chromosome: 'chr1', start: 2, end: 3 });
+      manager.showConflictResolutionDialog.mockResolvedValue(false);
+      expect(await manager.executeAllActions(options)).toMatchObject({
+        saved: false,
+        outcome: 'Cancelled',
+        processedActions: 0,
+      });
+      expect(manager.showConflictResolutionDialog.mock.calls[0][0].conflicts).toHaveLength(1);
+      expect(manager.queueAudit[0].origins).toEqual(['AI / tool', 'AI / tool']);
+      expect(manager.actions).toHaveLength(2);
+      expect(window.electronAPI.writeFile).not.toHaveBeenCalled();
+    }
+  );
+
+  it('rejects a changed description after approval and never writes output', async () => {
+    const { manager } = createManager('ACGT');
+    await manager.functionDeleteSequence({ chromosome: 'chr1', start: 1, end: 2 });
+    manager.showConflictResolutionDialog.mockImplementation(() => {
+      manager.actions[0].details = 'changed';
+      return true;
+    });
+    const result = await manager.executeAllActions({ saveFile: '/tmp/revision.gbk' });
+    expect(result.message).toContain('changed during confirmation');
+    expect(result.saved).toBe(false);
+    expect(window.electronAPI.writeFile).not.toHaveBeenCalled();
+  });
+
+  it('keeps the queue after a write failure and distinguishes processed from saved', async () => {
+    const { manager } = createManager('ACGT');
+    await manager.functionDeleteSequence({ chromosome: 'chr1', start: 1, end: 2 });
+    window.electronAPI.writeFile.mockResolvedValue({ success: false, error: 'write refused' });
+    expect(await manager.executeAllActions({ saveFile: '/tmp/failure.gbk' })).toMatchObject({
+      outcome: 'Failed',
+      processedActions: 1,
+      savedActions: 0,
+      saved: false,
+    });
+    expect(manager.actions).toHaveLength(1);
+    expect(manager.actionHistory).toHaveLength(0);
+  });
+
+  it('honors cancellation before writing and cleans up progress', async () => {
+    const { manager } = createManager('ACGT');
+    await manager.functionDeleteSequence({ chromosome: 'chr1', start: 1, end: 2 });
+    const progress = manager.showExecutionProgress.bind(manager);
+    manager.showExecutionProgress = (...args) => {
+      progress(...args);
+      document.querySelector('#actionProgress button').click();
+    };
+    expect(await manager.executeAllActions({ saveFile: '/tmp/cancel.gbk' })).toMatchObject({
+      outcome: 'Cancelled',
+      saved: false,
+    });
+    expect(window.electronAPI.writeFile).not.toHaveBeenCalled();
+    expect(document.getElementById('actionProgress')).toBeNull();
+    expect(manager.actions).toHaveLength(1);
+  });
+
+  it('does not grant approval to an imported document or replace the clipboard', async () => {
+    const { manager, genomeBrowser } = createManager('ACGT');
+    genomeBrowser.loadedGenomeSourceSha256 = 'first';
+    await manager.functionDeleteSequence({ chromosome: 'chr1', start: 1, end: 2 });
+    const store = window.ActionQueueStore;
+    const data = JSON.parse(JSON.stringify(store.document(manager)));
+    data.clipboard = { secret: true };
+    data.actions[0].approvedBy = 'user';
+    expect(store.inspect(manager, data).duplicates).toBe(1);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    try {
+      store.restore(manager, data);
+      expect(manager.actions).toHaveLength(1);
+      store.restore(manager, data);
+      expect(manager.actions[1]).toMatchObject({ origin: 'imported', status: 'pending' });
+      expect(manager.actions[1].approvedBy).toBeUndefined();
+      expect(manager.clipboard).toBeNull();
+      genomeBrowser.loadedGenomeSourceSha256 = 'second';
+      expect(() => store.restore(manager, data)).toThrow(/mismatch/);
+      expect(() => store.inspect(manager, { version: '99', actions: [] })).toThrow(/Invalid/);
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it('persists recovery only after opt-in and isolates plans by file identity', async () => {
+    const { manager, genomeBrowser } = createManager('ACGT');
+    const store = window.ActionQueueStore;
+    genomeBrowser.loadedGenomeSourceSha256 = 'draft-test';
+    const key = store.key(manager);
+    try {
+      await manager.functionDeleteSequence({ chromosome: 'chr1', start: 1, end: 2 });
+      store.sync(manager);
+      expect(store.read(manager)).toHaveLength(0);
+      manager.draftKey = key;
+      manager.draftName = 'test';
+      store.sync(manager);
+      store.save(manager, 'saved');
+      expect(store.read(manager)).toHaveLength(2);
+      manager.actions = [];
+      store.sync(manager);
+      expect(store.read(manager).map(p => p.name)).toEqual(['saved']);
+      genomeBrowser.loadedGenomeSourceSha256 = 'second';
+      store.sync(manager);
+      expect(manager.draftKey).toBeNull();
+      expect(store.read(manager)).toHaveLength(0);
+    } finally {
+      window.localStorage.removeItem(key);
+    }
+  });
+});
+
+describe('Queue workspace controls', () => {
+  it('filters without changing the full review set, escapes untrusted details and removes only selected rows', async () => {
+    const { manager, genomeBrowser } = createManager('ACGT');
+    const html = fs.readFileSync(path.join(repoRoot, 'src/renderer/index.html'), 'utf8');
+    document.body.innerHTML = html.slice(
+      html.indexOf('<div id="actionListModal"'),
+      html.indexOf('<div id="sessionCheckpointsModal"')
+    );
+    delete manager.updateActionListUI;
+    genomeBrowser.chatManager = { conversationState: { currentRequestId: 'request-1' } };
+    await manager.functionDeleteSequence({ chromosome: 'chr1', start: 1, end: 2 });
+    manager.addAction('copy_sequence', 'Example', '<img src=x>');
+    const origin = document.getElementById('queueOrigin');
+    origin.value = 'AI / tool';
+    origin.onchange();
+    expect(document.querySelectorAll('.queue-row')).toHaveLength(1);
+    expect(document.getElementById('actionListContent').textContent).toContain('request-1');
+    manager.showConflictResolutionDialog.mockResolvedValue(false);
+    await manager.executeAllActions();
+    expect(manager.showConflictResolutionDialog.mock.calls[0][0].actions).toHaveLength(2);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      document.querySelector('.queue-row input').click();
+      document.getElementById('queueRemove').click();
+      expect(manager.actions).toHaveLength(1);
+      origin.value = '';
+      origin.onchange();
+      expect(document.querySelector('.queue-row img')).toBeNull();
+      expect(document.querySelector('.queue-row').textContent).toContain('<img src=x>');
+    } finally {
+      confirm.mockRestore();
+    }
   });
 });
