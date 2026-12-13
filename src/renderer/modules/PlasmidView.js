@@ -94,7 +94,6 @@ class PlasmidView {
     this.pan = { x: 0, y: 0 };
     this.hiddenFeatureTypes = new Set();
     this.confirmedRecords = new WeakMap();
-    this.expanded = false;
     this.activeTab = 'enzymes';
     this.featureSearch = '';
     this.featureTypeFilter = 'all';
@@ -143,7 +142,6 @@ class PlasmidView {
       'plasmidMapRotateCCW',
       'plasmidMapReset',
       'plasmidMapExportSvg',
-      'plasmidExpandToggle',
       'plasmidResetDisplaySettings',
       'plasmidStatistics',
       'plasmidRecordStat',
@@ -275,14 +273,6 @@ class PlasmidView {
     });
 
     el.plasmidAddPrimer?.addEventListener('click', () => browser.showAddFeatureModal('primer'));
-
-    el.plasmidExpandToggle?.addEventListener('click', () => {
-      this.expanded = !this.expanded;
-      el.plasmidView?.classList.toggle('is-expanded', this.expanded);
-      el.plasmidExpandToggle.setAttribute('aria-pressed', String(this.expanded));
-      const icon = el.plasmidExpandToggle.querySelector('i');
-      if (icon) icon.className = this.expanded ? 'fas fa-compress-alt' : 'fas fa-expand-alt';
-    });
 
     for (const [key, [id]] of Object.entries(PlasmidView.DISPLAY_TOGGLES)) {
       el[id]?.addEventListener('change', event => {
@@ -771,7 +761,6 @@ class PlasmidView {
     if (el.plasmidTopologyControl) el.plasmidTopologyControl.hidden = Boolean(isGenBank);
     if (el.plasmidCircular) el.plasmidCircular.checked = circular;
     if (el.plasmidViewBody) el.plasmidViewBody.hidden = !circular;
-    if (el.plasmidExpandToggle) el.plasmidExpandToggle.hidden = !circular;
     if (!circular) {
       this._clearMapGestures();
       el.plasmidEnzymeFilterPopover?.hidePopover?.();
