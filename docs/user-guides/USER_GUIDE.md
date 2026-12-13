@@ -166,7 +166,7 @@ display a warning. Previously saved keys remain available when the OS store reco
 File → Load File → Genome File
 ```
 
-The source checkout includes `test_data/ECOLI.gbk` as a sample genome. See the [format table](GETTING_STARTED.md#load-data) for reference and supporting files.
+The source checkout includes `test_data/ECOLI.gbk` as a sample genome. For a plasmid, choose **File → Load File → Plasmid File** to open it straight in the circular map. See the [format table](GETTING_STARTED.md#load-data) for reference and supporting files.
 
 #### 3. Start Exploring
 
@@ -370,7 +370,7 @@ Tools → Export → GFF/BED
 
 ### Sequence Editing
 
-For an annotated circular record, use the **Genome / Plasmid** switch in the sequence toolbar, choose **View → Toggle Plasmid Map**, or enable **Show Circular Map** in the existing **Display → Plasmid Map** panel. For a FASTA record, open the map and explicitly mark the record as circular in the same panel. The circular map draws directional feature arrows across collision-free concentric lanes, coordinate scale ticks, radial callout labels, restriction enzyme cut sites, bound primers, and an optional inner GC% ring. Display also contains the layer, color, rotation, zoom, and annotation-navigation controls. Click any feature, enzyme cut site, primer, or backbone coordinate—or drag along the backbone ring—to navigate and select bases in the linear view.
+To open a plasmid directly in its circular map, choose **File → Load File → Plasmid File** (or **Plasmid File** in the workspace **Load File** dropdown). It loads the GenBank or FASTA record and switches to the plasmid view; a FASTA record, which declares no topology, is marked as circular. For a record that is already open, use the **Genome / Plasmid** switch in the sequence toolbar, choose **View → Toggle Plasmid Map**, or enable **Show Circular Map** in the existing **Display → Plasmid Map** panel. For a FASTA record opened another way, open the map and explicitly mark the record as circular in the same panel. The circular map draws directional feature arrows across collision-free concentric lanes, coordinate scale ticks, radial callout labels, restriction enzyme cut sites, bound primers, and an optional inner GC% ring. Display also contains the layer, color, rotation, zoom, and annotation-navigation controls. Click any feature, enzyme cut site, primer, or backbone coordinate—or drag along the backbone ring—to navigate and select bases in the linear view.
 
 Feature and primer clicks open the existing **Inspect → Gene Details** or **Primer Details** panel, so qualifiers, annotation editing, notes, sequence copying, and translation use the same tools as linear-track selections. Compound annotations retain their original GenBank location and offer a separate jump button for each local segment. Choose **View → Show Plasmid Analysis Panel** to open **Explore → Plasmid Analysis**. Its **Enzymes**, **Digest**, and **Primers** tabs provide circular-aware restriction sites (including unique cutters, common cloning sets, and Type IIS/Golden Gate enzymes), virtual circular digests with an inline agarose gel, and bound-primer navigation. Use **File → Export As** for **Current Plasmid (GenBank)**, **Plasmid Map (SVG)**, or **Plasmid Map (PNG)**; the same exports are available in the workspace Export As dropdown. Add annotations and manage base edits through the existing Sequence Editing menu and Edit Queue.
 

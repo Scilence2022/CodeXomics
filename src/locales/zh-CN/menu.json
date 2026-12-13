@@ -170,6 +170,7 @@
     "Open (New Window)": "在新窗口中打开",
     "Load File": "加载文件",
     "Genome File...": "基因组文件…",
+    "Plasmid File...": "质粒文件…",
     "Annotation (Merge)...": "注释（合并）…",
     "Annotation (New Track)...": "注释（新建轨道）…",
     "Variant File...": "变异文件…",

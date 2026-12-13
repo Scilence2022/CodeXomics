@@ -84,6 +84,16 @@ describe('Menu Builder Module', () => {
     expect(indexHtml).not.toContain('class="plasmid-inspector"');
   });
 
+  it('offers a Plasmid File entry in the main menu and the workspace Load File dropdown', () => {
+    expect(content).toContain("label: 'Plasmid File...'");
+    expect(content).toContain("sendToCurrentMainWindow('menu-load-plasmid')");
+    expect(indexHtml).toContain('id="openPlasmidBtn"');
+    expect(indexHtml).toContain('data-i18n="common:workspace.plasmidFile"');
+    expect(rendererContent).toContain("ipcRenderer.on('menu-load-plasmid'");
+    expect(rendererContent).toContain("getElementById('openPlasmidBtn')");
+    expect(rendererContent.match(/openSpecificFileType\('plasmid'\)/g)).toHaveLength(2);
+  });
+
   it('Sequence Editing menu should include reverse-complement paste and insert items', () => {
     expect(content).toContain("label: 'Paste Reverse Complement'");
     expect(content).toContain("'action-paste-sequence-reverse'");

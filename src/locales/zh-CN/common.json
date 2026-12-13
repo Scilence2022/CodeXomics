@@ -102,6 +102,7 @@
     "benchmark": "基准测试",
     "load": "加载文件",
     "genomeFile": "基因组文件",
+    "plasmidFile": "质粒文件",
     "annotationFile": "注释文件",
     "variantFile": "变异文件",
     "readsFile": "读段文件",

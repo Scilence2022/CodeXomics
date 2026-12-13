@@ -102,6 +102,7 @@
     "benchmark": "Benchmark",
     "load": "Load File",
     "genomeFile": "Genome File",
+    "plasmidFile": "Plasmid File",
     "annotationFile": "Annotation File",
     "variantFile": "Variant File",
     "readsFile": "Reads File",

@@ -294,6 +294,12 @@ for (const platform of ['darwin', 'win32', 'linux']) {
       expect(options[0].filters[0].extensions).toEqual(expect.arrayContaining(['gff3', 'gbff', 'fna', 'bw', 'wig']));
     });
 
+    it('lists the plasmid entry next to the genome file in Load File', () => {
+      const h = harness(platform);
+      const labels = h.find('Load File').submenu.items.map(item => item.label);
+      expect(labels.indexOf('Plasmid File...')).toBe(labels.indexOf('Genome File...') + 1);
+    });
+
     it('routes project creation and loading through the readiness-aware dispatcher', async () => {
       const h = harness(platform);
       await h.find('New Project').click();
@@ -330,6 +336,7 @@ describe('Project menu readiness', () => {
 describe('Main-menu renderer routes', () => {
   const routes = [
     ['menu-load-genome', 'fileManager', 'openSpecificFileType', ['genome']],
+    ['menu-load-plasmid', 'fileManager', 'openSpecificFileType', ['plasmid']],
     ['menu-load-annotation-merge', 'fileManager', 'openSpecificFileType', ['annotation', { mergeWithExisting: true }]],
     ['menu-load-annotation-new', 'fileManager', 'openSpecificFileType', ['annotation', { mergeWithExisting: false }]],
     ['menu-load-variant', 'fileManager', 'openSpecificFileType', ['variant']],

@@ -66,7 +66,7 @@ Provider tabs include OpenAI, Anthropic, Google, DeepSeek, SiliconFlow, OpenRout
 
 ## Load Data
 
-Load the reference with **File → Load File → Genome File**, then choose the corresponding **Load File** entry for each supporting dataset.
+Load the reference with **File → Load File → Genome File**, or with **Plasmid File** to open a plasmid straight in its circular map, then choose the corresponding **Load File** entry for each supporting dataset.
 
 | Data type           | Formats and entry points                                                                                                     |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
