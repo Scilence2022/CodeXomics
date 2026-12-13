@@ -1176,6 +1176,14 @@ class ChatManager {
     return chatModules.WorkspaceFileService.initializeWorkingDirectory(this);
   }
 
+  listActionTopics(parameters = {}) {
+    return window.actionReference.list(parameters);
+  }
+
+  openActionTopic(parameters = {}) {
+    return window.actionReference.open(parameters);
+  }
+
   /**
    * List all available tools in the system
    * @param {Object} parameters - Optional parameters
@@ -7686,6 +7694,8 @@ ${coreTools}
       export_data: () => this.exportData(parameters),
       set_working_directory: () => this.setWorkingDirectory(parameters),
       list_available_tools: () => this.listAvailableTools(parameters),
+      list_action_topics: () => this.listActionTopics(parameters),
+      open_action_topic: () => this.openActionTopic(parameters),
       list_skills: () => this.listSkills(parameters),
       get_skill: () => this.getSkill(parameters),
       download_internet_file: () => this.downloadInternetFile(parameters),

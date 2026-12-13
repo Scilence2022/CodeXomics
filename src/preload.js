@@ -186,6 +186,7 @@ const allowedListenChannels = [
   'open-console-logger',
   'configure-llms',
   'configure-external-tools',
+  'open-action-reference',
   'open-enzyme-browser',
   'open-dna-marker-browser',
   'open-gel-electrophoresis',

@@ -1850,6 +1850,10 @@ class GenomeBrowser {
       this.showExternalToolsModal();
     });
 
+    ipcRenderer.on('open-action-reference', (event, id) => {
+      window.actionReference.open({ id });
+    });
+
     ipcRenderer.on('open-enzyme-browser', () => {
       this.showEnzymeBrowserModal();
     });

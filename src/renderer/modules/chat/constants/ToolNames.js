@@ -232,6 +232,8 @@ const TOOL_NAMES = {
   SYSTEM: {
     SET_WORKING_DIRECTORY: 'set_working_directory',
     LIST_AVAILABLE_TOOLS: 'list_available_tools',
+    LIST_ACTION_TOPICS: 'list_action_topics',
+    OPEN_ACTION_TOPIC: 'open_action_topic',
     LIST_SKILLS: 'list_skills',
     GET_SKILL: 'get_skill',
     SWITCH_UI_STYLE: 'switch_ui_style',

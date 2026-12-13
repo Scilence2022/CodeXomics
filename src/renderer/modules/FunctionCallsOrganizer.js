@@ -67,6 +67,8 @@ class FunctionCallsOrganizer {
           'clear_highlights',
           'view_markdown_file',
           'list_available_tools',
+          'list_action_topics',
+          'open_action_topic',
           'list_skills',
           'get_skill',
           'add_task',

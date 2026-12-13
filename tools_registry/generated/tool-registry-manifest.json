@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-11T06:58:17.338Z",
-  "registryHash": "8bff1d21c43833151987751b94d56d0cb13e860bda634aa13bcae1e38bcb9a10",
+  "generatedAt": "2026-12-13T01:25:01.952Z",
+  "registryHash": "f15afecca46bf39e94ddb7af7df7ac9de8305285456632ad5c3418827e54f0d0",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 218,
-    "appTools": 218,
+    "tools": 220,
+    "appTools": 220,
     "userTools": 0,
-    "uniqueTools": 218,
+    "uniqueTools": 220,
     "categories": 18,
-    "builtInTools": 185,
+    "builtInTools": 187,
     "diagnostics": 0
   },
   "categories": {
@@ -182,9 +182,10 @@
           "environment_setup",
           "system_configuration",
           "interface_controls",
-          "agent_skills"
+          "agent_skills",
+          "action_reference"
         ],
-        "tools_count": 17
+        "tools_count": 19
       },
       "benchmark": {
         "name": "Benchmark Management",
@@ -24578,6 +24579,71 @@
       }
     },
     {
+      "name": "list_action_topics",
+      "version": "1.0.0",
+      "description": "Search the Actions reference by title, group or id. Returns ids and conceptual descriptions only.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "actions reference",
+        "action topics",
+        "cloning",
+        "PCR",
+        "ligation",
+        "mutagenesis",
+        "assembly",
+        "克隆",
+        "诱变",
+        "组装"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Optional English or Chinese search text"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returns": {
+        "success": "boolean - Whether the request succeeded",
+        "topics": "array - Matching reference topics"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/list_action_topics.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listActionTopics"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "list_action_topics",
+        "method": "listActionTopics",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
       "name": "list_available_tools",
       "version": "1.0.0",
       "description": "List all available tools in the system, organized by category. Use this to discover what functionality is available or to get help with available commands.",
@@ -24859,6 +24925,73 @@
       "builtin": {
         "name": "list_skills",
         "method": "listSkills",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "open_action_topic",
+      "version": "1.0.0",
+      "description": "Open an Actions reference topic in the current window by id from list_action_topics. No sequence changes or access to personal notes.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "actions reference",
+        "action topics",
+        "cloning",
+        "PCR",
+        "ligation",
+        "mutagenesis",
+        "assembly",
+        "克隆",
+        "诱变",
+        "组装"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Exact topic id returned by list_action_topics"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "returns": {
+        "success": "boolean - Whether the request succeeded",
+        "topic": "object - Opened reference topic"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/open_action_topic.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "openActionTopic"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "open_action_topic",
+        "method": "openActionTopic",
         "category": "system",
         "type": "built-in",
         "priority": 1,
@@ -51258,6 +51391,71 @@
         "source": "builtin_tools_map"
       }
     },
+    "list_action_topics": {
+      "name": "list_action_topics",
+      "version": "1.0.0",
+      "description": "Search the Actions reference by title, group or id. Returns ids and conceptual descriptions only.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "actions reference",
+        "action topics",
+        "cloning",
+        "PCR",
+        "ligation",
+        "mutagenesis",
+        "assembly",
+        "克隆",
+        "诱变",
+        "组装"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Optional English or Chinese search text"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returns": {
+        "success": "boolean - Whether the request succeeded",
+        "topics": "array - Matching reference topics"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/list_action_topics.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listActionTopics"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "list_action_topics",
+        "method": "listActionTopics",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "list_available_tools": {
       "name": "list_available_tools",
       "version": "1.0.0",
@@ -51540,6 +51738,73 @@
       "builtin": {
         "name": "list_skills",
         "method": "listSkills",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "open_action_topic": {
+      "name": "open_action_topic",
+      "version": "1.0.0",
+      "description": "Open an Actions reference topic in the current window by id from list_action_topics. No sequence changes or access to personal notes.",
+      "category": "system",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "actions reference",
+        "action topics",
+        "cloning",
+        "PCR",
+        "ligation",
+        "mutagenesis",
+        "assembly",
+        "克隆",
+        "诱变",
+        "组装"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Exact topic id returned by list_action_topics"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "returns": {
+        "success": "boolean - Whether the request succeeded",
+        "topic": "object - Opened reference topic"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/open_action_topic.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "openActionTopic"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "open_action_topic",
+        "method": "openActionTopic",
         "category": "system",
         "type": "built-in",
         "priority": 1,
@@ -54210,6 +54475,26 @@
       "source": "builtin_tools_map"
     },
     {
+      "name": "list_action_topics",
+      "method": "listActionTopics",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "open_action_topic",
+      "method": "openActionTopic",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
       "name": "list_skills",
       "method": "listSkills",
       "category": "system",
@@ -56055,6 +56340,26 @@
     "list_available_tools": {
       "name": "list_available_tools",
       "method": "listAvailableTools",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "list_action_topics": {
+      "name": "list_action_topics",
+      "method": "listActionTopics",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "open_action_topic": {
+      "name": "open_action_topic",
+      "method": "openActionTopic",
       "category": "system",
       "type": "built-in",
       "priority": 1,

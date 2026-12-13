@@ -1,0 +1,25 @@
+name: open_action_topic
+version: 1.0.0
+description: 'Open an Actions reference topic in the current window by id from list_action_topics. No sequence changes or access to personal notes.'
+category: system
+surfaces: [chatbox]
+keywords: [actions reference, action topics, cloning, PCR, ligation, mutagenesis, assembly, 克隆, 诱变, 组装]
+priority: 1
+execution:
+  type: client
+  timeout: 10000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    id:
+      type: string
+      description: 'Exact topic id returned by list_action_topics'
+  required: [id]
+  additionalProperties: false
+returns:
+  success: boolean - Whether the request succeeded
+  topic: object - Opened reference topic
