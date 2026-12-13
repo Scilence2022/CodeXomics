@@ -207,6 +207,7 @@ const allowedListenChannels = [
   'open-recent-project',
   'clear-recent-projects',
   'menu-load-genome',
+  'menu-load-plasmid',
   'menu-load-annotation-merge',
   'menu-load-annotation-new',
   'menu-load-variant',

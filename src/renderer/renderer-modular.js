@@ -1086,6 +1086,9 @@ class GenomeBrowser {
     document
       .getElementById('openGenomeBtn')
       .addEventListener('click', () => this.fileManager.openSpecificFileType('genome'));
+    document
+      .getElementById('openPlasmidBtn')
+      .addEventListener('click', () => this.fileManager.openSpecificFileType('plasmid'));
     // Annotation file action handler: single entry that asks merge vs. new track when a genome is loaded
     document.getElementById('openAnnotationBtn').addEventListener('click', () => {
       this.uiManager.openAnnotationFileWithChoice();
@@ -2135,6 +2138,9 @@ class GenomeBrowser {
     // Handle main menu Load File actions
     ipcRenderer.on('menu-load-genome', () => {
       this.fileManager.openSpecificFileType('genome');
+    });
+    ipcRenderer.on('menu-load-plasmid', () => {
+      this.fileManager.openSpecificFileType('plasmid');
     });
     ipcRenderer.on('menu-load-annotation-merge', () => {
       this.fileManager.openSpecificFileType('annotation', { mergeWithExisting: true });

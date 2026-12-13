@@ -514,6 +514,73 @@ describe('Plasmid view', () => {
     expect(browser.sourceFeatures.CONTIG.topology).toBeUndefined();
   });
 
+  it('opens a record loaded as a plasmid in the map, marking only FASTA records circular', async () => {
+    const browser = await parse(fixture);
+    const { view, activateTab } = attachView(browser);
+    browser.selectChromosome('LINE');
+    view.refresh();
+    expect(view.openLoadedPlasmid()).toBe(false);
+    expect(browser.sourceFeatures.LINE.topology).toBe('linear');
+    expect(browser.showNotification).toHaveBeenCalledWith(
+      'Load a circular GenBank record or a FASTA record first.',
+      'info'
+    );
+    expect(el('plasmidView').hidden).toBe(true);
+
+    browser.selectChromosome('CIRCLE');
+    view.refresh();
+    expect(view.openLoadedPlasmid()).toBe(true);
+    expect(el('plasmidView').hidden).toBe(false);
+    expect(el('genomeViewer').hidden).toBe(true);
+    expect(browser.sourceFeatures.CIRCLE.topology).toBe('circular');
+    expect(browser.refreshCurrentView).toHaveBeenCalled();
+    expect(browser.uiManager.showPanel).toHaveBeenCalledWith('plasmidDisplaySection');
+    activateTab(1);
+    expect(el('plasmidView').hidden).toBe(true);
+    activateTab(0);
+    expect(el('plasmidView').hidden).toBe(false);
+
+    activateTab(1);
+    browser.genbankRecords = new Map();
+    browser.sourceFeatures = {};
+    view.refresh();
+    expect(el('plasmidView').hidden).toBe(true);
+    expect(view.openLoadedPlasmid()).toBe(true);
+    expect(browser.sourceFeatures.CIRCLE.topology).toBe('circular');
+    expect(el('plasmidView').hidden).toBe(false);
+    expect(el('plasmidViewBody').hidden).toBe(false);
+    expect(el('plasmidCircular').checked).toBe(true);
+    expect(el('exportPlasmidSvgBtn').disabled).toBe(false);
+  });
+
+  it('loads a plasmid file as a sequence record and switches to the map only after a successful import', async () => {
+    const browser = { uiManager: { closeFileDropdown: vi.fn() } };
+    const loader = Object.create(FileManager.prototype);
+    Object.assign(loader, {
+      genomeBrowser: browser,
+      showOpenFileDialog: vi.fn(async () => ({ canceled: false, filePaths: ['/fixtures/pUC19.gb'] })),
+      loadFile: vi.fn(async () => ({ success: true, status: 'loaded' })),
+    });
+    browser.plasmidView = { openLoadedPlasmid: vi.fn() };
+
+    await loader.openSpecificFileType('plasmid');
+    expect(browser.uiManager.closeFileDropdown).toHaveBeenCalled();
+    expect(loader.showOpenFileDialog).toHaveBeenCalledWith('plasmid', {});
+    expect(loader.loadFile).toHaveBeenCalledWith('/fixtures/pUC19.gb', { expectedGenomeFormat: 'auto' });
+    expect(browser.plasmidView.openLoadedPlasmid).toHaveBeenCalledOnce();
+
+    loader.loadFile.mockResolvedValueOnce({ success: false, status: 'failed' });
+    await loader.openSpecificFileType('plasmid');
+    expect(browser.plasmidView.openLoadedPlasmid).toHaveBeenCalledOnce();
+
+    const options = loader.getOpenDialogOptions('plasmid');
+    expect(options.title).toBe('Open Plasmid File');
+    expect(options.properties).toEqual(['openFile']);
+    expect(options.filters[0].extensions).toEqual(
+      expect.arrayContaining(['gb', 'gbk', 'gbff', 'genbank', 'fasta', 'fa', 'fas', 'fna'])
+    );
+  });
+
   it('uses shared feature inspection and saves only its record with the original compound coordinates', async () => {
     const browser = await parse(fixture);
     const { view } = attachView(browser);

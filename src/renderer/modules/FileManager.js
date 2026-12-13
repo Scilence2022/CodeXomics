@@ -77,6 +77,10 @@ class FileManager {
         { name: 'Genome Sequence Files', extensions: ['fasta', 'fa', 'fas', 'fna', 'gb', 'gbk', 'gbff', 'genbank'] },
         { name: 'All Files', extensions: ['*'] },
       ],
+      plasmid: [
+        { name: 'Plasmid Files', extensions: ['gb', 'gbk', 'gbff', 'genbank', 'fasta', 'fa', 'fas', 'fna'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
       annotation: [
         { name: 'Annotation Files', extensions: ['gff', 'gff3', 'gtf', 'bed'] },
         { name: 'All Files', extensions: ['*'] },
@@ -186,6 +190,8 @@ class FileManager {
         await this.loadOperonFile(filePaths[0]);
       } else if (fileType === 'blast') {
         await this.loadBlastResultsFile(filePaths[0]);
+      } else if (fileType === 'plasmid') {
+        await this.loadPlasmidFile(filePaths[0], options);
       } else {
         await this.loadFile(filePaths[0], options);
       }
@@ -193,6 +199,12 @@ class FileManager {
       console.error('Error selecting file:', error);
       this.genomeBrowser.updateStatus(`Failed to select file: ${error.message}`, 'error');
     }
+  }
+
+  async loadPlasmidFile(filePath, options = {}) {
+    const result = await this.loadFile(filePath, { ...options, expectedGenomeFormat: 'auto' });
+    if (result?.success) this.genomeBrowser.plasmidView?.openLoadedPlasmid();
+    return result;
   }
 
   /**

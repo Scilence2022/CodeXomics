@@ -612,6 +612,20 @@ class PlasmidView {
     return this.setOpen(!this.elements.plasmidView || this.elements.plasmidView.hidden, { revealControls: true });
   }
 
+  // A record opened as a plasmid goes straight to the map. FASTA declares no
+  // topology, so that record is circular; a GenBank record keeps its own.
+  openLoadedPlasmid() {
+    const browser = this.browser;
+    const chromosome = browser.currentChromosome;
+    if (chromosome && !browser.genbankRecords?.has(chromosome)) {
+      browser.sourceFeatures ||= {};
+      browser.sourceFeatures[chromosome] ||= {};
+      browser.sourceFeatures[chromosome].topology = 'circular';
+    }
+    this.refresh();
+    return this.setOpen(true, { revealControls: true });
+  }
+
   showAnalysis(tabName = 'enzymes') {
     if (!this.available) {
       this.browser.showNotification(this._t('Plasmid analysis requires a circular sequence record.'), 'info');
@@ -2117,7 +2131,14 @@ class PlasmidView {
   }
 
   _handleBackbonePointerDown(event) {
-    if (event.button !== 0 || event.shiftKey || this._dragState || this._mapPan || this._mapRotate || !this.sequenceLength) {
+    if (
+      event.button !== 0 ||
+      event.shiftKey ||
+      this._dragState ||
+      this._mapPan ||
+      this._mapRotate ||
+      !this.sequenceLength
+    ) {
       return;
     }
     const offset = this._pointerBaseOffset(event);
