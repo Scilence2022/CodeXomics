@@ -44,6 +44,7 @@ class ActionManager {
    */
   constructor(genomeBrowser) {
     this.genomeBrowser = genomeBrowser;
+    this.queueAudit = [];
     this.actions = []; // Current active actions (pending/executing)
     this.actionHistory = []; // Completed actions history (read-only)
     this.nextActionId = 1;
@@ -654,6 +655,7 @@ class ActionManager {
     // Action List modal close handlers
     const actionListModal = document.getElementById('actionListModal');
     if (actionListModal) {
+      window.addEventListener('app-language-changed', () => this.updateActionListUI());
       // Initialize draggable and resizable using centralized managers
       if (window.modalDragManager) {
         window.modalDragManager.makeDraggable('#actionListModal');
@@ -789,6 +791,9 @@ class ActionManager {
     }
 
     action.genomeSource ??= this.getCurrentGenomeSource();
+    if (window.ActionReview.origin(action) === 'AI / tool') {
+      action.requestId = this.genomeBrowser.chatManager?.conversationState?.currentRequestId ?? null;
+    }
     this.actions.push(action);
     this.updateActionListUI();
     this.updateStats();
@@ -1556,12 +1561,6 @@ class ActionManager {
       };
     }
 
-    // If saveFile is provided (programmatic execution), skip all confirmation dialogs
-    if (options.saveFile) {
-      options.confirm = true;
-      console.log(`⚡ [ActionManager] saveFile provided - auto-confirming to skip dialogs`);
-    }
-
     const pendingActions = this.actions.filter(action => action.status === this.STATUS.PENDING);
     if (pendingActions.length === 0) {
       this.genomeBrowser.showNotification('No pending actions to execute', 'info');
@@ -1576,9 +1575,10 @@ class ActionManager {
 
     this.isExecuting = true;
     try {
-      return await this.executePendingActions(pendingActions, options);
+      return await window.ActionReview.run(this, pendingActions, options);
     } finally {
       this.isExecuting = false;
+      this.updateActionListUI();
     }
   }
 
@@ -1603,34 +1603,39 @@ class ActionManager {
       return { success: false, message, executedActions: 0, totalActions: initialTotalActions };
     }
 
-    // Step 1: Check for action conflicts before execution
+    const run = this.queueRun;
+    const review = window.ActionReview;
+    const signature = review.signature(this);
     const conflictAnalysis = this.checkActionConflicts(executionActionsCopy);
-    if (conflictAnalysis.hasConflicts) {
-      console.warn(`⚠️ [ActionManager] Found ${conflictAnalysis.conflicts.length} action conflicts`);
-      this.highlightConflictingActions(conflictAnalysis.conflicts);
-
-      // If confirm option is set (auto_save mode), auto-resolve conflicts without dialog
-      if (options.confirm) {
-        console.log(`⚡ [ActionManager] Auto-resolving conflicts (confirm=true / auto_save mode)`);
-      } else {
-        const shouldProceed = await this.showConflictResolutionDialog(conflictAnalysis);
-        if (!shouldProceed) {
-          this.genomeBrowser.showNotification('Action execution cancelled due to conflicts', 'warning');
-          return {
-            success: false,
-            message: 'Execution cancelled due to action conflicts',
-            executedActions: 0,
-            totalActions: initialTotalActions,
-            pendingActions: initialPendingActions,
-            conflicts: conflictAnalysis.conflicts,
-          };
-        }
-      }
+    run.conflicts = conflictAnalysis.conflicts.length;
+    if (run.conflicts) this.highlightConflictingActions(conflictAnalysis.conflicts);
+    const executionId = 'execution_' + Date.now();
+    let resolvedSaveFile = this.resolveSaveFilePath({ ...options, executionId });
+    const approved = await this.showConflictResolutionDialog({
+      ...conflictAnalysis,
+      actions: executionActionsCopy,
+      revision: run.revision,
+      destination: resolvedSaveFile || review.text('Choose file after processing'),
+    });
+    if (!approved) {
+      run.cancelled = true;
+      return {
+        success: false,
+        message: review.text('Review cancelled'),
+        executedActions: 0,
+        totalActions: initialTotalActions,
+        pendingActions: initialPendingActions,
+        conflicts: conflictAnalysis.conflicts,
+      };
     }
-
+    run.approvedAt = Date.now();
+    run.approvedBy = 'user';
+    run.phase = 'Processing';
     if (
       this.genomeBrowser.currentSequence !== sourceSequence ||
       this.getCurrentGenomeSource() !== genomeSource ||
+      review.signature(this) !== signature ||
+      review.revision(this) !== run.revision ||
       pendingActions.some(action => !this.actions.includes(action))
     ) {
       const message = 'The genome or edit queue changed during confirmation. Review the queue and run it again.';
@@ -1638,7 +1643,6 @@ class ActionManager {
       return { success: false, message, executedActions: 0, totalActions: initialTotalActions };
     }
 
-    const executionId = `execution_${Date.now()}`;
     const originalGenomeData = this.createGenomeDataBackup();
 
     // ⚡ PERFORMANCE FIX: Use GenomeDataProxy instead of deep copy
@@ -1671,6 +1675,7 @@ class ActionManager {
     try {
       // Step 4: Execute actions with comprehensive feature updates
       for (let i = 0; i < executionActionsCopy.length; i++) {
+        if (run.cancelled) throw new Error(review.text('Run cancelled'));
         const action = executionActionsCopy[i];
 
         if (action.status === this.STATUS.FAILED) {
@@ -1696,6 +1701,7 @@ class ActionManager {
           throw new Error(`Action ${action.id} (${action.type}) failed: ${action.error || 'Unknown error'}`);
         }
         executedCount++;
+        run.processed = executedCount;
 
         // Sequence and feature state has already been updated on the working proxy.
         // Keep later queued action coordinates aligned with that working copy.
@@ -1703,8 +1709,8 @@ class ActionManager {
 
         this.showExecutionProgress(i + 1, executionActionsCopy.length);
 
-        // Small delay between actions for stability
-        await new Promise(resolve => setTimeout(resolve, 100));
+        // Yield to the renderer so the cancel control remains responsive.
+        await new Promise(resolve => setTimeout(resolve, 0));
       }
 
       // ⚡ Log proxy performance statistics
@@ -1720,20 +1726,7 @@ class ActionManager {
       });
 
       // Step 5: Resolve save file path and show dialog if needed (before generating GBK)
-      console.log(
-        `🔍 [TRACE-EXECUTE_ACTIONS] executeAllActionsInternal 调用resolveSaveFilePath前 | saveFile=${options.saveFile} | filename=${options.filename} | auto_save=${options.auto_save} | executionId=${executionId}`
-      );
-      let resolvedSaveFile = this.resolveSaveFilePath({
-        saveFile: options.saveFile,
-        filename: options.filename,
-        auto_save: options.auto_save,
-        executionId,
-      });
-      console.log(
-        `🔍 [TRACE-EXECUTE_ACTIONS] executeAllActionsInternal resolveSaveFilePath返回 | resolvedSaveFile=${resolvedSaveFile}`
-      );
-
-      // If no path resolved (no auto_save, no saveFile), show interactive dialog
+      if (run.cancelled) throw new Error(review.text('Run cancelled'));
       if (!resolvedSaveFile) {
         console.log(`🔍 [TRACE-EXECUTE_ACTIONS] executeAllActionsInternal resolvedSaveFile为null → 准备弹窗`);
         const baseFilename = `genome_actions_${new Date().toISOString().slice(0, 10)}_${executionId}.gbk`;
@@ -1762,6 +1755,7 @@ class ActionManager {
               );
             } else {
               console.log(`⚠️ [ActionManager] Save dialog cancelled`);
+              run.cancelled = true;
               return {
                 success: false,
                 message: 'Save dialog cancelled by user',
@@ -1782,6 +1776,13 @@ class ActionManager {
         throw new Error('The source genome changed during execution. Load it and run the edit queue again.');
       }
 
+      if (run.cancelled) throw new Error(review.text('Run cancelled'));
+      if (!resolvedSaveFile) throw new Error(review.text('No output destination selected'));
+      if (signature !== review.signature(this) || review.revision(this) !== run.revision) {
+        throw new Error(review.text('Queue changed after approval'));
+      }
+      run.phase = 'Saving';
+      this.showExecutionProgress(executedCount, executionActionsCopy.length);
       // Step 6: Generate comprehensive GBK file with full history
       console.log(
         `🔍 [TRACE-EXECUTE_ACTIONS] executeAllActionsInternal 调用generateComprehensiveGBK | resolvedSaveFile=${resolvedSaveFile}`
@@ -1797,6 +1798,8 @@ class ActionManager {
         throw new Error(gbkResult?.error || 'Failed to generate modified GenBank file');
       }
 
+      run.output = gbkResult.filename;
+      run.phase = 'Saved';
       this.genomeBrowser.showNotification(`All ${executedCount} actions executed successfully`, 'success');
 
       // 📦 CRITICAL FIX: Archive completed actions to history (don't modify original queue)
@@ -1846,13 +1849,14 @@ class ActionManager {
       };
     } catch (error) {
       console.error('❌ [ActionManager] Error during action execution:', error);
-      this.genomeBrowser.showNotification(`Error executing actions: ${error.message}`, 'error');
+      this.genomeBrowser.showNotification(error.message, run.cancelled ? 'info' : 'error');
 
       return {
         success: false,
         message: `Execution failed: ${error.message}`,
         executedActions: executedCount,
-        failedActions: failedCount || executionActionsCopy.length - executedCount,
+        failedActions: failedCount,
+        unprocessedActions: executionActionsCopy.length - executedCount - failedCount,
         totalActions: initialTotalActions,
         pendingActions: initialPendingActions,
         remainingActions: this.actions.length,
@@ -1926,7 +1930,7 @@ class ActionManager {
   }
 
   showConflictResolutionDialog(conflictAnalysis) {
-    return window.ActionConflicts.showConflictResolutionDialog(this, conflictAnalysis);
+    return window.ActionReview.request(this, conflictAnalysis);
   }
 
   /**
@@ -3835,7 +3839,7 @@ class ActionManager {
   }
 
   showExecutionProgress(current, total) {
-    return window.ActionQueueView.showExecutionProgress(current, total);
+    return window.ActionQueueView.showExecutionProgress(this, current, total);
   }
 
   hideExecutionProgress() {
@@ -3973,9 +3977,6 @@ class ActionManager {
     // Path resolution is handled by resolveSaveFilePath() inside executeAllActionsInternal.
     console.log(`🔍 [TRACE-EXECUTE_ACTIONS] executeAllActions 入口 | params=${JSON.stringify(params)}`);
     const options = { ...(params || {}) };
-    if (params && params['auto_save']) {
-      options.confirm = true; // auto_save implies auto-resolve conflicts
-    }
     console.log(`🔍 [TRACE-EXECUTE_ACTIONS] executeAllActions 构建options | options=${JSON.stringify(options)}`);
     return await this.executeAllActionsInternal(options);
   }
@@ -4038,6 +4039,7 @@ class ActionManager {
       // Clear all actions
       this.actions = [];
       this.actionHistory = [];
+      this.queueAudit = [];
 
       // Reset configuration to defaults
       this.config = {

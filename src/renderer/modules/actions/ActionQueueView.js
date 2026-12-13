@@ -34,70 +34,199 @@ class ActionQueueView {
    * Update action list UI with history support
    */
   static updateActionListUI(manager) {
+    const store = window.ActionQueueStore;
+    store.sync(manager);
     const content = document.getElementById('actionListContent');
-
-    if (!content) return;
-
-    let html = '';
-
-    // Render active actions
-    if (manager.actions.length === 0) {
-      html += `
-                <div class="empty-actions-message">
-                    <i class="fas fa-inbox"></i>
-                    <p>No sequence operations queued</p>
-                    <small>Use the Sequence Editing menu to queue operations</small>
-                </div>
-            `;
-    } else {
-      html += '<div class="action-section">';
-      html += '<h4 class="section-title"><i class="fas fa-tasks"></i> Queued Operations</h4>';
-      html += manager.actions.map((action, index) => manager.renderActionItem(action, index)).join('');
-      html += '</div>';
+    const toolbar = document.getElementById('queueTools');
+    if (!content || !toolbar) return;
+    const t = window.ActionReview.text;
+    const get = id => toolbar.querySelector('#' + id);
+    const refresh = () => manager.updateActionListUI();
+    const tab = get('queueView');
+    const search = get('queueSearch');
+    const origin = get('queueOrigin');
+    const status = get('queueStatus');
+    const rows = manager.actions;
+    const button = (parent, label, fn) => {
+      const b = document.createElement('button');
+      b.className = 'btn btn-secondary btn-sm';
+      b.textContent = t(label);
+      b.onclick = () => {
+        try {
+          fn();
+        } catch (error) {
+          manager.genomeBrowser.showNotification(error.message, 'error');
+        }
+      };
+      parent.append(b);
+      return b;
+    };
+    const line = (label, parent = content) => {
+      const p = document.createElement('div');
+      p.className = 'queue-line';
+      p.textContent = label;
+      parent.append(p);
+      return p;
+    };
+    const queue = tab.value === 'queue';
+    toolbar.onkeydown = event => {
+      if (event.key === 'Escape' && event.target === search && search.value && !event.isComposing) {
+        event.preventDefault();
+        event.stopPropagation();
+        search.value = '';
+        refresh();
+      }
+    };
+    for (const c of [search, origin, status, get('queueRemove')]) c.hidden = !queue;
+    get('queueSummary').textContent = t('Revision') + ' ' + manager.queueRevision;
+    tab.onchange = refresh;
+    search.oninput = origin.onchange = status.onchange = refresh;
+    const execute = document.getElementById('executeAllActionsBtn');
+    if (execute) execute.disabled = manager.isExecuting || !rows.length;
+    content.replaceChildren();
+    if (tab.value === 'plans') {
+      if (!store.key(manager)) return line(t('A verified source is required'));
+      const tools = line(t('Plans and drafts stay on this device and may contain sensitive data.'));
+      const name = document.createElement('input');
+      name.placeholder = t('Plan name');
+      name.setAttribute('aria-label', name.placeholder);
+      name.maxLength = 80;
+      tools.append(name);
+      button(tools, 'Save plan', () => {
+        if (!name.value.trim()) return name.focus();
+        store.save(manager, name.value.trim());
+        refresh();
+      }).disabled = !rows.length;
+      button(tools, manager.draftKey ? 'Stop recovery copies' : 'Enable recovery copies', () => {
+        if (manager.draftKey) manager.draftKey = null;
+        else {
+          manager.draftKey = store.key(manager);
+          manager.draftName = new Date().toISOString();
+          manager.draftRevision = null;
+        }
+        refresh();
+      });
+      try {
+        for (const plan of store.read(manager)) {
+          const item = line(
+            [
+              plan.draft ? t('Recovery copy') : plan.name,
+              new Date(plan.document.timestamp).toLocaleString(),
+              plan.document.actions.length,
+            ].join(' · ')
+          );
+          button(item, 'Preview and append', () => store.restore(manager, plan.document));
+          button(item, 'Delete', () => {
+            if (!window.confirm(t('Delete saved plan?'))) return;
+            store.write(
+              manager,
+              store.read(manager).filter(p => p.name !== plan.name || p.draft !== plan.draft)
+            );
+            if (plan.draft && manager.draftName === plan.name) manager.draftKey = null;
+            refresh();
+          });
+        }
+      } catch (error) {
+        line(error.message);
+      }
+      return;
     }
-
-    // Render history (if enabled)
-    if (manager.historyConfig.showHistory && manager.actionHistory.length > 0) {
-      html += '<div class="action-section history-section">';
-      html += `
-                <h4 class="section-title">
-                    <i class="fas fa-history"></i>
-                    Execution History (${manager.actionHistory.length})
-                    <button class="btn btn-sm btn-secondary" onclick="actionManager.clearHistory()" title="Clear History">
-                        <i class="fas fa-trash"></i> Clear
-                    </button>
-                </h4>
-            `;
-      html += manager.actionHistory.map(entry => manager.renderHistoryEntry(entry)).join('');
-      html += '</div>';
+    if (tab.value === 'history') {
+      if (manager.actionHistory.length || manager.queueAudit.length) {
+        button(content, 'Clear History', () => {
+          if (window.confirm(t('Clear history and audit?'))) {
+            manager.queueAudit = [];
+            manager.clearHistory(true);
+          }
+        });
+      }
+      if (manager.queueAudit.length) {
+        button(content, 'Export audit', () =>
+          manager.downloadTextFile(JSON.stringify(manager.queueAudit, null, 2), 'queue-audit.json')
+        );
+      }
+      for (const run of manager.queueAudit) {
+        const item = line(
+          [
+            new Date(run.started).toLocaleString(),
+            t('Revision') + ' ' + run.revision,
+            t(run.outcome),
+            t('Processed') + ' ' + run.processed + '/' + run.ids.length,
+            ((run.finished - run.started) / 1000).toFixed(1) + ' s',
+          ].join(' · ')
+        );
+        line(run.output || run.message, item);
+        if (run.approvedAt) line(t('Approved by user') + ' · ' + new Date(run.approvedAt).toLocaleString(), item);
+      }
+      for (const entry of manager.actionHistory) {
+        const item = line(
+          new Date(entry.timestamp).toLocaleString() + ' · ' + entry.stats.total + ' ' + t('Operations')
+        );
+        for (const a of entry.queuedActions) {
+          line([t(window.ActionReview.origin(a)), a.type, a.target].join(' · '), item);
+        }
+        button(item, 'Reopen', () => manager.reopenFromHistory(entry.id));
+      }
+      if (!content.children.length) line(t('No runs yet'));
+      return;
     }
-
-    // Add history toggle button
-    if (manager.actionHistory.length > 0) {
-      const toggleText = manager.historyConfig.showHistory ? 'Hide History' : 'Show History';
-      const toggleIcon = manager.historyConfig.showHistory ? 'eye-slash' : 'eye';
-      html += `
-                <div class="action-controls-footer">
-                    <button class="btn btn-secondary" onclick="actionManager.toggleHistoryDisplay()">
-                        <i class="fas fa-${toggleIcon}"></i> ${toggleText} (${manager.actionHistory.length})
-                    </button>
-                </div>
-            `;
+    const issues = new Map();
+    if (status.value === 'conflict') {
+      const { conflicts } = manager.checkActionConflicts(rows);
+      for (const c of conflicts) {
+        for (const a of [c.action1, c.action2]) {
+          if (!issues.has(a.id)) issues.set(a.id, new Set());
+          issues.get(a.id).add(c.description);
+        }
+      }
     }
-
-    content.innerHTML = html;
-
-    // Add event listeners for action controls
-    manager.actions.forEach(action => {
-      const removeBtn = document.getElementById(`remove-${action.id}`);
-      removeBtn?.addEventListener('click', () => manager.removeAction(action.id));
+    const selected = new Set();
+    const remove = get('queueRemove');
+    remove.disabled = true;
+    remove.onclick = () => {
+      if (!selected.size || !window.confirm(t('Remove selected operations?') + ' ' + selected.size)) return;
+      manager.actions = manager.actions.filter(a => !selected.has(a));
+      manager.updateStats();
+      manager.notifyActionsTrackUpdate();
+      refresh();
+    };
+    const query = search.value.trim().toLowerCase();
+    rows.forEach((a, i) => {
+      const source = window.ActionReview.origin(a);
+      if (origin.value && source !== origin.value) return;
+      if (status.value === 'conflict' ? !issues.has(a.id) : status.value && status.value !== a.status) return;
+      if (![a.type, a.target, a.details, t(source)].join(' ').toLowerCase().includes(query)) return;
+      const row = document.createElement('div');
+      row.className = 'queue-row';
+      row.dataset.actionId = a.id;
+      const check = document.createElement('input');
+      check.type = 'checkbox';
+      check.setAttribute('aria-label', t('Select operation') + ' ' + (i + 1));
+      check.onchange = () => {
+        if (check.checked) selected.add(a);
+        else selected.delete(a);
+        remove.disabled = !selected.size;
+      };
+      const details = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = i + 1 + ' · ' + t(a.type.replaceAll('_', ' ')) + ' · ' + a.target;
+      details.append(summary);
+      line(a.details, details);
+      if (a.requestId) line(t('Request') + ' · ' + a.requestId, details);
+      if (a.created) line(new Date(a.created).toLocaleString(), details);
+      if (a.failureReason) line(a.failureReason, details);
+      if (issues.has(a.id)) {
+        details.open = true;
+        for (const issue of issues.get(a.id)) line(issue, details);
+      }
+      row.append(check, details);
+      line(t(source), row).classList.add('queue-badge');
+      line(t(issues.has(a.id) ? 'Conflict' : a.status), row).classList.add('queue-badge');
+      button(row, 'Remove', () => manager.removeAction(a.id));
+      content.append(row);
     });
-
-    // Add event listeners for history controls
-    manager.actionHistory.forEach(entry => {
-      const reopenBtn = document.getElementById(`reopen-${entry.id}`);
-      reopenBtn?.addEventListener('click', () => manager.reopenFromHistory(entry.id));
-    });
+    if (!content.children.length) line(t(rows.length ? 'No matching operations' : 'No sequence operations queued'));
+    get('queueSummary').textContent += ' · ' + content.querySelectorAll('.queue-row').length + ' / ' + rows.length;
   }
 
   /**
@@ -294,13 +423,7 @@ class ActionQueueView {
       return;
     }
 
-    const exportData = {
-      version: '1.0',
-      timestamp: new Date().toISOString(),
-      actions: manager.actions,
-      clipboard: manager.clipboard,
-    };
-
+    const exportData = window.ActionQueueStore.document(manager);
     const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
 
@@ -323,60 +446,14 @@ class ActionQueueView {
     input.type = 'file';
     input.accept = '.json';
 
-    input.onchange = event => {
+    input.onchange = async event => {
       const file = event.target.files[0];
       if (!file) return;
-
-      const reader = new FileReader();
-      reader.onload = e => {
-        try {
-          const importData = JSON.parse(e.target.result);
-
-          if (
-            !Array.isArray(importData.actions) ||
-            importData.actions.some(
-              action =>
-                !action ||
-                !Object.values(manager.ACTION_TYPES).includes(action.type) ||
-                typeof action.target !== 'string' ||
-                typeof action.details !== 'string' ||
-                !manager.getActionCoordinates(action)
-            )
-          ) {
-            throw new Error('Invalid action file format');
-          }
-
-          // Import actions
-          importData.actions.forEach(action => {
-            action.id = manager.nextActionId++;
-            action.status = manager.STATUS.PENDING;
-            action.genomeSource ??= manager.getCurrentGenomeSource();
-          });
-
-          manager.actions.push(...importData.actions);
-
-          // Import clipboard if available
-          if (importData.clipboard) {
-            manager.clipboard = importData.clipboard;
-          }
-
-          manager.updateActionListUI();
-          manager.updateStats();
-
-          // Notify actions track to update
-          manager.notifyActionsTrackUpdate();
-
-          manager.genomeBrowser.showNotification(
-            `${importData.actions.length} sequence operations imported`,
-            'success'
-          );
-        } catch (error) {
-          console.error('Error importing actions:', error);
-          manager.genomeBrowser.showNotification('Error importing actions file', 'error');
-        }
-      };
-
-      reader.readAsText(file);
+      try {
+        window.ActionQueueStore.restore(manager, JSON.parse(await file.text()));
+      } catch (error) {
+        manager.genomeBrowser.showNotification(error.message, 'error');
+      }
     };
 
     input.click();
@@ -412,30 +489,33 @@ class ActionQueueView {
   /**
    * Show execution progress
    */
-  static showExecutionProgress(current, total) {
-    let progressDiv = document.getElementById('actionProgress');
-
-    if (!progressDiv) {
-      progressDiv = document.createElement('div');
-      progressDiv.id = 'actionProgress';
-      progressDiv.className = 'action-progress';
-      document.body.appendChild(progressDiv);
+  static showExecutionProgress(manager, current, total) {
+    const run = manager.queueRun;
+    if (!run) return;
+    const t = window.ActionReview.text;
+    let panel = document.getElementById('actionProgress');
+    if (!panel) {
+      panel = document.createElement('section');
+      panel.id = 'actionProgress';
+      panel.className = 'action-progress';
+      panel.innerHTML = '<div role="status"></div><progress></progress><button class="btn btn-secondary"></button>';
+      document.body.append(panel);
     }
-
-    const percentage = Math.round((current / total) * 100);
-
-    progressDiv.innerHTML = `
-            <div class="action-progress-title">
-                <i class="fas fa-cogs"></i>
-                Executing Actions
-            </div>
-            <div class="action-progress-details">
-                ${current} of ${total} actions completed
-            </div>
-            <div class="action-progress-bar">
-                <div class="action-progress-fill" style="width: ${percentage}%"></div>
-            </div>
-        `;
+    panel.firstChild.textContent = [
+      t(run.phase),
+      current + '/' + total,
+      ((Date.now() - run.started) / 1000).toFixed(1) + ' s',
+    ].join(' · ');
+    const bar = panel.querySelector('progress');
+    bar.max = total;
+    bar.value = current;
+    const cancel = panel.querySelector('button');
+    cancel.textContent = t('Cancel');
+    cancel.disabled = run.cancelled || run.phase === 'Saving';
+    cancel.onclick = () => {
+      run.cancelled = true;
+      cancel.disabled = true;
+    };
   }
 
   /**

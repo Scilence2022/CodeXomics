@@ -6765,7 +6765,7 @@ Supported formats:
 
     <!-- Action List Management Modal -->
     <div id="actionListModal" class="modal">
-      <div class="modal-content action-list-modal resizable" data-min-width="800" data-max-width="1400">
+      <div class="modal-content action-list-modal resizable" data-min-width="340" data-max-width="1400">
         <div class="modal-header">
           <h3 data-i18n-copy><i class="fas fa-list"></i> Edit Queue</h3>
           <div class="modal-controls">
@@ -6784,7 +6784,7 @@ Supported formats:
             <div class="control-group">
               <button id="executeAllActionsBtn" class="btn btn-primary" data-i18n-copy>
                 <i class="fas fa-play"></i>
-                Run Edit Queue
+                Review and run
               </button>
               <button id="clearAllActionsBtn" class="btn btn-warning" data-i18n-copy>
                 <i class="fas fa-trash"></i>
@@ -6811,15 +6811,29 @@ Supported formats:
             </div>
           </div>
 
+          <div id="queueTools">
+            <select id="queueView" aria-label="Workspace" data-i18n-copy-attrs="aria-label">
+              <option value="queue" data-i18n-copy>Queue</option>
+              <option value="plans" data-i18n-copy>Saved plans</option>
+              <option value="history" data-i18n-copy>History and audit</option>
+            </select>
+            <input id="queueSearch" type="search" placeholder="Search operations" aria-label="Search operations" data-i18n-copy-attrs="placeholder aria-label">
+            <select id="queueOrigin" aria-label="Origin" data-i18n-copy-attrs="aria-label">
+              <option value="" data-i18n-copy>All origins</option>
+              <option value="User" data-i18n-copy>User</option>
+              <option value="AI / tool" data-i18n-copy>AI / tool</option>
+              <option value="Imported" data-i18n-copy>Imported</option>
+            </select>
+            <select id="queueStatus" aria-label="Status" data-i18n-copy-attrs="aria-label">
+              <option value="" data-i18n-copy>All statuses</option>
+              <option value="pending" data-i18n-copy>Pending</option>
+              <option value="failed" data-i18n-copy>Failed</option>
+              <option value="conflict" data-i18n-copy>Conflicts</option>
+            </select>
+            <button id="queueRemove" class="btn btn-secondary" disabled data-i18n-copy>Remove selected</button>
+            <small id="queueSummary" role="status"></small>
+          </div>
           <div class="action-list-container">
-            <div class="action-list-header">
-              <div class="header-col action-order">#</div>
-              <div class="header-col action-type" data-i18n-copy>Type</div>
-              <div class="header-col action-target" data-i18n-copy>Target</div>
-              <div class="header-col action-details" data-i18n-copy>Details</div>
-              <div class="header-col action-status" data-i18n-copy>Status</div>
-              <div class="header-col action-controls" data-i18n-copy>Controls</div>
-            </div>
             <div id="actionListContent" class="action-list-content">
               <div class="empty-actions-message">
                 <i class="fas fa-inbox"></i>
@@ -8407,6 +8421,8 @@ skills/
     <script defer src="modules/actions/ActionDialogs.js"></script>
     <script defer src="modules/actions/ActionConflicts.js"></script>
     <script defer src="modules/actions/ActionFileExport.js"></script>
+    <script defer src="modules/actions/ActionReview.js"></script>
+    <script defer src="modules/actions/ActionQueueStore.js"></script>
     <script defer src="modules/actions/ActionQueueView.js"></script>
     <script defer src="modules/actions/ActionHistory.js"></script>
     <script defer src="modules/actions/ActionSnapshots.js"></script>
