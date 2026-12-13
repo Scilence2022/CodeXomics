@@ -149,6 +149,9 @@ describe('Actions safety simulator', () => {
     HTMLDialogElement.prototype.showModal = function () {
       this.open = true;
     };
+    HTMLDialogElement.prototype.show = function () {
+      this.open = true;
+    };
     window.actionReference.open({ id: 'pcr' });
     const dialog = document.querySelector('.action-reference');
     const panel = dialog.querySelector('.action-tests');

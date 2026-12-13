@@ -12,6 +12,9 @@ beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
   };
+  HTMLDialogElement.prototype.show = function () {
+    this.open = true;
+  };
   HTMLDialogElement.prototype.close = function () {
     this.open = false;
     this.dispatchEvent(new Event('close'));
@@ -382,6 +385,27 @@ describe('Actions interface language adherence', () => {
     for (const topic of topics) {
       expect(zhMenu[topic.title + '…']).toBe(topic.zh + '…');
     }
+  });
+
+  it('ships the shared floating-tool-window frame', () => {
+    const ref = window.actionReference;
+    ref.open({ id: 'pcr' });
+    const dialog = document.querySelector('.action-reference');
+    expect(dialog.id).toBe('actionReferenceModal');
+    expect(dialog.classList.contains('modal')).toBe(true);
+    expect(dialog.classList.contains('floating-tool-window')).toBe(true);
+    expect(dialog.getAttribute('aria-labelledby')).toBe('actionReferenceTitle');
+    const content = dialog.querySelector('.modal-content');
+    expect(content.classList.contains('resizable')).toBe(true);
+    for (const dir of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']) {
+      expect(content.querySelector(`.resize-handle-${dir}`)).not.toBeNull();
+    }
+    const header = dialog.querySelector('.modal-header');
+    expect(header.querySelector('h3').hasAttribute('data-i18n-copy')).toBe(true);
+    expect(header.querySelector('.modal-close')).not.toBeNull();
+    header.querySelector('.modal-close').click();
+    expect(dialog.open).toBe(false);
+    expect(dialog.classList.contains('show')).toBe(false);
   });
 
   it('renders one language at a time and follows language changes', () => {
