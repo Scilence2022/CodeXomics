@@ -1,10 +1,116 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeAll, describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 const topics = require('../../src/renderer/modules/ActionReference');
 const buildMenu = require('../../src/main/menus/genome');
 const Integration = require('../../tools_registry/builtin_tools_integration');
+const ExportManager = require('../../src/renderer/modules/ExportManager');
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new Event('close'));
+  };
+});
+
+describe('Actions read-only genome views', () => {
+  function openView(id) {
+    const result = window.actionReference.open({ id });
+    const dialog = document.querySelector('.action-reference');
+    const button = dialog.querySelector('.action-local-button');
+    const output = dialog.querySelector('.action-local-sequence');
+    const status = dialog.querySelector('.action-local-status');
+    expect(output.hidden).toBe(true);
+    expect(button.closest('section').hidden).toBe(false);
+    button.click();
+    return { dialog, output, status, result };
+  }
+
+  it('requires a loaded sequence before switching off the plasmid view', () => {
+    const browser = {
+      currentChromosome: 'record',
+      currentSequence: {},
+      plasmidView: { setOpen: vi.fn() },
+    };
+    vi.stubGlobal('genomeBrowser', browser);
+    try {
+      expect(openView('linearize').status.textContent).toContain('Load a sequence record');
+      expect(browser.plasmidView.setOpen).not.toHaveBeenCalled();
+      browser.currentSequence = Object.freeze({ record: 'ATG' });
+      const { dialog } = openView('linearize');
+      expect(browser.plasmidView.setOpen).toHaveBeenCalledWith(false);
+      expect(dialog.open).toBe(false);
+      expect(browser.currentSequence.record).toBe('ATG');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('uses the annotated strand and explicit joined location for DNA and RNA previews', () => {
+    const feature = {
+      type: 'mRNA',
+      start: 1,
+      end: 9,
+      strand: -1,
+      genbankLocation: 'complement(join(1..3,7..9))',
+      genbankLocationBounds: [1, 9, -1],
+    };
+    const browser = {
+      currentChromosome: 'record',
+      currentSequence: Object.freeze({ record: 'TTTCCCCAT' }),
+      currentAnnotations: { record: [feature] },
+      selectedGene: { gene: feature },
+    };
+    browser.exportManager = Object.assign(Object.create(ExportManager.prototype), { genomeBrowser: browser });
+    vi.stubGlobal('genomeBrowser', browser);
+    try {
+      const { output } = openView('single_stranded');
+      expect(output.textContent).toBe('ATGAAA');
+      const rna = openView('rna');
+      expect(rna.output.textContent).toBe('AUGAAA');
+      expect(rna.status.textContent).toContain('6 nt');
+      expect(JSON.stringify(rna.result)).not.toContain('AUGAAA');
+      rna.dialog.close();
+      expect(output.textContent).toBe('');
+      expect(output.hidden).toBe(true);
+      browser.currentAnnotations.record = [];
+      const stale = openView('rna');
+      expect(stale.status.textContent).toContain('Select an RNA annotation');
+      expect(stale.output.hidden).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('derives a CDS preview using the record translation table and codon offset', () => {
+    const feature = { type: 'CDS', start: 1, end: 10, strand: 1, qualifiers: { codon_start: '2' } };
+    const browser = {
+      currentChromosome: 'record',
+      currentSequence: Object.freeze({ record: 'AATGTGATAA' }),
+      currentAnnotations: { record: [feature] },
+      selectedGene: { gene: feature },
+      getQualifierValue: (qualifiers, key) => qualifiers[key],
+      getTranslationOptions: vi.fn(() => ({ geneticCode: 4 })),
+    };
+    browser.exportManager = Object.assign(Object.create(ExportManager.prototype), { genomeBrowser: browser });
+    vi.stubGlobal('genomeBrowser', browser);
+    try {
+      expect(openView('protein').output.textContent).toBe('MW');
+      expect(browser.getTranslationOptions).toHaveBeenCalledWith(feature, 'record');
+      expect(openView('rna').status.textContent).toContain('Select an RNA annotation');
+      feature.qualifiers.pseudo = true;
+      const pseudo = openView('protein');
+      expect(pseudo.output.hidden).toBe(true);
+      expect(pseudo.status.textContent).toContain('Select a protein-coding CDS');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
 
 describe('Actions reference', () => {
   it('routes every native menu entry to its own topic', () => {
@@ -29,9 +135,6 @@ describe('Actions reference', () => {
   });
 
   it('keeps notes separate and out of both tool results', () => {
-    HTMLDialogElement.prototype.showModal = function () {
-      this.open = true;
-    };
     const reference = window.actionReference;
     reference.open({ id: 'pcr' });
     const field = document.querySelector('.action-reference textarea');
@@ -48,9 +151,6 @@ describe('Actions reference', () => {
 describe('Actions local report viewer', () => {
   it('isolates all topic inventories, treats markup as text and keeps file content private', async () => {
     const ref = window.actionReference;
-    HTMLDialogElement.prototype.showModal = function () {
-      this.open = true;
-    };
     for (const topic of topics) {
       ref.open({ id: topic.id });
       const input = document.querySelector('.action-reference input[type=file]');
@@ -76,9 +176,6 @@ describe('Actions local report viewer', () => {
 
   it('rejects videos outside the tutorial and releases local video URLs on topic changes', async () => {
     const ref = window.actionReference;
-    HTMLDialogElement.prototype.showModal = function () {
-      this.open = true;
-    };
     ref.open({ id: 'rna' });
     const input = document.querySelector('.action-reference input[type=file]');
     Object.defineProperty(input, 'files', { value: [new File(['local'], 'demo.mp4')], configurable: true });
@@ -95,6 +192,9 @@ describe('Actions local report viewer', () => {
       ref.open({ id: 'rna' });
       expect(player.pause).toHaveBeenCalled();
       expect(revokeObjectURL).toHaveBeenCalledWith('blob:local');
+      ref.open({ id: 'pcr_overview' });
+      document.querySelector('.report-preview video').pause = vi.fn();
+      document.querySelector('.remove-report').click();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -106,5 +206,146 @@ describe('Actions local report viewer', () => {
       const names = integration.analyzeBuiltInToolRelevance(query).map(item => item.name);
       expect(names).toEqual(expect.arrayContaining(['list_action_reports', 'open_action_topic']));
     }
+  });
+});
+
+describe('Actions discovery and navigation', () => {
+  it('resolves every English and Chinese menu title and exposes the viewer limits', () => {
+    const integration = new Integration();
+    const ref = window.actionReference;
+    for (const topic of topics) {
+      for (const query of [topic.title, topic.zh]) {
+        const result = ref.list({ query });
+        expect(
+          result.topics.map(item => item.id),
+          query
+        ).toContain(topic.id);
+        const names = integration.analyzeBuiltInToolRelevance('打开 ' + query).map(tool => tool.name);
+        expect(names, query).toContain('list_action_topics');
+        expect(
+          names.filter(name => name === 'open_action_topic'),
+          query
+        ).toHaveLength(1);
+      }
+      const { capabilities } = ref.open({ id: topic.id }).topic;
+      const nonSimIds = new Set(['pcr_overview', 'linearize', 'single_stranded', 'rna', 'protein']);
+      expect(capabilities.sequenceExecution).toBe(!nonSimIds.has(topic.id));
+      expect(document.querySelector('.action-simulation').hidden).toBe(nonSimIds.has(topic.id));
+      expect(capabilities.localVideo).toBe(topic.id === 'pcr_overview');
+      expect(document.querySelector('.video-hint').hidden).toBe(!capabilities.localVideo);
+    }
+    for (const query of ['PCR and Mutagenesis · Local Video', '本地视频', 'tutorial video']) {
+      expect(ref.list({ query }).topics.map(t => t.id)).toEqual(['pcr_overview']);
+    }
+  });
+
+  it('remembers the selected report per topic and falls back after removal', async () => {
+    const ref = window.actionReference;
+    ref.open({ id: 'pcr' });
+    const input = document.querySelector('.action-reference input[type=file]');
+    const list = document.querySelector('.report-list');
+    for (const name of ['one.txt', 'two.txt']) {
+      const file = new File([name], name);
+      file.text = async () => name;
+      Object.defineProperty(input, 'files', { value: [file], configurable: true });
+      await input.onchange();
+    }
+    const key = list.value;
+    ref.open({ id: 'protein' });
+    ref.open({ id: 'pcr' });
+    expect(list.value).toBe(key);
+    expect(document.querySelector('.action-topic').selectedOptions[0].text).toContain('2 📎');
+    document.querySelector('.remove-report').click();
+    expect(list.value).not.toBe(key);
+    expect(list.selectedOptions[0].text).toContain('one.txt');
+    document.querySelector('.remove-report').click();
+    expect(document.querySelector('.report-details').hidden).toBe(true);
+  });
+});
+
+describe('Actions in-silico cloning simulations UI', () => {
+  it('runs PCR in the dialog, previews the amplicon, and loads it into the browser', async () => {
+    const template = 'ACGTTGCATGCAATGCTAGCTAGCTAGGCTAATGCTAGCTAGGCTAATGCTAGCTAGCTAGGCTAATGCTAGCTAGGCTA';
+    const parseGenBank = vi.fn(async () => {});
+    const browser = {
+      currentChromosome: 'plasmid',
+      currentSequence: { plasmid: template },
+      currentAnnotations: { plasmid: [] },
+      sourceFeatures: { plasmid: { topology: 'linear' } },
+      fileManager: { currentFile: null, parseGenBank },
+    };
+    vi.stubGlobal('genomeBrowser', browser);
+    try {
+      const ref = window.actionReference;
+      ref.open({ id: 'pcr' });
+      const dialog = document.querySelector('.action-reference');
+      dialog.querySelector('[data-field="forward"]').value = 'GGGG' + template.slice(5, 21);
+      dialog.querySelector('[data-field="reverse"]').value =
+        'AAAA' +
+        template
+          .slice(55, 71)
+          .split('')
+          .reverse()
+          .map(b => ({ A: 'T', T: 'A', G: 'C', C: 'G' })[b])
+          .join('');
+      dialog.querySelector('.action-sim-run').click();
+      expect(dialog.querySelector('.action-sim-status').classList.contains('error')).toBe(false);
+      expect(dialog.querySelector('.action-sim-status').textContent).toContain('Amplicon');
+      expect(dialog.querySelector('.action-sim-sequence').hidden).toBe(false);
+      expect(dialog.querySelector('.action-sim-export').hidden).toBe(false);
+      dialog.querySelector('.sim-load-browser').click();
+      await Promise.resolve();
+      expect(parseGenBank).toHaveBeenCalledTimes(1);
+      expect(browser.fileManager.currentFile.path).toBeNull();
+      expect(browser.fileManager.currentFile.data).toContain('LOCUS       pcr-product');
+      expect(dialog.open).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('toggles conditional fields for mutagenesis modes and reports validation errors', () => {
+    const browser = {
+      currentChromosome: 'chr1',
+      currentSequence: { chr1: 'ACGTACGTACGTACGTACGT' },
+      currentAnnotations: { chr1: [] },
+      sourceFeatures: { chr1: { topology: 'linear' } },
+    };
+    vi.stubGlobal('genomeBrowser', browser);
+    try {
+      const ref = window.actionReference;
+      ref.open({ id: 'mutagenesis' });
+      const dialog = document.querySelector('.action-reference');
+      const mode = dialog.querySelector('[data-field="mode"]');
+      expect(dialog.querySelector('[data-field="position"]').closest('label').hidden).toBe(false);
+      expect(dialog.querySelector('[data-field="forward"]').closest('label').hidden).toBe(true);
+      mode.value = 'primers';
+      mode.dispatchEvent(new Event('change'));
+      expect(dialog.querySelector('[data-field="position"]').closest('label').hidden).toBe(true);
+      expect(dialog.querySelector('[data-field="forward"]').closest('label').hidden).toBe(false);
+      dialog.querySelector('.action-sim-run').click();
+      expect(dialog.querySelector('.action-sim-status').classList.contains('error')).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('exposes runSimulation for all 12 sequence-simulation topics', () => {
+    const ref = window.actionReference;
+    const simIds = topics.filter(t => t.capabilities.sequenceExecution).map(t => t.id);
+    expect(simIds).toHaveLength(12);
+    expect(ref.runSimulation({ id: 'pcr_overview', inputs: {} }).success).toBe(false);
+    const ligated = ref.runSimulation({
+      id: 'linear_ligation',
+      inputs: { fragments: '>a\nACGTACGTACGT\n>b\nTGCATGCATGCA', topology: 'linear' },
+    });
+    expect(ligated.success).toBe(true);
+    expect(ligated.product.sequence).toBe('ACGTACGTACGTTGCATGCATGCA');
+    const annealed = ref.runSimulation({
+      id: 'anneal',
+      inputs: { oligo1: 'ACGTACGTACGTACGT', oligo2: 'ACGTACGTACGTACGT' },
+    });
+    expect(annealed.success).toBe(true);
+    expect(annealed.product.sequence).toBe('ACGTACGTACGTACGT');
   });
 });
