@@ -50,6 +50,107 @@ describe('Project Manager actions', () => {
     vi.unstubAllGlobals();
   });
 
+  describe('Project Manager window', () => {
+    beforeEach(() => {
+      const html = fs.readFileSync('src/project-manager.html', 'utf8');
+      const page = new DOMParser().parseFromString(html, 'text/html');
+      page.querySelectorAll('script').forEach(script => script.remove());
+      document.body.replaceChildren(...page.body.children);
+      manager.expandedProjects.add(project.id);
+      manager.renderProjectTree();
+      manager.renderProjectContent();
+    });
+
+    afterEach(() => {
+      document.body.classList.remove('has-project', 'compact-mode');
+      localStorage.removeItem('projectManager-detailsPanel');
+      localStorage.removeItem('projectManager_compactMode');
+      localStorage.removeItem('projectManagerHeaderCollapsed');
+      localStorage.removeItem('projectManager_sidebarHidden');
+    });
+
+    it('opens a recent project and navigates through subfolders and breadcrumbs using the display names', () => {
+      project.name = 'Alpha <b>Beta</b>';
+      manager.closeCurrentProject(false);
+      const recent = document.querySelector('#recentList button');
+      expect(recent.querySelector('.recent-name').textContent).toBe(project.name);
+      expect(recent.querySelector('b')).toBeNull();
+      expect(document.getElementById('projectOverview').hidden).toBe(false);
+      recent.click();
+      expect(manager.currentProject).toBe(project);
+      expect(document.getElementById('projectOverview').hidden).toBe(true);
+      document.querySelector('#fileGrid .folder-links button').click();
+      document.querySelector('#fileGrid .folder-links button').click();
+      expect(manager.currentPath).toEqual(['data', 'child']);
+      expect(document.querySelector('.folder.active .tree-label').textContent).toBe('Child');
+      expect(document.querySelector('#contentTitle span').textContent).toBe('Child');
+      document.querySelector('#contentTitle button').click();
+      expect(manager.currentPath).toEqual([]);
+      expect(document.querySelector('#contentTitle span').textContent).toBe(project.name);
+    });
+
+    it('synchronizes details with the selected files and project totals', () => {
+      manager.toggleDetailsPanel();
+      const selection = document.getElementById('selectionInfo');
+      expect(selection.textContent).toContain('sample.fa');
+      expect(document.getElementById('totalFilesCount').textContent).toBe('2');
+      expect(document.getElementById('totalSizeValue').textContent).toBe('15 B');
+      expect(document.getElementById('fileTypeDistribution').textContent).toContain('FASTA');
+      manager.selectFile('2', true);
+      expect(selection.textContent).toContain('2 files selected');
+      expect(selection.textContent).toContain('15 B');
+      manager.clearSelection();
+      expect(selection.textContent).toBe('No files selected');
+      manager.selectAllFiles();
+      expect(selection.textContent).toContain('sample.fa');
+      manager.navigateToFolder([]);
+      expect(selection.textContent).toBe('No files selected');
+      manager.toggleDetailsPanel();
+      expect(document.getElementById('detailsPanel').hidden).toBe(true);
+      expect(document.getElementById('detailsButton').getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('retains selection and missing file warnings across all three file views', () => {
+      project.files[0].fileExists = false;
+      for (const [view, id] of [
+        ['list', 'fileList'],
+        ['details', 'fileDetails'],
+        ['grid', 'fileGrid'],
+      ]) {
+        manager.setViewMode(view);
+        const root = document.getElementById(id);
+        expect(root.style.display).not.toBe('none');
+        expect(document.querySelector('.view-mode-btn[aria-pressed="true"]').dataset.mode).toBe(view);
+        expect(root.querySelector('.file-deleted.selected .file-action-btn').disabled).toBe(true);
+        manager.searchTerm = 'no match';
+        manager.renderFiles();
+        expect(root.querySelector('.empty-state h3').textContent).toBe('No files found');
+        manager.searchTerm = '';
+      }
+    });
+
+    it('labels format examples before the sample and leaves other file types without sample data', () => {
+      manager.createPreviewModal(project.files[0], 'fasta');
+      expect(document.querySelector('.preview-content :first-child').textContent).toContain('format example');
+      expect(document.querySelector('.preview-content pre').textContent).toContain('>Sequence_1');
+      manager.createPreviewModal(project.files[1], 'unknown');
+      expect(document.querySelector('.preview-content pre')).toBeNull();
+    });
+
+    it('keeps a way to restore the header and shows the tree in simple mode', () => {
+      manager.toggleSidebar();
+      manager.toggleHeaderCollapse();
+      expect(document.querySelector('.sidebar').style.display).not.toBe('none');
+      manager.toggleSidebar();
+      expect(manager.headerCollapsed).toBe(false);
+      manager.toggleCompactMode();
+      expect(document.body.classList.contains('compact-mode')).toBe(true);
+      expect(document.querySelector('.folder .tree-label').getAttribute('onclick')).toContain('toggleFolderExpansion');
+      manager.toggleCompactMode();
+      expect(document.querySelector('.folder .tree-label').getAttribute('onclick')).toContain('navigateToFolder');
+    });
+  });
+
   it('shows descendants once, only under expanded ancestors, and treats folder icons as text', () => {
     project.folders[3].icon = '<b>text</b>';
     const render = () => {

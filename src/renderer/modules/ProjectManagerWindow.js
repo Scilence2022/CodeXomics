@@ -48,6 +48,7 @@ class ProjectManagerWindow {
     this.setupEventListeners();
     this.renderProjectTree();
     this.updateStatusBar('Ready');
+    this.updateSaveButtonState();
 
     // Initialize minimal mode
     this.initializeCompactMode();
@@ -60,6 +61,22 @@ class ProjectManagerWindow {
 
     // Initialize the sidebar splitter
     this.initializeSidebarSplitter();
+
+    // A virtual grid needs new column sizes after resizing either pane.
+    const grid = document.getElementById('fileGrid');
+    if (grid && typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => {
+        const scroller = grid.querySelector('.virtual-scroll-container');
+        if (!grid.clientWidth || !scroller) return;
+        const { columns, rowHeight } = this.virtualScrolling;
+        const first = Math.floor(scroller.scrollTop / rowHeight) * columns;
+        this.renderFileGrid();
+        const resized = grid.querySelector('.virtual-scroll-container');
+        if (resized) {
+          resized.scrollTop = Math.floor(first / this.virtualScrolling.columns) * this.virtualScrolling.rowHeight;
+        }
+      }).observe(grid);
+    }
 
     // Re-apply the persisted sidebar visibility
     this.loadSidebarPreference();
@@ -76,13 +93,16 @@ class ProjectManagerWindow {
     if (searchBox) {
       searchBox.addEventListener('input', e => {
         this.searchTerm = e.target.value.toLowerCase();
-        this.renderProjectContent();
+        this.renderFiles();
       });
     }
 
     // Keyboard shortcuts
     document.addEventListener('keydown', e => {
-      if (e.target.closest?.('input, textarea, select, [contenteditable], dialog') || e.defaultPrevented) return;
+      if (e.target.closest?.('input, textarea, select, [contenteditable], dialog, .modal') || e.defaultPrevented) {
+        return;
+      }
+      if (e.key === 'Escape' && document.getElementById('viewOptions')?.matches(':popover-open')) return;
       if (e.ctrlKey || e.metaKey) {
         switch (e.key.toLowerCase()) {
           case 'n':
@@ -325,29 +345,18 @@ class ProjectManagerWindow {
     const projectTree = document.getElementById('projectTree');
     if (!projectTree) return;
 
-    let html = '';
+    const count = document.getElementById('projectCount');
+    if (count) count.textContent = this.projects.size;
+    if (!this.currentProject) this.renderRecentProjects();
 
+    let html = '';
     if (this.projects.size === 0) {
-      html = `
-                <div style="padding: 20px; text-align: center; color: var(--pm-text-secondary);">
-                    <div style="font-size: 2em; margin-bottom: 10px;">📂</div>
-                    <div>No projects found</div>
-                    <button class="btn btn-primary" onclick="projectManagerWindow.createNewProject()" style="margin-top: 10px; font-size: 12px;">
-                        Create Project
-                    </button>
-                </div>
-            `;
+      html = '<p class="tree-empty" data-i18n-copy>No projects yet</p>';
     } else {
       this.projects.forEach((project, projectId) => {
-        const isActive = this.currentProject && this.currentProject.id === projectId;
+        const isActive = this.currentProject?.id === projectId;
         const isExpanded = this.expandedProjects && this.expandedProjects.has(projectId);
         const hasChildren = project.folders && project.folders.length > 0;
-
-        // Combined icon: expand state + project icon
-        let combinedIcon = '🗂️';
-        if (hasChildren) {
-          combinedIcon = isExpanded ? '📂' : '📁';
-        }
 
         // Project names/descriptions/ids are user- or file-controlled —
         // escape them before interpolating into markup. Ids embedded in
@@ -360,14 +369,14 @@ class ProjectManagerWindow {
         html += `
                     <div class="tree-item project ${isActive ? 'active' : ''}" 
                          data-project-id="${safeProjectId}">
-                        <div class="tree-item-content" onclick="projectManagerWindow.selectProject('${safeProjectIdJs}')">
-                            <div class="tree-icon tree-main-icon" onclick="event.stopPropagation(); projectManagerWindow.toggleProjectExpansion('${safeProjectIdJs}')"
-                                 style="cursor: ${hasChildren ? 'pointer' : 'default'};">
-                                ${combinedIcon}
-                            </div>
-                            <span class="tree-label" title="${safeProjectTitle}">${safeProjectName}</span>
+                        <div class="tree-item-content">
+                            <button class="tree-icon" onclick="projectManagerWindow.toggleProjectExpansion('${safeProjectIdJs}')"
+                                aria-expanded="${isActive && isExpanded}" aria-label="${safeProjectName}" ${hasChildren ? '' : 'disabled'}>
+                                <i class="fa-solid fa-chevron-right"></i><i class="fa-solid fa-layer-group"></i>
+                            </button>
+                            <button class="tree-label" title="${safeProjectTitle}" onclick="projectManagerWindow.selectProject('${safeProjectIdJs}')">${safeProjectName}</button>
                             <div class="tree-actions">
-                                <button class="tree-action-btn" onclick="event.stopPropagation(); projectManagerWindow.showProjectContextMenu(event, '${safeProjectIdJs}')" title="More options">⋯</button>
+                                <button class="tree-action-btn" onclick="event.stopPropagation(); projectManagerWindow.showProjectContextMenu(event, '${safeProjectIdJs}')" title="More options" data-i18n-copy-attrs="title"><i class="fa-solid fa-ellipsis"></i></button>
                             </div>
                         </div>
                 `;
@@ -375,7 +384,7 @@ class ProjectManagerWindow {
         // Show the project content (if the project is selected and expanded)
         if (isActive && isExpanded && project.folders) {
           html += '<div class="tree-children">';
-          html += this.renderFolderTree(project.folders, project.files, 1);
+          html += this.renderFolderTree(project.folders, project.files);
           html += '</div>';
         }
 
@@ -386,10 +395,29 @@ class ProjectManagerWindow {
     projectTree.innerHTML = html;
   }
 
+  renderRecentProjects() {
+    const list = document.getElementById('recentList');
+    if (!list) return;
+    list.replaceChildren();
+    for (const id of this.recentProjects.slice(0, 4)) {
+      const project = this.projects.get(id);
+      if (!project) continue;
+      const button = document.createElement('button');
+      button.innerHTML =
+        '<i class="fa-regular fa-folder" aria-hidden="true"></i><span class="recent-name"></span><small></small>';
+      button.querySelector('span').textContent = project.name;
+      button.querySelector('small').textContent = this.formatDate(project.metadata?.lastOpened || project.modified);
+      button.title = project.projectFilePath || project.location || project.name;
+      button.onclick = () => this.selectProject(id);
+      list.append(button);
+    }
+    document.getElementById('recentProjects').hidden = !list.childElementCount;
+  }
+
   /**
    * Render the folder-tree structure
    */
-  renderFolderTree(folders, files, level = 1, index = null, parent = '[]') {
+  renderFolderTree(folders, files, index = null, parent = '[]') {
     if (!index) {
       index = { children: new Map(), files: new Map() };
       const append = (map, key, item) => {
@@ -405,15 +433,6 @@ class ProjectManagerWindow {
       for (const file of files) append(index.files, JSON.stringify(file.folder), file);
     }
     let html = '';
-    // Determine the indentation size based on the current mode - greatly reduced
-    let baseIndent = 8; // reduced to 8px (about half an icon width)
-    if (this.ultraCompactMode) {
-      baseIndent = 4;
-    } else if (this.compactTreeMode) {
-      baseIndent = 6;
-    }
-    const indent = level * baseIndent;
-
     // Render folders first
     (index.children.get(parent) || []).forEach(folder => {
       const isCurrentPath = this.arraysEqual(this.currentPath, folder.path);
@@ -426,11 +445,10 @@ class ProjectManagerWindow {
 
       const hasChildren = folderFiles.length > 0 || subFolders.length > 0;
 
-      // Combined icon: expand state + folder icon
-      let combinedIcon = ProjectUtils.escapeHtml(folder.icon || '📁');
-      if (hasChildren) {
-        combinedIcon = isExpanded ? '📂' : '📁';
-      }
+      const icon =
+        folder.custom && folder.icon && folder.icon !== '📁'
+          ? ProjectUtils.escapeHtml(folder.icon)
+          : `<i class="fa-${isExpanded ? 'solid fa-folder-open' : 'regular fa-folder'}"></i>`;
 
       // Folder paths/names and file ids/names are user-controlled strings.
       // JSON payloads embedded in attributes are HTML-escaped; ids embedded
@@ -441,17 +459,16 @@ class ProjectManagerWindow {
 
       html += `
                 <div class="tree-item folder ${isCurrentPath ? 'active' : ''}" 
-                     style="margin-left: ${indent}px;"
                      data-folder-path="${folderPathJson}">
                     <div class="tree-item-content">
-                        <div class="tree-icon tree-main-icon" onclick="event.stopPropagation(); projectManagerWindow.toggleFolderExpansion('${safeFolderIdJs}', ${folderPathJson})"
-                             style="cursor: ${hasChildren ? 'pointer' : 'default'};">
-                            ${combinedIcon}
-                        </div>
-                        <span class="tree-label" onclick="${this.isCompactMode ? `projectManagerWindow.toggleFolderExpansion('${safeFolderIdJs}', ${folderPathJson})` : `projectManagerWindow.navigateToFolder(${folderPathJson})`}">${safeFolderName}</span>
+                        <button class="tree-icon" onclick="projectManagerWindow.toggleFolderExpansion('${safeFolderIdJs}', ${folderPathJson})"
+                                aria-expanded="${isExpanded}" aria-label="${safeFolderName}" ${hasChildren ? '' : 'disabled'}>
+                            <i class="fa-solid fa-chevron-right"></i>${icon}
+                        </button>
+                        <button class="tree-label" title="${safeFolderName}" onclick="${this.isCompactMode ? `projectManagerWindow.toggleFolderExpansion('${safeFolderIdJs}', ${folderPathJson})` : `projectManagerWindow.navigateToFolder(${folderPathJson})`}">${safeFolderName}</button>
                         <div class="tree-file-count">${folderFiles.length}</div>
                         <div class="tree-actions">
-                            <button class="tree-action-btn" onclick="event.stopPropagation(); projectManagerWindow.showFolderContextMenu(event, ${folderPathJson})" title="More options">⋯</button>
+                            <button class="tree-action-btn" onclick="event.stopPropagation(); projectManagerWindow.showFolderContextMenu(event, ${folderPathJson})" title="More options" data-i18n-copy-attrs="title"><i class="fa-solid fa-ellipsis"></i></button>
                         </div>
                     </div>
             `;
@@ -462,27 +479,12 @@ class ProjectManagerWindow {
 
         // Show subfolders
         if (subFolders.length > 0) {
-          html += this.renderFolderTree(folders, files, level + 1, index, key);
+          html += this.renderFolderTree(folders, files, index, key);
         }
 
         // Show files
         folderFiles.forEach(file => {
-          const fileType = this.detectFileType(file.name);
-          const typeConfig = this.fileTypes[fileType] || { icon: '📄', color: 'var(--pm-text-secondary)' };
           const isSelected = this.selectedFiles && this.selectedFiles.has(file.id);
-          const fileIndent = (level + 1) * baseIndent;
-
-          // Dynamically adjust the file icon size
-          let iconSize = '14px'; // slightly smaller icon
-          let fontSize = '7px';
-          if (this.ultraCompactMode) {
-            iconSize = '10px';
-            fontSize = '6px';
-          } else if (this.compactTreeMode) {
-            iconSize = '12px';
-            fontSize = '6px';
-          }
-
           const safeFileId = ProjectUtils.escapeHtml(file.id);
           const safeFileIdJs = ProjectUtils.escapeHtml(ProjectUtils.escapeJsString(file.id));
           const safeFileName = ProjectUtils.escapeHtml(file.name);
@@ -490,16 +492,15 @@ class ProjectManagerWindow {
 
           html += `
                         <div class="tree-item file ${isSelected ? 'selected' : ''}" 
-                             style="margin-left: ${fileIndent}px;"
                              data-file-id="${safeFileId}">
                             <div class="tree-item-content" 
                                  onclick="projectManagerWindow.selectFile('${safeFileIdJs}', event.ctrlKey || event.metaKey)"
                                  ondblclick="projectManagerWindow.openFileInMainWindow('${safeFileIdJs}')">
-                                <div class="tree-icon file-icon" style="background-color: ${typeConfig.color}; color: var(--pm-on-accent); font-size: ${fontSize}; width: ${iconSize}; height: ${iconSize}; border-radius: 3px; display: flex; align-items: center; justify-content: center;">${typeConfig.icon}</div>
+                                ${this.fileBadge(file)}
                                 <span class="tree-label" title="${safeFileName}">${displayName}</span>
                                 <div class="tree-file-size">${this.formatFileSize(file.size || 0)}</div>
                                 <div class="tree-actions">
-                                    <button class="tree-action-btn" onclick="event.stopPropagation(); projectManagerWindow.showFilePreview('${safeFileIdJs}')" title="Preview">👁️</button>
+                                    <button class="tree-action-btn" onclick="event.stopPropagation(); projectManagerWindow.showFilePreview('${safeFileIdJs}')" title="Preview" data-i18n-copy-attrs="title"><i class="fa-regular fa-eye"></i></button>
                                 </div>
                             </div>
                         </div>
@@ -519,6 +520,7 @@ class ProjectManagerWindow {
    * Toggle the project expand state
    */
   toggleProjectExpansion(projectId) {
+    if (projectId !== this.currentProject?.id) return this.selectProject(projectId);
     if (!this.expandedProjects) {
       this.expandedProjects = new Set();
     }
@@ -551,7 +553,6 @@ class ProjectManagerWindow {
         this.selectedFiles.clear();
         this.currentPath = folderPath;
         this.renderProjectContent();
-        this.updateContentTitle();
       }
     }
 
@@ -582,10 +583,9 @@ class ProjectManagerWindow {
     this.expandedProjects.add(projectId);
     this.renderProjectTree();
     this.renderProjectContent();
-    this.updateStatusBar(`Opened: ${project.name}`);
+    this.updateStatusBar();
     if (saveRecent) this.saveProjects();
     this.updateSaveButtonState();
-    this.updateDetailsPanel();
   }
 
   /**
@@ -613,17 +613,11 @@ class ProjectManagerWindow {
 
     // Show the specified menu
     menu.style.display = 'block';
-    menu.style.left = event.clientX + 10 + 'px';
-    menu.style.top = event.clientY + 10 + 'px';
-
-    // Ensure the menu stays within the viewport
-    const rect = menu.getBoundingClientRect();
-    if (rect.right > window.innerWidth) {
-      menu.style.left = event.clientX - rect.width + 'px';
-    }
-    if (rect.bottom > window.innerHeight) {
-      menu.style.top = event.clientY - rect.height + 'px';
-    }
+    const anchor = event.currentTarget?.getBoundingClientRect();
+    const x = event.clientX || anchor?.left || 0;
+    const y = event.clientY || anchor?.bottom || 0;
+    menu.style.left = `${Math.max(4, Math.min(x + 4, window.innerWidth - menu.offsetWidth - 4))}px`;
+    menu.style.top = `${Math.max(4, Math.min(y + 4, window.innerHeight - menu.offsetHeight - 4))}px`;
   }
 
   hideContextMenus() {
@@ -632,13 +626,14 @@ class ProjectManagerWindow {
     });
   }
 
-  /**
-   * Enhanced addSubfolder method
-   */
-
   navigateToFolder(path) {
     this.selectedFiles.clear();
     this.currentPath = path;
+    // Folder links can go deeper than the currently expanded tree.
+    this.expandedProjects.add(this.currentProject.id);
+    for (let depth = 1; depth < path.length; depth++) {
+      this.expandedFolders.add(path.slice(0, depth).join('/'));
+    }
     this.renderProjectContent();
     this.renderProjectTree();
   }
@@ -647,69 +642,82 @@ class ProjectManagerWindow {
     const projectOverview = document.getElementById('projectOverview');
     const projectContent = document.getElementById('projectContent');
 
-    if (!this.currentProject) {
-      if (projectOverview) projectOverview.style.display = 'block';
-      if (projectContent) projectContent.style.display = 'none';
-      return;
+    const active = Boolean(this.currentProject);
+    if (projectContent) {
+      document.body.classList.toggle('has-project', active);
+      projectContent.style.display = active ? 'flex' : 'none';
     }
+    if (projectOverview) projectOverview.hidden = active;
+    if (!active) return;
 
-    if (projectOverview) projectOverview.style.display = 'none';
-    if (projectContent) projectContent.style.display = 'block';
-
-    this.renderProjectStats();
-    this.renderFiles(); // Use renderFiles to support different view modes
     this.updateContentTitle();
+    this.renderProjectStats();
+    this.renderFiles();
+    this.updateDetailsPanel();
   }
 
   renderProjectStats() {
     const statsElement = document.getElementById('projectStats');
     if (!statsElement || !this.currentProject) return;
+    const totalSize = this.currentProject.files.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
+    const stats = [
+      ['folder-open', 'Files in Folder', this.getCurrentFolderFiles().length],
+      ['copy', 'Total Files', this.currentProject.files.length],
+      ['hard-drive', 'Total Size', this.formatFileSize(totalSize)],
+      ['folder', 'Folders', this.currentProject.folders.length],
+    ];
+    statsElement.innerHTML = stats
+      .map(
+        ([icon, label, value]) =>
+          `<div class="stat"><i class="fa-regular fa-${icon}" aria-hidden="true"></i>
+        <span data-i18n-copy>${label}</span><strong>${value}</strong></div>`
+      )
+      .join('');
+  }
 
-    const currentFiles = this.getCurrentFolderFiles();
-    const totalSize = this.currentProject.files.reduce((sum, file) => sum + (file.size || 0), 0);
-
-    statsElement.innerHTML = `
-            <div class="stat-card">
-                <div class="stat-number">${currentFiles.length}</div>
-                <div class="stat-label">Files in Folder</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-number">${this.currentProject.files.length}</div>
-                <div class="stat-label">Total Files</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-number">${this.formatFileSize(totalSize)}</div>
-                <div class="stat-label">Total Size</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-number">${this.currentProject.folders.length}</div>
-                <div class="stat-label">Folders</div>
-            </div>
-        `;
+  renderEmptyFolder(container) {
+    this.updateFileCountDisplay(0);
+    const searching = Boolean(this.searchTerm);
+    container.innerHTML = `<div class="empty-state">
+      <i class="fa-solid fa-${searching ? 'magnifying-glass' : 'folder-open'}" aria-hidden="true"></i>
+      <h3 data-i18n-copy>${searching ? 'No files found' : 'No files in this folder'}</h3>
+      <p data-i18n-copy>${searching ? 'Try a different file name.' : 'Drag files here or use Add Files.'}</p>
+      <div class="folder-links"></div>
+    </div>`;
+    const links = container.querySelector('.folder-links');
+    if (searching) {
+      const clear = document.createElement('button');
+      clear.className = 'btn';
+      clear.setAttribute('data-i18n-copy', '');
+      clear.textContent = 'Clear search';
+      clear.onclick = () => {
+        const search = document.getElementById('searchBox');
+        search.value = '';
+        search.dispatchEvent(new Event('input'));
+        search.focus();
+      };
+      links.append(clear);
+      return;
+    }
+    for (const folder of this.currentProject.folders) {
+      if (!folder.path?.length || !this.arraysEqual(folder.path.slice(0, -1), this.currentPath)) continue;
+      const button = document.createElement('button');
+      button.className = 'btn';
+      button.innerHTML = '<i class="fa-regular fa-folder" aria-hidden="true"></i><span class="file-name"></span>';
+      button.querySelector('span').textContent = folder.name;
+      button.title = folder.name;
+      button.onclick = () => this.navigateToFolder(folder.path);
+      links.append(button);
+    }
   }
 
   renderFileGrid() {
-    this.hideAllViews(); // Hide other views first
+    this.hideAllViews();
     const container = document.getElementById('fileGrid');
     if (!container) return;
-
-    container.style.display = 'grid'; // Ensure grid is visible
-
-    const files = this.getCurrentFolderFiles();
-    const filteredFiles = this.filterFiles(files);
-
-    if (filteredFiles.length === 0) {
-      this.updateFileCountDisplay(0);
-      container.innerHTML = `
-                <div class="empty-state">
-                    <div class="empty-icon">📁</div>
-                    <h3 data-i18n-copy>No files found</h3>
-                    <p data-i18n-copy>Add files to your project or try a different search term</p>
-                    ${this.currentProject ? '<button class="btn btn-primary" onclick="projectManagerWindow.addFiles()" data-i18n-copy>Add Files</button>' : ''}
-                </div>
-            `;
-      return;
-    }
+    container.style.display = 'grid';
+    const filteredFiles = this.filterFiles(this.getCurrentFolderFiles());
+    if (!filteredFiles.length) return this.renderEmptyFolder(container);
 
     // Use virtual scrolling for better performance with large file lists
     if (filteredFiles.length > 100) {
@@ -787,7 +795,7 @@ class ProjectManagerWindow {
             top: ${Math.floor(this.virtualScrolling.startIndex / geometry.columns) * geometry.rowHeight}px;
             width: 100%;
             display: grid;
-            grid-template-columns: ${geometry.gridTemplateColumns};
+            grid-template-columns: repeat(${geometry.columns}, minmax(0, 1fr));
             gap: ${geometry.gap};
         `;
 
@@ -849,7 +857,6 @@ class ProjectManagerWindow {
       columns,
       rowHeight: (cardHeight > 0 ? cardHeight : 120) + gap,
       gap: computed.rowGap || '0px',
-      gridTemplateColumns: gridTemplateColumns === 'none' ? '1fr' : gridTemplateColumns,
     };
   }
 
@@ -917,14 +924,22 @@ class ProjectManagerWindow {
       .join('');
   }
 
-  /**
-   * Generate the file-card HTML
-   * @param {Object} file - the file object
-   * @returns {string} the HTML string
-   */
+  fileBadge(file) {
+    const type = this.fileTypes[this.detectFileType(file.name)];
+    const missing = file.fileExists === false;
+    const color = missing ? 'var(--pm-danger)' : type?.color || 'var(--pm-text-secondary)';
+    return `<span class="file-icon-small" style="--file-color: ${color}">${missing ? '!' : type?.icon || 'FILE'}</span>`;
+  }
+
+  fileActions(safeFileIdJs, missing) {
+    return `<div class="file-actions" ondblclick="event.stopPropagation()">
+      <button class="file-action-btn" onclick="event.stopPropagation(); projectManagerWindow.showFilePreview('${safeFileIdJs}')" title="Preview" data-i18n-copy-attrs="title" ${missing ? 'disabled' : ''}><i class="fa-regular fa-eye"></i></button>
+      <button class="file-action-btn" onclick="event.stopPropagation(); projectManagerWindow.renameFile('${safeFileIdJs}')" title="Rename" data-i18n-copy-attrs="title"><i class="fa-solid fa-pen"></i></button>
+      <button class="file-action-btn" onclick="event.stopPropagation(); projectManagerWindow.deleteFile('${safeFileIdJs}')" title="Delete" data-i18n-copy-attrs="title"><i class="fa-regular fa-trash-can"></i></button>
+    </div>`;
+  }
+
   generateFileCardHTML(file) {
-    const fileType = this.detectFileType(file.name);
-    const typeConfig = this.fileTypes[fileType] || { icon: '📄', color: 'var(--pm-text-secondary)' };
     const isSelected = this.selectedFiles.has(file.id);
     const isDeleted = file.fileExists === false; // Check if file was marked as deleted
 
@@ -939,29 +954,17 @@ class ProjectManagerWindow {
                  onclick="projectManagerWindow.selectFile('${safeFileIdJs}', event.ctrlKey || event.metaKey)"
                  ondblclick="projectManagerWindow.showFilePreview('${safeFileIdJs}')"
                  oncontextmenu="projectManagerWindow.showFileContextMenu(event, '${safeFileIdJs}')">
-                <div class="file-icon" style="background-color: ${isDeleted ? 'var(--pm-danger)' : typeConfig.color}">
-                    ${isDeleted ? '⚠️' : typeConfig.icon}
-                </div>
+                ${this.fileBadge(file)}
                 <div class="file-info">
                     <div class="file-name" title="${safeFileName}${isDeleted ? ' (File not found on disk)' : ''}">
-                        ${displayName}${isDeleted ? ' <span style="color: var(--pm-danger); font-size: 0.8em;">(Missing)</span>' : ''}
+                        ${displayName}${isDeleted ? ' <span data-i18n-copy>(Missing)</span>' : ''}
                     </div>
                     <div class="file-details">
                         <span class="file-size">${this.formatFileSize(file.size)}</span>
                         <span class="file-date">${this.formatDate(file.modified)}</span>
                     </div>
                 </div>
-                <div class="file-actions">
-                    <button class="file-action-btn" onclick="event.stopPropagation(); projectManagerWindow.showFilePreview('${safeFileIdJs}')" title="Preview" ${isDeleted ? 'disabled' : ''}>
-                        👁️
-                    </button>
-                    <button class="file-action-btn" onclick="event.stopPropagation(); projectManagerWindow.renameFile('${safeFileIdJs}')" title="Rename">
-                        ✏️
-                    </button>
-                    <button class="file-action-btn" onclick="event.stopPropagation(); projectManagerWindow.deleteFile('${safeFileIdJs}')" title="Delete">
-                        🗑️
-                    </button>
-                </div>
+                ${this.fileActions(safeFileIdJs, isDeleted)}
             </div>
         `;
   }
@@ -1017,10 +1020,7 @@ class ProjectManagerWindow {
     listElement.innerHTML = filePaths
       .map(
         filePath =>
-          `<div style="padding: 4px 0; border-bottom: 1px solid var(--pm-border-gray);">` +
-          `📄 ${ProjectUtils.escapeHtml(ProjectUtils.getBaseName(filePath))}` +
-          `<div style="font-size: 0.85em; color: var(--pm-text-secondary); word-break: break-all;">${ProjectUtils.escapeHtml(filePath)}</div>` +
-          `</div>`
+          `<div>${ProjectUtils.escapeHtml(ProjectUtils.getBaseName(filePath))}<small>${ProjectUtils.escapeHtml(filePath)}</small></div>`
       )
       .join('');
   }
@@ -1268,7 +1268,6 @@ class ProjectManagerWindow {
 
     this.updateFileCardSelection();
     this.updateStatusBar();
-    this.updateDetailsPanel();
   }
 
   /**
@@ -1715,6 +1714,7 @@ class ProjectManagerWindow {
   }
 
   updateFileCardSelection() {
+    this.updateSelectionInfo();
     const fileCards = document.querySelectorAll('[data-file-id]');
     fileCards.forEach(card => {
       const fileId = card.dataset.fileId;
@@ -1730,12 +1730,28 @@ class ProjectManagerWindow {
     const titleElement = document.getElementById('contentTitle');
     if (!titleElement || !this.currentProject) return;
 
-    let title = this.currentProject.name;
-    if (this.currentPath.length > 0) {
-      title += ' / ' + this.currentPath.join(' / ');
-    }
-
-    titleElement.textContent = title;
+    titleElement.replaceChildren();
+    const names = [
+      this.currentProject.name,
+      ...this.currentPath.map(
+        (segment, i) =>
+          this.currentProject.folders.find(folder => this.arraysEqual(folder.path, this.currentPath.slice(0, i + 1)))
+            ?.name || segment
+      ),
+    ];
+    names.forEach((name, index) => {
+      if (index) {
+        const arrow = document.createElement('i');
+        arrow.className = 'fa-solid fa-chevron-right';
+        titleElement.append(arrow);
+      }
+      const current = index === names.length - 1;
+      const item = document.createElement(current ? 'span' : 'button');
+      item.textContent = name;
+      item.title = name;
+      if (!current) item.onclick = () => this.navigateToFolder(this.currentPath.slice(0, index));
+      titleElement.append(item);
+    });
   }
 
   updateStatusBar(message = 'Ready') {
@@ -1775,17 +1791,13 @@ class ProjectManagerWindow {
       if (!(await this.scanAndAddNewFiles())) return;
       this.renderProjectTree();
       this.renderProjectContent();
-      this.showNotification('🔄 Project directory scanned and refreshed', 'success');
+      this.showNotification('Project directory scanned and refreshed', 'success');
     } else {
       // If there's no current project, load the project list normally
       if (!(await this.loadProjects())) return;
       this.renderProjectTree();
-      this.showNotification('📂 Projects list refreshed', 'success');
+      this.showNotification('Projects list refreshed', 'success');
     }
-  }
-
-  showSettings() {
-    this.showNotification('Settings feature coming soon', 'info');
   }
 
   closeModal(modalId) {
@@ -1813,8 +1825,9 @@ class ProjectManagerWindow {
     this.persistence.addToRecentProjects(projectId);
   }
 
-  clearRecentProjects() {
-    return this.persistence.clearRecentProjects();
+  async clearRecentProjects() {
+    await this.persistence.clearRecentProjects();
+    this.renderRecentProjects();
   }
 
   updateRecentProjectsMenu() {
@@ -1860,22 +1873,11 @@ class ProjectManagerWindow {
   showNotification(message, type = 'info') {
     console.log(`[${type.toUpperCase()}] ${message}`);
 
-    // Simple notification implementation
     const notification = document.createElement('div');
-    notification.style.cssText = `
-            position: fixed;
-            top: 20px;
-            right: 20px;
-            padding: 12px 20px;
-            background: ${type === 'error' ? 'var(--pm-danger)' : type === 'success' ? 'var(--pm-success)' : 'var(--pm-active)'};
-            color: var(--pm-on-accent);
-            border-radius: 6px;
-            z-index: 10000;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-            font-size: 14px;
-            max-width: 300px;
-        `;
+    notification.className = `notification ${type}`;
+    notification.setAttribute('role', type === 'error' ? 'alert' : 'status');
     notification.textContent = message;
+    notification.setAttribute('data-i18n-copy', '');
 
     document.body.appendChild(notification);
 
@@ -2369,18 +2371,12 @@ class ProjectManagerWindow {
     this.currentViewMode = mode;
     this.viewMode = mode; // For compatibility
 
-    // Update button states
     document.querySelectorAll('.view-mode-btn').forEach(btn => {
-      btn.classList.remove('active');
+      const selected = btn.dataset.mode === mode;
+      btn.classList.toggle('active', selected);
+      btn.setAttribute('aria-pressed', String(selected));
     });
-    const activeBtn = document.querySelector(`.view-mode-btn[data-mode="${mode}"]`);
-    if (activeBtn) {
-      activeBtn.classList.add('active');
-    }
-
-    // Re-render file view
     this.renderFiles();
-    this.showNotification(`Switched to ${mode} view`, 'info');
   }
 
   /**
@@ -2429,23 +2425,11 @@ class ProjectManagerWindow {
     const currentFiles = this.getCurrentFolderFiles();
     const filteredFiles = this.filterFiles(currentFiles);
 
-    if (filteredFiles.length === 0) {
-      this.updateFileCountDisplay(0);
-      fileList.innerHTML = `
-                <div class="empty-state">
-                    <div class="empty-icon">📁</div>
-                    <h3 data-i18n-copy>No files found</h3>
-                    <p data-i18n-copy>Add files to your project or try a different search term</p>
-                    ${this.currentProject ? '<button class="btn btn-primary" onclick="projectManagerWindow.addFiles()" data-i18n-copy>Add Files</button>' : ''}
-                </div>
-            `;
-      return;
-    }
+    if (!filteredFiles.length) return this.renderEmptyFolder(fileList);
 
     let html = '';
     filteredFiles.forEach(file => {
-      const fileType = this.detectFileType(file.name);
-      const typeConfig = this.fileTypes[fileType] || { icon: '📄', color: 'var(--pm-text-secondary)' };
+      const isDeleted = file.fileExists === false;
       const isSelected = this.selectedFiles && this.selectedFiles.has(file.id);
 
       const safeFileId = ProjectUtils.escapeHtml(file.id);
@@ -2454,23 +2438,17 @@ class ProjectManagerWindow {
       const displayName = ProjectUtils.escapeHtml(this.getDisplayFileName(file));
 
       html += `
-                <div class="file-list-item ${isSelected ? 'selected' : ''}" 
+                <div class="file-list-item ${isSelected ? 'selected' : ''} ${isDeleted ? 'file-deleted' : ''}"
                      draggable="true"
                      onclick="projectManagerWindow.selectFile('${safeFileIdJs}', event.ctrlKey || event.metaKey)"
                      ondblclick="projectManagerWindow.openFileInMainWindow('${safeFileIdJs}')"
                      oncontextmenu="projectManagerWindow.showFileContextMenu(event, '${safeFileIdJs}')"
                      data-file-id="${safeFileId}">
-                    <div class="file-icon-small" style="background-color: ${typeConfig.color}">
-                        ${typeConfig.icon}
-                    </div>
+                    ${this.fileBadge(file)}
                     <div class="file-name" title="${safeFileName}">${displayName}</div>
                     <div class="file-size">${this.formatFileSize(file.size || 0)}</div>
-                    <div class="file-date">${file.modified ? this.formatDate(file.modified) : 'Unknown'}</div>
-                    <div class="file-actions-list">
-                        <button class="file-action-btn-small" onclick="event.stopPropagation(); projectManagerWindow.showFilePreview('${safeFileIdJs}')" title="Preview">👁️</button>
-                        <button class="file-action-btn-small" onclick="event.stopPropagation(); projectManagerWindow.renameFile('${safeFileIdJs}')" title="Rename">✏️</button>
-                        <button class="file-action-btn-small" onclick="event.stopPropagation(); projectManagerWindow.deleteFile('${safeFileIdJs}')" title="Delete">🗑️</button>
-                    </div>
+                    <div class="file-date">${this.formatDate(file.modified)}</div>
+                    ${this.fileActions(safeFileIdJs, isDeleted)}
                 </div>
             `;
     });
@@ -2492,30 +2470,19 @@ class ProjectManagerWindow {
     const currentFiles = this.getCurrentFolderFiles();
     const filteredFiles = this.filterFiles(currentFiles);
 
-    if (filteredFiles.length === 0) {
-      this.updateFileCountDisplay(0);
-      fileDetails.innerHTML = `
-                <div class="empty-state">
-                    <div class="empty-icon">📁</div>
-                    <h3 data-i18n-copy>No files found</h3>
-                    <p data-i18n-copy>Add files to your project or try a different search term</p>
-                    ${this.currentProject ? '<button class="btn btn-primary" onclick="projectManagerWindow.addFiles()" data-i18n-copy>Add Files</button>' : ''}
-                </div>
-            `;
-      return;
-    }
+    if (!filteredFiles.length) return this.renderEmptyFolder(fileDetails);
 
     let html = `
             <div class="file-details-table-container">
                 <table class="file-details-table">
                     <thead>
                         <tr>
-                            <th style="width: 40px;"></th>
-                            <th>Name</th>
-                            <th style="width: 100px;">Type</th>
-                            <th style="width: 80px;">Size</th>
-                            <th style="width: 120px;">Modified</th>
-                            <th style="width: 150px;">Actions</th>
+                            <th></th>
+                            <th data-i18n-copy>Name</th>
+                            <th data-i18n-copy>Type</th>
+                            <th data-i18n-copy>File Size</th>
+                            <th data-i18n-copy>Modified</th>
+                            <th data-i18n-copy>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -2523,7 +2490,6 @@ class ProjectManagerWindow {
 
     filteredFiles.forEach(file => {
       const fileType = this.detectFileType(file.name);
-      const typeConfig = this.fileTypes[fileType] || { icon: '📄', color: 'var(--pm-text-secondary)' };
       const isSelected = this.selectedFiles && this.selectedFiles.has(file.id);
       const isDeleted = file.fileExists === false;
 
@@ -2539,22 +2505,14 @@ class ProjectManagerWindow {
                     ondblclick="projectManagerWindow.openFileInMainWindow('${safeFileIdJs}')"
                     oncontextmenu="projectManagerWindow.showFileContextMenu(event, '${safeFileIdJs}')"
                     data-file-id="${safeFileId}">
-                    <td>
-                        <div class="file-icon-small" style="background-color: ${isDeleted ? 'var(--pm-danger)' : typeConfig.color}">
-                            ${isDeleted ? '⚠️' : typeConfig.icon}
-                        </div>
-                    </td>
+                    <td>${this.fileBadge(file)}</td>
                     <td class="file-name" title="${safeFileName}${isDeleted ? ' (File not found on disk)' : ''}">
-                        ${displayName}${isDeleted ? ' <span style="color: #dc3545; font-size: 0.8em;">(Missing)</span>' : ''}
+                        ${displayName}${isDeleted ? ' <span data-i18n-copy>(Missing)</span>' : ''}
                     </td>
                     <td>${fileType.toUpperCase()}</td>
                     <td>${this.formatFileSize(file.size || 0)}</td>
-                    <td>${file.modified ? this.formatDate(file.modified) : 'Unknown'}</td>
-                    <td class="file-actions-details">
-                        <button class="file-action-btn-small" onclick="event.stopPropagation(); projectManagerWindow.showFilePreview('${safeFileIdJs}')" title="Preview" ${isDeleted ? 'disabled' : ''}>👁️</button>
-                        <button class="file-action-btn-small" onclick="event.stopPropagation(); projectManagerWindow.renameFile('${safeFileIdJs}')" title="Rename">✏️</button>
-                        <button class="file-action-btn-small" onclick="event.stopPropagation(); projectManagerWindow.deleteFile('${safeFileIdJs}')" title="Delete">🗑️</button>
-                    </td>
+                    <td>${this.formatDate(file.modified)}</td>
+                    <td>${this.fileActions(safeFileIdJs, isDeleted)}</td>
                 </tr>
             `;
     });
@@ -2589,12 +2547,14 @@ class ProjectManagerWindow {
     const splitter = document.querySelector('.sidebar-splitter');
     if (!sidebar) return;
 
+    if (this.isCompactMode) return;
     const show = sidebar.style.display === 'none';
+    if (!show && this.headerCollapsed) this.toggleHeaderCollapse();
+    document.getElementById('sidebarToggle').checked = show;
     sidebar.style.display = show ? '' : 'none';
     if (splitter) splitter.style.display = show ? '' : 'none';
 
     localStorage.setItem('projectManager_sidebarHidden', show ? 'false' : 'true');
-    this.showNotification(`Sidebar ${show ? 'shown' : 'hidden'}`, 'info');
   }
 
   /**
@@ -2605,6 +2565,8 @@ class ProjectManagerWindow {
 
     const sidebar = document.querySelector('.sidebar');
     const splitter = document.querySelector('.sidebar-splitter');
+    if (this.headerCollapsed) return;
+    document.getElementById('sidebarToggle').checked = false;
     if (sidebar) sidebar.style.display = 'none';
     if (splitter) splitter.style.display = 'none';
   }
@@ -3038,6 +3000,9 @@ ${Object.entries(stats.fileTypes)
 
   resetProjectSelection() {
     this.currentPath = [];
+    this.searchTerm = '';
+    const searchBox = document.getElementById('searchBox');
+    if (searchBox) searchBox.value = '';
     this.selectedFiles.clear();
     this.expandedFolders.clear();
     this.clipboard = null;
@@ -3821,6 +3786,7 @@ System Information:
    */
   createNewProject() {
     this.showModal('newProjectModal');
+    document.getElementById('projectName')?.focus();
   }
 
   /**
@@ -3981,48 +3947,10 @@ Built with ❤️ for the bioinformatics community.
 
   toggleCompactMode() {
     this.isCompactMode = !this.isCompactMode;
-
-    const body = document.body;
-    const headerActions = document.getElementById('headerActions');
-    const headerActionsCompact = document.getElementById('headerActionsCompact');
-    const compactToggle = document.getElementById('compactModeToggle');
-
-    if (this.isCompactMode) {
-      // Enable minimal mode
-      body.classList.add('compact-mode');
-      if (headerActions) headerActions.style.display = 'none';
-      if (headerActionsCompact) headerActionsCompact.style.display = 'flex';
-      if (compactToggle) compactToggle.checked = true;
-
-      // Update the status-bar info
-      this.updateStatusBar('Simple Mode: Showing workspace only');
-
-      // Save the minimal-mode state
-      this.saveCompactModePreference(true);
-
-      console.log('🎯 Compact mode enabled - showing workspace only');
-    } else {
-      // Disable minimal mode
-      body.classList.remove('compact-mode');
-      if (headerActions) headerActions.style.display = 'flex';
-      if (headerActionsCompact) headerActionsCompact.style.display = 'none';
-      if (compactToggle) compactToggle.checked = false;
-
-      // Restore the normal status-bar info
-      if (this.currentProject) {
-        this.updateStatusBar(`Project: ${this.currentProject.name}`);
-      } else {
-        this.updateStatusBar('Ready');
-      }
-
-      // Save the minimal-mode state
-      this.saveCompactModePreference(false);
-
-      console.log('🎯 Compact mode disabled - showing full interface');
-    }
-
-    // Add visual feedback
-    this.showNotification(this.isCompactMode ? 'Simple Mode enabled' : 'Full interface restored', 'info');
+    document.body.classList.toggle('compact-mode', this.isCompactMode);
+    document.getElementById('compactModeToggle').checked = this.isCompactMode;
+    this.renderProjectTree();
+    this.saveCompactModePreference(this.isCompactMode);
   }
 
   saveCompactModePreference(isCompact) {
@@ -4033,34 +3961,8 @@ Built with ❤️ for the bioinformatics community.
     }
   }
 
-  loadCompactModePreference() {
-    try {
-      const saved = localStorage.getItem('projectManager_compactMode');
-      if (saved !== null) {
-        const isCompact = JSON.parse(saved);
-        if (isCompact !== this.isCompactMode) {
-          // Delay applying the mode to ensure the DOM is loaded
-          setTimeout(() => {
-            this.toggleCompactMode();
-          }, 100);
-        }
-      }
-    } catch (error) {
-      console.error('Failed to load compact mode preference:', error);
-    }
-  }
-
   initializeCompactMode() {
-    // Apply the saved minimal-mode setting on page load
-    this.loadCompactModePreference();
-
-    // Ensure the toggle button is in the correct state
-    setTimeout(() => {
-      const compactToggle = document.getElementById('compactModeToggle');
-      if (compactToggle) {
-        compactToggle.checked = this.isCompactMode;
-      }
-    }, 200);
+    if (localStorage.getItem('projectManager_compactMode') === 'true') this.toggleCompactMode();
   }
 
   /**
@@ -4151,11 +4053,9 @@ Built with ❤️ for the bioinformatics community.
 
       // Reset to default width with smooth transition
       sidebar.style.transition = 'width 0.3s ease, flex-basis 0.3s ease';
-      sidebar.style.width = '320px';
-      sidebar.style.flexBasis = '320px';
-
-      // Save the reset width
-      localStorage.setItem('projectManager_sidebarWidth', '320px');
+      sidebar.style.width = '';
+      sidebar.style.flexBasis = '';
+      localStorage.removeItem('projectManager_sidebarWidth');
 
       // Trigger resize event
       window.dispatchEvent(new Event('resize'));
@@ -4184,6 +4084,8 @@ Built with ❤️ for the bioinformatics community.
     splitter.setAttribute('tabindex', '0');
     splitter.setAttribute('role', 'separator');
     splitter.setAttribute('aria-label', 'Resize sidebar');
+    splitter.setAttribute('aria-orientation', 'vertical');
+    splitter.setAttribute('data-i18n-copy-attrs', 'aria-label');
 
     splitter.addEventListener('keydown', e => {
       const step = 10; // pixels to move per keypress
@@ -4757,8 +4659,6 @@ Modified: ${this.formatDate(project.modified)}
 
       // Create the preview modal
       this.createPreviewModal(file, fileType);
-
-      this.showNotification(`Previewing: ${file.name}`, 'info');
     } catch (error) {
       console.error('Error previewing file:', error);
       this.showNotification('Failed to preview file', 'error');
@@ -4778,62 +4678,25 @@ Modified: ${this.formatDate(project.modified)}
     // Create the preview modal
     const modal = document.createElement('div');
     modal.id = 'filePreviewModal';
-    modal.style.cssText = `
-            display: block;
-            position: fixed;
-            z-index: 10000;
-            left: 0;
-            top: 0;
-            width: 100%;
-            height: 100%;
-            background-color: rgba(0,0,0,0.5);
-            backdrop-filter: blur(5px);
-        `;
+    modal.className = 'modal';
+    modal.style.display = 'block';
 
     const modalContent = document.createElement('div');
-    modalContent.style.cssText = `
-            background-color: white;
-            margin: 5% auto;
-            padding: 0;
-            border-radius: 12px;
-            width: 80%;
-            max-width: 800px;
-            max-height: 80%;
-            overflow: hidden;
-            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-        `;
+    modalContent.className = 'modal-content';
 
     // Modal header
     const header = document.createElement('div');
-    header.style.cssText = `
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            padding: 20px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        `;
+    header.className = 'modal-header';
 
     const title = document.createElement('h3');
-    title.textContent = `Preview: ${file.name}`;
-    title.style.margin = '0';
+    title.textContent = file.name;
+    title.title = file.name;
 
     const closeBtn = document.createElement('button');
     closeBtn.innerHTML = '×';
-    closeBtn.style.cssText = `
-            background: none;
-            border: none;
-            color: white;
-            font-size: 24px;
-            cursor: pointer;
-            padding: 0;
-            width: 30px;
-            height: 30px;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        `;
+    closeBtn.className = 'modal-close';
+    closeBtn.title = 'Close';
+    closeBtn.setAttribute('data-i18n-copy-attrs', 'title');
     closeBtn.onclick = () => modal.remove();
 
     header.appendChild(title);
@@ -4841,56 +4704,29 @@ Modified: ${this.formatDate(project.modified)}
 
     // File-info area
     const infoSection = document.createElement('div');
-    infoSection.style.cssText = `
-            padding: 20px;
-            background: #f8f9fa;
-            border-bottom: 1px solid #eee;
-        `;
+    infoSection.className = 'preview-info';
 
     infoSection.innerHTML = `
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; font-size: 14px;">
-                <div><strong>File Name:</strong> ${ProjectUtils.escapeHtml(file.name)}</div>
-                <div><strong>File Type:</strong> ${ProjectUtils.escapeHtml(fileType.toUpperCase())}</div>
-                <div><strong>Size:</strong> ${this.formatFileSize(file.size || 0)}</div>
-                <div><strong>Modified:</strong> ${file.modified ? this.formatDate(file.modified) : 'Unknown'}</div>
-            </div>
+      <div><strong data-i18n-copy>Type</strong> ${ProjectUtils.escapeHtml(fileType.toUpperCase())}</div>
+      <div><strong data-i18n-copy>File Size</strong> ${this.formatFileSize(file.size || 0)}</div>
+      <div><strong data-i18n-copy>Modified</strong> ${this.formatDate(file.modified)}</div>
         `;
 
     // Preview-content area
     const previewContent = document.createElement('div');
-    previewContent.style.cssText = `
-            padding: 20px;
-            max-height: 400px;
-            overflow-y: auto;
-            font-family: 'Courier New', monospace;
-            font-size: 12px;
-            line-height: 1.4;
-        `;
+    previewContent.className = 'preview-content';
 
     // Show different preview content depending on the file type
-    this.generatePreviewContent(file, fileType, previewContent);
+    this.generatePreviewContent(fileType, previewContent);
 
     // Button area
     const buttonSection = document.createElement('div');
-    buttonSection.style.cssText = `
-            padding: 20px;
-            border-top: 1px solid #eee;
-            display: flex;
-            gap: 10px;
-            justify-content: flex-end;
-        `;
+    buttonSection.className = 'modal-footer';
 
     const openInMainBtn = document.createElement('button');
     openInMainBtn.textContent = 'Open in Main Window';
-    openInMainBtn.style.cssText = `
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            border: none;
-            padding: 10px 20px;
-            border-radius: 8px;
-            cursor: pointer;
-            font-weight: 500;
-        `;
+    openInMainBtn.setAttribute('data-i18n-copy', '');
+    openInMainBtn.className = 'btn btn-primary';
     openInMainBtn.onclick = () => {
       this.openFileInMainWindow(file.id);
       modal.remove();
@@ -4898,19 +4734,11 @@ Modified: ${this.formatDate(project.modified)}
 
     const closeModalBtn = document.createElement('button');
     closeModalBtn.textContent = 'Close';
-    closeModalBtn.style.cssText = `
-            background: #6c757d;
-            color: white;
-            border: none;
-            padding: 10px 20px;
-            border-radius: 8px;
-            cursor: pointer;
-            font-weight: 500;
-        `;
+    closeModalBtn.setAttribute('data-i18n-copy', '');
+    closeModalBtn.className = 'btn';
     closeModalBtn.onclick = () => modal.remove();
 
-    buttonSection.appendChild(openInMainBtn);
-    buttonSection.appendChild(closeModalBtn);
+    buttonSection.append(closeModalBtn, openInMainBtn);
 
     // Assemble the modal
     modalContent.appendChild(header);
@@ -4933,36 +4761,27 @@ Modified: ${this.formatDate(project.modified)}
   /**
    * Generate the preview content
    */
-  generatePreviewContent(file, fileType, container) {
-    const placeholderContent = {
+  generatePreviewContent(fileType, container) {
+    const examples = {
       fasta: `>Sequence_1
 ATGCGATCGATCGATCGATCGATCGATCGATCGATCGATCGATCGATC
 GATCGATCGATCGATCGATCGATCGATCGATCGATCGATCGATCGATC
 GATCGATCGATCGATCGATCGATCGATCGATCGATCGATCGATCGATC
-...
-
-📄 This is a preview of what a FASTA file might contain.
-To view the actual file content, click "Open in Main Window".`,
+...`,
 
       gff: `##gff-version 3
 ##sequence-region ctg123 1 1497228
 ctg123	.	gene	1000	9000	.	+	.	ID=gene00001;Name=EDEN
 ctg123	.	mRNA	1050	9000	.	+	.	ID=mRNA00001;Parent=gene00001
 ctg123	.	exon	1050	1500	.	+	.	ID=exon00001;Parent=mRNA00001
-...
-
-📄 This is a preview of what a GFF file might contain.
-To view the actual file content, click "Open in Main Window".`,
+...`,
 
       vcf: `##fileformat=VCFv4.2
 ##contig=<ID=20,length=62435964>
 #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
 20	14370	rs6054257	G	A	29	PASS	NS=3;DP=14;AF=0.5
 20	17330	.	T	A	3	q10	NS=3;DP=11;AF=0.017
-...
-
-📄 This is a preview of what a VCF file might contain.
-To view the actual file content, click "Open in Main Window".`,
+...`,
 
       genbank: `LOCUS       SCU49845     5028 bp    DNA     linear   PLN 21-JUN-1999
 DEFINITION  Saccharomyces cerevisiae TCP1-beta gene, partial cds; and Axl2p
@@ -4971,23 +4790,21 @@ VERSION     U49845.1  GI:1293613
 FEATURES             Location/Qualifiers
      source          1..5028
                      /organism="Saccharomyces cerevisiae"
-...
-
-📄 This is a preview of what a GenBank file might contain.
-To view the actual file content, click "Open in Main Window".`,
+...`,
     };
 
-    const content =
-      placeholderContent[fileType] ||
-      `📄 Preview not available for ${fileType.toUpperCase()} files.
-
-File: ${ProjectUtils.escapeHtml(file.name)}
-Type: ${fileType.toUpperCase()}
-Size: ${this.formatFileSize(file.size || 0)}
-
-To view this file, click "Open in Main Window".`;
-
-    container.innerHTML = `<pre style="white-space: pre-wrap; margin: 0; color: #333;">${content}</pre>`;
+    const example = examples[fileType];
+    const note = document.createElement('p');
+    note.setAttribute('data-i18n-copy', '');
+    note.textContent = example
+      ? 'This is a format example. Open the file in the main window to see its contents.'
+      : 'Open the file in the main window to see its contents.';
+    container.replaceChildren(note);
+    if (example) {
+      const sample = document.createElement('pre');
+      sample.textContent = example;
+      container.append(sample);
+    }
   }
 
   /**
@@ -5002,13 +4819,11 @@ To view this file, click "Open in Main Window".`;
     if (this.compactTreeMode) {
       sidebar.classList.add('compact-tree-mode');
       if (compactToggle) compactToggle.checked = true;
-      this.showNotification('Compact tree view enabled', 'success');
     } else {
       sidebar.classList.remove('compact-tree-mode');
       sidebar.classList.remove('ultra-compact-mode');
       if (compactToggle) compactToggle.checked = false;
       this.ultraCompactMode = false;
-      this.showNotification('Normal tree view enabled', 'success');
     }
 
     // Save the setting to localStorage
@@ -5030,10 +4845,8 @@ To view this file, click "Open in Main Window".`;
 
     if (this.ultraCompactMode) {
       sidebar.classList.add('ultra-compact-mode');
-      this.showNotification('Ultra compact tree view enabled', 'success');
     } else {
       sidebar.classList.remove('ultra-compact-mode');
-      this.showNotification('Compact tree view enabled', 'success');
     }
 
     this.saveTreeViewPreference();
@@ -5110,87 +4923,12 @@ To view this file, click "Open in Main Window".`;
    * Toggle the header collapsed state
    */
   toggleHeaderCollapse() {
+    if (!this.headerCollapsed && document.querySelector('.sidebar').style.display === 'none') this.toggleSidebar();
     this.headerCollapsed = !this.headerCollapsed;
-
-    const header = document.querySelector('.header');
-    const mainContainer = document.querySelector('.main-container');
-    const statusBar = document.querySelector('.status-bar');
-    const toggleButton = document.getElementById('headerToggle');
-    const body = document.body;
-
-    if (this.headerCollapsed) {
-      // Collapse the header
-      header.classList.add('header-collapsed');
-      mainContainer.classList.add('main-container-fullheight');
-      statusBar.classList.add('status-bar-collapsed');
-      body.classList.add('sidebar-collapsed-mode');
-
-      if (toggleButton) {
-        toggleButton.classList.add('collapsed');
-        toggleButton.title = 'Show header';
-        // Update the SVG icon to a downward triangle (expanded state)
-        const svgIcon = toggleButton.querySelector('.btn-icon');
-        if (svgIcon) {
-          svgIcon.innerHTML = '<path d="M8 11L3 6h10z"/>';
-        }
-      }
-
-      this.showNotification('Header collapsed - sidebar-only mode', 'success');
-    } else {
-      // Expand the header
-      header.classList.remove('header-collapsed');
-      mainContainer.classList.remove('main-container-fullheight');
-      statusBar.classList.remove('status-bar-collapsed');
-      body.classList.remove('sidebar-collapsed-mode');
-
-      if (toggleButton) {
-        toggleButton.classList.remove('collapsed');
-        toggleButton.title = 'Hide header';
-        // Update the SVG icon to an upward arrow (collapsed state)
-        const svgIcon = toggleButton.querySelector('.btn-icon');
-        if (svgIcon) {
-          svgIcon.innerHTML =
-            '<path d="m7.247 4.86-4.796 5.481c-.566.647-.106 1.659.753 1.659h9.592a1 1 0 0 0 .753-1.659l-4.796-5.48a1 1 0 0 0-1.506 0z"/>';
-        }
-      }
-
-      this.showNotification('Header restored - full interface mode', 'success');
-    }
-
-    // Save the state
-    this.saveHeaderCollapsePreference();
-
-    console.log(`Header ${this.headerCollapsed ? 'collapsed' : 'expanded'}`);
-  }
-
-  /**
-   * Save the header-collapse preferences
-   */
-  saveHeaderCollapsePreference() {
-    localStorage.setItem('projectManagerHeaderCollapsed', JSON.stringify(this.headerCollapsed));
-  }
-
-  /**
-   * Load the header-collapse preferences
-   */
-  loadHeaderCollapsePreference() {
-    try {
-      const stored = localStorage.getItem('projectManagerHeaderCollapsed');
-      if (stored !== null) {
-        this.headerCollapsed = JSON.parse(stored);
-
-        // Apply the saved state
-        if (this.headerCollapsed) {
-          // Delay applying the state to ensure the DOM is loaded
-          setTimeout(() => {
-            this.toggleHeaderCollapse();
-          }, 100);
-        }
-      }
-    } catch (error) {
-      console.warn('Failed to load header collapse preference:', error);
-      this.headerCollapsed = false;
-    }
+    document.querySelector('.header').classList.toggle('header-collapsed', this.headerCollapsed);
+    document.querySelector('.status-bar').classList.toggle('status-bar-collapsed', this.headerCollapsed);
+    document.getElementById('headerToggle').classList.toggle('collapsed', this.headerCollapsed);
+    localStorage.setItem('projectManagerHeaderCollapsed', String(this.headerCollapsed));
   }
 
   /**
@@ -5206,7 +4944,8 @@ To view this file, click "Open in Main Window".`;
     });
 
     // Load the saved settings
-    this.loadHeaderCollapsePreference();
+    if (localStorage.getItem('projectManagerHeaderCollapsed') === 'true') this.toggleHeaderCollapse();
+    if (localStorage.getItem('projectManager-detailsPanel') === 'open') this.toggleDetailsPanel();
     this.loadStatsPanelPreference();
   }
 
@@ -5238,35 +4977,51 @@ To view this file, click "Open in Main Window".`;
     }
   }
 
-  /**
-   * Update details panel (compatibility method)
-   */
-  updateDetailsPanel() {
-    // This is a compatibility method for details panel functionality
-    // Currently, details panel is not fully implemented
-    console.debug('updateDetailsPanel called - details panel not fully implemented');
+  updateSelectionInfo() {
+    if (!this.detailsOpen || !this.currentProject) return;
+    const selection = document.getElementById('selectionInfo');
+    if (!selection) return;
+    const selected = this.currentProject.files.filter(file => this.selectedFiles.has(file.id));
+    if (!selected.length) {
+      selection.innerHTML = '<p data-i18n-copy>No files selected</p>';
+    } else {
+      const size = selected.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
+      const label = document.createElement('strong');
+      if (selected.length === 1) label.textContent = selected[0].name;
+      else if (window.i18nManager) {
+        window.i18nManager.bindMessage(label, '{{count}} files selected', { count: selected.length });
+      } else label.textContent = `${selected.length} files selected`;
+      selection.replaceChildren(label, document.createElement('br'), this.formatFileSize(size));
+    }
   }
 
-  /**
-   * Toggle details panel (compatibility method)
-   */
-  toggleDetailsPanel() {
-    // This is a compatibility method for details panel functionality
-    const detailsPanel = document.getElementById('detailsPanel');
-    const toggle = document.getElementById('detailsPanelToggle');
-
-    if (detailsPanel && toggle) {
-      const isVisible = detailsPanel.style.display !== 'none';
-      detailsPanel.style.display = isVisible ? 'none' : 'block';
-      toggle.checked = !isVisible;
-
-      // Save preference
-      localStorage.setItem('projectManager-detailsPanel', !isVisible ? 'open' : 'closed');
-
-      this.showNotification(`Details panel ${!isVisible ? 'opened' : 'closed'}`, 'info');
-    } else {
-      console.log('toggleDetailsPanel called - details panel elements not found');
+  updateDetailsPanel() {
+    if (!this.detailsOpen || !this.currentProject) return;
+    this.updateSelectionInfo();
+    const stats = this.calculateProjectStatistics();
+    document.getElementById('totalFilesCount').textContent = stats.totalFiles;
+    document.getElementById('totalSizeValue').textContent = this.formatFileSize(stats.totalSize);
+    document.getElementById('fileTypesCount').textContent = Object.keys(stats.fileTypes).length;
+    const distribution = document.getElementById('fileTypeDistribution');
+    distribution.replaceChildren();
+    for (const [type, count] of Object.entries(stats.fileTypes).sort((a, b) => b[1] - a[1])) {
+      const name = document.createElement('dt');
+      name.textContent = type.toUpperCase();
+      const value = document.createElement('dd');
+      value.textContent = count;
+      distribution.append(name, value);
     }
+  }
+
+  toggleDetailsPanel() {
+    const detailsPanel = document.getElementById('detailsPanel');
+    if (!detailsPanel) return;
+    this.detailsOpen = !this.detailsOpen;
+    detailsPanel.hidden = !this.detailsOpen;
+    document.getElementById('detailsPanelToggle').checked = this.detailsOpen;
+    document.getElementById('detailsButton').setAttribute('aria-pressed', String(this.detailsOpen));
+    this.updateDetailsPanel();
+    localStorage.setItem('projectManager-detailsPanel', this.detailsOpen ? 'open' : 'closed');
   }
 
   /**
@@ -5289,10 +5044,6 @@ To view this file, click "Open in Main Window".`;
 
       // Save preference
       localStorage.setItem('projectManager-statsPanel', this.statsVisible ? 'visible' : 'hidden');
-
-      this.showNotification(`Statistics panel ${this.statsVisible ? 'shown' : 'hidden'}`, 'info');
-    } else {
-      console.log('toggleStatsPanel called - statistics panel elements not found');
     }
   }
 
@@ -5345,7 +5096,6 @@ To view this file, click "Open in Main Window".`;
     document.querySelectorAll('.btn-save-project').forEach(btn => {
       btn.setAttribute('data-i18n-copy', '');
       btn.setAttribute('data-i18n-copy-attrs', 'title');
-      btn.textContent = hasChanges ? '💾 Save *' : '💾 Save';
       btn.title = hasChanges
         ? 'Save project - You have unsaved changes (Ctrl/Cmd+S)'
         : 'Save current project (Ctrl/Cmd+S)';

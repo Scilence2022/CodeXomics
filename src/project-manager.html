@@ -5,2942 +5,283 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title data-i18n-copy>Project Manager - CodeXomics</title>
     <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
-    <style>
-      /* ===== CSS Custom Properties (synced with ThemeManager) ===== */
-      :root {
-        /* Background & Surface */
-        --pm-surface: #ffffff;
-        --pm-surface-rgb: 255, 255, 255;
-        --pm-on-accent: #ffffff;
-        --pm-bg-light: #f8f9fa;
-        --pm-bg-hover: #f5f5f5;
-        --pm-bg-selected: #e3f2fd;
-        --pm-bg-dragging: #fff3cd;
-        --pm-bg-drop-target: #e8f5e8;
-
-        /* Text */
-        --pm-text: #2c3e50;
-        --pm-text-secondary: #6c757d;
-        --pm-text-secondary-rgb: 108, 117, 125;
-        --pm-text-muted: #999999;
-        --pm-text-dark: #495057;
-
-        /* Accent */
-        --pm-accent: #667eea;
-        --pm-accent-rgb: 102, 126, 234;
-        --pm-accent-secondary: #764ba2;
-        --pm-accent-secondary-rgb: 118, 75, 162;
-
-        /* State Colors */
-        --pm-active: #007bff;
-        --pm-active-rgb: 0, 123, 255;
-        --pm-success: #28a745;
-        --pm-success-rgb: 40, 167, 69;
-        --pm-danger: #dc3545;
-        --pm-danger-rgb: 220, 53, 69;
-        --pm-warning: #ffc107;
-        --pm-info: #17a2b8;
-
-        /* Semantic Colors */
-        --pm-purple: #6f42c1;
-        --pm-pink: #e83e8c;
-        --pm-orange: #fd7e14;
-        --pm-teal: #20c997;
-        --pm-dark-green: #198754;
-        --pm-blue: #0d6efd;
-
-        /* Borders */
-        --pm-border: #e9ecef;
-        --pm-border-light: #f0f0f0;
-        --pm-border-strong: #dee2e6;
-        --pm-border-gray: #dddddd;
-        --pm-border-gray-dark: #ced4da;
-        --pm-border-gray-darker: #adb5bd;
-        --pm-border-gray-light: #e1e5e9;
-
-        /* Gradients */
-        --pm-body-gradient: linear-gradient(135deg, #1e3c72 0%, #2a5298 50%, var(--pm-accent) 100%);
-        --pm-text-gradient: linear-gradient(135deg, var(--pm-accent) 0%, var(--pm-accent-secondary) 100%);
-        --pm-btn-primary-gradient: linear-gradient(135deg, var(--pm-accent) 0%, var(--pm-accent-secondary) 100%);
-        --pm-btn-success-gradient: linear-gradient(135deg, #28a745 0%, #20c997 100%);
-        --pm-save-unsaved-gradient: linear-gradient(135deg, #ff6b6b 0%, #ee5a24 100%);
-        --pm-save-saved-gradient: linear-gradient(135deg, #36d1dc 0%, #5b86e5 100%);
-
-        /* Glass / Frosted Effects */
-        --pm-glass-bg: rgba(255, 255, 255, 0.95);
-        --pm-glass-border: rgba(255, 255, 255, 0.3);
-        --pm-glass-bg-light: rgba(255, 255, 255, 0.8);
-        --pm-glass-bg-lighter: rgba(255, 255, 255, 0.1);
-
-        /* Scrollbar */
-        --pm-scrollbar-thumb: rgba(var(--pm-accent-rgb), 0.3);
-        --pm-scrollbar-thumb-hover: rgba(var(--pm-accent-rgb), 0.5);
-        --pm-scrollbar-thumb-active: rgba(var(--pm-accent-rgb), 0.7);
-        --pm-scrollbar-track: rgba(var(--pm-accent-rgb), 0.05);
-      }
-
-      * {
-        margin: 0;
-        padding: 0;
-        box-sizing: border-box;
-      }
-
-      body {
-        font-family:
-          -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', 'Helvetica Neue', Arial, sans-serif;
-        background: var(--pm-body-gradient);
-        color: var(--pm-text);
-        overflow: hidden;
-        font-size: 14px;
-        line-height: 1.6;
-        letter-spacing: -0.01em;
-        display: flex;
-        flex-direction: column;
-        height: 100vh;
-      }
-
-      .header {
-        background: var(--pm-glass-bg);
-        backdrop-filter: blur(20px);
-        -webkit-backdrop-filter: blur(20px);
-        color: var(--pm-text);
-        padding: 20px 30px;
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-        border-bottom: 1px solid rgba(var(--pm-accent-rgb), 0.15);
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        position: relative;
-        z-index: 100;
-      }
-
-      .header-left {
-        display: flex;
-        align-items: center;
-        gap: 15px;
-        flex-direction: column;
-        align-items: flex-start;
-        flex-shrink: 0;
-      }
-
-      .header-center {
-        flex: 1;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        padding: 0 20px;
-      }
-
-      .header-center .search-box {
-        width: 100%;
-        max-width: 400px;
-        background: var(--pm-bg-light);
-        border: 1px solid var(--pm-border);
-        box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.02);
-      }
-
-      /* Toggle Switch styles */
-      .toggle-switch-container {
-        display: flex;
-        align-items: center;
-        margin: 0 15px;
-        flex-shrink: 0;
-        white-space: nowrap;
-      }
-
-      .toggle-switch {
-        display: flex;
-        align-items: center;
-        cursor: pointer;
-        user-select: none;
-      }
-
-      .toggle-switch input[type='checkbox'] {
-        display: none;
-      }
-
-      .toggle-slider {
-        position: relative;
-        width: 44px;
-        height: 22px;
-        background: var(--pm-border-gray);
-        border-radius: 22px;
-        transition: all 0.3s ease;
-        margin-right: 8px;
-      }
-
-      .toggle-slider:before {
-        content: '';
-        position: absolute;
-        top: 2px;
-        left: 2px;
-        width: 18px;
-        height: 18px;
-        background: var(--pm-surface);
-        border-radius: 50%;
-        transition: all 0.3s ease;
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-      }
-
-      .toggle-switch input[type='checkbox']:checked + .toggle-slider {
-        background: linear-gradient(135deg, var(--pm-accent) 0%, var(--pm-accent-secondary) 100%);
-      }
-
-      .toggle-switch input[type='checkbox']:checked + .toggle-slider:before {
-        transform: translateX(22px);
-      }
-
-      .toggle-label {
-        font-size: 13px;
-        font-weight: 500;
-        color: var(--pm-text);
-      }
-
-      /* Compact Mode Toggle in Header */
-      .compact-mode-toggle {
-        margin-top: 8px;
-      }
-
-      .compact-mode-toggle .toggle-switch {
-        font-size: 12px;
-      }
-
-      .compact-mode-toggle .toggle-slider {
-        width: 36px;
-        height: 18px;
-      }
-
-      .compact-mode-toggle .toggle-slider:before {
-        width: 14px;
-        height: 14px;
-      }
-
-      .compact-mode-toggle .toggle-switch input[type='checkbox']:checked + .toggle-slider:before {
-        transform: translateX(18px);
-      }
-
-      /* Compact Mode Styles */
-      .header-actions-compact {
-        display: flex;
-        gap: 8px;
-      }
-
-      .btn-compact {
-        padding: 8px 12px;
-        font-size: 12px;
-        min-width: 70px;
-      }
-
-      /* Compact Mode Layout */
-      body.compact-mode .main-container {
-        margin: 0;
-      }
-
-      body.compact-mode .header h1 {
-        display: none;
-      }
-
-      body.compact-mode .content-area {
-        display: none;
-      }
-
-      body.compact-mode .sidebar {
-        width: 100% !important;
-        flex-basis: 100% !important;
-        max-width: 100% !important;
-        border-right: none;
-      }
-
-      body.compact-mode .sidebar-splitter {
-        display: none;
-      }
-
-      /* Compact Mode Sidebar Enhancements */
-      body.compact-mode .sidebar-header {
-        padding: 15px 20px;
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.15) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.15) 100%
-        );
-      }
-
-      body.compact-mode .sidebar-header h3 {
-        font-size: 16px;
-        margin: 0;
-      }
-
-      /* Keep tree-item styles consistent with normal mode */
-      body.compact-mode .tree-item {
-        /* Remove extra padding and margin to stay consistent with normal mode */
-        display: flex;
-        flex-direction: column;
-        margin: 2px 0;
-        border-radius: 8px;
-        transition: all 0.2s ease;
-        position: relative;
-      }
-
-      body.compact-mode .tree-item.project {
-        font-size: 14px;
-        font-weight: 600;
-      }
-
-      body.compact-mode .tree-item.folder {
-        font-size: 13px;
-        /* Remove extra margin-left; indentation is controlled dynamically by JS */
-      }
-
-      /* Compact Mode Animations */
-      .main-container,
-      .sidebar,
-      .content-area,
-      .header-actions,
-      .header-actions-compact {
-        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-      }
-
-      /* Two-column layout for the content area */
-      .content-body {
-        display: flex;
-        flex: 1;
-        overflow: hidden;
-      }
-
-      .content-main {
-        flex: 1;
-        overflow: auto;
-        padding: 20px;
-      }
-
-      /* Details panel */
-      .details-panel {
-        width: 320px;
-        background: var(--pm-glass-bg);
-        backdrop-filter: blur(20px);
-        border-left: 1px solid var(--pm-glass-border);
-        overflow: auto;
-        transition: all 0.3s ease;
-      }
-
-      .details-header {
-        padding: 20px;
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.1) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.1) 100%
-        );
-        border-bottom: 1px solid var(--pm-glass-border);
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-      }
-
-      .details-header h4 {
-        margin: 0;
-        font-size: 16px;
-        font-weight: 600;
-        color: var(--pm-text);
-      }
-
-      .details-close-btn {
-        background: none;
-        border: none;
-        font-size: 18px;
-        cursor: pointer;
-        color: var(--pm-text-secondary);
-        padding: 4px 8px;
-        border-radius: 4px;
-        transition: all 0.2s ease;
-      }
-
-      .details-close-btn:hover {
-        background: rgba(var(--pm-text-secondary-rgb), 0.1);
-        color: var(--pm-text-dark);
-      }
-
-      .details-content {
-        padding: 20px;
-      }
-
-      .details-section {
-        margin-bottom: 24px;
-        padding-bottom: 20px;
-        border-bottom: 1px solid rgba(var(--pm-accent-rgb), 0.1);
-      }
-
-      .details-section:last-child {
-        border-bottom: none;
-        margin-bottom: 0;
-      }
-
-      .details-section h5 {
-        margin: 0 0 12px 0;
-        font-size: 14px;
-        font-weight: 600;
-        color: var(--pm-accent);
-      }
-
-      .detail-stat {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 8px 0;
-        font-size: 13px;
-      }
-
-      .stat-label {
-        color: var(--pm-text-secondary);
-        font-weight: 500;
-      }
-
-      .stat-value {
-        color: var(--pm-text);
-        font-weight: 600;
-      }
-
-      .quick-actions {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-      }
-
-      .quick-actions .btn {
-        justify-self: stretch;
-        text-align: center;
-      }
-
-      /* File-type distribution styles */
-      .file-type-item {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 6px 0;
-        font-size: 12px;
-      }
-
-      .file-type-name {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .file-type-icon {
-        width: 16px;
-        height: 16px;
-        border-radius: 3px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 8px;
-        color: var(--pm-on-accent);
-        font-weight: bold;
-      }
-
-      .file-type-count {
-        color: var(--pm-accent);
-        font-weight: 600;
-      }
-
-      /* Activity-log styles */
-      .activity-item {
-        padding: 8px 0;
-        font-size: 12px;
-        color: var(--pm-text-secondary);
-        border-bottom: 1px solid rgba(var(--pm-accent-rgb), 0.05);
-      }
-
-      .activity-item:last-child {
-        border-bottom: none;
-      }
-
-      .activity-time {
-        font-size: 10px;
-        color: var(--pm-text-muted);
-      }
-
-      .header h1 {
-        margin: 0;
-        font-size: 1.5em;
-        font-weight: 700;
-        background: linear-gradient(135deg, var(--pm-accent) 0%, var(--pm-accent-secondary) 100%);
-        background-clip: text;
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        letter-spacing: -0.02em;
-      }
-
-      .header-actions {
-        display: flex;
-        gap: 10px;
-      }
-
-      .btn {
-        padding: 10px 20px;
-        border: none;
-        border-radius: 12px;
-        cursor: pointer;
-        font-size: 13px;
-        font-weight: 600;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        text-transform: none;
-        letter-spacing: 0.01em;
-        position: relative;
-        overflow: hidden;
-      }
-
-      .btn-primary {
-        background: linear-gradient(135deg, var(--pm-accent) 0%, var(--pm-accent-secondary) 100%);
-        color: var(--pm-on-accent);
-        border: none;
-        box-shadow: 0 4px 15px rgba(var(--pm-accent-rgb), 0.4);
-      }
-
-      .btn-primary:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 25px rgba(var(--pm-accent-rgb), 0.6);
-      }
-
-      .btn-primary:active {
-        transform: translateY(0);
-      }
-
-      .btn-secondary {
-        background: var(--pm-glass-bg-light);
-        color: var(--pm-accent);
-        border: 1px solid rgba(var(--pm-accent-rgb), 0.3);
-        backdrop-filter: blur(10px);
-      }
-
-      .btn-secondary:hover {
-        background: var(--pm-surface);
-        border-color: var(--pm-accent);
-        transform: translateY(-1px);
-        box-shadow: 0 4px 15px rgba(var(--pm-accent-rgb), 0.2);
-      }
-
-      .btn-success {
-        background: linear-gradient(135deg, #36d1dc 0%, #5b86e5 100%);
-        color: var(--pm-on-accent);
-        box-shadow: 0 4px 15px rgba(54, 209, 220, 0.4);
-      }
-
-      .btn-success:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 25px rgba(54, 209, 220, 0.6);
-      }
-
-      .btn-sm {
-        padding: 6px 12px;
-        font-size: 12px;
-      }
-
-      .main-container {
-        display: flex;
-        flex: 1;
-        margin: 0;
-        width: 100%;
-        border-radius: 0;
-        overflow: hidden;
-        box-shadow: none;
-        backdrop-filter: blur(20px);
-        background: rgba(var(--pm-surface-rgb), 0.1);
-        border: none;
-        border-top: 1px solid rgba(var(--pm-accent-rgb), 0.15);
-      }
-
-      .sidebar {
-        width: 320px;
-        flex-shrink: 0;
-        /* Prevent the sidebar from being compressed */
-        background: var(--pm-glass-bg);
-        backdrop-filter: blur(20px);
-        border-right: 1px solid var(--pm-glass-border);
-        display: flex;
-        flex-direction: column;
-        position: relative;
-      }
-
-      .sidebar-header {
-        padding: 20px 24px;
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.1) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.1) 100%
-        );
-        border-bottom: 1px solid var(--pm-glass-border);
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        backdrop-filter: blur(10px);
-      }
-
-      .sidebar-content {
-        flex: 1;
-        overflow: auto;
-        padding: 10px;
-      }
-
-      .tree-item {
-        display: flex;
-        flex-direction: column;
-        margin: 2px 0;
-        border-radius: 8px;
-        transition: all 0.2s ease;
-        position: relative;
-      }
-
-      .tree-item-content {
-        display: flex;
-        align-items: center;
-        padding: 4px 8px;
-        /* Reduce the padding */
-        cursor: pointer;
-        border-radius: 8px;
-        transition: all 0.2s ease;
-        min-height: 22px;
-        /* Reduce the minimum height */
-      }
-
-      .tree-item-content:hover {
-        background: rgba(var(--pm-accent-rgb), 0.1);
-        transform: translateX(2px);
-      }
-
-      .tree-item.active > .tree-item-content {
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.15) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.15) 100%
-        );
-        color: var(--pm-accent);
-        border-left: 3px solid var(--pm-accent);
-        font-weight: 600;
-      }
-
-      .tree-expander {
-        width: 16px;
-        height: 16px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        font-size: 12px;
-        margin-right: 4px;
-        border-radius: 4px;
-        transition: all 0.2s ease;
-      }
-
-      .tree-expander:hover {
-        background: rgba(var(--pm-accent-rgb), 0.2);
-      }
-
-      .tree-icon {
-        width: 16px;
-        height: 16px;
-        margin-right: 6px;
-        /* Reduce the right margin */
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 12px;
-      }
-
-      /* New main-icon styles */
-      .tree-main-icon {
-        width: 16px;
-        height: 16px;
-        margin-right: 6px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 12px;
-        transition: all 0.2s ease;
-      }
-
-      .tree-main-icon:hover {
-        background: rgba(var(--pm-accent-rgb), 0.1);
-        border-radius: 4px;
-      }
-
-      .tree-label {
-        flex: 1;
-        font-weight: 500;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        margin-right: 8px;
-      }
-
-      .tree-file-count {
-        background: rgba(var(--pm-accent-rgb), 0.15);
-        color: var(--pm-accent);
-        font-size: 10px;
-        padding: 2px 6px;
-        border-radius: 10px;
-        margin-right: 8px;
-        min-width: 16px;
-        text-align: center;
-      }
-
-      .tree-file-size {
-        font-size: 10px;
-        color: var(--pm-text-secondary);
-        margin-right: 8px;
-        min-width: 40px;
-        text-align: right;
-      }
-
-      .tree-actions {
-        display: flex;
-        gap: 2px;
-        opacity: 0;
-        transition: opacity 0.2s ease;
-      }
-
-      .tree-item-content:hover .tree-actions {
-        opacity: 1;
-      }
-
-      .tree-action-btn {
-        background: var(--pm-glass-bg-light);
-        border: none;
-        border-radius: 4px;
-        padding: 4px 6px;
-        cursor: pointer;
-        font-size: 10px;
-        transition: all 0.2s ease;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-      }
-
-      .tree-action-btn:hover {
-        background: var(--pm-surface);
-        transform: scale(1.1);
-        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-      }
-
-      .tree-children {
-        margin-left: 0;
-        border-left: 1px solid rgba(var(--pm-accent-rgb), 0.1);
-        margin-left: 4px;
-        /* Reduce the default child-item indentation */
-        padding-left: 2px;
-      }
-
-      /* Special styles for file items */
-      .tree-item.file .tree-item-content {
-        padding: 3px 8px;
-        /* Reduce file-item padding */
-        min-height: 20px;
-        /* Reduce the file-item minimum height */
-      }
-
-      .tree-item.file.selected > .tree-item-content {
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.1) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.1) 100%
-        );
-        border-left: 2px solid var(--pm-accent);
-      }
-
-      .tree-item.file .tree-label {
-        font-weight: 400;
-        font-size: 12px;
-        /* Reduce the file-name font size */
-      }
-
-      /* ===== Compact file-tree styles ===== */
-      .compact-tree-mode {
-        font-size: 12px;
-      }
-
-      .compact-tree-mode .tree-item {
-        margin: 1px 0;
-      }
-
-      .compact-tree-mode .tree-item-content {
-        padding: 2px 6px;
-        /* Further reduce padding in compact mode */
-        min-height: 18px;
-        /* Further reduce height in compact mode */
-      }
-
-      .compact-tree-mode .tree-item.file .tree-item-content {
-        padding: 2px 6px;
-        /* File-item padding in compact mode */
-        min-height: 16px;
-        /* File-item height in compact mode */
-      }
-
-      .compact-tree-mode .tree-expander {
-        width: 12px;
-        height: 12px;
-        font-size: 10px;
-        margin-right: 3px;
-      }
-
-      .compact-tree-mode .tree-icon {
-        width: 12px;
-        height: 12px;
-        margin-right: 4px;
-        /* Reduce icon spacing in compact mode */
-        font-size: 10px;
-      }
-
-      .compact-tree-mode .tree-main-icon {
-        width: 12px;
-        height: 12px;
-        margin-right: 4px;
-        font-size: 10px;
-      }
-
-      .compact-tree-mode .tree-icon.file-icon {
-        width: 12px;
-        height: 12px;
-        font-size: 7px;
-        border-radius: 2px;
-      }
-
-      .compact-tree-mode .tree-label {
-        font-size: 11px;
-        /* Reduce label font size in compact mode */
-        margin-right: 4px;
-        line-height: 1.2;
-      }
-
-      .compact-tree-mode .tree-item.file .tree-label {
-        font-size: 10px;
-        /* Further reduce file-label font size in compact mode */
-      }
-
-      .compact-tree-mode .tree-file-count {
-        font-size: 9px;
-        padding: 1px 4px;
-        margin-right: 4px;
-        min-width: 14px;
-      }
-
-      .compact-tree-mode .tree-file-size {
-        font-size: 9px;
-        margin-right: 4px;
-        min-width: 30px;
-      }
-
-      .compact-tree-mode .tree-actions {
-        gap: 1px;
-      }
-
-      .compact-tree-mode .tree-action-btn {
-        padding: 2px 4px;
-        font-size: 9px;
-        border-radius: 3px;
-      }
-
-      .compact-tree-mode .tree-children {
-        margin-left: 4px;
-        /* Reduce child-item indentation in compact mode */
-        padding-left: 2px;
-      }
-
-      /* Hover-effect optimization in compact mode */
-      .compact-tree-mode .tree-item-content:hover {
-        transform: translateX(1px);
-      }
-
-      /* Compact-mode toggle button */
-      .tree-view-toggle {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 8px 12px;
-        background: rgba(var(--pm-accent-rgb), 0.05);
-        border-radius: 6px;
-        margin: 8px 12px;
-        font-size: 11px;
-        color: var(--pm-accent);
-      }
-
-      .tree-view-toggle label {
-        cursor: pointer;
-        font-weight: 500;
-      }
-
-      .tree-view-toggle .toggle-slider {
-        width: 32px;
-        height: 16px;
-      }
-
-      .tree-view-toggle .toggle-slider:before {
-        width: 12px;
-        height: 12px;
-        top: 2px;
-        left: 2px;
-      }
-
-      .tree-view-toggle .toggle-switch input[type='checkbox']:checked + .toggle-slider:before {
-        transform: translateX(16px);
-      }
-
-      /* Statistics optimization in compact mode */
-      .compact-tree-mode .sidebar-header {
-        padding: 12px 16px;
-      }
-
-      .compact-tree-mode .sidebar-header h3 {
-        font-size: 14px;
-      }
-
-      /* Folder-level indentation optimization */
-      .compact-tree-mode .tree-item[style*='margin-left: 20px'] {
-        margin-left: 12px !important;
-      }
-
-      .compact-tree-mode .tree-item[style*='margin-left: 40px'] {
-        margin-left: 24px !important;
-      }
-
-      .compact-tree-mode .tree-item[style*='margin-left: 60px'] {
-        margin-left: 36px !important;
-      }
-
-      .compact-tree-mode .tree-item[style*='margin-left: 80px'] {
-        margin-left: 48px !important;
-      }
-
-      /* Responsive optimization - super-compact mode */
-      .ultra-compact-mode {
-        font-size: 11px;
-      }
-
-      .ultra-compact-mode .tree-item-content {
-        padding: 2px 6px;
-        min-height: 18px;
-      }
-
-      .ultra-compact-mode .tree-item.file .tree-item-content {
-        padding: 2px 6px;
-        min-height: 16px;
-      }
-
-      .ultra-compact-mode .tree-expander {
-        width: 10px;
-        height: 10px;
-        font-size: 8px;
-        margin-right: 2px;
-      }
-
-      .ultra-compact-mode .tree-icon {
-        width: 10px;
-        height: 10px;
-        margin-right: 3px;
-        font-size: 8px;
-      }
-
-      .ultra-compact-mode .tree-label {
-        font-size: 10px;
-        margin-right: 3px;
-      }
-
-      .ultra-compact-mode .tree-file-count,
-      .ultra-compact-mode .tree-file-size {
-        font-size: 8px;
-        margin-right: 3px;
-      }
-
-      .ultra-compact-mode .tree-action-btn {
-        padding: 1px 3px;
-        font-size: 8px;
-      }
-
-      /* ===== Header collapsed-mode styles ===== */
-      .header-collapsed {
-        display: none !important;
-      }
-
-      .main-container-fullheight {
-        height: 100vh !important;
-        margin: 0 !important;
-        border-radius: 0 !important;
-      }
-
-      /* Sidebar Header Actions */
-      .sidebar-header-actions {
-        display: flex;
-        gap: 8px;
-        align-items: center;
-      }
-
-      .sidebar-action-btn {
-        background: var(--pm-glass-bg-light);
-        border: 1px solid rgba(var(--pm-accent-rgb), 0.2);
-        border-radius: 8px;
-        width: 32px;
-        height: 32px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        transition: all 0.2s ease;
-        color: var(--pm-accent);
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-        backdrop-filter: blur(10px);
-      }
-
-      .sidebar-action-btn:hover {
-        background: rgba(var(--pm-accent-rgb), 0.1);
-        border-color: rgba(var(--pm-accent-rgb), 0.4);
-        transform: translateY(-1px);
-        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
-      }
-
-      .sidebar-action-btn:active {
-        transform: translateY(0);
-        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
-      }
-
-      .sidebar-action-btn .btn-icon {
-        width: 14px;
-        height: 14px;
-        transition: transform 0.2s ease;
-      }
-
-      .sidebar-action-btn:hover .btn-icon {
-        transform: scale(1.1);
-      }
-
-      /* Header Toggle Button States */
-      .header-toggle-btn.collapsed {
-        background: rgba(var(--pm-success-rgb), 0.1);
-        border-color: rgba(var(--pm-success-rgb), 0.3);
-        color: var(--pm-success);
-      }
-
-      .header-toggle-btn.collapsed:hover {
-        background: rgba(var(--pm-success-rgb), 0.2);
-        border-color: rgba(var(--pm-success-rgb), 0.5);
-      }
-
-      .header-toggle-btn.collapsed .btn-icon {
-        transform: rotate(180deg);
-      }
-
-      /* Refresh Button Animation */
-      .refresh-btn:hover .btn-icon {
-        animation: rotate-refresh 0.5s ease-in-out;
-      }
-
-      @keyframes rotate-refresh {
-        0% {
-          transform: rotate(0deg);
-        }
-
-        100% {
-          transform: rotate(360deg);
-        }
-      }
-
-      /* Sidebar style optimization in collapsed mode */
-      .sidebar-collapsed-mode .sidebar-header {
-        padding: 15px 16px;
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.2) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.2) 100%
-        );
-      }
-
-      .sidebar-collapsed-mode .sidebar-header h3 {
-        font-size: 16px;
-        font-weight: 700;
-      }
-
-      /* Status-bar adjustments in collapsed mode */
-      .status-bar-collapsed {
-        position: fixed;
-        bottom: 0;
-        left: 0;
-        right: 0;
-        z-index: 999;
-      }
-
-      /* Context-menu styles */
-      .context-menu {
-        position: fixed;
-        background: var(--pm-surface);
-        border-radius: 8px;
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
-        padding: 8px 0;
-        min-width: 180px;
-        z-index: 10000;
-        display: none;
-        backdrop-filter: blur(10px);
-        border: 1px solid rgba(var(--pm-accent-rgb), 0.15);
-      }
-
-      .context-menu-item {
-        padding: 8px 16px;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        transition: all 0.2s ease;
-        font-size: 13px;
-      }
-
-      .context-menu-item:hover {
-        background: rgba(var(--pm-accent-rgb), 0.1);
-        color: var(--pm-accent);
-      }
-
-      .context-menu-item.danger:hover {
-        background: rgba(var(--pm-danger-rgb), 0.1);
-        color: var(--pm-danger);
-      }
-
-      .menu-icon {
-        width: 16px;
-        text-align: center;
-      }
-
-      /* File-tree optimization in minimal mode - consistent with normal mode */
-      body.compact-mode .tree-item-content {
-        /* Keep padding and min-height consistent with normal mode */
-        display: flex;
-        align-items: center;
-        padding: 4px 8px;
-        cursor: pointer;
-        border-radius: 8px;
-        transition: all 0.2s ease;
-        min-height: 22px;
-      }
-
-      body.compact-mode .tree-item.file .tree-item-content {
-        /* Keep file items consistent with normal mode */
-        padding: 3px 8px;
-        min-height: 20px;
-      }
-
-      body.compact-mode .tree-label {
-        /* Keep the font size consistent with normal mode */
-        flex: 1;
-        font-weight: 500;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        margin-right: 8px;
-      }
-
-      body.compact-mode .tree-item.file .tree-label {
-        /* Keep file labels consistent with normal mode */
-        font-weight: 400;
-        font-size: 12px;
-      }
-
-      body.compact-mode .tree-file-count,
-      body.compact-mode .tree-file-size {
-        /* Keep the font size consistent with normal mode */
-        font-size: 10px;
-      }
-
-      .tree-item.project {
-        font-weight: 600;
-        border-left: 3px solid var(--pm-active);
-        position: relative;
-      }
-
-      .tree-actions {
-        position: absolute;
-        right: 5px;
-        top: 50%;
-        transform: translateY(-50%);
-        opacity: 0;
-        transition: opacity 0.2s;
-      }
-
-      .tree-item:hover .tree-actions {
-        opacity: 1;
-      }
-
-      .tree-action-btn {
-        background: none;
-        border: none;
-        color: var(--pm-text-secondary);
-        font-size: 14px;
-        cursor: pointer;
-        padding: 2px 6px;
-        border-radius: 3px;
-        transition: all 0.2s;
-      }
-
-      .tree-action-btn:hover {
-        background: var(--pm-border-gray);
-        color: var(--pm-text);
-      }
-
-      .context-menu {
-        position: absolute;
-        background: var(--pm-surface);
-        border: 1px solid var(--pm-border-gray);
-        border-radius: 6px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-        z-index: 1000;
-        min-width: 180px;
-        display: none;
-      }
-
-      .context-menu-item {
-        padding: 10px 15px;
-        cursor: pointer;
-        border-bottom: 1px solid var(--pm-border-light);
-        display: flex;
-        align-items: center;
-        font-size: 14px;
-        transition: background 0.2s;
-      }
-
-      .context-menu-item:last-child {
-        border-bottom: none;
-      }
-
-      .context-menu-item:hover {
-        background: var(--pm-bg-hover);
-      }
-
-      .context-menu-item.danger:hover {
-        background: rgba(var(--pm-danger-rgb), 0.1);
-        color: var(--pm-danger);
-      }
-
-      .context-menu-item .menu-icon {
-        margin-right: 10px;
-        width: 16px;
-        text-align: center;
-      }
-
-      /* View Mode Selector Styles */
-      .view-mode-selector {
-        display: flex;
-        border: 1px solid var(--pm-border-gray);
-        border-radius: 4px;
-        overflow: hidden;
-        margin: 0 10px;
-        flex-shrink: 0;
-      }
-
-      .view-mode-btn {
-        background: var(--pm-surface);
-        border: none;
-        padding: 6px 10px;
-        cursor: pointer;
-        font-size: 14px;
-        transition: all 0.2s;
-        border-right: 1px solid var(--pm-border-gray);
-        flex-shrink: 0;
-      }
-
-      .view-mode-btn:last-child {
-        border-right: none;
-      }
-
-      .view-mode-btn:hover {
-        background: var(--pm-bg-hover);
-      }
-
-      .view-mode-btn.active {
-        background: var(--pm-active);
-        color: var(--pm-on-accent);
-      }
-
-      /* List View Styles */
-      .file-list {
-        display: block;
-        overflow: auto;
-        max-height: 100%;
-      }
-
-      .file-list-item {
-        display: flex;
-        align-items: center;
-        padding: 8px 12px;
-        border-bottom: 1px solid var(--pm-border-light);
-        cursor: pointer;
-        transition: background 0.2s;
-        position: relative;
-        min-width: 500px;
-        /* Force horizontal scroll on small screens */
-      }
-
-      .file-list-item:hover {
-        background: var(--pm-bg-light);
-      }
-
-      .file-list-item.selected {
-        background: var(--pm-bg-selected);
-      }
-
-      .file-list-item.dragging {
-        opacity: 0.5;
-        background: var(--pm-bg-dragging);
-      }
-
-      .file-list-item .file-icon-small {
-        width: 24px;
-        height: 24px;
-        margin-right: 12px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 4px;
-        font-size: 10px;
-        font-weight: bold;
-        color: var(--pm-on-accent);
-        flex-shrink: 0;
-      }
-
-      .file-list-item .file-name {
-        flex: 1;
-        font-weight: 500;
-        margin-right: 12px;
-        min-width: 0;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .file-list-item .file-size {
-        width: 80px;
-        text-align: right;
-        color: var(--pm-text-secondary);
-        font-size: 12px;
-        margin-right: 12px;
-      }
-
-      .file-list-item .file-date {
-        width: 120px;
-        text-align: right;
-        color: var(--pm-text-secondary);
-        font-size: 12px;
-      }
-
-      /* Details View Styles */
-      .file-details {
-        overflow: auto;
-        max-height: 100%;
-      }
-
-      .file-details-table {
-        width: 100%;
-        min-width: 600px;
-        /* Force horizontal scroll on small screens */
-        border-collapse: collapse;
-        background: var(--pm-surface);
-      }
-
-      .file-details-table th {
-        background: var(--pm-bg-light);
-        padding: 10px 12px;
-        text-align: left;
-        border-bottom: 2px solid var(--pm-border-strong);
-        font-weight: 600;
-        color: var(--pm-text-dark);
-        position: sticky;
-        top: 0;
-        z-index: 10;
-      }
-
-      .file-details-table td {
-        padding: 8px 12px;
-        border-bottom: 1px solid var(--pm-border-light);
-        vertical-align: middle;
-      }
-
-      .file-details-table tr:hover {
-        background: var(--pm-bg-light);
-      }
-
-      .file-details-table tr.selected {
-        background: var(--pm-bg-selected);
-      }
-
-      .file-details-table tr.dragging {
-        opacity: 0.5;
-        background: var(--pm-bg-dragging);
-      }
-
-      /* Drag and Drop Styles */
-      .drag-over {
-        background: var(--pm-bg-drop-target) !important;
-        border: 2px dashed var(--pm-success) !important;
-      }
-
-      .drag-drop-hint {
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        background: rgba(var(--pm-success-rgb), 0.9);
-        color: var(--pm-on-accent);
-        padding: 10px 20px;
-        border-radius: 6px;
-        font-weight: bold;
-        z-index: 1000;
-        pointer-events: none;
-      }
-
-      /* Draggable divider styles */
-      .sidebar-splitter {
-        width: 6px;
-        background: linear-gradient(
-          to right,
-          var(--pm-border-gray-light),
-          var(--pm-border-gray-dark),
-          var(--pm-border-gray-light)
-        );
-        cursor: col-resize;
-        position: relative;
-        flex-shrink: 0;
-        transition: all 0.2s ease;
-        border-left: 1px solid var(--pm-glass-border);
-        border-right: 1px solid var(--pm-glass-border);
-      }
-
-      .sidebar-splitter:hover {
-        background: linear-gradient(
-          to right,
-          var(--pm-border-gray-dark),
-          var(--pm-border-gray-darker),
-          var(--pm-border-gray-dark)
-        );
-        width: 8px;
-      }
-
-      .sidebar-splitter.active {
-        background: linear-gradient(to right, var(--pm-accent), var(--pm-accent-secondary), var(--pm-accent));
-        width: 8px;
-      }
-
-      .splitter-handle {
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        width: 20px;
-        height: 40px;
-        background: rgba(var(--pm-accent-rgb), 0.6);
-        border-radius: 4px;
-        opacity: 0;
-        transition: all 0.2s ease;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .sidebar-splitter:hover .splitter-handle,
-      .sidebar-splitter.active .splitter-handle {
-        opacity: 1;
-      }
-
-      .splitter-handle::before {
-        content: '';
-        width: 2px;
-        height: 16px;
-        background: var(--pm-surface);
-        border-radius: 1px;
-        box-shadow:
-          4px 0 0 var(--pm-surface),
-          -4px 0 0 var(--pm-surface);
-      }
-
-      .tree-icon {
-        width: 16px;
-        height: 16px;
-        margin-right: 8px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 12px;
-      }
-
-      .content-area {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        background: var(--pm-glass-bg-lighter);
-        backdrop-filter: blur(20px);
-        position: relative;
-      }
-
-      .content-header {
-        padding: 20px 30px;
-        border-bottom: 1px solid var(--pm-glass-border);
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.05) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.05) 100%
-        );
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        backdrop-filter: blur(10px);
-      }
-
-      .content-title {
-        font-size: 1.2em;
-        font-weight: 600;
-        color: var(--pm-text);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        margin-right: 20px;
-        min-width: 100px;
-        flex: 1 100 auto;
-        /* Grow 1, Shrink 100 (aggressively), Auto basis */
-      }
-
-      .toolbar {
-        display: flex;
-        gap: 10px;
-        align-items: center;
-        flex-shrink: 1;
-        /* Allow toolbar to shrink so search box can resize */
-        min-width: 0;
-        /* Enable shrinking behavior in Firefox/Flex containers */
-      }
-
-      .toolbar .btn {
-        flex-shrink: 0;
-        white-space: nowrap;
-      }
-
-      .search-box {
-        padding: 12px 16px;
-        border: 1px solid rgba(var(--pm-accent-rgb), 0.3);
-        border-radius: 12px;
-        font-size: 14px;
-        width: 200px;
-        min-width: 100px;
-        flex-shrink: 1;
-        background: var(--pm-glass-bg-light);
-        backdrop-filter: blur(10px);
-        transition: all 0.3s ease;
-      }
-
-      .search-box:focus {
-        outline: none;
-        border-color: var(--pm-accent);
-        box-shadow: 0 0 0 3px rgba(var(--pm-accent-rgb), 0.1);
-        background: var(--pm-surface);
-      }
-
-      .content-body {
-        flex: 1;
-        padding: 30px;
-        overflow: auto;
-        background: transparent;
-      }
-
-      .file-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-        gap: 14px;
-        margin-bottom: 20px;
-      }
-
-      .file-card {
-        background: var(--pm-glass-bg-light);
-        backdrop-filter: blur(20px);
-        border: 1px solid var(--pm-glass-border);
-        border-radius: 16px;
-        padding: 20px;
-        cursor: pointer;
-        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-        position: relative;
-        overflow: hidden;
-      }
-
-      .file-card::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.1) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.1) 100%
-        );
-        opacity: 0;
-        transition: opacity 0.3s ease;
-      }
-
-      .file-card:hover {
-        transform: translateY(-8px) scale(1.02);
-        box-shadow: 0 20px 40px rgba(var(--pm-accent-rgb), 0.2);
-        border-color: rgba(var(--pm-accent-rgb), 0.5);
-      }
-
-      .file-card:hover::before {
-        opacity: 1;
-      }
-
-      .file-icon {
-        width: 56px;
-        height: 56px;
-        margin: 0 auto 15px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 16px;
-        font-size: 22px;
-        font-weight: bold;
-        color: var(--pm-on-accent);
-        position: relative;
-        z-index: 1;
-        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
-      }
-
-      .file-icon.fasta {
-        background: var(--pm-success);
-      }
-
-      .file-icon.gff {
-        background: var(--pm-info);
-      }
-
-      .file-icon.vcf {
-        background: var(--pm-warning);
-        color: #1f2937;
-      }
-
-      .file-icon.bam {
-        background: var(--pm-purple);
-      }
-
-      .file-icon.folder {
-        background: var(--pm-text-secondary);
-      }
-
-      .file-name {
-        font-weight: 600;
-        margin-bottom: 8px;
-        text-align: center;
-        position: relative;
-        z-index: 1;
-        color: var(--pm-text);
-        font-size: 15px;
-      }
-
-      .file-info {
-        font-size: 13px;
-        color: var(--pm-accent);
-        text-align: center;
-        position: relative;
-        z-index: 1;
-        font-weight: 500;
-      }
-
-      .empty-state {
-        text-align: center;
-        padding: 60px 20px;
-        color: var(--pm-text-secondary);
-      }
-
-      .empty-state-icon {
-        font-size: 4em;
-        margin-bottom: 20px;
-        opacity: 0.5;
-      }
-
-      .modal {
-        display: none;
-        position: fixed;
-        z-index: 1000;
-        left: 0;
-        top: 0;
-        width: 100%;
-        height: 100%;
-        background-color: rgba(0, 0, 0, 0.5);
-      }
-
-      .modal-content {
-        background-color: var(--pm-surface);
-        margin: 5% auto;
-        padding: 0;
-        border-radius: 8px;
-        width: 500px;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
-      }
-
-      .modal-header {
-        padding: 20px 25px;
-        border-bottom: 1px solid var(--pm-border);
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        background: var(--pm-bg-light);
-      }
-
-      #projectTextDialog:not([open]) {
-        display: none;
-      }
-
-      #projectTextDialog {
-        margin: auto;
-        border: 1px solid var(--pm-border);
-        color: var(--pm-text);
-        max-width: 90vw;
-      }
-
-      #projectTextDialog::backdrop {
-        background: rgba(0, 0, 0, 0.5);
-      }
-
-      #projectTextDialog label {
-        white-space: pre-line;
-        overflow-wrap: anywhere;
-      }
-
-      .modal-close {
-        background: none;
-        border: none;
-        font-size: 24px;
-        cursor: pointer;
-        color: var(--pm-text-secondary);
-      }
-
-      .radio-option {
-        padding: 10px;
-        border: 1px solid var(--pm-border);
-        border-radius: 6px;
-        transition: all 0.2s ease;
-        background: var(--pm-surface);
-      }
-
-      .radio-option:hover {
-        background: var(--pm-bg-light);
-        border-color: var(--pm-active);
-      }
-
-      .radio-option input[type='radio']:checked + strong {
-        color: var(--pm-active);
-      }
-
-      .modal-body {
-        padding: 25px;
-        max-height: calc(100vh - 300px);
-        overflow-y: auto;
-      }
-
-      .modal-footer {
-        padding: 20px 25px;
-        border-top: 1px solid var(--pm-border);
-        display: flex;
-        justify-content: flex-end;
-        gap: 10px;
-        background: var(--pm-bg-light);
-      }
-
-      .form-group {
-        margin-bottom: 20px;
-      }
-
-      .form-label {
-        display: block;
-        margin-bottom: 8px;
-        font-weight: 500;
-      }
-
-      .form-input {
-        width: 100%;
-        padding: 10px 12px;
-        border: 1px solid var(--pm-border-gray);
-        border-radius: 6px;
-        font-size: 14px;
-      }
-
-      .form-textarea {
-        width: 100%;
-        padding: 10px 12px;
-        border: 1px solid var(--pm-border-gray);
-        border-radius: 6px;
-        font-size: 14px;
-        height: 80px;
-        resize: vertical;
-      }
-
-      .status-bar {
-        padding: 12px 30px;
-        background: var(--pm-glass-bg);
-        backdrop-filter: blur(20px);
-        border-top: 1px solid var(--pm-glass-border);
-        font-size: 13px;
-        color: var(--pm-accent);
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-weight: 500;
-        position: relative;
-        z-index: 100;
-      }
-
-      .project-stats {
-        display: flex;
-        gap: 24px;
-        margin-bottom: 30px;
-        transition: all 0.3s ease;
-      }
-
-      .project-stats.hidden {
-        display: none !important;
-      }
-
-      .stat-card {
-        background: var(--pm-glass-bg-light);
-        backdrop-filter: blur(20px);
-        border: 1px solid var(--pm-glass-border);
-        border-radius: 16px;
-        padding: 20px 24px;
-        text-align: center;
-        flex: 1;
-        transition: all 0.3s ease;
-        position: relative;
-        overflow: hidden;
-      }
-
-      .stat-card::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.1) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.1) 100%
-        );
-        opacity: 0;
-        transition: opacity 0.3s ease;
-      }
-
-      .stat-card:hover {
-        transform: translateY(-4px);
-        box-shadow: 0 12px 30px rgba(var(--pm-accent-rgb), 0.15);
-      }
-
-      .stat-card:hover::before {
-        opacity: 1;
-      }
-
-      .stat-number {
-        font-size: 2em;
-        font-weight: 700;
-        background: linear-gradient(135deg, var(--pm-accent) 0%, var(--pm-accent-secondary) 100%);
-        background-clip: text;
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        margin-bottom: 8px;
-        position: relative;
-        z-index: 1;
-      }
-
-      .stat-label {
-        font-size: 13px;
-        color: var(--pm-accent);
-        text-transform: uppercase;
-        letter-spacing: 0.8px;
-        font-weight: 600;
-        position: relative;
-        z-index: 1;
-      }
-
-      /* Save-button pulse animation */
-      @keyframes pulse {
-        0% {
-          transform: scale(1);
-          box-shadow: 0 4px 15px rgba(255, 107, 107, 0.4);
-        }
-
-        50% {
-          transform: scale(1.05);
-          box-shadow: 0 8px 25px rgba(255, 107, 107, 0.6);
-        }
-
-        100% {
-          transform: scale(1);
-          box-shadow: 0 4px 15px rgba(255, 107, 107, 0.4);
-        }
-      }
-
-      /* File-card style enhancements */
-      .file-card {
-        background: var(--pm-glass-bg);
-        border-radius: 16px;
-        padding: 20px;
-        cursor: pointer;
-        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        border: 2px solid transparent;
-        backdrop-filter: blur(20px);
-        position: relative;
-        overflow: hidden;
-        display: flex;
-        flex-direction: row;
-        align-items: center;
-        text-align: left;
-        height: 120px;
-        /* Removed fixed min-width - will be controlled by grid */
-      }
-
-      .file-card:hover {
-        transform: translateY(-6px) scale(1.02);
-        box-shadow: 0 20px 40px rgba(var(--pm-accent-rgb), 0.25);
-        border-color: rgba(var(--pm-accent-rgb), 0.3);
-      }
-
-      .file-card.selected {
-        border-color: var(--pm-accent);
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.1) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.1) 100%
-        );
-        transform: translateY(-4px);
-        box-shadow: 0 15px 35px rgba(var(--pm-accent-rgb), 0.3);
-      }
-
-      /* Deleted/Missing file styles */
-      .file-card.file-deleted {
-        border-color: var(--pm-danger);
-        background: rgba(var(--pm-danger-rgb), 0.05);
-        opacity: 0.8;
-      }
-
-      .file-card.file-deleted:hover {
-        border-color: var(--pm-danger);
-        background: rgba(var(--pm-danger-rgb), 0.1);
-        box-shadow: 0 20px 40px rgba(var(--pm-danger-rgb), 0.25);
-      }
-
-      .file-card.file-deleted .file-name {
-        color: var(--pm-danger);
-      }
-
-      .file-card.file-deleted .file-action-btn:disabled {
-        opacity: 0.3;
-        cursor: not-allowed;
-      }
-
-      .file-icon {
-        width: 60px;
-        height: 60px;
-        border-radius: 12px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 20px;
-        color: var(--pm-on-accent);
-        font-weight: bold;
-        margin-right: 15px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-        flex-shrink: 0;
-      }
-
-      .file-info {
-        flex: 1;
-        width: 100%;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        min-width: 0;
-      }
-
-      .file-name {
-        font-weight: 600;
-        color: var(--pm-text);
-        margin-bottom: 8px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        font-size: 14px;
-      }
-
-      .file-details {
-        display: flex;
-        flex-direction: row;
-        gap: 8px;
-        font-size: 11px;
-        color: var(--pm-text-secondary);
-      }
-
-      .file-actions {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        opacity: 0;
-        transition: opacity 0.3s ease;
-        margin-left: 10px;
-        flex-shrink: 0;
-      }
-
-      .file-card:hover .file-actions {
-        opacity: 1;
-      }
-
-      .file-action-btn {
-        background: var(--pm-glass-bg-light);
-        border: none;
-        border-radius: 8px;
-        padding: 8px;
-        cursor: pointer;
-        font-size: 14px;
-        transition: all 0.2s ease;
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-        width: 36px;
-        height: 36px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .file-action-btn:hover {
-        background: var(--pm-surface);
-        transform: scale(1.1);
-        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
-      }
-
-      /* Context-menu styles */
-      .context-menu {
-        background: var(--pm-surface);
-        border-radius: 12px;
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
-        border: 1px solid rgba(var(--pm-accent-rgb), 0.15);
-        backdrop-filter: blur(20px);
-        padding: 8px 0;
-        min-width: 200px;
-        z-index: 1000;
-        display: none;
-      }
-
-      .context-menu-item {
-        display: flex;
-        align-items: center;
-        padding: 12px 16px;
-        font-size: 13px;
-        color: var(--pm-text);
-        cursor: pointer;
-        transition: all 0.2s ease;
-      }
-
-      .context-menu-item:hover {
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.1) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.1) 100%
-        );
-        color: var(--pm-accent);
-      }
-
-      .context-menu-item.danger {
-        color: var(--pm-danger);
-      }
-
-      .context-menu-item.danger:hover {
-        background: rgba(var(--pm-danger-rgb), 0.1);
-        color: var(--pm-danger);
-      }
-
-      .context-menu-separator {
-        height: 1px;
-        background: rgba(var(--pm-accent-rgb), 0.2);
-        margin: 6px 16px;
-      }
-
-      .context-menu .menu-icon {
-        width: 20px;
-        margin-right: 12px;
-        text-align: center;
-      }
-
-      /* File-preview modal styles */
-      .modal {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(0, 0, 0, 0.5);
-        backdrop-filter: blur(5px);
-        display: none;
-        z-index: 2000;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .modal-content {
-        background: var(--pm-surface);
-        border-radius: 16px;
-        max-width: 90%;
-        max-height: 90%;
-        overflow: hidden;
-        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-        display: flex;
-        flex-direction: column;
-      }
-
-      .modal-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 20px 24px;
-        border-bottom: 1px solid var(--pm-border);
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.05) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.05) 100%
-        );
-      }
-
-      .modal-header h3 {
-        margin: 0;
-        color: var(--pm-text);
-        font-size: 18px;
-        font-weight: 600;
-      }
-
-      .modal-close {
-        background: none;
-        border: none;
-        font-size: 24px;
-        cursor: pointer;
-        color: var(--pm-text-secondary);
-        padding: 4px 8px;
-        border-radius: 6px;
-        transition: all 0.2s ease;
-      }
-
-      .modal-close:hover {
-        background: rgba(var(--pm-text-secondary-rgb), 0.1);
-        color: var(--pm-text-dark);
-      }
-
-      .modal-body {
-        padding: 24px;
-        flex: 1;
-        overflow-y: auto;
-      }
-
-      .file-info {
-        font-size: 13px;
-        color: var(--pm-text-secondary);
-      }
-
-      #fileContent {
-        max-height: 500px;
-        overflow-y: auto;
-        font-size: 12px;
-        line-height: 1.5;
-      }
-
-      #fileEditor {
-        resize: vertical;
-        font-size: 12px;
-        line-height: 1.5;
-      }
-
-      /* Empty-state styles */
-      .empty-state {
-        text-align: center;
-        padding: 60px 40px;
-        color: var(--pm-text-secondary);
-        grid-column: 1 / -1;
-      }
-
-      .empty-icon {
-        font-size: 64px;
-        margin-bottom: 20px;
-        opacity: 0.6;
-      }
-
-      .empty-state h3 {
-        color: var(--pm-text);
-        margin-bottom: 12px;
-        font-weight: 600;
-      }
-
-      .empty-state p {
-        margin-bottom: 24px;
-        font-size: 14px;
-      }
-
-      /* Responsive file grid */
-      .file-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-        gap: 14px;
-        padding: 20px;
-        overflow: auto;
-        /* Ensure proper grid layout */
-        align-items: start;
-      }
-
-      /* Grid view specific card adjustments */
-      .file-grid .file-card {
-        /* Remove min-width constraint in grid */
-        min-width: unset !important;
-        width: 100%;
-        /* More compact layout for grid */
-        padding: 14px;
-        height: auto;
-        min-height: 90px;
-        /* Override flex-direction for grid view */
-        flex-direction: row !important;
-        align-items: center;
-        text-align: left;
-      }
-
-      .file-grid .file-card .file-icon {
-        width: 44px;
-        height: 44px;
-        font-size: 15px;
-        margin-right: 10px;
-        margin-bottom: 0 !important;
-        /* Override centered style */
-      }
-
-      .file-grid .file-card .file-name {
-        font-size: 12px;
-        margin-bottom: 4px;
-        text-align: left !important;
-        /* Override centered style */
-      }
-
-      .file-grid .file-card .file-details {
-        font-size: 9px;
-      }
-
-      .file-grid .file-card .file-action-btn {
-        width: 30px;
-        height: 30px;
-        padding: 6px;
-        font-size: 12px;
-      }
-
-      /* Button style enhancements */
-      .btn-sm {
-        padding: 8px 16px;
-        font-size: 12px;
-        border-radius: 8px;
-      }
-
-      .btn-secondary {
-        background: var(--pm-glass-bg-light);
-        color: var(--pm-text);
-        border: 1px solid rgba(var(--pm-accent-rgb), 0.2);
-      }
-
-      .btn-secondary:hover {
-        background: rgba(var(--pm-accent-rgb), 0.1);
-        border-color: var(--pm-accent);
-      }
-
-      .btn-success {
-        background: linear-gradient(135deg, var(--pm-success) 0%, #20c997 100%);
-        color: var(--pm-on-accent);
-        border: none;
-      }
-
-      .btn-success:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 4px 12px rgba(var(--pm-success-rgb), 0.3);
-      }
-
-      /* Action-button styles for List and Details views */
-      .file-action-btn-small {
-        background: var(--pm-glass-bg-light);
-        border: none;
-        border-radius: 4px;
-        padding: 4px 6px;
-        cursor: pointer;
-        font-size: 10px;
-        transition: all 0.2s ease;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-        margin: 0 1px;
-      }
-
-      .file-action-btn-small:hover {
-        background: var(--pm-surface);
-        transform: scale(1.1);
-        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-      }
-
-      /* List-view styles */
-      .file-list-item {
-        display: flex;
-        align-items: center;
-        padding: 12px 16px;
-        border-bottom: 1px solid var(--pm-border);
-        cursor: pointer;
-        transition: all 0.2s ease;
-        border-radius: 8px;
-        margin: 2px 0;
-      }
-
-      .file-list-item:hover {
-        background: rgba(var(--pm-accent-rgb), 0.05);
-        transform: translateX(4px);
-      }
-
-      .file-list-item.selected {
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.1) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.1) 100%
-        );
-        border-left: 3px solid var(--pm-accent);
-        color: var(--pm-accent);
-      }
-
-      .file-list-item .file-icon-small {
-        width: 24px;
-        height: 24px;
-        border-radius: 4px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 10px;
-        color: var(--pm-on-accent);
-        font-weight: bold;
-        margin-right: 12px;
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-      }
-
-      .file-list-item .file-name {
-        flex: 1;
-        font-weight: 500;
-        margin-right: 12px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      .file-list-item .file-size {
-        width: 80px;
-        text-align: right;
-        margin-right: 12px;
-        font-size: 12px;
-        color: var(--pm-text-secondary);
-      }
-
-      .file-list-item .file-date {
-        width: 120px;
-        text-align: right;
-        margin-right: 12px;
-        font-size: 12px;
-        color: var(--pm-text-secondary);
-      }
-
-      .file-actions-list {
-        display: flex;
-        gap: 2px;
-        opacity: 0;
-        transition: opacity 0.3s ease;
-      }
-
-      .file-list-item:hover .file-actions-list {
-        opacity: 1;
-      }
-
-      /* Details-view (table) styles */
-      .file-details-table {
-        width: 100%;
-        min-width: 400px;
-        /* Minimum width to ensure readability */
-        border-collapse: collapse;
-        background: var(--pm-surface);
-        border-radius: 12px;
-        overflow: hidden;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-      }
-
-      .file-details-table thead {
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.1) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.1) 100%
-        );
-        position: sticky;
-        top: 0;
-        z-index: 10;
-      }
-
-      .file-details-table th {
-        padding: 12px 16px;
-        text-align: left;
-        font-weight: 600;
-        color: var(--pm-text);
-        border-bottom: 2px solid var(--pm-border);
-        white-space: nowrap;
-      }
-
-      /* Responsive column widths */
-      .file-details-table th:nth-child(1) {
-        /* Icon */
-        width: 50px;
-      }
-
-      .file-details-table th:nth-child(2) {
-        /* Name */
-        width: auto;
-        min-width: 200px;
-      }
-
-      .file-details-table th:nth-child(3) {
-        /* Type */
-        width: 100px;
-      }
-
-      .file-details-table th:nth-child(4) {
-        /* Size */
-        width: 100px;
-      }
-
-      .file-details-table th:nth-child(5) {
-        /* Modified */
-        width: 120px;
-      }
-
-      .file-details-table th:nth-child(6) {
-        /* Actions */
-        width: 120px;
-        text-align: center;
-      }
-
-      .file-details-table td {
-        padding: 12px 16px;
-        border-bottom: 1px solid var(--pm-border);
-        transition: all 0.2s ease;
-      }
-
-      /* Align actions column to center */
-      .file-details-table td:last-child {
-        text-align: center;
-      }
-
-      /* Ensure name column wraps properly */
-      .file-details-table td:nth-child(2) {
-        max-width: 300px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      .file-details-table tr {
-        cursor: pointer;
-        transition: all 0.2s ease;
-      }
-
-      .file-details-table tr:hover {
-        background: rgba(var(--pm-accent-rgb), 0.05);
-      }
-
-      .file-details-table tr.selected {
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.1) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.1) 100%
-        );
-        color: var(--pm-accent);
-      }
-
-      /* Deleted files in table view */
-      .file-details-table tr.file-deleted {
-        background: rgba(var(--pm-danger-rgb), 0.05);
-        opacity: 0.8;
-      }
-
-      .file-details-table tr.file-deleted:hover {
-        background: rgba(var(--pm-danger-rgb), 0.1);
-      }
-
-      .file-details-table tr.file-deleted .file-name {
-        color: var(--pm-danger);
-      }
-
-      .file-details-table .file-icon-small {
-        width: 20px;
-        height: 20px;
-        border-radius: 3px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 8px;
-        color: var(--pm-on-accent);
-        font-weight: bold;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-      }
-
-      .file-details-table .file-name {
-        font-weight: 500;
-      }
-
-      .file-actions-details {
-        display: flex;
-        gap: 2px;
-        justify-content: center;
-      }
-
-      /* View-container styles */
-      #fileList {
-        background: var(--pm-glass-bg);
-        border-radius: 12px;
-        padding: 16px;
-        margin: 16px;
-        backdrop-filter: blur(20px);
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-      }
-
-      #fileDetails {
-        background: var(--pm-glass-bg);
-        border-radius: 12px;
-        padding: 16px;
-        margin: 16px;
-        backdrop-filter: blur(20px);
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-        overflow-x: auto;
-        /* Ensure table doesn't overflow */
-        min-width: 0;
-      }
-
-      /* Table container with horizontal scroll */
-      .file-details-table-container {
-        overflow-x: auto;
-        width: 100%;
-        min-width: 0;
-      }
-
-      /* Virtual-scroll optimization styles */
-      .virtual-scroll-container {
-        height: 100%;
-        overflow-y: auto;
-        position: relative;
-        /* Enable hardware acceleration */
-        transform: translateZ(0);
-        -webkit-transform: translateZ(0);
-        /* Optimize scroll performance */
-        -webkit-overflow-scrolling: touch;
-        will-change: scroll-position;
-      }
-
-      .virtual-content-wrapper {
-        position: relative;
-        /* Ensure the correct stacking context */
-        z-index: 1;
-      }
-
-      .virtual-visible-container {
-        position: absolute;
-        width: 100%;
-        /* Enable hardware acceleration */
-        transform: translateZ(0);
-        -webkit-transform: translateZ(0);
-        will-change: transform;
-        /* Optimize layout performance */
-        contain: layout style paint;
-      }
-
-      /* File-card performance optimization */
-      .file-card {
-        /* Enable hardware acceleration */
-        transform: translateZ(0);
-        -webkit-transform: translateZ(0);
-        /* Optimize repaint and reflow performance */
-        contain: layout style paint;
-        /* Reduce compositing-layer creation */
-        will-change: transform, opacity;
-      }
-
-      .file-card:hover {
-        /* Ensure hover effects use hardware acceleration */
-        transform: translateY(-6px) scale(1.02) translateZ(0);
-        -webkit-transform: translateY(-6px) scale(1.02) translateZ(0);
-      }
-
-      .file-card.selected {
-        /* Ensure selection effects use hardware acceleration */
-        transform: translateY(-4px) translateZ(0);
-        -webkit-transform: translateY(-4px) translateZ(0);
-      }
-
-      /* Scrollbar optimization */
-      .virtual-scroll-container::-webkit-scrollbar {
-        width: 8px;
-      }
-
-      .virtual-scroll-container::-webkit-scrollbar-track {
-        background: rgba(var(--pm-surface-rgb), 0.1);
-        border-radius: 4px;
-      }
-
-      .virtual-scroll-container::-webkit-scrollbar-thumb {
-        background: rgba(var(--pm-accent-rgb), 0.3);
-        border-radius: 4px;
-        transition: background 0.2s ease;
-      }
-
-      .virtual-scroll-container::-webkit-scrollbar-thumb:hover {
-        background: rgba(var(--pm-accent-rgb), 0.5);
-      }
-
-      /* Performance optimization: reduce unnecessary repaints */
-      .file-grid {
-        /* Performance optimization using CSS Grid */
-        contain: layout;
-      }
-
-      /* File-card layout optimization for large-list mode */
-      .virtual-scroll-container .file-card {
-        margin-bottom: 8px;
-        height: 120px;
-        /* Fixed height to ensure correct virtual-scroll calculations */
-        min-height: 120px;
-        max-height: 120px;
-        /* Optimize flexbox performance */
-        flex-shrink: 0;
-      }
-
-      /* ===== Custom Scrollbar Styling ===== */
-      *::-webkit-scrollbar {
-        width: 8px;
-        height: 8px;
-      }
-
-      *::-webkit-scrollbar-track {
-        background: rgba(var(--pm-accent-rgb), 0.05);
-        border-radius: 4px;
-      }
-
-      *::-webkit-scrollbar-thumb {
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.3) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.3) 100%
-        );
-        border-radius: 4px;
-        transition: all 0.2s ease;
-      }
-
-      *::-webkit-scrollbar-thumb:hover {
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.5) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.5) 100%
-        );
-      }
-
-      *::-webkit-scrollbar-thumb:active {
-        background: linear-gradient(
-          135deg,
-          rgba(var(--pm-accent-rgb), 0.7) 0%,
-          rgba(var(--pm-accent-secondary-rgb), 0.7) 100%
-        );
-      }
-
-      /* ===== Container Constraints for Proper Scrolling ===== */
-      .file-view-container {
-        flex: 1;
-        overflow: hidden;
-        display: flex;
-        flex-direction: column;
-      }
-
-      .file-grid,
-      .file-list,
-      .file-details {
-        flex: 1;
-        overflow: auto;
-      }
-    </style>
+    <link rel="stylesheet" href="renderer/vendor/fontawesome/css/all.min.css" />
+    <link rel="stylesheet" href="renderer/css/project-manager.css" />
     <link rel="stylesheet" href="renderer/css/text-selection.css" />
-</head>
+  </head>
 
   <body>
-    <div class="header app-header">
-      <div class="header-left">
-        <h1 data-i18n-copy>📁 Project Manager</h1>
-        <!-- Toggle Switch for Compact Mode -->
-        <div class="compact-mode-toggle">
-          <label class="toggle-switch" title="Toggle Compact Mode" data-i18n-copy-attrs="title">
-            <input type="checkbox" id="compactModeToggle" />
-            <span class="toggle-slider"></span>
-            <span class="toggle-label" data-i18n-copy>Simple Mode</span>
-          </label>
-        </div>
-      </div>
-      <div class="header-center">
-        <input type="text" class="search-box" placeholder="Search files..." id="searchBox"  data-i18n-copy-attrs="placeholder"/>
-      </div>
-      <div class="header-actions" id="headerActions">
-        <button class="btn btn-primary" onclick="projectManagerWindow.createNewProject()" data-i18n-copy>📂 New Project</button>
-        <button class="btn btn-primary" onclick="projectManagerWindow.openProject()" data-i18n-copy>📖 Open Project</button>
+    <header class="header app-header">
+      <h1><i class="fa-solid fa-layer-group" aria-hidden="true"></i><span data-i18n-copy>Project Manager</span></h1>
+      <div class="header-actions">
         <button
-          class="btn btn-primary btn-save-project"
+          class="btn btn-save-project"
           onclick="projectManagerWindow.saveCurrentProject()"
           title="Save current project (Ctrl/Cmd+S)"
-         data-i18n-copy data-i18n-copy-attrs="title">
-          💾 Save
+          data-i18n-copy-attrs="title"
+          data-i18n-copy
+        >
+          <i class="fa-regular fa-floppy-disk" aria-hidden="true"></i>Save
         </button>
         <button
-          class="btn btn-secondary"
+          class="btn save-as"
           onclick="projectManagerWindow.saveProjectAs()"
           title="Save project as... (Ctrl/Cmd+Shift+S)"
-         data-i18n-copy data-i18n-copy-attrs="title">
-          💾 Save As
-        </button>
-        <button class="btn btn-primary" onclick="projectManagerWindow.showSettings()" data-i18n-copy>⚙️ Settings</button>
-      </div>
-
-      <!-- Compact Mode Actions (hidden by default) -->
-      <div class="header-actions-compact" id="headerActionsCompact" style="display: none">
-        <button class="btn btn-primary btn-compact" onclick="projectManagerWindow.openProject()" title="Open Project" data-i18n-copy data-i18n-copy-attrs="title">
-          📖 Open
+          data-i18n-copy-attrs="title"
+          data-i18n-copy
+        >
+          Save As...
         </button>
         <button
-          class="btn btn-primary btn-compact btn-save-project"
-          onclick="projectManagerWindow.saveCurrentProject()"
-          title="Save Project"
-         data-i18n-copy data-i18n-copy-attrs="title">
-          💾 Save
+          class="btn open-project"
+          onclick="projectManagerWindow.openProject()"
+          title="Open Project"
+          data-i18n-copy-attrs="title"
+        >
+          <i class="fa-regular fa-folder-open" aria-hidden="true"></i><span data-i18n-copy>Open Project</span>
         </button>
-        <button class="btn btn-secondary btn-compact" onclick="projectManagerWindow.saveProjectAs()" title="Save As..." data-i18n-copy data-i18n-copy-attrs="title">
-          💾 Save As
+        <button
+          class="btn btn-primary new-project"
+          onclick="projectManagerWindow.createNewProject()"
+          title="New Project"
+          data-i18n-copy-attrs="title"
+        >
+          <i class="fa-solid fa-plus" aria-hidden="true"></i><span data-i18n-copy>New Project</span>
         </button>
       </div>
-    </div>
+      <label class="switch simple-mode" title="Toggle Compact Mode" data-i18n-copy-attrs="title">
+        <input type="checkbox" id="compactModeToggle" onchange="projectManagerWindow.toggleCompactMode()" />
+        <span data-i18n-copy>Simple Mode</span>
+      </label>
+      <button class="icon-btn" popovertarget="viewOptions" title="View Options" data-i18n-copy-attrs="title">
+        <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+      </button>
+      <div id="viewOptions" popover>
+        <h3 data-i18n-copy>View Options</h3>
+        <label data-i18n-copy
+          ><input
+            type="checkbox"
+            id="sidebarToggle"
+            checked
+            onchange="projectManagerWindow.toggleSidebar()"
+          />Sidebar<kbd>F8</kbd></label
+        >
+        <label data-i18n-copy
+          ><input
+            type="checkbox"
+            id="compactTreeToggle"
+            onchange="projectManagerWindow.toggleCompactTreeMode()"
+          />Compact View</label
+        >
+        <label data-i18n-copy
+          ><input
+            type="checkbox"
+            id="statsPanelToggle"
+            checked
+            onchange="projectManagerWindow.toggleStatsPanel()"
+          />Statistics</label
+        >
+        <label data-i18n-copy
+          ><input type="checkbox" id="detailsPanelToggle" onchange="projectManagerWindow.toggleDetailsPanel()" />Details
+          Panel<kbd>F9</kbd></label
+        >
+      </div>
+    </header>
 
     <div class="main-container">
-      <div class="sidebar">
+      <aside class="sidebar">
         <div class="sidebar-header">
-          <h3 data-i18n-copy>Projects & Workspaces</h3>
-          <div class="sidebar-header-actions">
-            <button
-              class="sidebar-action-btn refresh-btn"
-              onclick="projectManagerWindow.refreshProjects()"
-              title="Refresh projects"
-             data-i18n-copy-attrs="title">
-              <svg class="btn-icon" viewBox="0 0 16 16" fill="currentColor">
-                <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z" />
-                <path
-                  d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"
-                />
-              </svg>
-            </button>
-            <button
-              class="sidebar-action-btn header-toggle-btn"
-              id="headerToggle"
-              onclick="projectManagerWindow.toggleHeaderCollapse()"
-              title="Toggle header visibility"
-             data-i18n-copy-attrs="title">
-              <svg class="btn-icon" viewBox="0 0 16 16" fill="currentColor">
-                <path
-                  d="m7.247 4.86-4.796 5.481c-.566.647-.106 1.659.753 1.659h9.592a1 1 0 0 0 .753-1.659l-4.796-5.48a1 1 0 0 0-1.506 0z"
-                />
-              </svg>
-            </button>
-          </div>
+          <h3 data-i18n-copy>Projects</h3>
+          <span id="projectCount"></span>
+          <button
+            class="icon-btn"
+            onclick="projectManagerWindow.refreshProjects()"
+            title="Refresh projects"
+            data-i18n-copy-attrs="title"
+          >
+            <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+          </button>
+          <button
+            class="icon-btn"
+            id="headerToggle"
+            onclick="projectManagerWindow.toggleHeaderCollapse()"
+            title="Toggle header visibility"
+            data-i18n-copy-attrs="title"
+          >
+            <i class="fa-solid fa-chevron-up" aria-hidden="true"></i>
+          </button>
         </div>
-
-        <!-- Tree View Compact Mode Toggle -->
-        <div class="tree-view-toggle">
-          <label class="toggle-switch">
-            <input type="checkbox" id="compactTreeToggle" onchange="projectManagerWindow.toggleCompactTreeMode()" />
-            <span class="toggle-slider"></span>
-          </label>
-          <label for="compactTreeToggle" data-i18n-copy>Compact View</label>
-        </div>
-
         <div class="sidebar-content">
-          <div id="projectTree">
-            <!-- Project tree will be rendered here -->
+          <div id="projectTree"></div>
+        </div>
+      </aside>
+      <div class="sidebar-splitter" id="sidebarSplitter"></div>
+
+      <main class="content-area">
+        <div id="projectOverview">
+          <div class="empty-state">
+            <svg
+              class="project-art"
+              viewBox="0 0 180 120"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="90" cy="61" r="55" fill="currentColor" opacity=".055" stroke="none" />
+              <path d="M19 85h9m-4-5v10m123-57h10m-5-5v10M28 106h124" opacity=".32" />
+              <path d="M38 97V37q0-6 6-6h27l10 10h51q6 0 6 6v50Z" fill="var(--pm-tint)" />
+              <g transform="rotate(-9 87 59)">
+                <rect x="62" y="17" width="58" height="66" rx="5" fill="var(--pm-surface)" />
+                <path d="M74 29c0 11 15 13 15 25m0-25c0 11-15 13-15 25m1-22h13M76 49h11m10-16h13m-13 8h10m-10 8h7" />
+              </g>
+              <path d="M39 99l-5-34q-1-6 5-6h102q6 0 5 6l-6 34q-1 6-7 6H46q-6 0-7-6Z" fill="var(--pm-tint)" />
+              <path d="M79 74h22" stroke-width="3" />
+            </svg>
+            <h2 data-i18n-copy>No Project Selected</h2>
+            <p data-i18n-copy>Create a new project or open an existing one to get started.</p>
+            <div class="empty-actions">
+              <button class="btn btn-primary" onclick="projectManagerWindow.createNewProject()" data-i18n-copy>
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>New Project
+              </button>
+              <button class="btn" onclick="projectManagerWindow.openProject()" data-i18n-copy>
+                <i class="fa-regular fa-folder-open" aria-hidden="true"></i>Open Project
+              </button>
+            </div>
+            <section id="recentProjects" hidden>
+              <h3 data-i18n-copy>Recent Projects</h3>
+              <div id="recentList"></div>
+            </section>
           </div>
         </div>
-      </div>
 
-      <!-- Draggable divider -->
-      <div class="sidebar-splitter" id="sidebarSplitter">
-        <div class="splitter-handle"></div>
-      </div>
-
-      <div class="content-area">
-        <div class="content-header">
-          <div class="content-title" id="contentTitle"></div>
+        <div id="projectContent" style="display: none">
+          <div class="content-header">
+            <nav id="contentTitle"></nav>
+            <button
+              class="btn"
+              onclick="projectManagerWindow.createFolder()"
+              title="Create new data type folder"
+              data-i18n-copy-attrs="title"
+              data-i18n-copy
+            >
+              <i class="fa-solid fa-folder-plus" aria-hidden="true"></i>New Folder
+            </button>
+            <button class="btn btn-primary" onclick="projectManagerWindow.addFiles()" data-i18n-copy>
+              <i class="fa-solid fa-plus" aria-hidden="true"></i>Add Files
+            </button>
+          </div>
+          <div id="projectStats"></div>
           <div class="toolbar">
-            <!-- View Mode Selector -->
+            <label class="search">
+              <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+              <input
+                type="search"
+                placeholder="Search files..."
+                id="searchBox"
+                aria-label="Search files..."
+                data-i18n-copy-attrs="placeholder aria-label"
+              />
+            </label>
             <div class="view-mode-selector">
               <button
-                class="view-mode-btn active"
+                class="icon-btn view-mode-btn active"
                 onclick="projectManagerWindow.setViewMode('grid')"
                 data-mode="grid"
                 title="Grid View"
-               data-i18n-copy-attrs="title">
-                ⋮⋮⋮
+                aria-pressed="true"
+                data-i18n-copy-attrs="title"
+              >
+                <i class="fa-solid fa-border-all" aria-hidden="true"></i>
               </button>
               <button
-                class="view-mode-btn"
+                class="icon-btn view-mode-btn"
                 onclick="projectManagerWindow.setViewMode('list')"
                 data-mode="list"
                 title="List View"
-               data-i18n-copy-attrs="title">
-                ☰
+                aria-pressed="false"
+                data-i18n-copy-attrs="title"
+              >
+                <i class="fa-solid fa-list" aria-hidden="true"></i>
               </button>
               <button
-                class="view-mode-btn"
+                class="icon-btn view-mode-btn"
                 onclick="projectManagerWindow.setViewMode('details')"
                 data-mode="details"
                 title="Details View"
-               data-i18n-copy-attrs="title">
-                📋
+                aria-pressed="false"
+                data-i18n-copy-attrs="title"
+              >
+                <i class="fa-solid fa-table-list" aria-hidden="true"></i>
               </button>
             </div>
-
-            <button class="btn btn-sm btn-secondary" onclick="projectManagerWindow.addFiles()" data-i18n-copy>📄 Add Files</button>
             <button
-              class="btn btn-sm btn-secondary"
-              onclick="projectManagerWindow.createFolder()"
-              title="Create new data type folder"
-             data-i18n-copy data-i18n-copy-attrs="title">
-              🗂️ New Data Folder
+              class="icon-btn"
+              id="detailsButton"
+              title="Toggle Details Panel (F9)"
+              aria-pressed="false"
+              data-i18n-copy-attrs="title"
+              onclick="projectManagerWindow.toggleDetailsPanel()"
+            >
+              <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
             </button>
-
-            <!-- Toggle Switch for Statistics Panel -->
-            <div class="toggle-switch-container" style="margin-left: auto">
-              <label class="toggle-switch" title="Toggle Statistics Panel" data-i18n-copy-attrs="title">
-                <input
-                  type="checkbox"
-                  id="statsPanelToggle"
-                  checked
-                  onchange="projectManagerWindow.toggleStatsPanel()"
-                />
-                <span class="toggle-slider"></span>
-                <span class="toggle-label" data-i18n-copy>Statistics</span>
-              </label>
-            </div>
-
-            <!-- Toggle Switch for Details Panel -->
-            <div class="toggle-switch-container">
-              <label class="toggle-switch" title="Toggle Details Panel (F9)" data-i18n-copy-attrs="title">
-                <input type="checkbox" id="detailsPanelToggle" onchange="projectManagerWindow.toggleDetailsPanel()" />
-                <span class="toggle-slider"></span>
-                <span class="toggle-label" data-i18n-copy>Details Panel</span>
-              </label>
-            </div>
           </div>
-        </div>
-
-        <div class="content-body">
-          <div class="content-main">
-            <div id="projectOverview">
-              <div class="empty-state">
-                <div class="empty-state-icon">📂</div>
-                <h3 data-i18n-copy>No Project Selected</h3>
-                <p data-i18n-copy>Create a new project or select an existing one to get started.</p>
-                <button class="btn btn-primary" onclick="projectManagerWindow.createNewProject()" data-i18n-copy>
-                  Create New Project
+          <div class="content-body">
+            <div id="fileViewContainer">
+              <div class="file-grid" id="fileGrid"></div>
+              <div class="file-list" id="fileList" style="display: none"></div>
+              <div class="file-details" id="fileDetails" style="display: none"></div>
+            </div>
+            <aside class="details-panel" id="detailsPanel" hidden>
+              <div class="details-header">
+                <h3 data-i18n-copy>Details Panel</h3>
+                <button
+                  class="icon-btn"
+                  onclick="projectManagerWindow.toggleDetailsPanel()"
+                  title="Close Details Panel"
+                  data-i18n-copy-attrs="title"
+                >
+                  <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                 </button>
               </div>
-            </div>
-
-            <div id="projectContent" style="display: none">
-              <div class="project-stats" id="projectStats"></div>
-              <div class="file-view-container" id="fileViewContainer">
-                <div class="file-grid" id="fileGrid"></div>
-                <div class="file-list" id="fileList" style="display: none"></div>
-                <div class="file-details" id="fileDetails" style="display: none"></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Details panel -->
-          <div class="details-panel" id="detailsPanel" style="display: none">
-            <div class="details-header">
-              <h4 data-i18n-copy>📊 Details Panel</h4>
-              <button
-                class="details-close-btn"
-                onclick="projectManagerWindow.toggleDetailsPanel()"
-                title="Close Details Panel"
-               data-i18n-copy-attrs="title">
-                ×
-              </button>
-            </div>
-            <div class="details-content" id="detailsContent">
-              <div class="details-section">
-                <h5 data-i18n-copy>📁 Selection Info</h5>
-                <div id="selectionInfo">
-                  <p data-i18n-copy>No files selected</p>
-                </div>
-              </div>
-
-              <div class="details-section">
-                <h5 data-i18n-copy>📊 Project Statistics</h5>
-                <div id="projectDetailStats">
-                  <div class="detail-stat">
-                    <span class="stat-label" data-i18n-copy>Total Files:</span>
-                    <span class="stat-value" id="totalFilesCount">0</span>
-                  </div>
-                  <div class="detail-stat">
-                    <span class="stat-label" data-i18n-copy>Total Size:</span>
-                    <span class="stat-value" id="totalSizeValue">0 B</span>
-                  </div>
-                  <div class="detail-stat">
-                    <span class="stat-label" data-i18n-copy>File Types:</span>
-                    <span class="stat-value" id="fileTypesCount">0</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="details-section">
-                <h5 data-i18n-copy>🏷️ File Type Distribution</h5>
-                <div id="fileTypeDistribution">
-                  <p data-i18n-copy>No data available</p>
-                </div>
-              </div>
-
-              <div class="details-section">
-                <h5 data-i18n-copy>📝 Recent Activity</h5>
-                <div id="recentActivity">
-                  <p data-i18n-copy>No recent activity</p>
-                </div>
-              </div>
-
-              <div class="details-section">
-                <h5 data-i18n-copy>🔧 Quick Actions</h5>
+              <section>
+                <h4 data-i18n-copy>Selection Info</h4>
+                <div id="selectionInfo"></div>
                 <div class="quick-actions">
-                  <button class="btn btn-sm btn-secondary" onclick="projectManagerWindow.selectAllFiles()" data-i18n-copy>
-                    Select All
-                  </button>
-                  <button class="btn btn-sm btn-secondary" onclick="projectManagerWindow.clearSelection()" data-i18n-copy>
+                  <button class="btn" onclick="projectManagerWindow.selectAllFiles()" data-i18n-copy>Select All</button>
+                  <button class="btn" onclick="projectManagerWindow.clearSelection()" data-i18n-copy>
                     Clear Selection
                   </button>
-                  <button class="btn btn-sm btn-primary" onclick="projectManagerWindow.analyzeProject()" data-i18n-copy>
-                    Analyze Project
-                  </button>
                 </div>
-              </div>
-            </div>
+              </section>
+              <section>
+                <h4 data-i18n-copy>Project Statistics</h4>
+                <dl>
+                  <dt data-i18n-copy>Total Files</dt>
+                  <dd id="totalFilesCount"></dd>
+                  <dt data-i18n-copy>Total Size</dt>
+                  <dd id="totalSizeValue"></dd>
+                  <dt data-i18n-copy>File Types</dt>
+                  <dd id="fileTypesCount"></dd>
+                </dl>
+                <dl id="fileTypeDistribution"></dl>
+                <button class="btn" onclick="projectManagerWindow.analyzeProject()" data-i18n-copy>
+                  Analyze Project
+                </button>
+              </section>
+            </aside>
           </div>
         </div>
-      </div>
+      </main>
     </div>
 
-    <div class="status-bar">
-      <span id="statusText" data-i18n-copy>Ready</span>
+    <footer class="status-bar">
+      <span id="statusText" role="status" data-i18n-copy>Ready</span>
       <span id="saveStateIndicator" title="Project save state" data-i18n-copy-attrs="title"></span>
       <span id="fileCount" data-i18n-copy>0 items</span>
-    </div>
+    </footer>
 
     <dialog id="projectTextDialog" class="modal-content" aria-labelledby="projectTextLabel">
       <form method="dialog">
@@ -2949,7 +290,9 @@
           <input class="form-input" id="projectTextInput" type="text" autofocus />
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()" data-i18n-copy>Cancel</button>
+          <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()" data-i18n-copy>
+            Cancel
+          </button>
           <button type="submit" class="btn btn-primary" value="ok" data-i18n-copy>Confirm</button>
         </div>
       </form>
@@ -2960,36 +303,61 @@
       <div class="modal-content">
         <div class="modal-header">
           <h3 data-i18n-copy>Create New Project</h3>
-          <button class="modal-close" onclick="projectManagerWindow.closeModal('newProjectModal')">&times;</button>
+          <button
+            class="modal-close"
+            title="Close"
+            data-i18n-copy-attrs="title"
+            onclick="projectManagerWindow.closeModal('newProjectModal')"
+          >
+            &times;
+          </button>
         </div>
         <div class="modal-body">
           <div class="form-group">
-            <label class="form-label" data-i18n-copy>Project Name</label>
-            <input type="text" class="form-input" id="projectName" placeholder="Enter project name"  data-i18n-copy-attrs="placeholder"/>
+            <label class="form-label" for="projectName" data-i18n-copy>Project Name</label>
+            <input
+              type="text"
+              class="form-input"
+              id="projectName"
+              placeholder="Enter project name"
+              data-i18n-copy-attrs="placeholder"
+            />
           </div>
           <div class="form-group">
-            <label class="form-label" data-i18n-copy>Description</label>
+            <label class="form-label" for="projectDescription" data-i18n-copy>Description</label>
             <textarea
               class="form-textarea"
               id="projectDescription"
               placeholder="Enter project description (optional)"
-             data-i18n-copy-attrs="placeholder"></textarea>
+              data-i18n-copy-attrs="placeholder"
+            ></textarea>
           </div>
           <div class="form-group">
-            <label class="form-label" data-i18n-copy>Location</label>
-            <input type="text" class="form-input" id="projectLocation" placeholder="Select project location" readonly  data-i18n-copy-attrs="placeholder"/>
+            <label class="form-label" for="projectLocation" data-i18n-copy>Location</label>
+            <input
+              type="text"
+              class="form-input"
+              id="projectLocation"
+              placeholder="Select project location"
+              readonly
+              data-i18n-copy-attrs="placeholder"
+            />
             <button
               class="btn btn-secondary btn-sm"
               onclick="projectManagerWindow.selectProjectLocation()"
-              style="margin-top: 8px"
-             data-i18n-copy>
-              📁 Browse...
+              data-i18n-copy
+            >
+              Browse...
             </button>
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('newProjectModal')" data-i18n-copy>Cancel</button>
-          <button class="btn btn-success" onclick="projectManagerWindow.createProject()" data-i18n-copy>Create Project</button>
+          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('newProjectModal')" data-i18n-copy>
+            Cancel
+          </button>
+          <button class="btn btn-success" onclick="projectManagerWindow.createProject()" data-i18n-copy>
+            Create Project
+          </button>
         </div>
       </div>
     </div>
@@ -2997,46 +365,46 @@
     <!-- Context Menus -->
     <div id="projectContextMenu" class="context-menu">
       <div class="context-menu-item" onclick="projectManagerWindow.renameProject()" data-i18n-copy>
-        <span class="menu-icon">✏️</span>
+        <i class="fa-solid fa-pen" aria-hidden="true"></i>
         Rename Project
       </div>
       <div class="context-menu-item" onclick="projectManagerWindow.duplicateProject()" data-i18n-copy>
-        <span class="menu-icon">📋</span>
+        <i class="fa-solid fa-copy" aria-hidden="true"></i>
         Duplicate Project
       </div>
       <div class="context-menu-item" onclick="projectManagerWindow.exportProjectAs()" data-i18n-copy>
-        <span class="menu-icon">📤</span>
+        <i class="fa-solid fa-file-export" aria-hidden="true"></i>
         Export Project
       </div>
       <div class="context-menu-item" onclick="projectManagerWindow.showProjectProperties()" data-i18n-copy>
-        <span class="menu-icon">ℹ️</span>
+        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
         Properties
       </div>
       <div class="context-menu-item danger" onclick="projectManagerWindow.deleteProject()" data-i18n-copy>
-        <span class="menu-icon">🗑️</span>
+        <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
         Delete Project
       </div>
     </div>
 
     <div id="folderContextMenu" class="context-menu">
       <div class="context-menu-item" onclick="projectManagerWindow.addFilesToFolder()" data-i18n-copy>
-        <span class="menu-icon">📁</span>
+        <i class="fa-solid fa-file-import" aria-hidden="true"></i>
         Add Files
       </div>
       <div class="context-menu-item" onclick="projectManagerWindow.addSubfolder()" data-i18n-copy>
-        <span class="menu-icon">📂</span>
+        <i class="fa-solid fa-folder-plus" aria-hidden="true"></i>
         New Subfolder
       </div>
       <div class="context-menu-item" onclick="projectManagerWindow.renameFolder()" data-i18n-copy>
-        <span class="menu-icon">✏️</span>
+        <i class="fa-solid fa-pen" aria-hidden="true"></i>
         Rename Folder
       </div>
       <div class="context-menu-item" onclick="projectManagerWindow.openFolderInExplorer()" data-i18n-copy>
-        <span class="menu-icon">🔍</span>
+        <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
         Open in Explorer
       </div>
       <div class="context-menu-item danger" onclick="projectManagerWindow.deleteFolder()" data-i18n-copy>
-        <span class="menu-icon">🗑️</span>
+        <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
         Delete Folder
       </div>
     </div>
@@ -3046,24 +414,31 @@
       <div class="modal-content">
         <div class="modal-header">
           <h3 data-i18n-copy>Add Files to Project</h3>
-          <button class="modal-close" onclick="projectManagerWindow.closeModal('addFilesModal')">&times;</button>
+          <button
+            class="modal-close"
+            title="Close"
+            data-i18n-copy-attrs="title"
+            onclick="projectManagerWindow.closeModal('addFilesModal')"
+          >
+            &times;
+          </button>
         </div>
         <div class="modal-body">
           <div class="form-group">
             <label class="form-label" data-i18n-copy>File Management Options</label>
-            <div style="margin: 15px 0">
-              <label class="radio-option" style="display: block; margin: 10px 0; cursor: pointer" data-i18n-copy>
-                <input type="radio" name="fileHandling" value="copy" checked style="margin-right: 8px" />
+            <div>
+              <label class="radio-option" data-i18n-copy>
+                <input type="radio" name="fileHandling" value="copy" checked />
                 <strong data-i18n-copy>Copy files to project data folder</strong> (Recommended)
-                <div style="margin-left: 24px; font-size: 0.9em; color: var(--pm-text-secondary); margin-top: 4px" data-i18n-copy>
+                <div data-i18n-copy>
                   Files will be copied to: <code>[Project]/data/[folder]/</code><br />
                   This ensures files are always available with the project.
                 </div>
               </label>
-              <label class="radio-option" style="display: block; margin: 10px 0; cursor: pointer">
-                <input type="radio" name="fileHandling" value="reference" style="margin-right: 8px" />
+              <label class="radio-option">
+                <input type="radio" name="fileHandling" value="reference" />
                 <strong data-i18n-copy>Reference files at original location</strong>
-                <div style="margin-left: 24px; font-size: 0.9em; color: var(--pm-text-secondary); margin-top: 4px" data-i18n-copy>
+                <div data-i18n-copy>
                   Files will remain at their current location.<br />
                   Project will reference the original file paths.
                 </div>
@@ -3072,24 +447,18 @@
           </div>
           <div class="form-group">
             <label class="form-label" data-i18n-copy>Selected Files</label>
-            <div
-              id="selectedFilesList"
-              style="
-                max-height: 200px;
-                overflow-y: auto;
-                border: 1px solid var(--pm-border-gray);
-                border-radius: 4px;
-                padding: 10px;
-                background: var(--pm-bg-light);
-              "
-            >
+            <div id="selectedFilesList">
               <!-- Selected files will be listed here -->
             </div>
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('addFilesModal')" data-i18n-copy>Cancel</button>
-          <button class="btn btn-success" onclick="projectManagerWindow.processFilesWithOptions()" data-i18n-copy>Add Files</button>
+          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('addFilesModal')" data-i18n-copy>
+            Cancel
+          </button>
+          <button class="btn btn-success" onclick="projectManagerWindow.processFilesWithOptions()" data-i18n-copy>
+            Add Files
+          </button>
         </div>
       </div>
     </div>
@@ -3102,8 +471,9 @@
           projectManagerWindow.previewFile(projectManagerWindow.currentContextFileId);
           projectManagerWindow.hideFileContextMenu();
         "
-       data-i18n-copy>
-        <span class="menu-icon">👁️</span>
+        data-i18n-copy
+      >
+        <i class="fa-solid fa-eye" aria-hidden="true"></i>
         Preview File
       </div>
       <div
@@ -3112,8 +482,9 @@
           projectManagerWindow.renameFile(projectManagerWindow.currentContextFileId);
           projectManagerWindow.hideFileContextMenu();
         "
-       data-i18n-copy>
-        <span class="menu-icon">✏️</span>
+        data-i18n-copy
+      >
+        <i class="fa-solid fa-pen" aria-hidden="true"></i>
         Rename File
       </div>
       <div
@@ -3122,19 +493,20 @@
           projectManagerWindow.duplicateFile(projectManagerWindow.currentContextFileId);
           projectManagerWindow.hideFileContextMenu();
         "
-       data-i18n-copy>
-        <span class="menu-icon">📋</span>
+        data-i18n-copy
+      >
+        <i class="fa-solid fa-copy" aria-hidden="true"></i>
         Duplicate File
       </div>
       <div
-        class="context-menu-item"
-        style="color: var(--pm-danger)"
+        class="context-menu-item danger"
         onclick="
           projectManagerWindow.deleteFile(projectManagerWindow.currentContextFileId);
           projectManagerWindow.hideFileContextMenu();
         "
-       data-i18n-copy>
-        <span class="menu-icon">🗑️</span>
+        data-i18n-copy
+      >
+        <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
         Delete File
       </div>
     </div>
@@ -3143,13 +515,25 @@
     <div id="createSubfolderModal" class="modal">
       <div class="modal-content">
         <div class="modal-header">
-          <h3 data-i18n-copy>📁 Create New Subfolder</h3>
-          <span class="close" onclick="projectManagerWindow.closeModal('createSubfolderModal')">&times;</span>
+          <h3 data-i18n-copy>Create New Subfolder</h3>
+          <button
+            class="modal-close"
+            title="Close"
+            data-i18n-copy-attrs="title"
+            onclick="projectManagerWindow.closeModal('createSubfolderModal')"
+          >
+            &times;
+          </button>
         </div>
         <div class="modal-body">
           <div class="form-group">
             <label for="subfolderName" data-i18n-copy>Subfolder Name:</label>
-            <input type="text" id="subfolderName" placeholder="Enter subfolder name..."  data-i18n-copy-attrs="placeholder"/>
+            <input
+              type="text"
+              id="subfolderName"
+              placeholder="Enter subfolder name..."
+              data-i18n-copy-attrs="placeholder"
+            />
           </div>
           <div class="form-group">
             <label for="subfolderIcon" data-i18n-copy>Icon:</label>
@@ -3172,27 +556,22 @@
               id="subfolderDescription"
               placeholder="Brief description of this folder's purpose..."
               rows="2"
-             data-i18n-copy-attrs="placeholder"></textarea>
+              data-i18n-copy-attrs="placeholder"
+            ></textarea>
           </div>
           <div class="form-group">
             <label data-i18n-copy>Location:</label>
-            <div
-              id="currentFolderPath"
-              style="
-                padding: 8px;
-                background: var(--pm-bg-light);
-                border-radius: 4px;
-                font-family: monospace;
-                font-size: 12px;
-                color: var(--pm-text-secondary);
-              "
-            >
+            <div id="currentFolderPath">
               <!-- Will be populated by JavaScript -->
             </div>
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('createSubfolderModal')" data-i18n-copy>
+          <button
+            class="btn btn-secondary"
+            onclick="projectManagerWindow.closeModal('createSubfolderModal')"
+            data-i18n-copy
+          >
             Cancel
           </button>
           <button class="btn btn-primary" onclick="projectManagerWindow.createSubfolderFromModal()" data-i18n-copy>
@@ -3206,8 +585,15 @@
     <div id="renameFileModal" class="modal">
       <div class="modal-content">
         <div class="modal-header">
-          <h3 data-i18n-copy>✏️ Rename File</h3>
-          <span class="close" onclick="projectManagerWindow.closeModal('renameFileModal')">&times;</span>
+          <h3 data-i18n-copy>Rename File</h3>
+          <button
+            class="modal-close"
+            title="Close"
+            data-i18n-copy-attrs="title"
+            onclick="projectManagerWindow.closeModal('renameFileModal')"
+          >
+            &times;
+          </button>
         </div>
         <div class="modal-body">
           <div class="form-group">
@@ -3217,28 +603,23 @@
               id="renameFileName"
               placeholder="Enter new file name..."
               onkeypress="if (event.key === 'Enter') projectManagerWindow.confirmRenameFile();"
-             data-i18n-copy-attrs="placeholder"/>
+              data-i18n-copy-attrs="placeholder"
+            />
           </div>
           <div class="form-group">
             <label data-i18n-copy>Current Name:</label>
-            <div
-              id="currentFileName"
-              style="
-                padding: 8px;
-                background: var(--pm-bg-light);
-                border-radius: 4px;
-                font-family: monospace;
-                font-size: 12px;
-                color: var(--pm-text-secondary);
-              "
-            >
+            <div id="currentFileName">
               <!-- Will be populated by JavaScript -->
             </div>
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('renameFileModal')" data-i18n-copy>Cancel</button>
-          <button class="btn btn-primary" onclick="projectManagerWindow.confirmRenameFile()" data-i18n-copy>Rename</button>
+          <button class="btn btn-secondary" onclick="projectManagerWindow.closeModal('renameFileModal')" data-i18n-copy>
+            Cancel
+          </button>
+          <button class="btn btn-primary" onclick="projectManagerWindow.confirmRenameFile()" data-i18n-copy>
+            Rename
+          </button>
         </div>
       </div>
     </div>
@@ -3247,15 +628,6 @@
       // Global project manager window instance (single-instance architecture:
       // ProjectManagerWindow is the sole class driving this window)
       let projectManagerWindow = null;
-
-      // Safe wrapper function
-      function toggleCompactMode() {
-        if (projectManagerWindow && typeof projectManagerWindow.toggleCompactMode === 'function') {
-          projectManagerWindow.toggleCompactMode();
-        } else {
-          console.warn('ProjectManagerWindow not ready or toggleCompactMode method not available');
-        }
-      }
 
       // Clean up resources when the window closes
       window.addEventListener('beforeunload', async () => {
@@ -3271,21 +643,6 @@
 
         // Create the ProjectManagerWindow UI instance
         projectManagerWindow = new ProjectManagerWindow();
-
-        // Initialize the minimal-mode event listeners
-        setTimeout(() => {
-          const compactToggle = document.getElementById('compactModeToggle');
-          if (compactToggle && projectManagerWindow) {
-            compactToggle.addEventListener('change', () => {
-              if (typeof projectManagerWindow.toggleCompactMode === 'function') {
-                projectManagerWindow.toggleCompactMode();
-              } else {
-                console.error('toggleCompactMode method not found on projectManagerWindow');
-              }
-            });
-            console.log('✅ Compact mode toggle event listener attached');
-          }
-        }, 100);
 
         window.electronAPI?.onProjectManagerAction(async request => {
           try {
@@ -3574,18 +931,8 @@
       // Global click event listener
       document.addEventListener('click', function (event) {
         // Hide all context menus
-        if (!event.target.closest('.context-menu') && !event.target.closest('.tree-action-btn')) {
+        if (!event.target.closest('.tree-action-btn')) {
           projectManagerWindow.hideContextMenus();
-        }
-      });
-
-      // Prevent the default right-click context-menu behavior
-      document.addEventListener('contextmenu', function (event) {
-        if (event.target.closest('.sidebar-content')) {
-          // If inside the sidebar, allow the custom right-click menu
-          // The specific handling is defined on the tree-item elements
-        } else {
-          // Use the default behavior elsewhere
         }
       });
 
@@ -3602,168 +949,26 @@
         }
       });
 
-      console.log('✅ Enhanced file tree event listeners initialized');
-
-      // ===== Theme Sync with Main App =====
-      /**
-       * Convert hex color to RGB components
-       */
-      function hexToRgb(hex) {
-        hex = hex.replace('#', '');
-        if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
-        return {
-          r: parseInt(hex.substring(0, 2), 16),
-          g: parseInt(hex.substring(2, 4), 16),
-          b: parseInt(hex.substring(4, 6), 16),
-        };
-      }
-
-      /**
-       * Determine if a color is light or dark (for contrast)
-       */
-      function isLightColor(hex) {
-        const { r, g, b } = hexToRgb(hex);
-        const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-        return luminance > 0.5;
-      }
-
-      /**
-       * Apply theme CSS variables to :root - comprehensive mapping
-       */
+      // Keep surfaces and controls in sync with the main window's style preset.
       function applyThemeVariables(themeData) {
         const root = document.documentElement;
-        const vars =
-          themeData.isDark && themeData.darkVariables
-            ? { ...themeData.variables, ...themeData.darkVariables }
-            : themeData.variables;
-        const isDark = !!themeData.isDark;
-
-        // === Direct variable mappings from ThemeManager to PM ===
-        const directMap = {
+        const vars = { ...themeData.variables, ...(themeData.isDark ? themeData.darkVariables : {}) };
+        const mapping = {
           '--primary-color': '--pm-active',
           '--bg-primary': '--pm-surface',
           '--bg-secondary': '--pm-bg-light',
           '--bg-tertiary': '--pm-bg-hover',
           '--text-primary': '--pm-text',
           '--text-secondary': '--pm-text-secondary',
-          '--text-muted': '--pm-text-muted',
           '--border-color': '--pm-border',
-          '--border-hover': '--pm-border-gray-dark',
-          '--accent-indigo': '--pm-accent',
-          '--accent-purple': '--pm-accent-secondary',
+          '--border-hover': '--pm-border-strong',
         };
-
-        Object.entries(directMap).forEach(([themeVar, pmVar]) => {
-          if (vars[themeVar]) {
-            root.style.setProperty(pmVar, vars[themeVar]);
-          }
-        });
-
-        // === RGB values from hex colors ===
-        if (vars['--primary-rgb']) {
-          root.style.setProperty('--pm-active-rgb', vars['--primary-rgb']);
+        for (const [source, target] of Object.entries(mapping)) {
+          if (vars[source]) root.style.setProperty(target, vars[source]);
+          else root.style.removeProperty(target);
         }
-        if (vars['--accent-indigo']) {
-          const { r, g, b } = hexToRgb(vars['--accent-indigo']);
-          root.style.setProperty('--pm-accent-rgb', `${r}, ${g}, ${b}`);
-        }
-        if (vars['--accent-purple']) {
-          const { r, g, b } = hexToRgb(vars['--accent-purple']);
-          root.style.setProperty('--pm-accent-secondary-rgb', `${r}, ${g}, ${b}`);
-        }
-        if (vars['--text-secondary']) {
-          const { r, g, b } = hexToRgb(vars['--text-secondary']);
-          root.style.setProperty('--pm-text-secondary-rgb', `${r}, ${g}, ${b}`);
-        }
-        if (vars['--bg-primary']) {
-          const { r, g, b } = hexToRgb(vars['--bg-primary']);
-          root.style.setProperty('--pm-surface-rgb', `${r}, ${g}, ${b}`);
-        }
-
-        // === Derived text colors ===
-        root.style.setProperty('--pm-text-dark', vars['--text-primary'] || '#2c3e50');
-
-        // === On-accent color (text on accent backgrounds) ===
-        const accentIndigo = vars['--accent-indigo'] || '#667eea';
-        root.style.setProperty('--pm-on-accent', isLightColor(accentIndigo) ? '#1f2937' : '#ffffff');
-
-        // === Border variants ===
-        if (vars['--border-color']) {
-          const { r, g, b } = hexToRgb(vars['--border-color']);
-          root.style.setProperty('--pm-border-light', `rgba(${r}, ${g}, ${b}, 0.5)`);
-          root.style.setProperty('--pm-border-strong', vars['--border-hover'] || vars['--border-color']);
-          root.style.setProperty('--pm-border-gray', vars['--border-color']);
-          root.style.setProperty('--pm-border-gray-light', `rgba(${r}, ${g}, ${b}, 0.7)`);
-          root.style.setProperty('--pm-border-gray-darker', vars['--border-hover'] || vars['--border-color']);
-        }
-
-        // === Glass / frosted effect backgrounds (CRITICAL for dark mode) ===
-        if (vars['--bg-primary']) {
-          const { r, g, b } = hexToRgb(vars['--bg-primary']);
-          root.style.setProperty('--pm-glass-bg', `rgba(${r}, ${g}, ${b}, 0.95)`);
-          root.style.setProperty('--pm-glass-bg-light', `rgba(${r}, ${g}, ${b}, 0.9)`);
-          root.style.setProperty('--pm-glass-bg-lighter', `rgba(${r}, ${g}, ${b}, 0.8)`);
-        }
-
-        // Glass borders from accent
-        if (vars['--accent-indigo']) {
-          const { r, g, b } = hexToRgb(vars['--accent-indigo']);
-          root.style.setProperty('--pm-glass-border', `rgba(${r}, ${g}, ${b}, 0.3)`);
-        } else {
-          root.style.setProperty('--pm-glass-border', isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(255, 255, 255, 0.3)');
-        }
-
-        // === Background tints ===
-        if (vars['--bg-primary']) {
-          const { r, g, b } = hexToRgb(vars['--bg-primary']);
-          root.style.setProperty('--pm-bg-selected', `rgba(${r}, ${g}, ${b}, 0.08)`);
-        }
-        if (vars['--accent-indigo']) {
-          const { r, g, b } = hexToRgb(vars['--accent-indigo']);
-          root.style.setProperty('--pm-bg-selected', `rgba(${r}, ${g}, ${b}, 0.1)`);
-        }
-
-        // === Scrollbar colors ===
-        if (vars['--accent-indigo']) {
-          const { r, g, b } = hexToRgb(vars['--accent-indigo']);
-          root.style.setProperty('--pm-scrollbar-thumb', `rgba(${r}, ${g}, ${b}, 0.3)`);
-          root.style.setProperty('--pm-scrollbar-thumb-hover', `rgba(${r}, ${g}, ${b}, 0.5)`);
-          root.style.setProperty('--pm-scrollbar-thumb-active', `rgba(${r}, ${g}, ${b}, 0.7)`);
-          root.style.setProperty('--pm-scrollbar-track', `rgba(${r}, ${g}, ${b}, 0.05)`);
-        }
-
-        // === Gradients ===
-        const accent1 = vars['--accent-indigo'] || '#667eea';
-        const accent2 = vars['--accent-purple'] || '#764ba2';
-        root.style.setProperty(
-          '--pm-body-gradient',
-          `linear-gradient(135deg, #1e3c72 0%, #2a5298 50%, ${accent1} 100%)`
-        );
-        root.style.setProperty('--pm-text-gradient', `linear-gradient(135deg, ${accent1} 0%, ${accent2} 100%)`);
-        root.style.setProperty('--pm-btn-primary-gradient', `linear-gradient(135deg, ${accent1} 0%, ${accent2} 100%)`);
-
-        // Save button gradients (use danger-like and success-like)
-        if (vars['--primary-color']) {
-          root.style.setProperty('--pm-save-unsaved-gradient', `linear-gradient(135deg, #ff6b6b 0%, #ee5a24 100%)`);
-          root.style.setProperty(
-            '--pm-save-saved-gradient',
-            `linear-gradient(135deg, #36d1dc 0%, ${vars['--primary-color']} 100%)`
-          );
-        }
-
-        // === Dark mode adjustments ===
-        if (isDark) {
-          // Override body gradient for dark mode
-          root.style.setProperty(
-            '--pm-body-gradient',
-            `linear-gradient(135deg, #0a0a1a 0%, #1a1a3e 50%, ${accent1} 100%)`
-          );
-        }
-
-        // Set data attribute for potential CSS override selectors
-        document.documentElement.setAttribute('data-ui-style', themeData.style);
-
-        console.log(`🎨 PM Theme applied: ${themeData.style} ${isDark ? '(dark)' : '(light)'}`);
+        root.style.colorScheme = themeData.isDark ? 'dark' : 'light';
+        root.dataset.uiStyle = themeData.style;
       }
 
       // Listen for theme updates from main process
