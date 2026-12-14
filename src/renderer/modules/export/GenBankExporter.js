@@ -497,6 +497,35 @@ class GenBankExporter {
     const requiresReview = /[<>:]/.test(original);
     if (original.includes('^') && !requiresReview) return null;
     if (!requiresReview && this.getUniformLocationShift(feature) === null) return null;
+    // When an edit removes one boundary, only the surviving original bases
+    // can be located reliably. Do not claim the fragment still encodes a protein.
+    if (
+      !insertion &&
+      feature.type?.toLowerCase() === 'cds' &&
+      /^(?:\d+\.\.\d+|complement\(\d+\.\.\d+\))$/i.test(original.replace(/\s+/g, '')) &&
+      !feature.genbankQualifierCoordinateError &&
+      !GenBankExporter.hasPositionQualifiers(feature)
+    ) {
+      const leftClipped = position <= feature.start && editEnd >= feature.start && editEnd < feature.end;
+      const rightClipped = position > feature.start && position <= feature.end && editEnd >= feature.end;
+      if (leftClipped || rightClipped) {
+        const name = feature.name || feature.qualifiers?.gene || 'unnamed';
+        const note = `Fragment of CDS ${name} at ${this.formatLocation(feature)} before editing. Annotation review required.`;
+        const fragment = {
+          type: 'misc_feature',
+          name,
+          strand: feature.strand,
+          start: leftClipped ? position + added : feature.start,
+          end: leftClipped ? feature.end + delta : position - 1,
+          note,
+          qualifiers: { note },
+        };
+        fragment.location = this.formatLocation(fragment);
+        fragment.genbankLocationBounds = [fragment.start, fragment.end, fragment.strand];
+        return fragment;
+      }
+    }
+
     const segments = [];
     let minStart = Infinity;
     let maxEnd = 0;

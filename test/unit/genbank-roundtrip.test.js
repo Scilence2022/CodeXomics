@@ -199,6 +199,50 @@ describe('GenBank round trip', () => {
   });
 
   it.each([
+    ['complement(146..469)', { type: 'delete', start: 140, end: 150 }, 'complement(140..458)'],
+    [
+      'complement(146..469)',
+      { type: 'replace', start: 146, end: 150, newSequence: 'AAAAAAAA' },
+      'complement(154..472)',
+    ],
+    ['146..469', { type: 'replace', start: 460, end: 480, newSequence: 'AAA' }, '146..459'],
+  ])('exports the surviving fragment of %s after %j for review', async (location, edit, expected) => {
+    const browser = await parse(
+      [
+        'LOCUS       FIXTURE 500 bp DNA linear',
+        'FEATURES             Location/Qualifiers',
+        `     CDS             ${location}`,
+        '                     /gene="lacZalpha"',
+        '                     /protein_id="old"',
+        '                     /translation="MAE"',
+        'ORIGIN',
+        `        1 ${'a'.repeat(500)}`,
+        '//',
+      ].join('\n')
+    );
+    browser.exportManager = new ExportManager(browser);
+    browser.showNotification = vi.fn();
+    const actions = createActionManager(browser);
+    actions.downloadTextFile = vi.fn();
+    const data = {
+      original: { sequence: browser.currentSequence },
+      sequence: { ...browser.currentSequence },
+      annotations: { ...browser.currentAnnotations },
+    };
+    actions.applySequenceModificationToGenomeData(data, 'FIXTURE', edit);
+    actions.applyFeatureModificationToGenomeData(data, 'FIXTURE', edit);
+    const result = await actions.generateComprehensiveGBK([], data, 'boundary');
+    expect(result.success, result.error).toBe(true);
+    const reopened = await parse(result.genbankContent);
+    const fragment = reopened.currentAnnotations.FIXTURE.find(item => item.type === 'misc_feature');
+    expect(fragment.location).toBe(expected);
+    expect(fragment.qualifiers.note).toContain('lacZalpha');
+    expect(fragment.qualifiers.note).toMatch(/review/i);
+    expect(result.genbankContent).not.toMatch(/\/(translation|protein_id)=|^ {5}CDS /m);
+    expect(browser.currentAnnotations.FIXTURE[0].qualifiers.translation).toBe('MAE');
+  });
+
+  it.each([
     { location: 'join(1..9,14..16)', strand: 1, position: 6, replacement: 'C' },
     { location: 'complement(join(1..3,8..16))', strand: -1, position: 11, replacement: 'G' },
   ])(
