@@ -1,0 +1,44 @@
+name: get_circos_settings
+version: '1.0.0'
+description: 'Read live Circos circular genome plot settings, track availability, WIG names, zoom, chromosome order and colors. Does not open or focus a closed window. Use set_circos_settings to change plot parameters.'
+category: system
+subcategory: interface_controls
+keywords:
+  - circos
+  - circular genome plot
+  - circos plot
+  - plot parameters
+  - plot settings
+  - 环图
+  - 圈图
+  - 环形基因组图
+  - 基因组环图
+  - 绘图参数
+  - 绘图半径
+  - 图例
+  - 染色体间距
+  - 连线不透明度
+priority: 1
+execution:
+  type: client
+  timeout: 30000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    offset:
+      type: integer
+      minimum: 0
+      description: 'Zero-based chromosome offset. Use nextOffset to read the next page of 50.'
+  required: []
+sample_usages:
+  - user_query: 'Which tracks are available in the current Circos plot?'
+    tool_call: 'get_circos_settings()'
+    expected_result: 'The window state, active settings and available tracks.'
+returns:
+  success: boolean
+  state: 'open or closed'
+  settings: 'Current plot parameters when open'

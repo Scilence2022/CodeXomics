@@ -300,6 +300,34 @@ async function setCircosWindowVisibility(source, action) {
   return { success: true, new_state: 'open' };
 }
 
+// The gateway already chose the genome renderer. Only its own bound child may be addressed.
+async function accessCircosSettings(source, action, parameters = {}, deadline) {
+  const now = Date.now();
+  deadline = Number.isFinite(deadline) ? Math.min(deadline, now + 25000) : now + 25000;
+  if (deadline <= now) throw new Error('Circos settings timed out.');
+  if (!['get', 'set'].includes(action)) throw new Error('Expected get or set.');
+  if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) {
+    throw new Error('Expected a plot settings object.');
+  }
+  const contents = source.webContents;
+  let plotter = circosWindows.get(contents);
+  if (!plotter || plotter.closing) {
+    if (action === 'get') return { success: true, state: 'closed' };
+    await setCircosWindowVisibility(source, 'open');
+    plotter = circosWindows.get(contents);
+  }
+  if (!plotter) throw new Error('The Circos window was closed.');
+  await plotter.ready;
+  if (plotter.closing || !isWindowAtFile(plotter.window, 'circos-plotter.html')) {
+    throw new Error('The Circos window is no longer available.');
+  }
+  // Parse as data, including literal object keys such as "__proto__".
+  const request = JSON.stringify({ action, parameters, deadline });
+  return plotter.window.webContents.executeJavaScript(
+    `window.circosPlotter.settings.execute(JSON.parse(${JSON.stringify(request)}))`
+  );
+}
+
 function createCircosPlotter(source) {
   const circosWindow = new BrowserWindow({
     width: 1400,
@@ -1900,6 +1928,7 @@ module.exports = {
   getCustomExternalToolsMenuItems,
   createCircosWindow,
   setCircosWindowVisibility,
+  accessCircosSettings,
   createKEGGWindow,
   createGOWindow,
   createUniProtWindow,

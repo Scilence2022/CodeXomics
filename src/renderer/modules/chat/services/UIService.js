@@ -22,6 +22,24 @@ class UIService {
     return this.setAnalysisDialogVisibility('enzymeBrowserModal', parameters, () => this.app.showEnzymeBrowserModal());
   }
 
+  getCircosSettings(parameters) {
+    return this.circosSettings('get', parameters);
+  }
+
+  setCircosSettings(parameters) {
+    return this.circosSettings('set', parameters);
+  }
+
+  async circosSettings(action, parameters = {}) {
+    const input = { ...parameters };
+    delete input.__executionContext;
+    try {
+      return await window.electronAPI.circosSettings(action, input, parameters.__executionContext?.requestDeadline);
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  }
+
   async toggleCircosGenomePlotter({ action } = {}) {
     if (!['open', 'close', 'toggle'].includes(action)) {
       return { success: false, error: 'Expected open, close, or toggle.' };

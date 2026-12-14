@@ -245,6 +245,8 @@ const TOOL_NAMES = {
     TOGGLE_GEL_ELECTROPHORESIS: 'toggle_gel_electrophoresis',
     TOGGLE_DNA_MARKER_BROWSER: 'toggle_dna_marker_browser',
     TOGGLE_RESTRICTION_ENZYME_BROWSER: 'toggle_restriction_enzyme_browser',
+    GET_CIRCOS_SETTINGS: 'get_circos_settings',
+    SET_CIRCOS_SETTINGS: 'set_circos_settings',
     TOGGLE_CIRCOS_GENOME_PLOTTER: 'toggle_circos_genome_plotter',
     TOGGLE_CHATBOX: 'toggle_chatbox',
     SET_CHATBOX_LAYOUT: 'set_chatbox_layout',

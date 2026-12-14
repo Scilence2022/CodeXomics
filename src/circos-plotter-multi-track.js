@@ -41,8 +41,10 @@ window.MultiTrackGeneManager = class MultiTrackGeneManager {
         this.plotter.redrawPlot();
       });
       const label = document.createElement('label');
+      label.id = `track-label-${type}`;
       label.htmlFor = enabled.id;
       label.textContent = config.name;
+      label.setAttribute('data-i18n-copy', '');
       const count = document.createElement('span');
       count.id = `count-${type}`;
       count.className = 'gene-count';
@@ -50,7 +52,7 @@ window.MultiTrackGeneManager = class MultiTrackGeneManager {
       color.type = 'color';
       color.id = `trackColorPicker-${type}`;
       color.value = config.color;
-      color.setAttribute('aria-label', `${config.name} color`);
+      color.setAttribute('aria-labelledby', `${label.id} track-color-label`);
       color.addEventListener('input', () => {
         config.color = color.value;
         this.plotter.redrawPlot();

@@ -116,6 +116,72 @@ async function verifyAnalysisWindowControls(app, genomeView) {
   }
 
   const plotterCount = () => app.windows().filter(page => page.url().endsWith('/circos-plotter.html')).length;
+  const plotSettings = (name, input = {}) =>
+    genomeView.evaluate(
+      ([tool, params]) => window.genomeBrowser.chatManager.executeToolByName(tool, params),
+      [name, input]
+    );
+  await expect(plotSettings('get_circos_settings')).resolves.toMatchObject({ success: true, state: 'closed' });
+  expect(plotterCount()).toBe(0);
+  const patch = {
+    theme: 'ocean',
+    radius: 310,
+    startAngle: 45,
+    innerRadiusRatio: 0.65,
+    chromosomeWidth: 18,
+    chromosomeGap: 3.5,
+    showLabels: false,
+    showTicks: true,
+    labelDistance: 30,
+    chromosomeOrder: 'name',
+    renderingMode: 'svg',
+    showGenes: true,
+    geneHeight: 12,
+    cdsDensityTracks: 4,
+    showLinks: false,
+    linkOpacity: 0.4,
+    showGCContent: true,
+    showGCSkew: true,
+    gcWindowSize: 2000,
+    wigTrackHeight: 35,
+    showWigData: false,
+    trackColors: { gc_content: '#123456', gc_skew: '#aabbcc', wig: '#345678' },
+    backgroundColor: '#fafafa',
+    strokeColor: '#567890',
+    strokeWidth: 1.5,
+    showLegend: true,
+    legendPosition: 'bottom-left',
+    legendOpacity: 0.75,
+    exportResolution: 3,
+    zoom: 1.5,
+    chromosomeColors: [{ chromosome: 'SMOKE', color: '#abcd12' }],
+  };
+  const gene = { track: 'tRNA', color: '#fedcba', enabled: false };
+  const changed = await plotSettings('set_circos_settings', { ...patch, geneTracks: [gene] });
+  expect(changed).toMatchObject({ success: true, source: 'genome', computedWindowSize: 2000, settings: patch });
+  expect(changed.settings.geneTracks).toContainEqual(gene);
+  const plot = app.windows().find(page => page.url().endsWith('/circos-plotter.html'));
+  await expect(plot.locator('svg.circos-view')).toBeVisible();
+  await expect(plot.locator('#radiusSlider')).toHaveValue('310');
+  await expect(plot.locator('#track-tRNA')).not.toBeChecked();
+  await expect(plot.locator('#trackColorPicker-tRNA')).toHaveValue(gene.color);
+  await expect(plot.locator('#zoomValue')).toHaveText('150%');
+  await expect(plot.locator('#exportResolutionSelect')).toHaveValue('3');
+  await plot.locator('#showTicksCheck').click();
+  await expect(plotSettings('get_circos_settings')).resolves.toMatchObject({
+    settings: { ...patch, showTicks: false },
+  });
+  await expect(plotSettings('set_circos_settings', { theme: 'sunset', radius: 317 })).resolves.toMatchObject({
+    success: false,
+    error: expect.stringContaining('radius'),
+  });
+  await expect(plotSettings('get_circos_settings')).resolves.toMatchObject({
+    settings: { theme: 'ocean', radius: 310 },
+  });
+  await expect(plotSettings('set_circos_settings', { reset: true, showLegend: false })).resolves.toMatchObject({
+    settings: { theme: 'scientific', radius: 250, zoom: 1, showLegend: false, renderingMode: 'canvas' },
+  });
+  await expect(plot.locator('canvas.circos-view')).toBeVisible();
   expect(await action('toggle_circos_genome_plotter', 'open')).toMatchObject({ new_state: 'open' });
   expect(await action('toggle_circos_genome_plotter', 'open')).toMatchObject({ new_state: 'open' });
   await expect.poll(plotterCount).toBe(1);

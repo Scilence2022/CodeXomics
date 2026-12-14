@@ -1197,6 +1197,20 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
+    this.builtInToolsMap.set('get_circos_settings', {
+      method: 'getCircosSettings',
+      category: 'system',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('set_circos_settings', {
+      method: 'setCircosSettings',
+      category: 'system',
+      type: 'built-in',
+      priority: 1,
+    });
+
     this.builtInToolsMap.set('toggle_circos_genome_plotter', {
       method: 'toggleCircosGenomePlotter',
       category: 'system',
@@ -2326,6 +2340,19 @@ class BuiltInToolsIntegration {
       });
     }
 
+    const circosTarget =
+      /\b(?:circos|circular\s+genome\s+plot(?:s|ters?)?|genome\s+circles?)\b|环形基因组(?:图|绘图)|基因组环图|环图|圈图/i;
+    if (
+      circosTarget.test(query) ||
+      /绘图参数|染色体间距|半径|连线不透明度|图例|显示刻度|隐藏刻度|\b(?:plot radius|chromosome gap|legend (?:opacity|position)|inner radius ratio|gene track height)\b/i.test(
+        query
+      )
+    ) {
+      relevantTools.push(
+        { name: 'get_circos_settings', confidence: 0.97, reason: 'Inspect circular plot parameters and tracks' },
+        { name: 'set_circos_settings', confidence: 0.97, reason: 'Adjust circular plot parameters' }
+      );
+    }
     const analysisWindowRequests = [];
     const visibilityVerb = /\b(open|close|show|hide|toggle|launch)\b|打开|关闭|显示|隐藏|切换/i;
     if (visibilityVerb.test(query)) {
@@ -2336,7 +2363,7 @@ class BuiltInToolsIntegration {
           /\b(dna\s+markers?(?:\s*\/\s*ladders?)?|dna\s+ladders?|marker\s+browsers?)\b|DNA\s*标记|分子量标准浏览器/i,
         toggle_restriction_enzyme_browser:
           /\b((restriction\s+)?enzyme\s+(browsers?|windows?))\b|限制(?:性内切)?酶(?:浏览器|窗口|界面)/i,
-        toggle_circos_genome_plotter: /\bcircos\b|环形基因组(?:图|绘图)/i,
+        toggle_circos_genome_plotter: circosTarget,
       };
       for (const [name, pattern] of Object.entries(analysisWindows)) {
         const verb = `(?:${visibilityVerb.source})`;

@@ -476,13 +476,14 @@ class CircosPlotter {
     this.gcRequest = 0;
     this.wigRequest = 0;
     this.zoomTransform = d3.zoomIdentity;
-    this.linkHitContext = document.createElement('canvas').getContext('2d');
+    this.measureContext = document.createElement('canvas').getContext('2d');
     this.zoom = d3
       .zoom()
       .scaleExtent([0.5, 8])
       .on('start', () => this.hideTooltip())
       .on('zoom', event => {
         this.zoomTransform = event.transform;
+        this.updateZoomControls();
         this.drawView();
       });
     for (const [, [property, value]] of Object.entries(CIRCOS_CONTROLS)) this[property] = value;
@@ -490,11 +491,13 @@ class CircosPlotter {
     this.applyTheme('scientific');
     this.multiTrackManager = new window.MultiTrackGeneManager(this);
     this.bindControls();
+    this.bindPanel();
     this.updateControls();
     this.resizeObserver = new ResizeObserver(() => this.redrawPlot());
     this.resizeObserver.observe(this.container);
     this.createPlot();
-    if (this.api?.getCircosGenome) this.loadCurrentGenomeData();
+    const initialLoad = this.api?.getCircosGenome ? this.loadCurrentGenomeData({ initial: true }) : Promise.resolve();
+    this.settings = new window.CircosSettings(this, CIRCOS_CONTROLS, initialLoad);
   }
 
   bindControls() {
@@ -518,9 +521,9 @@ class CircosPlotter {
 
     const buttons = {
       loadDataBtn: () => this.loadDataFile(),
-      exampleDataBtn: () => this.loadExampleData(),
       loadCurrentBtn: () => this.loadCurrentGenomeData(),
-      exportBtn: () => this.exportSVG(),
+      zoomInBtn: () => this.zoomBy(1.5),
+      zoomOutBtn: () => this.zoomBy(1 / 1.5),
       exportSvgBtn: () => this.exportSVG(),
       exportPngBtn: () => this.exportPNG(),
       exportDataBtn: () => this.exportData(),
@@ -537,6 +540,31 @@ class CircosPlotter {
     };
     for (const [id, action] of Object.entries(buttons)) document.getElementById(id).addEventListener('click', action);
 
+    for (const menu of document.querySelectorAll('.action-menu')) {
+      menu.addEventListener('click', event => {
+        if (event.target.closest('button')) menu.hidePopover();
+      });
+    }
+    this.container.addEventListener('click', event => {
+      const action = event.target.closest('button')?.dataset.action;
+      if (action === 'import') this.loadDataFile();
+      if (action === 'example') this.loadExampleData();
+    });
+    this.container.addEventListener('dragover', event => {
+      if (!event.dataTransfer.types.includes('Files')) return;
+      event.preventDefault();
+      this.container.classList.add('drop-target');
+    });
+    this.container.addEventListener('dragleave', event => {
+      if (!this.container.contains(event.relatedTarget)) this.container.classList.remove('drop-target');
+    });
+    this.container.addEventListener('drop', event => {
+      event.preventDefault();
+      this.container.classList.remove('drop-target');
+      const file = event.dataTransfer.files[0];
+      if (file) this.parseDataFile(file);
+    });
+
     document.getElementById('themeSelect').addEventListener('change', event => this.applyTheme(event.target.value));
     document.getElementById('chromosomeOrderSelect').addEventListener('change', event => {
       this.chromosomeOrder = event.target.value;
@@ -550,17 +578,54 @@ class CircosPlotter {
 
     for (const [key, id] of Object.entries({ gc_content: 'gcContent', gc_skew: 'gcSkew', wig: 'wigData' })) {
       const input = document.getElementById(`${id}ColorPicker`);
-      const button = document.getElementById(`${id}ColorBtn`);
-      button.addEventListener('click', event => {
-        event.preventDefault();
-        input.click();
-      });
       input.addEventListener('input', () => {
         this.trackColors[key] = input.value;
-        button.style.backgroundColor = input.value;
         this.redrawPlot();
       });
     }
+  }
+
+  bindPanel() {
+    const tabs = [...document.querySelectorAll('.panel-tabs [role="tab"]')];
+    for (const [index, tab] of tabs.entries()) {
+      tab.addEventListener('click', () => {
+        for (const item of tabs) {
+          const active = tab === item;
+          item.setAttribute('aria-selected', String(active));
+          item.tabIndex = active ? 0 : -1;
+          document.getElementById(item.getAttribute('aria-controls')).hidden = !active;
+        }
+      });
+      tab.addEventListener('keydown', event => {
+        const destinations = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 };
+        if (!Object.hasOwn(destinations, event.key)) return;
+        event.preventDefault();
+        const next = tabs[(destinations[event.key] + tabs.length) % tabs.length];
+        next.focus();
+        next.click();
+      });
+    }
+
+    const panel = document.getElementById('parametersPanel');
+    const splitter = document.getElementById('panelSplitter');
+    const collapse = document.getElementById('panelToggleBtn');
+    const expand = document.getElementById('panelExpandBtn');
+    this.togglePanel = () => {
+      panel.hidden = !panel.hidden;
+      splitter.hidden = panel.hidden;
+      expand.hidden = !panel.hidden;
+      (panel.hidden ? expand : collapse).focus();
+    };
+    collapse.addEventListener('click', this.togglePanel);
+    expand.addEventListener('click', this.togglePanel);
+
+    splitter.addEventListener('pointerdown', event => {
+      if (event.button === 0) splitter.setPointerCapture(event.pointerId);
+    });
+    splitter.addEventListener('pointermove', event => {
+      if (splitter.hasPointerCapture(event.pointerId)) panel.style.width = `${window.innerWidth - event.clientX}px`;
+    });
+    splitter.addEventListener('dblclick', () => panel.style.removeProperty('width'));
   }
 
   updateControl(id) {
@@ -572,6 +637,8 @@ class CircosPlotter {
     const display = document.getElementById(id.replace(/Slider$/, 'Value'));
     if (unit && display) {
       const number = unit === '%' ? Math.round(value * 100) : unit === 'kb' ? value / 1000 : value;
+      const fraction = (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min));
+      input.style.setProperty('--fill', `${fraction * 100}%`);
       display.textContent = `${number}${unit === 'kb' ? ' ' : ''}${unit}`;
     }
   }
@@ -586,7 +653,6 @@ class CircosPlotter {
     ]) {
       const available = (key === 'wig' ? this.wigNames?.length : canCalculate) || this.trackData[key]?.length;
       document.getElementById(checkId).disabled = !available;
-      document.getElementById(`${controlId}ColorBtn`).style.backgroundColor = this.trackColors[key];
       document.getElementById(`${controlId}ColorPicker`).value = this.trackColors[key];
     }
     document.getElementById('gcWindowSlider').disabled = !canCalculate;
@@ -594,19 +660,16 @@ class CircosPlotter {
     select.parentElement.hidden = !this.wigNames?.length;
     select.replaceChildren(...(this.wigNames || []).map(name => new Option(name, name)));
     select.value = this.wigName || '';
-    const windowSize = this.data?.metadata.gcWindowSize;
-    const gcHint = canCalculate
-      ? 'Calculated from A, C, G and T. GC content omits windows without A/C/G/T. Skew omits windows without G/C.'
-      : windowSize
-        ? 'Stored window: {{size}}'
-        : 'Load a genome from the browser to calculate GC tracks.';
-    this.setMessage('gcWindowHint', gcHint, windowSize ? { size: window.CircosScene.formatBp(windowSize) } : {});
+    this.updateGCWindowHint();
     document.getElementById('wigTrackHint').hidden = Boolean(this.wigNames?.length || this.trackData.wig?.length);
     document.getElementById('themeSelect').value = this.currentTheme;
     document.getElementById('chromosomeOrderSelect').value = this.chromosomeOrder;
     for (const id of ['exportBtn', 'exportSvgBtn', 'exportPngBtn', 'exportDataBtn']) {
       document.getElementById(id).disabled = !this.data;
     }
+    document.getElementById('zoomControls').hidden = !this.data;
+    this.updateZoomControls();
+    document.getElementById('shuffleOrderBtn').disabled = !this.data;
     document.getElementById('loadCurrentBtn').disabled = !this.api?.getCircosGenome;
   }
 
@@ -630,25 +693,33 @@ class CircosPlotter {
       wig: theme.tracks.wig_data,
     };
     this.multiTrackManager?.setTheme(theme);
+    document.getElementById('palette').replaceChildren(
+      ...theme.chromosomes.slice(0, 12).map(color => {
+        const swatch = document.createElement('span');
+        swatch.style.backgroundColor = color;
+        return swatch;
+      })
+    );
+    if (this.multiTrackManager) this.updateControls();
     if (this.data) {
       this.data.chromosomes.forEach(chr => delete chr.color);
-      this.updateControls();
       this.updateChromosomeColors();
       this.redrawPlot();
     }
   }
 
-  setMessage(id, message, values = {}) {
+  setMessage(id, message, values = {}, attribute = null) {
     const element = document.getElementById(id);
     if (window.i18nManager) {
-      window.i18nManager.bindMessage(element, message, values);
+      window.i18nManager.bindMessage(element, message, values, attribute);
     } else {
-      element.textContent = message.replace(/\{\{(\w+)\}\}/g, (match, name) => values[name] ?? match);
+      element[attribute || 'textContent'] = message.replace(/\{\{(\w+)\}\}/g, (match, name) => values[name] ?? match);
     }
   }
 
   updateStatus(message, type = this.data ? 'connected' : '', values) {
     this.setMessage('statusText', message, values);
+    this.setMessage('statusText', message, values, 'title');
     document.getElementById('statusDot').className = `status-dot ${type}`;
   }
 
@@ -657,6 +728,7 @@ class CircosPlotter {
     const { totalChromosomes, totalGenes, totalLength, invalidFeatures } = this.data.metadata;
     const dataTitle = this.data.title || this.data.metadata.title;
     this.title.toggleAttribute('data-i18n-copy', !dataTitle);
+    this.title.title = dataTitle || '';
     this.title.textContent = dataTitle || 'Circos Genome Plotter';
     const label =
       this.source === 'genome' ? 'Genome browser' : this.source === 'sample' ? 'Example data' : 'Imported data';
@@ -696,7 +768,7 @@ class CircosPlotter {
     }
   }
 
-  async loadCurrentGenomeData() {
+  async loadCurrentGenomeData({ initial = false } = {}) {
     if (!this.api?.getCircosGenome) return;
     const request = ++this.loadRequest;
     this.updateStatus('Loading current genome…', 'loading');
@@ -706,8 +778,37 @@ class CircosPlotter {
       if (!result.success) throw new Error(result.error);
       this.setData(result.data, 'genome', result.wigTracks);
     } catch (error) {
-      if (request === this.loadRequest) this.updateStatus(error.message, 'error');
+      if (request === this.loadRequest) this.updateStatus(error.message, initial ? '' : 'error');
     }
+  }
+
+  updateGCWindowHint() {
+    const canCalculate = this.source === 'genome';
+    if (canCalculate && this.trackWindowSize && this.requestedGCWindow === this.gcWindowSize) {
+      this.setMessage(
+        'gcWindowHint',
+        this.trackWindowSize === this.gcWindowSize
+          ? 'Computed at {{size}} · A/C/G/T bases'
+          : 'Computed at {{size}} to limit the number of windows.',
+        { size: window.CircosScene.formatBp(this.trackWindowSize) }
+      );
+      return;
+    }
+    const windowSize = this.data?.metadata.gcWindowSize;
+    const gcHint = canCalculate
+      ? 'Calculated from A, C, G and T. GC content omits windows without A/C/G/T. Skew omits windows without G/C.'
+      : windowSize
+        ? 'Stored window: {{size}}'
+        : 'Load a genome from the browser to calculate GC tracks.';
+    this.setMessage('gcWindowHint', gcHint, windowSize ? { size: window.CircosScene.formatBp(windowSize) } : {});
+  }
+
+  acceptGCTracks(result, windowSize) {
+    this.requestedGCWindow = windowSize;
+    this.trackData.gc_content = result.gc_content;
+    this.trackData.gc_skew = result.gc_skew;
+    this.trackWindowSize = result.windowSize;
+    this.updateGCWindowHint();
   }
 
   async loadGCTracks() {
@@ -730,17 +831,7 @@ class CircosPlotter {
       const result = await this.api.getCircosTracks({ windowSize });
       if (request !== this.gcRequest) return;
       if (!result.success) throw new Error(result.error);
-      this.trackData.gc_content = result.gc_content;
-      this.trackData.gc_skew = result.gc_skew;
-      this.trackWindowSize = result.windowSize;
-      this.setMessage(
-        'gcWindowHint',
-        result.windowSize === windowSize
-          ? 'Computed at {{size}} · A/C/G/T bases'
-          : 'Computed at {{size}} to limit the number of windows.',
-        { size: window.CircosScene.formatBp(result.windowSize) }
-      );
-
+      this.acceptGCTracks(result, windowSize);
       this.redrawPlot();
     } catch (error) {
       if (request !== this.gcRequest) return;
@@ -817,13 +908,17 @@ class CircosPlotter {
   async parseDataFile(file) {
     const request = ++this.loadRequest;
     try {
+      const extension = file.name.split('.').pop().toLowerCase();
+      if (!['json', 'csv', 'tsv', 'txt'].includes(extension)) {
+        this.updateStatus('Choose a JSON, CSV or TSV file. Open genome files in the genome browser.', 'error');
+        return;
+      }
       const content = await file.text();
       if (request !== this.loadRequest) return;
-      const extension = file.name.split('.').pop().toLowerCase();
       let data;
       if (extension === 'json') {
         data = JSON.parse(content);
-      } else if (['csv', 'tsv', 'txt'].includes(extension)) {
+      } else {
         const parsed = Papa.parse(content, {
           header: true,
           skipEmptyLines: 'greedy',
@@ -831,8 +926,6 @@ class CircosPlotter {
         });
         if (parsed.errors.length > 0) throw new Error(parsed.errors[0].message);
         data = CircosData.fromTable(parsed.data);
-      } else {
-        throw new Error('Choose a Circos JSON, CSV or TSV file. Load genome formats in the genome browser.');
       }
       this.setData(data, data.metadata?.source === 'Example' ? 'sample' : 'file');
     } catch (error) {
@@ -1320,7 +1413,8 @@ class CircosPlotter {
     this.width = Math.max(1, Math.floor(availableWidth));
     this.height = Math.max(1, Math.floor(availableHeight));
     this.fitScale = Math.min(1, Math.max(1, Math.min(this.width, this.height) / 2 - 12) / this.scene.extent);
-    const legendWidth = this.legendEntries().length ? 210 : 0;
+    this.legend = this.legendLayout();
+    const legendWidth = this.legend.rows.length ? this.legend.width + 16 : 0;
     this.fitScale = Math.min(this.fitScale, Math.max(1, this.width - legendWidth - 24) / (this.scene.extent * 2));
   }
 
@@ -1329,7 +1423,9 @@ class CircosPlotter {
     if (!this.data) {
       this.view = null;
       this.scene = null;
-      this.container.replaceChildren(document.getElementById('circosEmptyState').content.cloneNode(true));
+      if (!this.container.querySelector('.circos-empty')) {
+        this.container.replaceChildren(document.getElementById('circosEmptyState').content.cloneNode(true));
+      }
       return;
     }
     this.scene = window.CircosScene.layout(this);
@@ -1379,9 +1475,22 @@ class CircosPlotter {
   }
 
   legendLayout() {
-    const rows = this.legendEntries();
-    const width = 194;
-    const height = 14 + rows.length * 17;
+    // Size the legend once per layout so short labels leave room for the plot.
+    const context = this.measureContext;
+    context.font = '12px Arial, sans-serif';
+    let width = 128;
+    const rows = this.legendEntries().map(row => {
+      const padding = row.color ? 34 : 18;
+      let label = row.label;
+      if (context.measureText(label).width + padding > 210) {
+        const chars = Array.from(label.slice(0, 36));
+        while (chars.length && context.measureText(chars.join('') + '…').width + padding > 210) chars.pop();
+        label = chars.join('') + '…';
+      }
+      width = Math.max(width, Math.ceil(context.measureText(label).width) + padding);
+      return { ...row, label };
+    });
+    const height = 14 + rows.length * 20;
     const left = this.legendPosition.endsWith('left');
     const x = left ? 10 : this.width - width - 10;
     const y = this.legendPosition.startsWith('top') ? 10 : this.height - height - 10;
@@ -1389,7 +1498,7 @@ class CircosPlotter {
   }
 
   plotCenter() {
-    const legend = this.legendLayout();
+    const legend = this.legend;
     const inset = legend.rows.length ? legend.width + 16 : 0;
     const left = this.legendPosition.endsWith('left');
     return [this.width / 2 + (left ? inset / 2 : -inset / 2), this.height / 2];
@@ -1445,19 +1554,21 @@ class CircosPlotter {
   }
 
   drawCanvasLegend(context) {
-    const { rows, x, y, width, height, theme } = this.legendLayout();
+    const { rows, x, y, width, height, theme } = this.legend;
     if (!rows.length) return;
     context.save();
     context.globalAlpha = this.legendOpacity;
     context.fillStyle = theme.background;
-    context.fillRect(x, y, width, height);
+    context.beginPath();
+    context.roundRect(x, y, width, height, 6);
+    context.fill();
     context.globalAlpha = 1;
     context.strokeStyle = theme.border;
-    context.strokeRect(x, y, width, height);
+    context.stroke();
     context.textBaseline = 'middle';
-    context.font = '11px Arial, sans-serif';
+    context.font = '12px Arial, sans-serif';
     rows.forEach((row, index) => {
-      const top = y + 8 + index * 17;
+      const top = y + 10 + index * 20;
       if (row.color) {
         context.fillStyle = row.color;
         context.fillRect(x + 8, top + 2, row.negative ? 5 : 10, 10);
@@ -1467,13 +1578,9 @@ class CircosPlotter {
         }
       }
       context.fillStyle = theme.text;
-      context.fillText(this.legendLabel(row.label), x + (row.color ? 24 : 8), top + 7);
+      context.fillText(row.label, x + (row.color ? 24 : 8), top + 7);
     });
     context.restore();
-  }
-
-  legendLabel(label) {
-    return label.length > 29 ? `${label.slice(0, 28)}…` : label;
   }
 
   renderSVG(svg, view) {
@@ -1506,18 +1613,19 @@ class CircosPlotter {
       .attr('fill', scene.textColor)
       .attr('font-size', label => label.size)
       .text(label => label.text);
-    const { rows, x, y, width, height, theme } = this.legendLayout();
+    const { rows, x, y, width, height, theme } = this.legend;
     if (!rows.length) return;
     const legend = svg.append('g').attr('transform', `translate(${x},${y})`);
     legend
       .append('rect')
       .attr('width', width)
       .attr('height', height)
+      .attr('rx', 6)
       .attr('fill', theme.background)
       .attr('fill-opacity', this.legendOpacity)
       .attr('stroke', theme.border);
     rows.forEach((row, index) => {
-      const top = 8 + index * 17;
+      const top = 10 + index * 20;
       if (row.color) {
         legend
           .append('rect')
@@ -1541,16 +1649,16 @@ class CircosPlotter {
         .attr('x', row.color ? 24 : 8)
         .attr('y', top + 7)
         .attr('dominant-baseline', 'middle')
-        .attr('font-size', 11)
+        .attr('font-size', 12)
         .attr('fill', theme.text)
-        .text(this.legendLabel(row.label));
+        .text(row.label);
     });
   }
 
   hitTest(event) {
     if (!this.scene) return null;
     const [pointerX, pointerY] = d3.pointer(event, this.view);
-    const legend = this.legendLayout();
+    const legend = this.legend;
     if (
       legend.rows.length &&
       pointerX >= legend.x &&
@@ -1573,8 +1681,8 @@ class CircosPlotter {
         if (region.endAngle >= angle) return region;
       }
     }
-    if (radius < this.scene.inner && this.linkHitContext) {
-      const hit = this.linkHitContext;
+    if (radius < this.scene.inner && this.measureContext) {
+      const hit = this.measureContext;
       for (let index = this.scene.linkHits.length - 1; index >= 0; index--) {
         const link = this.scene.linkHits[index];
         hit.lineWidth = Math.max(5, link.width);
@@ -1601,6 +1709,14 @@ class CircosPlotter {
 
   hideTooltip() {
     this.tooltip.style.opacity = '0';
+  }
+
+  updateZoomControls() {
+    const [min, max] = this.zoom.scaleExtent();
+    const scale = this.zoomTransform.k;
+    document.getElementById('zoomValue').textContent = `${Math.round(scale * 100)}%`;
+    document.getElementById('zoomOutBtn').disabled = scale <= min;
+    document.getElementById('zoomInBtn').disabled = scale >= max;
   }
 
   resetZoom() {
@@ -1678,11 +1794,19 @@ class CircosPlotter {
     }
   }
 
+  plotParameters() {
+    return {
+      ...Object.fromEntries(Object.values(CIRCOS_CONTROLS).map(([property]) => [property, this[property]])),
+      exportResolution: Number(document.getElementById('exportResolutionSelect').value),
+      theme: this.currentTheme,
+      trackColors: { ...this.trackColors },
+      geneTracks: structuredClone(this.multiTrackManager.geneTracks),
+      cdsDensityTracks: this.multiTrackManager.cdsDensityTracks,
+    };
+  }
+
   exportData() {
     if (!this.data) return;
-    const parameters = Object.fromEntries(
-      Object.values(CIRCOS_CONTROLS).map(([property]) => [property, this[property]])
-    );
     const data = {
       ...this.data,
       tracks: this.trackData,
@@ -1690,14 +1814,7 @@ class CircosPlotter {
         ...this.data.metadata,
         wigName: this.renderedWigName || this.data.metadata.wigName,
         gcWindowSize: this.trackWindowSize,
-        parameters: {
-          ...parameters,
-          exportResolution: Number(document.getElementById('exportResolutionSelect').value),
-          theme: this.currentTheme,
-          trackColors: this.trackColors,
-          geneTracks: this.multiTrackManager.geneTracks,
-          cdsDensityTracks: this.multiTrackManager.cdsDensityTracks,
-        },
+        parameters: this.plotParameters(),
       },
     };
     this.download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), 'json');
@@ -1710,11 +1827,13 @@ class CircosPlotter {
       document.getElementById('exportResolutionSelect').value = exportResolution;
     }
     // Preserve explicit per-chromosome colors in saved plots.
-    const chromosomeColors = this.data.chromosomes.map(chr => chr.color);
-    if (theme) this.applyTheme(theme);
-    chromosomeColors.forEach((color, index) => {
-      if (color) this.data.chromosomes[index].color = color;
-    });
+    if (theme) {
+      const chromosomeColors = this.data.chromosomes.map(chr => chr.color);
+      this.applyTheme(theme);
+      chromosomeColors.forEach((color, index) => {
+        if (color) this.data.chromosomes[index].color = color;
+      });
+    }
     for (const [id, [property, defaultValue]] of Object.entries(CIRCOS_CONTROLS)) {
       const value = parameters[property];
       const input = document.getElementById(id);
@@ -1748,6 +1867,7 @@ class CircosPlotter {
   resetPlot() {
     for (const [, [property, value]] of Object.entries(CIRCOS_CONTROLS)) this[property] = value;
     this.chromosomeOrder = 'default';
+    this.wigName = this.wigNames?.[0] || '';
     this.applyTheme('scientific');
     this.applyChromosomeOrder();
     for (const [type, config] of Object.entries(this.multiTrackManager.geneTracks)) {
@@ -1769,6 +1889,9 @@ class CircosPlotter {
     this.wigRequest++;
     this.data = null;
     this.trackData = {};
+    this.trackWindowSize = null;
+    this.requestedGCWindow = null;
+    this.renderedWigName = null;
     this.source = null;
     this.wigNames = [];
     this.wigName = '';
@@ -1780,6 +1903,7 @@ class CircosPlotter {
     this.updateChromosomeColors();
     this.createPlot();
     this.title.setAttribute('data-i18n-copy', '');
+    this.title.title = '';
     this.title.textContent = 'Circos Genome Plotter';
     this.updateStatus('Ready');
   }
@@ -1812,10 +1936,7 @@ document.addEventListener('DOMContentLoaded', () => {
       'zoom-in': () => plotter.zoomBy(1.5),
       'zoom-out': () => plotter.zoomBy(1 / 1.5),
       'fit-to-window': () => plotter.resetZoom(),
-      'toggle-parameters-panel': () => {
-        const panel = document.getElementById('parametersPanel');
-        document.getElementById(panel.classList.contains('collapsed') ? 'panelExpandBtn' : 'panelToggleBtn').click();
-      },
+      'toggle-parameters-panel': () => plotter.togglePanel(),
       'toggle-genes': () => plotter.toggle('showGenesCheck'),
       'toggle-gc-content': () => plotter.toggle('showGCContentCheck'),
       'toggle-gc-skew': () => plotter.toggle('showGCSkewCheck'),

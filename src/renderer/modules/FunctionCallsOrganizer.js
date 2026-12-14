@@ -44,6 +44,8 @@ class FunctionCallsOrganizer {
           'toggle_dna_marker_browser',
           'toggle_restriction_enzyme_browser',
           'toggle_circos_genome_plotter',
+          'get_circos_settings',
+          'set_circos_settings',
           'toggle_chatbox',
           'set_chatbox_layout',
           'set_chatbox_minimized',
