@@ -13,7 +13,7 @@ window.circosGenome = (() => {
       snapshot.sequenceSource !== browser?.currentSequence ||
       snapshot.tabId !== browser.tabManager?.activeTabId
     ) {
-      throw new Error('The source genome changed. Reload the current genome in Circos.');
+      throw new Error('The source genome changed. Reload the current genome in the circular genome plot.');
     }
     return snapshot;
   }
@@ -47,7 +47,7 @@ window.circosGenome = (() => {
         snapshot.chromosomes.every(chr => snapshot.sequences[chr.name] === current.sequenceSource[chr.name])
       );
     };
-    if (!unchanged()) throw new Error('The source genome changed. Reload the current genome in Circos.');
+    if (!unchanged()) throw new Error('The source genome changed. Reload the current genome in the circular genome plot.');
     if (windowSize !== undefined) {
       const request = ++snapshot.gcRequest;
       return CircosData.sequenceTracks(snapshot.sequences, windowSize, () => {
@@ -68,7 +68,7 @@ window.circosGenome = (() => {
     if (!length) throw new Error('The chromosome is unavailable in the source genome.');
     const browser = window.genomeBrowser;
     if (sequence !== browser.currentSequence[chromosome]) {
-      throw new Error('The source genome changed. Reload the current genome in Circos.');
+      throw new Error('The source genome changed. Reload the current genome in the circular genome plot.');
     }
     if (start === undefined) {
       browser.selectChromosome(chromosome);

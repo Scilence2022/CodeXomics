@@ -37,10 +37,10 @@ class PluginTestManager {
       tests: this.createBiologicalNetworksTests(),
     });
 
-    // Special test suite for Circos if available
+    // Special test suite for the circular genome plotter if available
     this.registerTestSuite('circos-genome-plotter', {
-      name: 'Circos Genome Plotter Test Suite',
-      description: 'Comprehensive Circos visualization tests',
+      name: 'Circular Genome Plotter Test Suite',
+      description: 'Comprehensive circular genome (Circos-style) visualization tests',
       tests: this.createCircosTests(),
     });
 
@@ -258,28 +258,28 @@ class PluginTestManager {
   }
 
   /**
-   * Create Circos specific tests
+   * Create circular genome plotter specific tests
    */
   createCircosTests() {
     return [
       {
-        name: 'Circos Basic Test',
-        description: 'Test basic Circos functionality',
+        name: 'Circular Genome Basic Test',
+        description: 'Test basic circular genome plot functionality',
         type: 'circos',
         target: 'basic',
         testCases: [
           {
-            name: 'Circos Window Creation',
+            name: 'Circular Genome Plot Window Creation',
             test: async () => {
-              // Test if Circos window can be created
-              return { success: true, message: 'Circos window creation test' };
+              // Test if the circular genome plot window can be created
+              return { success: true, message: 'Circular genome plot window creation test' };
             },
           },
         ],
       },
       {
-        name: 'Circos Performance Test',
-        description: 'Test Circos rendering performance',
+        name: 'Circular Genome Performance Test',
+        description: 'Test circular genome plot rendering performance',
         type: 'circos',
         target: 'performance',
         testCases: [
@@ -300,8 +300,8 @@ class PluginTestManager {
         ],
       },
       {
-        name: 'Circos Theme Test',
-        description: 'Test different Circos themes and styling',
+        name: 'Circular Genome Theme Test',
+        description: 'Test different circular genome plot themes and styling',
         type: 'circos',
         target: 'theme',
         testCases: [
@@ -320,8 +320,8 @@ class PluginTestManager {
         ],
       },
       {
-        name: 'Circos Export Test',
-        description: 'Test Circos export functionality',
+        name: 'Circular Genome Export Test',
+        description: 'Test circular genome plot export functionality',
         type: 'circos',
         target: 'export',
         testCases: [
@@ -552,7 +552,7 @@ class PluginTestRunner {
   }
 
   /**
-   * Run Circos-specific tests
+   * Run circular genome plotter specific tests
    */
   async runCircosTest(test) {
     const results = [];
@@ -570,7 +570,7 @@ class PluginTestRunner {
         results.push({
           name: testCase.name,
           success: false,
-          message: `Circos test failed: ${error.message}`,
+          message: `Circular genome plot test failed: ${error.message}`,
           error,
         });
       }

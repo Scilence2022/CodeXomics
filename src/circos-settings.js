@@ -18,7 +18,7 @@ window.CircosSettings = class CircosSettings {
     deadline = Math.min(deadline, Date.now() + 25000);
     const signal = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
     const checkDeadline = () => {
-      if (signal.aborted || Date.now() >= deadline) throw new Error('Circos settings timed out.');
+      if (signal.aborted || Date.now() >= deadline) throw new Error('Circular genome plot settings timed out.');
     };
     const run = async () => {
       checkDeadline();
@@ -35,7 +35,7 @@ window.CircosSettings = class CircosSettings {
     };
     const result = this.queue.then(run);
     const timeout = new Promise((_, reject) => {
-      signal.addEventListener('abort', () => reject(new Error('Circos settings timed out.')), { once: true });
+      signal.addEventListener('abort', () => reject(new Error('Circular genome plot settings timed out.')), { once: true });
     });
     this.queue = Promise.race([result, timeout]).catch(error => ({ success: false, error: error.message }));
     return this.queue;

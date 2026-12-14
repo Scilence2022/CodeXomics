@@ -1,8 +1,8 @@
-name: set_circos_settings
+name: set_circular_genome_settings
 version: '1.0.0'
 description: >-
-  Adjust Circos circular genome plot parameters in one validated patch. Opens the source window's plotter if closed.
-  Send only fields to change. Use get_circos_settings for exact chromosome and WIG names.
+  Adjust circular genome plot (Circos-style) parameters in one validated patch. Opens the source window's plotter if closed.
+  Send only fields to change. Use get_circular_genome_settings for exact chromosome and WIG names.
   Reset runs first, then theme (replaces palette and color overrides), then explicit overrides. Colors use #RRGGBB.
   This changes the figure, never genome data or files.
 category: system
@@ -124,8 +124,8 @@ parameters:
     exportResolution: { type: integer, enum: [1, 2, 3, 4], description: 'PNG export scale. Does not export a file.' }
   required: []
 sample_usages:
-  - user_query: 'Use the ocean palette, show ticks and put the Circos legend at bottom left.'
-    tool_call: "set_circos_settings(theme='ocean', showTicks=true, legendPosition='bottom-left')"
+  - user_query: 'Use the ocean palette, show ticks and put the plot legend at bottom left.'
+    tool_call: "set_circular_genome_settings(theme='ocean', showTicks=true, legendPosition='bottom-left')"
     expected_result: 'The plot redraws and returns the applied settings.'
 returns:
   success: boolean

@@ -729,7 +729,7 @@ class CircosPlotter {
     const dataTitle = this.data.title || this.data.metadata.title;
     this.title.toggleAttribute('data-i18n-copy', !dataTitle);
     this.title.title = dataTitle || '';
-    this.title.textContent = dataTitle || 'Circos Genome Plotter';
+    this.title.textContent = dataTitle || 'Circular Genome Plotter';
     const label =
       this.source === 'genome' ? 'Genome browser' : this.source === 'sample' ? 'Example data' : 'Imported data';
     const template = `${label} · {{sequences}} seq · {{features}} features · {{length}}`;
@@ -879,9 +879,9 @@ class CircosPlotter {
       const request = ++this.loadRequest;
       try {
         const result = await this.api.showOpenFileDialog({
-          title: 'Open Circos Data',
+          title: 'Open Circular Genome Data',
           properties: ['openFile'],
-          filters: [{ name: 'Circos Data', extensions: ['json', 'csv', 'tsv', 'txt'] }],
+          filters: [{ name: 'Circular Genome Data', extensions: ['json', 'csv', 'tsv', 'txt'] }],
         });
         if (request !== this.loadRequest || result.canceled) return;
         if (!result.success) throw new Error(result.error);
@@ -1591,7 +1591,7 @@ class CircosPlotter {
       .attr('height', this.height)
       .attr('viewBox', `0 0 ${this.width} ${this.height}`)
       .attr('font-family', 'Arial, sans-serif');
-    const title = this.data.title || this.data.metadata.title || 'Circos Genome Plot';
+    const title = this.data.title || this.data.metadata.title || 'Circular Genome Plot';
     svg.append('title').text(this.source === 'sample' ? `Example data · ${title}` : title);
     svg.append('rect').attr('width', this.width).attr('height', this.height).attr('fill', this.backgroundColor);
     const g = svg.append('g').attr('class', 'circos-geometry').attr('transform', this.sceneTransform(view).toString());
@@ -1742,7 +1742,7 @@ class CircosPlotter {
     if (this.api?.showSaveDialog) {
       try {
         const destination = await this.api.showSaveDialog({
-          title: 'Save Circos Plot',
+          title: 'Save Circular Genome Plot',
           defaultPath: fileName,
           filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
         });
@@ -1904,7 +1904,7 @@ class CircosPlotter {
     this.createPlot();
     this.title.setAttribute('data-i18n-copy', '');
     this.title.title = '';
-    this.title.textContent = 'Circos Genome Plotter';
+    this.title.textContent = 'Circular Genome Plotter';
     this.updateStatus('Ready');
   }
 
@@ -1948,7 +1948,7 @@ document.addEventListener('DOMContentLoaded', () => {
   } catch (error) {
     document.getElementById('statusText').textContent = error.message;
     const loading = document.getElementById('loadingIndicator');
-    if (loading) loading.textContent = 'Could not initialize Circos Genome Plotter.';
+    if (loading) loading.textContent = 'Could not initialize the Circular Genome Plotter.';
     console.error('Circos initialization failed:', error);
   }
 });

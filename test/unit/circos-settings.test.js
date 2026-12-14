@@ -13,7 +13,7 @@ const Policy = require('../../src/renderer/modules/chat/services/ToolExecutionPo
 const CapabilityPolicyClass = require('../../src/renderer/modules/chat/services/ToolCapabilityPolicy');
 const { isReadOnlyToolName } = require('../../src/shared/tool-side-effects');
 const { toolSurfaces } = require('../../src/main/tool-registry-service');
-const names = ['get_circos_settings', 'set_circos_settings'];
+const names = ['get_circular_genome_settings', 'set_circular_genome_settings'];
 
 describe('Circos tool discovery and routing', () => {
   it('selects plot controls in English and Chinese and preserves the nested native schemas', () => {
@@ -86,7 +86,7 @@ describe('Circos settings validation and live state', () => {
   });
 
   it('keeps the tool schema aligned with every slider, switch and select in the plotter', () => {
-    const schema = manifest.toolsByName.set_circos_settings.parameters.properties;
+    const schema = manifest.toolsByName.set_circular_genome_settings.parameters.properties;
     for (const [key, input] of settings.inputs) {
       expect(schema, key).toHaveProperty(key);
       if (input.type === 'range' || input.type === 'number') {

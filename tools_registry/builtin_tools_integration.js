@@ -1197,21 +1197,21 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
-    this.builtInToolsMap.set('get_circos_settings', {
+    this.builtInToolsMap.set('get_circular_genome_settings', {
       method: 'getCircosSettings',
       category: 'system',
       type: 'built-in',
       priority: 1,
     });
 
-    this.builtInToolsMap.set('set_circos_settings', {
+    this.builtInToolsMap.set('set_circular_genome_settings', {
       method: 'setCircosSettings',
       category: 'system',
       type: 'built-in',
       priority: 1,
     });
 
-    this.builtInToolsMap.set('toggle_circos_genome_plotter', {
+    this.builtInToolsMap.set('toggle_circular_genome_plotter', {
       method: 'toggleCircosGenomePlotter',
       category: 'system',
       type: 'built-in',
@@ -2349,8 +2349,8 @@ class BuiltInToolsIntegration {
       )
     ) {
       relevantTools.push(
-        { name: 'get_circos_settings', confidence: 0.97, reason: 'Inspect circular plot parameters and tracks' },
-        { name: 'set_circos_settings', confidence: 0.97, reason: 'Adjust circular plot parameters' }
+        { name: 'get_circular_genome_settings', confidence: 0.97, reason: 'Inspect circular plot parameters and tracks' },
+        { name: 'set_circular_genome_settings', confidence: 0.97, reason: 'Adjust circular plot parameters' }
       );
     }
     const analysisWindowRequests = [];
@@ -2363,7 +2363,7 @@ class BuiltInToolsIntegration {
           /\b(dna\s+markers?(?:\s*\/\s*ladders?)?|dna\s+ladders?|marker\s+browsers?)\b|DNA\s*标记|分子量标准浏览器/i,
         toggle_restriction_enzyme_browser:
           /\b((restriction\s+)?enzyme\s+(browsers?|windows?))\b|限制(?:性内切)?酶(?:浏览器|窗口|界面)/i,
-        toggle_circos_genome_plotter: circosTarget,
+        toggle_circular_genome_plotter: circosTarget,
       };
       for (const [name, pattern] of Object.entries(analysisWindows)) {
         const verb = `(?:${visibilityVerb.source})`;

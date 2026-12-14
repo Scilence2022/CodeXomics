@@ -110,7 +110,7 @@ describe('Menu Builder Module', () => {
   });
 
   it('should move Circos and CHOPCHOP away from Cmd/Ctrl+Shift+C', () => {
-    const circosIndex = content.indexOf("label: 'Circos Genome Plotter'");
+    const circosIndex = content.indexOf("label: 'Circular Genome Plotter'");
     const chopchopIndex = content.indexOf("label: 'CHOPCHOP CRISPR Toolbox'");
 
     expect(content.slice(circosIndex, circosIndex + 120)).toContain("accelerator: 'CmdOrCtrl+Alt+C'");

@@ -20,10 +20,10 @@ function registerCircosIpc(ipcMain) {
     ipcMain.handle(channel, async (event, input) => {
       try {
         const binding = plotterSources.get(event.sender);
-        if (!binding || !isMainFrameAtFile(event, plotterPage)) throw new Error('Invalid Circos window.');
+        if (!binding || !isMainFrameAtFile(event, plotterPage)) throw new Error('Invalid circular genome plot window.');
         const { source, id } = binding;
         if (!source || source.isDestroyed() || source.webContents.isDestroyed()) {
-          throw new Error('The source genome window is closed. Open Circos from a genome window.');
+          throw new Error('The source genome window is closed. Open the circular genome plot from a genome window.');
         }
         const args = validate ? validate(input) : null;
         const result = await source.webContents.executeJavaScript(`
@@ -49,7 +49,7 @@ function registerCircosIpc(ipcMain) {
     const size = input?.windowSize;
     if (Number.isSafeInteger(size) && size >= 1000 && size <= 50000) return { windowSize: size };
     if (typeof input?.wigName === 'string' && input.wigName) return { wigName: input.wigName };
-    throw new Error('Invalid Circos track request.');
+    throw new Error('Invalid circular genome track request.');
   });
   register('circos-navigate', 'navigate', input => {
     const { chromosome, start, end } = input || {};
