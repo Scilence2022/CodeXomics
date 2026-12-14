@@ -514,6 +514,7 @@ function getBamReaderState(reader) {
  * @param {Function} deps.createMCPServerManagerWindow - Create MCP server manager window
  * @param {Function} deps.createResourceManagerWindow - Create resource manager window
  * @param {Function} deps.createDebugWindow - Create debug window
+ * @param {Function} deps.accessCircosSettings - Read or change the source window’s plot settings
  * @param {Function} deps.setCircosWindowVisibility - Set the source genome window's Circos plotter state
  * @param {Function} deps.createKEGGWindow - Create KEGG window
  * @param {Function} deps.createGOWindow - Create GO window
@@ -559,6 +560,7 @@ function registerIpcHandlers(deps) {
 
     getCurrentMainWindow,
     setCircosWindowVisibility,
+    accessCircosSettings,
 
     createKEGGWindow,
     createGOWindow,
@@ -801,7 +803,14 @@ function registerIpcHandlers(deps) {
     getMainGenomeTarget,
   });
   registerResourcesIpcHandlers({ ipcMain, BrowserWindow, getMainGenomeTarget });
-  registerCircosIpcHandlers({ ipcMain, genomePage, getGenomeSender, setCircosWindowVisibility, getMainGenomeTarget });
+  registerCircosIpcHandlers({
+    ipcMain,
+    genomePage,
+    getGenomeSender,
+    setCircosWindowVisibility,
+    accessCircosSettings,
+    getMainGenomeTarget,
+  });
   registerToolsIpcHandlers({
     ipcMain,
     createInterProWindow,

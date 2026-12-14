@@ -174,6 +174,8 @@ class ToolExecutionService {
           'toggle_dna_marker_browser',
           'toggle_restriction_enzyme_browser',
           'toggle_circos_genome_plotter',
+          'get_circos_settings',
+          'set_circos_settings',
         ].includes(toolName)
       ) {
         return await this.chatManager.executeLocalTool(toolName, parameters);

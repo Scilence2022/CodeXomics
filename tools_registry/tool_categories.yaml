@@ -159,7 +159,7 @@ categories:
       - 'action_reference'
       - 'action_reports'
       - 'action_safety_tests'
-    tools_count: 22
+    tools_count: 24
 
   benchmark:
     name: 'Benchmark Management'

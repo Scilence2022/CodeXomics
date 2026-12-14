@@ -7,18 +7,23 @@ function registerCircosIpcHandlers({
   genomePage,
   getGenomeSender,
   setCircosWindowVisibility,
+  accessCircosSettings,
   getMainGenomeTarget,
 }) {
   registerCircosIpc(ipcMain);
-  ipcMain.handle('circos:set-window-visibility', async (event, action) => {
-    const source = isMainFrameAtFile(event, genomePage) && getGenomeSender(event);
-    if (!source) return { success: false, error: 'Circos window controls require a registered genome window.' };
-    try {
-      return await setCircosWindowVisibility(source, action);
-    } catch (error) {
-      return { success: false, error: error.message };
-    }
-  });
+  const fromGenome =
+    handler =>
+    async (event, ...args) => {
+      const source = isMainFrameAtFile(event, genomePage) && getGenomeSender(event);
+      if (!source) return { success: false, error: 'Circos window controls require a registered genome window.' };
+      try {
+        return await handler(source, ...args);
+      } catch (error) {
+        return { success: false, error: error.message };
+      }
+    };
+  ipcMain.handle('circos:set-window-visibility', fromGenome(setCircosWindowVisibility));
+  ipcMain.handle('circos:settings', fromGenome(accessCircosSettings));
 
   // Handle gene sequence requests
   ipcMain.handle('get-gene-sequence', async (event, geneName) => {

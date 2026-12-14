@@ -11,6 +11,10 @@ const analysisWindowDescriptions = {
   toggle_circos_genome_plotter: 'Open, close, or toggle the Circos Genome Plotter for the target genome window.',
 };
 
+// Reuse the shipped YAML snapshot so nested plot settings match ChatBox and CLI.
+const { toolsByName } = require('../../../tools_registry/generated/tool-registry-manifest.json');
+const plotSettingsTools = ['get_circos_settings', 'set_circos_settings'];
+
 class UtilityTools {
   constructor(server) {
     this.server = server;
@@ -243,6 +247,10 @@ class UtilityTools {
         },
       },
     };
+    for (const name of plotSettingsTools) {
+      const { description, parameters } = toolsByName[name];
+      tools[name] = { name, description, parameters: structuredClone(parameters) };
+    }
     const gelProperties = tools.toggle_gel_electrophoresis.parameters.properties;
     gelProperties.action.enum.push('list');
     gelProperties.action.description += " Use 'list' to discover gel windows and handles.";
@@ -267,7 +275,10 @@ class UtilityTools {
 
     try {
       // Send request to client and wait for response
-      const clientToolName = Object.hasOwn(analysisWindowDescriptions, toolName) ? toolName : `utility_${toolName}`;
+      const clientToolName =
+        Object.hasOwn(analysisWindowDescriptions, toolName) || plotSettingsTools.includes(toolName)
+          ? toolName
+          : `utility_${toolName}`;
       const response = await this.server.executeToolOnClient(clientToolName, parameters, clientId);
 
       console.log(`✅ [UtilityTools] Tool ${toolName} executed successfully`);

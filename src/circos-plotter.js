@@ -496,7 +496,8 @@ class CircosPlotter {
     this.resizeObserver = new ResizeObserver(() => this.redrawPlot());
     this.resizeObserver.observe(this.container);
     this.createPlot();
-    if (this.api?.getCircosGenome) this.loadCurrentGenomeData({ initial: true });
+    const initialLoad = this.api?.getCircosGenome ? this.loadCurrentGenomeData({ initial: true }) : Promise.resolve();
+    this.settings = new window.CircosSettings(this, CIRCOS_CONTROLS, initialLoad);
   }
 
   bindControls() {
@@ -659,13 +660,7 @@ class CircosPlotter {
     select.parentElement.hidden = !this.wigNames?.length;
     select.replaceChildren(...(this.wigNames || []).map(name => new Option(name, name)));
     select.value = this.wigName || '';
-    const windowSize = this.data?.metadata.gcWindowSize;
-    const gcHint = canCalculate
-      ? 'Calculated from A, C, G and T. GC content omits windows without A/C/G/T. Skew omits windows without G/C.'
-      : windowSize
-        ? 'Stored window: {{size}}'
-        : 'Load a genome from the browser to calculate GC tracks.';
-    this.setMessage('gcWindowHint', gcHint, windowSize ? { size: window.CircosScene.formatBp(windowSize) } : {});
+    this.updateGCWindowHint();
     document.getElementById('wigTrackHint').hidden = Boolean(this.wigNames?.length || this.trackData.wig?.length);
     document.getElementById('themeSelect').value = this.currentTheme;
     document.getElementById('chromosomeOrderSelect').value = this.chromosomeOrder;
@@ -787,6 +782,35 @@ class CircosPlotter {
     }
   }
 
+  updateGCWindowHint() {
+    const canCalculate = this.source === 'genome';
+    if (canCalculate && this.trackWindowSize && this.requestedGCWindow === this.gcWindowSize) {
+      this.setMessage(
+        'gcWindowHint',
+        this.trackWindowSize === this.gcWindowSize
+          ? 'Computed at {{size}} · A/C/G/T bases'
+          : 'Computed at {{size}} to limit the number of windows.',
+        { size: window.CircosScene.formatBp(this.trackWindowSize) }
+      );
+      return;
+    }
+    const windowSize = this.data?.metadata.gcWindowSize;
+    const gcHint = canCalculate
+      ? 'Calculated from A, C, G and T. GC content omits windows without A/C/G/T. Skew omits windows without G/C.'
+      : windowSize
+        ? 'Stored window: {{size}}'
+        : 'Load a genome from the browser to calculate GC tracks.';
+    this.setMessage('gcWindowHint', gcHint, windowSize ? { size: window.CircosScene.formatBp(windowSize) } : {});
+  }
+
+  acceptGCTracks(result, windowSize) {
+    this.requestedGCWindow = windowSize;
+    this.trackData.gc_content = result.gc_content;
+    this.trackData.gc_skew = result.gc_skew;
+    this.trackWindowSize = result.windowSize;
+    this.updateGCWindowHint();
+  }
+
   async loadGCTracks() {
     if (
       this.source !== 'genome' ||
@@ -807,17 +831,7 @@ class CircosPlotter {
       const result = await this.api.getCircosTracks({ windowSize });
       if (request !== this.gcRequest) return;
       if (!result.success) throw new Error(result.error);
-      this.trackData.gc_content = result.gc_content;
-      this.trackData.gc_skew = result.gc_skew;
-      this.trackWindowSize = result.windowSize;
-      this.setMessage(
-        'gcWindowHint',
-        result.windowSize === windowSize
-          ? 'Computed at {{size}} · A/C/G/T bases'
-          : 'Computed at {{size}} to limit the number of windows.',
-        { size: window.CircosScene.formatBp(result.windowSize) }
-      );
-
+      this.acceptGCTracks(result, windowSize);
       this.redrawPlot();
     } catch (error) {
       if (request !== this.gcRequest) return;
@@ -1780,11 +1794,19 @@ class CircosPlotter {
     }
   }
 
+  plotParameters() {
+    return {
+      ...Object.fromEntries(Object.values(CIRCOS_CONTROLS).map(([property]) => [property, this[property]])),
+      exportResolution: Number(document.getElementById('exportResolutionSelect').value),
+      theme: this.currentTheme,
+      trackColors: { ...this.trackColors },
+      geneTracks: structuredClone(this.multiTrackManager.geneTracks),
+      cdsDensityTracks: this.multiTrackManager.cdsDensityTracks,
+    };
+  }
+
   exportData() {
     if (!this.data) return;
-    const parameters = Object.fromEntries(
-      Object.values(CIRCOS_CONTROLS).map(([property]) => [property, this[property]])
-    );
     const data = {
       ...this.data,
       tracks: this.trackData,
@@ -1792,14 +1814,7 @@ class CircosPlotter {
         ...this.data.metadata,
         wigName: this.renderedWigName || this.data.metadata.wigName,
         gcWindowSize: this.trackWindowSize,
-        parameters: {
-          ...parameters,
-          exportResolution: Number(document.getElementById('exportResolutionSelect').value),
-          theme: this.currentTheme,
-          trackColors: this.trackColors,
-          geneTracks: this.multiTrackManager.geneTracks,
-          cdsDensityTracks: this.multiTrackManager.cdsDensityTracks,
-        },
+        parameters: this.plotParameters(),
       },
     };
     this.download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), 'json');
@@ -1812,11 +1827,13 @@ class CircosPlotter {
       document.getElementById('exportResolutionSelect').value = exportResolution;
     }
     // Preserve explicit per-chromosome colors in saved plots.
-    const chromosomeColors = this.data.chromosomes.map(chr => chr.color);
-    if (theme) this.applyTheme(theme);
-    chromosomeColors.forEach((color, index) => {
-      if (color) this.data.chromosomes[index].color = color;
-    });
+    if (theme) {
+      const chromosomeColors = this.data.chromosomes.map(chr => chr.color);
+      this.applyTheme(theme);
+      chromosomeColors.forEach((color, index) => {
+        if (color) this.data.chromosomes[index].color = color;
+      });
+    }
     for (const [id, [property, defaultValue]] of Object.entries(CIRCOS_CONTROLS)) {
       const value = parameters[property];
       const input = document.getElementById(id);
@@ -1850,6 +1867,7 @@ class CircosPlotter {
   resetPlot() {
     for (const [, [property, value]] of Object.entries(CIRCOS_CONTROLS)) this[property] = value;
     this.chromosomeOrder = 'default';
+    this.wigName = this.wigNames?.[0] || '';
     this.applyTheme('scientific');
     this.applyChromosomeOrder();
     for (const [type, config] of Object.entries(this.multiTrackManager.geneTracks)) {
@@ -1871,6 +1889,9 @@ class CircosPlotter {
     this.wigRequest++;
     this.data = null;
     this.trackData = {};
+    this.trackWindowSize = null;
+    this.requestedGCWindow = null;
+    this.renderedWigName = null;
     this.source = null;
     this.wigNames = [];
     this.wigName = '';
