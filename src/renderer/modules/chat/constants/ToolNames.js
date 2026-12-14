@@ -237,6 +237,7 @@ const TOOL_NAMES = {
     RUN_ACTION_SAFETY_TEST: 'run_action_safety_test',
     LIST_ACTION_TEST_RUNS: 'list_action_test_runs',
     OPEN_ACTION_TOPIC: 'open_action_topic',
+    MANAGE_PROJECT: 'manage_project',
     LIST_SKILLS: 'list_skills',
     GET_SKILL: 'get_skill',
     SWITCH_UI_STYLE: 'switch_ui_style',

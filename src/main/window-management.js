@@ -742,6 +742,7 @@ function createBlastDownloaderWindow() {
     });
 
     console.log('BLAST+ Downloader window created');
+    return blastDownloaderWindow;
   } catch (error) {
     console.error('Failed to open BLAST+ Downloader:', error);
   }
@@ -786,6 +787,7 @@ function createBlastConfigWindow() {
     });
 
     console.log('BLAST Configuration window created');
+    return blastConfigWindow;
   } catch (error) {
     console.error('Failed to open BLAST Configuration:', error);
   }

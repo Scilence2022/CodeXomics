@@ -170,6 +170,7 @@ class ToolExecutionService {
       // Window controls always run against this renderer, including calls delegated by MCP.
       if (
         [
+          'manage_project',
           'toggle_gel_electrophoresis',
           'toggle_dna_marker_browser',
           'toggle_restriction_enzyme_browser',

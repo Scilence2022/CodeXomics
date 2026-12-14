@@ -16,6 +16,7 @@ const SUITE_FILES = [
 const SUITE_CLASSES = ['AutomaticSimpleSuite', 'AutomaticComplexSuite', 'ManualSuite', 'ManualComplexSuite'];
 
 const BUILTIN_TOOL_EXEMPTIONS = {
+  manage_project: 'Operates on the shared desktop project list and local files. Covered by project-manager-tool tests.',
   evo2_generate:
     'Credentialed NVIDIA generation incurs remote inference; covered by evo2-service and evo2-integration tests.',
   evo2_get_result:

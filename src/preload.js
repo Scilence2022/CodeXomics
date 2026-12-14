@@ -409,8 +409,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onCircosMenuAction: callback => ipcRenderer.on('circos-menu-action', (_event, action) => callback(action)),
   projectManagerAction: options => ipcRenderer.invoke('project-manager-action', options),
   onProjectManagerAction: callback => {
-    projectManagerActionHandler = callback;
-    for (const request of pendingProjectManagerActions.splice(0)) callback(request);
+    projectManagerActionHandler = async request => {
+      if (request.action !== 'manage_project') return callback(request);
+      try {
+        const result = await callback(request);
+        ipcRenderer.send('project-manager-tool-result', request.requestId, result);
+      } catch (error) {
+        ipcRenderer.send('project-manager-tool-result', request.requestId, { success: false, error: error.message });
+      }
+    };
+    for (const request of pendingProjectManagerActions.splice(0)) projectManagerActionHandler(request);
   },
   // Resource management APIs
   getLoadedResources: () => ipcRenderer.invoke('get-loaded-resources'),
@@ -473,7 +481,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // File Save APIs
   saveFile: (fileName, content) => ipcRenderer.invoke('saveFile', fileName, content),
   saveProjectFile: (fileName, content) => ipcRenderer.invoke('saveProjectFile', fileName, content),
-  saveProjectFileDirect: (filePath, content) => ipcRenderer.invoke('saveProjectFileDirect', filePath, content),
+  saveProjectFileDirect: (filePath, content, createOnly = false) =>
+    ipcRenderer.invoke('saveProjectFileDirect', filePath, content, createOnly),
   createTempFile: (fileName, content) => ipcRenderer.invoke('createTempFile', fileName, content),
   getFileInfo: filePath => ipcRenderer.invoke('getFileInfo', filePath),
   checkFileExists: filePath => ipcRenderer.invoke('checkFileExists', filePath),

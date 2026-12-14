@@ -1161,6 +1161,13 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
+    this.builtInToolsMap.set('manage_project', {
+      method: 'manageProject',
+      category: 'utility',
+      type: 'built-in',
+      priority: 1,
+    });
+
     // Settings Modal Tools
     this.builtInToolsMap.set('toggle_settings_modal', {
       method: 'toggleSettingsModal',
@@ -2306,6 +2313,15 @@ class BuiltInToolsIntegration {
         confidence: 0.8,
         reason: 'Batch track settings configuration keywords detected',
       });
+    }
+
+    if (
+      /\b(projects?|project\s*manager|manage_project|subfolders?)\b|\.gai\b|项目|工程管理|文件夹/i.test(query) ||
+      /\b(create|rename|move|delete|organize|import|archive|backup|restore|duplicate|remove|copy|paste|cut|validate|group)\b.*?\b(folders?|files?)\b|\bbatch\s+rename\b|批量重命名|(?:整理|移动|导入|重命名|删除|查找|复制|粘贴|剪切|检查).*?文件/i.test(
+        query
+      )
+    ) {
+      relevantTools.push({ name: 'manage_project', confidence: 0.98, reason: 'Project or project file management' });
     }
 
     // Check for settings modal open/close/toggle patterns

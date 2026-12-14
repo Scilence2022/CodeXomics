@@ -23,6 +23,7 @@ class UtilityTools {
 
   defineTools() {
     const tools = {
+      manage_project: require('../../shared/project-tool').projectTool,
       ...Object.fromEntries(
         Object.entries(analysisWindowDescriptions).map(([name, description]) => [
           name,
@@ -276,7 +277,9 @@ class UtilityTools {
     try {
       // Send request to client and wait for response
       const clientToolName =
-        Object.hasOwn(analysisWindowDescriptions, toolName) || plotSettingsTools.includes(toolName)
+        toolName === 'manage_project' ||
+        Object.hasOwn(analysisWindowDescriptions, toolName) ||
+        plotSettingsTools.includes(toolName)
           ? toolName
           : `utility_${toolName}`;
       const response = await this.server.executeToolOnClient(clientToolName, parameters, clientId);

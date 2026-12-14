@@ -221,7 +221,8 @@ categories:
       - 'file_download'
       - 'document_viewer'
       - 'helper_functions'
-    tools_count: 2
+      - 'project_management'
+    tools_count: 3
 
   task_management:
     name: 'Task Management'

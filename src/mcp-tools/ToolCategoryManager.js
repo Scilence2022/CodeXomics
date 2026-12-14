@@ -57,6 +57,7 @@ class ToolCategoryManager {
       'hide_track',
 
       // UI operations
+      'manage_project',
       'open_new_tab',
       'switch_tab',
       'close_tab',

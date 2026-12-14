@@ -8,18 +8,24 @@ class ProjectPersistenceService {
   constructor(manager, api = window.electronAPI) {
     this.manager = manager;
     this.api = api;
+    this.projectListLoadFailed = false;
     this.projectListSaveAttempt = 0;
     this.projectListSaveState = 'idle';
     this.projectRevisions = new WeakMap();
   }
 
-  async saveProjectAsXML(isAutoSave = false, forceDialog = false, project = this.manager.currentProject) {
+  async saveProjectAsXML(
+    isAutoSave = false,
+    forceDialog = false,
+    project = this.manager.currentProject,
+    destination = null
+  ) {
     if (!project) return null;
     const revision = this.projectRevisions.get(project);
     const { api } = this;
     try {
       const existingPath = project.projectFilePath || project.xmlFilePath;
-      const direct = !forceDialog && existingPath && api?.saveProjectFileDirect;
+      const direct = !destination && !forceDialog && existingPath && api?.saveProjectFileDirect;
       // The loader uses the extension to choose its parser. Preserve legacy
       // JSON on direct writes, and use the current XML format for Save As.
       const json = direct && ProjectUtils.detectProjectFormat(existingPath) === 'json';
@@ -27,9 +33,11 @@ class ProjectPersistenceService {
         ? JSON.stringify({ ...project, hasUnsavedChanges: false }, null, 2)
         : (this.manager.xmlHandler ??= new ProjectXMLHandler()).projectToXML(project);
       const suggested = project.xmlFileName?.replace(/\.(json|genomeproj)$/i, '.GAI') || `${project.name}.prj.GAI`;
-      const result = direct
-        ? await api.saveProjectFileDirect(existingPath, content)
-        : await api.saveProjectFile(suggested, content);
+      const result = destination
+        ? await api.saveProjectFileDirect(destination, content, true)
+        : direct
+          ? await api.saveProjectFileDirect(existingPath, content)
+          : await api.saveProjectFile(suggested, content);
       if (result?.canceled) return null;
       if (!result?.success || !result.filePath) throw new Error(result?.error || 'Project file was not saved');
 
@@ -54,9 +62,10 @@ class ProjectPersistenceService {
       }
       return result.filePath;
     } catch (error) {
-      project.hasUnsavedChanges = true;
+      if (!destination) project.hasUnsavedChanges = true;
       if (this.manager.currentProject === project) this.manager.updateSaveButtonState();
       this.manager.showNotification(`Failed to save project "${project.name}": ${error.message}`, 'error');
+      if (destination) throw error;
       return null;
     }
   }
@@ -160,9 +169,11 @@ class ProjectPersistenceService {
         await this.updateRecentProjectsMenu();
       }
 
+      this.projectListLoadFailed = false;
       console.log(`Loaded ${this.manager.projects.size} projects`);
       return true;
     } catch (error) {
+      this.projectListLoadFailed = true;
       console.error('Error loading projects:', error);
       this.manager.showNotification(`Could not load the project list: ${error.message}`, 'error');
       return false;
@@ -185,7 +196,7 @@ class ProjectPersistenceService {
     this.manager.recentProjects = [];
     if (!(await this.saveProjects())) return;
     this.manager.showNotification('Recent projects cleared', 'success');
-    console.log('Recent projects cleared');
+    return true;
   }
 
   /**

@@ -303,6 +303,18 @@ class ToolsRegistryManager {
 
     // Enhanced intent keywords mapping with comprehensive file loading patterns
     const intentKeywords = {
+      project_management: [
+        'project',
+        'projects',
+        'project manager',
+        'subfolder',
+        'batch rename',
+        'import files',
+        '项目',
+        '文件夹',
+        '批量重命名',
+        '导入文件',
+      ],
       file_loading: [
         'load',
         'open',
@@ -917,6 +929,18 @@ class ToolsRegistryManager {
    */
   getIntentKeywords(intent) {
     const intentKeywordMap = {
+      project_management: [
+        'project',
+        'projects',
+        'project manager',
+        'subfolder',
+        'batch rename',
+        'import files',
+        '项目',
+        '文件夹',
+        '批量重命名',
+        '导入文件',
+      ],
       file_loading: [
         'load',
         'open',

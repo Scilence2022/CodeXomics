@@ -7456,6 +7456,7 @@ TOOL AVAILABILITY:
         'set_working_directory',
         'list_available_tools',
         'download_internet_file',
+        'manage_project',
         'toggle_settings_modal',
         'toggle_chatbox',
         'set_chatbox_layout',
@@ -7722,6 +7723,7 @@ ${coreTools}
       run_action_safety_test: () => this.runActionSafetyTest(parameters),
       list_action_test_runs: () => this.listActionTestRuns(parameters),
       open_action_topic: () => this.openActionTopic(parameters),
+      manage_project: () => this.manageProject(parameters),
       list_skills: () => this.listSkills(parameters),
       get_skill: () => this.getSkill(parameters),
       download_internet_file: () => this.downloadInternetFile(parameters),
@@ -7866,6 +7868,16 @@ ${coreTools}
 
   switchActiveWindow(parameters) {
     return chatModules.ChatWindowCommands.switchActiveWindow(parameters);
+  }
+
+  async manageProject(parameters = {}) {
+    const { __executionContext, ...input } = parameters;
+    __executionContext?.signal?.throwIfAborted();
+    if (!window.electronAPI?.projectManagerAction) return { success: false, error: 'Project Manager unavailable' };
+    const request = { action: 'manage_project', parameters: input };
+    const deadline = __executionContext?.commitNotAfter ?? __executionContext?.requestDeadline;
+    if (Number.isFinite(deadline)) request.deadline = deadline;
+    return window.electronAPI.projectManagerAction(request);
   }
 
   toggleSettingsModal(parameters) {
@@ -8444,6 +8456,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       'get_clipboard_content',
 
       // System & File Management
+      'manage_project',
       'set_working_directory',
       'list_available_tools',
       'download_internet_file',
