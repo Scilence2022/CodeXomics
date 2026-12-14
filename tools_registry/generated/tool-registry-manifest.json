@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-13T16:56:53.521Z",
-  "registryHash": "962464b98e89f61051e618b2dfe8e01c479090518619c2177aedd8df5978a05e",
+  "generatedAt": "2026-12-14T04:21:58.793Z",
+  "registryHash": "4ec9ed30f421f75d89bfc465857a0a296f068324dbd94b18826e22ee46ca73a0",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 223,
-    "appTools": 223,
+    "tools": 224,
+    "appTools": 224,
     "userTools": 0,
-    "uniqueTools": 223,
+    "uniqueTools": 224,
     "categories": 18,
-    "builtInTools": 190,
+    "builtInTools": 191,
     "diagnostics": 0
   },
   "categories": {
@@ -252,9 +252,10 @@
         "subcategories": [
           "file_download",
           "document_viewer",
-          "helper_functions"
+          "helper_functions",
+          "project_management"
         ],
-        "tools_count": 2
+        "tools_count": 3
       },
       "task_management": {
         "name": "Task Management",
@@ -27248,6 +27249,339 @@
         "category": "utility",
         "type": "built-in",
         "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "manage_project",
+      "version": "1.0.0",
+      "category": "utility",
+      "description": "Operate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files. Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only. remove_files keeps files on disk. delete_file can also delete one physical file. Destructive operations require a user decision in the application. Use open_project for importing a project, restore for a detached backup. save_as, export, backup and archive accept new destinations only. Backup and duplication preserve file references, not copies of the data. preview_file shows a format example in the GUI. Use open_file to request the viewer. launch opens the specified window. Feedback and issue actions return unsent drafts. No genome is required.",
+      "keywords": [
+        "project",
+        "projects",
+        "project manager",
+        "folder",
+        "subfolder",
+        "workspace files",
+        "batch rename",
+        "import files",
+        "backup",
+        "项目",
+        "项目管理器",
+        "文件夹",
+        "批量重命名",
+        "导入文件"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 30000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "Choose one operation. state includes view preferences, active project, path and selection.",
+            "enum": [
+              "state",
+              "list_projects",
+              "list_recent",
+              "clear_recent",
+              "create_project",
+              "open_project",
+              "select_project",
+              "close_project",
+              "rename_project",
+              "duplicate_project",
+              "delete_project",
+              "save",
+              "save_as",
+              "export",
+              "backup",
+              "restore",
+              "archive",
+              "properties",
+              "statistics",
+              "analyze",
+              "refresh",
+              "list_folders",
+              "create_folder",
+              "rename_folder",
+              "delete_folder",
+              "navigate",
+              "expand",
+              "collapse",
+              "list_files",
+              "add_files",
+              "find_files",
+              "replace_names",
+              "select_files",
+              "select_all",
+              "clear_selection",
+              "cut",
+              "copy",
+              "paste",
+              "rename_file",
+              "duplicate_file",
+              "remove_files",
+              "delete_file",
+              "batch_rename",
+              "move_files",
+              "organize_by_type",
+              "group_by_date",
+              "clean_empty_folders",
+              "validate_files",
+              "check_integrity",
+              "find_duplicates",
+              "preview_file",
+              "close_preview",
+              "open_file",
+              "open_external",
+              "reveal_folder",
+              "set_view",
+              "window",
+              "layout",
+              "launch",
+              "help",
+              "draft_feedback",
+              "draft_issue"
+            ]
+          },
+          "projectId": {
+            "type": "string",
+            "description": "ID from list_projects. Required for select_project, delete_project, archive, delete_folder, remove_files and delete_file. Other project actions target the active project and reject mismatches."
+          },
+          "name": {
+            "type": "string",
+            "description": "New name for create, rename or duplicate_project. For rename_file include the extension."
+          },
+          "description": {
+            "type": "string",
+            "description": "Description for a new project or folder. For draft_feedback or draft_issue supply the message here."
+          },
+          "icon": {
+            "type": "string",
+            "description": "Optional folder icon."
+          },
+          "location": {
+            "type": "string",
+            "description": "Absolute parent directory for create_project. Defaults to the application projects folder under Documents."
+          },
+          "filePath": {
+            "type": "string",
+            "description": "Absolute path for open_project or restore. New output path for save_as (.GAI or .xml), export (.xml or .json), backup or archive (.json)."
+          },
+          "newWindow": {
+            "type": "boolean",
+            "description": "open_project in a separate app instance. Returns the launch request status."
+          },
+          "filePaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Absolute source paths for add_files."
+          },
+          "handling": {
+            "type": "string",
+            "enum": [
+              "reference",
+              "copy"
+            ],
+            "description": "add_files defaults to reference. copy imports into the project directory."
+          },
+          "folder": {
+            "type": "string",
+            "description": "Project-relative folder path, e.g. genomes/run1. / means root. Parent for create_folder, destination for move_files, paste and add_files. Omit to expand/collapse the project itself or list all files."
+          },
+          "fileIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "IDs from list_files. One for single-file actions. Required for select_files, remove_files and delete_file. Batch actions can use current selection."
+          },
+          "query": {
+            "type": "string",
+            "description": "File name substring for find_files (select matches), list_files or replace_names. For set_view sets the folder search box, empty clears it."
+          },
+          "replacement": {
+            "type": "string",
+            "description": "Literal replacement for replace_names across the entire active project."
+          },
+          "pattern": {
+            "type": "string",
+            "description": "batch_rename template using {name} and {n}."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Start of a page of records."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Page size, default 50."
+          },
+          "view": {
+            "type": "string",
+            "enum": [
+              "grid",
+              "list",
+              "details"
+            ],
+            "description": "set_view file display."
+          },
+          "sortBy": {
+            "type": "string",
+            "enum": [
+              "name",
+              "modified",
+              "size",
+              "type"
+            ],
+            "description": "set_view file sorting."
+          },
+          "showHiddenFiles": {
+            "type": "boolean",
+            "description": "set_view visibility of dotfiles."
+          },
+          "showFileExtensions": {
+            "type": "boolean",
+            "description": "set_view file extensions."
+          },
+          "sidebar": {
+            "type": "boolean",
+            "description": "set_view sidebar visibility."
+          },
+          "sidebarWidth": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "set_view width in pixels. Zero restores automatic sizing."
+          },
+          "header": {
+            "type": "boolean",
+            "description": "set_view header visibility."
+          },
+          "statistics": {
+            "type": "boolean",
+            "description": "set_view statistics strip visibility."
+          },
+          "details": {
+            "type": "boolean",
+            "description": "set_view details panel visibility."
+          },
+          "simpleMode": {
+            "type": "boolean",
+            "description": "set_view tree-only mode."
+          },
+          "treeDensity": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "compact",
+              "ultra"
+            ],
+            "description": "set_view project tree density."
+          },
+          "windowAction": {
+            "type": "string",
+            "enum": [
+              "show",
+              "hide",
+              "minimize",
+              "fullscreen",
+              "exit_fullscreen",
+              "close",
+              "reload",
+              "force_reload"
+            ],
+            "description": "window action on the Project Manager only."
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "optimal",
+              "side_by_side",
+              "main_focus",
+              "project_focus",
+              "vertical",
+              "cascade",
+              "reset"
+            ],
+            "description": "layout for the main and project windows."
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "ncbi-unified",
+              "embl-unified",
+              "ddbj-sequences",
+              "uniprot-proteins",
+              "kegg-pathways",
+              "bulk-manager",
+              "blast_downloader",
+              "blast_config"
+            ],
+            "description": "launch opens a download or configuration window."
+          },
+          "topic": {
+            "type": "string",
+            "enum": [
+              "help",
+              "shortcuts",
+              "guide",
+              "formats",
+              "practices",
+              "about",
+              "preferences"
+            ],
+            "description": "help topic to return as text."
+          }
+        }
+      },
+      "sample_usages": [
+        {
+          "user_query": "Which projects are available?",
+          "tool_call": "manage_project(action='list_projects')",
+          "thought": "Discover project IDs before selecting one.",
+          "expected_result": "A page of projects and the active project ID."
+        },
+        {
+          "user_query": "Create a Results folder under analysis in my current project",
+          "tool_call": "manage_project(action='create_folder', folder='analysis', name='Results')",
+          "thought": "Use the logical parent path inside the active project.",
+          "expected_result": "The saved folder path analysis/results."
+        }
+      ],
+      "source": "app_registry",
+      "sourceFile": "utility/manage_project.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "manageProject"
+      },
+      "builtin": {
+        "name": "manage_project",
+        "method": "manageProject",
+        "category": "utility",
+        "type": "built-in",
+        "priority": 1,
         "isBuiltIn": true,
         "isExternal": false,
         "source": "builtin_tools_map"
@@ -54338,6 +54672,339 @@
         "source": "builtin_tools_map"
       }
     },
+    "manage_project": {
+      "name": "manage_project",
+      "version": "1.0.0",
+      "category": "utility",
+      "description": "Operate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files. Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only. remove_files keeps files on disk. delete_file can also delete one physical file. Destructive operations require a user decision in the application. Use open_project for importing a project, restore for a detached backup. save_as, export, backup and archive accept new destinations only. Backup and duplication preserve file references, not copies of the data. preview_file shows a format example in the GUI. Use open_file to request the viewer. launch opens the specified window. Feedback and issue actions return unsent drafts. No genome is required.",
+      "keywords": [
+        "project",
+        "projects",
+        "project manager",
+        "folder",
+        "subfolder",
+        "workspace files",
+        "batch rename",
+        "import files",
+        "backup",
+        "项目",
+        "项目管理器",
+        "文件夹",
+        "批量重命名",
+        "导入文件"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 30000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "Choose one operation. state includes view preferences, active project, path and selection.",
+            "enum": [
+              "state",
+              "list_projects",
+              "list_recent",
+              "clear_recent",
+              "create_project",
+              "open_project",
+              "select_project",
+              "close_project",
+              "rename_project",
+              "duplicate_project",
+              "delete_project",
+              "save",
+              "save_as",
+              "export",
+              "backup",
+              "restore",
+              "archive",
+              "properties",
+              "statistics",
+              "analyze",
+              "refresh",
+              "list_folders",
+              "create_folder",
+              "rename_folder",
+              "delete_folder",
+              "navigate",
+              "expand",
+              "collapse",
+              "list_files",
+              "add_files",
+              "find_files",
+              "replace_names",
+              "select_files",
+              "select_all",
+              "clear_selection",
+              "cut",
+              "copy",
+              "paste",
+              "rename_file",
+              "duplicate_file",
+              "remove_files",
+              "delete_file",
+              "batch_rename",
+              "move_files",
+              "organize_by_type",
+              "group_by_date",
+              "clean_empty_folders",
+              "validate_files",
+              "check_integrity",
+              "find_duplicates",
+              "preview_file",
+              "close_preview",
+              "open_file",
+              "open_external",
+              "reveal_folder",
+              "set_view",
+              "window",
+              "layout",
+              "launch",
+              "help",
+              "draft_feedback",
+              "draft_issue"
+            ]
+          },
+          "projectId": {
+            "type": "string",
+            "description": "ID from list_projects. Required for select_project, delete_project, archive, delete_folder, remove_files and delete_file. Other project actions target the active project and reject mismatches."
+          },
+          "name": {
+            "type": "string",
+            "description": "New name for create, rename or duplicate_project. For rename_file include the extension."
+          },
+          "description": {
+            "type": "string",
+            "description": "Description for a new project or folder. For draft_feedback or draft_issue supply the message here."
+          },
+          "icon": {
+            "type": "string",
+            "description": "Optional folder icon."
+          },
+          "location": {
+            "type": "string",
+            "description": "Absolute parent directory for create_project. Defaults to the application projects folder under Documents."
+          },
+          "filePath": {
+            "type": "string",
+            "description": "Absolute path for open_project or restore. New output path for save_as (.GAI or .xml), export (.xml or .json), backup or archive (.json)."
+          },
+          "newWindow": {
+            "type": "boolean",
+            "description": "open_project in a separate app instance. Returns the launch request status."
+          },
+          "filePaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Absolute source paths for add_files."
+          },
+          "handling": {
+            "type": "string",
+            "enum": [
+              "reference",
+              "copy"
+            ],
+            "description": "add_files defaults to reference. copy imports into the project directory."
+          },
+          "folder": {
+            "type": "string",
+            "description": "Project-relative folder path, e.g. genomes/run1. / means root. Parent for create_folder, destination for move_files, paste and add_files. Omit to expand/collapse the project itself or list all files."
+          },
+          "fileIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "IDs from list_files. One for single-file actions. Required for select_files, remove_files and delete_file. Batch actions can use current selection."
+          },
+          "query": {
+            "type": "string",
+            "description": "File name substring for find_files (select matches), list_files or replace_names. For set_view sets the folder search box, empty clears it."
+          },
+          "replacement": {
+            "type": "string",
+            "description": "Literal replacement for replace_names across the entire active project."
+          },
+          "pattern": {
+            "type": "string",
+            "description": "batch_rename template using {name} and {n}."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Start of a page of records."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Page size, default 50."
+          },
+          "view": {
+            "type": "string",
+            "enum": [
+              "grid",
+              "list",
+              "details"
+            ],
+            "description": "set_view file display."
+          },
+          "sortBy": {
+            "type": "string",
+            "enum": [
+              "name",
+              "modified",
+              "size",
+              "type"
+            ],
+            "description": "set_view file sorting."
+          },
+          "showHiddenFiles": {
+            "type": "boolean",
+            "description": "set_view visibility of dotfiles."
+          },
+          "showFileExtensions": {
+            "type": "boolean",
+            "description": "set_view file extensions."
+          },
+          "sidebar": {
+            "type": "boolean",
+            "description": "set_view sidebar visibility."
+          },
+          "sidebarWidth": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "set_view width in pixels. Zero restores automatic sizing."
+          },
+          "header": {
+            "type": "boolean",
+            "description": "set_view header visibility."
+          },
+          "statistics": {
+            "type": "boolean",
+            "description": "set_view statistics strip visibility."
+          },
+          "details": {
+            "type": "boolean",
+            "description": "set_view details panel visibility."
+          },
+          "simpleMode": {
+            "type": "boolean",
+            "description": "set_view tree-only mode."
+          },
+          "treeDensity": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "compact",
+              "ultra"
+            ],
+            "description": "set_view project tree density."
+          },
+          "windowAction": {
+            "type": "string",
+            "enum": [
+              "show",
+              "hide",
+              "minimize",
+              "fullscreen",
+              "exit_fullscreen",
+              "close",
+              "reload",
+              "force_reload"
+            ],
+            "description": "window action on the Project Manager only."
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "optimal",
+              "side_by_side",
+              "main_focus",
+              "project_focus",
+              "vertical",
+              "cascade",
+              "reset"
+            ],
+            "description": "layout for the main and project windows."
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "ncbi-unified",
+              "embl-unified",
+              "ddbj-sequences",
+              "uniprot-proteins",
+              "kegg-pathways",
+              "bulk-manager",
+              "blast_downloader",
+              "blast_config"
+            ],
+            "description": "launch opens a download or configuration window."
+          },
+          "topic": {
+            "type": "string",
+            "enum": [
+              "help",
+              "shortcuts",
+              "guide",
+              "formats",
+              "practices",
+              "about",
+              "preferences"
+            ],
+            "description": "help topic to return as text."
+          }
+        }
+      },
+      "sample_usages": [
+        {
+          "user_query": "Which projects are available?",
+          "tool_call": "manage_project(action='list_projects')",
+          "thought": "Discover project IDs before selecting one.",
+          "expected_result": "A page of projects and the active project ID."
+        },
+        {
+          "user_query": "Create a Results folder under analysis in my current project",
+          "tool_call": "manage_project(action='create_folder', folder='analysis', name='Results')",
+          "thought": "Use the logical parent path inside the active project.",
+          "expected_result": "The saved folder path analysis/results."
+        }
+      ],
+      "source": "app_registry",
+      "sourceFile": "utility/manage_project.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "manageProject"
+      },
+      "builtin": {
+        "name": "manage_project",
+        "method": "manageProject",
+        "category": "utility",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "view_markdown_file": {
       "name": "view_markdown_file",
       "version": "1.0.0",
@@ -56135,6 +56802,16 @@
       "name": "get_chromosome_list",
       "method": "getChromosomeList",
       "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "manage_project",
+      "method": "manageProject",
+      "category": "utility",
       "type": "built-in",
       "priority": 1,
       "isBuiltIn": true,
@@ -58038,6 +58715,16 @@
       "name": "get_chromosome_list",
       "method": "getChromosomeList",
       "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "manage_project": {
+      "name": "manage_project",
+      "method": "manageProject",
+      "category": "utility",
       "type": "built-in",
       "priority": 1,
       "isBuiltIn": true,

@@ -128,6 +128,7 @@ class ToolCapabilityPolicy {
           'run_action_safety_test',
           'list_action_test_runs',
           'open_action_topic',
+          'manage_project',
           'list_skills',
           'get_skill',
           'utility_download_internet_file',

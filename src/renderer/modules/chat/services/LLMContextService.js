@@ -2124,6 +2124,7 @@ ANALYSIS FUNCTIONS:
 - Editing: copy_sequence, cut_sequence, paste_sequence, delete_sequence, insert_sequence, replace_sequence
 
 SYSTEM & FILE MANAGEMENT:
+- Project Manager: manage_project(action="state") or manage_project(action="list_projects"). Select by projectId, list_files for fileIds. Project edits act on file records. Never assume a cancelled or timed-out operation succeeded.
 - Set working directory: set_working_directory(directory_path="/path/to/dir") — sets the default directory for file operations
 - Use home directory: set_working_directory(use_home_directory=true)
 - List all tools: list_available_tools() — shows all available tools and their categories

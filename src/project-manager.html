@@ -644,7 +644,9 @@
         // Create the ProjectManagerWindow UI instance
         projectManagerWindow = new ProjectManagerWindow();
 
+        const projectTool = new ProjectManagerTool(projectManagerWindow);
         window.electronAPI?.onProjectManagerAction(async request => {
+          if (request.action === 'manage_project') return projectTool.execute(request.parameters, request.deadline);
           try {
             const actions = {
               createNewProject: () => projectManagerWindow.createNewProject(),
@@ -997,5 +999,6 @@
     <script src="renderer/modules/ProjectXMLHandler.js"></script>
     <script src="renderer/modules/ProjectPersistenceService.js"></script>
     <script src="renderer/modules/ProjectManagerWindow.js"></script>
+    <script src="renderer/modules/ProjectManagerTool.js"></script>
   </body>
 </html>

@@ -15,7 +15,7 @@ const { randomUUID } = require('crypto');
 const path = require('path');
 const fs = require('fs');
 const { updateRecentProjectsMenu } = require('./menu-builder');
-const { dispatchProjectManagerAction } = require('./project-manager-dispatch');
+const { dispatchProjectManagerAction, dispatchProjectTool } = require('./project-manager-dispatch');
 const {
   FILE_CAPABILITIES,
   rememberApprovedPath,
@@ -23,6 +23,7 @@ const {
   assertAllowedFileAccess,
   assertInsideRoot,
   isWindowAtFile,
+  isMainFrameAtFile,
 } = require('./security-utils');
 
 function assertSafeProjectSegment(value, label = 'name') {
@@ -113,7 +114,7 @@ function assertProjectDestination(projectDir, relativePath) {
 // Serialize replacements of the same file so a slow earlier save cannot win.
 const pendingProjectWrites = new Map();
 
-async function writeProjectMetadata(filePath, data) {
+async function writeProjectMetadata(filePath, data, createOnly = false) {
   const previous = pendingProjectWrites.get(filePath);
   const write = (previous || Promise.resolve()).then(async () => {
     await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
@@ -126,7 +127,13 @@ async function writeProjectMetadata(filePath, data) {
       } finally {
         await handle.close();
       }
-      await fs.promises.rename(temporaryPath, filePath);
+      if (createOnly) {
+        // Publish the complete file atomically, without replacing an existing destination.
+        await fs.promises.link(temporaryPath, filePath);
+        await fs.promises.unlink(temporaryPath);
+      } else {
+        await fs.promises.rename(temporaryPath, filePath);
+      }
     } catch (error) {
       await fs.promises.unlink(temporaryPath).catch(cleanupError => {
         console.warn('Could not remove temporary project file:', cleanupError);
@@ -420,7 +427,9 @@ function registerProjectIpcHandlers(deps) {
       }
 
       // Open the folder in the file explorer
-      await shell.openPath(safeFolderPath);
+      if (!(await fs.promises.stat(safeFolderPath)).isDirectory()) throw new Error('Expected a directory');
+      const openError = await shell.openPath(safeFolderPath);
+      if (openError) throw new Error(openError);
       return { success: true, message: 'Folder opened in explorer' };
     } catch (error) {
       return { success: false, error: error.message };
@@ -696,6 +705,13 @@ function registerProjectIpcHandlers(deps) {
 
   ipcMain.handle('project-manager-action', async (event, options = {}) => {
     try {
+      if (options.action === 'manage_project') {
+        if (!isMainFrameAtFile(event, path.join(__dirname, '..', 'renderer', 'index.html'))) {
+          throw new Error('Only a genome window can request Project Manager tools');
+        }
+        const existing = BrowserWindow.getAllWindows().find(win => isWindowAtFile(win, 'project-manager.html'));
+        return await dispatchProjectTool(deps, existing, options.parameters, options.deadline);
+      }
       if (options.action === 'loadProjectFromFile') {
         assertAllowedFileAccess(app, options.filePath, { operation: 'open project', mustExist: true });
       }
@@ -1065,7 +1081,7 @@ function registerProjectIpcHandlers(deps) {
   });
 
   // Handle saving project file directly without dialog (for auto-save)
-  ipcMain.handle('saveProjectFileDirect', async (event, filePath, content) => {
+  ipcMain.handle('saveProjectFileDirect', async (event, filePath, content, createOnly = false) => {
     try {
       // Ensure the file path exists
       if (!filePath) {
@@ -1073,7 +1089,7 @@ function registerProjectIpcHandlers(deps) {
       }
       const safeFilePath = assertAllowedFileAccess(app, filePath, { operation: 'save project file directly' });
 
-      await writeProjectMetadata(safeFilePath, content);
+      await writeProjectMetadata(safeFilePath, content, createOnly);
       console.log(`✅ Project saved directly: ${safeFilePath}`);
       return { success: true, filePath: safeFilePath };
     } catch (error) {
@@ -1131,6 +1147,7 @@ function registerProjectIpcHandlers(deps) {
         info: {
           size: stats.size,
           mtime: stats.mtime.toISOString(),
+          isFile: stats.isFile(),
           name: fileName,
         },
       };

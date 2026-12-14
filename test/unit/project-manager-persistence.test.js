@@ -168,6 +168,18 @@ describe('Project Manager file import and persistence', () => {
     expect(result.newFolders.some(folder => folder.name === 'alias')).toBe(false);
   });
 
+  it('publishes only one new project copy for concurrent exclusive writes and rejects unapproved paths', async () => {
+    const destination = path.join(appPaths.documents, 'export.json');
+    const save = window.electronAPI.saveProjectFileDirect;
+    const results = await Promise.all(['first', 'second'].map(content => save(destination, content, true)));
+    expect(results.map(result => result.success)).toEqual([true, false]);
+    expect(fs.readFileSync(destination, 'utf8')).toBe('first');
+    expect(fs.readdirSync(appPaths.documents)).toEqual(['export.json']);
+    const outside = path.join(workspace, 'outside.json');
+    expect(await save(outside, 'denied', true)).toMatchObject({ success: false });
+    expect(fs.existsSync(outside)).toBe(false);
+  });
+
   it('preserves an existing backup if atomic replacement fails', async () => {
     const target = path.join(workspace, 'backup.json');
     fs.writeFileSync(target, 'previous');
