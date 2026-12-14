@@ -12,6 +12,7 @@
 
 const { ipcMain, dialog, app, BrowserWindow, shell } = require('electron');
 const { randomUUID } = require('crypto');
+const { TextDecoder } = require('node:util');
 const path = require('path');
 const fs = require('fs');
 const { updateRecentProjectsMenu } = require('./menu-builder');
@@ -1127,6 +1128,45 @@ function registerProjectIpcHandlers(deps) {
       );
 
       return { success: true, filePath: tempFilePath };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  // Read only a prefix, even for multi-gigabyte files. Never treat a binary
+  // file or a text character split at the byte limit as a printable sample.
+  ipcMain.handle('project-file-preview', async (event, filePath) => {
+    try {
+      if (!isMainFrameAtFile(event, path.join(__dirname, '..', 'project-manager.html'))) {
+        throw new Error('Only Project Manager can preview a project file');
+      }
+      const source = assertAllowedFileAccess(app, filePath, {
+        operation: 'preview project file',
+        capability: FILE_CAPABILITIES.READ,
+        mustExist: true,
+        resolvePhysical: true,
+      });
+      if (!(await fs.promises.stat(source)).isFile()) throw new Error('Select a regular file to preview');
+      const handle = await fs.promises.open(source, 'r');
+      try {
+        const stat = await handle.stat();
+        if (!stat.isFile()) throw new Error('Select a regular file to preview');
+        const buffer = Buffer.alloc(4096);
+        const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+        const truncated = stat.size > bytesRead;
+        const sample = buffer.subarray(0, bytesRead);
+        let text;
+        if (!sample.includes(0)) {
+          try {
+            text = new TextDecoder('utf-8', { fatal: true }).decode(sample, { stream: truncated });
+          } catch {
+            // Non-UTF-8 files get a metadata-only preview.
+          }
+        }
+        return { success: true, size: stat.size, truncated, binary: text === undefined, text };
+      } finally {
+        await handle.close();
+      }
     } catch (error) {
       return { success: false, error: error.message };
     }

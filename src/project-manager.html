@@ -468,7 +468,7 @@
       <div
         class="context-menu-item"
         onclick="
-          projectManagerWindow.previewFile(projectManagerWindow.currentContextFileId);
+          projectManagerWindow.showFilePreview(projectManagerWindow.currentContextFileId);
           projectManagerWindow.hideFileContextMenu();
         "
         data-i18n-copy
@@ -944,6 +944,7 @@
         // The ESC key closes modals and context menus
         if (event.key === 'Escape') {
           projectManagerWindow.hideContextMenus();
+          document.getElementById('filePreviewModal')?.remove();
           // Close all modals
           document.querySelectorAll('.modal').forEach(modal => {
             modal.style.display = 'none';

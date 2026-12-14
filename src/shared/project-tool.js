@@ -9,6 +9,7 @@ const { name, description, parameters } = require('../../tools_registry/generate
 const page = ['offset', 'limit'];
 const files = ['fileIds'];
 const argumentsByAction = {
+  describe_actions: ['operation', ...page],
   state: page,
   list_projects: page,
   list_recent: page,
@@ -30,8 +31,8 @@ const argumentsByAction = {
   collapse: ['folder'],
   reveal_folder: ['folder'],
   add_files: ['filePaths', 'folder', 'handling'],
-  list_files: [...page, 'folder', 'query'],
-  find_files: [...page, 'folder', 'query'],
+  list_files: [...page, 'folder', 'query', 'scope'],
+  find_files: [...page, 'folder', 'query', 'scope'],
   validate_files: page,
   check_integrity: page,
   find_duplicates: page,
@@ -46,8 +47,8 @@ const argumentsByAction = {
   remove_files: files,
   batch_rename: ['fileIds', 'pattern'],
   move_files: ['fileIds', 'folder'],
-  preview_file: files,
-  open_file: files,
+  preview_file: [...files, 'includeText'],
+  open_file: [...files, 'newWindow'],
   open_external: files,
   set_view: [
     'view',
@@ -71,11 +72,72 @@ const argumentsByAction = {
   draft_feedback: ['description'],
 };
 
+// Keep discovery and preflight validation on the same contract. An omitted
+// fileIds is permitted only where a command can use the live selection.
+const requiredByAction = {
+  create_project: ['name'],
+  open_project: ['filePath'],
+  select_project: ['projectId'],
+  rename_project: ['name'],
+  duplicate_project: ['name'],
+  delete_project: ['projectId'],
+  save_as: ['filePath'],
+  export: ['filePath'],
+  backup: ['filePath'],
+  restore: ['filePath'],
+  archive: ['projectId', 'filePath'],
+  create_folder: ['name'],
+  rename_folder: ['folder', 'name'],
+  delete_folder: ['projectId', 'folder'],
+  navigate: ['folder'],
+  add_files: ['filePaths'],
+  find_files: ['query'],
+  replace_names: ['query', 'replacement'],
+  select_files: files,
+  rename_file: ['name'],
+  remove_files: ['projectId', 'fileIds'],
+  delete_file: ['projectId', 'fileIds'],
+  batch_rename: ['pattern'],
+  move_files: ['folder'],
+  window: ['windowAction'],
+  layout: ['layout'],
+  launch: ['target'],
+  draft_feedback: ['description'],
+  draft_issue: ['description'],
+};
+
+function describeProjectActions({ operation, offset = 0, limit = 50 }) {
+  const actions = parameters.properties.action.enum;
+  if (operation !== undefined && !actions.includes(operation)) throw new Error('Unknown project operation');
+  const names = operation ? [operation] : actions;
+  const items = names.slice(offset, offset + limit).map(action => {
+    const required = requiredByAction[action] || [];
+    const optional = [...(argumentsByAction[action] || []), 'projectId'].filter(key => !required.includes(key));
+    const result = { action, required, optional };
+    if (operation) {
+      result.fields = Object.fromEntries([...required, ...optional].map(key => [key, parameters.properties[key]]));
+    }
+    return result;
+  });
+  return {
+    success: true,
+    action: 'describe_actions',
+    items,
+    total: names.length,
+    nextOffset: offset + limit < names.length ? offset + limit : null,
+  };
+}
+
 function validateProjectInput(input) {
   if (!input || !Object.hasOwn(input, 'action')) throw new Error('A Project Manager action is required');
   const { action } = input;
   if (!parameters.properties.action.enum.includes(action)) throw new Error('Invalid Project Manager action');
   const allowed = argumentsByAction[action] || [];
+  for (const key of requiredByAction[action] || []) {
+    if (!Object.hasOwn(input, key) || (key !== 'replacement' && typeof input[key] === 'string' && !input[key].trim())) {
+      throw new Error(`Specify ${key} for ${action}`);
+    }
+  }
   for (const [key, value] of Object.entries(input)) {
     if (!Object.hasOwn(parameters.properties, key)) throw new Error(`Unknown Project Manager parameter: ${key}`);
     if (key !== 'action' && key !== 'projectId' && !allowed.includes(key)) {
@@ -92,4 +154,4 @@ function validateProjectInput(input) {
   }
 }
 
-module.exports = { projectTool: { name, description, parameters }, validateProjectInput };
+module.exports = { projectTool: { name, description, parameters }, describeProjectActions, validateProjectInput };

@@ -25,7 +25,13 @@ afterEach(() => {
 describe('Project Manager tool routing', () => {
   it('discovers project requests and dispatches the canonical tool locally from MCP and CLI', async () => {
     const builtIns = new BuiltIns();
-    for (const query of ['列出项目并导入文件', 'Rename the selected project', 'Create a subfolder']) {
+    for (const query of [
+      '列出项目并导入文件',
+      'Rename the selected project',
+      'Create a subfolder',
+      '预览选中的文件',
+      'List visible files',
+    ]) {
       expect(builtIns.analyzeBuiltInToolRelevance(query).map(t => t.name)).toContain('manage_project');
     }
     const { exported: Execution } = loadScript('src/renderer/modules/chat/services/ToolExecutionService.js');
@@ -48,6 +54,35 @@ describe('Project Manager tool routing', () => {
     }
   });
 
+  it('describes every registered action without touching a window and enforces the advertised inputs', async () => {
+    const describe = options => dispatchProjectTool({}, null, { action: 'describe_actions', ...options });
+    const first = await describe({ limit: 20 });
+    const second = await describe({ offset: first.nextOffset, limit: 100 });
+    const all = [...first.items, ...second.items];
+    expect(all.map(item => item.action)).toEqual(projectTool.parameters.properties.action.enum);
+    expect(second.nextOffset).toBeNull();
+    for (const { action, required, optional } of all) {
+      const input = { action };
+      for (const key of required) {
+        const { type, enum: values } = projectTool.parameters.properties[key];
+        input[key] = values?.[0] ?? (type === 'array' ? ['a'] : 'a');
+      }
+      expect(() => validateProjectInput(input)).not.toThrow();
+      for (const key of required) {
+        const missing = { ...input };
+        delete missing[key];
+        expect(() => validateProjectInput(missing)).toThrow(key);
+      }
+      for (const key of optional) expect(projectTool.parameters.properties).toHaveProperty(key);
+    }
+    const detail = await describe({ operation: 'add_files' });
+    expect(detail.items[0]).toMatchObject({
+      required: ['filePaths'],
+      fields: { handling: { enum: ['reference', 'copy'] } },
+    });
+    await expect(describe({ operation: 'invalid' })).rejects.toThrow('Unknown');
+  });
+
   it('rejects malformed calls before opening a window', async () => {
     const createProjectManagerWindow = vi.fn();
     for (const input of [
@@ -57,7 +92,12 @@ describe('Project Manager tool routing', () => {
       { action: 'add_files', filePaths: ['../relative'] },
       { action: 'window', windowAction: 'quit' },
       { action: 'replace_names', fileIds: ['a'], query: 'bad', replacement: 'ok' },
-      { action: 'delete_file', confirm: true },
+      { action: 'delete_file', confirm: true, projectId: 'a', fileIds: ['b'] },
+      { action: 'delete_file', projectId: 'a' },
+      { action: 'delete_project' },
+      { action: 'add_files' },
+      { action: 'list_files', scope: 'unknown' },
+      { action: 'list_files', includeText: true },
       { action: 'set_view', sidebar: 'false' },
     ]) {
       await expect(dispatchProjectTool({ createProjectManagerWindow }, null, input)).rejects.toThrow();
@@ -102,6 +142,19 @@ describe('Project Manager tool routing', () => {
     expect(contents.ipc.listenerCount('project-manager-tool-result')).toBe(0);
     expect(contents.listenerCount('destroyed')).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('checks the project guard before opening a native download window', async () => {
+    const { contents, win, answer } = fixture();
+    const deps = { createGenomicDownloadWindow: vi.fn() };
+    contents.send.mockImplementation((_, request) => {
+      expect(request.parameters).toEqual({ action: 'state', projectId: 'old' });
+      answer(request.requestId, { success: false, error: 'Active project changed' });
+    });
+    expect(
+      await dispatchProjectTool(deps, win, { action: 'launch', target: 'bulk-manager', projectId: 'old' })
+    ).toMatchObject({ success: false });
+    expect(deps.createGenomicDownloadWindow).not.toHaveBeenCalled();
   });
 
   it('protects unsaved work and limits layout and launch to supported commands', async () => {
@@ -332,11 +385,69 @@ describe('Project Manager tool actions on the live GUI model', () => {
     expect(api.openFileInExternalEditor).toHaveBeenCalledWith('/one/a.txt');
   });
 
+  it('reads visible or selected records independently and can narrow the selection', async () => {
+    project.files.push({ id: 'c', name: 'a.txt', folder: ['work'], path: 'work/a.txt' });
+    await ok('select_files', { fileIds: ['b', 'c'] });
+    await ok('set_view', { query: 'a.txt' });
+    expect((await ok('list_files', { scope: 'visible' })).items.map(file => file.id)).toEqual(['a']);
+    expect((await ok('list_files', { scope: 'selected' })).items.map(file => file.id)).toEqual(['c', 'b']);
+    expect((await ok('find_files', { scope: 'selected', query: 'a' })).total).toBe(1);
+    expect([...m.selectedFiles]).toEqual(['c']);
+    await ok('find_duplicates');
+    expect(m.selectedFiles.size).toBe(0);
+  });
+
+  it('keeps preview text local unless explicitly requested and confirmed', async () => {
+    const text = '<b>Literal text</b>';
+    api.previewProjectFile = vi
+      .fn()
+      .mockResolvedValue({ success: true, text, size: 5000, binary: false, truncated: true });
+    const result = await ok('preview_file', ids);
+    expect(result.preview).toEqual({ kind: 'text', size: 5000, truncated: true });
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(document.querySelector('.preview-content b')).toBeNull();
+    expect(document.querySelector('.preview-content pre').textContent).toBe(text);
+    expect((await ok('state')).previewFileId).toBe('a');
+    window.confirm.mockReturnValueOnce(false);
+    const declined = await call('preview_file', { ...ids, includeText: true });
+    expect(declined).toMatchObject({ success: false, canceled: true });
+    expect(JSON.stringify(declined)).not.toContain(text);
+    expect((await ok('preview_file', { ...ids, includeText: true })).preview.text).toBe(text);
+    await ok('close_preview');
+    expect((await ok('state')).previewFileId).toBeNull();
+  });
+
+  it('rejects missing or stale previews and opens a file in a new genome tab on request', async () => {
+    api.previewProjectFile = vi
+      .fn()
+      .mockResolvedValueOnce({ success: false, error: 'missing' })
+      .mockResolvedValue({ success: true, text: 'stale' });
+    expect(await call('preview_file', ids)).toMatchObject({ success: false, error: 'missing' });
+    api.createNewMainWindow = vi.fn().mockResolvedValue({ success: true, windowId: 'new' });
+    expect(await ok('open_file', { ...ids, newWindow: true })).toMatchObject({ requested: true, windowId: 'new' });
+    expect(api.createNewMainWindow).toHaveBeenCalledWith('/one/a.txt');
+    const pending = m.previewProjectFile(project.files[0]);
+    m.currentProject = null;
+    await expect(pending).rejects.toThrow('changed');
+    expect(document.getElementById('filePreviewModal')).toBeNull();
+  });
+
+  it('reports the failed input paths for a partially saved import and accepts empty text files', async () => {
+    api.getFileInfo
+      .mockResolvedValueOnce({ success: false, error: 'denied' })
+      .mockResolvedValueOnce({ success: true, info: { name: 'empty.txt', size: 0, mtime: '2026-01-01' } });
+    const result = await call('add_files', { filePaths: ['/denied', '/empty.txt'] });
+    expect(result).toMatchObject({ success: false, saved: true, failures: [{ filePath: '/denied', error: 'denied' }] });
+    expect(result.added).toHaveLength(1);
+    expect((await ok('check_integrity')).issues.items.join(' ')).not.toContain('empty.txt');
+  });
+
   it('rejects stale targets, cancelled or expired deletes and unsuccessful backups', async () => {
+    // Renderer still checks destructive targets if invoked without main-process validation.
+    expect((await tool.execute({ action: 'delete_project' })).success).toBe(false);
+    expect((await tool.execute({ action: 'delete_file', projectId })).success).toBe(false);
     m.selectedFiles.add('b');
     for (const [action, input] of [
-      ['delete_project', {}],
-      ['delete_file', { projectId }],
       ['remove_files', { projectId, fileIds: ['a', 'missing'] }],
       ['rename_project', { projectId: 'other', name: 'Lost' }],
       ['move_files', { folder: '../outside', ...ids }],
@@ -385,6 +496,19 @@ describe('Project Manager tool actions on the live GUI model', () => {
     expect(result.success).toBe(false);
     expect(api.deletePhysicalFile).not.toHaveBeenCalled();
     expect(project.files).toHaveLength(2);
+  });
+
+  it('returns the originating ID and path when the user switches during a file write', async () => {
+    project.files[0].path = 'a.txt';
+    api.saveProjectFileDirect.mockImplementationOnce(async filePath => {
+      m.currentProject = { id: 'other', dataFolderPath: '/other', files: [] };
+      return { success: true, filePath };
+    });
+    expect(await ok('rename_file', { ...ids, name: 'after.txt' })).toMatchObject({
+      projectId: 'one',
+      activeProjectId: 'other',
+      file: { name: 'after.txt', path: '/one/a.txt', selected: false },
+    });
   });
 
   it('serializes calls until persistence finishes and surfaces failed writes', async () => {

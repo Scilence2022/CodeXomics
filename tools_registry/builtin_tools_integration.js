@@ -2316,8 +2316,8 @@ class BuiltInToolsIntegration {
     }
 
     if (
-      /\b(projects?|project\s*manager|manage_project|subfolders?)\b|\.gai\b|项目|工程管理|文件夹/i.test(query) ||
-      /\b(create|rename|move|delete|organize|import|archive|backup|restore|duplicate|remove|copy|paste|cut|validate|group)\b.*?\b(folders?|files?)\b|\bbatch\s+rename\b|批量重命名|(?:整理|移动|导入|重命名|删除|查找|复制|粘贴|剪切|检查).*?文件/i.test(
+      /\b(projects?|project\s*manager|manage_project|subfolders?)\b|\.gai\b|项目|工程管理|文件夹|重复文件|已?选中(?:的)?文件/i.test(query) ||
+      /\b(create|rename|move|delete|organize|import|archive|backup|restore|duplicate|remove|copy|paste|cut|validate|group|preview|selected|visible|find|list)\b.*?\b(folders?|files?)\b|\bbatch\s+rename\b|批量重命名|(?:整理|移动|导入|重命名|删除|查找|复制|粘贴|剪切|检查|预览|列出|显示).*?文件/i.test(
         query
       )
     ) {

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
+import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import ProjectUtils from '../../src/renderer/modules/ProjectUtils.js';
 
@@ -25,6 +26,7 @@ describe('Project Manager file import and persistence', () => {
   let choosePaths;
   let writeFailure;
   let handling;
+  let frame;
 
   beforeEach(() => {
     workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'codexomics-project-'));
@@ -41,7 +43,10 @@ describe('Project Manager file import and persistence', () => {
     handling = 'copy';
     const ipcHandlers = new Map();
     const testConsole = { ...console, log: vi.fn(), error: vi.fn() };
+    frame = { url: pathToFileURL(path.resolve('src/project-manager.html')).href };
     const mainContext = {
+      __dirname: path.resolve('src/main'),
+      Buffer,
       module: { exports: {} },
       console: testConsole,
       require: name => {
@@ -82,7 +87,8 @@ describe('Project Manager file import and persistence', () => {
         require: () => ({
           contextBridge: { exposeInMainWorld: (key, value) => (window[key] = value) },
           ipcRenderer: {
-            invoke: async (channel, ...args) => ipcHandlers.get(channel)({}, ...structuredClone(args)),
+            invoke: async (channel, ...args) =>
+              ipcHandlers.get(channel)({ senderFrame: frame, sender: { mainFrame: frame } }, ...structuredClone(args)),
             on: vi.fn(),
           },
         }),
@@ -151,6 +157,42 @@ describe('Project Manager file import and persistence', () => {
     choosePaths.mockResolvedValueOnce({ canceled: false, filePaths: [sourcePath] });
     return sourcePath;
   }
+
+  it('bounds text previews on UTF-8 boundaries and leaves binary data out', async () => {
+    const target = path.join(appPaths.documents, 'sample.txt');
+    fs.writeFileSync(target, 'x'.repeat(4095) + '文' + 'y'.repeat(30000));
+    const preview = await window.electronAPI.previewProjectFile(target);
+    expect(preview).toMatchObject({ success: true, text: 'x'.repeat(4095), truncated: true, binary: false });
+    for (const content of [Buffer.from([0, 1]), Buffer.from([255])]) {
+      fs.writeFileSync(target, content);
+      expect(await window.electronAPI.previewProjectFile(target)).toMatchObject({
+        success: true,
+        binary: true,
+        text: undefined,
+      });
+    }
+    fs.writeFileSync(target, '');
+    expect(await window.electronAPI.previewProjectFile(target)).toMatchObject({
+      success: true,
+      text: '',
+      truncated: false,
+    });
+  });
+
+  it('restricts preview to regular files in permitted locations and to the manager frame', async () => {
+    const outside = path.join(workspace, 'other.txt');
+    fs.writeFileSync(outside, 'outside');
+    const preview = window.electronAPI.previewProjectFile;
+    expect((await preview(outside)).success).toBe(false);
+    expect((await preview(appPaths.documents)).success).toBe(false);
+    const inside = path.join(appPaths.documents, 'test.txt');
+    fs.writeFileSync(inside, 'inside');
+    frame.url = pathToFileURL(path.resolve('src/renderer/index.html')).href;
+    expect(await preview(inside)).toMatchObject({
+      success: false,
+      error: expect.stringContaining('Only Project Manager'),
+    });
+  });
 
   it('scans complete paths, skipping metadata and linked directories', async () => {
     const { dataFolderPath: root } = await createExternalProject();

@@ -1,13 +1,14 @@
 name: manage_project
-version: '1.0.0'
+version: '1.1.0'
 category: utility
 description: >-
   Operate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files.
-  Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only.
+  Use describe_actions to discover required and optional inputs for each operation. Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only.
   remove_files keeps files on disk. delete_file can also delete one physical file. Destructive operations require
   a user decision in the application. Use open_project for importing a project, restore for a detached backup.
   save_as, export, backup and archive accept new destinations only. Backup and duplication preserve file references,
-  not copies of the data. preview_file shows a format example in the GUI. Use open_file to request the viewer.
+  not copies of the data. preview_file shows the start of an accessible text file locally. Only request includeText when the user wants
+  file content returned to AI. Use open_file to request the viewer.
   launch opens the specified window. Feedback and issue actions return unsent drafts. No genome is required.
 keywords:
   [
@@ -18,6 +19,12 @@ keywords:
     subfolder,
     workspace files,
     batch rename,
+    file preview,
+    selected files,
+    duplicate files,
+    预览文件,
+    选中文件,
+    重复文件,
     import files,
     backup,
     项目,
@@ -43,6 +50,7 @@ parameters:
       type: string
       description: 'Choose one operation. state includes view preferences, active project, path and selection.'
       enum:
+        - describe_actions
         - state
         - list_projects
         - list_recent
@@ -105,6 +113,12 @@ parameters:
         - help
         - draft_feedback
         - draft_issue
+    operation:
+      { type: string, description: 'For describe_actions, name one action to get its field descriptions. Omit to list actions.' }
+    scope:
+      { type: string, enum: [all, visible, selected], description: 'list_files or find_files. Visible applies the current folder, hidden-file and search filters. Selected includes selected records across folders. Default all.' }
+    includeText:
+      { type: boolean, description: 'preview_file only. Ask the user in the app before returning up to 4096 bytes of UTF-8 text to the caller. Default false.' }
     projectId:
       {
         type: string,
@@ -132,7 +146,7 @@ parameters:
         description: 'Absolute path for open_project or restore. New output path for save_as (.GAI or .xml), export (.xml or .json), backup or archive (.json).',
       }
     newWindow:
-      { type: boolean, description: 'open_project in a separate app instance. Returns the launch request status.' }
+      { type: boolean, description: 'open_project in a separate app instance or open_file in a new genome tab. Returns the launch request status.' }
     filePaths: { type: array, items: { type: string }, description: 'Absolute source paths for add_files.' }
     handling:
       {
@@ -216,3 +230,7 @@ sample_usages:
     tool_call: "manage_project(action='create_folder', folder='analysis', name='Results')"
     thought: 'Use the logical parent path inside the active project.'
     expected_result: 'The saved folder path analysis/results.'
+  - user_query: 'Show the files selected in Project Manager'
+    tool_call: "manage_project(action='list_files', scope='selected')"
+    thought: 'Read the current selection without changing it.'
+    expected_result: 'A page of selected files with IDs and paths.'

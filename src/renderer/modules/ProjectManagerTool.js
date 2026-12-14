@@ -58,7 +58,7 @@ class ProjectManagerTool {
     };
   }
 
-  fileInfo(file) {
+  fileInfo(file, project = this.manager.currentProject) {
     const { id, name, type, size, modified, fileExists } = file;
     return {
       id,
@@ -68,8 +68,8 @@ class ProjectManagerTool {
       modified,
       fileExists,
       folder: file.folder?.join('/') || '/',
-      path: this.manager.getFileAbsolutePath(file),
-      selected: this.manager.selectedFiles.has(id),
+      path: this.manager.getFileAbsolutePath(file, project),
+      selected: this.manager.currentProject === project && this.manager.selectedFiles.has(id),
     };
   }
 
@@ -181,6 +181,7 @@ class ProjectManagerTool {
           listSaveState: m.persistence.projectListSaveState,
           selection: this.page([...m.selectedFiles], input),
           clipboard: m.clipboard && { operation: m.clipboard.operation, count: m.clipboard.files.length },
+          previewFileId: document.getElementById('filePreviewModal')?.dataset.previewFileId ?? null,
           settings: this.view(),
         };
       case 'set_view':
@@ -369,8 +370,15 @@ class ProjectManagerTool {
         this.checked(await api.openFolderInExplorer(path));
         return { path };
       }
-      default:
-        return this.files(input, project, deadline);
+      default: {
+        const result = await this.files(input, project, deadline);
+        if (m.currentProject !== project) {
+          // A GUI switch can happen while a file edit is saving. Keep its
+          // result bound to the original project even when IDs are reused.
+          return { ...result, projectId: project.id, activeProjectId: m.currentProject?.id ?? null };
+        }
+        return result;
+      }
     }
   }
 
@@ -391,8 +399,14 @@ class ProjectManagerTool {
         if (action === 'find_files') this.required(query, 'query');
         const path = folder === undefined ? null : this.folder(folder);
         const term = query?.toLowerCase();
+        const candidates =
+          input.scope === 'visible'
+            ? m.getCurrentFolderFiles().filter(file => m.matchesFileFilter(file))
+            : input.scope === 'selected'
+              ? project.files.filter(file => m.selectedFiles.has(file.id))
+              : project.files;
         const files = m.sortFiles(
-          project.files.filter(
+          candidates.filter(
             file =>
               (!path || m.arraysEqual(file.folder || [], path)) && (!term || file.name.toLowerCase().includes(term))
           )
@@ -410,10 +424,11 @@ class ProjectManagerTool {
           return {
             success: false,
             error:
-              failures?.[0] ||
+              failures?.[0]?.error ||
               (added.length < input.filePaths.length
                 ? 'Some files could not be read'
                 : 'Could not save imported files'),
+            failures: failures || [],
             added,
             saved,
           };
@@ -481,7 +496,12 @@ class ProjectManagerTool {
     const ids = fileIds ?? [...m.selectedFiles];
     const wanted = new Set(ids);
     const files = project.files.filter(file => wanted.has(file.id));
-    if (!ids.length || files.length !== ids.length || new Set(files.map(file => file.id)).size !== ids.length) {
+    if (
+      !ids.length ||
+      wanted.size !== ids.length ||
+      files.length !== ids.length ||
+      new Set(files.map(file => file.id)).size !== ids.length
+    ) {
       throw new Error('Specify valid, distinct fileIds from list_files');
     }
     if (['select_files', 'cut', 'copy', 'remove_files', 'batch_rename', 'move_files'].includes(action)) {
@@ -501,14 +521,30 @@ class ProjectManagerTool {
     switch (action) {
       case 'rename_file':
         this.saved(await m.renameFileReference(file, this.name(input.name)));
-        return { file: this.fileInfo(file) };
+        return { file: this.fileInfo(file, project) };
       case 'duplicate_file':
-        return { file: this.fileInfo(this.saved(await m.duplicateFile(file.id))) };
+        return { file: this.fileInfo(this.saved(await m.duplicateFile(file.id)), project) };
       case 'delete_file':
         return this.saved(await m.deleteFile(file.id, deadline));
-      case 'preview_file':
-        m.createPreviewModal(file, m.detectFileType(file.name));
-        return { file: this.fileInfo(file), preview: 'Format example shown in Project Manager, not file contents' };
+      case 'preview_file': {
+        const preview = await m.previewProjectFile(file, deadline);
+        const info = this.fileInfo(file);
+        if (!preview) {
+          if (input.includeText) throw new Error('File contents unavailable');
+          return { file: info, preview: { kind: 'format_example' } };
+        }
+        const result = { kind: preview.binary ? 'binary' : 'text', size: preview.size, truncated: preview.truncated };
+        if (input.includeText && !preview.binary) {
+          if (!window.confirm(`Share up to 4 KiB of text from this file with the AI tool caller?\n${info.path}`)) {
+            return { success: false, canceled: true, error: 'File sharing cancelled' };
+          }
+          if (Date.now() >= deadline || m.currentProject !== project || !project.files.includes(file)) {
+            throw new Error('File preview expired or target changed');
+          }
+          result.text = preview.text;
+        }
+        return { file: info, preview: result };
+      }
       case 'open_file':
       case 'open_external': {
         const path = m.getFileAbsolutePath(file);
@@ -522,7 +558,10 @@ class ProjectManagerTool {
           }
           this.checked(await api.openFileInExternalEditor(path));
         } else {
-          this.checked(await api.openFileInMainWindow(path));
+          const opened = this.checked(
+            await (input.newWindow ? api.createNewMainWindow(path) : api.openFileInMainWindow(path))
+          );
+          return { requested: true, path, newWindow: Boolean(input.newWindow), windowId: opened.windowId };
         }
         return { requested: true, path };
       }
