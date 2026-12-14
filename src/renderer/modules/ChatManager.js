@@ -7467,6 +7467,8 @@ TOOL AVAILABILITY:
         'toggle_dna_marker_browser',
         'toggle_restriction_enzyme_browser',
         'toggle_circos_genome_plotter',
+        'get_circos_settings',
+        'set_circos_settings',
       ],
     };
 
@@ -7794,6 +7796,8 @@ ${coreTools}
       toggle_gel_electrophoresis: () => this.services.ui.toggleGelElectrophoresis(parameters),
       toggle_dna_marker_browser: () => this.services.ui.toggleDnaMarkerBrowser(parameters),
       toggle_restriction_enzyme_browser: () => this.services.ui.toggleRestrictionEnzymeBrowser(parameters),
+      get_circos_settings: () => this.getCircosSettings(parameters),
+      set_circos_settings: () => this.setCircosSettings(parameters),
       toggle_circos_genome_plotter: () => this.services.ui.toggleCircosGenomePlotter(parameters),
 
       // Benchmark tools
@@ -8455,6 +8459,8 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       'toggle_dna_marker_browser',
       'toggle_restriction_enzyme_browser',
       'toggle_circos_genome_plotter',
+      'get_circos_settings',
+      'set_circos_settings',
     ];
 
     // Add plugin functions if available
@@ -11963,6 +11969,14 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       summary: updatedSummary,
       testEventAdded: true,
     };
+  }
+
+  getCircosSettings(parameters) {
+    return this.services.ui.getCircosSettings(parameters);
+  }
+
+  setCircosSettings(parameters) {
+    return this.services.ui.setCircosSettings(parameters);
   }
 
   getTrackSettings(parameters) {

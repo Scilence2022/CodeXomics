@@ -46,6 +46,8 @@ const BUILTIN_TOOL_EXEMPTIONS = {
   toggle_gel_electrophoresis: 'Window lifecycle and simulation retention are covered by analysis-window control tests.',
   toggle_dna_marker_browser: 'Native dialog lifecycle is covered by analysis-window control tests.',
   toggle_restriction_enzyme_browser: 'Enzyme browser lifecycle is covered by analysis-window control tests.',
+  get_circos_settings: 'Live native plotter state is covered by Circos settings tests.',
+  set_circos_settings: 'Requires a native plot window and dataset. Covered by Circos settings tests.',
   toggle_circos_genome_plotter:
     'Native window lifecycle and source-window isolation are covered by analysis-window control tests.',
   // Agent Skill discovery tools, deliberately outside the benchmark.

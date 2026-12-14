@@ -16,54 +16,18 @@
             : themeData.variables;
         const isDark = !!themeData.isDark;
 
-        // Map global variables to --circos-* variables
-        const directMap = {
-          '--bg-primary': '--circos-bg-primary',
-          '--bg-secondary': '--circos-bg-secondary',
-          '--bg-tertiary': '--circos-bg-tertiary',
-          '--text-primary': '--circos-text-primary',
-          '--text-secondary': '--circos-text-secondary',
-          '--text-muted': '--circos-text-muted',
-          '--border-color': '--circos-border',
-          '--border-hover': '--circos-border-hover',
-          '--primary-color': '--circos-primary',
-          '--primary-hover': '--circos-primary-hover',
-          '--header-gradient': '--circos-header-gradient',
-          '--welcome-gradient': '--circos-body-gradient',
-          '--modal-header-gradient': '--circos-panel-gradient',
-          '--focus-ring': '--circos-focus-ring',
-          '--accent-indigo': '--circos-accent',
-          '--accent-purple': '--circos-accent-secondary',
-        };
-
-        Object.entries(directMap).forEach(([themeVar, circosVar]) => {
-          if (vars[themeVar]) {
-            root.style.setProperty(circosVar, vars[themeVar]);
-          }
-        });
-
-        // Derive/adjust specific colors
-        if (vars['--border-color']) {
-          root.style.setProperty('--circos-border-input', vars['--border-color']);
-        }
-        if (vars['--primary-color']) {
-          root.style.setProperty('--circos-focus-color', vars['--primary-color']);
-          root.style.setProperty('--circos-spinner-color', vars['--primary-color']);
-        }
-        if (vars['--bg-primary']) {
-          root.style.setProperty('--circos-svg-bg', vars['--bg-primary']);
-        }
-        if (vars['--bg-tertiary']) {
-          root.style.setProperty('--circos-btn-secondary-bg', vars['--bg-tertiary']);
-        }
-        if (vars['--border-color']) {
-          root.style.setProperty('--circos-btn-secondary-hover', vars['--border-color']);
-        }
-        if (vars['--text-secondary']) {
-          root.style.setProperty('--circos-btn-secondary-color', vars['--text-secondary']);
-        }
-        if (vars['--text-muted']) {
-          root.style.setProperty('--circos-text-dim', vars['--text-muted']);
+        for (const name of [
+          'bg-primary',
+          'bg-secondary',
+          'text-primary',
+          'text-secondary',
+          'border-color',
+          'primary-color',
+          'primary-hover',
+        ]) {
+          const value = vars[`--${name}`];
+          if (value) root.style.setProperty(`--${name}`, value);
+          else root.style.removeProperty(`--${name}`);
         }
 
         // Apply dark/light theme attributes to root
@@ -87,920 +51,302 @@
     <script defer src="circos-data.js"></script>
     <script defer src="circos-scene.js"></script>
     <script defer src="circos-plotter-multi-track.js"></script>
+    <script defer src="circos-settings.js"></script>
     <script defer src="circos-plotter.js"></script>
 
     <!-- Font Awesome -->
     <link rel="stylesheet" href="renderer/vendor/fontawesome/css/all.min.css" />
 
-    <!-- Google Fonts -->
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
-
-    <style>
-      :root {
-        /* Interface UI variables — mapped from ThemeManager on theme sync */
-        --circos-body-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        --circos-bg-primary: #ffffff;
-        --circos-bg-secondary: #f8fafc;
-        --circos-bg-tertiary: #e2e8f0;
-        --circos-text-primary: #374151;
-        --circos-text-secondary: #4b5563;
-        --circos-text-muted: #6b7280;
-        --circos-text-dim: #9ca3af;
-        --circos-border: #e2e8f0;
-        --circos-border-input: #d1d5db;
-        --circos-border-hover: #cbd5e1;
-        --circos-accent: #667eea;
-        --circos-accent-secondary: #764ba2;
-        --circos-primary: #4a90e2;
-        --circos-primary-hover: #357abd;
-        --circos-header-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        --circos-panel-gradient: linear-gradient(135deg, #10b981 0%, #059669 100%);
-        --circos-focus-color: #10b981;
-        --circos-focus-ring: rgba(16, 185, 129, 0.1);
-        --circos-svg-bg: #fefefe;
-        --circos-btn-secondary-bg: #e2e8f0;
-        --circos-btn-secondary-hover: #cbd5e1;
-        --circos-btn-secondary-color: #475569;
-        --circos-spinner-color: #4a90e2;
-      }
-
-      * {
-        margin: 0;
-        padding: 0;
-        box-sizing: border-box;
-      }
-
-      body {
-        font-family:
-          'Inter',
-          -apple-system,
-          BlinkMacSystemFont,
-          'Segoe UI',
-          Roboto,
-          sans-serif;
-        background: var(--circos-body-gradient);
-        height: 100vh;
-        overflow: hidden;
-      }
-
-      .container {
-        display: flex;
-        height: 100vh;
-        padding: 15px;
-      }
-
-      .panel-splitter {
-        width: 6px;
-        cursor: col-resize;
-        flex-shrink: 0;
-        position: relative;
-        margin: 0 -3px;
-        z-index: 10;
-      }
-
-      .panel-splitter::before {
-        content: '';
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        width: 4px;
-        height: 40px;
-        border-radius: 2px;
-        background: var(--circos-border, #ddd);
-        transition:
-          background 0.2s ease,
-          height 0.2s ease;
-      }
-
-      .panel-splitter:hover::before {
-        background: var(--circos-primary, #667eea);
-        height: 60px;
-      }
-
-      .panel-splitter:active::before {
-        background: var(--circos-primary, #667eea);
-        height: 80px;
-      }
-
-      .panel-splitter.dragging {
-        cursor: col-resize;
-      }
-
-      .panel-splitter.dragging::before {
-        background: var(--circos-primary, #667eea);
-        height: 80px;
-      }
-
-      .main-panel {
-        flex: 1;
-        background: var(--circos-bg-primary);
-        border-radius: 12px;
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-        min-width: 0;
-        margin-right: 6px;
-      }
-
-      .header {
-        background: var(--circos-header-gradient);
-        color: white;
-        padding: 20px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: 8px 16px;
-      }
-
-      .header-title {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-      }
-
-      .header-title h1 {
-        font-size: 24px;
-        font-weight: 600;
-        overflow-wrap: anywhere;
-      }
-
-      .header-title i {
-        font-size: 28px;
-      }
-
-      .toolbar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 10px;
-        padding: 15px 20px;
-        background: var(--circos-bg-secondary);
-        border-bottom: 1px solid var(--circos-border);
-      }
-
-      .btn {
-        padding: 8px 16px;
-        border: none;
-        border-radius: 6px;
-        font-size: 14px;
-        font-weight: 500;
-        cursor: pointer;
-        transition: all 0.2s ease;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-
-      .btn-primary {
-        background: var(--circos-primary);
-        color: white;
-      }
-
-      .btn-primary:hover {
-        background: var(--circos-primary-hover);
-        transform: translateY(-1px);
-      }
-
-      .btn-secondary {
-        background: var(--circos-btn-secondary-bg);
-        color: var(--circos-btn-secondary-color);
-      }
-
-      .btn-secondary:hover {
-        background: var(--circos-btn-secondary-hover);
-      }
-
-      .circos-container {
-        flex: 1;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        position: relative;
-        overflow: hidden;
-        padding: 20px;
-      }
-
-      .circos-view {
-        display: block;
-        flex: none;
-        border-radius: 8px;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-        cursor: grab;
-        touch-action: none;
-      }
-
-      .circos-empty {
-        text-align: center;
-        color: var(--circos-text-secondary);
-      }
-
-      .circos-empty i {
-        font-size: 36px;
-        color: var(--circos-primary);
-        margin-bottom: 14px;
-      }
-
-      .circos-empty h2 {
-        margin: 0 0 8px;
-        color: var(--circos-text-primary);
-      }
-
-      .circos-empty p {
-        max-width: 28rem;
-        margin: 0;
-      }
-
-      #circosHelp {
-        max-width: 38rem;
-        border: 1px solid var(--circos-border);
-        border-radius: 12px;
-        background: var(--circos-bg-primary);
-        color: var(--circos-text-primary);
-        padding: 24px;
-      }
-
-      #circosHelp::backdrop {
-        background: rgb(0 0 0 / 40%);
-      }
-
-      .status-dot.error {
-        background: #f87171;
-      }
-
-      .gene-track-control label,
-      .chromosome-color-item span {
-        flex: 1;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      .gene-track-control input[type='color'],
-      .chromosome-color-item input[type='color'] {
-        width: 24px;
-        height: 20px;
-        padding: 0;
-        border: 0;
-        background: transparent;
-        flex: none;
-      }
-
-      .parameters-panel {
-        width: 320px;
-        min-width: 240px;
-        background: var(--circos-bg-primary);
-        border-radius: 12px;
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-        max-height: 100%;
-        flex-shrink: 0;
-      }
-
-      .parameters-panel.animated {
-        transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-      }
-
-      .panel-header {
-        background: var(--circos-panel-gradient);
-        color: white;
-        padding: 16px;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .panel-header h3 {
-        font-size: 16px;
-        font-weight: 600;
-        flex: 1;
-      }
-
-      .panel-toggle-btn {
-        background: rgba(255, 255, 255, 0.2);
-        border: none;
-        border-radius: 6px;
-        color: white;
-        width: 28px;
-        height: 28px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        font-size: 12px;
-        transition:
-          background 0.2s ease,
-          transform 0.15s ease;
-        flex-shrink: 0;
-      }
-
-      .panel-toggle-btn:hover {
-        background: rgba(255, 255, 255, 0.35);
-      }
-
-      .panel-toggle-btn:active {
-        transform: scale(0.92);
-      }
-
-      .panel-expand-btn {
-        display: none;
-        background: var(--circos-bg-primary);
-        border: 1px solid var(--circos-border);
-        border-radius: 8px;
-        color: var(--circos-text-secondary);
-        width: 32px;
-        height: 48px;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        font-size: 13px;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-        transition:
-          background 0.2s ease,
-          color 0.2s ease,
-          box-shadow 0.2s ease;
-        padding: 0;
-        flex-shrink: 0;
-        align-self: center;
-      }
-
-      .panel-expand-btn:hover {
-        background: var(--circos-bg-secondary);
-        color: var(--circos-primary);
-        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
-      }
-
-      .panel-expand-btn:active {
-        transform: scale(0.95);
-      }
-
-      .panel-expand-btn.visible {
-        display: flex;
-      }
-
-      .parameters-panel.collapsed {
-        width: 0;
-        min-width: 0;
-        padding: 0;
-        overflow: hidden;
-        border-radius: 0;
-        box-shadow: none;
-      }
-
-      .parameters-panel.collapsed.animated {
-        transition:
-          width 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-          min-width 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-          padding 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-          box-shadow 0.3s ease;
-      }
-
-      .parameters-panel:not(.collapsed) {
-        transition:
-          width 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-          min-width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-      }
-
-      .panel-content {
-        flex: 1;
-        overflow-y: auto;
-        padding: 0;
-      }
-
-      .parameter-section {
-        padding: 16px;
-        border-bottom: 1px solid var(--circos-border);
-      }
-
-      .parameter-section:last-child {
-        border-bottom: none;
-      }
-
-      .section-title {
-        font-size: 14px;
-        font-weight: 600;
-        color: var(--circos-text-primary);
-        margin-bottom: 12px;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .parameter-group {
-        margin-bottom: 16px;
-      }
-
-      .parameter-group:last-child {
-        margin-bottom: 0;
-      }
-
-      .parameter-group label {
-        display: block;
-        font-size: 12px;
-        font-weight: 500;
-        color: var(--circos-text-secondary);
-        margin-bottom: 6px;
-      }
-
-      .parameter-input {
-        width: 100%;
-        padding: 8px 10px;
-        border: 1px solid var(--circos-border-input);
-        border-radius: 6px;
-        font-size: 12px;
-        background: var(--circos-bg-primary);
-        color: var(--circos-text-primary);
-        transition: all 0.2s ease;
-      }
-
-      .parameter-input:focus,
-      .select-input:focus {
-        outline: none;
-        border-color: var(--circos-focus-color);
-        box-shadow: 0 0 0 3px var(--circos-focus-ring);
-      }
-
-      .select-input {
-        width: 100%;
-        padding: 8px 10px;
-        border: 1px solid var(--circos-border-input);
-        border-radius: 6px;
-        font-size: 12px;
-        font-family: inherit;
-        background: var(--circos-bg-primary);
-        color: var(--circos-text-primary);
-        cursor: pointer;
-        transition: all 0.2s ease;
-        -webkit-appearance: none;
-        appearance: none;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b7280' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
-        background-repeat: no-repeat;
-        background-position: right 10px center;
-        padding-right: 28px;
-      }
-
-      .select-input:hover {
-        border-color: var(--circos-text-dim);
-      }
-
-      .parameter-description {
-        font-size: 11px;
-        color: var(--circos-text-dim);
-        margin-top: 4px;
-        font-style: italic;
-      }
-
-      .color-input {
-        width: 60px;
-        height: 36px;
-        border: 2px solid var(--circos-border-input);
-        border-radius: 6px;
-        cursor: pointer;
-        transition: all 0.2s ease;
-      }
-
-      .color-input:hover {
-        border-color: var(--circos-focus-color);
-      }
-
-      .range-input {
-        width: 100%;
-        margin: 8px 0;
-      }
-
-      .range-value {
-        font-size: 11px;
-        color: var(--circos-text-muted);
-        text-align: center;
-        margin-top: 4px;
-      }
-
-      .checkbox-group {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 8px;
-        position: relative;
-      }
-
-      .checkbox-input {
-        width: 16px;
-        height: 16px;
-        cursor: pointer;
-      }
-
-      .checkbox-label {
-        font-size: 12px;
-        color: var(--circos-text-secondary);
-        cursor: pointer;
-        margin: 0;
-      }
-
-      .button-group {
-        display: flex;
-        gap: 8px;
-        margin-top: 12px;
-      }
-
-      .btn-small {
-        flex: 1;
-        padding: 6px 12px;
-        font-size: 11px;
-        border-radius: 4px;
-      }
-
-      .preset-colors {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 6px;
-        margin-top: 8px;
-      }
-
-      .preset-color {
-        width: 24px;
-        height: 24px;
-        border-radius: 4px;
-        cursor: pointer;
-        border: 2px solid transparent;
-        transition: all 0.2s ease;
-      }
-
-      .preset-color:hover {
-        border-color: #374151;
-        transform: scale(1.1);
-      }
-
-      .preset-color.active {
-        border-color: var(--circos-focus-color);
-        transform: scale(1.15);
-      }
-
-      .loading {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 16px;
-        color: var(--circos-text-muted);
-      }
-
-      .spinner {
-        width: 40px;
-        height: 40px;
-        border: 4px solid var(--circos-bg-tertiary);
-        border-top: 4px solid var(--circos-spinner-color);
-        border-radius: 50%;
-        animation: spin 1s linear infinite;
-      }
-
-      @keyframes spin {
-        0% {
-          transform: rotate(0deg);
-        }
-        100% {
-          transform: rotate(360deg);
-        }
-      }
-
-      .tooltip {
-        position: fixed;
-        white-space: pre-line;
-        overflow-wrap: anywhere;
-        max-width: min(320px, 80vw);
-        background: rgba(0, 0, 0, 0.9);
-        color: white;
-        padding: 8px 12px;
-        border-radius: 4px;
-        font-size: 12px;
-        pointer-events: none;
-        z-index: 1000;
-        opacity: 0;
-        transition: opacity 0.2s ease;
-      }
-
-      /* Status indicator */
-      .status-indicator {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        font-size: 12px;
-        color: #f1f5f9;
-        overflow-wrap: anywhere;
-      }
-
-      .status-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: var(--circos-text-muted);
-        flex: none;
-      }
-
-      .status-dot.connected {
-        background: #10b981;
-      }
-
-      .status-dot.loading {
-        background: #f59e0b;
-        animation: pulse 1.5s ease-in-out infinite;
-      }
-
-      @keyframes pulse {
-        0%,
-        100% {
-          opacity: 1;
-        }
-        50% {
-          opacity: 0.5;
-        }
-      }
-      .checkbox-group {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 8px 12px;
-        background: var(--circos-bg-primary);
-        border: 1px solid var(--circos-border);
-        border-radius: 6px;
-        cursor: pointer;
-        transition: all 0.2s ease;
-        font-size: 13px;
-      }
-
-      .checkbox-group:hover {
-        background: var(--circos-bg-secondary);
-        border-color: var(--circos-border-hover);
-      }
-
-      .checkbox-group input[type='checkbox'] {
-        margin: 0;
-        width: 16px;
-        height: 16px;
-      }
-
-      .checkbox-group label {
-        cursor: pointer;
-        margin: 0;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex: 1;
-        font-weight: 500;
-      }
-
-      .track-color {
-        width: 12px;
-        height: 12px;
-        border-radius: 2px;
-        border: 1px solid rgba(0, 0, 0, 0.1);
-        display: inline-block;
-        vertical-align: middle;
-        flex-shrink: 0;
-      }
-
-      .track-color-btn {
-        cursor: pointer;
-        transition:
-          transform 0.15s ease,
-          box-shadow 0.15s ease;
-        position: relative;
-      }
-
-      .track-color-btn:hover {
-        transform: scale(1.3);
-        box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.15);
-      }
-
-      .track-color-btn:active {
-        transform: scale(1.1);
-      }
-
-      .hidden-color-input {
-        position: absolute;
-        width: 0;
-        height: 0;
-        opacity: 0;
-        pointer-events: none;
-      }
-
-      .chromosome-color-list {
-        margin-top: 8px;
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 4px 12px;
-        max-height: 180px;
-        overflow-y: auto;
-      }
-
-      .chromosome-color-item {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        padding: 2px 0;
-        position: relative;
-      }
-
-      .chromosome-color-item span {
-        font-size: 12px;
-        color: var(--circos-text-secondary);
-        cursor: default;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .gene-count {
-        margin-left: auto;
-        background: var(--circos-bg-tertiary);
-        color: var(--circos-text-secondary);
-        padding: 2px 6px;
-        border-radius: 10px;
-        font-size: 11px;
-        font-weight: 500;
-      }
-    </style>
+    <link rel="stylesheet" href="renderer/css/circos-plotter.css" />
     <link rel="stylesheet" href="renderer/css/text-selection.css" />
-</head>
+  </head>
   <body>
-    <div class="container">
-      <!-- Main Circos Plot Panel -->
-      <div class="main-panel">
-        <div class="header app-header">
-          <div class="header-title">
-            <i class="fas fa-chart-pie"></i>
-            <h1 id="circosDataTitle" data-i18n-copy>Circos Genome Plotter</h1>
+    <header class="app-header">
+      <svg class="plot-mark" viewBox="0 0 32 32" fill="none" stroke="currentColor" aria-hidden="true">
+        <circle
+          cx="16"
+          cy="16"
+          r="13"
+          stroke-width="3.5"
+          stroke-dasharray="20 3 12 3 24 3 14 3"
+          transform="rotate(-85 16 16)"
+        />
+        <path d="M5 12Q18 19 20 4M9 26Q11 15 28 14M6 10Q14 12 21 27" stroke-width="1.7" />
+      </svg>
+      <h1 id="circosDataTitle" data-i18n-copy>Circos Genome Plotter</h1>
+      <div class="toolbar">
+        <button id="loadCurrentBtn" data-i18n-copy>
+          <i class="fas fa-dna" aria-hidden="true"></i>Load Current Genome
+        </button>
+        <button id="loadDataBtn" data-i18n-copy><i class="fas fa-folder-open" aria-hidden="true"></i>Load Data</button>
+        <button id="examplesBtn" popovertarget="examplesMenu" data-i18n-copy>
+          Examples<i class="fas fa-chevron-down" aria-hidden="true"></i>
+        </button>
+        <div popover id="examplesMenu" class="action-menu">
+          <button id="loadHumanBtn" data-i18n-copy><i class="fas fa-user" aria-hidden="true"></i>Human</button>
+          <button id="loadEcoliBtn" data-i18n-copy><i class="fas fa-bacteria" aria-hidden="true"></i>E. coli</button>
+          <button id="loadYeastBtn" data-i18n-copy><i class="fas fa-circle" aria-hidden="true"></i>Yeast</button>
+          <button id="loadDrosaBtn" data-i18n-copy><i class="fas fa-bug" aria-hidden="true"></i>Drosophila</button>
+          <button id="loadPlantBtn" data-i18n-copy><i class="fas fa-leaf" aria-hidden="true"></i>Plant</button>
+          <button id="loadVirusBtn" data-i18n-copy><i class="fas fa-virus" aria-hidden="true"></i>Virus</button>
+        </div>
+        <button class="primary" id="exportBtn" popovertarget="exportMenu" disabled data-i18n-copy>
+          <i class="fas fa-download" aria-hidden="true"></i>Export<i class="fas fa-chevron-down" aria-hidden="true"></i>
+        </button>
+        <div popover id="exportMenu" class="action-menu">
+          <button id="exportSvgBtn" data-i18n-copy>
+            <i class="fas fa-file-code" aria-hidden="true"></i>Export SVG
+          </button>
+          <button id="exportPngBtn" data-i18n-copy>
+            <i class="fas fa-file-image" aria-hidden="true"></i>Export PNG
+          </button>
+          <div class="resolution">
+            <label for="exportResolutionSelect" data-i18n-copy>PNG scale</label>
+            <select id="exportResolutionSelect">
+              <option value="1">1×</option>
+              <option value="2">2×</option>
+              <option value="3">3×</option>
+              <option value="4">4×</option>
+            </select>
           </div>
+          <button id="exportDataBtn" data-i18n-copy><i class="fas fa-file" aria-hidden="true"></i>Save JSON</button>
+        </div>
+        <button class="icon-btn" id="helpBtn" title="Help" data-i18n-copy-attrs="title">
+          <i class="far fa-circle-question" aria-hidden="true"></i>
+        </button>
+      </div>
+    </header>
+
+    <div class="container">
+      <main class="main-panel">
+        <div class="circos-container" id="circosContainer">
+          <span id="loadingIndicator" data-i18n-copy>Initializing Circos Plot...</span>
+        </div>
+        <footer class="status-bar">
           <div class="status-indicator" role="status">
-            <div class="status-dot" id="statusDot"></div>
+            <span class="status-dot" id="statusDot"></span>
             <span id="statusText" data-i18n-copy>Ready</span>
           </div>
-        </div>
-
-        <div class="toolbar">
-          <button class="btn btn-primary" id="loadDataBtn" data-i18n-copy>
-            <i class="fas fa-upload"></i>
-            Load Data
-          </button>
-          <button class="btn btn-secondary" id="exampleDataBtn" data-i18n-copy>
-            <i class="fas fa-flask"></i>
-            Load Example
-          </button>
-          <button class="btn btn-primary" id="loadCurrentBtn" data-i18n-copy>
-            <i class="fas fa-dna"></i>
-            Load Current Genome
-          </button>
-          <button class="btn btn-secondary" id="exportBtn" data-i18n-copy>
-            <i class="fas fa-download"></i>
-            Export SVG
-          </button>
-          <button class="btn btn-secondary" id="resetBtn" data-i18n-copy>
-            <i class="fas fa-refresh"></i>
-            Reset
-          </button>
-          <button class="btn btn-secondary" id="helpBtn" data-i18n-copy>
-            <i class="fas fa-question-circle"></i>
-            Help
-          </button>
-          <button class="btn btn-secondary" id="resetZoomBtn" data-i18n-copy>
-            <i class="fas fa-search-minus"></i>
-            Reset Zoom
-          </button>
-        </div>
-
-        <div class="circos-container" id="circosContainer">
-          <div class="loading" id="loadingIndicator">
-            <div class="spinner"></div>
-            <span data-i18n-copy>Initializing Circos Plot...</span>
+          <div class="zoom-controls" id="zoomControls" hidden>
+            <button class="icon-btn" id="zoomOutBtn" title="Zoom Out" data-i18n-copy-attrs="title">
+              <i class="fas fa-minus" aria-hidden="true"></i>
+            </button>
+            <span id="zoomValue">100%</span>
+            <button class="icon-btn" id="zoomInBtn" title="Zoom In" data-i18n-copy-attrs="title">
+              <i class="fas fa-plus" aria-hidden="true"></i>
+            </button>
+            <button class="icon-btn" id="resetZoomBtn" title="Fit to Window" data-i18n-copy-attrs="title">
+              <i class="fas fa-expand" aria-hidden="true"></i>
+            </button>
           </div>
-        </div>
-      </div>
-
-      <!-- Splitter between main panel and parameters panel -->
+          <button class="icon-btn" id="panelExpandBtn" title="Expand panel" data-i18n-copy-attrs="title" hidden>
+            <i class="fas fa-chevron-left" aria-hidden="true"></i>
+          </button>
+        </footer>
+      </main>
       <div class="panel-splitter" id="panelSplitter"></div>
-
-      <!-- Parameters Panel -->
-      <button class="panel-expand-btn" id="panelExpandBtn" title="Expand panel" data-i18n-copy-attrs="title">
-        <i class="fas fa-chevron-left"></i>
-      </button>
-      <div class="parameters-panel" id="parametersPanel">
+      <aside class="parameters-panel" id="parametersPanel">
         <div class="panel-header">
-          <i class="fas fa-sliders-h"></i>
-          <h3 data-i18n-copy>Plot Parameters</h3>
-          <button class="panel-toggle-btn" id="panelToggleBtn" title="Collapse panel" data-i18n-copy-attrs="title">
-            <i class="fas fa-chevron-right"></i>
+          <h2 data-i18n-copy>Plot Parameters</h2>
+          <button id="resetBtn" title="Reset plot settings" data-i18n-copy-attrs="title" data-i18n-copy>
+            <i class="fas fa-arrow-rotate-left" aria-hidden="true"></i>Reset
+          </button>
+          <button class="icon-btn" id="panelToggleBtn" title="Collapse panel" data-i18n-copy-attrs="title">
+            <i class="fas fa-chevron-right" aria-hidden="true"></i>
           </button>
         </div>
-
-        <div class="panel-content" id="panelContent">
-          <!-- Basic Settings -->
-          <div class="parameter-section">
-            <div class="section-title" data-i18n-copy>
-              <i class="fas fa-cog"></i>
-              Basic Settings
-            </div>
-
+        <div class="panel-tabs" role="tablist" aria-label="Plot Parameters" data-i18n-copy-attrs="aria-label">
+          <button role="tab" id="layoutTab" aria-controls="layoutPanel" aria-selected="true" data-i18n-copy>
+            Layout
+          </button>
+          <button
+            role="tab"
+            id="tracksTab"
+            aria-controls="tracksPanel"
+            aria-selected="false"
+            tabindex="-1"
+            data-i18n-copy
+          >
+            Tracks
+          </button>
+          <button
+            role="tab"
+            id="styleTab"
+            aria-controls="stylePanel"
+            aria-selected="false"
+            tabindex="-1"
+            data-i18n-copy
+          >
+            Style
+          </button>
+        </div>
+        <div role="tabpanel" id="layoutPanel" aria-labelledby="layoutTab">
+          <section>
+            <h3 data-i18n-copy>Geometry</h3>
             <div class="parameter-group">
               <label for="radiusSlider" data-i18n-copy>Plot Radius</label>
-              <input type="range" class="range-input" id="radiusSlider" min="150" max="500" value="250" step="10" />
-              <div class="range-value" id="radiusValue">250px</div>
+              <input type="range" id="radiusSlider" min="150" max="500" value="250" step="10" />
+              <output for="radiusSlider" id="radiusValue"></output>
             </div>
-
             <div class="parameter-group">
               <label for="innerRadiusSlider" data-i18n-copy>Inner Radius Ratio</label>
-              <input
-                type="range"
-                class="range-input"
-                id="innerRadiusSlider"
-                min="0.1"
-                max="0.9"
-                value="0.8"
-                step="0.05"
-              />
-              <div class="range-value" id="innerRadiusValue">80%</div>
+              <input type="range" id="innerRadiusSlider" min="0.1" max="0.9" value="0.8" step="0.05" />
+              <output for="innerRadiusSlider" id="innerRadiusValue"></output>
             </div>
-
+            <div class="parameter-group">
+              <label for="startAngleSlider" data-i18n-copy>Start Angle</label>
+              <input type="range" id="startAngleSlider" min="-180" max="180" value="-90" step="15" />
+              <output for="startAngleSlider" id="startAngleValue"></output>
+            </div>
+          </section>
+          <section>
+            <h3 data-i18n-copy>Chromosomes</h3>
+            <div class="parameter-group">
+              <label for="chrWidthSlider" data-i18n-copy>Chromosome Width</label>
+              <input type="range" id="chrWidthSlider" min="5" max="30" value="15" step="1" />
+              <output for="chrWidthSlider" id="chrWidthValue"></output>
+            </div>
+            <div class="parameter-group">
+              <label for="gapSlider" data-i18n-copy>Chromosome Gap</label>
+              <input type="range" id="gapSlider" min="0" max="15" value="2" step="0.5" />
+              <output for="gapSlider" id="gapValue"></output>
+            </div>
+            <div class="checkbox-group">
+              <input type="checkbox" id="showLabelsCheck" checked />
+              <label for="showLabelsCheck" data-i18n-copy>Show Labels</label>
+            </div>
+            <div class="parameter-group">
+              <label for="labelDistanceSlider" data-i18n-copy>Label Distance</label>
+              <input type="range" id="labelDistanceSlider" min="10" max="50" value="20" step="5" />
+              <output for="labelDistanceSlider" id="labelDistanceValue"></output>
+            </div>
+            <div class="checkbox-group">
+              <input type="checkbox" id="showTicksCheck" />
+              <label for="showTicksCheck" data-i18n-copy>Show Ticks</label>
+            </div>
+          </section>
+          <section>
+            <h3 data-i18n-copy>Chromosome Order</h3>
+            <div class="parameter-group">
+              <label for="chromosomeOrderSelect" data-i18n-copy>Sort Order</label>
+              <select id="chromosomeOrderSelect">
+                <option value="default" data-i18n-copy>Default</option>
+                <option value="size" data-i18n-copy>By Size (Large to Small)</option>
+                <option value="size_asc" data-i18n-copy>By Size (Small to Large)</option>
+                <option value="name" data-i18n-copy>By Name (Alphabetical)</option>
+                <option value="reverse" data-i18n-copy>Reverse Default</option>
+                <option value="shuffled" disabled data-i18n-copy>Shuffled</option>
+              </select>
+            </div>
+            <button id="shuffleOrderBtn" data-i18n-copy>
+              <i class="fas fa-shuffle" aria-hidden="true"></i>Shuffle
+            </button>
+          </section>
+          <section>
             <div class="parameter-group">
               <label for="renderingModeSelect" data-i18n-copy>Rendering Mode</label>
-              <select class="select-input" id="renderingModeSelect">
+              <select id="renderingModeSelect">
                 <option value="canvas" data-i18n-copy>Canvas (High Performance)</option>
                 <option value="svg" data-i18n-copy>SVG (High Quality)</option>
               </select>
-              <div class="parameter-description" data-i18n-copy>Canvas mode offers better performance for large datasets</div>
+              <div class="parameter-description" data-i18n-copy>
+                Canvas mode offers better performance for large datasets
+              </div>
             </div>
-
+          </section>
+        </div>
+        <div role="tabpanel" id="tracksPanel" aria-labelledby="tracksTab" hidden>
+          <section>
+            <h3 data-i18n-copy>Genes</h3>
+            <div class="checkbox-group">
+              <input type="checkbox" id="showGenesCheck" checked />
+              <label for="showGenesCheck" data-i18n-copy>Show Genes</label>
+            </div>
             <div class="parameter-group">
-              <label for="startAngleSlider" data-i18n-copy>Start Angle</label>
+              <label for="geneHeightSlider" data-i18n-copy>Gene Track Height</label>
+              <input type="range" id="geneHeightSlider" min="3" max="20" value="8" step="1" />
+              <output for="geneHeightSlider" id="geneHeightValue"></output>
+            </div>
+            <span id="track-color-label" hidden data-i18n-copy>Color</span>
+            <div id="controls"></div>
+            <div class="parameter-group">
+              <label for="cds-density-tracks" data-i18n-copy>Lanes for dense protein-coding tracks</label>
+              <input type="number" id="cds-density-tracks" min="1" max="5" value="3" />
+            </div>
+          </section>
+          <section>
+            <h3 data-i18n-copy>Connections</h3>
+            <div class="checkbox-group">
+              <input type="checkbox" id="showLinksCheck" checked />
+              <label for="showLinksCheck" data-i18n-copy>Show Links</label>
+            </div>
+            <div class="parameter-group">
+              <label for="linkOpacitySlider" data-i18n-copy>Link Opacity</label>
+              <input type="range" id="linkOpacitySlider" min="0.1" max="1" value="0.6" step="0.1" />
+              <output for="linkOpacitySlider" id="linkOpacityValue"></output>
+            </div>
+          </section>
+          <section>
+            <h3 data-i18n-copy>Data Tracks</h3>
+            <div class="checkbox-group">
+              <input type="checkbox" id="showGCContentCheck" />
+              <label for="showGCContentCheck" data-i18n-copy> Show GC Content </label>
               <input
-                type="range"
-                class="range-input"
-                id="startAngleSlider"
-                min="-180"
-                max="180"
-                value="-90"
-                step="15"
+                type="color"
+                id="gcContentColorPicker"
+                title="Change GC Content color"
+                data-i18n-copy-attrs="title"
+                value="#27ae60"
               />
-              <div class="range-value" id="startAngleValue">0°</div>
             </div>
-          </div>
-
-          <!-- Chromosome Settings -->
-          <div class="parameter-section">
-            <div class="section-title" data-i18n-copy>
-              <i class="fas fa-dna"></i>
-              Chromosomes
-            </div>
-
-            <div class="parameter-group">
-              <label for="chrWidthSlider" data-i18n-copy>Chromosome Width</label>
-              <input type="range" class="range-input" id="chrWidthSlider" min="5" max="30" value="12" step="1" />
-              <div class="range-value" id="chrWidthValue">12px</div>
-            </div>
-
-            <div class="parameter-group">
-              <label for="gapSlider" data-i18n-copy>Gap Between Chromosomes</label>
-              <input type="range" class="range-input" id="gapSlider" min="0" max="15" value="3" step="0.5" />
-              <div class="range-value" id="gapValue">3°</div>
-            </div>
-
             <div class="checkbox-group">
-              <input type="checkbox" class="checkbox-input" id="showLabelsCheck" checked />
-              <label class="checkbox-label" for="showLabelsCheck" data-i18n-copy>Show Labels</label>
+              <input type="checkbox" id="showGCSkewCheck" />
+              <label for="showGCSkewCheck" data-i18n-copy> Show GC Skew </label>
+              <input
+                type="color"
+                id="gcSkewColorPicker"
+                title="Change GC Skew color"
+                data-i18n-copy-attrs="title"
+                value="#e74c3c"
+              />
             </div>
-
-            <div class="checkbox-group">
-              <input type="checkbox" class="checkbox-input" id="showTicksCheck" checked />
-              <label class="checkbox-label" for="showTicksCheck" data-i18n-copy>Show Ticks</label>
-            </div>
-
             <div class="parameter-group">
-              <label for="labelDistanceSlider" data-i18n-copy>Label Distance</label>
-              <input type="range" class="range-input" id="labelDistanceSlider" min="10" max="50" value="25" step="5" />
-              <div class="range-value" id="labelDistanceValue">25px</div>
+              <label for="gcWindowSlider" data-i18n-copy>GC Window Size</label>
+              <input type="range" id="gcWindowSlider" min="1000" max="50000" value="10000" step="1000" />
+              <output for="gcWindowSlider" id="gcWindowValue"></output>
+              <p class="parameter-description" id="gcWindowHint"></p>
             </div>
-
-            <div id="chromosomeColorList" class="chromosome-color-list">
-              <!-- Populated dynamically when data is loaded -->
+            <div class="checkbox-group">
+              <input type="checkbox" id="showWigDataCheck" />
+              <label for="showWigDataCheck" data-i18n-copy> Show WIG Data </label>
+              <input
+                type="color"
+                id="wigDataColorPicker"
+                title="Change WIG Data color"
+                data-i18n-copy-attrs="title"
+                value="#9b59b6"
+              />
             </div>
-          </div>
-
-          <!-- Color Settings -->
-          <div class="parameter-section">
-            <div class="section-title" data-i18n-copy>
-              <i class="fas fa-palette"></i>
-              Colors
+            <div class="parameter-group" hidden>
+              <label for="wigTrackSelect" data-i18n-copy>WIG track</label>
+              <select id="wigTrackSelect"></select>
             </div>
-
+            <p class="parameter-description" id="wigTrackHint" data-i18n-copy>
+              Load a WIG file in the genome browser, then reload its data here.
+            </p>
+            <div class="parameter-group">
+              <label for="wigHeightSlider" data-i18n-copy>Track Height</label>
+              <input type="range" id="wigHeightSlider" min="10" max="60" value="30" step="5" />
+              <output for="wigHeightSlider" id="wigHeightValue"></output>
+            </div>
+          </section>
+        </div>
+        <div role="tabpanel" id="stylePanel" aria-labelledby="styleTab" hidden>
+          <section>
+            <h3 data-i18n-copy>Colors</h3>
             <div class="parameter-group">
               <label for="themeSelect" data-i18n-copy>Color Theme</label>
-              <select class="parameter-input" id="themeSelect">
+              <select id="themeSelect">
                 <option value="scientific" data-i18n-copy>Scientific</option>
                 <option value="nature" data-i18n-copy>Nature</option>
                 <option value="ocean" data-i18n-copy>Ocean</option>
@@ -1011,394 +357,106 @@
                 <option value="monochrome" data-i18n-copy>Monochrome</option>
               </select>
             </div>
-
+            <div class="palette" id="palette" aria-hidden="true"></div>
             <div class="parameter-group">
               <label for="backgroundColorPicker" data-i18n-copy>Background Color</label>
-              <input type="color" class="color-input" id="backgroundColorPicker" value="#ffffff" />
+              <input type="color" id="backgroundColorPicker" value="#ffffff" />
             </div>
-
             <div class="parameter-group">
               <label for="strokeColorPicker" data-i18n-copy>Stroke Color</label>
-              <input type="color" class="color-input" id="strokeColorPicker" value="#ffffff" />
+              <input type="color" id="strokeColorPicker" value="#2c3e50" />
             </div>
-
             <div class="parameter-group">
               <label for="strokeWidthSlider" data-i18n-copy>Stroke Width</label>
-              <input type="range" class="range-input" id="strokeWidthSlider" min="0" max="3" value="1" step="0.5" />
-              <div class="range-value" id="strokeWidthValue">1px</div>
+              <input type="range" id="strokeWidthSlider" min="0" max="3" value="1" step="0.5" />
+              <output for="strokeWidthSlider" id="strokeWidthValue"></output>
             </div>
-          </div>
-
-          <!-- Track Settings -->
-          <div class="parameter-section">
-            <div class="section-title" data-i18n-copy>
-              <i class="fas fa-layer-group"></i>
-              Tracks
-            </div>
-
+          </section>
+          <section>
+            <h3 data-i18n-copy>Legend &amp; Annotations</h3>
             <div class="checkbox-group">
-              <input type="checkbox" class="checkbox-input" id="showGenesCheck" checked />
-              <label class="checkbox-label" for="showGenesCheck" data-i18n-copy>Show Genes</label>
+              <input type="checkbox" id="showLegendCheck" checked />
+              <label for="showLegendCheck" data-i18n-copy>Show Legend</label>
             </div>
-
-            <div class="parameter-group">
-              <label for="geneHeightSlider" data-i18n-copy>Gene Track Height</label>
-              <input type="range" class="range-input" id="geneHeightSlider" min="3" max="20" value="8" step="1" />
-              <div class="range-value" id="geneHeightValue">8px</div>
-            </div>
-
-            <div class="checkbox-group">
-              <input type="checkbox" class="checkbox-input" id="showLinksCheck" checked />
-              <label class="checkbox-label" for="showLinksCheck" data-i18n-copy>Show Links</label>
-            </div>
-
-            <div class="parameter-group">
-              <label for="linkOpacitySlider" data-i18n-copy>Link Opacity</label>
-              <input type="range" class="range-input" id="linkOpacitySlider" min="0.1" max="1" value="0.6" step="0.1" />
-              <div class="range-value" id="linkOpacityValue">60%</div>
-            </div>
-          </div>
-
-          <!-- Data Tracks -->
-          <!-- Gene Track Controls -->
-          <div class="parameter-section" id="controls">
-            <div class="section-title" data-i18n-copy>
-              <i class="fas fa-dna"></i>
-              Gene Track Controls
-            </div>
-            <div class="parameter-group">
-              <label for="cds-density-tracks" data-i18n-copy>Lanes for dense protein-coding tracks</label>
-              <input class="parameter-input" type="number" id="cds-density-tracks" min="1" max="5" value="3" />
-            </div>
-          </div>
-
-          <div class="parameter-section">
-            <div class="section-title" data-i18n-copy>
-              <i class="fas fa-chart-line"></i>
-              Data Tracks
-            </div>
-
-            <div class="checkbox-group">
-              <input type="checkbox" class="checkbox-input" id="showGCContentCheck" />
-              <label class="checkbox-label" for="showGCContentCheck" data-i18n-copy>
-                <span
-                  class="track-color track-color-btn"
-                  id="gcContentColorBtn"
-                  style="background-color: #27ae60"
-                  title="Change GC Content color"
-                 data-i18n-copy-attrs="title"></span>
-                Show GC Content
-              </label>
-              <input type="color" class="hidden-color-input" id="gcContentColorPicker" value="#27ae60" />
-            </div>
-
-            <div class="checkbox-group">
-              <input type="checkbox" class="checkbox-input" id="showGCSkewCheck" />
-              <label class="checkbox-label" for="showGCSkewCheck" data-i18n-copy>
-                <span
-                  class="track-color track-color-btn"
-                  id="gcSkewColorBtn"
-                  style="background-color: #e74c3c"
-                  title="Change GC Skew color"
-                 data-i18n-copy-attrs="title"></span>
-                Show GC Skew
-              </label>
-              <input type="color" class="hidden-color-input" id="gcSkewColorPicker" value="#e74c3c" />
-            </div>
-
-            <div class="checkbox-group">
-              <input type="checkbox" class="checkbox-input" id="showWigDataCheck" />
-              <label class="checkbox-label" for="showWigDataCheck" data-i18n-copy>
-                <span
-                  class="track-color track-color-btn"
-                  id="wigDataColorBtn"
-                  style="background-color: #9b59b6"
-                  title="Change WIG Data color"
-                 data-i18n-copy-attrs="title"></span>
-                Show WIG Data
-              </label>
-              <input type="color" class="hidden-color-input" id="wigDataColorPicker" value="#9b59b6" />
-            </div>
-
-            <div class="parameter-group" hidden>
-              <label for="wigTrackSelect" data-i18n-copy>WIG track</label>
-              <select class="parameter-input" id="wigTrackSelect"></select>
-            </div>
-            <p class="parameter-description" id="wigTrackHint" data-i18n-copy>
-              Load a WIG file in the genome browser, then reload its data here.
-            </p>
-
-            <div class="parameter-group">
-              <label for="gcWindowSlider" data-i18n-copy>GC Window Size</label>
-              <input
-                type="range"
-                class="range-input"
-                id="gcWindowSlider"
-                min="1000"
-                max="50000"
-                value="10000"
-                step="1000"
-              />
-              <div class="range-value" id="gcWindowValue">10 kb</div>
-              <p class="parameter-description" id="gcWindowHint"></p>
-            </div>
-
-            <div class="parameter-group">
-              <label for="wigHeightSlider" data-i18n-copy>Track Height</label>
-              <input type="range" class="range-input" id="wigHeightSlider" min="10" max="60" value="30" step="5" />
-              <div class="range-value" id="wigHeightValue">30px</div>
-            </div>
-          </div>
-
-          <!-- Chromosome Order -->
-          <div class="parameter-section">
-            <div class="section-title" data-i18n-copy>
-              <i class="fas fa-sort"></i>
-              Chromosome Order
-            </div>
-
-            <div class="parameter-group">
-              <label for="chromosomeOrderSelect" data-i18n-copy>Sort Order</label>
-              <select class="parameter-input" id="chromosomeOrderSelect">
-                <option value="default" data-i18n-copy>Default</option>
-                <option value="size" data-i18n-copy>By Size (Large to Small)</option>
-                <option value="size_asc" data-i18n-copy>By Size (Small to Large)</option>
-                <option value="name" data-i18n-copy>By Name (Alphabetical)</option>
-                <option value="reverse" data-i18n-copy>Reverse Default</option>
-                <option value="shuffled" disabled data-i18n-copy>Shuffled</option>
-              </select>
-            </div>
-
-            <div class="button-group">
-              <button class="btn btn-small btn-secondary" id="shuffleOrderBtn" data-i18n-copy>
-                <i class="fas fa-random"></i>
-                Shuffle
-              </button>
-            </div>
-          </div>
-
-          <!-- Example Data -->
-          <div class="parameter-section">
-            <div class="section-title" data-i18n-copy>
-              <i class="fas fa-database"></i>
-              Sample Data
-            </div>
-
-            <div class="button-group">
-              <button class="btn btn-small btn-secondary" id="loadHumanBtn" data-i18n-copy>
-                <i class="fas fa-user"></i>
-                Human
-              </button>
-              <button class="btn btn-small btn-secondary" id="loadEcoliBtn">
-                <i class="fas fa-bacteria"></i>
-                E.coli
-              </button>
-            </div>
-
-            <div class="button-group">
-              <button class="btn btn-small btn-secondary" id="loadYeastBtn" data-i18n-copy>
-                <i class="fas fa-circle"></i>
-                Yeast
-              </button>
-              <button class="btn btn-small btn-secondary" id="loadDrosaBtn" data-i18n-copy>
-                <i class="fas fa-bug"></i>
-                Drosophila
-              </button>
-            </div>
-
-            <div class="button-group">
-              <button class="btn btn-small btn-secondary" id="loadPlantBtn" data-i18n-copy>
-                <i class="fas fa-leaf"></i>
-                Plant
-              </button>
-              <button class="btn btn-small btn-secondary" id="loadVirusBtn" data-i18n-copy>
-                <i class="fas fa-virus"></i>
-                Virus
-              </button>
-            </div>
-          </div>
-
-          <!-- Export Options -->
-          <div class="parameter-section">
-            <div class="section-title" data-i18n-copy>
-              <i class="fas fa-download"></i>
-              Export
-            </div>
-
-            <div class="button-group">
-              <button class="btn btn-small btn-primary" id="exportSvgBtn">
-                <i class="fas fa-file-code"></i>
-                SVG
-              </button>
-              <button class="btn btn-small btn-secondary" id="exportPngBtn">
-                <i class="fas fa-file-image"></i>
-                PNG
-              </button>
-            </div>
-
-            <button class="btn btn-small btn-secondary" id="exportDataBtn" data-i18n-copy>Save JSON</button>
-
-            <div class="parameter-group">
-              <label for="exportResolutionSelect" data-i18n-copy>Export Resolution</label>
-              <select class="parameter-input" id="exportResolutionSelect">
-                <option value="1" data-i18n-copy>Standard (1x)</option>
-                <option value="2" data-i18n-copy>High (2x)</option>
-                <option value="3" data-i18n-copy>Very High (3x)</option>
-                <option value="4" data-i18n-copy>Ultra (4x)</option>
-              </select>
-            </div>
-          </div>
-
-          <!-- Legend Settings -->
-          <div class="parameter-section">
-            <div class="section-title" data-i18n-copy>
-              <i class="fas fa-info-circle"></i>
-              Legend & Annotations
-            </div>
-
-            <div class="checkbox-group">
-              <input type="checkbox" class="checkbox-input" id="showLegendCheck" checked />
-              <label class="checkbox-label" for="showLegendCheck" data-i18n-copy>Show Legend</label>
-            </div>
-
             <div class="parameter-group">
               <label for="legendPositionSelect" data-i18n-copy>Legend Position</label>
-              <select class="parameter-input" id="legendPositionSelect">
+              <select id="legendPositionSelect">
                 <option value="top-right" data-i18n-copy>Top Right</option>
                 <option value="top-left" data-i18n-copy>Top Left</option>
                 <option value="bottom-right" data-i18n-copy>Bottom Right</option>
                 <option value="bottom-left" data-i18n-copy>Bottom Left</option>
               </select>
             </div>
-
             <div class="parameter-group">
               <label for="legendOpacitySlider" data-i18n-copy>Legend Opacity</label>
-              <input
-                type="range"
-                class="range-input"
-                id="legendOpacitySlider"
-                min="0.5"
-                max="1"
-                value="0.95"
-                step="0.05"
-              />
-              <div class="range-value" id="legendOpacityValue">95%</div>
+              <input type="range" id="legendOpacitySlider" min="0.5" max="1" value="0.95" step="0.05" />
+              <output for="legendOpacitySlider" id="legendOpacityValue"></output>
             </div>
-          </div>
+          </section>
+          <section>
+            <h3 data-i18n-copy>Chromosome Colors</h3>
+            <div id="chromosomeColorList" class="chromosome-color-list"></div>
+          </section>
         </div>
-      </div>
+      </aside>
     </div>
 
-    <!-- Tooltip -->
     <div class="tooltip" id="tooltip"></div>
-
     <input hidden type="file" id="circosFileInput" accept=".csv,.tsv,.txt,.json" />
     <template id="circosEmptyState">
       <div class="circos-empty">
-        <i class="fas fa-chart-pie" aria-hidden="true"></i>
-        <h2 data-i18n-copy>No genome plot</h2>
-        <p data-i18n-copy>Load the current genome, import a Circos data file, or explore an example.</p>
+        <svg viewBox="-110 -110 220 220" fill="none" aria-hidden="true">
+          <g stroke="currentColor">
+            <circle r="98" stroke-width="5" stroke-dasharray="1 3" opacity=".36" />
+            <circle r="101" stroke-width="10" stroke-dasharray="1 19" opacity=".6" />
+            <circle r="87" stroke-width="10" stroke-dasharray="53 5 22 5 76 5 42 5 32 5 55 5 49 5 40 5 65 5 55 7" />
+            <circle r="74" stroke-width="7" stroke-dasharray="2 3 1 2 4 1 1 2 2 6 1 2 3 2 1 1" opacity=".65" />
+          </g>
+          <g stroke="#20aca0">
+            <circle r="87" stroke-width="10" stroke-dasharray="76 469" stroke-dashoffset="-85" />
+            <circle r="87" stroke-width="10" stroke-dasharray="55 490" stroke-dashoffset="-255" />
+            <circle r="65" stroke-width="3" stroke-dasharray="12 3 4 3 27 2 19 6" />
+          </g>
+          <circle r="87" stroke="#f0ae54" stroke-width="10" stroke-dasharray="40 507" stroke-dashoffset="-369" />
+          <g fill="currentColor" opacity=".28">
+            <path d="M-61 0Q0 8 41 -45L52 -32Q0 0 -60 12Z" />
+            <path d="M-56 -24Q0 0 27 55L39 47Q0 6 -50 -35Z" />
+            <path d="M-25 -56Q-3 1 60 10L57 22Q0 5 -32 -52Z" />
+          </g>
+          <path fill="#20aca0" opacity=".38" d="M-39 47Q0 0 22 -57L10 -60Q3 1 -48 38Z" />
+          <path fill="#f0ae54" opacity=".5" d="M-26 55Q0 0 58 -19L60 -9Q0 3 -18 58Z" />
+        </svg>
+        <h2 data-i18n-copy>Create a genome plot</h2>
+        <p data-i18n-copy>Drop a JSON, CSV or TSV file here, or load the current genome.</p>
+        <div class="empty-actions">
+          <button class="primary" data-action="import" data-i18n-copy>
+            <i class="fas fa-folder-open" aria-hidden="true"></i>Choose file
+          </button>
+          <button id="exampleDataBtn" data-action="example" data-i18n-copy>Load Example</button>
+        </div>
       </div>
     </template>
     <dialog id="circosHelp">
       <h2 data-i18n-copy>Circos Genome Plotter</h2>
       <p data-i18n-copy>
-        Load FASTA, GenBank, or annotations in the genome browser, then choose <strong data-i18n-copy>Load Current Genome</strong>.
+        Load FASTA, GenBank, or annotations in the genome browser, then choose
+        <strong data-i18n-copy>Load Current Genome</strong>.
       </p>
       <p data-i18n-copy>
         Import Circos JSON or a table with <code>chromosome,start,end</code> columns. Table coordinates are zero-based
         and end-exclusive.
       </p>
-      <p data-i18n-copy>Scroll to zoom and drag to pan. Click a chromosome or feature from the browser to navigate to its source.</p>
+      <p data-i18n-copy>
+        Scroll to zoom and drag to pan. Click a chromosome or feature from the browser to navigate to its source.
+      </p>
       <p data-i18n-copy>
         SVG and PNG exports include the full fitted plot and legend. JSON saves plot data, computed tracks, and display
         settings.
       </p>
-      <form method="dialog"><button class="btn btn-primary" data-i18n-copy>Close</button></form>
+      <form method="dialog"><button class="primary" data-i18n-copy>Close</button></form>
     </dialog>
 
     <script>
-      // ===== Panel Collapse/Expand (Mac-style) + Splitter =====
-
-      const parametersPanel = document.getElementById('parametersPanel');
-      const panelToggleBtn = document.getElementById('panelToggleBtn');
-      const panelExpandBtn = document.getElementById('panelExpandBtn');
-      const panelSplitter = document.getElementById('panelSplitter');
-      let panelCollapsed = false;
-      let panelWidth = 320;
-      const PANEL_MIN_WIDTH = 240;
-      const PANEL_MAX_WIDTH = 480;
-
-      function collapsePanel() {
-        panelCollapsed = true;
-        panelWidth = parametersPanel.offsetWidth || 320;
-        parametersPanel.classList.add('animated');
-        parametersPanel.classList.add('collapsed');
-        parametersPanel.style.width = '0px';
-        parametersPanel.style.minWidth = '0px';
-        panelExpandBtn.classList.add('visible');
-        panelSplitter.style.display = 'none';
-        panelToggleBtn.title = 'Expand panel';
-        setTimeout(() => parametersPanel.classList.remove('animated'), 350);
-      }
-
-      function expandPanel() {
-        panelCollapsed = false;
-        parametersPanel.classList.add('animated');
-        parametersPanel.classList.remove('collapsed');
-        parametersPanel.style.width = panelWidth + 'px';
-        parametersPanel.style.minWidth = '';
-        panelExpandBtn.classList.remove('visible');
-        panelSplitter.style.display = '';
-        panelToggleBtn.title = 'Collapse panel';
-        setTimeout(() => parametersPanel.classList.remove('animated'), 350);
-      }
-
-      panelToggleBtn.addEventListener('click', () => {
-        if (panelCollapsed) {
-          expandPanel();
-        } else {
-          collapsePanel();
-        }
-      });
-
-      panelExpandBtn.addEventListener('click', () => {
-        expandPanel();
-      });
-
-      // Splitter drag logic
-      let splitterDragging = false;
-
-      panelSplitter.addEventListener('mousedown', e => {
-        e.preventDefault();
-        splitterDragging = true;
-        panelSplitter.classList.add('dragging');
-        document.body.style.cursor = 'col-resize';
-        document.body.style.userSelect = 'none';
-      });
-
-      document.addEventListener('mousemove', e => {
-        if (!splitterDragging) return;
-        const containerRect = document.querySelector('.container').getBoundingClientRect();
-        const newWidth = containerRect.right - e.clientX - 15;
-        panelWidth = Math.max(PANEL_MIN_WIDTH, Math.min(PANEL_MAX_WIDTH, newWidth));
-        parametersPanel.style.width = panelWidth + 'px';
-      });
-
-      document.addEventListener('mouseup', () => {
-        if (!splitterDragging) return;
-        splitterDragging = false;
-        panelSplitter.classList.remove('dragging');
-        document.body.style.cursor = '';
-        document.body.style.userSelect = '';
-      });
-
-      // Double-click splitter to reset to default width
-      panelSplitter.addEventListener('dblclick', () => {
-        panelWidth = 320;
-        parametersPanel.style.width = panelWidth + 'px';
-      });
-
       // Share the application chrome theme while retaining the plot palette.
       window.ipcRenderer?.on('sync-theme', (_event, themeData) => applyThemeVariables(themeData));
       window.ipcRenderer?.invoke('request-current-theme').catch(error => console.warn(error.message));

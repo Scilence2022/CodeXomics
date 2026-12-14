@@ -1882,6 +1882,11 @@ Annotation & Data:
   - capture_snapshot: Save an image of the application, genome tracks, or plasmid view
   - get_genome_info: Get genome metadata
 
+Circular genome plots:
+  - get_circos_settings: Read the current Circos figure, available tracks and chromosome colors without opening it
+  - set_circos_settings: Change only requested plot fields, e.g. {"theme":"ocean","showTicks":true,"legendPosition":"bottom-left"}. Use {"reset":true} for defaults. Returns the applied settings.
+  - toggle_circos_genome_plotter: Open, close or toggle the plotter window
+
 Track Settings:
   - get_track_settings: Get current settings for a specific track type
   - set_track_settings: Update settings for a specific track type
