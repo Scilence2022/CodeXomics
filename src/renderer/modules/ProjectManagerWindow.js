@@ -1074,10 +1074,10 @@ class ProjectManagerWindow {
           if (copyResult && copyResult.success && copyResult.newPath) {
             copiedPaths.push(copyResult.newPath);
           } else {
-            failures.push(copyResult?.error || 'Unknown error');
+            failures.push({ filePath: sourcePath, error: copyResult?.error || 'Unknown error' });
           }
         } catch (error) {
-          failures.push(error.message);
+          failures.push({ filePath: sourcePath, error: error.message });
         }
       }
 
@@ -1086,11 +1086,11 @@ class ProjectManagerWindow {
         : { added: [], saved: false };
       if (failures.length > 0) {
         this.showNotification(
-          `Failed to copy ${failures.length} file(s). ${copiedPaths.length} copied. ${failures[0]}`,
+          `Failed to copy ${failures.length} file(s). ${copiedPaths.length} copied. ${failures[0].error}`,
           'warning'
         );
       }
-      return { ...imported, failures };
+      return { ...imported, failures: [...failures, ...(imported.failures || [])] };
     } else {
       // Reference mode: register the files at their original location
       return this.processSelectedFiles(stagedFiles, targetPath, project);
@@ -1100,6 +1100,7 @@ class ProjectManagerWindow {
   async processSelectedFiles(filePaths, folderOverride = null, project = this.currentProject) {
     if (!project) return;
     const added = [];
+    const failures = [];
     ProjectUtils.normalizeProject(project);
     const targetFolder = folderOverride ? [...folderOverride] : [...this.currentPath];
 
@@ -1108,9 +1109,9 @@ class ProjectManagerWindow {
         let fileInfo;
         if (window.electronAPI && window.electronAPI.getFileInfo) {
           const result = await window.electronAPI.getFileInfo(filePath);
-          if (result.success) {
-            fileInfo = result.info;
-          }
+          if (!result?.success || !result.info) throw new Error(result?.error || 'Missing file metadata');
+          fileInfo = result.info;
+          if (fileInfo.isFile === false) throw new Error('Expected a regular file');
         } else {
           // Extract basic info from the path
           const fileName = filePath.split('/').pop() || filePath.split('\\').pop();
@@ -1137,6 +1138,7 @@ class ProjectManagerWindow {
           added.push(file.id);
         }
       } catch (error) {
+        failures.push({ filePath, error: error.message });
         console.error('Error processing file:', filePath, error);
       }
     }
@@ -1146,7 +1148,7 @@ class ProjectManagerWindow {
     }
     const saved =
       added.length > 0 && (await this.persistProjectEdit(`Added ${added.length} file(s) to project`, project));
-    return { added, saved };
+    return { added, saved, failures };
   }
 
   async persistProjectEdit(message, project = this.currentProject) {
@@ -3084,12 +3086,12 @@ ${Object.entries(stats.fileTypes)
         issuesFound++;
       }
 
-      if (!file.size || file.size < 0) {
+      if (!Number.isFinite(file.size) || file.size < 0) {
         issues.push(`File ${file.name}: Invalid file size`);
         issuesFound++;
       }
 
-      if (!file.created || !file.modified) {
+      if (!(file.created || file.added) || !file.modified) {
         issues.push(`File ${file.name}: Missing timestamp information`);
         issuesFound++;
       }
@@ -3176,18 +3178,16 @@ ${missingFiles.length > 15 ? `\n... and ${missingFiles.length - 15} more` : ''}
     });
 
     const duplicates = Array.from(groups.values()).filter(group => group.length > 1);
-    if (duplicates.length === 0) {
-      if (collectOnly) return [];
+    if (!duplicates.length && !collectOnly) {
       this.showNotification('No duplicate files found', 'success');
       return;
     }
-
-    // Select the redundant copies so the user can act on them directly
-    this.selectedFiles.clear();
-    duplicates.forEach(group => group.slice(1).forEach(file => this.selectedFiles.add(file.id)));
+    // Do not leave an unrelated selection behind when a tool finds no matches.
+    this.selectedFiles = new Set(duplicates.flatMap(group => group.slice(1).map(file => file.id)));
     this.updateFileCardSelection();
-
+    this.updateStatusBar();
     if (collectOnly) return duplicates;
+
     const report = `
 Duplicate Files Report:
 
@@ -4340,39 +4340,6 @@ Built with ❤️ for the bioinformatics community.
   }
 
   /**
-   * File-preview method
-   */
-  async previewFile(fileId) {
-    const file = this.findFileById(fileId);
-    if (!file) return;
-
-    try {
-      // Different preview methods can be called here depending on the file type
-      const fileType = this.detectFileType(file.name);
-
-      if (window.electronAPI && window.electronAPI.openFileInMainWindow) {
-        // Use getFileAbsolutePath to resolve the correct absolute path
-        const filePath = this.getFileAbsolutePath(file);
-        console.log('🔍 previewFile Debug:');
-        console.log('   File object:', file);
-        console.log('   Resolved absolute path:', filePath);
-
-        const result = await window.electronAPI.openFileInMainWindow(filePath);
-        if (result.success) {
-          this.showNotification(`Opened "${file.name}" for preview`, 'success');
-        } else {
-          throw new Error(result.error);
-        }
-      } else {
-        this.showNotification(`Preview: ${file.name} (${fileType})`, 'info');
-      }
-    } catch (error) {
-      console.error('Error previewing file:', error);
-      this.showNotification('Failed to preview file', 'error');
-    }
-  }
-
-  /**
    * File-rename method
    */
   async renameFile(fileId) {
@@ -4735,22 +4702,30 @@ Modified: ${this.formatDate(project.modified)}
   async showFilePreview(fileId) {
     const file = this.findFileById(fileId);
     if (!file) return;
-
     try {
-      const fileType = this.detectFileType(file.name);
-
-      // Create the preview modal
-      this.createPreviewModal(file, fileType);
+      await this.previewProjectFile(file);
     } catch (error) {
-      console.error('Error previewing file:', error);
-      this.showNotification('Failed to preview file', 'error');
+      this.showNotification(`Failed to preview file: ${error.message}`, 'error');
     }
+  }
+
+  async previewProjectFile(file, deadline = Infinity) {
+    const project = this.currentProject;
+    const path = this.getFileAbsolutePath(file);
+    const preview = window.electronAPI?.previewProjectFile ? await window.electronAPI.previewProjectFile(path) : null;
+    if (preview && !preview.success) throw new Error(preview.error || 'Preview unavailable');
+    if (Date.now() >= deadline) throw new Error('File preview expired');
+    if (this.currentProject !== project || !project.files.includes(file) || this.getFileAbsolutePath(file) !== path) {
+      throw new Error('Preview target changed');
+    }
+    this.createPreviewModal(file, this.detectFileType(file.name), preview);
+    return preview;
   }
 
   /**
    * Create the file-preview modal
    */
-  createPreviewModal(file, fileType) {
+  createPreviewModal(file, fileType, preview = null) {
     // Remove any existing preview modal
     const existingModal = document.getElementById('filePreviewModal');
     if (existingModal) {
@@ -4760,6 +4735,7 @@ Modified: ${this.formatDate(project.modified)}
     // Create the preview modal
     const modal = document.createElement('div');
     modal.id = 'filePreviewModal';
+    modal.dataset.previewFileId = file.id;
     modal.className = 'modal';
     modal.style.display = 'block';
 
@@ -4790,7 +4766,7 @@ Modified: ${this.formatDate(project.modified)}
 
     infoSection.innerHTML = `
       <div><strong data-i18n-copy>Type</strong> ${ProjectUtils.escapeHtml(fileType.toUpperCase())}</div>
-      <div><strong data-i18n-copy>File Size</strong> ${this.formatFileSize(file.size || 0)}</div>
+      <div><strong data-i18n-copy>File Size</strong> ${this.formatFileSize(preview?.size ?? file.size ?? 0)}</div>
       <div><strong data-i18n-copy>Modified</strong> ${this.formatDate(file.modified)}</div>
         `;
 
@@ -4798,8 +4774,16 @@ Modified: ${this.formatDate(project.modified)}
     const previewContent = document.createElement('div');
     previewContent.className = 'preview-content';
 
-    // Show different preview content depending on the file type
-    this.generatePreviewContent(fileType, previewContent);
+    if (!preview) {
+      this.generatePreviewContent(fileType, previewContent);
+    } else if (preview.binary) {
+      previewContent.textContent = 'Text preview unavailable for binary or non-UTF-8 files.';
+    } else {
+      const sample = document.createElement('pre');
+      sample.textContent = preview.text || '(Empty file)';
+      previewContent.append(sample);
+      if (preview.truncated) previewContent.append('Showing the first 4 KiB only.');
+    }
 
     // Button area
     const buttonSection = document.createElement('div');

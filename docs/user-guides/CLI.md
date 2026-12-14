@@ -92,6 +92,25 @@ echo '{"dna":"ATGAAATAG","genetic_code":11}' | codexomics call translate_dna --a
 codexomics chat "Find lacZ and design primers for its CDS" --json
 ```
 
+### Project Manager
+
+ChatBox, the CLI and authorized MCP tools-mode clients share the same Project Manager window, active project, selection and clipboard. You can ask ChatBox to list the selected files or organize a project without loading a genome.
+
+Use `describe_actions` to discover operations without opening the window. Set `operation` to get field descriptions for a particular action. Follow `nextOffset` with `offset` for additional pages.
+
+```bash
+codexomics call manage_project --args '{"action":"describe_actions","operation":"add_files"}' --json
+codexomics call manage_project --args '{"action":"list_projects"}' --json
+codexomics call manage_project --args '{"action":"state"}' --json
+codexomics call manage_project --args '{"action":"list_files","scope":"visible"}' --json
+```
+
+Use `select_project` with an ID from `list_projects`. Pass that `projectId` on subsequent edits to guard against changes to the active project. `list_files` defaults to the entire project. Use `scope: "visible"` for the filtered folder or `scope: "selected"` for the selection across folders. `find_files` also changes the selection.
+
+- For `add_files`, provide absolute `filePaths` and choose `handling` of `reference` or `copy`. On partial success inspect `added`, `saved` and each entry in `failures` before retrying.
+- `preview_file` displays up to 4 KiB locally. With `includeText: true`, the app asks before returning UTF-8 text to the caller. Binary files return metadata only.
+- Moves and renames change project records. `remove_files` keeps the files on disk. `delete_file` can permanently delete a file after confirmation. Backups contain file references, so keep the data files separately.
+
 ### Which tools the CLI offers
 
 The CLI offers every built-in tool except the ones that only make sense for the in-app model: the benchmark controls, the task checklist, and the skill and tool-discovery helpers. A tool's YAML definition decides this with its optional `surfaces` list; a tool without one is available everywhere.

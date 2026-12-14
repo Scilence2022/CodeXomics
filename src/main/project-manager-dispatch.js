@@ -1,6 +1,6 @@
 const { randomUUID } = require('crypto');
 const path = require('path');
-const { validateProjectInput } = require('../shared/project-tool');
+const { validateProjectInput, describeProjectActions } = require('../shared/project-tool');
 
 const ACTIONS = new Set([
   'open',
@@ -90,10 +90,27 @@ async function dispatchProjectTool(deps, existing, input, requestDeadline) {
   }
   const deadline = Math.min(Date.now() + 28000, Number.isFinite(requestDeadline) ? requestDeadline : Infinity);
   if (Date.now() >= deadline) throw new Error('Project Manager request expired');
+  if (action === 'describe_actions') return describeProjectActions(input);
   if (action === 'window' && windowAction === 'close' && !existing) return { success: true, closed: true };
   const win = await readyProjectWindow(() => existing || deps.createProjectManagerWindow());
   if (Date.now() >= deadline) throw new Error('Project Manager request expired during startup');
-  if (['archive', 'delete_project', 'delete_folder', 'remove_files', 'delete_file', 'open_external'].includes(action)) {
+  // Native commands do not pass through the renderer's normal target check.
+  // Verify any supplied guard against the live selection before launching.
+  const replacingWindow = action === 'window' && ['close', 'reload', 'force_reload'].includes(windowAction);
+  if (replacingWindow || (input.projectId !== undefined && ['layout', 'launch', 'window'].includes(action))) {
+    const state = await requestProjectResult(
+      win.webContents,
+      { action: 'state', projectId: input.projectId },
+      deadline
+    );
+    if (!state.success) return state;
+    if (replacingWindow && state.unsaved) throw new Error('Save pending project changes before closing or reloading');
+    if (Date.now() >= deadline) throw new Error('Project Manager request expired');
+  }
+  if (
+    input.includeText ||
+    ['archive', 'delete_project', 'delete_folder', 'remove_files', 'delete_file', 'open_external'].includes(action)
+  ) {
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();
@@ -125,15 +142,6 @@ async function dispatchProjectTool(deps, existing, input, requestDeadline) {
   }
   if (action === 'window') {
     if (!windowAction) throw new Error('Specify windowAction');
-    if (['close', 'reload', 'force_reload'].includes(windowAction)) {
-      const state = await requestProjectResult(
-        win.webContents,
-        { action: 'state', projectId: input.projectId },
-        deadline
-      );
-      if (!state.success) return state;
-      if (state.unsaved) throw new Error('Save pending project changes before closing or reloading');
-    }
     switch (windowAction) {
       case 'show':
         if (win.isMinimized()) win.restore();

@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-14T07:37:47.637Z",
-  "registryHash": "0206d9c44e55e3b88e4db6ee17a98b78f1a74507fad2352c353d5cba3a59bb9e",
+  "generatedAt": "2026-12-14T07:44:24.400Z",
+  "registryHash": "db8bde54ab668c3d939f63460a87abe5629541408aa17a1d0f0ceb4afd9f8458",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -27664,9 +27664,9 @@
     },
     {
       "name": "manage_project",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "category": "utility",
-      "description": "Operate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files. Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only. remove_files keeps files on disk. delete_file can also delete one physical file. Destructive operations require a user decision in the application. Use open_project for importing a project, restore for a detached backup. save_as, export, backup and archive accept new destinations only. Backup and duplication preserve file references, not copies of the data. preview_file shows a format example in the GUI. Use open_file to request the viewer. launch opens the specified window. Feedback and issue actions return unsent drafts. No genome is required.",
+      "description": "Operate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files. Use describe_actions to discover required and optional inputs for each operation. Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only. remove_files keeps files on disk. delete_file can also delete one physical file. Destructive operations require a user decision in the application. Use open_project for importing a project, restore for a detached backup. save_as, export, backup and archive accept new destinations only. Backup and duplication preserve file references, not copies of the data. preview_file shows the start of an accessible text file locally. Only request includeText when the user wants file content returned to AI. Use open_file to request the viewer. launch opens the specified window. Feedback and issue actions return unsent drafts. No genome is required.",
       "keywords": [
         "project",
         "projects",
@@ -27675,6 +27675,12 @@
         "subfolder",
         "workspace files",
         "batch rename",
+        "file preview",
+        "selected files",
+        "duplicate files",
+        "预览文件",
+        "选中文件",
+        "重复文件",
         "import files",
         "backup",
         "项目",
@@ -27703,6 +27709,7 @@
             "type": "string",
             "description": "Choose one operation. state includes view preferences, active project, path and selection.",
             "enum": [
+              "describe_actions",
               "state",
               "list_projects",
               "list_recent",
@@ -27767,6 +27774,23 @@
               "draft_issue"
             ]
           },
+          "operation": {
+            "type": "string",
+            "description": "For describe_actions, name one action to get its field descriptions. Omit to list actions."
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "visible",
+              "selected"
+            ],
+            "description": "list_files or find_files. Visible applies the current folder, hidden-file and search filters. Selected includes selected records across folders. Default all."
+          },
+          "includeText": {
+            "type": "boolean",
+            "description": "preview_file only. Ask the user in the app before returning up to 4096 bytes of UTF-8 text to the caller. Default false."
+          },
           "projectId": {
             "type": "string",
             "description": "ID from list_projects. Required for select_project, delete_project, archive, delete_folder, remove_files and delete_file. Other project actions target the active project and reject mismatches."
@@ -27793,7 +27817,7 @@
           },
           "newWindow": {
             "type": "boolean",
-            "description": "open_project in a separate app instance. Returns the launch request status."
+            "description": "open_project in a separate app instance or open_file in a new genome tab. Returns the launch request status."
           },
           "filePaths": {
             "type": "array",
@@ -27973,6 +27997,12 @@
           "tool_call": "manage_project(action='create_folder', folder='analysis', name='Results')",
           "thought": "Use the logical parent path inside the active project.",
           "expected_result": "The saved folder path analysis/results."
+        },
+        {
+          "user_query": "Show the files selected in Project Manager",
+          "tool_call": "manage_project(action='list_files', scope='selected')",
+          "thought": "Read the current selection without changing it.",
+          "expected_result": "A page of selected files with IDs and paths."
         }
       ],
       "source": "app_registry",
@@ -55490,9 +55520,9 @@
     },
     "manage_project": {
       "name": "manage_project",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "category": "utility",
-      "description": "Operate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files. Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only. remove_files keeps files on disk. delete_file can also delete one physical file. Destructive operations require a user decision in the application. Use open_project for importing a project, restore for a detached backup. save_as, export, backup and archive accept new destinations only. Backup and duplication preserve file references, not copies of the data. preview_file shows a format example in the GUI. Use open_file to request the viewer. launch opens the specified window. Feedback and issue actions return unsent drafts. No genome is required.",
+      "description": "Operate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files. Use describe_actions to discover required and optional inputs for each operation. Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only. remove_files keeps files on disk. delete_file can also delete one physical file. Destructive operations require a user decision in the application. Use open_project for importing a project, restore for a detached backup. save_as, export, backup and archive accept new destinations only. Backup and duplication preserve file references, not copies of the data. preview_file shows the start of an accessible text file locally. Only request includeText when the user wants file content returned to AI. Use open_file to request the viewer. launch opens the specified window. Feedback and issue actions return unsent drafts. No genome is required.",
       "keywords": [
         "project",
         "projects",
@@ -55501,6 +55531,12 @@
         "subfolder",
         "workspace files",
         "batch rename",
+        "file preview",
+        "selected files",
+        "duplicate files",
+        "预览文件",
+        "选中文件",
+        "重复文件",
         "import files",
         "backup",
         "项目",
@@ -55529,6 +55565,7 @@
             "type": "string",
             "description": "Choose one operation. state includes view preferences, active project, path and selection.",
             "enum": [
+              "describe_actions",
               "state",
               "list_projects",
               "list_recent",
@@ -55593,6 +55630,23 @@
               "draft_issue"
             ]
           },
+          "operation": {
+            "type": "string",
+            "description": "For describe_actions, name one action to get its field descriptions. Omit to list actions."
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "visible",
+              "selected"
+            ],
+            "description": "list_files or find_files. Visible applies the current folder, hidden-file and search filters. Selected includes selected records across folders. Default all."
+          },
+          "includeText": {
+            "type": "boolean",
+            "description": "preview_file only. Ask the user in the app before returning up to 4096 bytes of UTF-8 text to the caller. Default false."
+          },
           "projectId": {
             "type": "string",
             "description": "ID from list_projects. Required for select_project, delete_project, archive, delete_folder, remove_files and delete_file. Other project actions target the active project and reject mismatches."
@@ -55619,7 +55673,7 @@
           },
           "newWindow": {
             "type": "boolean",
-            "description": "open_project in a separate app instance. Returns the launch request status."
+            "description": "open_project in a separate app instance or open_file in a new genome tab. Returns the launch request status."
           },
           "filePaths": {
             "type": "array",
@@ -55799,6 +55853,12 @@
           "tool_call": "manage_project(action='create_folder', folder='analysis', name='Results')",
           "thought": "Use the logical parent path inside the active project.",
           "expected_result": "The saved folder path analysis/results."
+        },
+        {
+          "user_query": "Show the files selected in Project Manager",
+          "tool_call": "manage_project(action='list_files', scope='selected')",
+          "thought": "Read the current selection without changing it.",
+          "expected_result": "A page of selected files with IDs and paths."
         }
       ],
       "source": "app_registry",

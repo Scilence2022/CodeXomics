@@ -484,6 +484,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveProjectFileDirect: (filePath, content, createOnly = false) =>
     ipcRenderer.invoke('saveProjectFileDirect', filePath, content, createOnly),
   createTempFile: (fileName, content) => ipcRenderer.invoke('createTempFile', fileName, content),
+  previewProjectFile: filePath => ipcRenderer.invoke('project-file-preview', filePath),
   getFileInfo: filePath => ipcRenderer.invoke('getFileInfo', filePath),
   checkFileExists: filePath => ipcRenderer.invoke('checkFileExists', filePath),
   checkFilesExist: filePaths => ipcRenderer.invoke('checkFilesExist', filePaths),
