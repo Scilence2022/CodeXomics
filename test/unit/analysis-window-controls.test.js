@@ -12,7 +12,7 @@ const requests = [
   ['toggle_gel_electrophoresis', 'Show me the Gel Electrophoresis window'],
   ['toggle_dna_marker_browser', '关闭 DNA Marker Browser'],
   ['toggle_restriction_enzyme_browser', 'Open the restriction enzyme browser'],
-  ['toggle_circos_genome_plotter', 'Close the Circos Genome Plotter'],
+  ['toggle_circular_genome_plotter', 'Close the Circular Genome Plotter'],
 ];
 
 it('retrieves the four visibility controls and distinguishes a gel simulation', () => {

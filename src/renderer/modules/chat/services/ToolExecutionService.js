@@ -13,6 +13,9 @@ class ToolExecutionService {
     load_genbank_file: 'load_genome_file',
     load_gbk: 'load_genome_file',
     load_gbk_file: 'load_genome_file',
+    get_circos_settings: 'get_circular_genome_settings',
+    set_circos_settings: 'set_circular_genome_settings',
+    toggle_circos_genome_plotter: 'toggle_circular_genome_plotter',
     load_annotation: 'load_annotation_file',
     load_bed: 'load_annotation_file',
     load_bed_file: 'load_annotation_file',
@@ -174,9 +177,9 @@ class ToolExecutionService {
           'toggle_gel_electrophoresis',
           'toggle_dna_marker_browser',
           'toggle_restriction_enzyme_browser',
-          'toggle_circos_genome_plotter',
-          'get_circos_settings',
-          'set_circos_settings',
+          'toggle_circular_genome_plotter',
+          'get_circular_genome_settings',
+          'set_circular_genome_settings',
         ].includes(toolName)
       ) {
         return await this.chatManager.executeLocalTool(toolName, parameters);

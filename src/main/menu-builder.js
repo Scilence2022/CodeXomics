@@ -378,7 +378,7 @@ async function openGenomeFileFromMenu(inNewWindow = false) {
   }
 }
 
-// Create a dedicated menu system for the Circos Genome Plotter
+// Create a dedicated menu system for the Circular Genome Plotter
 function createCircosPlotterMenu(circosWindow) {
   const template = buildCircosPlotterMenuTemplate(circosWindow);
   const menu = createWindowMenu(circosWindow, template);

@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-14T06:25:27.258Z",
-  "registryHash": "791e415808b943f12c22eb053e86d02a91437e27f78a7dc3c9757aff378a7e32",
+  "generatedAt": "2026-12-14T07:37:47.637Z",
+  "registryHash": "0206d9c44e55e3b88e4db6ee17a98b78f1a74507fad2352c353d5cba3a59bb9e",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -24464,14 +24464,15 @@
       }
     },
     {
-      "name": "get_circos_settings",
+      "name": "get_circular_genome_settings",
       "version": "1.0.0",
-      "description": "Read live Circos circular genome plot settings, track availability, WIG names, zoom, chromosome order and colors. Does not open or focus a closed window. Use set_circos_settings to change plot parameters.",
+      "description": "Read live circular genome plot (Circos-style) settings, track availability, WIG names, zoom, chromosome order and colors. Does not open or focus a closed window. Use set_circular_genome_settings to change plot parameters.",
       "category": "system",
       "subcategory": "interface_controls",
       "keywords": [
         "circos",
         "circular genome plot",
+        "circular genome plotter",
         "circos plot",
         "plot parameters",
         "plot settings",
@@ -24507,8 +24508,8 @@
       },
       "sample_usages": [
         {
-          "user_query": "Which tracks are available in the current Circos plot?",
-          "tool_call": "get_circos_settings()",
+          "user_query": "Which tracks are available in the current circular genome plot?",
+          "tool_call": "get_circular_genome_settings()",
           "expected_result": "The window state, active settings and available tracks."
         }
       ],
@@ -24518,7 +24519,7 @@
         "settings": "Current plot parameters when open"
       },
       "source": "app_registry",
-      "sourceFile": "system/get_circos_settings.yaml",
+      "sourceFile": "system/get_circular_genome_settings.yaml",
       "isBuiltIn": true,
       "isExternal": false,
       "execution_type": "built-in",
@@ -24527,7 +24528,7 @@
         "method": "getCircosSettings"
       },
       "builtin": {
-        "name": "get_circos_settings",
+        "name": "get_circular_genome_settings",
         "method": "getCircosSettings",
         "category": "system",
         "type": "built-in",
@@ -25504,9 +25505,9 @@
       }
     },
     {
-      "name": "set_circos_settings",
+      "name": "set_circular_genome_settings",
       "version": "1.0.0",
-      "description": "Adjust Circos circular genome plot parameters in one validated patch. Opens the source window's plotter if closed. Send only fields to change. Use get_circos_settings for exact chromosome and WIG names. Reset runs first, then theme (replaces palette and color overrides), then explicit overrides. Colors use #RRGGBB. This changes the figure, never genome data or files.",
+      "description": "Adjust circular genome plot (Circos-style) parameters in one validated patch. Opens the source window's plotter if closed. Send only fields to change. Use get_circular_genome_settings for exact chromosome and WIG names. Reset runs first, then theme (replaces palette and color overrides), then explicit overrides. Colors use #RRGGBB. This changes the figure, never genome data or files.",
       "category": "system",
       "subcategory": "interface_controls",
       "keywords": [
@@ -25804,8 +25805,8 @@
       },
       "sample_usages": [
         {
-          "user_query": "Use the ocean palette, show ticks and put the Circos legend at bottom left.",
-          "tool_call": "set_circos_settings(theme='ocean', showTicks=true, legendPosition='bottom-left')",
+          "user_query": "Use the ocean palette, show ticks and put the plot legend at bottom left.",
+          "tool_call": "set_circular_genome_settings(theme='ocean', showTicks=true, legendPosition='bottom-left')",
           "expected_result": "The plot redraws and returns the applied settings."
         }
       ],
@@ -25814,7 +25815,7 @@
         "settings": "Effective plot settings, including explicit overrides"
       },
       "source": "app_registry",
-      "sourceFile": "system/set_circos_settings.yaml",
+      "sourceFile": "system/set_circular_genome_settings.yaml",
       "isBuiltIn": true,
       "isExternal": false,
       "execution_type": "built-in",
@@ -25823,7 +25824,7 @@
         "method": "setCircosSettings"
       },
       "builtin": {
-        "name": "set_circos_settings",
+        "name": "set_circular_genome_settings",
         "method": "setCircosSettings",
         "category": "system",
         "type": "built-in",
@@ -26303,17 +26304,20 @@
       }
     },
     {
-      "name": "toggle_circos_genome_plotter",
+      "name": "toggle_circular_genome_plotter",
       "version": "1.0.0",
-      "description": "Open, close, or toggle the Circos Genome Plotter for the target genome window.",
+      "description": "Open, close, or toggle the Circular Genome Plotter (Circos-style ring plot) for the target genome window.",
       "category": "system",
       "subcategory": "interface_controls",
       "keywords": [
+        "circular genome plotter",
+        "circular genome plot",
         "circos genome plotter",
         "circos window",
         "open circos",
         "close circos",
-        "环形基因组图"
+        "环形基因组图",
+        "环图绘制"
       ],
       "priority": 1,
       "execution": {
@@ -26343,13 +26347,13 @@
       },
       "sample_usages": [
         {
-          "user_query": "Open the Circos Genome Plotter window",
-          "tool_call": "toggle_circos_genome_plotter(action='open')",
+          "user_query": "Open the Circular Genome Plotter window",
+          "tool_call": "toggle_circular_genome_plotter(action='open')",
           "expected_result": "The window is open"
         },
         {
-          "user_query": "Close the Circos Genome Plotter window",
-          "tool_call": "toggle_circos_genome_plotter(action='close')",
+          "user_query": "Close the Circular Genome Plotter window",
+          "tool_call": "toggle_circular_genome_plotter(action='close')",
           "expected_result": "The window is closed"
         }
       ],
@@ -26358,7 +26362,7 @@
         "new_state": "string - Either 'open' or 'closed' after the action"
       },
       "source": "app_registry",
-      "sourceFile": "system/toggle_circos_genome_plotter.yaml",
+      "sourceFile": "system/toggle_circular_genome_plotter.yaml",
       "isBuiltIn": true,
       "isExternal": false,
       "execution_type": "built-in",
@@ -26367,7 +26371,7 @@
         "method": "toggleCircosGenomePlotter"
       },
       "builtin": {
-        "name": "toggle_circos_genome_plotter",
+        "name": "toggle_circular_genome_plotter",
         "method": "toggleCircosGenomePlotter",
         "category": "system",
         "type": "built-in",
@@ -52285,15 +52289,16 @@
         "source": "builtin_tools_map"
       }
     },
-    "get_circos_settings": {
-      "name": "get_circos_settings",
+    "get_circular_genome_settings": {
+      "name": "get_circular_genome_settings",
       "version": "1.0.0",
-      "description": "Read live Circos circular genome plot settings, track availability, WIG names, zoom, chromosome order and colors. Does not open or focus a closed window. Use set_circos_settings to change plot parameters.",
+      "description": "Read live circular genome plot (Circos-style) settings, track availability, WIG names, zoom, chromosome order and colors. Does not open or focus a closed window. Use set_circular_genome_settings to change plot parameters.",
       "category": "system",
       "subcategory": "interface_controls",
       "keywords": [
         "circos",
         "circular genome plot",
+        "circular genome plotter",
         "circos plot",
         "plot parameters",
         "plot settings",
@@ -52329,8 +52334,8 @@
       },
       "sample_usages": [
         {
-          "user_query": "Which tracks are available in the current Circos plot?",
-          "tool_call": "get_circos_settings()",
+          "user_query": "Which tracks are available in the current circular genome plot?",
+          "tool_call": "get_circular_genome_settings()",
           "expected_result": "The window state, active settings and available tracks."
         }
       ],
@@ -52340,7 +52345,7 @@
         "settings": "Current plot parameters when open"
       },
       "source": "app_registry",
-      "sourceFile": "system/get_circos_settings.yaml",
+      "sourceFile": "system/get_circular_genome_settings.yaml",
       "isBuiltIn": true,
       "isExternal": false,
       "execution_type": "built-in",
@@ -52349,7 +52354,7 @@
         "method": "getCircosSettings"
       },
       "builtin": {
-        "name": "get_circos_settings",
+        "name": "get_circular_genome_settings",
         "method": "getCircosSettings",
         "category": "system",
         "type": "built-in",
@@ -53325,10 +53330,10 @@
         "source": "builtin_tools_map"
       }
     },
-    "set_circos_settings": {
-      "name": "set_circos_settings",
+    "set_circular_genome_settings": {
+      "name": "set_circular_genome_settings",
       "version": "1.0.0",
-      "description": "Adjust Circos circular genome plot parameters in one validated patch. Opens the source window's plotter if closed. Send only fields to change. Use get_circos_settings for exact chromosome and WIG names. Reset runs first, then theme (replaces palette and color overrides), then explicit overrides. Colors use #RRGGBB. This changes the figure, never genome data or files.",
+      "description": "Adjust circular genome plot (Circos-style) parameters in one validated patch. Opens the source window's plotter if closed. Send only fields to change. Use get_circular_genome_settings for exact chromosome and WIG names. Reset runs first, then theme (replaces palette and color overrides), then explicit overrides. Colors use #RRGGBB. This changes the figure, never genome data or files.",
       "category": "system",
       "subcategory": "interface_controls",
       "keywords": [
@@ -53626,8 +53631,8 @@
       },
       "sample_usages": [
         {
-          "user_query": "Use the ocean palette, show ticks and put the Circos legend at bottom left.",
-          "tool_call": "set_circos_settings(theme='ocean', showTicks=true, legendPosition='bottom-left')",
+          "user_query": "Use the ocean palette, show ticks and put the plot legend at bottom left.",
+          "tool_call": "set_circular_genome_settings(theme='ocean', showTicks=true, legendPosition='bottom-left')",
           "expected_result": "The plot redraws and returns the applied settings."
         }
       ],
@@ -53636,7 +53641,7 @@
         "settings": "Effective plot settings, including explicit overrides"
       },
       "source": "app_registry",
-      "sourceFile": "system/set_circos_settings.yaml",
+      "sourceFile": "system/set_circular_genome_settings.yaml",
       "isBuiltIn": true,
       "isExternal": false,
       "execution_type": "built-in",
@@ -53645,7 +53650,7 @@
         "method": "setCircosSettings"
       },
       "builtin": {
-        "name": "set_circos_settings",
+        "name": "set_circular_genome_settings",
         "method": "setCircosSettings",
         "category": "system",
         "type": "built-in",
@@ -54124,18 +54129,21 @@
         "source": "builtin_tools_map"
       }
     },
-    "toggle_circos_genome_plotter": {
-      "name": "toggle_circos_genome_plotter",
+    "toggle_circular_genome_plotter": {
+      "name": "toggle_circular_genome_plotter",
       "version": "1.0.0",
-      "description": "Open, close, or toggle the Circos Genome Plotter for the target genome window.",
+      "description": "Open, close, or toggle the Circular Genome Plotter (Circos-style ring plot) for the target genome window.",
       "category": "system",
       "subcategory": "interface_controls",
       "keywords": [
+        "circular genome plotter",
+        "circular genome plot",
         "circos genome plotter",
         "circos window",
         "open circos",
         "close circos",
-        "环形基因组图"
+        "环形基因组图",
+        "环图绘制"
       ],
       "priority": 1,
       "execution": {
@@ -54165,13 +54173,13 @@
       },
       "sample_usages": [
         {
-          "user_query": "Open the Circos Genome Plotter window",
-          "tool_call": "toggle_circos_genome_plotter(action='open')",
+          "user_query": "Open the Circular Genome Plotter window",
+          "tool_call": "toggle_circular_genome_plotter(action='open')",
           "expected_result": "The window is open"
         },
         {
-          "user_query": "Close the Circos Genome Plotter window",
-          "tool_call": "toggle_circos_genome_plotter(action='close')",
+          "user_query": "Close the Circular Genome Plotter window",
+          "tool_call": "toggle_circular_genome_plotter(action='close')",
           "expected_result": "The window is closed"
         }
       ],
@@ -54180,7 +54188,7 @@
         "new_state": "string - Either 'open' or 'closed' after the action"
       },
       "source": "app_registry",
-      "sourceFile": "system/toggle_circos_genome_plotter.yaml",
+      "sourceFile": "system/toggle_circular_genome_plotter.yaml",
       "isBuiltIn": true,
       "isExternal": false,
       "execution_type": "built-in",
@@ -54189,7 +54197,7 @@
         "method": "toggleCircosGenomePlotter"
       },
       "builtin": {
-        "name": "toggle_circos_genome_plotter",
+        "name": "toggle_circular_genome_plotter",
         "method": "toggleCircosGenomePlotter",
         "category": "system",
         "type": "built-in",
@@ -57667,7 +57675,7 @@
       "source": "builtin_tools_map"
     },
     {
-      "name": "get_circos_settings",
+      "name": "get_circular_genome_settings",
       "method": "getCircosSettings",
       "category": "system",
       "type": "built-in",
@@ -57677,7 +57685,7 @@
       "source": "builtin_tools_map"
     },
     {
-      "name": "set_circos_settings",
+      "name": "set_circular_genome_settings",
       "method": "setCircosSettings",
       "category": "system",
       "type": "built-in",
@@ -57687,7 +57695,7 @@
       "source": "builtin_tools_map"
     },
     {
-      "name": "toggle_circos_genome_plotter",
+      "name": "toggle_circular_genome_plotter",
       "method": "toggleCircosGenomePlotter",
       "category": "system",
       "type": "built-in",
@@ -59599,8 +59607,8 @@
       "isExternal": false,
       "source": "builtin_tools_map"
     },
-    "get_circos_settings": {
-      "name": "get_circos_settings",
+    "get_circular_genome_settings": {
+      "name": "get_circular_genome_settings",
       "method": "getCircosSettings",
       "category": "system",
       "type": "built-in",
@@ -59609,8 +59617,8 @@
       "isExternal": false,
       "source": "builtin_tools_map"
     },
-    "set_circos_settings": {
-      "name": "set_circos_settings",
+    "set_circular_genome_settings": {
+      "name": "set_circular_genome_settings",
       "method": "setCircosSettings",
       "category": "system",
       "type": "built-in",
@@ -59619,8 +59627,8 @@
       "isExternal": false,
       "source": "builtin_tools_map"
     },
-    "toggle_circos_genome_plotter": {
-      "name": "toggle_circos_genome_plotter",
+    "toggle_circular_genome_plotter": {
+      "name": "toggle_circular_genome_plotter",
       "method": "toggleCircosGenomePlotter",
       "category": "system",
       "type": "built-in",

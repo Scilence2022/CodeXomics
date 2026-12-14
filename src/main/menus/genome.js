@@ -555,7 +555,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
       label: 'Tools',
       submenu: [
         {
-          label: 'Circos Genome Plotter',
+          label: 'Circular Genome Plotter',
           accelerator: 'CmdOrCtrl+Alt+C',
           click: () => {
             deps.createCircosWindow();

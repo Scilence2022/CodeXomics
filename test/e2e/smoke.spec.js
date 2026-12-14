@@ -121,7 +121,7 @@ async function verifyAnalysisWindowControls(app, genomeView) {
       ([tool, params]) => window.genomeBrowser.chatManager.executeToolByName(tool, params),
       [name, input]
     );
-  await expect(plotSettings('get_circos_settings')).resolves.toMatchObject({ success: true, state: 'closed' });
+  await expect(plotSettings('get_circular_genome_settings')).resolves.toMatchObject({ success: true, state: 'closed' });
   expect(plotterCount()).toBe(0);
   const patch = {
     theme: 'ocean',
@@ -157,7 +157,7 @@ async function verifyAnalysisWindowControls(app, genomeView) {
     chromosomeColors: [{ chromosome: 'SMOKE', color: '#abcd12' }],
   };
   const gene = { track: 'tRNA', color: '#fedcba', enabled: false };
-  const changed = await plotSettings('set_circos_settings', { ...patch, geneTracks: [gene] });
+  const changed = await plotSettings('set_circular_genome_settings', { ...patch, geneTracks: [gene] });
   expect(changed).toMatchObject({ success: true, source: 'genome', computedWindowSize: 2000, settings: patch });
   expect(changed.settings.geneTracks).toContainEqual(gene);
   const plot = app.windows().find(page => page.url().endsWith('/circos-plotter.html'));
@@ -168,24 +168,24 @@ async function verifyAnalysisWindowControls(app, genomeView) {
   await expect(plot.locator('#zoomValue')).toHaveText('150%');
   await expect(plot.locator('#exportResolutionSelect')).toHaveValue('3');
   await plot.locator('#showTicksCheck').click();
-  await expect(plotSettings('get_circos_settings')).resolves.toMatchObject({
+  await expect(plotSettings('get_circular_genome_settings')).resolves.toMatchObject({
     settings: { ...patch, showTicks: false },
   });
-  await expect(plotSettings('set_circos_settings', { theme: 'sunset', radius: 317 })).resolves.toMatchObject({
+  await expect(plotSettings('set_circular_genome_settings', { theme: 'sunset', radius: 317 })).resolves.toMatchObject({
     success: false,
     error: expect.stringContaining('radius'),
   });
-  await expect(plotSettings('get_circos_settings')).resolves.toMatchObject({
+  await expect(plotSettings('get_circular_genome_settings')).resolves.toMatchObject({
     settings: { theme: 'ocean', radius: 310 },
   });
-  await expect(plotSettings('set_circos_settings', { reset: true, showLegend: false })).resolves.toMatchObject({
+  await expect(plotSettings('set_circular_genome_settings', { reset: true, showLegend: false })).resolves.toMatchObject({
     settings: { theme: 'scientific', radius: 250, zoom: 1, showLegend: false, renderingMode: 'canvas' },
   });
   await expect(plot.locator('canvas.circos-view')).toBeVisible();
-  expect(await action('toggle_circos_genome_plotter', 'open')).toMatchObject({ new_state: 'open' });
-  expect(await action('toggle_circos_genome_plotter', 'open')).toMatchObject({ new_state: 'open' });
+  expect(await action('toggle_circular_genome_plotter', 'open')).toMatchObject({ new_state: 'open' });
+  expect(await action('toggle_circular_genome_plotter', 'open')).toMatchObject({ new_state: 'open' });
   await expect.poll(plotterCount).toBe(1);
-  expect(await action('toggle_circos_genome_plotter', 'close')).toMatchObject({ new_state: 'closed' });
+  expect(await action('toggle_circular_genome_plotter', 'close')).toMatchObject({ new_state: 'closed' });
   await expect.poll(plotterCount).toBe(0);
 }
 

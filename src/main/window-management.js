@@ -263,7 +263,7 @@ function getCustomExternalToolsMenuItems() {
 
 function createCircosWindow() {
   setCircosWindowVisibility(getCurrentMainWindow(), 'open').catch(error => {
-    console.error('Failed to open Circos Genome Plotter:', error);
+    console.error('Failed to open Circular Genome Plotter:', error);
   });
 }
 
@@ -293,7 +293,7 @@ async function setCircosWindowVisibility(source, action) {
   if (contents.isDestroyed()) throw new Error('The source genome window is unavailable.');
   plotter ??= createCircosPlotter(source);
   await plotter.ready;
-  if (plotter.window.isDestroyed() || plotter.closing) throw new Error('The Circos plotter was closed while opening.');
+  if (plotter.window.isDestroyed() || plotter.closing) throw new Error('The circular genome plot window was closed while opening.');
   if (plotter.window.isMinimized()) plotter.window.restore();
   plotter.window.show();
   plotter.window.focus();
@@ -304,7 +304,7 @@ async function setCircosWindowVisibility(source, action) {
 async function accessCircosSettings(source, action, parameters = {}, deadline) {
   const now = Date.now();
   deadline = Number.isFinite(deadline) ? Math.min(deadline, now + 25000) : now + 25000;
-  if (deadline <= now) throw new Error('Circos settings timed out.');
+  if (deadline <= now) throw new Error('Circular genome plot settings timed out.');
   if (!['get', 'set'].includes(action)) throw new Error('Expected get or set.');
   if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) {
     throw new Error('Expected a plot settings object.');
@@ -316,10 +316,10 @@ async function accessCircosSettings(source, action, parameters = {}, deadline) {
     await setCircosWindowVisibility(source, 'open');
     plotter = circosWindows.get(contents);
   }
-  if (!plotter) throw new Error('The Circos window was closed.');
+  if (!plotter) throw new Error('The circular genome plot window was closed.');
   await plotter.ready;
   if (plotter.closing || !isWindowAtFile(plotter.window, 'circos-plotter.html')) {
-    throw new Error('The Circos window is no longer available.');
+    throw new Error('The circular genome plot window is no longer available.');
   }
   // Parse as data, including literal object keys such as "__proto__".
   const request = JSON.stringify({ action, parameters, deadline });
@@ -335,7 +335,7 @@ function createCircosPlotter(source) {
     minWidth: 1000,
     minHeight: 700,
     webPreferences: createSecureWebPreferences(),
-    title: 'Circos Genome Plotter - CodeXomics',
+    title: 'Circular Genome Plotter - CodeXomics',
     icon: path.join(__dirname, '..', 'assets', 'icon.png'),
     show: false,
   });

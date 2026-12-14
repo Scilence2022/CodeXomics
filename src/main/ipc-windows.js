@@ -165,7 +165,7 @@ function registerWindowsIpcHandlers({
         sent = true;
       }
 
-      // Also forward to Circos Genome Plotter window
+      // Also forward to the Circular Genome Plotter window
       const circosWindows = BrowserWindow.getAllWindows().filter(win => isWindowAtFile(win, 'circos-plotter.html'));
       for (const circosWindow of circosWindows) {
         circosWindow.webContents.send('sync-theme', themeData);

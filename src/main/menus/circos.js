@@ -12,7 +12,7 @@ function buildCircosPlotterMenuTemplate(circosWindow) {
       label: 'File',
       submenu: [
         action('Clear Plot', 'clear-plot', 'CmdOrCtrl+N'),
-        action('Open Circos Data…', 'open-data', 'CmdOrCtrl+O'),
+        action('Open Circular Genome Data…', 'open-data', 'CmdOrCtrl+O'),
         action('Load Current Genome', 'load-current'),
         { type: 'separator' },
         action('Save Plot Data (JSON)…', 'export-data', 'CmdOrCtrl+S'),
@@ -37,7 +37,7 @@ function buildCircosPlotterMenuTemplate(circosWindow) {
         action('Refresh', 'refresh', 'F5'),
       ],
     },
-    { label: 'Help', submenu: [action('Circos Plotter Help', 'help')] },
+    { label: 'Help', submenu: [action('Circular Genome Plotter Help', 'help')] },
   ];
   return template;
 }

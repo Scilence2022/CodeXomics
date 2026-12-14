@@ -15,7 +15,7 @@ function registerCircosIpcHandlers({
     handler =>
     async (event, ...args) => {
       const source = isMainFrameAtFile(event, genomePage) && getGenomeSender(event);
-      if (!source) return { success: false, error: 'Circos window controls require a registered genome window.' };
+      if (!source) return { success: false, error: 'Circular genome plot controls require a registered genome window.' };
       try {
         return await handler(source, ...args);
       } catch (error) {

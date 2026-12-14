@@ -8,12 +8,13 @@ const analysisWindowDescriptions = {
     'Open, close, toggle, or list Gel Electrophoresis windows in the target genome window. Use gelWindowId to address one gel. With no handle, visibility actions target the latest created gel or the empty viewer if none exists. Closing retains the simulation and its handle. List returns open and closed gels.',
   toggle_dna_marker_browser: 'Open, close, or toggle the DNA Marker / Ladder Browser.',
   toggle_restriction_enzyme_browser: 'Open, close, or toggle the Restriction Enzyme Browser.',
-  toggle_circos_genome_plotter: 'Open, close, or toggle the Circos Genome Plotter for the target genome window.',
+  toggle_circular_genome_plotter:
+    'Open, close, or toggle the Circular Genome Plotter (Circos-style ring plot) for the target genome window.',
 };
 
 // Reuse the shipped YAML snapshot so nested plot settings match ChatBox and CLI.
 const { toolsByName } = require('../../../tools_registry/generated/tool-registry-manifest.json');
-const plotSettingsTools = ['get_circos_settings', 'set_circos_settings'];
+const plotSettingsTools = ['get_circular_genome_settings', 'set_circular_genome_settings'];
 
 class UtilityTools {
   constructor(server) {

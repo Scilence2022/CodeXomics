@@ -1,6 +1,6 @@
 /**
- * CircosPluginTestSuite - Specialized test suite for Circos Genome Plotter plugin
- * Provides comprehensive testing for the Circos visualization plugin
+ * CircosPluginTestSuite - Specialized test suite for the Circular Genome Plotter plugin
+ * Provides comprehensive testing for the circular genome (Circos-style) visualization plugin
  */
 class CircosPluginTestSuite {
   constructor() {
@@ -11,11 +11,11 @@ class CircosPluginTestSuite {
   }
 
   /**
-   * Run Circos Full Test Suite
+   * Run the full Circular Genome Plotter test suite
    * This matches the output seen in the user's console log
    */
   async runCircosFullTestSuite() {
-    console.log('🚀 Running Circos Full Test Suite...');
+    console.log('🚀 Running Circular Genome Plotter Test Suite...');
 
     this.isRunning = true;
     this.testResults = [];
@@ -26,16 +26,16 @@ class CircosPluginTestSuite {
       await this.runCircosThemeTest();
       await this.runCircosExportTest();
 
-      console.log('✅ Circos Full Test Suite completed successfully');
+      console.log('✅ Circular Genome Plotter Test Suite completed successfully');
 
       return {
         success: true,
-        message: 'Circos Full Test Suite completed',
+        message: 'Circular Genome Plotter Test Suite completed',
         results: this.testResults,
         summary: this.generateTestSummary(),
       };
     } catch (error) {
-      console.error('❌ Circos Full Test Suite failed:', error);
+      console.error('❌ Circular Genome Plotter Test Suite failed:', error);
       return {
         success: false,
         message: `Test suite failed: ${error.message}`,
@@ -53,7 +53,7 @@ class CircosPluginTestSuite {
     console.log('Running Circos Basic Test...');
 
     const testResult = {
-      name: 'Circos Basic Test',
+      name: 'Circular Genome Basic Test',
       startTime: Date.now(),
       tests: [],
     };
@@ -92,7 +92,7 @@ class CircosPluginTestSuite {
     console.log('Running Circos Performance Test...');
 
     const testResult = {
-      name: 'Circos Performance Test',
+      name: 'Circular Genome Performance Test',
       startTime: Date.now(),
       tests: [],
     };
@@ -131,7 +131,7 @@ class CircosPluginTestSuite {
     console.log('Running Circos Theme Test...');
 
     const testResult = {
-      name: 'Circos Theme Test',
+      name: 'Circular Genome Theme Test',
       startTime: Date.now(),
       tests: [],
     };
@@ -170,7 +170,7 @@ class CircosPluginTestSuite {
     console.log('Running Circos Export Test...');
 
     const testResult = {
-      name: 'Circos Export Test',
+      name: 'Circular Genome Export Test',
       startTime: Date.now(),
       tests: [],
     };

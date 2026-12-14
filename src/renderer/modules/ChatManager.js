@@ -7467,9 +7467,9 @@ TOOL AVAILABILITY:
         'toggle_gel_electrophoresis',
         'toggle_dna_marker_browser',
         'toggle_restriction_enzyme_browser',
-        'toggle_circos_genome_plotter',
-        'get_circos_settings',
-        'set_circos_settings',
+        'toggle_circular_genome_plotter',
+        'get_circular_genome_settings',
+        'set_circular_genome_settings',
       ],
     };
 
@@ -7798,9 +7798,9 @@ ${coreTools}
       toggle_gel_electrophoresis: () => this.services.ui.toggleGelElectrophoresis(parameters),
       toggle_dna_marker_browser: () => this.services.ui.toggleDnaMarkerBrowser(parameters),
       toggle_restriction_enzyme_browser: () => this.services.ui.toggleRestrictionEnzymeBrowser(parameters),
-      get_circos_settings: () => this.getCircosSettings(parameters),
-      set_circos_settings: () => this.setCircosSettings(parameters),
-      toggle_circos_genome_plotter: () => this.services.ui.toggleCircosGenomePlotter(parameters),
+      get_circular_genome_settings: () => this.getCircosSettings(parameters),
+      set_circular_genome_settings: () => this.setCircosSettings(parameters),
+      toggle_circular_genome_plotter: () => this.services.ui.toggleCircosGenomePlotter(parameters),
 
       // Benchmark tools
       open_benchmark: () => this.openBenchmark(parameters),
@@ -8471,9 +8471,9 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       'simulate_gel_electrophoresis',
       'toggle_dna_marker_browser',
       'toggle_restriction_enzyme_browser',
-      'toggle_circos_genome_plotter',
-      'get_circos_settings',
-      'set_circos_settings',
+      'toggle_circular_genome_plotter',
+      'get_circular_genome_settings',
+      'set_circular_genome_settings',
     ];
 
     // Add plugin functions if available

@@ -1,14 +1,17 @@
-name: 'toggle_circos_genome_plotter'
+name: 'toggle_circular_genome_plotter'
 version: '1.0.0'
-description: 'Open, close, or toggle the Circos Genome Plotter for the target genome window.'
+description: 'Open, close, or toggle the Circular Genome Plotter (Circos-style ring plot) for the target genome window.'
 category: 'system'
 subcategory: 'interface_controls'
 keywords:
+  - 'circular genome plotter'
+  - 'circular genome plot'
   - 'circos genome plotter'
   - 'circos window'
   - 'open circos'
   - 'close circos'
   - '环形基因组图'
+  - '环图绘制'
 priority: 1
 execution:
   type: 'client'
@@ -26,11 +29,11 @@ parameters:
       enum: ['open', 'close', 'toggle']
   required: ['action']
 sample_usages:
-  - user_query: 'Open the Circos Genome Plotter window'
-    tool_call: "toggle_circos_genome_plotter(action='open')"
+  - user_query: 'Open the Circular Genome Plotter window'
+    tool_call: "toggle_circular_genome_plotter(action='open')"
     expected_result: 'The window is open'
-  - user_query: 'Close the Circos Genome Plotter window'
-    tool_call: "toggle_circos_genome_plotter(action='close')"
+  - user_query: 'Close the Circular Genome Plotter window'
+    tool_call: "toggle_circular_genome_plotter(action='close')"
     expected_result: 'The window is closed'
 returns:
   success: 'boolean - Whether the window action succeeded'

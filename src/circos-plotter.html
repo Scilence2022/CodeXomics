@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title data-i18n-copy>Circos Genome Plotter - CodeXomics</title>
+    <title data-i18n-copy>Circular Genome Plotter - CodeXomics</title>
     <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
 
     <!-- Synchronous Theme Loading -->
@@ -73,7 +73,7 @@
         />
         <path d="M5 12Q18 19 20 4M9 26Q11 15 28 14M6 10Q14 12 21 27" stroke-width="1.7" />
       </svg>
-      <h1 id="circosDataTitle" data-i18n-copy>Circos Genome Plotter</h1>
+      <h1 id="circosDataTitle" data-i18n-copy>Circular Genome Plotter</h1>
       <div class="toolbar">
         <button id="loadCurrentBtn" data-i18n-copy>
           <i class="fas fa-dna" aria-hidden="true"></i>Load Current Genome
@@ -120,7 +120,7 @@
     <div class="container">
       <main class="main-panel">
         <div class="circos-container" id="circosContainer">
-          <span id="loadingIndicator" data-i18n-copy>Initializing Circos Plot...</span>
+          <span id="loadingIndicator" data-i18n-copy>Initializing circular genome plot...</span>
         </div>
         <footer class="status-bar">
           <div class="status-indicator" role="status">
@@ -437,13 +437,13 @@
       </div>
     </template>
     <dialog id="circosHelp">
-      <h2 data-i18n-copy>Circos Genome Plotter</h2>
+      <h2 data-i18n-copy>Circular Genome Plotter</h2>
       <p data-i18n-copy>
         Load FASTA, GenBank, or annotations in the genome browser, then choose
         <strong data-i18n-copy>Load Current Genome</strong>.
       </p>
       <p data-i18n-copy>
-        Import Circos JSON or a table with <code>chromosome,start,end</code> columns. Table coordinates are zero-based
+        Import Circos-style JSON or a table with <code>chromosome,start,end</code> columns. Table coordinates are zero-based
         and end-exclusive.
       </p>
       <p data-i18n-copy>
