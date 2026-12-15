@@ -6,6 +6,19 @@ const PlasmidMapEngine = require('../../src/renderer/modules/PlasmidMapEngine.js
 const RestrictionEnzymeDatabase = require('../../src/renderer/modules/chat/services/RestrictionEnzymeDatabase.js');
 
 describe('PlasmidMapEngine', () => {
+  it('packs names across the angular seam by priority and flips lower arcs for readability', () => {
+    const items = [1, 2, 3].map(priority => ({
+      angle: priority === 1 ? 0.01 : 2 * Math.PI - 0.01, widthPx: 40, priority,
+    }));
+    const { placed, dropped } = PlasmidMapEngine.layoutArcLabels(items);
+    expect(placed.map(item => item.priority)).toEqual([3, 2]);
+    expect(dropped).toEqual([items[0]]);
+    expect(PlasmidMapEngine.arcTextPath(0, 0, 100, Math.PI / 2, 0.2).flipped).toBe(true);
+    expect(PlasmidMapEngine.arcTextPath(0, 0, 100, -Math.PI / 2, 0.2).flipped).toBe(false);
+    expect(PlasmidMapEngine.contrastTextColor('#fff')).toBe('#1f2937');
+    expect(PlasmidMapEngine.contrastTextColor('#113355')).toBe('#ffffff');
+  });
+
   it('computes sequence composition, MW, and circular sliding-window GC profile', () => {
     const stats = PlasmidMapEngine.computeSequenceStats('GGCCATAT');
     expect(stats.length).toBe(8);

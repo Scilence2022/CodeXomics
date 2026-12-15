@@ -130,6 +130,22 @@ class PlasmidView {
     return PlasmidView._sharedEnzymeDb;
   }
 
+  // Rings outside the backbone, listed from the backbone outward.
+  static TRACK_KEYS = Object.freeze(['features', 'primers', 'names', 'enzymes']);
+  static TRACK_LABELS = Object.freeze({
+    features: 'Features',
+    primers: 'Primers',
+    names: 'Names',
+    enzymes: 'Restriction sites',
+  });
+  static TRACK_GAP = 3;
+
+  static normalizeTrackOrder(order) {
+    const valid = Array.isArray(order) ? order.filter(key => PlasmidView.TRACK_KEYS.includes(key)) : [];
+    const unique = [...new Set(valid)];
+    return [...unique, ...PlasmidView.TRACK_KEYS.filter(key => !unique.includes(key))];
+  }
+
   static DISPLAY_TOGGLES = {
     showLabels: ['plasmidToggleLabels', true],
     showEnzymeLabels: ['plasmidToggleEnzymeLabels', true],
@@ -182,7 +198,7 @@ class PlasmidView {
     this._seqStatsCacheKey = null;
     this._seqStats = null;
     this._laneLayout = null;
-    this._primerMaxOuterR = 0;
+    this._outerContentR = 0;
     this._dragState = null;
     this._mapPan = null;
     this._rotationFrame = null;
@@ -249,9 +265,13 @@ class PlasmidView {
       'plasmidDigestArc',
       'plasmidMapConnectors',
       'plasmidMapFeatures',
+      'plasmidMapInlineLabels',
       'plasmidMapPrimers',
       'plasmidMapEnzymes',
+      'plasmidMapNames',
       'plasmidMapLabels',
+      'plasmidLabelStyle',
+      'plasmidTrackOrderList',
       'plasmidTooltip',
       'plasmidHoverCoord',
       'plasmidMapLegend',
@@ -335,6 +355,10 @@ class PlasmidView {
     }
     display.colorMode = settings?.colorMode === 'strand' ? 'strand' : 'type';
     this.colorMode = display.colorMode;
+    display.labelStyle = ['track', 'callout'].includes(settings?.labelStyle) ? settings.labelStyle : 'inline';
+    this.labelStyle = display.labelStyle;
+    display.trackOrder = PlasmidView.normalizeTrackOrder(settings?.trackOrder);
+    if (el.plasmidLabelStyle) el.plasmidLabelStyle.value = this.labelStyle;
     if (el.plasmidColorMode) el.plasmidColorMode.value = this.colorMode;
     if (el.plasmidMapLegendControls) el.plasmidMapLegendControls.hidden = !this.showLegend;
     if (!this.showLegend) el.plasmidEnzymeFilterPopover?.hidePopover?.();
@@ -343,6 +367,7 @@ class PlasmidView {
     if (el.plasmidMapHint) el.plasmidMapHint.hidden = !this.showHints;
     if (el.plasmidMapFooter) el.plasmidMapFooter.hidden = !this.showLegend && !this.showHints;
     this.displaySettings = display;
+    this.renderTrackOrderControls();
     this.figure.sync();
 
     if (this.active && this.circular) {
@@ -384,6 +409,17 @@ class PlasmidView {
     }
     el.plasmidColorMode?.addEventListener('change', event => {
       this.applyDisplaySettings({ ...this.displaySettings, colorMode: event.target.value }, { save: true });
+    });
+    el.plasmidLabelStyle?.addEventListener('change', event => {
+      this.applyDisplaySettings({ ...this.displaySettings, labelStyle: event.target.value }, { save: true });
+    });
+    el.plasmidTrackOrderList?.addEventListener('click', event => {
+      const button = event.target.closest?.('button[data-track-move]');
+      if (!button || button.disabled) return;
+      const { track, trackMove } = button.dataset;
+      this.moveTrack(track, Number(trackMove));
+      const row = el.plasmidTrackOrderList.querySelector(`li[data-track="${track}"]`);
+      (row?.querySelector(`button[data-track-move="${trackMove}"]:enabled`) || row?.querySelector('button:enabled'))?.focus();
     });
     el.plasmidResetDisplaySettings?.addEventListener('click', () => this.applyDisplaySettings({}, { save: true }));
 
@@ -731,7 +767,8 @@ class PlasmidView {
       this.pan.x += (anchor.x - PlasmidView.CENTER_X - this.pan.x) * ratio;
       this.pan.y += (anchor.y - PlasmidView.CENTER_Y - this.pan.y) * ratio;
     }
-    const densityChanged = this.labelLimit(zoom) !== this.labelLimit(this.zoom);
+    const densityChanged =
+      this.labelLimit(zoom) !== this.labelLimit(this.zoom) || this._nameScale(zoom) !== this._nameScale(this.zoom);
     this.zoom = zoom;
     if (densityChanged && this.active && this.circular) this.renderMapLayers();
     const el = this.elements;
@@ -751,6 +788,54 @@ class PlasmidView {
   labelLimit(zoom) {
     const capacity = Math.floor(428 / (Number(this.figure.options.Font) + 3)) + 1;
     return Math.min(capacity, Math.floor(18 * Math.max(1, zoom)));
+  }
+
+  // Names on the ring shrink slightly as the map is magnified so more of them fit.
+  _nameScale(zoom) {
+    return zoom >= 1.75 ? 0.72 : zoom >= 1.25 ? 0.85 : 1;
+  }
+
+  moveTrack(key, delta) {
+    const order = PlasmidView.normalizeTrackOrder(this.displaySettings?.trackOrder);
+    const from = order.indexOf(key);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= order.length) return;
+    [order[from], order[to]] = [order[to], order[from]];
+    this.applyDisplaySettings({ ...this.displaySettings, trackOrder: order }, { save: true });
+  }
+
+  renderTrackOrderControls() {
+    const list = this.elements.plasmidTrackOrderList;
+    if (!list) return;
+    const order = PlasmidView.normalizeTrackOrder(this.displaySettings?.trackOrder);
+    list.replaceChildren(
+      ...order.map((key, index) => {
+        const item = this.root.createElement('li');
+        item.className = 'plasmid-track-order-item';
+        item.dataset.track = key;
+        const name = this.root.createElement('span');
+        name.textContent = this._t(PlasmidView.TRACK_LABELS[key]);
+        const make = (delta, icon, hint, disabled) => {
+          const button = this.root.createElement('button');
+          button.type = 'button';
+          button.className = 'btn btn-sm';
+          button.dataset.track = key;
+          button.dataset.trackMove = String(delta);
+          button.disabled = disabled;
+          const label = this._t(hint, { track: this._t(PlasmidView.TRACK_LABELS[key]) });
+          button.title = label;
+          button.setAttribute('aria-label', label);
+          button.innerHTML = `<i class="fas ${icon}" aria-hidden="true"></i>`;
+          return button;
+        };
+        item.append(
+          name,
+          make(-1, 'fa-arrow-up', 'Move {{track}} closer to the backbone', index === 0),
+          make(1, 'fa-arrow-down', 'Move {{track}} away from the backbone', index === order.length - 1)
+        );
+        return item;
+      })
+    );
   }
 
   resetZoomAndPan() {
@@ -2033,6 +2118,32 @@ class PlasmidView {
     this.renderEnzymeList();
   }
 
+  createArcLabel({ angle, radius, halfSweep, text, font, fill }) {
+    const make = tag => this.root.createElementNS(PlasmidView.SVG_NS, tag);
+    const group = make('g');
+    const path = make('path');
+    path.id = `plasmid-label-arc-${this._pathSeq++}`;
+    path.setAttribute('fill', 'none');
+    const { d } = this.engine.arcTextPath(PlasmidView.CENTER_X, PlasmidView.CENTER_Y, radius, angle, halfSweep);
+    path.setAttribute('d', d);
+    const label = make('text');
+    label.setAttribute('text-anchor', 'middle');
+    label.setAttribute('dominant-baseline', 'central');
+    label.style.fontFamily = this.figure.family;
+    label.style.fontSize = font + 'px';
+    label.style.fontWeight = '600';
+    if (fill) label.style.fill = fill;
+    const content = make('textPath');
+    content.setAttribute('href', '#' + path.id);
+    content.setAttribute('startOffset', '50%');
+    content.setAttribute('textLength', this.engine.estimateTextWidth(text, font));
+    content.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+    content.textContent = text;
+    label.append(content);
+    group.append(path, label);
+    return group;
+  }
+
   renderMapLayers() {
     const el = this.elements;
     const seq = this.sequences?.[this.chromosome] || '';
@@ -2065,14 +2176,157 @@ class PlasmidView {
       node.style.fontFamily = this.figure.family;
     }
 
-    // 2. Lane packing for collision-free feature tracks
+    // 2. Track stack. Features, primers, names and restriction sites share the rings outside
+    // the backbone; `trackOrder` (inner → outer) decides how they are stacked.
     const visibleFeatures = this.features.filter(entry => !this.hiddenFeatureTypes.has(entry.type));
-    const laneLayout = this.engine.assignFeatureLanes(visibleFeatures, length, {
-      backboneR,
-      bandThickness: 12,
-      laneGap: 3.5,
+    const GAP = PlasmidView.TRACK_GAP;
+    const order = PlasmidView.normalizeTrackOrder(this.displaySettings?.trackOrder);
+    const trackNames = this.labelStyle !== 'callout';
+    const nameFont = Math.max(7, Number(Font) * this._nameScale(this.zoom));
+    this._pathSeq = 0;
+
+    const featureInfo = visibleFeatures.map(entry => {
+      const spans = PlasmidView.featureGlyphSpans(entry, length);
+      const primary = spans.reduce((best, span) => (span.span > best.span ? span : best));
+      return {
+        entry,
+        spans,
+        primary,
+        midPos0: (primary.start - 1 + primary.span / 2) % length,
+        color: this.getFeaturePaint(entry),
+      };
+    });
+
+    const laneOptions = { backboneR, bandThickness: 12, laneGap: 3.5 };
+    const defaultOuterBaseR = backboneR + 4;
+    const provisionalLanes = this.engine.assignFeatureLanes(visibleFeatures, length, laneOptions);
+
+    // Use the smallest possible feature radius to avoid a circular dependency when
+    // the names track precedes features. Never repeat a full inline name on the ring.
+    const nameCandidates = [];
+    const labelCandidates = [];
+    const inlineFont = Math.min(9.5, nameFont, provisionalLanes.thickness * 0.8);
+    if (this.showLabels) {
+      for (const [index, info] of featureInfo.entries()) {
+        const { entry, midPos0, color, primary } = info;
+        const selected = this.selectedFeature === entry.feature;
+        const style = this.figure.style(entry);
+        const manual = Number(style.Dx) || Number(style.Dy);
+        const lane = provisionalLanes.laneMap.get(index);
+        const angle = this.engine.baseToAngle(midPos0, length, rot);
+        const width = this.engine.estimateTextWidth(entry.shortName, inlineFont);
+        const sweep = Math.min(Math.PI, (primary.span / length) * 2 * Math.PI);
+        if (this.labelStyle === 'inline' && inlineFont >= 7 && !manual && lane && width + 16 <= lane.midR * sweep) {
+          info.inline = { angle, text: entry.shortName, font: inlineFont, halfSweep: sweep / 2 };
+          continue;
+        }
+        const target = trackNames && !manual ? nameCandidates : labelCandidates;
+        target.push({
+          kind: 'feature',
+          featureIndex: entry.index,
+          segment: primary.index,
+          text: entry.shortName.length > 22 ? `${entry.shortName.slice(0, 20)}…` : entry.shortName,
+          fullText: entry.label,
+          angle,
+          color: color.fill,
+          selected,
+          priority:
+            (selected ? 100000 : 0) +
+            (this.matchSet?.has(entry.index) ? 50000 : 0) +
+            (manual ? 20000 : 0) +
+            (entry.type === 'CDS' ? 400 : 150) +
+            (entry.totalLength / length) * 500,
+        });
+      }
+      if (this.showPrimers) {
+        this.primers.forEach((primer, idx) => {
+          const selected = primer.source.id != null && this.browser.selectedPrimer?.id === primer.source.id;
+          const target = trackNames ? nameCandidates : labelCandidates;
+          target.push({
+            kind: 'primer',
+            primerIndex: idx,
+            text: primer.name.length > 22 ? `${primer.name.slice(0, 20)}…` : primer.name,
+            fullText: primer.name,
+            angle: this.engine.baseToAngle((primer.start - 1 + primer.end) / 2, length, rot),
+            color: primer.color || (primer.strand === -1 ? '#0d9488' : '#7c3aed'),
+            selected,
+            priority: selected ? 95000 : 600,
+          });
+        });
+      }
+    }
+
+    const wantEnzymeBand = this.showEnzymes && this.enzymes.length > 0;
+    let laneLayout = null;
+    let primerLayout = null;
+    let namesLayout = { placed: [], dropped: [] };
+    let enzymeBand = null;
+    let cursor = backboneR;
+    order.forEach((track, trackIndex) => {
+      if (track === 'features') {
+        const outerBaseR = cursor > backboneR ? cursor + GAP : defaultOuterBaseR;
+        laneLayout =
+          outerBaseR === defaultOuterBaseR
+            ? provisionalLanes
+            : this.engine.assignFeatureLanes(visibleFeatures, length, { ...laneOptions, outerBaseR });
+        cursor = Math.max(cursor, laneLayout.maxOuterR);
+      } else if (track === 'primers') {
+        const hugging = trackIndex === 1 && order[0] === 'features';
+        const baseR = hugging || cursor <= backboneR ? defaultOuterBaseR : cursor + GAP;
+        const obstacles = [];
+        if (hugging && this.showPrimers && this.primers.length) {
+          for (const [visibleIndex, entry] of visibleFeatures.entries()) {
+            const lane = laneLayout.laneMap.get(visibleIndex);
+            if (lane && lane.outerR > backboneR) obstacles.push({ segments: entry.segments, outerR: lane.outerR });
+          }
+        }
+        primerLayout =
+          this.showPrimers && this.primers.length
+            ? this.engine.assignPrimerLanes(this.primers, length, {
+                baseR,
+                shaftWidth: 1.8,
+                barbHeight: 4.2,
+                laneGap: 2.8,
+                obstacleGap: 3,
+                obstacles,
+              })
+            : { laneMap: new Map(), laneCount: 0, maxOuterR: laneLayout?.maxOuterR ?? cursor };
+        if (this.showPrimers && this.primers.length) cursor = Math.max(cursor, primerLayout.maxOuterR);
+      } else if (track === 'names' && nameCandidates.length) {
+        const laneH = nameFont + 3.5;
+        const namesInnerR = cursor + GAP;
+        const enzymesOutside = wantEnzymeBand && order.indexOf('enzymes') > trackIndex ? 14 : 0;
+        const remaining = order.slice(trackIndex + 1);
+        const featureSpace = remaining.includes('features') ? provisionalLanes.maxOuterR - backboneR : 0;
+        const primerSpace = remaining.includes('primers') && this.showPrimers && this.primers.length ? 10 : 0;
+        const available = cy - 4 - enzymesOutside - featureSpace - primerSpace - namesInnerR;
+        const maxLanes = Math.min(2, Math.floor(available / laneH));
+        if (maxLanes < 1) {
+          // Keep labels within the exported viewBox even for very deep feature stacks.
+          labelCandidates.push(...nameCandidates);
+          nameCandidates.length = 0;
+          return;
+        }
+        const sized = nameCandidates.map(item => ({
+          ...item,
+          widthPx: this.engine.estimateTextWidth(item.text, nameFont) + 6,
+        }));
+        const result = this.engine.layoutArcLabels(sized, {
+          baseRadius: namesInnerR + laneH / 2,
+          laneStep: laneH,
+          maxLanes,
+          gapPx: 5,
+        });
+        const lanesUsed = result.placed.reduce((max, item) => Math.max(max, item.lane + 1), 0);
+        namesLayout = result;
+        if (lanesUsed) cursor = namesInnerR + lanesUsed * laneH;
+      } else if (track === 'enzymes' && wantEnzymeBand) {
+        enzymeBand = { innerR: cursor + 3, outerR: cursor + 12 };
+        cursor = enzymeBand.outerR;
+      }
     });
     this._laneLayout = laneLayout;
+    this._outerContentR = cursor;
 
     // 3. GC% ring (placed safely inside scale tick labels so they never overlap)
     const scaleLabelR = Math.max(48, Math.min(backboneR - 16, laneLayout.minInnerR - 10));
@@ -2153,15 +2407,24 @@ class PlasmidView {
     // 5. Directional feature arrows & splice connectors
     const featureFrag = this.root.createDocumentFragment();
     const connectorFrag = this.root.createDocumentFragment();
-    const labelCandidates = [];
-
-    for (const [visibleIndex, entry] of visibleFeatures.entries()) {
+    const inlineFrag = this.root.createDocumentFragment();
+    const anchors = new Map();
+    for (const [visibleIndex, info] of featureInfo.entries()) {
+      const { entry, color, spans, inline } = info;
       const lane = laneLayout.laneMap.get(visibleIndex);
       if (!lane) continue;
-      const color = this.getFeaturePaint(entry);
-      const isSelected = this.selectedFeature === entry.feature;
+      anchors.set(entry.index, lane);
+      if (inline) {
+        const group = this.createArcLabel({
+          ...inline,
+          radius: lane.midR,
+          fill: this.engine.contrastTextColor(color.fill),
+        });
+        group.dataset.feature = String(entry.index);
+        group.setAttribute('pointer-events', 'none');
+        inlineFrag.append(group);
+      }
       const map = { length, cx, cy, rot };
-      const spans = PlasmidView.featureGlyphSpans(entry, length);
       const headIndex = entry.direction === 'reverse' ? 0 : spans.length - 1;
       spans.forEach((segment, i) => {
         featureFrag.append(this.createMapFeatureGlyph(entry, segment, lane, map, color, i === headIndex));
@@ -2183,58 +2446,13 @@ class PlasmidView {
           }
         }
       });
-
-      // Compute midpoint angle of the feature (handling cross-origin features cleanly)
-      const primary = spans.reduce((best, span) => (span.span > best.span ? span : best));
-      const midPos0 = (primary.start - 1 + primary.span / 2) % length;
-
-      if (this.showLabels) {
-        labelCandidates.push({
-          kind: 'feature',
-          featureIndex: entry.index,
-          text: entry.shortName.length > 22 ? `${entry.shortName.slice(0, 20)}…` : entry.shortName,
-          fullText: entry.label,
-          angle: this.engine.baseToAngle(midPos0, length, rot),
-          anchorR: lane.outerR,
-          color: color.fill,
-          selected: isSelected,
-          priority:
-            (isSelected ? 100000 : 0) +
-            (this.matchSet?.has(entry.index) ? 50000 : 0) +
-            (this.figure.style(entry).Dy || this.figure.style(entry).Dx ? 20000 : 0) +
-            (entry.type === 'CDS' ? 400 : 150) +
-            (entry.totalLength / Math.max(1, length)) * 500,
-        });
-      }
     }
 
     el.plasmidMapFeatures?.replaceChildren(featureFrag);
+    el.plasmidMapInlineLabels?.replaceChildren(inlineFrag);
     el.plasmidMapConnectors?.replaceChildren(connectorFrag);
 
-    // 6. Bound primers overlay (outer-ring half-arrows hugging the DNA backbone,
-    // stepping outward only where they locally overlap outer-strand features)
-    const outerFeatureObstacles = [];
-    if (this.showPrimers && this.primers.length) {
-      for (const [visibleIndex, entry] of visibleFeatures.entries()) {
-        const lane = laneLayout.laneMap.get(visibleIndex);
-        if (lane && lane.outerR > backboneR) {
-          outerFeatureObstacles.push({ segments: entry.segments, outerR: lane.outerR });
-        }
-      }
-    }
-    const primerLayout =
-      this.showPrimers && this.primers.length
-        ? this.engine.assignPrimerLanes(this.primers, length, {
-            baseR: backboneR + 4,
-            shaftWidth: 1.8,
-            barbHeight: 4.2,
-            laneGap: 2.8,
-            obstacleGap: 3,
-            obstacles: outerFeatureObstacles,
-          })
-        : { laneMap: new Map(), laneCount: 0, maxOuterR: laneLayout.maxOuterR };
-    this._primerMaxOuterR = primerLayout.maxOuterR;
-
+    // 6. Bound primers and their labels
     if (el.plasmidMapPrimers) {
       el.plasmidMapPrimers.replaceChildren();
       if (this.showPrimers && this.primers.length) {
@@ -2266,31 +2484,50 @@ class PlasmidView {
           title.textContent = `${primer.name} (${dir === 'reverse' ? '−' : '+'}) · ${primer.start}–${primer.end}`;
           path.append(title);
           primerFrag.append(path);
-          if (this.showLabels) {
-            labelCandidates.push({
-              kind: 'primer',
-              primerIndex: idx,
-              text: primer.name.length > 22 ? `${primer.name.slice(0, 20)}…` : primer.name,
-              angle: this.engine.baseToAngle((primer.start - 1 + primer.end) / 2, length, rot),
-              anchorR: lane.outerR,
-              color,
-              selected,
-              priority: selected ? 95000 : 600,
-            });
-          }
         });
         el.plasmidMapPrimers.append(primerFrag);
       }
     }
 
+    const anchorLane = item =>
+      item.kind === 'primer' ? primerLayout.laneMap.get(item.primerIndex) : anchors.get(item.featureIndex);
+    for (const item of labelCandidates) item.anchorR = anchorLane(item).outerR;
+    const namesFrag = this.root.createDocumentFragment();
+    const leaders = this.root.createDocumentFragment();
+    for (const item of namesLayout.placed) {
+      const group = this.createArcLabel({ ...item, font: nameFont });
+      group.setAttribute('class', 'plasmid-callout plasmid-track-name');
+      group.classList.toggle('is-selected', item.selected);
+      group.setAttribute('aria-label', item.fullText);
+      if (item.kind === 'primer') group.dataset.primer = String(item.primerIndex);
+      else {
+        group.dataset.feature = String(item.featureIndex);
+        group.dataset.segment = String(item.segment);
+      }
+      const lane = anchorLane(item);
+      const outside = item.radius > lane.outerR;
+      const origin = this.engine.polarToCartesian(cx, cy, outside ? lane.outerR : lane.innerR, item.angle);
+      const end = this.engine.polarToCartesian(cx, cy, item.radius + (outside ? -1 : 1) * (nameFont / 2 + 1), item.angle);
+      const line = this.root.createElementNS(ns, 'line');
+      line.setAttribute('class', 'plasmid-leader-line');
+      line.style.setProperty('--plasmid-callout-color', item.color);
+      line.setAttribute('x1', origin.x);
+      line.setAttribute('y1', origin.y);
+      line.setAttribute('x2', end.x);
+      line.setAttribute('y2', end.y);
+      leaders.append(line);
+      namesFrag.append(group);
+    }
+    el.plasmidMapConnectors?.append(leaders);
+    el.plasmidMapNames?.replaceChildren(namesFrag);
+
     // 7. Restriction enzyme cut ticks & callout candidates
-    const outerContentR = Math.max(laneLayout.maxOuterR, primerLayout.maxOuterR);
     if (el.plasmidMapEnzymes) {
       el.plasmidMapEnzymes.replaceChildren();
       if (this.showEnzymes && this.enzymes.length) {
         const enzFrag = this.root.createDocumentFragment();
-        const tickInnerR = outerContentR + 3;
-        const tickOuterR = tickInnerR + 9;
+        const tickInnerR = enzymeBand.innerR;
+        const tickOuterR = enzymeBand.outerR;
         // Prioritize enzymes selected for digest + unique cutters + top visible enzymes
         const maxMapEnzymes = this.enzymePrefs?.maxMapEnzymes ?? 24;
         const sortedEnzymes = [...this.enzymes].sort((a, b) => {
@@ -2352,8 +2589,8 @@ class PlasmidView {
     if (el.plasmidMapLabels) {
       el.plasmidMapLabels.replaceChildren();
       if (el.plasmidLabelCount) el.plasmidLabelCount.hidden = true;
-      if (labelCandidates.length) {
-        const labelRadius = Math.max(outerContentR + 16, 174);
+      if (labelCandidates.length || namesLayout.dropped.length) {
+        const labelRadius = Math.max(cursor + 5, 174);
         const placed = this.engine.computeRadialLabels(labelCandidates, {
           cx,
           cy,
@@ -2366,13 +2603,13 @@ class PlasmidView {
           leftEdge: 8,
           rightEdge: 632,
         });
-        if (el.plasmidLabelCount && placed.length < labelCandidates.length) {
+        if (el.plasmidLabelCount && (placed.length < labelCandidates.length || namesLayout.dropped.length)) {
           el.plasmidLabelCount.hidden = false;
           el.plasmidLabelCount.textContent = this._t(
             'Showing {{shown}} of {{total}} labels. Search to prioritize matches.',
             {
-              shown: placed.length,
-              total: labelCandidates.length,
+              shown: placed.length + namesLayout.placed.length,
+              total: labelCandidates.length + nameCandidates.length,
             }
           );
         }
@@ -2389,7 +2626,7 @@ class PlasmidView {
           if (item.kind === 'feature') {
             this.figure.position(item, this.features[item.featureIndex]);
             g.dataset.feature = String(item.featureIndex);
-            g.dataset.segment = '0';
+            g.dataset.segment = String(item.segment);
           } else if (item.kind === 'enzyme') {
             g.dataset.enzyme = item.enzymeName;
             g.dataset.siteIndex = String(item.siteIndex);
@@ -2649,7 +2886,7 @@ class PlasmidView {
       el.setAttribute('d', '');
       return;
     }
-    const r = Math.max(this._laneLayout?.maxOuterR || PlasmidView.BACKBONE_R + 14, this._primerMaxOuterR || 0) + 5;
+    const r = (this._outerContentR || PlasmidView.BACKBONE_R + 14) + 5;
     const d = frag.segments
       .map(s =>
         this.engine.arcPath(

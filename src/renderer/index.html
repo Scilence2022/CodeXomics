@@ -2501,8 +2501,10 @@
                         <path id="plasmidDigestArc" class="plasmid-digest-arc"></path>
                         <g id="plasmidMapConnectors"></g>
                         <g id="plasmidMapFeatures"></g>
+                        <g id="plasmidMapInlineLabels"></g>
                         <g id="plasmidMapPrimers"></g>
                         <g id="plasmidMapEnzymes"></g>
+                        <g id="plasmidMapNames"></g>
                         <g id="plasmidMapLabels"></g>
                         <g id="plasmidMapActions" class="plasmid-map-actions"></g>
                         <g id="plasmidSelectionOverlay" class="plasmid-selection-overlay" aria-hidden="true">
@@ -6240,6 +6242,19 @@ Supported formats:
                 ><input id="plasmidToggleHints" type="checkbox" checked />
                 <span data-i18n-copy>Map navigation hints</span></label
               >
+            </div>
+            <div class="form-group">
+              <label for="plasmidLabelStyle" data-i18n-copy>Label layout</label>
+              <select id="plasmidLabelStyle" class="select">
+                <option value="inline" data-i18n-copy>Inside features when space allows</option>
+                <option value="track" data-i18n-copy>Names track</option>
+                <option value="callout" data-i18n-copy>Leader-line callouts</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label id="plasmidTrackOrderTitle" data-i18n-copy>Track order</label>
+              <ol id="plasmidTrackOrderList" class="plasmid-track-order" aria-labelledby="plasmidTrackOrderTitle"></ol>
+              <div class="help-text" data-i18n-copy>Listed from the backbone outward. Use the arrows to move a track inward or outward.</div>
             </div>
             <div class="form-group">
               <label for="plasmidColorMode" data-i18n-copy>Feature colors</label>
