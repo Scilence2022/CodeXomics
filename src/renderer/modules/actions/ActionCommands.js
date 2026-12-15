@@ -199,10 +199,10 @@ class ActionCommands {
         },
       },
 
-      // Open new tab function - ADDED FOR AI INTEGRATION
-      openNewTab: {
-        name: 'openNewTab',
-        description: 'Open a new tab window for parallel genome analysis',
+      // Open new view function - ADDED FOR AI INTEGRATION
+      openNewView: {
+        name: 'openNewView',
+        description: 'Open a new view window for parallel genome analysis',
         parameters: {
           type: 'object',
           properties: {
@@ -213,22 +213,22 @@ class ActionCommands {
               type: 'number',
               description: 'Center position (creates 2000bp range if start/end not provided)',
             },
-            geneName: { type: 'string', description: 'Gene name to open tab for (searches and focuses on gene)' },
-            title: { type: 'string', description: 'Custom title for the new tab (optional)' },
+            geneName: { type: 'string', description: 'Gene name to open view for (searches and focuses on gene)' },
+            title: { type: 'string', description: 'Custom title for the new view (optional)' },
           },
         },
       },
 
-      // Switch to tab function - ADDED FOR AI INTEGRATION
-      switchToTab: {
-        name: 'switchToTab',
-        description: 'Switch to a specific tab by ID, name, or index',
+      // Switch to view function - ADDED FOR AI INTEGRATION
+      switchToView: {
+        name: 'switchToView',
+        description: 'Switch to a specific view by ID, name, or index',
         parameters: {
           type: 'object',
           properties: {
-            tab_id: { type: 'string', description: 'Specific tab ID to switch to' },
-            tab_name: { type: 'string', description: 'Tab name/title to search for and switch to' },
-            tab_index: { type: 'number', description: 'Tab index (0-based) to switch to' },
+            view_id: { type: 'string', description: 'Specific view ID to switch to' },
+            view_name: { type: 'string', description: 'View name/title to search for and switch to' },
+            view_index: { type: 'number', description: 'View index (0-based) to switch to' },
           },
         },
       },
@@ -287,13 +287,13 @@ class ActionCommands {
         case 'get_clipboard_content':
           return manager.functionGetClipboardContent(parameters);
 
-        case 'openNewTab':
-        case 'open_new_tab':
-          return await manager.functionOpenNewTab(parameters);
+        case 'openNewView':
+        case 'open_new_view':
+          return await manager.functionOpenNewView(parameters);
 
-        case 'switchToTab':
-        case 'switch_to_tab':
-          return await manager.functionSwitchToTab(parameters);
+        case 'switchToView':
+        case 'switch_to_view':
+          return await manager.functionSwitchToView(parameters);
 
         default:
           throw new Error(`Unknown action function: ${functionName}`);

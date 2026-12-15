@@ -73,22 +73,29 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
-    this.builtInToolsMap.set('open_new_tab', {
-      method: 'openNewTab',
+    this.builtInToolsMap.set('list_views', {
+      method: 'listViews',
       category: 'navigation',
       type: 'built-in',
       priority: 1,
     });
 
-    this.builtInToolsMap.set('switch_to_tab', {
-      method: 'switchToTab',
+    this.builtInToolsMap.set('open_new_view', {
+      method: 'openNewView',
       category: 'navigation',
       type: 'built-in',
       priority: 1,
     });
 
-    this.builtInToolsMap.set('close_tab', {
-      method: 'closeTab',
+    this.builtInToolsMap.set('switch_to_view', {
+      method: 'switchToView',
+      category: 'navigation',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('close_view', {
+      method: 'closeView',
       category: 'navigation',
       type: 'built-in',
       priority: 1,
@@ -1139,22 +1146,22 @@ class BuiltInToolsIntegration {
     });
 
     // Multi-window Tools
-    this.builtInToolsMap.set('list_genome_windows', {
-      method: 'listGenomeWindows',
+    this.builtInToolsMap.set('list_genome_tabs', {
+      method: 'listGenomeTabs',
       category: 'navigation',
       type: 'built-in',
       priority: 1,
     });
 
-    this.builtInToolsMap.set('switch_active_window', {
-      method: 'switchActiveWindow',
+    this.builtInToolsMap.set('switch_genome_tab', {
+      method: 'switchGenomeTab',
       category: 'navigation',
       type: 'built-in',
       priority: 1,
     });
 
-    this.builtInToolsMap.set('run_on_windows', {
-      method: 'runOnWindows',
+    this.builtInToolsMap.set('run_on_tabs', {
+      method: 'runOnTabs',
       category: 'navigation',
       type: 'built-in',
       priority: 1,
@@ -1528,12 +1535,12 @@ class BuiltInToolsIntegration {
       /(比较|对比|跨|所有|多个|全部).*?(基因组|菌株|窗口|标签页)|(?:基因组|菌株|窗口).*?(对比|比较|差异)/i.test(query)
     ) {
       relevantTools.push({
-        name: 'run_on_windows',
+        name: 'run_on_tabs',
         confidence: 0.92,
         reason: 'Multi-genome / cross-window comparison keywords detected',
       });
       relevantTools.push({
-        name: 'list_genome_windows',
+        name: 'list_genome_tabs',
         confidence: 0.88,
         reason: 'Multi-genome window discovery keywords detected',
       });
@@ -1985,46 +1992,60 @@ class BuiltInToolsIntegration {
       });
     }
 
-    // Check for tab management patterns
-    // Patterns support: intermediate words (e.g., "switch to the analysis tab"),
-    // plural forms (tabs/windows), and prepositions (go to, switch to)
+    if (/\b(list|show|which|enumerate)\s+.*?\bviews?\b|(?:列出|显示|查看).*视图/i.test(query)) {
+      relevantTools.push({ name: 'list_views', confidence: 0.95, reason: 'List views within a genome tab' });
+    }
     if (
-      /\b(switch|change|activate|select|goto|go\s+to)\s+.*?\b(tabs?|windows?)\b/i.test(query) ||
-      /\b(tabs?|windows?)\s+(switch|change|activate|select)\b/i.test(query)
+      /\b(list|show|which|switch|activate|select|go\s+to)\s+.*?\btabs?\b|(?:列出|显示|查看|切换|激活|转到).*标签页/i.test(
+        query
+      )
+    ) {
+      relevantTools.push({ name: 'list_genome_tabs', confidence: 0.95, reason: 'Identify genome tabs' });
+      if (/\b(switch|activate|select|go\s+to)\b|切换|激活|转到/i.test(query)) {
+        relevantTools.push({ name: 'switch_genome_tab', confidence: 0.96, reason: 'Switch genome tabs' });
+      }
+    }
+
+    // Check for view management patterns
+    // Patterns support: intermediate words (e.g., "switch to the analysis view"),
+    // plural forms (views), and prepositions (go to, switch to)
+    if (
+      /\b(switch|change|activate|select|goto|go\s+to)\s+.*?\b(views?)\b/i.test(query) ||
+      /\b(views?)\s+(switch|change|activate|select)\b/i.test(query)
     ) {
       relevantTools.push({
-        name: 'switch_to_tab',
+        name: 'switch_to_view',
         confidence: 0.85,
-        reason: 'Tab switching keywords detected',
+        reason: 'View switching keywords detected',
       });
     }
 
-    // Check for new tab patterns
-    // Matches: "open a new tab", "open three new tabs", "create 2 new tabs",
-    // "new tabs for comparison", "open two tabs", "new tab"
+    // Check for new view patterns
+    // Matches: "open a new view", "open three new views", "create 2 new views",
+    // "new views for comparison", "open two views", "new view"
     if (
-      /\b(open|create)\s+.*?\b(tabs?|windows?)\b/i.test(query) ||
-      /\bnew\s+tabs?\b/i.test(query) ||
-      /\b(tabs?|windows?)\s+for\b/i.test(query)
+      /\b(open|create)\s+.*?\b(views?)\b/i.test(query) ||
+      /\bnew\s+views?\b/i.test(query) ||
+      /\b(views?)\s+for\b/i.test(query)
     ) {
       relevantTools.push({
-        name: 'open_new_tab',
+        name: 'open_new_view',
         confidence: 0.85,
-        reason: 'New tab keywords detected',
+        reason: 'New view keywords detected',
       });
     }
 
-    // Check for close tab patterns
-    // Matches: "close all tabs", "close the second tab", "close three tabs",
-    // "remove multiple tabs", "close tab"
+    // Check for close view patterns
+    // Matches: "close all views", "close the second view", "close three views",
+    // "remove multiple views", "close view"
     if (
-      /\b(close|remove|delete|dismiss)\s+.*?\b(tabs?|windows?)\b/i.test(query) ||
-      /\b(tabs?|windows?)\s+(close|remove|delete|dismiss)\b/i.test(query)
+      /\b(close|remove|delete|dismiss)\s+.*?\b(views?)\b/i.test(query) ||
+      /\b(views?)\s+(close|remove|delete|dismiss)\b/i.test(query)
     ) {
       relevantTools.push({
-        name: 'close_tab',
+        name: 'close_view',
         confidence: 0.85,
-        reason: 'Close tab keywords detected',
+        reason: 'Close view keywords detected',
       });
     }
 
@@ -2381,7 +2402,7 @@ class BuiltInToolsIntegration {
     if (
       /\b(open|close|show|hide|toggle|launch|display)\s+(settings?|config|preferences?|options?)\b/i.test(query) ||
       /\b(settings?|config|preferences?)\s+(modal|panel|window|dialog)\b/i.test(query) ||
-      /\b(llm\s+config|chatbox\s+settings|general\s+settings|track\s+settings|mcp\s+settings|agent\s+settings|multi[-\s]?agent\s+settings|tab\s+settings|search\s+settings|gene\s+detail\s+settings|external\s+tools?\s+settings|plugin\s+(management|settings)|literature\s+settings)\b/i.test(
+      /\b(llm\s+config|chatbox\s+settings|general\s+settings|track\s+settings|mcp\s+settings|agent\s+settings|multi[-\s]?agent\s+settings|view\s+settings|search\s+settings|gene\s+detail\s+settings|external\s+tools?\s+settings|plugin\s+(management|settings)|literature\s+settings)\b/i.test(
         query
       ) ||
       /\bconfigure\s+(llm|model|chat|agent|mcp|track|search|plugin)\b/i.test(query)
@@ -3236,15 +3257,15 @@ ${fileLoadingTools.map(tool => `- **${tool.name}**: Built-in ${tool.category} to
 - Use load_wig_tracks for track files (.wig, .bw, .bigwig, .bedgraph, .bdg)
 - Use load_operon_file for operon/regulatory files (.json, .csv, .txt)
 
-## 🧭 Built-in Navigation & Tab Management Tools
+## 🧭 Built-in Navigation & View Management Tools
 
 ${navigationTools.map(tool => `- **${tool.name}**: Built-in ${tool.category} tool`).join('\n')}
 
-**Tab Management Instructions:**
-- Use open_new_tab to create new analysis tabs for parallel workflows
-- Use switch_to_tab to navigate between existing tabs by ID, name, or index
-- Use close_tab to close tabs by ID, name, or index (cannot close the last remaining tab)
-- Use navigate_to_position to move within the current tab to specific genomic locations
+**View Management Instructions:**
+- Use open_new_view to create new analysis views for parallel workflows
+- Use switch_to_view to navigate between existing views by ID, name, or index
+- Use close_view to close views by ID, name, or index (cannot close the last remaining view)
+- Use navigate_to_position to move within the current view to specific genomic locations
 
 ## 🧬 Built-in Sequence Analysis Tools
 

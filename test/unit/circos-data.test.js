@@ -98,7 +98,7 @@ describe('Circos dataset boundaries', () => {
     const bridge = fs.readFileSync(path.join(__dirname, '../../src/renderer/modules/CircosGenomeBridge.js'), 'utf8');
     const genomeBrowser = {
       currentSequence: { a: 'aaaa' },
-      tabManager: { activeTabId: 'tab1' },
+      viewManager: { activeViewId: 'tab1' },
       navigationManager: { navigateToPosition: vi.fn(() => ({ success: true })) },
     };
     const glob = { genomeBrowser };
@@ -110,7 +110,7 @@ describe('Circos dataset boundaries', () => {
     genomeBrowser.currentSequence.a = 'tttt';
     expect(() => glob.circosGenome.navigate('1', { chromosome: 'a' })).toThrow('source genome changed');
     genomeBrowser.currentSequence.a = 'aaaa';
-    genomeBrowser.tabManager.activeTabId = 'tab2';
+    genomeBrowser.viewManager.activeViewId = 'tab2';
     expect(() => glob.circosGenome.navigate('1', { chromosome: 'a' })).toThrow('source genome changed');
   });
 });

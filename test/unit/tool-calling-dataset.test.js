@@ -40,10 +40,10 @@ const manifest = JSON.parse(
 const adapter = new DynamicToolsSnapshotAdapter(manifest, { agentSystemEnabled: false });
 
 describe('tool-calling dataset release pipeline', () => {
-  it('protects 171 active cases and the retired case from training leakage', () => {
+  it('protects 172 active cases and the retired case from training leakage', () => {
     const benchmarks = loadAutomaticBenchmarks();
-    expect(benchmarks).toHaveLength(172);
-    expect(loadAutomaticBenchmarks({ includeRetired: false })).toHaveLength(171);
+    expect(benchmarks).toHaveLength(173);
+    expect(loadAutomaticBenchmarks({ includeRetired: false })).toHaveLength(172);
     const retired = benchmarks.find(test => test.id === 'protein_auto_complex_02');
     expect(checkLeakage({ user_query: retired.normalizedPrompt, calls: [] }, benchmarks).passed).toBe(false);
   });
@@ -87,9 +87,9 @@ describe('tool-calling dataset release pipeline', () => {
       },
     });
     expect(
-      canonicalizeToolCall({ tool_name: 'remove_tab', parameters: { tab_name: 'Results' } }, manifest, adapter).call
+      canonicalizeToolCall({ tool_name: 'remove_view', parameters: { view_name: 'Results' } }, manifest, adapter).call
         .tool_name
-    ).toBe('close_tab');
+    ).toBe('close_view');
   });
 
   it('retains descriptions, defaults, examples, and source constraints in canonical schemas', () => {
@@ -172,7 +172,7 @@ describe('tool-calling dataset release pipeline', () => {
   });
 
   it('quarantines registry mutations and only marks conservative read-only calls stateless', () => {
-    expect(inferToolCallStatefulness({ tool_name: 'close_tab', parameters: {} }, adapter)).toMatchObject({
+    expect(inferToolCallStatefulness({ tool_name: 'close_view', parameters: {} }, adapter)).toMatchObject({
       stateful: true,
     });
     expect(inferToolCallStatefulness({ tool_name: 'export_fasta_sequence', parameters: {} }, adapter)).toMatchObject({

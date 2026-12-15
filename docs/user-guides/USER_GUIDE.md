@@ -1,5 +1,9 @@
 # CodeXomics User Guide
 
+## Genome tabs and views
+
+A **tab** holds an independent genome or plasmid. Use the top + button to open a genome tab. Detach a tab to work in a separate window. The + button below the header creates a **view** of the same genome. Each view keeps its own chromosome, position, tracks and highlights. Closing a view leaves the genome loaded. The last view stays open. Use Settings → General → Views to configure caching and position indicators.
+
 ## Table of Contents
 
 1. [Introduction](#introduction)

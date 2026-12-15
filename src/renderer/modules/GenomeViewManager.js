@@ -1,50 +1,52 @@
 /* global ipcRenderer */
 /**
- * TabManager - Chrome-style tab management for multi-genome analysis
- * Provides tab creation, switching, closing, and state isolation
+ * GenomeViewManager - Independent positions and display state within one genome tab
+ * Provides view creation, switching, closing, and state isolation
  */
-class TabManager {
+class GenomeViewManager {
   constructor(genomeBrowser) {
     this.genomeBrowser = genomeBrowser;
-    this.tabs = new Map(); // Store tab instances
-    this.activeTabId = null;
-    this.nextTabId = 1;
+    this.views = new Map(); // Store view instances
+    this.activeViewId = null;
+    this.nextViewId = 1;
 
     // Initialize UI elements
-    this.tabContainer = document.getElementById('tabContainer');
-    this.newTabButton = document.getElementById('newTabButton');
-    this.tabSettingsButton = document.getElementById('tabSettingsButton');
+    this.viewContainer = document.getElementById('viewContainer');
+    this.newViewButton = document.getElementById('newViewButton');
+    this.viewSettingsButton = document.getElementById('viewSettingsButton');
     this.toggleBannerButton = document.getElementById('toggleBannerButton');
     this.headerElement = document.querySelector('header.header');
     this.bannerCollapsed = localStorage.getItem('bannerCollapsed') === 'true';
 
     // Check if required elements exist
-    if (!this.tabContainer) {
-      console.error('TabManager: Required DOM element "tabContainer" not found');
+    if (!this.viewContainer) {
+      console.error('GenomeViewManager: Required DOM element "viewContainer" not found');
     }
-    if (!this.newTabButton) {
-      console.error('TabManager: Required DOM element "newTabButton" not found');
+    if (!this.newViewButton) {
+      console.error('GenomeViewManager: Required DOM element "newViewButton" not found');
     }
-    if (!this.tabSettingsButton) {
-      console.error('TabManager: Required DOM element "tabSettingsButton" not found');
+    if (!this.viewSettingsButton) {
+      console.error('GenomeViewManager: Required DOM element "viewSettingsButton" not found');
     }
     if (!this.toggleBannerButton) {
       console.warn(
-        'TabManager: Optional DOM element "toggleBannerButton" not found. Banner toggle functionality disabled.'
+        'GenomeViewManager: Optional DOM element "toggleBannerButton" not found. Banner toggle functionality disabled.'
       );
     }
     if (!this.headerElement) {
-      console.warn('TabManager: Optional DOM element "header.header" not found. Banner toggle functionality disabled.');
+      console.warn(
+        'GenomeViewManager: Optional DOM element "header.header" not found. Banner toggle functionality disabled.'
+      );
     }
 
-    // Tab state isolation
-    this.tabStates = new Map(); // Store individual tab states
+    // View state isolation
+    this.viewStates = new Map(); // Store individual view states
 
-    // Tab rendering cache system
-    this.tabCache = new Map(); // Store cached DOM content for each tab
+    // View rendering cache system
+    this.viewCache = new Map(); // Store cached DOM content for each view
     this.cacheSettings = {
       enabled: false, // Default to disabled
-      maxCacheSize: 10, // Maximum number of cached tabs
+      maxCacheSize: 10, // Maximum number of cached views
       cacheTimeout: 30 * 60 * 1000, // 30 minutes cache timeout
     };
 
@@ -70,7 +72,7 @@ class TabManager {
     this.resizableModalManager = null;
 
     this.initializeEventListeners();
-    this.initializeTabSettings();
+    this.initializeViewSettings();
     this.initializeModalManagers();
     this.initializePersistence();
 
@@ -100,7 +102,7 @@ class TabManager {
   }
 
   /**
-   * Deep copy trackSettings to ensure proper tab state isolation.
+   * Deep copy trackSettings to ensure proper view state isolation.
    * trackSettings has nested objects per track type (genes, reads, etc.)
    * that would share references with shallow spread copy.
    */
@@ -116,12 +118,12 @@ class TabManager {
   }
 
   /**
-   * Initialize event listeners for tab management
+   * Initialize event listeners for view management
    */
   initializeEventListeners() {
-    // New tab button
-    this.newTabButton.addEventListener('click', () => {
-      this.createNewTab();
+    // New view button
+    this.newViewButton.addEventListener('click', () => {
+      this.createNewView();
     });
 
     // Banner toggle button
@@ -141,28 +143,28 @@ class TabManager {
         switch (e.key) {
           case 't':
             e.preventDefault();
-            this.createNewTab();
+            this.createNewView();
             break;
           case 'w':
-            if (this.tabs.size > 1) {
+            if (this.views.size > 1) {
               e.preventDefault();
-              this.closeTab(this.activeTabId);
+              this.closeView(this.activeViewId);
             }
             break;
           case 'Tab':
             e.preventDefault();
-            this.switchToNextTab(e.shiftKey);
+            this.switchToNextView(e.shiftKey);
             break;
         }
       }
 
-      // Number keys for direct tab switching
+      // Number keys for direct view switching
       if ((e.ctrlKey || e.metaKey) && e.key >= '1' && e.key <= '9') {
         e.preventDefault();
-        const tabIndex = parseInt(e.key) - 1;
-        const tabIds = Array.from(this.tabs.keys());
-        if (tabIds[tabIndex]) {
-          this.switchToTab(tabIds[tabIndex]);
+        const viewIndex = parseInt(e.key) - 1;
+        const viewIds = Array.from(this.views.keys());
+        if (viewIds[viewIndex]) {
+          this.switchToView(viewIds[viewIndex]);
         }
       }
     });
@@ -186,7 +188,8 @@ class TabManager {
    */
   async initializePersistence() {
     if (!this.configManager) {
-      console.warn('ConfigManager not available, tab persistence disabled');
+      console.warn('ConfigManager not available, view persistence disabled');
+      this.createInitialView();
       return;
     }
 
@@ -195,142 +198,143 @@ class TabManager {
       await this.configManager.waitForInitialization();
 
       // Check if persistence is enabled
-      const tabSettings = await this.configManager.getTabSettings();
-      this.isPersistenceEnabled = tabSettings.persistTabStates !== false;
+      const viewSettings = await this.configManager.getViewSettings();
+      this.isPersistenceEnabled = viewSettings.persistViewStates !== false;
 
-      // Restore the values edited in the Tab Behavior Settings modal
-      this.applyStoredTabSettings(tabSettings);
+      // Restore the values edited in the View Behavior Settings modal
+      this.applyStoredViewSettings(viewSettings);
 
       if (this.isPersistenceEnabled) {
-        console.log('Tab persistence enabled');
+        console.log('View persistence enabled');
 
-        // Try to restore tabs from last session
-        if (tabSettings.restoreTabsOnStartup) {
-          await this.restoreSessionTabs();
+        // Try to restore views from last session
+        if (viewSettings.restoreViewsOnStartup) {
+          await this.restoreSessionViews();
         } else {
-          this.createInitialTab();
+          this.createInitialView();
         }
       } else {
-        console.log('Tab persistence disabled');
-        this.createInitialTab();
+        console.log('View persistence disabled');
+        this.createInitialView();
       }
     } catch (error) {
-      console.error('Failed to initialize tab persistence:', error);
-      this.createInitialTab();
+      console.error('Failed to initialize view persistence:', error);
+      this.createInitialView();
     }
   }
 
   /**
    * Apply cache and position indicator settings persisted by a previous session
    */
-  applyStoredTabSettings(tabSettings) {
-    if (!tabSettings) return;
+  applyStoredViewSettings(viewSettings) {
+    if (!viewSettings) return;
 
-    if (tabSettings.cacheSettings) {
-      this.cacheSettings = { ...this.cacheSettings, ...tabSettings.cacheSettings };
+    if (viewSettings.cacheSettings) {
+      this.cacheSettings = { ...this.cacheSettings, ...viewSettings.cacheSettings };
     }
 
-    if (tabSettings.positionIndicatorSettings) {
+    if (viewSettings.positionIndicatorSettings) {
       this.positionIndicatorSettings = {
         ...this.positionIndicatorSettings,
-        ...tabSettings.positionIndicatorSettings,
+        ...viewSettings.positionIndicatorSettings,
       };
     }
   }
 
   /**
-   * Restore tabs from last session
+   * Restore views from last session
    */
-  async restoreSessionTabs() {
+  async restoreSessionViews() {
     try {
-      const lastSessionTabs = await this.configManager.getLastSessionTabs();
-      const tabStates = await this.configManager.getTabStates();
+      const lastSessionViews = await this.configManager.getLastSessionViews();
+      const viewStates = await this.configManager.getViewStates();
 
-      if (lastSessionTabs.length > 0) {
+      if (lastSessionViews.length > 0) {
         let restoredCount = 0;
 
-        for (const tabId of lastSessionTabs) {
-          const savedState = tabStates[tabId];
+        for (const viewId of lastSessionViews) {
+          const savedState = viewStates[viewId];
           if (savedState) {
-            await this.restoreTabFromState(tabId, savedState);
+            await this.restoreViewFromState(viewId, savedState);
             restoredCount++;
           }
         }
 
         if (restoredCount > 0) {
-          // Restore active tab
-          const activeTabId = await this.configManager.getActiveTab();
-          if (activeTabId && this.tabs.has(activeTabId)) {
-            this.switchToTab(activeTabId);
+          // Restore active view
+          const activeViewId = await this.configManager.getActiveView();
+          if (activeViewId && this.views.has(activeViewId)) {
+            this.switchToView(activeViewId);
           } else {
-            // Switch to first tab if active tab not found
-            const firstTab = Array.from(this.tabs.keys())[0];
-            if (firstTab) {
-              this.switchToTab(firstTab);
+            // Switch to first view if active view not found
+            const firstView = Array.from(this.views.keys())[0];
+            if (firstView) {
+              this.switchToView(firstView);
             }
           }
 
-          console.log(`Restored ${restoredCount} tabs from last session`);
+          console.log(`Restored ${restoredCount} views from last session`);
           return;
         }
       }
 
-      // If no tabs were restored, create initial tab
-      this.createInitialTab();
+      // If no views were restored, create initial view
+      this.createInitialView();
     } catch (error) {
-      console.error('Error restoring session tabs:', error);
-      this.createInitialTab();
+      console.error('Error restoring session views:', error);
+      this.createInitialView();
     }
   }
 
   /**
-   * Restore a specific tab from saved state
+   * Restore a specific view from saved state
    */
-  async restoreTabFromState(tabId, savedState) {
+  async restoreViewFromState(viewId, savedState) {
     try {
-      // Create tab element without navigating to it
-      const tabElement = this.createTabElement(tabId, savedState.title || 'Restored Tab');
-      this.tabs.set(tabId, tabElement);
-      this.refreshTabIndexBadges();
+      // Create view element without navigating to it
+      const viewElement = this.createViewElement(viewId, savedState.title || 'Restored View');
+      this.viewContainer.appendChild(viewElement);
+      this.views.set(viewId, viewElement);
+      this.refreshViewIndexBadges();
 
       // Store the saved state
-      this.tabStates.set(tabId, savedState);
+      this.viewStates.set(viewId, savedState);
 
-      // Update nextTabId to avoid conflicts
-      const tabNumber = parseInt(tabId.replace('tab-', ''));
-      if (tabNumber >= this.nextTabId) {
-        this.nextTabId = tabNumber + 1;
+      // Update nextViewId to avoid conflicts
+      const viewNumber = parseInt(viewId.replace('view-', ''));
+      if (viewNumber >= this.nextViewId) {
+        this.nextViewId = viewNumber + 1;
       }
 
-      console.log(`Tab ${tabId} restored: ${savedState.title}`);
+      console.log(`View ${viewId} restored: ${savedState.title}`);
     } catch (error) {
-      console.error(`Error restoring tab ${tabId}:`, error);
+      console.error(`Error restoring view ${viewId}:`, error);
     }
   }
 
   /**
-   * Create initial tab on startup
+   * Create initial view on startup
    */
-  createInitialTab() {
-    // Check if tab container exists before creating tab
-    if (!this.tabContainer) {
-      console.error('TabManager: tabContainer element not found. Tab functionality will be disabled.');
+  createInitialView() {
+    // Check if view container exists before creating view
+    if (!this.viewContainer) {
+      console.error('GenomeViewManager: viewContainer element not found. View functionality will be disabled.');
       return;
     }
-    this.createNewTab('Welcome');
+    this.createNewView('Welcome');
   }
 
   /**
-   * Create a new tab for the same genome at current or specified position
+   * Create a new view for the same genome at current or specified position
    */
-  createNewTab(title = null, specificPosition = null) {
-    // Check if tab container exists
-    if (!this.tabContainer) {
-      console.error('TabManager: Cannot create tab - tabContainer element not found');
+  createNewView(title = null, specificPosition = null) {
+    // Check if view container exists
+    if (!this.viewContainer) {
+      console.error('GenomeViewManager: Cannot create view - viewContainer element not found');
       return null;
     }
 
-    const tabId = `tab-${this.nextTabId++}`;
+    const viewId = `view-${this.nextViewId++}`;
 
     // Auto-generate title based on current position if not provided
     if (!title) {
@@ -344,106 +348,106 @@ class TabManager {
       }
     }
 
-    // Create tab element
-    const tabElement = this.createTabElement(tabId, title);
-    this.tabContainer.appendChild(tabElement);
+    // Create view element
+    const viewElement = this.createViewElement(viewId, title);
+    this.viewContainer.appendChild(viewElement);
 
-    // Create tab state inheriting current genome data
-    const tabState = this.createTabState(tabId, title, specificPosition);
-    this.tabs.set(tabId, tabElement);
-    this.tabStates.set(tabId, tabState);
-    this.refreshTabIndexBadges();
+    // Create view state inheriting current genome data
+    const viewState = this.createViewState(viewId, title, specificPosition);
+    this.views.set(viewId, viewElement);
+    this.viewStates.set(viewId, viewState);
+    this.refreshViewIndexBadges();
 
     // Apply position visualization immediately if we have position data
     if (specificPosition) {
-      this.updateTabPositionVisualization(
-        tabId,
+      this.updateViewPositionVisualization(
+        viewId,
         specificPosition.chromosome,
         specificPosition.start,
         specificPosition.end
       );
     } else if (this.genomeBrowser.currentChromosome && this.genomeBrowser.currentPosition) {
       // Use current browser position if no specific position provided
-      this.updateTabPositionVisualization(
-        tabId,
+      this.updateViewPositionVisualization(
+        viewId,
         this.genomeBrowser.currentChromosome,
         this.genomeBrowser.currentPosition.start + 1,
         this.genomeBrowser.currentPosition.end
       );
     }
 
-    // Switch to new tab
-    this.switchToTab(tabId);
+    // Switch to new view
+    this.switchToView(viewId);
 
-    console.log(`Created new tab: ${tabId} - ${title} (same genome, different position)`);
-    return tabId;
+    console.log(`Created new view: ${viewId} - ${title} (same genome, different position)`);
+    return viewId;
   }
 
   /**
-   * Create tab DOM element
+   * Create view DOM element
    */
-  createTabElement(tabId, title) {
-    const tab = document.createElement('div');
-    tab.className = 'genome-tab';
-    tab.dataset.tabId = tabId;
-    const tabIndex = this.tabs.has(tabId) ? Array.from(this.tabs.keys()).indexOf(tabId) : this.tabs.size;
+  createViewElement(viewId, title) {
+    const view = document.createElement('div');
+    view.className = 'genome-view';
+    view.dataset.viewId = viewId;
+    const viewIndex = this.views.has(viewId) ? Array.from(this.views.keys()).indexOf(viewId) : this.views.size;
 
-    tab.innerHTML = `
-            <span class="tab-index-badge" title="LLM tab_index ${tabIndex}" aria-label="LLM tab_index ${tabIndex}">${tabIndex}</span>
-            <span class="tab-title"></span>
-            <div class="tab-position-visualization">
+    view.innerHTML = `
+            <span class="view-index-badge" title="LLM view_index ${viewIndex}" aria-label="LLM view_index ${viewIndex}">${viewIndex}</span>
+            <span class="view-title"></span>
+            <div class="view-position-visualization">
                 <div class="chromosome-track" title="Chromosome position indicator">
                     <div class="position-indicator"></div>
                 </div>
             </div>
-            <button class="tab-close-button" title="Close tab">
+            <button class="view-close-button" title="Close view">
                 <i class="fas fa-times"></i>
             </button>
         `;
-    tab.querySelector('.tab-title').textContent = title;
+    view.querySelector('.view-title').textContent = title;
 
     // Add event listeners
-    tab.addEventListener('click', e => {
-      if (!e.target.closest('.tab-close-button')) {
-        this.switchToTab(tabId);
+    view.addEventListener('click', e => {
+      if (!e.target.closest('.view-close-button')) {
+        this.switchToView(viewId);
       }
     });
 
-    const closeButton = tab.querySelector('.tab-close-button');
+    const closeButton = view.querySelector('.view-close-button');
     closeButton.addEventListener('click', e => {
       e.stopPropagation();
-      this.closeTab(tabId);
+      this.closeView(viewId);
     });
 
     // Initialize position indicator with default visibility
-    this.initializeTabPositionVisualization(tab);
+    this.initializeViewPositionVisualization(view);
 
     // Apply animation setting
     if (this.positionIndicatorSettings.enableAnimations) {
-      tab.classList.add('animations-enabled');
+      view.classList.add('animations-enabled');
     }
 
-    return tab;
+    return view;
   }
 
   /**
-   * Refresh visible 0-based tab indexes used by LLM tab_index parameters.
+   * Refresh visible 0-based view indexes used by LLM view_index parameters.
    */
-  refreshTabIndexBadges() {
-    Array.from(this.tabs.entries()).forEach(([tabId, tabElement], index) => {
-      const badge = tabElement.querySelector('.tab-index-badge');
+  refreshViewIndexBadges() {
+    Array.from(this.views.entries()).forEach(([viewId, viewElement], index) => {
+      const badge = viewElement.querySelector('.view-index-badge');
       if (!badge) return;
       badge.textContent = String(index);
-      badge.title = `LLM tab_index ${index}`;
-      badge.setAttribute('aria-label', `LLM tab_index ${index}`);
-      tabElement.dataset.tabIndex = String(index);
+      badge.title = `LLM view_index ${index}`;
+      badge.setAttribute('aria-label', `LLM view_index ${index}`);
+      viewElement.dataset.viewIndex = String(index);
     });
   }
 
   /**
-   * Create tab state inheriting current genome data for position-based browsing
+   * Create view state inheriting current genome data for position-based browsing
    */
-  createTabState(tabId, title, specificPosition = null) {
+  createViewState(viewId, title, specificPosition = null) {
     // Inherit current genome data from the browser
     const currentGenome = this.genomeBrowser.currentSequence || null;
     const currentAnnotations = this.genomeBrowser.currentAnnotations || null;
@@ -491,12 +495,12 @@ class TabManager {
           };
 
     return {
-      id: tabId,
+      id: viewId,
       title: title,
       isActive: false,
       isLoading: false,
 
-      // Inherit genome data state from current browser (shared across all tabs)
+      // Inherit genome data state from current browser (shared across all views)
       genomeData: currentGenome,
       currentChromosome: currentChromosome,
       currentSequence: currentGenome,
@@ -504,7 +508,7 @@ class TabManager {
       currentVariants: currentVariants,
       currentPosition: position,
 
-      // Reference shared managers (these are shared across all tabs)
+      // Reference shared managers (these are shared across all views)
       readsManager: this.genomeBrowser.readsManager,
       currentWIGTracks: this.genomeBrowser.currentWIGTracks || {},
       wigTrackOrder: this.genomeBrowser.wigTrackOrder || [],
@@ -517,7 +521,7 @@ class TabManager {
       sidebarVisible: currentSidebarVisible,
       activeTrackTypes: currentTrackTypes,
 
-      // Track management state (independent per tab)
+      // Track management state (independent per view)
       trackVisibility: currentTrackVisibility,
       featureVisibility: currentFeatureVisibility,
       trackSettings: this.genomeBrowser.trackRenderer
@@ -527,38 +531,38 @@ class TabManager {
         ? new Map(this.genomeBrowser.trackRenderer.headerStates)
         : new Map(),
       trackOrder: this.getTrackOrder(), // Store track display order
-      trackSizes: {}, // Store track heights per tab
+      trackSizes: {}, // Store track heights per view
 
-      // History for navigation (start fresh for each tab)
+      // History for navigation (start fresh for each view)
       navigationHistory: [],
       historyIndex: -1,
 
-      // Positional region highlights (independent per tab, session-only)
+      // Positional region highlights (independent per view, session-only)
       highlights: [],
 
-      // Chat and AI state (start fresh for each tab)
+      // Chat and AI state (start fresh for each view)
       chatHistory: [],
       selectedGene: null,
       selectedRead: null,
 
-      // Sidebar state (independent per tab)
+      // Sidebar state (independent per view)
       sidebarPanels: {
         geneDetailsSection: { visible: false, content: null },
         primerDetailsSection: { visible: false, content: null },
         readDetailsSection: { visible: false, content: null },
         variantDetailsSection: { visible: false, content: null },
         searchResultsSection: { visible: false, content: null },
-        // Shown by default in the markup, so a new tab keeps whatever the user has now
+        // Shown by default in the markup, so a new view keeps whatever the user has now
         operonsSection: { visible: this.isSidebarSectionShown('operonsSection'), content: null },
       },
 
-      // Search results data (independent per tab)
+      // Search results data (independent per view)
       searchResults: [],
 
-      // "Operons in View" entries (independent per tab). A tab opened at the
+      // "Operons in View" entries (independent per view). A view opened at the
       // current window starts from what is on screen; any other position is
       // filled in when its gene track renders.
-      operonsInView: specificPosition ? [] : this.getActiveTabOperonsInView(),
+      operonsInView: specificPosition ? [] : this.getActiveViewOperonsInView(),
 
       // Created timestamp
       createdAt: new Date(),
@@ -567,285 +571,285 @@ class TabManager {
   }
 
   /**
-   * Switch to a specific tab
+   * Switch to a specific view
    */
-  switchToTab(tabId) {
-    if (!this.tabs.has(tabId)) return;
+  switchToView(viewId) {
+    if (!this.views.has(viewId) || this.activeViewId === viewId) return;
 
-    // Save current tab state if there's an active tab
-    if (this.activeTabId) {
-      this.saveCurrentTabState();
+    // Save current view state if there's an active view
+    if (this.activeViewId) {
+      this.saveCurrentViewState();
 
-      // Cache current tab content if caching is enabled
+      // Cache current view content if caching is enabled
       if (this.cacheSettings.enabled) {
-        this.cacheTabContent(this.activeTabId);
+        this.cacheViewContent(this.activeViewId);
       }
 
-      this.setTabActive(this.activeTabId, false);
+      this.setViewActive(this.activeViewId, false);
     }
 
-    // Switch to new tab
-    this.activeTabId = tabId;
-    this.setTabActive(tabId, true);
+    // Switch to new view
+    this.activeViewId = viewId;
+    this.setViewActive(viewId, true);
 
     // Try to restore from cache first, then fallback to full restore
-    if (this.cacheSettings.enabled && this.restoreFromCache(tabId)) {
-      console.log(`Restored tab ${tabId} from cache`);
+    if (this.cacheSettings.enabled && this.restoreFromCache(viewId)) {
+      console.log(`Restored view ${viewId} from cache`);
     } else {
-      // Restore tab state with full rendering
-      this.restoreTabState(tabId);
+      // Restore view state with full rendering
+      this.restoreViewState(viewId);
     }
 
     this.genomeBrowser.plasmidView?.refresh();
 
     // Update last accessed time and position visualization
-    const tabState = this.tabStates.get(tabId);
-    if (tabState) {
-      tabState.lastAccessedAt = new Date();
+    const viewState = this.viewStates.get(viewId);
+    if (viewState) {
+      viewState.lastAccessedAt = new Date();
 
-      // Update position visualization for the current tab
-      if (tabState.currentChromosome && tabState.currentPosition) {
-        this.updateTabPositionVisualization(
-          tabId,
-          tabState.currentChromosome,
-          tabState.currentPosition.start + 1,
-          tabState.currentPosition.end
+      // Update position visualization for the current view
+      if (viewState.currentChromosome && viewState.currentPosition) {
+        this.updateViewPositionVisualization(
+          viewId,
+          viewState.currentChromosome,
+          viewState.currentPosition.start + 1,
+          viewState.currentPosition.end
         );
       }
     }
 
-    // Persist active tab change if enabled
+    // Persist active view change if enabled
     if (this.isPersistenceEnabled && this.configManager) {
-      this.configManager.setActiveTab(tabId);
+      this.configManager.setActiveView(viewId);
     }
 
-    console.log(`Switched to tab: ${tabId}`);
+    console.log(`Switched to view: ${viewId}`);
   }
 
   /**
-   * Set tab active state in UI
+   * Set view active state in UI
    */
-  setTabActive(tabId, isActive) {
-    const tabElement = this.tabs.get(tabId);
-    if (tabElement) {
+  setViewActive(viewId, isActive) {
+    const viewElement = this.views.get(viewId);
+    if (viewElement) {
       if (isActive) {
-        tabElement.classList.add('active');
-        // Scroll tab into view if needed
-        this.scrollTabIntoView(tabElement);
+        viewElement.classList.add('active');
+        // Scroll view into view if needed
+        this.scrollViewIntoView(viewElement);
       } else {
-        tabElement.classList.remove('active');
+        viewElement.classList.remove('active');
       }
     }
 
-    // Update tab state
-    const tabState = this.tabStates.get(tabId);
-    if (tabState) {
-      tabState.isActive = isActive;
+    // Update view state
+    const viewState = this.viewStates.get(viewId);
+    if (viewState) {
+      viewState.isActive = isActive;
     }
   }
 
   /**
-   * Close a tab
+   * Close a view
    */
-  closeTab(tabId) {
-    if (!this.tabs.has(tabId)) return;
+  closeView(viewId) {
+    if (!this.views.has(viewId)) return;
 
-    // Prevent closing the last tab
-    if (this.tabs.size <= 1) {
-      console.log('Cannot close last tab');
+    // Prevent closing the last view
+    if (this.views.size <= 1) {
+      console.log('Cannot close last view');
       return;
     }
 
-    // Remove tab element
-    const tabElement = this.tabs.get(tabId);
-    if (tabElement) {
-      tabElement.remove();
+    // Remove view element
+    const viewElement = this.views.get(viewId);
+    if (viewElement) {
+      viewElement.remove();
     }
 
     // Clean up state and cache
-    this.tabs.delete(tabId);
-    this.tabStates.delete(tabId);
-    this.clearTabCache(tabId);
-    this.refreshTabIndexBadges();
+    this.views.delete(viewId);
+    this.viewStates.delete(viewId);
+    this.clearViewCache(viewId);
+    this.refreshViewIndexBadges();
 
     // Remove from persistent storage if enabled
     if (this.isPersistenceEnabled && this.configManager) {
-      this.configManager.removeTabState(tabId);
+      this.configManager.removeViewState(viewId);
     }
 
-    // If closing active tab, switch to another tab
-    if (this.activeTabId === tabId) {
-      const remainingTabIds = Array.from(this.tabs.keys());
-      if (remainingTabIds.length > 0) {
-        this.switchToTab(remainingTabIds[0]);
+    // If closing active view, switch to another view
+    if (this.activeViewId === viewId) {
+      const remainingViewIds = Array.from(this.views.keys());
+      if (remainingViewIds.length > 0) {
+        this.switchToView(remainingViewIds[0]);
       }
     }
 
-    console.log(`Closed tab: ${tabId}`);
+    console.log(`Closed view: ${viewId}`);
   }
 
   /**
-   * Switch to next/previous tab
+   * Switch to next/previous view
    */
-  switchToNextTab(reverse = false) {
-    const tabIds = Array.from(this.tabs.keys());
-    const currentIndex = tabIds.indexOf(this.activeTabId);
+  switchToNextView(reverse = false) {
+    const viewIds = Array.from(this.views.keys());
+    const currentIndex = viewIds.indexOf(this.activeViewId);
 
     if (currentIndex === -1) return;
 
     let nextIndex;
     if (reverse) {
-      nextIndex = currentIndex > 0 ? currentIndex - 1 : tabIds.length - 1;
+      nextIndex = currentIndex > 0 ? currentIndex - 1 : viewIds.length - 1;
     } else {
-      nextIndex = currentIndex < tabIds.length - 1 ? currentIndex + 1 : 0;
+      nextIndex = currentIndex < viewIds.length - 1 ? currentIndex + 1 : 0;
     }
 
-    this.switchToTab(tabIds[nextIndex]);
+    this.switchToView(viewIds[nextIndex]);
   }
 
   /**
-   * Save current genome browser state to active tab
+   * Save current genome browser state to active view
    */
-  saveCurrentTabState() {
-    if (!this.activeTabId) return;
+  saveCurrentViewState() {
+    if (!this.activeViewId) return;
 
-    const tabState = this.tabStates.get(this.activeTabId);
-    if (!tabState) return;
+    const viewState = this.viewStates.get(this.activeViewId);
+    if (!viewState) return;
 
     try {
-      // Save position-specific state (unique per tab)
-      tabState.currentChromosome = this.genomeBrowser.currentChromosome;
-      tabState.currentPosition = { ...this.genomeBrowser.currentPosition };
+      // Save position-specific state (unique per view)
+      viewState.currentChromosome = this.genomeBrowser.currentChromosome;
+      viewState.currentPosition = { ...this.genomeBrowser.currentPosition };
 
-      // Update shared data references (same across all tabs)
-      tabState.currentSequence = this.genomeBrowser.currentSequence;
-      tabState.currentAnnotations = this.genomeBrowser.currentAnnotations;
-      tabState.currentVariants = this.genomeBrowser.currentVariants;
-      tabState.currentWIGTracks = this.genomeBrowser.currentWIGTracks;
-      tabState.wigTrackOrder = this.genomeBrowser.wigTrackOrder || [];
-      tabState.loadedFiles = this.genomeBrowser.loadedFiles;
-      tabState.annotationTracks = this.genomeBrowser.annotationTracks;
+      // Update shared data references (same across all views)
+      viewState.currentSequence = this.genomeBrowser.currentSequence;
+      viewState.currentAnnotations = this.genomeBrowser.currentAnnotations;
+      viewState.currentVariants = this.genomeBrowser.currentVariants;
+      viewState.currentWIGTracks = this.genomeBrowser.currentWIGTracks;
+      viewState.wigTrackOrder = this.genomeBrowser.wigTrackOrder || [];
+      viewState.loadedFiles = this.genomeBrowser.loadedFiles;
+      viewState.annotationTracks = this.genomeBrowser.annotationTracks;
 
-      // Save UI state (independent per tab)
-      tabState.sidebarVisible = !document.getElementById('sidebar').classList.contains('hidden');
+      // Save UI state (independent per view)
+      viewState.sidebarVisible = !document.getElementById('sidebar').classList.contains('hidden');
 
-      // Save track management state (independent per tab)
-      tabState.trackVisibility = { ...this.genomeBrowser.trackVisibility };
-      tabState.visibleTracks = new Set(this.genomeBrowser.visibleTracks); // Save the entire Set including instances
-      tabState.featureVisibility = this.genomeBrowser.geneFilters
+      // Save track management state (independent per view)
+      viewState.trackVisibility = { ...this.genomeBrowser.trackVisibility };
+      viewState.visibleTracks = new Set(this.genomeBrowser.visibleTracks); // Save the entire Set including instances
+      viewState.featureVisibility = this.genomeBrowser.geneFilters
         ? { ...this.genomeBrowser.geneFilters }
         : { ...this.genomeBrowser.featureVisibility };
-      tabState.trackOrder = this.getTrackOrder();
+      viewState.trackOrder = this.getTrackOrder();
 
-      // Save track renderer states (independent per tab)
+      // Save track renderer states (independent per view)
       if (this.genomeBrowser.trackRenderer) {
-        tabState.trackSettings = this.deepCopyTrackSettings(this.genomeBrowser.trackRenderer.trackSettings);
-        tabState.headerStates = new Map(this.genomeBrowser.trackRenderer.headerStates);
+        viewState.trackSettings = this.deepCopyTrackSettings(this.genomeBrowser.trackRenderer.trackSettings);
+        viewState.headerStates = new Map(this.genomeBrowser.trackRenderer.headerStates);
       }
 
-      // Save selected items (unique per tab)
-      tabState.selectedGene = this.genomeBrowser.selectedGene;
-      tabState.selectedRead = this.genomeBrowser.selectedRead;
+      // Save selected items (unique per view)
+      viewState.selectedGene = this.genomeBrowser.selectedGene;
+      viewState.selectedRead = this.genomeBrowser.selectedRead;
 
-      // Save positional region highlights (unique per tab, session-only)
-      tabState.highlights = Array.isArray(this.genomeBrowser.highlights)
+      // Save positional region highlights (unique per view, session-only)
+      viewState.highlights = Array.isArray(this.genomeBrowser.highlights)
         ? this.genomeBrowser.highlights.map(h => ({ ...h }))
         : [];
 
-      // Save sidebar panel states (unique per tab)
-      this.saveSidebarPanelStates(tabState);
+      // Save sidebar panel states (unique per view)
+      this.saveSidebarPanelStates(viewState);
 
       console.log(
-        `Saved state for tab: ${this.activeTabId} at position ${tabState.currentChromosome}:${tabState.currentPosition.start}-${tabState.currentPosition.end}`
+        `Saved state for view: ${this.activeViewId} at position ${viewState.currentChromosome}:${viewState.currentPosition.start}-${viewState.currentPosition.end}`
       );
 
       // Persist to ConfigManager if enabled
-      this.persistTabState();
+      this.persistViewState();
     } catch (error) {
-      console.error('Error saving tab state:', error);
+      console.error('Error saving view state:', error);
     }
   }
 
   /**
-   * Restore genome browser state from tab
+   * Restore genome browser state from view
    */
-  restoreTabState(tabId) {
-    const tabState = this.tabStates.get(tabId);
-    if (!tabState) return;
+  restoreViewState(viewId) {
+    const viewState = this.viewStates.get(viewId);
+    if (!viewState) return;
 
     try {
-      // Restore position-specific state (unique per tab)
-      this.genomeBrowser.currentChromosome = tabState.currentChromosome;
-      this.genomeBrowser.currentPosition = { ...tabState.currentPosition };
+      // Restore position-specific state (unique per view)
+      this.genomeBrowser.currentChromosome = viewState.currentChromosome;
+      this.genomeBrowser.currentPosition = { ...viewState.currentPosition };
 
-      // Restore shared data (same across all tabs - ensure all tabs see latest data)
-      this.genomeBrowser.currentSequence = tabState.currentSequence;
-      this.genomeBrowser.currentAnnotations = tabState.currentAnnotations;
-      this.genomeBrowser.currentVariants = tabState.currentVariants;
-      this.genomeBrowser.currentWIGTracks = tabState.currentWIGTracks;
-      this.genomeBrowser.wigTrackOrder = tabState.wigTrackOrder || [];
-      this.genomeBrowser.loadedFiles = tabState.loadedFiles;
-      this.genomeBrowser.annotationTracks = tabState.annotationTracks || [];
+      // Restore shared data (same across all views - ensure all views see latest data)
+      this.genomeBrowser.currentSequence = viewState.currentSequence;
+      this.genomeBrowser.currentAnnotations = viewState.currentAnnotations;
+      this.genomeBrowser.currentVariants = viewState.currentVariants;
+      this.genomeBrowser.currentWIGTracks = viewState.currentWIGTracks;
+      this.genomeBrowser.wigTrackOrder = viewState.wigTrackOrder || [];
+      this.genomeBrowser.loadedFiles = viewState.loadedFiles;
+      this.genomeBrowser.annotationTracks = viewState.annotationTracks || [];
 
       // Restore UI state
       const sidebar = document.getElementById('sidebar');
-      if (tabState.sidebarVisible) {
+      if (viewState.sidebarVisible) {
         sidebar.classList.remove('hidden');
       } else {
         sidebar.classList.add('hidden');
       }
 
-      // Restore track management state (independent per tab)
-      if (tabState.trackVisibility) {
-        this.genomeBrowser.trackVisibility = { ...tabState.trackVisibility };
+      // Restore track management state (independent per view)
+      if (viewState.trackVisibility) {
+        this.genomeBrowser.trackVisibility = { ...viewState.trackVisibility };
       }
 
-      if (tabState.visibleTracks) {
+      if (viewState.visibleTracks) {
         // Restore the entire Set (includes instances like annotation_track_1)
-        this.genomeBrowser.visibleTracks = new Set(tabState.visibleTracks);
-      } else if (tabState.trackVisibility) {
+        this.genomeBrowser.visibleTracks = new Set(viewState.visibleTracks);
+      } else if (viewState.trackVisibility) {
         // Backward compatibility: build visibleTracks from trackVisibility object
         this.genomeBrowser.visibleTracks = new Set();
-        Object.entries(tabState.trackVisibility).forEach(([trackType, isVisible]) => {
+        Object.entries(viewState.trackVisibility).forEach(([trackType, isVisible]) => {
           if (isVisible) {
             const trackName = trackType === 'wig' ? 'wigTracks' : trackType;
             this.genomeBrowser.visibleTracks.add(trackName);
           }
         });
       }
-      if (tabState.featureVisibility) {
-        this.genomeBrowser.featureVisibility = { ...tabState.featureVisibility };
-        this.genomeBrowser.geneFilters = { ...tabState.featureVisibility }; // Keep in sync
+      if (viewState.featureVisibility) {
+        this.genomeBrowser.featureVisibility = { ...viewState.featureVisibility };
+        this.genomeBrowser.geneFilters = { ...viewState.featureVisibility }; // Keep in sync
       }
 
-      // Restore track renderer states (independent per tab)
-      if (this.genomeBrowser.trackRenderer && tabState.trackSettings) {
-        this.genomeBrowser.trackRenderer.trackSettings = this.deepCopyTrackSettings(tabState.trackSettings);
-        if (tabState.headerStates) {
+      // Restore track renderer states (independent per view)
+      if (this.genomeBrowser.trackRenderer && viewState.trackSettings) {
+        this.genomeBrowser.trackRenderer.trackSettings = this.deepCopyTrackSettings(viewState.trackSettings);
+        if (viewState.headerStates) {
           // Handle both Map and Object formats for backward compatibility
-          if (tabState.headerStates instanceof Map) {
-            this.genomeBrowser.trackRenderer.headerStates = new Map(tabState.headerStates);
-          } else if (typeof tabState.headerStates === 'object') {
+          if (viewState.headerStates instanceof Map) {
+            this.genomeBrowser.trackRenderer.headerStates = new Map(viewState.headerStates);
+          } else if (typeof viewState.headerStates === 'object') {
             // Convert from persisted object format back to Map
-            this.genomeBrowser.trackRenderer.headerStates = new Map(Object.entries(tabState.headerStates));
+            this.genomeBrowser.trackRenderer.headerStates = new Map(Object.entries(viewState.headerStates));
           }
         }
 
-        // Sync circular mode to NavigationManager for proper tab isolation
-        const circularMode = tabState.trackSettings?.genes?.circularMode || false;
+        // Sync circular mode to NavigationManager for proper view isolation
+        const circularMode = viewState.trackSettings?.genes?.circularMode || false;
         if (this.genomeBrowser.navigationManager) {
           this.genomeBrowser.navigationManager.setCircularMode(circularMode);
         }
       }
 
-      // Restore selected items (unique per tab)
-      this.genomeBrowser.selectedGene = tabState.selectedGene;
-      this.genomeBrowser.selectedRead = tabState.selectedRead;
+      // Restore selected items (unique per view)
+      this.genomeBrowser.selectedGene = viewState.selectedGene;
+      this.genomeBrowser.selectedRead = viewState.selectedRead;
 
-      // Restore positional region highlights (unique per tab, session-only).
+      // Restore positional region highlights (unique per view, session-only).
       // The subsequent refreshCurrentView() repaints them via displayGenomeView.
-      this.genomeBrowser.highlights = Array.isArray(tabState.highlights)
-        ? tabState.highlights.map(h => ({ ...h }))
+      this.genomeBrowser.highlights = Array.isArray(viewState.highlights)
+        ? viewState.highlights.map(h => ({ ...h }))
         : [];
 
       // Synchronize UI checkboxes with the restored visibility state
@@ -853,23 +857,23 @@ class TabManager {
         this.genomeBrowser.updateTrackVisibilityUI();
       }
 
-      // Restore sidebar panel states (unique per tab)
-      this.restoreSidebarPanelStates(tabState);
+      // Restore sidebar panel states (unique per view)
+      this.restoreSidebarPanelStates(viewState);
 
-      // Update chromosome selector to match tab state
+      // Update chromosome selector to match view state
       const chromosomeSelect = document.getElementById('chromosomeSelect');
-      if (chromosomeSelect && tabState.currentChromosome) {
-        chromosomeSelect.value = tabState.currentChromosome;
+      if (chromosomeSelect && viewState.currentChromosome) {
+        chromosomeSelect.value = viewState.currentChromosome;
       }
 
       // Update track visibility controls in UI
       this.updateTrackVisibilityControls();
 
       // Note: Track order is now handled directly by displayGenomeView
-      // which uses the tabState.trackOrder as its primary source of truth.
+      // which uses the viewState.trackOrder as its primary source of truth.
 
       // Refresh the display if there's genome data
-      if (tabState.currentSequence && tabState.currentChromosome) {
+      if (viewState.currentSequence && viewState.currentChromosome) {
         this.genomeBrowser.refreshCurrentView();
 
         // Update circular mode button after view refresh rebuilds the DOM
@@ -882,171 +886,174 @@ class TabManager {
       }
 
       console.log(
-        `Restored state for tab: ${tabId} at position ${tabState.currentChromosome}:${tabState.currentPosition.start}-${tabState.currentPosition.end}`
+        `Restored state for view: ${viewId} at position ${viewState.currentChromosome}:${viewState.currentPosition.start}-${viewState.currentPosition.end}`
       );
     } catch (error) {
-      console.error('Error restoring tab state:', error);
+      console.error('Error restoring view state:', error);
     }
   }
 
   /**
-   * Update tab title
+   * Update view title
    */
-  updateTabTitle(tabId, newTitle) {
-    const tabElement = this.tabs.get(tabId);
-    if (tabElement) {
-      const titleElement = tabElement.querySelector('.tab-title');
+  updateViewTitle(viewId, newTitle) {
+    const viewElement = this.views.get(viewId);
+    if (viewElement) {
+      const titleElement = viewElement.querySelector('.view-title');
       if (titleElement) {
         titleElement.textContent = newTitle;
       }
     }
 
-    const tabState = this.tabStates.get(tabId);
-    if (tabState) {
-      tabState.title = newTitle;
+    const viewState = this.viewStates.get(viewId);
+    if (viewState) {
+      viewState.title = newTitle;
     }
   }
 
   /**
-   * Update current tab title based on position (called when user navigates)
+   * Update current view title based on position (called when user navigates)
    * @param {string} chromosome - Chromosome name
    * @param {number} start - Start position (1-based)
    * @param {number} end - End position
    * @param {object} options - Optional parameters
    * @param {string} options.source - Navigation source: 'ruler', 'zoom', 'drag', 'navigation', etc.
    */
-  updateCurrentTabPosition(chromosome, start, end, options = {}) {
-    if (!this.activeTabId) return;
+  updateCurrentViewPosition(chromosome, start, end, options = {}) {
+    if (!this.activeViewId) return;
 
     const { source = 'unknown' } = options;
-    const tabState = this.tabStates.get(this.activeTabId);
+    const viewState = this.viewStates.get(this.activeViewId);
 
     // Check if current title is in gene name mode (mode 2)
-    const isGeneNameMode = tabState && tabState.title && tabState.title.startsWith('Gene: ');
+    const isGeneNameMode = viewState && viewState.title && viewState.title.startsWith('Gene: ');
 
     // Only override gene name titles when navigation comes from the ruler
     // For zoom, drag, and other navigation methods, preserve the gene name
     if (isGeneNameMode && source !== 'ruler') {
       // Update position in state but keep the gene name title
-      if (tabState) {
-        tabState.currentChromosome = chromosome;
-        tabState.currentPosition = { start, end };
-        tabState.lastAccessedAt = new Date();
+      if (viewState) {
+        viewState.currentChromosome = chromosome;
+        viewState.currentPosition = { start, end };
+        viewState.lastAccessedAt = new Date();
       }
 
       // Still update position visualization and cache
-      this.updateTabPositionVisualization(this.activeTabId, chromosome, start, end);
+      this.updateViewPositionVisualization(this.activeViewId, chromosome, start, end);
       if (this.cacheSettings.enabled) {
-        this.clearTabCache(this.activeTabId);
+        this.clearViewCache(this.activeViewId);
       }
-      this.updateCurrentTabTrackState();
+      this.updateCurrentViewTrackState();
 
-      console.log(`Preserved gene name title for tab ${this.activeTabId} during ${source} navigation`);
+      console.log(`Preserved gene name title for view ${this.activeViewId} during ${source} navigation`);
       return;
     }
 
     // Generate position-based title (mode 1)
     const positionTitle = `${chromosome}:${start.toLocaleString()}-${end.toLocaleString()}`;
 
-    // Update current tab title
-    this.updateTabTitle(this.activeTabId, positionTitle);
+    // Update current view title
+    this.updateViewTitle(this.activeViewId, positionTitle);
 
-    // Update tab state position
-    if (tabState) {
-      tabState.currentChromosome = chromosome;
-      tabState.currentPosition = { start, end };
-      tabState.lastAccessedAt = new Date();
+    // Update view state position
+    if (viewState) {
+      viewState.currentChromosome = chromosome;
+      viewState.currentPosition = { start, end };
+      viewState.lastAccessedAt = new Date();
     }
 
     // Update position visualization
-    this.updateTabPositionVisualization(this.activeTabId, chromosome, start, end);
+    this.updateViewPositionVisualization(this.activeViewId, chromosome, start, end);
 
-    // Clear cache for this tab since position changed
+    // Clear cache for this view since position changed
     if (this.cacheSettings.enabled) {
-      this.clearTabCache(this.activeTabId);
+      this.clearViewCache(this.activeViewId);
     }
 
-    // Also update track visibility and settings in tab state
-    this.updateCurrentTabTrackState();
+    // Also update track visibility and settings in view state
+    this.updateCurrentViewTrackState();
 
-    console.log(`Updated tab ${this.activeTabId} position to: ${positionTitle} (source: ${source})`);
+    console.log(`Updated view ${this.activeViewId} position to: ${positionTitle} (source: ${source})`);
   }
 
   /**
-   * Update current tab's track state when changes occur
+   * Update current view's track state when changes occur
    */
-  updateCurrentTabTrackState() {
-    if (!this.activeTabId) return;
+  updateCurrentViewTrackState() {
+    if (!this.activeViewId) return;
 
-    const tabState = this.tabStates.get(this.activeTabId);
-    if (!tabState) return;
+    const viewState = this.viewStates.get(this.activeViewId);
+    if (!viewState) return;
 
     try {
       // Update track visibility
       if (this.genomeBrowser.trackVisibility) {
-        tabState.trackVisibility = { ...this.genomeBrowser.trackVisibility };
+        viewState.trackVisibility = { ...this.genomeBrowser.trackVisibility };
       }
 
       if (this.genomeBrowser.visibleTracks) {
-        tabState.visibleTracks = new Set(this.genomeBrowser.visibleTracks);
+        viewState.visibleTracks = new Set(this.genomeBrowser.visibleTracks);
       }
 
       // Update feature visibility
       if (this.genomeBrowser.geneFilters) {
-        tabState.featureVisibility = { ...this.genomeBrowser.geneFilters };
+        viewState.featureVisibility = { ...this.genomeBrowser.geneFilters };
       } else if (this.genomeBrowser.featureVisibility) {
-        tabState.featureVisibility = { ...this.genomeBrowser.featureVisibility };
+        viewState.featureVisibility = { ...this.genomeBrowser.featureVisibility };
       }
 
       // Update track settings
       if (this.genomeBrowser.trackRenderer && this.genomeBrowser.trackRenderer.trackSettings) {
-        tabState.trackSettings = this.deepCopyTrackSettings(this.genomeBrowser.trackRenderer.trackSettings);
+        viewState.trackSettings = this.deepCopyTrackSettings(this.genomeBrowser.trackRenderer.trackSettings);
       }
 
       // Update track order - ensure we get the most current order
       const currentTrackOrder = this.getTrackOrder();
       // Only update if we actually got a valid order from DOM
       if (currentTrackOrder && currentTrackOrder.length > 0) {
-        tabState.trackOrder = currentTrackOrder;
-        console.log(`Updated track order for tab ${this.activeTabId}:`, currentTrackOrder);
+        viewState.trackOrder = currentTrackOrder;
+        console.log(`Updated track order for view ${this.activeViewId}:`, currentTrackOrder);
       } else {
-        console.log(`No tracks found in DOM for tab ${this.activeTabId}, keeping existing order:`, tabState.trackOrder);
+        console.log(
+          `No tracks found in DOM for view ${this.activeViewId}, keeping existing order:`,
+          viewState.trackOrder
+        );
       }
 
       // Update header states
       if (this.genomeBrowser.trackRenderer && this.genomeBrowser.trackRenderer.headerStates) {
-        tabState.headerStates = new Map(this.genomeBrowser.trackRenderer.headerStates);
+        viewState.headerStates = new Map(this.genomeBrowser.trackRenderer.headerStates);
       }
 
-      tabState.lastAccessedAt = new Date();
+      viewState.lastAccessedAt = new Date();
 
-      console.log(`Updated track state for tab: ${this.activeTabId}`);
+      console.log(`Updated track state for view: ${this.activeViewId}`);
     } catch (error) {
-      console.error('Error updating tab track state:', error);
+      console.error('Error updating view track state:', error);
     }
   }
 
   /**
-   * Create a new tab for a specific gene or position
+   * Create a new view for a specific gene or position
    */
-  createTabForPosition(chromosome, start, end, title = null) {
+  createViewForPosition(chromosome, start, end, title = null) {
     if (!title) {
       title = `${chromosome}:${start.toLocaleString()}-${end.toLocaleString()}`;
     }
 
     const specificPosition = { chromosome, start: start - 1, end }; // Convert to 0-based internally
-    return this.createNewTab(title, specificPosition);
+    return this.createNewView(title, specificPosition);
   }
 
   /**
-   * Create a new tab focused on a specific gene
+   * Create a new view focused on a specific gene
    */
-  createTabForGene(gene, padding = 500, title = null) {
+  createViewForGene(gene, padding = 500, title = null) {
     const newStart = Math.max(0, gene.start - padding);
     const newEnd = gene.end + padding;
     const finalTitle = title || `Gene: ${gene.name || gene.id || 'Unknown'}`;
 
-    return this.createTabForPosition(
+    return this.createViewForPosition(
       gene.chromosome || this.genomeBrowser.currentChromosome,
       newStart + 1,
       newEnd,
@@ -1055,56 +1062,56 @@ class TabManager {
   }
 
   /**
-   * Set tab loading state
+   * Set view loading state
    */
-  setTabLoading(tabId, isLoading) {
-    const tabElement = this.tabs.get(tabId);
-    if (tabElement) {
+  setViewLoading(viewId, isLoading) {
+    const viewElement = this.views.get(viewId);
+    if (viewElement) {
       if (isLoading) {
-        tabElement.classList.add('loading');
+        viewElement.classList.add('loading');
       } else {
-        tabElement.classList.remove('loading');
+        viewElement.classList.remove('loading');
       }
     }
 
-    const tabState = this.tabStates.get(tabId);
-    if (tabState) {
-      tabState.isLoading = isLoading;
+    const viewState = this.viewStates.get(viewId);
+    if (viewState) {
+      viewState.isLoading = isLoading;
     }
   }
 
   /**
-   * Scroll tab into view
+   * Scroll view into view
    */
-  scrollTabIntoView(tabElement) {
-    if (!tabElement) return;
+  scrollViewIntoView(viewElement) {
+    if (!viewElement) return;
 
-    const container = this.tabContainer;
+    const container = this.viewContainer;
     const containerRect = container.getBoundingClientRect();
-    const tabRect = tabElement.getBoundingClientRect();
+    const viewRect = viewElement.getBoundingClientRect();
 
-    if (tabRect.left < containerRect.left) {
-      container.scrollLeft -= containerRect.left - tabRect.left + 20;
-    } else if (tabRect.right > containerRect.right) {
-      container.scrollLeft += tabRect.right - containerRect.right + 20;
+    if (viewRect.left < containerRect.left) {
+      container.scrollLeft -= containerRect.left - viewRect.left + 20;
+    } else if (viewRect.right > containerRect.right) {
+      container.scrollLeft += viewRect.right - containerRect.right + 20;
     }
   }
 
   /**
-   * Get current active tab state
+   * Get current active view state
    */
-  getCurrentTabState() {
-    return this.tabStates.get(this.activeTabId);
+  getCurrentViewState() {
+    return this.viewStates.get(this.activeViewId);
   }
 
   /**
    * Handle track visibility change (called from UI)
    */
   onTrackVisibilityChanged() {
-    this.updateCurrentTabTrackState();
+    this.updateCurrentViewTrackState();
     // Clear cache since track state changed
-    if (this.cacheSettings.enabled && this.activeTabId) {
-      this.clearTabCache(this.activeTabId);
+    if (this.cacheSettings.enabled && this.activeViewId) {
+      this.clearViewCache(this.activeViewId);
     }
   }
 
@@ -1112,10 +1119,10 @@ class TabManager {
    * Handle track settings change (called from settings modals)
    */
   onTrackSettingsChanged() {
-    this.updateCurrentTabTrackState();
+    this.updateCurrentViewTrackState();
     // Clear cache since track settings changed
-    if (this.cacheSettings.enabled && this.activeTabId) {
-      this.clearTabCache(this.activeTabId);
+    if (this.cacheSettings.enabled && this.activeViewId) {
+      this.clearViewCache(this.activeViewId);
     }
   }
 
@@ -1123,27 +1130,27 @@ class TabManager {
    * Handle track order change specifically (called after drag & drop)
    */
   onTrackOrderChanged(newOrder) {
-    if (!this.activeTabId) return;
+    if (!this.activeViewId) return;
 
-    const tabState = this.tabStates.get(this.activeTabId);
-    if (!tabState) return;
+    const viewState = this.viewStates.get(this.activeViewId);
+    if (!viewState) return;
 
     try {
       // Normalize track order to ensure consistent keys (e.g. 'wig' -> 'wigTracks')
       const normalizedOrder = newOrder.map(type => this._trackTypeMap[type] || type);
 
       // Update track order immediately with the provided order
-      tabState.trackOrder = [...normalizedOrder];
-      tabState.lastAccessedAt = new Date();
+      viewState.trackOrder = [...normalizedOrder];
+      viewState.lastAccessedAt = new Date();
 
-      console.log(`Track order updated for tab ${this.activeTabId}:`, normalizedOrder);
+      console.log(`Track order updated for view ${this.activeViewId}:`, normalizedOrder);
 
       // Clear cache since track order changed
       if (this.cacheSettings.enabled) {
-        this.clearTabCache(this.activeTabId);
+        this.clearViewCache(this.activeViewId);
       }
     } catch (error) {
-      console.error('Error updating track order for tab:', error);
+      console.error('Error updating track order for view:', error);
     }
   }
 
@@ -1151,38 +1158,38 @@ class TabManager {
    * Called when a track is resized in the UI
    */
   onTrackSizeChanged(trackType, height) {
-    if (!this.activeTabId) return;
+    if (!this.activeViewId) return;
 
-    const tabState = this.tabStates.get(this.activeTabId);
-    if (!tabState) return;
+    const viewState = this.viewStates.get(this.activeViewId);
+    if (!viewState) return;
 
     // Normalize track type
     const normalizedType = this._trackTypeMap[trackType] || trackType;
 
-    if (!tabState.trackSizes) tabState.trackSizes = {};
-    tabState.trackSizes[normalizedType] = height;
+    if (!viewState.trackSizes) viewState.trackSizes = {};
+    viewState.trackSizes[normalizedType] = height;
 
-    console.log(`Track size updated for tab ${this.activeTabId}: ${normalizedType} = ${height}`);
+    console.log(`Track size updated for view ${this.activeViewId}: ${normalizedType} = ${height}`);
   }
 
   /**
-   * Get all tab information
+   * Get all view information
    */
-  getAllTabs() {
-    return Array.from(this.tabs.keys()).map(tabId => {
-      const tabState = this.tabStates.get(tabId);
+  getAllViews() {
+    return Array.from(this.views.keys()).map(viewId => {
+      const viewState = this.viewStates.get(viewId);
       return {
-        id: tabId,
-        title: tabState?.title || 'Unknown',
-        isActive: tabId === this.activeTabId,
-        isLoading: tabState?.isLoading || false,
-        hasGenomeData: !!tabState?.currentSequence,
+        id: viewId,
+        title: viewState?.title || 'Unknown',
+        isActive: viewId === this.activeViewId,
+        isLoading: viewState?.isLoading || false,
+        hasGenomeData: !!viewState?.currentSequence,
       };
     });
   }
 
   /**
-   * Handle initial genome loading (updates all existing tabs with genome data)
+   * Handle initial genome loading (updates all existing views with genome data)
    */
   onGenomeLoaded(genomeData, filename) {
     if (filename) {
@@ -1196,32 +1203,32 @@ class TabManager {
       }
     }
 
-    // Update all existing tabs with the new genome data
-    this.tabStates.forEach((tabState, tabId) => {
-      // Update genome data in all tabs
-      tabState.genomeData = genomeData;
-      tabState.currentSequence = genomeData;
-      tabState.currentAnnotations = this.genomeBrowser.currentAnnotations;
-      tabState.plasmidViewOpen = false;
-      tabState.lastAccessedAt = new Date();
+    // Update all existing views with the new genome data
+    this.viewStates.forEach((viewState, viewId) => {
+      // Update genome data in all views
+      viewState.genomeData = genomeData;
+      viewState.currentSequence = genomeData;
+      viewState.currentAnnotations = this.genomeBrowser.currentAnnotations;
+      viewState.plasmidViewOpen = false;
+      viewState.lastAccessedAt = new Date();
     });
 
-    // If this is the first genome being loaded and current tab is "Welcome",
+    // If this is the first genome being loaded and current view is "Welcome",
     // update it with an appropriate initial position
-    if (this.activeTabId) {
-      const activeState = this.tabStates.get(this.activeTabId);
+    if (this.activeViewId) {
+      const activeState = this.viewStates.get(this.activeViewId);
       if (activeState && activeState.title === 'Welcome') {
-        // Set initial position for the welcome tab
+        // Set initial position for the welcome view
         const firstChr = Object.keys(genomeData)[0];
         if (firstChr) {
           const chrLength = genomeData[firstChr].length;
           const initialEnd = Math.min(1000, chrLength);
-          this.updateCurrentTabPosition(firstChr, 1, initialEnd, { source: 'navigation' });
+          this.updateCurrentViewPosition(firstChr, 1, initialEnd, { source: 'navigation' });
         }
       }
     }
 
-    console.log(`Updated all tabs with new genome data from: ${filename}`);
+    console.log(`Updated all views with new genome data from: ${filename}`);
 
     // Multi-window support: Report the loaded genome name to main process for WindowRegistry
     const genomeName = filename
@@ -1235,7 +1242,7 @@ class TabManager {
         genomeName: genomeName,
       });
       console.log(
-        `📋 [TabManager] Reported genome name to main process: ${genomeName} (window: ${this.genomeBrowser.windowId})`
+        `📋 [GenomeViewManager] Reported genome name to main process: ${genomeName} (window: ${this.genomeBrowser.windowId})`
       );
     }
 
@@ -1244,79 +1251,79 @@ class TabManager {
       window.mcpBridge.reportGenomeLoaded(genomeName);
     }
 
-    // Update position visualizations for all tabs
-    this.updateAllTabVisualizations();
+    // Update position visualizations for all views
+    this.updateAllViewVisualizations();
   }
 
   /**
-   * Handle loading of additional files (VCF, BAM, WIG) - share across all tabs
+   * Handle loading of additional files (VCF, BAM, WIG) - share across all views
    */
   onAdditionalFileLoaded(fileType, fileData, filename) {
-    // Update all existing tabs with the new file data
-    this.tabStates.forEach((tabState, tabId) => {
+    // Update all existing views with the new file data
+    this.viewStates.forEach((viewState, viewId) => {
       switch (fileType) {
         case 'variant':
         case 'vcf':
-          tabState.currentVariants = this.genomeBrowser.currentVariants;
+          viewState.currentVariants = this.genomeBrowser.currentVariants;
           break;
         case 'reads':
         case 'bam':
         case 'sam':
           // ReadsManager is shared, so just update the reference
-          tabState.readsManager = this.genomeBrowser.readsManager;
+          viewState.readsManager = this.genomeBrowser.readsManager;
           break;
         case 'wig':
-          tabState.currentWIGTracks = this.genomeBrowser.currentWIGTracks;
-          tabState.wigTrackOrder = this.genomeBrowser.wigTrackOrder || [];
+          viewState.currentWIGTracks = this.genomeBrowser.currentWIGTracks;
+          viewState.wigTrackOrder = this.genomeBrowser.wigTrackOrder || [];
           break;
       }
 
       // Update loadedFiles list
-      tabState.loadedFiles = this.genomeBrowser.loadedFiles;
-      tabState.lastAccessedAt = new Date();
+      viewState.loadedFiles = this.genomeBrowser.loadedFiles;
+      viewState.lastAccessedAt = new Date();
     });
 
-    console.log(`Updated all tabs with new ${fileType} data from: ${filename}`);
+    console.log(`Updated all views with new ${fileType} data from: ${filename}`);
   }
 
   /**
-   * Update the search results for the current tab
+   * Update the search results for the current view
    */
-  updateCurrentTabSearchResults(results, query = '') {
-    if (!this.activeTabId) return;
+  updateCurrentViewSearchResults(results, query = '') {
+    if (!this.activeViewId) return;
 
-    const tabState = this.tabStates.get(this.activeTabId);
-    if (!tabState) return;
+    const viewState = this.viewStates.get(this.activeViewId);
+    if (!viewState) return;
 
-    tabState.searchResults = [...results];
-    tabState.searchQuery = query;
-    tabState.lastAccessedAt = new Date();
+    viewState.searchResults = [...results];
+    viewState.searchQuery = query;
+    viewState.lastAccessedAt = new Date();
   }
 
   /**
-   * Get the search results for the current tab
+   * Get the search results for the current view
    */
-  getCurrentTabSearchResults() {
-    if (!this.activeTabId) return [];
+  getCurrentViewSearchResults() {
+    if (!this.activeViewId) return [];
 
-    const tabState = this.tabStates.get(this.activeTabId);
-    if (!tabState) return [];
+    const viewState = this.viewStates.get(this.activeViewId);
+    if (!viewState) return [];
 
-    return tabState.searchResults;
+    return viewState.searchResults;
   }
 
   /**
-   * Cache current tab content
+   * Cache current view content
    *
    * The live nodes are moved into a DocumentFragment instead of being
    * serialized to HTML. Re-parsing an HTML string produces fresh elements that
    * have lost every listener TrackRenderer/NavigationManager bound to them, so
-   * a tab restored that way could no longer be dragged and its features could
+   * a view restored that way could no longer be dragged and its features could
    * not be clicked (document-level handlers such as wheel zoom kept working,
    * which is what made the breakage look partial). Moving the original nodes
    * keeps listeners, canvas bitmaps and inline styling intact.
    */
-  cacheTabContent(tabId) {
+  cacheViewContent(viewId) {
     if (!this.cacheSettings.enabled) return;
 
     const genomeViewer = document.getElementById('genomeViewer');
@@ -1324,7 +1331,7 @@ class TabManager {
 
     // In plasmid mode the retained linear tracks may describe an earlier viewport.
     if (genomeViewer.hidden || !genomeViewer.firstChild) {
-      this.tabCache.delete(tabId);
+      this.viewCache.delete(viewId);
       if (genomeViewer.hidden) genomeViewer.replaceChildren();
       return;
     }
@@ -1344,52 +1351,54 @@ class TabManager {
     }
 
     // Store in cache
-    this.tabCache.set(tabId, {
+    this.viewCache.set(viewId, {
       fragment,
       scrollPositions,
       timestamp: Date.now(),
-      tabId: tabId,
-      position: this.tabStates.get(tabId)?.currentPosition ? { ...this.tabStates.get(tabId).currentPosition } : null,
+      viewId: viewId,
+      position: this.viewStates.get(viewId)?.currentPosition
+        ? { ...this.viewStates.get(viewId).currentPosition }
+        : null,
     });
 
     // Enforce cache size limit
     this.enforeCacheLimit();
 
-    console.log(`Cached content for tab: ${tabId}`);
+    console.log(`Cached content for view: ${viewId}`);
   }
 
   /**
-   * Restore tab content from cache
+   * Restore view content from cache
    */
-  restoreFromCache(tabId) {
+  restoreFromCache(viewId) {
     if (!this.cacheSettings.enabled) return false;
 
-    const cached = this.tabCache.get(tabId);
+    const cached = this.viewCache.get(viewId);
     if (!cached) return false;
 
     // A fragment is emptied when its children are moved back into the document,
     // so an entry without children can no longer be replayed
     if (!cached.fragment || !cached.fragment.firstChild) {
-      this.tabCache.delete(tabId);
+      this.viewCache.delete(viewId);
       return false;
     }
 
     // Check if cache is still valid (not expired)
     if (Date.now() - cached.timestamp > this.cacheSettings.cacheTimeout) {
-      this.tabCache.delete(tabId);
+      this.viewCache.delete(viewId);
       return false;
     }
 
-    // Verify the cached position matches current tab state
-    const tabState = this.tabStates.get(tabId);
-    if (!tabState || !cached.position) return false;
+    // Verify the cached position matches current view state
+    const viewState = this.viewStates.get(viewId);
+    if (!viewState || !cached.position) return false;
 
     if (
-      cached.position.start !== tabState.currentPosition?.start ||
-      cached.position.end !== tabState.currentPosition?.end
+      cached.position.start !== viewState.currentPosition?.start ||
+      cached.position.end !== viewState.currentPosition?.end
     ) {
       // Position changed, cache is invalid
-      this.tabCache.delete(tabId);
+      this.viewCache.delete(viewId);
       return false;
     }
 
@@ -1401,7 +1410,7 @@ class TabManager {
       genomeViewer.replaceChildren(cached.fragment);
 
       // The entry is now spent; the next switch away re-caches the live nodes
-      this.tabCache.delete(tabId);
+      this.viewCache.delete(viewId);
 
       cached.scrollPositions.forEach(({ element, top, left }) => {
         if (element.isConnected) {
@@ -1410,8 +1419,8 @@ class TabManager {
         }
       });
 
-      // Restore UI state from tab state
-      this.restoreUIStateOnly(tabId);
+      // Restore UI state from view state
+      this.restoreUIStateOnly(viewId);
 
       return true;
     }
@@ -1422,34 +1431,34 @@ class TabManager {
   /**
    * Restore only UI state without full rendering
    */
-  restoreUIStateOnly(tabId) {
-    const tabState = this.tabStates.get(tabId);
-    if (!tabState) return;
+  restoreUIStateOnly(viewId) {
+    const viewState = this.viewStates.get(viewId);
+    if (!viewState) return;
 
     try {
       // Restore basic genome browser state
-      this.genomeBrowser.currentChromosome = tabState.currentChromosome;
-      this.genomeBrowser.currentPosition = { ...tabState.currentPosition };
-      this.genomeBrowser.currentSequence = tabState.currentSequence;
-      this.genomeBrowser.currentAnnotations = tabState.currentAnnotations;
-      this.genomeBrowser.currentVariants = tabState.currentVariants;
-      this.genomeBrowser.currentWIGTracks = tabState.currentWIGTracks;
-      this.genomeBrowser.wigTrackOrder = tabState.wigTrackOrder || [];
+      this.genomeBrowser.currentChromosome = viewState.currentChromosome;
+      this.genomeBrowser.currentPosition = { ...viewState.currentPosition };
+      this.genomeBrowser.currentSequence = viewState.currentSequence;
+      this.genomeBrowser.currentAnnotations = viewState.currentAnnotations;
+      this.genomeBrowser.currentVariants = viewState.currentVariants;
+      this.genomeBrowser.currentWIGTracks = viewState.currentWIGTracks;
+      this.genomeBrowser.wigTrackOrder = viewState.wigTrackOrder || [];
 
       // Restore sidebar state
       const sidebar = document.getElementById('sidebar');
-      if (tabState.sidebarVisible) {
+      if (viewState.sidebarVisible) {
         sidebar.classList.remove('hidden');
       } else {
         sidebar.classList.add('hidden');
       }
 
       // Restore track management state
-      if (tabState.trackVisibility) {
-        this.genomeBrowser.trackVisibility = { ...tabState.trackVisibility };
+      if (viewState.trackVisibility) {
+        this.genomeBrowser.trackVisibility = { ...viewState.trackVisibility };
         // Also sync with visibleTracks
         this.genomeBrowser.visibleTracks = new Set();
-        Object.entries(tabState.trackVisibility).forEach(([trackType, isVisible]) => {
+        Object.entries(viewState.trackVisibility).forEach(([trackType, isVisible]) => {
           if (isVisible) {
             // Map track names to match visibleTracks naming convention
             const trackName = trackType === 'wig' ? 'wigTracks' : trackType;
@@ -1457,9 +1466,9 @@ class TabManager {
           }
         });
       }
-      if (tabState.featureVisibility) {
-        this.genomeBrowser.featureVisibility = { ...tabState.featureVisibility };
-        this.genomeBrowser.geneFilters = { ...tabState.featureVisibility }; // Keep in sync
+      if (viewState.featureVisibility) {
+        this.genomeBrowser.featureVisibility = { ...viewState.featureVisibility };
+        this.genomeBrowser.geneFilters = { ...viewState.featureVisibility }; // Keep in sync
       }
 
       // Synchronize UI checkboxes with the restored visibility state
@@ -1468,34 +1477,34 @@ class TabManager {
       }
 
       // Restore track renderer states
-      if (this.genomeBrowser.trackRenderer && tabState.trackSettings) {
-        this.genomeBrowser.trackRenderer.trackSettings = this.deepCopyTrackSettings(tabState.trackSettings);
-        if (tabState.headerStates) {
-          this.genomeBrowser.trackRenderer.headerStates = new Map(tabState.headerStates);
+      if (this.genomeBrowser.trackRenderer && viewState.trackSettings) {
+        this.genomeBrowser.trackRenderer.trackSettings = this.deepCopyTrackSettings(viewState.trackSettings);
+        if (viewState.headerStates) {
+          this.genomeBrowser.trackRenderer.headerStates = new Map(viewState.headerStates);
         }
       }
 
       // Update chromosome selector
       const chromosomeSelect = document.getElementById('chromosomeSelect');
-      if (chromosomeSelect && tabState.currentChromosome) {
-        chromosomeSelect.value = tabState.currentChromosome;
+      if (chromosomeSelect && viewState.currentChromosome) {
+        chromosomeSelect.value = viewState.currentChromosome;
       }
 
       // Restore selected items
-      this.genomeBrowser.selectedGene = tabState.selectedGene;
-      this.genomeBrowser.selectedRead = tabState.selectedRead;
+      this.genomeBrowser.selectedGene = viewState.selectedGene;
+      this.genomeBrowser.selectedRead = viewState.selectedRead;
 
       // Sidebar panels live outside #genomeViewer, so the cached DOM does not
-      // carry them; without this the previous tab's panels stay on screen.
-      this.restoreSidebarPanelStates(tabState);
+      // carry them; without this the previous view's panels stay on screen.
+      this.restoreSidebarPanelStates(viewState);
 
       // Update track visibility controls in UI
       this.updateTrackVisibilityControls();
 
       // The docked sequence panel and the statistics box live outside
       // #genomeViewer, so the cached track DOM alone would leave them showing
-      // the previous tab's window.
-      const chromosome = tabState.currentChromosome;
+      // the previous view's window.
+      const chromosome = viewState.currentChromosome;
       const sequence = chromosome ? this.genomeBrowser.currentSequence?.[chromosome] : null;
       if (sequence) {
         this.genomeBrowser.plasmidView?.refresh();
@@ -1504,9 +1513,9 @@ class TabManager {
       }
 
       // Force update rulers with correct position
-      this.updateRulersForPosition(tabState.currentChromosome, tabState.currentPosition);
+      this.updateRulersForPosition(viewState.currentChromosome, viewState.currentPosition);
 
-      console.log(`Restored UI state for tab: ${tabId}`);
+      console.log(`Restored UI state for view: ${viewId}`);
     } catch (error) {
       console.error('Error restoring UI state from cache:', error);
     }
@@ -1643,7 +1652,7 @@ class TabManager {
    * Initialize drag-and-drop functionality for track reordering
    */
   initializeTrackDragAndDrop() {
-    console.log('🔧 [TabManager] Initializing track drag-and-drop functionality');
+    console.log('🔧 [GenomeViewManager] Initializing track drag-and-drop functionality');
 
     // Wait a short time for DOM to be ready
     setTimeout(() => {
@@ -1657,7 +1666,7 @@ class TabManager {
   setupTrackDragAndDrop() {
     const trackControlsContainer = document.querySelector('.track-controls');
     if (!trackControlsContainer) {
-      console.warn('🔧 [TabManager] Track controls container not found for drag-and-drop setup');
+      console.warn('🔧 [GenomeViewManager] Track controls container not found for drag-and-drop setup');
       return;
     }
 
@@ -1728,7 +1737,7 @@ class TabManager {
         e.dataTransfer.effectAllowed = 'move';
         e.dataTransfer.setData('text/html', item.outerHTML);
 
-        console.log('🔧 [TabManager] Started dragging track:', item.querySelector('span').textContent);
+        console.log('🔧 [GenomeViewManager] Started dragging track:', item.querySelector('span').textContent);
       });
 
       // Drag end event
@@ -1743,7 +1752,7 @@ class TabManager {
         // Remove drop indicator
         removeDropIndicator();
 
-        console.log('🔧 [TabManager] Finished dragging track');
+        console.log('🔧 [GenomeViewManager] Finished dragging track');
       });
 
       // Drag over event (for drop zones)
@@ -1797,7 +1806,7 @@ class TabManager {
           const targetIndex = Array.from(trackControlsContainer.children).indexOf(item);
 
           console.log(
-            `🔧 [TabManager] Drop operation: ${dropPosition}, draggedIndex: ${draggedIndex}, targetIndex: ${targetIndex}`
+            `🔧 [GenomeViewManager] Drop operation: ${dropPosition}, draggedIndex: ${draggedIndex}, targetIndex: ${targetIndex}`
           );
 
           if (dropPosition === 'above') {
@@ -1837,7 +1846,7 @@ class TabManager {
     });
 
     console.log(
-      '✅ [TabManager] Enhanced track drag-and-drop functionality initialized for',
+      '✅ [GenomeViewManager] Enhanced track drag-and-drop functionality initialized for',
       trackItems.length,
       'items'
     );
@@ -1882,31 +1891,31 @@ class TabManager {
   }
 
   /**
-   * Persist current tab state to ConfigManager
+   * Persist current view state to ConfigManager
    */
-  async persistTabState() {
-    if (!this.isPersistenceEnabled || !this.configManager || !this.activeTabId) {
+  async persistViewState() {
+    if (!this.isPersistenceEnabled || !this.configManager || !this.activeViewId) {
       return;
     }
 
     try {
-      const tabState = this.tabStates.get(this.activeTabId);
-      if (tabState) {
+      const viewState = this.viewStates.get(this.activeViewId);
+      if (viewState) {
         // Create a clean copy for persistence (remove non-serializable data)
         const persistableState = {
-          ...tabState,
+          ...viewState,
           // Convert Map to regular object for JSON serialization
-          headerStates: tabState.headerStates ? Object.fromEntries(tabState.headerStates) : {},
+          headerStates: viewState.headerStates ? Object.fromEntries(viewState.headerStates) : {},
         };
 
         // Remove function references and other non-serializable data
         delete persistableState.readsManager;
         delete persistableState.loadedFiles;
 
-        await this.configManager.setTabState(this.activeTabId, persistableState);
+        await this.configManager.setViewState(this.activeViewId, persistableState);
       }
     } catch (error) {
-      console.error('Error persisting tab state:', error);
+      console.error('Error persisting view state:', error);
     }
   }
 
@@ -1939,7 +1948,7 @@ class TabManager {
         }
       });
 
-      // Update sidebar track controls (ensure tab independence)
+      // Update sidebar track controls (ensure view independence)
       const sidebarTrackTypes = [
         { type: 'genes', id: 'sidebarTrackGenes' },
         { type: 'gc', id: 'sidebarTrackGC' },
@@ -1982,7 +1991,7 @@ class TabManager {
   }
 
   /**
-   * Update rulers to show correct position for cached tabs
+   * Update rulers to show correct position for cached views
    */
   updateRulersForPosition(chromosome, position) {
     try {
@@ -2018,33 +2027,33 @@ class TabManager {
    * Enforce cache size limit by removing oldest entries
    */
   enforeCacheLimit() {
-    if (this.tabCache.size <= this.cacheSettings.maxCacheSize) return;
+    if (this.viewCache.size <= this.cacheSettings.maxCacheSize) return;
 
     // Sort by timestamp and remove oldest entries
-    const sortedEntries = Array.from(this.tabCache.entries()).sort((a, b) => a[1].timestamp - b[1].timestamp);
+    const sortedEntries = Array.from(this.viewCache.entries()).sort((a, b) => a[1].timestamp - b[1].timestamp);
 
-    const toRemove = this.tabCache.size - this.cacheSettings.maxCacheSize;
+    const toRemove = this.viewCache.size - this.cacheSettings.maxCacheSize;
     for (let i = 0; i < toRemove; i++) {
-      this.tabCache.delete(sortedEntries[i][0]);
+      this.viewCache.delete(sortedEntries[i][0]);
     }
 
-    console.log(`Removed ${toRemove} entries from tab cache`);
+    console.log(`Removed ${toRemove} entries from view cache`);
   }
 
   /**
-   * Clear cache for a specific tab
+   * Clear cache for a specific view
    */
-  clearTabCache(tabId) {
-    this.tabCache.delete(tabId);
-    console.log(`Cleared cache for tab: ${tabId}`);
+  clearViewCache(viewId) {
+    this.viewCache.delete(viewId);
+    console.log(`Cleared cache for view: ${viewId}`);
   }
 
   /**
-   * Clear all tab cache
+   * Clear all view cache
    */
   clearAllCache() {
-    this.tabCache.clear();
-    console.log('Cleared all tab cache');
+    this.viewCache.clear();
+    console.log('Cleared all view cache');
   }
 
   /**
@@ -2066,7 +2075,7 @@ class TabManager {
     // Persist so the choice survives a restart
     if (this.configManager) {
       this.configManager
-        .setTabSettings({ cacheSettings: { ...this.cacheSettings } })
+        .setViewSettings({ cacheSettings: { ...this.cacheSettings } })
         .catch(error => console.error('Failed to save cache settings:', error));
     }
 
@@ -2082,7 +2091,7 @@ class TabManager {
     // Store in ConfigManager if available
     if (this.configManager) {
       this.configManager
-        .setTabSettings({
+        .setViewSettings({
           positionIndicatorSettings: this.positionIndicatorSettings,
         })
         .catch(error => {
@@ -2094,25 +2103,25 @@ class TabManager {
   }
 
   /**
-   * Apply position indicator settings to all existing tabs
+   * Apply position indicator settings to all existing views
    */
   applyPositionIndicatorSettings() {
     // Update CSS custom properties for global styling
     const root = document.documentElement;
-    root.style.setProperty('--tab-indicator-height', `${this.positionIndicatorSettings.height}px`);
-    root.style.setProperty('--tab-indicator-opacity', this.positionIndicatorSettings.opacity);
-    root.style.setProperty('--tab-indicator-border-width', `${this.positionIndicatorSettings.borderWidth}px`);
-    root.style.setProperty('--tab-track-border-radius', `${this.positionIndicatorSettings.trackBorderRadius}px`);
+    root.style.setProperty('--view-indicator-height', `${this.positionIndicatorSettings.height}px`);
+    root.style.setProperty('--view-indicator-opacity', this.positionIndicatorSettings.opacity);
+    root.style.setProperty('--view-indicator-border-width', `${this.positionIndicatorSettings.borderWidth}px`);
+    root.style.setProperty('--view-track-border-radius', `${this.positionIndicatorSettings.trackBorderRadius}px`);
 
-    // Apply settings to all existing tabs
-    this.tabs.forEach((tabElement, tabId) => {
-      const chromosomeTrack = tabElement.querySelector('.chromosome-track');
-      const positionIndicator = tabElement.querySelector('.position-indicator');
-      const tabVisualization = tabElement.querySelector('.tab-position-visualization');
+    // Apply settings to all existing views
+    this.views.forEach((viewElement, viewId) => {
+      const chromosomeTrack = viewElement.querySelector('.chromosome-track');
+      const positionIndicator = viewElement.querySelector('.position-indicator');
+      const viewVisualization = viewElement.querySelector('.view-position-visualization');
 
-      if (chromosomeTrack && positionIndicator && tabVisualization) {
+      if (chromosomeTrack && positionIndicator && viewVisualization) {
         // Update visualization height
-        tabVisualization.style.height = `${this.positionIndicatorSettings.height}px`;
+        viewVisualization.style.height = `${this.positionIndicatorSettings.height}px`;
 
         // Update track styling with defaults
         chromosomeTrack.style.borderRadius = `${this.positionIndicatorSettings.trackBorderRadius}px`;
@@ -2123,25 +2132,25 @@ class TabManager {
 
         // Remove/add animation class based on settings
         if (this.positionIndicatorSettings.enableAnimations) {
-          tabElement.classList.add('animations-enabled');
+          viewElement.classList.add('animations-enabled');
         } else {
-          tabElement.classList.remove('animations-enabled');
+          viewElement.classList.remove('animations-enabled');
         }
 
-        // If the tab has position data, re-apply the visualization
-        const tabState = this.tabStates.get(tabId);
-        if (tabState && tabState.currentChromosome && tabState.currentPosition) {
-          this.updateTabPositionVisualization(
-            tabId,
-            tabState.currentChromosome,
-            tabState.currentPosition.start + 1,
-            tabState.currentPosition.end
+        // If the view has position data, re-apply the visualization
+        const viewState = this.viewStates.get(viewId);
+        if (viewState && viewState.currentChromosome && viewState.currentPosition) {
+          this.updateViewPositionVisualization(
+            viewId,
+            viewState.currentChromosome,
+            viewState.currentPosition.start + 1,
+            viewState.currentPosition.end
           );
         }
       }
     });
 
-    console.log('Applied position indicator settings to all tabs');
+    console.log('Applied position indicator settings to all views');
   }
 
   /**
@@ -2150,11 +2159,11 @@ class TabManager {
   getCacheStats() {
     return {
       enabled: this.cacheSettings.enabled,
-      size: this.tabCache.size,
+      size: this.viewCache.size,
       maxSize: this.cacheSettings.maxCacheSize,
       timeout: this.cacheSettings.cacheTimeout,
-      entries: Array.from(this.tabCache.entries()).map(([tabId, cache]) => ({
-        tabId,
+      entries: Array.from(this.viewCache.entries()).map(([viewId, cache]) => ({
+        viewId,
         timestamp: cache.timestamp,
         age: Date.now() - cache.timestamp,
       })),
@@ -2175,23 +2184,23 @@ class TabManager {
   }
 
   /**
-   * Initialize tab settings functionality
+   * Initialize view settings functionality
    */
-  initializeTabSettings() {
-    // Tab settings button click
-    this.tabSettingsButton.addEventListener('click', () => {
-      this.openTabSettingsModal();
+  initializeViewSettings() {
+    // View settings button click
+    this.viewSettingsButton.addEventListener('click', () => {
+      this.openViewSettingsModal();
     });
 
-    // Tab settings modal controls
-    const modal = document.getElementById('tabSettingsModal');
-    const tabCacheEnabled = document.getElementById('tabCacheEnabled');
+    // View settings modal controls
+    const modal = document.getElementById('viewSettingsModal');
+    const viewCacheEnabled = document.getElementById('viewCacheEnabled');
     document.getElementById('maxCacheSize');
     document.getElementById('cacheTimeout');
     // Not 'clearCacheBtn': that id belongs to General Settings > Caching.
-    const clearCacheBtn = document.getElementById('clearTabCacheBtn');
-    const saveTabSettingsBtn = document.getElementById('saveTabSettingsBtn');
-    const resetTabSettingsBtn = document.getElementById('resetTabSettingsBtn');
+    const clearCacheBtn = document.getElementById('clearViewCacheBtn');
+    const saveViewSettingsBtn = document.getElementById('saveViewSettingsBtn');
+    const resetViewSettingsBtn = document.getElementById('resetViewSettingsBtn');
 
     // Position indicator controls
     const indicatorHeight = document.getElementById('indicatorHeight');
@@ -2211,27 +2220,27 @@ class TabManager {
     const trackBorderRadius = document.getElementById('trackBorderRadius');
     const trackBorderRadiusValue = document.getElementById('trackBorderRadiusValue');
     const enableChromosomeColors = document.getElementById('enableChromosomeColors');
-    const enableAnimations = document.getElementById('tabHoverAnimations');
+    const enableAnimations = document.getElementById('viewHoverAnimations');
 
     // Modal close functionality
     const closeButtons = modal.querySelectorAll('.modal-close');
     closeButtons.forEach(btn => {
       btn.addEventListener('click', () => {
-        this.closeTabSettingsModal();
+        this.closeViewSettingsModal();
       });
     });
 
     // Section navigation
-    modal.querySelectorAll('.tab-settings-nav-btn').forEach(btn => {
+    modal.querySelectorAll('.view-settings-nav-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        this.showTabSettingsPane(btn.dataset.pane);
+        this.showViewSettingsPane(btn.dataset.pane);
       });
     });
 
     // Escape closes the modal while it is on screen
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && modal.style.display === 'flex') {
-        this.closeTabSettingsModal();
+        this.closeViewSettingsModal();
       }
     });
 
@@ -2240,17 +2249,17 @@ class TabManager {
     if (resetPositionBtn) {
       resetPositionBtn.addEventListener('click', () => {
         if (this.modalDragManager) {
-          this.modalDragManager.resetPosition('#tabSettingsModal');
+          this.modalDragManager.resetPosition('#viewSettingsModal');
         }
         if (this.resizableModalManager) {
-          this.resizableModalManager.resetSize('#tabSettingsModal');
+          this.resizableModalManager.resetSize('#viewSettingsModal');
         }
       });
     }
 
     // Cache enabled toggle
-    tabCacheEnabled.addEventListener('change', () => {
-      const isEnabled = tabCacheEnabled.checked;
+    viewCacheEnabled.addEventListener('change', () => {
+      const isEnabled = viewCacheEnabled.checked;
       this.toggleCacheSettingsVisibility(isEnabled);
     });
 
@@ -2318,39 +2327,39 @@ class TabManager {
     });
 
     // Save settings button
-    saveTabSettingsBtn.addEventListener('click', () => {
-      this.saveTabSettings();
+    saveViewSettingsBtn.addEventListener('click', () => {
+      this.saveViewSettings();
     });
 
     // Reset settings button
-    resetTabSettingsBtn.addEventListener('click', () => {
-      this.resetTabSettings();
+    resetViewSettingsBtn.addEventListener('click', () => {
+      this.resetViewSettings();
     });
 
     // Close modal only on close button click, not background
     modal.addEventListener('click', e => {
       if (e.target.classList.contains('modal-close')) {
-        this.closeTabSettingsModal();
+        this.closeViewSettingsModal();
       }
     });
   }
 
   /**
-   * Open tab settings modal
+   * Open view settings modal
    */
-  openTabSettingsModal() {
-    const modal = document.getElementById('tabSettingsModal');
+  openViewSettingsModal() {
+    const modal = document.getElementById('viewSettingsModal');
 
     // Make modal draggable and resizable
     if (this.modalDragManager) {
-      this.modalDragManager.makeDraggable('#tabSettingsModal');
+      this.modalDragManager.makeDraggable('#viewSettingsModal');
     }
     if (this.resizableModalManager) {
-      this.resizableModalManager.makeResizable('#tabSettingsModal');
+      this.resizableModalManager.makeResizable('#viewSettingsModal');
     }
 
     // Cache settings
-    const tabCacheEnabled = document.getElementById('tabCacheEnabled');
+    const viewCacheEnabled = document.getElementById('viewCacheEnabled');
     const maxCacheSize = document.getElementById('maxCacheSize');
     const cacheTimeout = document.getElementById('cacheTimeout');
 
@@ -2369,10 +2378,10 @@ class TabManager {
     const trackBorderRadius = document.getElementById('trackBorderRadius');
     const trackBorderRadiusValue = document.getElementById('trackBorderRadiusValue');
     const enableChromosomeColors = document.getElementById('enableChromosomeColors');
-    const enableAnimations = document.getElementById('tabHoverAnimations');
+    const enableAnimations = document.getElementById('viewHoverAnimations');
 
     // Populate cache settings
-    tabCacheEnabled.checked = this.cacheSettings.enabled;
+    viewCacheEnabled.checked = this.cacheSettings.enabled;
     maxCacheSize.value = this.cacheSettings.maxCacheSize;
     cacheTimeout.value = Math.round(this.cacheSettings.cacheTimeout / (60 * 1000)); // Convert to minutes
 
@@ -2403,7 +2412,7 @@ class TabManager {
     this.updatePreview();
 
     // Show the section that was open last, defaulting to the cache section
-    this.showTabSettingsPane(this.activeTabSettingsPane || 'cache');
+    this.showViewSettingsPane(this.activeViewSettingsPane || 'cache');
 
     // Show modal
     modal.style.display = 'flex';
@@ -2415,24 +2424,24 @@ class TabManager {
   /**
    * Show one settings section and hide the others
    */
-  showTabSettingsPane(paneName) {
-    const modal = document.getElementById('tabSettingsModal');
+  showViewSettingsPane(paneName) {
+    const modal = document.getElementById('viewSettingsModal');
     if (!modal || !paneName) return;
 
-    this.activeTabSettingsPane = paneName;
+    this.activeViewSettingsPane = paneName;
 
-    modal.querySelectorAll('.tab-settings-nav-btn').forEach(btn => {
+    modal.querySelectorAll('.view-settings-nav-btn').forEach(btn => {
       const isActive = btn.dataset.pane === paneName;
       btn.classList.toggle('active', isActive);
       btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
     });
 
-    modal.querySelectorAll('.tab-settings-pane').forEach(pane => {
+    modal.querySelectorAll('.view-settings-pane').forEach(pane => {
       pane.classList.toggle('active', pane.dataset.pane === paneName);
     });
 
     // The docked preview only illustrates the appearance sections
-    const preview = document.getElementById('tabSettingsPreview');
+    const preview = document.getElementById('viewSettingsPreview');
     if (preview) {
       preview.hidden = paneName === 'cache';
     }
@@ -2460,10 +2469,10 @@ class TabManager {
   }
 
   /**
-   * Close tab settings modal
+   * Close view settings modal
    */
-  closeTabSettingsModal() {
-    const modal = document.getElementById('tabSettingsModal');
+  closeViewSettingsModal() {
+    const modal = document.getElementById('viewSettingsModal');
     modal.style.display = 'none';
     this.stopCacheStatsPolling();
   }
@@ -2490,11 +2499,11 @@ class TabManager {
    */
   updateCacheStatsDisplay() {
     const stats = this.getCacheStats();
-    const cachedTabsCount = document.getElementById('cachedTabsCount');
+    const cachedViewsCount = document.getElementById('cachedViewsCount');
     const cacheSizeInfo = document.getElementById('cacheSizeInfo');
     const cacheOldestEntry = document.getElementById('cacheOldestEntry');
 
-    if (cachedTabsCount) cachedTabsCount.textContent = stats.enabled ? stats.size : 'Off';
+    if (cachedViewsCount) cachedViewsCount.textContent = stats.enabled ? stats.size : 'Off';
     if (cacheSizeInfo) cacheSizeInfo.textContent = `${stats.size}/${stats.maxSize}`;
 
     if (cacheOldestEntry) {
@@ -2535,7 +2544,7 @@ class TabManager {
     const trackBorderColor = document.getElementById('trackBorderColor').value;
     const trackRadius = document.getElementById('trackBorderRadius').value;
     const enableChromosomeColors = document.getElementById('enableChromosomeColors').checked;
-    const enableAnimations = document.getElementById('tabHoverAnimations').checked;
+    const enableAnimations = document.getElementById('viewHoverAnimations').checked;
 
     // Update preview visualization height
     previewVisualization.style.height = `${height}px`;
@@ -2564,10 +2573,10 @@ class TabManager {
   }
 
   /**
-   * Save tab settings
+   * Save view settings
    */
-  saveTabSettings() {
-    const tabCacheEnabled = document.getElementById('tabCacheEnabled');
+  saveViewSettings() {
+    const viewCacheEnabled = document.getElementById('viewCacheEnabled');
     const maxCacheSize = document.getElementById('maxCacheSize');
     const cacheTimeout = document.getElementById('cacheTimeout');
 
@@ -2582,12 +2591,12 @@ class TabManager {
     const trackBorderColor = document.getElementById('trackBorderColor');
     const trackBorderRadius = document.getElementById('trackBorderRadius');
     const enableChromosomeColors = document.getElementById('enableChromosomeColors');
-    const enableAnimations = document.getElementById('tabHoverAnimations');
+    const enableAnimations = document.getElementById('viewHoverAnimations');
 
     // The inputs carry min/max attributes, so clamp rather than rejecting the
     // whole save with a blocking alert
     const newCacheSettings = {
-      enabled: tabCacheEnabled.checked,
+      enabled: viewCacheEnabled.checked,
       maxCacheSize: this.clampSetting(parseInt(maxCacheSize.value, 10), 1, 20, 10),
       cacheTimeout: this.clampSetting(parseInt(cacheTimeout.value, 10), 1, 120, 30) * 60 * 1000,
     };
@@ -2608,14 +2617,14 @@ class TabManager {
     this.updateCacheSettings(newCacheSettings);
     this.updatePositionIndicatorSettings(newPositionIndicatorSettings);
 
-    // Apply new settings to all existing tabs
+    // Apply new settings to all existing views
     this.applyPositionIndicatorSettings();
 
     // Close modal
-    this.closeTabSettingsModal();
+    this.closeViewSettingsModal();
 
-    this.genomeBrowser?.showNotification?.('Tab settings saved', 'success');
-    console.log('Tab settings saved successfully');
+    this.genomeBrowser?.showNotification?.('View settings saved', 'success');
+    console.log('View settings saved successfully');
   }
 
   /**
@@ -2628,9 +2637,9 @@ class TabManager {
   }
 
   /**
-   * Default values for everything the tab settings modal edits
+   * Default values for everything the view settings modal edits
    */
-  getDefaultTabSettings() {
+  getDefaultViewSettings() {
     return {
       cacheSettings: {
         enabled: false,
@@ -2652,21 +2661,21 @@ class TabManager {
   }
 
   /**
-   * Reset tab settings to defaults
+   * Reset view settings to defaults
    */
-  resetTabSettings() {
-    if (confirm('Are you sure you want to reset all tab settings to their default values?')) {
-      const defaults = this.getDefaultTabSettings();
+  resetViewSettings() {
+    if (confirm('Are you sure you want to reset all view settings to their default values?')) {
+      const defaults = this.getDefaultViewSettings();
 
       this.updateCacheSettings(defaults.cacheSettings);
       this.updatePositionIndicatorSettings(defaults.positionIndicatorSettings);
       this.applyPositionIndicatorSettings();
 
       // Re-populate the modal with default values
-      this.openTabSettingsModal();
+      this.openViewSettingsModal();
 
-      this.genomeBrowser?.showNotification?.('Tab settings reset to defaults', 'success');
-      console.log('Tab settings reset to defaults');
+      this.genomeBrowser?.showNotification?.('View settings reset to defaults', 'success');
+      console.log('View settings reset to defaults');
     }
   }
 
@@ -2759,11 +2768,11 @@ class TabManager {
   }
 
   /**
-   * Initialize tab position visualization with default visible styling
+   * Initialize view position visualization with default visible styling
    */
-  initializeTabPositionVisualization(tabElement) {
-    const chromosomeTrack = tabElement.querySelector('.chromosome-track');
-    const positionIndicator = tabElement.querySelector('.position-indicator');
+  initializeViewPositionVisualization(viewElement) {
+    const chromosomeTrack = viewElement.querySelector('.chromosome-track');
+    const positionIndicator = viewElement.querySelector('.position-indicator');
 
     if (!chromosomeTrack || !positionIndicator) return;
 
@@ -2791,29 +2800,29 @@ class TabManager {
       positionIndicator.style.opacity = this.positionIndicatorSettings.opacity;
 
       // Set the visualization height
-      const tabVisualization = tabElement.querySelector('.tab-position-visualization');
-      if (tabVisualization) {
-        tabVisualization.style.height = `${this.positionIndicatorSettings.height}px`;
+      const viewVisualization = viewElement.querySelector('.view-position-visualization');
+      if (viewVisualization) {
+        viewVisualization.style.height = `${this.positionIndicatorSettings.height}px`;
       }
 
       // Set default tooltip
       chromosomeTrack.title = 'Position indicator will update when genome data is loaded';
 
-      console.log(`Initialized position visualization for tab with settings-based styling`);
+      console.log(`Initialized position visualization for view with settings-based styling`);
     } catch (error) {
-      console.error('Error initializing tab position visualization:', error);
+      console.error('Error initializing view position visualization:', error);
     }
   }
 
   /**
-   * Update tab position visualization
+   * Update view position visualization
    */
-  updateTabPositionVisualization(tabId, chromosome, start, end) {
-    const tabElement = this.tabs.get(tabId);
-    if (!tabElement) return;
+  updateViewPositionVisualization(viewId, chromosome, start, end) {
+    const viewElement = this.views.get(viewId);
+    if (!viewElement) return;
 
-    const chromosomeTrack = tabElement.querySelector('.chromosome-track');
-    const positionIndicator = tabElement.querySelector('.position-indicator');
+    const chromosomeTrack = viewElement.querySelector('.chromosome-track');
+    const positionIndicator = viewElement.querySelector('.position-indicator');
 
     if (!chromosomeTrack || !positionIndicator) return;
 
@@ -2837,8 +2846,8 @@ class TabManager {
         ? this.getChromosomeColor(chromosome)
         : this.positionIndicatorSettings.defaultColor;
 
-      // Update tab element data attribute for CSS chromosome colors
-      tabElement.setAttribute('data-chromosome', chromosome);
+      // Update view element data attribute for CSS chromosome colors
+      viewElement.setAttribute('data-chromosome', chromosome);
 
       // Update chromosome track background color
       const trackBgColor = this.positionIndicatorSettings.enableChromosomeColors
@@ -2873,16 +2882,16 @@ class TabManager {
       positionIndicator.style.opacity = this.positionIndicatorSettings.opacity;
 
       // Ensure visualization height is consistent with settings
-      const tabVisualization = tabElement.querySelector('.tab-position-visualization');
-      if (tabVisualization) {
-        tabVisualization.style.height = `${this.positionIndicatorSettings.height}px`;
+      const viewVisualization = viewElement.querySelector('.view-position-visualization');
+      if (viewVisualization) {
+        viewVisualization.style.height = `${this.positionIndicatorSettings.height}px`;
       }
 
       // Apply animation class based on settings
       if (this.positionIndicatorSettings.enableAnimations) {
-        tabElement.classList.add('animations-enabled');
+        viewElement.classList.add('animations-enabled');
       } else {
-        tabElement.classList.remove('animations-enabled');
+        viewElement.classList.remove('animations-enabled');
       }
 
       // Update tooltip
@@ -2891,19 +2900,19 @@ class TabManager {
       chromosomeTrack.title = tooltipText;
 
       console.log(
-        `Updated position visualization for tab ${tabId}: ${chromosome} ${startPercent.toFixed(1)}%-${endPercent.toFixed(1)}% (width: ${displayWidth.toFixed(1)}%)`
+        `Updated position visualization for view ${viewId}: ${chromosome} ${startPercent.toFixed(1)}%-${endPercent.toFixed(1)}% (width: ${displayWidth.toFixed(1)}%)`
       );
     } catch (error) {
-      console.error('Error updating tab position visualization:', error);
+      console.error('Error updating view position visualization:', error);
     }
   }
 
   /**
-   * Save sidebar panel states to tab state
+   * Save sidebar panel states to view state
    */
-  saveSidebarPanelStates(tabState) {
-    if (!tabState.sidebarPanels) {
-      tabState.sidebarPanels = {
+  saveSidebarPanelStates(viewState) {
+    if (!viewState.sidebarPanels) {
+      viewState.sidebarPanels = {
         geneDetailsSection: { visible: false, content: null },
         primerDetailsSection: { visible: false, content: null },
         readDetailsSection: { visible: false, content: null },
@@ -2923,15 +2932,15 @@ class TabManager {
       'bookmarksSection',
     ];
     requiredPanels.forEach(panelId => {
-      if (!tabState.sidebarPanels[panelId]) {
-        tabState.sidebarPanels[panelId] = { visible: false, content: null };
+      if (!viewState.sidebarPanels[panelId]) {
+        viewState.sidebarPanels[panelId] = { visible: false, content: null };
       }
     });
 
     // Save gene details panel state
     const genePanel = document.getElementById('geneDetailsSection');
-    if (genePanel && tabState.sidebarPanels.geneDetailsSection) {
-      const geneState = tabState.sidebarPanels.geneDetailsSection;
+    if (genePanel && viewState.sidebarPanels.geneDetailsSection) {
+      const geneState = viewState.sidebarPanels.geneDetailsSection;
       geneState.visible = genePanel.style.display !== 'none';
       geneState.content = null;
       geneState.activeTab = geneState.visible ? genePanel.querySelector('.gene-tab-btn.active')?.dataset.tab : null;
@@ -2939,29 +2948,29 @@ class TabManager {
 
     // Save primer details panel state
     const primerPanel = document.getElementById('primerDetailsSection');
-    if (primerPanel && tabState.sidebarPanels.primerDetailsSection) {
-      tabState.sidebarPanels.primerDetailsSection.visible = primerPanel.style.display !== 'none';
-      if (tabState.sidebarPanels.primerDetailsSection.visible) {
-        tabState.sidebarPanels.primerDetailsSection.content = primerPanel.innerHTML;
+    if (primerPanel && viewState.sidebarPanels.primerDetailsSection) {
+      viewState.sidebarPanels.primerDetailsSection.visible = primerPanel.style.display !== 'none';
+      if (viewState.sidebarPanels.primerDetailsSection.visible) {
+        viewState.sidebarPanels.primerDetailsSection.content = primerPanel.innerHTML;
         // The panel is re-rendered from the primer on restore: saved HTML has no
         // event listeners, so its buttons would be dead.
-        tabState.sidebarPanels.primerDetailsSection.primer = this.genomeBrowser.selectedPrimer || null;
+        viewState.sidebarPanels.primerDetailsSection.primer = this.genomeBrowser.selectedPrimer || null;
       } else {
-        tabState.sidebarPanels.primerDetailsSection.primer = null;
+        viewState.sidebarPanels.primerDetailsSection.primer = null;
       }
     }
 
     // Save read details panel state
     const readPanel = document.getElementById('readDetailsSection');
-    if (readPanel && tabState.sidebarPanels.readDetailsSection) {
-      tabState.sidebarPanels.readDetailsSection.visible = readPanel.style.display !== 'none';
-      tabState.sidebarPanels.readDetailsSection.content = null;
+    if (readPanel && viewState.sidebarPanels.readDetailsSection) {
+      viewState.sidebarPanels.readDetailsSection.visible = readPanel.style.display !== 'none';
+      viewState.sidebarPanels.readDetailsSection.content = null;
     }
 
     // Save variant details panel state
     const variantPanel = document.getElementById('variantDetailsSection');
-    if (variantPanel && tabState.sidebarPanels.variantDetailsSection) {
-      const variantState = tabState.sidebarPanels.variantDetailsSection;
+    if (variantPanel && viewState.sidebarPanels.variantDetailsSection) {
+      const variantState = viewState.sidebarPanels.variantDetailsSection;
       variantState.visible = variantPanel.style.display !== 'none';
       const isReadMutation = Boolean(variantPanel.querySelector('.read-mutation-title'));
       variantState.readMutation = variantState.visible && isReadMutation ? this.genomeBrowser.selectedMutation : null;
@@ -2970,8 +2979,8 @@ class TabManager {
 
     // Save search results panel state
     const searchPanel = document.getElementById('searchResultsSection');
-    if (searchPanel && tabState.sidebarPanels.searchResultsSection) {
-      const searchState = tabState.sidebarPanels.searchResultsSection;
+    if (searchPanel && viewState.sidebarPanels.searchResultsSection) {
+      const searchState = viewState.sidebarPanels.searchResultsSection;
       searchState.visible = searchPanel.style.display !== 'none';
       searchState.content = null;
       const navigation = this.genomeBrowser.navigationManager;
@@ -2982,12 +2991,12 @@ class TabManager {
       searchState.inspectionPanel = searchState.visible ? navigation?.searchInspectionPanel : null;
     }
 
-    // Save operons panel visibility. Its entries are kept in tabState.operonsInView
+    // Save operons panel visibility. Its entries are kept in viewState.operonsInView
     // (written by TrackRenderer.updateOperonsPanel) and re-rendered on restore,
     // since saved HTML would lose the click-to-navigate listeners.
     const operonsPanel = document.getElementById('operonsSection');
     if (operonsPanel) {
-      tabState.sidebarPanels.operonsSection = {
+      viewState.sidebarPanels.operonsSection = {
         visible: this.isSidebarSectionShown('operonsSection'),
         content: null,
       };
@@ -2995,27 +3004,27 @@ class TabManager {
 
     // Save bookmarks panel state
     const bookmarksPanel = document.getElementById('bookmarksSection');
-    if (bookmarksPanel && tabState.sidebarPanels.bookmarksSection) {
-      tabState.sidebarPanels.bookmarksSection.visible = bookmarksPanel.style.display !== 'none';
-      tabState.sidebarPanels.bookmarksSection.content = null;
+    if (bookmarksPanel && viewState.sidebarPanels.bookmarksSection) {
+      viewState.sidebarPanels.bookmarksSection.visible = bookmarksPanel.style.display !== 'none';
+      viewState.sidebarPanels.bookmarksSection.content = null;
     }
 
-    // Save which sidebar view (Display / Inspect / Explore / Info) the tab was on
+    // Save which sidebar view (Display / Inspect / Explore / Info) the view was on
     const activeSidebarView = this.genomeBrowser?.uiManager?.getActiveSidebarView?.();
     if (activeSidebarView) {
-      tabState.sidebarActiveView = activeSidebarView;
+      viewState.sidebarActiveView = activeSidebarView;
     }
 
-    console.log(`Saved sidebar panel states for tab: ${tabState.id}`);
+    console.log(`Saved sidebar panel states for view: ${viewState.id}`);
   }
 
   /**
-   * Restore sidebar panel states from tab state
+   * Restore sidebar panel states from view state
    */
-  restoreSidebarPanelStates(tabState) {
-    if (!tabState.sidebarPanels) {
+  restoreSidebarPanelStates(viewState) {
+    if (!viewState.sidebarPanels) {
       // Initialize with default state if not present
-      tabState.sidebarPanels = {
+      viewState.sidebarPanels = {
         geneDetailsSection: { visible: false, content: null },
         primerDetailsSection: { visible: false, content: null },
         readDetailsSection: { visible: false, content: null },
@@ -3035,16 +3044,16 @@ class TabManager {
       'bookmarksSection',
     ];
     requiredPanels.forEach(panelId => {
-      if (!tabState.sidebarPanels[panelId]) {
-        tabState.sidebarPanels[panelId] = { visible: false, content: null };
+      if (!viewState.sidebarPanels[panelId]) {
+        viewState.sidebarPanels[panelId] = { visible: false, content: null };
       }
     });
 
     // Restore gene details panel
     const genePanel = document.getElementById('geneDetailsSection');
-    if (genePanel && tabState.sidebarPanels.geneDetailsSection) {
-      const { visible, activeTab } = tabState.sidebarPanels.geneDetailsSection;
-      const selectedGene = visible ? tabState.selectedGene : null;
+    if (genePanel && viewState.sidebarPanels.geneDetailsSection) {
+      const { visible, activeTab } = viewState.sidebarPanels.geneDetailsSection;
+      const selectedGene = visible ? viewState.selectedGene : null;
       if (selectedGene?.gene) {
         this.genomeBrowser.populateGeneDetails(selectedGene.gene, selectedGene.operonInfo);
         const previousTab = [...genePanel.querySelectorAll('.gene-tab-btn')].find(
@@ -3059,8 +3068,8 @@ class TabManager {
 
     // Restore primer details panel
     const primerPanel = document.getElementById('primerDetailsSection');
-    if (primerPanel && tabState.sidebarPanels.primerDetailsSection) {
-      const primerState = tabState.sidebarPanels.primerDetailsSection;
+    if (primerPanel && viewState.sidebarPanels.primerDetailsSection) {
+      const primerState = viewState.sidebarPanels.primerDetailsSection;
       const savedPrimer = primerState.visible ? primerState.primer : null;
       this.genomeBrowser.selectedPrimer = savedPrimer || null;
       if (savedPrimer && typeof this.genomeBrowser.populatePrimerDetails === 'function') {
@@ -3073,8 +3082,8 @@ class TabManager {
 
     // Restore read details panel
     const readPanel = document.getElementById('readDetailsSection');
-    if (readPanel && tabState.sidebarPanels.readDetailsSection) {
-      const selectedRead = tabState.sidebarPanels.readDetailsSection.visible ? tabState.selectedRead : null;
+    if (readPanel && viewState.sidebarPanels.readDetailsSection) {
+      const selectedRead = viewState.sidebarPanels.readDetailsSection.visible ? viewState.selectedRead : null;
       if (selectedRead?.read) {
         this.genomeBrowser.populateReadDetails(selectedRead.read, selectedRead.fileInfo);
         readPanel.style.display = 'block';
@@ -3085,8 +3094,8 @@ class TabManager {
 
     // Restore variant details panel
     const variantPanel = document.getElementById('variantDetailsSection');
-    if (variantPanel && tabState.sidebarPanels.variantDetailsSection) {
-      const { visible, content, readMutation } = tabState.sidebarPanels.variantDetailsSection;
+    if (variantPanel && viewState.sidebarPanels.variantDetailsSection) {
+      const { visible, content, readMutation } = viewState.sidebarPanels.variantDetailsSection;
       this.genomeBrowser.selectedMutation = visible ? readMutation || null : null;
       if (visible && readMutation?.read && readMutation.mutation) {
         const header = variantPanel.querySelector('h3');
@@ -3113,13 +3122,13 @@ class TabManager {
 
     // Restore search results panel
     const searchPanel = document.getElementById('searchResultsSection');
-    if (searchPanel && tabState.sidebarPanels.searchResultsSection) {
+    if (searchPanel && viewState.sidebarPanels.searchResultsSection) {
       const navigation = this.genomeBrowser.navigationManager;
-      const { visible, selectedIndex, chromosome, inspectionPanel } = tabState.sidebarPanels.searchResultsSection;
-      const results = Array.isArray(tabState.searchResults) ? tabState.searchResults : [];
+      const { visible, selectedIndex, chromosome, inspectionPanel } = viewState.sidebarPanels.searchResultsSection;
+      const results = Array.isArray(viewState.searchResults) ? viewState.searchResults : [];
       if (visible && results.length > 0 && navigation) {
-        navigation.searchResultsChromosome = chromosome || tabState.currentChromosome;
-        navigation.renderSearchResultsList(results, tabState.searchQuery, selectedIndex);
+        navigation.searchResultsChromosome = chromosome || viewState.currentChromosome;
+        navigation.renderSearchResultsList(results, viewState.searchQuery, selectedIndex);
         searchPanel.style.display = 'block';
         const inspected = document.getElementById(inspectionPanel);
         const canRestoreInspection =
@@ -3138,8 +3147,8 @@ class TabManager {
 
     // Restore bookmarks panel
     const bookmarksPanel = document.getElementById('bookmarksSection');
-    if (bookmarksPanel && tabState.sidebarPanels.bookmarksSection) {
-      if (tabState.sidebarPanels.bookmarksSection.visible) {
+    if (bookmarksPanel && viewState.sidebarPanels.bookmarksSection) {
+      if (viewState.sidebarPanels.bookmarksSection.visible) {
         bookmarksPanel.style.display = 'block';
         this.genomeBrowser?.bookmarkPanelUI?.refresh?.();
       } else {
@@ -3147,44 +3156,44 @@ class TabManager {
       }
     }
 
-    // Restore operons panel: visibility first, then this tab's own entries.
-    // Older tab states have no operonsSection entry; leave the panel as it is then.
+    // Restore operons panel: visibility first, then this view's own entries.
+    // Older view states have no operonsSection entry; leave the panel as it is then.
     const operonsPanel = document.getElementById('operonsSection');
-    const operonsState = tabState.sidebarPanels.operonsSection;
+    const operonsState = viewState.sidebarPanels.operonsSection;
     if (operonsPanel && operonsState) {
       operonsPanel.style.display = operonsState.visible ? 'block' : 'none';
     }
     this.genomeBrowser?.trackRenderer?.renderOperonsPanel?.(
-      Array.isArray(tabState.operonsInView) ? tabState.operonsInView : []
+      Array.isArray(viewState.operonsInView) ? viewState.operonsInView : []
     );
 
-    // Restore the tab's sidebar view. Tabs saved before views existed keep the current one.
-    if (tabState.sidebarActiveView) {
-      this.genomeBrowser?.uiManager?.setActiveSidebarView?.(tabState.sidebarActiveView, { persist: false });
+    // Restore the view's sidebar view. Views saved before views existed keep the current one.
+    if (viewState.sidebarActiveView) {
+      this.genomeBrowser?.uiManager?.setActiveSidebarView?.(viewState.sidebarActiveView, { persist: false });
     }
 
     // Update sidebar visibility based on panel states
-    this.updateSidebarVisibilityForTab(tabState);
+    this.updateSidebarVisibilityForView(viewState);
     const navigation = this.genomeBrowser.navigationManager;
     if (navigation) {
-      navigation.searchResultsScroll = tabState.sidebarPanels.searchResultsSection.scroll ?? null;
+      navigation.searchResultsScroll = viewState.sidebarPanels.searchResultsSection.scroll ?? null;
       if (this.genomeBrowser.uiManager?.getActiveSidebarView?.() === 'explore') {
         navigation.restoreSearchResultsScroll?.();
       }
     }
 
-    console.log(`Restored sidebar panel states for tab: ${tabState.id}`);
+    console.log(`Restored sidebar panel states for view: ${viewState.id}`);
   }
 
   /**
-   * Update sidebar visibility based on current tab's panel states
+   * Update sidebar visibility based on current view's panel states
    */
-  updateSidebarVisibilityForTab(tabState) {
-    if (!tabState.sidebarPanels) return;
+  updateSidebarVisibilityForView(viewState) {
+    if (!viewState.sidebarPanels) return;
 
     // The operons panel is a standing section (open by default), not a details
     // panel; counting it would force a manually collapsed sidebar open on every switch.
-    const hasVisiblePanels = Object.entries(tabState.sidebarPanels).some(
+    const hasVisiblePanels = Object.entries(viewState.sidebarPanels).some(
       ([panelId, panel]) => panelId !== 'operonsSection' && panel?.visible && document.getElementById(panelId)
     );
 
@@ -3198,18 +3207,18 @@ class TabManager {
   }
 
   /**
-   * Store the "Operons in View" entries on the active tab
+   * Store the "Operons in View" entries on the active view
    */
-  setCurrentTabOperonsInView(entries) {
-    if (!this.activeTabId) return;
-    const tabState = this.tabStates.get(this.activeTabId);
-    if (!tabState) return;
-    tabState.operonsInView = Array.isArray(entries) ? entries.map(entry => ({ ...entry })) : [];
+  setCurrentViewOperonsInView(entries) {
+    if (!this.activeViewId) return;
+    const viewState = this.viewStates.get(this.activeViewId);
+    if (!viewState) return;
+    viewState.operonsInView = Array.isArray(entries) ? entries.map(entry => ({ ...entry })) : [];
   }
 
-  getActiveTabOperonsInView() {
-    const tabState = this.activeTabId ? this.tabStates.get(this.activeTabId) : null;
-    return Array.isArray(tabState?.operonsInView) ? tabState.operonsInView.map(entry => ({ ...entry })) : [];
+  getActiveViewOperonsInView() {
+    const viewState = this.activeViewId ? this.viewStates.get(this.activeViewId) : null;
+    return Array.isArray(viewState?.operonsInView) ? viewState.operonsInView.map(entry => ({ ...entry })) : [];
   }
 
   isSidebarSectionShown(panelId) {
@@ -3218,16 +3227,16 @@ class TabManager {
   }
 
   /**
-   * Update current tab sidebar panel state when a panel is shown/hidden
+   * Update current view sidebar panel state when a panel is shown/hidden
    */
-  updateCurrentTabSidebarPanel(panelId, visible, content = null) {
-    if (!this.activeTabId) return;
+  updateCurrentViewSidebarPanel(panelId, visible, content = null) {
+    if (!this.activeViewId) return;
 
-    const tabState = this.tabStates.get(this.activeTabId);
-    if (!tabState) return;
+    const viewState = this.viewStates.get(this.activeViewId);
+    if (!viewState) return;
 
-    if (!tabState.sidebarPanels) {
-      tabState.sidebarPanels = {
+    if (!viewState.sidebarPanels) {
+      viewState.sidebarPanels = {
         geneDetailsSection: { visible: false, content: null },
         primerDetailsSection: { visible: false, content: null },
         readDetailsSection: { visible: false, content: null },
@@ -3238,29 +3247,29 @@ class TabManager {
     }
 
     // Ensure the specific panel exists before trying to update it
-    if (!tabState.sidebarPanels[panelId]) {
-      tabState.sidebarPanels[panelId] = { visible: false, content: null };
+    if (!viewState.sidebarPanels[panelId]) {
+      viewState.sidebarPanels[panelId] = { visible: false, content: null };
     }
 
-    tabState.sidebarPanels[panelId].visible = visible;
+    viewState.sidebarPanels[panelId].visible = visible;
     if (visible && content) {
-      tabState.sidebarPanels[panelId].content = content;
+      viewState.sidebarPanels[panelId].content = content;
     }
 
-    console.log(`Updated sidebar panel ${panelId} for tab ${this.activeTabId}: visible=${visible}`);
+    console.log(`Updated sidebar panel ${panelId} for view ${this.activeViewId}: visible=${visible}`);
   }
 
   /**
-   * Update all tab position visualizations
+   * Update all view position visualizations
    */
-  updateAllTabVisualizations() {
-    this.tabStates.forEach((tabState, tabId) => {
-      if (tabState.currentChromosome && tabState.currentPosition) {
-        this.updateTabPositionVisualization(
-          tabId,
-          tabState.currentChromosome,
-          tabState.currentPosition.start + 1,
-          tabState.currentPosition.end
+  updateAllViewVisualizations() {
+    this.viewStates.forEach((viewState, viewId) => {
+      if (viewState.currentChromosome && viewState.currentPosition) {
+        this.updateViewPositionVisualization(
+          viewId,
+          viewState.currentChromosome,
+          viewState.currentPosition.start + 1,
+          viewState.currentPosition.end
         );
       }
     });
@@ -3270,8 +3279,8 @@ class TabManager {
    * Force visibility of all position indicators (for debugging and fixing display issues)
    */
   forcePositionIndicatorVisibility() {
-    this.tabs.forEach((tabElement, tabId) => {
-      const positionIndicator = tabElement.querySelector('.position-indicator');
+    this.views.forEach((viewElement, viewId) => {
+      const positionIndicator = viewElement.querySelector('.position-indicator');
       if (positionIndicator) {
         positionIndicator.style.display = 'block';
         positionIndicator.style.visibility = 'visible';
@@ -3287,7 +3296,7 @@ class TabManager {
           positionIndicator.style.width = '15%';
         }
 
-        console.log(`Forced visibility for position indicator in tab ${tabId}`);
+        console.log(`Forced visibility for position indicator in view ${viewId}`);
       }
     });
   }
@@ -3296,36 +3305,36 @@ class TabManager {
    * Cleanup resources
    */
   dispose() {
-    // Clean up all tab states and cache
-    this.tabStates.clear();
-    this.tabs.clear();
+    // Clean up all view states and cache
+    this.viewStates.clear();
+    this.views.clear();
     this.clearAllCache();
     this.stopCacheStatsPolling();
 
     // Remove event listeners
     document.removeEventListener('keydown', this.handleKeydown);
 
-    console.log('TabManager disposed');
+    console.log('GenomeViewManager disposed');
   }
 }
 
 // Export for use in other modules
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = TabManager;
+  module.exports = GenomeViewManager;
 }
 
 // Global debugging function for position indicators
 window.debugPositionIndicators = function () {
   console.log('=== Position Indicators Debug ===');
 
-  const tabs = document.querySelectorAll('.genome-tab');
-  tabs.forEach((tab, index) => {
-    const tabId = tab.dataset.tabId;
-    const positionIndicator = tab.querySelector('.position-indicator');
-    const chromosomeTrack = tab.querySelector('.chromosome-track');
+  const views = document.querySelectorAll('.genome-view');
+  views.forEach((view, index) => {
+    const viewId = view.dataset.viewId;
+    const positionIndicator = view.querySelector('.position-indicator');
+    const chromosomeTrack = view.querySelector('.chromosome-track');
 
-    console.log(`Tab ${index + 1} (${tabId}):`);
-    console.log('  Tab element:', tab);
+    console.log(`View ${index + 1} (${viewId}):`);
+    console.log('  View element:', view);
     console.log('  Position indicator:', positionIndicator);
     console.log('  Chromosome track:', chromosomeTrack);
 
@@ -3379,9 +3388,9 @@ window.debugPositionIndicators = function () {
 
 // Add to global scope for easy access
 window.forcePositionIndicatorVisibility = function () {
-  if (window.genomeBrowser && window.genomeBrowser.tabManager) {
-    window.genomeBrowser.tabManager.forcePositionIndicatorVisibility();
+  if (window.genomeBrowser && window.genomeBrowser.viewManager) {
+    window.genomeBrowser.viewManager.forcePositionIndicatorVisibility();
   } else {
-    console.warn('TabManager not available');
+    console.warn('GenomeViewManager not available');
   }
 };

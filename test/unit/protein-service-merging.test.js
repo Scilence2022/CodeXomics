@@ -44,7 +44,7 @@ describe('ProteinService - PDB & AlphaFold Merging', () => {
     for (const id of ['sidebarRail', 'sidebar', 'sidebarSplitter']) {
       main.appendChild(WORKSPACE.getElementById(id).cloneNode(true));
     }
-    mockApp = { tabManager: { updateCurrentTabSidebarPanel: vi.fn() } };
+    mockApp = { viewManager: { updateCurrentViewSidebarPanel: vi.fn() } };
     mockApp.uiManager = new UIManager(mockApp);
     clearTimeout(mockApp.uiManager._uiInitializationTimer);
     mockApp.uiManager.initializeSidebarViews();
@@ -287,7 +287,7 @@ describe('ProteinService - PDB & AlphaFold Merging', () => {
     expect(panel.style.display).toBe('block');
     expect(mockApp.uiManager.getActiveSidebarView()).toBe('explore');
     expect(document.getElementById('sidebar').classList.contains('collapsed')).toBe(false);
-    expect(mockApp.tabManager.updateCurrentTabSidebarPanel).not.toHaveBeenCalled();
+    expect(mockApp.viewManager.updateCurrentViewSidebarPanel).not.toHaveBeenCalled();
   });
 
   it('should create a new tab for PDB results if no tab exists', async () => {
@@ -498,7 +498,7 @@ describe('ProteinService - PDB & AlphaFold Merging', () => {
     document.querySelector('.sidebar-restore-chip[data-panel="proteinStructuresSection"]').click();
     expect(panel.style.display).toBe('block');
     expect(service.activeTabId).toBe(activeTabId);
-    expect(mockApp.tabManager.updateCurrentTabSidebarPanel).not.toHaveBeenCalled();
+    expect(mockApp.viewManager.updateCurrentViewSidebarPanel).not.toHaveBeenCalled();
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     panel.querySelector('.view-page-btn').click();
     expect(open).toHaveBeenCalledWith(pdbUrl, '_blank', 'noopener,noreferrer');

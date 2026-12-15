@@ -187,7 +187,7 @@ class TurnRequirements {
     if (!shorthandMatch) return null;
 
     const nonGeneSelectionTarget =
-      /\b(?:all|every|multiple|primers?|themes?|styles?|modes?|models?|providers?|options?|items?|tabs?|tracks?|files?|regions?|sequences?|annotations?|features?|chromosomes?|positions?|colou?rs?|accents?|presets?|dna|rna|proteins?)\b/i.test(
+      /\b(?:all|every|multiple|primers?|themes?|styles?|modes?|models?|providers?|options?|items?|views?|tabs?|tracks?|files?|regions?|sequences?|annotations?|features?|chromosomes?|positions?|colou?rs?|accents?|presets?|dna|rna|proteins?)\b/i.test(
         message
       );
     if (nonGeneSelectionTarget) return null;
@@ -458,11 +458,8 @@ class TurnRequirements {
     ) {
       return requirement('view_markdown', toolName => toolName === 'view_markdown_file', 'view_markdown_file');
     }
-    if (
-      /\b(?:create|add|open)\b|(?:创建|添加|打开)/.test(message) &&
-      /\b(?:tabs?|windows?)\b|标签页|窗口/.test(contextMessage)
-    ) {
-      return requirement('open_tab', toolName => toolName === 'open_new_tab', 'open_new_tab');
+    if (/\b(?:create|add|open)\b|(?:创建|添加|打开)/.test(message) && /\bviews?\b|视图/.test(contextMessage)) {
+      return requirement('open_view', toolName => toolName === 'open_new_view', 'open_new_view');
     }
     const addedObject = message.match(/\badd\s+(.+?)(?=\s+(?:to|into|for)\b|$)/s)?.[1] || '';
     // In a design-then-save request, "them" can refer to the preceding primer pair.
@@ -564,27 +561,30 @@ class TurnRequirements {
       return requirement('load', verbTool('load', 'import'), 'load_genome_file');
     }
     if (/\bopen\b|打开/.test(message)) {
-      const isTabRequest = /\b(?:tabs?|windows?)\b|标签页|窗口/.test(message);
+      const isViewRequest = /\bviews?\b|视图/.test(message);
       return requirement(
-        isTabRequest ? 'open_tab' : 'open',
-        toolName => (isTabRequest ? toolName === 'open_new_tab' : verbTool('open', 'view')(toolName)),
-        isTabRequest ? 'open_new_tab' : 'open_image_file'
+        isViewRequest ? 'open_view' : 'open',
+        toolName => (isViewRequest ? toolName === 'open_new_view' : verbTool('open', 'view')(toolName)),
+        isViewRequest ? 'open_new_view' : 'open_image_file'
       );
     }
     if (/\bclose\b|关闭/.test(message)) {
-      const isTabRequest = /\b(?:tabs?|windows?)\b|标签页|窗口/.test(message);
+      const isViewRequest = /\bviews?\b|视图/.test(message);
       return requirement(
-        isTabRequest ? 'close_tab' : 'close',
-        toolName => (isTabRequest ? toolName === 'close_tab' : verbTool('close', 'hide')(toolName)),
-        isTabRequest ? 'close_tab' : 'close'
+        isViewRequest ? 'close_view' : 'close',
+        toolName => (isViewRequest ? toolName === 'close_view' : verbTool('close', 'hide')(toolName)),
+        isViewRequest ? 'close_view' : 'close'
       );
     }
     if (/\bswitch\b|切换/.test(message)) {
-      const isTabRequest = /\b(?:tabs?|windows?)\b|标签页|窗口/.test(message);
+      if (/\btabs?\b|标签页/.test(message) && !/\bviews?\b|视图/.test(message)) {
+        return requirement('switch_genome_tab', toolName => toolName === 'switch_genome_tab', 'switch_genome_tab');
+      }
+      const isViewRequest = /\bviews?\b|视图/.test(message);
       return requirement(
-        isTabRequest ? 'switch_tab' : 'switch',
-        toolName => (isTabRequest ? toolName === 'switch_to_tab' : verbTool('switch', 'set')(toolName)),
-        isTabRequest ? 'switch_to_tab' : 'switch'
+        isViewRequest ? 'switch_view' : 'switch',
+        toolName => (isViewRequest ? toolName === 'switch_to_view' : verbTool('switch', 'set')(toolName)),
+        isViewRequest ? 'switch_to_view' : 'switch'
       );
     }
     if (/\bzoom\b|缩放/.test(message)) {
@@ -706,7 +706,7 @@ class TurnRequirements {
     if (/\bsequences?\b|序列/.test(message)) return 'sequence';
     if (/\bprimers?\b|引物/.test(message)) return 'primer';
     if (/\bviews?\b|视图/.test(message)) return 'view';
-    if (/\b(?:tabs?|windows?)\b|标签页|窗口/.test(message)) return 'tab';
+    if (/\btabs?\b|标签页/.test(message)) return 'tab';
     if (/\btracks?\b|轨道/.test(message)) return 'track';
     if (/\bgenes?\b|基因/.test(message)) return 'gene';
     return '';
@@ -912,8 +912,7 @@ class TurnRequirements {
       nine: 9,
       ten: 10,
     };
-    const repeatNoun =
-      toolName === 'open_new_tab' ? '(?:(?:new|additional|analysis|browser)\\s+)*(?:tabs?|windows?)' : null;
+    const repeatNoun = toolName === 'open_new_view' ? '(?:(?:new|additional|analysis|browser)\\s+)*views?' : null;
     const genericRepeatTarget = '(?:times?|rounds?|steps?)';
     const repeatTarget = repeatNoun ? `(?:${repeatNoun}|${genericRepeatTarget})` : genericRepeatTarget;
     // "zoom in 10x" is a magnification factor, not ten zoom steps, so the bare

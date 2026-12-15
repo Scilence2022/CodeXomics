@@ -85,8 +85,8 @@ class ChatBoxSettingsManager {
       completionThreshold: 0.7,
       maxSameToolDifferentParams: 3, // Default limit for different parameters
       maxSameToolIdenticalParams: 2, // Default limit for identical parameters
-      enableRepeatedOpenNewTab: true,
-      maxRepeatedOpenNewTabCalls: 20,
+      enableRepeatedOpenNewView: true,
+      maxRepeatedOpenNewViewCalls: 20,
 
       // ChatBox model selection overrides
       chatboxModelType: 'auto',
@@ -149,10 +149,10 @@ class ChatBoxSettingsManager {
     if (this.settings.chatboxLLMProvider === 'anthropic' && typeof LLMConfigManager !== 'undefined') {
       this.settings.chatboxLLMModel = LLMConfigManager.normalizeAnthropicModelId(this.settings.chatboxLLMModel);
     }
-    this.settings.enableRepeatedOpenNewTab = this.settings.enableRepeatedOpenNewTab !== false;
-    const repeatedTabLimit = Number(this.settings.maxRepeatedOpenNewTabCalls);
-    this.settings.maxRepeatedOpenNewTabCalls = Number.isFinite(repeatedTabLimit)
-      ? Math.max(1, Math.min(Math.trunc(repeatedTabLimit), 20))
+    this.settings.enableRepeatedOpenNewView = this.settings.enableRepeatedOpenNewView !== false;
+    const repeatedViewLimit = Number(this.settings.maxRepeatedOpenNewViewCalls);
+    this.settings.maxRepeatedOpenNewViewCalls = Number.isFinite(repeatedViewLimit)
+      ? Math.max(1, Math.min(Math.trunc(repeatedViewLimit), 20))
       : 20;
 
     // Backward compatibility: migrate llm.systemPrompt to chatboxSettings.customSystemPrompt
@@ -346,8 +346,8 @@ class ChatBoxSettingsManager {
       completionThreshold: 0.7,
       maxSameToolDifferentParams: 3,
       maxSameToolIdenticalParams: 2,
-      enableRepeatedOpenNewTab: true,
-      maxRepeatedOpenNewTabCalls: 20,
+      enableRepeatedOpenNewView: true,
+      maxRepeatedOpenNewViewCalls: 20,
 
       // ChatBox model selection overrides
       chatboxModelType: 'auto',
@@ -433,12 +433,12 @@ class ChatBoxSettingsManager {
     }
 
     if (
-      typeof this.settings.maxRepeatedOpenNewTabCalls !== 'number' ||
-      !Number.isInteger(this.settings.maxRepeatedOpenNewTabCalls) ||
-      this.settings.maxRepeatedOpenNewTabCalls < 1 ||
-      this.settings.maxRepeatedOpenNewTabCalls > 20
+      typeof this.settings.maxRepeatedOpenNewViewCalls !== 'number' ||
+      !Number.isInteger(this.settings.maxRepeatedOpenNewViewCalls) ||
+      this.settings.maxRepeatedOpenNewViewCalls < 1 ||
+      this.settings.maxRepeatedOpenNewViewCalls > 20
     ) {
-      errors.push('maxRepeatedOpenNewTabCalls must be an integer between 1 and 20');
+      errors.push('maxRepeatedOpenNewViewCalls must be an integer between 1 and 20');
     }
 
     // Validate enum settings
@@ -1613,12 +1613,12 @@ class ChatBoxSettingsManager {
 
     // Setup range slider event listeners
     this.setupRangeSliders(modal);
-    this.setupRepeatedOpenNewTabControls(modal);
+    this.setupRepeatedOpenNewViewControls(modal);
   }
 
-  setupRepeatedOpenNewTabControls(modal) {
-    const enabledInput = modal.querySelector('#enableRepeatedOpenNewTab');
-    const limitInput = modal.querySelector('#maxRepeatedOpenNewTabCalls');
+  setupRepeatedOpenNewViewControls(modal) {
+    const enabledInput = modal.querySelector('#enableRepeatedOpenNewView');
+    const limitInput = modal.querySelector('#maxRepeatedOpenNewViewCalls');
     if (!enabledInput || !limitInput) return;
 
     const syncDisabledState = () => {
@@ -1832,8 +1832,8 @@ class ChatBoxSettingsManager {
       functionCallRounds: 'Maximum Function Call Rounds',
       enableEarlyCompletion: 'Enable Early Task Completion',
       completionThreshold: 'Task Completion Confidence Threshold',
-      enableRepeatedOpenNewTab: 'Allow Explicit Multi-Tab Requests',
-      maxRepeatedOpenNewTabCalls: 'Maximum Tabs per Explicit Request',
+      enableRepeatedOpenNewView: 'Allow Explicit Multi-View Requests',
+      maxRepeatedOpenNewViewCalls: 'Maximum Views per Explicit Request',
       memorySystemEnabled: 'Memory System',
       memoryCacheEnabled: 'Memory Caching',
       memoryOptimizationEnabled: 'Memory Optimization',

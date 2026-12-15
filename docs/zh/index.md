@@ -1,5 +1,9 @@
 # CodeXomics 中文入门
 
+## 标签页与视图
+
+顶部的 **标签页（Tab）** 用于分别打开基因组或质粒，可以拆分到独立窗口。下方的 **视图（View）** 用于在同一份数据中浏览不同染色体或位置。各视图分别保留坐标、轨道和高亮。关闭视图不会关闭基因组，最后一个视图会保留。命令行使用 `codexomics tabs` 列出标签页，再用 `codexomics views --tab <id>` 查看其中的视图。
+
 ## AI 原生基因组浏览器
 
 CodeXomics 是一个跨平台 Electron 基因组工作台。你可以加载基因组数据，用 ChatBox 直接提问，让 AI 代理驱动视图、调用真实生物信息学工具并返回可复核的结果。
@@ -97,7 +101,7 @@ npm run start-with-mcp
 CODEXOMICS_MCP_MODE=agent npm run start-with-mcp
 ```
 
-Agent 模式提供 `codexomics_chat`、`list_genome_windows` 和 `switch_active_window`。配置示例和协议细节见 [MCP Server Guide](../user-guides/MCP_SERVER_GUIDE.md)。
+Agent 模式提供 `codexomics_chat`、`list_genome_tabs` 和 `switch_genome_tab`。配置示例和协议细节见 [MCP Server Guide](../user-guides/MCP_SERVER_GUIDE.md)。
 
 ## 英文详细指南
 

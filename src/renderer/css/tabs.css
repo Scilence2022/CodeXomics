@@ -166,7 +166,7 @@
   color: var(--primary-color);
 }
 
-.tab-bar {
+.view-bar {
   display: flex;
   align-items: center;
   background: #f5f5f5;
@@ -177,7 +177,7 @@
   z-index: 999;
 }
 
-.tab-container {
+.view-container {
   display: flex;
   flex: 1;
   overflow-x: auto;
@@ -187,11 +187,11 @@
   scroll-behavior: smooth;
 }
 
-.tab-container::-webkit-scrollbar {
+.view-container::-webkit-scrollbar {
   height: 0;
 }
 
-.genome-tab {
+.genome-view {
   display: flex;
   align-items: center;
   min-width: 120px;
@@ -209,18 +209,18 @@
   margin-right: 2px;
 }
 
-.genome-tab:hover {
+.genome-view:hover {
   background: #f0f0f0;
 }
 
-.genome-tab.active {
+.genome-view.active {
   background: var(--bg-primary);
   border-color: #bbb;
   z-index: 1;
   box-shadow: 0 -2px 4px rgba(0, 0, 0, 0.1);
 }
 
-.genome-tab.loading {
+.genome-view.loading {
   background: linear-gradient(90deg, #e8e8e8 25%, #f0f0f0 50%, #e8e8e8 75%);
   background-size: 200% 100%;
   animation: loading-shimmer 1.5s infinite;
@@ -236,7 +236,7 @@
   }
 }
 
-.tab-index-badge {
+.view-index-badge {
   flex: 0 0 auto;
   width: 21px;
   height: 21px;
@@ -255,20 +255,20 @@
   font-variant-numeric: tabular-nums;
 }
 
-.genome-tab .tab-index-badge {
+.genome-view .view-index-badge {
   position: absolute;
   top: 5px;
   left: 8px;
   margin-right: 0;
 }
 
-.genome-tab.active .tab-index-badge {
+.genome-view.active .view-index-badge {
   border-color: rgba(26, 115, 232, 0.32);
   background: rgba(26, 115, 232, 0.12);
   color: #1a73e8;
 }
 
-.tab-title {
+.view-title {
   flex: 1;
   min-width: 0;
   font-size: 13px;
@@ -279,11 +279,11 @@
   color: #333;
 }
 
-.genome-tab.active .tab-title {
+.genome-view.active .view-title {
   color: #1a73e8;
 }
 
-.tab-close-button {
+.view-close-button {
   margin-left: 8px;
   width: 16px;
   height: 16px;
@@ -299,23 +299,23 @@
   transition: all 0.2s ease;
 }
 
-.genome-tab .tab-close-button {
+.genome-view .view-close-button {
   position: absolute;
   top: 5px;
   right: 7px;
   margin-left: 0;
 }
 
-.tab-close-button:hover {
+.view-close-button:hover {
   background: #ddd;
   color: #333;
 }
 
-.genome-tab.active .tab-close-button:hover {
+.genome-view.active .view-close-button:hover {
   background: #f0f0f0;
 }
 
-.new-tab-button {
+.new-view-button {
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -330,22 +330,22 @@
   flex-shrink: 0;
 }
 
-.new-tab-button:hover {
+.new-view-button:hover {
   background: #e3f2fd;
   border-color: #1a73e8;
   color: #1a73e8;
 }
 
-.new-tab-button i {
+.new-view-button i {
   font-size: 14px;
   color: #666;
 }
 
-.new-tab-button:hover i {
+.new-view-button:hover i {
   color: #1a73e8;
 }
 
-.tab-settings-button {
+.view-settings-button {
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -360,18 +360,18 @@
   flex-shrink: 0;
 }
 
-.tab-settings-button:hover {
+.view-settings-button:hover {
   background: #e8f5e8;
   border-color: #28a745;
   color: #28a745;
 }
 
-.tab-settings-button i {
+.view-settings-button i {
   font-size: 12px;
   color: #666;
 }
 
-.tab-settings-button:hover i {
+.view-settings-button:hover i {
   color: #28a745;
 }
 
@@ -414,8 +414,8 @@
    TAB POSITION VISUALIZATION STYLES
    ===================================================== */
 
-/* Tab Position Visualization */
-.tab-position-visualization {
+/* View Position Visualization */
+.view-position-visualization {
   position: absolute;
   bottom: 0;
   left: 38px;
@@ -426,7 +426,7 @@
   transition: opacity 0.2s ease;
 }
 
-.genome-tab:hover .tab-position-visualization {
+.genome-view:hover .view-position-visualization {
   opacity: 1;
 }
 
@@ -442,13 +442,13 @@
   transition: all 0.2s ease;
 }
 
-.genome-tab.active .chromosome-track {
+.genome-view.active .chromosome-track {
   box-shadow:
     inset 0 1px 3px rgba(0, 0, 0, 0.2),
     0 0 4px rgba(26, 115, 232, 0.3);
 }
 
-.genome-tab .position-indicator {
+.genome-view .position-indicator {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -471,7 +471,7 @@
   /* Ensure it's visible */
 }
 
-.genome-tab.active .position-indicator {
+.genome-view.active .position-indicator {
   box-shadow:
     0 0 6px rgba(26, 115, 232, 0.9),
     inset 0 0 3px rgba(255, 255, 255, 0.4);
@@ -484,7 +484,7 @@
 }
 
 /* Position indicator animation on hover */
-.genome-tab:hover .position-indicator {
+.genome-view:hover .position-indicator {
   box-shadow:
     0 0 5px rgba(26, 115, 232, 0.8),
     inset 0 0 2px rgba(255, 255, 255, 0.3);
@@ -495,7 +495,7 @@
 }
 
 /* Animation enabled state */
-.genome-tab.animations-enabled:hover .position-indicator {
+.genome-view.animations-enabled:hover .position-indicator {
   animation: position-pulse 2s ease-in-out infinite;
 }
 
@@ -523,31 +523,31 @@
 }
 
 /* Different chromosome color themes */
-.genome-tab[data-chromosome='chr1'] .chromosome-track,
-.genome-tab[data-chromosome='chromosome'] .chromosome-track {
+.genome-view[data-chromosome='chr1'] .chromosome-track,
+.genome-view[data-chromosome='chromosome'] .chromosome-track {
   background: linear-gradient(to right, #e74c3c22, #e74c3c44);
   border-color: #e74c3c;
 }
 
-.genome-tab[data-chromosome='chr2'] .chromosome-track {
+.genome-view[data-chromosome='chr2'] .chromosome-track {
   background: linear-gradient(to right, #2ecc7122, #2ecc7144);
   border-color: #2ecc71;
 }
 
-.genome-tab[data-chromosome='chr3'] .chromosome-track {
+.genome-view[data-chromosome='chr3'] .chromosome-track {
   background: linear-gradient(to right, #f39c1222, #f39c1244);
   border-color: #f39c12;
 }
 
-.genome-tab[data-chromosome^='plasmid'] .chromosome-track,
-.genome-tab[data-chromosome^='plas'] .chromosome-track {
+.genome-view[data-chromosome^='plasmid'] .chromosome-track,
+.genome-view[data-chromosome^='plas'] .chromosome-track {
   background: linear-gradient(to right, #ffc10722, #ffc10744);
   border-color: #ffc107;
 }
 
 /* Responsive adjustments for position visualization */
 @media (max-width: 768px) {
-  .tab-position-visualization {
+  .view-position-visualization {
     left: 34px;
     right: 8px;
     height: 2px;
@@ -564,7 +564,7 @@
     border-width: 2px;
   }
 
-  .genome-tab .position-indicator {
+  .genome-view .position-indicator {
     box-shadow: 0 0 6px rgba(0, 0, 0, 0.8);
     display: block !important;
     visibility: visible !important;
@@ -573,13 +573,13 @@
 
 /* Reduced motion support */
 @media (prefers-reduced-motion: reduce) {
-  .genome-tab .position-indicator,
+  .genome-view .position-indicator,
   .chromosome-track,
-  .tab-position-visualization {
+  .view-position-visualization {
     transition: none;
   }
 
-  .genome-tab:hover .position-indicator {
+  .genome-view:hover .position-indicator {
     animation: none;
     display: block !important;
     visibility: visible !important;
@@ -605,7 +605,7 @@
 /* Resizable shell: header / section nav / body / preview / footer are fixed
    bands and only the body scrolls, so dragging a resize handle changes the
    amount of visible content instead of clipping the footer. */
-#tabSettingsModal .modal-content {
+#viewSettingsModal .modal-content {
   display: flex;
   flex-direction: column;
   width: min(780px, 94vw);
@@ -616,21 +616,21 @@
   min-height: 420px;
 }
 
-#tabSettingsModal .modal-header,
-#tabSettingsModal .tab-settings-nav,
-#tabSettingsModal .tab-settings-preview,
-#tabSettingsModal .modal-footer {
+#viewSettingsModal .modal-header,
+#viewSettingsModal .view-settings-nav,
+#viewSettingsModal .view-settings-preview,
+#viewSettingsModal .modal-footer {
   flex: 0 0 auto;
 }
 
-#tabSettingsModal .modal-body {
+#viewSettingsModal .modal-body {
   flex: 1 1 auto;
   min-height: 0;
   max-height: none;
   padding: 20px 24px;
 }
 
-#tabSettingsModal .modal-footer {
+#viewSettingsModal .modal-footer {
   align-items: center;
 }
 
@@ -639,7 +639,7 @@
 }
 
 /* Section navigation */
-.tab-settings-nav {
+.view-settings-nav {
   display: flex;
   gap: 2px;
   padding: 8px 20px 0;
@@ -649,11 +649,11 @@
   scrollbar-width: none;
 }
 
-.tab-settings-nav::-webkit-scrollbar {
+.view-settings-nav::-webkit-scrollbar {
   display: none;
 }
 
-.tab-settings-nav-btn {
+.view-settings-nav-btn {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -673,30 +673,30 @@
     background 0.15s ease;
 }
 
-.tab-settings-nav-btn i {
+.view-settings-nav-btn i {
   font-size: 12px;
   opacity: 0.9;
 }
 
-.tab-settings-nav-btn:hover {
+.view-settings-nav-btn:hover {
   color: var(--text-primary);
   background: var(--bg-tertiary);
 }
 
-.tab-settings-nav-btn.active {
+.view-settings-nav-btn.active {
   color: var(--primary-color);
   border-bottom-color: var(--primary-color);
   background: none;
 }
 
-.tab-settings-nav-btn:focus-visible {
+.view-settings-nav-btn:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: -2px;
 }
 
 /* Only the selected section is rendered; panes fill the body without card
    chrome because the modal already frames them. */
-#tabSettingsModal .tab-settings-pane {
+#viewSettingsModal .view-settings-pane {
   display: none;
   margin: 0;
   padding: 0;
@@ -705,13 +705,13 @@
   border-radius: 0;
 }
 
-#tabSettingsModal .tab-settings-pane.active {
+#viewSettingsModal .view-settings-pane.active {
   display: block;
 }
 
 /* modals.css pins a hard-coded grey on .settings-section h4; keep the pane
    headings theme-aware instead. */
-#tabSettingsModal .settings-section h4 {
+#viewSettingsModal .settings-section h4 {
   color: var(--text-primary);
   font-size: 16px;
   margin: 0 0 8px 0;
@@ -757,8 +757,8 @@
   margin-bottom: 0;
 }
 
-/* Rows inside the tab settings panes are separated by their own dividers */
-#tabSettingsModal .setting-item {
+/* Rows inside the view settings panes are separated by their own dividers */
+#viewSettingsModal .setting-item {
   gap: 20px;
   margin-bottom: 0;
   padding: 14px 0;
@@ -782,7 +782,7 @@
   margin-right: 20px;
 }
 
-#tabSettingsModal .setting-label {
+#viewSettingsModal .setting-label {
   margin-right: 0;
 }
 
@@ -951,7 +951,7 @@ input:checked + .slider:before {
   padding: 12px;
 }
 
-#tabSettingsModal .cache-stats .stat-item {
+#viewSettingsModal .cache-stats .stat-item {
   display: block;
   margin: 0;
   padding: 8px 10px;
@@ -960,16 +960,16 @@ input:checked + .slider:before {
   border-radius: var(--radius-sm);
 }
 
-#tabSettingsModal .cache-stats .stat-label,
-#tabSettingsModal .cache-stats .stat-value {
+#viewSettingsModal .cache-stats .stat-label,
+#viewSettingsModal .cache-stats .stat-value {
   display: block;
 }
 
-#tabSettingsModal .cache-stats .stat-value {
+#viewSettingsModal .cache-stats .stat-value {
   margin-top: 2px;
 }
 
-#tabSettingsModal .cache-stats .btn {
+#viewSettingsModal .cache-stats .btn {
   grid-column: 1 / -1;
   justify-self: end;
 }
@@ -985,7 +985,7 @@ input:checked + .slider:before {
 }
 
 /* Docked live preview */
-.tab-settings-preview {
+.view-settings-preview {
   display: flex;
   align-items: center;
   gap: 16px;
@@ -994,11 +994,11 @@ input:checked + .slider:before {
   border-top: 1px solid var(--border-color);
 }
 
-.tab-settings-preview[hidden] {
+.view-settings-preview[hidden] {
   display: none;
 }
 
-.tab-settings-preview-label {
+.view-settings-preview-label {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1023,7 +1023,7 @@ input:checked + .slider:before {
   min-height: 56px;
 }
 
-.preview-tab {
+.preview-view {
   background: var(--bg-primary);
   border: 1px solid var(--border-color);
   border-radius: 8px 8px 0 0;
@@ -1036,17 +1036,17 @@ input:checked + .slider:before {
   min-width: 200px;
 }
 
-.preview-tab .tab-index-badge {
+.preview-view .view-index-badge {
   margin-right: 0;
 }
 
-.preview-tab .tab-title {
+.preview-view .view-title {
   font-size: 13px;
   font-weight: 500;
   color: var(--text-primary);
 }
 
-.preview-tab .tab-close-button {
+.preview-view .view-close-button {
   background: none;
   border: none;
   color: var(--text-secondary);
@@ -1056,12 +1056,12 @@ input:checked + .slider:before {
   font-size: 12px;
 }
 
-.preview-tab .tab-close-button:hover {
+.preview-view .view-close-button:hover {
   background: var(--bg-secondary);
   color: var(--text-primary);
 }
 
-.preview-tab .tab-position-visualization {
+.preview-view .view-position-visualization {
   position: absolute;
   bottom: 0;
   left: 12px;
@@ -1070,7 +1070,7 @@ input:checked + .slider:before {
   margin-bottom: 1px;
 }
 
-.preview-tab .chromosome-track {
+.preview-view .chromosome-track {
   width: 100%;
   height: 100%;
   background: linear-gradient(to right, #ddd, #eee);
@@ -1080,7 +1080,7 @@ input:checked + .slider:before {
   overflow: hidden;
 }
 
-.preview-tab .position-indicator {
+.preview-view .position-indicator {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -1120,13 +1120,13 @@ input:checked + .slider:before {
     justify-content: flex-start;
   }
 
-  .tab-settings-preview {
+  .view-settings-preview {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
   }
 
-  .preview-tab {
+  .preview-view {
     min-width: 150px;
     font-size: 12px;
   }

@@ -652,9 +652,9 @@ class GenomeNavigationBar {
         this.genomeBrowser.updateStatistics(this.currentChromosome, sequence);
         this.genomeBrowser.displayGenomeView(this.currentChromosome, sequence);
 
-        // Update current tab title with new position (from ruler navigation)
-        if (this.genomeBrowser.tabManager) {
-          this.genomeBrowser.tabManager.updateCurrentTabPosition(
+        // Update current view title with new position (from ruler navigation)
+        if (this.genomeBrowser.viewManager) {
+          this.genomeBrowser.viewManager.updateCurrentViewPosition(
             this.currentChromosome,
             this.genomeBrowser.currentPosition.start + 1,
             this.genomeBrowser.currentPosition.end,
@@ -806,9 +806,9 @@ class GenomeNavigationBar {
     this.genomeBrowser.updateStatistics(this.currentChromosome, sequence);
     this.genomeBrowser.displayGenomeView(this.currentChromosome, sequence);
 
-    // Update current tab title with new position (from ruler click navigation)
-    if (this.genomeBrowser.tabManager) {
-      this.genomeBrowser.tabManager.updateCurrentTabPosition(this.currentChromosome, newStart + 1, newEnd, {
+    // Update current view title with new position (from ruler click navigation)
+    if (this.genomeBrowser.viewManager) {
+      this.genomeBrowser.viewManager.updateCurrentViewPosition(this.currentChromosome, newStart + 1, newEnd, {
         source: 'ruler',
       });
     }
@@ -830,9 +830,9 @@ class GenomeNavigationBar {
     this.genomeBrowser.updateStatistics(this.currentChromosome, sequence);
     this.genomeBrowser.displayGenomeView(this.currentChromosome, sequence);
 
-    // Update current tab title with new position (from ruler double-click zoom)
-    if (this.genomeBrowser.tabManager) {
-      this.genomeBrowser.tabManager.updateCurrentTabPosition(this.currentChromosome, newStart + 1, newEnd, {
+    // Update current view title with new position (from ruler double-click zoom)
+    if (this.genomeBrowser.viewManager) {
+      this.genomeBrowser.viewManager.updateCurrentViewPosition(this.currentChromosome, newStart + 1, newEnd, {
         source: 'ruler',
       });
     }

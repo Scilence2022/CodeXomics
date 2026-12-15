@@ -191,7 +191,7 @@ describe('UI control tools', () => {
       configurable: true,
       get: () => (sidebar.classList.contains('collapsed') ? 0 : parseInt(sidebar.style.width, 10) || 0),
     });
-    const uiManager = new UIManager({ tabManager: { updateCurrentTabSidebarPanel: vi.fn() } });
+    const uiManager = new UIManager({ viewManager: { updateCurrentViewSidebarPanel: vi.fn() } });
     const manager = Object.create(ChatManager.prototype);
     manager.app = { uiManager };
 
@@ -218,8 +218,8 @@ describe('UI control tools', () => {
     expect(document.getElementById('featuresSection').style.display).toBe('none');
   });
 
-  it('uses TabManager state to toggle the top banner', async () => {
-    const tabManager = {
+  it('uses GenomeViewManager state to toggle the top banner', async () => {
+    const viewManager = {
       bannerCollapsed: false,
       setBannerCollapsed: vi.fn(function (collapsed) {
         this.bannerCollapsed = collapsed;
@@ -227,19 +227,19 @@ describe('UI control tools', () => {
       }),
     };
     const manager = Object.create(ChatManager.prototype);
-    manager.app = { tabManager };
+    manager.app = { viewManager };
 
     await expect(manager.toggleTopBanner()).resolves.toMatchObject({
       success: true,
       new_state: 'collapsed',
     });
-    expect(tabManager.setBannerCollapsed).toHaveBeenCalledWith(true);
+    expect(viewManager.setBannerCollapsed).toHaveBeenCalledWith(true);
 
     await expect(manager.toggleTopBanner({ action: 'expand' })).resolves.toMatchObject({
       success: true,
       new_state: 'expanded',
     });
-    expect(tabManager.setBannerCollapsed).toHaveBeenLastCalledWith(false);
+    expect(viewManager.setBannerCollapsed).toHaveBeenLastCalledWith(false);
   });
 
   it('registers, detects, exposes, and explicitly permits all three tools', () => {

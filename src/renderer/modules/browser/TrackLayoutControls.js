@@ -622,9 +622,9 @@ class TrackLayoutControls {
 
     console.log('New track order:', newOrder);
 
-    // Save the new order to TabManager for tab-specific persistence
-    if (browser.tabManager) {
-      browser.tabManager.onTrackOrderChanged(newOrder);
+    // Save the new order to GenomeViewManager for view-specific persistence
+    if (browser.viewManager) {
+      browser.viewManager.onTrackOrderChanged(newOrder);
     }
 
     // Also save to track state manager (internal memory)
@@ -635,11 +635,11 @@ class TrackLayoutControls {
       browser.configManager.set('trackOrder', newOrder);
     }
 
-    // Notify TabManager of track order change IMMEDIATELY
+    // Notify GenomeViewManager of track order change IMMEDIATELY
     // to ensure track state is synchronized before any re-rendering
-    if (browser.tabManager) {
-      browser.tabManager.onTrackOrderChanged(newOrder);
-      console.log('Track order change notified to TabManager:', newOrder);
+    if (browser.viewManager) {
+      browser.viewManager.onTrackOrderChanged(newOrder);
+      console.log('Track order change notified to GenomeViewManager:', newOrder);
     }
   }
 }

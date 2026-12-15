@@ -31,7 +31,7 @@ When adding or changing an AI-callable tool, update all relevant surfaces:
 
 See the [canonical tool inventory](https://github.com/Scilence2022/CodeXomics/blob/main/Agents.md#2-adding-or-changing-tools) for current registry and MCP counts.
 
-MCP agent mode intentionally exposes only `codexomics_chat`, `list_genome_windows`, and `switch_active_window`.
+MCP agent mode intentionally exposes only `codexomics_chat`, `list_genome_tabs`, and `switch_genome_tab`.
 
 ## Entry Point Rules
 

@@ -118,12 +118,25 @@ class InternalMCPServer {
       if (!matches) {
         throw new Error(
           `Genome mismatch: this window has '${actual || 'no genome'}' loaded, but the call expected ` +
-            `'${expected}'. Re-target with the correct windowId (call list_genome_windows).`
+            `'${expected}'. Re-target with the correct windowId (call list_genome_tabs).`
         );
       }
       // Strip so downstream tool handlers don't receive an unexpected parameter.
       parameters = { ...parameters };
       delete parameters.expected_genome;
+    }
+
+    // Resolve the view in the same renderer request as the operation, after the genome guard.
+    if (parameters?.targetViewId !== undefined) {
+      if (!['getCurrentState', 'navigateToPosition', 'openNewView'].includes(method)) {
+        throw new Error('This method does not support targetViewId');
+      }
+      const manager = this.genomeStudio.viewManager;
+      const { targetViewId, ...rest } = parameters;
+      if (!manager?.views.has(targetViewId)) throw new Error('Unknown view ID. Call list_views in this genome tab.');
+      if (manager.activeViewId !== targetViewId) manager.switchToView(targetViewId);
+      if (manager.activeViewId !== targetViewId) throw new Error('Unable to activate the requested view');
+      parameters = rest;
     }
 
     console.log(`🔧 [InternalMCPServer] Executing method: ${method}`);
@@ -214,14 +227,14 @@ class InternalMCPServer {
         return this.ping();
 
       // New navigation methods
-      case 'openNewTab':
-        return await this.openNewTab(parameters);
+      case 'openNewView':
+        return await this.openNewView(parameters);
 
-      case 'switchToTab':
-        return await this.switchToTab(parameters);
+      case 'switchToView':
+        return await this.switchToView(parameters);
 
-      case 'closeTab':
-        return await this.closeTab(parameters);
+      case 'closeView':
+        return await this.closeView(parameters);
 
       case 'zoomIn':
         return await this.zoom(parameters, 'in');
@@ -237,11 +250,11 @@ class InternalMCPServer {
         return await this.genomeCodonUsageAnalysis(parameters);
 
       // Multi-window management (IPC-based)
-      case 'listGenomeWindows':
-        return await this.listGenomeWindowsViaIPC();
+      case 'listGenomeTabs':
+        return await this.listGenomeTabsViaIPC();
 
       case 'focusGenomeWindow':
-      case 'switchActiveWindow':
+      case 'switchGenomeTab':
         return await this.focusGenomeWindowViaIPC(parameters);
 
       // File loading tools — delegate to ChatManager method directly
@@ -288,16 +301,16 @@ class InternalMCPServer {
   }
 
   // New helper methods for additional navigation tools
-  async openNewTab(parameters) {
-    return await this._delegateToChatManager('openNewTab', parameters);
+  async openNewView(parameters) {
+    return await this._delegateToChatManager('openNewView', parameters);
   }
 
-  async switchToTab(parameters) {
-    return await this._delegateToChatManager('switchToTab', parameters);
+  async switchToView(parameters) {
+    return await this._delegateToChatManager('switchToView', parameters);
   }
 
-  async closeTab(parameters) {
-    return await this._delegateToChatManager('closeTab', parameters);
+  async closeView(parameters) {
+    return await this._delegateToChatManager('closeView', parameters);
   }
 
   async zoom(parameters, direction) {
@@ -762,17 +775,17 @@ class InternalMCPServer {
   }
 
   // Multi-window management via IPC
-  async listGenomeWindowsViaIPC() {
+  async listGenomeTabsViaIPC() {
     try {
       const windows = await mcpServerIpc.invoke('list-genome-windows');
       return {
         success: true,
-        windowCount: windows.length,
-        windows: windows,
+        tabCount: windows.length,
+        tabs: windows,
       };
     } catch (error) {
-      console.error('[InternalMCPServer] listGenomeWindowsViaIPC error:', error);
-      return { success: false, error: error.message, windowCount: 0, windows: [] };
+      console.error('[InternalMCPServer] listGenomeTabsViaIPC error:', error);
+      return { success: false, error: error.message, tabCount: 0, tabs: [] };
     }
   }
 

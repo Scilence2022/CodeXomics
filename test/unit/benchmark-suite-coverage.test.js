@@ -37,11 +37,11 @@ const BUILTIN_TOOL_EXEMPTIONS = {
   blast_search_batch:
     'Batch BLAST network orchestration; single-call BLAST behavior is covered by blast_search (blast_auto_03). Dropped from the automatic simple suite to avoid slow, network-dependent duplicate runs.',
   // MCP agent-mode window management tools dropped from the automatic simple suite.
-  list_genome_windows:
+  list_genome_tabs:
     'MCP agent-mode window-management tool; has no evaluable single-window behavior in the standard automatic benchmark flow.',
-  switch_active_window:
+  switch_genome_tab:
     'MCP agent-mode window-management tool; the removed test relied on a placeholder windowId and was not evaluable in the standard automatic benchmark flow.',
-  run_on_windows:
+  run_on_tabs:
     'Multi-window read-only fan-out tool; requires multiple open genome windows and is covered by ToolGateway and workspace-chat unit tests.',
   // Specialized track toggle dropped from the automatic simple suite.
   toggle_annotation_track:

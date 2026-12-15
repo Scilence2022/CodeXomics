@@ -59,7 +59,8 @@ navigation,20,nav_auto_10,Pan Right,Pan the genome browser view to the right.
 navigation,21,nav_auto_11,Zoom to Gene,Zoom to fit the lacZ gene in the genome browser view using zoom_to_gene.
 navigation,22,nav_auto_12,Select Gene,Select lacZ as the active gene in the genome browser.
 navigation,23,nav_auto_13,Select Sequence Region,Select the sequence region from position 100000 to 105000 on the current chromosome.
-navigation,42,tab_auto_02,Close Tab,Close the current tab in the genome browser.
+navigation,144,view_auto_03,List Views in Current Genome Tab,List the open views within the current genome tab.
+navigation,42,view_auto_02,Close View,Close the current view in the genome browser.
 navigation,115,nav_auto_14,Highlight Genomic Region,Highlight region 110000 to 112000 and label it benchmark_focus.
 navigation,116,nav_auto_15,List Highlights,List all highlighted genomic regions.
 navigation,117,nav_auto_16,Remove Highlight by Coordinates,Remove the highlight spanning 110000 to 112000.
@@ -139,6 +140,6 @@ track_settings,87,settings_auto_02,Get All Track Settings,Get settings for all t
 track_settings,88,settings_auto_03,Get Track Settings Schema,Get the schema for track settings configuration.
 track_settings,98,settings_auto_07,Set Sequence Track Settings,Configure the sequence track to hide gene start markers and set end arrow size to 12.
 track_settings,123,settings_auto_08,Batch Set Track Settings,Set genes track height to 120 and GC track line width to 3 in one batch settings call.
-ui_interaction,41,tab_auto_01,Open New Tab,Open a new tab
+ui_interaction,41,view_auto_01,Open New View,Open a new view
 utility,99,util_auto_01,Download Internet File,Download a file from the URL https://ftp.ncbi.nlm.nih.gov/genomes/README_change_notice.txt to the working directory.
 utility,100,util_auto_02,View Markdown File,View the ${this.buildFilePath('README.md')} file in the markdown viewer.

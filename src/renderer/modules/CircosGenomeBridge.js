@@ -11,7 +11,7 @@ window.circosGenome = (() => {
     if (
       !snapshot ||
       snapshot.sequenceSource !== browser?.currentSequence ||
-      snapshot.tabId !== browser.tabManager?.activeTabId
+      snapshot.viewId !== browser.viewManager?.activeViewId
     ) {
       throw new Error('The source genome changed. Reload the current genome in the circular genome plot.');
     }
@@ -31,7 +31,7 @@ window.circosGenome = (() => {
     snapshots.set(id, {
       sequenceSource: browser.currentSequence,
       sequences: Object.fromEntries(data.chromosomes.map(chr => [chr.name, browser.currentSequence[chr.name]])),
-      tabId: browser.tabManager?.activeTabId,
+      viewId: browser.viewManager?.activeViewId,
       chromosomes: data.chromosomes,
       gcRequest: 0,
     });
@@ -47,7 +47,8 @@ window.circosGenome = (() => {
         snapshot.chromosomes.every(chr => snapshot.sequences[chr.name] === current.sequenceSource[chr.name])
       );
     };
-    if (!unchanged()) throw new Error('The source genome changed. Reload the current genome in the circular genome plot.');
+    if (!unchanged())
+      {throw new Error('The source genome changed. Reload the current genome in the circular genome plot.');}
     if (windowSize !== undefined) {
       const request = ++snapshot.gcRequest;
       return CircosData.sequenceTracks(snapshot.sequences, windowSize, () => {

@@ -372,24 +372,24 @@ describe('StrictAutomaticEvaluator', () => {
     });
   });
 
-  it('expands repeated-call contracts such as opening five tabs', () => {
+  it('expands repeated-call contracts such as opening five views', () => {
     const evaluator = createEvaluator('contract');
     const test = {
       id: 'repeat-call',
       expectedResult: {
-        tool_name: 'open_new_tab',
+        tool_name: 'open_new_view',
         parameters: {},
-        expectedTabsIncrease: 5,
+        expectedViewsIncrease: 5,
       },
     };
-    const calls = Array.from({ length: 5 }, () => ({ tool_name: 'open_new_tab', parameters: {} }));
+    const calls = Array.from({ length: 5 }, () => ({ tool_name: 'open_new_view', parameters: {} }));
 
     const evaluation = evaluator.evaluate(test, {
       actualResult: { nativeFunctionCalls: calls },
     });
 
     expect(evaluation.success).toBe(true);
-    expect(evaluation.details.expectedTools).toEqual(Array(5).fill('open_new_tab'));
+    expect(evaluation.details.expectedTools).toEqual(Array(5).fill('open_new_view'));
     expect(evaluation.details.exactSequence).toBe(true);
   });
 
@@ -432,8 +432,8 @@ describe('StrictAutomaticEvaluator', () => {
 
   describe('completion mode', () => {
     const schemaValidator = (name, parameters) => {
-      if (name === 'switch_to_tab') {
-        const valid = ['tab_id', 'tab_name', 'tab_index'].some(
+      if (name === 'switch_to_view') {
+        const valid = ['view_id', 'view_name', 'view_index'].some(
           key => parameters[key] !== undefined && parameters[key] !== ''
         );
         return { valid, errors: valid ? [] : ['$.at least one selector required'] };
@@ -796,22 +796,22 @@ describe('StrictAutomaticEvaluator', () => {
       expect(evaluation.success).toBe(true);
     });
 
-    it('accepts a schema-valid alternative selector for switch_to_tab', () => {
+    it('accepts a schema-valid alternative selector for switch_to_view', () => {
       const test = {
-        id: 'completion-tab-index',
+        id: 'completion-view-index',
         complexity: 'complex',
         maxScore: 10,
         expectedResult: {
-          tool_sequence: ['open_new_tab', 'switch_to_tab', 'close_tab'],
-          parameters: [{}, { tab_id: '{open_new_tab.tab_id}' }, {}],
+          tool_sequence: ['open_new_view', 'switch_to_view', 'close_view'],
+          parameters: [{}, { view_id: '{open_new_view.view_id}' }, {}],
         },
       };
       const evaluation = completionEvaluator().evaluate(test, {
         actualResult: {
           nativeFunctionCalls: [
-            { tool_name: 'open_new_tab', parameters: {} },
-            { tool_name: 'switch_to_tab', parameters: { tab_index: 1 } },
-            { tool_name: 'close_tab', parameters: {} },
+            { tool_name: 'open_new_view', parameters: {} },
+            { tool_name: 'switch_to_view', parameters: { view_index: 1 } },
+            { tool_name: 'close_view', parameters: {} },
           ],
         },
       });

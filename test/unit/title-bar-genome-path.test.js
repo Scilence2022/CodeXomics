@@ -6,7 +6,7 @@ import fs from 'fs';
 import path from 'path';
 
 const RENDERER_MODULAR_PATH = path.join(process.cwd(), 'src/renderer/renderer-modular.js');
-const TAB_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/TabManager.js');
+const TAB_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/GenomeViewManager.js');
 
 describe('App Title Bar - Loaded Genome Path Display', () => {
   it('should initialize loadedGenomePath state in renderer-modular.js', () => {
@@ -26,7 +26,7 @@ describe('App Title Bar - Loaded Genome Path Display', () => {
     expect(content).toContain('this.updateAppTitle();');
   });
 
-  it('should update loadedGenomePath and trigger updateAppTitle in TabManager onGenomeLoaded', () => {
+  it('should update loadedGenomePath and trigger updateAppTitle in GenomeViewManager onGenomeLoaded', () => {
     const content = fs.readFileSync(TAB_MANAGER_PATH, 'utf-8');
     expect(content).toContain('this.genomeBrowser.loadedGenomePath = filename;');
     expect(content).toContain('this.genomeBrowser.updateAppTitle();');

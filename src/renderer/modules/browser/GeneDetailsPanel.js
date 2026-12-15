@@ -396,11 +396,11 @@ class GeneDetailsPanel {
       console.log('Citation count:', browser.citationCollector.size);
     }
 
-    // Update tab manager about gene details content change
-    if (browser.tabManager) {
+    // Update view manager about gene details content change
+    if (browser.viewManager) {
       const geneDetailsSection = document.getElementById('geneDetailsSection');
       if (geneDetailsSection && geneDetailsSection.style.display !== 'none') {
-        browser.tabManager.updateCurrentTabSidebarPanel('geneDetailsSection', true, null);
+        browser.viewManager.updateCurrentViewSidebarPanel('geneDetailsSection', true, null);
       }
     }
   }

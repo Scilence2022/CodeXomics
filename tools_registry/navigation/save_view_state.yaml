@@ -1,6 +1,6 @@
 name: save_view_state
 version: 1.1.0
-description: 'Save the current genome browser view state including chromosome, position, visible tracks, track settings, and active tab. Use this for workspace layouts that can be restored later by name. Use capture_snapshot for images or bookmark_position for coordinate bookmarks.'
+description: 'Save the current genome browser view state including chromosome, position, visible tracks, track settings, and active view. Use this for workspace layouts that can be restored later by name. Use capture_snapshot for images or bookmark_position for coordinate bookmarks.'
 category: navigation
 keywords: ['save', 'view', 'state', 'snapshot', 'workspace', 'layout', 'preserve', 'tracks']
 priority: 1
@@ -75,6 +75,6 @@ returns:
   viewState.position: 'object - Current viewport position { start, end }'
   viewState.visibleTracks: 'array - List of visible track names'
   viewState.trackSettings: 'object - Per-track settings (colors, heights, etc.)'
-  viewState.activeTabId: 'string - Active tab identifier'
+  viewState.activeViewId: 'string - Active view identifier'
   viewState.created: 'string - ISO 8601 timestamp'
   message: 'string - Human-readable confirmation message'

@@ -22,7 +22,7 @@ tools_registry/
 ├── tool_categories.yaml                # Tool categorization metadata
 ├── navigation/                         # Navigation & State Management
 │   ├── navigate_to_position.yaml
-│   ├── open_new_tab.yaml
+│   ├── open_new_view.yaml
 │   ├── search_features.yaml
 │   ├── get_current_state.yaml
 │   ├── jump_to_gene.yaml

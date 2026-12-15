@@ -146,7 +146,7 @@ describe('MCP Server Structure', () => {
       })
     ).not.toThrow();
     expect(() =>
-      server._assertToolPermission('switch_active_window', {
+      server._assertToolPermission('switch_genome_tab', {
         authenticated: true,
         principal: 'annotation-reader',
         permissions: ['annotation:read'],
@@ -237,11 +237,11 @@ describe('MCP Server Structure', () => {
       });
       expect(tools.map(tool => tool.name).sort()).toEqual([
         'codexomics_chat',
-        'list_genome_windows',
-        'switch_active_window',
+        'list_genome_tabs',
+        'switch_genome_tab',
       ]);
       expect(() =>
-        server._assertToolPermission('run_on_windows', {
+        server._assertToolPermission('run_on_tabs', {
           authenticated: true,
           principal: 'admin',
           permissions: ['*'],

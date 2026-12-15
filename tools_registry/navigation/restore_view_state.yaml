@@ -1,6 +1,6 @@
 name: restore_view_state
 version: 1.0.0
-description: 'Restore a saved genome browser view state by ID or name, including chromosome position, visible tracks, track settings, and active tab when available.'
+description: 'Restore a saved genome browser view state by ID or name, including chromosome position, visible tracks, track settings, and active view when available.'
 category: navigation
 keywords:
   - restore
@@ -39,9 +39,9 @@ parameters:
       type: boolean
       description: 'Whether to restore per-track display settings from the saved state'
       default: true
-    restoreActiveTab:
+    restoreActiveView:
       type: boolean
-      description: 'Whether to switch back to the saved active tab when it still exists'
+      description: 'Whether to switch back to the saved active view when it still exists'
       default: true
     clientId:
       type: string
@@ -59,7 +59,7 @@ sample_usages:
   - user_query: 'Load the saved GC analysis workspace'
     tool_call: "restore_view_state(name='GC analysis region')"
     thought: 'User wants to load a saved workspace-style view state'
-    expected_result: 'Saved view state is restored with position, tracks, settings, and active tab metadata'
+    expected_result: 'Saved view state is restored with position, tracks, settings, and active view metadata'
 
   - user_query: 'Restore view state abc123 but do not change track settings'
     tool_call: "restore_view_state(id='abc123', restoreTrackSettings=false)"
@@ -88,10 +88,10 @@ error_handling:
   missing_identifier: 'Returns error if neither id nor name is provided'
   not_found: 'Returns error if no saved view state matches the requested id or name'
   invalid_state: 'Returns error if the saved state does not contain a restorable chromosome and position'
-  partial_restore: 'Returns success with warnings if optional tab, track visibility, or track settings cannot be restored'
+  partial_restore: 'Returns success with warnings if optional view, track visibility, or track settings cannot be restored'
 returns:
   success: 'boolean - Whether restore was successful'
   viewState: 'object - The restored saved view state object'
-  restored: 'object - Details about position, tab, track visibility, and track settings restored'
+  restored: 'object - Details about position, view, track visibility, and track settings restored'
   warnings: 'array - Non-fatal restore warnings'
   message: 'string - Human-readable confirmation message'

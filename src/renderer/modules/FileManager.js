@@ -1012,7 +1012,7 @@ class FileManager {
     this.genomeBrowser.genbankRecords = null;
 
     // Bind the genome source directly, as parseGenBank does: a file opened in a new window can be
-    // parsed before TabManager exists, and onGenomeLoaded is then never called.
+    // parsed before GenomeViewManager exists, and onGenomeLoaded is then never called.
     this.genomeBrowser.loadedGenomePath = this.currentFile?.path || this.currentFile?.info?.path || null;
     this.genomeBrowser.loadedGenomeSourceSha256 = this.currentFile?.sourceSha256 || null;
     this.genomeBrowser.currentSequence = sequences;
@@ -1024,8 +1024,8 @@ class FileManager {
     }
 
     // Update all tabs with loaded genome data
-    if (this.genomeBrowser.tabManager) {
-      this.genomeBrowser.tabManager.onGenomeLoaded(sequences, this.currentFile?.path);
+    if (this.genomeBrowser.viewManager) {
+      this.genomeBrowser.viewManager.onGenomeLoaded(sequences, this.currentFile?.path);
     }
 
     // Select first chromosome by default
@@ -1299,7 +1299,7 @@ class FileManager {
 
     // Bind sidecars and autonomous-annotation replay to the genome source
     // being parsed before any asynchronous overlay read begins. Waiting for
-    // TabManager.onGenomeLoaded would leave the previous genome path active.
+    // GenomeViewManager.onGenomeLoaded would leave the previous genome path active.
     this.genomeBrowser.loadedGenomePath = this.currentFile?.path || this.currentFile?.info?.path || null;
     this.genomeBrowser.loadedGenomeSourceSha256 = this.currentFile?.sourceSha256 || null;
     this.genomeBrowser.currentSequence = sequences;
@@ -1333,8 +1333,8 @@ class FileManager {
     }
 
     // Update all tabs with loaded genome data
-    if (this.genomeBrowser.tabManager) {
-      this.genomeBrowser.tabManager.onGenomeLoaded(sequences, this.currentFile?.path);
+    if (this.genomeBrowser.viewManager) {
+      this.genomeBrowser.viewManager.onGenomeLoaded(sequences, this.currentFile?.path);
     }
 
     // Select first chromosome by default
@@ -1509,8 +1509,8 @@ class FileManager {
       );
 
       // Update all tabs with new VCF data
-      if (this.genomeBrowser.tabManager) {
-        this.genomeBrowser.tabManager.onAdditionalFileLoaded(
+      if (this.genomeBrowser.viewManager) {
+        this.genomeBrowser.viewManager.onAdditionalFileLoaded(
           'vcf',
           this.genomeBrowser.currentVariants,
           this.currentFile?.path
@@ -1660,8 +1660,8 @@ class FileManager {
       }
 
       // Update all tabs with new BAM data
-      if (this.genomeBrowser.tabManager) {
-        this.genomeBrowser.tabManager.onAdditionalFileLoaded('bam', null, this.currentFile?.path);
+      if (this.genomeBrowser.viewManager) {
+        this.genomeBrowser.viewManager.onAdditionalFileLoaded('bam', null, this.currentFile?.path);
       }
 
       // Show index recommendation if no index found
@@ -2359,7 +2359,7 @@ Original error: ${error.message}`;
     browser.updateStatus(
       `Added ${tracks.length} ${format} track(s). Total: ${Object.keys(mergedTracks).length} tracks`
     );
-    browser.tabManager?.onAdditionalFileLoaded('wig', mergedTracks, this.currentFile?.path);
+    browser.viewManager?.onAdditionalFileLoaded('wig', mergedTracks, this.currentFile?.path);
 
     if (!this._isLoadingMultipleWIGFiles) {
       this.autoEnableTracksForFileType(extension);

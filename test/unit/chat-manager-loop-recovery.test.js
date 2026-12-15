@@ -74,7 +74,7 @@ describe('ChatManager bounded model-turn recovery', () => {
     expect(manager.requestRequiresToolExecution('set the active gene to lysC')).toBe(true);
     expect(manager.requestRequiresToolExecution("I'd like you to select lysC gene")).toBe(true);
     expect(manager.requestRequiresToolExecution('I want to select lysC gene')).toBe(true);
-    expect(manager.requestRequiresToolExecution('I need to open a new tab')).toBe(true);
+    expect(manager.requestRequiresToolExecution('I need to open a new view')).toBe(true);
   });
 
   it('treats imperative retrieval prompts as app actions', () => {
@@ -568,29 +568,29 @@ describe('ChatManager bounded model-turn recovery', () => {
 
   it('requires the requested bounded repeat count before completion', () => {
     const manager = Object.create(ChatManager.prototype);
-    const partial = manager.createToolExecutionState('open three new tabs');
-    partial.records.push({ tool: 'open_new_tab', status: 'success' });
-    const complete = manager.createToolExecutionState('open three new tabs');
+    const partial = manager.createToolExecutionState('open three new views');
+    partial.records.push({ tool: 'open_new_view', status: 'success' });
+    const complete = manager.createToolExecutionState('open three new views');
     complete.records.push(
-      { tool: 'open_new_tab', status: 'success' },
-      { tool: 'open_new_tab', status: 'success' },
-      { tool: 'open_new_tab', status: 'success' }
+      { tool: 'open_new_view', status: 'success' },
+      { tool: 'open_new_view', status: 'success' },
+      { tool: 'open_new_view', status: 'success' }
     );
 
     expect(manager.hasSuccessfulExecutionForRequest(partial)).toBe(false);
     expect(manager.hasSuccessfulExecutionForRequest(complete)).toBe(true);
 
-    const mixed = manager.createToolExecutionState('open a tab, then zoom in 3 times');
+    const mixed = manager.createToolExecutionState('open a view, then zoom in 3 times');
     mixed.records.push(
-      { tool: 'open_new_tab', status: 'success' },
+      { tool: 'open_new_view', status: 'success' },
       { tool: 'zoom_in', status: 'success' },
       { tool: 'zoom_in', status: 'success' },
       { tool: 'zoom_in', status: 'success' }
     );
     expect(manager.hasSuccessfulExecutionForRequest(mixed)).toBe(true);
 
-    const partialMixed = manager.createToolExecutionState('open a tab, then zoom in 3 times');
-    partialMixed.records.push({ tool: 'open_new_tab', status: 'success' }, { tool: 'zoom_in', status: 'success' });
+    const partialMixed = manager.createToolExecutionState('open a view, then zoom in 3 times');
+    partialMixed.records.push({ tool: 'open_new_view', status: 'success' }, { tool: 'zoom_in', status: 'success' });
     expect(manager.hasSuccessfulExecutionForRequest(partialMixed)).toBe(false);
 
     const partialPan = manager.createToolExecutionState('pan right 3x');
@@ -797,8 +797,8 @@ describe('ChatManager bounded model-turn recovery', () => {
     // An explicit repeat count is still honoured.
     expect(
       manager
-        .getSequentialActionRequirements('open three new tabs')
-        .requirements.find(requirement => requirement.capability === 'open_tab').count
+        .getSequentialActionRequirements('open three new views')
+        .requirements.find(requirement => requirement.capability === 'open_view').count
     ).toBe(3);
   });
 
@@ -1083,7 +1083,7 @@ describe('ChatManager requirements read the action, not the goal', () => {
 
     expect(manager.stripClausePurposePhrase('jump to gene lacZ')).toBe('jump to gene lacZ');
     expect(manager.stripClausePurposePhrase('navigate to position 1000')).toBe('navigate to position 1000');
-    expect(manager.stripClausePurposePhrase('switch to tab 2')).toBe('switch to tab 2');
+    expect(manager.stripClausePurposePhrase('switch to view 2')).toBe('switch to view 2');
     expect(manager.stripClausePurposePhrase('perform a domain analysis to identify key domains')).toBe(
       'perform a domain analysis'
     );

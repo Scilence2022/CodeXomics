@@ -489,16 +489,16 @@ body.settings-center-open > :is(.notification, .success-message, .error-message)
   display: none;
 }
 
-#settingsCenterModal #tabSettingsModal .tab-settings-nav {
+#settingsCenterModal #viewSettingsModal .view-settings-nav {
   margin: 12px var(--settings-inset) 0;
 }
 
-#settingsCenterModal #tabSettingsModal .tab-settings-preview {
+#settingsCenterModal #viewSettingsModal .view-settings-preview {
   padding: 10px var(--settings-inset);
 }
 
 /* The preview applies to the two appearance tabs. */
-#settingsCenterModal #tabSettingsModal:has([data-pane='cache'].active) .tab-settings-preview {
+#settingsCenterModal #viewSettingsModal:has([data-pane='cache'].active) .view-settings-preview {
   display: none;
 }
 

@@ -346,7 +346,7 @@ The `--json` envelope's `error.code` and the exit status name the problem.
 | 3    | `SERVER_UNREACHABLE` | Open CodeXomics. If it is open, the app and the CLI may use different `CODEXOMICS_CLI_DIR` values, or command-line control is off (`CODEXOMICS_CLI_CONTROL=off`). |
 | 3    | `CLIENT_UNAVAILABLE` | Open or load a genome window; most tools run in one.                                                                                                              |
 | 4    | `AUTH_FAILED`        | The token in `~/.codexomics/cli-token` belongs to another launch. Restart CodeXomics, or check that only one copy is running.                                     |
-| 2    | `USAGE_ERROR`        | Read the hint; it names the closest tool or parameter. An unknown `--window` id also lands here; run `codexomics windows`.                                        |
+| 2    | `USAGE_ERROR`        | Read the hint; it names the closest tool or parameter. An unknown `--tab` id also lands here; run `codexomics tabs`.                                        |
 | 7    | `BUSY`               | The ChatBox is changing that genome. Retry when its turn ends, or use a read-only tool.                                                                           |
 | 5    | `TIMEOUT`            | Raise `--timeout`. The app has already stopped the work.                                                                                                          |
 

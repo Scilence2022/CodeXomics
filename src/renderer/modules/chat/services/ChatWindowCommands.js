@@ -65,11 +65,11 @@ class ChatWindowCommands {
   }
 
   /**
-   * List all open genome browser windows via IPC to main process
+   * List all open genome tabs via IPC to main process
    * Works without MCP server - directly queries the window registry
    */
-  static async listGenomeWindows(chat, parameters = {}) {
-    console.log(`[ChatManager] listGenomeWindows called`);
+  static async listGenomeTabs(chat, parameters = {}) {
+    console.log(`[ChatManager] listGenomeTabs called`);
     console.log(`[ChatManager] this.app.windowId: ${chat.app?.windowId}`);
     try {
       const ipc =
@@ -85,8 +85,8 @@ class ChatWindowCommands {
           if (state && state.success !== false && Array.isArray(state.windows)) {
             return {
               success: true,
-              windowCount: state.windows.length,
-              windows: state.windows,
+              tabCount: state.windows.length,
+              tabs: state.windows,
               activeWindowId: state.activeWindowId || null,
               workspaceId: state.workspaceId || null,
               scope: chat.getWorkspaceScope?.() || null,
@@ -103,17 +103,17 @@ class ChatWindowCommands {
 
       return {
         success: true,
-        windowCount: windows.length,
-        windows: windows,
+        tabCount: windows.length,
+        tabs: windows,
         currentWindowId: chat.app?.windowId || null,
       };
     } catch (error) {
-      console.error('[ChatManager] listGenomeWindows error:', error);
+      console.error('[ChatManager] listGenomeTabs error:', error);
       return {
         success: false,
         error: error.message,
-        windowCount: 0,
-        windows: [],
+        tabCount: 0,
+        tabs: [],
       };
     }
   }
@@ -121,7 +121,7 @@ class ChatWindowCommands {
   /**
    * Fan out a read-only tool across multiple open genome windows via ToolGateway.
    */
-  static async runOnWindows(chat, parameters = {}) {
+  static async runOnTabs(chat, parameters = {}) {
     const tool = parameters?.tool || parameters?.toolName;
     if (!tool || typeof tool !== 'string') {
       return { success: false, error: 'Parameter "tool" is required (the read-only tool to run in each window).' };
@@ -175,10 +175,10 @@ class ChatWindowCommands {
    * Switch focus to a specific genome browser window via IPC
    * Works without MCP server - directly sends focus command to main process
    */
-  static async switchActiveWindow(parameters = {}) {
+  static async switchGenomeTab(parameters = {}) {
     const { windowId } = parameters;
     if (!windowId) {
-      return { success: false, error: 'windowId parameter is required. Use list_genome_windows to see available IDs.' };
+      return { success: false, error: 'windowId parameter is required. Use list_genome_tabs to see available IDs.' };
     }
 
     try {
@@ -192,7 +192,7 @@ class ChatWindowCommands {
       const result = await ipc.invoke('focus-genome-window', windowId);
       return result;
     } catch (error) {
-      console.error('[ChatManager] switchActiveWindow error:', error);
+      console.error('[ChatManager] switchGenomeTab error:', error);
       return { success: false, error: error.message };
     }
   }
@@ -208,7 +208,7 @@ class ChatWindowCommands {
       return {
         success: false,
         error:
-          'modal_name parameter is required. Supported: llm_config, chatbox_settings, general_settings, track_settings, mcp_settings, multi_agent_settings, tab_settings, search_settings, gene_detail_settings, external_tools, plugin_management, action_list, literature_settings',
+          'modal_name parameter is required. Supported: llm_config, chatbox_settings, general_settings, track_settings, mcp_settings, multi_agent_settings, view_settings, search_settings, gene_detail_settings, external_tools, plugin_management, action_list, literature_settings',
       };
     }
 
@@ -313,29 +313,29 @@ class ChatWindowCommands {
           }
         },
       },
-      tab_settings: {
-        id: 'tabSettingsModal',
+      view_settings: {
+        id: 'viewSettingsModal',
         open: () => {
           if (
             window.genomeBrowser &&
-            window.genomeBrowser.tabManager &&
-            window.genomeBrowser.tabManager.openTabSettingsModal
+            window.genomeBrowser.viewManager &&
+            window.genomeBrowser.viewManager.openViewSettingsModal
           ) {
-            window.genomeBrowser.tabManager.openTabSettingsModal();
+            window.genomeBrowser.viewManager.openViewSettingsModal();
           } else {
-            const modal = document.getElementById('tabSettingsModal');
+            const modal = document.getElementById('viewSettingsModal');
             if (modal) modal.style.display = 'flex';
           }
         },
         close: () => {
           if (
             window.genomeBrowser &&
-            window.genomeBrowser.tabManager &&
-            window.genomeBrowser.tabManager.closeTabSettingsModal
+            window.genomeBrowser.viewManager &&
+            window.genomeBrowser.viewManager.closeViewSettingsModal
           ) {
-            window.genomeBrowser.tabManager.closeTabSettingsModal();
+            window.genomeBrowser.viewManager.closeViewSettingsModal();
           } else {
-            const modal = document.getElementById('tabSettingsModal');
+            const modal = document.getElementById('viewSettingsModal');
             if (modal) modal.style.display = 'none';
           }
         },
@@ -814,13 +814,13 @@ class ChatWindowCommands {
       };
     }
 
-    const tabManager = chat.app?.tabManager || window.genomeBrowser?.tabManager;
-    if (!tabManager || typeof tabManager.setBannerCollapsed !== 'function') {
+    const viewManager = chat.app?.viewManager || window.genomeBrowser?.viewManager;
+    if (!viewManager || typeof viewManager.setBannerCollapsed !== 'function') {
       return { success: false, error: 'Top banner controls are not available' };
     }
 
-    const shouldCollapse = action === 'toggle' ? !tabManager.bannerCollapsed : normalizedActions[action];
-    if (!tabManager.setBannerCollapsed(shouldCollapse)) {
+    const shouldCollapse = action === 'toggle' ? !viewManager.bannerCollapsed : normalizedActions[action];
+    if (!viewManager.setBannerCollapsed(shouldCollapse)) {
       return { success: false, error: 'Top banner state could not be updated' };
     }
 

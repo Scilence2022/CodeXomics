@@ -1,11 +1,11 @@
 /**
- * WindowTabManager - top-level tabs for grouping independent genome windows.
+ * GenomeTabManager - top-level tabs for grouping independent genome windows.
  *
- * This deliberately does not replace TabManager. TabManager remains the
- * per-genome, same-sequence multi-view system; WindowTabManager only switches
+ * This deliberately does not replace GenomeViewManager. GenomeViewManager remains the
+ * per-genome, same-sequence multi-view system; GenomeTabManager only switches
  * between existing genome BrowserWindow contexts coordinated by the main process.
  */
-class WindowTabManager {
+class GenomeTabManager {
   constructor(genomeBrowser) {
     this.genomeBrowser = genomeBrowser;
     this.windowId = genomeBrowser?.windowId || null;
@@ -61,7 +61,7 @@ class WindowTabManager {
         <button class="window-tab-icon-button" id="attachAllWindowsBtn" title="Group all genome windows">
           <i class="fas fa-object-group"></i>
         </button>
-        <button class="window-tab-icon-button" id="newWindowTabBtn" title="New genome window tab">
+        <button class="window-tab-icon-button" id="newWindowTabBtn" title="New genome tab">
           <i class="fas fa-plus"></i>
         </button>
         <button class="window-tab-icon-button" id="windowTabFullScreenBtn" title="Enter full screen">
@@ -76,7 +76,7 @@ class WindowTabManager {
     this.fullScreenButton = this.root.querySelector('#windowTabFullScreenBtn');
 
     this.root.querySelector('#attachAllWindowsBtn')?.addEventListener('click', () => this.attachAllWindows());
-    this.root.querySelector('#newWindowTabBtn')?.addEventListener('click', () => this.createNewWindowTab());
+    this.root.querySelector('#newWindowTabBtn')?.addEventListener('click', () => this.createGenomeTab());
     this.fullScreenButton?.addEventListener('click', () => this.toggleFullScreen());
   }
 
@@ -109,7 +109,7 @@ class WindowTabManager {
 
       if (snapshot) this.render(snapshot);
     } catch (error) {
-      console.warn('[WindowTabManager] Failed to refresh window tabs:', error.message);
+      console.warn('[GenomeTabManager] Failed to refresh window tabs:', error.message);
     }
   }
 
@@ -149,7 +149,7 @@ class WindowTabManager {
       detachButton.innerHTML = '<i class="fas fa-external-link-alt"></i>';
       detachButton.addEventListener('click', event => {
         event.stopPropagation();
-        this.detachWindowTab(tab.windowId);
+        this.detachGenomeTab(tab.windowId);
       });
 
       tabButton.appendChild(icon);
@@ -157,7 +157,7 @@ class WindowTabManager {
       tabButton.appendChild(detachButton);
 
       tabButton.addEventListener('click', () => {
-        if (!tab.isActive) this.switchToWindowTab(tab.windowId);
+        if (!tab.isActive) this.switchToGenomeTab(tab.windowId);
       });
 
       this.tabsContainer.appendChild(tabButton);
@@ -168,28 +168,28 @@ class WindowTabManager {
     }
   }
 
-  async switchToWindowTab(windowId) {
+  async switchToGenomeTab(windowId) {
     try {
       const result = window.electronAPI?.switchWindowTab
         ? await window.electronAPI.switchWindowTab(windowId)
         : await window.ipcRenderer.invoke('window-tabs:switch', windowId);
 
       if (result && result.success === false) {
-        this.showError(result.error || 'Unable to switch genome window tab');
+        this.showError(result.error || 'Unable to switch genome tab');
       }
     } catch (error) {
       this.showError(error.message);
     }
   }
 
-  async detachWindowTab(windowId) {
+  async detachGenomeTab(windowId) {
     try {
       const result = window.electronAPI?.detachWindowTab
         ? await window.electronAPI.detachWindowTab(windowId)
         : await window.ipcRenderer.invoke('window-tabs:detach', windowId);
 
       if (result && result.success === false) {
-        this.showError(result.error || 'Unable to detach genome window tab');
+        this.showError(result.error || 'Unable to detach genome tab');
       }
     } catch (error) {
       this.showError(error.message);
@@ -210,14 +210,14 @@ class WindowTabManager {
     }
   }
 
-  async createNewWindowTab() {
+  async createGenomeTab() {
     try {
       const result = window.electronAPI?.createWindowLevelTab
         ? await window.electronAPI.createWindowLevelTab()
         : await window.ipcRenderer.invoke('window-tabs:new-tab');
 
       if (result && result.success === false) {
-        this.showError(result.error || 'Unable to create genome window tab');
+        this.showError(result.error || 'Unable to create genome tab');
       }
     } catch (error) {
       this.showError(error.message);
@@ -253,9 +253,9 @@ class WindowTabManager {
     if (this.genomeBrowser?.showNotification) {
       this.genomeBrowser.showNotification(message, 'error');
     } else {
-      console.error('[WindowTabManager]', message);
+      console.error('[GenomeTabManager]', message);
     }
   }
 }
 
-window.WindowTabManager = WindowTabManager;
+window.GenomeTabManager = GenomeTabManager;

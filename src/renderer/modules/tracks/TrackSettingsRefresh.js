@@ -103,10 +103,10 @@ class TrackSettingsRefresh {
     // Store settings - the complete redraw will handle applying all settings including height
     console.log(`Settings stored for ${trackType}, will be applied during complete redraw`);
 
-    // Notify TabManager about track settings change to preserve settings
-    if (trackRenderer.genomeBrowser.tabManager) {
-      console.log('🔍 [applySettingsToTrack] Notifying TabManager about settings change');
-      trackRenderer.genomeBrowser.tabManager.onTrackSettingsChanged();
+    // Notify GenomeViewManager about track settings change to preserve settings
+    if (trackRenderer.genomeBrowser.viewManager) {
+      console.log('🔍 [applySettingsToTrack] Notifying GenomeViewManager about settings change');
+      trackRenderer.genomeBrowser.viewManager.onTrackSettingsChanged();
     }
 
     // The full redraw below re-derives each track's height from settings, but
@@ -132,7 +132,7 @@ class TrackSettingsRefresh {
    * Make an explicit, settings-driven track height win over the generic
    * live-DOM height preservation that runs on every full redraw (see
    * applySettingsToTrack above). Updates both the currently-rendered
-   * track-content element(s) and the persisted/tab-specific saved size, so
+   * track-content element(s) and the persisted/view-specific saved size, so
    * every path that could restore a stale height instead restores this one.
    */
   static applyExplicitTrackHeight(trackRenderer, trackType, heightCss, fileId = null) {

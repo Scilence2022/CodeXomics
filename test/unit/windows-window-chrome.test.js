@@ -5,7 +5,7 @@ import path from 'path';
 const WORKSPACE_HOST_MANAGER_PATH = path.join(process.cwd(), 'src/main/workspace-host-manager.js');
 const MENU_BUILDER_PATH = path.join(process.cwd(), 'src/main/menus/genome.js');
 const WORKSPACE_HOST_PATH = path.join(process.cwd(), 'src/renderer/workspace-host.html');
-const WINDOW_TAB_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/WindowTabManager.js');
+const WINDOW_TAB_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/GenomeTabManager.js');
 const TABS_CSS_PATH = path.join(process.cwd(), 'src/renderer/css/tabs.css');
 
 describe('Windows window chrome', () => {
@@ -40,7 +40,7 @@ describe('Windows window chrome', () => {
 
   it('separates Windows tab-bar layout from titlebar-overlay safe area layout', () => {
     const workspaceHost = fs.readFileSync(WORKSPACE_HOST_PATH, 'utf8');
-    const windowTabManager = fs.readFileSync(WINDOW_TAB_MANAGER_PATH, 'utf8');
+    const genomeTabManager = fs.readFileSync(WINDOW_TAB_MANAGER_PATH, 'utf8');
     const tabsCss = fs.readFileSync(TABS_CSS_PATH, 'utf8');
 
     expect(workspaceHost).toContain('padding: 4px 8px 0 8px;');
@@ -48,8 +48,8 @@ describe('Windows window chrome', () => {
     expect(workspaceHost).toContain('platform-titlebar-overlay');
     expect(workspaceHost).toContain('padding-right: 178px;');
 
-    expect(windowTabManager).toContain('window-tabs-platform-win32');
-    expect(windowTabManager).toContain('window-tabs-titlebar-overlay');
+    expect(genomeTabManager).toContain('window-tabs-platform-win32');
+    expect(genomeTabManager).toContain('window-tabs-titlebar-overlay');
 
     expect(tabsCss).toContain('.window-tabs-platform-win32 .window-tab-bar');
     expect(tabsCss).toContain('.window-tabs-titlebar-overlay .window-tab-bar');

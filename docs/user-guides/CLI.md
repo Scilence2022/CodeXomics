@@ -61,8 +61,9 @@ If two copies of CodeXomics run at once, the first one keeps command-line contro
 
 | Command                                                | Purpose                                                                 |
 | ------------------------------------------------------ | ----------------------------------------------------------------------- |
-| `codexomics status`                                    | App and CLI versions, open genome windows, tool count, MCP server state |
-| `codexomics windows`                                   | Open genome windows with their `windowId`s                              |
+| `codexomics status`                                    | App and CLI versions, open genome tabs, tool count, MCP server state |
+| `codexomics views --tab <id>` | List views, positions and the active view in one genome tab |
+| `codexomics tabs`                                   | Open genome tabs with their `windowId`s                              |
 | `codexomics tools list [--full]`                       | Tools the CLI can call; `--full` adds input schemas                     |
 | `codexomics tools describe <tool>`                     | One tool's description and parameters                                   |
 | `codexomics call <tool> [--args <json>] [--param k=v]` | Execute a tool                                                          |
@@ -74,7 +75,8 @@ Options that apply to every command:
 | ------------------- | ----------------------------------------------------------------------------------------------------- |
 | `--json`            | Print one JSON envelope on stdout                                                                     |
 | `--pretty`          | Indent the JSON                                                                                       |
-| `--window <id>`     | Run in this genome window (from `codexomics windows`) instead of the focused one                      |
+| `--view <id>` | Select a view for switch_to_view or close_view, or activate it before get_current_state, navigate_to_position or open_new_view |
+| `--tab <id>`     | Run in this genome tab (from `codexomics tabs`) instead of the focused one                      |
 | `--timeout <s>`     | Overall deadline in seconds (default 150; `chat` 330). The app is told to stop when it passes         |
 | `--url <url>`       | Use an MCP server instead of the local app (also `CODEXOMICS_CLI_URL`); see [Remote use](#remote-use) |
 | `--key-file <path>` | MCP key for `--url`, instead of `CODEXOMICS_MCP_KEY` / `CODEXOMICS_MCP_MASTER_KEY`                    |

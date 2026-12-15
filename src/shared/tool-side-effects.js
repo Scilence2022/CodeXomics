@@ -5,7 +5,7 @@
  * Name-based classification of tools that only read genome state.
  *
  * Used where a caller must not change a genome behind another actor's back:
- * `run_on_windows` fans out only read-only tools, and the CLI may not run a
+ * `run_on_tabs` fans out only read-only tools, and the CLI may not run a
  * mutating tool while a ChatBox turn is in progress. Unknown names are treated
  * as mutating, so a new tool is guarded until its name says otherwise.
  */

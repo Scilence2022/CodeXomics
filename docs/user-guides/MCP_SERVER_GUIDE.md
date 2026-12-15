@@ -2,12 +2,16 @@
 
 The CodeXomics Model Context Protocol (MCP) server lets external AI clients inspect and operate on CodeXomics genomes, tools, windows, and analysis workflows.
 
+## Genome tabs and views
+
+Use `list_genome_tabs` to obtain a genome tab’s `windowId`. In tools mode pass it to `list_views` to retrieve view IDs scoped to that tab. Use `open_new_view` to create a position, then `switch_to_view` or `close_view` with `view_id`, `view_name` or zero-based `view_index`. A view ID can repeat in another tab. For example, `get_current_state` with `{"windowId":"win_1","targetViewId":"view-2"}` activates that view before reading its state. `run_on_tabs` only accepts read-only operations and rejects view activation.
+
 ## Modes
 
 | Mode       | How it behaves                                                                     | Exposed tools                                                    |
 | ---------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | Tools mode | External clients call specific CodeXomics tools directly.                          | Current registry, filtered to the authenticated key's scopes     |
-| Agent mode | External clients send natural-language prompts to the in-app ChatBox LLM pipeline. | `codexomics_chat`, `list_genome_windows`, `switch_active_window` |
+| Agent mode | External clients send natural-language prompts to the in-app ChatBox LLM pipeline. | `codexomics_chat`, `list_genome_tabs`, `switch_genome_tab` |
 
 Tools mode is the default. Agent mode lets CodeXomics choose and sequence tools internally.
 

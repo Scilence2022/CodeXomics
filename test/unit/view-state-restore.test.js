@@ -41,7 +41,7 @@ describe('ChatManager restore_view_state', () => {
       position: { start: 100, end: 200 },
       visibleTracks: ['genes'],
       trackSettings: { genes: { height: 80 } },
-      activeTabId: 'oldTab',
+      activeViewId: 'oldView',
       created: '2026-01-01T00:00:00.000Z',
     };
     const newerState = {
@@ -51,7 +51,7 @@ describe('ChatManager restore_view_state', () => {
       position: { start: 300, end: 450 },
       visibleTracks: ['genes', 'gc'],
       trackSettings: { gc: { height: 120 } },
-      activeTabId: 'newTab',
+      activeViewId: 'newView',
       created: '2026-01-02T00:00:00.000Z',
     };
 
@@ -59,7 +59,7 @@ describe('ChatManager restore_view_state', () => {
       get: vi.fn((path, fallback) => (path === 'viewStates' ? [olderState, newerState] : fallback)),
     };
     manager.getStoredViewStates = vi.fn(() => []);
-    manager.switchToTab = vi.fn().mockResolvedValue({ tab_id: 'newTab' });
+    manager.switchToView = vi.fn().mockResolvedValue({ view_id: 'newView' });
     manager.navigateToPosition = vi.fn().mockResolvedValue({ success: true });
     manager.restoreViewStateTrackVisibility = vi
       .fn()
@@ -71,7 +71,7 @@ describe('ChatManager restore_view_state', () => {
     expect(result.success).toBe(true);
     expect(result.viewState.id).toBe('new');
     expect(result.matchCount).toBe(2);
-    expect(manager.switchToTab).toHaveBeenCalledWith({ tab_id: 'newTab' });
+    expect(manager.switchToView).toHaveBeenCalledWith({ view_id: 'newView' });
     expect(manager.navigateToPosition).toHaveBeenCalledWith({
       chromosome: 'chr2',
       start: 300,

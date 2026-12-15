@@ -8,7 +8,7 @@ const cases = [
   ['列出所有可用工具', 'list_available_tools', {}],
   ['查看当前浏览器状态', 'get_current_state', {}],
   ['列出已加载的文件', 'get_loaded_files_list', {}],
-  ['关闭当前标签页', 'close_tab', {}],
+  ['关闭当前视图', 'close_view', {}],
   ['保存当前视图，命名为 morning', 'save_view_state', { name: 'morning' }],
   [
     'Open the Markdown file /data/notes.md with the viewer title Review.',
@@ -16,7 +16,7 @@ const cases = [
     { filePath: '/data/notes.md', title: 'Review' },
   ],
   ['Set my working directory to my home directory.', 'set_working_directory', { use_home_directory: true }],
-  ['Open one new tab titled Comparison.', 'open_new_tab', { title: 'Comparison' }],
+  ['Open one new view titled Comparison.', 'open_new_view', { title: 'Comparison' }],
 ];
 
 async function main() {

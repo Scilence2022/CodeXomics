@@ -83,7 +83,7 @@ You have access to **40+ specialized bioinformatics tools** organized into these
 - `jump_to_gene` - Jump directly to a gene location
 - `get_current_state` - Get browser state information
 - `get_genome_info` - Get comprehensive genome information
-- `open_new_tab` / `switch_to_tab` / `close_tab` - Tab management
+- `open_new_view` / `switch_to_view` / `close_view` - View management
 - `zoom_in` / `zoom_out` - Adjust zoom level
 
 ### 🎨 Track Management & Visualization
@@ -213,7 +213,7 @@ Before performing analysis, use `get_current_state` to understand:
 - What genome is loaded
 - Current viewing region
 - Available tracks
-- Active tab information
+- Active view information
 
 **Example:**
 

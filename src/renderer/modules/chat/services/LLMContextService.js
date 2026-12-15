@@ -18,16 +18,16 @@ class LLMContextService {
         return `✅ Navigated to ${result.chromosome}:${result.start}-${result.end}${rangeInfo}`;
       }
 
-      case 'open_new_tab': {
-        const tabRangeInfo = result.usedDefaultRange ? ' (2000bp default range)' : '';
-        return `🗂️ Opened new tab: ${result.title}${tabRangeInfo}`;
+      case 'open_new_view': {
+        const viewRangeInfo = result.usedDefaultRange ? ' (2000bp default range)' : '';
+        return `🗂️ Opened new view: ${result.title}${viewRangeInfo}`;
       }
 
-      case 'switch_to_tab':
-        return `🗂️ Switched to tab: ${result.tab_title || result.message}`;
+      case 'switch_to_view':
+        return `🗂️ Switched to view: ${result.view_title || result.message}`;
 
-      case 'close_tab':
-        return `🗂️ Closed tab: ${result.closed_tab_title || result.message} (${result.remaining_tabs} tabs remaining)`;
+      case 'close_view':
+        return `🗂️ Closed view: ${result.closed_view_title || result.message} (${result.remaining_views} views remaining)`;
 
       case 'search_features':
         if (result.count > 0) {
@@ -36,7 +36,7 @@ class LLMContextService {
           return `🔍 No features found matching "${result.query}"`;
         }
 
-      case 'run_on_windows': {
+      case 'run_on_tabs': {
         if (!result || result.success === false) {
           return `❌ Cross-window execution failed: ${result?.error || 'Unknown error'}`;
         }
@@ -46,7 +46,7 @@ class LLMContextService {
           return entry.success ? `• ${label}: OK` : `• ${label}: Error — ${entry.error}`;
         });
         return (
-          `🪟 Ran \`${result.tool}\` across ${result.windowCount} genome window(s) ` +
+          `🪟 Ran \`${result.tool}\` across ${result.tabCount} genome tab(s) ` +
           `(${result.succeeded} succeeded, ${result.failed} failed):\n${summaryLines.join('\n')}`
         );
       }
@@ -283,7 +283,7 @@ class LLMContextService {
           `• Position: ${result.viewState.chromosome}:${result.viewState.position?.start}-${result.viewState.position?.end}\n` +
           `• Visible tracks: ${result.viewState.visibleTracks?.join(', ') || 'none'}\n` +
           `• Track settings: ${Object.keys(result.viewState.trackSettings || {}).length > 0 ? 'captured' : 'none'}\n` +
-          `• Active tab: ${result.viewState.activeTabId || 'default'}\n` +
+          `• Active view: ${result.viewState.activeViewId || 'default'}\n` +
           `• Created: ${new Date(result.viewState.created).toLocaleString()}`
         );
 
@@ -294,7 +294,7 @@ class LLMContextService {
           `• Position: ${result.viewState.chromosome}:${result.viewState.position?.start}-${result.viewState.position?.end}\n` +
           `• Track visibility restored: ${result.restored?.trackVisibility?.length || 0} tracks\n` +
           `• Track settings restored: ${result.restored?.trackSettings?.length || 0} tracks\n` +
-          `• Active tab: ${result.restored?.tab || result.viewState.activeTabId || 'unchanged'}\n` +
+          `• Active view: ${result.restored?.view || result.viewState.activeViewId || 'unchanged'}\n` +
           (result.warnings?.length ? `• Warnings: ${result.warnings.join('; ')}` : '• Warnings: none')
         );
 
@@ -738,13 +738,13 @@ class LLMContextService {
       'load bedgraph',
       'load operon',
       // UI action patterns
-      'open new tab',
-      'create new tab',
-      'new tab',
-      'close tab',
-      'remove tab',
-      'switch tab',
-      'change tab',
+      'open new view',
+      'create new view',
+      'new view',
+      'close view',
+      'remove view',
+      'switch view',
+      'change view',
       // Track control patterns - expanded to include more variations
       'toggle track',
       'hide track',
@@ -816,9 +816,9 @@ class LLMContextService {
       'load_reads_file',
       'load_wig_tracks',
       'load_operon_file',
-      'open_new_tab',
-      'close_tab',
-      'switch_to_tab',
+      'open_new_view',
+      'close_view',
+      'switch_to_view',
       'create_annotation',
       'export_data',
       'capture_snapshot',
@@ -862,9 +862,9 @@ class LLMContextService {
         'load_reads_file',
         'load_wig_tracks',
         'load_operon_file',
-        'open_new_tab',
-        'close_tab',
-        'switch_to_tab',
+        'open_new_view',
+        'close_view',
+        'switch_to_view',
         'create_annotation',
         'export_data',
         'capture_snapshot',
@@ -956,16 +956,16 @@ class LLMContextService {
     }
 
     // Explicit repeat counts are multi-action requests too. Otherwise commands
-    // such as "pan right 3x" or "open three tabs" stop after the first success.
+    // such as "pan right 3x" or "open three views" stop after the first success.
     // A zoom command's bare "4x" is the magnification a single zoom_out(factor: 4)
     // already applies, not four sequential zooms, so it is stripped first — matching
     // ChatManager.getRequestedExecutionCountFallback. Spelled-out repetition
     // ("zoom in 3 times") still counts, and it survives the strip.
     const repeatCountText = this.stripZoomMagnitudes(message);
     if (
-      /\b(?:[2-9]|1\d)\s*(?:x|times?|rounds?|steps?|tabs?|windows?)\b/.test(repeatCountText) ||
+      /\b(?:[2-9]|1\d)\s*(?:x|times?|rounds?|steps?|views?|windows?)\b/.test(repeatCountText) ||
       /\b(?:twice|thrice)\b/.test(message) ||
-      /\b(?:two|three|four|five|six|seven|eight|nine|ten)\s+(?:times?|rounds?|steps?|tabs?|windows?)\b/.test(message)
+      /\b(?:two|three|four|five|six|seven|eight|nine|ten)\s+(?:times?|rounds?|steps?|views?|windows?)\b/.test(message)
     ) {
       return true;
     }
@@ -1098,43 +1098,43 @@ The genome browser is now showing the ${geneName} gene region.`;
           return `Gene navigation completed. ${result.result?.message || `Attempted to locate ${geneName}`}.`;
         }
 
-      case 'open_new_tab':
+      case 'open_new_view':
         if (result.result && result.result.success) {
-          return `🗂️ **New tab opened successfully!**
+          return `🗂️ **New view opened successfully!**
 
-**Tab Details:**
-- **Tab ID:** ${result.result.tabId || 'N/A'}
-- **Title:** ${result.result.title || 'New Tab'}
-- **Message:** ${result.result.message || 'Tab created'}
+**View Details:**
+- **View ID:** ${result.result.viewId || 'N/A'}
+- **Title:** ${result.result.title || 'New View'}
+- **Message:** ${result.result.message || 'View created'}
 
-The new tab is ready for analysis and comparison.`;
+The new view is ready for analysis and comparison.`;
         } else {
-          return 'New tab creation completed, but there may have been issues.';
+          return 'New view creation completed, but there may have been issues.';
         }
 
-      case 'close_tab':
+      case 'close_view':
         if (result.result && result.result.success) {
-          return `🗂️ **Tab closed successfully!**
+          return `🗂️ **View closed successfully!**
 
 **Details:**
-- **Closed Tab:** ${result.result.closed_tab_title || result.result.closed_tab_id || 'Unknown'}
-- **Remaining Tabs:** ${result.result.remaining_tabs || 0}
+- **Closed View:** ${result.result.closed_view_title || result.result.closed_view_id || 'Unknown'}
+- **Remaining Views:** ${result.result.remaining_views || 0}
 
-${result.result.message || 'The tab has been removed.'}`;
+${result.result.message || 'The view has been removed.'}`;
         } else {
-          return 'Tab closing completed, but there may have been issues.';
+          return 'View closing completed, but there may have been issues.';
         }
 
-      case 'switch_to_tab':
+      case 'switch_to_view':
         if (result.result && result.result.success) {
-          return `🗂️ **Switched tab successfully!**
+          return `🗂️ **Switched view successfully!**
 
 **Details:**
-- **Active Tab:** ${result.result.tab_title || result.result.tab_id || 'Unknown'}
+- **Active View:** ${result.result.view_title || result.result.view_id || 'Unknown'}
 
-${result.result.message || 'The requested tab is now active.'}`;
+${result.result.message || 'The requested view is now active.'}`;
         } else {
-          return 'Tab switching completed, but there may have been issues.';
+          return 'View switching completed, but there may have been issues.';
         }
 
       case 'create_annotation':
@@ -1930,8 +1930,8 @@ Basic Navigation:
   {"tool_name": "jump_to_gene", "parameters": {"geneName": "lacZ"}}
   {"tool_name": "zoom_in", "parameters": {"factor": 2}}
   {"tool_name": "zoom_out", "parameters": {"factor": 3}}
-  {"tool_name": "open_new_tab", "parameters": {"chromosome": "chr1", "start": 1000, "end": 2000}}
-  {"tool_name": "open_new_tab", "parameters": {"geneName": "lacZ"}}
+  {"tool_name": "open_new_view", "parameters": {"chromosome": "chr1", "start": 1000, "end": 2000}}
+  {"tool_name": "open_new_view", "parameters": {"geneName": "lacZ"}}
 
 Sequence Analysis:
   {"tool_name": "get_sequence", "parameters": {"chromosome": "chr1", "start": 1000, "end": 1500}}
@@ -2094,7 +2094,8 @@ COMMON TASK PATTERNS:
 • PDB Experimental Structures: search_pdb_structures → open_protein_viewer
 • Sequence Analysis: get_sequence → compute_gc/translate_dna
 • Navigation: jump_to_gene → navigate_to_position
-• New Tab: open_new_tab → for parallel analysis
+• Genome tabs hold independent genomes. Use list_genome_tabs and switch_genome_tab for tabs. Use list_views for positions within one genome.
+• New View: open_new_view → for parallel analysis
 • BLAST Search: blast_search → analyze results
 • Pathway Analysis: show_metabolic_pathway → find_pathway_genes
 • Gene Deletion: find_gene_by_name → delete_sequence → execute_actions (auto_save=true)
@@ -2289,8 +2290,8 @@ When a user asks you to perform ANY action that requires using one of these tool
 
 CORRECT format:
 {"tool_name": "navigate_to_position", "parameters": {"chromosome": "U00096", "start": 1000, "end": 2000}}{"tool_name": "navigate_to_position", "parameters": {"chromosome": "COLI-K12", "position": 2000000}}
-{"tool_name": "open_new_tab", "parameters": {"chromosome": "chr1", "start": 1000, "end": 2000}}
-{"tool_name": "open_new_tab", "parameters": {"geneName": "lacZ"}}
+{"tool_name": "open_new_view", "parameters": {"chromosome": "chr1", "start": 1000, "end": 2000}}
+{"tool_name": "open_new_view", "parameters": {"geneName": "lacZ"}}
 
 Tool result references:
 - For chained tools in the same response or later rounds, use "{tool_name.field}" instead of copying large results.
@@ -2308,8 +2309,8 @@ chromosome/contig names" above, or omit the parameter to use the current chromos
 1-based base pairs, so expand shorthand first: "2M" -> 2000000, "500kb" -> 500000):
 - Navigate: {"tool_name": "navigate_to_position", "parameters": {"chromosome": "chr1", "start": 1000, "end": 2000}}
 - Navigate to position: {"tool_name": "navigate_to_position", "parameters": {"chromosome": "COLI-K12", "position": 2000000}}
-- Open new tab: {"tool_name": "open_new_tab", "parameters": {"chromosome": "chr1", "start": 1000, "end": 2000}}
-- Open tab for gene: {"tool_name": "open_new_tab", "parameters": {"geneName": "lacZ"}}
+- Open new view: {"tool_name": "open_new_view", "parameters": {"chromosome": "chr1", "start": 1000, "end": 2000}}
+- Open view for gene: {"tool_name": "open_new_view", "parameters": {"geneName": "lacZ"}}
 - Search genes: {"tool_name": "search_features", "parameters": {"query": "lacZ", "caseSensitive": false}}
 - Get current state: {"tool_name": "get_current_state", "parameters": {}}
 - Get genome info: {"tool_name": "get_genome_info", "parameters": {}}
@@ -2559,8 +2560,8 @@ When a user asks you to perform ANY action that requires using one of these tool
 CORRECT format:
 {"tool_name": "navigate_to_position", "parameters": {"chromosome": "U00096", "start": 1000, "end": 2000}}
 {"tool_name": "navigate_to_position", "parameters": {"chromosome": "COLI-K12", "position": 2000000}}
-{"tool_name": "open_new_tab", "parameters": {"chromosome": "chr1", "start": 1000, "end": 2000}}
-{"tool_name": "open_new_tab", "parameters": {"geneName": "lacZ"}}
+{"tool_name": "open_new_view", "parameters": {"chromosome": "chr1", "start": 1000, "end": 2000}}
+{"tool_name": "open_new_view", "parameters": {"geneName": "lacZ"}}
 
 Tool result references:
 - For chained tools in the same response or later rounds, use "{tool_name.field}" instead of copying large results.
@@ -2580,8 +2581,8 @@ chromosome/contig names" above, or omit the parameter to use the current chromos
 1-based base pairs, so expand shorthand first: "2M" -> 2000000, "500kb" -> 500000):
 - Navigate: {"tool_name": "navigate_to_position", "parameters": {"chromosome": "chr1", "start": 1000, "end": 2000}}
 - Navigate to position: {"tool_name": "navigate_to_position", "parameters": {"chromosome": "COLI-K12", "position": 2000000}}
-- Open new tab: {"tool_name": "open_new_tab", "parameters": {"chromosome": "chr1", "start": 1000, "end": 2000}}
-- Open tab for gene: {"tool_name": "open_new_tab", "parameters": {"geneName": "lacZ"}}
+- Open new view: {"tool_name": "open_new_view", "parameters": {"chromosome": "chr1", "start": 1000, "end": 2000}}
+- Open view for gene: {"tool_name": "open_new_view", "parameters": {"geneName": "lacZ"}}
 - Zoom in: {"tool_name": "zoom_in", "parameters": {"factor": 2}}
 - Zoom out: {"tool_name": "zoom_out", "parameters": {"factor": 3}}
 - Search genes: {"tool_name": "search_features", "parameters": {"query": "lacZ", "caseSensitive": false}}

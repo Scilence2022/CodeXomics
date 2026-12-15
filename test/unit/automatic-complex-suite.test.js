@@ -166,7 +166,7 @@ describe('AutomaticComplexSuite', () => {
       expect(annotationTest.evaluation).toBe('automatic');
 
       const tabLifecycleTest = tests.find(t => t.id === 'ui_auto_complex_02');
-      expect(tabLifecycleTest.expectedResult.tool_sequence).toEqual(['open_new_tab', 'switch_to_tab', 'close_tab']);
+      expect(tabLifecycleTest.expectedResult.tool_sequence).toEqual(['open_new_view', 'switch_to_view', 'close_view']);
 
       const primerUpstreamTest = tests.find(t => t.id === 'primer_auto_complex_02');
       expect(primerUpstreamTest.type).toBe('workflow');

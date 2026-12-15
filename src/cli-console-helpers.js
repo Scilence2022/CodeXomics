@@ -12,8 +12,9 @@
   else root.CliConsoleHelpers = helpers;
 })(typeof window !== 'undefined' ? window : globalThis, () => {
   const COMMANDS = [
-    { label: 'status', detail: 'App version, windows, tools, MCP state' },
-    { label: 'windows', detail: 'Open genome windows and their ids' },
+    { label: 'status', detail: 'App version, tabs, tools, MCP state' },
+    { label: 'tabs', detail: 'Open genome tabs and their ids' },
+    { label: 'views', detail: 'Views in the targeted genome tab' },
     { label: 'tools list', detail: 'Tools you can call' },
     { label: 'tools describe', detail: "One tool's parameters" },
     { label: 'call', detail: 'Run a tool' },
@@ -25,10 +26,11 @@
     common: [
       { label: '--json', detail: 'One JSON envelope' },
       { label: '--pretty', detail: 'Indent the JSON' },
-      { label: '--window', detail: 'Target a genome window' },
+      { label: '--tab', detail: 'Target a genome tab' },
       { label: '--timeout', detail: 'Deadline in seconds' },
     ],
     call: [
+      { label: '--view', detail: 'Select a browser view' },
       { label: '--param', detail: 'key=value, typed from the schema' },
       { label: '--args', detail: 'JSON object of arguments' },
     ],
@@ -151,7 +153,7 @@
         }));
     }
 
-    if (previous === '--window') {
+    if (previous === '--tab') {
       return (context.windows || [])
         .filter(window => window.windowId.toLowerCase().startsWith(lowered))
         .map(window => ({ label: window.windowId, detail: window.genomeName || '', insert: window.windowId }));

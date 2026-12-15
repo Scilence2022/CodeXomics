@@ -666,13 +666,13 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
         document.querySelector('.read-mutation-view-btn').click();
         document.querySelector('#readDetailsSection').style.display = 'block';
         const state = { selectedRead: genome.selectedRead };
-        genome.tabManager.saveSidebarPanelStates(state);
+        genome.viewManager.saveSidebarPanelStates(state);
         const savedReadAsData = state.sidebarPanels.readDetailsSection.content === null;
         const savedMutationAsData = state.sidebarPanels.variantDetailsSection.readMutation?.read.id === read.id;
         state.sidebarPanels.readDetailsSection.content = '<em id=codexomics-legacy-read-probe>stored HTML</em>';
         details.replaceChildren();
         document.querySelector('#variantDetailsContent').replaceChildren();
-        genome.tabManager.restoreSidebarPanelStates(state);
+        genome.viewManager.restoreSidebarPanelStates(state);
         details.querySelector('[data-read-copy="quality"]').click();
         document.querySelector('.read-mutation-view-btn').click();
         genome.showReadSelectionFeedback(read);
@@ -740,16 +740,16 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
       type: 'FASTA',
     });
 
-    const tabTitle = '<img id=codexomics-tab-probe src=missing> annotation & position';
-    const renderedTab = await genomeView.evaluate(title => {
-      const tab = window.genomeBrowser.tabManager.createTabElement('tab-security-test', title);
+    const viewTitle = '<img id=codexomics-view-probe src=missing> annotation & position';
+    const renderedView = await genomeView.evaluate(title => {
+      const view = window.genomeBrowser.viewManager.createViewElement('view-security-test', title);
       return {
-        title: tab.querySelector('.tab-title').textContent,
-        parsedMarkup: Boolean(tab.querySelector('#codexomics-tab-probe')),
-        closeButton: Boolean(tab.querySelector('.tab-close-button')),
+        title: view.querySelector('.view-title').textContent,
+        parsedMarkup: Boolean(view.querySelector('#codexomics-view-probe')),
+        closeButton: Boolean(view.querySelector('.view-close-button')),
       };
-    }, tabTitle);
-    expect.soft(renderedTab).toEqual({ title: tabTitle, parsedMarkup: false, closeButton: true });
+    }, viewTitle);
+    expect.soft(renderedView).toEqual({ title: viewTitle, parsedMarkup: false, closeButton: true });
 
     if (process.platform !== 'win32') {
       const filename = '<img id=codexomics-filename-probe src=missing>.fa';
@@ -799,11 +799,11 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
         details.querySelector('.gene-tab-btn[data-tab="sequence"]').click();
         panel.style.display = 'block';
         const state = { selectedGene: genome.selectedGene };
-        genome.tabManager.saveSidebarPanelStates(state);
+        genome.viewManager.saveSidebarPanelStates(state);
         const storedAsData = state.sidebarPanels.geneDetailsSection.content === null;
         state.sidebarPanels.geneDetailsSection.content = '<em id=codexomics-legacy-gene-probe>stored HTML</em>';
         details.replaceChildren();
-        genome.tabManager.restoreSidebarPanelStates(state);
+        genome.viewManager.restoreSidebarPanelStates(state);
         details.querySelector('.gene-deep-research-btn').click();
         details.querySelector('.copy-sequence-btn').click();
         details.querySelector('#geneNoteTextarea').dispatchEvent(new Event('blur'));
@@ -1024,7 +1024,7 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
       renderer.showVariantAnalysisError(error);
       const errorText = report.querySelector('.error-details').textContent;
       const errorMarkup = Boolean(report.querySelector('#codexomics-variant-error'));
-      genome.tabManager.restoreSidebarPanelStates({
+      genome.viewManager.restoreSidebarPanelStates({
         sidebarPanels: {
           variantDetailsSection: {
             visible: true,
@@ -1086,11 +1086,11 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
         navigation.populateSearchResults(results, query);
         list.querySelector('[data-index="1"]').click();
         const state = { searchResults: results, searchQuery: query };
-        genome.tabManager.saveSidebarPanelStates(state);
+        genome.viewManager.saveSidebarPanelStates(state);
         const savedAsData = state.sidebarPanels.searchResultsSection.content === null;
         state.sidebarPanels.searchResultsSection.content = '<em id=codexomics-legacy-search-probe>old markup</em>';
         list.replaceChildren();
-        genome.tabManager.restoreSidebarPanelStates(state);
+        genome.viewManager.restoreSidebarPanelStates(state);
         const restoredIndex = list.querySelector('.search-result-item.selected').dataset.index;
         list.querySelector('[data-index="0"]').click();
         advanced.displayResults(results, 'gene');
@@ -1169,17 +1169,17 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
     await expect(genomeView.locator('#nextSearchResult')).toBeDisabled();
     await genomeView.locator('#previousSearchResult').click();
     await expect(genomeView.locator('#searchMatchName')).toHaveText('Sequence match 12');
-    const tabs = await genomeView.evaluate(() => {
-      const manager = window.genomeBrowser.tabManager;
-      const resultTab = manager.activeTabId;
-      return { resultTab, otherTab: manager.createNewTab('Search isolation') };
+    const views = await genomeView.evaluate(() => {
+      const manager = window.genomeBrowser.viewManager;
+      const resultView = manager.activeViewId;
+      return { resultView, otherView: manager.createNewView('Search isolation') };
     });
     await expect(genomeView.locator('#searchResultNavigation')).toBeHidden();
-    await genomeView.evaluate(({ resultTab, otherTab }) => {
-      const manager = window.genomeBrowser.tabManager;
-      manager.switchToTab(resultTab);
-      manager.closeTab(otherTab);
-    }, tabs);
+    await genomeView.evaluate(({ resultView, otherView }) => {
+      const manager = window.genomeBrowser.viewManager;
+      manager.switchToView(resultView);
+      manager.closeView(otherView);
+    }, views);
     await expect(genomeView.locator('#searchResultOrdinal')).toHaveText('Result 12 of 13');
     await expect(genomeView.locator('#searchMatchName')).toBeVisible();
     await genomeView.locator('#returnToSearchResults').click();

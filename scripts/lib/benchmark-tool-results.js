@@ -8,36 +8,36 @@ const { buildContractToolResult } = require('./contract-tool-results');
 const registry = require('../../tools_registry/generated/tool-registry-manifest.json');
 
 function createBenchmarkFixtureState() {
-  return { tabs: ['original'], titles: new Map([['original', 'Original']]), activeTabId: 'original', nextTabId: 1 };
+  return { views: ['original'], titles: new Map([['original', 'Original']]), activeViewId: 'original', nextViewId: 1 };
 }
 
-function runTabFixture(toolName, parameters, state) {
-  if (toolName === 'open_new_tab') {
-    const tabId = `tab-fixture-${state.nextTabId++}`;
-    const tabIndex = state.tabs.length;
-    const previous = state.activeTabId;
-    state.tabs.push(tabId);
-    state.titles.set(tabId, parameters.title || tabId);
-    state.activeTabId = tabId;
-    return { success: true, tabId, tab_id: tabId, previous_tab_id: previous, tabIndex };
+function runViewFixture(toolName, parameters, state) {
+  if (toolName === 'open_new_view') {
+    const viewId = `view-fixture-${state.nextViewId++}`;
+    const viewIndex = state.views.length;
+    const previous = state.activeViewId;
+    state.views.push(viewId);
+    state.titles.set(viewId, parameters.title || viewId);
+    state.activeViewId = viewId;
+    return { success: true, viewId, view_id: viewId, previous_view_id: previous, viewIndex };
   }
-  let tabId;
-  if (parameters.tab_id) tabId = parameters.tab_id;
-  else if (parameters.tab_name) {
-    tabId = state.tabs.find(id => state.titles.get(id)?.toLowerCase().includes(parameters.tab_name.toLowerCase()));
-  } else if (parameters.tab_index !== undefined) tabId = state.tabs[parameters.tab_index];
-  else if (toolName === 'close_tab') tabId = state.activeTabId;
-  if (!state.tabs.includes(tabId)) return { success: false, error: 'Tab selector does not resolve in this fixture' };
-  if (toolName === 'switch_to_tab') {
-    const previous = state.activeTabId;
-    state.activeTabId = tabId;
-    return { success: true, tab_id: tabId, previous_tab_id: previous };
+  let viewId;
+  if (parameters.view_id) viewId = parameters.view_id;
+  else if (parameters.view_name) {
+    viewId = state.views.find(id => state.titles.get(id)?.toLowerCase().includes(parameters.view_name.toLowerCase()));
+  } else if (parameters.view_index !== undefined) viewId = state.views[parameters.view_index];
+  else if (toolName === 'close_view') viewId = state.activeViewId;
+  if (!state.views.includes(viewId)) return { success: false, error: 'View selector does not resolve in this fixture' };
+  if (toolName === 'switch_to_view') {
+    const previous = state.activeViewId;
+    state.activeViewId = viewId;
+    return { success: true, view_id: viewId, previous_view_id: previous };
   }
-  if (state.tabs.length < 2) return { success: false, error: 'Cannot close the last tab' };
-  state.tabs = state.tabs.filter(id => id !== tabId);
-  state.titles.delete(tabId);
-  if (state.activeTabId === tabId) state.activeTabId = state.tabs[0];
-  return { success: true, closed_tab_id: tabId, active_tab_id: state.activeTabId };
+  if (state.views.length < 2) return { success: false, error: 'Cannot close the last view' };
+  state.views = state.views.filter(id => id !== viewId);
+  state.titles.delete(viewId);
+  if (state.activeViewId === viewId) state.activeViewId = state.views[0];
+  return { success: true, closed_view_id: viewId, active_view_id: state.activeViewId };
 }
 
 /**
@@ -54,10 +54,22 @@ async function buildBenchmarkToolResult(toolName, parameters = {}, state = creat
 
 async function executeBenchmarkFixture(toolName, parameters, state) {
   switch (toolName) {
-    case 'open_new_tab':
-    case 'switch_to_tab':
-    case 'close_tab':
-      return runTabFixture(toolName, parameters, state);
+    case 'list_views':
+      return {
+        success: true,
+        count: state.views.length,
+        activeViewId: state.activeViewId,
+        views: state.views.map((viewId, index) => ({
+          viewId,
+          index,
+          title: state.titles.get(viewId),
+          isActive: state.activeViewId === viewId,
+        })),
+      };
+    case 'open_new_view':
+    case 'switch_to_view':
+    case 'close_view':
+      return runViewFixture(toolName, parameters, state);
     case 'list_available_tools': {
       const category = parameters.category || null;
       const query = parameters.userQuery || null;

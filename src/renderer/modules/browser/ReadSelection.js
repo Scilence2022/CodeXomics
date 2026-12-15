@@ -116,9 +116,9 @@ class ReadSelection {
         readDetailsSection.style.display = 'none';
       }
 
-      // Update tab manager about read selection clear
-      if (browser.tabManager) {
-        browser.tabManager.updateCurrentTabSidebarPanel('readDetailsSection', false, null);
+      // Update view manager about read selection clear
+      if (browser.viewManager) {
+        browser.viewManager.updateCurrentViewSidebarPanel('readDetailsSection', false, null);
       }
 
       browser.uiManager.checkAndHideSidebarIfAllPanelsClosed();
@@ -190,9 +190,9 @@ class ReadSelection {
       browser.updateStatistics(currentChr, browser.currentSequence[currentChr]);
       browser.displayGenomeView(currentChr, browser.currentSequence[currentChr]);
 
-      // Update current tab title with new position (from read navigation)
-      if (browser.tabManager) {
-        browser.tabManager.updateCurrentTabPosition(currentChr, newStart + 1, newEnd, { source: 'navigation' });
+      // Update current view title with new position (from read navigation)
+      if (browser.viewManager) {
+        browser.viewManager.updateCurrentViewPosition(currentChr, newStart + 1, newEnd, { source: 'navigation' });
       }
     }
   }

@@ -3,12 +3,12 @@ class OperonPanel {
    * Refresh the "Operons in View" sidebar panel for the active tab.
    *
    * The panel lives in the shared sidebar, so the entries are also stored on
-   * the active tab's state; TabManager repaints them on every tab switch
+   * the active tab's state; GenomeViewManager repaints them on every tab switch
    * (including cached restores, which never re-render the gene track).
    */
   static updateOperonsPanel(trackRenderer, operons, visibleOperons) {
     const entries = trackRenderer.buildOperonPanelEntries(operons, visibleOperons);
-    trackRenderer.genomeBrowser.tabManager?.setCurrentTabOperonsInView?.(entries);
+    trackRenderer.genomeBrowser.viewManager?.setCurrentViewOperonsInView?.(entries);
     trackRenderer.renderOperonsPanel(entries);
   }
 
@@ -121,7 +121,7 @@ class OperonPanel {
     // Record the jump on the active tab only, so other tabs keep their own position
     if (currentChr) {
       trackRenderer.genomeBrowser.genomeNavigationBar?.update?.();
-      trackRenderer.genomeBrowser.tabManager?.updateCurrentTabPosition?.(currentChr, newStart + 1, newEnd, {
+      trackRenderer.genomeBrowser.viewManager?.updateCurrentViewPosition?.(currentChr, newStart + 1, newEnd, {
         source: 'navigation',
       });
     }

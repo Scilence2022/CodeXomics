@@ -274,12 +274,14 @@ function buildContractToolResult(toolName, parameters = {}) {
       };
     case 'delete_primers':
       return { success: true, deleted: 1 };
-    case 'open_new_tab':
-      return { success: true, tab_id: 'tab_1', id: 'tab_1', tabIndex: 1 };
-    case 'switch_to_tab':
-      return { success: true, activeTab: parameters.tab_id || parameters.tab_index || 'tab_1' };
-    case 'close_tab':
-      return { success: true, closed: parameters.tab_id || parameters.tab_index || 'tab_1' };
+    case 'list_views':
+      return { success: true, activeViewId: 'view-1', count: 1, views: [{ viewId: 'view-1', index: 0, isActive: true, title: 'Original' }] };
+    case 'open_new_view':
+      return { success: true, view_id: 'view-2', viewId: 'view-2', previous_view_id: 'view-1' };
+    case 'switch_to_view':
+      return { success: true, view_id: parameters.view_id ?? 'view-1' };
+    case 'close_view':
+      return { success: true, closed_view_id: parameters.view_id ?? 'view-2', active_view_id: 'view-1' };
     case 'highlight_region':
       return { success: true, highlight_id: 'hl_1', id: 'hl_1', chromosome, start, end, label: parameters.label || 'highlight' };
     case 'list_highlights':

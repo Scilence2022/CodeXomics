@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const PrimerDetailsPanel = require(path.join(process.cwd(), 'src/renderer/modules/PrimerDetailsPanel.js'));
 const PrimerDesigner = require(path.join(process.cwd(), 'src/renderer/modules/PrimerDesigner.js'));
 const PrimerLibraryUI = require(path.join(process.cwd(), 'src/renderer/modules/PrimerLibraryUI.js'));
-const TabManager = require(path.join(process.cwd(), 'src/renderer/modules/TabManager.js'));
+const GenomeViewManager = require(path.join(process.cwd(), 'src/renderer/modules/GenomeViewManager.js'));
 
 const TAIL = 'CCCGATCGCCAGGACC';
 const ANNEAL = 'GGGCATTTTCAGGAAGGTTA';
@@ -218,7 +218,7 @@ describe('PrimerDetailsPanel.render', () => {
   });
 });
 
-describe('TabManager primer panel restore', () => {
+describe('GenomeViewManager primer panel restore', () => {
   it('re-renders the panel from the saved primer instead of restoring dead HTML', () => {
     document.body.innerHTML = `
       <div id="primerDetailsSection" style="display: block">
@@ -226,15 +226,15 @@ describe('TabManager primer panel restore', () => {
       </div>`;
     const site = renderableSite();
     const genomeBrowser = { selectedPrimer: site, populatePrimerDetails: vi.fn() };
-    const context = { genomeBrowser, updateSidebarVisibilityForTab: vi.fn() };
+    const context = { genomeBrowser, updateSidebarVisibilityForView: vi.fn() };
     const tabState = { id: 'tab-1' };
 
-    TabManager.prototype.saveSidebarPanelStates.call(context, tabState);
+    GenomeViewManager.prototype.saveSidebarPanelStates.call(context, tabState);
     expect(tabState.sidebarPanels.primerDetailsSection.primer).toBe(site);
 
     genomeBrowser.selectedPrimer = null;
     document.getElementById('primerDetailsSection').style.display = 'none';
-    TabManager.prototype.restoreSidebarPanelStates.call(context, tabState);
+    GenomeViewManager.prototype.restoreSidebarPanelStates.call(context, tabState);
 
     expect(genomeBrowser.populatePrimerDetails).toHaveBeenCalledWith(site);
     expect(genomeBrowser.selectedPrimer).toBe(site);
@@ -244,8 +244,8 @@ describe('TabManager primer panel restore', () => {
   it('hides the panel and clears the selection for a tab without a primer', () => {
     document.body.innerHTML = '<div id="primerDetailsSection" style="display: block"></div>';
     const genomeBrowser = { selectedPrimer: renderableSite(), populatePrimerDetails: vi.fn() };
-    TabManager.prototype.restoreSidebarPanelStates.call(
-      { genomeBrowser, updateSidebarVisibilityForTab: vi.fn() },
+    GenomeViewManager.prototype.restoreSidebarPanelStates.call(
+      { genomeBrowser, updateSidebarVisibilityForView: vi.fn() },
       { id: 'tab-2' }
     );
     expect(genomeBrowser.selectedPrimer).toBeNull();

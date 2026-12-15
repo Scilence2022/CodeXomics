@@ -33,7 +33,7 @@ class SettingsCenter {
    */
   static HOSTS = Object.freeze({
     general: { modalId: 'generalSettingsModal', hidesTabs: true },
-    tabs: { modalId: 'tabSettingsModal' },
+    views: { modalId: 'viewSettingsModal' },
     plasmid: { modalId: 'plasmidSettingsModal' },
     tracks: { modalId: 'trackSettingsModal', wrapper: 'tracks' },
     geneDetails: { modalId: 'geneDetailSettingsModal' },
@@ -57,19 +57,7 @@ class SettingsCenter {
       label: 'Appearance',
       icon: 'fa-palette',
       description: 'Language, interface style, accent color, fonts and animations.',
-      keywords: [
-        'theme',
-        'style',
-        'color',
-        'font',
-        'language',
-        'dark',
-        '外观',
-        '主题',
-        '语言',
-        '字体',
-        '颜色',
-      ],
+      keywords: ['theme', 'style', 'color', 'font', 'language', 'dark', '外观', '主题', '语言', '字体', '颜色'],
     },
     {
       id: 'general.toolbar',
@@ -102,13 +90,13 @@ class SettingsCenter {
       keywords: ['gc content', 'operon', 'translation', 'suggestions', '功能', '翻译'],
     },
     {
-      id: 'general.tabs',
+      id: 'general.views',
       group: 'general',
-      host: 'tabs',
-      label: 'Tabs',
+      host: 'views',
+      label: 'Views',
       icon: 'fa-folder-open',
-      description: 'Genome tab appearance, the position indicator and the tab cache.',
-      keywords: ['tab', 'indicator', 'chromosome', 'cache', '标签页', '标签'],
+      description: 'View appearance, the position indicator and the view cache.',
+      keywords: ['view', 'indicator', 'chromosome', 'cache', '视图'],
     },
     {
       id: 'view.plasmid',
@@ -343,12 +331,12 @@ class SettingsCenter {
 
   /** Internal tab panels of adopted modals, for revealing a search hit. */
   static TAB_PANEL_SELECTOR =
-    '.tab-content, .provider-config, .search-settings-tab-content, .tab-settings-pane, [data-tab-panel]';
+    '.tab-content, .provider-config, .search-settings-tab-content, .view-settings-pane, [data-tab-panel]';
 
   static TAB_LIST_SELECTOR =
-    '.llm-provider-tabs, .search-settings-tabs, .multi-agent-tabs, .tab-settings-nav, .plugin-management-tabs .tab-header';
+    '.llm-provider-tabs, .search-settings-tabs, .multi-agent-tabs, .view-settings-nav, .plugin-management-tabs .tab-header';
 
-  static TAB_BUTTON_SELECTOR = '.tab-button, .tab-btn, .tab-settings-nav-btn, .settings-center-track-type';
+  static TAB_BUTTON_SELECTOR = '.tab-button, .tab-btn, .view-settings-nav-btn, .settings-center-track-type';
 
   static DEFAULT_PANE = 'general.appearance';
 
@@ -811,7 +799,7 @@ class SettingsCenter {
       this.markShown(hostId);
       if (hostId === 'literature') this.renderLiterature();
       if (hostId === 'blast') this.renderBlastStatus();
-      if (hostId === 'tabs') window.genomeBrowser?.tabManager?.startCacheStatsPolling?.();
+      if (hostId === 'views') window.genomeBrowser?.viewManager?.startCacheStatsPolling?.();
       if (hostId === 'tracks' && options.trackType) {
         const modal = this.adoptedModals.get(hostId);
         if (modal?.dataset.trackType !== options.trackType || modal.dataset.fileId !== (options.fileId || '')) {
@@ -839,8 +827,8 @@ class SettingsCenter {
         case 'general':
           await gb?.showGeneralSettingsModal?.(options.tab || pane.tab);
           break;
-        case 'tabs':
-          gb?.tabManager?.openTabSettingsModal?.();
+        case 'views':
+          gb?.viewManager?.openViewSettingsModal?.();
           break;
         case 'tracks':
           this.selectTrackType(options.trackType || this.trackType, options.fileId);
@@ -918,7 +906,7 @@ class SettingsCenter {
         this.closing = false;
       }
     }
-    if (hostId === 'tabs') window.genomeBrowser?.tabManager?.stopCacheStatsPolling?.();
+    if (hostId === 'views') window.genomeBrowser?.viewManager?.stopCacheStatsPolling?.();
   }
 
   /**
@@ -947,7 +935,7 @@ class SettingsCenter {
 
     if (this.isOpen && this.activeHost === hostId && !this.loadingHosts.has(hostId)) {
       this.markShown(hostId);
-      if (hostId === 'tabs') window.genomeBrowser?.tabManager?.startCacheStatsPolling?.();
+      if (hostId === 'views') window.genomeBrowser?.viewManager?.startCacheStatsPolling?.();
     }
   }
 

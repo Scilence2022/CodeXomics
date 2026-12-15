@@ -243,24 +243,25 @@ class NavigationAgent extends AgentBase {
         },
       },
       {
-        functionName: 'switch_to_tab',
-        description: 'Switch to a specific tab',
+        functionName: 'switch_to_view',
+        description: 'Switch to a specific view',
         priority: 'high',
         estimatedTime: 50,
         validateParameters: params => {
-          if (!params.tabName) throw new Error('tabName parameter required');
+          if (!params.view_id && !params.view_name && !Number.isInteger(params.view_index))
+            {throw new Error('Specify a view ID, name or index');}
         },
       },
       {
-        functionName: 'open_new_tab',
-        description: 'Open a new browser tab',
+        functionName: 'open_new_view',
+        description: 'Open a new browser view',
         priority: 'medium',
         estimatedTime: 100,
         validateParameters: () => {},
       },
       {
-        functionName: 'close_tab',
-        description: 'Close a browser tab',
+        functionName: 'close_view',
+        description: 'Close a browser view',
         priority: 'medium',
         estimatedTime: 50,
         validateParameters: () => {},
@@ -397,9 +398,9 @@ class NavigationAgent extends AgentBase {
         case 'search_features':
           return await this.executeSearchFeatures(parameters, app);
 
-        case 'switch_to_tab':
-        case 'open_new_tab':
-        case 'close_tab':
+        case 'switch_to_view':
+        case 'open_new_view':
+        case 'close_view':
         case 'get_chromosome_list':
         case 'select_gene':
         case 'select_sequence_region':
@@ -821,7 +822,7 @@ class NavigationAgent extends AgentBase {
         position: navigationResult,
         trackVisibility: [],
         trackSettings: [],
-        tab: null,
+        view: null,
       },
       warnings: ['Only position was restored because ChatManager was unavailable'],
       matchCount: matches.length,

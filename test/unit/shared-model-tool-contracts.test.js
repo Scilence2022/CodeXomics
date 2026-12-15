@@ -108,7 +108,7 @@ describe('execution across tool entry points', () => {
     await manager.findGeneByName({ ...opts, navigate_to_gene: true });
     expect(manager.navigateToPosition).toHaveBeenCalledWith({ chromosome, start: 2, end: 4 });
     expect(
-      await tools.executeRunOnWindows({ tool: 'find_gene_by_name', parameters: { ...opts, navigate_to_gene: true } })
+      await tools.executeRunOnTabs({ tool: 'find_gene_by_name', parameters: { ...opts, navigate_to_gene: true } })
     ).toMatchObject({ success: false, error: expect.stringContaining('read-only') });
   });
 

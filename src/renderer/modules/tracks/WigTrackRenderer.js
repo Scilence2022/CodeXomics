@@ -680,9 +680,9 @@ class WigTrackRenderer {
         `Reordered WIG tracks: ${draggedName} moved to position ${targetIndex + 1}`
       );
 
-      // Sync with TabManager if active
-      if (trackRenderer.genomeBrowser.tabManager && trackRenderer.genomeBrowser.tabManager.onWIGTrackOrderChanged) {
-        trackRenderer.genomeBrowser.tabManager.onWIGTrackOrderChanged(order);
+      // Sync with GenomeViewManager if active
+      if (trackRenderer.genomeBrowser.viewManager && trackRenderer.genomeBrowser.viewManager.onWIGTrackOrderChanged) {
+        trackRenderer.genomeBrowser.viewManager.onWIGTrackOrderChanged(order);
       }
 
       trackRenderer.refreshCurrentView();

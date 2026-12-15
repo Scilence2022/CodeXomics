@@ -1,7 +1,7 @@
 name: clear_highlights
 version: 1.0.0
 description: >-
-  Remove ALL positional highlights from the active tab at once. Use when the user asks to
+  Remove ALL positional highlights from the active view at once. Use when the user asks to
   "clear highlights", "remove all highlights", or "reset the highlights". To remove a single
   highlight, use remove_highlight instead.
 category: navigation

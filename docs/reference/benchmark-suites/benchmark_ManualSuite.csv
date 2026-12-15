@@ -14,9 +14,9 @@ database,22,db_manual_01,Analyze InterPro Domains for lacZ,Analyze InterPro prot
 gene_analysis,17,gene_manual_01,Get Gene Details for lacZ,"Get detailed information about the lacZ gene including its product, function, and genomic context."
 gene_analysis,18,gene_manual_02,Find Intergenic Regions,Find intergenic regions in the current genomic view.
 navigation,5,nav_manual_01,Jump to lacZ Gene,Jump to the lacZ gene location.
-navigation,6,nav_manual_02,Open New Browser Tab,Open a new tab.
-navigation,7,nav_manual_03,Switch to First Tab,Switch to the first tab (tab index 0).
-navigation,23,navi_manual_01,Open tabs and navigate to different positions,"Open three new tabs and navigate to different positions: 1) Open a new tab then navigate to position 1000000, 2) Open a new tab then jump to lacZ gene, 3) Open a new tab then navigate to position 2500000."
+navigation,6,nav_manual_02,Open New Browser View,Open a new view.
+navigation,7,nav_manual_03,Switch to First View,Switch to the first view (view index 0).
+navigation,23,navi_manual_01,Open views and navigate to different positions,"Open three new views and navigate to different positions: 1) Open a new view then navigate to position 1000000, 2) Open a new view then jump to lacZ gene, 3) Open a new view then navigate to position 2500000."
 primer_design,19,primer_manual_01,Design Primers for lacZ,Design PCR primers for the lacZ gene with melting temperature around 60°C.
 protein_structure,16,protein_manual_01,Open AlphaFold Viewer,Open the AlphaFold 3D structure viewer for gene lacZ.
 restriction,20,restrict_manual_01,Find Restriction Sites,Find restriction enzyme recognition sites in the region around the lacZ gene.

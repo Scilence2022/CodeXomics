@@ -45,7 +45,7 @@ function normalizeSourceCall(call) {
   return {
     tool_name: call?.tool_name || call?.toolName || call?.tool || call?.function?.name || call?.name,
     parameters: call?.parameters ?? call?.arguments ?? call?.function?.arguments ?? call?.params ?? {},
-    ...(call?.tabEffect && { tabEffect: call.tabEffect }),
+    ...(call?.viewEffect && { viewEffect: call.viewEffect }),
   };
 }
 

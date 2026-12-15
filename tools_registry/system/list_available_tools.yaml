@@ -74,8 +74,8 @@ sample_usages:
     thought: 'User wants detailed information about database tools'
     expected_result: 'Database tools with full descriptions and parameter information'
 
-  - user_query: 'What arguments can I pass to open_new_tab?'
-    tool_call: "list_available_tools(tool_name='open_new_tab')"
+  - user_query: 'What arguments can I pass to open_new_view?'
+    tool_call: "list_available_tools(tool_name='open_new_view')"
 
   - user_query: 'Help'
     tool_call: "list_available_tools(format='summary')"

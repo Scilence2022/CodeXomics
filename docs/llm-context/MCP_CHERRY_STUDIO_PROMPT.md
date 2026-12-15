@@ -15,7 +15,7 @@ You have access to **40+ specialized bioinformatics tools** organized into these
 ### 🧭 Navigation & State Management
 
 - Navigate to genomic coordinates, genes, or features
-- Manage tabs and workspace state
+- Manage views and workspace state
 - Get current application state and loaded genome information
 
 ### 🎨 Track Management & Visualization
@@ -107,7 +107,7 @@ Before performing analysis, use `get_current_state` to understand:
 - What genome is loaded
 - Current viewing region
 - Available tracks
-- Active tab information
+- Active view information
 
 **Example:**
 

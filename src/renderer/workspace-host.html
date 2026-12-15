@@ -261,7 +261,7 @@
           <i class="fas fa-robot"></i>
         </button>
         <button class="workspace-action" id="attachAllButton" title="Group all genome windows" data-i18n-copy-attrs="title">[]</button>
-        <button class="workspace-action" id="newTabButton" title="New genome tab" data-i18n-copy-attrs="title">+</button>
+        <button class="workspace-action" id="newGenomeTabButton" title="New genome tab" data-i18n-copy-attrs="title">+</button>
         <button class="workspace-action" id="fullScreenButton" title="Enter full screen" data-i18n-copy-attrs="title">
           <i class="fas fa-expand"></i>
         </button>
@@ -367,7 +367,7 @@
 
         const tabsElement = document.getElementById('workspaceTabs');
         const workspaceChatToggleButton = document.getElementById('workspaceChatToggleButton');
-        const newTabButton = document.getElementById('newTabButton');
+        const newGenomeTabButton = document.getElementById('newGenomeTabButton');
         const attachAllButton = document.getElementById('attachAllButton');
         const fullScreenButton = document.getElementById('fullScreenButton');
         const TAB_DRAG_TYPE = 'application/x-codexomics-window-tab';
@@ -633,7 +633,7 @@
           }
         });
 
-        newTabButton.addEventListener('click', () => {
+        newGenomeTabButton.addEventListener('click', () => {
           window.electronAPI && window.electronAPI.createWindowLevelTab();
         });
 

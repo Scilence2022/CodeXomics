@@ -63,7 +63,7 @@ describe('console completion', () => {
     expect(labels('call navigate_to_position --param strand=')).toEqual(['+', '-']);
     expect(labels('call navigate_to_position --param highlight=t')).toEqual(['true']);
     expect(labels('call navigate_to_position --param start=')).toEqual([]);
-    expect(labels('status --window w')).toEqual(['win_1']);
+    expect(labels('status --tab w')).toEqual(['win_1']);
     expect(labels('status --timeout 3')).toEqual(['30', '300']);
     const spaced = { ...context, chromosomes: ['chr 1'] };
     expect(computeSuggestions('call navigate_to_position --param chromosome=c', spaced)[0].insert).toBe(
@@ -107,16 +107,16 @@ describe('pasted commands', () => {
     expect(normalizePastedCommands('codexomics call compute_gc --param sequence=AT')).toEqual([
       'call compute_gc --param sequence=AT',
     ]);
-    expect(normalizePastedCommands('node bin/codexomics.js windows')).toEqual(['windows']);
+    expect(normalizePastedCommands('node bin/codexomics.js tabs')).toEqual(['tabs']);
     expect(normalizePastedCommands('npm run cli -- tools list')).toEqual(['tools list']);
   });
 
   it('joins line continuations and splits several commands', () => {
     const text =
-      'codexomics call navigate_to_position \\\r\n  --param chromosome=COLI-K12 \\\n  --param start=1\n\n# next\ncodexomics windows\n';
+      'codexomics call navigate_to_position \\\r\n  --param chromosome=COLI-K12 \\\n  --param start=1\n\n# next\ncodexomics tabs\n';
     expect(normalizePastedCommands(text)).toEqual([
       'call navigate_to_position --param chromosome=COLI-K12 --param start=1',
-      'windows',
+      'tabs',
     ]);
   });
 });

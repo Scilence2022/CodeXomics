@@ -142,8 +142,10 @@ class ToolExecutionPolicy {
       'pan_right',
       'zoom_in',
       'zoom_out',
-      'switch_to_tab',
-      'open_new_tab',
+      'close_view',
+      'switch_genome_tab',
+      'switch_to_view',
+      'open_new_view',
       'restore_view_state',
       'load_genome_file',
       'load_annotation_file',
@@ -297,12 +299,12 @@ class ToolExecutionPolicy {
 
     if (policyType === 'bounded_repeat') {
       const chatboxSettings = this.chatManager.configManager?.get('chatboxSettings', {}) || {};
-      if (toolName === 'open_new_tab' && chatboxSettings.enableRepeatedOpenNewTab === false) {
+      if (toolName === 'open_new_view' && chatboxSettings.enableRepeatedOpenNewView === false) {
         const alreadyPlanned = toolResults.some(r => r.tool === toolName);
         return !alreadyPlanned;
       }
 
-      const configuredLimit = Number(chatboxSettings.maxRepeatedOpenNewTabCalls);
+      const configuredLimit = Number(chatboxSettings.maxRepeatedOpenNewViewCalls);
       const maxCallsPerRound = Number.isFinite(configuredLimit)
         ? Math.max(1, Math.min(Math.trunc(configuredLimit), 20))
         : 20;

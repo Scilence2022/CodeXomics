@@ -14,9 +14,10 @@
 const { randomUUID } = require('node:crypto');
 const { isReadOnlyToolName } = require('../shared/tool-side-effects');
 
-const WINDOW_AGNOSTIC_TOOLS = new Set(['ping', 'list_genome_windows', 'switch_active_window', 'run_on_windows']);
+const WINDOW_AGNOSTIC_TOOLS = new Set(['ping', 'list_genome_tabs', 'switch_genome_tab', 'run_on_tabs']);
 
 function isFanoutSafeTool(name, parameters = null) {
+  if (parameters?.targetViewId !== undefined) return false;
   if (!name || typeof name !== 'string') return false;
   if (WINDOW_AGNOSTIC_TOOLS.has(name) || name === 'codexomics_chat') return false;
   if (name === 'find_gene_by_name' && parameters?.navigate_to_gene === true) return false;
@@ -69,7 +70,7 @@ function resolveWindowTarget(registry, toolName, windowId, { activeWindowId = nu
     }
     throw new Error(
       `Requested windowId '${windowId}' is not a registered CodeXomics window. ` +
-        `Available: [${Array.from(registry.keys()).join(', ')}]. Call list_genome_windows to refresh.`
+        `Available: [${Array.from(registry.keys()).join(', ')}]. Call list_genome_tabs to refresh.`
     );
   }
 
@@ -94,7 +95,7 @@ function resolveWindowTarget(registry, toolName, windowId, { activeWindowId = nu
       const names = live.map(([wid, entry]) => `${wid}${entry.genomeName ? ` (${entry.genomeName})` : ''}`).join(', ');
       throw new Error(
         `Ambiguous target: ${live.length} CodeXomics windows are open and none is focused. ` +
-          `Pass an explicit windowId (call list_genome_windows), or call switch_active_window first. Available: [${names}]`
+          `Pass an explicit windowId (call list_genome_tabs), or call switch_genome_tab first. Available: [${names}]`
       );
     }
     if (live.length >= 1) {
@@ -251,7 +252,7 @@ class ToolGateway {
       if (missing.length > 0) {
         return {
           success: false,
-          error: `Unknown windowId(s): [${missing.join(', ')}]. Call list_genome_windows.`,
+          error: `Unknown windowId(s): [${missing.join(', ')}]. Call list_genome_tabs.`,
         };
       }
     }
@@ -295,7 +296,7 @@ class ToolGateway {
     return {
       success: true,
       tool: toolName,
-      windowCount: results.length,
+      tabCount: results.length,
       succeeded: results.filter(r => r.success).length,
       failed: results.filter(r => !r.success).length,
       results,

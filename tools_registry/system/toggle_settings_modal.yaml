@@ -21,7 +21,7 @@ keywords:
     'track settings',
     'mcp settings',
     'agent settings',
-    'tab settings',
+    'view settings',
     'search settings',
     'gene detail settings',
     'external tools',
@@ -44,7 +44,7 @@ parameters:
   properties:
     modal_name:
       type: 'string'
-      description: "The settings modal to toggle. Supported values: 'llm_config', 'chatbox_settings', 'general_settings', 'track_settings', 'mcp_settings', 'multi_agent_settings', 'tab_settings', 'search_settings', 'gene_detail_settings', 'external_tools', 'plugin_management', 'action_list', 'literature_settings'"
+      description: "The settings modal to toggle. Supported values: 'llm_config', 'chatbox_settings', 'general_settings', 'track_settings', 'mcp_settings', 'multi_agent_settings', 'view_settings', 'search_settings', 'gene_detail_settings', 'external_tools', 'plugin_management', 'action_list', 'literature_settings'"
       enum:
         - 'llm_config'
         - 'chatbox_settings'
@@ -52,7 +52,7 @@ parameters:
         - 'track_settings'
         - 'mcp_settings'
         - 'multi_agent_settings'
-        - 'tab_settings'
+        - 'view_settings'
         - 'search_settings'
         - 'gene_detail_settings'
         - 'external_tools'

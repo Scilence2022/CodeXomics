@@ -649,9 +649,9 @@ class PlasmidView {
     if (open && !this.available) {
       this.browser.showNotification(this._t('Load a circular GenBank record or a FASTA record first.'), 'info');
     }
-    const tab = this.browser.tabManager?.getCurrentTabState();
-    if (!next) this.confirmedRecords.delete(tab || this);
-    if (tab) tab.plasmidViewOpen = next;
+    const viewState = this.browser.viewManager?.getCurrentViewState();
+    if (!next) this.confirmedRecords.delete(viewState || this);
+    if (viewState) viewState.plasmidViewOpen = next;
     else this.open = next;
     this.refresh();
     if (this.active !== wasActive) this.browser.refreshCurrentView?.();
@@ -716,13 +716,13 @@ class PlasmidView {
     const sequences = browser.currentSequence;
     const seq = sequences?.[chromosome] || '';
     const length = seq.length || 0;
-    const tab = browser.tabManager?.getCurrentTabState();
+    const viewState = browser.viewManager?.getCurrentViewState();
     const isGenBank = browser.genbankRecords?.has(chromosome);
     const circular = browser.sourceFeatures?.[chromosome]?.topology === 'circular';
     const available = length > 0 && (circular || !isGenBank);
-    let open = available && (tab?.plasmidViewOpen ?? this.open ?? false);
+    let open = available && (viewState?.plasmidViewOpen ?? this.open ?? false);
     if (open && length > PlasmidView.LARGE_SEQUENCE_LENGTH) {
-      const key = tab || this;
+      const key = viewState || this;
       const confirmed = this.confirmedRecords.get(key);
       if (confirmed?.sequences !== sequences || confirmed.chromosome !== chromosome || confirmed.length !== length) {
         open = window.confirm(
@@ -732,7 +732,7 @@ class PlasmidView {
           })
         );
         if (open) this.confirmedRecords.set(key, { sequences, chromosome, length });
-        else if (tab) tab.plasmidViewOpen = false;
+        else if (viewState) viewState.plasmidViewOpen = false;
         else this.open = false;
       }
     }
@@ -770,7 +770,7 @@ class PlasmidView {
     const contextChanged =
       this.chromosome !== chromosome ||
       this.sequences !== sequences ||
-      this.tab !== tab ||
+      this.viewState !== viewState ||
       this.sequenceLength !== length;
     if (contextChanged) {
       this._clearMapGestures();
@@ -790,7 +790,7 @@ class PlasmidView {
     this.chromosome = chromosome;
     this.sequences = sequences;
     this.sequenceLength = length;
-    this.tab = tab;
+    this.viewState = viewState;
 
     if (el.plasmidTopologyControl) el.plasmidTopologyControl.hidden = Boolean(isGenBank);
     if (el.plasmidCircular) el.plasmidCircular.checked = circular;
@@ -2141,7 +2141,7 @@ class PlasmidView {
       this.browser.clearGeneSelection?.();
     }
     this.selectedFeature = null;
-    this.browser.tabManager?.clearAllCache?.();
+    this.browser.viewManager?.clearAllCache?.();
     this.refresh(true);
     this.browser.refreshTrackDisplay?.();
     this.browser.showNotification(this._t('Deleted annotation "{{name}}".', { name }), 'success');

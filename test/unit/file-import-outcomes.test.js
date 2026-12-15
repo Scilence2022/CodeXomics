@@ -259,7 +259,7 @@ describe('file import outcomes', () => {
     browser.hideWelcomeScreen = vi.fn();
     browser.updateVisibleTracks = vi.fn();
     browser.visibleTracks = new Set();
-    browser.tabManager = { onAdditionalFileLoaded: vi.fn() };
+    browser.viewManager = { onAdditionalFileLoaded: vi.fn() };
 
     await expect(manager.loadFile('/coverage.bedGraph', { reportErrors: false })).resolves.toMatchObject({
       success: true,
@@ -278,7 +278,7 @@ describe('file import outcomes', () => {
       },
     });
     expect(browser.currentWIGTracks['Coverage signal_1'].data.chr1).toEqual([{ start: 5, end: 6, value: 3.5 }]);
-    expect(browser.tabManager.onAdditionalFileLoaded).toHaveBeenCalledWith(
+    expect(browser.viewManager.onAdditionalFileLoaded).toHaveBeenCalledWith(
       'wig',
       browser.currentWIGTracks,
       '/coverage.bedGraph'

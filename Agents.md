@@ -39,11 +39,11 @@ When adding a new AI-callable tool, update every relevant registry. Missing one 
 
 Current local facts to keep in mind:
 
-- `tools_registry/` contains 218 tool schemas across 18 category directories. `tool_categories.yaml` is category metadata.
-- `builtInToolsMap` maps 185 built-in tools.
-- MCP tools mode advertises 134 tools to an administrator. Scoped credentials receive a filtered list.
-- The CLI offers 162 tools: the built-ins whose `surfaces` include `cli` (16 are ChatBox-only).
-- MCP agent mode exposes only `codexomics_chat`, `list_genome_windows`, and `switch_active_window`.
+- `tools_registry/` contains 230 tool schemas across 18 category directories. `tool_categories.yaml` is category metadata.
+- `builtInToolsMap` maps 195 built-in tools.
+- MCP tools mode advertises 138 tools to an administrator. Scoped credentials receive a filtered list.
+- The CLI offers 169 tools: the built-ins whose `surfaces` include `cli` (21 are ChatBox-only).
+- MCP agent mode exposes only `codexomics_chat`, `list_genome_tabs`, and `switch_genome_tab`.
 
 ## 3. Keyword Regex Rules
 
@@ -246,7 +246,7 @@ names, and drops the fields the verification chain keys on.
 
 ## 7. MCP Server Rules
 
-- Agent mode tool lists must remain limited to `codexomics_chat`, `list_genome_windows`, and `switch_active_window`.
+- Agent mode tool lists must remain limited to `codexomics_chat`, `list_genome_tabs`, and `switch_genome_tab`.
 - `_executeViaAgent()` should translate structured calls into natural-language prompts via `_buildAgentPromptFromToolCall()`.
 - `processAgentPrompt` must use `sendToLLM()` and the same ChatBox pipeline as normal user input.
 - `processAgentPrompt` must check `llmConfigManager.isConfigured()`.
@@ -274,7 +274,7 @@ The CLI is an entry point of its own, parallel to ChatBox and MCP. See `docs/use
   per-launch token. Keep the directory 0700 and the socket and token 0600. Do not add a TCP listener
   or accept the token on the command line.
 - CLI calls carry `executionContext.source === 'cli'` and a `mutating` flag from
-  `isReadOnlyToolName()` (`src/shared/tool-side-effects.js`, also used by `run_on_windows`).
+  `isReadOnlyToolName()` (`src/shared/tool-side-effects.js`, also used by `run_on_tabs`).
   `InternalMCPServer.assertNotBusyForCli()` refuses mutating CLI calls while a ChatBox turn runs.
   Unknown tool names count as mutating.
 - The LLM-only duplicate-call policy (`shouldAllowToolExecution()`) runs only in the ChatBox model
@@ -344,7 +344,7 @@ Every preference panel lives in the Settings window (`modules/SettingsCenter.js`
 - A manager hiding its modal (after Save) does not close the window; only the window's close
   button, Escape or `settingsCenter.close()` do. `toggle_settings_modal` closes through the window.
 - Footer Cancel/Close buttons are hidden inside the window. Do not rely on them for cleanup;
-  use the host's leave hook in `SettingsCenter.leaveHost()` (Tab Settings stops its polling there).
+  use the host's leave hook in `SettingsCenter.leaveHost()` (View Settings stops its polling there).
 - Dialogs opened from a panel must be ordinary `.modal` elements; while the window is open they
   are raised above it by `body.settings-center-open`.
 - Settings are persisted only if their top-level config section has a file. Sections without one
@@ -355,10 +355,13 @@ Every preference panel lives in the Settings window (`modules/SettingsCenter.js`
 - Settings export (`ConfigManager.buildSettingsExport()`) strips every credential field
   (`CONFIG_CREDENTIAL_FIELDS`, which includes `authorization`); import keeps local credentials.
 
-## 10. Navigation And Tab Rules
+## 10. Navigation, Genome Tabs And Views
 
-- Any navigation, zoom, or drag code that updates tab titles must call `updateCurrentTabPosition()` with an options object.
-- Never call `updateCurrentTabPosition()` without `{ source: '...' }`.
+- A genome tab is an independent genome or plasmid context. A view is a position and display state within that tab. Use Window for native Electron windows.
+- Use `list_genome_tabs`, `switch_genome_tab` and `run_on_tabs` across genomes. Use `list_views`, `open_new_view`, `switch_to_view` and `close_view` within a genome.
+
+- Any navigation, zoom, or drag code that updates view titles must call `updateCurrentViewPosition()` with an options object.
+- Never call `updateCurrentViewPosition()` without `{ source: '...' }`.
 - Only `GenomeNavigationBar.js` ruler interactions should use `{ source: 'ruler' }`.
 - Position-focused navigation can use `'ruler'`; exploration-focused zoom, drag, and navigation should preserve the current mode.
 

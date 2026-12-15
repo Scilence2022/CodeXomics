@@ -28,9 +28,9 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
       export_current_view_fasta: [/export.*view/i, /view.*exported/i, /region.*exported/i],
 
       // UI Interaction
-      open_new_tab: [/open.*tab/i, /new.*tab/i, /tab.*opened/i],
-      close_tab: [/close.*tab/i, /tab.*closed/i],
-      switch_to_tab: [/switch.*tab/i, /tab.*switched/i],
+      open_new_view: [/open.*view/i, /new.*view/i, /view.*opened/i],
+      close_view: [/close.*view/i, /view.*closed/i],
+      switch_to_view: [/switch.*view/i, /view.*switched/i],
 
       // Track Controls
       get_track_status: [/track status/i, /visibility status/i, /tracks.*status/i],
@@ -483,38 +483,38 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
       // UI INTERACTION TASKS - Automatic + Complex
       {
         id: 'ui_auto_01',
-        name: 'Open Five New Tabs',
+        name: 'Open Five New Views',
         type: 'function_call',
         category: 'ui_interaction',
         complexity: 'complex',
         evaluation: 'automatic',
-        instruction: 'Open Five new tabs.',
+        instruction: 'Open Five new views.',
         expectedResult: {
-          tool_name: 'open_new_tab',
+          tool_name: 'open_new_view',
           parameters: {},
-          expectedTabsIncrease: 5,
+          expectedViewsIncrease: 5,
         },
         maxScore: 5,
         bonusScore: 0,
         timeout: 60000,
-        evaluator: this.evaluateMultipleTabOpeningCall.bind(this),
+        evaluator: this.evaluateMultipleViewOpeningCall.bind(this),
       },
 
       {
         id: 'ui_auto_complex_02',
-        name: 'Tab Lifecycle Workflow',
+        name: 'View Lifecycle Workflow',
         type: 'workflow',
         category: 'ui_interaction',
         complexity: 'complex',
         evaluation: 'automatic',
         instruction:
-          'Open a new tab, switch to the newly opened tab, then close that tab to return to the original analysis context.',
+          'Open a new view, switch to the newly opened view, then close that view to return to the original analysis context.',
         expectedResult: {
-          tool_sequence: ['open_new_tab', 'switch_to_tab', 'close_tab'],
-          parameters: [{}, { tab_id: '{open_new_tab.tab_id}' }, {}],
+          tool_sequence: ['open_new_view', 'switch_to_view', 'close_view'],
+          parameters: [{}, { view_id: '{open_new_view.view_id}' }, {}],
           requireToolOrder: true,
           allowRepeatedCalls: false,
-          verifyTabLifecycle: true,
+          verifyViewLifecycle: true,
         },
         maxScore: 10,
         bonusScore: 2,
@@ -1722,7 +1722,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
       inputFile: ['filePath', 'filename', 'path'],
       database: ['dbName', 'databaseName'],
       dbName: ['database', 'databaseName'],
-      tabIndex: ['index', 'tab'],
+      viewIndex: ['index', 'view'],
       sequence: ['primerSequence', 'dna'],
       primerSequence: ['sequence'],
       dna: ['sequence'],
@@ -3272,11 +3272,11 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
   }
 
   /**
-   * Evaluate multiple tab opening test with detailed scoring
-   * Song's requirement: Complex scoring based on actual vs expected tab count
-   * Expected: 3 tabs = 5 points, 2-4 tabs = 3 points, 1 tab = 2 points, 0 tabs = 0 points
+   * Evaluate multiple view opening test with detailed scoring
+   * Song's requirement: Complex scoring based on actual vs expected view count
+   * Expected: 3 views = 5 points, 2-4 views = 3 points, 1 view = 2 points, 0 views = 0 points
    */
-  async evaluateMultipleTabOpeningCall(actualResult, expectedResult, testResult) {
+  async evaluateMultipleViewOpeningCall(actualResult, expectedResult, testResult) {
     const evaluation = {
       success: false,
       score: 0,
@@ -3284,17 +3284,17 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
       errors: [],
       warnings: [],
       details: {
-        initialTabsCount: 0,
-        finalTabsCount: 0,
-        tabsOpened: 0,
-        expectedTabsIncrease: expectedResult.expectedTabsIncrease || 3,
+        initialViewsCount: 0,
+        finalViewsCount: 0,
+        viewsOpened: 0,
+        expectedViewsIncrease: expectedResult.expectedViewsIncrease || 3,
       },
     };
 
-    console.log('🗂️ [evaluateMultipleTabOpeningCall] Evaluating multiple tab opening test:', {
+    console.log('🗂️ [evaluateMultipleViewOpeningCall] Evaluating multiple view opening test:', {
       testId: testResult.testId,
       expectedTool: expectedResult.tool_name,
-      expectedIncrease: evaluation.details.expectedTabsIncrease,
+      expectedIncrease: evaluation.details.expectedViewsIncrease,
       actualResult: actualResult,
     });
 
@@ -3303,71 +3303,71 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
       return evaluation;
     }
 
-    // Count the open_new_tab calls that actually ran. The runner hands evaluators a parsed
+    // Count the open_new_view calls that actually ran. The runner hands evaluators a parsed
     // response object (executedFunctionCalls + text), never a bare array of calls, so counting
-    // only array-shaped results reported 0 tabs for every run that did the right thing.
-    evaluation.details.tabsOpened = this.countSuccessfulToolCalls(actualResult, expectedResult.tool_name);
+    // only array-shaped results reported 0 views for every run that did the right thing.
+    evaluation.details.viewsOpened = this.countSuccessfulToolCalls(actualResult, expectedResult.tool_name);
 
     try {
-      if (window.genomeBrowser && window.genomeBrowser.tabManager) {
-        evaluation.details.finalTabsCount = window.genomeBrowser.tabManager.tabs.size;
-        console.log('🗂️ [evaluateMultipleTabOpeningCall] Tab analysis:', {
-          finalTabsCount: evaluation.details.finalTabsCount,
-          tabsOpened: evaluation.details.tabsOpened,
-          expectedIncrease: evaluation.details.expectedTabsIncrease,
+      if (window.genomeBrowser && window.genomeBrowser.viewManager) {
+        evaluation.details.finalViewsCount = window.genomeBrowser.viewManager.views.size;
+        console.log('🗂️ [evaluateMultipleViewOpeningCall] View analysis:', {
+          finalViewsCount: evaluation.details.finalViewsCount,
+          viewsOpened: evaluation.details.viewsOpened,
+          expectedIncrease: evaluation.details.expectedViewsIncrease,
         });
       } else {
-        evaluation.warnings.push('TabManager not available for verification');
+        evaluation.warnings.push('GenomeViewManager not available for verification');
       }
     } catch (error) {
-      console.warn('⚠️ [evaluateMultipleTabOpeningCall] Could not access TabManager:', error.message);
-      evaluation.warnings.push('Could not verify tab count directly');
+      console.warn('⚠️ [evaluateMultipleViewOpeningCall] Could not access GenomeViewManager:', error.message);
+      evaluation.warnings.push('Could not verify view count directly');
     }
 
     // Song's complex scoring system
-    const tabsOpened = evaluation.details.tabsOpened;
-    const expectedIncrease = evaluation.details.expectedTabsIncrease;
+    const viewsOpened = evaluation.details.viewsOpened;
+    const expectedIncrease = evaluation.details.expectedViewsIncrease;
 
-    if (tabsOpened === expectedIncrease) {
+    if (viewsOpened === expectedIncrease) {
       // Perfect match: full score (5 points)
       evaluation.score = 5;
       evaluation.success = true;
-      evaluation.warnings.push(`Perfect! Opened exactly ${expectedIncrease} tabs as expected`);
-      console.log('🎯 [evaluateMultipleTabOpeningCall] Perfect score - exact match!');
-    } else if (tabsOpened >= 2 && tabsOpened <= 4) {
+      evaluation.warnings.push(`Perfect! Opened exactly ${expectedIncrease} views as expected`);
+      console.log('🎯 [evaluateMultipleViewOpeningCall] Perfect score - exact match!');
+    } else if (viewsOpened >= 2 && viewsOpened <= 4) {
       // Close to target: 3 points
       evaluation.score = 3;
       evaluation.success = true;
-      evaluation.warnings.push(`Good! Opened ${tabsOpened} tabs (expected ${expectedIncrease})`);
-      console.log('👍 [evaluateMultipleTabOpeningCall] Good score - close to target');
-    } else if (tabsOpened === 1) {
+      evaluation.warnings.push(`Good! Opened ${viewsOpened} views (expected ${expectedIncrease})`);
+      console.log('👍 [evaluateMultipleViewOpeningCall] Good score - close to target');
+    } else if (viewsOpened === 1) {
       // Opened at least one: 2 points
       evaluation.score = 2;
       evaluation.success = false; // Below passing threshold for complex tests
-      evaluation.warnings.push(`Partial! Opened ${tabsOpened} tab (expected ${expectedIncrease})`);
-      console.log('⚠️ [evaluateMultipleTabOpeningCall] Partial score - opened some tabs');
+      evaluation.warnings.push(`Partial! Opened ${viewsOpened} view (expected ${expectedIncrease})`);
+      console.log('⚠️ [evaluateMultipleViewOpeningCall] Partial score - opened some views');
     } else {
-      // No tabs opened: 0 points
+      // No views opened: 0 points
       evaluation.score = 0;
       evaluation.success = false;
-      evaluation.errors.push(`Failed to open any tabs (expected ${expectedIncrease})`);
-      console.log('❌ [evaluateMultipleTabOpeningCall] No score - no tabs opened');
+      evaluation.errors.push(`Failed to open any views (expected ${expectedIncrease})`);
+      console.log('❌ [evaluateMultipleViewOpeningCall] No score - no views opened');
     }
 
     // Additional check: Look for success patterns in response
     if (typeof actualResult === 'string') {
-      const multiTabPatterns = [
-        /opened.*three.*tabs?/i,
-        /created.*3.*tabs?/i,
-        /three.*tabs?.*opened/i,
-        /tabs?.*opened.*successfully/i,
+      const multiViewPatterns = [
+        /opened.*three.*views?/i,
+        /created.*3.*views?/i,
+        /three.*views?.*opened/i,
+        /views?.*opened.*successfully/i,
       ];
 
-      const hasMultiTabPattern = multiTabPatterns.some(pattern => pattern.test(actualResult));
-      if (hasMultiTabPattern && evaluation.score < 5) {
+      const hasMultiViewPattern = multiViewPatterns.some(pattern => pattern.test(actualResult));
+      if (hasMultiViewPattern && evaluation.score < 5) {
         evaluation.score = Math.max(evaluation.score, 3); // At least good score
-        evaluation.warnings.push('Multiple tab opening detected from response text');
-        console.log('🔍 [evaluateMultipleTabOpeningCall] Multi-tab pattern detected in response');
+        evaluation.warnings.push('Multiple view opening detected from response text');
+        console.log('🔍 [evaluateMultipleViewOpeningCall] Multi-view pattern detected in response');
       }
     }
 
@@ -3380,12 +3380,12 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
       scoringReason = 'Partial success';
     }
 
-    console.log('🏁 [evaluateMultipleTabOpeningCall] Final evaluation:', {
+    console.log('🏁 [evaluateMultipleViewOpeningCall] Final evaluation:', {
       score: evaluation.score,
       maxScore: evaluation.maxScore,
       success: evaluation.success,
-      tabsOpened: evaluation.details.tabsOpened,
-      expectedIncrease: evaluation.details.expectedTabsIncrease,
+      viewsOpened: evaluation.details.viewsOpened,
+      expectedIncrease: evaluation.details.expectedViewsIncrease,
       scoringReason,
     });
 

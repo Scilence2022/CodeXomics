@@ -45,7 +45,7 @@ The same tools are available to the in-app assistant and external MCP clients in
 
 Submission returns a `job_id` immediately. Query `evo2_get_result` with that ID until `status` becomes `completed`, `failed` or `cancelled`. While running, wait at least `next_poll_ms` between queries. Completed results contain the provider's generated `sequence`, `elapsed_ms` and requested probability/timing data. Logits are summarized by shape unless `include_logits: true` is requested.
 
-Use `evo2_cancel` with the same `job_id` to stop local waiting. NVIDIA may continue processing an already submitted request. Agent mode continues to expose only `codexomics_chat`, `list_genome_windows` and `switch_active_window`.
+Use `evo2_cancel` with the same `job_id` to stop local waiting. NVIDIA may continue processing an already submitted request. Agent mode continues to expose only `codexomics_chat`, `list_genome_tabs` and `switch_genome_tab`.
 
 Only one generation runs per genome window at a time. Jobs stay in memory, with at most ten retained jobs across windows; old completed jobs may be evicted to admit new ones. Completed jobs are cleaned up after an hour when another request is submitted. Closing the owning genome window or restarting the app removes its jobs. Export results you want to keep.
 

@@ -2878,9 +2878,9 @@ class SequenceUtils {
     // Show sequence and annotations
     this.genomeBrowser.displayGenomeView(chromosome, sequence);
 
-    // Update current tab title with new chromosome and position (from chromosome switch)
-    if (this.genomeBrowser.tabManager) {
-      this.genomeBrowser.tabManager.updateCurrentTabPosition(
+    // Update current view title with new chromosome and position (from chromosome switch)
+    if (this.genomeBrowser.viewManager) {
+      this.genomeBrowser.viewManager.updateCurrentViewPosition(
         chromosome,
         this.genomeBrowser.currentPosition.start + 1,
         this.genomeBrowser.currentPosition.end,

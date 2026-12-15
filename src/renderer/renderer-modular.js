@@ -1,4 +1,4 @@
-/* global ActionManager, AdvancedSearchManager, AnnotationReviewManager, BaseCompositionAnalyzer, BenchmarkManager, BlastManager, BookmarkPanelUI, ChatManager, CheckpointManager, ConfigManager, EnhancedCitationDisplay, ExportManager, ExternalToolsManager, FileManager, GeneAttachmentsManager, GeneNotesManager, GeneralSettingsManager, GenomeNavigationBar, HighlightManager, HighlightRegionsUI, InternalMCPServer, LLMConfigManager, MCPBridge, ModalDragManager, MultiAgentSettingsManager, MultiFileManager, NavigationManager, NotificationService, TrackStateManager, PluginManagementUI, PrimerDetailsPanel, PrimerManager, PrimerBindingService, PrimerLibraryUI, ReadsManager, ResizableModalManager, ScreenshotManager, SequenceUtils, SidecarManager, TabManager, ThemeManager, TrackRenderer, UIManager, VERSION_INFO, WindowTabManager, ipcRenderer */
+/* global ActionManager, AdvancedSearchManager, AnnotationReviewManager, BaseCompositionAnalyzer, BenchmarkManager, BlastManager, BookmarkPanelUI, ChatManager, CheckpointManager, ConfigManager, EnhancedCitationDisplay, ExportManager, ExternalToolsManager, FileManager, GeneAttachmentsManager, GeneNotesManager, GeneralSettingsManager, GenomeNavigationBar, HighlightManager, HighlightRegionsUI, InternalMCPServer, LLMConfigManager, MCPBridge, ModalDragManager, MultiAgentSettingsManager, MultiFileManager, NavigationManager, NotificationService, TrackStateManager, PluginManagementUI, PrimerDetailsPanel, PrimerManager, PrimerBindingService, PrimerLibraryUI, ReadsManager, ResizableModalManager, ScreenshotManager, SequenceUtils, SidecarManager, GenomeViewManager, ThemeManager, TrackRenderer, UIManager, VERSION_INFO, GenomeTabManager, ipcRenderer */
 console.log('Executing src/renderer/renderer-modular.js');
 /* global PlasmidView */
 // ipcRenderer is exposed globally by PluginManagementUI.js (window.ipcRenderer)
@@ -239,7 +239,7 @@ class GenomeBrowser {
     this.fileManager = new FileManager(this);
     this.trackRenderer = new TrackRenderer(this);
     this.navigationManager = new NavigationManager(this);
-    // Positional region highlights: a persistent, per-tab overlay layer that is
+    // Positional region highlights: a persistent, per-view overlay layer that is
     // independent of the single-slot sequence selection (see HighlightManager).
     if (typeof HighlightManager !== 'undefined') {
       this.highlightManager = new HighlightManager(this);
@@ -273,9 +273,9 @@ class GenomeBrowser {
     // Initialize enhanced citation display (will be set up after DOM is ready)
     this.enhancedCitationDisplay = null;
 
-    // Initialize Tab Management System (for multi-genome analysis) - delayed to ensure DOM is ready
-    this.initializeTabManager();
-    this.initializeWindowTabManager();
+    // Initialize View Management System (for multi-genome analysis) - delayed to ensure DOM is ready
+    this.initializeGenomeViewManager();
+    this.initializeGenomeTabManager();
 
     // Initialize Internal MCP Server for direct communication with main process MCP server
     this.initializeInternalMCPServer();
@@ -301,7 +301,7 @@ class GenomeBrowser {
     this.userDefinedFeatures = {};
     this.nextFeatureId = 1;
     this.sequenceSelection = { start: null, end: null, active: false };
-    this.highlights = []; // Positional region highlights (per-tab, session-only)
+    this.highlights = []; // Positional region highlights (per-view, session-only)
 
     // Track visibility state
     this.trackVisibility = {
@@ -872,7 +872,7 @@ class GenomeBrowser {
     if (!this.mcpBridge) return;
 
     // If a genome was already loaded before the bridge starts/connects, seed it so
-    // list_genome_windows reflects the loaded genome instead of "No genome loaded".
+    // list_genome_tabs reflects the loaded genome instead of "No genome loaded".
     if (this.currentGenomeName && !this.mcpBridge.currentGenomeName) {
       this.mcpBridge.currentGenomeName = this.currentGenomeName;
     }
@@ -917,48 +917,48 @@ class GenomeBrowser {
   }
 
   /**
-   * Initialize Tab Management System with DOM ready check
+   * Initialize View Management System with DOM ready check
    */
-  initializeTabManager() {
+  initializeGenomeViewManager() {
     // Use a timeout to ensure DOM is fully ready
     setTimeout(() => {
       try {
         // Check if DOM elements exist before initializing
-        const tabContainer = document.getElementById('tabContainer');
-        const newTabButton = document.getElementById('newTabButton');
-        const tabSettingsButton = document.getElementById('tabSettingsButton');
+        const viewContainer = document.getElementById('viewContainer');
+        const newViewButton = document.getElementById('newViewButton');
+        const viewSettingsButton = document.getElementById('viewSettingsButton');
 
-        if (!tabContainer || !newTabButton || !tabSettingsButton) {
-          console.warn('⚠️ Tab UI elements not found, retrying TabManager initialization...');
+        if (!viewContainer || !newViewButton || !viewSettingsButton) {
+          console.warn('⚠️ View UI elements not found, retrying GenomeViewManager initialization...');
           // Retry after another delay
-          setTimeout(() => this.initializeTabManager(), 500);
+          setTimeout(() => this.initializeGenomeViewManager(), 500);
           return;
         }
 
-        // Initialize TabManager
-        this.tabManager = new TabManager(this);
-        console.log('✅ TabManager initialized successfully');
+        // Initialize GenomeViewManager
+        this.viewManager = new GenomeViewManager(this);
+        console.log('✅ GenomeViewManager initialized successfully');
       } catch (error) {
-        console.error('❌ Failed to initialize TabManager:', error);
+        console.error('❌ Failed to initialize GenomeViewManager:', error);
         // Retry once more
-        setTimeout(() => this.initializeTabManager(), 1000);
+        setTimeout(() => this.initializeGenomeViewManager(), 1000);
       }
     }, 100); // Initial delay to ensure DOM is ready
   }
 
-  initializeWindowTabManager() {
-    if (this.windowTabManager) return;
+  initializeGenomeTabManager() {
+    if (this.genomeTabManager) return;
     if (new URLSearchParams(window.location.search || '').get('workspaceView') === '1') return;
 
     try {
-      if (typeof WindowTabManager !== 'undefined') {
-        this.windowTabManager = new WindowTabManager(this);
-        window.windowTabManager = this.windowTabManager;
+      if (typeof GenomeTabManager !== 'undefined') {
+        this.genomeTabManager = new GenomeTabManager(this);
+        window.genomeTabManager = this.genomeTabManager;
         this.syncWindowTabIdentity();
-        console.log('✅ WindowTabManager initialized successfully');
+        console.log('✅ GenomeTabManager initialized successfully');
       }
     } catch (error) {
-      console.error('❌ Failed to initialize WindowTabManager:', error);
+      console.error('❌ Failed to initialize GenomeTabManager:', error);
     }
   }
 
@@ -972,8 +972,8 @@ class GenomeBrowser {
         this.mcpBridge.setWindowId(windowId);
       }
       this.updateAppTitle();
-      if (this.windowTabManager) {
-        this.windowTabManager.setWindowId(windowId);
+      if (this.genomeTabManager) {
+        this.genomeTabManager.setWindowId(windowId);
       }
     } catch (error) {
       console.warn('⚠️ Failed to resolve windowId for window tabs:', error.message);
@@ -1737,9 +1737,9 @@ class GenomeBrowser {
         this.featureVisibility[filterKey] = e.target.checked; // Keep in sync
         this.syncSidebarFeatureFilter(filterId.replace('show', 'sidebarShow'), e.target.checked);
         this.updateGeneDisplay();
-        // Notify TabManager of filter change
-        if (this.tabManager) {
-          this.tabManager.onTrackSettingsChanged();
+        // Notify GenomeViewManager of filter change
+        if (this.viewManager) {
+          this.viewManager.onTrackSettingsChanged();
         }
       });
     });
@@ -1752,9 +1752,9 @@ class GenomeBrowser {
         this.featureVisibility[filterKey] = e.target.checked; // Keep in sync
         this.syncToolbarFeatureFilter(filterId.replace('sidebar', ''), e.target.checked);
         this.updateGeneDisplay();
-        // Notify TabManager of filter change
-        if (this.tabManager) {
-          this.tabManager.onTrackSettingsChanged();
+        // Notify GenomeViewManager of filter change
+        if (this.viewManager) {
+          this.viewManager.onTrackSettingsChanged();
         }
       });
     });
@@ -1771,9 +1771,9 @@ class GenomeBrowser {
       }
       // Update document title to show windowId and loaded genome path
       this.updateAppTitle();
-      this.initializeWindowTabManager();
-      if (this.windowTabManager) {
-        this.windowTabManager.setWindowId(windowId);
+      this.initializeGenomeTabManager();
+      if (this.genomeTabManager) {
+        this.genomeTabManager.setWindowId(windowId);
       }
     });
 
@@ -2386,7 +2386,7 @@ class GenomeBrowser {
     });
   }
 
-  // Refresh the current view (used by TabManager for state restoration)
+  // Refresh the current view (used by GenomeViewManager for state restoration)
   refreshCurrentView() {
     if (this.currentChromosome && this.currentSequence && this.currentSequence[this.currentChromosome]) {
       console.log(`Refreshing view for chromosome: ${this.currentChromosome}`);
@@ -2617,29 +2617,29 @@ class GenomeBrowser {
       const browserContainer = document.createElement('div');
       browserContainer.className = 'genome-browser-container';
 
-      // Collect all tracks to be displayed in tab-specific order
+      // Collect all tracks to be displayed in view-specific order
       const tracksToShow = [];
 
-      // Get current tab's track order from TabManager
-      const currentTabState = this.tabManager && this.tabManager.getCurrentTabState();
-      let currentTabOrder;
+      // Get current view's track order from GenomeViewManager
+      const currentViewState = this.viewManager && this.viewManager.getCurrentViewState();
+      let currentViewOrder;
 
       if (
-        currentTabState &&
-        currentTabState.trackOrder &&
-        Array.isArray(currentTabState.trackOrder) &&
-        currentTabState.trackOrder.length > 0
+        currentViewState &&
+        currentViewState.trackOrder &&
+        Array.isArray(currentViewState.trackOrder) &&
+        currentViewState.trackOrder.length > 0
       ) {
-        currentTabOrder = currentTabState.trackOrder;
-        console.log('[displayGenomeView] Using saved tab track order:', currentTabOrder);
+        currentViewOrder = currentViewState.trackOrder;
+        console.log('[displayGenomeView] Using saved view track order:', currentViewOrder);
       } else {
         // If no saved order, try to get current DOM order first
-        const domOrder = this.tabManager ? this.tabManager.getTrackOrder() : [];
+        const domOrder = this.viewManager ? this.viewManager.getTrackOrder() : [];
         if (domOrder && domOrder.length > 0) {
-          currentTabOrder = domOrder;
-          console.log('[displayGenomeView] Using current DOM track order:', currentTabOrder);
+          currentViewOrder = domOrder;
+          console.log('[displayGenomeView] Using current DOM track order:', currentViewOrder);
         } else {
-          currentTabOrder = [
+          currentViewOrder = [
             'genes',
             'primers',
             'gc',
@@ -2650,14 +2650,14 @@ class GenomeBrowser {
             'sequenceLine',
             'actions',
           ];
-          console.log('[displayGenomeView] Using default track order:', currentTabOrder);
+          console.log('[displayGenomeView] Using default track order:', currentViewOrder);
         }
       }
 
-      console.log('[displayGenomeView] Current tab state available:', !!currentTabState);
+      console.log('[displayGenomeView] Current view state available:', !!currentViewState);
 
       // Create tracks according to the tab's specific order
-      for (const trackType of currentTabOrder) {
+      for (const trackType of currentViewOrder) {
         await this.createTrackAtPosition(renderPosition, trackType, chromosome, sequence, tracksToShow, signal);
         signal.throwIfAborted();
       }
@@ -2676,7 +2676,7 @@ class GenomeBrowser {
         'blast',
       ];
       for (const trackType of defaultOrder) {
-        if (!currentTabOrder.includes(trackType)) {
+        if (!currentViewOrder.includes(trackType)) {
           await this.createTrackAtPosition(renderPosition, trackType, chromosome, sequence, tracksToShow, signal);
           signal.throwIfAborted();
         }
@@ -2685,7 +2685,7 @@ class GenomeBrowser {
       // Create separate tracks for each annotation track
       if (this.annotationTracks && this.annotationTracks.length > 0) {
         for (const annotationTrack of this.annotationTracks) {
-          if (annotationTrack.visible && !currentTabOrder.includes(`annotation_${annotationTrack.id}`)) {
+          if (annotationTrack.visible && !currentViewOrder.includes(`annotation_${annotationTrack.id}`)) {
             const trackElement = this.withViewPosition(renderPosition, () =>
               this.trackRenderer.createAnnotationTrack(chromosome, annotationTrack)
             );
@@ -2716,7 +2716,7 @@ class GenomeBrowser {
             trackContent.style.height = heightToRestore;
             console.log(`[displayGenomeView] Restored session height for ${typeToRestore}: ${heightToRestore}`);
           } else {
-            // Restore SAVED HEIGHT from TrackStateManager (tab-specific persistence)
+            // Restore SAVED HEIGHT from TrackStateManager (view-specific persistence)
             const savedHeight = this.trackStateManager.getTrackSize(typeToRestore);
             if (savedHeight) {
               trackContent.style.height = savedHeight;
@@ -3094,9 +3094,9 @@ class GenomeBrowser {
     if (primerDetailsSection) {
       primerDetailsSection.style.display = 'block';
 
-      if (this.tabManager) {
-        this.tabManager.updateCurrentTabSidebarPanel('geneDetailsSection', false, null);
-        this.tabManager.updateCurrentTabSidebarPanel('primerDetailsSection', true, primerDetailsSection.innerHTML);
+      if (this.viewManager) {
+        this.viewManager.updateCurrentViewSidebarPanel('geneDetailsSection', false, null);
+        this.viewManager.updateCurrentViewSidebarPanel('primerDetailsSection', true, primerDetailsSection.innerHTML);
       }
 
       this.scrollSidebarToSection(primerDetailsSection, { automatic: true });
@@ -3108,9 +3108,9 @@ class GenomeBrowser {
     if (readDetailsSection) {
       readDetailsSection.style.display = 'block';
 
-      // Update tab manager about sidebar panel state change
-      if (this.tabManager) {
-        this.tabManager.updateCurrentTabSidebarPanel('readDetailsSection', true, null);
+      // Update view manager about sidebar panel state change
+      if (this.viewManager) {
+        this.viewManager.updateCurrentViewSidebarPanel('readDetailsSection', true, null);
       }
 
       // Scroll sidebar to bring read details section into view
@@ -3123,10 +3123,10 @@ class GenomeBrowser {
     if (variantDetailsSection) {
       variantDetailsSection.style.display = 'block';
 
-      // Update tab manager about sidebar panel state change
-      if (this.tabManager) {
+      // Update view manager about sidebar panel state change
+      if (this.viewManager) {
         const isReadMutation = Boolean(variantDetailsSection.querySelector('.read-mutation-title'));
-        this.tabManager.updateCurrentTabSidebarPanel(
+        this.viewManager.updateCurrentViewSidebarPanel(
           'variantDetailsSection',
           true,
           isReadMutation ? null : variantDetailsSection.innerHTML

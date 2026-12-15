@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-14T09:06:27.749Z",
-  "registryHash": "3150549f256780f53643ce8c228edf66891258e3de402c2295b314bde3910785",
+  "generatedAt": "2026-12-15T06:42:18.639Z",
+  "registryHash": "808dafbf3fda3bcf841666aba57f128422104ac90c3f3548fb272245d06f4a68",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 227,
-    "appTools": 227,
+    "tools": 230,
+    "appTools": 230,
     "userTools": 0,
-    "uniqueTools": 227,
+    "uniqueTools": 230,
     "categories": 18,
-    "builtInTools": 194,
+    "builtInTools": 195,
     "diagnostics": 0
   },
   "categories": {
@@ -36,16 +36,18 @@
       },
       "navigation": {
         "name": "Navigation & State Management",
-        "description": "Tools for genome browser navigation, state management, and track control",
+        "description": "Tools for genome tabs, browser views, navigation, state management, and track control",
         "icon": "🧭",
         "priority": 1,
         "color": "#4CAF50",
         "subcategories": [
+          "genome_tabs",
+          "view_management",
           "browser_navigation",
           "state_management",
           "track_control"
         ],
-        "tools_count": 33
+        "tools_count": 37
       },
       "sequence": {
         "name": "Sequence Analysis",
@@ -13879,7 +13881,7 @@
     {
       "name": "clear_highlights",
       "version": "1.0.0",
-      "description": "Remove ALL positional highlights from the active tab at once. Use when the user asks to \"clear highlights\", \"remove all highlights\", or \"reset the highlights\". To remove a single highlight, use remove_highlight instead.",
+      "description": "Remove ALL positional highlights from the active view at once. Use when the user asks to \"clear highlights\", \"remove all highlights\", or \"reset the highlights\". To remove a single highlight, use remove_highlight instead.",
       "category": "navigation",
       "keywords": [
         "clear",
@@ -13979,41 +13981,42 @@
       }
     },
     {
-      "name": "close_tab",
-      "description": "Close a specific tab in the browser interface by tab ID, name, or index position. If no parameters are provided, the tool will close the currently active tab page. Cannot close the last remaining tab.",
+      "name": "close_view",
+      "description": "Close a specific view in the browser interface by view ID, name, or index position. If no parameters are provided, the tool will close the currently active view page. Cannot close the last remaining view.",
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "navigation",
-      "intent": "tab_management",
+      "intent": "view_management",
       "priority": 1,
       "keywords": [
         "close",
-        "tab",
+        "view",
         "remove",
         "delete",
         "dismiss"
       ],
       "aliases": [
-        "remove_tab",
-        "delete_tab",
-        "dismiss_tab"
+        "remove_view",
+        "delete_view",
+        "dismiss_view"
       ],
       "enabled": true,
       "parameters": {
+        "type": "object",
         "properties": {
-          "tab_id": {
+          "view_id": {
             "type": "string",
-            "description": "The unique identifier of the tab to close",
-            "example": "tab_12345"
+            "description": "The unique identifier of the view to close",
+            "example": "view_12345"
           },
-          "tab_name": {
+          "view_name": {
             "type": "string",
-            "description": "The name/title of the tab to close (supports partial matching)",
+            "description": "The name/title of the view to close (supports partial matching)",
             "example": "Genome Browser"
           },
-          "tab_index": {
+          "view_index": {
             "type": "integer",
-            "description": "The zero-based index position of the tab to close",
+            "description": "The zero-based index position of the view to close",
             "minimum": 0,
             "example": 1
           },
@@ -14034,17 +14037,17 @@
             },
             "message": {
               "type": "string",
-              "example": "Successfully closed tab"
+              "example": "Successfully closed view"
             },
-            "closed_tab_id": {
+            "closed_view_id": {
               "type": "string",
-              "example": "tab_12345"
+              "example": "view_12345"
             },
-            "closed_tab_title": {
+            "closed_view_title": {
               "type": "string",
               "example": "Genome Browser"
             },
-            "remaining_tabs": {
+            "remaining_views": {
               "type": "integer",
               "example": 3
             }
@@ -14059,90 +14062,90 @@
             },
             "error": {
               "type": "string",
-              "example": "Tab not found"
+              "example": "View not found"
             }
           }
         }
       },
       "usage_examples": [
         {
-          "description": "Close tab by ID",
+          "description": "Close view by ID",
           "input": {
-            "tab_id": "tab_12345"
+            "view_id": "view_12345"
           },
           "expected_output": {
             "success": true,
-            "message": "Successfully closed tab",
-            "closed_tab_id": "tab_12345",
-            "closed_tab_title": "Genome Browser",
-            "remaining_tabs": 3
+            "message": "Successfully closed view",
+            "closed_view_id": "view_12345",
+            "closed_view_title": "Genome Browser",
+            "remaining_views": 3
           }
         },
         {
-          "description": "Close tab by name",
+          "description": "Close view by name",
           "input": {
-            "tab_name": "Genome Browser"
+            "view_name": "Genome Browser"
           },
           "expected_output": {
             "success": true,
-            "message": "Successfully closed tab",
-            "closed_tab_id": "tab_12345",
-            "closed_tab_title": "Genome Browser",
-            "remaining_tabs": 3
+            "message": "Successfully closed view",
+            "closed_view_id": "view_12345",
+            "closed_view_title": "Genome Browser",
+            "remaining_views": 3
           }
         },
         {
-          "description": "Close tab by index",
+          "description": "Close view by index",
           "input": {
-            "tab_index": 1
+            "view_index": 1
           },
           "expected_output": {
             "success": true,
-            "message": "Successfully closed tab",
-            "closed_tab_id": "tab_67890",
-            "closed_tab_title": "Data Analysis",
-            "remaining_tabs": 3
+            "message": "Successfully closed view",
+            "closed_view_id": "view_67890",
+            "closed_view_title": "Data Analysis",
+            "remaining_views": 3
           }
         },
         {
-          "description": "Close currently active tab (no parameters provided)",
+          "description": "Close currently active view (no parameters provided)",
           "input": {},
           "expected_output": {
             "success": true,
-            "message": "Successfully closed tab",
-            "closed_tab_id": "tab_active_id",
-            "closed_tab_title": "Genome Browser",
-            "remaining_tabs": 2
+            "message": "Successfully closed view",
+            "closed_view_id": "view_active_id",
+            "closed_view_title": "Genome Browser",
+            "remaining_views": 2
           }
         }
       ],
       "error_handling": [
         {
-          "condition": "Tab ID not found",
+          "condition": "View ID not found",
           "response": {
             "success": false,
-            "error": "Tab with ID 'tab_12345' not found"
+            "error": "View with ID 'view_12345' not found"
           }
         },
         {
-          "condition": "Tab name not found",
+          "condition": "View name not found",
           "response": {
             "success": false,
-            "error": "No tab found matching name 'Unknown Tab'"
+            "error": "No view found matching name 'Unknown View'"
           }
         },
         {
-          "condition": "Tab index out of range",
+          "condition": "View index out of range",
           "response": {
             "success": false,
-            "error": "Tab index 5 is out of range (0-2)"
+            "error": "View index 5 is out of range (0-2)"
           }
         },
         {
-          "condition": "Cannot close last tab",
+          "condition": "Cannot close last view",
           "response": {
             "success": false,
-            "error": "Cannot close the last remaining tab"
+            "error": "Cannot close the last remaining view"
           }
         }
       ],
@@ -14159,18 +14162,18 @@
         ]
       },
       "source": "app_registry",
-      "sourceFile": "navigation/close_tab.yaml",
+      "sourceFile": "navigation/close_view.yaml",
       "isBuiltIn": true,
       "isExternal": false,
       "execution_type": "built-in",
       "implementation": {
         "type": "built-in",
-        "method": "closeTab"
+        "method": "closeView"
       },
       "sample_usages": [],
       "builtin": {
-        "name": "close_tab",
-        "method": "closeTab",
+        "name": "close_view",
+        "method": "closeView",
         "category": "navigation",
         "type": "built-in",
         "priority": 1,
@@ -15473,9 +15476,54 @@
       }
     },
     {
+      "name": "list_genome_tabs",
+      "version": "1.0.0",
+      "description": "List independent genome tabs with their windowId, genome name and focus state.",
+      "category": "navigation",
+      "keywords": [
+        "list",
+        "genome",
+        "tabs",
+        "标签页"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "source": "app_registry",
+      "sourceFile": "navigation/list_genome_tabs.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listGenomeTabs"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "list_genome_tabs",
+        "method": "listGenomeTabs",
+        "category": "navigation",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
       "name": "list_highlights",
       "version": "1.0.0",
-      "description": "List all positional highlights currently shown for the active tab, including each highlight's id, chromosome, start/end coordinates (1-based inclusive), length, label, and color. Use this to review what is highlighted or to obtain an id before calling remove_highlight.",
+      "description": "List all positional highlights currently shown for the active view, including each highlight's id, chromosome, start/end coordinates (1-based inclusive), length, label, and color. Use this to review what is highlighted or to obtain an id before calling remove_highlight.",
       "category": "navigation",
       "keywords": [
         "list",
@@ -15568,6 +15616,57 @@
       "builtin": {
         "name": "list_highlights",
         "method": "listHighlights",
+        "category": "navigation",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "list_views",
+      "version": "1.0.0",
+      "description": "List browser views in the targeted genome tab with IDs, indexes, positions and active state.",
+      "category": "navigation",
+      "keywords": [
+        "list",
+        "views",
+        "positions",
+        "视图"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "examples": [
+        {
+          "user_query": "List views in the current genome tab",
+          "tool_call": "list_views()"
+        }
+      ],
+      "source": "app_registry",
+      "sourceFile": "navigation/list_views.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listViews"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "list_views",
+        "method": "listViews",
         "category": "navigation",
         "type": "built-in",
         "priority": 1,
@@ -15751,15 +15850,15 @@
       }
     },
     {
-      "name": "open_new_tab",
+      "name": "open_new_view",
       "version": "1.0.0",
-      "description": "Open one new analysis tab. Call this tool multiple times when the user explicitly requests multiple tabs.",
+      "description": "Open one new analysis view. Call this tool multiple times when the user explicitly requests multiple views.",
       "category": "navigation",
       "keywords": [
         "open",
         "new",
-        "tab",
-        "window",
+        "view",
+        "视图",
         "parallel",
         "analysis",
         "compare",
@@ -15781,11 +15880,11 @@
         "properties": {
           "title": {
             "type": "string",
-            "description": "Custom title for the new tab. If omitted, the title is generated from the active position."
+            "description": "Custom title for the new view. If omitted, the title is generated from the active position."
           },
           "chromosome": {
             "type": "string",
-            "description": "Chromosome name for the new tab (optional if geneName is provided)"
+            "description": "Chromosome name for the new view (optional if geneName is provided)"
           },
           "start": {
             "type": "number",
@@ -15801,7 +15900,7 @@
           },
           "geneName": {
             "type": "string",
-            "description": "Gene name to search for and focus on in the new tab"
+            "description": "Gene name to search for and focus on in the new view"
           },
           "clientId": {
             "type": "string",
@@ -15813,22 +15912,22 @@
       },
       "sample_usages": [
         {
-          "user_query": "Open a new tab for comparison",
-          "tool_call": "open_new_tab(title='Comparison View')",
-          "thought": "User wants one new tab inheriting the active genome and view",
-          "expected_result": "New analysis tab opens with the requested title and current view"
+          "user_query": "Open a new view for comparison",
+          "tool_call": "open_new_view(title='Comparison View')",
+          "thought": "User wants one new view inheriting the active genome and view",
+          "expected_result": "New analysis view opens with the requested title and current view"
         },
         {
-          "user_query": "Open five new tabs",
-          "tool_call": "Call open_new_tab() five times",
-          "thought": "Each call creates one tab, so five explicit calls are required",
-          "expected_result": "Five new tabs open and each call reports its own result"
+          "user_query": "Open five new views",
+          "tool_call": "Call open_new_view() five times",
+          "thought": "Each call creates one view, so five explicit calls are required",
+          "expected_result": "Five new views open and each call reports its own result"
         },
         {
-          "user_query": "Open new tab at position 50000",
-          "tool_call": "open_new_tab(chromosome='U00096', position=50000)",
-          "thought": "User wants new tab starting at specific position",
-          "expected_result": "New tab opens showing a 2000 bp region centered on the specified position"
+          "user_query": "Open new view at position 50000",
+          "tool_call": "open_new_view(chromosome='U00096', position=50000)",
+          "thought": "User wants new view starting at specific position",
+          "expected_result": "New view opens showing a 2000 bp region centered on the specified position"
         }
       ],
       "relationships": {
@@ -15852,7 +15951,7 @@
         "last_used": null,
         "tags": [
           "navigation",
-          "tabs",
+          "views",
           "ui control",
           "workflow"
         ],
@@ -15862,26 +15961,26 @@
       },
       "error_handling": {
         "client_error": "Returns error if browser client is not available",
-        "max_tabs_reached": "Returns error if maximum tab limit is reached"
+        "max_views_reached": "Returns error if maximum view limit is reached"
       },
       "returns": {
-        "success": "boolean - Whether tab creation was successful",
-        "tab_id": "string - Identifier of the newly created tab",
-        "tab_title": "string - Title of the new tab",
-        "initial_state": "object - Initial state of the new tab"
+        "success": "boolean - Whether view creation was successful",
+        "view_id": "string - Identifier of the newly created view",
+        "view_title": "string - Title of the new view",
+        "initial_state": "object - Initial state of the new view"
       },
       "source": "app_registry",
-      "sourceFile": "navigation/open_new_tab.yaml",
+      "sourceFile": "navigation/open_new_view.yaml",
       "isBuiltIn": true,
       "isExternal": false,
       "execution_type": "built-in",
       "implementation": {
         "type": "built-in",
-        "method": "openNewTab"
+        "method": "openNewView"
       },
       "builtin": {
-        "name": "open_new_tab",
-        "method": "openNewTab",
+        "name": "open_new_view",
+        "method": "openNewView",
         "category": "navigation",
         "type": "built-in",
         "priority": 1,
@@ -16427,7 +16526,7 @@
     {
       "name": "restore_view_state",
       "version": "1.0.0",
-      "description": "Restore a saved genome browser view state by ID or name, including chromosome position, visible tracks, track settings, and active tab when available.",
+      "description": "Restore a saved genome browser view state by ID or name, including chromosome position, visible tracks, track settings, and active view when available.",
       "category": "navigation",
       "keywords": [
         "restore",
@@ -16476,9 +16575,9 @@
             "description": "Whether to restore per-track display settings from the saved state",
             "default": true
           },
-          "restoreActiveTab": {
+          "restoreActiveView": {
             "type": "boolean",
-            "description": "Whether to switch back to the saved active tab when it still exists",
+            "description": "Whether to switch back to the saved active view when it still exists",
             "default": true
           },
           "clientId": {
@@ -16511,7 +16610,7 @@
           "user_query": "Load the saved GC analysis workspace",
           "tool_call": "restore_view_state(name='GC analysis region')",
           "thought": "User wants to load a saved workspace-style view state",
-          "expected_result": "Saved view state is restored with position, tracks, settings, and active tab metadata"
+          "expected_result": "Saved view state is restored with position, tracks, settings, and active view metadata"
         },
         {
           "user_query": "Restore view state abc123 but do not change track settings",
@@ -16558,12 +16657,12 @@
         "missing_identifier": "Returns error if neither id nor name is provided",
         "not_found": "Returns error if no saved view state matches the requested id or name",
         "invalid_state": "Returns error if the saved state does not contain a restorable chromosome and position",
-        "partial_restore": "Returns success with warnings if optional tab, track visibility, or track settings cannot be restored"
+        "partial_restore": "Returns success with warnings if optional view, track visibility, or track settings cannot be restored"
       },
       "returns": {
         "success": "boolean - Whether restore was successful",
         "viewState": "object - The restored saved view state object",
-        "restored": "object - Details about position, tab, track visibility, and track settings restored",
+        "restored": "object - Details about position, view, track visibility, and track settings restored",
         "warnings": "array - Non-fatal restore warnings",
         "message": "string - Human-readable confirmation message"
       },
@@ -16588,15 +16687,15 @@
       }
     },
     {
-      "name": "run_on_windows",
+      "name": "run_on_tabs",
       "version": "1.0.0",
-      "description": "Run a read-only genome tool in parallel across multiple open CodeXomics genome windows and return results labeled by windowId and genomeName. Use this to compare genes, sequences, annotations, GC content, or statistics across multiple loaded genomes simultaneously.",
+      "description": "Run a read-only genome tool in parallel across multiple open CodeXomics genome tabs and return results labeled by windowId and genomeName. Use this to compare genes, sequences, annotations, GC content, or statistics across multiple loaded genomes simultaneously.",
       "category": "navigation",
       "keywords": [
         "compare",
         "genomes",
         "multiple",
-        "windows",
+        "tabs",
         "across",
         "parallel",
         "fanout",
@@ -16619,11 +16718,11 @@
         "properties": {
           "tool": {
             "type": "string",
-            "description": "Exact name of the read-only tool to execute in each target genome window (e.g., find_gene_by_name, get_genome_info, get_gene_details, search_features, compute_gc, get_current_state). Mutating and navigation tools are rejected."
+            "description": "Exact name of the read-only tool to execute in each target genome tab (e.g., find_gene_by_name, get_genome_info, get_gene_details, search_features, compute_gc, get_current_state). Mutating and navigation tools are rejected."
           },
           "parameters": {
             "type": "object",
-            "description": "Parameters to pass to the inner tool in each window.",
+            "description": "Parameters to pass to the inner tool in each tab.",
             "default": {}
           },
           "windowIds": {
@@ -16631,7 +16730,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Optional list of specific windowIds (from list_genome_windows or Current Context). When omitted, targets all genomes currently in scope."
+            "description": "Optional list of specific windowIds (from list_genome_tabs or Current Context). When omitted, targets all genomes currently in scope."
           }
         },
         "required": [
@@ -16641,29 +16740,29 @@
       "sample_usages": [
         {
           "user_query": "Compare genome statistics across all open genomes",
-          "tool_call": "run_on_windows(tool=\"get_genome_info\", parameters={\"include_statistics\": true})",
-          "thought": "User wants to inspect and compare metadata across all loaded genome windows in parallel",
-          "expected_result": "Per-window genome info labeled with windowId and genomeName"
+          "tool_call": "run_on_tabs(tool=\"get_genome_info\", parameters={\"include_statistics\": true})",
+          "thought": "User wants to inspect and compare metadata across all loaded genome tabs in parallel",
+          "expected_result": "Per-tab genome info labeled with windowId and genomeName"
         },
         {
           "user_query": "Check whether lacZ exists in every open strain",
-          "tool_call": "run_on_windows(tool=\"find_gene_by_name\", parameters={\"name\": \"lacZ\", \"navigate_to_gene\": false})",
-          "thought": "User wants to check gene presence across all open genomes without navigating any window",
-          "expected_result": "Per-window search results showing whether lacZ is present and its coordinates in each genome"
+          "tool_call": "run_on_tabs(tool=\"find_gene_by_name\", parameters={\"name\": \"lacZ\", \"navigate_to_gene\": false})",
+          "thought": "User wants to check gene presence across all open genomes without navigating any tab",
+          "expected_result": "Per-tab search results showing whether lacZ is present and its coordinates in each genome"
         }
       ],
       "relationships": {
         "depends_on": [],
         "conflicts_with": [],
         "enhances": [
-          "list_genome_windows",
+          "list_genome_tabs",
           "get_genome_info",
           "find_gene_by_name"
         ],
         "alternatives": [],
         "prerequisites": [],
         "follow_up": [
-          "switch_active_window"
+          "switch_genome_tab"
         ]
       },
       "metadata": {
@@ -16673,13 +16772,13 @@
         "last_used": null,
         "tags": [
           "navigation",
-          "multi-window",
+          "multi-tab",
           "comparative",
           "genomes"
         ],
         "complexity": "moderate",
         "usage_pattern": "occasional",
-        "recommendation": "Use for simultaneous read-only queries across multiple open genome windows"
+        "recommendation": "Use for simultaneous read-only queries across multiple open genome tabs"
       },
       "error_handling": {
         "mutating_tool": "Returns error if a mutating, navigation, or export tool is requested",
@@ -16688,23 +16787,23 @@
       "returns": {
         "success": "boolean - Whether fan-out completed",
         "tool": "string - Name of the inner tool executed",
-        "windowCount": "number - Number of targeted windows",
-        "succeeded": "number - Number of windows that succeeded",
-        "failed": "number - Number of windows that failed",
-        "results": "array - Per-window entries with windowId, genomeName, success, result or error"
+        "tabCount": "number - Number of targeted tabs",
+        "succeeded": "number - Number of tabs that succeeded",
+        "failed": "number - Number of tabs that failed",
+        "results": "array - Per-tab entries with windowId, genomeName, success, result or error"
       },
       "source": "app_registry",
-      "sourceFile": "navigation/run_on_windows.yaml",
+      "sourceFile": "navigation/run_on_tabs.yaml",
       "isBuiltIn": true,
       "isExternal": false,
       "execution_type": "built-in",
       "implementation": {
         "type": "built-in",
-        "method": "runOnWindows"
+        "method": "runOnTabs"
       },
       "builtin": {
-        "name": "run_on_windows",
-        "method": "runOnWindows",
+        "name": "run_on_tabs",
+        "method": "runOnTabs",
         "category": "navigation",
         "type": "built-in",
         "priority": 1,
@@ -16716,7 +16815,7 @@
     {
       "name": "save_view_state",
       "version": "1.1.0",
-      "description": "Save the current genome browser view state including chromosome, position, visible tracks, track settings, and active tab. Use this for workspace layouts that can be restored later by name. Use capture_snapshot for images or bookmark_position for coordinate bookmarks.",
+      "description": "Save the current genome browser view state including chromosome, position, visible tracks, track settings, and active view. Use this for workspace layouts that can be restored later by name. Use capture_snapshot for images or bookmark_position for coordinate bookmarks.",
       "category": "navigation",
       "keywords": [
         "save",
@@ -16831,7 +16930,7 @@
         "viewState.position": "object - Current viewport position { start, end }",
         "viewState.visibleTracks": "array - List of visible track names",
         "viewState.trackSettings": "object - Per-track settings (colors, heights, etc.)",
-        "viewState.activeTabId": "string - Active tab identifier",
+        "viewState.activeViewId": "string - Active view identifier",
         "viewState.created": "string - ISO 8601 timestamp",
         "message": "string - Human-readable confirmation message"
       },
@@ -17416,16 +17515,69 @@
       }
     },
     {
-      "name": "switch_to_tab",
-      "description": "Switch to a specific tab in the browser interface by tab ID, name, or index position",
+      "name": "switch_genome_tab",
+      "version": "1.0.0",
+      "description": "Activate a genome tab by windowId from list_genome_tabs.",
+      "category": "navigation",
+      "keywords": [
+        "switch",
+        "genome",
+        "tab",
+        "标签页"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "required": [
+          "windowId"
+        ],
+        "properties": {
+          "windowId": {
+            "type": "string",
+            "description": "Genome tab identifier returned by list_genome_tabs."
+          }
+        }
+      },
+      "source": "app_registry",
+      "sourceFile": "navigation/switch_genome_tab.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "switchGenomeTab"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "switch_genome_tab",
+        "method": "switchGenomeTab",
+        "category": "navigation",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "switch_to_view",
+      "description": "Switch to a specific view in the browser interface by view ID, name, or index position",
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "navigation",
-      "intent": "tab_navigation",
+      "intent": "view_navigation",
       "priority": 1,
       "keywords": [
         "switch",
-        "tab",
+        "view",
         "navigate",
         "goto",
         "select",
@@ -17433,44 +17585,45 @@
         "change"
       ],
       "aliases": [
-        "goto_tab",
-        "select_tab",
-        "activate_tab",
-        "change_tab"
+        "goto_view",
+        "select_view",
+        "activate_view",
+        "change_view"
       ],
       "enabled": true,
       "parameters": {
+        "type": "object",
         "anyOf": [
           {
             "required": [
-              "tab_id"
+              "view_id"
             ]
           },
           {
             "required": [
-              "tab_name"
+              "view_name"
             ]
           },
           {
             "required": [
-              "tab_index"
+              "view_index"
             ]
           }
         ],
         "properties": {
-          "tab_id": {
+          "view_id": {
             "type": "string",
-            "description": "The unique identifier of the tab to switch to",
-            "example": "tab_12345"
+            "description": "The unique identifier of the view to switch to",
+            "example": "view_12345"
           },
-          "tab_name": {
+          "view_name": {
             "type": "string",
-            "description": "The name/title of the tab to switch to (supports partial matching)",
+            "description": "The name/title of the view to switch to (supports partial matching)",
             "example": "Genome Browser"
           },
-          "tab_index": {
+          "view_index": {
             "type": "integer",
-            "description": "The zero-based index position of the tab to switch to",
+            "description": "The zero-based index position of the view to switch to",
             "minimum": 0,
             "example": 1
           },
@@ -17491,13 +17644,13 @@
             },
             "message": {
               "type": "string",
-              "example": "Successfully switched to tab"
+              "example": "Successfully switched to view"
             },
-            "tab_id": {
+            "view_id": {
               "type": "string",
-              "example": "tab_12345"
+              "example": "view_12345"
             },
-            "tab_title": {
+            "view_title": {
               "type": "string",
               "example": "Genome Browser"
             }
@@ -17512,76 +17665,76 @@
             },
             "error": {
               "type": "string",
-              "example": "Tab not found"
+              "example": "View not found"
             }
           }
         }
       },
       "usage_examples": [
         {
-          "description": "Switch to tab by ID",
+          "description": "Switch to view by ID",
           "input": {
-            "tab_id": "tab_12345"
+            "view_id": "view_12345"
           },
           "expected_output": {
             "success": true,
-            "message": "Successfully switched to tab",
-            "tab_id": "tab_12345",
-            "tab_title": "Genome Browser"
+            "message": "Successfully switched to view",
+            "view_id": "view_12345",
+            "view_title": "Genome Browser"
           }
         },
         {
-          "description": "Switch to tab by name",
+          "description": "Switch to view by name",
           "input": {
-            "tab_name": "Genome Browser"
+            "view_name": "Genome Browser"
           },
           "expected_output": {
             "success": true,
-            "message": "Successfully switched to tab",
-            "tab_id": "tab_12345",
-            "tab_title": "Genome Browser"
+            "message": "Successfully switched to view",
+            "view_id": "view_12345",
+            "view_title": "Genome Browser"
           }
         },
         {
-          "description": "Switch to tab by index",
+          "description": "Switch to view by index",
           "input": {
-            "tab_index": 1
+            "view_index": 1
           },
           "expected_output": {
             "success": true,
-            "message": "Successfully switched to tab",
-            "tab_id": "tab_67890",
-            "tab_title": "Data Analysis"
+            "message": "Successfully switched to view",
+            "view_id": "view_67890",
+            "view_title": "Data Analysis"
           }
         }
       ],
       "error_handling": [
         {
-          "condition": "Tab ID not found",
+          "condition": "View ID not found",
           "response": {
             "success": false,
-            "error": "Tab with ID 'tab_12345' not found"
+            "error": "View with ID 'view_12345' not found"
           }
         },
         {
-          "condition": "Tab name not found",
+          "condition": "View name not found",
           "response": {
             "success": false,
-            "error": "No tab found matching name 'Unknown Tab'"
+            "error": "No view found matching name 'Unknown View'"
           }
         },
         {
-          "condition": "Tab index out of range",
+          "condition": "View index out of range",
           "response": {
             "success": false,
-            "error": "Tab index 5 is out of range (0-2)"
+            "error": "View index 5 is out of range (0-2)"
           }
         },
         {
           "condition": "No parameters provided",
           "response": {
             "success": false,
-            "error": "At least one parameter (tab_id, tab_name, or tab_index) must be provided"
+            "error": "At least one parameter (view_id, view_name, or view_index) must be provided"
           }
         }
       ],
@@ -17598,18 +17751,18 @@
         ]
       },
       "source": "app_registry",
-      "sourceFile": "navigation/switch_to_tab.yaml",
+      "sourceFile": "navigation/switch_to_view.yaml",
       "isBuiltIn": true,
       "isExternal": false,
       "execution_type": "built-in",
       "implementation": {
         "type": "built-in",
-        "method": "switchToTab"
+        "method": "switchToView"
       },
       "sample_usages": [],
       "builtin": {
-        "name": "switch_to_tab",
-        "method": "switchToTab",
+        "name": "switch_to_view",
+        "method": "switchToView",
         "category": "navigation",
         "type": "built-in",
         "priority": 1,
@@ -25101,8 +25254,8 @@
           "expected_result": "Database tools with full descriptions and parameter information"
         },
         {
-          "user_query": "What arguments can I pass to open_new_tab?",
-          "tool_call": "list_available_tools(tool_name='open_new_tab')"
+          "user_query": "What arguments can I pass to open_new_view?",
+          "tool_call": "list_available_tools(tool_name='open_new_view')"
         },
         {
           "user_query": "Help",
@@ -26768,7 +26921,7 @@
         "track settings",
         "mcp settings",
         "agent settings",
-        "tab settings",
+        "view settings",
         "search settings",
         "gene detail settings",
         "external tools",
@@ -26788,7 +26941,7 @@
         "properties": {
           "modal_name": {
             "type": "string",
-            "description": "The settings modal to toggle. Supported values: 'llm_config', 'chatbox_settings', 'general_settings', 'track_settings', 'mcp_settings', 'multi_agent_settings', 'tab_settings', 'search_settings', 'gene_detail_settings', 'external_tools', 'plugin_management', 'action_list', 'literature_settings'",
+            "description": "The settings modal to toggle. Supported values: 'llm_config', 'chatbox_settings', 'general_settings', 'track_settings', 'mcp_settings', 'multi_agent_settings', 'view_settings', 'search_settings', 'gene_detail_settings', 'external_tools', 'plugin_management', 'action_list', 'literature_settings'",
             "enum": [
               "llm_config",
               "chatbox_settings",
@@ -26796,7 +26949,7 @@
               "track_settings",
               "mcp_settings",
               "multi_agent_settings",
-              "tab_settings",
+              "view_settings",
               "search_settings",
               "gene_detail_settings",
               "external_tools",
@@ -41861,7 +42014,7 @@
     "clear_highlights": {
       "name": "clear_highlights",
       "version": "1.0.0",
-      "description": "Remove ALL positional highlights from the active tab at once. Use when the user asks to \"clear highlights\", \"remove all highlights\", or \"reset the highlights\". To remove a single highlight, use remove_highlight instead.",
+      "description": "Remove ALL positional highlights from the active view at once. Use when the user asks to \"clear highlights\", \"remove all highlights\", or \"reset the highlights\". To remove a single highlight, use remove_highlight instead.",
       "category": "navigation",
       "keywords": [
         "clear",
@@ -41960,42 +42113,43 @@
         "source": "builtin_tools_map"
       }
     },
-    "close_tab": {
-      "name": "close_tab",
-      "description": "Close a specific tab in the browser interface by tab ID, name, or index position. If no parameters are provided, the tool will close the currently active tab page. Cannot close the last remaining tab.",
+    "close_view": {
+      "name": "close_view",
+      "description": "Close a specific view in the browser interface by view ID, name, or index position. If no parameters are provided, the tool will close the currently active view page. Cannot close the last remaining view.",
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "navigation",
-      "intent": "tab_management",
+      "intent": "view_management",
       "priority": 1,
       "keywords": [
         "close",
-        "tab",
+        "view",
         "remove",
         "delete",
         "dismiss"
       ],
       "aliases": [
-        "remove_tab",
-        "delete_tab",
-        "dismiss_tab"
+        "remove_view",
+        "delete_view",
+        "dismiss_view"
       ],
       "enabled": true,
       "parameters": {
+        "type": "object",
         "properties": {
-          "tab_id": {
+          "view_id": {
             "type": "string",
-            "description": "The unique identifier of the tab to close",
-            "example": "tab_12345"
+            "description": "The unique identifier of the view to close",
+            "example": "view_12345"
           },
-          "tab_name": {
+          "view_name": {
             "type": "string",
-            "description": "The name/title of the tab to close (supports partial matching)",
+            "description": "The name/title of the view to close (supports partial matching)",
             "example": "Genome Browser"
           },
-          "tab_index": {
+          "view_index": {
             "type": "integer",
-            "description": "The zero-based index position of the tab to close",
+            "description": "The zero-based index position of the view to close",
             "minimum": 0,
             "example": 1
           },
@@ -42016,17 +42170,17 @@
             },
             "message": {
               "type": "string",
-              "example": "Successfully closed tab"
+              "example": "Successfully closed view"
             },
-            "closed_tab_id": {
+            "closed_view_id": {
               "type": "string",
-              "example": "tab_12345"
+              "example": "view_12345"
             },
-            "closed_tab_title": {
+            "closed_view_title": {
               "type": "string",
               "example": "Genome Browser"
             },
-            "remaining_tabs": {
+            "remaining_views": {
               "type": "integer",
               "example": 3
             }
@@ -42041,90 +42195,90 @@
             },
             "error": {
               "type": "string",
-              "example": "Tab not found"
+              "example": "View not found"
             }
           }
         }
       },
       "usage_examples": [
         {
-          "description": "Close tab by ID",
+          "description": "Close view by ID",
           "input": {
-            "tab_id": "tab_12345"
+            "view_id": "view_12345"
           },
           "expected_output": {
             "success": true,
-            "message": "Successfully closed tab",
-            "closed_tab_id": "tab_12345",
-            "closed_tab_title": "Genome Browser",
-            "remaining_tabs": 3
+            "message": "Successfully closed view",
+            "closed_view_id": "view_12345",
+            "closed_view_title": "Genome Browser",
+            "remaining_views": 3
           }
         },
         {
-          "description": "Close tab by name",
+          "description": "Close view by name",
           "input": {
-            "tab_name": "Genome Browser"
+            "view_name": "Genome Browser"
           },
           "expected_output": {
             "success": true,
-            "message": "Successfully closed tab",
-            "closed_tab_id": "tab_12345",
-            "closed_tab_title": "Genome Browser",
-            "remaining_tabs": 3
+            "message": "Successfully closed view",
+            "closed_view_id": "view_12345",
+            "closed_view_title": "Genome Browser",
+            "remaining_views": 3
           }
         },
         {
-          "description": "Close tab by index",
+          "description": "Close view by index",
           "input": {
-            "tab_index": 1
+            "view_index": 1
           },
           "expected_output": {
             "success": true,
-            "message": "Successfully closed tab",
-            "closed_tab_id": "tab_67890",
-            "closed_tab_title": "Data Analysis",
-            "remaining_tabs": 3
+            "message": "Successfully closed view",
+            "closed_view_id": "view_67890",
+            "closed_view_title": "Data Analysis",
+            "remaining_views": 3
           }
         },
         {
-          "description": "Close currently active tab (no parameters provided)",
+          "description": "Close currently active view (no parameters provided)",
           "input": {},
           "expected_output": {
             "success": true,
-            "message": "Successfully closed tab",
-            "closed_tab_id": "tab_active_id",
-            "closed_tab_title": "Genome Browser",
-            "remaining_tabs": 2
+            "message": "Successfully closed view",
+            "closed_view_id": "view_active_id",
+            "closed_view_title": "Genome Browser",
+            "remaining_views": 2
           }
         }
       ],
       "error_handling": [
         {
-          "condition": "Tab ID not found",
+          "condition": "View ID not found",
           "response": {
             "success": false,
-            "error": "Tab with ID 'tab_12345' not found"
+            "error": "View with ID 'view_12345' not found"
           }
         },
         {
-          "condition": "Tab name not found",
+          "condition": "View name not found",
           "response": {
             "success": false,
-            "error": "No tab found matching name 'Unknown Tab'"
+            "error": "No view found matching name 'Unknown View'"
           }
         },
         {
-          "condition": "Tab index out of range",
+          "condition": "View index out of range",
           "response": {
             "success": false,
-            "error": "Tab index 5 is out of range (0-2)"
+            "error": "View index 5 is out of range (0-2)"
           }
         },
         {
-          "condition": "Cannot close last tab",
+          "condition": "Cannot close last view",
           "response": {
             "success": false,
-            "error": "Cannot close the last remaining tab"
+            "error": "Cannot close the last remaining view"
           }
         }
       ],
@@ -42141,18 +42295,18 @@
         ]
       },
       "source": "app_registry",
-      "sourceFile": "navigation/close_tab.yaml",
+      "sourceFile": "navigation/close_view.yaml",
       "isBuiltIn": true,
       "isExternal": false,
       "execution_type": "built-in",
       "implementation": {
         "type": "built-in",
-        "method": "closeTab"
+        "method": "closeView"
       },
       "sample_usages": [],
       "builtin": {
-        "name": "close_tab",
-        "method": "closeTab",
+        "name": "close_view",
+        "method": "closeView",
         "category": "navigation",
         "type": "built-in",
         "priority": 1,
@@ -43454,10 +43608,55 @@
         "source": "builtin_tools_map"
       }
     },
+    "list_genome_tabs": {
+      "name": "list_genome_tabs",
+      "version": "1.0.0",
+      "description": "List independent genome tabs with their windowId, genome name and focus state.",
+      "category": "navigation",
+      "keywords": [
+        "list",
+        "genome",
+        "tabs",
+        "标签页"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "source": "app_registry",
+      "sourceFile": "navigation/list_genome_tabs.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listGenomeTabs"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "list_genome_tabs",
+        "method": "listGenomeTabs",
+        "category": "navigation",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "list_highlights": {
       "name": "list_highlights",
       "version": "1.0.0",
-      "description": "List all positional highlights currently shown for the active tab, including each highlight's id, chromosome, start/end coordinates (1-based inclusive), length, label, and color. Use this to review what is highlighted or to obtain an id before calling remove_highlight.",
+      "description": "List all positional highlights currently shown for the active view, including each highlight's id, chromosome, start/end coordinates (1-based inclusive), length, label, and color. Use this to review what is highlighted or to obtain an id before calling remove_highlight.",
       "category": "navigation",
       "keywords": [
         "list",
@@ -43550,6 +43749,57 @@
       "builtin": {
         "name": "list_highlights",
         "method": "listHighlights",
+        "category": "navigation",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "list_views": {
+      "name": "list_views",
+      "version": "1.0.0",
+      "description": "List browser views in the targeted genome tab with IDs, indexes, positions and active state.",
+      "category": "navigation",
+      "keywords": [
+        "list",
+        "views",
+        "positions",
+        "视图"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "examples": [
+        {
+          "user_query": "List views in the current genome tab",
+          "tool_call": "list_views()"
+        }
+      ],
+      "source": "app_registry",
+      "sourceFile": "navigation/list_views.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listViews"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "list_views",
+        "method": "listViews",
         "category": "navigation",
         "type": "built-in",
         "priority": 1,
@@ -43732,16 +43982,16 @@
         "source": "builtin_tools_map"
       }
     },
-    "open_new_tab": {
-      "name": "open_new_tab",
+    "open_new_view": {
+      "name": "open_new_view",
       "version": "1.0.0",
-      "description": "Open one new analysis tab. Call this tool multiple times when the user explicitly requests multiple tabs.",
+      "description": "Open one new analysis view. Call this tool multiple times when the user explicitly requests multiple views.",
       "category": "navigation",
       "keywords": [
         "open",
         "new",
-        "tab",
-        "window",
+        "view",
+        "视图",
         "parallel",
         "analysis",
         "compare",
@@ -43763,11 +44013,11 @@
         "properties": {
           "title": {
             "type": "string",
-            "description": "Custom title for the new tab. If omitted, the title is generated from the active position."
+            "description": "Custom title for the new view. If omitted, the title is generated from the active position."
           },
           "chromosome": {
             "type": "string",
-            "description": "Chromosome name for the new tab (optional if geneName is provided)"
+            "description": "Chromosome name for the new view (optional if geneName is provided)"
           },
           "start": {
             "type": "number",
@@ -43783,7 +44033,7 @@
           },
           "geneName": {
             "type": "string",
-            "description": "Gene name to search for and focus on in the new tab"
+            "description": "Gene name to search for and focus on in the new view"
           },
           "clientId": {
             "type": "string",
@@ -43795,22 +44045,22 @@
       },
       "sample_usages": [
         {
-          "user_query": "Open a new tab for comparison",
-          "tool_call": "open_new_tab(title='Comparison View')",
-          "thought": "User wants one new tab inheriting the active genome and view",
-          "expected_result": "New analysis tab opens with the requested title and current view"
+          "user_query": "Open a new view for comparison",
+          "tool_call": "open_new_view(title='Comparison View')",
+          "thought": "User wants one new view inheriting the active genome and view",
+          "expected_result": "New analysis view opens with the requested title and current view"
         },
         {
-          "user_query": "Open five new tabs",
-          "tool_call": "Call open_new_tab() five times",
-          "thought": "Each call creates one tab, so five explicit calls are required",
-          "expected_result": "Five new tabs open and each call reports its own result"
+          "user_query": "Open five new views",
+          "tool_call": "Call open_new_view() five times",
+          "thought": "Each call creates one view, so five explicit calls are required",
+          "expected_result": "Five new views open and each call reports its own result"
         },
         {
-          "user_query": "Open new tab at position 50000",
-          "tool_call": "open_new_tab(chromosome='U00096', position=50000)",
-          "thought": "User wants new tab starting at specific position",
-          "expected_result": "New tab opens showing a 2000 bp region centered on the specified position"
+          "user_query": "Open new view at position 50000",
+          "tool_call": "open_new_view(chromosome='U00096', position=50000)",
+          "thought": "User wants new view starting at specific position",
+          "expected_result": "New view opens showing a 2000 bp region centered on the specified position"
         }
       ],
       "relationships": {
@@ -43834,7 +44084,7 @@
         "last_used": null,
         "tags": [
           "navigation",
-          "tabs",
+          "views",
           "ui control",
           "workflow"
         ],
@@ -43844,26 +44094,26 @@
       },
       "error_handling": {
         "client_error": "Returns error if browser client is not available",
-        "max_tabs_reached": "Returns error if maximum tab limit is reached"
+        "max_views_reached": "Returns error if maximum view limit is reached"
       },
       "returns": {
-        "success": "boolean - Whether tab creation was successful",
-        "tab_id": "string - Identifier of the newly created tab",
-        "tab_title": "string - Title of the new tab",
-        "initial_state": "object - Initial state of the new tab"
+        "success": "boolean - Whether view creation was successful",
+        "view_id": "string - Identifier of the newly created view",
+        "view_title": "string - Title of the new view",
+        "initial_state": "object - Initial state of the new view"
       },
       "source": "app_registry",
-      "sourceFile": "navigation/open_new_tab.yaml",
+      "sourceFile": "navigation/open_new_view.yaml",
       "isBuiltIn": true,
       "isExternal": false,
       "execution_type": "built-in",
       "implementation": {
         "type": "built-in",
-        "method": "openNewTab"
+        "method": "openNewView"
       },
       "builtin": {
-        "name": "open_new_tab",
-        "method": "openNewTab",
+        "name": "open_new_view",
+        "method": "openNewView",
         "category": "navigation",
         "type": "built-in",
         "priority": 1,
@@ -44409,7 +44659,7 @@
     "restore_view_state": {
       "name": "restore_view_state",
       "version": "1.0.0",
-      "description": "Restore a saved genome browser view state by ID or name, including chromosome position, visible tracks, track settings, and active tab when available.",
+      "description": "Restore a saved genome browser view state by ID or name, including chromosome position, visible tracks, track settings, and active view when available.",
       "category": "navigation",
       "keywords": [
         "restore",
@@ -44458,9 +44708,9 @@
             "description": "Whether to restore per-track display settings from the saved state",
             "default": true
           },
-          "restoreActiveTab": {
+          "restoreActiveView": {
             "type": "boolean",
-            "description": "Whether to switch back to the saved active tab when it still exists",
+            "description": "Whether to switch back to the saved active view when it still exists",
             "default": true
           },
           "clientId": {
@@ -44493,7 +44743,7 @@
           "user_query": "Load the saved GC analysis workspace",
           "tool_call": "restore_view_state(name='GC analysis region')",
           "thought": "User wants to load a saved workspace-style view state",
-          "expected_result": "Saved view state is restored with position, tracks, settings, and active tab metadata"
+          "expected_result": "Saved view state is restored with position, tracks, settings, and active view metadata"
         },
         {
           "user_query": "Restore view state abc123 but do not change track settings",
@@ -44540,12 +44790,12 @@
         "missing_identifier": "Returns error if neither id nor name is provided",
         "not_found": "Returns error if no saved view state matches the requested id or name",
         "invalid_state": "Returns error if the saved state does not contain a restorable chromosome and position",
-        "partial_restore": "Returns success with warnings if optional tab, track visibility, or track settings cannot be restored"
+        "partial_restore": "Returns success with warnings if optional view, track visibility, or track settings cannot be restored"
       },
       "returns": {
         "success": "boolean - Whether restore was successful",
         "viewState": "object - The restored saved view state object",
-        "restored": "object - Details about position, tab, track visibility, and track settings restored",
+        "restored": "object - Details about position, view, track visibility, and track settings restored",
         "warnings": "array - Non-fatal restore warnings",
         "message": "string - Human-readable confirmation message"
       },
@@ -44569,16 +44819,16 @@
         "source": "builtin_tools_map"
       }
     },
-    "run_on_windows": {
-      "name": "run_on_windows",
+    "run_on_tabs": {
+      "name": "run_on_tabs",
       "version": "1.0.0",
-      "description": "Run a read-only genome tool in parallel across multiple open CodeXomics genome windows and return results labeled by windowId and genomeName. Use this to compare genes, sequences, annotations, GC content, or statistics across multiple loaded genomes simultaneously.",
+      "description": "Run a read-only genome tool in parallel across multiple open CodeXomics genome tabs and return results labeled by windowId and genomeName. Use this to compare genes, sequences, annotations, GC content, or statistics across multiple loaded genomes simultaneously.",
       "category": "navigation",
       "keywords": [
         "compare",
         "genomes",
         "multiple",
-        "windows",
+        "tabs",
         "across",
         "parallel",
         "fanout",
@@ -44601,11 +44851,11 @@
         "properties": {
           "tool": {
             "type": "string",
-            "description": "Exact name of the read-only tool to execute in each target genome window (e.g., find_gene_by_name, get_genome_info, get_gene_details, search_features, compute_gc, get_current_state). Mutating and navigation tools are rejected."
+            "description": "Exact name of the read-only tool to execute in each target genome tab (e.g., find_gene_by_name, get_genome_info, get_gene_details, search_features, compute_gc, get_current_state). Mutating and navigation tools are rejected."
           },
           "parameters": {
             "type": "object",
-            "description": "Parameters to pass to the inner tool in each window.",
+            "description": "Parameters to pass to the inner tool in each tab.",
             "default": {}
           },
           "windowIds": {
@@ -44613,7 +44863,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Optional list of specific windowIds (from list_genome_windows or Current Context). When omitted, targets all genomes currently in scope."
+            "description": "Optional list of specific windowIds (from list_genome_tabs or Current Context). When omitted, targets all genomes currently in scope."
           }
         },
         "required": [
@@ -44623,29 +44873,29 @@
       "sample_usages": [
         {
           "user_query": "Compare genome statistics across all open genomes",
-          "tool_call": "run_on_windows(tool=\"get_genome_info\", parameters={\"include_statistics\": true})",
-          "thought": "User wants to inspect and compare metadata across all loaded genome windows in parallel",
-          "expected_result": "Per-window genome info labeled with windowId and genomeName"
+          "tool_call": "run_on_tabs(tool=\"get_genome_info\", parameters={\"include_statistics\": true})",
+          "thought": "User wants to inspect and compare metadata across all loaded genome tabs in parallel",
+          "expected_result": "Per-tab genome info labeled with windowId and genomeName"
         },
         {
           "user_query": "Check whether lacZ exists in every open strain",
-          "tool_call": "run_on_windows(tool=\"find_gene_by_name\", parameters={\"name\": \"lacZ\", \"navigate_to_gene\": false})",
-          "thought": "User wants to check gene presence across all open genomes without navigating any window",
-          "expected_result": "Per-window search results showing whether lacZ is present and its coordinates in each genome"
+          "tool_call": "run_on_tabs(tool=\"find_gene_by_name\", parameters={\"name\": \"lacZ\", \"navigate_to_gene\": false})",
+          "thought": "User wants to check gene presence across all open genomes without navigating any tab",
+          "expected_result": "Per-tab search results showing whether lacZ is present and its coordinates in each genome"
         }
       ],
       "relationships": {
         "depends_on": [],
         "conflicts_with": [],
         "enhances": [
-          "list_genome_windows",
+          "list_genome_tabs",
           "get_genome_info",
           "find_gene_by_name"
         ],
         "alternatives": [],
         "prerequisites": [],
         "follow_up": [
-          "switch_active_window"
+          "switch_genome_tab"
         ]
       },
       "metadata": {
@@ -44655,13 +44905,13 @@
         "last_used": null,
         "tags": [
           "navigation",
-          "multi-window",
+          "multi-tab",
           "comparative",
           "genomes"
         ],
         "complexity": "moderate",
         "usage_pattern": "occasional",
-        "recommendation": "Use for simultaneous read-only queries across multiple open genome windows"
+        "recommendation": "Use for simultaneous read-only queries across multiple open genome tabs"
       },
       "error_handling": {
         "mutating_tool": "Returns error if a mutating, navigation, or export tool is requested",
@@ -44670,23 +44920,23 @@
       "returns": {
         "success": "boolean - Whether fan-out completed",
         "tool": "string - Name of the inner tool executed",
-        "windowCount": "number - Number of targeted windows",
-        "succeeded": "number - Number of windows that succeeded",
-        "failed": "number - Number of windows that failed",
-        "results": "array - Per-window entries with windowId, genomeName, success, result or error"
+        "tabCount": "number - Number of targeted tabs",
+        "succeeded": "number - Number of tabs that succeeded",
+        "failed": "number - Number of tabs that failed",
+        "results": "array - Per-tab entries with windowId, genomeName, success, result or error"
       },
       "source": "app_registry",
-      "sourceFile": "navigation/run_on_windows.yaml",
+      "sourceFile": "navigation/run_on_tabs.yaml",
       "isBuiltIn": true,
       "isExternal": false,
       "execution_type": "built-in",
       "implementation": {
         "type": "built-in",
-        "method": "runOnWindows"
+        "method": "runOnTabs"
       },
       "builtin": {
-        "name": "run_on_windows",
-        "method": "runOnWindows",
+        "name": "run_on_tabs",
+        "method": "runOnTabs",
         "category": "navigation",
         "type": "built-in",
         "priority": 1,
@@ -44698,7 +44948,7 @@
     "save_view_state": {
       "name": "save_view_state",
       "version": "1.1.0",
-      "description": "Save the current genome browser view state including chromosome, position, visible tracks, track settings, and active tab. Use this for workspace layouts that can be restored later by name. Use capture_snapshot for images or bookmark_position for coordinate bookmarks.",
+      "description": "Save the current genome browser view state including chromosome, position, visible tracks, track settings, and active view. Use this for workspace layouts that can be restored later by name. Use capture_snapshot for images or bookmark_position for coordinate bookmarks.",
       "category": "navigation",
       "keywords": [
         "save",
@@ -44813,7 +45063,7 @@
         "viewState.position": "object - Current viewport position { start, end }",
         "viewState.visibleTracks": "array - List of visible track names",
         "viewState.trackSettings": "object - Per-track settings (colors, heights, etc.)",
-        "viewState.activeTabId": "string - Active tab identifier",
+        "viewState.activeViewId": "string - Active view identifier",
         "viewState.created": "string - ISO 8601 timestamp",
         "message": "string - Human-readable confirmation message"
       },
@@ -45397,17 +45647,70 @@
         "source": "builtin_tools_map"
       }
     },
-    "switch_to_tab": {
-      "name": "switch_to_tab",
-      "description": "Switch to a specific tab in the browser interface by tab ID, name, or index position",
+    "switch_genome_tab": {
+      "name": "switch_genome_tab",
+      "version": "1.0.0",
+      "description": "Activate a genome tab by windowId from list_genome_tabs.",
+      "category": "navigation",
+      "keywords": [
+        "switch",
+        "genome",
+        "tab",
+        "标签页"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "required": [
+          "windowId"
+        ],
+        "properties": {
+          "windowId": {
+            "type": "string",
+            "description": "Genome tab identifier returned by list_genome_tabs."
+          }
+        }
+      },
+      "source": "app_registry",
+      "sourceFile": "navigation/switch_genome_tab.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "switchGenomeTab"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "switch_genome_tab",
+        "method": "switchGenomeTab",
+        "category": "navigation",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "switch_to_view": {
+      "name": "switch_to_view",
+      "description": "Switch to a specific view in the browser interface by view ID, name, or index position",
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "navigation",
-      "intent": "tab_navigation",
+      "intent": "view_navigation",
       "priority": 1,
       "keywords": [
         "switch",
-        "tab",
+        "view",
         "navigate",
         "goto",
         "select",
@@ -45415,44 +45718,45 @@
         "change"
       ],
       "aliases": [
-        "goto_tab",
-        "select_tab",
-        "activate_tab",
-        "change_tab"
+        "goto_view",
+        "select_view",
+        "activate_view",
+        "change_view"
       ],
       "enabled": true,
       "parameters": {
+        "type": "object",
         "anyOf": [
           {
             "required": [
-              "tab_id"
+              "view_id"
             ]
           },
           {
             "required": [
-              "tab_name"
+              "view_name"
             ]
           },
           {
             "required": [
-              "tab_index"
+              "view_index"
             ]
           }
         ],
         "properties": {
-          "tab_id": {
+          "view_id": {
             "type": "string",
-            "description": "The unique identifier of the tab to switch to",
-            "example": "tab_12345"
+            "description": "The unique identifier of the view to switch to",
+            "example": "view_12345"
           },
-          "tab_name": {
+          "view_name": {
             "type": "string",
-            "description": "The name/title of the tab to switch to (supports partial matching)",
+            "description": "The name/title of the view to switch to (supports partial matching)",
             "example": "Genome Browser"
           },
-          "tab_index": {
+          "view_index": {
             "type": "integer",
-            "description": "The zero-based index position of the tab to switch to",
+            "description": "The zero-based index position of the view to switch to",
             "minimum": 0,
             "example": 1
           },
@@ -45473,13 +45777,13 @@
             },
             "message": {
               "type": "string",
-              "example": "Successfully switched to tab"
+              "example": "Successfully switched to view"
             },
-            "tab_id": {
+            "view_id": {
               "type": "string",
-              "example": "tab_12345"
+              "example": "view_12345"
             },
-            "tab_title": {
+            "view_title": {
               "type": "string",
               "example": "Genome Browser"
             }
@@ -45494,76 +45798,76 @@
             },
             "error": {
               "type": "string",
-              "example": "Tab not found"
+              "example": "View not found"
             }
           }
         }
       },
       "usage_examples": [
         {
-          "description": "Switch to tab by ID",
+          "description": "Switch to view by ID",
           "input": {
-            "tab_id": "tab_12345"
+            "view_id": "view_12345"
           },
           "expected_output": {
             "success": true,
-            "message": "Successfully switched to tab",
-            "tab_id": "tab_12345",
-            "tab_title": "Genome Browser"
+            "message": "Successfully switched to view",
+            "view_id": "view_12345",
+            "view_title": "Genome Browser"
           }
         },
         {
-          "description": "Switch to tab by name",
+          "description": "Switch to view by name",
           "input": {
-            "tab_name": "Genome Browser"
+            "view_name": "Genome Browser"
           },
           "expected_output": {
             "success": true,
-            "message": "Successfully switched to tab",
-            "tab_id": "tab_12345",
-            "tab_title": "Genome Browser"
+            "message": "Successfully switched to view",
+            "view_id": "view_12345",
+            "view_title": "Genome Browser"
           }
         },
         {
-          "description": "Switch to tab by index",
+          "description": "Switch to view by index",
           "input": {
-            "tab_index": 1
+            "view_index": 1
           },
           "expected_output": {
             "success": true,
-            "message": "Successfully switched to tab",
-            "tab_id": "tab_67890",
-            "tab_title": "Data Analysis"
+            "message": "Successfully switched to view",
+            "view_id": "view_67890",
+            "view_title": "Data Analysis"
           }
         }
       ],
       "error_handling": [
         {
-          "condition": "Tab ID not found",
+          "condition": "View ID not found",
           "response": {
             "success": false,
-            "error": "Tab with ID 'tab_12345' not found"
+            "error": "View with ID 'view_12345' not found"
           }
         },
         {
-          "condition": "Tab name not found",
+          "condition": "View name not found",
           "response": {
             "success": false,
-            "error": "No tab found matching name 'Unknown Tab'"
+            "error": "No view found matching name 'Unknown View'"
           }
         },
         {
-          "condition": "Tab index out of range",
+          "condition": "View index out of range",
           "response": {
             "success": false,
-            "error": "Tab index 5 is out of range (0-2)"
+            "error": "View index 5 is out of range (0-2)"
           }
         },
         {
           "condition": "No parameters provided",
           "response": {
             "success": false,
-            "error": "At least one parameter (tab_id, tab_name, or tab_index) must be provided"
+            "error": "At least one parameter (view_id, view_name, or view_index) must be provided"
           }
         }
       ],
@@ -45580,18 +45884,18 @@
         ]
       },
       "source": "app_registry",
-      "sourceFile": "navigation/switch_to_tab.yaml",
+      "sourceFile": "navigation/switch_to_view.yaml",
       "isBuiltIn": true,
       "isExternal": false,
       "execution_type": "built-in",
       "implementation": {
         "type": "built-in",
-        "method": "switchToTab"
+        "method": "switchToView"
       },
       "sample_usages": [],
       "builtin": {
-        "name": "switch_to_tab",
-        "method": "switchToTab",
+        "name": "switch_to_view",
+        "method": "switchToView",
         "category": "navigation",
         "type": "built-in",
         "priority": 1,
@@ -53083,8 +53387,8 @@
           "expected_result": "Database tools with full descriptions and parameter information"
         },
         {
-          "user_query": "What arguments can I pass to open_new_tab?",
-          "tool_call": "list_available_tools(tool_name='open_new_tab')"
+          "user_query": "What arguments can I pass to open_new_view?",
+          "tool_call": "list_available_tools(tool_name='open_new_view')"
         },
         {
           "user_query": "Help",
@@ -54750,7 +55054,7 @@
         "track settings",
         "mcp settings",
         "agent settings",
-        "tab settings",
+        "view settings",
         "search settings",
         "gene detail settings",
         "external tools",
@@ -54770,7 +55074,7 @@
         "properties": {
           "modal_name": {
             "type": "string",
-            "description": "The settings modal to toggle. Supported values: 'llm_config', 'chatbox_settings', 'general_settings', 'track_settings', 'mcp_settings', 'multi_agent_settings', 'tab_settings', 'search_settings', 'gene_detail_settings', 'external_tools', 'plugin_management', 'action_list', 'literature_settings'",
+            "description": "The settings modal to toggle. Supported values: 'llm_config', 'chatbox_settings', 'general_settings', 'track_settings', 'mcp_settings', 'multi_agent_settings', 'view_settings', 'search_settings', 'gene_detail_settings', 'external_tools', 'plugin_management', 'action_list', 'literature_settings'",
             "enum": [
               "llm_config",
               "chatbox_settings",
@@ -54778,7 +55082,7 @@
               "track_settings",
               "mcp_settings",
               "multi_agent_settings",
-              "tab_settings",
+              "view_settings",
               "search_settings",
               "gene_detail_settings",
               "external_tools",
@@ -56316,8 +56620,8 @@
       "source": "builtin_tools_map"
     },
     {
-      "name": "open_new_tab",
-      "method": "openNewTab",
+      "name": "list_views",
+      "method": "listViews",
       "category": "navigation",
       "type": "built-in",
       "priority": 1,
@@ -56326,8 +56630,8 @@
       "source": "builtin_tools_map"
     },
     {
-      "name": "switch_to_tab",
-      "method": "switchToTab",
+      "name": "open_new_view",
+      "method": "openNewView",
       "category": "navigation",
       "type": "built-in",
       "priority": 1,
@@ -56336,8 +56640,18 @@
       "source": "builtin_tools_map"
     },
     {
-      "name": "close_tab",
-      "method": "closeTab",
+      "name": "switch_to_view",
+      "method": "switchToView",
+      "category": "navigation",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "close_view",
+      "method": "closeView",
       "category": "navigation",
       "type": "built-in",
       "priority": 1,
@@ -57907,8 +58221,8 @@
       "source": "builtin_tools_map"
     },
     {
-      "name": "list_genome_windows",
-      "method": "listGenomeWindows",
+      "name": "list_genome_tabs",
+      "method": "listGenomeTabs",
       "category": "navigation",
       "type": "built-in",
       "priority": 1,
@@ -57917,8 +58231,8 @@
       "source": "builtin_tools_map"
     },
     {
-      "name": "switch_active_window",
-      "method": "switchActiveWindow",
+      "name": "switch_genome_tab",
+      "method": "switchGenomeTab",
       "category": "navigation",
       "type": "built-in",
       "priority": 1,
@@ -57927,8 +58241,8 @@
       "source": "builtin_tools_map"
     },
     {
-      "name": "run_on_windows",
-      "method": "runOnWindows",
+      "name": "run_on_tabs",
+      "method": "runOnTabs",
       "category": "navigation",
       "type": "built-in",
       "priority": 1,
@@ -58258,9 +58572,9 @@
       "isExternal": false,
       "source": "builtin_tools_map"
     },
-    "open_new_tab": {
-      "name": "open_new_tab",
-      "method": "openNewTab",
+    "list_views": {
+      "name": "list_views",
+      "method": "listViews",
       "category": "navigation",
       "type": "built-in",
       "priority": 1,
@@ -58268,9 +58582,9 @@
       "isExternal": false,
       "source": "builtin_tools_map"
     },
-    "switch_to_tab": {
-      "name": "switch_to_tab",
-      "method": "switchToTab",
+    "open_new_view": {
+      "name": "open_new_view",
+      "method": "openNewView",
       "category": "navigation",
       "type": "built-in",
       "priority": 1,
@@ -58278,9 +58592,19 @@
       "isExternal": false,
       "source": "builtin_tools_map"
     },
-    "close_tab": {
-      "name": "close_tab",
-      "method": "closeTab",
+    "switch_to_view": {
+      "name": "switch_to_view",
+      "method": "switchToView",
+      "category": "navigation",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "close_view": {
+      "name": "close_view",
+      "method": "closeView",
       "category": "navigation",
       "type": "built-in",
       "priority": 1,
@@ -59849,9 +60173,9 @@
       "isExternal": false,
       "source": "builtin_tools_map"
     },
-    "list_genome_windows": {
-      "name": "list_genome_windows",
-      "method": "listGenomeWindows",
+    "list_genome_tabs": {
+      "name": "list_genome_tabs",
+      "method": "listGenomeTabs",
       "category": "navigation",
       "type": "built-in",
       "priority": 1,
@@ -59859,9 +60183,9 @@
       "isExternal": false,
       "source": "builtin_tools_map"
     },
-    "switch_active_window": {
-      "name": "switch_active_window",
-      "method": "switchActiveWindow",
+    "switch_genome_tab": {
+      "name": "switch_genome_tab",
+      "method": "switchGenomeTab",
       "category": "navigation",
       "type": "built-in",
       "priority": 1,
@@ -59869,9 +60193,9 @@
       "isExternal": false,
       "source": "builtin_tools_map"
     },
-    "run_on_windows": {
-      "name": "run_on_windows",
-      "method": "runOnWindows",
+    "run_on_tabs": {
+      "name": "run_on_tabs",
+      "method": "runOnTabs",
       "category": "navigation",
       "type": "built-in",
       "priority": 1,
@@ -60144,14 +60468,14 @@
     "halt_benchmark": "stop_benchmark",
     "abort_benchmark": "stop_benchmark",
     "capture_screenshot": "capture_snapshot",
-    "remove_tab": "close_tab",
-    "delete_tab": "close_tab",
-    "dismiss_tab": "close_tab",
+    "remove_view": "close_view",
+    "delete_view": "close_view",
+    "dismiss_view": "close_view",
     "find_gene": "find_gene_by_name",
-    "goto_tab": "switch_to_tab",
-    "select_tab": "switch_to_tab",
-    "activate_tab": "switch_to_tab",
-    "change_tab": "switch_to_tab",
+    "goto_view": "switch_to_view",
+    "select_view": "switch_to_view",
+    "activate_view": "switch_to_view",
+    "change_view": "switch_to_view",
     "clear_primer_annotations": "delete_primers",
     "list_primer_annotations": "list_primers",
     "add_primer_annotation": "save_primer",
