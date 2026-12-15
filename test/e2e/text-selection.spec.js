@@ -64,6 +64,16 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
       .toBe(true);
     await expect.poll(() => view.evaluate(() => window.genomeBrowser?.currentChromosome)).toBe('SELECTION');
 
+    let chat;
+    await expect
+      .poll(() => {
+        chat = app.windows().find(page => new URL(page.url()).pathname.endsWith('/renderer/workspace-chat.html'));
+        return Boolean(chat);
+      })
+      .toBe(true);
+    const setChatVisible = ({ visible }) =>
+      (window.ipcRenderer || window.electronAPI.ipcRenderer).invoke('workspace-chat:set-visible', { visible });
+
     // Use Electron's actual menu callbacks on every platform. Playwright sends DOM
     // key events to WebContentsView, which can bypass native menu accelerators.
     const edit = (label, menuName = 'Search') =>
@@ -75,14 +85,33 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
         },
         { label, menuName }
       );
-    const selectedText = () => view.evaluate(() => window.getSelection().toString());
+    const selectedText = (page = view) => page.evaluate(() => window.getSelection().toString());
+    // Menu edit commands reach an auxiliary view only while it holds webContents
+    // focus, so focus the target view explicitly and verify it landed before
+    // menu-driven steps. getURL() keeps the query string, so compare pathnames.
+    const focusedPathname = () =>
+      app.evaluate(({ webContents }) => {
+        const focused = webContents.getFocusedWebContents();
+        try {
+          return focused ? new URL(focused.getURL()).pathname : null;
+        } catch {
+          return null;
+        }
+      });
+    const focusView = async page => {
+      await page.bringToFront();
+      await expect.poll(focusedPathname).toBe(new URL(page.url()).pathname);
+    };
     // Capture the exact text sent to the clipboard without modifying the desktop clipboard.
-    await view.evaluate(() => {
-      navigator.clipboard.writeText = async text => {
-        window.copiedText = text;
-      };
-    });
-    const clipboardText = () => view.evaluate(() => window.copiedText?.trim());
+    const stubClipboard = page =>
+      page.evaluate(() => {
+        navigator.clipboard.writeText = async text => {
+          window.copiedText = text;
+        };
+      });
+    await stubClipboard(view);
+    await stubClipboard(chat);
+    const clipboardText = (page = view) => page.evaluate(() => window.copiedText?.trim());
 
     const search = view.locator('#searchInput');
     await search.fill('fixture_gene');
@@ -114,11 +143,25 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
     await edit('Copy');
     await expect.poll(clipboardText).toBe('fixture_001');
 
-    await view.evaluate(() => window.genomeBrowser.chatManager.showChatBox());
-    const welcome = view.locator('#chatMessages .welcome-hero-text h3');
-    await dragBetween(view, welcome, welcome);
-    await expect.poll(selectedText).toBe('');
-    await view.evaluate(() => {
+    await chat.evaluate(setChatVisible, { visible: true });
+    // Docking the ChatBox resizes the genome view; wait for the layout to stop
+    // changing so pixel-based drags measure the settled layout on both pages.
+    const waitForGenomeLayout = async () => {
+      let genomeWidth = 0;
+      await expect
+        .poll(async () => {
+          const current = await view.evaluate(() => window.innerWidth);
+          const settled = current === genomeWidth;
+          genomeWidth = current;
+          return settled;
+        })
+        .toBe(true);
+    };
+    await waitForGenomeLayout();
+    const welcome = chat.locator('#chatMessages .welcome-hero-text h3');
+    await dragBetween(chat, welcome, welcome);
+    await expect.poll(() => selectedText(chat)).toBe('');
+    await chat.evaluate(() => {
       window.genomeBrowser.chatManager.displayChatMessage(
         'A copyable reply with **formatted text**.',
         'assistant',
@@ -126,7 +169,7 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
         'selection-reply'
       );
     });
-    const reply = view.locator('#selection-reply p');
+    const reply = chat.locator('#selection-reply p');
     const strong = reply.locator('strong');
     await reply.scrollIntoViewIfNeeded();
     // A wrapped paragraph's bounding-box midpoint can land on the second line.
@@ -141,26 +184,33 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
       const lastLine = Array.from(element.getClientRects()).at(-1);
       return { x: lastLine.right - 2, y: lastLine.top + lastLine.height / 2 };
     });
-    await view.mouse.move(dragStart.x, dragStart.y);
-    await view.mouse.down();
-    await view.mouse.move(dragEnd.x, dragEnd.y, { steps: 10 });
-    await view.mouse.up();
-    await expect.poll(selectedText).toMatch(/^A .+/);
-    await view.locator('#selection-reply').focus();
-    await expect(view.locator('#selection-reply')).toBeFocused();
+    await chat.mouse.move(dragStart.x, dragStart.y);
+    await chat.mouse.down();
+    await chat.mouse.move(dragEnd.x, dragEnd.y, { steps: 10 });
+    await chat.mouse.up();
+    await expect.poll(() => selectedText(chat)).toMatch(/^A .+/);
+    await chat.locator('#selection-reply').focus();
+    await focusView(chat);
+    await expect(chat.locator('#selection-reply')).toBeFocused();
     await edit('Select All');
     await expect
       .poll(() =>
-        view.evaluate(() => ({
+        chat.evaluate(() => ({
           tag: document.activeElement.id,
           scope: document.activeElement.hasAttribute('data-selectable-text'),
           selection: window.getSelection().toString().trim(),
         }))
       )
       .toEqual({ tag: 'selection-reply', scope: true, selection: 'A copyable reply with formatted text.' });
+    await focusView(chat);
     await edit('Copy');
-    await expect.poll(clipboardText).toBe('A copyable reply with formatted text.');
-    await view.evaluate(() => window.genomeBrowser.chatManager.hideChatBox());
+    await expect.poll(() => clipboardText(chat)).toBe('A copyable reply with formatted text.');
+    await chat.evaluate(setChatVisible, { visible: false });
+    await waitForGenomeLayout();
+    // Hand webContents focus back so later menu edits target the genome view.
+    await focusView(view);
+    // Give the re-rendered sequence viewport two animation frames to settle.
+    await view.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
     const bottom = view.locator('#sequenceContent');
     const lines = bottom.locator('.sequence-line-group');

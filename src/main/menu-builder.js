@@ -300,10 +300,25 @@ function getFocusedAuxiliaryWebContents() {
 
 function executeFocusedWorkspaceChatEditCommand(command) {
   const targetWebContents = getFocusedAuxiliaryWebContents();
-  if (!targetWebContents || typeof targetWebContents[command] !== 'function') {
-    return false;
+  if (!targetWebContents || targetWebContents.isDestroyed()) return false;
+
+  // Let the chat page apply its data-selectable-text scoping first; fall back to
+  // the native webContents command when the page does not handle it (plain
+  // selections, inputs, cut/paste/undo/redo).
+  const fallback = () => {
+    if (targetWebContents.isDestroyed() || typeof targetWebContents[command] !== 'function') return;
+    targetWebContents[command]();
+  };
+  if (typeof targetWebContents.executeJavaScript !== 'function') {
+    fallback();
+    return true;
   }
-  targetWebContents[command]();
+  targetWebContents
+    .executeJavaScript(`window.handleWorkspaceChatEditCommand?.(${JSON.stringify(command)}) === true`)
+    .then(handled => {
+      if (!handled) fallback();
+    })
+    .catch(fallback);
   return true;
 }
 

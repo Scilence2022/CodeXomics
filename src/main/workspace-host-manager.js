@@ -552,6 +552,7 @@ function ensureWorkspaceChatView(workspace) {
     query: {
       workspaceChat: '1',
       workspaceId: workspace.workspaceId,
+      windowId: workspace.workspaceId,
     },
   });
 

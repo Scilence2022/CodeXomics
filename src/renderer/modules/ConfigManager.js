@@ -659,7 +659,7 @@ class ConfigManager {
       if (!chatHistory) {
         // Electron assigns a fresh timestamp on every launch. In fallback
         // storage, recover the previous history for this window ordinal only.
-        const slot = /^(chatHistory::win_\d+_)\d+$/.exec(chatHistoryKey)?.[1];
+        const slot = /^(chatHistory::(?:win_|workspace_host_)\d+_)\d+$/.exec(chatHistoryKey)?.[1];
         if (slot) {
           const candidates = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
           const previousKey = candidates
