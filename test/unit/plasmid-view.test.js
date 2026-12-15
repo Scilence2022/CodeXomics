@@ -1229,4 +1229,64 @@ describe('Plasmid view', () => {
     expect(browser.sequenceUtils.clearCursor).toHaveBeenCalled();
     expect(el('plasmidInsertionCursor').getAttribute('d')).toBe('');
   });
+
+  it('makes the Noncutters dialog draggable by its header and resets position on reopen', async () => {
+    const browser = await parse(fixture);
+    const view = new PlasmidView(browser);
+    browser.plasmidView = view;
+
+    const dialog = el('plasmidNoncuttersDialog');
+    const header = dialog.querySelector('.plasmid-enzyme-dialog-header');
+    const closeBtn = header.querySelector('.plasmid-enzyme-dialog-close');
+
+    expect(dialog.classList.contains('is-draggable')).toBe(true);
+
+    view.openNoncuttersDialog();
+    expect(dialog.hasAttribute('open')).toBe(true);
+
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue({
+      left: 200,
+      top: 120,
+      width: 500,
+      height: 400,
+      right: 700,
+      bottom: 520,
+    });
+
+    // Drag from header
+    header.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: 250, clientY: 140, bubbles: true }));
+    expect(dialog.classList.contains('is-dragging')).toBe(true);
+    expect(dialog.style.position).toBe('fixed');
+    expect(dialog.style.left).toBe('200px');
+    expect(dialog.style.top).toBe('120px');
+
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 370, clientY: 220, bubbles: true }));
+    expect(dialog.style.left).toBe('320px');
+    expect(dialog.style.top).toBe('200px');
+
+    // Clamps to viewport bounds (jsdom default 1024x768)
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 2000, clientY: -50, bubbles: true }));
+    expect(dialog.style.left).toBe(`${window.innerWidth - 500}px`);
+    expect(dialog.style.top).toBe('0px');
+
+    document.dispatchEvent(new MouseEvent('mouseup', { clientX: 2000, clientY: -50, bubbles: true }));
+    expect(dialog.classList.contains('is-dragging')).toBe(false);
+
+    // Backdrop click immediately following drag does not close the dialog
+    dialog.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(dialog.hasAttribute('open')).toBe(true);
+
+    // Clicking close button does not initiate drag and closes the dialog
+    closeBtn.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: 680, clientY: 140, bubbles: true }));
+    expect(dialog.classList.contains('is-dragging')).toBe(false);
+    closeBtn.click();
+    expect(dialog.hasAttribute('open')).toBe(false);
+
+    // Reopening resets inline drag coordinates so the dialog re-centers
+    view.openNoncuttersDialog();
+    expect(dialog.hasAttribute('open')).toBe(true);
+    expect(dialog.style.left).toBe('');
+    expect(dialog.style.top).toBe('');
+    expect(dialog.style.position).toBe('');
+  });
 });
