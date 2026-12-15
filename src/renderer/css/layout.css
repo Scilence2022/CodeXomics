@@ -212,7 +212,7 @@
   border-left: 1px solid var(--border-color, #e9ecef);
 }
 
-/* Chat Dock Container - Right side panel when ChatBox is docked */
+/* Chat Dock Container - Panel when ChatBox is docked */
 .chat-dock-container {
   width: var(--chat-dock-width, 400px);
   min-width: 280px;
@@ -223,6 +223,16 @@
   overflow: hidden;
   background: var(--bg-secondary, #f8f9fa);
   border-left: 1px solid var(--border-color, #e9ecef);
+}
+
+.chat-dock-container[data-side='left'] {
+  order: -2;
+  border-left: none;
+  border-right: 1px solid var(--border-color, #e9ecef);
+}
+
+.chat-dock-splitter:has(+ .chat-dock-container[data-side='left']) {
+  order: -1;
 }
 
 /* Chat Dock Splitter - Vertical resize handle */

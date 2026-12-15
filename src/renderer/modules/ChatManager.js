@@ -3235,6 +3235,9 @@ class ChatManager {
                         <button id="toggleTasksPanelBtn" class="btn btn-sm chat-btn" title="Show Tasks panel" data-i18n-copy-attrs="title" aria-pressed="false">
                             <i class="fas fa-tasks"></i>
                         </button>
+                        <button id="switchChatSideBtn" class="btn btn-sm chat-btn" title="Dock to left side" data-i18n-copy-attrs="title">
+                            <i class="fas fa-arrow-left"></i>
+                        </button>
                         <button id="dockChatBtn" class="btn btn-sm chat-btn" title="Dock to right side" data-i18n-copy-attrs="title">
                             <i class="fas fa-columns"></i>
                         </button>
@@ -3412,7 +3415,7 @@ class ChatManager {
         // Restore dock state from config
         const savedDockState = this.configManager.get('chat.docked', false);
         if (savedDockState) {
-          this.dockChat();
+          this.dockChat(this.configManager.get('chat.dockSide', 'right'));
         }
       }, 50);
     }
@@ -3541,6 +3544,12 @@ class ChatManager {
       this.resetChatPosition();
     });
 
+    if (!this.isWorkspaceChatMode()) {
+      document.getElementById('switchChatSideBtn')?.addEventListener('click', () => {
+        chatModules.ChatPanelLayout.switchDockSide(this);
+      });
+    }
+
     // Dock/Undock button
     document.getElementById('dockChatBtn')?.addEventListener('click', () => {
       this.toggleDockState();
@@ -3653,8 +3662,8 @@ class ChatManager {
     return chatModules.ChatPanelLayout.toggleDockState(this);
   }
 
-  dockChat() {
-    return chatModules.ChatPanelLayout.dockChat(this);
+  dockChat(side) {
+    return chatModules.ChatPanelLayout.dockChat(this, side);
   }
 
   undockChat() {

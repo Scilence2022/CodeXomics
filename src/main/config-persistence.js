@@ -14,7 +14,14 @@ function chatFileForSender(directory, registry, sender) {
     const slot = /^win_(\d+)_\d+$/.exec(id)?.[1];
     if (slot) return path.join(directory, slot === '1' ? 'chat-history.json' : `chat-history-${slot}.json`);
   }
-  if (workspaceHostManager.getWorkspaceForChatWebContents?.(sender)) {
+  const workspace = workspaceHostManager.getWorkspaceForChatWebContents?.(sender);
+  if (workspace) {
+    // Workspace chats follow the same per-launch slot scheme as genome windows
+    // so a second host window never shares (or overwrites) the first one's log.
+    const slot = /^workspace_host_(\d+)_\d+$/.exec(workspace.workspaceId)?.[1];
+    if (slot) {
+      return path.join(directory, slot === '1' ? 'workspace-chat-history.json' : `workspace-chat-history-${slot}.json`);
+    }
     return path.join(directory, 'workspace-chat-history.json');
   }
   throw new Error('Cannot resolve chat storage for this genome window');

@@ -229,6 +229,38 @@ describe('ToolGateway.executeOnWindows', () => {
 });
 
 describe('Workspace ChatBox docking in workspace-host-manager', () => {
+  it('moves the same sidebar and splitter between edges and resizes from the inner edge', () => {
+    const { hosts } = createWorkspaceHostHarness();
+    const first = hosts.createGenomeView({ windowId: 'win_1', activate: true });
+    const second = hosts.createGenomeView({ windowId: 'win_2', sourceHandle: first, activate: false });
+    const workspace = hosts.getWorkspaceForWindowId('win_1');
+    hosts.setWorkspaceChatVisible(workspace, true, { width: 420 });
+    const { chatView, chatSplitterView: splitter } = workspace;
+
+    hosts.setWorkspaceChatSide(workspace, 'left');
+    expect(chatView.bounds).toMatchObject({ x: 0, width: 420 });
+    expect(first.view.bounds).toMatchObject({ x: 420, width: 980 });
+    expect(splitter.bounds.x).toBe(417);
+    const mouse = (type, x) =>
+      splitter.webContents.emit('before-mouse-event', { preventDefault: vi.fn() }, { type, button: 'left', x });
+    mouse('mouseDown', 3);
+    mouse('mouseMove', 480);
+    mouse('mouseUp', 480);
+    expect(chatView.bounds.width).toBe(480);
+    hosts.activateGenomeView('win_2');
+    expect(second.view.bounds).toMatchObject({ x: 480, width: 920 });
+    hosts.setWorkspaceChatVisible(workspace, false);
+    expect(second.view.bounds).toMatchObject({ x: 0, width: 1400 });
+    hosts.setWorkspaceChatVisible(workspace, true);
+    expect(chatView.bounds.x).toBe(0);
+
+    hosts.setWorkspaceChatSide(workspace, 'right');
+    expect(workspace.chatView).toBe(chatView);
+    expect(chatView.bounds).toMatchObject({ x: 920, width: 480 });
+    expect(splitter.bounds.x).toBe(917);
+    expect(second.view.bounds).toMatchObject({ x: 0, width: 920 });
+  });
+
   it('docks a shared ChatBox sidebar beside genome views and persists it across tab switches', () => {
     const { hosts } = createWorkspaceHostHarness();
     const v1 = hosts.createGenomeView({ windowId: 'win_1', activate: true });

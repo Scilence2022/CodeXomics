@@ -209,6 +209,7 @@ class WorkspaceChatHost {
 
     this.mountScopeBar();
     this.wireWorkspaceControls();
+    this.wireEditCommandScoping();
     this.wireSessionPersistence();
     this.wireIpcListeners();
     await this.refreshWorkspaceState();
@@ -378,7 +379,81 @@ class WorkspaceChatHost {
     }
   }
 
+  // The chat view never loads renderer-modular.js, so the data-selectable-text
+  // scoping that the genome window applies to Copy/Select All must be provided here.
+  // Returns true when the command was handled in a scoped way; the main process
+  // falls back to the native webContents command otherwise.
+  wireEditCommandScoping() {
+    window.handleWorkspaceChatEditCommand = command => this.handleEditCommand(command);
+    document.addEventListener('keydown', event => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const key = String(event.key || '').toLowerCase();
+      if (key !== 'c' && key !== 'a') return;
+      if (this.handleEditCommand(key === 'a' ? 'selectAll' : 'copy')) event.preventDefault();
+    });
+  }
+
+  handleEditCommand(command) {
+    const activeElement = document.activeElement;
+    if (command === 'selectAll') {
+      if (
+        !activeElement ||
+        activeElement.matches('input, textarea, button, select, [role="button"], [role="menuitem"], [role="tab"]')
+      ) {
+        return false;
+      }
+      if (activeElement.isContentEditable) {
+        document.execCommand('selectAll');
+        return true;
+      }
+      const region = activeElement.closest('[data-selectable-text]');
+      if (!region) return false;
+      const range = document.createRange();
+      range.selectNodeContents(region);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return true;
+    }
+
+    if (command !== 'copy' || !activeElement) return false;
+    let text = null;
+    if (activeElement.matches('input, textarea')) {
+      const { selectionStart, selectionEnd, value } = activeElement;
+      if (selectionStart !== null && selectionEnd !== null) text = value.slice(selectionStart, selectionEnd);
+    } else {
+      const selection = window.getSelection();
+      const region = activeElement.closest('[data-selectable-text]');
+      const scope = activeElement.isContentEditable ? activeElement : region;
+      if (!scope || (scope.contains(selection?.anchorNode) && scope.contains(selection?.focusNode))) {
+        text = selection?.toString();
+      }
+    }
+    if (!text) return false;
+    Promise.resolve(navigator.clipboard.writeText(text)).catch(() => {});
+    this.showToast('Text copied to clipboard', 'success');
+    return true;
+  }
+
+  async setChatSide(side, persist = true) {
+    try {
+      const result = await this.ipc.invoke('workspace-chat:set-side', side);
+      if (!result?.success) throw new Error(result?.error || 'Could not move ChatBox');
+      document.body.dataset.side = side;
+      window.ChatPanelLayout.updateSideButton(side === 'left');
+      if (persist) await this.configManager.set('chat.dockSide', side);
+    } catch (err) {
+      this.showToast(err.message, 'error');
+    }
+  }
+
   wireWorkspaceControls() {
+    const sideBtn = document.getElementById('switchChatSideBtn');
+    sideBtn?.addEventListener('click', () => {
+      this.setChatSide(document.body.dataset.side === 'left' ? 'right' : 'left');
+    });
+    if (this.configManager.get('chat.dockSide') === 'left') this.setChatSide('left', false);
+
     // Intercept Hide button to close the docked Workspace ChatBox view
     const closeBtn = document.getElementById('closeChatBtn');
     if (closeBtn) {

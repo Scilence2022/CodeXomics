@@ -19,7 +19,7 @@ test('relaunch restores activity and the tool exchanges for a follow-up', async 
     let view;
     await expect
       .poll(() => {
-        view = app.windows().find(page => new URL(page.url()).pathname.endsWith('/renderer/index.html'));
+        view = app.windows().find(page => new URL(page.url()).pathname.endsWith('/renderer/workspace-chat.html'));
         return Boolean(view);
       })
       .toBe(true);
@@ -127,7 +127,7 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     expect(conversations.flat()).toContain('Both checks are complete.');
 
     const otherOpened = app.waitForEvent('window', page =>
-      new URL(page.url()).pathname.endsWith('/renderer/index.html')
+      new URL(page.url()).pathname.endsWith('/renderer/workspace-chat.html')
     );
     await app.evaluate(({ Menu }) => {
       const file = Menu.getApplicationMenu().items.find(item => item.label === 'File');

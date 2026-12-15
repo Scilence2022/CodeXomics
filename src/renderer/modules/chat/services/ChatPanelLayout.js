@@ -262,10 +262,31 @@ class ChatPanelLayout {
     }
   }
 
-  /**
-   * Dock the ChatBox to the right side panel
-   */
-  static dockChat(chat) {
+  static switchDockSide(chat) {
+    if (!chat.isDocked) return chat.dockChat('left');
+
+    const container = document.getElementById('chatDockContainer');
+    const side = container.dataset.side === 'left' ? 'right' : 'left';
+    ChatPanelLayout.applyDockSide(chat, container, side);
+    chat.notifyDockLayoutChanged('dock side');
+  }
+
+  static applyDockSide(chat, container, side) {
+    const left = side === 'left';
+    container.dataset.side = left ? 'left' : 'right';
+    chat.configManager.set('chat.dockSide', container.dataset.side);
+    ChatPanelLayout.updateSideButton(left);
+  }
+
+  static updateSideButton(left) {
+    const button = document.getElementById('switchChatSideBtn');
+    if (!button) return;
+    button.title = left ? 'Dock to right side' : 'Dock to left side';
+    button.querySelector('i').className = left ? 'fas fa-arrow-right' : 'fas fa-arrow-left';
+    window.i18nManager?.updateDOM(button);
+  }
+
+  static dockChat(chat, side = 'right') {
     const chatPanel = document.getElementById('llmChatPanel');
     const dockContainer = document.getElementById('chatDockContainer');
     const dockSplitter = document.getElementById('chatDockSplitter');
@@ -290,6 +311,7 @@ class ChatPanelLayout {
 
     // Move chat panel into dock container
     dockContainer.appendChild(chatPanel);
+    ChatPanelLayout.applyDockSide(chat, dockContainer, side);
 
     // Add docked class and show container/splitter
     chatPanel.classList.add('docked');
@@ -324,7 +346,6 @@ class ChatPanelLayout {
     chat.setupDockSplitterDragging();
 
     chat.notifyDockLayoutChanged('dock');
-    console.log('ChatBox docked to right panel');
   }
 
   /**
@@ -373,6 +394,7 @@ class ChatPanelLayout {
     const resetBtn = document.getElementById('resetChatPositionBtn');
     if (resetBtn) resetBtn.style.display = '';
 
+    ChatPanelLayout.updateSideButton(false);
     chat.isDocked = false;
     chat.configManager.set('chat.docked', false);
 
@@ -425,7 +447,7 @@ class ChatPanelLayout {
     const onMouseMove = e => {
       if (!isResizing) return;
 
-      const deltaX = startX - e.clientX; // dragging left increases width
+      const deltaX = dockContainer.dataset.side === 'left' ? e.clientX - startX : startX - e.clientX;
       let newWidth = startWidth + deltaX;
 
       // Enforce min/max

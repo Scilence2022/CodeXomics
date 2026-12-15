@@ -241,20 +241,23 @@ function getWorkspaceChatSplitBounds(contentBounds, workspace) {
     chatWidth = Math.max(240, Math.min(Math.floor(contentBounds.width * 0.42), contentBounds.width - 200));
   }
 
-  const leftWidth = Math.max(0, contentBounds.width - chatWidth);
+  const genomeWidth = Math.max(0, contentBounds.width - chatWidth);
+  const onLeft = workspace.chatSide === 'left';
+  const dividerX = contentBounds.x + (onLeft ? chatWidth : genomeWidth);
   return {
-    leftBounds: {
+    genomeBounds: {
       ...contentBounds,
-      width: leftWidth,
+      x: onLeft ? dividerX : contentBounds.x,
+      width: genomeWidth,
     },
     splitterBounds: {
-      x: contentBounds.x + leftWidth - CHAT_SPLITTER_HIT_WIDTH / 2,
+      x: dividerX - CHAT_SPLITTER_HIT_WIDTH / 2,
       y: contentBounds.y,
       width: CHAT_SPLITTER_HIT_WIDTH,
       height: contentBounds.height,
     },
     chatBounds: {
-      x: contentBounds.x + leftWidth,
+      x: onLeft ? contentBounds.x : dividerX,
       y: contentBounds.y,
       width: chatWidth,
       height: contentBounds.height,
@@ -280,7 +283,7 @@ function layoutWorkspace(workspaceOrId) {
   const contentBounds = getContentBounds(workspace.window);
 
   // Lay out DevTools on the far right (or bottom on narrow windows) first,
-  // then split the remaining app area into [Genome View | Workspace ChatBox].
+  // then split the remaining app area between Genome View and Workspace ChatBox.
   const activeHandle = viewHandles.get(workspace.activeViewId);
   const showActiveDevTools = shouldShowDevToolsForHandle(activeHandle);
   const split = showActiveDevTools ? getDevToolsSplitBounds(contentBounds, activeHandle) : null;
@@ -290,7 +293,7 @@ function layoutWorkspace(workspaceOrId) {
   workspace.currentDevToolsSplit = split;
 
   const chatSplit = getWorkspaceChatSplitBounds(appAreaBounds, workspace);
-  const genomeBounds = chatSplit?.leftBounds || appAreaBounds;
+  const genomeBounds = chatSplit?.genomeBounds || appAreaBounds;
   workspace.currentChatSplit = chatSplit;
 
   for (const windowId of workspace.viewIds) {
@@ -509,8 +512,9 @@ function updateChatSplitterDrag(workspace, mouse) {
   const appAreaBounds = workspace.currentDevToolsSplit?.appBounds || contentBounds;
   const point = getChatMouseContentPoint(workspace, mouse);
   const maxWidth = Math.max(CHAT_MIN_WIDTH, Math.min(CHAT_MAX_WIDTH, appAreaBounds.width - CHAT_MIN_GENOME_WIDTH));
+  const delta = point.x - workspace.chatDragState.startX;
   workspace.chatWidth = clamp(
-    Math.round(workspace.chatDragState.startWidth - (point.x - workspace.chatDragState.startX)),
+    Math.round(workspace.chatDragState.startWidth + (workspace.chatSide === 'left' ? delta : -delta)),
     CHAT_MIN_WIDTH,
     maxWidth
   );
@@ -548,6 +552,7 @@ function ensureWorkspaceChatView(workspace) {
     query: {
       workspaceChat: '1',
       workspaceId: workspace.workspaceId,
+      windowId: workspace.workspaceId,
     },
   });
 
@@ -659,6 +664,16 @@ function toggleWorkspaceChat(target, options = {}) {
     return { success: false, error: 'Workspace host is not available' };
   }
   return setWorkspaceChatVisible(workspace, !workspace.chatVisible, options);
+}
+
+function setWorkspaceChatSide(target, side) {
+  const workspace = resolveWorkspaceTarget(target);
+  if (!workspace || !isUsableWindow(workspace.window) || !['left', 'right'].includes(side)) {
+    return { success: false, error: 'Invalid workspace or ChatBox side' };
+  }
+  workspace.chatSide = side;
+  layoutWorkspace(workspace);
+  return { success: true };
 }
 
 function setWorkspaceChatWidth(target, width) {
@@ -1157,6 +1172,7 @@ function createHostWindow(options = {}) {
     devToolsSplitterLineView: null,
     devToolsSplitterView: null,
     chatVisible: false,
+    chatSide: 'right',
     chatWidth: CHAT_DEFAULT_WIDTH,
     chatView: null,
     chatSplitterActive: false,
@@ -1486,6 +1502,7 @@ module.exports = {
   ensureWorkspaceChatView,
   setWorkspaceChatVisible,
   toggleWorkspaceChat,
+  setWorkspaceChatSide,
   setWorkspaceChatWidth,
   getWorkspaceChatState,
   notifyWorkspaceChatViewsChanged,
