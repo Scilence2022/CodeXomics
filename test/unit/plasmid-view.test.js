@@ -612,40 +612,160 @@ describe('Plasmid view', () => {
     expect(mapColor()).toBe('#3b82f6');
   });
 
-  it('opens and synchronizes the enzyme cut filter from the footer', async () => {
+  it('opens and synchronizes the SnapGene-style enzyme set menu, shortcuts, and dialogs from the footer', async () => {
     const browser = await parse(fixture);
+    const saved = {};
+    browser.configManager = {
+      waitForInit: vi.fn().mockResolvedValue(),
+      get: vi.fn((key, fallback) => (key in saved ? saved[key] : fallback)),
+      set: vi.fn((key, val) => {
+        saved[key] = val;
+      }),
+    };
     const { view } = attachView(browser);
-    const mockFind = vi.spyOn(view.engine, 'findCircularRestrictionSites').mockImplementation((_seq, { maxCuts }) =>
-      [1, 2, 3, 4]
-        .filter(cuts => !maxCuts || cuts <= maxCuts)
-        .map(cuts => ({
-          name: `Enzyme${cuts}`,
-          cuts,
-          isUnique: cuts === 1,
-          sites: Array.from({ length: cuts }, (_, topCut0) => ({ topCut0, cutPos: topCut0 + 1 })),
-        }))
+    const mockFind = vi.spyOn(view.engine, 'findCircularRestrictionSites').mockImplementation(
+      (_seq, { preset, maxCuts, includeZeroCuts, specificEnzymes }) => {
+        const all = [
+          {
+            name: 'EcoRI',
+            recognition: 'GAATTC',
+            pattern: 'G^AATTC',
+            overhangType: "5'_overhang",
+            cuts: 1,
+            isUnique: true,
+            sites: [{ topCut0: 1, cutPos: 2 }],
+            enzyme: { suppliers: ['New England Biolabs'] },
+          },
+          {
+            name: 'BamHI',
+            recognition: 'GGATCC',
+            pattern: 'G^GATCC',
+            overhangType: "5'_overhang",
+            cuts: 2,
+            isUnique: false,
+            sites: [
+              { topCut0: 4, cutPos: 5 },
+              { topCut0: 12, cutPos: 13 },
+            ],
+            enzyme: { suppliers: ['New England Biolabs', 'Thermo Fisher Scientific'] },
+          },
+          {
+            name: 'NotI',
+            recognition: 'GCGGCCGC',
+            pattern: 'GC^GGCCGC',
+            overhangType: "5'_overhang",
+            cuts: 0,
+            isUnique: false,
+            sites: [],
+            enzyme: { suppliers: ['New England Biolabs'] },
+          },
+          {
+            name: 'BsaI',
+            recognition: 'GGTCTC',
+            pattern: 'GGTCTC (1/5)',
+            overhangType: "5'_overhang",
+            cuts: 4,
+            isUnique: false,
+            sites: [
+              { topCut0: 1, cutPos: 2 },
+              { topCut0: 6, cutPos: 7 },
+              { topCut0: 11, cutPos: 12 },
+              { topCut0: 16, cutPos: 17 },
+            ],
+            enzyme: { suppliers: ['New England Biolabs'] },
+          },
+        ];
+        if (Array.isArray(specificEnzymes) && specificEnzymes.length) {
+          const wanted = new Set(specificEnzymes);
+          return all.filter(e => wanted.has(e.name) && (includeZeroCuts || e.cuts > 0));
+        }
+        return all.filter(e => {
+          if (e.cuts === 0 && !includeZeroCuts) return false;
+          if (preset === 'type-iis') return e.name === 'BsaI';
+          if (maxCuts && e.cuts > maxCuts) return false;
+          return true;
+        });
+      }
     );
     try {
       el('plasmidModeBtn').click();
       const layer = el('plasmidLegendEnzymes');
       const popup = el('plasmidEnzymeFilterPopover');
+      const menuList = el('plasmidEnzymeMenuList');
       popup.showPopover = vi.fn();
-      const option = value => el('plasmidEnzymeCutChoices').querySelector(`input[value="${value}"]`);
+      popup.hidePopover = vi.fn();
+      const setBtn = id => menuList.querySelector(`[data-enzyme-set="${id}"]`);
+      const actionBtn = action => menuList.querySelector(`[data-enzyme-action="${action}"]`);
       const visibleCuts = () => [...el('plasmidMapEnzymes').querySelectorAll('line')].map(line => line.dataset.enzyme);
-      expect(visibleCuts()).toEqual(['Enzyme1']);
+
+      // Verify all 5 menu groups separated by 4 dividers and default Unique Cutters check
+      expect(menuList.querySelectorAll('[role="separator"]')).toHaveLength(4);
+      expect(setBtn('unique-cutters')?.getAttribute('aria-checked')).toBe('true');
+      expect(setBtn('all-commercial')?.textContent).toContain('All Commercial');
+      expect(setBtn('nonredundant-commercial')?.textContent).toContain('Nonredundant Commercial');
+      expect(setBtn('neb')?.textContent).toContain('New England Biolabs');
+      expect(setBtn('thermo-fisher')?.textContent).toContain('Thermo Fisher (Fermentas)');
+      expect(setBtn('nicking')?.textContent).toContain('(12)');
+      expect(visibleCuts()).toEqual(['EcoRI']);
+
+      // Toggle off enzymes, then right-click to open popover and pick Unique & Dual Cutters
       layer.click();
       expect(layer.getAttribute('aria-pressed')).toBe('false');
       expect(visibleCuts()).toEqual([]);
       layer.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
       expect(popup.showPopover).toHaveBeenCalledOnce();
-      option('2').click();
+      setBtn('unique-dual').click();
       expect(layer.getAttribute('aria-pressed')).toBe('true');
-      expect(el('plasmidEnzymeMaxCuts').value).toBe('2');
-      expect(visibleCuts()).toEqual(['Enzyme2', 'Enzyme2']);
+      expect(el('plasmidEnzymeMaxCuts').value).toBe('up-to-2');
+      expect(setBtn('unique-dual')?.getAttribute('aria-checked')).toBe('true');
+      expect(visibleCuts()).toEqual(['EcoRI', 'BamHI', 'BamHI']);
+
+      // Sidebar cut filter change syncs cleanly
       el('plasmidEnzymeMaxCuts').value = '4+';
       el('plasmidEnzymeMaxCuts').dispatchEvent(new Event('change'));
-      expect(option('4+').checked).toBe(true);
-      expect(visibleCuts()).toEqual(Array(4).fill('Enzyme4'));
+      expect(visibleCuts()).toEqual(['BsaI', 'BsaI', 'BsaI', 'BsaI']);
+
+      // Keyboard shortcut switches to Type IIS Enzymes (Ctrl+Alt+8 on non-Mac)
+      document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit8', ctrlKey: true, altKey: true, bubbles: true }));
+      expect(view.enzymeSet).toBe('type-iis');
+      expect(setBtn('type-iis')?.getAttribute('aria-checked')).toBe('true');
+
+      // Choose Enzymes... dialog applies custom selection
+      actionBtn('choose').click();
+      expect(el('plasmidChooseEnzymesDialog').hasAttribute('open')).toBe(true);
+      el('plasmidChooseClearAll').click();
+      const bamCheckbox = el('plasmidChooseEnzymeList').querySelector('input[value="BamHI"]');
+      bamCheckbox.checked = true;
+      bamCheckbox.dispatchEvent(new Event('change'));
+      el('plasmidChooseApplyBtn').click();
+      expect(view.enzymeSet).toBe('custom');
+      expect(visibleCuts()).toEqual(['BamHI', 'BamHI']);
+      expect(actionBtn('choose')?.getAttribute('aria-checked')).toBe('true');
+      expect(actionBtn('choose')?.textContent).toContain('(1)');
+
+      // Noncutters dialog lists zero-cut enzymes
+      actionBtn('noncutters').click();
+      expect(el('plasmidNoncuttersDialog').hasAttribute('open')).toBe(true);
+      expect(el('plasmidNoncuttersList').textContent).toContain('NotI');
+
+      // Enzymes Preferences... dialog persists settings and preferred suppliers to ConfigManager
+      actionBtn('preferences').click();
+      expect(el('plasmidEnzymePrefsDialog').hasAttribute('open')).toBe(true);
+      el('plasmidPrefMaxMapEnzymes').value = '36';
+      el('plasmidPrefHideDegenerate').checked = true;
+      const takaraCb = el('plasmidPrefSuppliersList').querySelector('input[value="K"]');
+      expect(takaraCb).not.toBeNull();
+      takaraCb.checked = true;
+      el('plasmidPrefSaveBtn').click();
+      expect(view.enzymePrefs.maxMapEnzymes).toBe(36);
+      expect(view.enzymePrefs.hideDegenerate).toBe(true);
+      expect(view.enzymePrefs.preferredSuppliers).toContain('K');
+      expect(setBtn('supplier:K')?.textContent).toContain('TaKaRa');
+      expect(saved.plasmidEnzymePrefs).toMatchObject({
+        maxMapEnzymes: 36,
+        hideDegenerate: true,
+        preferredSuppliers: expect.arrayContaining(['N', 'B', 'K']),
+      });
     } finally {
       mockFind.mockRestore();
     }

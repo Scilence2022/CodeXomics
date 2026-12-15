@@ -1202,6 +1202,208 @@ class PlasmidMapEngine {
     return new RegExp(pattern, 'g');
   }
 
+  static SUPPLIER_DISPLAY_NAMES = Object.freeze({
+    N: 'New England Biolabs',
+    B: 'Thermo Fisher (Fermentas)',
+    I: 'SibEnzyme',
+    V: 'Vivantis',
+    K: 'TaKaRa',
+    M: 'Roche',
+    R: 'Promega',
+    O: 'Toyobo Biochemicals',
+    J: 'Nippon Gene Co.',
+    X: 'EURx',
+    S: 'MilliporeSigma',
+    Q: 'MBR CHIMERx',
+    C: 'Minotech',
+    Y: 'CinnaGen / SinaClon',
+    E: 'Agilent',
+  });
+
+  static getSupplierDisplayName(code, enzymeDb = null) {
+    return (
+      PlasmidMapEngine.SUPPLIER_DISPLAY_NAMES[code] ||
+      enzymeDb?.supplierNames?.[code] ||
+      String(code || '')
+    );
+  }
+
+  /**
+   * Lists commercial suppliers present in the catalog, sorted by enzyme count descending.
+   */
+  static getCommercialSuppliers(enzymeDb = null, options = {}) {
+    const commercial = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, 'all-commercial', options);
+    const counts = new Map();
+    for (const enzyme of commercial) {
+      for (const code of String(enzyme.supplierCodes || '')) {
+        counts.set(code, (counts.get(code) || 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .map(([code, count]) => ({
+        code,
+        name: PlasmidMapEngine.getSupplierDisplayName(code, enzymeDb),
+        count,
+      }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }
+
+  static _dedupeEnzymes(enzymes, { byRecognition = false } = {}) {
+    const commonRank = new Set(COMMON_CLONING_ENZYMES.map(n => n.toLowerCase()));
+    const byKey = new Map();
+    for (const enzyme of enzymes) {
+      const key = byRecognition
+        ? enzyme.recognitionKey || enzyme.recognition
+        : enzyme.cleavageKey || `${enzyme.recognition}:${enzyme.topCut}:${enzyme.bottomCut}`;
+      const existing = byKey.get(key);
+      if (!existing) {
+        byKey.set(key, enzyme);
+      } else {
+        const curCommon = commonRank.has(enzyme.name.toLowerCase());
+        const prevCommon = commonRank.has(existing.name.toLowerCase());
+        if ((curCommon && !prevCommon) || (curCommon === prevCommon && enzyme.name < existing.name)) {
+          byKey.set(key, enzyme);
+        }
+      }
+    }
+    return Array.from(byKey.values());
+  }
+
+  /**
+   * Returns catalog enzymes matching a named preset/set identifier.
+   */
+  static getEnzymeSetCandidates(enzymeDb, setId = 'nonredundant-commercial', options = {}) {
+    const { minRecognitionLength = 0, hideDegenerate = false } = options;
+    const catalog = PlasmidMapEngine.getEnzymeCatalog(enzymeDb).filter(e => !/-HFv?2?$|-v2$/i.test(e.name));
+    const applyPrefs = (list, { allowNicking = false, minLenFloor = 4 } = {}) =>
+      list.filter(e => {
+        if (!allowNicking && e.nicking) return false;
+        const floor = allowNicking ? Math.min(minLenFloor, 3) : Math.max(minLenFloor, minRecognitionLength || 0);
+        if (e.recognitionLength < floor) return false;
+        if (hideDegenerate && !/^[ACGT]+$/.test(e.recognition)) return false;
+        return true;
+      });
+
+    if (typeof setId === 'string' && setId.startsWith('supplier:')) {
+      const code = setId.slice('supplier:'.length);
+      return applyPrefs(catalog.filter(e => e.commercial && String(e.supplierCodes || '').includes(code)));
+    }
+
+    switch (setId) {
+      case 'all-commercial':
+        return applyPrefs(catalog.filter(e => e.commercial));
+      case 'nonredundant-commercial':
+      case 'unique-cutters':
+      case 'unique-dual':
+        return PlasmidMapEngine._dedupeEnzymes(applyPrefs(catalog.filter(e => e.commercial)));
+      case 'neb':
+        return applyPrefs(catalog.filter(e => e.commercial && String(e.supplierCodes || '').includes('N')));
+      case 'thermo-fisher':
+        return applyPrefs(catalog.filter(e => e.commercial && String(e.supplierCodes || '').includes('B')));
+      case 'six-plus':
+      case 'unique-six-plus':
+        return PlasmidMapEngine._dedupeEnzymes(
+          applyPrefs(catalog.filter(e => e.commercial), { minLenFloor: 6 })
+        );
+      case 'type-iis':
+      case 'typeIIs': {
+        const typeIIsSet = new Set(TYPE_IIS_CLONING_ENZYMES.map(n => n.toLowerCase()));
+        return applyPrefs(catalog.filter(e => e.isotype === 'typeIIs' || typeIIsSet.has(e.name.toLowerCase())));
+      }
+      case 'nicking':
+        return applyPrefs(
+          catalog.filter(e => Boolean(e.nicking)),
+          { allowNicking: true, minLenFloor: 3 }
+        );
+      case 'common': {
+        const commonSet = new Set(COMMON_CLONING_ENZYMES.map(n => n.toLowerCase()));
+        return PlasmidMapEngine._dedupeEnzymes(applyPrefs(catalog.filter(e => commonSet.has(e.name.toLowerCase()))));
+      }
+      case 'blunt':
+        return PlasmidMapEngine._dedupeEnzymes(
+          applyPrefs(
+            catalog.filter(e => e.commercial && e.overhangType === 'blunt' && /^[ACGT]+$/.test(e.recognition)),
+            { minLenFloor: 6 }
+          ),
+          { byRecognition: true }
+        );
+      case 'unique':
+        return PlasmidMapEngine._dedupeEnzymes(
+          applyPrefs(
+            catalog.filter(e => e.commercial && /^[ACGT]+$/.test(e.recognition)),
+            { minLenFloor: 6 }
+          ),
+          { byRecognition: true }
+        );
+      case 'all':
+      default:
+        return PlasmidMapEngine._dedupeEnzymes(
+          applyPrefs(catalog.filter(e => e.commercial), { minLenFloor: 6 })
+        );
+    }
+  }
+
+  /**
+   * Computes dynamic counts for all SnapGene-style enzyme menu entries for a sequence.
+   */
+  static computeEnzymeMenuCounts(sequence, enzymeDb = null, options = {}) {
+    const seqUpper = typeof sequence === 'string' ? sequence.toUpperCase() : '';
+    const length = seqUpper.length;
+    const allCommercial = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, 'all-commercial', options);
+    const nonredundant = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, 'nonredundant-commercial', options);
+    const neb = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, 'neb', options);
+    const thermo = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, 'thermo-fisher', options);
+    const sixPlus = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, 'six-plus', options);
+    const typeIIs = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, 'type-iis', options);
+    const nicking = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, 'nicking', options);
+
+    let uniqueCutters = 0;
+    let uniqueDual = 0;
+    let uniqueSixPlus = 0;
+    let noncutters = 0;
+
+    if (length > 0) {
+      const maxRecLen = nonredundant.reduce((m, e) => Math.max(m, e.recognitionLength), 0);
+      const extended = maxRecLen > 1 ? seqUpper + seqUpper.slice(0, maxRecLen - 1) : seqUpper;
+      for (const enzyme of nonredundant) {
+        if (enzyme.recognitionLength > length) {
+          noncutters++;
+          continue;
+        }
+        const sites = PlasmidMapEngine._scanEnzymeCircular(extended, length, enzyme);
+        if (sites.length === 0) {
+          noncutters++;
+        } else if (sites.length === 1) {
+          uniqueCutters++;
+          uniqueDual++;
+          if (enzyme.recognitionLength >= 6) uniqueSixPlus++;
+        } else if (sites.length === 2) {
+          uniqueDual++;
+        }
+      }
+    } else {
+      noncutters = nonredundant.length;
+    }
+
+    const counts = {
+      'all-commercial': allCommercial.length,
+      'nonredundant-commercial': nonredundant.length,
+      neb: neb.length,
+      'thermo-fisher': thermo.length,
+      'unique-cutters': uniqueCutters,
+      'unique-dual': uniqueDual,
+      'six-plus': sixPlus.length,
+      'unique-six-plus': uniqueSixPlus,
+      'type-iis': typeIIs.length,
+      nicking: nicking.length,
+      noncutters,
+    };
+    for (const supplier of PlasmidMapEngine.getCommercialSuppliers(enzymeDb, options)) {
+      counts[`supplier:${supplier.code}`] = supplier.count;
+    }
+    return counts;
+  }
+
   /**
    * Circular-aware restriction site finder.
    * Scans `sequence + sequence.slice(0, recLen - 1)` so sites crossing the circular
@@ -1219,70 +1421,37 @@ class PlasmidMapEngine {
       enzymeDb = null,
       preset = 'unique',
       query = '',
+      minCuts = 0,
       maxCuts = preset === 'unique' ? 1 : 3,
       includeZeroCuts = false,
       specificEnzymes = null,
+      minRecognitionLength = 0,
+      hideDegenerate = false,
     } = options;
 
-    const catalog = PlasmidMapEngine.getEnzymeCatalog(enzymeDb);
+    const catalog = PlasmidMapEngine.getEnzymeCatalog(enzymeDb).filter(e => !/-HFv?2?$|-v2$/i.test(e.name));
     const trimmedQuery = String(query || '')
       .trim()
       .toLowerCase();
 
-    let candidates = catalog.filter(e => !e.nicking && e.recognitionLength >= 4 && e.recognitionLength <= length);
-
-    // Deduplicate product variants like EcoRI-HF when canonical EcoRI exists
-    candidates = candidates.filter(e => !/-HFv?2?$|-v2$/i.test(e.name));
-
+    let candidates;
     if (Array.isArray(specificEnzymes) && specificEnzymes.length > 0) {
       const wanted = new Set(specificEnzymes.map(n => String(n).toLowerCase()));
-      candidates = candidates.filter(e => wanted.has(e.name.toLowerCase()));
+      candidates = catalog.filter(e => wanted.has(e.name.toLowerCase()) && e.recognitionLength <= length);
     } else if (trimmedQuery) {
-      candidates = candidates.filter(
+      candidates = catalog.filter(
         e =>
-          e.name.toLowerCase().includes(trimmedQuery) ||
-          e.recognition.toLowerCase().includes(trimmedQuery) ||
-          (e.aliases || []).some(a => a.toLowerCase().includes(trimmedQuery))
+          e.recognitionLength <= length &&
+          (e.nicking ? e.recognitionLength >= 3 : e.recognitionLength >= 4) &&
+          (e.name.toLowerCase().includes(trimmedQuery) ||
+            e.recognition.toLowerCase().includes(trimmedQuery) ||
+            (e.aliases || []).some(a => a.toLowerCase().includes(trimmedQuery)))
       );
-    } else if (preset === 'common') {
-      const set = new Set(COMMON_CLONING_ENZYMES.map(n => n.toLowerCase()));
-      candidates = candidates.filter(e => set.has(e.name.toLowerCase()));
-    } else if (preset === 'typeIIs') {
-      const set = new Set(TYPE_IIS_CLONING_ENZYMES.map(n => n.toLowerCase()));
-      candidates = candidates.filter(e => e.isotype === 'typeIIs' || set.has(e.name.toLowerCase()));
-    } else if (preset === 'blunt') {
-      candidates = candidates.filter(
-        e => e.commercial && e.overhangType === 'blunt' && e.recognitionLength >= 6 && /^[ACGT]+$/.test(e.recognition)
-      );
-    } else if (preset === 'unique') {
-      // SnapGene-style canonical non-degenerate 6+ bp commercial enzymes
-      candidates = candidates.filter(e => e.commercial && e.recognitionLength >= 6 && /^[ACGT]+$/.test(e.recognition));
     } else {
-      // 'all': commercial 6+ bp (including IUPAC motifs)
-      candidates = candidates.filter(e => e.commercial && e.recognitionLength >= 6);
-    }
-
-    // Collapse isoschizomers (and neoschizomers in canonical unique/blunt presets) keeping classic cloning names first
-    if (!trimmedQuery && !specificEnzymes) {
-      const commonRank = new Set(COMMON_CLONING_ENZYMES.map(n => n.toLowerCase()));
-      const collapseByRecognition = preset === 'unique' || preset === 'blunt';
-      const byKey = new Map();
-      for (const enzyme of candidates) {
-        const key = collapseByRecognition
-          ? enzyme.recognitionKey || enzyme.recognition
-          : enzyme.cleavageKey || `${enzyme.recognition}:${enzyme.topCut}:${enzyme.bottomCut}`;
-        const existing = byKey.get(key);
-        if (!existing) {
-          byKey.set(key, enzyme);
-        } else {
-          const curCommon = commonRank.has(enzyme.name.toLowerCase());
-          const prevCommon = commonRank.has(existing.name.toLowerCase());
-          if ((curCommon && !prevCommon) || (curCommon === prevCommon && enzyme.name < existing.name)) {
-            byKey.set(key, enzyme);
-          }
-        }
-      }
-      candidates = Array.from(byKey.values());
+      candidates = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, preset, {
+        minRecognitionLength,
+        hideDegenerate,
+      }).filter(e => e.recognitionLength <= length);
     }
 
     const maxRecLen = candidates.reduce((m, e) => Math.max(m, e.recognitionLength), 0);
@@ -1294,6 +1463,7 @@ class PlasmidMapEngine {
     for (const enzyme of candidates) {
       const sites = PlasmidMapEngine._scanEnzymeCircular(extended, length, enzyme);
       if (sites.length === 0 && !includeZeroCuts) continue;
+      if (minCuts > 0 && sites.length < minCuts && !(includeZeroCuts && sites.length === 0)) continue;
       if (maxCuts > 0 && sites.length > maxCuts) continue;
       results.push({
         enzyme,
@@ -1303,6 +1473,7 @@ class PlasmidMapEngine {
         overhangType: enzyme.overhangType,
         overhangLength: enzyme.overhangLength,
         isotype: enzyme.isotype,
+        nicking: Boolean(enzyme.nicking),
         cuts: sites.length,
         isUnique: sites.length === 1,
         sites,
@@ -1332,8 +1503,8 @@ class PlasmidMapEngine {
     const collect = (motif, strand, topOffset, bottomOffset) => {
       const pushHit = (idx, matchedText) => {
         if (idx >= length) return;
-        const topCut0 = (((idx + topOffset) % length) + length) % length;
-        const bottomCut0 = (((idx + bottomOffset) % length) + length) % length;
+        const topCut0 = topOffset === null ? null : (((idx + topOffset) % length) + length) % length;
+        const bottomCut0 = bottomOffset === null ? null : (((idx + bottomOffset) % length) + length) % length;
         const key = `${idx}:${topCut0}:${bottomCut0}:${strand}`;
         if (seenKeys.has(key)) return;
         seenKeys.add(key);
@@ -1347,12 +1518,14 @@ class PlasmidMapEngine {
               { start: 1, end },
             ]
           : [{ start, end }];
-        const cutPos = topCut0 === 0 ? length : topCut0;
+        const primaryCut0 = topCut0 ?? bottomCut0 ?? idx;
+        const cutPos = primaryCut0 === 0 ? length : primaryCut0;
 
         sites.push({
           enzyme: enzyme.name,
           overhangType: enzyme.overhangType,
           overhangLength: enzyme.overhangLength,
+          nicking: Boolean(enzyme.nicking),
           pattern: PlasmidMapEngine.formatRecognitionPattern(enzyme),
           recognition,
           site: matchedText,
@@ -1361,8 +1534,8 @@ class PlasmidMapEngine {
           start,
           end,
           cutPos,
-          topCut0,
-          bottomCut0,
+          topCut0: topCut0 ?? primaryCut0,
+          bottomCut0: bottomCut0 ?? primaryCut0,
           wrapsOrigin,
           segments,
         });
@@ -1385,7 +1558,12 @@ class PlasmidMapEngine {
 
     collect(recognition, '+', topCut, bottomCut);
     if (reverse !== recognition) {
-      collect(reverse, '-', recognitionLength - bottomCut, recognitionLength - topCut);
+      collect(
+        reverse,
+        '-',
+        bottomCut === null ? null : recognitionLength - bottomCut,
+        topCut === null ? null : recognitionLength - topCut
+      );
     }
 
     sites.sort((a, b) => a.topCut0 - b.topCut0 || a.start - b.start);
@@ -1403,7 +1581,7 @@ class PlasmidMapEngine {
     if (!length || length <= 0) {
       return { cuts: [], fragments: [], circular: true };
     }
-    const validSites = (cutSites || []).filter(s => Number.isFinite(s.topCut0));
+    const validSites = (cutSites || []).filter(s => !s.nicking && Number.isFinite(s.topCut0));
     if (!validSites.length) {
       return {
         cuts: [],
