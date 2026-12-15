@@ -164,7 +164,7 @@ function buildSummary(options, records, startedAt, completedAt) {
   };
   return {
     schema_version: '1.0',
-    scorer: 'strict-automatic-v3',
+    scorer: 'strict-automatic-v4',
     assessment_tier: 'native-function-contract',
     provider: 'deepseek',
     model: options.model,
@@ -320,11 +320,17 @@ async function evaluateTest(test, options, adapter, evaluator) {
           success: result.success,
           result,
         });
+        const resultEvidence = evaluator.getResultEvidence(test, {
+          tool_name: toolName,
+          result,
+          success: result.success,
+        });
         calls.push({
           tool_name: toolName,
           parameters,
           schema_valid: validation.valid,
           ...(viewEffect && { viewEffect }),
+          ...(resultEvidence && { resultEvidence }),
         });
         messages.push({
           role: 'tool',

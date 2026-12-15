@@ -87,10 +87,8 @@ describe('AutomaticSimpleSuite', () => {
 
     it('should resolve default directory fallback and build paths correctly', () => {
       // Custom default directory fallback check
-      expect(suite.getDefaultDirectory()).toBe('/Users/song/Documents/Genome-AI-Studio-Projects/test_data/');
-      expect(suite.buildFilePath('ECOLI.gbk')).toBe(
-        '/Users/song/Documents/Genome-AI-Studio-Projects/test_data/ECOLI.gbk'
-      );
+      expect(suite.getDefaultDirectory()).toBe('./test_data/');
+      expect(suite.buildFilePath('ECOLI.gbk')).toBe('./test_data/ECOLI.gbk');
 
       // Set custom directory
       suite.setConfiguration({ defaultDirectory: '/custom/dir' });

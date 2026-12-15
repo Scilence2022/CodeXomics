@@ -36,7 +36,10 @@ function sha256(value) {
 function stableJson(value) {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
   if (value && typeof value === 'object') {
-    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(',')}}`;
+    return `{${Object.keys(value)
+      .sort()
+      .map(key => `${JSON.stringify(key)}:${stableJson(value[key])}`)
+      .join(',')}}`;
   }
   return JSON.stringify(value);
 }
@@ -46,6 +49,7 @@ function normalizeSourceCall(call) {
     tool_name: call?.tool_name || call?.toolName || call?.tool || call?.function?.name || call?.name,
     parameters: call?.parameters ?? call?.arguments ?? call?.function?.arguments ?? call?.params ?? {},
     ...(call?.viewEffect && { viewEffect: call.viewEffect }),
+    ...(call?.resultEvidence && { resultEvidence: call.resultEvidence }),
   };
 }
 
@@ -144,7 +148,7 @@ function main() {
   const report = {
     summary: {
       schema_version: '2.0',
-      scorer: 'strict-automatic-v3',
+      scorer: 'strict-automatic-v4',
       assessment_tier: 'native-function-contract',
       source_report: path.relative(REPO_ROOT, options.input),
       source_report_sha256: sha256(sourceText),

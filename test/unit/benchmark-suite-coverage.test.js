@@ -16,7 +16,6 @@ const SUITE_FILES = [
 const SUITE_CLASSES = ['AutomaticSimpleSuite', 'AutomaticComplexSuite', 'ManualSuite', 'ManualComplexSuite'];
 
 const BUILTIN_TOOL_EXEMPTIONS = {
-  manage_project: 'Operates on the shared desktop project list and local files. Covered by project-manager-tool tests.',
   evo2_generate:
     'Credentialed NVIDIA generation incurs remote inference; covered by evo2-service and evo2-integration tests.',
   evo2_get_result:
@@ -46,22 +45,15 @@ const BUILTIN_TOOL_EXEMPTIONS = {
   // Specialized track toggle dropped from the automatic simple suite.
   toggle_annotation_track:
     'Specialized annotation-track toggle; the generic toggle_track pattern stays covered by the track_auto_* tests.',
-  toggle_gel_electrophoresis: 'Window lifecycle and simulation retention are covered by analysis-window control tests.',
   toggle_dna_marker_browser: 'Native dialog lifecycle is covered by analysis-window control tests.',
   toggle_restriction_enzyme_browser: 'Enzyme browser lifecycle is covered by analysis-window control tests.',
-  get_circular_genome_settings: 'Live native plotter state is covered by circular genome settings tests.',
-  set_circular_genome_settings: 'Requires a native plot window and dataset. Covered by Circos settings tests.',
   toggle_circular_genome_plotter:
     'Native window lifecycle and source-window isolation are covered by analysis-window control tests.',
   // Agent Skill discovery tools, deliberately outside the benchmark.
   // LLMContextService omits the skill index whenever isBenchmarkMode() is true, so these
   // tools are unreachable during a benchmark run by design; benchmark prompts and the
   // oracle baseline are unaffected by installed skills. Covered by test/unit/skill-service.test.js.
-  list_action_topics: 'In-app reference help covered by action-reference tests.',
-  list_action_reports: 'Window-local report metadata covered by action-reference tests.',
   run_action_safety_test: 'Window-local test simulator covered by action-safety-simulator tests.',
-  list_action_test_runs: 'Window-local test simulator covered by action-safety-simulator tests.',
-  open_action_topic: 'In-app reference help covered by action-reference tests.',
   list_skills: 'Agent Skill discovery tool; skills are suppressed during benchmark runs by design.',
   get_skill: 'Agent Skill loader; skills are suppressed during benchmark runs by design.',
 };
@@ -169,10 +161,10 @@ describe('benchmark suite coverage', () => {
     const expectedWorkflows = {
       nav_auto_complex_02: ['highlight_region', 'list_highlights', 'remove_highlight', 'clear_highlights'],
       annotation_auto_complex_02: ['bulk_update_annotations', 'get_annotation_history'],
-      task_auto_complex_01: ['add_task', 'list_tasks', 'update_task', 'delete_task', 'clear_tasks'],
+      task_auto_complex_01: ['add_task', 'list_tasks', 'update_task', 'delete_task'],
       file_auto_complex_02: ['capture_snapshot', 'open_image_file'],
       blast_auto_complex_03: ['blast_create_database', 'blast_validate_database', 'blast_delete_database'],
-      blast_auto_complex_04: ['blast_detect_sequence_type', 'blast_filter_results', 'blast_export_results'],
+      blast_auto_complex_04: ['blast_filter_results', 'blast_export_results'],
     };
 
     for (const [testId, tools] of Object.entries(expectedWorkflows)) {

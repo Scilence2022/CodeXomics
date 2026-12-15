@@ -119,7 +119,7 @@ function buildSummary(model, records, startedAt, completedAt, runOptions = {}) {
   };
   return {
     schema_version: '1.0',
-    scorer: 'strict-automatic-v3',
+    scorer: 'strict-automatic-v4',
     app_commit: runOptions.appCommit,
     registry_sha256: runOptions.registryDigest,
     assessment_tier: 'native-function-contract',
@@ -264,11 +264,17 @@ async function evaluateTest(test, model, adapter, evaluators, runOptions = {}) {
           success: result.success,
           result,
         });
+        const resultEvidence = contract.getResultEvidence(test, {
+          tool_name: toolName,
+          result,
+          success: result.success,
+        });
         calls.push({
           tool_name: toolName,
           parameters,
           schema_valid: validation.valid,
           ...(viewEffect && { viewEffect }),
+          ...(resultEvidence && { resultEvidence }),
         });
         messages.push({
           role: 'tool',

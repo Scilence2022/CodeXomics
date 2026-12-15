@@ -1091,7 +1091,7 @@ class LLMBenchmarkFramework {
         `• Document behavioral patterns and edge cases</br>` +
         `🔬 **Quality Assurance Protocol:**</br>` +
         `• Each test scored on 100-point scale</br>` +
-        `• Pass threshold: 70% minimum score</br>` +
+        `• Passing an automatic case requires every requested step and outcome</br>` +
         `• Automated function call detection</br>` +
         `• Parameter validation and compliance checking</br>` +
         `• Performance metrics collection</br></br>` +
@@ -1633,7 +1633,7 @@ class LLMBenchmarkFramework {
    * genuine errors and non-earlyReturn timeouts still fail the test.
    */
   findEarlyReturnSubmission(test, error) {
-    if (!test?.earlyReturn) return null;
+    if (!test?.earlyReturn || !test.assertCallOnly) return null;
     if (!this.isTestTimeoutError(error)) return null;
 
     const expected = test.expectedResult || {};
@@ -2387,12 +2387,14 @@ class LLMBenchmarkFramework {
             const execution = r.execution || r;
             const removedHighlight = StrictAutomaticEvaluator.getRemovedHighlight(execution);
             const viewEffect = StrictAutomaticEvaluator.getViewEffect(execution);
+            const resultEvidence = this.strictAutomaticEvaluator.getResultEvidence(options.testInfo, execution);
+            const error = execution.error || execution.result?.error;
             return {
               // ChatManager's queue records use `tool`; the evaluator matches on
               // `tool_name`/`tool`/`name`, so expose both spellings explicitly.
               tool_name: execution.tool_name ?? execution.tool ?? null,
               tool: execution.tool_name ?? execution.tool ?? null,
-              success: execution.success,
+              success: this.strictAutomaticEvaluator.getExecutionSuccess(execution, true),
               executionTime: execution.executionTime ?? execution.duration ?? null,
               // Preserve identifiers so the evaluator can pair executions to
               // specific observed tool calls instead of only by tool name.
@@ -2401,6 +2403,8 @@ class LLMBenchmarkFramework {
               tool_call_id: execution.tool_call_id ?? execution.call_id ?? null,
               ...(removedHighlight && { removedHighlight }),
               ...(viewEffect && { viewEffect }),
+              ...(resultEvidence && { resultEvidence }),
+              ...(execution.resolvedParameters && { resolvedParameters: execution.resolvedParameters }),
               // Truncate large result data to first 200 chars
               resultPreview:
                 typeof execution.result === 'string'
@@ -2411,7 +2415,7 @@ class LLMBenchmarkFramework {
               // Persist the failure reason so timed-out/failed interactions can
               // be diagnosed without re-running the app (stripped elsewhere by
               // memory optimization).
-              error: execution.error ? String(execution.error).substring(0, 300) : null,
+              error: error ? String(error).substring(0, 300) : null,
             };
           });
           interactionData.response.executionRounds = executionData.rounds || 0;
@@ -6912,6 +6916,9 @@ class LLMBenchmarkFramework {
       details: result.details
         ? {
             instruction: result.details.instruction,
+            scoringMode: result.details.scoringMode,
+            assessmentTier: result.details.assessmentTier,
+            resultChecks: result.details.resultChecks,
             ...(result.details.manualResult ? { manualResult: result.details.manualResult } : {}),
           }
         : null,

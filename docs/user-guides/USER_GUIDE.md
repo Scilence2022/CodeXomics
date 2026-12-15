@@ -380,6 +380,8 @@ Feature and primer clicks open the existing **Inspect → Gene Details** or **Pr
 
 Choose **File → Export As → Current View Snapshot** to save an image of the active Genome or Plasmid view. In ChatBox, MCP, and the CLI, use `capture_snapshot` with `target: "current_view"` to capture the visible view, or `target: "plasmid_view"` to capture the open plasmid view directly. Existing calls to `capture_screenshot` still work.
 
+Genome track and plasmid snapshots exclude overlapping floating tool windows. Use `target: "full_application"` when the tool windows should appear in the image.
+
 Use **Sequence Editing** to queue operations on the loaded genome. Paste replaces an active selection or inserts at the sequence cursor. If neither is available, choose the destination range. **Paste Reverse Complement** reverse-complements the clipboard bases before pasting.
 
 Review the operations in **Edit Queue**. Positions refer to the source genome. CodeXomics adjusts downstream positions during execution and stops if an earlier edit makes a later target ambiguous. **Run Edit Queue** writes the result to a separate GenBank file and opens it in a new window when available.
@@ -663,12 +665,12 @@ Click **Benchmark** in the header to open the LLM Benchmark window.
 
 ### Test Suites
 
-**Automatic Simple** covers individual operations such as navigation, file import, and sequence analysis. **Automatic Complex** covers workflows such as restriction digest followed by gel simulation or changing and rechecking track visibility. Manual suites provide instructions and a verification checklist for human scoring.
+**Automatic Simple** covers 153 cases, including navigation, file import, Project Manager, Actions, and annotation review. **Automatic Complex** covers 34 cases, including reusing primer-design results, updating a specific gel window, configuring the Circular Genome Plotter, and capturing tracks while a tool window is open. Manual suites provide instructions and a verification checklist for human scoring.
 
 ### Running Tests
 
 1. Configure the ChatBox provider and model, then select the suites or cases to run.
-2. For file-based cases, set **Default File Directory** to the folder containing the named fixtures. Check the case instructions for inputs or a genome that must already be loaded.
+2. For file-based cases, set **Default File Directory** to the folder containing the named fixtures. The BAM, BED, VCF, operon TSV, and Markdown inputs must be supplied separately. Some individual cases also require the E. coli benchmark genome to be loaded.
 3. Choose **Production parity** to use the current ChatBox settings, or **Oracle-assisted** for the controlled run that stops when the expected calls have executed.
 4. Select **Start Benchmark**. For manual cases, follow the checklist and submit your evaluation.
 
@@ -694,7 +696,7 @@ Click **Benchmark** in the header to open the LLM Benchmark window.
 - HTML reports
 - LLM conversation logs
 
-Automatic pass/fail is based on structured evidence from the current request. Use the recorded harness mode when comparing runs. [Benchmark Methods](../reference/BENCHMARK_METHODS.md)
+Automatic tests award partial credit per step. A passing case requires schema-valid calls with the intended arguments, plus successful execution and the checked outcomes when the case runs real tools. Workflows can require the exact sequence, identifier, or fragment sizes returned by an earlier step. Call-only cases score the submitted calls. Compare reports from the same harness mode and scoring version. [Benchmark Methods](../reference/BENCHMARK_METHODS.md)
 
 ---
 

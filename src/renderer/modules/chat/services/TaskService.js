@@ -90,7 +90,7 @@ class TaskService {
         success: true,
         message: `Task "${title}" added successfully.`,
         id,
-        task: newTask,
+        task: { ...newTask },
       };
     } catch (error) {
       console.error('[TaskService] addTask error:', error);
@@ -136,7 +136,7 @@ class TaskService {
         success: true,
         message: `Task "${task.title}" updated successfully.`,
         id,
-        task,
+        task: { ...task },
       };
     } catch (error) {
       console.error('[TaskService] updateTask error:', error);
@@ -189,7 +189,7 @@ class TaskService {
 
       return {
         success: true,
-        tasks: filtered,
+        tasks: filtered.map(task => ({ ...task })),
       };
     } catch (error) {
       console.error('[TaskService] listTasks error:', error);

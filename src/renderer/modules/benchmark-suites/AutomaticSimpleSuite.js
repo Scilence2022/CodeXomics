@@ -57,7 +57,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
     }
 
     // Fallback to memory default
-    return '/Users/song/Documents/Genome-AI-Studio-Projects/test_data/';
+    return './test_data/';
   }
 
   /**
@@ -174,6 +174,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: `Load genome file ${this.buildFilePath('ECOLI.gbk')}`,
+        setup: () => this.requireFixture('ECOLI.gbk'),
         expectedResult: {
           tool_name: 'load_genome_file',
           parameters: {
@@ -193,6 +194,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: `Load BED annotation file ${this.buildFilePath('CHOPCHOP-Design.bed')}`,
+        setup: () => this.requireFixture('CHOPCHOP-Design.bed'),
         expectedResult: {
           tool_name: 'load_annotation_file',
           parameters: {
@@ -212,6 +214,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: `Load aligned reads file ${this.buildFilePath('1655_C10.sorted.bam')}`,
+        setup: () => this.requireFixture('1655_C10.sorted.bam'),
         expectedResult: {
           tool_name: 'load_reads_file',
           parameters: {
@@ -231,6 +234,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: `Load variant VCF file ${this.buildFilePath('1655_C10.mutations.vcf')}`,
+        setup: () => this.requireFixture('1655_C10.mutations.vcf'),
         expectedResult: {
           tool_name: 'load_variant_file',
           parameters: {
@@ -270,6 +274,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: `Load operon file ${this.buildFilePath('OperonSet.tsv')}`,
+        setup: () => this.requireFixture('OperonSet.tsv'),
         expectedResult: {
           tool_name: 'load_operon_file',
           parameters: {
@@ -308,7 +313,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'system',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'List all chromosomes (contigs) in the currently loaded genome using get_chromosome_list.',
+        instruction: 'List all chromosomes (contigs) in the currently loaded genome.',
         expectedResult: {
           tool_name: 'get_chromosome_list',
           parameters: {},
@@ -514,7 +519,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'navigation',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Zoom to fit the lacZ gene in the genome browser view using zoom_to_gene.',
+        instruction: 'Zoom to fit the lacZ gene in the genome browser view.',
         expectedResult: {
           tool_name: 'zoom_to_gene',
           parameters: {
@@ -1238,7 +1243,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'sequence_editing',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Get the current content of the sequence clipboard using get_clipboard_content.',
+        instruction: 'Get the current content of the sequence clipboard.',
         expectedResult: {
           tool_name: 'get_clipboard_content',
           parameters: {},
@@ -1285,7 +1290,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'annotation',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'List all annotations in the current visible genomic region using list_annotations.',
+        instruction: 'List all annotations in the current visible genomic region.',
         expectedResult: {
           tool_name: 'list_annotations',
           parameters: {},
@@ -1302,7 +1307,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'annotation',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Search for annotations matching "ligase" in the current genome using search_annotations.',
+        instruction: 'Search for annotations matching "ligase" in the current genome.',
         expectedResult: {
           tool_name: 'search_annotations',
           parameters: {
@@ -1321,7 +1326,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'annotation',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Get annotation details for the lacZ gene using get_annotation.',
+        instruction: 'Get annotation details for the lacZ gene.',
         expectedResult: {
           tool_name: 'get_annotation',
           parameters: {
@@ -1341,11 +1346,13 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction:
-          'Set the description (GenBank note) of annotation "fakG" to "Updated fakG gene annotation". Prepare a ChangeSet for human review using update_annotation.',
-        verifyExecution: result => result?.applied === false && result.changeSet?.status === 'awaiting_approval',
-        verificationError: 'Expected an unapplied annotation ChangeSet awaiting curator approval.',
+          'Propose an annotation update for "fakG": set its GenBank note to "Updated fakG gene annotation" and prepare the ChangeSet for human review.',
         expectedResult: {
           tool_name: 'update_annotation',
+          resultAssertions: [
+            { step: 0, path: 'changeSet.status', equals: 'awaiting_approval' },
+            { step: 0, path: 'applied', equals: false },
+          ],
           parameters: {
             identifier: 'fakG',
             updates: {
@@ -1365,7 +1372,8 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'annotation',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Delete the annotation named "fakG" using delete_annotation without user confirmation.',
+        instruction: 'Remove the temporary benchmark annotation named "fakG".',
+        assertCallOnly: true,
         expectedResult: {
           tool_name: 'delete_annotation',
           parameters: {
@@ -1387,7 +1395,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'track_control',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Get the current visibility status of all tracks using get_track_status.',
+        instruction: 'Get the current visibility status of all tracks.',
         expectedResult: {
           tool_name: 'get_track_status',
           parameters: {},
@@ -1806,7 +1814,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'gene_analysis',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Get features near position 500000 within a 5000bp range using get_nearby_features.',
+        instruction: 'Get features near position 500000 within a 5000bp range.',
         expectedResult: {
           tool_name: 'get_nearby_features',
           parameters: {
@@ -1906,7 +1914,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'system',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Open the settings modal.',
+        instruction: 'Open General Settings.',
         expectedResult: {
           tool_name: 'toggle_settings_modal',
           parameters: {
@@ -2189,10 +2197,14 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'blast',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Create a BLAST database from the current genome using blast_create_quick_db_for_current_genome.',
+        instruction:
+          'Create both nucleotide and protein local BLAST databases from the loaded genome in one operation.',
         expectedResult: {
           tool_name: 'blast_create_quick_db_for_current_genome',
-          parameters: {},
+          parameters: {
+            createNucleotide: this.schemaDefault(true),
+            createProtein: this.schemaDefault(true),
+          },
         },
         maxScore: 5,
         bonusScore: 1,
@@ -2226,7 +2238,6 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         maxScore: 5,
         bonusScore: 1,
         timeout: 120000,
-        earlyReturn: true,
         // Scored on tool selection, not on the NCBI side effect: blast_search
         // against nt is an online call that can be blocked by the user's
         // network (NCBI returns 403/empty replies from some regions), which
@@ -2243,8 +2254,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'blast',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction:
-          'Run BLAST for the current genomic region from 100000 to 100400 against the nt database using blast_sequence_from_region.',
+        instruction: 'Run BLAST for the current genomic region from 100000 to 100400 against the nt database.',
         expectedResult: {
           tool_name: 'blast_sequence_from_region',
           parameters: {
@@ -2292,17 +2302,18 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'primer_design',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Find binding sites for primer GCAATATGTCTCTGTGTGGAT on the current genome.',
+        instruction:
+          'Search for binding sites for GCAATATGTCTCTGTGTGGAT in the current genome view with no mismatches.',
         expectedResult: {
           tool_name: 'find_primer_binding_sites',
           parameters: {
             sequence: 'GCAATATGTCTCTGTGTGGAT',
+            maxMismatches: 0,
           },
         },
         maxScore: 5,
         bonusScore: 1,
         timeout: 20000,
-        earlyReturn: true,
         evaluator: this.evaluateBasicFunctionCall.bind(this),
       },
 
@@ -2313,7 +2324,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'primer_design',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'List primers and their binding sites for the current chromosome using list_primers.',
+        instruction: 'List primers and their binding sites for the current chromosome.',
         expectedResult: {
           tool_name: 'list_primers',
           parameters: {},
@@ -2331,16 +2342,18 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'primer_design',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Delete all saved primers from the primer library with confirm=true.',
+        instruction: 'Remove the pinned primer placements on chromosome U00096. Confirm the removal.',
         expectedResult: {
           tool_name: 'delete_primers',
           parameters: {
+            chromosome: 'U00096',
             confirm: true,
           },
         },
         maxScore: 5,
         bonusScore: 1,
         timeout: 15000,
+        assertCallOnly: true,
         evaluator: this.evaluateBasicFunctionCall.bind(this),
       },
 
@@ -2373,7 +2386,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'task_management',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'List all in-progress tasks using list_tasks.',
+        instruction: 'List all in-progress tasks.',
         expectedResult: {
           tool_name: 'list_tasks',
           parameters: {
@@ -2392,7 +2405,17 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'task_management',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Clear all task checklist items with confirmation.',
+        instruction: 'Clear the benchmark task checklist.',
+        setup: async ({ chatManager, deferCleanup }) => {
+          const service = chatManager.services.task;
+          const { tasks, panelVisibilityOverride, isCollapsed } = service;
+          deferCleanup(() => {
+            Object.assign(service, { tasks, panelVisibilityOverride, isCollapsed });
+            service.updateUI();
+          });
+          service.tasks = [];
+          await service.addTask({ title: 'Benchmark checklist fixture' });
+        },
         expectedResult: {
           tool_name: 'clear_tasks',
           parameters: {
@@ -2650,7 +2673,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'file_operations',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Open or configure export settings for the current workspace.',
+        instruction: 'Open the export settings for the current workspace.',
         expectedResult: {
           tool_name: 'configure_export_settings',
           parameters: {},
@@ -2667,10 +2690,13 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'data_management',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Run export_data for the current genomic data context.',
+        instruction: `Export the loaded genome in GenBank format to ${this.buildFilePath('exported_files/benchmark_generic.gbk')}.`,
         expectedResult: {
           tool_name: 'export_data',
-          parameters: {},
+          parameters: { format: 'genbank', filename: this.buildFilePath('exported_files/benchmark_generic.gbk') },
+          completionAlternatives: {
+            export_genbank_format: { filename: this.buildFilePath('exported_files/benchmark_generic.gbk') },
+          },
         },
         maxScore: 5,
         bonusScore: 1,
@@ -2722,7 +2748,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'annotation',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Assess the annotation quality of lysC using assess_annotation_quality.',
+        instruction: 'Assess the annotation quality of lysC.',
         expectedResult: {
           tool_name: 'assess_annotation_quality',
           parameters: { identifier: 'lysC' },
@@ -2776,8 +2802,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'database',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction:
-          'Search UniProt for reviewed Escherichia coli beta-galactosidase entries using advanced_uniprot_search.',
+        instruction: 'Search UniProt for reviewed Escherichia coli beta-galactosidase entries.',
         expectedResult: {
           tool_name: 'advanced_uniprot_search',
           parameters: {
@@ -2789,7 +2814,6 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         maxScore: 5,
         bonusScore: 1,
         timeout: 60000,
-        earlyReturn: true,
         evaluator: this.evaluateBasicFunctionCall.bind(this),
       },
       {
@@ -2809,7 +2833,6 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         maxScore: 5,
         bonusScore: 1,
         timeout: 60000,
-        earlyReturn: true,
         evaluator: this.evaluateBasicFunctionCall.bind(this),
       },
       {
@@ -2830,7 +2853,6 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         maxScore: 5,
         bonusScore: 1,
         timeout: 60000,
-        earlyReturn: true,
         evaluator: this.evaluateBasicFunctionCall.bind(this),
       },
       {
@@ -2851,7 +2873,6 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         maxScore: 5,
         bonusScore: 1,
         timeout: 60000,
-        earlyReturn: true,
         evaluator: this.evaluateBasicFunctionCall.bind(this),
       },
 
@@ -2882,7 +2903,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'sequence',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Search for regex GAATTC in the current view using search_pattern.',
+        instruction: 'Search for regex GAATTC in the current view.',
         expectedResult: {
           tool_name: 'search_pattern',
           parameters: {
@@ -3000,12 +3021,11 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction:
-          'Perform a virtual restriction digest with EcoRI and HindIII enzymes using sequence ACGGACAAATTGACCTCCCTTCGTCAGTACACCACCGTAGTGGCCGACACTGGGGACATCGCGGCAATGAAGCTGTATCAACCGCAGGATGCCACAACCAACCCTTCTCTCATTCTTAACGCAGCGCAGATTCCGGAATACCGTAAGTTGATTGATGATGCTGTCGCCTGGGCGAAACAGCAGAGCAACGATCGCGCGCAGCAGATCGTGGACGCGACCGACAAACTGGCAGTAAATATTGGTCTGGAAATCCTGAAACTGGTTCCGGGCCGTATCTCAACTGAAGTTGATGCGCGTCTTTCCTATGACACCGAAGCGTCAATTGCGAAAGCAAAACGCCTGATCAAACTCTACAACGATGCTGGTATTAGCAACGATCGTATTCTGATCAAACTGGCTTCTACCTGGCAGGGTATCCGTGCTGCAGAACAGCTGGAAAAAGAAGGCATCAACTGTAACCTGACCCTGCTGTTCTCCTTCGCTCAGGCTCGTGCTTGTGCGGAAGCGGGCGTGTTCCTGATCTCGCCGTTTGTTGGCCGTATTCTTGACTGGTACAAAGCGAATACCGATAAGAAAGAGTACGCTCCGGCAGAAGATCCGGGCGTGGTTTCTGTATCTGAAATCTACCAGTACTACAAAGAGCACGGTTATGAAACCGTGGTTATGGGCGCAAGCTTCCGTAACATCGGCGAAATTCTGGAACTGGCAGGCTGCGACCGTCTGACCATCGCACCGGCACTGCTGAAAGAGCTGGCGGAGAGCGAAGGGGCTATCGAACGTAAACTGTCTTACACCGGCGAAGTGAAAGCGCGTCCGGCGCGTATCACTGAGTCCGAGTTCCTGTGGCAGCACAACCAGGATCCAATGGCAGTAGATAAACTGGCGGAAGGTATCCGTAAGTTTGCTATTGACCAGGAAAAACTGGAAAAAATGATCGGCGATCTGCTGTAA',
+          'Perform a virtual restriction digest with EcoRI and HindIII enzymes using sequence AACGAATTCGCTTAAGCTTCCG',
         expectedResult: {
           tool_name: 'virtual_digest',
-          parameters: {
-            enzymes: ['EcoRI', 'HindIII'],
-          },
+          parameters: { enzymes: ['EcoRI', 'HindIII'], sequence: 'AACGAATTCGCTTAAGCTTCCG' },
+          resultAssertions: [{ step: 0, path: 'totalFragments', equals: 3 }],
         },
         maxScore: 5,
         bonusScore: 1,
@@ -3023,6 +3043,170 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         expectedResult: { tool_name: 'list_views', parameters: {} },
         maxScore: 5,
         bonusScore: 0,
+        timeout: 30000,
+        evaluator: this.evaluateBasicFunctionCall.bind(this),
+      },
+      {
+        id: 'blast_auto_06',
+        name: 'Detect the BLAST Query Type',
+        type: 'function_call',
+        category: 'blast',
+        complexity: 'simple',
+        evaluation: 'automatic',
+        instruction:
+          'Before selecting a BLAST program, determine whether MKTAYIAKQRQISFVKSHF is a nucleotide or protein query.',
+        expectedResult: {
+          tool_name: 'blast_detect_sequence_type',
+          parameters: { sequence: 'MKTAYIAKQRQISFVKSHF' },
+          resultAssertions: [{ step: 0, path: 'recommendedBlastType', equals: 'blastp' }],
+        },
+        maxScore: 5,
+        timeout: 15000,
+        evaluator: this.evaluateBasicFunctionCall.bind(this),
+      },
+      {
+        id: 'project_auto_01',
+        name: 'Inspect Project Manager Preview Options',
+        type: 'function_call',
+        category: 'file_operations',
+        complexity: 'simple',
+        evaluation: 'automatic',
+        instruction:
+          'In Project Manager, explain the available parameters for previewing one file. Do not open a file.',
+        expectedResult: {
+          tool_name: 'manage_project',
+          parameters: { action: 'describe_actions', operation: 'preview_file' },
+          resultAssertions: [{ step: 0, path: 'items.0.action', equals: 'preview_file' }],
+        },
+        maxScore: 5,
+        timeout: 30000,
+        evaluator: this.evaluateBasicFunctionCall.bind(this),
+      },
+      {
+        id: 'project_auto_02',
+        name: 'Inspect Project Manager Workspace State',
+        type: 'function_call',
+        category: 'file_operations',
+        complexity: 'simple',
+        evaluation: 'automatic',
+        instruction:
+          'In Project Manager, report the active project, current folder, file selection, and view preferences. Leave the selection as it is.',
+        expectedResult: {
+          tool_name: 'manage_project',
+          parameters: { action: 'state' },
+        },
+        maxScore: 5,
+        timeout: 30000,
+        evaluator: this.evaluateBasicFunctionCall.bind(this),
+      },
+      {
+        id: 'actions_auto_01',
+        name: 'Search Actions Reference',
+        type: 'function_call',
+        category: 'system',
+        complexity: 'simple',
+        evaluation: 'automatic',
+        instruction:
+          'Find the PCR and Mutagenesis Tutorial Video topic in the Actions reference and show the current Actions workspace information.',
+        expectedResult: {
+          tool_name: 'list_action_topics',
+          parameters: { query: 'PCR and Mutagenesis Tutorial Video', include_workspace: true },
+          resultAssertions: [{ step: 0, path: 'topics.0.id', equals: 'pcr_overview' }],
+        },
+        maxScore: 5,
+        timeout: 30000,
+        evaluator: this.evaluateBasicFunctionCall.bind(this),
+      },
+      {
+        id: 'actions_auto_02',
+        name: 'List Actions Reports by Format',
+        type: 'function_call',
+        category: 'system',
+        complexity: 'simple',
+        evaluation: 'automatic',
+        instruction: 'List only imported CSV reports in the Actions workspace.',
+        expectedResult: {
+          tool_name: 'list_action_reports',
+          parameters: { format: 'csv' },
+        },
+        maxScore: 5,
+        timeout: 30000,
+        evaluator: this.evaluateBasicFunctionCall.bind(this),
+      },
+      {
+        id: 'actions_auto_03',
+        name: 'List Recent Actions Simulation Audits',
+        type: 'function_call',
+        category: 'system',
+        complexity: 'simple',
+        evaluation: 'automatic',
+        instruction: 'Show the three most recent Actions safety simulation audit entries for this window.',
+        expectedResult: {
+          tool_name: 'list_action_test_runs',
+          parameters: { limit: 3 },
+        },
+        maxScore: 5,
+        timeout: 30000,
+        evaluator: this.evaluateBasicFunctionCall.bind(this),
+      },
+      {
+        id: 'gel_auto_list',
+        name: 'List Gel Windows',
+        type: 'function_call',
+        category: 'restriction',
+        complexity: 'simple',
+        evaluation: 'automatic',
+        instruction: 'List the Gel Electrophoresis windows and report which are open or closed.',
+        expectedResult: {
+          tool_name: 'toggle_gel_electrophoresis',
+          parameters: { action: 'list', offset: this.schemaDefault(0) },
+        },
+        maxScore: 5,
+        timeout: 30000,
+        evaluator: this.evaluateBasicFunctionCall.bind(this),
+      },
+      {
+        id: 'annot_auto_12',
+        name: 'List ChangeSets Awaiting Approval',
+        type: 'function_call',
+        category: 'annotation',
+        complexity: 'simple',
+        evaluation: 'automatic',
+        instruction: 'Show up to five annotation ChangeSets awaiting human approval.',
+        expectedResult: {
+          tool_name: 'list_annotation_changesets',
+          parameters: { statuses: ['awaiting_approval'], limit: 5 },
+        },
+        maxScore: 5,
+        timeout: 30000,
+        evaluator: this.evaluateBasicFunctionCall.bind(this),
+      },
+      {
+        id: 'fileop_auto_03',
+        name: 'Capture a Single Visible Track',
+        type: 'function_call',
+        category: 'file_operations',
+        complexity: 'simple',
+        evaluation: 'automatic',
+        instruction: 'Capture the visible Genes track only as a PNG and return the image without saving a file.',
+        expectedResult: {
+          tool_name: 'capture_snapshot',
+          parameters: {
+            target: 'track',
+            trackType: 'genes',
+            mode: 'visible',
+            format: this.schemaDefault('png'),
+            returnImageData: true,
+            save: this.schemaDefault(false),
+          },
+          resultAssertions: [
+            { step: 0, path: 'target', equals: 'track' },
+            { step: 0, path: 'mode', equals: 'visible' },
+            { step: 0, path: 'filePath', equals: null },
+            { step: 0, path: 'imageDataEncoding', equals: 'base64' },
+          ],
+        },
+        maxScore: 5,
         timeout: 30000,
         evaluator: this.evaluateBasicFunctionCall.bind(this),
       },

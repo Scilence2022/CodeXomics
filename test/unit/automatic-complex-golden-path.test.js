@@ -16,6 +16,12 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import vm from 'vm';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const StrictAutomaticEvaluator = require('../../src/renderer/modules/benchmark-suites/StrictAutomaticEvaluator');
+const DynamicToolsSnapshotAdapter = require('../../src/renderer/modules/DynamicToolsSnapshotAdapter');
+const { buildBenchmarkToolResult, createBenchmarkFixtureState } = require('../../scripts/lib/benchmark-tool-results');
 
 const ROOT = process.cwd();
 const SUITE_DIR = path.join(ROOT, 'src/renderer/modules/benchmark-suites');
@@ -23,7 +29,7 @@ const MANIFEST_PATH = path.join(ROOT, 'tools_registry/generated/tool-registry-ma
 const BUILTIN_PATH = path.join(ROOT, 'tools_registry/builtin_tools_integration.js');
 
 const DIR = './';
-const PRIMER = 'ATGACCATGATTACGGATTCACT';
+const PRIMER = 'ACGTACGTTGCAACGTACGT';
 const BLAST_QUERY =
   'TTAGTTGGCGTCATCAAAGCTGAAGACATCTTCGCAGGCTTGCTGCAATGCGCTGTCACTTTGGATATTGCAGTTGCGCGTCCAGCCGGTGACGCCGTTGCGTTATCCCAACCCGGTGTCATGACGACGCTTAGCCCATTAGACTTTCTTGCCCGGTCAGCGACACC';
 
@@ -85,16 +91,16 @@ const GOLDEN_RUNS = {
   restrict_auto_01: [['virtual_digest', { enzymes: ['EcoRI', 'HindIII'] }]],
   gel_auto_01: [
     ['virtual_digest', { enzymes: ['EcoRI', 'HindIII'] }],
-    ['simulate_gel_electrophoresis', { fragments: [{ size: 1200 }] }],
+    ['simulate_gel_electrophoresis', { fragments: [1200] }],
   ],
   gel_auto_03: [
     ['virtual_digest', { enzymes: ['NotI', 'SalI'] }],
-    ['simulate_gel_electrophoresis', { fragments: [{ size: 1200 }], gelPercentage: 0.8, ladderType: 'lambda_hindiii' }],
+    ['simulate_gel_electrophoresis', { fragments: [1200], gelPercentage: 0.8, ladderType: 'lambda_hindiii' }],
   ],
   gel_auto_workflow_02: [
     ['find_restriction_sites', { enzyme: 'EcoRI' }],
     ['virtual_digest', { enzymes: ['EcoRI', 'HindIII'] }],
-    ['simulate_gel_electrophoresis', { fragments: [{ size: 1200 }], bandColorScheme: 'methylene_blue' }],
+    ['simulate_gel_electrophoresis', { fragments: [1200], bandColorScheme: 'methylene_blue' }],
   ],
   annotation_auto_complex_01: [
     [
@@ -122,15 +128,14 @@ const GOLDEN_RUNS = {
   // Deliberately hides Variants before showing GC: the two toggles are independent.
   track_auto_complex_01: [
     ['get_track_status', {}],
-    ['toggle_track', { track_name: 'Variants', visible: false }],
-    ['toggle_track', { track_name: 'gc', visible: true }],
+    ['toggle_track', { track_name: 'variants', visible: false }],
+    ['toggle_track', { track_name: 'gc_content', visible: true }],
     ['get_track_status', {}],
   ],
   task_auto_complex_01: [
-    ['clear_tasks', { confirm: true }],
     ['add_task', { title: 'Benchmark complex task', status: 'in_progress', progress: 10 }],
     ['list_tasks', { status: 'in_progress' }],
-    ['update_task', { id: 'task-1', status: 'completed', progress: 100 }],
+    ['update_task', { id: 'task-1', status: 'completed' }],
     ['delete_task', { id: 'task-1' }],
     ['list_tasks', {}],
   ],
@@ -168,16 +173,16 @@ const GOLDEN_RUNS = {
     ['toggle_track', { track_name: 'primers', visible: true }],
   ],
   export_auto_complex_01: [
-    ['export_fasta_sequence', { filePath: DIR + 'exported_files/exported_sequences.fasta' }],
-    ['export_genbank_format', { filePath: DIR + 'exported_files/exported_data.gbk' }],
-    ['export_gff_annotations', { filePath: DIR + 'exported_files/exported_annotations.gff3' }],
-    ['export_bed_format', { filePath: DIR + 'exported_files/exported_features.bed' }],
-    ['export_cds_fasta', { filePath: DIR + 'exported_files/exported_cds.fasta' }],
-    ['export_protein_fasta', { filePath: DIR + 'exported_files/exported_proteins.fasta' }],
+    ['export_fasta_sequence', { filename: DIR + 'exported_files/exported_sequences.fasta' }],
+    ['export_genbank_format', { filename: DIR + 'exported_files/exported_data.gbk' }],
+    ['export_gff_annotations', { filename: DIR + 'exported_files/exported_annotations.gff3' }],
+    ['export_bed_format', { filename: DIR + 'exported_files/exported_features.bed' }],
+    ['export_cds_fasta', { filename: DIR + 'exported_files/exported_cds.fasta' }],
+    ['export_protein_fasta', { filename: DIR + 'exported_files/exported_proteins.fasta' }],
   ],
   export_auto_complex_02: [
     ['navigate_to_position', { start: 100000, end: 120000 }],
-    ['export_current_view_fasta', { filePath: DIR + 'exported_files/current_view_region.fasta' }],
+    ['export_current_view_fasta', { filename: DIR + 'exported_files/current_view_region.fasta' }],
   ],
   file_auto_complex_02: [
     [
@@ -187,15 +192,13 @@ const GOLDEN_RUNS = {
     ['open_image_file', { filePath: DIR + 'exported_files/benchmark_tracks_review.png' }],
   ],
   ui_auto_01: [
-    ['open_new_view', {}],
-    ['open_new_view', {}],
-    ['open_new_view', {}],
-    ['open_new_view', {}],
-    ['open_new_view', {}],
+    ['open_new_view', { title: 'Benchmark downstream', start: 104000, end: 105000 }],
+    ['open_new_view', { title: 'Benchmark upstream', start: 100000, end: 101000 }],
+    ['list_views', {}],
   ],
   ui_auto_complex_02: [
     ['open_new_view', {}],
-    ['switch_to_view', { viewIndex: 2 }],
+    ['switch_to_view', { view_index: 1 }],
     ['close_view', {}],
   ],
   protein_auto_complex_01: [
@@ -217,7 +220,7 @@ const GOLDEN_RUNS = {
     ],
   ],
   blast_auto_complex_03: [
-    ['export_current_view_fasta', { filePath: DIR + 'exported_files/benchmark_blast_input.fasta' }],
+    ['export_current_view_fasta', { filename: DIR + 'exported_files/benchmark_blast_input.fasta' }],
     [
       'blast_create_database',
       {
@@ -231,13 +234,38 @@ const GOLDEN_RUNS = {
     ['blast_delete_database', { dbName: 'benchmark_view_nucl', confirm: true }],
   ],
   blast_auto_complex_04: [
-    ['blast_detect_sequence_type', { sequence: 'ATGAAAGCGCTGAAAGCGCTG' }],
-    ['blast_search', { sequence: 'ATGAAAGCGCTGAAAGCGCTG', database: 'nt', maxTargets: 5 }],
-    ['blast_filter_results', { results: [{ identity: 95 }], minIdentity: 90, maxHits: 5 }],
-    [
-      'blast_export_results',
-      { searchId: 'search-1', format: 'csv', outputPath: DIR + 'exported_files/benchmark_blast_results.csv' },
-    ],
+    ['blast_filter_results', { minIdentity: 90, maxHits: 5 }],
+    ['blast_export_results', { format: 'csv', outputPath: DIR + 'exported_files/benchmark_blast_results.csv' }],
+  ],
+  gel_auto_complex_05: [
+    ['simulate_gel_electrophoresis', { fragments: [600, 1500], laneLabel: 'Benchmark A' }],
+    ['simulate_gel_electrophoresis', { fragments: [900], laneLabel: 'Benchmark B' }],
+    ['simulate_gel_electrophoresis', { gelWindowId: 'gel-fixture-1', gelPercentage: 1.5, showLadder: false }],
+    ['toggle_gel_electrophoresis', { action: 'close', gelWindowId: 'gel-fixture-1' }],
+  ],
+  circular_auto_complex_01: [
+    ['toggle_circular_genome_plotter', { action: 'open' }],
+    ['set_circular_genome_settings', { radius: 360, showTicks: true }],
+    ['get_circular_genome_settings', {}],
+    ['toggle_circular_genome_plotter', { action: 'close' }],
+  ],
+  actions_auto_complex_01: [
+    ['list_action_topics', { query: 'PCR and Mutagenesis Tutorial Video' }],
+    ['open_action_topic', { id: 'pcr_overview', pane: 'reports' }],
+    ['list_action_reports', { id: 'pcr_overview', format: 'md' }],
+  ],
+  project_auto_complex_01: [
+    ['manage_project', { action: 'describe_actions', operation: 'list_files' }],
+    ['manage_project', { action: 'state', limit: 5 }],
+  ],
+  nav_auto_complex_03: [
+    ['list_genome_tabs', {}],
+    ['list_views', {}],
+  ],
+  file_auto_complex_03: [
+    ['simulate_gel_electrophoresis', { fragments: [900] }],
+    ['capture_snapshot', { target: 'visible_tracks', filePath: DIR + 'exported_files/benchmark_tracks_clean.png' }],
+    ['toggle_gel_electrophoresis', { action: 'close', gelWindowId: 'gel-fixture-1' }],
   ],
 };
 
@@ -247,8 +275,8 @@ const WRONG_RUNS = [
     testId: 'track_auto_complex_01',
     calls: [
       ['get_track_status', {}],
-      ['toggle_track', { track_name: 'Variants', visible: true }],
-      ['toggle_track', { track_name: 'gc', visible: false }],
+      ['toggle_track', { track_name: 'variants', visible: true }],
+      ['toggle_track', { track_name: 'gc_content', visible: false }],
       ['get_track_status', {}],
     ],
   },
@@ -258,13 +286,11 @@ const WRONG_RUNS = [
     calls: [['simulate_gel_electrophoresis', { fragments: [{ size: 1 }], gelPercentage: 2.5, ladderType: '100bp' }]],
   },
   {
-    label: 'runs a protein BLAST when a nucleotide BLAST was requested',
+    label: 'filters BLAST results by the wrong identity threshold',
     testId: 'blast_auto_complex_04',
     calls: [
-      ['blast_detect_sequence_type', { sequence: 'ATGAAAGCGCTGAAAGCGCTG' }],
-      ['blast_search', { sequence: 'ATGAAAGCGCTGAAAGCGCTG', blastType: 'blastp', database: 'nt', maxTargets: 5 }],
-      ['blast_filter_results', { results: [], minIdentity: 90, maxHits: 5 }],
-      ['blast_export_results', { searchId: 's', format: 'csv', outputPath: DIR + 'x.csv' }],
+      ['blast_filter_results', { minIdentity: 85, maxHits: 5 }],
+      ['blast_export_results', { format: 'csv', outputPath: DIR + 'exported_files/benchmark_blast_results.csv' }],
     ],
   },
   {
@@ -291,7 +317,7 @@ const WRONG_RUNS = [
       ['list_annotations', { chromosome: 'U00096', start: 99, end: 500 }],
     ],
   },
-  { label: 'opens a single view instead of five', testId: 'ui_auto_01', calls: [['open_new_view', {}]] },
+  { label: 'opens a single view instead of two named views', testId: 'ui_auto_01', calls: [['open_new_view', {}]] },
   {
     label: 'every view call failed',
     testId: 'ui_auto_01',
@@ -311,6 +337,24 @@ const WRONG_RUNS = [
       ['design_primers', { geneName: 'araA' }],
       ['calculate_primer_properties', { sequence: PRIMER }],
       ['find_primer_binding_sites', { sequence: PRIMER, maxMismatches: 2 }],
+    ],
+  },
+  {
+    label: 'uses a different primer for properties and binding',
+    testId: 'primer_auto_complex_01',
+    calls: [
+      ['design_primers', { geneName: 'lacZ' }],
+      ['calculate_primer_properties', { sequence: 'ATGACCATGATTACGGATTCACT' }],
+      ['find_primer_binding_sites', { sequence: 'ATGACCATGATTACGGATTCACT', maxMismatches: 2 }],
+    ],
+  },
+  {
+    label: 'updates the second gel instead of the first',
+    testId: 'gel_auto_complex_05',
+    calls: [
+      ...GOLDEN_RUNS.gel_auto_complex_05.slice(0, 2),
+      ['simulate_gel_electrophoresis', { gelWindowId: 'gel-fixture-2', gelPercentage: 1.5, showLadder: false }],
+      GOLDEN_RUNS.gel_auto_complex_05[3],
     ],
   },
   { label: 'only clears the checklist', testId: 'task_auto_complex_01', calls: [['clear_tasks', { confirm: true }]] },
@@ -354,31 +398,53 @@ function loadSuite(trackerState = { session: [], currentTestId: null }) {
   return new sandbox.window.AutomaticComplexSuite();
 }
 
-function buildRun(calls, { failed = false } = {}) {
-  const executedFunctionCalls = calls.map(([tool_name, parameters]) => ({
-    tool_name,
-    parameters,
-    success: !failed,
-    status: failed ? 'failed' : 'completed',
-  }));
+const adapter = new DynamicToolsSnapshotAdapter(JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8')), {
+  agentSystemEnabled: false,
+});
+const evaluator = new StrictAutomaticEvaluator({
+  assessmentMode: 'completion',
+  requireExecutionForCompletion: true,
+  validateToolCall: adapter.validateToolCall.bind(adapter),
+});
 
-  return {
-    content: 'All requested steps have been completed successfully.',
-    executedFunctionCalls: executedFunctionCalls.length > 0 ? executedFunctionCalls : undefined,
-    functionCalls: executedFunctionCalls,
-    parseDebugInfo: { detectedTools: executedFunctionCalls.map(call => ({ tool: call.tool_name })) },
-  };
-}
-
-async function evaluateRun(test, actualResult) {
-  return test.evaluator(actualResult, test.expectedResult, {
-    testId: test.id,
-    maxScore: test.maxScore,
-    category: test.category,
-    complexity: test.complexity,
-    earlyReturn: test.earlyReturn || false,
-    actualResult,
-    parseDebugInfo: actualResult.parseDebugInfo,
+async function evaluateRun(test, calls, { failed = false } = {}) {
+  const state = createBenchmarkFixtureState();
+  const functionCalls = [];
+  const toolExecutions = [];
+  for (const [tool_name, parameters] of calls) {
+    const call_id = `call-${functionCalls.length}`;
+    let result = await buildBenchmarkToolResult(tool_name, parameters, state);
+    if (tool_name === 'get_coding_sequence') result = { codingSequence: 'ATGACCATG' };
+    if (tool_name === 'get_sequence') result = { sequence: 'ATGC' };
+    if (tool_name === 'virtual_digest') result = { fragmentDetails: [{ length: 1200 }] };
+    if (tool_name === 'add_task') {
+      const task = result.task;
+      state.tasks.delete(task.id);
+      state.tasks.set('task-1', { ...task, id: 'task-1' });
+      result = { ...result, id: 'task-1' };
+    }
+    if (tool_name === 'fetch_alphafold_structure') result = { _dataRef: 'dataref://alphafold/P04637' };
+    if (tool_name === 'design_primers') {
+      result =
+        parameters.geneName === 'lysC'
+          ? {
+              target: { chromosome: 'U00096' },
+              forward: { genomicStart: 4233338, genomicEnd: 4233356, sequence: 'CGTTTCGCAAGTGGTGGAG', strand: '-' },
+              reverse: {
+                genomicStart: 4231845,
+                genomicEnd: 4231868,
+                sequence: 'CAATACGGCCCGAAATATAGCTTC',
+                strand: '+',
+              },
+            }
+          : { forward: { sequence: PRIMER } };
+    }
+    functionCalls.push({ tool_name, parameters, call_id });
+    toolExecutions.push({ tool_name, call_id, success: !failed && result.success !== false, result });
+  }
+  return evaluator.evaluate(test, {
+    actualResult: { nativeFunctionCalls: functionCalls },
+    llmInteractionData: { response: { toolExecutions } },
   });
 }
 
@@ -402,7 +468,7 @@ describe('AutomaticComplexSuite golden paths', () => {
 
     for (const [testId, calls] of Object.entries(GOLDEN_RUNS)) {
       const test = tests.get(testId);
-      const evaluation = await evaluateRun(test, buildRun(calls));
+      const evaluation = await evaluateRun(test, calls);
       if (!evaluation.success) {
         failures.push(`${testId}: ${evaluation.score}/${evaluation.maxScore} — ${evaluation.errors.join('; ')}`);
       }
@@ -417,7 +483,7 @@ describe('AutomaticComplexSuite golden paths', () => {
     for (const [testId, calls] of Object.entries(GOLDEN_RUNS)) {
       const test = tests.get(testId);
       const padded = [['get_current_state', {}], ...calls, ['get_genome_info', {}]];
-      const evaluation = await evaluateRun(test, buildRun(padded));
+      const evaluation = await evaluateRun(test, padded);
       if (!evaluation.success) {
         failures.push(`${testId}: ${evaluation.score}/${evaluation.maxScore} — ${evaluation.errors.join('; ')}`);
       }
@@ -431,7 +497,7 @@ describe('AutomaticComplexSuite golden paths', () => {
 
     for (const wrongRun of WRONG_RUNS) {
       const test = tests.get(wrongRun.testId);
-      const evaluation = await evaluateRun(test, buildRun(wrongRun.calls, { failed: wrongRun.failed }));
+      const evaluation = await evaluateRun(test, wrongRun.calls, { failed: wrongRun.failed });
       if (evaluation.success) {
         leaks.push(`${wrongRun.testId} (${wrongRun.label}) was scored as a success`);
       }

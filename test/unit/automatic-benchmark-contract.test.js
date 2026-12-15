@@ -187,9 +187,9 @@ describe('benchmark contracts against the current tool registry', () => {
     adapter = new DynamicToolsSnapshotAdapter(snapshot, null);
   });
 
-  it('loads exactly the 144 simple and 28 complex automatic tests', () => {
-    expect(suites.simple.getTests()).toHaveLength(144);
-    expect(suites.complex.getTests()).toHaveLength(28);
+  it('loads exactly the 153 simple and 34 complex automatic tests', () => {
+    expect(suites.simple.getTests()).toHaveLength(153);
+    expect(suites.complex.getTests()).toHaveLength(34);
   });
 
   it('gives every expected tool alternative a schema-valid parameter contract', () => {
@@ -243,7 +243,7 @@ describe('benchmark contracts against the current tool registry', () => {
     );
   });
 
-  function evaluateRecordedCall(test, toolName, parameters, success = true, assessmentMode = 'completion') {
+  function evaluateRecordedCall(test, toolName, parameters, success = true, assessmentMode = 'completion', result) {
     const evaluator = new StrictAutomaticEvaluator({
       assessmentMode,
       requireExecutionForCompletion: true,
@@ -253,7 +253,7 @@ describe('benchmark contracts against the current tool registry', () => {
       llmInteractionData: {
         response: {
           functionCalls: [{ id: 'call-1', tool_name: toolName, parameters }],
-          toolExecutions: success === null ? [] : [{ tool_call_id: 'call-1', tool_name: toolName, success }],
+          toolExecutions: success === null ? [] : [{ tool_call_id: 'call-1', tool_name: toolName, success, result }],
         },
       },
     });
@@ -277,14 +277,19 @@ describe('benchmark contracts against the current tool registry', () => {
       { identifier, updates },
       { identifier, updates: { description: updates.note } },
     ]) {
-      expect(evaluateRecordedCall(test, 'update_annotation', args).success).toBe(true);
+      const result = { applied: false, changeSet: { status: 'awaiting_approval' } };
+      expect(evaluateRecordedCall(test, 'update_annotation', args, true, 'completion', result).success).toBe(true);
+      expect(evaluateRecordedCall(test, 'update_annotation', args).success).toBe(false);
       expect(evaluateRecordedCall(test, 'update_annotation', args, false).success).toBe(false);
     }
     expect(
       evaluateRecordedCall(test, 'update_annotation', { identifier, updates: { product: updates.note } }).success
     ).toBe(false);
-    expect(test.verifyExecution({ applied: true, changeSet: { status: 'awaiting_approval' } })).toBe(false);
-    expect(test.verifyExecution({ applied: false, changeSet: { status: 'awaiting_approval' } })).toBe(true);
+    const alreadyApplied = { applied: true, changeSet: { status: 'awaiting_approval' } };
+    expect(
+      evaluateRecordedCall(test, 'update_annotation', { identifier, updates }, true, 'completion', alreadyApplied)
+        .success
+    ).toBe(false);
   });
 
   it('distinguishes the visible FASTA export from the whole-genome export', () => {
@@ -392,6 +397,40 @@ describe('benchmark contracts against the current tool registry', () => {
     });
     expect(entry.entry_info.uniprot_id).toBe('P0A6L2');
     expect(entry).not.toHaveProperty('protein_sequence');
+  });
+
+  it('scores the primer sequence resolved at execution and requires evidence from the matching calls', () => {
+    const test = suites.complex.getTests().find(candidate => candidate.id === 'primer_auto_complex_01');
+    const scorer = new StrictAutomaticEvaluator({
+      assessmentMode: 'completion',
+      requireExecutionForCompletion: true,
+      validateToolCall: adapter.validateToolCall.bind(adapter),
+    });
+    const sequence = 'ACGTACGTTGCAACGTACGT';
+    const calls = [
+      { call_id: 'design', tool_name: 'design_primers', parameters: { geneName: 'lacZ' } },
+      {
+        call_id: 'properties',
+        tool_name: 'calculate_primer_properties',
+        parameters: { sequence: '{design_primers.forward.sequence}' },
+      },
+      { call_id: 'binding', tool_name: 'find_primer_binding_sites', parameters: { sequence, maxMismatches: 2 } },
+    ];
+    const executions = [
+      { call_id: 'design', tool: 'design_primers', success: true, result: { forward: { sequence } } },
+      { call_id: 'properties', tool: 'calculate_primer_properties', success: true, resolvedParameters: { sequence } },
+      { call_id: 'binding', tool: 'find_primer_binding_sites', success: true },
+    ];
+    const evaluate = toolExecutions =>
+      scorer.evaluate(test, {
+        actualResult: { nativeFunctionCalls: calls },
+        llmInteractionData: { response: { toolExecutions } },
+      });
+    expect(evaluate(executions)).toMatchObject({ success: true, score: 15 });
+    expect(evaluate([{ ...executions[0], call_id: 'another-turn' }, ...executions.slice(1)]).success).toBe(false);
+    expect(
+      evaluate([{ ...executions[0], result: { error: 'No valid primer pair' } }, ...executions.slice(1)]).success
+    ).toBe(false);
   });
 
   function score(test, calls, mode = 'contract') {
