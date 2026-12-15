@@ -1,14 +1,45 @@
 'use strict';
 
+const path = require('node:path');
 const MicrobeGenomicsFunctions = require('../../src/renderer/modules/MicrobeGenomicsFunctions');
 const SequenceProcessing = require('../../src/renderer/modules/UnifiedSequenceProcessing');
 const GenomeAnalysisService = require('../../src/renderer/modules/chat/services/GenomeAnalysisService');
+const RestrictionDigestService = require('../../src/renderer/modules/chat/services/RestrictionDigestService');
 const { formatInterproDetails } = require('../../src/shared/protein-database');
+const { describeProjectActions } = require('../../src/shared/project-tool');
 const { buildContractToolResult } = require('./contract-tool-results');
 const registry = require('../../tools_registry/generated/tool-registry-manifest.json');
 
-function createBenchmarkFixtureState() {
-  return { views: ['original'], titles: new Map([['original', 'Original']]), activeViewId: 'original', nextViewId: 1 };
+function createBenchmarkFixtureState(test = {}) {
+  const closeView = test.id === 'view_auto_02';
+  return {
+    views: closeView ? ['original', 'temporary'] : ['original'],
+    titles: new Map([
+      ['original', 'Original'],
+      ['temporary', 'Benchmark temporary view'],
+    ]),
+    positions: new Map(),
+    savedViews: new Map(),
+    annotations: [],
+    activeViewId: closeView ? 'temporary' : 'original',
+    nextViewId: 1,
+    gels: new Map(),
+    plot: null,
+    visibleTracks: new Set(['genes', 'variants']),
+    tasks: new Map(
+      ['task_auto_02', 'task_auto_03'].includes(test.id)
+        ? [['seed', { id: 'seed', title: 'Benchmark checklist fixture', status: 'in_progress', progress: 0 }]]
+        : []
+    ),
+    highlights: ['nav_auto_15', 'nav_auto_16', 'nav_auto_17'].includes(test.id)
+      ? [{ id: 'hl_1', start: 110000, end: 112000, label: 'benchmark_focus' }]
+      : [],
+    queuedActions: ['edit_auto_07', 'edit_auto_08', 'edit_auto_09'].includes(test.id) ? 1 : 0,
+    blastResults: {
+      searchId: 'benchmark-hits',
+      hits: [99, 86, 97, 91, 94, 98, 90].map((identity, index) => ({ id: `benchmark-hit-${index + 1}`, identity })),
+    },
+  };
 }
 
 function runViewFixture(toolName, parameters, state) {
@@ -18,8 +49,18 @@ function runViewFixture(toolName, parameters, state) {
     const previous = state.activeViewId;
     state.views.push(viewId);
     state.titles.set(viewId, parameters.title || viewId);
+    if (parameters.start && parameters.end) {
+      state.positions.set(viewId, { start: parameters.start - 1, end: parameters.end });
+    }
     state.activeViewId = viewId;
-    return { success: true, viewId, view_id: viewId, previous_view_id: previous, viewIndex };
+    return {
+      success: true,
+      viewId,
+      view_id: viewId,
+      previous_view_id: previous,
+      viewIndex,
+      title: state.titles.get(viewId),
+    };
   }
   let viewId;
   if (parameters.view_id) viewId = parameters.view_id;
@@ -35,9 +76,11 @@ function runViewFixture(toolName, parameters, state) {
   }
   if (state.views.length < 2) return { success: false, error: 'Cannot close the last view' };
   state.views = state.views.filter(id => id !== viewId);
+  const closedTitle = state.titles.get(viewId);
   state.titles.delete(viewId);
+  state.positions.delete(viewId);
   if (state.activeViewId === viewId) state.activeViewId = state.views[0];
-  return { success: true, closed_view_id: viewId, active_view_id: state.activeViewId };
+  return { success: true, closed_view_id: viewId, closed_view_title: closedTitle, active_view_id: state.activeViewId };
 }
 
 /**
@@ -54,6 +97,221 @@ async function buildBenchmarkToolResult(toolName, parameters = {}, state = creat
 
 async function executeBenchmarkFixture(toolName, parameters, state) {
   switch (toolName) {
+    case 'clear_actions': {
+      const clearedActions = state.queuedActions;
+      state.queuedActions = 0;
+      return { success: true, clearedActions, remainingActions: 0 };
+    }
+    case 'clear_tasks':
+      state.tasks.clear();
+      return { success: true };
+    case 'highlight_region': {
+      const highlight = { ...parameters, id: 'hl_' + (state.highlights.length + 1) };
+      state.highlights.push(highlight);
+      return { success: true, highlight, count: state.highlights.length };
+    }
+    case 'list_highlights':
+      return { success: true, highlights: [...state.highlights], count: state.highlights.length };
+    case 'remove_highlight': {
+      const removed = state.highlights.filter(item =>
+        parameters.id !== undefined
+          ? item.id === parameters.id
+          : item.start === parameters.start && item.end === parameters.end
+      );
+      state.highlights = state.highlights.filter(item => !removed.includes(item));
+      return { success: removed.length > 0, removed, count: state.highlights.length };
+    }
+    case 'clear_highlights': {
+      const cleared = state.highlights.length;
+      state.highlights = [];
+      return { success: true, cleared, count: 0 };
+    }
+    case 'save_view_state': {
+      const viewState = { id: 'saved-' + (state.savedViews.size + 1), name: parameters.name };
+      state.savedViews.set(viewState.name, viewState);
+      return { success: true, viewState };
+    }
+    case 'restore_view_state':
+      return {
+        success: true,
+        viewState: state.savedViews.get(parameters.name) ?? { id: 'previous', name: parameters.name },
+      };
+    case 'list_annotations': {
+      if (!state.annotations.length) return buildContractToolResult(toolName, parameters);
+      const annotations = state.annotations.filter(
+        item =>
+          (!parameters.chromosome || item.chromosome === parameters.chromosome) &&
+          (!parameters.start || item.end >= parameters.start) &&
+          (!parameters.end || item.start <= parameters.end) &&
+          (!parameters.type || item.type === parameters.type)
+      );
+      return { success: true, annotations, count: annotations.length };
+    }
+    case 'create_annotation': {
+      const result = buildContractToolResult(toolName, parameters);
+      const featureId = result.featureId ?? result.annotation_id ?? result.id;
+      state.annotations.push({ ...parameters, id: featureId });
+      return { ...result, featureId };
+    }
+    case 'update_annotation':
+      return { success: true, applied: false, changeSet: { status: 'awaiting_approval' } };
+    case 'bulk_update_annotations':
+      return { success: true, applied: false, changeSets: [{ changeSet: { status: 'awaiting_approval' } }] };
+    case 'add_task': {
+      const result = buildContractToolResult(toolName, parameters);
+      const id = result.id ?? result.task_id;
+      const task = { ...parameters, id };
+      state.tasks.set(id, task);
+      return { success: true, id, task: { ...task } };
+    }
+    case 'update_task': {
+      const task = state.tasks.get(parameters.id);
+      if (!task) return { success: false, error: 'No fixture task with that ID' };
+      Object.assign(task, parameters);
+      if (task.status === 'completed' && parameters.progress === undefined) task.progress = 100;
+      return { success: true, task: { ...task } };
+    }
+    case 'delete_task':
+      return { success: state.tasks.delete(parameters.id) };
+    case 'list_tasks':
+      return {
+        success: true,
+        tasks: [...state.tasks.values()]
+          .filter(task => !parameters.status || task.status === parameters.status)
+          .map(task => ({ ...task })),
+      };
+    case 'get_track_status':
+      return { success: true, visibleTracks: [...state.visibleTracks] };
+    case 'toggle_track': {
+      const name = parameters.trackName ?? parameters.track_name;
+      const track = name === 'gc_content' ? 'gc' : name;
+      const visible =
+        parameters.visible ??
+        (parameters.action && parameters.action !== 'toggle'
+          ? parameters.action === 'show'
+          : !state.visibleTracks.has(track));
+      if (visible) state.visibleTracks.add(track);
+      else state.visibleTracks.delete(track);
+      return { success: true, track, visible };
+    }
+    case 'manage_project':
+      if (parameters.action === 'describe_actions') return describeProjectActions(parameters);
+      return { success: true, project: null, folder: '/', selection: { items: [], total: 0 } };
+    case 'list_action_topics':
+      return {
+        success: true,
+        topics: [{ id: 'pcr_overview', title: 'PCR and Mutagenesis Tutorial Video' }],
+        ...(parameters.include_workspace && { workspace: { open: false, tabs: [] } }),
+      };
+    case 'open_action_topic':
+      return { success: true, topic: { id: parameters.id }, pane: parameters.pane };
+    case 'list_action_reports':
+      return { success: true, count: 0, reports: [] };
+    case 'list_action_test_runs':
+      return { success: true, runs: [] };
+    case 'toggle_circular_genome_plotter':
+      state.plot = parameters.action === 'open' ? { radius: 300, showTicks: false } : null;
+      return { success: true, new_state: state.plot ? 'open' : 'closed' };
+    case 'set_circular_genome_settings':
+      state.plot = { ...state.plot, ...parameters };
+      return { success: true, state: 'open', settings: { ...state.plot } };
+    case 'get_circular_genome_settings':
+      return state.plot
+        ? { success: true, state: 'open', settings: { ...state.plot } }
+        : { success: true, state: 'closed' };
+    case 'list_genome_tabs':
+      return { success: true, tabCount: 1, tabs: [{ windowId: 'genome-fixture' }], currentWindowId: 'genome-fixture' };
+    case 'virtual_digest':
+      if (parameters.sequence) return new RestrictionDigestService(null, null).virtualDigest(parameters);
+      return buildContractToolResult(toolName, parameters);
+    case 'simulate_gel_electrophoresis': {
+      const gelWindowId = parameters.gelWindowId ?? `gel-fixture-${state.gels.size + 1}`;
+      const prior = state.gels.get(gelWindowId);
+      if (parameters.gelWindowId && !prior) return { success: false, error: 'Unknown fixture gel' };
+      const { fragments, ...settings } = parameters;
+      const fragmentSizes = fragments
+        ? fragments.map(fragment => fragment.length ?? fragment).sort((a, b) => b - a)
+        : prior?.fragmentSizes;
+      if (!fragmentSizes?.length) return { success: false, error: 'Expected fragment data' };
+      const result = {
+        gelPercentage: 1,
+        showLadder: true,
+        ...prior,
+        ...settings,
+        gelWindowId,
+        fragmentSizes,
+        gelWindow: 'open',
+      };
+      state.gels.set(gelWindowId, result);
+      return { success: true, ...result };
+    }
+    case 'toggle_gel_electrophoresis': {
+      if (parameters.action === 'list') return { success: true, windows: [...state.gels.values()] };
+      const gel = state.gels.get(parameters.gelWindowId);
+      if (!gel) return { success: false, error: 'Unknown fixture gel' };
+      const new_state = parameters.action === 'close' ? 'closed' : 'open';
+      state.gels.set(gel.gelWindowId, { ...gel, gelWindow: new_state });
+      return { success: true, gelWindowId: gel.gelWindowId, new_state };
+    }
+    case 'capture_snapshot': {
+      const filePath =
+        parameters.save === false
+          ? null
+          : (parameters.filePath ??
+            parameters.file_path ??
+            parameters.outputPath ??
+            parameters.output_path ??
+            parameters.savePath ??
+            parameters.save_path ??
+            parameters.filename ??
+            parameters.fileName ??
+            null);
+      return {
+        success: true,
+        target: parameters.target,
+        mode: parameters.target === 'visible_tracks' ? 'visible' : (parameters.mode ?? 'full'),
+        filePath,
+        fileName: filePath ? path.basename(filePath) : null,
+        format: parameters.format ?? 'png',
+        imageDataEncoding: parameters.returnImageData ? 'base64' : undefined,
+      };
+    }
+    case 'blast_detect_sequence_type': {
+      const type = /^[ATGCRYSWKMBDHVN]+$/i.test(parameters.sequence) ? 'dna' : 'protein';
+      return { success: true, type, recommendedBlastType: type === 'protein' ? 'blastp' : 'blastn' };
+    }
+    case 'blast_create_protein_db_from_genome':
+      return { success: true, database: { name: parameters.dbName, type: 'prot' } };
+    case 'blast_create_quick_db_for_current_genome': {
+      const { genomeName = 'fixture-genome', createNucleotide = true, createProtein = true } = parameters;
+      return {
+        success: true,
+        databases: {
+          ...(createNucleotide && { nucleotide: { name: genomeName, type: 'nucl' } }),
+          ...(createProtein && {
+            protein: { name: createNucleotide ? `${genomeName}_protein` : genomeName, type: 'prot' },
+          }),
+        },
+      };
+    }
+    case 'blast_filter_results': {
+      const input = parameters.results ?? state.blastResults;
+      if (parameters.searchId && parameters.searchId !== input.searchId) {
+        return { success: false, error: 'Unknown search' };
+      }
+      const hits = input.hits
+        .filter(hit => hit.identity >= (parameters.minIdentity ?? 0))
+        .slice(0, parameters.maxHits ?? input.hits.length);
+      state.blastResults = { ...input, hits };
+      return { success: true, originalHits: input.hits.length, filteredHits: hits.length, results: state.blastResults };
+    }
+    case 'blast_export_results':
+      return {
+        success: parameters.searchId === undefined || parameters.searchId === state.blastResults.searchId,
+        searchId: state.blastResults.searchId,
+        format: parameters.format ?? 'tsv',
+        filePath: parameters.outputPath ?? null,
+      };
     case 'list_views':
       return {
         success: true,
@@ -63,6 +321,7 @@ async function executeBenchmarkFixture(toolName, parameters, state) {
           viewId,
           index,
           title: state.titles.get(viewId),
+          position: state.positions.get(viewId),
           isActive: state.activeViewId === viewId,
         })),
       };

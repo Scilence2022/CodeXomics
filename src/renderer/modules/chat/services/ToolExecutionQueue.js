@@ -372,6 +372,10 @@ class ToolExecutionQueue {
 
       try {
         executionParameters = chat.resolveToolParameterReferences(recordedParameters, referenceContext);
+        const resolvedParameters =
+          chat.benchmarkAutomationActive && chat.toolParametersContainReferences(recordedParameters)
+            ? chat.cloneToolParameters(executionParameters)
+            : null;
         const executionStart = Date.now();
         const result = await chat.executeToolByName(tool.tool_name, executionParameters);
         const explicitFailure = result && typeof result === 'object' && result.success === false;
@@ -386,6 +390,11 @@ class ToolExecutionQueue {
           error: explicitFailure ? result.error || result.message || 'Tool reported an unsuccessful result' : null,
           executionTime,
         };
+        if (resolvedParameters) {
+          // Preserve just the effective arguments of reference calls for benchmark scoring.
+          // The transcript continues to replay the model's original arguments.
+          Object.defineProperty(toolResult, 'resolvedParameters', { value: resolvedParameters });
+        }
         toolResults.push(toolResult);
         if (toolResult.success) {
           referenceContext.push(toolResult);

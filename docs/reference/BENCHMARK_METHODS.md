@@ -10,7 +10,7 @@ The in-app harness captures tool calls and results across the current request's 
 
 ## Test Suite Design
 
-The current source defines 143 Automatic Simple cases and 29 Automatic Complex cases. The simple suite covers operations such as gene search, sequence retrieval, and navigation. The complex suite covers multi-step workflows. Manual cases use a separate human-scored workflow. [Running tests](../user-guides/USER_GUIDE.md#benchmark-testing)
+The current source defines 153 Automatic Simple cases and 34 Automatic Complex cases. The simple suite covers operations such as gene search, sequence retrieval, and navigation. The complex suite covers multi-step workflows. Manual cases use a separate human-scored workflow. [Running tests](../user-guides/USER_GUIDE.md#benchmark-testing)
 
 ## Test Execution Protocol
 
@@ -44,47 +44,55 @@ A request may contain several function-calling rounds. `ChatManager` records eac
 
 ## Evaluation Methodology
 
-The in-app benchmark scores with the **task-completion-execution** tier: it
-asks whether the observed plan completed the task, not whether it matched one
-hand-written oracle byte for byte. An automatic case passes only when all of
-the following hold:
+The in-app benchmark uses the **task-completion-execution** tier. Under
+`strict-automatic-v5`, a passing automatic case must satisfy these checks.
 
-1. The current request produced an authoritative structured tool call.
-2. Every expected capability is covered by a matching or explicitly equivalent
-   tool. This tier matches required calls across the request without requiring
-   the oracle's order. A repeated check still needs a distinct call for each
-   expected occurrence.
-3. Expected concrete arguments match an accepted parameter shape. An omitted
-   argument satisfies a concrete expectation when the tool's registered default
-   supplies the expected value. For example, `navigate_to_position` accepts
-   `position` or a start-only call for a centered jump.
-4. Every call satisfies the current registered JSON Schema.
-5. Every expected call completed successfully, except tests explicitly marked
-   call-only.
-6. Extra calls are tolerated when they are read-only, a repeat the case permits,
-   or the documented follow-up of a required workflow
-   step (for example `execute_actions` after a queued edit, or
-   `export_genbank_format` repeating the file `execute_actions` already
-   writes). Explicitly showing the Reads track is also allowed after a matching
-   successful reads import. Other unexpected state-changing calls still fail.
+1. Each requested step has its own structured call with valid arguments. The
+   scorer accepts documented equivalents and defaults when they produce the
+   requested effect. A start-only navigation must center on the requested point.
+2. Ordered workflows respect their dependencies. Independent steps can exchange
+   places within their group. For example, two views may open in either order,
+   and the call to list them must follow both.
+3. Each required call succeeds. Cases that specify result checks also require
+   the recorded fields to match, including their types. Where a later step
+   uses an earlier result, the scorer compares the actual input to the field
+   from the matching earlier call. A literal placeholder earns no credit.
+4. All calls pass schema validation. Extra read-only checks and a small set of
+   explicitly allowed follow-ups are accepted. An unexpected write can fail a
+   case even if the requested steps succeeded.
+5. Cases marked `assertCallOnly` evaluate the submitted calls without running
+   the tools. For example, the edit queue case tests submitting an export for
+   human review. Running it requires a person to approve the queue, even with
+   automatic saving enabled.
 
-Text mentions, inferred calls, stale tracker entries, and debug-log matches earn no credit. Failed cases may receive diagnostic partial scores, but the pass flag remains strict.
-
-The **native-function-contract** and **real-tool-execution** diagnostic tiers
-check the expected sequence and argument contract more strictly. The offline
-audit reports these tiers before the task-completion rescore.
+The offline **native-function-contract** tier checks the calls against the
+declared sequence and uses deterministic fixture results for dependencies and
+outcome assertions. The offline task-completion audit permits the same
+equivalent calls as the in-app scorer. Neither offline tier proves that an
+operation succeeded in the application.
 
 ## Scoring and Statistical Analysis
 
-Diagnostic partial scores never determine the pass flag. Native-contract diagnostics weight expected tool coverage at 45%, arguments at 35%, and Schema validity at 20%. Real-execution diagnostics weight tool coverage at 35%, arguments at 25%, Schema validity at 15%, observed execution at 10%, and successful execution at 15%. A test only passes when every strict condition for its assessment tier succeeds. Unexpected calls cannot earn bonuses.
+Each expected step carries equal weight within its case. For execution cases,
+15% rewards an observed call, 15% a valid schema, 30% correct arguments with
+a valid schema, and 40% successful execution with the required arguments and
+effects. For contract cases the corresponding weights are 20% for observation,
+20% for schema validity and 60% for valid arguments and required outcomes.
+The scorer multiplies the mean step credit by the case maximum and rounds
+down. Failed cases are capped one point below the maximum.
 
-Aggregate performance metrics are calculated at the suite and overall levels. Strict accuracy is the percentage of tests whose pass flag is true; it is not a threshold over partial score. Average partial score remains a diagnostic measure and must be reported separately from strict accuracy. Contract-only and real-execution results are separate assessment tiers and must not be combined into one accuracy figure.
+Accuracy uses the pass flag. Report partial scores separately and compare
+runs only within the same scoring version, assessment tier and harness mode.
+Rescoring rejects reports that mix harness modes. Historical reports without
+a recorded mode are labeled unknown.
 
 ## Quality Control and Validation
 
-To ensure benchmark reliability, we implemented multiple quality control measures throughout the testing process. Each test execution is validated for completion status, checking that the LLM response was received within the timeout period and that all expected execution phases were reached. The system automatically detects and flags anomalous results such as tests receiving zero points when execution data indicates successful tool usage, triggering manual review of the evaluation logic. Inter-rater reliability for manual tests is established through independent scoring by two domain experts, with disagreements resolved through consensus discussion.
-
-The benchmark framework underwent extensive validation using known-good test cases where expected outcomes were predetermined through manual analysis. We verified that the tool detection mechanism correctly identifies tools across all three rounds, that the evaluation priority system appropriately weighs different evidence types, and that the scoring algorithm produces consistent results across repeated executions. Edge cases such as malformed LLM responses, timeout conditions, and partial task completion were specifically tested to ensure robust error handling and appropriate score attribution.
+The regression suite checks all automatic cases against the tool registry,
+replays Simple cases with fixture results and exercises Complex cases with
+known-good and incomplete workflows. Negative tests cover wrong coordinates,
+misordered steps, incorrect result references, unexpected writes, missing
+evidence and failed executions.
 
 ## User Interface and Visualization
 

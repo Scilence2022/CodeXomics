@@ -4,7 +4,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { loadAutomaticTests, BENCHMARK_SCOPE } = require('./lib/automatic-benchmark');
+const { failEvaluation, loadAutomaticTests, BENCHMARK_SCOPE } = require('./lib/automatic-benchmark');
 const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const ChatManager = require('../src/renderer/modules/ChatManager.js');
@@ -119,7 +119,7 @@ function buildSummary(model, records, startedAt, completedAt, runOptions = {}) {
   };
   return {
     schema_version: '1.0',
-    scorer: 'strict-automatic-v3',
+    scorer: StrictAutomaticEvaluator.scoringMode,
     app_commit: runOptions.appCommit,
     registry_sha256: runOptions.registryDigest,
     assessment_tier: 'native-function-contract',
@@ -173,7 +173,7 @@ function selectFixtureTools(test, adapter) {
 async function evaluateTest(test, model, adapter, evaluators, runOptions = {}) {
   const { contract, completion } = evaluators;
   const { selected, tools } = selectFixtureTools(test, adapter);
-  const state = createBenchmarkFixtureState();
+  const state = createBenchmarkFixtureState(test);
   const messages = [
     {
       role: 'system',
@@ -264,11 +264,17 @@ async function evaluateTest(test, model, adapter, evaluators, runOptions = {}) {
           success: result.success,
           result,
         });
+        const resultEvidence = contract.getResultEvidence(test, {
+          tool_name: toolName,
+          result,
+          success: result.success,
+        });
         calls.push({
           tool_name: toolName,
           parameters,
           schema_valid: validation.valid,
           ...(viewEffect && { viewEffect }),
+          ...(resultEvidence && { resultEvidence }),
         });
         messages.push({
           role: 'tool',
@@ -326,13 +332,11 @@ async function evaluateTest(test, model, adapter, evaluators, runOptions = {}) {
   const evaluation = contract.evaluate(test, testResult);
   const completionEvaluation = completion.evaluate(test, testResult);
   if (productionParity && !test.assertCallOnly && termination !== 'final_response') {
-    completionEvaluation.success = false;
-    completionEvaluation.errors.push('The model did not finish with a final response');
+    failEvaluation(completionEvaluation, 'The model did not finish with a final response');
   }
   if (apiError || truncatedTurns > 0) {
     for (const result of [evaluation, completionEvaluation]) {
-      result.success = false;
-      result.errors.unshift(apiError || 'Model output was truncated');
+      failEvaluation(result, apiError || 'Model output was truncated');
     }
   }
   return {

@@ -63,7 +63,25 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
       await expect(service.execute(tool, { changeSetId: 'cs-test' })).rejects.toThrow('Curator confirmation');
     }
     for (const tool of ['execute_actions', 'action_execute_actions']) {
-      await expect(service.execute(tool, { auto_save: false })).rejects.toThrow('requires auto_save: true');
+      for (const auto_save of [true, false]) {
+        await expect(service.execute(tool, { auto_save })).rejects.toThrow('requires interactive approval');
+      }
+    }
+  });
+
+  it('records unexpected model calls without side effects in a call-only case', async () => {
+    const service = new ToolExecutionService(
+      {},
+      {
+        benchmarkAutomationActive: true,
+        callOnlyTools: new Set(['execute_actions']),
+      }
+    );
+    service._dispatch = () => {
+      throw new Error('Unexpected dispatch');
+    };
+    for (const tool of ['execute_actions', 'clear_actions']) {
+      await expect(service.execute(tool, {})).resolves.toMatchObject({ callOnly: true, executed: false });
     }
   });
 

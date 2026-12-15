@@ -217,6 +217,7 @@ describe('benchmark runtime hardening', () => {
   it('persists tool failure reasons in interaction records', () => {
     const framework = readSource('src/renderer/modules/LLMBenchmarkFramework.js');
 
-    expect(framework).toContain('error: execution.error ? String(execution.error).substring(0, 300) : null');
+    expect(framework).toContain('const error = execution.error || execution.result?.error');
+    expect(framework).toContain('error: error ? String(error).substring(0, 300) : null');
   });
 });

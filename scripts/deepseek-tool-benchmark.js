@@ -4,7 +4,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { loadAutomaticTests, BENCHMARK_SCOPE } = require('./lib/automatic-benchmark');
+const { failEvaluation, loadAutomaticTests, BENCHMARK_SCOPE } = require('./lib/automatic-benchmark');
 const crypto = require('crypto');
 const ChatManager = require('../src/renderer/modules/ChatManager.js');
 const DynamicToolsSnapshotAdapter = require('../src/renderer/modules/DynamicToolsSnapshotAdapter.js');
@@ -164,7 +164,7 @@ function buildSummary(options, records, startedAt, completedAt) {
   };
   return {
     schema_version: '1.0',
-    scorer: 'strict-automatic-v3',
+    scorer: StrictAutomaticEvaluator.scoringMode,
     assessment_tier: 'native-function-contract',
     provider: 'deepseek',
     model: options.model,
@@ -205,7 +205,7 @@ function buildSummary(options, records, startedAt, completedAt) {
 
 async function evaluateTest(test, options, adapter, evaluator) {
   const productionParity = options.productionParity === true;
-  const state = createBenchmarkFixtureState();
+  const state = createBenchmarkFixtureState(test);
   const selected = adapter.selectRelevantTools(test.instruction, {}, CANDIDATE_LIMIT);
   const tools = selected
     .map(tool => adapter.toNativeFunctionTool(tool))
@@ -320,11 +320,17 @@ async function evaluateTest(test, options, adapter, evaluator) {
           success: result.success,
           result,
         });
+        const resultEvidence = evaluator.getResultEvidence(test, {
+          tool_name: toolName,
+          result,
+          success: result.success,
+        });
         calls.push({
           tool_name: toolName,
           parameters,
           schema_valid: validation.valid,
           ...(viewEffect && { viewEffect }),
+          ...(resultEvidence && { resultEvidence }),
         });
         messages.push({
           role: 'tool',
@@ -382,8 +388,7 @@ async function evaluateTest(test, options, adapter, evaluator) {
     },
   });
   if (apiError || truncatedTurns > 0) {
-    evaluation.success = false;
-    evaluation.errors.unshift(apiError || 'Model output was truncated');
+    failEvaluation(evaluation, apiError || 'Model output was truncated');
   }
   return {
     test_id: test.id,

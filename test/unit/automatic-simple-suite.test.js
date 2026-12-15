@@ -44,6 +44,134 @@ describe('AutomaticSimpleSuite', () => {
     suite = new AutomaticSimpleSuiteClass();
   });
 
+  it('prepares an isolated edit queue for individual runs and restores it after setup failure', async () => {
+    const actions = [{ id: 'original' }];
+    const clipboard = { source: 'previous' };
+    const manager = {
+      actions,
+      clipboard,
+      genomeBrowser: { currentChromosome: 'fixture' },
+      async copySequence() {
+        this.actions.push({ id: 'copy' });
+        this.clipboard = { source: 'test' };
+        return { success: true };
+      },
+      updateActionListUI() {},
+      updateStats() {},
+      notifyActionsTrackUpdate() {},
+    };
+    window.actionManager = manager;
+    try {
+      for (const id of ['edit_auto_02', 'edit_auto_07', 'edit_auto_09']) {
+        const test = suite.getTests().find(item => item.id === id);
+        const cleanups = [];
+        await test.setup({ deferCleanup: fn => cleanups.push(fn) });
+        expect(manager.actions).toHaveLength(id === 'edit_auto_02' ? 0 : 1);
+        expect(manager.clipboard.source).toBe('test');
+        if (id === 'edit_auto_07') expect(test.assertCallOnly).toBe(true);
+        manager.actions.length = 0;
+        cleanups[0]();
+        expect(manager.actions).toBe(actions);
+        expect(manager.clipboard).toBe(clipboard);
+        expect(actions).toEqual([{ id: 'original' }]);
+      }
+      manager.copySequence = async () => {
+        throw new Error('fixture unavailable');
+      };
+      const cleanups = [];
+      await expect(suite.prepareEditQueue({ deferCleanup: fn => cleanups.push(fn) }, { queued: true })).rejects.toThrow(
+        'fixture unavailable'
+      );
+      cleanups[0]();
+      expect(manager.actions).toBe(actions);
+      expect(manager.clipboard).toBe(clipboard);
+    } finally {
+      delete window.actionManager;
+    }
+  });
+
+  it('only cleans up views created by the test and returns to the starting view', () => {
+    const views = new Map([
+      ['first', {}],
+      ['active', {}],
+    ]);
+    const manager = {
+      views,
+      activeViewId: 'active',
+      createNewView() {
+        views.set('seed', {});
+        return 'seed';
+      },
+      switchToView(id) {
+        this.activeViewId = id;
+      },
+      closeView(id) {
+        views.delete(id);
+      },
+    };
+    const cleanups = [];
+    suite.prepareViews(
+      {
+        chatManager: {
+          app: { viewManager: manager },
+          getLastExecutionData: () => ({
+            toolResults: [{ tool: 'open_new_view', success: true, result: { viewId: 'opened' } }],
+          }),
+        },
+        deferCleanup: fn => cleanups.push(fn),
+      },
+      { seed: true, startOnFirst: true }
+    );
+    expect(manager.activeViewId).toBe('first');
+    views.set('opened', {});
+    views.set('unrelated', {});
+    cleanups[0]();
+    expect(manager.activeViewId).toBe('active');
+    expect([...views.keys()]).toEqual(['first', 'active', 'unrelated']);
+  });
+
+  it('isolates tasks and highlights when clearing either collection', async () => {
+    const tasks = [{ title: 'original' }];
+    const highlights = [{ start: 3, end: 5 }];
+    const task = {
+      tasks,
+      isCollapsed: true,
+      panelVisibilityOverride: false,
+      updateUI() {},
+      async addTask(item) {
+        this.tasks.push(item);
+        this.isCollapsed = false;
+        return { success: true };
+      },
+    };
+    const app = {
+      highlights,
+      highlightManager: {
+        addHighlight(item) {
+          app.highlights.push(item);
+        },
+        renderHighlights() {},
+      },
+    };
+    const cleanups = [];
+    const context = { chatManager: { app, services: { task } }, deferCleanup: fn => cleanups.push(fn) };
+    for (const id of ['task_auto_03', 'nav_auto_17']) {
+      await suite
+        .getTests()
+        .find(item => item.id === id)
+        .setup(context);
+    }
+    expect(task.tasks[0].title).toBe('Benchmark checklist fixture');
+    expect(app.highlights[0].label).toBe('benchmark_focus');
+    task.tasks.length = app.highlights.length = 0;
+    for (const cleanup of cleanups.reverse()) cleanup();
+    expect(task.tasks).toBe(tasks);
+    expect(task.isCollapsed).toBe(true);
+    expect(tasks).toHaveLength(1);
+    expect(app.highlights).toBe(highlights);
+    expect(highlights).toHaveLength(1);
+  });
+
   describe('Initialization and Config', () => {
     it('should initialize suite metadata correctly', () => {
       expect(suite.getName()).toBe('Automatic Simple Tests');
@@ -87,10 +215,8 @@ describe('AutomaticSimpleSuite', () => {
 
     it('should resolve default directory fallback and build paths correctly', () => {
       // Custom default directory fallback check
-      expect(suite.getDefaultDirectory()).toBe('/Users/song/Documents/Genome-AI-Studio-Projects/test_data/');
-      expect(suite.buildFilePath('ECOLI.gbk')).toBe(
-        '/Users/song/Documents/Genome-AI-Studio-Projects/test_data/ECOLI.gbk'
-      );
+      expect(suite.getDefaultDirectory()).toBe('./test_data/');
+      expect(suite.buildFilePath('ECOLI.gbk')).toBe('./test_data/ECOLI.gbk');
 
       // Set custom directory
       suite.setConfiguration({ defaultDirectory: '/custom/dir' });

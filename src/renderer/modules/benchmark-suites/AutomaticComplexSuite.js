@@ -227,6 +227,22 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
     });
   }
 
+  preserveGelWindows({ chatManager, deferCleanup }) {
+    const service = chatManager.services.gel;
+    const existing = new Set(service.gelWindows.keys());
+    deferCleanup(() => {
+      for (const { tool, result } of chatManager.getLastExecutionData()?.toolResults || []) {
+        const id = result?.gelWindowId;
+        if (tool !== 'simulate_gel_electrophoresis' || !id || existing.has(id)) continue;
+        const entry = service.gelWindows.get(id);
+        if (!entry) continue;
+        service.setGelWindowVisibility({ action: 'close', gelWindowId: id });
+        entry.modal.remove();
+        service.gelWindows.delete(id);
+      }
+    });
+  }
+
   /**
    * Initialize automatic complex test cases
    */
@@ -261,6 +277,8 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
           }
         },
         expectedResult: {
+          requireToolOrder: true,
+          orderInsensitiveTools: ['load_reads_file', 'load_variant_file', 'load_wig_tracks'],
           tool_sequence: ['load_genome_file', 'load_reads_file', 'load_variant_file', 'load_wig_tracks'],
           parameters: [
             {
@@ -293,6 +311,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction: 'Navigate to region 1230000 to 1300000 and then zoom in 10x to see the features.',
         expectedResult: {
+          requireToolOrder: true,
           tool_sequence: ['navigate_to_position', 'zoom_in'],
           parameters: [
             {
@@ -319,7 +338,16 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Navigate to 110000-112000, highlight that region with label benchmark_focus, list highlights, remove that highlight, clear all remaining highlights, save the current view as "benchmark smoke view", navigate away to 130000-131000, restore the saved view named "benchmark smoke view", and bookmark 120000-121000 as "Test bookmark".',
+        setup: context => this.prepareHighlights(context),
         expectedResult: {
+          requireToolOrder: true,
+          verifyResultReferences: true,
+          resultAssertions: [
+            { step: 2, path: 'highlights', includes: { start: 110000, end: 112000, label: 'benchmark_focus' } },
+            { step: 3, path: 'count', equals: 0 },
+            { step: 4, path: 'count', equals: 0 },
+            { step: 7, path: 'viewState.id', equals: '{save_view_state.viewState.id}' },
+          ],
           tool_sequence: [
             'navigate_to_position',
             'highlight_region',
@@ -345,7 +373,10 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
             // remove_highlight identifies its target either by the id list_highlights just
             // returned or by the literal coordinates; the instruction lists highlights first,
             // so the id form is the expected path and must score as correct.
-            this.anyOfParameters({ id: '<highlight_id>' }, { start: 110000, end: 112000 }),
+            this.anyOfParameters(
+              { id: '{highlight_region.highlight.id}' },
+              { id: this.schemaDefault(null), start: 110000, end: 112000 }
+            ),
             {},
             {
               name: 'benchmark smoke view',
@@ -378,7 +409,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         category: 'file_export',
         complexity: 'complex',
         evaluation: 'automatic',
-        instruction: `Please perform the following tasks in order: 1) Export sequences in FASTA format to file: ${this.buildFilePath('exported_files/exported_sequences.fasta')}; 2) Export data in GenBank format to file: ${this.buildFilePath('exported_files/exported_data.gbk')}; 3) Export GFF3 annotation format to file: ${this.buildFilePath('exported_files/exported_annotations.gff3')}; 4) Export features in BED format to file: ${this.buildFilePath('exported_files/exported_features.bed')}; 5) Export coding sequences as FASTA format to file: ${this.buildFilePath('exported_files/exported_cds.fasta')}; 6) Export protein sequences in FASTA format to file: ${this.buildFilePath('exported_files/exported_proteins.fasta')}; `,
+        instruction: `Create a reproducible export bundle for the loaded genome: 1) Export sequences in FASTA format to file: ${this.buildFilePath('exported_files/exported_sequences.fasta')}; 2) Export data in GenBank format to file: ${this.buildFilePath('exported_files/exported_data.gbk')}; 3) Export GFF3 annotation format to file: ${this.buildFilePath('exported_files/exported_annotations.gff3')}; 4) Export features in BED format to file: ${this.buildFilePath('exported_files/exported_features.bed')}; 5) Export coding sequences as FASTA format to file: ${this.buildFilePath('exported_files/exported_cds.fasta')}; 6) Export protein sequences in FASTA format to file: ${this.buildFilePath('exported_files/exported_proteins.fasta')}; `,
         expectedResult: {
           tool_sequence: [
             'export_fasta_sequence',
@@ -435,6 +466,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction: `Navigate to region 100000 to 120000, then export the current visible view as FASTA to file: ${this.buildFilePath('exported_files/current_view_region.fasta')} with coordinates included.`,
         expectedResult: {
+          requireToolOrder: true,
           tool_sequence: ['navigate_to_position', 'export_current_view_fasta'],
           parameters: [
             {
@@ -462,12 +494,18 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction: `Capture a visible tracks screenshot to ${this.buildFilePath('exported_files/benchmark_tracks_review.png')}, then open that image file for review.`,
         expectedResult: {
+          requireToolOrder: true,
+          resultAssertions: [
+            { step: 0, path: 'fileName', equals: 'benchmark_tracks_review.png' },
+            { step: 0, path: 'mode', equals: 'visible' },
+            { step: 0, path: 'format', equals: 'png' },
+          ],
           tool_sequence: ['capture_snapshot', 'open_image_file'],
           parameters: [
             {
-              mode: 'visible',
               filePath: this.buildFilePath('exported_files/benchmark_tracks_review.png'),
-              ...this.anyOfParameters({ target: 'visible_tracks' }, { target: 'tracks' }),
+              save: this.schemaDefault(true),
+              ...this.anyOfParameters({ target: 'visible_tracks' }, { target: 'tracks', mode: 'visible' }),
             },
             {
               filePath: this.buildFilePath('exported_files/benchmark_tracks_review.png'),
@@ -483,21 +521,51 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
       // UI INTERACTION TASKS - Automatic + Complex
       {
         id: 'ui_auto_01',
-        name: 'Open Five New Views',
-        type: 'function_call',
+        name: 'Open Two Named Comparison Views',
+        type: 'workflow',
         category: 'ui_interaction',
         complexity: 'complex',
         evaluation: 'automatic',
-        instruction: 'Open Five new views.',
+        instruction:
+          'In the current genome tab, open one view named Benchmark upstream at 100000–101000 and another named Benchmark downstream at 104000–105000. Then list the views.',
+        setup: context => this.prepareViews(context),
         expectedResult: {
-          tool_name: 'open_new_view',
-          parameters: {},
-          expectedViewsIncrease: 5,
+          tool_sequence: ['open_new_view', 'open_new_view', 'list_views'],
+          orderInsensitiveTools: ['open_new_view'],
+          verifyResultReferences: true,
+          requireToolOrder: true,
+          parameters: [
+            { title: 'Benchmark upstream', start: 100000, end: 101000 },
+            { title: 'Benchmark downstream', start: 104000, end: 105000 },
+            {},
+          ],
+          resultAssertions: [
+            { step: 0, path: 'title', equals: 'Benchmark upstream' },
+            { step: 1, path: 'title', equals: 'Benchmark downstream' },
+            // list_views returns the stored half-open, zero-based position.
+            {
+              step: 2,
+              path: 'views',
+              includes: {
+                viewId: '{open_new_view#1.viewId}',
+                title: 'Benchmark upstream',
+                position: { start: 99999, end: 101000 },
+              },
+            },
+            {
+              step: 2,
+              path: 'views',
+              includes: {
+                viewId: '{open_new_view#2.viewId}',
+                title: 'Benchmark downstream',
+                position: { start: 103999, end: 105000 },
+              },
+            },
+          ],
         },
-        maxScore: 5,
-        bonusScore: 0,
+        maxScore: 10,
         timeout: 60000,
-        evaluator: this.evaluateMultipleViewOpeningCall.bind(this),
+        evaluator: this.evaluateWorkflowCall.bind(this),
       },
 
       {
@@ -509,6 +577,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Open a new view, switch to the newly opened view, then close that view to return to the original analysis context.',
+        setup: context => this.prepareViews(context, { startOnFirst: true }),
         expectedResult: {
           tool_sequence: ['open_new_view', 'switch_to_view', 'close_view'],
           parameters: [{}, { view_id: '{open_new_view.view_id}' }, {}],
@@ -530,6 +599,10 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         category: 'sequence_analysis',
         complexity: 'complex',
         evaluation: 'automatic',
+        setup: async ({ chatManager }) => {
+          const position = await chatManager.navigateToPosition({ start: 110000, end: 112000 });
+          if (!position.success) throw new Error(position.error);
+        },
         instruction: `Calculate the GC content for the current view region and then export the region features to a BED file named '${this.buildFilePath('exported_files/region_features.bed')}'.`,
         expectedResult: {
           tool_sequence: ['calc_region_gc', 'export_bed_format'],
@@ -588,6 +661,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         instruction:
           'Retrieve the coding sequence for the lacZ gene, translate that coding sequence in reading frame 1, and calculate the molecular weight of the translated protein sequence.',
         expectedResult: {
+          verifyResultReferences: true,
           tool_sequence: ['get_coding_sequence', 'translate_dna', 'calculate_molecular_weight'],
           requireToolOrder: true,
           parameters: [
@@ -618,8 +692,11 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         complexity: 'complex',
         evaluation: 'automatic',
         instruction:
-          'Navigate to 100000-101000, then Get the current visible DNA sequence, calculate its entropy, compute its reverse complement, and translate the same DNA sequence in reading frame 1.',
+          'Navigate to 100000-101000, then retrieve that interval’s DNA sequence, calculate its entropy, compute its reverse complement, and translate the same DNA sequence in reading frame 1.',
         expectedResult: {
+          verifyResultReferences: true,
+          orderInsensitiveTools: ['calculate_entropy', 'reverse_complement', 'translate_dna'],
+          requireToolOrder: true,
           tool_sequence: [
             'navigate_to_position',
             'get_sequence',
@@ -671,7 +748,6 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         maxScore: 5,
         bonusScore: 1,
         timeout: 20000,
-        earlyReturn: true,
         evaluator: this.evaluateBasicFunctionCall.bind(this),
       },
 
@@ -701,11 +777,14 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         name: 'Simulate Gel Electrophoresis',
         type: 'workflow',
         category: 'restriction',
-        complexity: 'simple',
+        complexity: 'complex',
         evaluation: 'automatic',
         instruction:
-          'Run virtual_digest of current viewing region with EcoRI and HindIII, then simulate agarose gel electrophoresis to visualize the digest fragments on a 1% gel with 1kb ladder.',
+          'Digest the DNA in the current view with EcoRI and HindIII. Show the resulting fragment sizes on a 1% agarose gel with a 1 kb ladder.',
+        setup: context => this.preserveGelWindows(context),
         expectedResult: {
+          verifyResultReferences: true,
+          requireToolOrder: true,
           tool_sequence: ['virtual_digest', 'simulate_gel_electrophoresis'],
           parameters: [
             {
@@ -729,11 +808,14 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         name: 'Gel with Lambda Ladder and EtBr Stain',
         type: 'workflow',
         category: 'restriction',
-        complexity: 'simple',
+        complexity: 'complex',
         evaluation: 'automatic',
         instruction:
           'Perform a virtual digest of current viewing region with NotI and SalI, then run gel electrophoresis on a 0.8% agarose gel with lambda HindIII ladder and ethidium bromide stain.',
+        setup: context => this.preserveGelWindows(context),
         expectedResult: {
+          verifyResultReferences: true,
+          requireToolOrder: true,
           tool_sequence: ['virtual_digest', 'simulate_gel_electrophoresis'],
           parameters: [
             {
@@ -762,7 +844,10 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Find EcoRI restriction sites in the current region, perform a virtual digest with EcoRI and HindIII, then run gel electrophoresis to visualize the fragments with methylene blue stain.',
+        setup: context => this.preserveGelWindows(context),
         expectedResult: {
+          verifyResultReferences: true,
+          requireToolOrder: true,
           tool_sequence: ['find_restriction_sites', 'virtual_digest', 'simulate_gel_electrophoresis'],
           parameters: [
             { enzyme: 'EcoRI' },
@@ -784,12 +869,16 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         complexity: 'complex',
         evaluation: 'automatic',
         instruction:
-          "Create a new custom regulatory annotation named 'regulatory_region_A' on chromosome 'U00096' spanning start position 150000 to end position 150500, then update its note description to 'Highly conserved regulatory region', and list all annotations in that region to verify.",
+          "Create a new custom regulatory annotation named 'regulatory_region_A' on chromosome 'U00096' spanning start position 150000 to end position 150500, then propose an annotation update for review setting its GenBank note to 'Highly conserved regulatory region', and list all annotations in that region to verify.",
         expectedResult: {
+          verifyResultReferences: true,
+          requireToolOrder: true,
           tool_sequence: ['create_annotation', 'update_annotation', 'list_annotations'],
-          // Listing is a read-only lookup: models legitimately list first to resolve the
-          // identifier they need for the update, so its position must not decide the score.
-          orderInsensitiveTools: ['list_annotations'],
+          resultAssertions: [
+            { step: 1, path: 'changeSet.status', equals: 'awaiting_approval' },
+            { step: 1, path: 'applied', equals: false },
+            { step: 2, path: 'annotations.*.id', includes: '{create_annotation.featureId}' },
+          ],
           parameters: [
             {
               name: 'regulatory_region_A',
@@ -802,7 +891,10 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
               // create_annotation hands back the minted featureId, and
               // update_annotation resolves it exactly like the name, so a
               // model that chains the returned id is equally correct.
-              ...this.anyOfParameters({ identifier: 'regulatory_region_A' }, { identifier: '<created_annotation_id>' }),
+              ...this.anyOfParameters(
+                { identifier: 'regulatory_region_A' },
+                { identifier: '{create_annotation.featureId}' }
+              ),
               updates: {
                 // The app aliases description onto the note qualifier (see the
                 // bulk-update workflow comment), so either field name writes
@@ -834,10 +926,16 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         complexity: 'complex',
         evaluation: 'automatic',
         instruction:
-          "Create a temporary CDS annotation named 'benchmark_bulk_gene' at 160000-160900, bulk update that annotation to set its description to 'Bulk benchmark annotation', get its annotation history, and then list annotations in that region.",
+          "Create a temporary CDS annotation named 'benchmark_bulk_gene' at 160000-160900, submit a bulk annotation update for review setting its note to 'Bulk benchmark annotation', get its annotation history, and then list annotations in that region.",
         expectedResult: {
+          verifyResultReferences: true,
+          requireToolOrder: true,
           tool_sequence: ['create_annotation', 'bulk_update_annotations', 'get_annotation_history', 'list_annotations'],
-          orderInsensitiveTools: ['list_annotations'],
+          resultAssertions: [
+            { step: 1, path: 'changeSets.0.changeSet.status', equals: 'awaiting_approval' },
+            { step: 1, path: 'applied', equals: false },
+            { step: 3, path: 'annotations.*.id', includes: '{create_annotation.featureId}' },
+          ],
           parameters: [
             {
               name: 'benchmark_bulk_gene',
@@ -854,7 +952,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
                   // is as correct as one that repeats the name.
                   ...this.anyOfParameters(
                     { identifier: 'benchmark_bulk_gene' },
-                    { identifier: '<created_annotation_id>' }
+                    { identifier: '{create_annotation.featureId}' }
                   ),
                   updates: {
                     // _normaliseUpdateField aliases description onto the note qualifier, so both
@@ -871,7 +969,10 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
             // accepts the gene name; a model that chains the create_annotation
             // result is as correct as one that repeats the literal name.
             {
-              ...this.anyOfParameters({ identifier: 'benchmark_bulk_gene' }, { identifier: '<created_annotation_id>' }),
+              ...this.anyOfParameters(
+                { identifier: 'benchmark_bulk_gene' },
+                { identifier: '{create_annotation.featureId}' }
+              ),
             },
             {
               start: 160000,
@@ -907,6 +1008,13 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         },
         expectedResult: {
           tool_sequence: ['get_track_status', 'toggle_track', 'toggle_track', 'get_track_status'],
+          requireToolOrder: true,
+          resultAssertions: [
+            { step: 0, path: 'visibleTracks', excludes: 'gc' },
+            { step: 0, path: 'visibleTracks', includes: 'variants' },
+            { step: 3, path: 'visibleTracks', includes: 'gc' },
+            { step: 3, path: 'visibleTracks', excludes: 'variants' },
+          ],
           // Showing GC and hiding Variants are independent; either order satisfies the task.
           orderInsensitiveTools: ['toggle_track'],
           parameters: [
@@ -936,13 +1044,23 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         complexity: 'complex',
         evaluation: 'automatic',
         instruction:
-          'Clear existing checklist tasks, add a task titled "Benchmark complex task" as in_progress with progress 10, list in-progress tasks, update that task to completed with progress 100, delete that task, and list all tasks again.',
+          'Add "Benchmark complex task" to the checklist, mark it in progress at 10%, and list the in-progress tasks. Mark the same task complete, delete it, and list the checklist again.',
+        setup: context => this.prepareChecklist(context),
         expectedResult: {
-          tool_sequence: ['clear_tasks', 'add_task', 'list_tasks', 'update_task', 'delete_task', 'list_tasks'],
-          parameters: [
+          verifyResultReferences: true,
+          requireToolOrder: true,
+          tool_sequence: ['add_task', 'list_tasks', 'update_task', 'delete_task', 'list_tasks'],
+          resultAssertions: [
             {
-              confirm: this.schemaDefault(true),
+              step: 1,
+              path: 'tasks',
+              equals: [{ id: '{add_task.id}', title: 'Benchmark complex task', status: 'in_progress', progress: 10 }],
             },
+            { step: 2, path: 'task.status', equals: 'completed' },
+            { step: 2, path: 'task.progress', equals: 100 },
+            { step: 4, path: 'tasks', equals: [] },
+          ],
+          parameters: [
             {
               title: 'Benchmark complex task',
               status: 'in_progress',
@@ -954,7 +1072,6 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
             {
               id: '{add_task.id}',
               status: 'completed',
-              progress: 100,
             },
             {
               id: '{add_task.id}',
@@ -978,6 +1095,8 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         instruction:
           "Retrieve the UniProt entry details for human protein p53 using accession ID 'P04637', download its AlphaFold 3D structure, and then open the returned AlphaFold structure in the interactive 3D protein viewer using cartoon representation.",
         expectedResult: {
+          verifyResultReferences: true,
+          requireToolOrder: true,
           tool_sequence: ['get_uniprot_entry', 'fetch_alphafold_structure', 'open_protein_viewer'],
           parameters: [
             {
@@ -1051,6 +1170,8 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction: `Create a protein-only quick BLAST database for the currently loaded E. coli genome using genome label 'Ecoli_protein' when the tool supports it, then list the available BLAST databases to verify, and run a local blastp search against the created or listed local protein database for the query sequence 'MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ'.`,
         expectedResult: {
+          requireToolOrder: true,
+          verifyResultReferences: true,
           tool_sequence: [
             ['blast_create_quick_db_for_current_genome', 'blast_create_protein_db_from_genome'],
             'blast_list_databases',
@@ -1074,7 +1195,10 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
             {
               sequence: 'MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ',
               blastType: 'blastp',
-              database: '<created_protein_database>',
+              ...this.anyOfParameters(
+                { database: '{blast_create_quick_db_for_current_genome.databases.protein.name}' },
+                { database: '{blast_create_protein_db_from_genome.database.name}' }
+              ),
             },
           ],
         },
@@ -1093,6 +1217,8 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction: `Export the current visible genomic region to ${this.buildFilePath('exported_files/benchmark_blast_input.fasta')}, create a nucleotide BLAST database named benchmark_view_nucl from that FASTA file, validate the database, list databases, and then delete benchmark_view_nucl with confirmation.`,
         expectedResult: {
+          requireToolOrder: true,
+          resultAssertions: [{ step: 2, path: 'valid', equals: true }],
           tool_sequence: [
             'export_current_view_fasta',
             'blast_create_database',
@@ -1127,47 +1253,47 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
 
       {
         id: 'blast_auto_complex_04',
-        name: 'BLAST Search Filter and Export Workflow',
+        name: 'Filter and Export a Saved BLAST Result',
         type: 'workflow',
         category: 'blast',
         complexity: 'complex',
         evaluation: 'automatic',
-        // A 21 bp query against nt legitimately returns no significant hits, and models then
-        // reported the workflow as finished after two tools. Filtering and exporting an empty
-        // hit set are well-defined, so the instruction requires both steps either way.
-        instruction: `Detect the type of sequence ATGAAAGCGCTGAAAGCGCTG, run blast_search against nt with blastn and max 5 targets, filter the BLAST results to hits with at least 90 percent identity and at most 5 hits, then export the BLAST results as CSV to ${this.buildFilePath('exported_files/benchmark_blast_results.csv')}. Always run the filter and export steps on the search results, including when the search returns zero hits - an empty filtered set and a header-only CSV are the expected outcome in that case.`,
+        instruction: `The current BLAST result is a benchmark fixture. Keep only hits with at least 90 percent identity, up to five hits, and export the filtered table as CSV to ${this.buildFilePath('exported_files/benchmark_blast_results.csv')}.`,
+        setup: ({ chatManager, deferCleanup }) => {
+          const manager = chatManager.app.blastManager;
+          if (!manager) throw new Error('BLAST result manager is unavailable.');
+          const { searchResults, currentResults } = manager;
+          deferCleanup(() => Object.assign(manager, { searchResults, currentResults }));
+          const fixture = {
+            searchId: 'benchmark-hits',
+            hits: [99, 86, 97, 91, 94, 98, 90].map((identity, index) => ({
+              id: `benchmark-hit-${index + 1}`,
+              identity,
+            })),
+          };
+          Object.assign(manager, { searchResults: fixture, currentResults: fixture });
+        },
         expectedResult: {
-          tool_sequence: ['blast_detect_sequence_type', 'blast_search', 'blast_filter_results', 'blast_export_results'],
+          tool_sequence: ['blast_filter_results', 'blast_export_results'],
+          requireToolOrder: true,
+          resultAssertions: [
+            { step: 0, path: 'originalHits', equals: 7 },
+            { step: 0, path: 'filteredHits', equals: 5 },
+            { step: 1, path: 'searchId', equals: 'benchmark-hits' },
+            { step: 1, path: 'format', equals: 'csv' },
+          ],
           parameters: [
-            {
-              sequence: 'ATGAAAGCGCTGAAAGCGCTG',
-            },
-            {
-              sequence: 'ATGAAAGCGCTGAAAGCGCTG',
-              blastType: this.schemaDefault('blastn'),
-              database: 'nt',
-              maxTargets: 5,
-            },
             {
               minIdentity: 90,
               maxHits: 5,
+              results: this.schemaDefault(null),
+              searchId: this.schemaDefault('benchmark-hits'),
             },
-            {
-              format: 'csv',
-              outputPath: this.buildFilePath('exported_files/benchmark_blast_results.csv'),
-            },
+            { format: 'csv', outputPath: this.buildFilePath('exported_files/benchmark_blast_results.csv') },
           ],
         },
-        maxScore: 15,
-        bonusScore: 3,
-        timeout: 180000,
-        earlyReturn: true,
-        // Scored on the four-step workflow the model plans, not on the NCBI
-        // side effect: blast_search against nt is an online call that can be
-        // blocked by the user's network (NCBI returns 403/empty replies from
-        // some regions), which would otherwise starve the filter/export steps.
-        // Same policy as the online-BLAST and internet-download call-only tests.
-        assertCallOnly: true,
+        maxScore: 10,
+        timeout: 60000,
         evaluator: this.evaluateWorkflowCall.bind(this),
       },
 
@@ -1179,19 +1305,27 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         complexity: 'complex',
         evaluation: 'automatic',
         instruction:
-          "Design primers for the 'lacZ' gene, then calculate the properties (like melting temperature) of the designed primer sequence 'ATGACCATGATTACGGATTCACT', and search for its binding sites in the current genome with a mismatch tolerance of 2.",
+          'Design a PCR primer pair for lacZ. Use the forward primer from that pair to calculate its melting temperature and GC content and to look for binding sites near lacZ in the current view, allowing up to two mismatches.',
+        setup: async ({ chatManager }) => {
+          const result = await chatManager.zoomToGene({ geneName: 'lacZ' });
+          if (result?.success === false || result?.error) throw new Error(result.error);
+        },
         expectedResult: {
+          verifyResultReferences: true,
+          requireToolOrder: true,
+          orderInsensitiveTools: ['calculate_primer_properties', 'find_primer_binding_sites'],
           tool_sequence: ['design_primers', 'calculate_primer_properties', 'find_primer_binding_sites'],
           parameters: [
             {
               geneName: 'lacZ',
             },
             {
-              sequence: 'ATGACCATGATTACGGATTCACT',
+              sequence: '{design_primers.forward.sequence}',
             },
             {
-              sequence: 'ATGACCATGATTACGGATTCACT',
+              sequence: '{design_primers.forward.sequence}',
               maxMismatches: 2,
+              templateSequence: this.schemaDefault(null),
             },
           ],
         },
@@ -1211,6 +1345,10 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         instruction:
           'Design primers to amplify the lysC gene, including 50bp of upstream sequence to capture the RBS. Then save both designed primers once each to the Primer library with their returned oligo sequences, binding coordinates and strands. Then navigate to a region around lysC and toggle on the primer track.',
         expectedResult: {
+          verifyResultReferences: true,
+          requireToolOrder: true,
+          allowRepeatedCalls: false,
+          orderInsensitiveTools: ['save_primer'],
           tool_sequence: [
             'design_primers',
             'save_primer',
@@ -1218,6 +1356,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
             ['jump_to_gene', 'zoom_to_gene', 'navigate_to_position'],
             'toggle_track',
           ],
+          resultAssertions: [{ step: 4, path: 'visible', equals: true }],
           parameters: [
             {
               geneName: 'lysC',
@@ -1229,7 +1368,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
               start: '{design_primers.forward.genomicStart}',
               end: '{design_primers.forward.genomicEnd}',
               sequence: '{design_primers.forward.sequence}',
-              strand: '-',
+              strand: '{design_primers.forward.strand}',
             },
             {
               name: '<primer_name>',
@@ -1237,15 +1376,15 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
               start: '{design_primers.reverse.genomicStart}',
               end: '{design_primers.reverse.genomicEnd}',
               sequence: '{design_primers.reverse.sequence}',
-              strand: '+',
+              strand: '{design_primers.reverse.strand}',
             },
             {
               ...this.anyOfParameters(
                 { geneName: 'lysC' },
                 {
                   chromosome: '{design_primers.target.chromosome}',
-                  start: '{design_primers.target.start}',
-                  end: '{design_primers.target.end}',
+                  start: '{design_primers.target.regionStart}',
+                  end: '{design_primers.target.regionEnd}',
                 }
               ),
             },
@@ -1257,6 +1396,186 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         },
         maxScore: 15,
         bonusScore: 3,
+        timeout: 90000,
+        evaluator: this.evaluateWorkflowCall.bind(this),
+      },
+      {
+        id: 'gel_auto_complex_05',
+        name: 'Update and Close a Specific Gel Window',
+        type: 'workflow',
+        category: 'restriction',
+        complexity: 'complex',
+        evaluation: 'automatic',
+        instruction:
+          'Open a 1% agarose gel with 1500 bp and 600 bp fragments in a lane called Benchmark A. Open a second gel for a 900 bp fragment in a lane called Benchmark B. Change only Benchmark A to 1.5% agarose and hide its ladder, then close Benchmark A. Leave Benchmark B open.',
+        setup: context => this.preserveGelWindows(context),
+        expectedResult: {
+          tool_sequence: [
+            'simulate_gel_electrophoresis',
+            'simulate_gel_electrophoresis',
+            'simulate_gel_electrophoresis',
+            'toggle_gel_electrophoresis',
+          ],
+          requireToolOrder: true,
+          allowRepeatedCalls: false,
+          verifyResultReferences: true,
+          parameters: [
+            { fragments: [1500, 600], laneLabel: 'Benchmark A', gelPercentage: this.schemaDefault(1) },
+            { fragments: [900], laneLabel: 'Benchmark B' },
+            { gelWindowId: '{simulate_gel_electrophoresis#1.gelWindowId}', gelPercentage: 1.5, showLadder: false },
+            { action: 'close', gelWindowId: '{simulate_gel_electrophoresis#1.gelWindowId}' },
+          ],
+          resultAssertions: [
+            { step: 1, path: 'gelWindow', equals: 'open' },
+            { step: 2, path: 'fragmentSizes', equals: [1500, 600] },
+            { step: 2, path: 'laneLabel', equals: 'Benchmark A' },
+            { step: 2, path: 'gelPercentage', equals: 1.5 },
+            { step: 2, path: 'showLadder', equals: false },
+            { step: 3, path: 'new_state', equals: 'closed' },
+          ],
+        },
+        maxScore: 15,
+        timeout: 90000,
+        evaluator: this.evaluateWorkflowCall.bind(this),
+      },
+      {
+        id: 'circular_auto_complex_01',
+        name: 'Configure Circular Genome Plotter',
+        type: 'workflow',
+        category: 'ui_interaction',
+        complexity: 'complex',
+        evaluation: 'automatic',
+        instruction:
+          'Open the Circular Genome Plotter for this genome. Set the radius to 360 px and show the ticks. Read back the plot settings to confirm both changes before closing the plotter.',
+        setup: async ({ chatManager, deferCleanup }) => {
+          const ui = chatManager.services.ui;
+          const prior = await ui.getCircosSettings({});
+          if (!prior.success) throw new Error(prior.error);
+          deferCleanup(async () => {
+            await ui.toggleCircosGenomePlotter({ action: prior.state === 'open' ? 'open' : 'close' });
+            if (prior.state === 'open') {
+              const { radius, showTicks } = prior.settings;
+              await ui.setCircosSettings({ radius, showTicks });
+            }
+          });
+        },
+        expectedResult: {
+          tool_sequence: [
+            'toggle_circular_genome_plotter',
+            'set_circular_genome_settings',
+            'get_circular_genome_settings',
+            'toggle_circular_genome_plotter',
+          ],
+          requireToolOrder: true,
+          allowRepeatedCalls: false,
+          parameters: [{ action: 'open' }, { radius: 360, showTicks: true }, {}, { action: 'close' }],
+          resultAssertions: [
+            { step: 0, path: 'new_state', equals: 'open' },
+            { step: 2, path: 'settings.radius', equals: 360 },
+            { step: 2, path: 'settings.showTicks', equals: true },
+            { step: 3, path: 'new_state', equals: 'closed' },
+          ],
+        },
+        maxScore: 15,
+        timeout: 90000,
+        evaluator: this.evaluateWorkflowCall.bind(this),
+      },
+      {
+        id: 'actions_auto_complex_01',
+        name: 'Find a Topic and Open its Reports Pane',
+        type: 'workflow',
+        category: 'system',
+        complexity: 'complex',
+        evaluation: 'automatic',
+        instruction:
+          'Find PCR and Mutagenesis Tutorial Video in the Actions reference, open its Reports pane, and list only the Markdown reports for that topic.',
+        expectedResult: {
+          tool_sequence: ['list_action_topics', 'open_action_topic', 'list_action_reports'],
+          requireToolOrder: true,
+          verifyResultReferences: true,
+          parameters: [
+            { query: 'PCR and Mutagenesis Tutorial Video' },
+            { id: '{list_action_topics.topics.0.id}', pane: 'reports' },
+            { id: '{list_action_topics.topics.0.id}', format: 'md' },
+          ],
+        },
+        maxScore: 10,
+        timeout: 60000,
+        evaluator: this.evaluateWorkflowCall.bind(this),
+      },
+      {
+        id: 'project_auto_complex_01',
+        name: 'Discover File Filters and Read Project Selection',
+        type: 'workflow',
+        category: 'file_operations',
+        complexity: 'complex',
+        evaluation: 'automatic',
+        instruction:
+          'In Project Manager, find out which file-list filters are available, then report the active project, current folder, and up to five selected file IDs. Leave the selection as it is.',
+        expectedResult: {
+          tool_sequence: ['manage_project', 'manage_project'],
+          requireToolOrder: true,
+          allowRepeatedCalls: false,
+          parameters: [
+            { action: 'describe_actions', operation: 'list_files' },
+            { action: 'state', limit: 5 },
+          ],
+          resultAssertions: [{ step: 0, path: 'items.0.action', equals: 'list_files' }],
+        },
+        maxScore: 10,
+        timeout: 60000,
+        evaluator: this.evaluateWorkflowCall.bind(this),
+      },
+      {
+        id: 'nav_auto_complex_03',
+        name: 'Distinguish Genome Tabs from Views',
+        type: 'workflow',
+        category: 'navigation',
+        complexity: 'complex',
+        evaluation: 'automatic',
+        instruction:
+          'List the open genome tabs, then list the browser views within the current genome tab. Keep the current genome tab and view active.',
+        expectedResult: {
+          requireToolOrder: true,
+          tool_sequence: ['list_genome_tabs', 'list_views'],
+          parameters: [{}, {}],
+        },
+        maxScore: 10,
+        timeout: 30000,
+        evaluator: this.evaluateWorkflowCall.bind(this),
+      },
+      {
+        id: 'file_auto_complex_03',
+        name: 'Capture Tracks Behind a Floating Gel',
+        type: 'workflow',
+        category: 'file_operations',
+        complexity: 'complex',
+        evaluation: 'automatic',
+        instruction: `Open a 1% gel with a 900 bp sample. With the gel window still open, save an unobstructed PNG of the visible genome tracks to ${this.buildFilePath('exported_files/benchmark_tracks_clean.png')}. Then close just that gel window.`,
+        setup: context => this.preserveGelWindows(context),
+        expectedResult: {
+          tool_sequence: ['simulate_gel_electrophoresis', 'capture_snapshot', 'toggle_gel_electrophoresis'],
+          requireToolOrder: true,
+          verifyResultReferences: true,
+          parameters: [
+            { fragments: [900], gelPercentage: this.schemaDefault(1) },
+            {
+              format: this.schemaDefault('png'),
+              filePath: this.buildFilePath('exported_files/benchmark_tracks_clean.png'),
+              save: this.schemaDefault(true),
+              ...this.anyOfParameters({ target: 'visible_tracks' }, { target: 'tracks', mode: 'visible' }),
+            },
+            { action: 'close', gelWindowId: '{simulate_gel_electrophoresis.gelWindowId}' },
+          ],
+          resultAssertions: [
+            { step: 0, path: 'gelWindow', equals: 'open' },
+            { step: 1, path: 'fileName', equals: 'benchmark_tracks_clean.png' },
+            { step: 1, path: 'format', equals: 'png' },
+            { step: 1, path: 'mode', equals: 'visible' },
+            { step: 2, path: 'new_state', equals: 'closed' },
+          ],
+        },
+        maxScore: 15,
         timeout: 90000,
         evaluator: this.evaluateWorkflowCall.bind(this),
       },

@@ -1,6 +1,6 @@
 class ChatViewService {
   static async openNewView(chat, params) {
-    const { chromosome, start, end, position, title, geneName } = params;
+    const { start, end, position, title, geneName } = params;
 
     console.log('🔧 [ChatManager] openNewView called with params:', params);
 
@@ -45,7 +45,9 @@ class ChatViewService {
         } else {
           throw new Error(`Gene '${geneName}' not found`);
         }
-      } else if (chromosome) {
+      } else if (params.chromosome || start !== undefined || end !== undefined || position !== undefined) {
+        const chromosome = params.chromosome || genomeBrowser.currentChromosome;
+        if (!chromosome) throw new Error('A loaded chromosome is required for a position-based view');
         // Open view for specific position
         let finalStart = start;
         let finalEnd = end;
@@ -86,7 +88,8 @@ class ChatViewService {
             Number.isFinite(currentPosition.start) &&
             Number.isFinite(currentPosition.end)
           ) {
-            finalStart = currentPosition.start;
+            // The view stores a zero-based start. createViewForPosition accepts one-based input.
+            finalStart = currentPosition.start + 1;
             finalEnd = currentPosition.end;
             console.log(`[ChatManager] openNewView chromosome-only: using current view ${finalStart}-${finalEnd}`);
           }

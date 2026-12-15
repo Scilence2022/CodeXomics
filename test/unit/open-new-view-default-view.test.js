@@ -24,9 +24,24 @@ describe('ChatManager.openNewView', () => {
 
     const result = await manager.openNewView({ chromosome: 'U00096', title: 'Temporary Analysis View' });
 
-    expect(createViewForPosition).toHaveBeenCalledWith('U00096', 123, 456, 'Temporary Analysis View');
+    expect(createViewForPosition).toHaveBeenCalledWith('U00096', 124, 456, 'Temporary Analysis View');
     expect(result.success).toBe(true);
     expect(result.viewId).toBe('view-9');
+  });
+
+  it('opens a coordinate-only request on the current chromosome, without cloning the old range', async () => {
+    const createViewForPosition = vi.fn(() => 'view-2');
+    window.genomeBrowser = {
+      currentSequence: { chr: 'A'.repeat(1000) },
+      currentChromosome: 'chr',
+      currentPosition: { start: 0, end: 100 },
+      viewManager: { createViewForPosition },
+    };
+    const manager = Object.create(ChatManager.prototype);
+    await manager.openNewView({ title: 'Comparison', start: 550, end: 700 });
+    expect(createViewForPosition).toHaveBeenCalledWith('chr', 550, 700, 'Comparison');
+    await manager.openNewView({ chromosome: 'chr', title: 'First base' });
+    expect(createViewForPosition).toHaveBeenCalledWith('chr', 1, 100, 'First base');
   });
 
   it('still rejects a chromosome that is not loaded', async () => {

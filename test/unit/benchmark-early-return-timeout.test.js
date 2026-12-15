@@ -46,6 +46,7 @@ describe('earlyReturn tests that outlive their timeout', () => {
   const blastTest = {
     id: 'blast_auto_05',
     earlyReturn: true,
+    assertCallOnly: true,
     expectedResult: { tool_name: 'blast_sequence_from_region' },
   };
 
@@ -96,6 +97,7 @@ describe('earlyReturn tests that outlive their timeout', () => {
     const workflowTest = {
       id: 'blast_auto_03',
       earlyReturn: true,
+      assertCallOnly: true,
       expectedResult: { tool_sequence: ['blast_create_quick_db_for_current_genome', 'blast_search_local'] },
     };
 
@@ -107,6 +109,7 @@ describe('earlyReturn tests that outlive their timeout', () => {
     const workflowTest = {
       id: 'blast_auto_03',
       earlyReturn: true,
+      assertCallOnly: true,
       expectedResult: { tool_sequence: ['blast_create_quick_db_for_current_genome', 'blast_search_local'] },
     };
 

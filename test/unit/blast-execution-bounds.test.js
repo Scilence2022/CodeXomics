@@ -140,7 +140,7 @@ describe('call-only benchmark mode', () => {
   const source = readSource('src/renderer/modules/chat/services/ToolExecutionService.js');
 
   it('short-circuits before dispatch for tools in the call-only set', () => {
-    expect(source).toMatch(/if \(this\.chatManager\?\.callOnlyTools\?\.has\(toolName\)\) \{/);
+    expect(source).toMatch(/if \(recordingOnly \|\| this\.chatManager\?\.callOnlyTools\?\.has\(toolName\)\) \{/);
     expect(source).toMatch(/callOnly: true/);
     expect(source).toMatch(/executed: false/);
     // Must be decided before the tool is dispatched.
@@ -176,9 +176,11 @@ describe('the two BLAST benchmark tests assert on the call', () => {
     expect(currentRegion.slice(0, 1200)).toMatch(/assertCallOnly: true/);
   });
 
-  it('names the expected tool in the ambiguous quick-db instruction', () => {
+  it('asks for both database types in a single operation', () => {
     const quickDb = source.slice(source.indexOf("id: 'blast_auto_03'"), source.indexOf("id: 'blast_auto_04'"));
-    expect(quickDb).toMatch(/using blast_create_quick_db_for_current_genome/);
+    expect(quickDb).toMatch(/both nucleotide and protein local BLAST databases.*in one operation/);
+    expect(quickDb).toMatch(/createNucleotide: this.schemaDefault\(true\)/);
+    expect(quickDb).toMatch(/createProtein: this.schemaDefault\(true\)/);
   });
 });
 

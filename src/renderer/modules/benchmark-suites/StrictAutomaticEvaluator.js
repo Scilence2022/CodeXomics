@@ -19,6 +19,8 @@
  * to audit whether failures are genuine task failures or oracle strictness.
  */
 class StrictAutomaticEvaluator {
+  static scoringMode = 'strict-automatic-v5';
+
   constructor(options = {}) {
     this.validateToolCall = options.validateToolCall || (() => ({ valid: true, errors: [] }));
     this.assessmentMode = options.assessmentMode || 'execution';
@@ -101,15 +103,6 @@ class StrictAutomaticEvaluator {
     this.completionParameterAlternatives = {
       switch_to_view: { viewId: ['viewName', 'viewIndex'] },
       blast_create_quick_db_for_current_genome: { dbName: ['genomeName'] },
-      // navigate_to_position documents both spellings: `position` centers a
-      // 2kb window, and a start-only call centers the same way. A schema-valid
-      // call with either key completes "navigate to position N".
-      navigate_to_position: { position: ['start'], start: ['position'] },
-      // export_bed_format documents both `export_range` and an explicit
-      // region (start_position/end_position); a schema-valid region call
-      // completes "export the current view region" just like export_range.
-      // The grouped alternative requires both coordinate keys to be present.
-      export_bed_format: { exportRange: [['startPosition', 'endPosition']] },
     };
 
     // Read-only tools never mutate state, so an extra call to one of them does
@@ -153,6 +146,8 @@ class StrictAutomaticEvaluator {
         'get_benchmark_status',
         'get_dna_marker_info',
         'get_interpro_entry_details',
+        'list_genome_tabs',
+        'list_views',
         'list_available_tools',
         'list_annotations',
         'list_annotation_changesets',
@@ -203,6 +198,7 @@ class StrictAutomaticEvaluator {
 
   isReadOnlyTool(toolName, parameters = {}) {
     const name = this.normalizeToolName(toolName);
+    if (name === 'manage_project') return ['describe_actions', 'state', 'list_files'].includes(parameters.action);
     if (name === 'find_gene_by_name' && this.normalizeParameters(parameters).navigateToGene === true) return false;
     return this.readOnlyToolNames.has(name);
   }
@@ -360,7 +356,109 @@ class StrictAutomaticEvaluator {
 
   isToolResultReference(value) {
     if (typeof value !== 'string') return false;
-    return /^\{\{?\s*[A-Za-z][\w.-]*(?:\[[^\]]+\])?(?:\.[A-Za-z_$][\w$-]*(?:\[[^\]]+\])?)+\s*\}?\}$/.test(value.trim());
+    return (
+      this.parseResultReference(value) !== null ||
+      /^\{\{?\s*[A-Za-z][\w.-]*(?:\[[^\]]+\])?(?:\.[A-Za-z_$][\w$-]*(?:\[[^\]]+\])?)+\s*\}?\}$/.test(value.trim())
+    );
+  }
+
+  parseResultReference(value) {
+    if (typeof value !== 'string') return null;
+    const match = value.match(/^\{(\w+)(?:#([1-9]\d*))?\.([\w.]+)\}$/);
+    return match ? { tool: match[1], occurrence: match[2] ? Number(match[2]) : null, path: match[3] } : null;
+  }
+
+  resultReferences(value) {
+    if (value && typeof value === 'object') {
+      return Object.values(value).flatMap(item => this.resultReferences(item));
+    }
+    const reference = this.parseResultReference(value);
+    return reference ? [reference] : [];
+  }
+
+  resultValue(result, path) {
+    // Project just the requested field of each row, e.g. annotations.*.id.
+    const [listPath, column] = path.split('.*.');
+    if (column) {
+      const rows = this.resultValue(result, listPath);
+      return Array.isArray(rows) ? rows.map(row => this.resultValue(row, column)) : undefined;
+    }
+    const value = path.split('.').reduce((parent, key) => parent?.[key], result);
+    // The gel accepts fragment objects or equivalent sizes and sorts the bands.
+    if (path === 'fragmentDetails') return this.fragmentSizes(value);
+    return value;
+  }
+
+  fragmentSizes(fragments) {
+    if (!Array.isArray(fragments) || fragments.length === 0) return undefined;
+    const sizes = fragments.map(fragment => (typeof fragment === 'number' ? fragment : fragment?.length));
+    return sizes.every(size => Number.isSafeInteger(size) && size > 0) ? sizes.sort((a, b) => a - b) : undefined;
+  }
+
+  getResultEvidence(test, execution) {
+    if (execution?.success === false || execution?.result?.success === false) return null;
+    if (execution?.resultEvidence) return execution.resultEvidence;
+    const expected = test?.expectedResult || {};
+    const tool = execution?.tool_name ?? execution?.tool ?? execution?.toolName;
+    if (!tool || !execution?.result) return null;
+
+    const paths = new Set(tool === 'toggle_track' ? ['visible'] : []);
+    if (expected.verifyResultReferences) {
+      for (const reference of this.resultReferences([expected.parameters, expected.resultAssertions])) {
+        if (this.toolMatches(tool, reference.tool)) paths.add(reference.path);
+      }
+    }
+    const expectedTools = this.getExpectedTools(test);
+    for (const { step, path } of expected.resultAssertions || []) {
+      if (this.toolMatches(tool, expectedTools[step])) paths.add(path);
+    }
+    if (!paths.size) return null;
+    const fields = {};
+    for (const path of paths) {
+      const value = this.resultValue(execution.result, path);
+      if (value !== undefined) fields[path] = value;
+    }
+    return fields;
+  }
+
+  referenceResolver(calls, priorMatches, actualIndex) {
+    return ({ tool, occurrence, path }) => {
+      const sources = priorMatches.filter(
+        match =>
+          match.parametersMatch &&
+          match.executionSuccess !== false &&
+          match.actualIndex < actualIndex &&
+          this.callMatchesTool(calls[match.actualIndex], tool)
+      );
+      const source = occurrence === null ? sources.at(-1) : sources[occurrence - 1];
+      return source ? calls[source.actualIndex].resultEvidence?.[path] : undefined;
+    };
+  }
+
+  // Results are typed tool outputs. Argument coercions (e.g. null -> 0,
+  // "hide" -> false, case-insensitive names) are not evidence of an effect.
+  resultMatches(actual, expected, resolveReference) {
+    const reference = resolveReference && this.parseResultReference(expected);
+    if (reference) {
+      const bound = resolveReference(reference);
+      return bound != null && bound !== '' && Object.is(actual, bound);
+    }
+    if (Array.isArray(expected)) {
+      return (
+        Array.isArray(actual) &&
+        actual.length === expected.length &&
+        expected.every((value, index) => this.resultMatches(actual[index], value, resolveReference))
+      );
+    }
+    if (expected && typeof expected === 'object') {
+      return (
+        !!actual &&
+        typeof actual === 'object' &&
+        !Array.isArray(actual) &&
+        Object.entries(expected).every(([key, value]) => this.resultMatches(actual[key], value, resolveReference))
+      );
+    }
+    return Object.is(actual, expected);
   }
 
   isPlaceholder(value) {
@@ -428,8 +526,33 @@ class StrictAutomaticEvaluator {
 
   valuesMatch(actual, expected, context = {}) {
     const expectedValue = this.isSchemaDefault(expected) ? expected.benchmarkDefaultValue : expected;
+    const reference = context.resolveReference && this.parseResultReference(expectedValue);
+    if (reference) {
+      const value = context.resolveReference(reference);
+      if (value === undefined || value === null || this.isPlaceholder(actual)) return false;
+      if (reference.path === 'fragmentDetails') {
+        const sizes = this.fragmentSizes(actual);
+        return sizes !== undefined && this.valuesMatch(sizes, value);
+      }
+      if (typeof value === 'string' && /(?:sequence|dna|protein)$/i.test(context.parameterKey || '')) {
+        return typeof actual === 'string' && actual.replace(/\s/g, '').toUpperCase() === value.toUpperCase();
+      }
+      return Object.is(actual, value);
+    }
     if (this.isPlaceholder(expectedValue)) return this.isConcreteContextValue(actual, expectedValue);
     if (Object.is(actual, expectedValue)) return true;
+    if (context.toolName === 'simulate_gel_electrophoresis' && context.parameterKey === 'fragments') {
+      const sizes = this.fragmentSizes(actual);
+      const expectedSizes = this.fragmentSizes(expectedValue);
+      return sizes !== undefined && expectedSizes !== undefined && this.valuesMatch(sizes, expectedSizes);
+    }
+    if (context.toolName === 'virtual_digest' && context.parameterKey === 'enzymes') {
+      return (
+        Array.isArray(actual) &&
+        Array.isArray(expectedValue) &&
+        this.valuesMatch([...actual].sort(), [...expectedValue].sort())
+      );
+    }
 
     if (
       context.parameterKey === 'geneticCode' &&
@@ -470,11 +593,6 @@ class StrictAutomaticEvaluator {
     if (context.toolName === 'toggle_track' && ['visible', 'action'].includes(context.parameterKey)) {
       const actualVisibility = this.visibilityValue(actual);
       const expectedVisibility = this.visibilityValue(expectedValue);
-      // The tool documents action="toggle" for explicit invert requests, and
-      // the fixture's known initial state makes a toggle achieve the requested
-      // visibility for every benchmark toggle test. In completion mode a
-      // schema-valid toggle is accepted for either expected visibility.
-      if (this.completionMode && actual === 'toggle') return true;
       return actualVisibility !== null && expectedVisibility !== null && actualVisibility === expectedVisibility;
     }
 
@@ -492,6 +610,7 @@ class StrictAutomaticEvaluator {
     }
 
     if (typeof expectedValue === 'number') {
+      if (typeof actual !== 'number' && (typeof actual !== 'string' || !actual.trim())) return false;
       const numericActual = Number(actual);
       return Number.isFinite(numericActual) && numericActual === expectedValue;
     }
@@ -590,7 +709,7 @@ class StrictAutomaticEvaluator {
     return { found: false, key: null, value: undefined, alias: false };
   }
 
-  parameterAlternativeMatches(actual, alternative, toolName) {
+  parameterAlternativeMatches(actual, alternative, toolName, resolveReference) {
     if (!alternative || typeof alternative !== 'object' || Array.isArray(alternative)) return false;
     const ordinaryKeys = Object.keys(alternative).filter(key => !this.isAnyOfKey(key));
     if (ordinaryKeys.length === 0) return false;
@@ -607,7 +726,7 @@ class StrictAutomaticEvaluator {
         this.getActualParameter(actual, key, toolName).found
       );
     });
-    return supplied && this.compareParameters(actual, alternative, toolName).match;
+    return supplied && this.compareParameters(actual, alternative, toolName, resolveReference).match;
   }
 
   describeValue(value) {
@@ -626,6 +745,19 @@ class StrictAutomaticEvaluator {
     const actual = this.normalizeParameters(parameters);
     // The expectation is a partial assertion. Runtime defaults belong only to
     // the observed call, so a request without a limit allows any valid limit.
+    if (observed && toolName === 'navigate_to_position' && this.completionMode) {
+      // Mirror ChatManager.navigateToPosition. A complete interval takes
+      // precedence over position. Only a single point is a center selector.
+      if (actual.start !== undefined && actual.end !== undefined) {
+        if (actual.start === actual.end) actual.position = actual.start;
+        else delete actual.position;
+      } else if (actual.position === undefined && actual.start !== undefined) {
+        actual.position = actual.start;
+      } else if (actual.position !== undefined) {
+        delete actual.start;
+        delete actual.end;
+      }
+    }
     if (observed && toolName === 'advanced_uniprot_search') {
       const database =
         typeof module !== 'undefined' && module.exports
@@ -641,6 +773,7 @@ class StrictAutomaticEvaluator {
       load_wig_tracks: { filePaths: ['filePaths', 'file_paths', 'filePath', 'file_path'] },
       export_fasta_sequence: { sequenceType: ['sequence_type', 'sequenceType'] },
       reverse_complement: { sequence: ['dna', 'sequence'] },
+      find_primer_binding_sites: { sequence: ['primerSequence', 'sequence'] },
       toggle_track: { trackName: ['trackName', 'track_name'] },
       search_uniprot_database: {
         searchQuery: ['query', 'search_query'],
@@ -689,7 +822,7 @@ class StrictAutomaticEvaluator {
     return actual;
   }
 
-  compareParameters(actualParameters, expectedParameters, rawToolName = '') {
+  compareParameters(actualParameters, expectedParameters, rawToolName = '', resolveReference) {
     const toolName = this.normalizeToolName(rawToolName);
     const actual = this.normalizeEffectiveParameters(toolName, this.normalizeArguments(actualParameters));
     const expected = this.normalizeEffectiveParameters(toolName, expectedParameters || {}, { observed: false });
@@ -723,6 +856,7 @@ class StrictAutomaticEvaluator {
       const valueMatches = this.valuesMatch(actualCandidate.value, expectedValue, {
         toolName,
         parameterKey: expectedKey,
+        resolveReference,
       });
       if (!valueMatches) {
         mismatches.push({
@@ -748,7 +882,7 @@ class StrictAutomaticEvaluator {
     if (Array.isArray(alternatives) && alternatives.length > 0) {
       checked += 1;
       alternativeMatched = alternatives.some(alternative =>
-        this.parameterAlternativeMatches(actual, alternative, toolName)
+        this.parameterAlternativeMatches(actual, alternative, toolName, resolveReference)
       );
       if (alternativeMatched) {
         matched += 1;
@@ -775,23 +909,19 @@ class StrictAutomaticEvaluator {
         const requiredPrimerField =
           toolName === 'save_primer' &&
           ['sequence', 'chromosome', 'start', 'end', 'strand'].includes(this.normalizeParameterKey(mismatch.parameter));
-        const placeholderTolerated = !requiredPrimerField && schemaValid && this.isPlaceholder(mismatch.expected);
-        const alternativeTolerated = this.completionAlternativeSatisfied(toolName, mismatch.parameter, actual);
-        // capture_snapshot: a tracks-targeted snapshot without an explicit
-        // mode still accomplishes "capture a visible tracks screenshot"; the
-        // suite already treats target variants as equivalent, and mode's
-        // schema default ("full") does not change the tracks target. The
-        // pre-rename capture_screenshot spelling routes to the same tool.
+        const isBound = resolveReference && this.parseResultReference(mismatch.expected);
+        const placeholderTolerated =
+          !isBound && !requiredPrimerField && schemaValid && this.isPlaceholder(mismatch.expected);
+        const alternativeTolerated =
+          !isBound && this.completionAlternativeSatisfied(toolName, mismatch.parameter, actual);
+        // visible_tracks forces visible mode, while tracks defaults to full.
         const visibleScreenshotTolerated =
           schemaValid &&
           ['capture_snapshot', 'capture_screenshot'].includes(this.normalizeToolName(toolName)) &&
           this.normalizeParameterKey(mismatch.parameter) === 'mode' &&
           (() => {
             const target = this.getActualParameter(actual, 'target', toolName);
-            return (
-              target.found &&
-              ['visibleTracks', 'tracks', 'track'].includes(this.normalizeParameterKey(String(target.value)))
-            );
+            return target.found && this.normalizeParameterKey(String(target.value)) === 'visibleTracks';
           })();
         if (placeholderTolerated || alternativeTolerated || visibleScreenshotTolerated) {
           tolerated.push(mismatch);
@@ -833,13 +963,10 @@ class StrictAutomaticEvaluator {
 
   /**
    * Completion-mode extras that do not endanger a completed task:
-   * 1. execute_actions is the documented apply step for queued edit tools
-   *    (paste/insert/cut/delete/replace/copy), so applying the queue after the
-   *    required edit tool is the workflow's own follow-up, not a deviation.
-   * 2. export_genbank_format that writes the same file execute_actions already
+   * 1. export_genbank_format that writes the same file execute_actions already
    *    generates (auto_save + filename) is a redundant instance of the export
    *    capability the task already requires.
-   * 3. highlight_region labelled with the gene select_gene was asked to select
+   * 2. highlight_region labelled with the gene select_gene was asked to select
    *    is a redundant instance of select_gene's documented highlight behavior.
    */
   isCompletionToleratedExtra(call, calls, expectedTools, expectedParameters) {
@@ -866,29 +993,13 @@ class StrictAutomaticEvaluator {
             )
       );
     }
-    const queueingEditTools = [
-      'paste_sequence',
-      'insert_sequence',
-      'cut_sequence',
-      'delete_sequence',
-      'replace_sequence',
-      'copy_sequence',
-    ];
-
-    if (toolName === 'execute_actions') {
-      const queueingToolSeen = calls.some(observed =>
-        queueingEditTools.includes(this.normalizeToolName(observed?.tool_name || ''))
-      );
-      return queueingToolSeen && expectedNames.some(name => queueingEditTools.includes(name));
-    }
-
     if (toolName === 'export_genbank_format') {
       if (!expectedNames.some(name => this.toolMatches(name, 'execute_actions'))) return false;
       const executeCall = calls.find(observed => this.toolMatches(observed?.tool_name, 'execute_actions'));
       const execFilename = executeCall?.parameters?.filename;
       const exportFilename = call?.parameters?.filename;
       if (typeof execFilename !== 'string' || executeCall?.parameters?.auto_save !== true) return false;
-      return exportFilename === undefined || exportFilename === execFilename;
+      return exportFilename === execFilename;
     }
 
     if (toolName === 'highlight_region') {
@@ -920,6 +1031,8 @@ class StrictAutomaticEvaluator {
 
   getExecutionSuccess(call, executionObserved) {
     if (!executionObserved) return null;
+    if (call?.result?.success === false || (call?.result?.error && call.result.success !== true)) return false;
+    if (call?.result?.callOnly === true || call?.callOnly === true) return null;
     if (typeof call?.executionSuccess === 'boolean') return call.executionSuccess;
     if (typeof call?.execution_success === 'boolean') return call.execution_success;
     if (typeof call?.success === 'boolean') return call.success;
@@ -1003,11 +1116,11 @@ class StrictAutomaticEvaluator {
         call?.status || (executionSuccess === true ? 'completed' : executionSuccess === false ? 'failed' : 'unknown'),
       source,
       callId: call?.id || call?.call_id || call?.tool_call_id || null,
-      viewEffect: call?.viewEffect || null,
+      viewEffect: StrictAutomaticEvaluator.getViewEffect(call) || call?.viewEffect || null,
     };
   }
 
-  extractCurrentCalls(testResult) {
+  extractCurrentCalls(testResult, test) {
     const actual = testResult?.actualResult;
     let candidates = [];
     let source = null;
@@ -1037,30 +1150,51 @@ class StrictAutomaticEvaluator {
       source = 'llmInteractionData.response.functionCalls';
     }
 
-    const calls = candidates.map(call => this.normalizeCall(call, source, sourceExecutionObserved)).filter(Boolean);
+    const calls = candidates
+      .map(raw => {
+        const call = this.normalizeCall(raw, source, sourceExecutionObserved);
+        if (call) call.resultEvidence = this.getResultEvidence(test, raw);
+        return call;
+      })
+      .filter(Boolean);
 
-    const pendingExecutions = [...(testResult?.llmInteractionData?.response?.toolExecutions || [])];
+    const pendingExecutions = (testResult?.llmInteractionData?.response?.toolExecutions || []).map(
+      record => record.execution || record
+    );
     for (const call of calls) {
       let executionIndex = -1;
       if (call.callId) {
-        executionIndex = pendingExecutions.findIndex(execution =>
-          [execution?.id, execution?.call_id, execution?.tool_call_id].filter(Boolean).includes(call.callId)
-        );
+        executionIndex = pendingExecutions.findIndex(execution => {
+          const name = execution?.tool_name ?? execution?.tool ?? execution?.toolName ?? execution?.name;
+          return (
+            (execution?.call_id ?? execution?.tool_call_id ?? execution?.id) === call.callId &&
+            (!name || this.normalizeToolName(name) === this.normalizeToolName(call.tool_name))
+          );
+        });
       }
       if (executionIndex === -1) {
         executionIndex = pendingExecutions.findIndex(
           execution =>
-            (!call.callId || !(execution?.call_id || execution?.tool_call_id)) &&
-            this.toolMatches(execution?.tool_name || execution?.tool || execution?.name, call.tool_name)
+            (!call.callId || !(execution?.call_id || execution?.tool_call_id || execution?.id)) &&
+            this.normalizeToolName(
+              execution?.tool_name ?? execution?.tool ?? execution?.toolName ?? execution?.name
+            ) === this.normalizeToolName(call.tool_name)
         );
       }
       if (executionIndex === -1) continue;
       const execution = pendingExecutions.splice(executionIndex, 1)[0];
+      if (
+        execution.resolvedParameters &&
+        (execution.call_id ?? execution.tool_call_id ?? execution.id) === call.callId
+      ) {
+        call.parameters = this.normalizeArguments(execution.resolvedParameters);
+      }
       call.executionObserved = true;
       call.executed = true;
       call.executionSuccess = this.getExecutionSuccess(execution, true);
-      call.executionError = execution?.error || null;
+      call.executionError = execution?.error || execution?.result?.error || null;
       call.viewEffect = StrictAutomaticEvaluator.getViewEffect(execution);
+      call.resultEvidence = this.getResultEvidence(test, execution);
       call.success = call.executionSuccess;
       call.status =
         execution?.status ||
@@ -1109,14 +1243,21 @@ class StrictAutomaticEvaluator {
     });
   }
 
-  matchToolSequence(calls, expectedTools, orderInsensitiveTools = []) {
+  matchToolSequence(calls, expectedTools, orderInsensitiveTools = [], requireToolOrder = false) {
     const used = new Set();
     const matches = [];
     let cursor = 0;
+    let lastMatched = -1;
 
     expectedTools.forEach((expectedTool, expectedIndex) => {
       const orderInsensitive = this.isOrderInsensitiveTool(expectedTool, orderInsensitiveTools);
-      const start = orderInsensitive ? 0 : cursor;
+      const start = orderInsensitive
+        ? requireToolOrder
+          ? cursor
+          : 0
+        : requireToolOrder
+          ? Math.max(cursor, lastMatched + 1)
+          : cursor;
       let actualIndex = -1;
       for (let index = start; index < calls.length; index += 1) {
         if (!used.has(index) && this.callMatchesTool(calls[index], expectedTool)) {
@@ -1136,6 +1277,7 @@ class StrictAutomaticEvaluator {
         return;
       }
       used.add(actualIndex);
+      lastMatched = Math.max(lastMatched, actualIndex);
       if (!orderInsensitive) cursor = actualIndex + 1;
       matches.push({
         expectedIndex,
@@ -1163,9 +1305,12 @@ class StrictAutomaticEvaluator {
     expectedParameters,
     completionAlternatives = {},
     useExecutionEvidence = false,
-    verifyViewLifecycle = false
+    verifyViewLifecycle = false,
+    verifyResultReferences = false,
+    requireToolOrder = false
   ) {
-    const compare = (call, expectedIndex) => {
+    const priorMatches = [];
+    const compare = (call, expectedIndex, actualIndex) => {
       const name = this.normalizeToolName(call.tool_name);
       const expected = Object.hasOwn(completionAlternatives, name)
         ? completionAlternatives[name]
@@ -1173,6 +1318,9 @@ class StrictAutomaticEvaluator {
       let parameters = call.parameters;
       if (verifyViewLifecycle && name === 'switch_to_view' && call.viewEffect?.viewId) {
         parameters = { ...parameters, view_id: call.viewEffect.viewId };
+      }
+      if (useExecutionEvidence && name === 'toggle_track' && typeof call.resultEvidence?.visible === 'boolean') {
+        parameters = { ...parameters, visible: call.resultEvidence.visible };
       }
       const id = parameters?.id;
       if (
@@ -1193,13 +1341,29 @@ class StrictAutomaticEvaluator {
           parameters.end = removed.end;
         }
       }
-      return this.compareParameters(parameters, expected, call.tool_name);
+      const resolveReference = verifyResultReferences
+        ? this.referenceResolver(calls, priorMatches, actualIndex)
+        : undefined;
+      return this.compareParameters(parameters, expected, call.tool_name, resolveReference);
     };
     const used = new Set();
-    return sequenceMatches.map(sequenceMatch => {
-      if (!sequenceMatch.callObserved) {
+    let cursor = 0;
+    let lastMatched = -1;
+    return sequenceMatches.map((sequenceMatch, index) => {
+      const candidates = calls
+        .map((call, callIndex) => ({ call, index: callIndex }))
+        .filter(
+          item =>
+            !used.has(item.index) &&
+            (sequenceMatch.orderInsensitive || item.index >= cursor) &&
+            this.callMatchesTool(item.call, sequenceMatch.expectedTool)
+        );
+      if (candidates.length === 0) {
         return {
           ...sequenceMatch,
+          actualIndex: null,
+          callObserved: false,
+          matched: false,
           parametersMatch: false,
           comparison: {
             match: false,
@@ -1213,28 +1377,50 @@ class StrictAutomaticEvaluator {
         };
       }
 
-      let actualIndex = sequenceMatch.actualIndex;
-      if (sequenceMatch.orderInsensitive) {
-        const candidates = calls
-          .map((call, index) => ({ call, index }))
-          .filter(item => !used.has(item.index) && this.callMatchesTool(item.call, sequenceMatch.expectedTool));
-        const exactCandidates = candidates.filter(({ call }) => compare(call, sequenceMatch.expectedIndex).match);
-        const successfulCandidate =
-          this.completionMode && this.requireExecutionForCompletion
-            ? exactCandidates.find(({ call }) => call.executionObserved && call.executionSuccess === true)
-            : null;
-        actualIndex = (successfulCandidate || exactCandidates[0] || candidates[0] || { index: actualIndex }).index;
+      // Leave room for later steps, especially repeated tools with different arguments.
+      const nextOrdered = sequenceMatches.slice(index + 1).find(match => !match.orderInsensitive && match.callObserved);
+      const eligible =
+        sequenceMatch.orderInsensitive || !nextOrdered
+          ? candidates
+          : candidates.filter(item => item.index < nextOrdered.actualIndex);
+      const orderFloor = requireToolOrder
+        ? sequenceMatch.orderInsensitive
+          ? cursor
+          : Math.max(cursor, lastMatched + 1)
+        : 0;
+      const inOrderEligible = requireToolOrder ? eligible.filter(item => item.index >= orderFloor) : eligible;
+      const pool = inOrderEligible.length > 0 ? inOrderEligible : eligible;
+      const exactCandidates = pool.filter(
+        ({ call, index: callIndex }) => compare(call, sequenceMatch.expectedIndex, callIndex).match
+      );
+      const fallbackExactCandidates =
+        exactCandidates.length === 0 && pool !== eligible
+          ? eligible.filter(({ call, index: callIndex }) => compare(call, sequenceMatch.expectedIndex, callIndex).match)
+          : [];
+      const chosenExact = exactCandidates.length > 0 ? exactCandidates : fallbackExactCandidates;
+      const successfulCandidate =
+        this.completionMode && this.requireExecutionForCompletion
+          ? chosenExact.find(({ call }) => call.executionSuccess === true)
+          : null;
+      const actualIndex = (successfulCandidate || chosenExact[0] || pool[0] || candidates[0]).index;
+      lastMatched = Math.max(lastMatched, actualIndex);
+      if (!sequenceMatch.orderInsensitive) {
+        cursor = actualIndex + 1;
       }
       used.add(actualIndex);
       const call = calls[actualIndex];
-      const comparison = compare(call, sequenceMatch.expectedIndex);
-      return {
+      const comparison = compare(call, sequenceMatch.expectedIndex, actualIndex);
+      const match = {
         ...sequenceMatch,
         actualIndex,
+        callObserved: true,
+        matched: comparison.match,
         parametersMatch: comparison.match,
         executionSuccess: call.executionSuccess,
         comparison,
       };
+      priorMatches.push(match);
+      return match;
     });
   }
 
@@ -1306,39 +1492,57 @@ class StrictAutomaticEvaluator {
     return errors;
   }
 
+  // In an ordered workflow, adjacent independent calls may trade places
+  // within their group, but cannot cross a prerequisite or verification step.
+  checkStepOrder(matches) {
+    let boundary = -1;
+    let last = -1;
+    for (const match of matches) {
+      if (!match.callObserved) continue;
+      if (!match.orderInsensitive) boundary = last;
+      if (match.actualIndex <= boundary) return false;
+      last = Math.max(last, match.actualIndex);
+      if (!match.orderInsensitive) boundary = last;
+    }
+    return true;
+  }
+
   evaluate(test, testResult) {
     const maxScore = test.maxScore || (test.complexity === 'complex' ? 10 : 5);
     const assessmentMode = test.assertCallOnly === true ? 'contract' : this.assessmentMode;
     const executionRequired =
       assessmentMode === 'execution' || (assessmentMode === 'completion' && this.requireExecutionForCompletion);
-    const calls = this.extractCurrentCalls(testResult);
+    const calls = this.extractCurrentCalls(testResult, test);
+    if (test.assertCallOnly) {
+      for (const call of calls) {
+        call.executionObserved = false;
+        call.executionSuccess = null;
+      }
+    }
     const expectedTools = this.getExpectedTools(test);
     const expectedParameters = this.getExpectedParameters(test, expectedTools.length);
     // Completion mode is coverage-based: any valid step order that covers every
     // expected capability counts, because a task can often be completed in
     // more than one order (list before search, save before navigate, ...).
+    const requireToolOrder = test.expectedResult?.requireToolOrder === true;
     const orderInsensitiveTools =
-      this.completionMode && test.expectedResult?.requireToolOrder !== true
-        ? expectedTools
-        : test.expectedResult?.orderInsensitiveTools || [];
-    const sequence = this.matchToolSequence(calls, expectedTools, orderInsensitiveTools);
+      this.completionMode && !requireToolOrder ? expectedTools : test.expectedResult?.orderInsensitiveTools || [];
+    const sequence = this.matchToolSequence(calls, expectedTools, orderInsensitiveTools, requireToolOrder);
     const argumentMatches = this.matchArguments(
       calls,
       sequence.matches,
       expectedParameters,
       this.getCompletionAlternatives(test),
       assessmentMode === 'completion',
-      test.expectedResult?.verifyViewLifecycle === true
+      test.expectedResult?.verifyViewLifecycle === true,
+      test.expectedResult?.verifyResultReferences === true,
+      requireToolOrder
     );
     const parameterMatches = argumentMatches.filter(match => match.parametersMatch).length;
     const schemaChecks = calls.map(call => this.validateObservedCall(call));
     const schemaValidCount = schemaChecks.filter(check => check.valid).length;
-    // Extra read-only calls (a status check, a list, a search) do not endanger
-    // a completed task; completion mode ignores them. Extra state-changing
-    // calls still fail the audit UNLESS they are another instance of a tool
-    // the task explicitly requires (e.g. saving a second primer when the
-    // request says "add primers"): repeating a required capability is a
-    // deviation, not a failure to complete the task.
+    // Read-only exploration is fine. An extra successful write can invalidate
+    // a correct step, even when it used a tool named in the workflow.
     const matchedIndexes = new Set(argumentMatches.filter(match => match.callObserved).map(match => match.actualIndex));
     const unexpectedIndexes = this.completionMode
       ? calls
@@ -1348,12 +1552,8 @@ class StrictAutomaticEvaluator {
             const toolName = calls[index]?.tool_name;
             if (expectedTools.some(expected => this.callMatchesTool(calls[index], expected))) {
               if (test.expectedResult?.allowRepeatedCalls === false) return true;
-              const name = this.normalizeToolName(toolName);
-              const affectsView =
-                name === 'zoom_in' ||
-                name === 'zoom_out' ||
-                (name === 'find_gene_by_name' && !this.isReadOnlyTool(name, calls[index].parameters));
-              return affectsView && calls[index].executionSuccess !== false;
+              if (test.expectedResult?.allowRepeatedCalls === true) return false;
+              return calls[index].executionSuccess !== false && !this.isReadOnlyTool(toolName, calls[index].parameters);
             }
             if (this.isReadOnlyTool(toolName, calls[index].parameters)) return false;
             return !this.isCompletionToleratedExtra(calls[index], calls, expectedTools, expectedParameters);
@@ -1378,20 +1578,40 @@ class StrictAutomaticEvaluator {
       match => !calls[match.actualIndex].executionObserved || calls[match.actualIndex].executionSuccess === null
     ).length;
 
-    const exactSequence = this.completionMode ? sequence.matchedCount === expectedTools.length : sequence.exact;
-    const stateVerified =
+    const orderValid = test.expectedResult?.requireToolOrder !== true || this.checkStepOrder(argumentMatches);
+    const exactSequence =
+      orderValid && expectedObservedCalls.length === expectedTools.length && (this.completionMode || sequence.exact);
+    const viewVerified =
       test.expectedResult?.verifyViewLifecycle !== true || this.verifyViewLifecycle(calls, argumentMatches);
-    const argumentsExact = expectedTools.length > 0 && parameterMatches === expectedTools.length && stateVerified;
+    const resultChecks = (test.expectedResult?.resultAssertions || []).map(
+      ({ step, path, equals, includes, excludes }) => {
+        const actualIndex = argumentMatches[step]?.actualIndex;
+        const actual = calls[actualIndex]?.resultEvidence?.[path];
+        const resolveReference = test.expectedResult.verifyResultReferences
+          ? this.referenceResolver(calls, argumentMatches.slice(0, step), actualIndex)
+          : undefined;
+        const passed =
+          actual !== undefined &&
+          (equals === undefined || this.resultMatches(actual, equals, resolveReference)) &&
+          (includes === undefined ||
+            (Array.isArray(actual) && actual.some(item => this.resultMatches(item, includes, resolveReference)))) &&
+          (excludes === undefined ||
+            (Array.isArray(actual) && !actual.some(item => this.resultMatches(item, excludes, resolveReference))));
+        return { step, path, passed };
+      }
+    );
+    const argumentsExact = expectedTools.length > 0 && parameterMatches === expectedTools.length && viewVerified;
+    const resultsVerified = viewVerified && resultChecks.every(check => check.passed);
     const schemasExact = calls.length > 0 && schemaValidCount === calls.length;
     const executionExact =
       expectedTools.length > 0 &&
       sequence.matchedCount === expectedTools.length &&
       executionObservedCount === expectedTools.length &&
       executionSuccessCount === expectedTools.length;
-    const contractSatisfied = exactSequence && argumentsExact && schemasExact;
+    const contractSatisfied =
+      exactSequence && argumentsExact && schemasExact && resultsVerified && unexpectedCalls.length === 0;
     const executionSatisfied = contractSatisfied && executionExact;
-    const completionSatisfied = contractSatisfied && unexpectedCalls.length === 0;
-    const completionExecutionSatisfied = completionSatisfied && (!this.requireExecutionForCompletion || executionExact);
+    const completionExecutionSatisfied = contractSatisfied && (!this.requireExecutionForCompletion || executionExact);
     const success =
       assessmentMode === 'completion'
         ? completionExecutionSatisfied
@@ -1400,22 +1620,23 @@ class StrictAutomaticEvaluator {
           : executionSatisfied;
 
     const denominator = Math.max(expectedTools.length, 1);
-    const toolRatio = sequence.matchedCount / denominator;
-    const parameterRatio = parameterMatches / denominator;
-    const schemaRatio = calls.length > 0 ? schemaValidCount / calls.length : 0;
-    const executionObservedRatio = executionObservedCount / denominator;
-    const executionSuccessRatio = executionSuccessCount / denominator;
+    const failedResultSteps = new Set(resultChecks.filter(check => !check.passed).map(check => check.step));
     const weightedRatio =
-      assessmentMode === 'contract'
-        ? 0.45 * toolRatio + 0.35 * parameterRatio + 0.2 * schemaRatio
-        : 0.35 * toolRatio +
-          0.25 * parameterRatio +
-          0.15 * schemaRatio +
-          0.1 * executionObservedRatio +
-          0.15 * executionSuccessRatio;
+      argumentMatches.reduce((credit, match) => {
+        if (!match.callObserved) return credit;
+        const schemaValid = schemaChecks[match.actualIndex]?.valid === true;
+        const correctArguments = schemaValid && match.parametersMatch;
+        const hasEffect = viewVerified && !failedResultSteps.has(match.expectedIndex);
+        if (!executionRequired) {
+          return credit + 0.2 + (schemaValid ? 0.2 : 0) + (correctArguments && hasEffect ? 0.6 : 0);
+        }
+        const completed = correctArguments && hasEffect && match.executionSuccess === true;
+        return credit + 0.15 + (schemaValid ? 0.15 : 0) + (correctArguments ? 0.3 : 0) + (completed ? 0.4 : 0);
+      }, 0) / denominator;
 
     const errors = [];
     if (calls.length === 0) errors.push('No authoritative tool calls were captured for this test');
+    if (!orderValid) errors.push('Tool sequence mismatch: independent steps crossed a required workflow boundary');
     if (!exactSequence) {
       for (const match of sequence.matches.filter(item => !item.callObserved)) {
         errors.push(
@@ -1437,10 +1658,13 @@ class StrictAutomaticEvaluator {
       errors.push(`Tool sequence mismatch: unexpected observed call ${index + 1} '${calls[index].tool_name}'`);
     }
     errors.push(...this.formatArgumentErrors(argumentMatches, calls));
-    if (!stateVerified) {
+    if (!viewVerified) {
       errors.push(
         'View outcomes do not verify switching to and closing the newly opened view, then returning to the original view'
       );
+    }
+    for (const check of resultChecks.filter(check => !check.passed)) {
+      errors.push(`Result check failed at step ${check.step + 1}: ${check.path}`);
     }
     schemaChecks.forEach((check, index) => {
       if (!check.valid) {
@@ -1497,7 +1721,7 @@ class StrictAutomaticEvaluator {
       errors,
       warnings,
       details: {
-        scoringMode: 'strict-automatic-v3',
+        scoringMode: StrictAutomaticEvaluator.scoringMode,
         assessmentMode,
         assessmentTier:
           assessmentMode === 'completion'
@@ -1521,6 +1745,8 @@ class StrictAutomaticEvaluator {
         unexpectedCalls: unexpectedCalls.map(call => call.tool_name),
         exactSequence,
         argumentsExact,
+        resultsVerified,
+        resultChecks,
         schemasExact,
         executionExact,
         contractSatisfied,

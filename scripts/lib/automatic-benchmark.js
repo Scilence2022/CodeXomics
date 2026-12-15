@@ -2,10 +2,11 @@
 /* eslint-disable no-new-func */
 
 const fs = require('node:fs');
+const { createHash } = require('node:crypto');
 const path = require('node:path');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
-const AUTOMATIC_COUNTS = Object.freeze({ automatic_simple: 144, automatic_complex: 28 });
+const AUTOMATIC_COUNTS = Object.freeze({ automatic_simple: 153, automatic_complex: 34 });
 const BENCHMARK_SCOPE = Object.freeze({ ...AUTOMATIC_COUNTS, manual_tests_included: 0 });
 const RETIRED_AUTOMATIC_TESTS = Object.freeze([
   {
@@ -29,12 +30,11 @@ function isRetiredAutomaticTest(suiteId, id) {
 }
 
 function isCompatibleDatasetScope(scope) {
+  if (scope?.manual_tests_included !== 0) return false;
+  if (scope.automatic_simple === 144 && [28, 29].includes(scope.automatic_complex)) return true;
   return (
-    scope?.automatic_simple === AUTOMATIC_COUNTS.automatic_simple &&
-    [AUTOMATIC_COUNTS.automatic_complex, AUTOMATIC_COUNTS.automatic_complex + RETIRED_AUTOMATIC_TESTS.length].includes(
-      scope.automatic_complex
-    ) &&
-    scope.manual_tests_included === 0
+    scope.automatic_simple === AUTOMATIC_COUNTS.automatic_simple &&
+    scope.automatic_complex === AUTOMATIC_COUNTS.automatic_complex
   );
 }
 
@@ -66,7 +66,33 @@ function loadAutomaticTests(defaultDirectory = './test_data/') {
   return tests;
 }
 
+function getReportHarnessMode(records, summaryMode) {
+  const modes = new Set(records.map(record => record.harness_mode || summaryMode || 'unknown'));
+  if (summaryMode) modes.add(summaryMode);
+  if (modes.size > 1) throw new Error('Cannot combine different harness modes in one benchmark report');
+  return modes.values().next().value || 'unknown';
+}
+
+function verifyPromptHash(record, test) {
+  const hash = createHash('sha256').update(test.instruction).digest('hex');
+  if (record.prompt_sha256 && record.prompt_sha256 !== hash) {
+    throw new Error(
+      `Prompt hash mismatch for ${test.suiteId}/${test.id}; rerun the model instead of rescoring stale output`
+    );
+  }
+  return hash;
+}
+
+function failEvaluation(evaluation, message) {
+  evaluation.success = false;
+  evaluation.score = Math.min(evaluation.score, evaluation.maxScore - 1);
+  evaluation.errors.unshift(message);
+}
+
 module.exports = {
+  getReportHarnessMode,
+  verifyPromptHash,
+  failEvaluation,
   AUTOMATIC_COUNTS,
   BENCHMARK_SCOPE,
   RETIRED_AUTOMATIC_TESTS,

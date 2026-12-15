@@ -503,7 +503,7 @@ describe('StrictAutomaticEvaluator', () => {
       expect(evaluation.success).toBe(false);
     });
 
-    it('tolerates execute_actions as the documented follow-up of a queued edit tool', () => {
+    it('rejects executing a queue when only staging an edit was requested', () => {
       const test = {
         id: 'completion-paste-execute-workflow',
         complexity: 'simple',
@@ -520,7 +520,7 @@ describe('StrictAutomaticEvaluator', () => {
         },
       });
 
-      expect(evaluation.success).toBe(true);
+      expect(evaluation.success).toBe(false);
     });
 
     it('tolerates export_genbank_format that repeats the execute_actions export file', () => {
@@ -842,7 +842,7 @@ describe('StrictAutomaticEvaluator', () => {
       expect(evaluation.success).toBe(true);
     });
 
-    it('accepts a schema-valid region export for export_bed_format exportRange', () => {
+    it('rejects unverified coordinates as a substitute for the current view', () => {
       const test = {
         id: 'completion-bed-region-export',
         complexity: 'complex',
@@ -871,7 +871,7 @@ describe('StrictAutomaticEvaluator', () => {
         },
       });
 
-      expect(evaluation.success).toBe(true);
+      expect(evaluation.success).toBe(false);
     });
 
     it('normalizes track-name aliases before schema validation', () => {

@@ -15,7 +15,13 @@
 
 const fs = require('fs');
 const path = require('path');
-const { loadAutomaticTests, isRetiredAutomaticTest } = require('./lib/automatic-benchmark');
+const {
+  failEvaluation,
+  getReportHarnessMode,
+  verifyPromptHash,
+  loadAutomaticTests,
+  isRetiredAutomaticTest,
+} = require('./lib/automatic-benchmark');
 const DynamicToolsSnapshotAdapter = require('../src/renderer/modules/DynamicToolsSnapshotAdapter.js');
 const StrictAutomaticEvaluator = require('../src/renderer/modules/benchmark-suites/StrictAutomaticEvaluator.js');
 
@@ -31,6 +37,7 @@ function parseArgs(argv) {
     else throw new Error(`Unknown argument: ${arg}`);
   }
   if (!options.input || !options.output) throw new Error('--input and --output are required');
+  if (options.input === options.output) throw new Error('Refusing to overwrite the source report');
   return options;
 }
 
@@ -58,12 +65,14 @@ function main() {
   // restrict_auto_01, ...), so the lookup key must include the suite id.
   const tests = new Map(loadAutomaticTests().map(test => [`${test.suiteId}:${test.id}`, test]));
 
+  const harnessMode = getReportHarnessMode(input.records, input.summary?.harness_mode);
   const retired = input.records.filter(record => isRetiredAutomaticTest(record.suite_id, record.test_id));
   const records = input.records
     .filter(record => !isRetiredAutomaticTest(record.suite_id, record.test_id))
     .map(record => {
       const test = tests.get(`${record.suite_id}:${record.test_id}`);
       if (!test) throw new Error(`Unknown test ${record.suite_id}:${record.test_id}`);
+      verifyPromptHash(record, test);
       const calls = Array.isArray(record.calls) ? record.calls : [];
       const evaluation = evaluator.evaluate(test, {
         actualResult: { nativeFunctionCalls: calls },
@@ -73,15 +82,18 @@ function main() {
         },
       });
       if (record.api_error || record.truncated_turns > 0) {
-        evaluation.success = false;
-        evaluation.errors.unshift(record.api_error || 'Model output was truncated');
+        failEvaluation(evaluation, record.api_error || 'Model output was truncated');
       }
-      return { ...record, evaluation };
+      if (harnessMode === 'production-parity' && !test.assertCallOnly && record.final_response_received === false) {
+        failEvaluation(evaluation, 'The model did not finish with a final response');
+      }
+      return { ...record, harness_mode: harnessMode, evaluation };
     });
 
   const summary = {
     schema_version: '1.0',
-    scorer: 'task-completion-v2',
+    scorer: StrictAutomaticEvaluator.scoringMode,
+    harness_mode: harnessMode,
     assessment_tier: 'task-completion-audit',
     authoritative_benchmark:
       'The official CodeXomics Benchmark runs the real application loop with ' +
