@@ -243,7 +243,7 @@ class ChatActivityPanel {
 
     // Decide whether to auto-scroll based on the settings
     const messagesContainer = document.getElementById('chatMessages');
-    if (chat.autoScrollToBottom) {
+    if (chat.autoScrollToBottom && messagesContainer) {
       messagesContainer.scrollTop = messagesContainer.scrollHeight;
     }
   }

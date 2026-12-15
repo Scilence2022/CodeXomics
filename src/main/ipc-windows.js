@@ -102,6 +102,10 @@ function registerWindowsIpcHandlers({
       if (typeof notifyWindowGenomeNameChanged === 'function') {
         notifyWindowGenomeNameChanged(windowId);
       }
+      const ws = workspaceHostManager.getWorkspaceForWindowId?.(windowId);
+      if (ws) {
+        workspaceHostManager.notifyWorkspaceChatViewsChanged?.(ws);
+      }
     } else {
       console.warn(`[WindowRegistry] Window ${windowId} not found when updating genome name`);
     }
@@ -201,6 +205,14 @@ function registerWindowsIpcHandlers({
       for (const workspaceWindow of BrowserWindow.getAllWindows()) {
         if (workspaceWindow.__codexomicsWorkspaceId && !workspaceWindow.isDestroyed()) {
           workspaceWindow.webContents.send('sync-theme', themeData);
+          sent = true;
+        }
+      }
+
+      // Forward to Workspace ChatBox docked sidebar views.
+      for (const chatWebContents of workspaceHostManager.getAllChatWebContents?.() || []) {
+        if (chatWebContents && !chatWebContents.isDestroyed()) {
+          chatWebContents.send('sync-theme', themeData);
           sent = true;
         }
       }

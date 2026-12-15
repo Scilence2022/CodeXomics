@@ -5,6 +5,22 @@
   --splitter-line-active-color: var(--primary-color, #3b82f6);
 }
 
+/* Overlap the resize target with both panes so only the divider occupies space. */
+#sidebar {
+  border-right: 0;
+}
+
+#sidebarSplitter {
+  margin: 0 calc(1px - var(--splitter-hit-size) / 2) 0 calc(var(--splitter-hit-size) / -2) !important;
+}
+
+.workspace-chat-body::before {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 10000;
+  pointer-events: none;
+}
+
 .splitter[aria-orientation='vertical'] {
   height: auto;
   align-self: stretch;
@@ -20,6 +36,7 @@
   transition: background-color 0.12s ease;
 }
 
+.workspace-chat-body::before,
 :is(.sidebar-splitter, .chat-dock-splitter, .tasks-dock-splitter, .splitter[aria-orientation='vertical'])::before {
   content: '';
   width: 1px;
@@ -32,6 +49,7 @@
     width 0.12s ease;
 }
 
+.workspace-chat-body.workspace-splitter-active::before,
 :is(.sidebar-splitter, .chat-dock-splitter, .tasks-dock-splitter, .splitter[aria-orientation='vertical']):is(
     :hover,
     :focus-visible,

@@ -578,21 +578,37 @@ class TaskService {
    */
   _ensureTasksDockContainer() {
     let tasksDock = document.getElementById('tasksDockContainer');
+    let isWorkspaceStacked = Boolean(tasksDock?.classList.contains('workspace-tasks-dock'));
+
     if (!tasksDock) {
       const mainContent = document.querySelector('.main-content');
-      if (!mainContent) return null;
+      if (mainContent) {
+        tasksDock = document.createElement('div');
+        tasksDock.id = 'tasksDockContainer';
+        tasksDock.className = 'tasks-dock-container';
+        tasksDock.style.display = 'none';
 
-      tasksDock = document.createElement('div');
-      tasksDock.id = 'tasksDockContainer';
-      tasksDock.className = 'tasks-dock-container';
-      tasksDock.style.display = 'none';
+        const chatDockSplitter = document.getElementById('chatDockSplitter');
+        mainContent.insertBefore(tasksDock, chatDockSplitter || null);
+      } else {
+        const chatPanel = document.getElementById('llmChatPanel');
+        if (!chatPanel) return null;
 
-      const chatDockSplitter = document.getElementById('chatDockSplitter');
-      mainContent.insertBefore(tasksDock, chatDockSplitter || null);
+        tasksDock = document.createElement('div');
+        tasksDock.id = 'tasksDockContainer';
+        tasksDock.className = 'tasks-dock-container workspace-tasks-dock';
+        tasksDock.style.display = 'none';
+        isWorkspaceStacked = true;
+
+        const chatMessages = document.getElementById('chatMessages');
+        chatPanel.insertBefore(tasksDock, chatMessages || null);
+      }
     }
 
-    this._ensureTasksDockSplitter(tasksDock);
-    this._applySavedDockWidth(tasksDock);
+    if (!isWorkspaceStacked) {
+      this._ensureTasksDockSplitter(tasksDock);
+      this._applySavedDockWidth(tasksDock);
+    }
 
     return tasksDock;
   }

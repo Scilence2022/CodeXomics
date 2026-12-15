@@ -110,6 +110,11 @@ class ToolCapabilityPolicy {
         policy: 'parameter_based',
       },
 
+      multi_window_operations: {
+        tools: ['run_on_windows'],
+        policy: 'parameter_based',
+      },
+
       scroll_operations: {
         tools: ['scroll_left', 'scroll_right', 'pan_left', 'pan_right'],
         policy: 'always_allowed',

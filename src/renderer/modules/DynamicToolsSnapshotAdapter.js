@@ -972,10 +972,51 @@ class DynamicToolsSnapshotAdapter {
     return sanitized;
   }
 
-  toNativeFunctionTool(tool) {
+  isMultiGenomeContext(context = {}) {
+    const windows = Array.isArray(context?.workspaceWindows) ? context.workspaceWindows : [];
+    if (windows.length >= 2) return true;
+    const mode = context?.workspaceScope?.mode;
+    return Boolean(mode && mode !== 'active');
+  }
+
+  toNativeFunctionTool(tool, options = {}) {
     const name = this.getToolName(tool);
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) return null;
-    const parameters = this.sanitizeNativeSchema(this.normalizeToolSchema(tool), true);
+    const baseParameters = this.sanitizeNativeSchema(this.normalizeToolSchema(tool), true);
+    const parameters = {
+      ...baseParameters,
+      properties: { ...(baseParameters.properties || {}) },
+    };
+    const WINDOW_ROUTING_EXCLUDED = new Set([
+      'list_genome_windows',
+      'switch_active_window',
+      'run_on_windows',
+      'list_skills',
+      'get_skill',
+      'list_available_tools',
+      'add_task',
+      'update_task',
+      'delete_task',
+      'list_tasks',
+      'clear_tasks',
+      'clear_completed_tasks',
+    ]);
+    if (options.includeWindowRoutingParams && !WINDOW_ROUTING_EXCLUDED.has(name)) {
+      if (!parameters.properties.windowId) {
+        parameters.properties.windowId = {
+          type: 'string',
+          description:
+            'Optional. Target a specific open genome window by its windowId (from Current Context or list_genome_windows). Required for mutating tools when multiple genomes are in scope.',
+        };
+      }
+      if (!parameters.properties.expected_genome) {
+        parameters.properties.expected_genome = {
+          type: 'string',
+          description:
+            'Optional safety guard. Expected genome name in the target window; fails loudly instead of touching the wrong genome.',
+        };
+      }
+    }
     const propertyNames = Object.keys(parameters.properties || {});
     const requiredNames = new Set(parameters.required || []);
     const strictCompatible =
@@ -1333,6 +1374,40 @@ class DynamicToolsSnapshotAdapter {
       `${mcpTools.length} MCP)`,
     ].join(' ');
 
+    const workspaceWindows = Array.isArray(context.workspaceWindows) ? context.workspaceWindows : [];
+    let workspaceSection = '';
+    if (workspaceWindows.length >= 2 || (context.isWorkspaceChat && workspaceWindows.length >= 1)) {
+      const scope = context.workspaceScope || { mode: 'active', windowIds: [] };
+      const scopedSet = new Set(
+        scope.mode === 'all'
+          ? workspaceWindows.map(w => w.windowId)
+          : scope.mode === 'selected'
+            ? scope.windowIds || []
+            : [
+                context.activeWindowId || workspaceWindows.find(w => w.isActiveInWorkspace || w.isFocused)?.windowId,
+              ].filter(Boolean)
+      );
+      const scopeLabel =
+        scope.mode === 'all'
+          ? `All Open Genomes (${workspaceWindows.length})`
+          : scope.mode === 'selected'
+            ? `Selected Genomes (${scopedSet.size} of ${workspaceWindows.length})`
+            : `Active Tab (${context.activeWindowId || workspaceWindows[0]?.windowId || 'none'})`;
+      const windowLines = workspaceWindows.map(w => {
+        const flags = [];
+        if (w.windowId === context.activeWindowId || w.isActiveInWorkspace) flags.push('ACTIVE');
+        if (scopedSet.has(w.windowId)) flags.push('IN SCOPE');
+        const label = w.genomeName || w.title || 'No genome loaded';
+        return `  - ${w.windowId}: ${label}${flags.length ? ` [${flags.join(', ')}]` : ''}`;
+      });
+      workspaceSection =
+        `\n- Workspace Chat Scope: ${scopeLabel}\n` +
+        `- Open Genome Windows (${workspaceWindows.length}):\n${windowLines.join('\n')}\n` +
+        `- Multi-Genome Rules: Pass \`windowId\` (and optional \`expected_genome\`) on genome tools to target a specific window, ` +
+        `or use \`run_on_windows\` to run any read-only tool across multiple windows in parallel. ` +
+        `When multiple genomes are in scope, never run a mutating or navigation tool without an explicit \`windowId\`.`;
+    }
+
     return `# CodeXomics - Enhanced Dynamic Tools System
 
 ${introLine}
@@ -1347,7 +1422,7 @@ ${introLine}
 - Sequence Length: ${genomeContext.sequenceLength || 'Unknown'}
 - Network Status: ${context.hasNetwork ? 'Connected' : 'Offline'}
 - Authentication: ${context.hasAuth ? 'Authenticated' : 'Not authenticated'}
-- Active Tools: ${activeToolsLine}
+- Active Tools: ${activeToolsLine}${workspaceSection}
 
 A \`chromosome\` argument must be copied verbatim from the loaded names above (or from an earlier tool
 result). Never invent, translate, or normalize a name: "chr1" is not a valid name unless it is listed,
@@ -1533,7 +1608,21 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
       if (english) retrieval = this.rankRelevantTools(userQuery, context, english);
     }
     const selectedTools = this.selectRelevantTools(userQuery, context, options.selectionLimit, retrieval);
-    const nativeTools = selectedTools.map(tool => this.toNativeFunctionTool(tool)).filter(Boolean);
+    const multiGenomeMode = this.isMultiGenomeContext(context);
+    if (multiGenomeMode) {
+      const selectedNames = new Set(selectedTools.map(tool => tool.name));
+      for (const multiToolName of ['run_on_windows', 'list_genome_windows']) {
+        if (selectedNames.has(multiToolName)) continue;
+        const candidate = this.toolsByName.get(multiToolName);
+        if (candidate) {
+          selectedTools.push({ ...candidate, isBuiltIn: true });
+          selectedNames.add(multiToolName);
+        }
+      }
+    }
+    const nativeTools = selectedTools
+      .map(tool => this.toNativeFunctionTool(tool, { includeWindowRoutingParams: multiGenomeMode }))
+      .filter(Boolean);
     return {
       systemPrompt: this.buildPrompt(selectedTools, context, options.nativeFunctionCalling ? nativeTools : []),
       toolsUsed: selectedTools.map(tool => tool.name),

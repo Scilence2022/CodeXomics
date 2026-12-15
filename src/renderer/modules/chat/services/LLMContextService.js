@@ -36,6 +36,21 @@ class LLMContextService {
           return `🔍 No features found matching "${result.query}"`;
         }
 
+      case 'run_on_windows': {
+        if (!result || result.success === false) {
+          return `❌ Cross-window execution failed: ${result?.error || 'Unknown error'}`;
+        }
+        const entries = Array.isArray(result.results) ? result.results : [];
+        const summaryLines = entries.map(entry => {
+          const label = entry.genomeName ? `${entry.genomeName} (${entry.windowId})` : entry.windowId;
+          return entry.success ? `• ${label}: OK` : `• ${label}: Error — ${entry.error}`;
+        });
+        return (
+          `🪟 Ran \`${result.tool}\` across ${result.windowCount} genome window(s) ` +
+          `(${result.succeeded} succeeded, ${result.failed} failed):\n${summaryLines.join('\n')}`
+        );
+      }
+
       case 'get_current_state':
         return `📊 Current state: ${result.currentChromosome || 'No chromosome selected'}, position ${result.currentPosition?.start || 0}-${result.currentPosition?.end || 0}, ${result.annotationsCount || 0} annotations loaded`;
 

@@ -39,6 +39,7 @@ function registerPreferencesIpcHandlers({
   });
 
   const workspacePage = path.join(__dirname, '..', 'renderer', 'workspace-host.html');
+  const workspaceChatPage = path.join(__dirname, '..', 'renderer', 'workspace-chat.html');
 
   // Language changes update just app.language, independently of each window's config snapshot.
   deps.i18n?.setupIPC({
@@ -56,12 +57,15 @@ function registerPreferencesIpcHandlers({
   }));
 
   ipcMain.handle('config:load', async event => {
-    if (!isMainFrameAtFile(event, genomePage) && !isMainFrameAtFile(event, workspacePage)) {
+    const isGenome = isMainFrameAtFile(event, genomePage);
+    const isWorkspaceChat = isMainFrameAtFile(event, workspaceChatPage);
+    const isWorkspaceHost = isMainFrameAtFile(event, workspacePage);
+    if (!isGenome && !isWorkspaceChat && !isWorkspaceHost) {
       return { success: false, error: 'Untrusted configuration IPC sender', config: {} };
     }
     try {
       const store = getConfigStore();
-      if (isMainFrameAtFile(event, workspacePage)) {
+      if (isWorkspaceHost) {
         return { success: true, config: { generalSettings: { uiStyle: store.readWorkspaceStyle() } } };
       }
       return { success: true, ...store.load(windowRegistry, event.sender) };
@@ -71,7 +75,7 @@ function registerPreferencesIpcHandlers({
   });
 
   ipcMain.handle('config:save', async (event, config = {}) => {
-    if (!isMainFrameAtFile(event, genomePage)) {
+    if (!isMainFrameAtFile(event, genomePage) && !isMainFrameAtFile(event, workspaceChatPage)) {
       return { success: false, error: 'Untrusted configuration IPC sender' };
     }
 

@@ -1153,6 +1153,13 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
+    this.builtInToolsMap.set('run_on_windows', {
+      method: 'runOnWindows',
+      category: 'navigation',
+      type: 'built-in',
+      priority: 1,
+    });
+
     // System Tools
     this.builtInToolsMap.set('get_chromosome_list', {
       method: 'getChromosomeList',
@@ -1463,29 +1470,73 @@ class BuiltInToolsIntegration {
       });
     }
 
-    if (/\b(safety tests?|safety simulator|fault injection|action simulations?|simulate.*?actions?)\b|安全测试|故障注入|模拟测试/i.test(query)) {
+    if (
+      /\b(safety tests?|safety simulator|fault injection|action simulations?|simulate.*?actions?)\b|安全测试|故障注入|模拟测试/i.test(
+        query
+      )
+    ) {
       relevantTools.push({ name: 'run_action_safety_test', confidence: 0.97, reason: 'Synthetic Actions tests' });
     }
-    if (/\b(tests?|simulations?|simulator)\b.*?\b(audit|history|results?|runs?|logs?)\b|\b(audit|history)\b.*?\b(tests?|simulations?)\b|(?:测试|模拟).*?(?:历史|记录|结果|审计)|审计.*?测试/i.test(query)) {
+    if (
+      /\b(tests?|simulations?|simulator)\b.*?\b(audit|history|results?|runs?|logs?)\b|\b(audit|history)\b.*?\b(tests?|simulations?)\b|(?:测试|模拟).*?(?:历史|记录|结果|审计)|审计.*?测试/i.test(
+        query
+      )
+    ) {
       relevantTools.push({ name: 'list_action_test_runs', confidence: 0.96, reason: 'Actions simulation audit' });
     }
 
-    if (/\bactions?\s+.*?\b(workspaces?|libraries|library|history|notes?|tabs?|projects?)\b|操作.*?(工作区|项目库|历史|笔记|标签页)/i.test(query)) {
-      relevantTools.push({name: 'list_action_topics', confidence: 0.95, reason: 'Actions workspace state'});
-      relevantTools.push({name: 'open_action_topic', confidence: 0.9, reason: 'Show an Actions workspace pane'});
+    if (
+      /\bactions?\s+.*?\b(workspaces?|libraries|library|history|notes?|tabs?|projects?)\b|操作.*?(工作区|项目库|历史|笔记|标签页)/i.test(
+        query
+      )
+    ) {
+      relevantTools.push({ name: 'list_action_topics', confidence: 0.95, reason: 'Actions workspace state' });
+      relevantTools.push({ name: 'open_action_topic', confidence: 0.9, reason: 'Show an Actions workspace pane' });
     }
-    if (/\b(actions?|imported|local|pcr|cloning|assembly|mutagenesis)\b.*?\b(reports?|videos?)\b|导入.*?报告|本地视频|实验报告|报告列表|查看.*?报告|打开.*?报告/i.test(query)) {
+    if (
+      /\b(actions?|imported|local|pcr|cloning|assembly|mutagenesis)\b.*?\b(reports?|videos?)\b|导入.*?报告|本地视频|实验报告|报告列表|查看.*?报告|打开.*?报告/i.test(
+        query
+      )
+    ) {
       relevantTools.push({ name: 'list_action_reports', confidence: 0.95, reason: 'Window-local report inventory' });
       if (/\b(open|show|display|view)\b|打开|显示|查看/i.test(query)) {
         relevantTools.push({ name: 'open_action_topic', confidence: 0.9, reason: 'View a local report' });
       }
     }
-    if (/\b(action topics?|actions (menu|reference)|cloning|ligation|pcr|mutagenesis|gateway|gibson|nebuilder|in-fusion|topo|dna assembly|linearize|single.stranded|anneal oligos?|make (rna|protein))\b|克隆|连接概览|线性连接|聚合酶链式反应|诱变|组装|线性化|单链|退火|生成蛋白质|生成\s*RNA/i.test(query)) {
+    if (
+      /\b(action topics?|actions (menu|reference)|cloning|ligation|pcr|mutagenesis|gateway|gibson|nebuilder|in-fusion|topo|dna assembly|linearize|single.stranded|anneal oligos?|make (rna|protein))\b|克隆|连接概览|线性连接|聚合酶链式反应|诱变|组装|线性化|单链|退火|生成蛋白质|生成\s*RNA/i.test(
+        query
+      )
+    ) {
       relevantTools.push({ name: 'list_action_topics', confidence: 0.85, reason: 'Actions reference topic' });
-      if (/\b(open|show|display|view)\b|打开|显示|查看/i.test(query) &&
-          !relevantTools.some(tool => tool.name === 'open_action_topic')) {
+      if (
+        /\b(open|show|display|view)\b|打开|显示|查看/i.test(query) &&
+        !relevantTools.some(tool => tool.name === 'open_action_topic')
+      ) {
         relevantTools.push({ name: 'open_action_topic', confidence: 0.9, reason: 'Open Actions reference' });
       }
+    }
+
+    // Check for multi-genome / cross-window comparison patterns
+    if (
+      /\b(compare|across|all|both|every|multiple|other)\s+.*?\b(genomes?|strains?|windows?|tabs?|assemblies?)\b/i.test(
+        query
+      ) ||
+      /\b(genomes?|strains?|windows?|tabs?)\s+.*?\b(compare|comparison|differences?|diff|parallel|all)\b/i.test(
+        query
+      ) ||
+      /(比较|对比|跨|所有|多个|全部).*?(基因组|菌株|窗口|标签页)|(?:基因组|菌株|窗口).*?(对比|比较|差异)/i.test(query)
+    ) {
+      relevantTools.push({
+        name: 'run_on_windows',
+        confidence: 0.92,
+        reason: 'Multi-genome / cross-window comparison keywords detected',
+      });
+      relevantTools.push({
+        name: 'list_genome_windows',
+        confidence: 0.88,
+        reason: 'Multi-genome window discovery keywords detected',
+      });
     }
 
     // Check for Agent Skill discovery patterns
@@ -2316,7 +2367,9 @@ class BuiltInToolsIntegration {
     }
 
     if (
-      /\b(projects?|project\s*manager|manage_project|subfolders?)\b|\.gai\b|项目|工程管理|文件夹|重复文件|已?选中(?:的)?文件/i.test(query) ||
+      /\b(projects?|project\s*manager|manage_project|subfolders?)\b|\.gai\b|项目|工程管理|文件夹|重复文件|已?选中(?:的)?文件/i.test(
+        query
+      ) ||
       /\b(create|rename|move|delete|organize|import|archive|backup|restore|duplicate|remove|copy|paste|cut|validate|group|preview|selected|visible|find|list)\b.*?\b(folders?|files?)\b|\bbatch\s+rename\b|批量重命名|(?:整理|移动|导入|重命名|删除|查找|复制|粘贴|剪切|检查|预览|列出|显示).*?文件/i.test(
         query
       )
@@ -2349,7 +2402,11 @@ class BuiltInToolsIntegration {
       )
     ) {
       relevantTools.push(
-        { name: 'get_circular_genome_settings', confidence: 0.97, reason: 'Inspect circular plot parameters and tracks' },
+        {
+          name: 'get_circular_genome_settings',
+          confidence: 0.97,
+          reason: 'Inspect circular plot parameters and tracks',
+        },
         { name: 'set_circular_genome_settings', confidence: 0.97, reason: 'Adjust circular plot parameters' }
       );
     }

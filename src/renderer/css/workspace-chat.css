@@ -1,0 +1,436 @@
+/* Workspace-level docked ChatBox sidebar styling */
+
+html,
+body.workspace-chat-body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg-primary, #ffffff);
+  color: var(--text-primary, #1f2937);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.workspace-chat-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-primary, #ffffff);
+}
+
+/* Force #llmChatPanel to fill the entire Workspace ChatBox WebContentsView cleanly */
+body.workspace-chat-body #llmChatPanel {
+  position: static !important;
+  inset: auto !important;
+  left: auto !important;
+  top: auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+}
+
+body.workspace-chat-body #llmChatPanel .resize-handle,
+body.workspace-chat-body #dockChatBtn,
+body.workspace-chat-body #resetChatPositionBtn,
+body.workspace-chat-body #minimizeChatBtn {
+  display: none !important;
+}
+
+body.workspace-chat-body #llmChatPanel .chat-header {
+  border-radius: 0 !important;
+  cursor: default !important;
+  flex-shrink: 0;
+}
+
+body.workspace-chat-body #llmChatPanel .chat-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.workspace-chat-title-badge {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: inherit;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-right: 4px;
+}
+
+body.workspace-chat-body #multiAgentToggleBtn {
+  width: auto !important;
+  min-width: 0 !important;
+  height: 22px !important;
+  padding: 2px 7px !important;
+  margin: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  font-size: 11px !important;
+  flex-shrink: 0;
+}
+
+body.workspace-chat-body #multiAgentToggleBtn i {
+  font-size: 11px !important;
+}
+
+/* Genome Scope Bar */
+.workspace-scope-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--bg-secondary, #f8fafc);
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+  flex-shrink: 0;
+}
+
+.workspace-scope-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.workspace-scope-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary, #6b7280);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.workspace-scope-label i {
+  color: var(--primary-color, #3b82f6);
+}
+
+.workspace-scope-modes {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-tertiary, #f1f5f9);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.workspace-scope-mode-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary, #6b7280);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+
+.workspace-scope-mode-btn:hover {
+  color: var(--text-primary, #1f2937);
+}
+
+.workspace-scope-mode-btn.active {
+  background: var(--bg-primary, #ffffff);
+  color: var(--primary-color, #3b82f6);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  font-weight: 600;
+}
+
+.workspace-scope-refresh-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary, #6b7280);
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.workspace-scope-refresh-btn:hover {
+  background: var(--bg-tertiary, #f1f5f9);
+  color: var(--text-primary, #1f2937);
+}
+
+.workspace-scope-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 76px;
+  overflow-y: auto;
+}
+
+.workspace-genome-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  background: var(--bg-primary, #ffffff);
+  color: var(--text-secondary, #6b7280);
+  font-size: 11px;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.workspace-genome-pill:hover {
+  border-color: var(--primary-color, #3b82f6);
+  color: var(--text-primary, #1f2937);
+}
+
+.workspace-genome-pill.in-scope {
+  border-color: color-mix(in srgb, var(--primary-color, #3b82f6) 55%, var(--border-color, #e5e7eb));
+  background: color-mix(in srgb, var(--primary-color, #3b82f6) 10%, var(--bg-primary, #ffffff));
+  color: var(--text-primary, #1f2937);
+  font-weight: 500;
+}
+
+.workspace-genome-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-secondary, #94a3b8);
+  flex-shrink: 0;
+}
+
+.workspace-genome-pill.is-active .workspace-genome-pill-dot {
+  background: #10b981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.22);
+}
+
+.workspace-genome-pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 185px;
+}
+
+.workspace-scope-hint {
+  font-size: 10.5px;
+  color: var(--text-secondary, #6b7280);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.workspace-scope-hint strong {
+  color: var(--primary-color, #3b82f6);
+  font-weight: 600;
+}
+
+.workspace-scope-empty {
+  font-size: 11px;
+  color: var(--text-secondary, #6b7280);
+  font-style: italic;
+}
+
+/* Docked Tasks panel inside the Workspace ChatBox sidebar */
+body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: auto !important;
+  max-height: 42%;
+  flex: 0 0 auto;
+  flex-direction: column;
+  border-left: 0;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+  background: var(--bg-secondary, #f8fafc);
+  overflow: hidden;
+}
+
+body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-panel {
+  height: auto;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  margin: 0;
+}
+
+body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-list-container {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+/* Slide-over Workspace Sessions Drawer */
+.workspace-sessions-drawer {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: var(--bg-primary, #ffffff);
+  display: none;
+  flex-direction: column;
+}
+
+.workspace-sessions-drawer.open {
+  display: flex;
+}
+
+.workspace-sessions-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: var(--bg-secondary, #f8fafc);
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+}
+
+.workspace-sessions-header h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.workspace-sessions-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+  background: var(--bg-primary, #ffffff);
+}
+
+.workspace-sessions-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.workspace-session-card {
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--bg-secondary, #f8fafc);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.workspace-session-card:hover {
+  border-color: var(--primary-color, #3b82f6);
+  background: var(--bg-primary, #ffffff);
+}
+
+.workspace-session-card.current {
+  border-color: var(--primary-color, #3b82f6);
+  background: color-mix(in srgb, var(--primary-color, #3b82f6) 8%, var(--bg-primary, #ffffff));
+}
+
+.workspace-session-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.workspace-session-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary, #1f2937);
+  word-break: break-word;
+}
+
+.workspace-session-delete {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary, #6b7280);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.workspace-session-delete:hover {
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+}
+
+.workspace-session-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+  font-size: 10.5px;
+  color: var(--text-secondary, #6b7280);
+}
+
+.workspace-session-scope-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--primary-color, #3b82f6) 14%, transparent);
+  color: var(--primary-color, #3b82f6);
+}
+
+.workspace-sessions-empty {
+  text-align: center;
+  padding: 28px 16px;
+  font-size: 12px;
+  color: var(--text-secondary, #6b7280);
+}
+
+/* Keep notifications crisp inside the sidebar */
+.workspace-chat-toast-host {
+  position: fixed;
+  top: 46px;
+  right: 10px;
+  left: 10px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.workspace-chat-toast {
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  background: var(--bg-secondary, #1f2937);
+  color: var(--text-primary, #1f2937);
+  border: 1px solid var(--border-color, #e5e7eb);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+  pointer-events: auto;
+}

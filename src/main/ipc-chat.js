@@ -1,4 +1,5 @@
 // @ts-check
+const workspaceHostManager = require('./workspace-host-manager');
 
 function registerChatIpcHandlers({
   ipcMain,
@@ -37,16 +38,34 @@ function registerChatIpcHandlers({
   ipcMain.on('analyze-in-chatbox', (event, request) => {
     console.log('[ChatBox Integration] Received analysis request:', request);
 
-    const mainWindow = getCurrentMainWindow();
-    if (mainWindow && mainWindow.webContents) {
-      // Send the query to ChatBox with metadata
-      mainWindow.webContents.send('chatbox-analyze-request', {
-        query: request.query,
-        toolName: request.toolName,
-        data: request.data,
-        timestamp: request.timestamp,
-      });
+    const payload = {
+      query: request.query,
+      toolName: request.toolName,
+      data: request.data,
+      timestamp: request.timestamp,
+    };
 
+    const mainWindow = getCurrentMainWindow();
+    const workspace = mainWindow?.windowId ? workspaceHostManager.getWorkspaceForWindowId?.(mainWindow.windowId) : null;
+
+    if (workspace) {
+      workspaceHostManager.setWorkspaceChatVisible?.(workspace, true, { focus: true });
+      const chatWc = workspace.chatView?.webContents;
+      if (chatWc && !chatWc.isDestroyed()) {
+        if (chatWc.isLoading()) {
+          chatWc.once('did-finish-load', () => {
+            if (!chatWc.isDestroyed()) chatWc.send('chatbox-analyze-request', payload);
+          });
+        } else {
+          chatWc.send('chatbox-analyze-request', payload);
+        }
+        console.log(`[ChatBox Integration] Forwarded request to Workspace ChatBox from ${request.toolName}`);
+        return;
+      }
+    }
+
+    if (mainWindow && mainWindow.webContents) {
+      mainWindow.webContents.send('chatbox-analyze-request', payload);
       console.log(`[ChatBox Integration] Forwarded request to ChatBox from ${request.toolName}`);
     } else {
       console.error('[ChatBox Integration] Main window not available');

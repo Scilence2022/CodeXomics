@@ -1,0 +1,365 @@
+'use strict';
+// @ts-check
+
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const workspaceHostManager = require('./workspace-host-manager');
+const { isReadOnlyToolName } = require('../shared/tool-side-effects');
+const { WorkspaceChatSessionStore } = require('./workspace-chat-session-store');
+
+const ALLOWED_SETTINGS_CHANNELS = new Set([
+  'chatbox-settings',
+  'configure-llms',
+  'mcp-settings',
+  'multi-agent-settings',
+  'general-settings',
+  'open-settings',
+  'configure-search',
+  'configure-external-tools',
+]);
+
+const DEFAULT_TOOL_TIMEOUT_MS = 60000;
+const MAX_TOOL_TIMEOUT_MS = 10 * 60 * 1000;
+
+function registerWorkspaceChatIpcHandlers({
+  ipcMain,
+  app,
+  BrowserWindow,
+  windowRegistry,
+  toolGateway,
+  getCurrentMainWindow,
+  sessionStore = null,
+}) {
+  const store =
+    sessionStore ||
+    new WorkspaceChatSessionStore({
+      storageFilePath: path.join(app.getPath('userData'), 'workspace-chat-sessions.json'),
+    });
+
+  /** @type {Map<string, AbortController>} */
+  const activeToolControllers = new Map();
+
+  function resolveWorkspaceForEvent(event) {
+    const sender = event?.sender;
+    if (!sender) return null;
+
+    const byChat = workspaceHostManager.getWorkspaceForChatWebContents?.(sender);
+    if (byChat) return byChat;
+
+    if (windowRegistry) {
+      for (const [windowId, entry] of windowRegistry.entries()) {
+        const win = entry?.window || entry;
+        if (win && !win.isDestroyed?.() && win.webContents === sender) {
+          const byView = workspaceHostManager.getWorkspaceForWindowId?.(windowId);
+          if (byView) return byView;
+        }
+      }
+    }
+
+    const hostWindow = BrowserWindow?.fromWebContents?.(sender);
+    if (hostWindow) {
+      const byHost = workspaceHostManager.getWorkspaceForHost?.(hostWindow);
+      if (byHost) return byHost;
+    }
+
+    const fallbackWin = typeof getCurrentMainWindow === 'function' ? getCurrentMainWindow() : null;
+    if (fallbackWin?.windowId) {
+      return workspaceHostManager.getWorkspaceForWindowId?.(fallbackWin.windowId) || null;
+    }
+
+    return null;
+  }
+
+  function listEnrichedWindows(workspace) {
+    const workspaceViewSet = new Set(workspace?.viewIds || []);
+    const activeWorkspaceWindowId = workspace?.activeViewId || null;
+    const windows = [];
+
+    for (const [windowId, entry] of windowRegistry.entries()) {
+      const win = entry?.window || entry;
+      if (!win || typeof win.isDestroyed !== 'function' || win.isDestroyed()) continue;
+      const winWorkspace = workspaceHostManager.getWorkspaceForWindowId?.(windowId) || null;
+      let title = entry.genomeName || null;
+      try {
+        if (!title && typeof win.getTitle === 'function') {
+          title = win.getTitle();
+        }
+      } catch (_) {}
+      windows.push({
+        windowId,
+        genomeName: entry.genomeName || null,
+        title: title || windowId,
+        status: entry.status || 'registered',
+        isFocused: typeof win.isFocused === 'function' ? win.isFocused() : false,
+        isVisible: typeof win.isVisible === 'function' ? win.isVisible() : true,
+        isActiveInWorkspace: windowId === activeWorkspaceWindowId,
+        inCurrentWorkspace: workspaceViewSet.has(windowId),
+        workspaceId: winWorkspace?.workspaceId || null,
+      });
+    }
+
+    // Order current workspace tabs in tab order first, then other workspaces.
+    if (workspace?.viewIds?.length) {
+      const order = new Map(workspace.viewIds.map((id, idx) => [id, idx]));
+      windows.sort((a, b) => {
+        const aIn = order.has(a.windowId);
+        const bIn = order.has(b.windowId);
+        if (aIn && bIn) return order.get(a.windowId) - order.get(b.windowId);
+        if (aIn) return -1;
+        if (bIn) return 1;
+        return 0;
+      });
+    }
+
+    return windows;
+  }
+
+  function buildWorkspaceState(event) {
+    const workspace = resolveWorkspaceForEvent(event);
+    const state = workspace ? workspaceHostManager.getWorkspaceChatState(workspace) : null;
+    return {
+      success: true,
+      workspaceId: state?.workspaceId || null,
+      activeWindowId: state?.activeWindowId || null,
+      chatVisible: Boolean(state?.chatVisible),
+      chatWidth: state?.chatWidth || workspaceHostManager.CHAT_DEFAULT_WIDTH,
+      windows: listEnrichedWindows(workspace),
+    };
+  }
+
+  ipcMain.handle('workspace-chat:get-state', async event => {
+    return buildWorkspaceState(event);
+  });
+
+  ipcMain.handle('workspace-chat:toggle', async (event, options = {}) => {
+    const workspace = resolveWorkspaceForEvent(event);
+    if (!workspace) {
+      return { success: false, error: 'Workspace host is not available' };
+    }
+    return workspaceHostManager.toggleWorkspaceChat(workspace, options || {});
+  });
+
+  ipcMain.handle('workspace-chat:set-visible', async (event, payload = {}) => {
+    const workspace = resolveWorkspaceForEvent(event);
+    if (!workspace) {
+      return { success: false, error: 'Workspace host is not available' };
+    }
+    const visible = typeof payload === 'boolean' ? payload : Boolean(payload?.visible);
+    const options = typeof payload === 'object' && payload ? payload : {};
+    return workspaceHostManager.setWorkspaceChatVisible(workspace, visible, options);
+  });
+
+  ipcMain.handle('workspace-chat:set-width', async (event, width) => {
+    const workspace = resolveWorkspaceForEvent(event);
+    if (!workspace) {
+      return { success: false, error: 'Workspace host is not available' };
+    }
+    return workspaceHostManager.setWorkspaceChatWidth(workspace, Number(width));
+  });
+
+  ipcMain.handle('workspace-chat:execute-tool', async (event, request = {}) => {
+    if (!toolGateway) {
+      return { success: false, error: 'ToolGateway is not available' };
+    }
+
+    const {
+      toolName,
+      parameters = {},
+      windowId = null,
+      fallbackWindowId = null,
+      expectedGenome = null,
+      requireExplicitTarget = false,
+      timeoutMs = DEFAULT_TOOL_TIMEOUT_MS,
+      requestId = `wsc_${Date.now()}_${randomUUID().slice(0, 8)}`,
+      executionContext = {},
+    } = request || {};
+
+    if (!toolName || typeof toolName !== 'string') {
+      return { success: false, error: 'toolName is required' };
+    }
+
+    const readOnly = isReadOnlyToolName(toolName);
+    if (!readOnly && requireExplicitTarget && !windowId) {
+      return {
+        success: false,
+        error:
+          `Cross-genome safety guard: mutating tool '${toolName}' requires an explicit windowId ` +
+          `(and optional expected_genome) when running in multi-genome scope.`,
+      };
+    }
+
+    const workspace = resolveWorkspaceForEvent(event);
+    const activeWindowId = workspace?.activeViewId || null;
+    const targetWindowId = windowId || fallbackWindowId || activeWindowId || null;
+    const boundedTimeout = Math.max(
+      1000,
+      Math.min(MAX_TOOL_TIMEOUT_MS, Number.isFinite(Number(timeoutMs)) ? Number(timeoutMs) : DEFAULT_TOOL_TIMEOUT_MS)
+    );
+
+    const forwardedParams = parameters && typeof parameters === 'object' ? { ...parameters } : {};
+    delete forwardedParams.windowId;
+    if (expectedGenome && !forwardedParams.expected_genome) {
+      forwardedParams.expected_genome = expectedGenome;
+    }
+
+    const controller = new AbortController();
+    activeToolControllers.set(requestId, controller);
+
+    try {
+      const result = await toolGateway.execute({
+        toolName,
+        parameters: forwardedParams,
+        windowId: targetWindowId,
+        activeWindowId,
+        timeoutMs: boundedTimeout,
+        signal: controller.signal,
+        executionContext: {
+          source: 'workspace-chat',
+          mutating: !readOnly,
+          workspaceId: workspace?.workspaceId || null,
+          ...(executionContext && typeof executionContext === 'object' ? executionContext : {}),
+        },
+      });
+      return { success: true, requestId, result };
+    } catch (error) {
+      return {
+        success: false,
+        requestId,
+        error: error?.message || String(error),
+        aborted: controller.signal.aborted || error?.name === 'AbortError',
+      };
+    } finally {
+      activeToolControllers.delete(requestId);
+    }
+  });
+
+  ipcMain.handle('workspace-chat:cancel-tool', async (_event, payload = {}) => {
+    const requestId = typeof payload === 'string' ? payload : payload?.requestId;
+    if (!requestId) return { success: false, cancelled: false };
+    const controller = activeToolControllers.get(requestId);
+    if (!controller) return { success: true, cancelled: false };
+    controller.abort(new Error('Workspace Chat tool execution cancelled'));
+    activeToolControllers.delete(requestId);
+    return { success: true, cancelled: true };
+  });
+
+  ipcMain.handle('workspace-chat:run-on-windows', async (event, request = {}) => {
+    if (!toolGateway) {
+      return { success: false, error: 'ToolGateway is not available' };
+    }
+
+    const {
+      tool,
+      toolName,
+      parameters = {},
+      windowIds = null,
+      timeoutMs = DEFAULT_TOOL_TIMEOUT_MS,
+      requestId = `wsf_${Date.now()}_${randomUUID().slice(0, 8)}`,
+      executionContext = {},
+    } = request || {};
+
+    const resolvedTool = tool || toolName;
+    const boundedTimeout = Math.max(
+      1000,
+      Math.min(MAX_TOOL_TIMEOUT_MS, Number.isFinite(Number(timeoutMs)) ? Number(timeoutMs) : DEFAULT_TOOL_TIMEOUT_MS)
+    );
+    const workspace = resolveWorkspaceForEvent(event);
+
+    const controller = new AbortController();
+    activeToolControllers.set(requestId, controller);
+
+    try {
+      return await toolGateway.executeOnWindows({
+        toolName: resolvedTool,
+        parameters,
+        windowIds,
+        timeoutMs: boundedTimeout,
+        signal: controller.signal,
+        executionContext: {
+          source: 'workspace-chat',
+          mutating: false,
+          workspaceId: workspace?.workspaceId || null,
+          ...(executionContext && typeof executionContext === 'object' ? executionContext : {}),
+        },
+      });
+    } finally {
+      activeToolControllers.delete(requestId);
+    }
+  });
+
+  ipcMain.handle('workspace-chat:open-settings', async (event, payload = {}) => {
+    const channel = typeof payload === 'string' ? payload : payload?.channel;
+    const pane = typeof payload === 'object' && payload ? payload.pane : null;
+    if (!ALLOWED_SETTINGS_CHANNELS.has(channel)) {
+      return { success: false, error: `Unsupported settings channel: ${channel}` };
+    }
+    const workspace = resolveWorkspaceForEvent(event);
+    const activeWindowId = workspace?.activeViewId || null;
+    const activeHandle = activeWindowId ? workspaceHostManager.getViewHandle(activeWindowId) : null;
+    const target = activeHandle && !activeHandle.isDestroyed() ? activeHandle : getCurrentMainWindow?.();
+    if (!target || target.isDestroyed?.()) {
+      return { success: false, error: 'No active genome window available for settings' };
+    }
+    target.webContents.send(channel, pane ? { pane } : undefined);
+    return { success: true, windowId: target.windowId || activeWindowId || null, channel };
+  });
+
+  ipcMain.handle('workspace-chat:broadcast-config-changed', async (event, payload = {}) => {
+    const sender = event?.sender;
+    const eventType = typeof payload === 'string' ? payload : payload?.type || 'config-changed';
+    const message = {
+      type: eventType,
+      detail: typeof payload === 'object' && payload ? payload.detail || null : null,
+      timestamp: Date.now(),
+    };
+
+    const targets = new Set();
+    for (const chatWc of workspaceHostManager.getAllChatWebContents?.() || []) {
+      targets.add(chatWc);
+    }
+    for (const entry of windowRegistry.values()) {
+      const win = entry?.window || entry;
+      if (win && !win.isDestroyed?.() && win.webContents) {
+        targets.add(win.webContents);
+      }
+    }
+
+    let delivered = 0;
+    for (const wc of targets) {
+      if (wc === sender || wc.isDestroyed()) continue;
+      try {
+        wc.send('workspace-chat:config-changed', message);
+        delivered += 1;
+      } catch (_) {}
+    }
+    return { success: true, delivered };
+  });
+
+  ipcMain.handle('workspace-chat:sessions:list', async () => {
+    return { success: true, sessions: await store.listSessions() };
+  });
+
+  ipcMain.handle('workspace-chat:sessions:get', async (_event, sessionId) => {
+    const session = await store.getSession(sessionId);
+    return { success: Boolean(session), session };
+  });
+
+  ipcMain.handle('workspace-chat:sessions:save', async (_event, session) => {
+    const saved = await store.saveSession(session);
+    return { success: true, session: saved };
+  });
+
+  ipcMain.handle('workspace-chat:sessions:delete', async (_event, sessionId) => {
+    const result = await store.deleteSession(sessionId);
+    return { success: true, ...result };
+  });
+
+  ipcMain.handle('workspace-chat:sessions:clear', async () => {
+    const result = await store.clearSessions();
+    return { success: true, ...result };
+  });
+
+  return { store, activeToolControllers };
+}
+
+module.exports = { registerWorkspaceChatIpcHandlers };

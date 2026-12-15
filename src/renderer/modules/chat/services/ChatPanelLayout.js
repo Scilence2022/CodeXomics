@@ -130,12 +130,63 @@ class ChatPanelLayout {
       toolbar.appendChild(chatSection);
       window.generalSettingsManager?.toolbar?.apply();
 
-      document.getElementById('toggleChatBtn').addEventListener('click', () => {
+      const toggleBtn = document.getElementById('toggleChatBtn');
+      toggleBtn.addEventListener('click', () => {
         chat.toggleChatVisibility();
       });
+
+      if (chat.isEmbeddedWorkspaceGenomeView?.()) {
+        const ipc = (typeof window !== 'undefined' && window.ipcRenderer) || null;
+        if (ipc?.on) {
+          ipc.on('workspace-chat:state-updated', (_event, state) => {
+            if (state && typeof state.chatVisible === 'boolean') {
+              toggleBtn.classList.toggle('active', state.chatVisible);
+              toggleBtn.setAttribute('aria-pressed', String(state.chatVisible));
+            }
+          });
+        }
+        if (ipc?.invoke) {
+          ipc
+            .invoke('workspace-chat:get-state')
+            .then(state => {
+              if (!state || state.success === false) return;
+              const isOpen = Boolean(state.chatVisible);
+              toggleBtn.classList.toggle('active', isOpen);
+              toggleBtn.setAttribute('aria-pressed', String(isOpen));
+              // On initial workspace startup (single tab, not yet opened), honor saved chat.visible preference.
+              const shouldAutoOpen = chat.configManager?.get('chat.visible', true) !== false;
+              const isFirstTab =
+                Array.isArray(state.windows) && state.windows.filter(w => w.inCurrentWorkspace).length <= 1;
+              if (!isOpen && shouldAutoOpen && isFirstTab) {
+                const savedDockWidth = Number(chat.configManager?.get('chat.dockWidth', 420)) || 420;
+                ipc
+                  .invoke('workspace-chat:set-visible', { visible: true, width: savedDockWidth, focus: false })
+                  .catch(() => {});
+              }
+            })
+            .catch(() => {});
+        }
+      }
     }
   }
   static toggleChatVisibility(chat) {
+    if (chat.isEmbeddedWorkspaceGenomeView?.()) {
+      const ipc = (typeof window !== 'undefined' && window.ipcRenderer) || null;
+      if (ipc?.invoke) {
+        ipc
+          .invoke('workspace-chat:toggle')
+          .then(result => {
+            if (result?.success) {
+              chat.configManager?.set('chat.visible', Boolean(result.chatVisible));
+            }
+          })
+          .catch(error => {
+            console.warn('[ChatPanelLayout] Failed to toggle Workspace ChatBox:', error.message);
+          });
+        return;
+      }
+    }
+
     const chatPanel = document.getElementById('llmChatPanel');
     if (chatPanel) {
       const isVisible = chatPanel.style.display !== 'none';
@@ -144,6 +195,15 @@ class ChatPanelLayout {
     }
   }
   static setChatVisibility(chat, visible) {
+    if (chat.isEmbeddedWorkspaceGenomeView?.()) {
+      const ipc = (typeof window !== 'undefined' && window.ipcRenderer) || null;
+      if (ipc?.invoke) {
+        ipc.invoke('workspace-chat:set-visible', { visible: Boolean(visible) }).catch(() => {});
+        chat.configManager?.set('chat.visible', Boolean(visible));
+        return;
+      }
+    }
+
     const chatPanel = document.getElementById('llmChatPanel');
     if (!chatPanel) return;
 

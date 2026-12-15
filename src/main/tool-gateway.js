@@ -12,8 +12,30 @@
  */
 
 const { randomUUID } = require('node:crypto');
+const { isReadOnlyToolName } = require('../shared/tool-side-effects');
 
 const WINDOW_AGNOSTIC_TOOLS = new Set(['ping', 'list_genome_windows', 'switch_active_window', 'run_on_windows']);
+
+function isFanoutSafeTool(name, parameters = null) {
+  if (!name || typeof name !== 'string') return false;
+  if (WINDOW_AGNOSTIC_TOOLS.has(name) || name === 'codexomics_chat') return false;
+  if (name === 'find_gene_by_name' && parameters?.navigate_to_gene === true) return false;
+  return isReadOnlyToolName(name);
+}
+
+async function mapWithConcurrency(items, limit, fn) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  const workerCount = Math.max(1, Math.min(limit, items.length));
+  const workers = new Array(workerCount).fill(0).map(async () => {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      results[idx] = await fn(items[idx], idx);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
 
 function toMethodName(toolName) {
   return String(toolName).replace(/_([a-z])/g, (_match, letter) => letter.toUpperCase());
@@ -172,6 +194,115 @@ class ToolGateway {
   }
 
   /**
+   * Fan a single read-only tool out across multiple open genome windows with
+   * bounded concurrency. Each window executes independently so one failure does
+   * not abort the others, and every entry is labeled with windowId + genomeName.
+   *
+   * @param {{ toolName: string, parameters?: object, windowIds?: string[]|null,
+   *   clientId?: string|null, executionContext?: object|null, timeoutMs?: number,
+   *   signal?: AbortSignal, concurrency?: number }} request
+   */
+  async executeOnWindows(request) {
+    const {
+      toolName,
+      parameters = {},
+      windowIds = null,
+      clientId = null,
+      executionContext = null,
+      timeoutMs = 30000,
+      signal,
+      concurrency = 4,
+    } = request || {};
+
+    signal?.throwIfAborted();
+
+    if (!toolName || typeof toolName !== 'string') {
+      return { success: false, error: 'Parameter "tool" is required (the read-only tool to run in each window).' };
+    }
+
+    if (!isFanoutSafeTool(toolName, parameters)) {
+      return {
+        success: false,
+        error:
+          `Tool '${toolName}' cannot be fanned out across windows. Only read-only tools ` +
+          `(get_/list_/search_/compute_/analyze_/...) are allowed; mutating, navigation, and export tools ` +
+          `are rejected to avoid changing multiple genomes at once.`,
+      };
+    }
+
+    const registry = this.getWindowRegistry();
+    const liveWindows = [];
+    for (const [windowId, entry] of registry.entries()) {
+      const win = windowOf(entry);
+      if (!isLive(win)) continue;
+      liveWindows.push({
+        windowId,
+        window: win,
+        genomeName: entry.genomeName || null,
+      });
+    }
+
+    let targets = liveWindows;
+    if (Array.isArray(windowIds) && windowIds.length > 0) {
+      const wanted = new Set(windowIds);
+      targets = liveWindows.filter(w => wanted.has(w.windowId));
+      const found = new Set(targets.map(w => w.windowId));
+      const missing = windowIds.filter(id => !found.has(id));
+      if (missing.length > 0) {
+        return {
+          success: false,
+          error: `Unknown windowId(s): [${missing.join(', ')}]. Call list_genome_windows.`,
+        };
+      }
+    }
+
+    if (targets.length === 0) {
+      return { success: false, error: 'No open genome windows to run on.' };
+    }
+
+    const innerParams = { ...(parameters || {}) };
+    delete innerParams.windowId;
+    delete innerParams.expected_genome;
+
+    const results = await mapWithConcurrency(targets, concurrency, async target => {
+      try {
+        signal?.throwIfAborted();
+        const result = await this.sendToWindow(target.window, {
+          toolName,
+          parameters: innerParams,
+          clientId,
+          executionContext,
+          timeoutMs,
+          timeoutMessage: `Tool execution timeout for ${toolName} (window: ${target.windowId})`,
+          signal,
+        });
+        return {
+          windowId: target.windowId,
+          genomeName: target.genomeName || null,
+          success: true,
+          result,
+        };
+      } catch (error) {
+        return {
+          windowId: target.windowId,
+          genomeName: target.genomeName || null,
+          success: false,
+          error: error?.message || String(error),
+        };
+      }
+    });
+
+    return {
+      success: true,
+      tool: toolName,
+      windowCount: results.length,
+      succeeded: results.filter(r => r.success).length,
+      failed: results.filter(r => !r.success).length,
+      results,
+    };
+  }
+
+  /**
    * Send one tool call to a known window and wait for its reply.
    *
    * @param {any} targetWindow BrowserWindow
@@ -268,4 +399,11 @@ class ToolGateway {
   }
 }
 
-module.exports = { ToolGateway, resolveWindowTarget, attachRoutingMeta, toMethodName, WINDOW_AGNOSTIC_TOOLS };
+module.exports = {
+  ToolGateway,
+  resolveWindowTarget,
+  attachRoutingMeta,
+  toMethodName,
+  isFanoutSafeTool,
+  WINDOW_AGNOSTIC_TOOLS,
+};

@@ -516,6 +516,11 @@ class ChatBoxSettingsManager {
   emit(eventName, data) {
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(`chatbox-${eventName}`, { detail: data }));
+      if (eventName === 'settingsChanged') {
+        window.ipcRenderer
+          ?.invoke?.('workspace-chat:broadcast-config-changed', { type: 'chatbox-settingsChanged', detail: data })
+          ?.catch?.(() => {});
+      }
     }
   }
 

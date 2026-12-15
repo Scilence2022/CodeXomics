@@ -1,7 +1,7 @@
 'use strict';
 // @ts-check
 
-const { Menu, MenuItem, dialog, app, BrowserWindow } = require('electron');
+const { Menu, MenuItem, dialog, app, BrowserWindow, webContents } = require('electron');
 const { rememberApprovedDialogPaths } = require('./security-utils');
 const workspaceHostManager = require('./workspace-host-manager');
 const { dispatchProjectManagerAction } = require('./project-manager-dispatch');
@@ -25,6 +25,7 @@ const genomeCommands = {
   runProjectMenuAction,
   openGenomeFileFromMenu,
   executeCurrentGenomeEditCommand,
+  executeFocusedWorkspaceChatEditCommand,
   executeGenomeViewCommand,
 };
 
@@ -276,7 +277,41 @@ function getCurrentGenomeEditWebContents() {
   return null;
 }
 
+function getFocusedAuxiliaryWebContents() {
+  const focused = webContents?.getFocusedWebContents?.();
+  if (!focused || focused.isDestroyed()) return null;
+
+  if (workspaceHostManager.getWorkspaceForChatWebContents?.(focused)) {
+    return focused;
+  }
+
+  for (const handle of workspaceHostManager.getAllViewHandles?.() || []) {
+    if (
+      handle?.devToolsView &&
+      !handle.devToolsView.webContents.isDestroyed() &&
+      handle.devToolsView.webContents === focused
+    ) {
+      return focused;
+    }
+  }
+
+  return null;
+}
+
+function executeFocusedWorkspaceChatEditCommand(command) {
+  const targetWebContents = getFocusedAuxiliaryWebContents();
+  if (!targetWebContents || typeof targetWebContents[command] !== 'function') {
+    return false;
+  }
+  targetWebContents[command]();
+  return true;
+}
+
 function executeCurrentGenomeEditCommand(command) {
+  if (executeFocusedWorkspaceChatEditCommand(command)) {
+    return true;
+  }
+
   const targetWebContents = getCurrentGenomeEditWebContents();
   if (!targetWebContents || typeof targetWebContents[command] !== 'function') {
     return false;
