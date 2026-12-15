@@ -5,6 +5,7 @@ class ScreenshotManager {
   constructor(genomeBrowser) {
     this.genomeBrowser = genomeBrowser;
     this.defaultMaxPixels = 64000000;
+    this.nativeCaptureQueue = Promise.resolve();
   }
 
   async captureFullApplicationScreenshot(parameters = {}) {
@@ -873,7 +874,7 @@ class ScreenshotManager {
   }
 
   async captureNativeScreenshot(options) {
-    const result = await this.invokeCapture({
+    const captureOptions = {
       target: options.target,
       mode: options.mode,
       rect: options.rect,
@@ -888,7 +889,40 @@ class ScreenshotManager {
       defaultFilename: options.defaultFilename,
       title: this.getDialogTitle(options.target),
       save: options.save !== undefined ? options.save : true,
+    };
+
+    // A cropped capturePage still sees anything painted over the requested rect.
+    // Serialize native captures so a full-window screenshot cannot see the
+    // temporary visibility change made for a concurrent tracks screenshot.
+    const capture = this.nativeCaptureQueue.then(async () => {
+      if (options.target === 'full_application' || !document.querySelector('.floating-tool-window.show')) {
+        return this.invokeCapture(captureOptions);
+      }
+
+      const root = document.documentElement;
+      root.classList.add('capture-genome-content');
+      try {
+        await this.waitForPaint();
+        const pixels = await this.invokeCapture({
+          rect: captureOptions.rect,
+          format: 'png',
+          save: false,
+          returnImageData: true,
+          maxImageBytes: 64 * 1024 * 1024,
+        });
+        return { imageDataUrl: `data:image/png;base64,${pixels.imageData}` };
+      } finally {
+        root.classList.remove('capture-genome-content');
+        await this.waitForPaint();
+      }
     });
+    this.nativeCaptureQueue = capture.catch(() => {});
+
+    const frame = await capture;
+    // The floating windows are already back while a save dialog is open.
+    const result = frame.imageDataUrl
+      ? await this.invokeCapture({ ...captureOptions, imageDataUrl: frame.imageDataUrl })
+      : frame;
 
     return this.formatResult(result, options.target, options.mode, {
       notify: options.notify,

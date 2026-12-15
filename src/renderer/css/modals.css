@@ -47,6 +47,12 @@
   z-index: 9999;
 }
 
+/* Native genome captures preserve the layout and exclude overlapping tools. */
+.capture-genome-content .floating-tool-window,
+.capture-genome-content .floating-tool-window * {
+  visibility: hidden !important;
+}
+
 .floating-tool-window > .modal-content {
   pointer-events: auto;
   border: 1px solid var(--floating-window-border);

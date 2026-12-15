@@ -19,6 +19,54 @@ describe('ScreenshotManager', () => {
     element.getBoundingClientRect = () => rect;
   }
 
+  it.each(['visible_tracks', 'track', 'plasmid_view'])(
+    'excludes floating tool windows during a native %s capture and restores them before saving',
+    async target => {
+      const manager = createManager();
+      document.body.innerHTML = `
+        <div class="modal floating-tool-window show is-front">Gel A</div>
+        <div class="modal floating-tool-window show">Gel B</div>
+      `;
+      const rect = { x: 10, y: 20, width: 200, height: 100 };
+      manager.invokeCapture = vi.fn(async options => {
+        const hidden = document.documentElement.classList.contains('capture-genome-content');
+        if (options.imageDataUrl) {
+          expect(hidden).toBe(false);
+          return { success: true, filePath: options.filePath, format: options.format };
+        }
+        expect(hidden).toBe(options.target !== 'full_application');
+        return { success: true, imageData: 'AAAA' };
+      });
+
+      await Promise.all([
+        manager.captureNativeScreenshot({ target, rect, mode: 'visible', format: 'jpeg', filePath: 'tracks.jpg' }),
+        manager.captureNativeScreenshot({ target: 'full_application', format: 'png', save: false }),
+      ]);
+
+      expect(manager.invokeCapture).toHaveBeenCalledWith(
+        expect.objectContaining({ rect, format: 'png', save: false, returnImageData: true })
+      );
+      expect(manager.invokeCapture).toHaveBeenCalledWith(
+        expect.objectContaining({ imageDataUrl: 'data:image/png;base64,AAAA', format: 'jpeg', filePath: 'tracks.jpg' })
+      );
+      expect(document.querySelectorAll('.floating-tool-window.show')).toHaveLength(2);
+      expect(document.querySelector('.floating-tool-window.is-front').textContent).toBe('Gel A');
+      expect(document.documentElement.classList.contains('capture-genome-content')).toBe(false);
+    }
+  );
+
+  it('restores the tool windows when the cropped pixel capture fails', async () => {
+    const manager = createManager();
+    document.body.innerHTML = '<div class="modal floating-tool-window show">Gel</div>';
+    manager.invokeCapture = vi.fn().mockRejectedValue(new Error('Capture failed'));
+
+    await expect(manager.captureNativeScreenshot({ target: 'visible_tracks', mode: 'visible' })).rejects.toThrow(
+      'Capture failed'
+    );
+    expect(document.documentElement.classList.contains('capture-genome-content')).toBe(false);
+    expect(document.querySelector('.floating-tool-window.show')).toBeTruthy();
+  });
+
   it('captures each visible track when target=track and trackType=all', async () => {
     const manager = createManager();
     document.body.innerHTML = `
