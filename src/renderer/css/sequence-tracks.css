@@ -1284,7 +1284,8 @@
   pointer-events: none;
 }
 
-.sequence-restriction-track {
+/* This inline lane must not match the legacy [class*='-track'] panel margins. */
+.sequence-restriction-lane {
   position: relative;
   flex: 1;
   height: 20px;
