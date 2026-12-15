@@ -890,6 +890,31 @@
   z-index: 2;
 }
 
+#mainContent[data-sidebar-side='right'] > #sidebarSplitter {
+  order: 1;
+}
+
+#mainContent[data-sidebar-side='right'] > #sidebar {
+  order: 2;
+}
+
+#mainContent[data-sidebar-side='right'] > #sidebar.collapsed {
+  transform: translateX(100%);
+}
+
+#mainContent[data-sidebar-side='right'] > #sidebarRail {
+  order: 3;
+  border-right: 0;
+  border-left: 1px solid var(--border-color);
+}
+
+@media (max-width: 768px) {
+  #mainContent[data-sidebar-side='right'] > #sidebar {
+    left: auto;
+    right: 40px;
+  }
+}
+
 /* Nothing to switch between before a genome is loaded */
 body.no-genome-loaded .sidebar-rail {
   display: none;
@@ -949,6 +974,16 @@ body.no-genome-loaded .sidebar-rail {
   transform: translate(0, -50%);
 }
 
+#mainContent[data-sidebar-side='right'] .sidebar-rail-btn[data-tooltip]::after {
+  left: auto;
+  right: calc(100% + 8px);
+  transform: translate(4px, -50%);
+}
+
+#mainContent[data-sidebar-side='right'] .sidebar-rail-btn[data-tooltip]:is(:hover, :focus-visible)::after {
+  transform: translate(0, -50%);
+}
+
 .sidebar-rail:not(.sidebar-hidden) .sidebar-rail-btn.active {
   color: var(--primary-color, #3b82f6);
   background: var(--bg-secondary);
@@ -963,6 +998,11 @@ body.no-genome-loaded .sidebar-rail {
   width: 3px;
   border-radius: 2px;
   background: var(--primary-color, #3b82f6);
+}
+
+#mainContent[data-sidebar-side='right'] .sidebar-rail:not(.sidebar-hidden) .sidebar-rail-btn.active::before {
+  left: auto;
+  right: -4px;
 }
 
 .sidebar-rail-dot {

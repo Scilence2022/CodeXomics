@@ -29,6 +29,7 @@ function renderSidebar() {
         <button class="sidebar-rail-btn" id="toggleSidebarFollowLock" aria-pressed="false">
           <i class="fas fa-lock-open"></i>
         </button>
+        <button class="sidebar-rail-btn" id="switchSidebarSideBtn"><i class="fas fa-arrow-right"></i></button>
       </div>
       <aside id="sidebar" style="width: 280px">
         <div class="sidebar-view active" data-view="display">
@@ -49,7 +50,7 @@ function renderSidebar() {
           <div class="sidebar-view-restore" hidden></div>
         </div>
       </aside>
-      <div id="sidebarSplitter"></div>
+      <div id="sidebarSplitter"><button id="splitterToggleBtn"><i></i></button></div>
     </main>
   `;
   const sidebar = document.getElementById('sidebar');
@@ -78,6 +79,52 @@ describe('UIManager sidebar views', () => {
   afterEach(() => {
     localStorage.clear();
     vi.restoreAllMocks();
+  });
+
+  it('moves the collapsed sidebar, restores its side on reload, and mirrors the toggle arrows', () => {
+    const manager = createManager();
+    const main = document.querySelector('.main-content');
+    const button = document.getElementById('switchSidebarSideBtn');
+    manager.setSidebarCollapsed(true);
+    expect(document.querySelector('#splitterToggleBtn i').classList.contains('fa-chevron-right')).toBe(true);
+
+    button.click();
+    expect(main.dataset.sidebarSide).toBe('right');
+    expect(button.getAttribute('aria-label')).toBe('Move sidebar to the left');
+    expect(document.getElementById('sidebar').classList.contains('collapsed')).toBe(true);
+    expect(document.querySelector('#splitterToggleBtn i').classList.contains('fa-chevron-left')).toBe(true);
+
+    renderSidebar();
+    const reloaded = createManager();
+    expect(document.querySelector('.main-content').dataset.sidebarSide).toBe('right');
+    reloaded.setSidebarCollapsed(false);
+    expect(document.querySelector('#splitterToggleBtn i').classList.contains('fa-chevron-right')).toBe(true);
+
+    document.getElementById('switchSidebarSideBtn').click();
+    expect(document.querySelector('.main-content').dataset.sidebarSide).toBe('left');
+    expect(document.querySelector('#splitterToggleBtn i').classList.contains('fa-chevron-left')).toBe(true);
+  });
+
+  it('widens the right-docked sidebar when the splitter moves left', () => {
+    const manager = createManager();
+    const sidebar = document.getElementById('sidebar');
+    const splitter = document.getElementById('sidebarSplitter');
+    const dispatchPointer = (type, clientX) => {
+      const event = new MouseEvent(type, { clientX, button: 0 });
+      Object.defineProperty(event, 'pointerId', { value: 1 });
+      splitter.dispatchEvent(event);
+    };
+
+    splitter.setPointerCapture = vi.fn();
+    manager.initializeSidebarSplitter();
+    document.getElementById('switchSidebarSideBtn').click();
+
+    dispatchPointer('pointerdown', 600);
+    dispatchPointer('pointerup', 560);
+    expect(sidebar.style.width).toBe('320px');
+
+    splitter.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    expect(sidebar.style.width).toBe('310px');
   });
 
   it('switches to the view that holds a panel when the panel is shown', () => {

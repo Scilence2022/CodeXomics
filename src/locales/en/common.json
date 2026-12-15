@@ -181,6 +181,8 @@
     "runCli": "Run tools from the command line",
     "cli": "Command line",
     "sidebarViews": "Sidebar views",
+    "moveSidebarLeft": "Move sidebar to the left",
+    "moveSidebarRight": "Move sidebar to the right",
     "sidebarFollowLock": "Lock sidebar auto-follow",
     "lockSidebarFollow": "Lock sidebar to pause following",
     "unlockSidebarFollow": "Unlock sidebar to resume following",

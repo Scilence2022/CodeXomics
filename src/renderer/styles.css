@@ -14,6 +14,10 @@
   margin: 0 calc(1px - var(--splitter-hit-size) / 2) 0 calc(var(--splitter-hit-size) / -2) !important;
 }
 
+#mainContent[data-sidebar-side='right'] > #sidebarSplitter {
+  margin: 0 calc(var(--splitter-hit-size) / -2) 0 calc(1px - var(--splitter-hit-size) / 2) !important;
+}
+
 .workspace-chat-body::before {
   position: fixed;
   inset: 0 auto 0 0;
