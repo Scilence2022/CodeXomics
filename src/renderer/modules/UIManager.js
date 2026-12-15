@@ -279,6 +279,8 @@ class UIManager {
       });
     }
 
+    this.initializeSidebarPlacement();
+
     const lockButton = document.getElementById('toggleSidebarFollowLock');
     if (lockButton) {
       this.updateSidebarFollowLockButton(lockButton);
@@ -337,6 +339,43 @@ class UIManager {
         });
       });
     }
+  }
+
+  initializeSidebarPlacement() {
+    const button = document.getElementById('switchSidebarSideBtn');
+    const main = button?.closest('.main-content');
+    if (!main) return;
+
+    const applySide = side => {
+      main.dataset.sidebarSide = side;
+      const right = side === 'right';
+      const hint = right ? 'Move sidebar to the left' : 'Move sidebar to the right';
+      const hintKey = right ? 'common:workspace.moveSidebarLeft' : 'common:workspace.moveSidebarRight';
+      button.querySelector('i').className = right ? 'fas fa-arrow-left' : 'fas fa-arrow-right';
+      button.dataset.tooltip = hint;
+      button.setAttribute('aria-label', hint);
+      button.dataset.i18nTooltip = hintKey;
+      button.dataset.i18nAriaLabel = hintKey;
+      window.i18nManager?.updateDOM(button);
+      this.updateToggleButtonStates();
+      window.dispatchEvent(new Event('resize'));
+    };
+
+    try {
+      if (localStorage.getItem('sidebarSide') === 'right') applySide('right');
+    } catch (error) {
+      console.warn('Unable to restore sidebar placement:', error);
+    }
+
+    button.addEventListener('click', () => {
+      const side = main.dataset.sidebarSide === 'right' ? 'left' : 'right';
+      applySide(side);
+      try {
+        localStorage.setItem('sidebarSide', side);
+      } catch (error) {
+        console.warn('Unable to persist sidebar placement:', error);
+      }
+    });
   }
 
   updateSidebarFollowLockButton(button) {
@@ -740,15 +779,11 @@ class UIManager {
 
     // Update splitter toggle button
     if (splitterToggleBtn) {
-      if (isCollapsed) {
-        splitterToggleBtn.classList.add('collapsed');
-        splitterToggleBtn.innerHTML = '<i class="fas fa-chevron-right"></i>';
-        splitterToggleBtn.title = 'Show Sidebar';
-      } else {
-        splitterToggleBtn.classList.remove('collapsed');
-        splitterToggleBtn.innerHTML = '<i class="fas fa-chevron-left"></i>';
-        splitterToggleBtn.title = 'Hide Sidebar';
-      }
+      const sidebarOnRight = sidebar.closest('.main-content')?.dataset.sidebarSide === 'right';
+      const arrow = isCollapsed !== sidebarOnRight ? 'right' : 'left';
+      splitterToggleBtn.classList.toggle('collapsed', isCollapsed);
+      splitterToggleBtn.innerHTML = `<i class="fas fa-chevron-${arrow}" aria-hidden="true"></i>`;
+      splitterToggleBtn.title = isCollapsed ? 'Show Sidebar' : 'Hide Sidebar';
     }
 
     // Update toolbar mac-style toggle (checkbox)
@@ -1801,6 +1836,8 @@ class UIManager {
     const sidebar = document.getElementById('sidebar');
     if (!splitter || !sidebar) return;
 
+    const main = sidebar.closest('.main-content');
+    const widthDirection = () => (main?.dataset.sidebarSide === 'right' ? -1 : 1);
     const maxWidth = () =>
       Math.min(window.innerWidth * 0.5, parseFloat(getComputedStyle(sidebar).maxWidth) || Infinity);
     const setWidth = (width, max) => {
@@ -1820,7 +1857,8 @@ class UIManager {
         if (sidebar.classList.contains('collapsed')) return null;
         const start = sidebar.offsetWidth;
         const max = maxWidth();
-        return { vertical: true, resize: delta => setWidth(start + delta, max) };
+        const direction = widthDirection();
+        return { vertical: true, resize: delta => setWidth(start + direction * delta, max) };
       },
       saveWidth
     );
@@ -1844,7 +1882,7 @@ class UIManager {
         resetWidth();
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         const delta = event.key === 'ArrowLeft' ? -10 : 10;
-        setWidth(sidebar.offsetWidth + delta, maxWidth());
+        setWidth(sidebar.offsetWidth + widthDirection() * delta, maxWidth());
         saveWidth();
       } else {
         return;

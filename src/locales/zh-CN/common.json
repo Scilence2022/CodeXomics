@@ -181,6 +181,8 @@
     "runCli": "从命令行运行工具",
     "cli": "命令行",
     "sidebarViews": "侧栏视图",
+    "moveSidebarLeft": "将侧栏移到左侧",
+    "moveSidebarRight": "将侧栏移到右侧",
     "sidebarFollowLock": "锁定侧栏自动跟随",
     "lockSidebarFollow": "锁定侧栏，暂停自动跟随",
     "unlockSidebarFollow": "解锁侧栏，恢复自动跟随",
