@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const PlasmidMapEngine = require('../../src/renderer/modules/PlasmidMapEngine.js');
@@ -279,6 +280,27 @@ describe('Gene Track Restriction Enzyme Overlay', () => {
     });
   });
 
+  it('keeps enzyme names and unlabeled cut ticks pointer-accessible', () => {
+    const css = readFileSync(require.resolve('../../src/renderer/css/sequence-tracks.css'), 'utf8');
+    const style = document.createElement('style');
+    style.textContent = css;
+    document.head.append(style);
+    try {
+      const utils = Object.create(SequenceUtils.prototype);
+      utils.strandLabelWidth = 20;
+      const site = { enzyme: 'Test', start: 1, end: 6, cutPos: 2, cutPos0: 1 };
+      const row = utils.createSequenceRestrictionRow([site, { ...site, cutPos: 3, cutPos0: 2 }], 0, 9.4);
+      document.body.append(row);
+      const label = row.querySelector('.sequence-restriction-label');
+      const tickOnly = row.querySelectorAll('button')[1];
+      expect(getComputedStyle(label).pointerEvents).toBe('auto');
+      expect(tickOnly.querySelector('.sequence-restriction-label')).toBeNull();
+      expect(parseFloat(getComputedStyle(tickOnly).width)).toBeGreaterThanOrEqual(8);
+    } finally {
+      style.remove();
+    }
+  });
+
   it('indexes restriction sites per Sequence Track line, accounts for virtual scroll offsets, and renders clickable markers', () => {
     const selectSequenceRegion = vi.fn();
     const utils = Object.create(SequenceUtils.prototype);
@@ -310,6 +332,10 @@ describe('Gene Track Restriction Enzyme Overlay', () => {
     expect(lineIndex[0].restrictionSites.some(s => s.enzyme === 'EcoRI')).toBe(true);
     expect(lineIndex[1].restrictionSites).toHaveLength(0);
 
+    const changed = scan.sites.map(site => ({ ...site, enzyme: 'Changed' }));
+    const refreshed = utils.buildLineFeatureIndex([], 0, 120, 60, 'chr1', settings, [], 9.4, changed);
+    expect(refreshed[0].restrictionSites[0].enzyme).toBe('Changed');
+
     // Line 0 gets +20px restrictionHeight; line 1 stays baseHeight
     const offsets = utils.getSequenceLineOffsets(lineIndex, {
       baseHeight: 36,
@@ -320,12 +346,115 @@ describe('Gene Track Restriction Enzyme Overlay', () => {
     expect(offsets[1] - offsets[0]).toBe(56);
     expect(offsets[2] - offsets[1]).toBe(36);
 
-    // Clicking the rendered EcoRI marker selects its recognition motif [11, 16]
-    const row = utils.createSequenceRestrictionRow(lineIndex[0].restrictionSites, 0, 9.4);
+    // Delegated click on the rendered EcoRI marker selects its recognition motif [11, 16]
+    const sequenceView = document.createElement('div');
+    const strandContainer = document.createElement('div');
+    strandContainer.className = 'strand-container';
+    // Isolate the marker so a neighbouring site cannot suppress its label.
+    const ecoSite = lineIndex[0].restrictionSites.find(site => site.enzyme === 'EcoRI');
+    const row = utils.createSequenceRestrictionRow([ecoSite], 0, 9.4);
+    const mainRow = document.createElement('div');
+    mainRow.className = 'strand-row main-strand-row';
+    const basesDiv = document.createElement('div');
+    basesDiv.className = 'sequence-bases';
+    basesDiv.textContent = seq.slice(0, 60);
+    mainRow.append(basesDiv);
+    const compRow = document.createElement('div');
+    compRow.className = 'strand-row complement-strand-row';
+    strandContainer.append(row, mainRow, compRow);
+    sequenceView.append(strandContainer);
+    document.body.append(sequenceView);
+    utils.bindSequenceRestrictionInteractions(sequenceView, seq);
+
     const ecoBtn = row.querySelector('.sequence-restriction-site[data-enzyme="EcoRI"]');
     expect(ecoBtn).not.toBeNull();
     expect(ecoBtn.classList.contains('is-unique')).toBe(true);
     ecoBtn.click();
     expect(selectSequenceRegion).toHaveBeenCalledWith(11, 16, { source: 'sequence-restriction-site' });
+
+    // Hovering EcoRI renders inline staircase SVG overlay and floating double-stranded cleavage diagram
+    const label = ecoBtn.querySelector('.sequence-restriction-label');
+    label.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    const overlay = strandContainer.querySelector('.sequence-cleavage-overlay');
+    expect(overlay).not.toBeNull();
+    expect(overlay.querySelector('.sequence-cleavage-rec-box')).not.toBeNull();
+    expect(overlay.querySelector('.sequence-cleavage-overhang-box')).not.toBeNull();
+    expect(overlay.querySelector('.sequence-cleavage-path')?.getAttribute('d')).toContain('L ');
+
+    const popover = document.querySelector('.sequence-cleavage-popover');
+    expect(popover).not.toBeNull();
+    expect(popover.textContent).toContain('EcoRI');
+    expect(popover.textContent).toContain('5′ overhang (4 nt)');
+    expect(popover.textContent).toContain('5′: AATT');
+    expect(popover.querySelectorAll('.sequence-cleavage-cut-bar')).toHaveLength(2);
+
+    label.dispatchEvent(new MouseEvent('mouseout', {
+      bubbles: true, relatedTarget: ecoBtn.querySelector('.sequence-restriction-tick'),
+    }));
+    expect(document.querySelector('.sequence-cleavage-popover')).toBe(popover);
+
+    // Mouseout cleans up both inline overlay and floating popover
+    ecoBtn.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+    expect(strandContainer.querySelector('.sequence-cleavage-overlay')).toBeNull();
+    expect(document.querySelector('.sequence-cleavage-popover')).toBeNull();
+
+    // A cached row has no listeners of its own. Test the same single-strand layout as the toolbar default.
+    compRow.remove();
+    const cached = row.cloneNode(true);
+    row.replaceWith(cached);
+    const clonedButton = cached.querySelector('[data-enzyme="EcoRI"]');
+    clonedButton.focus();
+    expect(strandContainer.querySelector('.sequence-cleavage-path')).not.toBeNull();
+    expect(document.querySelector('.sequence-cleavage-popover').dataset.enzyme).toBe('EcoRI');
+    sequenceView.dispatchEvent(new Event('scroll'));
+    expect(document.querySelector('.sequence-cleavage-popover')).toBeNull();
+    expect(strandContainer.querySelector('.sequence-cleavage-overlay')).toBeNull();
+  });
+
+  it('visualizes Type IIS genomic overhang, blunt end, and nicking endonuclease cleavage patterns on hover', () => {
+    const db = new RestrictionEnzymeDatabase();
+    const utils = Object.create(SequenceUtils.prototype);
+    utils.strandLabelWidth = 22;
+    utils.genomeBrowser = {};
+
+    // Sequence containing BsaI (GGTCTC + 1bp A + 4bp TGCA overhang), EcoRV (GATATC), and Nb.BbvCI (CCTCAGC)
+    const seq = 'AAAAAGGTCTCATGCAAAAAAAGATATCCAAAAACCTCAGCAAAAA';
+    const scanBsaI = PlasmidMapEngine.findLinearRestrictionSitesInWindow(seq, 0, seq.length, {
+      enzymeDb: db,
+      specificEnzymes: ['BsaI', 'EcoRV', 'Nb.BbvCI'],
+    });
+    const bsaI = scanBsaI.sites.find(s => s.enzyme === 'BsaI');
+    const ecoRV = scanBsaI.sites.find(s => s.enzyme === 'EcoRV');
+    const nbBbvCI = scanBsaI.sites.find(s => s.enzyme === 'Nb.BbvCI');
+    expect(bsaI.topCut0).toBe(12);
+    expect(bsaI.bottomCut0).toBe(16);
+    expect(ecoRV.topCut0).toBe(ecoRV.bottomCut0);
+    expect(nbBbvCI.topCut0).toBeNull();
+    expect(nbBbvCI.bottomCut0).not.toBeNull();
+
+    const row = utils.createSequenceRestrictionRow([bsaI, ecoRV, nbBbvCI], 0, 9.4);
+    document.body.append(row);
+
+    // Type IIS BsaI displays actual downstream genomic 4-bp overhang (TGCA)
+    utils.showRestrictionCleavagePreview(row.querySelector('[data-enzyme="BsaI"]'), seq);
+    let popover = document.querySelector('.sequence-cleavage-popover');
+    expect(popover.textContent).toContain('BsaI');
+    expect(popover.textContent).toContain('5′: TGCA');
+
+    // Blunt EcoRV displays Blunt badge without overhang sequence
+    utils.showRestrictionCleavagePreview(row.querySelector('[data-enzyme="EcoRV"]'), seq);
+    popover = document.querySelector('.sequence-cleavage-popover');
+    expect(popover.textContent).toContain('EcoRV');
+    expect(popover.textContent).toContain('Blunt');
+
+    // Bottom-strand nickase Nb.BbvCI renders only 1 cut bar (on bottom strand) and Bottom-strand nick badge
+    utils.showRestrictionCleavagePreview(row.querySelector('[data-enzyme="Nb.BbvCI"]'), seq);
+    popover = document.querySelector('.sequence-cleavage-popover');
+    expect(popover.classList.contains('is-nick')).toBe(true);
+    expect(popover.textContent).toContain('Bottom-strand nick');
+    expect(popover.querySelectorAll('.sequence-cleavage-cut-bar')).toHaveLength(1);
+    expect(popover.querySelector('.sequence-cleavage-cut-bar.is-bottom')).not.toBeNull();
+
+    utils.hideRestrictionCleavagePreview();
   });
 });

@@ -3412,6 +3412,9 @@
     "Move {{track}} closer to the backbone": "将“{{track}}”轨道向内移动",
     "Names": "名称",
     "Names track": "独立名称轨道",
-    "Track order": "轨道顺序"
+    "Track order": "轨道顺序",
+    "Top-strand nick": "正链切刻",
+    "Bottom-strand nick": "负链切刻",
+    "overhang": "黏性末端"
   }
 }
