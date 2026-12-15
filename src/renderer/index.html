@@ -2915,6 +2915,33 @@
                       <span data-i18n="common:workspace.primers">Primers</span>
                     </button>
                   </div>
+                  <div class="toolbar-section sequence-restriction-group">
+                    <button
+                      id="toggleRestrictionSequenceBtn"
+                      type="button"
+                      class="btn genome-toolbar-button"
+                      data-i18n-copy-attrs="title data-tooltip aria-label"
+                      title="Show restriction enzyme cut sites above the DNA sequence (right-click to choose enzyme set)"
+                      data-tooltip="Show restriction enzyme cut sites above the DNA sequence (right-click to choose enzyme set)"
+                      aria-label="Show restriction enzyme cut sites above the DNA sequence (right-click to choose enzyme set)"
+                      aria-pressed="false"
+                    >
+                      <i class="fas fa-cut" aria-hidden="true"></i>
+                      <span data-i18n-copy>Enzymes</span>
+                    </button>
+                    <button
+                      id="sequenceRestrictionMenuBtn"
+                      type="button"
+                      class="btn genome-toolbar-button sequence-restriction-menu-btn"
+                      data-i18n-copy-attrs="title data-tooltip aria-label"
+                      title="Choose restriction enzyme set & settings"
+                      data-tooltip="Choose restriction enzyme set & settings"
+                      aria-label="Choose restriction enzyme set & settings"
+                      aria-haspopup="menu"
+                    >
+                      <i class="fas fa-caret-down" aria-hidden="true"></i>
+                    </button>
+                  </div>
                   <div class="toolbar-section">
                     <button
                       id="toggleComplementaryStrandBtn"

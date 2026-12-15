@@ -207,6 +207,21 @@ class TrackSettingsDialog {
 
     trackRenderer.saveTrackSettings(trackType, settings, fileId);
 
+    if ((trackType === 'genes' || trackType === 'sequence') && !fileId) {
+      const Overlay =
+        (typeof window !== 'undefined' && window.GeneRestrictionOverlay) ||
+        (typeof require === 'function' ? require('./GeneRestrictionOverlay') : null);
+      Overlay?.syncSharedEnzymeConfig?.(trackRenderer, {
+        source: trackType,
+        ...(settings.restrictionEnzymeSet !== undefined ? { enzymeSet: settings.restrictionEnzymeSet } : {}),
+        ...(settings.restrictionMinLength !== undefined ? { minRecognitionLength: settings.restrictionMinLength } : {}),
+        ...(settings.restrictionHideDegenerate !== undefined
+          ? { hideDegenerate: settings.restrictionHideDegenerate }
+          : {}),
+        ...(settings.restrictionMaxWindowBp !== undefined ? { maxWindowBp: settings.restrictionMaxWindowBp } : {}),
+      });
+    }
+
     // Apply settings immediately
     trackRenderer.applySettingsToTrack(trackType, settings, fileId);
 
@@ -412,6 +427,17 @@ class TrackSettingsDialog {
 
         const showPrimersEl = modal.querySelector('#sequenceShowPrimers');
         if (showPrimersEl) settings.showPrimers = showPrimersEl.checked;
+
+        const showRestrictionEl = modal.querySelector('#sequenceShowRestrictionSites');
+        if (showRestrictionEl) settings.showRestrictionSites = showRestrictionEl.checked;
+
+        const seqRestrictionSetEl = modal.querySelector('#sequenceRestrictionEnzymeSet');
+        if (seqRestrictionSetEl) settings.restrictionEnzymeSet = seqRestrictionSetEl.value || 'unique-six-plus';
+
+        const seqRestrictionMaxWinEl = modal.querySelector('#sequenceRestrictionMaxWindowBp');
+        if (seqRestrictionMaxWinEl) {
+          settings.restrictionMaxWindowBp = parseInt(seqRestrictionMaxWinEl.value, 10) || 50000;
+        }
 
         const copyFormatEl = modal.querySelector('#sequenceCopyFormat');
         if (copyFormatEl) settings.copyFormat = copyFormatEl.value === 'fasta' ? 'fasta' : 'clean';

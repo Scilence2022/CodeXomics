@@ -731,7 +731,6 @@
     "Click to select or drag KGML file here": "点击选择或将 KGML 文件拖到这里",
     "ClinVar - Genetic Variants": "ClinVar · 遗传变异",
     "Cloning": "克隆",
-    "Close": "关闭",
     "Close (4px)": "窄（4 px）",
     "Close Benchmark Interface": "关闭基准测试面板",
     "Close Details Panel": "关闭详情面板",
@@ -1620,7 +1619,6 @@
     "Include Citations": "包含引文",
     "Include Images": "包含图像",
     "Include References": "包含参考文献",
-    "Include reverse complement": "包含反向互补链",
     "Include Reverse Complement": "包含反向互补链",
     "Include secondary alignments (reads with flag 256).": "包括次级比对（标志位 256）。",
     "Include supplementary alignments (reads with flag 2048).": "包括补充比对（标志位 2048）。",
@@ -3400,6 +3398,11 @@
     "1 cut in view": "当前视图 1 个切点",
     "{{count}} cuts in view": "当前视图 {{count}} 个切点",
     "Showing {{shown}} / {{total}}": "已显示 {{shown}} / {{total}}",
-    "Click to adjust restriction enzyme display limits": "点击调整限制酶显示上限"
+    "Click to adjust restriction enzyme display limits": "点击调整限制酶显示上限",
+    "Show restriction enzyme cut sites above the DNA sequence (right-click to choose enzyme set)": "在 DNA 序列上方显示限制酶切位点（右键选择酶集合）",
+    "Hide restriction enzyme cut sites above the sequence (right-click to choose enzyme set)": "隐藏序列上方的限制酶切位点（右键选择酶集合）",
+    "Show restriction enzyme cut sites above sequence lines": "在序列行上方显示限制酶切位点",
+    "Enzyme set and filters stay synchronized with Gene Track and Plasmid View.": "酶集合与筛选条件将与基因轨道和质粒视图保持同步。",
+    "Restriction Enzyme Set:": "限制酶集合："
   }
 }

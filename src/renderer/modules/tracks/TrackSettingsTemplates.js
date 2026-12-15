@@ -1166,6 +1166,40 @@ class TrackSettingsTemplates {
                                 <div class="help-text" data-i18n-copy>Display primer binding footprints aligned with the DNA sequence.</div>
                             </div>
                             <div class="form-group">
+                                <label data-i18n-copy>
+                                    <input type="checkbox" id="sequenceShowRestrictionSites" ${settings.showRestrictionSites ? 'checked' : ''}>
+                                    Show restriction enzyme cut sites above sequence lines
+                                </label>
+                                <div class="help-text" data-i18n-copy>Enzyme set and filters stay synchronized with Gene Track and Plasmid View.</div>
+                            </div>
+                            <div class="form-group">
+                                <label for="sequenceRestrictionEnzymeSet" data-i18n-copy>Restriction Enzyme Set:</label>
+                                <select id="sequenceRestrictionEnzymeSet" class="form-select">
+                                    <option value="unique-six-plus" ${(settings.restrictionEnzymeSet || 'unique-six-plus') === 'unique-six-plus' ? 'selected' : ''} data-i18n-copy>Unique 6+ in View</option>
+                                    <option value="unique-cutters" ${settings.restrictionEnzymeSet === 'unique-cutters' ? 'selected' : ''} data-i18n-copy>Unique in View</option>
+                                    <option value="unique-dual" ${settings.restrictionEnzymeSet === 'unique-dual' ? 'selected' : ''} data-i18n-copy>Unique &amp; Dual in View</option>
+                                    <option value="eight-plus" ${settings.restrictionEnzymeSet === 'eight-plus' ? 'selected' : ''} data-i18n-copy>8+ Rare Cutters</option>
+                                    <option value="six-plus" ${settings.restrictionEnzymeSet === 'six-plus' ? 'selected' : ''} data-i18n-copy>6+ Cutters</option>
+                                    <option value="type-iis" ${settings.restrictionEnzymeSet === 'type-iis' ? 'selected' : ''} data-i18n-copy>Type IIS Enzymes</option>
+                                    <option value="nicking" ${settings.restrictionEnzymeSet === 'nicking' ? 'selected' : ''} data-i18n-copy>Nicking Endonucleases</option>
+                                    <option value="nonredundant-commercial" ${settings.restrictionEnzymeSet === 'nonredundant-commercial' ? 'selected' : ''} data-i18n-copy>Nonredundant Commercial</option>
+                                    <option value="all-commercial" ${settings.restrictionEnzymeSet === 'all-commercial' ? 'selected' : ''} data-i18n-copy>All Commercial</option>
+                                    <option value="neb" ${settings.restrictionEnzymeSet === 'neb' ? 'selected' : ''} data-i18n-copy>New England Biolabs</option>
+                                    <option value="thermo-fisher" ${settings.restrictionEnzymeSet === 'thermo-fisher' ? 'selected' : ''} data-i18n-copy>Thermo Fisher (Fermentas)</option>
+                                    <option value="custom" ${settings.restrictionEnzymeSet === 'custom' ? 'selected' : ''} data-i18n-copy>Custom Enzymes</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="sequenceRestrictionMaxWindowBp" data-i18n-copy>Max Visible Window (Large Genome Guard):</label>
+                                <select id="sequenceRestrictionMaxWindowBp" class="form-select">
+                                    <option value="10000" ${Number(settings.restrictionMaxWindowBp ?? 50000) === 10000 ? 'selected' : ''}>10 kb</option>
+                                    <option value="25000" ${Number(settings.restrictionMaxWindowBp ?? 50000) === 25000 ? 'selected' : ''}>25 kb</option>
+                                    <option value="50000" ${Number(settings.restrictionMaxWindowBp ?? 50000) === 50000 ? 'selected' : ''} data-i18n-copy>50 kb (Default)</option>
+                                    <option value="100000" ${Number(settings.restrictionMaxWindowBp ?? 50000) === 100000 ? 'selected' : ''}>100 kb</option>
+                                    <option value="250000" ${Number(settings.restrictionMaxWindowBp ?? 50000) === 250000 ? 'selected' : ''}>250 kb</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
                                 <label for="sequenceCopyFormat" data-i18n-copy>Copy format:</label>
                                 <select id="sequenceCopyFormat" class="form-select">
                                     <option value="clean" ${(settings.copyFormat || 'clean') !== 'fasta' ? 'selected' : ''} data-i18n-copy>Clean sequence</option>

@@ -9,6 +9,7 @@ class GeneRestrictionOverlay {
   static _activeMenu = null;
   static _outsideHandler = null;
   static _escapeHandler = null;
+  static _isSyncing = false;
 
   static MENU_GROUPS = Object.freeze([
     [
@@ -314,13 +315,151 @@ class GeneRestrictionOverlay {
     }
   }
 
-  static openHeaderMenu(trackRenderer, anchorEl) {
+  /**
+   * Synchronizes shared restriction enzyme settings (active enzyme set, custom enzymes,
+   * preferred suppliers, min recognition length, hide degenerate, max window) across
+   * Plasmid View, Gene Track, and Sequence Track without circular updates.
+   */
+  static syncSharedEnzymeConfig(context, patch = {}) {
+    if (GeneRestrictionOverlay._isSyncing || !context || !patch) return;
+    GeneRestrictionOverlay._isSyncing = true;
+    try {
+      const browser = context.genomeBrowser || context.browser || context;
+      const trackRenderer = context.saveTrackSettings ? context : browser?.trackRenderer;
+      const configManager = browser?.configManager;
+      const plasmidView = browser?.plasmidView;
+      const source = patch.source || 'unknown';
+
+      const sharedSet = patch.enzymeSet;
+      const sharedCustom = Array.isArray(patch.customEnzymes) ? [...patch.customEnzymes] : null;
+      const sharedMinLen =
+        Number.isFinite(Number(patch.minRecognitionLength)) && Number(patch.minRecognitionLength) >= 4
+          ? Number(patch.minRecognitionLength)
+          : null;
+      const sharedHideDeg = typeof patch.hideDegenerate === 'boolean' ? patch.hideDegenerate : null;
+      const sharedMaxWindow =
+        Number.isFinite(Number(patch.maxWindowBp)) && Number(patch.maxWindowBp) > 0
+          ? Number(patch.maxWindowBp)
+          : null;
+      const sharedSuppliers = Array.isArray(patch.preferredSuppliers) ? [...patch.preferredSuppliers] : null;
+
+      // 1. Persist shared preferences in plasmidEnzymePrefs
+      if (configManager?.get && configManager?.set) {
+        const currentPrefs = configManager.get('plasmidEnzymePrefs', {}) || {};
+        const nextPrefs = { ...currentPrefs };
+        if (sharedSet) nextPrefs.activeSet = sharedSet;
+        if (sharedCustom) nextPrefs.customEnzymes = sharedCustom;
+        if (sharedMinLen !== null) nextPrefs.minRecognitionLength = sharedMinLen;
+        if (sharedHideDeg !== null) nextPrefs.hideDegenerate = sharedHideDeg;
+        if (sharedSuppliers) nextPrefs.preferredSuppliers = sharedSuppliers;
+        if (source !== 'plasmid-prefs') {
+          configManager.set('plasmidEnzymePrefs', nextPrefs);
+        }
+      }
+
+      // 2. Sync Gene Track settings
+      if (trackRenderer?.getTrackSettings && trackRenderer?.saveTrackSettings && source !== 'genes') {
+        const genes = trackRenderer.getTrackSettings('genes') || {};
+        const nextGenes = { ...genes };
+        let changed = false;
+        if (sharedSet && nextGenes.restrictionEnzymeSet !== sharedSet) {
+          nextGenes.restrictionEnzymeSet = sharedSet;
+          changed = true;
+        }
+        if (sharedCustom) {
+          nextGenes.restrictionCustomEnzymes = sharedCustom;
+          changed = true;
+        }
+        if (sharedMinLen !== null && nextGenes.restrictionMinLength !== sharedMinLen) {
+          nextGenes.restrictionMinLength = sharedMinLen;
+          changed = true;
+        }
+        if (sharedHideDeg !== null && nextGenes.restrictionHideDegenerate !== sharedHideDeg) {
+          nextGenes.restrictionHideDegenerate = sharedHideDeg;
+          changed = true;
+        }
+        if (sharedMaxWindow !== null && nextGenes.restrictionMaxWindowBp !== sharedMaxWindow) {
+          nextGenes.restrictionMaxWindowBp = sharedMaxWindow;
+          changed = true;
+        }
+        if (changed) {
+          trackRenderer.saveTrackSettings('genes', nextGenes);
+          if (nextGenes.showRestrictionSites) {
+            trackRenderer.updateGenesTrackDisplay?.();
+          }
+        }
+      }
+
+      // 3. Sync Sequence Track settings
+      if (trackRenderer?.getTrackSettings && trackRenderer?.saveTrackSettings && source !== 'sequence') {
+        const seq = trackRenderer.getTrackSettings('sequence') || {};
+        const nextSeq = { ...seq };
+        let changed = false;
+        if (sharedSet && nextSeq.restrictionEnzymeSet !== sharedSet) {
+          nextSeq.restrictionEnzymeSet = sharedSet;
+          changed = true;
+        }
+        if (sharedCustom) {
+          nextSeq.restrictionCustomEnzymes = sharedCustom;
+          changed = true;
+        }
+        if (sharedMinLen !== null && nextSeq.restrictionMinLength !== sharedMinLen) {
+          nextSeq.restrictionMinLength = sharedMinLen;
+          changed = true;
+        }
+        if (sharedHideDeg !== null && nextSeq.restrictionHideDegenerate !== sharedHideDeg) {
+          nextSeq.restrictionHideDegenerate = sharedHideDeg;
+          changed = true;
+        }
+        if (sharedMaxWindow !== null && nextSeq.restrictionMaxWindowBp !== sharedMaxWindow) {
+          nextSeq.restrictionMaxWindowBp = sharedMaxWindow;
+          changed = true;
+        }
+        if (changed) {
+          trackRenderer.saveTrackSettings('sequence', nextSeq);
+          browser?.sequenceUtils?.updateSequenceToolbarButtons?.();
+          if (nextSeq.showRestrictionSites) {
+            browser?.sequenceUtils?.clearRenderCache?.();
+            browser?.refreshSequenceTrack?.();
+            if (!browser?.refreshSequenceTrack && browser?.currentChromosome) {
+              browser?.sequenceUtils?.displayDetailedSequence?.(browser.currentChromosome);
+            }
+          }
+        }
+      }
+
+      // 4. Sync Plasmid View state (if loaded & not the originator)
+      if (plasmidView && source !== 'plasmid' && source !== 'plasmid-prefs') {
+        if (sharedCustom) {
+          plasmidView.customEnzymeNames = new Set(sharedCustom);
+        }
+        if (sharedMinLen !== null || sharedHideDeg !== null || sharedSuppliers) {
+          plasmidView.applyEnzymePreferences?.(
+            {
+              ...plasmidView.enzymePrefs,
+              ...(sharedMinLen !== null ? { minRecognitionLength: sharedMinLen } : {}),
+              ...(sharedHideDeg !== null ? { hideDegenerate: sharedHideDeg } : {}),
+              ...(sharedSuppliers ? { preferredSuppliers: sharedSuppliers } : {}),
+            },
+            { save: false, applyDefaultSet: false }
+          );
+        }
+        if (sharedSet && sharedSet !== 'eight-plus') {
+          plasmidView.setEnzymeSet?.(sharedSet, { reveal: false, markUserSelection: false, skipSharedSync: true });
+        }
+      }
+    } finally {
+      GeneRestrictionOverlay._isSyncing = false;
+    }
+  }
+
+  static openHeaderMenu(trackRenderer, anchorEl, { targetTrack = 'genes' } = {}) {
     const existing = GeneRestrictionOverlay._activeMenu;
     const wasSameAnchor = existing && existing._anchorEl === anchorEl;
     GeneRestrictionOverlay.closeHeaderMenu();
     if (wasSameAnchor) return;
 
-    const settings = trackRenderer.getTrackSettings('genes');
+    const settings = trackRenderer.getTrackSettings(targetTrack) || {};
     const activeSet = settings.restrictionEnzymeSet || 'unique-six-plus';
     const customEnzymes = Array.isArray(settings.restrictionCustomEnzymes) ? settings.restrictionCustomEnzymes : [];
     const viewport = trackRenderer.getCurrentViewport();
@@ -341,6 +480,7 @@ class GeneRestrictionOverlay {
     menu.className = 'genes-restriction-menu';
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', GeneRestrictionOverlay.t('Restriction enzyme sets'));
+    menu.dataset.targetTrack = targetTrack;
     menu._anchorEl = anchorEl;
 
     const groups = GeneRestrictionOverlay._getMenuGroups(trackRenderer);
@@ -392,14 +532,18 @@ class GeneRestrictionOverlay {
           e.stopPropagation();
           GeneRestrictionOverlay.closeHeaderMenu();
           if (item.id) {
-            GeneRestrictionOverlay.applySettingsPatch(trackRenderer, {
-              showRestrictionSites: true,
-              restrictionEnzymeSet: item.id,
-            });
+            GeneRestrictionOverlay.applySettingsPatch(
+              trackRenderer,
+              {
+                showRestrictionSites: true,
+                restrictionEnzymeSet: item.id,
+              },
+              { targetTrack }
+            );
           } else if (item.action === 'choose') {
-            GeneRestrictionOverlay.openChooseEnzymesDialog(trackRenderer);
+            GeneRestrictionOverlay.openChooseEnzymesDialog(trackRenderer, { targetTrack });
           } else if (item.action === 'settings') {
-            GeneRestrictionOverlay.openRestrictionSettings(trackRenderer);
+            GeneRestrictionOverlay.openRestrictionSettings(trackRenderer, { targetTrack });
           }
         });
         menu.append(btn);
@@ -409,8 +553,10 @@ class GeneRestrictionOverlay {
     document.body.append(menu);
     const rect = anchorEl.getBoundingClientRect();
     const menuWidth = Math.max(menu.offsetWidth || 0, 260);
+    const menuHeight = Math.min(menu.offsetHeight || 360, 420);
     const left = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
-    const top = Math.min(rect.bottom + 4, window.innerHeight - Math.min(menu.offsetHeight || 360, 420) - 8);
+    const preferUp = rect.bottom + menuHeight + 8 > window.innerHeight && rect.top - menuHeight - 8 > 0;
+    const top = preferUp ? rect.top - menuHeight - 4 : Math.min(rect.bottom + 4, window.innerHeight - menuHeight - 8);
     menu.style.left = `${left}px`;
     menu.style.top = `${Math.max(8, top)}px`;
 
@@ -431,15 +577,59 @@ class GeneRestrictionOverlay {
     document.addEventListener('keydown', GeneRestrictionOverlay._escapeHandler, true);
   }
 
-  static applySettingsPatch(trackRenderer, patch) {
-    const current = trackRenderer.getTrackSettings('genes');
+  static applySettingsPatch(trackRenderer, patch, { targetTrack = 'genes' } = {}) {
+    const current = trackRenderer.getTrackSettings(targetTrack) || {};
     const next = { ...current, ...patch };
-    trackRenderer.saveTrackSettings('genes', next);
-    trackRenderer.updateGenesTrackDisplay?.();
+    trackRenderer.saveTrackSettings(targetTrack, next);
+    if (targetTrack === 'sequence') {
+      const browser = trackRenderer.genomeBrowser;
+      browser?.sequenceUtils?.updateSequenceToolbarButtons?.();
+      browser?.sequenceUtils?.clearRenderCache?.();
+      if (browser?.refreshSequenceTrack) {
+        browser.refreshSequenceTrack();
+      } else if (browser?.currentChromosome) {
+        browser?.sequenceUtils?.displayDetailedSequence?.(browser.currentChromosome);
+      }
+    } else {
+      trackRenderer.updateGenesTrackDisplay?.();
+    }
+
+    // Sync shared enzyme preferences across Plasmid View, Gene Track, and Sequence Track
+    const sharedPatch = { source: targetTrack };
+    let hasShared = false;
+    if (patch.restrictionEnzymeSet !== undefined) {
+      sharedPatch.enzymeSet = patch.restrictionEnzymeSet;
+      hasShared = true;
+    }
+    if (patch.restrictionCustomEnzymes !== undefined) {
+      sharedPatch.customEnzymes = patch.restrictionCustomEnzymes;
+      hasShared = true;
+    }
+    if (patch.restrictionMinLength !== undefined) {
+      sharedPatch.minRecognitionLength = patch.restrictionMinLength;
+      hasShared = true;
+    }
+    if (patch.restrictionHideDegenerate !== undefined) {
+      sharedPatch.hideDegenerate = patch.restrictionHideDegenerate;
+      hasShared = true;
+    }
+    if (patch.restrictionMaxWindowBp !== undefined) {
+      sharedPatch.maxWindowBp = patch.restrictionMaxWindowBp;
+      hasShared = true;
+    }
+    if (hasShared) {
+      GeneRestrictionOverlay.syncSharedEnzymeConfig(trackRenderer, sharedPatch);
+    }
   }
 
-  static openRestrictionSettings(trackRenderer) {
-    trackRenderer.showTrackSettings?.('genes');
+  static openRestrictionSettings(trackRenderer, { targetTrack = 'genes' } = {}) {
+    if (targetTrack === 'sequence') {
+      if (trackRenderer.openTrackSettings) trackRenderer.openTrackSettings('sequence');
+      else trackRenderer.showTrackSettings?.('sequence');
+      return;
+    }
+    if (trackRenderer.openTrackSettings) trackRenderer.openTrackSettings('genes');
+    else trackRenderer.showTrackSettings?.('genes');
     // Activate the Restriction Sites tab inside the settings dialog if present
     setTimeout(() => {
       const tabBtn = document.querySelector('.genes-settings-tabs .tab-button[data-tab="genes-restriction"]');
@@ -447,7 +637,7 @@ class GeneRestrictionOverlay {
     }, 0);
   }
 
-  static openChooseEnzymesDialog(trackRenderer) {
+  static openChooseEnzymesDialog(trackRenderer, { targetTrack = 'genes' } = {}) {
     const engine = GeneRestrictionOverlay.getEngine();
     const db = GeneRestrictionOverlay.getEnzymeDb();
     if (!engine) return;
@@ -455,7 +645,7 @@ class GeneRestrictionOverlay {
     const existing = document.getElementById('genesChooseEnzymesDialog');
     if (existing) existing.remove();
 
-    const settings = trackRenderer.getTrackSettings('genes');
+    const settings = trackRenderer.getTrackSettings(targetTrack) || {};
     const draft = new Set(Array.isArray(settings.restrictionCustomEnzymes) ? settings.restrictionCustomEnzymes : []);
     const allCommercial = engine.getEnzymeSetCandidates(db, 'nonredundant-commercial');
 
@@ -573,11 +763,15 @@ class GeneRestrictionOverlay {
       const selected = Array.from(draft);
       closeDialog();
       if (selected.length > 0) {
-        GeneRestrictionOverlay.applySettingsPatch(trackRenderer, {
-          showRestrictionSites: true,
-          restrictionEnzymeSet: 'custom',
-          restrictionCustomEnzymes: selected,
-        });
+        GeneRestrictionOverlay.applySettingsPatch(
+          trackRenderer,
+          {
+            showRestrictionSites: true,
+            restrictionEnzymeSet: 'custom',
+            restrictionCustomEnzymes: selected,
+          },
+          { targetTrack }
+        );
       }
     });
 

@@ -915,6 +915,12 @@ class SequenceUtils {
       'Show primer binding footprints aligned with the DNA sequence'
     );
     toggleButton(
+      'toggleRestrictionSequenceBtn',
+      settings.showRestrictionSites,
+      'Hide restriction enzyme cut sites above the sequence (right-click to choose enzyme set)',
+      'Show restriction enzyme cut sites above the DNA sequence (right-click to choose enzyme set)'
+    );
+    toggleButton(
       'toggleComplementaryStrandBtn',
       settings.showComplementary,
       'Hide the reverse-complement strand',
@@ -1196,11 +1202,18 @@ class SequenceUtils {
     const primerBindings = sequenceSettings.showPrimers
       ? this.getPrimerBindingFeatures(chromosome, viewStart, viewEnd)
       : [];
+    const restrictionScan = this.getViewportRestrictionSites(fullSequence, viewStart, viewEnd, sequenceSettings);
+    const restrictionSites = restrictionScan && !restrictionScan.skipped ? restrictionScan.sites : [];
 
     // Check if we should invalidate cache
     if (this.shouldInvalidateCache(chromosome, viewStart, viewEnd, annotations, sequenceSettings)) {
       this.clearRenderCache();
       console.log('🔧 [SequenceUtils] Cache invalidated due to parameter changes');
+    }
+
+    if (restrictionScan?.skipped && restrictionScan.reason === 'window-too-large') {
+      const guard = this.createSequenceRestrictionGuardBanner(restrictionScan, fullSequence.length, viewStart, viewEnd);
+      if (guard) container.appendChild(guard);
     }
 
     const sequenceView = document.createElement('div');
@@ -1230,7 +1243,8 @@ class SequenceUtils {
       chromosome,
       sequenceSettings,
       primerBindings,
-      charWidth
+      charWidth,
+      restrictionSites
     );
     const offsets = this.getSequenceLineOffsets(lineFeatureIndex, layout);
     sequenceView.dataset.basesPerLine = String(basesPerLine);
@@ -1361,6 +1375,152 @@ class SequenceUtils {
     return ((displayPosition % context.sequenceLength) + context.sequenceLength) % context.sequenceLength;
   }
 
+  getViewportRestrictionSites(fullSequence, viewStart, viewEnd, sequenceSettings = {}) {
+    if (!sequenceSettings.showRestrictionSites || !fullSequence) return null;
+    const Overlay =
+      (typeof window !== 'undefined' && window.GeneRestrictionOverlay) ||
+      (typeof require === 'function' ? require('./tracks/GeneRestrictionOverlay') : null);
+    const engine =
+      Overlay?.getEngine?.() ||
+      (typeof window !== 'undefined' && window.PlasmidMapEngine) ||
+      (typeof require === 'function' ? require('./PlasmidMapEngine') : null);
+    if (!engine?.findLinearRestrictionSitesInWindow) return null;
+    const db = Overlay?.getEnzymeDb?.() || null;
+    const preset = sequenceSettings.restrictionEnzymeSet || 'unique-six-plus';
+    const customEnzymes = Array.isArray(sequenceSettings.restrictionCustomEnzymes)
+      ? sequenceSettings.restrictionCustomEnzymes
+      : [];
+    return engine.findLinearRestrictionSitesInWindow(fullSequence, viewStart, viewEnd, {
+      enzymeDb: db,
+      preset,
+      maxWindowBp: Number(sequenceSettings.restrictionMaxWindowBp ?? 50000),
+      maxSites: Number(sequenceSettings.restrictionMaxSites ?? 120),
+      minRecognitionLength: Number(sequenceSettings.restrictionMinLength ?? 6),
+      hideDegenerate: Boolean(sequenceSettings.restrictionHideDegenerate),
+      specificEnzymes: preset === 'custom' && customEnzymes.length > 0 ? customEnzymes : null,
+    });
+  }
+
+  createSequenceRestrictionGuardBanner(scan, seqLen, viewStart, viewEnd) {
+    const Overlay =
+      (typeof window !== 'undefined' && window.GeneRestrictionOverlay) ||
+      (typeof require === 'function' ? require('./tracks/GeneRestrictionOverlay') : null);
+    const formatBp = bp => (Overlay?.formatBp ? Overlay.formatBp(bp) : `${bp} bp`);
+    const t = (text, vals) => (Overlay?.t ? Overlay.t(text, vals) : text);
+
+    const banner = document.createElement('div');
+    banner.className = 'sequence-restriction-guard';
+    const text = document.createElement('span');
+    text.className = 'genes-restriction-guard-text';
+    text.innerHTML = `<i class="fas fa-cut" aria-hidden="true"></i> ${t(
+      'Zoom in to ≤ {{max}} to view restriction sites (currently {{current}})',
+      { max: formatBp(scan.maxWindowBp), current: formatBp(scan.windowLength) }
+    )}`;
+
+    const actions = document.createElement('span');
+    actions.className = 'genes-restriction-guard-actions';
+
+    const zoomBtn = document.createElement('button');
+    zoomBtn.type = 'button';
+    zoomBtn.className = 'genes-restriction-inline-btn';
+    zoomBtn.textContent = t('Zoom to {{max}}', { max: formatBp(scan.maxWindowBp) });
+    zoomBtn.addEventListener('click', () => {
+      const center = Math.floor((viewStart + viewEnd) / 2);
+      const half = Math.floor(scan.maxWindowBp / 2);
+      const nextStart = Math.max(0, center - half);
+      const nextEnd = Math.min(seqLen || viewEnd, nextStart + scan.maxWindowBp);
+      if (this.genomeBrowser?.navigationManager?.navigateToRegion) {
+        this.genomeBrowser.navigationManager.navigateToRegion(nextStart, nextEnd);
+      } else if (this.genomeBrowser) {
+        this.genomeBrowser.currentPosition = { start: nextStart, end: nextEnd };
+        this.genomeBrowser.refreshCurrentView?.();
+      }
+    });
+
+    const settingsBtn = document.createElement('button');
+    settingsBtn.type = 'button';
+    settingsBtn.className = 'genes-restriction-inline-btn';
+    settingsBtn.textContent = t('Settings');
+    settingsBtn.addEventListener('click', () => {
+      this.genomeBrowser?.trackRenderer?.openTrackSettings?.('sequence');
+    });
+
+    actions.append(zoomBtn, settingsBtn);
+    banner.append(text, actions);
+    return banner;
+  }
+
+  createSequenceRestrictionRow(sites, lineStartPos, charWidth) {
+    const Overlay =
+      (typeof window !== 'undefined' && window.GeneRestrictionOverlay) ||
+      (typeof require === 'function' ? require('./tracks/GeneRestrictionOverlay') : null);
+    const t = (text, vals) => (Overlay?.t ? Overlay.t(text, vals) : text);
+
+    const row = document.createElement('div');
+    row.className = 'strand-row restriction-site-row';
+
+    const posSpacer = document.createElement('span');
+    posSpacer.className = 'sequence-position sequence-restriction-pos-spacer';
+    posSpacer.setAttribute('aria-hidden', 'true');
+
+    const strandSpacer = document.createElement('span');
+    strandSpacer.style.cssText = `width: ${this.strandLabelWidth}px; flex-shrink: 0;`;
+    strandSpacer.setAttribute('aria-hidden', 'true');
+
+    const track = document.createElement('div');
+    track.className = 'sequence-restriction-track';
+
+    const safeCharWidth = Number(charWidth) > 0 ? Number(charWidth) : 9.4;
+    let lastLabelRightPx = -Infinity;
+
+    for (const site of sites) {
+      const leftPx = Math.max(0, (site.cutPos0 - lineStartPos) * safeCharWidth);
+      const marker = document.createElement('button');
+      marker.type = 'button';
+      marker.className = `sequence-restriction-site${site.isUniqueInView ? ' is-unique' : ''}${site.nicking ? ' is-nick' : ''}`;
+      marker.style.left = `${leftPx.toFixed(1)}px`;
+      marker.dataset.enzyme = site.enzyme;
+      marker.dataset.cutPos = String(site.cutPos);
+
+      const overhangLabel = site.nicking
+        ? t('Nick')
+        : site.overhangType === 'blunt'
+          ? t('Blunt')
+          : site.overhangType === "5'_overhang"
+            ? '5′ overhang'
+            : '3′ overhang';
+      const cutCountLabel =
+        site.cutsInView === 1 ? t('1 cut in view') : t('{{count}} cuts in view', { count: site.cutsInView });
+      marker.title = `${site.enzyme} · ${site.pattern} · ${site.cutPos.toLocaleString()} bp (${site.strand}) · ${overhangLabel} · ${cutCountLabel}`;
+      marker.setAttribute('aria-label', marker.title);
+
+      const estWidthPx = site.enzyme.length * 6.5 + 8;
+      if (leftPx >= lastLabelRightPx) {
+        const label = document.createElement('span');
+        label.className = 'sequence-restriction-label';
+        label.textContent = site.enzyme;
+        marker.append(label);
+        lastLabelRightPx = leftPx + estWidthPx;
+      }
+
+      const tick = document.createElement('span');
+      tick.className = 'sequence-restriction-tick';
+      marker.append(tick);
+
+      marker.addEventListener('click', e => {
+        e.stopPropagation();
+        if (typeof this.genomeBrowser?.selectSequenceRegion === 'function') {
+          this.genomeBrowser.selectSequenceRegion(site.start, site.end, { source: 'sequence-restriction-site' });
+        }
+      });
+
+      track.append(marker);
+    }
+
+    row.append(posSpacer, strandSpacer, track);
+    return row;
+  }
+
   buildLineFeatureIndex(
     annotations,
     viewStart,
@@ -1369,7 +1529,8 @@ class SequenceUtils {
     chromosome = null,
     settings = {},
     primerBindings = [],
-    charWidth = 1
+    charWidth = 1,
+    restrictionSites = []
   ) {
     const cacheKey = [
       'line-index',
@@ -1382,6 +1543,7 @@ class SequenceUtils {
       this.getAnnotationHash(annotations),
       charWidth,
       this.getPrimerRenderKey(primerBindings),
+      restrictionSites.length,
       this.getSettingsHash(settings),
     ].join(':');
 
@@ -1397,6 +1559,7 @@ class SequenceUtils {
       indicators: [],
       cds: [],
       primers: [],
+      restrictionSites: [],
     }));
 
     annotations.forEach(annotation => {
@@ -1460,6 +1623,15 @@ class SequenceUtils {
       );
     });
 
+    if (settings.showRestrictionSites && restrictionSites.length) {
+      for (const site of restrictionSites) {
+        const lineIndex = Math.floor((site.cutPos0 - viewStart) / optimalLineLength);
+        if (lineIndex >= 0 && lineIndex < totalLines) {
+          index[lineIndex].restrictionSites.push(site);
+        }
+      }
+    }
+
     this.lineFeatureCache.set(cacheKey, index);
     return index;
   }
@@ -1491,13 +1663,19 @@ class SequenceUtils {
     return Boolean(this.genomeBrowser.getQualifierValue?.(feature?.qualifiers, 'translation'));
   }
 
-  getSequenceLineOffsets(lineFeatures, { baseHeight, proteinHeight, primerHeight }) {
+  getSequenceLineOffsets(lineFeatures, { baseHeight, proteinHeight, primerHeight, restrictionHeight = 20 }) {
     const offsets = new Float64Array(lineFeatures.length + 1);
-    lineFeatures.forEach(({ cds, primerLanes }, index) => {
+    lineFeatures.forEach(({ cds, primerLanes, restrictionSites }, index) => {
       // A CDS that only touches the edge may have no residue on this line.
       // Reserving one slot per overlapping CDS keeps the other rows clear.
       const primerRows = primerLanes ? primerLanes.forward.length + primerLanes.reverse.length : 0;
-      offsets[index + 1] = offsets[index] + baseHeight + cds.length * proteinHeight + primerRows * primerHeight;
+      const restrictionRows = restrictionSites?.length ? 1 : 0;
+      offsets[index + 1] =
+        offsets[index] +
+        baseHeight +
+        cds.length * proteinHeight +
+        primerRows * primerHeight +
+        restrictionRows * restrictionHeight;
     });
     return offsets;
   }
@@ -1540,6 +1718,7 @@ class SequenceUtils {
       ? lineFeatureSet?.primers ||
         annotations.filter(feature => ['primer', 'primer_bind'].includes((feature.type || '').toLowerCase()))
       : [];
+    const lineRestrictionSites = sequenceSettings.showRestrictionSites ? lineFeatureSet?.restrictionSites || [] : [];
     const cacheKey = [
       this.getSequenceLineCacheKey(lineSubsequence, lineStartPos, chromosome),
       charWidth,
@@ -1547,6 +1726,7 @@ class SequenceUtils {
       this.getAnnotationHash(lineFeatureSet?.cds || []),
       this.getPrimerRenderKey(primers),
       lineFeatureSet?.primerLanes?.width,
+      lineRestrictionSites.length,
       this.getSettingsHash(sequenceSettings),
     ].join(':');
 
@@ -1599,6 +1779,12 @@ class SequenceUtils {
     const strandContainer = document.createElement('div');
     strandContainer.className = 'strand-container';
     strandContainer.style.cssText = 'flex: 1; display: flex; flex-direction: column; overflow: hidden;';
+
+    // Restriction enzyme cut-site row above the forward strand
+    if (lineRestrictionSites.length > 0) {
+      const restrictionRow = this.createSequenceRestrictionRow(lineRestrictionSites, lineStartPos, charWidth);
+      strandContainer.appendChild(restrictionRow);
+    }
 
     // Main Row
     const mainRow = document.createElement('div');
@@ -2951,6 +3137,13 @@ class SequenceUtils {
       showIndicators: true,
       showProteinSequence: false,
       showPrimers: false,
+      showRestrictionSites: false,
+      restrictionEnzymeSet: 'unique-six-plus',
+      restrictionMaxWindowBp: 50000,
+      restrictionMaxSites: 120,
+      restrictionMinLength: 6,
+      restrictionHideDegenerate: false,
+      restrictionCustomEnzymes: [],
       showComplementary: false,
       copyFormat: 'clean',
       indicatorHeight: 8,
@@ -3047,6 +3240,13 @@ class SequenceUtils {
       settings.showIndicators,
       settings.showProteinSequence,
       settings.showPrimers,
+      settings.showRestrictionSites,
+      settings.restrictionEnzymeSet,
+      settings.restrictionMaxWindowBp,
+      settings.restrictionMaxSites,
+      settings.restrictionMinLength,
+      settings.restrictionHideDegenerate,
+      Array.isArray(settings.restrictionCustomEnzymes) ? settings.restrictionCustomEnzymes.join(',') : '',
       settings.showComplementary,
       settings.indicatorHeight,
       settings.indicatorOpacity,
