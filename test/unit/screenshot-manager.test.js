@@ -3,6 +3,9 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const ScreenshotManager = require('../../src/renderer/modules/ScreenshotManager.js');
+// Loaded at the top level: this pulls in the whole main-process module chain and can
+// exceed the 5s test timeout under CI load if required lazily inside a test body.
+const { registerScreenshotsIpcHandlers } = require('../../src/main/ipc-screenshots');
 
 describe('ScreenshotManager', () => {
   function createManager() {
@@ -58,7 +61,6 @@ describe('ScreenshotManager', () => {
   );
 
   it('honors an explicit no-save request even if a file path was supplied', async () => {
-    const { registerScreenshotsIpcHandlers } = require('../../src/main/ipc-screenshots');
     const handlers = new Map();
     const resolveIpcFileAccess = vi.fn(() => {
       throw new Error('Unexpected file access');

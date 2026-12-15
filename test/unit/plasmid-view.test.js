@@ -1105,4 +1105,128 @@ describe('Plasmid view', () => {
     expect(css).not.toContain('is-expanded');
     expect(workspaceHtml).not.toContain('plasmidExpandToggle');
   });
+
+  it('renders a prominent selection halo, wider arc, and light-safe dark-mode scoping', async () => {
+    const css = readFileSync(require.resolve('../../src/renderer/css/plasmid-view.css'), 'utf8');
+    expect(css).toContain(":root:not([data-ui-style]):not([data-theme='light']) .plasmid-view");
+    expect(css).toMatch(/\.plasmid-selection\s*\{[^}]*stroke-width:\s*6\.5/);
+    expect(css).toMatch(/\.plasmid-selection-halo\s*\{[^}]*stroke-width:\s*14/);
+
+    const browser = await parse(fixture);
+    const { view } = attachView(browser);
+    el('plasmidModeBtn').click();
+
+    // Supports manual selections even when segments is omitted
+    browser.currentSequenceSelection = {
+      chromosome: 'CIRCLE',
+      start: 4,
+      end: 10,
+      active: true,
+      coordinateSystem: 'one-based-inclusive',
+    };
+    view.updateSelectionOverlay();
+    const arcD = el('plasmidSelectionArc').getAttribute('d');
+    expect(arcD).toContain('A 138,138');
+    expect(el('plasmidSelectionHalo').getAttribute('d')).toBe(arcD);
+    expect(el('plasmidSelectionBounds').getAttribute('d').match(/M /g)).toHaveLength(2);
+
+    // Live preview range (e.g. while dragging in the bottom Sequence Track) updates halo and arc
+    browser.currentSequenceSelection = null;
+    view.updateSelectionOverlay({ start0: 2, span: 6 });
+    expect(el('plasmidSelectionArc').getAttribute('d')).toContain('A 138,138');
+    expect(el('plasmidSelectionHalo').getAttribute('d')).toBe(el('plasmidSelectionArc').getAttribute('d'));
+  });
+
+  it('places an insertion cursor on backbone click, clears selection on Escape, and renders queued edits on the map', async () => {
+    const browser = await parse(fixture);
+    const { view } = attachView(browser);
+    let cursorPos = -1;
+    browser.sequenceUtils = {
+      scrollToPosition: vi.fn(),
+      restoreSequenceHighlight: vi.fn(),
+      setCursorPosition: vi.fn(pos => {
+        cursorPos = pos;
+        view.updateSelectionOverlay();
+      }),
+      getCursorPosition: () => cursorPos,
+      clearCursor: vi.fn(() => {
+        cursorPos = -1;
+        view.updateSelectionOverlay();
+      }),
+    };
+    browser.clearSequenceSelection = vi.fn(() => {
+      browser.currentSequenceSelection = null;
+      browser.sequenceSelection = { start: null, end: null, active: false };
+      view.updateSelectionOverlay();
+    });
+    browser.clearGeneSelection = vi.fn(() => {
+      browser.selectedGene = null;
+    });
+    browser.actionManager = {
+      actions: [
+        {
+          id: 1,
+          type: 'cut_sequence',
+          target: 'CIRCLE:3-8(+)',
+          metadata: { chromosome: 'CIRCLE', start: 3, end: 8, strand: '+' },
+        },
+        {
+          id: 2,
+          type: 'insert_sequence',
+          target: 'CIRCLE:14',
+          metadata: { chromosome: 'CIRCLE', position: 14, start: 14, end: 14, insertSequence: 'AAAA' },
+        },
+      ],
+      getCurrentGenomeSource: () => null,
+      getActionCoordinates: action => ({
+        chromosome: action.metadata.chromosome,
+        start: action.metadata.start,
+        end: action.metadata.end,
+        strand: action.metadata.strand || '+',
+      }),
+      isInsertionPointAction: action => action.type === 'insert_sequence',
+      showActionList: vi.fn(),
+    };
+
+    el('plasmidModeBtn').click();
+    vi.spyOn(el('plasmidMap'), 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 640, height: 460 });
+
+    // Queued edits appear on the circular map and open Edit Queue when clicked
+    const queued = el('plasmidMapActions').querySelectorAll('[data-queued-action]');
+    expect(queued).toHaveLength(2);
+    expect(queued[0].classList.contains('is-cut')).toBe(true);
+    expect(queued[1].classList.contains('is-insert')).toBe(true);
+    queued[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(browser.actionManager.showActionList).toHaveBeenCalledOnce();
+
+    // Publication SVG export strips queued action overlays
+    const options = view.figure.exportOptions();
+    const standalone = view.engine.buildStandaloneSvg(el('plasmidMap'), options.theme, options);
+    expect(standalone).not.toContain('id="plasmidMapActions"');
+
+    // Clicking the backbone without dragging clears existing selection and places the insertion cursor
+    browser.currentSequenceSelection = {
+      chromosome: 'CIRCLE',
+      start: 2,
+      end: 6,
+      active: true,
+      segments: [{ start: 2, end: 6 }],
+    };
+    view.updateSelectionOverlay();
+    const ring = el('plasmidBackboneHit');
+    const angle = view.engine.baseToAngle(12 - 0.5, 24, 0);
+    const { x, y } = view.engine.polarToCartesian(PlasmidView.CENTER_X, PlasmidView.CENTER_Y, PlasmidView.BACKBONE_R, angle);
+    pointer(ring, 'pointerdown', x, y);
+    pointer(ring, 'pointerup', x, y);
+
+    expect(browser.clearSequenceSelection).toHaveBeenCalled();
+    expect(browser.sequenceUtils.setCursorPosition).toHaveBeenCalledWith(11);
+    expect(el('plasmidSelectionArc').getAttribute('d')).toBe('');
+    expect(el('plasmidInsertionCursor').getAttribute('d')).toContain(' L ');
+
+    // Pressing Escape on the plasmid map clears the insertion cursor
+    el('plasmidMap').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(browser.sequenceUtils.clearCursor).toHaveBeenCalled();
+    expect(el('plasmidInsertionCursor').getAttribute('d')).toBe('');
+  });
 });

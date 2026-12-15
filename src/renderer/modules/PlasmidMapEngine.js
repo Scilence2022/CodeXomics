@@ -1766,6 +1766,7 @@ class PlasmidMapEngine {
 
     // Remove transient interactive overlays from publication export.
     clone.querySelector('#plasmidSelectionOverlay')?.remove();
+    clone.querySelector('#plasmidMapActions')?.remove();
     clone.querySelector('#plasmidDigestArc')?.remove();
     clone.querySelector('.plasmid-backbone-hit')?.remove();
 

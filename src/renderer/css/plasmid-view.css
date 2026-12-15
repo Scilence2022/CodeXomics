@@ -44,13 +44,13 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .plasmid-view,
-  .plasmid-sidebar-controls,
-  .plasmid-analysis-content {
+  :root:not([data-ui-style]):not([data-theme='light']) .plasmid-view,
+  :root:not([data-ui-style]):not([data-theme='light']) .plasmid-sidebar-controls,
+  :root:not([data-ui-style]):not([data-theme='light']) .plasmid-analysis-content {
     --plasmid-enzyme: #38bdf8;
     --plasmid-enzyme-unique: #fb7185;
     --plasmid-primer: #a78bfa;
-    --plasmid-selection: #93c5fd;
+    --plasmid-selection: #60a5fa;
     --plasmid-digest: #22d3ee;
   }
 }
@@ -64,7 +64,7 @@
   --plasmid-enzyme: #38bdf8;
   --plasmid-enzyme-unique: #fb7185;
   --plasmid-primer: #a78bfa;
-  --plasmid-selection: #93c5fd;
+  --plasmid-selection: #60a5fa;
   --plasmid-digest: #22d3ee;
 }
 
@@ -437,21 +437,112 @@
   font-variant-numeric: tabular-nums;
 }
 
+.plasmid-selection-halo,
 .plasmid-selection,
 .plasmid-selection-bounds,
+.plasmid-insertion-cursor,
 .plasmid-backbone-cursor {
   fill: none;
   stroke: var(--plasmid-selection);
-  stroke-width: 1.6;
-  vector-effect: non-scaling-stroke;
+}
+
+.plasmid-selection-halo {
+  stroke-width: 14;
+  stroke-opacity: 0.22;
+  stroke-linecap: butt;
 }
 
 .plasmid-selection {
-  stroke-width: 3;
+  stroke-width: 6.5;
+  stroke-linecap: butt;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--plasmid-selection) 45%, transparent));
+}
+
+.plasmid-selection-bounds {
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.plasmid-insertion-cursor {
+  stroke: var(--plasmid-selection);
+  stroke-width: 2.4;
+  stroke-linecap: round;
 }
 
 .plasmid-backbone-cursor {
   stroke: var(--text-primary, #0f172a);
+  stroke-width: 1.8;
+  vector-effect: non-scaling-stroke;
+}
+
+.plasmid-map-actions {
+  pointer-events: auto;
+}
+
+.plasmid-queued-action {
+  cursor: pointer;
+}
+
+.plasmid-queued-action-arc {
+  fill: none;
+  stroke-width: 6;
+  stroke-linecap: butt;
+  opacity: 0.9;
+  transition: opacity 0.14s ease;
+}
+
+.plasmid-queued-action-arc.is-cut {
+  stroke: #dc2626;
+  stroke-dasharray: 6 3;
+}
+
+.plasmid-queued-action-arc.is-delete {
+  stroke: #ea580c;
+  stroke-dasharray: 4 3;
+}
+
+.plasmid-queued-action-arc.is-copy {
+  stroke: #16a34a;
+}
+
+.plasmid-queued-action-arc.is-paste {
+  stroke: #0891b2;
+}
+
+.plasmid-queued-action-arc.is-replace {
+  stroke: #0d9488;
+}
+
+.plasmid-queued-action-arc.is-edit {
+  stroke: #475569;
+}
+
+.plasmid-queued-action-pin {
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.plasmid-queued-action-pin.is-insert {
+  stroke: #7c3aed;
+}
+
+.plasmid-queued-action-pin.is-paste {
+  stroke: #0891b2;
+}
+
+.plasmid-queued-action-dot.is-insert {
+  fill: #7c3aed;
+}
+
+.plasmid-queued-action-dot.is-paste {
+  fill: #0891b2;
+}
+
+.plasmid-queued-action:hover .plasmid-queued-action-arc,
+.plasmid-queued-action:hover .plasmid-queued-action-pin {
+  opacity: 1;
+  filter: drop-shadow(0 0 3px rgba(15, 23, 42, 0.35));
 }
 
 .plasmid-digest-arc {

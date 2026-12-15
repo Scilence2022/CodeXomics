@@ -2504,9 +2504,12 @@
                         <g id="plasmidMapPrimers"></g>
                         <g id="plasmidMapEnzymes"></g>
                         <g id="plasmidMapLabels"></g>
+                        <g id="plasmidMapActions" class="plasmid-map-actions"></g>
                         <g id="plasmidSelectionOverlay" class="plasmid-selection-overlay" aria-hidden="true">
+                          <path id="plasmidSelectionHalo" class="plasmid-selection-halo"></path>
                           <path id="plasmidSelectionArc" class="plasmid-selection"></path>
                           <path id="plasmidSelectionBounds" class="plasmid-selection-bounds"></path>
+                          <path id="plasmidInsertionCursor" class="plasmid-insertion-cursor"></path>
                           <path id="plasmidBackboneCursor" class="plasmid-backbone-cursor"></path>
                         </g>
                         <g id="plasmidMapCenter">
@@ -3406,7 +3409,7 @@
               <i class="fas fa-search"></i> Basic
             </button>
             <button class="tab-button" data-tab="scope" data-i18n-copy><i class="fas fa-globe"></i> Scope</button>
-            <button class="tab-button" data-tab="advanced" data-i18n="common:workspace.advanced">
+            <button class="tab-button" data-tab="advanced" data-i18n-copy>
               <i class="fas fa-cogs"></i> Advanced
             </button>
             <button class="tab-button" data-tab="display" data-i18n="common:workspace.display">

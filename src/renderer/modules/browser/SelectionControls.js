@@ -272,6 +272,13 @@ class SelectionControls {
       }
     });
 
+    if (browser.plasmidView?.active && browser.plasmidView.sequenceLength > 0) {
+      const length = browser.plasmidView.sequenceLength;
+      const start0 = ((displayStart % length) + length) % length;
+      const span = Math.min(length, displayEnd - displayStart + 1);
+      browser.plasmidView.updateSelectionOverlay({ start0, span });
+    }
+
     // Update copy button state during selection
     browser.updateCopyButtonState();
   }
