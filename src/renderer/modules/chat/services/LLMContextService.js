@@ -818,6 +818,11 @@ class LLMContextService {
       'load_operon_file',
       'open_new_view',
       'close_view',
+      'close_genome_tab',
+      'detach_genome_tab',
+      'reorder_genome_tabs',
+      'open_plasmid_analysis',
+      'export_plasmid_map',
       'set_display_mode',
       'create_genome_tab',
       'switch_to_view',
@@ -866,6 +871,11 @@ class LLMContextService {
         'load_operon_file',
         'open_new_view',
         'close_view',
+        'close_genome_tab',
+        'detach_genome_tab',
+        'reorder_genome_tabs',
+        'open_plasmid_analysis',
+        'export_plasmid_map',
         'set_display_mode',
         'create_genome_tab',
         'switch_to_view',
@@ -2102,6 +2112,8 @@ COMMON TASK PATTERNS:
 • PDB Experimental Structures: search_pdb_structures → open_protein_viewer
 • Sequence Analysis: get_sequence → compute_gc/translate_dna
 • Navigation: jump_to_gene → navigate_to_position
+• Resolve tab IDs with list_genome_tabs before close_genome_tab, detach_genome_tab or reorder_genome_tabs (position starts at 1). Confirm closure interactively.
+• Use open_plasmid_analysis for analysis panels and export_plasmid_map for SVG or PNG output.
 • Use set_display_mode for Plasmid (plasmid) or standard tracks (genome). switch_to_view only selects an existing analysis view.
 • Use create_genome_tab with filePath or showFileDialog for files in a new tab. A dialog is not a completed load.
 • Genome tabs hold independent genomes. Use list_genome_tabs and switch_genome_tab for tabs. Use list_views for positions within one genome.

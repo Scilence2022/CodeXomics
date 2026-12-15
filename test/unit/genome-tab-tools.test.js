@@ -7,6 +7,53 @@ const ChatManager = require('../../src/renderer/modules/ChatManager');
 describe('genome tab and display tools', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it('requires an existing ID and human confirmation before closing a tab', async () => {
+    const manager = Object.create(ChatManager.prototype);
+    manager.listGenomeTabs = async () => ({ tabs: [{ windowId: 'b', genomeName: 'sample.gbk' }] });
+    const invoke = vi.fn().mockResolvedValue({ success: true, closed: true });
+    vi.stubGlobal('ipcRenderer', { invoke });
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    vi.stubGlobal('confirm', confirm);
+    const close = windowId => manager.executeLocalTool('close_genome_tab', { windowId });
+    expect((await close('unknown')).success).toBe(false);
+    expect(await close('b')).toMatchObject({ success: false, status: 'cancelled' });
+    expect(invoke).not.toHaveBeenCalled();
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('sample.gbk'));
+    expect((await close('b')).closed).toBe(true);
+    expect(invoke).toHaveBeenCalledWith('window-tabs:close', 'b');
+  });
+
+  it('targets the receiving renderer after gateway routing and checks final positions', async () => {
+    const manager = Object.create(ChatManager.prototype);
+    const invoke = vi.fn(async channel =>
+      channel === 'window-tabs:list'
+        ? { windowId: 'b', tabs: [{ windowId: 'a' }, { windowId: 'b' }] }
+        : { success: true }
+    );
+    vi.stubGlobal('ipcRenderer', { invoke });
+    for (const position of [0, 3, 1.5]) {
+      expect((await manager.executeLocalTool('reorder_genome_tabs', { position })).success).toBe(false);
+    }
+    expect((await manager.executeLocalTool('detach_genome_tab', { windowId: 'missing' })).success).toBe(false);
+    expect(invoke.mock.calls.every(([name]) => name === 'window-tabs:list')).toBe(true);
+    await manager.executeLocalTool('reorder_genome_tabs', { position: 1 });
+    expect(invoke).toHaveBeenLastCalledWith('window-tabs:reorder', 'b', 0);
+    await manager.executeLocalTool('detach_genome_tab', {});
+    expect(invoke).toHaveBeenLastCalledWith('window-tabs:detach', 'b');
+  });
+
+  it('reports PNG download initiation without claiming a completed write', async () => {
+    const manager = Object.create(ChatManager.prototype);
+    const exportPng = vi.fn(async () => ({ success: true, action: 'download_started' }));
+    manager.app = { plasmidView: { active: true, circular: true, exportPng } };
+    const run = format => manager.executeLocalTool('export_plasmid_map', { format });
+    expect(await run('png')).toMatchObject({ action: 'download_started', format: 'png' });
+    expect((await run('jpg')).success).toBe(false);
+    manager.app.plasmidView.circular = false;
+    expect((await run('png')).success).toBe(false);
+    expect(exportPng).toHaveBeenCalledTimes(1);
+  });
+
   it('sets the display explicitly and respects unavailable or declined maps', async () => {
     const manager = Object.create(ChatManager.prototype);
     const view = { available: false, setOpen: vi.fn(open => open) };

@@ -229,6 +229,24 @@ const RequestLanguage = (() => {
       .replace(/^(?:(?:por favor|s['’]il vous plaît|пожалуйста|من فضلك)[\s,،]+)+/iu, '');
     if (isInstructional(value) || isNegative(value)) return null;
     const chineseText = normalizeChinese(text).replace(chineseLead, '');
+    const command = chineseText.replace(/^please\s+/i, '');
+    if (/\btabs?\b|标签页|页签/i.test(command) && !/(?:analysis|settings|分析|设置)\s*(?:tabs?|标签页)/i.test(command)) {
+      if (/^(?:close\b|关闭)|^(?:把|将).*?关闭/i.test(command)) return 'close_genome_tab';
+      if (/^(?:detach\b|separate\b|分离|拆出)|^(?:把|将|移动|move\b).*?(?:独立窗口|分离|新窗口|(?:own|new|separate) window)/i.test(command)) {
+        return 'detach_genome_tab';
+      }
+      if (/^(?:move\b|reorder\b|移动|调整|重新排列|排序)|^(?:把|将).*?(?:移到|移动|放到|调到|调整)/i.test(command)) {
+        return 'reorder_genome_tabs';
+      }
+    }
+    if (/plasmid|质粒/i.test(command)) {
+      if (/^(?:export\b|save\b|导出|保存)|^(?:把|将).*?导出/i.test(command) && /map|svg|png|图谱|图像|地图/i.test(command)) {
+        return 'export_plasmid_map';
+      }
+      if (/^(?:open\b|show\b|display\b|打开|显示|查看|进入)/i.test(command) && /analysis|分析/i.test(command)) {
+        return 'open_plasmid_analysis';
+      }
+    }
     if (
       /^(?:(?:新建|创建|添加)(?:一个|个|新的?|的|基因组|\s)*|(?:打开|在).*?新(?:的|基因组|\s)*)(?:标签页|页签|tab\b)/i.test(chineseText) ||
       /^(?:please\s+)?(?:(?:open|load|import|create|add)\b.*?\bnew\s+(?:genome\s+)?tabs?|create\s+.*?\btabs?|new\s+(?:genome\s+)?tab)\b/i.test(text)

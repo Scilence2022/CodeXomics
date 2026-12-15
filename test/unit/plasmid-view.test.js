@@ -105,6 +105,30 @@ describe('Plasmid view', () => {
     );
   });
 
+  it('opens an analysis panel and reports SVG cancellation and write failures to chat', async () => {
+    const ChatManager = require('../../src/renderer/modules/ChatManager');
+    const browser = await parse(fixture);
+    const { view } = attachView(browser);
+    const manager = Object.assign(Object.create(ChatManager.prototype), { app: browser });
+    const open = panel => manager.executeLocalTool('open_plasmid_analysis', { panel });
+    expect((await open('unknown')).success).toBe(false);
+    expect((await open('digest')).success).toBe(true);
+    expect(view.activeTab).toBe('digest');
+    expect(browser.uiManager.showPanel).toHaveBeenCalledWith('plasmidAnalysisSection');
+    const showSaveDialog = vi.fn().mockResolvedValueOnce({ canceled: true }).mockResolvedValue({ filePath: 'map.svg' });
+    const writeFile = vi.fn().mockResolvedValueOnce({ success: false, error: 'Write failed' }).mockResolvedValue({ success: true });
+    vi.stubGlobal('electronAPI', { showSaveDialog, writeFile });
+    try {
+      const save = () => manager.executeLocalTool('export_plasmid_map', { format: 'svg' });
+      expect(await save()).toMatchObject({ success: false, status: 'cancelled' });
+      expect(writeFile).not.toHaveBeenCalled();
+      expect(await save()).toMatchObject({ success: false, error: 'Write failed' });
+      expect(await save()).toMatchObject({ success: true, action: 'saved', filePath: 'map.svg' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('places short feature names inside enzyme ticks and persists changes to track order', async () => {
     const browser = await parse(fixture);
     browser.currentSequence.CIRCLE = 'GAATTC' + 'A'.repeat(994);

@@ -3743,7 +3743,9 @@ class PlasmidView {
 
   async exportSvg() {
     const svg = this.elements.plasmidMap;
-    if (!svg || !this.chromosome || !this.canExportMap()) return;
+    if (!svg || !this.chromosome || !this.canExportMap()) {
+      return { success: false, error: 'No open circular plasmid map to export.' };
+    }
     try {
       const options = this.figure.exportOptions();
       const content = this.engine.buildStandaloneSvg(svg, options.theme, options);
@@ -3754,21 +3756,26 @@ class PlasmidView {
           filters: [{ name: 'SVG Vector Image', extensions: ['svg'] }],
         });
         if (result.error) throw new Error(result.error);
-        if (result.canceled) return;
+        if (result.canceled) return { success: false, status: 'cancelled', error: 'SVG export cancelled.' };
         const written = await window.electronAPI.writeFile(result.filePath, content);
         if (!written.success) throw new Error(written.error);
-      } else {
-        this._downloadBlob(new Blob([content], { type: 'image/svg+xml;charset=utf-8' }), defaultPath);
+        this.browser.showNotification(this._t('Plasmid SVG map exported.'), 'success');
+        return { success: true, action: 'saved', filePath: result.filePath };
       }
+      this._downloadBlob(new Blob([content], { type: 'image/svg+xml;charset=utf-8' }), defaultPath);
       this.browser.showNotification(this._t('Plasmid SVG map exported.'), 'success');
+      return { success: true, action: 'download_started', filename: defaultPath };
     } catch (error) {
       this.browser.showNotification(this._t('Could not export SVG: {{error}}', { error: error.message }), 'error');
+      return { success: false, error: error.message };
     }
   }
 
   async exportPng() {
     const svg = this.elements.plasmidMap;
-    if (!svg || !this.chromosome || !this.canExportMap()) return;
+    if (!svg || !this.chromosome || !this.canExportMap()) {
+      return { success: false, error: 'No open circular plasmid map to export.' };
+    }
     try {
       const options = this.figure.exportOptions();
       const content = this.engine.buildStandaloneSvg(svg, options.theme, options);
@@ -3795,11 +3802,13 @@ class PlasmidView {
         const defaultPath = `${this.chromosome.replace(/[^a-z0-9._-]+/gi, '_')}_plasmid_map.png`;
         this._downloadBlob(pngBlob, defaultPath);
         this.browser.showNotification(this._t('Plasmid PNG map exported.'), 'success');
+        return { success: true, action: 'download_started', filename: defaultPath };
       } finally {
         URL.revokeObjectURL(url);
       }
     } catch (error) {
       this.browser.showNotification(this._t('Could not export PNG: {{error}}', { error: error.message }), 'error');
+      return { success: false, error: error.message };
     }
   }
 

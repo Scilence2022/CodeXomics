@@ -1167,6 +1167,41 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
+    this.builtInToolsMap.set('close_genome_tab', {
+      method: 'closeGenomeTab',
+      category: 'navigation',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('detach_genome_tab', {
+      method: 'detachGenomeTab',
+      category: 'navigation',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('reorder_genome_tabs', {
+      method: 'reorderGenomeTabs',
+      category: 'navigation',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('open_plasmid_analysis', {
+      method: 'openPlasmidAnalysis',
+      category: 'navigation',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('export_plasmid_map', {
+      method: 'exportPlasmidMap',
+      category: 'navigation',
+      type: 'built-in',
+      priority: 1,
+    });
+
     this.builtInToolsMap.set('switch_genome_tab', {
       method: 'switchGenomeTab',
       category: 'navigation',
@@ -1460,6 +1495,10 @@ class BuiltInToolsIntegration {
     const queryLower = query.toLowerCase();
     const patterns = this.getFileLoadingIntentPatterns();
     const relevantTools = [];
+    const workspaceTool = require('../src/renderer/modules/chat/services/RequestLanguage').workspaceAction(query);
+    if (['close_genome_tab', 'detach_genome_tab', 'reorder_genome_tabs', 'open_plasmid_analysis', 'export_plasmid_map'].includes(workspaceTool)) {
+      relevantTools.push({ name: workspaceTool, confidence: 0.99, reason: 'Explicit workspace action' });
+    }
     if (/\bevo\s*2\b|\bnvidia\b|\b(generate|extend)\s+.*?\b(dna|sequences?)\b/i.test(query)) {
       for (const name of ['evo2_generate', 'evo2_get_result', 'evo2_cancel']) {
         relevantTools.push({ name, confidence: 0.95, reason: 'Evo 2 DNA generation workflow' });

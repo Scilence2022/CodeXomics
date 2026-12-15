@@ -63,6 +63,17 @@ describe('multilingual chat tool requests', () => {
   });
 
   it.each([
+    ['将第二个标签页移到第一位', 'reorder_genome_tabs'],
+    ['关闭第二个标签页', 'close_genome_tab'],
+    ['Close the current genome tab', 'close_genome_tab'],
+    ['把第二个tab分离为独立窗口', 'detach_genome_tab'],
+    ['Detach the active genome tab', 'detach_genome_tab'],
+    ['把第三个标签页移到第一位', 'reorder_genome_tabs'],
+    ['Move the second tab to position 1', 'reorder_genome_tabs'],
+    ['打开质粒分析面板', 'open_plasmid_analysis'],
+    ['Show the plasmid analysis panel', 'open_plasmid_analysis'],
+    ['导出质粒图谱为SVG', 'export_plasmid_map'],
+    ['Export the plasmid map as PNG', 'export_plasmid_map'],
     ['切换为Plasmid视图', 'set_display_mode'],
     ['退出质粒视图', 'set_display_mode'],
     ['Switch back to genome view', 'set_display_mode'],

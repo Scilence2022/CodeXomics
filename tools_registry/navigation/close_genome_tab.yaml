@@ -1,0 +1,23 @@
+name: close_genome_tab
+version: 1.0.0
+description: 'Close one genome tab after interactive confirmation. Use list_genome_tabs for windowId. Unsaved changes may be lost.'
+category: navigation
+subcategory: genome_tabs
+keywords: [close, genome, tab, 关闭, 标签页]
+surfaces: [chatbox]
+priority: 1
+execution:
+  type: client
+  timeout: 60000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  required:
+    - windowId
+  properties:
+    windowId:
+      type: string
+      description: Exact ID from list_genome_tabs.

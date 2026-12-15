@@ -7703,6 +7703,11 @@ TOOL AVAILABILITY:
         'search_by_position',
         'list_views',
         'open_new_view',
+        'close_genome_tab',
+        'detach_genome_tab',
+        'reorder_genome_tabs',
+        'open_plasmid_analysis',
+        'export_plasmid_map',
         'set_display_mode',
         'create_genome_tab',
         'switch_to_view',
@@ -8129,6 +8134,11 @@ ${coreTools}
       // Multi-window management tools (IPC-based, no MCP server required)
       set_display_mode: () => this.setDisplayMode(parameters),
       create_genome_tab: () => this.createGenomeTab(parameters),
+      close_genome_tab: () => this.closeGenomeTab(parameters),
+      detach_genome_tab: () => this.detachGenomeTab(parameters),
+      reorder_genome_tabs: () => this.reorderGenomeTabs(parameters),
+      open_plasmid_analysis: () => this.openPlasmidAnalysis(parameters),
+      export_plasmid_map: () => this.exportPlasmidMap(parameters),
       list_genome_tabs: () => this.listGenomeTabs(parameters),
       switch_genome_tab: () => this.switchGenomeTab(parameters),
       run_on_tabs: () => this.runOnTabs(parameters),
@@ -8220,6 +8230,26 @@ ${coreTools}
 
   createGenomeTab(parameters) {
     return chatModules.ChatWindowCommands.createGenomeTab(this, parameters);
+  }
+
+  closeGenomeTab(parameters) {
+    return chatModules.ChatWindowCommands.closeGenomeTab(this, parameters);
+  }
+
+  detachGenomeTab(parameters) {
+    return chatModules.ChatWindowCommands.detachGenomeTab(this, parameters);
+  }
+
+  reorderGenomeTabs(parameters) {
+    return chatModules.ChatWindowCommands.reorderGenomeTabs(this, parameters);
+  }
+
+  openPlasmidAnalysis(parameters) {
+    return chatModules.ChatWindowCommands.openPlasmidAnalysis(this, parameters);
+  }
+
+  exportPlasmidMap(parameters) {
+    return chatModules.ChatWindowCommands.exportPlasmidMap(this, parameters);
   }
 
   listGenomeTabs(parameters) {
@@ -8369,7 +8399,7 @@ AVAILABLE TOOLS SUMMARY:
 - MCP Tools: ${context.genomeBrowser.toolSources.mcp}
 
 KEY TOOLS BY CATEGORY:
-Navigation & State: navigate_to_position, get_current_state, jump_to_gene, zoom_to_gene, select_gene, select_sequence_region, list_genome_tabs, create_genome_tab, set_display_mode, switch_genome_tab, run_on_tabs, list_views, open_new_view, switch_to_view, close_view, save_view_state, restore_view_state
+Navigation & State: navigate_to_position, get_current_state, jump_to_gene, zoom_to_gene, select_gene, select_sequence_region, list_genome_tabs, close_genome_tab, detach_genome_tab, reorder_genome_tabs, open_plasmid_analysis, export_plasmid_map, create_genome_tab, set_display_mode, switch_genome_tab, run_on_tabs, list_views, open_new_view, switch_to_view, close_view, save_view_state, restore_view_state
 Search & Discovery: search_features, find_gene_by_name, search_sequence_motif
 Sequence Analysis: get_sequence, translate_dna, compute_gc, reverse_complement
 Advanced Analysis: predict_promoter, find_restriction_sites
@@ -8721,6 +8751,11 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       'run_on_tabs',
       'list_views',
       'open_new_view',
+      'close_genome_tab',
+      'detach_genome_tab',
+      'reorder_genome_tabs',
+      'open_plasmid_analysis',
+      'export_plasmid_map',
       'set_display_mode',
       'create_genome_tab',
       'switch_to_view',

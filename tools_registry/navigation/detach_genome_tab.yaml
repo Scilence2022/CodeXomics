@@ -1,0 +1,21 @@
+name: detach_genome_tab
+version: 1.0.0
+description: 'Move the targeted genome tab into its own native window. Use list_genome_tabs for windowId.'
+category: navigation
+subcategory: genome_tabs
+keywords: [detach, separate, genome, tab, window, 分离, 独立窗口]
+priority: 1
+execution:
+  type: client
+  timeout: 60000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  required: []
+  properties:
+    windowId:
+      type: string
+      description: Genome tab ID from list_genome_tabs. Defaults to the targeted tab.

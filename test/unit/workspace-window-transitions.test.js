@@ -161,6 +161,16 @@ describe('Genome workspace window transitions', () => {
     expect(ipcMain.listenerCount(channel)).toBe(0);
   });
 
+  it('keeps workspace chat in visible tab order after moving a tab', async () => {
+    const { hosts, add, invoke } = createWorkspace();
+    const first = add('first');
+    add('second', first);
+    add('third', first);
+    const result = await invoke(first, 'reorder', 'third', 0);
+    expect(result.tabs.map(tab => tab.windowId)).toEqual(['third', 'first', 'second']);
+    expect(hosts.getWorkspaceForWindowId('first').viewIds).toEqual(['third', 'first', 'second']);
+  });
+
   it('uses New Tab for empty views and preserves custom titles and loaded genome names', () => {
     const { tabs, add, windowRegistry } = createWorkspace();
     const view = add('first');

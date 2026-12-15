@@ -1,0 +1,26 @@
+name: reorder_genome_tabs
+version: 1.0.0
+description: 'Move the targeted genome tab within its window. Use list_genome_tabs for windowId and specify the final one-based position.'
+category: navigation
+subcategory: genome_tabs
+keywords: [move, reorder, sort, genome, tabs, 标签页, 移动, 排序]
+priority: 1
+execution:
+  type: client
+  timeout: 60000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  required:
+    - position
+  properties:
+    position:
+      type: integer
+      description: Final position, starting at 1.
+      minimum: 1
+    windowId:
+      type: string
+      description: ID from list_genome_tabs. Defaults to the targeted tab.

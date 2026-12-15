@@ -58,6 +58,11 @@ class ToolCapabilityPolicy {
       ui_operations: {
         tools: [
           'close_view',
+          'close_genome_tab',
+          'detach_genome_tab',
+          'reorder_genome_tabs',
+          'open_plasmid_analysis',
+          'export_plasmid_map',
           'set_display_mode',
           'create_genome_tab',
           'switch_to_view',

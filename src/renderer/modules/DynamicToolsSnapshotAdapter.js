@@ -877,6 +877,14 @@ class DynamicToolsSnapshotAdapter {
       selectedNames.add(tool.name);
     }
 
+    if (actions.some(name => ['close_genome_tab', 'detach_genome_tab', 'reorder_genome_tabs'].includes(name))) {
+      const list = this.toolsByName.get('list_genome_tabs');
+      if (list && selected.length < limit && !selectedNames.has(list.name)) {
+        selected.push(list);
+        selectedNames.add(list.name);
+      }
+    }
+
     // Multi-step requests need at least one candidate from every clause before
     // the global ranking fills the remaining budget. This avoids a dominant
     // first action crowding later workflow steps out of a small-model prompt.
@@ -999,6 +1007,7 @@ class DynamicToolsSnapshotAdapter {
     const WINDOW_ROUTING_EXCLUDED = new Set([
       'list_genome_tabs',
       'switch_genome_tab',
+      'close_genome_tab',
       'run_on_tabs',
       'list_skills',
       'get_skill',
