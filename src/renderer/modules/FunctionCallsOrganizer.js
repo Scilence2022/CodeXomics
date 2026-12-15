@@ -38,6 +38,7 @@ class FunctionCallsOrganizer {
           'open_new_tab',
           'switch_to_tab',
           'close_tab',
+          'run_on_windows',
           'set_working_directory',
           'toggle_settings_modal',
           'toggle_gel_electrophoresis',

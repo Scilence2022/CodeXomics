@@ -16,6 +16,7 @@ const wr = require('./main/window-registry');
 const mb = require('./main/menu-builder');
 const wm = require('./main/window-management');
 const wt = require('./main/window-tabs');
+const workspaceHostManager = require('./main/workspace-host-manager');
 const mcp = require('./main/mcp-lifecycle');
 const { registerIpcHandlers, readInterfaceLanguage } = require('./main/ipc-handlers');
 const { registerProjectIpcHandlers } = require('./main/project-ipc');
@@ -263,7 +264,10 @@ function buildModuleDeps() {
         ...BrowserWindow.getAllWindows(),
         ...Array.from(wr.windowRegistry.values(), entry => entry.window || entry),
       ];
-      const contents = new Set(windows.map(win => win.webContents));
+      const contents = new Set([
+        ...windows.map(win => win.webContents),
+        ...(workspaceHostManager.getAllChatWebContents?.() || []),
+      ]);
       for (const target of contents) {
         if (!target || target.isDestroyed()) continue;
         try {

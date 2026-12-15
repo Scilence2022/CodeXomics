@@ -41,6 +41,8 @@ const BUILTIN_TOOL_EXEMPTIONS = {
     'MCP agent-mode window-management tool; has no evaluable single-window behavior in the standard automatic benchmark flow.',
   switch_active_window:
     'MCP agent-mode window-management tool; the removed test relied on a placeholder windowId and was not evaluable in the standard automatic benchmark flow.',
+  run_on_windows:
+    'Multi-window read-only fan-out tool; requires multiple open genome windows and is covered by ToolGateway and workspace-chat unit tests.',
   // Specialized track toggle dropped from the automatic simple suite.
   toggle_annotation_track:
     'Specialized annotation-track toggle; the generic toggle_track pattern stays covered by the track_auto_* tests.',

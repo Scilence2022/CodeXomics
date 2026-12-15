@@ -1,0 +1,619 @@
+// @vitest-environment node
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { runInNewContext } from 'node:vm';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const require = createRequire(import.meta.url);
+const { ToolGateway, isFanoutSafeTool } = require('../../src/main/tool-gateway.js');
+const { WorkspaceChatSessionStore } = require('../../src/main/workspace-chat-session-store.js');
+const { registerWorkspaceChatIpcHandlers } = require('../../src/main/ipc-workspace-chat.js');
+const DynamicToolsSnapshotAdapter = require('../../src/renderer/modules/DynamicToolsSnapshotAdapter.js');
+
+function fakeWindow({ focused = false, destroyed = false, title = 'CodeXomics' } = {}) {
+  const webContents = new EventEmitter();
+  webContents.send = vi.fn();
+  webContents.isDestroyed = () => destroyed;
+  return {
+    webContents,
+    isDestroyed: () => destroyed,
+    isFocused: () => focused,
+    isVisible: () => true,
+    getTitle: () => title,
+  };
+}
+
+function registryOf(entries) {
+  return new Map(
+    entries.map(([id, win, genomeName = null]) => [id, { window: win, genomeName, status: 'genome-loaded' }])
+  );
+}
+
+function createWorkspaceHostHarness() {
+  const windows = new Set();
+
+  class Contents extends EventEmitter {
+    send = vi.fn();
+    loadFile = vi.fn();
+    loadURL = vi.fn();
+    setDevToolsWebContents = vi.fn();
+    isDestroyed() {
+      return !!this.destroyed;
+    }
+    isFocused() {
+      return false;
+    }
+    isLoading() {
+      return false;
+    }
+    getTitle() {
+      return 'CodeXomics';
+    }
+    focus = vi.fn();
+    close() {
+      this.destroyed = true;
+      this.emit('destroyed');
+    }
+  }
+
+  class View {
+    bounds = null;
+    visible = false;
+    setVisible(v) {
+      this.visible = v;
+    }
+    setBounds(b) {
+      this.bounds = b;
+    }
+    getBounds() {
+      return this.bounds || { x: 0, y: 0, width: 0, height: 0 };
+    }
+    setBackgroundColor() {}
+  }
+
+  class WebContentsView extends View {
+    webContents = new Contents();
+  }
+
+  class BrowserWindow extends EventEmitter {
+    webContents = new Contents();
+    contentView = { addChildView: vi.fn(), removeChildView: vi.fn() };
+    bounds = { x: 0, y: 0, width: 1400, height: 900 };
+    setBounds = vi.fn(b => {
+      this.bounds = b;
+    });
+    setTitle = vi.fn();
+    constructor() {
+      super();
+      this.id = windows.size + 1;
+      windows.add(this);
+    }
+    static fromWebContents(contents) {
+      return [...windows].find(w => w.webContents === contents && !w.isDestroyed()) || null;
+    }
+    loadFile = vi.fn();
+    getBounds() {
+      return this.bounds;
+    }
+    getContentBounds() {
+      return this.bounds;
+    }
+    isDestroyed() {
+      return !!this.destroyed;
+    }
+    isFocused() {
+      return true;
+    }
+    isMinimized() {
+      return false;
+    }
+    isVisible() {
+      return true;
+    }
+    show() {}
+    focus() {}
+    close() {
+      this.destroyed = true;
+      this.webContents.close();
+      this.emit('closed');
+    }
+  }
+
+  const electron = {
+    BrowserWindow,
+    View,
+    WebContentsView,
+    webContents: { getFocusedWebContents: () => null, fromId: () => null },
+  };
+  const source = path.resolve(process.cwd(), 'src/main/workspace-host-manager.js');
+  const mod = { exports: {} };
+  runInNewContext(fs.readFileSync(source, 'utf8'), {
+    __dirname: path.dirname(source),
+    module: mod,
+    process,
+    console,
+    setTimeout,
+    clearTimeout,
+    setImmediate,
+    require: id =>
+      id === 'electron'
+        ? electron
+        : id === './security-utils'
+          ? { createSecureWebPreferences: () => ({}) }
+          : require(id),
+  });
+  return { hosts: mod.exports, BrowserWindow };
+}
+
+describe('ToolGateway.executeOnWindows', () => {
+  it('fans out read-only tools across open windows and isolates per-window failures', async () => {
+    const ipcMain = new EventEmitter();
+    const w1 = fakeWindow({ focused: true });
+    const w2 = fakeWindow();
+    const registry = registryOf([
+      ['win_1', w1, 'E_coli_K12.gbk'],
+      ['win_2', w2, 'E_coli_O157.gbk'],
+    ]);
+    const gateway = new ToolGateway({ getWindowRegistry: () => registry, logger: { warn: vi.fn() } });
+    gateway.attachIpc(ipcMain);
+
+    const pending = gateway.executeOnWindows({
+      toolName: 'find_gene_by_name',
+      parameters: { name: 'lacZ', navigate_to_gene: false },
+      timeoutMs: 1000,
+    });
+
+    const call1 = w1.webContents.send.mock.calls[0][1];
+    const call2 = w2.webContents.send.mock.calls[0][1];
+    ipcMain.emit(
+      'mcp-tool-response',
+      { sender: w1.webContents },
+      { requestId: call1.requestId, success: true, result: { found: true } }
+    );
+    ipcMain.emit(
+      'mcp-tool-response',
+      { sender: w2.webContents },
+      { requestId: call2.requestId, success: false, error: 'Gene not found' }
+    );
+
+    const out = await pending;
+    expect(out).toMatchObject({
+      success: true,
+      tool: 'find_gene_by_name',
+      windowCount: 2,
+      succeeded: 1,
+      failed: 1,
+    });
+    expect(out.results[0]).toEqual({
+      windowId: 'win_1',
+      genomeName: 'E_coli_K12.gbk',
+      success: true,
+      result: { found: true },
+    });
+    expect(out.results[1]).toEqual({
+      windowId: 'win_2',
+      genomeName: 'E_coli_O157.gbk',
+      success: false,
+      error: 'Gene not found',
+    });
+  });
+
+  it('rejects mutating tools, navigation tools, and find_gene_by_name with navigate_to_gene=true', async () => {
+    const gateway = new ToolGateway({
+      getWindowRegistry: () => registryOf([['win_1', fakeWindow(), 'A']]),
+      logger: { warn: vi.fn() },
+    });
+    expect(isFanoutSafeTool('get_genome_info')).toBe(true);
+    expect(isFanoutSafeTool('create_annotation')).toBe(false);
+    expect(isFanoutSafeTool('navigate_to_position')).toBe(false);
+    expect(isFanoutSafeTool('find_gene_by_name', { navigate_to_gene: true })).toBe(false);
+    expect(isFanoutSafeTool('find_gene_by_name', { navigate_to_gene: false })).toBe(true);
+
+    const blocked = await gateway.executeOnWindows({ toolName: 'delete_annotation', parameters: {} });
+    expect(blocked.success).toBe(false);
+    expect(blocked.error).toMatch(/Only read-only tools/);
+  });
+
+  it('fails loudly when requested windowIds contain an unknown window', async () => {
+    const gateway = new ToolGateway({
+      getWindowRegistry: () => registryOf([['win_1', fakeWindow(), 'A']]),
+      logger: { warn: vi.fn() },
+    });
+    const res = await gateway.executeOnWindows({ toolName: 'get_genome_info', windowIds: ['win_1', 'win_99'] });
+    expect(res.success).toBe(false);
+    expect(res.error).toMatch(/Unknown windowId\(s\): \[win_99\]/);
+  });
+});
+
+describe('Workspace ChatBox docking in workspace-host-manager', () => {
+  it('docks a shared ChatBox sidebar beside genome views and persists it across tab switches', () => {
+    const { hosts } = createWorkspaceHostHarness();
+    const v1 = hosts.createGenomeView({ windowId: 'win_1', activate: true });
+    const v2 = hosts.createGenomeView({ windowId: 'win_2', sourceHandle: v1, activate: false });
+    const workspace = hosts.getWorkspaceForWindowId('win_1');
+
+    expect(workspace.chatView).toBeNull();
+    const opened = hosts.setWorkspaceChatVisible(workspace, true, { width: 420 });
+    expect(opened).toMatchObject({ success: true, chatVisible: true, chatWidth: 420 });
+    expect(workspace.chatView).not.toBeNull();
+    expect(workspace.chatView.visible).toBe(true);
+
+    // Genome view sits to the left of the splitter, ChatBox sits to the right.
+    expect(v1.view.bounds.width + workspace.chatView.bounds.width).toBe(1400);
+    expect(workspace.chatView.bounds.x).toBe(v1.view.bounds.width);
+    expect(workspace.chatView.bounds.width).toBe(420);
+
+    const splitter = workspace.chatSplitterView;
+    expect(splitter.bounds).toMatchObject({ x: workspace.chatView.bounds.x - 3, width: 6 });
+    const mouse = type => splitter.webContents.emit('before-mouse-event', { preventDefault: vi.fn() }, { type });
+    mouse('mouseMove');
+    expect(workspace.chatView.webContents.send).toHaveBeenLastCalledWith('workspace-chat:splitter-active', true);
+    mouse('mouseLeave');
+    expect(workspace.chatView.webContents.send).toHaveBeenLastCalledWith('workspace-chat:splitter-active', false);
+
+    // Switching tabs keeps the exact same ChatBox view alive and visible.
+    const chatViewRef = workspace.chatView;
+    chatViewRef.webContents.send.mockClear();
+    hosts.activateGenomeView('win_2');
+    expect(workspace.chatView).toBe(chatViewRef);
+    expect(workspace.chatView.visible).toBe(true);
+    expect(v2.view.visible).toBe(true);
+    expect(v2.view.bounds.width).toBe(1400 - 420);
+    expect(chatViewRef.webContents.send).toHaveBeenCalledWith(
+      'workspace-chat:windows-updated',
+      expect.objectContaining({ activeWindowId: 'win_2' })
+    );
+
+    // Resizing chat width recalculates genome view width immediately.
+    hosts.setWorkspaceChatWidth(workspace, 500);
+    expect(workspace.chatView.bounds.width).toBe(500);
+    expect(v2.view.bounds.width).toBe(1400 - 500);
+
+    // When DevTools is also open, layout places [Genome View] | [Workspace ChatBox] | [DevTools (far right)].
+    v2.isDevToolsPanelOpen = true;
+    hosts.layoutWorkspace(workspace);
+    expect(v2.devToolsView.visible).toBe(true);
+    expect(v2.view.bounds.x).toBe(0);
+    expect(workspace.chatView.bounds.x).toBeGreaterThan(v2.view.bounds.x);
+    expect(v2.devToolsView.bounds.x).toBeGreaterThan(workspace.chatView.bounds.x);
+    expect(v2.devToolsView.bounds.x + v2.devToolsView.bounds.width).toBe(1400);
+    v2.isDevToolsPanelOpen = false;
+    hosts.layoutWorkspace(workspace);
+
+    // Toggling off hides without destroying the chat view, preserving conversation state.
+    const hidden = hosts.toggleWorkspaceChat(workspace);
+    expect(hidden).toMatchObject({ success: true, chatVisible: false });
+    expect(workspace.chatView.visible).toBe(false);
+    expect(workspace.chatView.webContents.isDestroyed()).toBe(false);
+    expect(v2.view.bounds.width).toBe(1400);
+
+    // Closing the host window cleans up the chat view.
+    workspace.window.close();
+    expect(chatViewRef.webContents.isDestroyed()).toBe(true);
+  });
+});
+
+describe('WorkspaceChatSessionStore', () => {
+  const tempDirs = [];
+  afterEach(() => {
+    while (tempDirs.length) {
+      fs.rmSync(tempDirs.pop(), { recursive: true, force: true });
+    }
+  });
+
+  it('persists, reloads, updates, and deletes workspace sessions with multi-genome scope metadata', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-wschat-'));
+    tempDirs.push(dir);
+    const file = path.join(dir, 'workspace-chat-sessions.json');
+
+    const store1 = new WorkspaceChatSessionStore({ storageFilePath: file });
+    const saved = await store1.saveSession({
+      scope: { mode: 'selected', windowIds: ['win_1', 'win_2'], genomeNames: ['K12.gbk', 'O157.gbk'] },
+      messages: [
+        { sender: 'user', message: 'Compare lacZ across K12 and O157', timestamp: '2026-12-14T10:00:00Z' },
+        { sender: 'assistant', message: 'Both strains encode lacZ.', timestamp: '2026-12-14T10:00:05Z' },
+      ],
+    });
+    expect(saved.id).toMatch(/^ws_chat_/);
+    expect(saved.title).toBe('Compare lacZ across K12 and O157');
+    expect(saved.scope).toEqual({
+      mode: 'selected',
+      windowIds: ['win_1', 'win_2'],
+      genomeNames: ['K12.gbk', 'O157.gbk'],
+    });
+
+    // Re-open in a fresh store instance to verify disk persistence.
+    const store2 = new WorkspaceChatSessionStore({ storageFilePath: file });
+    const list = await store2.listSessions();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ id: saved.id, messageCount: 2, scope: saved.scope });
+
+    const loaded = await store2.getSession(saved.id);
+    expect(loaded.messages).toHaveLength(2);
+
+    await store2.deleteSession(saved.id);
+    expect(await store2.listSessions()).toEqual([]);
+  });
+});
+
+describe('ipc-workspace-chat handlers', () => {
+  const tempDirs = [];
+  afterEach(() => {
+    while (tempDirs.length) {
+      fs.rmSync(tempDirs.pop(), { recursive: true, force: true });
+    }
+  });
+
+  it('enforces cross-genome mutation safety while allowing read-only tools and fan-out', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-wsipc-'));
+    tempDirs.push(dir);
+    const handlers = new Map();
+    const ipcMain = new EventEmitter();
+    ipcMain.handle = (channel, fn) => handlers.set(channel, fn);
+
+    const w1 = fakeWindow({ focused: true, title: 'K12' });
+    const w2 = fakeWindow({ title: 'O157' });
+    const registry = registryOf([
+      ['win_1', w1, 'K12.gbk'],
+      ['win_2', w2, 'O157.gbk'],
+    ]);
+    const gateway = new ToolGateway({ getWindowRegistry: () => registry, logger: { warn: vi.fn() } });
+    gateway.attachIpc(ipcMain);
+
+    registerWorkspaceChatIpcHandlers({
+      ipcMain,
+      app: { getPath: () => dir },
+      BrowserWindow: { fromWebContents: () => null },
+      windowRegistry: registry,
+      toolGateway: gateway,
+      getCurrentMainWindow: () => w1,
+    });
+
+    // Mutating tool without explicit windowId in multi-genome scope is blocked.
+    const blockedMutation = await handlers.get('workspace-chat:execute-tool')(
+      { sender: w1.webContents },
+      { toolName: 'create_annotation', parameters: { name: 'x' }, requireExplicitTarget: true }
+    );
+    expect(blockedMutation.success).toBe(false);
+    expect(blockedMutation.error).toMatch(/Cross-genome safety guard/);
+
+    // Read-only tool with fallbackWindowId routes cleanly and carries _meta.
+    const readPromise = handlers.get('workspace-chat:execute-tool')(
+      { sender: w1.webContents },
+      { toolName: 'get_genome_info', parameters: {}, fallbackWindowId: 'win_2', requireExplicitTarget: true }
+    );
+    const call = w2.webContents.send.mock.calls[0][1];
+    ipcMain.emit(
+      'mcp-tool-response',
+      { sender: w2.webContents },
+      { requestId: call.requestId, success: true, result: { genome: 'O157' } }
+    );
+    const readRes = await readPromise;
+    expect(readRes.success).toBe(true);
+    expect(readRes.result).toEqual({ genome: 'O157', _meta: { windowId: 'win_2', genomeName: 'O157.gbk' } });
+
+    // Unknown settings channel is rejected.
+    const badSettings = await handlers.get('workspace-chat:open-settings')({ sender: w1.webContents }, 'evil-channel');
+    expect(badSettings.success).toBe(false);
+
+    // Allowed settings channel forwards to active genome window.
+    const okSettings = await handlers.get('workspace-chat:open-settings')(
+      { sender: w1.webContents },
+      'chatbox-settings'
+    );
+    expect(okSettings.success).toBe(true);
+    expect(w1.webContents.send).toHaveBeenCalledWith('chatbox-settings', undefined);
+  });
+});
+
+describe('DynamicToolsSnapshotAdapter multi-genome prompt and schema injection', () => {
+  const manifest = require('../../tools_registry/generated/tool-registry-manifest.json');
+
+  it('keeps single-window prompts and schemas untouched, and enriches multi-genome contexts', async () => {
+    const adapter = new DynamicToolsSnapshotAdapter(manifest, null);
+
+    // Single-window context: no workspace section, no injected windowId parameter.
+    const single = await adapter.generateDynamicSystemPrompt('find gene lacZ', {
+      hasData: true,
+      hasNetwork: true,
+      hasAuth: true,
+      genomeBrowser: { currentChromosome: 'NC_000913', availableChromosomes: ['NC_000913'] },
+    });
+    expect(single.systemPrompt).not.toContain('Workspace Chat Scope:');
+    const singleFind = single.nativeTools.find(t => t.function.name === 'find_gene_by_name');
+    expect(singleFind).toBeDefined();
+    expect(singleFind.function.parameters.properties.windowId).toBeUndefined();
+
+    // Multi-genome context: includes Workspace Chat Scope, run_on_windows, and windowId/expected_genome on genome tools.
+    const multi = await adapter.generateDynamicSystemPrompt('find gene lacZ', {
+      hasData: true,
+      hasNetwork: true,
+      hasAuth: true,
+      isWorkspaceChat: true,
+      activeWindowId: 'win_1',
+      workspaceScope: { mode: 'all', windowIds: ['win_1', 'win_2'] },
+      workspaceWindows: [
+        { windowId: 'win_1', genomeName: 'E_coli_K12.gbk', isActiveInWorkspace: true },
+        { windowId: 'win_2', genomeName: 'E_coli_O157.gbk', isActiveInWorkspace: false },
+      ],
+      genomeBrowser: { currentChromosome: 'NC_000913', availableChromosomes: ['NC_000913'] },
+    });
+    expect(multi.systemPrompt).toContain('Workspace Chat Scope: All Open Genomes (2)');
+    expect(multi.systemPrompt).toContain('win_1: E_coli_K12.gbk [ACTIVE, IN SCOPE]');
+    expect(multi.systemPrompt).toContain('win_2: E_coli_O157.gbk [IN SCOPE]');
+    expect(multi.toolsUsed).toContain('run_on_windows');
+
+    const multiFind = multi.nativeTools.find(t => t.function.name === 'find_gene_by_name');
+    expect(multiFind.function.parameters.properties.windowId).toBeDefined();
+    expect(multiFind.function.parameters.properties.expected_genome).toBeDefined();
+
+    // run_on_windows itself must NOT get a redundant single windowId injected.
+    const multiFanout = multi.nativeTools.find(t => t.function.name === 'run_on_windows');
+    expect(multiFanout).toBeDefined();
+    expect(multiFanout.function.parameters.properties.windowId).toBeUndefined();
+    expect(multiFanout.function.parameters.properties.windowIds).toBeDefined();
+  });
+});
+
+describe('workspace-chat.html end-to-end renderer boot', () => {
+  it('boots WorkspaceChatHost and renders #llmChatPanel, scope bar, and session hooks without errors', async () => {
+    const { JSDOM } = require('jsdom');
+    const htmlPath = path.resolve(process.cwd(), 'src/renderer/workspace-chat.html');
+    const html = fs.readFileSync(htmlPath, 'utf8');
+    const bodyMarkup = html.match(/<body[^>]*>([\s\S]*?)<\/body>/)[1].replace(/<script[\s\S]*?<\/script>/g, '');
+
+    const dom = new JSDOM(`<!doctype html><html><body class="workspace-chat-body">${bodyMarkup}</body></html>`, {
+      url: 'http://localhost/src/renderer/workspace-chat.html?workspaceChat=1&workspaceId=ws_boot',
+      runScripts: 'dangerously',
+    });
+    const win = dom.window;
+    const pageErrors = [];
+    win.addEventListener('error', e => pageErrors.push(e.message));
+
+    const savedSessions = [];
+    const mockConfig = {
+      llm: {
+        currentProvider: 'zhongkeyu',
+        modelTypes: { main: { provider: 'zhongkeyu', model: 'deepseek-v4.1-flash' } },
+        providers: {
+          zhongkeyu: {
+            enabled: true,
+            apiKey: 'sk-test-key',
+            baseUrl: 'https://zhongkeyu.com/v1',
+            model: 'deepseek-v4.1-flash',
+            modelsSource: 'remote',
+            remoteModels: ['deepseek-v4.1-flash', 'gpt-5.6-sol'],
+            availableModels: ['deepseek-v4.1-flash', 'gpt-5.6-sol'],
+          },
+        },
+      },
+    };
+    win.ipcRenderer = {
+      invoke: async (channel, arg) => {
+        if (channel === 'config:load') return { success: true, config: mockConfig };
+        if (channel === 'workspace-chat:get-state') {
+          return {
+            success: true,
+            workspaceId: 'ws_boot',
+            activeWindowId: 'win_1',
+            chatVisible: true,
+            windows: [
+              { windowId: 'win_1', genomeName: 'pUC19_L09137.gbk', isActiveInWorkspace: true },
+              { windowId: 'win_2', genomeName: 'E_coli_K12.gbk', isActiveInWorkspace: false },
+            ],
+          };
+        }
+        if (channel === 'workspace-chat:sessions:save') {
+          savedSessions.push(arg);
+          return { success: true, session: { id: 'ws_chat_boot_1', ...arg } };
+        }
+        if (channel === 'tool-registry:get-snapshot') return { tools: [], categories: {} };
+        if (channel === 'skill-registry:get-snapshot') return { skills: [] };
+        if (channel === 'get-locale-data') return {};
+        if (channel === 'get-app-paths') return { userData: os.tmpdir(), appPath: process.cwd() };
+        return { success: true };
+      },
+      on: vi.fn(),
+      send: () => {},
+      removeListener: () => {},
+      removeAllListeners: () => {},
+    };
+    win.electronAPI = {
+      ipcRenderer: win.ipcRenderer,
+      loadConfigData: async () => ({ success: true, config: mockConfig }),
+      platform: () => 'darwin',
+      getToolRegistrySnapshot: async () => ({ tools: [], categories: {} }),
+      getSkillRegistrySnapshot: async () => ({ skills: [] }),
+    };
+    win.nodeAPI = { platform: 'darwin', isDevelopment: false };
+    win.path = path;
+    win.os = os;
+
+    const scripts = [...html.matchAll(/<script[^>]*src="([^"]+)"[^>]*>/g)].map(m => m[1]);
+    const loaded = new Set();
+    for (const src of scripts) {
+      const full = path.resolve(process.cwd(), 'src/renderer', src);
+      if (!fs.existsSync(full)) continue;
+      loaded.add(full);
+      const el = win.document.createElement('script');
+      el.textContent = fs.readFileSync(full, 'utf8');
+      win.document.body.appendChild(el);
+    }
+    win._loadLocalScript = src => {
+      const full = path.resolve(process.cwd(), 'src/renderer', src);
+      if (loaded.has(full) || !fs.existsSync(full)) return;
+      loaded.add(full);
+      const el = win.document.createElement('script');
+      el.textContent = fs.readFileSync(full, 'utf8');
+      win.document.body.appendChild(el);
+    };
+    win.eval(`
+      ChatManager.prototype.loadScript = async function(src) { window._loadLocalScript(src); };
+      if (typeof PluginManagerV2 !== 'undefined') {
+        PluginManagerV2.prototype._performInitialization = async function() { this.isInitialized = true; };
+      }
+      if (typeof MultiAgentSystem !== 'undefined') {
+        ChatManager.prototype.initializeMultiAgentSystem = async function() {};
+      }
+    `);
+
+    const host = new win.WorkspaceChatHost();
+    await host.initialize();
+
+    expect(pageErrors).toEqual([]);
+    const [, setActive] = win.ipcRenderer.on.mock.calls.find(
+      ([channel]) => channel === 'workspace-chat:splitter-active'
+    );
+    setActive({}, true);
+    expect(win.document.body.classList.contains('workspace-splitter-active')).toBe(true);
+    setActive({}, false);
+    expect(win.document.body.classList.contains('workspace-splitter-active')).toBe(false);
+    expect(win.document.getElementById('llmChatPanel')).not.toBeNull();
+    expect(win.document.getElementById('workspaceScopeBar')).not.toBeNull();
+    expect(win.document.getElementById('chatInput')).not.toBeNull();
+    expect(win.document.querySelectorAll('.workspace-genome-pill')).toHaveLength(2);
+    expect(win.document.getElementById('workspaceScopePills').textContent).toContain('pUC19_L09137.gbk');
+    expect(win.document.getElementById('workspaceScopePills').textContent).toContain('E_coli_K12.gbk');
+
+    // Verify session persistence hooks addMessageToChat cleanly without throwing.
+    win.chatManager.addMessageToChat('Compare lacZ across genomes', 'user');
+    await host.saveCurrentSession();
+    expect(savedSessions).toHaveLength(1);
+    expect(savedSessions[0].messages[0].message).toBe('Compare lacZ across genomes');
+
+    // Verify ChatModelSelector binds to #chatModelSelect and lists configured provider models.
+    expect(win.chatModelSelector).toBeDefined();
+    await win.chatModelSelector.ready;
+    const modelSelect = win.document.getElementById('chatModelSelect');
+    expect(modelSelect.disabled).toBe(false);
+    const optionValues = Array.from(modelSelect.querySelectorAll('option')).map(o => o.value);
+    expect(optionValues).toContain('zhongkeyu::deepseek-v4.1-flash');
+    expect(optionValues).toContain('zhongkeyu::gpt-5.6-sol');
+
+    // Verify Tasks panel toggle button mounts and shows the Tasks panel inside Workspace ChatBox.
+    const toggleTasksBtn = win.document.getElementById('toggleTasksPanelBtn');
+    expect(toggleTasksBtn).not.toBeNull();
+    toggleTasksBtn.click();
+    expect(win.document.getElementById('tasksDockContainer')).not.toBeNull();
+    expect(win.document.getElementById('tasksDockContainer').style.display).toBe('flex');
+    expect(win.document.getElementById('tasksPanel')).not.toBeNull();
+    expect(win.document.getElementById('tasksPanel').style.display).not.toBe('none');
+    expect(toggleTasksBtn.getAttribute('aria-pressed')).toBe('true');
+
+    // Verify headless ChatManager UI methods (used by Benchmark in workspace genome tabs)
+    // do not throw when #chatMessages is absent.
+    win.document.getElementById('llmChatPanel').remove();
+    expect(() => win.chatManager.clearChat()).not.toThrow();
+    expect(() => win.chatManager.resetChatDisplay()).not.toThrow();
+    expect(() => win.chatManager.showTypingIndicator()).not.toThrow();
+    expect(() => win.chatManager.displayChatMessage('hello', 'assistant')).not.toThrow();
+    expect(() => win.chatManager.addThinkingMessage('thinking...')).not.toThrow();
+    expect(() => win.chatManager.updateThinkingMessage('step 2')).not.toThrow();
+
+    await new Promise(resolve => setTimeout(resolve, 25));
+    dom.window.close();
+  });
+});

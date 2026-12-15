@@ -1,6 +1,6 @@
 'use strict';
 
-const { BrowserWindow, View, WebContentsView, webContents: electronWebContents } = require('electron');
+const { BrowserWindow, Menu, View, WebContentsView, webContents: electronWebContents } = require('electron');
 const { EventEmitter } = require('events');
 const path = require('path');
 const { createSecureWebPreferences } = require('./security-utils');
@@ -15,6 +15,11 @@ const DEVTOOLS_BOTTOM_MAX_HEIGHT = 520;
 const DEVTOOLS_MIN_APP_WIDTH = 520;
 const DEVTOOLS_MIN_APP_HEIGHT = 320;
 const DEVTOOLS_SPLITTER_SIZE = 7;
+const CHAT_DEFAULT_WIDTH = 420;
+const CHAT_MIN_WIDTH = 320;
+const CHAT_MAX_WIDTH = 760;
+const CHAT_MIN_GENOME_WIDTH = 440;
+const CHAT_SPLITTER_HIT_WIDTH = 6;
 const WINDOW_LAYOUT_RETRY_DELAYS_MS = [0, 50, 150];
 const DEVTOOLS_SPLITTER_HTML = encodeURIComponent(`<!doctype html>
 <html>
@@ -83,6 +88,34 @@ function getWorkspaceForHandle(handle) {
 
 function getWorkspaceForWindowId(windowId) {
   return getWorkspaceForHandle(viewHandles.get(windowId));
+}
+
+function getWorkspaceForChatWebContents(webContents) {
+  if (!webContents) return null;
+  for (const workspace of workspaces.values()) {
+    if (
+      workspace.chatView &&
+      !workspace.chatView.webContents.isDestroyed() &&
+      workspace.chatView.webContents === webContents
+    ) {
+      return workspace;
+    }
+  }
+  return null;
+}
+
+function getAllChatWebContents() {
+  const result = [];
+  for (const workspace of workspaces.values()) {
+    if (workspace.chatView && !workspace.chatView.webContents.isDestroyed()) {
+      result.push(workspace.chatView.webContents);
+    }
+  }
+  return result;
+}
+
+function getWorkspaceById(workspaceId) {
+  return workspaceId ? workspaces.get(workspaceId) || null : null;
 }
 
 function getActiveWindowIdForHost(hostWindow) {
@@ -183,6 +216,52 @@ function getDevToolsSplitBounds(contentBounds, handle = null) {
   };
 }
 
+function shouldShowWorkspaceChat(workspace) {
+  return !!(
+    workspace &&
+    isUsableWindow(workspace.window) &&
+    workspace.chatVisible &&
+    workspace.chatView &&
+    !workspace.chatView.webContents.isDestroyed()
+  );
+}
+
+function getWorkspaceChatSplitBounds(contentBounds, workspace) {
+  if (!shouldShowWorkspaceChat(workspace) || contentBounds.width <= 0 || contentBounds.height <= 0) {
+    return null;
+  }
+
+  const maxAllowed = Math.min(CHAT_MAX_WIDTH, contentBounds.width - CHAT_MIN_GENOME_WIDTH);
+  let chatWidth;
+  if (maxAllowed >= CHAT_MIN_WIDTH) {
+    const preferred =
+      Number.isFinite(workspace.chatWidth) && workspace.chatWidth > 0 ? workspace.chatWidth : CHAT_DEFAULT_WIDTH;
+    chatWidth = clamp(Math.round(preferred), CHAT_MIN_WIDTH, maxAllowed);
+  } else {
+    chatWidth = Math.max(240, Math.min(Math.floor(contentBounds.width * 0.42), contentBounds.width - 200));
+  }
+
+  const leftWidth = Math.max(0, contentBounds.width - chatWidth);
+  return {
+    leftBounds: {
+      ...contentBounds,
+      width: leftWidth,
+    },
+    splitterBounds: {
+      x: contentBounds.x + leftWidth - CHAT_SPLITTER_HIT_WIDTH / 2,
+      y: contentBounds.y,
+      width: CHAT_SPLITTER_HIT_WIDTH,
+      height: contentBounds.height,
+    },
+    chatBounds: {
+      x: contentBounds.x + leftWidth,
+      y: contentBounds.y,
+      width: chatWidth,
+      height: contentBounds.height,
+    },
+  };
+}
+
 function shouldShowDevToolsForHandle(handle) {
   return !!(
     handle &&
@@ -199,19 +278,26 @@ function layoutWorkspace(workspaceOrId) {
   if (!workspace || !isUsableWindow(workspace.window)) return;
 
   const contentBounds = getContentBounds(workspace.window);
+
+  // Lay out DevTools on the far right (or bottom on narrow windows) first,
+  // then split the remaining app area into [Genome View | Workspace ChatBox].
   const activeHandle = viewHandles.get(workspace.activeViewId);
   const showActiveDevTools = shouldShowDevToolsForHandle(activeHandle);
   const split = showActiveDevTools ? getDevToolsSplitBounds(contentBounds, activeHandle) : null;
-  const appBounds = split?.appBounds || contentBounds;
+  const appAreaBounds = split?.appBounds || contentBounds;
   const devToolsBounds = split?.devToolsBounds || null;
   const splitterBounds = split?.splitterBounds || null;
   workspace.currentDevToolsSplit = split;
+
+  const chatSplit = getWorkspaceChatSplitBounds(appAreaBounds, workspace);
+  const genomeBounds = chatSplit?.leftBounds || appAreaBounds;
+  workspace.currentChatSplit = chatSplit;
 
   for (const windowId of workspace.viewIds) {
     const handle = viewHandles.get(windowId);
     if (!handle || handle.isDestroyed()) continue;
     const isActive = windowId === workspace.activeViewId;
-    handle.view.setBounds(isActive ? appBounds : contentBounds);
+    handle.view.setBounds(isActive ? genomeBounds : appAreaBounds);
     handle.view.setVisible(isActive);
 
     if (!handle.devToolsView || handle.devToolsView.webContents.isDestroyed()) continue;
@@ -221,6 +307,29 @@ function layoutWorkspace(workspaceOrId) {
       workspace.window.contentView.addChildView(handle.devToolsView);
     } else {
       handle.devToolsView.setVisible(false);
+    }
+  }
+
+  if (workspace.chatView && !workspace.chatView.webContents.isDestroyed()) {
+    if (chatSplit) {
+      workspace.chatView.setBounds(chatSplit.chatBounds);
+      workspace.chatView.setVisible(true);
+      workspace.window.contentView.addChildView(workspace.chatView);
+    } else {
+      workspace.chatView.setVisible(false);
+    }
+  }
+
+  if (workspace.chatSplitterView && !workspace.chatSplitterView.webContents.isDestroyed()) {
+    if (chatSplit) {
+      const splitterEventBounds = workspace.chatDragState ? appAreaBounds : chatSplit.splitterBounds;
+      workspace.chatSplitterView.setBounds(splitterEventBounds);
+      workspace.chatSplitterView.setVisible(true);
+      workspace.window.contentView.addChildView(workspace.chatSplitterView);
+    } else {
+      workspace.chatSplitterView.setVisible(false);
+      setChatSplitterActive(workspace, false);
+      workspace.chatDragState = null;
     }
   }
 
@@ -277,7 +386,312 @@ function scheduleLayoutWorkspace(workspaceOrId, options = {}) {
 function sendHostSnapshot(handle, snapshot) {
   const hostWindow = handle?.getNativeWindow();
   if (!isUsableWindow(hostWindow)) return;
-  hostWindow.webContents.send('window-tabs-updated', snapshot);
+  const workspace = getWorkspaceForHandle(handle);
+  const enriched = workspace
+    ? {
+        ...snapshot,
+        chatVisible: !!workspace.chatVisible,
+        chatWidth: workspace.chatWidth || CHAT_DEFAULT_WIDTH,
+      }
+    : snapshot;
+  hostWindow.webContents.send('window-tabs-updated', enriched);
+  notifyWorkspaceChatViewsChanged(workspace);
+}
+
+function notifyWorkspaceChatViewsChanged(workspace) {
+  if (!workspace || !workspace.chatView || workspace.chatView.webContents.isDestroyed()) return;
+  try {
+    workspace.chatView.webContents.send('workspace-chat:windows-updated', {
+      workspaceId: workspace.workspaceId,
+      activeWindowId: workspace.activeViewId || null,
+      viewIds: [...workspace.viewIds],
+      chatVisible: !!workspace.chatVisible,
+      chatWidth: workspace.chatWidth || CHAT_DEFAULT_WIDTH,
+    });
+  } catch (error) {
+    console.warn('[WorkspaceHost] Failed to notify workspace chat of window changes:', error.message);
+  }
+}
+
+function notifyWorkspaceChatVisibilityChanged(workspace) {
+  if (!workspace || !isUsableWindow(workspace.window)) return;
+  const payload = {
+    workspaceId: workspace.workspaceId,
+    chatVisible: !!workspace.chatVisible,
+    chatWidth: workspace.chatWidth || CHAT_DEFAULT_WIDTH,
+  };
+  try {
+    workspace.window.webContents.send('workspace-chat:state-updated', payload);
+  } catch (_) {}
+  if (workspace.chatView && !workspace.chatView.webContents.isDestroyed()) {
+    try {
+      workspace.chatView.webContents.send('workspace-chat:state-updated', payload);
+    } catch (_) {}
+  }
+  for (const windowId of workspace.viewIds) {
+    const handle = viewHandles.get(windowId);
+    if (handle && !handle.isDestroyed()) {
+      try {
+        handle.webContents.send('workspace-chat:state-updated', payload);
+      } catch (_) {}
+    }
+  }
+}
+
+function createChatSplitterView(workspace) {
+  const splitterView = new WebContentsView({
+    webPreferences: createSecureWebPreferences(),
+  });
+  splitterView.setBackgroundColor('#00000000');
+  splitterView.setVisible(false);
+  splitterView.webContents.loadURL(`data:text/html;charset=utf-8,${DEVTOOLS_SPLITTER_HTML}`);
+  splitterView.webContents.on('before-mouse-event', (event, mouse) => {
+    if (!workspace.chatDragState) {
+      if (mouse.type === 'mouseLeave') setChatSplitterActive(workspace, false);
+      if (['mouseEnter', 'mouseMove', 'mouseDown'].includes(mouse.type)) {
+        setChatSplitterActive(workspace, true);
+      }
+    }
+    if (mouse.type === 'mouseDown' && mouse.button === 'left') {
+      event.preventDefault();
+      startChatSplitterDrag(workspace, mouse);
+      return;
+    }
+
+    if (!workspace.chatDragState) return;
+    event.preventDefault();
+
+    if (mouse.type === 'mouseMove') {
+      updateChatSplitterDrag(workspace, mouse);
+    } else if (mouse.type === 'mouseUp') {
+      updateChatSplitterDrag(workspace, mouse);
+      const point = getChatMouseContentPoint(workspace, mouse);
+      finishChatSplitterDrag(workspace);
+      const bounds = workspace.currentChatSplit?.splitterBounds;
+      setChatSplitterActive(workspace, Boolean(bounds && point.x >= bounds.x && point.x < bounds.x + bounds.width));
+    }
+  });
+  return splitterView;
+}
+
+// The transparent hit area spans both panes. ChatBox paints the line using its live theme.
+function setChatSplitterActive(workspace, active) {
+  if (workspace.chatSplitterActive === active) return;
+  workspace.chatSplitterActive = active;
+  const contents = workspace.chatView?.webContents;
+  if (contents && !contents.isDestroyed()) {
+    contents.send('workspace-chat:splitter-active', active);
+  }
+}
+
+function getChatMouseContentPoint(workspace, mouse = {}) {
+  const eventBounds = workspace?.chatSplitterView?.getBounds?.() || { x: 0, y: 0 };
+  return {
+    x: eventBounds.x + Number(mouse.x || 0),
+    y: eventBounds.y + Number(mouse.y || 0),
+  };
+}
+
+function startChatSplitterDrag(workspace, mouse) {
+  const split = workspace?.currentChatSplit;
+  if (!workspace || !split) return;
+  const point = getChatMouseContentPoint(workspace, mouse);
+  workspace.chatDragState = {
+    startWidth: split.chatBounds.width,
+    startX: point.x,
+  };
+  layoutWorkspace(workspace);
+}
+
+function updateChatSplitterDrag(workspace, mouse) {
+  if (!workspace || !workspace.chatDragState) return;
+  const contentBounds = getContentBounds(workspace.window);
+  const appAreaBounds = workspace.currentDevToolsSplit?.appBounds || contentBounds;
+  const point = getChatMouseContentPoint(workspace, mouse);
+  const maxWidth = Math.max(CHAT_MIN_WIDTH, Math.min(CHAT_MAX_WIDTH, appAreaBounds.width - CHAT_MIN_GENOME_WIDTH));
+  workspace.chatWidth = clamp(
+    Math.round(workspace.chatDragState.startWidth - (point.x - workspace.chatDragState.startX)),
+    CHAT_MIN_WIDTH,
+    maxWidth
+  );
+  layoutWorkspace(workspace);
+}
+
+function finishChatSplitterDrag(workspace) {
+  if (!workspace || !workspace.chatDragState) return;
+  workspace.chatDragState = null;
+  layoutWorkspace(workspace);
+  notifyWorkspaceChatVisibilityChanged(workspace);
+}
+
+function ensureWorkspaceChatView(workspace) {
+  if (!workspace || !isUsableWindow(workspace.window)) return null;
+  if (workspace.chatView && !workspace.chatView.webContents.isDestroyed()) {
+    return workspace.chatView;
+  }
+
+  const chatView = new WebContentsView({
+    webPreferences: createSecureWebPreferences(),
+  });
+  chatView.setVisible(false);
+  workspace.chatView = chatView;
+
+  if (!workspace.chatSplitterView || workspace.chatSplitterView.webContents.isDestroyed()) {
+    workspace.chatSplitterView = createChatSplitterView(workspace);
+    workspace.window.contentView.addChildView(workspace.chatSplitterView);
+  }
+
+  workspace.window.contentView.addChildView(chatView);
+
+  const chatHtmlPath = path.join(__dirname, '..', 'renderer/workspace-chat.html');
+  chatView.webContents.loadFile(chatHtmlPath, {
+    query: {
+      workspaceChat: '1',
+      workspaceId: workspace.workspaceId,
+    },
+  });
+
+  chatView.webContents.once('did-finish-load', () => {
+    notifyWorkspaceChatViewsChanged(workspace);
+    notifyWorkspaceChatVisibilityChanged(workspace);
+  });
+
+  chatView.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    const primary = process.platform === 'darwin' ? input.meta && !input.control : input.control && !input.meta;
+    if (!primary || input.alt) return;
+    const key = String(input.key || '').toLowerCase();
+    if (key === 'x' && !input.shift) {
+      event.preventDefault();
+      chatView.webContents.cut?.();
+    } else if (key === 'z') {
+      event.preventDefault();
+      if (input.shift) chatView.webContents.redo?.();
+      else chatView.webContents.undo?.();
+    } else if (key === 'y' && process.platform !== 'darwin' && !input.shift) {
+      event.preventDefault();
+      chatView.webContents.redo?.();
+    }
+  });
+
+  chatView.webContents.on('context-menu', (_event, params = {}) => {
+    if (typeof Menu?.buildFromTemplate !== 'function') return;
+    const template = [];
+    if (params.isEditable) {
+      template.push(
+        { label: 'Cut', enabled: Boolean(params.editFlags?.canCut), click: () => chatView.webContents.cut?.() },
+        { label: 'Copy', enabled: Boolean(params.editFlags?.canCopy), click: () => chatView.webContents.copy?.() },
+        { label: 'Paste', enabled: Boolean(params.editFlags?.canPaste), click: () => chatView.webContents.paste?.() },
+        { type: 'separator' },
+        {
+          label: 'Select All',
+          enabled: Boolean(params.editFlags?.canSelectAll),
+          click: () => chatView.webContents.selectAll?.(),
+        }
+      );
+    } else if (params.selectionText) {
+      template.push({ label: 'Copy', click: () => chatView.webContents.copy?.() });
+    }
+    if (template.length > 0) {
+      Menu.buildFromTemplate(template).popup({ window: workspace.window });
+    }
+  });
+
+  chatView.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
+    console.error(
+      `[WorkspaceHost] Workspace chat ${workspace.workspaceId} failed to load (${errorCode}): ${errorDescription} [${validatedURL}]`
+    );
+  });
+
+  chatView.webContents.on('render-process-gone', (_event, details) => {
+    console.error(
+      `[WorkspaceHost] Workspace chat ${workspace.workspaceId} render process gone: ${details.reason} (exitCode ${details.exitCode})`
+    );
+  });
+
+  return chatView;
+}
+
+function resolveWorkspaceTarget(workspaceOrHostOrWindowId) {
+  if (!workspaceOrHostOrWindowId) return null;
+  if (typeof workspaceOrHostOrWindowId === 'string') {
+    return workspaces.get(workspaceOrHostOrWindowId) || getWorkspaceForWindowId(workspaceOrHostOrWindowId);
+  }
+  if (workspaceOrHostOrWindowId.workspaceId && workspaces.has(workspaceOrHostOrWindowId.workspaceId)) {
+    return workspaces.get(workspaceOrHostOrWindowId.workspaceId);
+  }
+  return getWorkspaceForHost(getNativeWindow(workspaceOrHostOrWindowId));
+}
+
+function setWorkspaceChatVisible(target, visible, options = {}) {
+  const workspace = resolveWorkspaceTarget(target);
+  if (!workspace || !isUsableWindow(workspace.window)) {
+    return { success: false, error: 'Workspace host is not available' };
+  }
+
+  if (Number.isFinite(options.width) && options.width > 0) {
+    workspace.chatWidth = clamp(Math.round(options.width), CHAT_MIN_WIDTH, CHAT_MAX_WIDTH);
+  }
+
+  const nextVisible = Boolean(visible);
+  if (nextVisible) {
+    ensureWorkspaceChatView(workspace);
+  }
+  workspace.chatVisible = nextVisible;
+  layoutWorkspace(workspace);
+  notifyWorkspaceChatVisibilityChanged(workspace);
+
+  if (nextVisible && options.focus !== false && workspace.chatView && !workspace.chatView.webContents.isDestroyed()) {
+    workspace.chatView.webContents.focus();
+  }
+
+  return {
+    success: true,
+    workspaceId: workspace.workspaceId,
+    chatVisible: workspace.chatVisible,
+    chatWidth: workspace.chatWidth || CHAT_DEFAULT_WIDTH,
+  };
+}
+
+function toggleWorkspaceChat(target, options = {}) {
+  const workspace = resolveWorkspaceTarget(target);
+  if (!workspace || !isUsableWindow(workspace.window)) {
+    return { success: false, error: 'Workspace host is not available' };
+  }
+  return setWorkspaceChatVisible(workspace, !workspace.chatVisible, options);
+}
+
+function setWorkspaceChatWidth(target, width) {
+  const workspace = resolveWorkspaceTarget(target);
+  if (!workspace || !isUsableWindow(workspace.window)) {
+    return { success: false, error: 'Workspace host is not available' };
+  }
+  if (!Number.isFinite(width) || width <= 0) {
+    return { success: false, error: 'Invalid chat width' };
+  }
+  workspace.chatWidth = clamp(Math.round(width), CHAT_MIN_WIDTH, CHAT_MAX_WIDTH);
+  layoutWorkspace(workspace);
+  notifyWorkspaceChatVisibilityChanged(workspace);
+  return {
+    success: true,
+    workspaceId: workspace.workspaceId,
+    chatVisible: !!workspace.chatVisible,
+    chatWidth: workspace.chatWidth,
+  };
+}
+
+function getWorkspaceChatState(target) {
+  const workspace = resolveWorkspaceTarget(target);
+  if (!workspace || !isUsableWindow(workspace.window)) {
+    return null;
+  }
+  return {
+    workspaceId: workspace.workspaceId,
+    activeWindowId: workspace.activeViewId || null,
+    viewIds: [...workspace.viewIds],
+    chatVisible: !!workspace.chatVisible,
+    chatWidth: workspace.chatWidth || CHAT_DEFAULT_WIDTH,
+  };
 }
 
 function createDevToolsSplitterView(workspace) {
@@ -742,6 +1156,13 @@ function createHostWindow(options = {}) {
     layoutRetryTimers: [],
     devToolsSplitterLineView: null,
     devToolsSplitterView: null,
+    chatVisible: false,
+    chatWidth: CHAT_DEFAULT_WIDTH,
+    chatView: null,
+    chatSplitterActive: false,
+    chatSplitterView: null,
+    currentChatSplit: null,
+    chatDragState: null,
   };
   workspace.devToolsSplitterLineView = createDevToolsSplitterLineView();
   workspace.devToolsSplitterView = createDevToolsSplitterView(workspace);
@@ -770,8 +1191,20 @@ function createHostWindow(options = {}) {
   hostWindow.on('restore', () => scheduleLayoutWorkspace(workspace));
   hostWindow.on('enter-full-screen', () => scheduleLayoutWorkspace(workspace));
   hostWindow.on('leave-full-screen', () => scheduleLayoutWorkspace(workspace));
-  hostWindow.on('blur', () => finishDevToolsSplitterDrag(workspace, { restoreFocus: false }));
+  hostWindow.on('blur', () => {
+    finishDevToolsSplitterDrag(workspace, { restoreFocus: false });
+    finishChatSplitterDrag(workspace);
+    setChatSplitterActive(workspace, false);
+  });
   hostWindow.on('focus', () => {
+    const focused = electronWebContents?.getFocusedWebContents?.();
+    if (
+      workspace.chatView &&
+      !workspace.chatView.webContents.isDestroyed() &&
+      focused === workspace.chatView.webContents
+    ) {
+      return;
+    }
     const activeHandle = viewHandles.get(workspace.activeViewId);
     if (activeHandle && !activeHandle.isDestroyed()) {
       activeHandle.webContents.focus();
@@ -787,6 +1220,12 @@ function createHostWindow(options = {}) {
     }
     if (workspace.devToolsSplitterLineView) {
       workspace.devToolsSplitterLineView.setVisible(false);
+    }
+    if (workspace.chatView && !workspace.chatView.webContents.isDestroyed()) {
+      workspace.chatView.webContents.close({ waitForBeforeUnload: false });
+    }
+    if (workspace.chatSplitterView && !workspace.chatSplitterView.webContents.isDestroyed()) {
+      workspace.chatSplitterView.webContents.close({ waitForBeforeUnload: false });
     }
     hostToWorkspace.delete(hostWindow.id);
     workspaces.delete(workspaceId);
@@ -826,6 +1265,7 @@ function addHandleToWorkspace(handle, workspace, { activate = true, replacementW
     if (currentWorkspace.activeViewId === handle.windowId) {
       selectReplacementView(currentWorkspace, replacementWindowId);
     }
+    notifyWorkspaceChatViewsChanged(currentWorkspace);
   }
 
   handle.view.setVisible(false);
@@ -913,6 +1353,7 @@ function activateGenomeView(windowId, options = {}) {
   if (changed) {
     workspace.window.setTitle(handle.getTitle());
     layoutWorkspace(workspace);
+    notifyWorkspaceChatViewsChanged(workspace);
   }
 
   if (options.focusHost !== false) {
@@ -1000,6 +1441,8 @@ function removeGenomeView(windowId, options = {}) {
 
     if (!workspace.viewIds.length && !workspace.window.isDestroyed()) {
       workspace.window.close();
+    } else {
+      notifyWorkspaceChatViewsChanged(workspace);
     }
   }
 
@@ -1017,6 +1460,9 @@ function closeGenomeView(windowId) {
 
 module.exports = {
   HOST_BAR_HEIGHT,
+  CHAT_DEFAULT_WIDTH,
+  CHAT_MIN_WIDTH,
+  CHAT_MAX_WIDTH,
   workspaces,
   viewHandles,
   createGenomeView,
@@ -1025,6 +1471,10 @@ module.exports = {
   getNativeWindow,
   getActiveWindowIdForHost,
   getWorkspaceForWindowId,
+  getWorkspaceForHost,
+  getWorkspaceForChatWebContents,
+  getAllChatWebContents,
+  getWorkspaceById,
   moveGenomeViewToWorkspace,
   detachGenomeViewToNewHost,
   activateGenomeView,
@@ -1033,4 +1483,10 @@ module.exports = {
   scheduleLayoutWorkspace,
   sendHostSnapshot,
   toggleDevToolsForHost,
+  ensureWorkspaceChatView,
+  setWorkspaceChatVisible,
+  toggleWorkspaceChat,
+  setWorkspaceChatWidth,
+  getWorkspaceChatState,
+  notifyWorkspaceChatViewsChanged,
 };

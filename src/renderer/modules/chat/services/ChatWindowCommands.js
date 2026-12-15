@@ -70,13 +70,31 @@ class ChatWindowCommands {
    */
   static async listGenomeWindows(chat, parameters = {}) {
     console.log(`[ChatManager] listGenomeWindows called`);
-    console.log(`[ChatManager] this.app.windowId: ${chat.app.windowId}`);
+    console.log(`[ChatManager] this.app.windowId: ${chat.app?.windowId}`);
     try {
       const ipc =
         (typeof window !== 'undefined' && window.ipcRenderer) ||
         (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
       if (!ipc?.invoke) {
         throw new Error('IPC bridge unavailable');
+      }
+
+      if (chat.isWorkspaceChatMode?.()) {
+        try {
+          const state = await ipc.invoke('workspace-chat:get-state');
+          if (state && state.success !== false && Array.isArray(state.windows)) {
+            return {
+              success: true,
+              windowCount: state.windows.length,
+              windows: state.windows,
+              activeWindowId: state.activeWindowId || null,
+              workspaceId: state.workspaceId || null,
+              scope: chat.getWorkspaceScope?.() || null,
+            };
+          }
+        } catch (stateError) {
+          console.warn('[ChatManager] workspace-chat:get-state fallback:', stateError.message);
+        }
       }
 
       console.log(`[ChatManager] Calling ipc.invoke('list-genome-windows')`);
@@ -87,7 +105,7 @@ class ChatWindowCommands {
         success: true,
         windowCount: windows.length,
         windows: windows,
-        currentWindowId: chat.app.windowId || null,
+        currentWindowId: chat.app?.windowId || null,
       };
     } catch (error) {
       console.error('[ChatManager] listGenomeWindows error:', error);
@@ -97,6 +115,59 @@ class ChatWindowCommands {
         windowCount: 0,
         windows: [],
       };
+    }
+  }
+
+  /**
+   * Fan out a read-only tool across multiple open genome windows via ToolGateway.
+   */
+  static async runOnWindows(chat, parameters = {}) {
+    const tool = parameters?.tool || parameters?.toolName;
+    if (!tool || typeof tool !== 'string') {
+      return { success: false, error: 'Parameter "tool" is required (the read-only tool to run in each window).' };
+    }
+
+    const ipc =
+      (typeof window !== 'undefined' && window.ipcRenderer) ||
+      (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
+    if (!ipc?.invoke) {
+      return { success: false, error: 'IPC bridge unavailable for cross-window execution.' };
+    }
+
+    const signal = parameters?.__executionContext?.signal || null;
+    const explicitWindowIds =
+      Array.isArray(parameters?.windowIds) && parameters.windowIds.length > 0 ? parameters.windowIds : null;
+    const resolvedWindowIds =
+      explicitWindowIds ||
+      (typeof chat.resolveScopedWindowIds === 'function' ? chat.resolveScopedWindowIds(null) : null);
+
+    const requestId = `wsf_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const onAbort = () => {
+      ipc.invoke('workspace-chat:cancel-tool', { requestId }).catch(() => {});
+    };
+    if (signal) {
+      if (signal.aborted) {
+        throw signal.reason || new DOMException('Aborted', 'AbortError');
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    try {
+      const innerParameters =
+        parameters?.parameters && typeof parameters.parameters === 'object' ? { ...parameters.parameters } : {};
+      return await ipc.invoke('workspace-chat:run-on-windows', {
+        tool,
+        parameters: innerParameters,
+        windowIds: resolvedWindowIds && resolvedWindowIds.length > 0 ? resolvedWindowIds : null,
+        requestId,
+        executionContext: {
+          source: chat.isWorkspaceChatMode?.() ? 'workspace-chat' : 'chatbox',
+        },
+      });
+    } catch (error) {
+      return { success: false, error: error.message || String(error) };
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
     }
   }
 
@@ -453,14 +524,32 @@ class ChatWindowCommands {
    */
   static async toggleChatBox(chat, parameters = {}) {
     const { action = 'toggle' } = parameters;
+    if (!['show', 'hide', 'toggle'].includes(action)) {
+      return { success: false, error: `Invalid action: '${action}'. Use 'show', 'hide', or 'toggle'.` };
+    }
+
+    if (chat.isWorkspaceChatMode?.() || chat.isEmbeddedWorkspaceGenomeView?.()) {
+      const ipc = (typeof window !== 'undefined' && window.ipcRenderer) || null;
+      if (ipc?.invoke) {
+        const result =
+          action === 'toggle'
+            ? await ipc.invoke('workspace-chat:toggle')
+            : await ipc.invoke('workspace-chat:set-visible', { visible: action === 'show' });
+        if (result?.success) {
+          const shown = Boolean(result.chatVisible);
+          return {
+            success: true,
+            message: `ChatBox ${shown ? 'shown' : 'hidden'}`,
+            new_state: shown ? 'shown' : 'hidden',
+          };
+        }
+      }
+    }
+
     const chatPanel = document.getElementById('llmChatPanel');
 
     if (!chatPanel) {
       return { success: false, error: 'ChatBox panel is not available' };
-    }
-
-    if (!['show', 'hide', 'toggle'].includes(action)) {
-      return { success: false, error: `Invalid action: '${action}'. Use 'show', 'hide', or 'toggle'.` };
     }
 
     const isVisible = chatPanel.style.display !== 'none';

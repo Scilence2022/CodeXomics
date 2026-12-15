@@ -1,0 +1,80 @@
+name: run_on_windows
+version: 1.0.0
+description: 'Run a read-only genome tool in parallel across multiple open CodeXomics genome windows and return results labeled by windowId and genomeName. Use this to compare genes, sequences, annotations, GC content, or statistics across multiple loaded genomes simultaneously.'
+category: navigation
+keywords:
+  - compare
+  - genomes
+  - multiple
+  - windows
+  - across
+  - parallel
+  - fanout
+  - strains
+  - homologs
+  - comparative
+  - all
+priority: 1
+execution:
+  type: client
+  timeout: 60000
+  retries: 1
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    tool:
+      type: string
+      description: 'Exact name of the read-only tool to execute in each target genome window (e.g., find_gene_by_name, get_genome_info, get_gene_details, search_features, compute_gc, get_current_state). Mutating and navigation tools are rejected.'
+    parameters:
+      type: object
+      description: 'Parameters to pass to the inner tool in each window.'
+      default: {}
+    windowIds:
+      type: array
+      items:
+        type: string
+      description: 'Optional list of specific windowIds (from list_genome_windows or Current Context). When omitted, targets all genomes currently in scope.'
+  required:
+    - tool
+sample_usages:
+  - user_query: 'Compare genome statistics across all open genomes'
+    tool_call: 'run_on_windows(tool="get_genome_info", parameters={"include_statistics": true})'
+    thought: 'User wants to inspect and compare metadata across all loaded genome windows in parallel'
+    expected_result: 'Per-window genome info labeled with windowId and genomeName'
+  - user_query: 'Check whether lacZ exists in every open strain'
+    tool_call: 'run_on_windows(tool="find_gene_by_name", parameters={"name": "lacZ", "navigate_to_gene": false})'
+    thought: 'User wants to check gene presence across all open genomes without navigating any window'
+    expected_result: 'Per-window search results showing whether lacZ is present and its coordinates in each genome'
+relationships:
+  depends_on: []
+  conflicts_with: []
+  enhances: ['list_genome_windows', 'get_genome_info', 'find_gene_by_name']
+  alternatives: []
+  prerequisites: []
+  follow_up: ['switch_active_window']
+metadata:
+  usage_count: 0
+  success_rate: 0
+  avg_execution_time: 0
+  last_used: null
+  tags:
+    - navigation
+    - multi-window
+    - comparative
+    - genomes
+  complexity: moderate
+  usage_pattern: occasional
+  recommendation: 'Use for simultaneous read-only queries across multiple open genome windows'
+error_handling:
+  mutating_tool: 'Returns error if a mutating, navigation, or export tool is requested'
+  unknown_window: 'Returns error listing unknown windowIds if any requested windowId is not open'
+returns:
+  success: boolean - Whether fan-out completed
+  tool: string - Name of the inner tool executed
+  windowCount: number - Number of targeted windows
+  succeeded: number - Number of windows that succeeded
+  failed: number - Number of windows that failed
+  results: array - Per-window entries with windowId, genomeName, success, result or error

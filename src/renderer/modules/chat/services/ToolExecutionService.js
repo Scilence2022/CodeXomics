@@ -131,7 +131,55 @@ class ToolExecutionService {
     }
   }
 
+  static chatboxLocalTools = Object.freeze(
+    new Set([
+      'list_genome_windows',
+      'switch_active_window',
+      'run_on_windows',
+      'list_skills',
+      'get_skill',
+      'list_available_tools',
+      'add_task',
+      'update_task',
+      'delete_task',
+      'list_tasks',
+      'clear_tasks',
+      'clear_completed_tasks',
+      'update_agent_setting',
+      'get_agent_settings',
+      'toggle_agent_mode',
+      'evo2_generate',
+      'evo2_get_result',
+      'evo2_cancel',
+      'toggle_chatbox',
+      'set_chatbox_layout',
+      'set_chatbox_minimized',
+      'utility_toggle_chatbox',
+      'utility_set_chatbox_layout',
+      'utility_set_chatbox_minimized',
+    ])
+  );
+
   async _dispatch(toolName, parameters, options = {}) {
+    // Workspace Chat Mode & explicit cross-window targeting:
+    // Any non-ChatBox-local tool targeting another genome window (or originating
+    // from the docked Workspace ChatBox sidebar) executes through ToolGateway on
+    // the target genome window's InternalMCPServer so every genome stays isolated.
+    if (!ToolExecutionService.chatboxLocalTools.has(toolName)) {
+      const requestedWindowId =
+        typeof parameters?.windowId === 'string' && parameters.windowId.trim() ? parameters.windowId.trim() : null;
+      const isWorkspaceChat = Boolean(this.chatManager?.isWorkspaceChatMode?.());
+      const isForeignWindow = Boolean(
+        requestedWindowId && this.app?.windowId && requestedWindowId !== this.app.windowId
+      );
+      if (
+        (isWorkspaceChat || isForeignWindow) &&
+        typeof this.chatManager?.executeToolViaWorkspaceGateway === 'function'
+      ) {
+        return await this.chatManager.executeToolViaWorkspaceGateway(toolName, parameters, options);
+      }
+    }
+
     if (this.chatManager?.benchmarkAutomationActive === true) {
       if (['request_annotation_approval', 'reject_annotation_changeset'].includes(toolName)) {
         throw new Error('Curator confirmation requires an interactive session. Leave the ChangeSet for human review.');

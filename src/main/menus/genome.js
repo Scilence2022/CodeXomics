@@ -28,6 +28,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
     runProjectMenuAction,
     openGenomeFileFromMenu,
     executeCurrentGenomeEditCommand,
+    executeFocusedWorkspaceChatEditCommand,
     executeGenomeViewCommand,
   } = commands;
   const template = [
@@ -355,7 +356,9 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
           label: 'Copy',
           accelerator: 'CmdOrCtrl+C',
           click: () => {
-            deps.sendToCurrentMainWindow('menu-copy');
+            if (!executeFocusedWorkspaceChatEditCommand('copy')) {
+              deps.sendToCurrentMainWindow('menu-copy');
+            }
           },
         },
         {
@@ -372,7 +375,9 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
           label: 'Select All',
           accelerator: 'CmdOrCtrl+A',
           click: () => {
-            deps.sendToCurrentMainWindow('menu-select-all');
+            if (!executeFocusedWorkspaceChatEditCommand('selectAll')) {
+              deps.sendToCurrentMainWindow('menu-select-all');
+            }
           },
         },
       ],

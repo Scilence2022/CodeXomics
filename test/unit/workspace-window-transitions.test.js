@@ -142,11 +142,25 @@ function createWorkspace() {
     return handlers.get(`window-tabs:${action}`)({ sender: host.webContents }, ...args);
   }
 
-  return { tabs, hosts, add, invoke };
+  return { tabs, hosts, add, invoke, windowRegistry };
 }
 
 describe('Genome workspace window transitions', () => {
   afterEach(() => vi.useRealTimers());
+
+  it('uses New Tab for empty views and preserves custom titles and loaded genome names', () => {
+    const { tabs, add, windowRegistry } = createWorkspace();
+    const view = add('first');
+    const title = () => tabs.getSnapshotForWindow('first').tabs[0].title;
+    for (const value of ['', 'CodeXomics', 'CodeXomics v0.723', 'CodeXomics v0.723.0 [win_123]']) {
+      view.webContents.getTitle = () => value;
+      expect(title()).toBe('New Tab');
+    }
+    view.webContents.getTitle = () => 'Custom title [win_123]';
+    expect(title()).toBe('Custom title');
+    windowRegistry.get('first').genomeName = 'sample.gbk';
+    expect(title()).toBe('sample.gbk');
+  });
 
   it('keeps the visible and selected tab in sync after a direct activation and a delayed focus event', () => {
     const { tabs, hosts, add } = createWorkspace();

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self' data: blob: file:; script-src 'self' 'unsafe-inline' data: blob:; style-src 'self' 'unsafe-inline' https: http: data:; img-src 'self' data: blob: https: http: file:; font-src 'self' https: http: data:; connect-src 'self' https: http: ws: wss: data: blob:; object-src 'none'; base-uri 'self';"
+    />
+    <title>CodeXomics Workspace AI</title>
+
+    <!-- Core & ChatBox CSS -->
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/buttons.css" />
+    <link rel="stylesheet" href="css/forms.css" />
+    <link rel="stylesheet" href="css/modals.css" />
+    <link rel="stylesheet" href="css/components.css" />
+    <link rel="stylesheet" href="css/chatbox-enhancements.css" />
+    <link rel="stylesheet" href="css/chatbox-markdown.css" />
+    <link rel="stylesheet" href="css/skills.css" />
+    <link rel="stylesheet" href="css/themes/professional.css" />
+    <link rel="stylesheet" href="css/themes/minimal.css" />
+    <link rel="stylesheet" href="css/themes/pastel.css" />
+    <link rel="stylesheet" href="css/themes/amy.css" />
+    <link rel="stylesheet" href="css/themes/red.css" />
+    <link rel="stylesheet" href="css/themes/elegant.css" />
+    <link rel="stylesheet" href="css/themes/midnight.css" />
+    <link rel="stylesheet" href="css/legacy/04-chatbox.css" />
+    <link rel="stylesheet" href="css/legacy/05-chatbox-settings.css" />
+    <link rel="stylesheet" href="css/legacy/08-mcp-tools.css" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="css/themes/style-accents.css" />
+    <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css" />
+    <link rel="stylesheet" href="css/text-selection.css" />
+    <link rel="stylesheet" href="css/workspace-chat.css" />
+
+    <script src="modules/DebugLogger.js"></script>
+  </head>
+  <body class="workspace-chat-body">
+    <div id="app" class="workspace-chat-root">
+      <!-- ChatManager inserts #llmChatPanel here -->
+      <div id="workspaceSessionsDrawer" class="workspace-sessions-drawer" aria-label="Workspace Chat Sessions">
+        <div class="workspace-sessions-header">
+          <h4>
+            <i class="fas fa-history" aria-hidden="true"></i>
+            <span>Workspace Sessions</span>
+          </h4>
+          <button type="button" id="closeSessionsDrawerBtn" class="btn btn-sm chat-btn" title="Close">
+            <i class="fas fa-times" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="workspace-sessions-actions">
+          <button type="button" id="newSessionFromDrawerBtn" class="btn btn-sm btn-primary">
+            <i class="fas fa-plus" aria-hidden="true"></i>
+            New Chat
+          </button>
+          <button type="button" id="clearAllSessionsBtn" class="btn btn-sm btn-secondary">
+            <i class="fas fa-trash" aria-hidden="true"></i>
+            Clear All
+          </button>
+        </div>
+        <div id="workspaceSessionsList" class="workspace-sessions-list"></div>
+      </div>
+    </div>
+    <div id="workspaceChatToastHost" class="workspace-chat-toast-host"></div>
+
+    <!-- Markdown & Sanitization -->
+    <script defer src="../../node_modules/marked/marked.min.js"></script>
+    <script defer src="../../node_modules/dompurify/dist/purify.min.js"></script>
+    <script defer src="modules/security/SanitizeService.js"></script>
+
+    <!-- Core Infrastructure -->
+    <script defer src="modules/core/ServiceContainer.js"></script>
+    <script defer src="modules/core/NotificationService.js"></script>
+    <script defer src="modules/core/ErrorHandler.js"></script>
+    <script defer src="../shared/configuration-credentials.js"></script>
+    <script defer src="modules/ConfigManager.js"></script>
+    <script defer src="modules/I18nManager.js"></script>
+    <script defer src="modules/ParameterUtils.js"></script>
+
+    <!-- LLM Provider & Model Selection -->
+    <script defer src="modules/LLMStreamClient.js"></script>
+    <script defer src="modules/LLMReasoningProfiles.js"></script>
+    <script defer src="modules/llm/ProviderConnectionTests.js"></script>
+    <script defer src="modules/llm/ProviderModelCatalog.js"></script>
+    <script defer src="modules/llm/ProviderResponses.js"></script>
+    <script defer src="modules/llm/ProviderTranscript.js"></script>
+    <script defer src="modules/llm/ProviderRequestGuards.js"></script>
+    <script defer src="modules/llm/LocalProviderPanel.js"></script>
+    <script defer src="modules/LLMConfigManager.js"></script>
+    <script defer src="modules/MultiAgentSettingsManager.js"></script>
+    <script defer src="modules/SkillsSettingsManager.js"></script>
+    <script defer src="modules/ChatModelSelector.js"></script>
+    <script defer src="modules/MCPServerManager.js"></script>
+
+    <!-- Plugin Discovery (for tool metadata in Workspace ChatBox) -->
+    <script defer src="modules/PluginPathResolver.js"></script>
+    <script defer src="modules/PluginAPI.js"></script>
+    <script defer src="modules/PluginResourceManager.js"></script>
+    <script defer src="modules/PluginVersionUtils.js"></script>
+    <script defer src="modules/PluginDependencyResolver.js"></script>
+    <script defer src="modules/PluginSecurityValidator.js"></script>
+    <script defer src="modules/PluginUpdateManager.js"></script>
+    <script defer src="modules/PluginMarketplace.js"></script>
+    <script defer src="modules/PluginManagerV2.js"></script>
+
+    <!-- ChatManager Services -->
+    <script defer src="modules/chat/constants/ToolNames.js"></script>
+    <script defer src="modules/chat/constants/DefaultSettings.js"></script>
+    <script defer src="modules/chat/services/Evo2Service.js"></script>
+    <script defer src="modules/chat/services/ToolExecutionService.js"></script>
+    <script defer src="modules/chat/services/IntentParserService.js"></script>
+    <script defer src="modules/chat/services/ToolCapabilityPolicy.js"></script>
+    <script defer src="modules/chat/services/ToolExecutionPolicy.js"></script>
+    <script defer src="modules/chat/services/LLMContextService.js"></script>
+    <script defer src="modules/chat/services/ChatHistoryService.js"></script>
+    <script defer src="modules/chat/services/UIService.js"></script>
+    <script defer src="modules/chat/services/TaskService.js"></script>
+    <script defer src="modules/chat/services/ResearchProgressService.js"></script>
+    <script defer src="modules/chat/services/SkillService.js"></script>
+    <script defer src="modules/chat/services/ConversationTranscriptService.js"></script>
+    <script defer src="modules/chat/services/RequestLanguage.js"></script>
+    <script defer src="modules/DynamicToolsSnapshotAdapter.js"></script>
+    <script defer src="modules/chat/services/WorkspaceFileService.js"></script>
+    <script defer src="modules/chat/services/ToolCatalogView.js"></script>
+    <script defer src="modules/chat/services/ChatTabService.js"></script>
+    <script defer src="modules/chat/services/FeatureSearchService.js"></script>
+    <script defer src="modules/chat/services/ChatExportService.js"></script>
+    <script defer src="modules/chat/services/ChatPanelLayout.js"></script>
+    <script defer src="modules/chat/services/PromptSections.js"></script>
+    <script defer src="modules/chat/services/ChatWindowCommands.js"></script>
+    <script defer src="modules/chat/services/ChatMessageFormatter.js"></script>
+    <script defer src="modules/chat/services/ChatVisualization.js"></script>
+    <script defer src="modules/chat/services/ChatSelectionService.js"></script>
+    <script defer src="modules/chat/services/SavedViewService.js"></script>
+    <script defer src="modules/chat/services/StreamingMessageView.js"></script>
+    <script defer src="modules/chat/services/AgentActivityView.js"></script>
+    <script defer src="modules/chat/services/ChatActivityPanel.js"></script>
+    <script defer src="modules/chat/services/ToolMessageView.js"></script>
+    <script defer src="modules/chat/services/MessageHistoryNavigation.js"></script>
+    <script defer src="modules/chat/services/ChatTrackSettings.js"></script>
+    <script defer src="modules/chat/services/ChatBenchmarkCommands.js"></script>
+    <script defer src="modules/chat/services/ToolCallReview.js"></script>
+    <script defer src="modules/chat/services/TurnRequirements.js"></script>
+    <script defer src="modules/chat/services/TurnRecovery.js"></script>
+    <script defer src="modules/chat/services/ToolExecutionQueue.js"></script>
+    <script defer src="modules/chat/services/ToolResultReferences.js"></script>
+    <script defer src="modules/chat/services/ToolExecutionLookup.js"></script>
+    <script defer src="modules/ChatManager.js"></script>
+
+    <!-- Multi-Agent & Plugin Function Integration -->
+    <script defer src="modules/Agents/AgentBase.js"></script>
+    <script defer src="modules/Agents/NavigationAgent.js"></script>
+    <script defer src="modules/Agents/AnalysisAgent.js"></script>
+    <script defer src="modules/Agents/DataAgent.js"></script>
+    <script defer src="modules/Agents/ExternalAgent.js"></script>
+    <script defer src="modules/Agents/PluginAgent.js"></script>
+    <script defer src="modules/Agents/DeepResearchAgent.js"></script>
+    <script defer src="modules/Agents/CoordinatorAgent.js"></script>
+    <script defer src="modules/MultiAgentSystem.js"></script>
+    <script defer src="modules/FunctionCallsOrganizer.js"></script>
+    <script defer src="modules/PluginFunctionCallsIntegrator.js"></script>
+    <script defer src="modules/SmartExecutor.js"></script>
+
+    <!-- Workspace Chat Bootstrap -->
+    <script defer src="modules/WorkspaceChatHost.js"></script>
+  </body>
+</html>

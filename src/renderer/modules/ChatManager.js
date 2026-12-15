@@ -63,6 +63,12 @@ class ChatManager {
     // Dock state
     this.isDocked = false;
 
+    // Workspace multi-genome chat state (used by Workspace ChatBox and cross-window routing)
+    this.workspaceScope = { mode: 'active', windowIds: [] };
+    this.workspaceWindows = [];
+    this.workspaceActiveWindowId = null;
+    this.activeTurnTarget = null;
+
     // Event emitter functionality
     this.eventHandlers = new Map();
 
@@ -139,9 +145,11 @@ class ChatManager {
     // Initialize MicrobeGenomicsFunctions
     this.initializeMicrobeGenomicsFunctions();
 
-    // Initialize BLAST Function Tools
+    // Initialize BLAST Function Tools (monkey-patched by BlastChatManagerIntegration when loaded)
     this.blastFunctionTools = null;
-    this.initializeBlastFunctionTools();
+    if (typeof this.initializeBlastFunctionTools === 'function') {
+      this.initializeBlastFunctionTools();
+    }
 
     // Initialize Plugin Manager (async - stores promise for awaiting)
     this._pluginManagerReady = this.initializePluginManager();
@@ -1374,7 +1382,292 @@ class ChatManager {
       },
       activeTracks: genomeState.visibleTracks || [],
       currentPosition: externalCurrentPosition,
+      ...(Boolean(typeof this.isWorkspaceChatMode === 'function' && this.isWorkspaceChatMode()) ||
+      (Array.isArray(this.workspaceWindows) && this.workspaceWindows.length >= 2)
+        ? {
+            isWorkspaceChat: Boolean(typeof this.isWorkspaceChatMode === 'function' && this.isWorkspaceChatMode()),
+            activeWindowId:
+              this.activeTurnTarget?.activeWindowId || this.workspaceActiveWindowId || this.app?.windowId || null,
+            workspaceScope: this.activeTurnTarget?.scope || this.workspaceScope,
+            workspaceWindows: this.activeTurnTarget?.windows || this.workspaceWindows,
+          }
+        : {}),
     };
+  }
+
+  /**
+   * True when this ChatManager is running inside the Workspace-level docked ChatBox sidebar.
+   */
+  isWorkspaceChatMode() {
+    return Boolean(this.app && this.app.__isWorkspaceChat === true);
+  }
+
+  /**
+   * True when running inside a genome tab embedded in a workspace host window.
+   */
+  isEmbeddedWorkspaceGenomeView() {
+    if (this.isWorkspaceChatMode()) return false;
+    if (typeof window === 'undefined' || !window.location?.search) return false;
+    return new URLSearchParams(window.location.search).get('workspaceView') === '1';
+  }
+
+  /**
+   * Return the current workspace scope and open genome window inventory.
+   */
+  getWorkspaceScope() {
+    return {
+      mode: this.workspaceScope?.mode || 'active',
+      windowIds: Array.isArray(this.workspaceScope?.windowIds) ? [...this.workspaceScope.windowIds] : [],
+      activeWindowId: this.workspaceActiveWindowId || this.app?.windowId || null,
+      windows: Array.isArray(this.workspaceWindows) ? [...this.workspaceWindows] : [],
+    };
+  }
+
+  /**
+   * Update the workspace genome scope ('active' | 'selected' | 'all').
+   */
+  setWorkspaceScope(nextScope = {}) {
+    const validModes = new Set(['active', 'selected', 'all']);
+    const mode = validModes.has(nextScope.mode) ? nextScope.mode : this.workspaceScope?.mode || 'active';
+    const liveIds = new Set((this.workspaceWindows || []).map(w => w.windowId));
+    let windowIds = Array.isArray(nextScope.windowIds)
+      ? [...new Set(nextScope.windowIds.filter(id => typeof id === 'string' && id.trim()))]
+      : [...(this.workspaceScope?.windowIds || [])];
+    if (liveIds.size > 0) {
+      windowIds = windowIds.filter(id => liveIds.has(id));
+    }
+    this.workspaceScope = { mode, windowIds };
+    this.emit('workspaceScopeChanged', this.getWorkspaceScope());
+    return this.getWorkspaceScope();
+  }
+
+  /**
+   * Synchronize the open genome window snapshot received from the main process.
+   */
+  updateWorkspaceWindowsSnapshot(snapshot = {}) {
+    if (Array.isArray(snapshot.windows)) {
+      this.workspaceWindows = snapshot.windows.map(w => ({ ...w }));
+    }
+    if (snapshot.activeWindowId !== undefined) {
+      this.workspaceActiveWindowId = snapshot.activeWindowId || null;
+    }
+    const liveIds = new Set(this.workspaceWindows.map(w => w.windowId));
+    if (Array.isArray(this.workspaceScope?.windowIds) && liveIds.size > 0) {
+      this.workspaceScope.windowIds = this.workspaceScope.windowIds.filter(id => liveIds.has(id));
+    }
+    this.emit('workspaceWindowsUpdated', this.getWorkspaceScope());
+  }
+
+  /**
+   * Resolve which windowIds `run_on_windows` should target when the model omits `windowIds`.
+   */
+  resolveScopedWindowIds(explicitWindowIds = null) {
+    if (Array.isArray(explicitWindowIds) && explicitWindowIds.length > 0) {
+      return [...new Set(explicitWindowIds.filter(id => typeof id === 'string' && id.trim()))];
+    }
+    const source = this.activeTurnTarget || {
+      scope: this.workspaceScope,
+      windows: this.workspaceWindows,
+      activeWindowId: this.workspaceActiveWindowId,
+    };
+    const mode = source.scope?.mode || 'active';
+    const liveIds = (source.windows || []).map(w => w.windowId);
+    if (mode === 'selected') {
+      const selected = (source.scope?.windowIds || []).filter(id => !liveIds.length || liveIds.includes(id));
+      return selected.length > 0 ? selected : null;
+    }
+    if (mode === 'all') {
+      return liveIds.length > 0 ? liveIds : null;
+    }
+    return null;
+  }
+
+  /**
+   * Snapshot workspace scope + active window at turn start so mid-turn tab
+   * switches never silently redirect tool execution to a different genome.
+   */
+  async captureTurnWorkspaceTarget() {
+    const ipc =
+      (typeof window !== 'undefined' && window.ipcRenderer) ||
+      (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
+
+    if (ipc?.invoke && (this.isWorkspaceChatMode() || this.isEmbeddedWorkspaceGenomeView())) {
+      try {
+        const state = await ipc.invoke('workspace-chat:get-state');
+        if (state && state.success !== false) {
+          this.updateWorkspaceWindowsSnapshot(state);
+        }
+      } catch (error) {
+        console.warn('[ChatManager] Could not refresh workspace window state at turn start:', error.message);
+      }
+    }
+
+    const mode = this.workspaceScope?.mode || 'active';
+    const windows = Array.isArray(this.workspaceWindows) ? this.workspaceWindows.map(w => ({ ...w })) : [];
+    const liveIds = new Set(windows.map(w => w.windowId));
+    const selectedWindowIds = (this.workspaceScope?.windowIds || []).filter(id => !liveIds.size || liveIds.has(id));
+    const activeWindowId =
+      this.workspaceActiveWindowId ||
+      windows.find(w => w.isActiveInWorkspace || w.isFocused)?.windowId ||
+      windows[0]?.windowId ||
+      this.app?.windowId ||
+      null;
+
+    return {
+      mode,
+      scope: { mode, windowIds: selectedWindowIds },
+      activeWindowId,
+      windows,
+    };
+  }
+
+  /**
+   * In Workspace Chat Mode, pull the live genome state from the primary target
+   * window before building the prompt so Current Context reflects the real genome.
+   */
+  async refreshWorkspaceGenomeContext(signal = null) {
+    if (!this.isWorkspaceChatMode()) return null;
+    const ipc =
+      (typeof window !== 'undefined' && window.ipcRenderer) ||
+      (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
+    if (!ipc?.invoke) return null;
+
+    const target = this.activeTurnTarget || {
+      mode: this.workspaceScope?.mode || 'active',
+      scope: this.workspaceScope,
+      activeWindowId: this.workspaceActiveWindowId,
+      windows: this.workspaceWindows,
+    };
+
+    let primaryWindowId = target.activeWindowId;
+    if (target.mode === 'selected' && target.scope?.windowIds?.length === 1) {
+      primaryWindowId = target.scope.windowIds[0];
+    }
+    if (!primaryWindowId) return null;
+
+    try {
+      const response = await ipc.invoke('workspace-chat:execute-tool', {
+        toolName: 'get_current_state',
+        parameters: { include_tracks: true, include_data_summary: true },
+        windowId: primaryWindowId,
+        timeoutMs: 5000,
+        executionContext: { source: 'workspace-chat', internalContextFetch: true },
+      });
+      signal?.throwIfAborted?.();
+      if (response?.success && response.result && typeof response.result === 'object') {
+        const winMeta = (target.windows || []).find(w => w.windowId === primaryWindowId);
+        this.app._cachedGenomeState = {
+          ...response.result,
+          windowId: primaryWindowId,
+          genomeName: response.result._meta?.genomeName || winMeta?.genomeName || null,
+        };
+        return this.app._cachedGenomeState;
+      }
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error;
+      console.warn('[ChatManager] Failed to refresh workspace genome context:', error.message);
+    }
+    return null;
+  }
+
+  /**
+   * Execute a genome tool on a target window via the main-process ToolGateway.
+   * Enforces turn-locked targeting and cross-genome mutation safety.
+   */
+  async executeToolViaWorkspaceGateway(toolName, parameters = {}, options = {}) {
+    const ipc =
+      (typeof window !== 'undefined' && window.ipcRenderer) ||
+      (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
+    if (!ipc?.invoke) {
+      throw new Error(`Cross-window execution for '${toolName}' requires Electron IPC.`);
+    }
+
+    const signal = options?.signal || parameters?.__executionContext?.signal || null;
+    signal?.throwIfAborted?.();
+
+    const paramsCopy = parameters && typeof parameters === 'object' ? { ...parameters } : {};
+    delete paramsCopy.__executionContext;
+
+    const explicitWindowId =
+      typeof paramsCopy.windowId === 'string' && paramsCopy.windowId.trim() ? paramsCopy.windowId.trim() : null;
+    const expectedGenome =
+      typeof paramsCopy.expected_genome === 'string' && paramsCopy.expected_genome.trim()
+        ? paramsCopy.expected_genome.trim()
+        : null;
+    delete paramsCopy.windowId;
+
+    const turn = this.activeTurnTarget || {
+      mode: this.workspaceScope?.mode || 'active',
+      scope: this.workspaceScope,
+      activeWindowId: this.workspaceActiveWindowId,
+      windows: this.workspaceWindows,
+    };
+
+    const scopedWindowIds =
+      turn.mode === 'all'
+        ? (turn.windows || []).map(w => w.windowId)
+        : turn.mode === 'selected'
+          ? turn.scope?.windowIds || []
+          : [turn.activeWindowId].filter(Boolean);
+
+    const multiGenomeScope = scopedWindowIds.length >= 2;
+    let resolvedWindowId = explicitWindowId;
+    if (!resolvedWindowId) {
+      if (turn.mode === 'selected' && scopedWindowIds.length === 1) {
+        resolvedWindowId = scopedWindowIds[0];
+      } else if (!multiGenomeScope) {
+        resolvedWindowId = turn.activeWindowId || scopedWindowIds[0] || null;
+      } else {
+        // Multi-genome scope without explicit windowId: allow read-only fallback
+        // to the turn-locked active window (main-process guard blocks mutating tools).
+        resolvedWindowId =
+          turn.activeWindowId && scopedWindowIds.includes(turn.activeWindowId)
+            ? turn.activeWindowId
+            : scopedWindowIds[0] || null;
+      }
+    }
+
+    const requestId = `wsc_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const onAbort = () => {
+      ipc.invoke('workspace-chat:cancel-tool', { requestId }).catch(() => {});
+    };
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    try {
+      const response = await ipc.invoke('workspace-chat:execute-tool', {
+        toolName,
+        parameters: paramsCopy,
+        windowId: multiGenomeScope && !explicitWindowId ? null : resolvedWindowId,
+        fallbackWindowId: resolvedWindowId,
+        expectedGenome,
+        requireExplicitTarget: multiGenomeScope && !explicitWindowId,
+        requestId,
+        executionContext: {
+          source: this.isWorkspaceChatMode() ? 'workspace-chat' : 'chatbox',
+          ...(options.executionContext && typeof options.executionContext === 'object' ? options.executionContext : {}),
+        },
+      });
+
+      if (!response || response.success === false) {
+        if (response?.aborted) {
+          throw new DOMException(response.error || 'Tool execution aborted', 'AbortError');
+        }
+        // If multi-genome read-only tool needed an explicit target or fallback failed,
+        // give clear guidance when multiple genomes are open.
+        if (multiGenomeScope && !explicitWindowId && /Ambiguous target/i.test(response?.error || '')) {
+          throw new Error(
+            `${response.error} Tip: pass windowId for one genome, or use run_on_windows to query all scoped genomes in parallel.`
+          );
+        }
+        throw new Error(response?.error || `Failed to execute '${toolName}' via workspace gateway`);
+      }
+
+      return response.result;
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+    }
   }
 
   /**
@@ -2237,6 +2530,31 @@ class ChatManager {
   }
 
   getCurrentState({ include_tracks = true, include_data_summary = true } = {}) {
+    if (this.isWorkspaceChatMode()) {
+      const cached = this.app?._cachedGenomeState || {};
+      const state = {
+        windowId: cached.windowId || this.workspaceActiveWindowId || null,
+        genomeName: cached.genomeName || null,
+        currentChromosome: cached.currentChromosome || null,
+        availableChromosomes: Array.isArray(cached.availableChromosomes) ? cached.availableChromosomes : [],
+        availableChromosomeCount: Number(cached.availableChromosomeCount || cached.availableChromosomes?.length || 0),
+        currentPosition: cached.currentPosition || null,
+        ...(include_tracks && { visibleTracks: Array.isArray(cached.visibleTracks) ? cached.visibleTracks : [] }),
+        ...(include_data_summary && { loadedFiles: Array.isArray(cached.loadedFiles) ? cached.loadedFiles : [] }),
+        sequenceLength: Number(cached.sequenceLength || 0),
+        annotationsCount: Number(cached.annotationsCount || 0),
+        userDefinedFeaturesCount: Number(cached.userDefinedFeaturesCount || 0),
+        workingDirectory: cached.workingDirectory || {
+          current: this.getCurrentWorkingDirectory(),
+          timestamp: new Date().toISOString(),
+        },
+        selectedGene: cached.selectedGene || null,
+        sequenceSelection: cached.sequenceSelection || null,
+        viewingRegion: cached.viewingRegion || null,
+      };
+      return state;
+    }
+
     if (!this.app) {
       throw new Error('Genome browser not initialized');
     }
@@ -2873,6 +3191,13 @@ class ChatManager {
   }
 
   createChatInterface() {
+    if (this.isEmbeddedWorkspaceGenomeView()) {
+      // In workspace tabbed mode, the Workspace-level docked ChatBox sidebar owns
+      // the visible chat UI; keep this tab's ChatManager headless as the local
+      // genome tool executor so no duplicate floating ChatBox appears.
+      return;
+    }
+
     const existingChatPanel = document.getElementById('llmChatPanel');
     if (existingChatPanel) {
       existingChatPanel.style.display = 'flex';
@@ -3055,40 +3380,42 @@ class ChatManager {
     // the panel DOM exists again.
     this.services?.researchProgress?.render();
 
-    // Setup dragging and resizing
-    this.setupChatDragging();
-    this.setupChatResizing();
+    // Setup dragging and resizing (floating/in-tab mode only; Workspace ChatBox fills its docked sidebar)
+    if (!this.isWorkspaceChatMode()) {
+      this.setupChatDragging();
+      this.setupChatResizing();
 
-    // Add window resize handler to ensure chat stays in bounds
-    this.setupWindowResizeHandler();
+      // Add window resize handler to ensure chat stays in bounds
+      this.setupWindowResizeHandler();
 
-    // Force recalculation of position after DOM insertion
-    setTimeout(() => {
-      const chatPanel = document.getElementById('llmChatPanel');
-      if (chatPanel) {
-        // If using default position, recalculate to ensure it's at bottom-right
-        const currentPos = this.configManager.get('chat.position');
-        const freshDefaultPos = this.getDefaultChatPosition();
+      // Force recalculation of position after DOM insertion
+      setTimeout(() => {
+        const chatPanel = document.getElementById('llmChatPanel');
+        if (chatPanel) {
+          // If using default position, recalculate to ensure it's at bottom-right
+          const currentPos = this.configManager.get('chat.position');
+          const freshDefaultPos = this.getDefaultChatPosition();
 
-        console.log('Current saved position:', currentPos);
-        console.log('Fresh calculated position:', freshDefaultPos);
+          console.log('Current saved position:', currentPos);
+          console.log('Fresh calculated position:', freshDefaultPos);
 
-        // If there's no saved position or if we want to force bottom positioning
-        if (!currentPos || currentPos.y < window.innerHeight * 0.3) {
-          console.log('Applying bottom-right positioning');
-          chatPanel.style.left = freshDefaultPos.x + 'px';
-          chatPanel.style.top = freshDefaultPos.y + 'px';
+          // If there's no saved position or if we want to force bottom positioning
+          if (!currentPos || currentPos.y < window.innerHeight * 0.3) {
+            console.log('Applying bottom-right positioning');
+            chatPanel.style.left = freshDefaultPos.x + 'px';
+            chatPanel.style.top = freshDefaultPos.y + 'px';
+          }
+
+          this.ensureChatPanelInViewport(chatPanel);
         }
 
-        this.ensureChatPanelInViewport(chatPanel);
-      }
-
-      // Restore dock state from config
-      const savedDockState = this.configManager.get('chat.docked', false);
-      if (savedDockState) {
-        this.dockChat();
-      }
-    }, 50);
+        // Restore dock state from config
+        const savedDockState = this.configManager.get('chat.docked', false);
+        if (savedDockState) {
+          this.dockChat();
+        }
+      }, 50);
+    }
   }
 
   getDefaultChatPosition() {
@@ -3609,6 +3936,13 @@ class ChatManager {
     console.log('User message:', message);
 
     try {
+      // Lock the workspace scope + active window for the entire turn so mid-turn
+      // tab switches never redirect tools to a different genome.
+      this.activeTurnTarget = await this.captureTurnWorkspaceTarget();
+      if (this.isWorkspaceChatMode()) {
+        await this.refreshWorkspaceGenomeContext(requestAbortController.signal);
+      }
+
       // Check if multi-agent system is enabled
       const multiAgentEnabled = this.configManager.get('multiAgentSettings.multiAgentSystemEnabled', false);
       const showAgentInfo = this.configManager.get('multiAgentSettings.multiAgentShowInfo', true);
@@ -4561,6 +4895,8 @@ class ChatManager {
 
       console.log('=== ChatManager.sendToLLM DEBUG END (LLM ERROR) ===');
       return errorMessage;
+    } finally {
+      this.activeTurnTarget = null;
     }
   }
 
@@ -7378,6 +7714,7 @@ TOOL AVAILABILITY:
         'get_sequence_selection',
         'list_genome_windows',
         'switch_active_window',
+        'run_on_windows',
       ],
       'SEQUENCE ANALYSIS': [
         'get_coding_sequence',
@@ -7780,6 +8117,7 @@ ${coreTools}
       // Multi-window management tools (IPC-based, no MCP server required)
       list_genome_windows: () => this.listGenomeWindows(parameters),
       switch_active_window: () => this.switchActiveWindow(parameters),
+      run_on_windows: () => this.runOnWindows(parameters),
 
       // Task management tools
       add_task: () => this.addTask(parameters),
@@ -7868,6 +8206,10 @@ ${coreTools}
 
   switchActiveWindow(parameters) {
     return chatModules.ChatWindowCommands.switchActiveWindow(parameters);
+  }
+
+  runOnWindows(parameters) {
+    return chatModules.ChatWindowCommands.runOnWindows(this, parameters);
   }
 
   async manageProject(parameters = {}) {
@@ -8583,6 +8925,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
 
   showTypingIndicator() {
     const messagesContainer = document.getElementById('chatMessages');
+    if (!messagesContainer) return;
     const typingDiv = document.createElement('div');
     typingDiv.id = 'typingIndicator';
     typingDiv.className = 'message assistant-message typing';
@@ -8614,10 +8957,12 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
 
   resetChatDisplay() {
     const messagesContainer = document.getElementById('chatMessages');
-    const welcomeMessage = messagesContainer.querySelector('.welcome-message');
-    messagesContainer.innerHTML = '';
-    if (welcomeMessage) {
-      messagesContainer.appendChild(welcomeMessage);
+    if (messagesContainer) {
+      const welcomeMessage = messagesContainer.querySelector('.welcome-message');
+      messagesContainer.innerHTML = '';
+      if (welcomeMessage) {
+        messagesContainer.appendChild(welcomeMessage);
+      }
     }
 
     // The panel and round group just went with the transcript. Benchmark runs
@@ -8764,6 +9109,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
    */
   displayChatMessage(message, sender, timestamp, messageId) {
     const messagesContainer = document.getElementById('chatMessages');
+    if (!messagesContainer) return;
     const messageDiv = document.createElement('div');
     messageDiv.className = `message ${sender}-message`;
 
@@ -11487,6 +11833,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     }
 
     const messagesContainer = document.getElementById('chatMessages');
+    if (!messagesContainer) return null;
     const thinkingDiv = document.createElement('div');
     thinkingDiv.className = 'message assistant-message thinking-process';
     const thinkingId = `thinkingProcess_${currentRequestId}`;

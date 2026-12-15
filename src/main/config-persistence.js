@@ -4,6 +4,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 const { prepareConfigForStorage, decryptSecretsInPlace } = require('./secret-store');
+const workspaceHostManager = require('./workspace-host-manager');
 
 // Match the renderer fallback's stable launch slot. Keep the first window's
 // legacy file, and never use a renderer-provided path or timestamp.
@@ -12,6 +13,9 @@ function chatFileForSender(directory, registry, sender) {
     if (entry.window?.webContents !== sender) continue;
     const slot = /^win_(\d+)_\d+$/.exec(id)?.[1];
     if (slot) return path.join(directory, slot === '1' ? 'chat-history.json' : `chat-history-${slot}.json`);
+  }
+  if (workspaceHostManager.getWorkspaceForChatWebContents?.(sender)) {
+    return path.join(directory, 'workspace-chat-history.json');
   }
   throw new Error('Cannot resolve chat storage for this genome window');
 }

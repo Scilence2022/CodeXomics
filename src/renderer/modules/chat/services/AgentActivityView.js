@@ -4,6 +4,7 @@ class AgentActivityView {
    */
   static addMultiAgentActivationMessage(chat) {
     const messagesContainer = document.getElementById('chatMessages');
+    if (!messagesContainer) return;
     const activationDiv = document.createElement('div');
     activationDiv.className = 'message system-message multi-agent-activation';
     // A quiet, centered status chip. This fires on every request while
@@ -40,6 +41,7 @@ class AgentActivityView {
    */
   static addAgentDecisionMessage(chat, agentName, toolName, reasoning, parameters = {}) {
     const messagesContainer = document.getElementById('chatMessages');
+    if (!messagesContainer) return;
     const decisionDiv = document.createElement('div');
     decisionDiv.className = 'message assistant-message agent-decision';
     decisionDiv.innerHTML = `
@@ -118,6 +120,7 @@ class AgentActivityView {
    */
   static addAgentExecutionResult(chat, agentName, toolName, result, executionTime) {
     const messagesContainer = document.getElementById('chatMessages');
+    if (!messagesContainer) return;
     const resultDiv = document.createElement('div');
     resultDiv.className = 'message assistant-message agent-result';
     resultDiv.innerHTML = `

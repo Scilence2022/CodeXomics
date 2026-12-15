@@ -3341,6 +3341,9 @@ Current context summary:
     if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
     try {
       window.dispatchEvent(new CustomEvent('llmConfigurationChanged'));
+      window.ipcRenderer
+        ?.invoke?.('workspace-chat:broadcast-config-changed', { type: 'llmConfigurationChanged' })
+        ?.catch?.(() => {});
     } catch (error) {
       console.warn('Could not announce the LLM configuration change:', error.message);
     }

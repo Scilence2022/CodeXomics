@@ -35,6 +35,7 @@ const { registerResourcesIpcHandlers } = require('./ipc-resources');
 const { registerCircosIpcHandlers } = require('./ipc-circos');
 const { registerToolsIpcHandlers } = require('./ipc-tools');
 const { registerChatIpcHandlers } = require('./ipc-chat');
+const { registerWorkspaceChatIpcHandlers } = require('./ipc-workspace-chat');
 const { registerSettingsIpcHandlers } = require('./ipc-settings');
 const { registerSystemIpcHandlers } = require('./ipc-system');
 
@@ -548,6 +549,7 @@ function registerIpcHandlers(deps) {
   const {
     mainWindow,
     windowRegistry,
+    toolGateway,
 
     getUnifiedMCPServer,
     getUnifiedServerStatus,
@@ -605,8 +607,10 @@ function registerIpcHandlers(deps) {
     return null;
   };
   const isRegisteredGenomeSender = event => Boolean(getGenomeSender(event));
+  const isRegisteredChatSender = event =>
+    Boolean(getGenomeSender(event) || workspaceHostManager.getWorkspaceForChatWebContents?.(event?.sender));
 
-  require('./evo2-service').registerEvo2Ipc({ ipcMain, app, isRegisteredGenomeSender });
+  require('./evo2-service').registerEvo2Ipc({ ipcMain, app, isRegisteredGenomeSender: isRegisteredChatSender });
   require('./checkpoint-store').registerCheckpointIpc({ ipcMain, app, isRegisteredGenomeSender });
 
   const writeFileAtomically = async (
@@ -780,7 +784,7 @@ function registerIpcHandlers(deps) {
   registerMcpIpcHandlers({
     ipcMain,
     updateMCPServerMenu,
-    isRegisteredGenomeSender,
+    isRegisteredGenomeSender: isRegisteredChatSender,
     app,
     BrowserWindow,
     deps,
@@ -839,6 +843,14 @@ function registerIpcHandlers(deps) {
     createGOWindow,
     createInterProWindow,
     BrowserWindow,
+  });
+  registerWorkspaceChatIpcHandlers({
+    ipcMain,
+    app,
+    BrowserWindow,
+    windowRegistry,
+    toolGateway,
+    getCurrentMainWindow,
   });
   registerSettingsIpcHandlers({ ipcMain, getCurrentMainWindow });
   registerSystemIpcHandlers({

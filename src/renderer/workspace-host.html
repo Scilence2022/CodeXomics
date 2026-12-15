@@ -230,12 +230,36 @@
         background: rgba(255, 255, 255, 0.55);
         border: 1px solid rgba(100, 116, 139, 0.22);
       }
+
+      #workspaceChatToggleButton {
+        width: 24px;
+        height: 24px;
+        background: transparent;
+        border: 0;
+        font-size: 14px;
+        color: var(--tab-muted);
+      }
+
+      #workspaceChatToggleButton:hover {
+        background: transparent;
+        border: 0;
+        color: var(--tab-text);
+      }
+
+      #workspaceChatToggleButton.active {
+        background: transparent;
+        border: 0;
+        color: var(--accent);
+      }
     </style>
 </head>
   <body>
     <div class="workspace-titlebar">
       <div class="workspace-tabs" id="workspaceTabs"></div>
       <div class="workspace-actions">
+        <button class="workspace-action" id="workspaceChatToggleButton" title="Toggle Workspace ChatBox" data-i18n-copy-attrs="title" aria-pressed="false">
+          <i class="fas fa-robot"></i>
+        </button>
         <button class="workspace-action" id="attachAllButton" title="Group all genome windows" data-i18n-copy-attrs="title">[]</button>
         <button class="workspace-action" id="newTabButton" title="New genome tab" data-i18n-copy-attrs="title">+</button>
         <button class="workspace-action" id="fullScreenButton" title="Enter full screen" data-i18n-copy-attrs="title">
@@ -342,6 +366,7 @@
         }
 
         const tabsElement = document.getElementById('workspaceTabs');
+        const workspaceChatToggleButton = document.getElementById('workspaceChatToggleButton');
         const newTabButton = document.getElementById('newTabButton');
         const attachAllButton = document.getElementById('attachAllButton');
         const fullScreenButton = document.getElementById('fullScreenButton');
@@ -441,6 +466,13 @@
             : '<i class="fas fa-expand"></i>';
         }
 
+        function updateWorkspaceChatButton(isVisible) {
+          if (!workspaceChatToggleButton) return;
+          workspaceChatToggleButton.classList.toggle('active', !!isVisible);
+          workspaceChatToggleButton.setAttribute('aria-pressed', String(!!isVisible));
+          workspaceChatToggleButton.title = isVisible ? 'Hide Workspace ChatBox' : 'Show Workspace ChatBox';
+        }
+
         async function handleTabDrop(event) {
           clearDropIndicators();
           const tab = getDroppedTab(event.dataTransfer);
@@ -472,11 +504,16 @@
           document.body.classList.remove('dragging-tab');
           tabsElement.innerHTML = '';
           updateFullScreenButton(!!(snapshot && snapshot.isFullScreen));
+          if (snapshot && typeof snapshot.chatVisible === 'boolean') {
+            updateWorkspaceChatButton(snapshot.chatVisible);
+          }
 
           for (const tab of tabs) {
             const tabButton = document.createElement('button');
             tabButton.type = 'button';
             tabButton.className = `workspace-tab${tab.isActive ? ' active' : ''}`;
+            const isNewTab = !tab.genomeName && tab.title === 'New Tab';
+            if (isNewTab) tabButton.setAttribute('data-i18n-copy-attrs', 'title');
             tabButton.title = tab.title || tab.windowId;
             tabButton.dataset.windowId = tab.windowId;
             tabButton.draggable = true;
@@ -487,6 +524,7 @@
 
             const title = document.createElement('span');
             title.className = 'workspace-tab-title';
+            if (isNewTab) title.setAttribute('data-i18n-copy', '');
             title.textContent = tab.title || tab.windowId;
 
             const detach = document.createElement('button');
@@ -579,6 +617,21 @@
           const snapshot = await window.electronAPI.getWindowTabs();
           render(snapshot);
         }
+
+        if (workspaceChatToggleButton) {
+          workspaceChatToggleButton.addEventListener('click', async () => {
+            const result = await window.electronAPI?.ipcRenderer?.invoke?.('workspace-chat:toggle');
+            if (result && result.success !== false) {
+              updateWorkspaceChatButton(!!result.chatVisible);
+            }
+          });
+        }
+
+        window.electronAPI?.ipcRenderer?.on?.('workspace-chat:state-updated', (_event, state) => {
+          if (state && typeof state.chatVisible === 'boolean') {
+            updateWorkspaceChatButton(state.chatVisible);
+          }
+        });
 
         newTabButton.addEventListener('click', () => {
           window.electronAPI && window.electronAPI.createWindowLevelTab();

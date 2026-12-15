@@ -29,6 +29,7 @@ const TOOL_NAMES = {
     GET_BOOKMARKS: 'get_bookmarks',
     SAVE_VIEW_STATE: 'save_view_state',
     RESTORE_VIEW_STATE: 'restore_view_state',
+    RUN_ON_WINDOWS: 'run_on_windows',
   },
 
   // === Search Tools ===
