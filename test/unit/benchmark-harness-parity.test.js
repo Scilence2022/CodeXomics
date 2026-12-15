@@ -24,10 +24,10 @@ const require = createRequire(import.meta.url);
 const ChatManager = require('../../src/renderer/modules/ChatManager.js');
 const SmartExecutor = require('../../src/renderer/modules/SmartExecutor.js');
 
-function loadFrameworkClass() {
+function loadFrameworkClass(rendererWindow = {}) {
   const source = fs.readFileSync(path.join(process.cwd(), 'src/renderer/modules/LLMBenchmarkFramework.js'), 'utf8');
   // eslint-disable-next-line no-new-func -- loads the real renderer class without its global side effects
-  return new Function('window', `${source}\nreturn LLMBenchmarkFramework;`)({});
+  return new Function('window', `${source}\nreturn LLMBenchmarkFramework;`)(rendererWindow);
 }
 
 const LLMBenchmarkFramework = loadFrameworkClass();
@@ -281,6 +281,43 @@ describe('benchmark mode detection', () => {
 });
 
 describe('each test runs inside a ChatBox conversation', () => {
+  it('publishes live benchmark activity from an embedded tab with no ChatBox UI', async () => {
+    const invoke = vi.fn().mockResolvedValue(undefined);
+    const Framework = loadFrameworkClass({ ipcRenderer: { invoke } });
+    const framework = Object.create(Framework.prototype);
+    const cm = makeChatManager();
+    framework.chatManager = cm;
+    cm.isEmbeddedWorkspaceGenomeView = () => true;
+    cm.showThinkingProcess = true;
+    cm.addToEvolutionData = vi.fn();
+    const originalSanitizer = window.SanitizeService;
+    window.SanitizeService = { sanitizeChatActivity: html => html };
+    const finish = framework.startWorkspaceChatDisplay();
+    try {
+      expect(document.querySelector('#llmChatPanel')).toBeNull();
+      cm.addThinkingMessage('Benchmark test started');
+      cm.updateThinkingMessage('Tool execution in progress');
+      cm.beginStreamingResponse();
+      cm.appendStreamingToken('Live provider response');
+
+      await vi.waitFor(() => {
+        expect(invoke).toHaveBeenCalledWith('workspace-chat:benchmark-display', {
+          phase: 'update',
+          html: expect.stringMatching(/Tool execution in progress[\s\S]*Live provider response/),
+        });
+      });
+      cm.endStreamingResponse();
+    } finally {
+      finish();
+      window.SanitizeService = originalSanitizer;
+    }
+    expect(invoke).toHaveBeenLastCalledWith('workspace-chat:benchmark-display', {
+      phase: 'finish',
+      html: expect.stringContaining('Benchmark test started'),
+    });
+    expect(document.querySelector('#chatMessages')).toBeNull();
+  });
+
   it('marks the conversation as processing and clears a sticky abort', () => {
     const cm = makeChatManager();
     cm.conversationState.aborted = true; // left behind by an earlier aborted chat
