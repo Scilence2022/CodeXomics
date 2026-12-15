@@ -211,7 +211,7 @@ class AgentActivityView {
     const toolAgentMap = {
       // Navigation Agent - navigation and positioning
       navigate_to_position: 'Navigation Agent',
-      open_new_tab: 'Navigation Agent',
+      open_new_view: 'Navigation Agent',
       scroll_left: 'Navigation Agent',
       scroll_right: 'Navigation Agent',
       zoom_in: 'Navigation Agent',

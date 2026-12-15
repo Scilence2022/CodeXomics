@@ -1202,8 +1202,8 @@ class GeneTrackRenderer {
         text: 'Open in New Tab',
         icon: 'fas fa-external-link-alt',
         action: () => {
-          if (trackRenderer.genomeBrowser.tabManager) {
-            trackRenderer.genomeBrowser.tabManager.createTabForGene(gene);
+          if (trackRenderer.genomeBrowser.viewManager) {
+            trackRenderer.genomeBrowser.viewManager.createViewForGene(gene);
           }
         },
       },

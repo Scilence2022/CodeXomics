@@ -45,7 +45,8 @@ Core entry points:
   - `MultiAgentSystem.js` - Agent selection, scoring, and routing.
   - `MemorySystem.js` - Multi-layer memory/caching.
   - `TrackRenderer.js`, `CanvasGenesRenderer.js`, `CanvasReadsRenderer.js`, `CanvasSequenceRenderer.js` - Genome rendering.
-  - `TabManager.js`, `GenomeNavigationBar.js`, `NavigationManager.js` - navigation and tab state.
+  - `GenomeTabManager.js` groups independent genome windows into tabs.
+  - `GenomeViewManager.js`, `GenomeNavigationBar.js`, `NavigationManager.js` - navigation and per-genome view state.
   - `ThemeManager.js`, `GeneralSettingsManager.js` - style presets and UI settings.
   - `SettingsCenter.js` - the Settings window; adopts every settings modal (see Agents.md section 9a).
   - `PluginManagerV2.js`, `PluginMarketplace.js`, `PluginFunctionCallsIntegrator.js` - plugin lifecycle and AI-callable plugin functions.
@@ -160,7 +161,7 @@ Tool modules:
 Modes:
 
 - Tools mode exposes the MCP tool set, filtered by credential permissions.
-- Agent mode exposes 3 tools: `codexomics_chat`, `list_genome_windows`, `switch_active_window`.
+- Agent mode exposes 3 tools: `codexomics_chat`, `list_genome_tabs`, `switch_genome_tab`.
 - Mode priority: CLI argument, `CODEXOMICS_MCP_MODE`, `authConfig.mode`, then default `tools`.
 - Agent mode uses the same ChatBox `sendToLLM()` pipeline as in-app user input.
 - Agent mode timeout is 120 seconds; tools mode timeout is 30 seconds.
@@ -172,7 +173,7 @@ Modes:
 
 - Three entry points share one executor: ChatBox calls `executeToolByName()` directly; MCP and the CLI reach it through `ToolGateway` and the renderer's `InternalMCPServer`. See `docs/architecture/TOOL_ENTRY_POINTS.md`.
 - The CLI never needs the MCP server. `CliControlServer` listens on `~/.codexomics/cli.sock` (named pipe on Windows) with a per-launch token; over-long socket paths fall back to the user temp directory.
-- The CLI catalog is built-in tools whose YAML `surfaces` include `cli` (162). MCP still lists `src/mcp-tools/` (134).
+- The CLI catalog is built-in tools whose YAML `surfaces` include `cli` (169). MCP still lists `src/mcp-tools/` (138).
 - CLI calls are marked `source: 'cli'` and `mutating`; mutating ones are refused (`BUSY`) during a ChatBox turn.
 - Fixed alongside: `InternalMCPServer` started after a fixed 200 ms delay and could miss its script on a cold start, leaving every MCP genome call to time out; it now waits for the script. The preload bridge blocked `mcp-agent-progress`, so agent progress never reached MCP clients. The dead `tool-execution` / `execute-tool-request` IPC route was removed.
 
@@ -207,9 +208,9 @@ Annotation track memory:
 - Rendering and visibility use the prefixed ID `annotation_${at.id}`.
 - `visibleTracks` must contain the full prefixed ID.
 - DOM `data-track-type` must match the full prefixed ID to avoid losing custom tracks during order updates.
-- `TabManager` must persist both annotation track data and `visibleTracks`.
+- `GenomeViewManager` must persist both annotation track data and `visibleTracks`.
 
-Tab title/navigation memory:
+View title/navigation memory:
 
 - Position title mode: `Chromosome:start-end`.
 - Gene title mode: `Gene: <name>`.

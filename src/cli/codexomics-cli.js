@@ -46,7 +46,7 @@ const EXIT_CODES = Object.freeze({
 });
 
 const ERROR_HINTS = Object.freeze({
-  CLIENT_UNAVAILABLE: 'This tool runs in a genome window. Open one in CodeXomics and retry.',
+  CLIENT_UNAVAILABLE: 'This tool runs in a genome tab. Open one in CodeXomics and retry.',
   BUSY: 'ChatBox is changing this genome right now. Retry when its turn finishes, or use a read-only tool.',
 });
 
@@ -56,8 +56,9 @@ Usage:
   codexomics [options] <command> [arguments]
 
 Commands:
-  status                        App version, open genome windows, tool count, MCP server state
-  windows                       List open genome windows and their windowIds
+  status                        App version, open genome tabs, tool count, MCP server state
+  tabs                          List genome tabs and their windowIds
+  views                         List views in the targeted genome tab
   tools list [--full]           List the tools the CLI can call (--full adds schemas)
   tools describe <tool>         Show one tool's description and parameters
   call <tool> [--args <json>] [--param key=value ...]
@@ -70,7 +71,8 @@ Commands:
 Options:
   --json                        Print one JSON envelope on stdout (machine-readable)
   --pretty                      Indent JSON output
-  --window <windowId>           Target a genome window (see \`codexomics windows\`)
+  --view <viewId>               Select a view for a browser call (see \`codexomics views\`)
+  --tab <windowId>              Target a genome tab (see \`codexomics tabs\`)
   --timeout <seconds>           Overall deadline (default ${DEFAULT_TIMEOUT_SECONDS}; chat ${DEFAULT_CHAT_TIMEOUT_SECONDS})
   --url <url>                   Use a CodeXomics MCP server instead of the local app
                                 (env CODEXOMICS_CLI_URL); needs an MCP key
@@ -80,7 +82,7 @@ Options:
   -V, --version                 Print the CLI version
 
 Exit codes:
-  0 ok  1 tool error  2 usage error or unknown tool  3 app or genome window unavailable
+  0 ok  1 tool error  2 usage error or unknown tool  3 app or genome tab unavailable
   4 authentication or permission  5 timeout  6 protocol error  7 busy (retry)  130 interrupted
 
 Locally the CLI needs no key: it reads a per-launch token that only your user
@@ -116,7 +118,8 @@ const OPTION_SPEC = {
   url: { type: 'string' },
   'key-file': { type: 'string' },
   timeout: { type: 'string' },
-  window: { type: 'string' },
+  tab: { type: 'string' },
+  view: { type: 'string' },
   args: { type: 'string' },
   param: { type: 'string', multiple: true },
   full: { type: 'boolean' },
@@ -778,7 +781,7 @@ function createLocalTransport(client) {
         transport: 'local',
         endpoint: client.paths.socketPath,
         appVersion: status.appVersion || null,
-        windows: status.windows || [],
+        tabs: status.windows || [],
         toolCount: status.toolCount ?? null,
         mcp: status.mcp || null,
       };
@@ -786,7 +789,7 @@ function createLocalTransport(client) {
     async listTools() {
       return (await client.request('tools/list')).tools || [];
     },
-    async listWindows() {
+    async listTabs() {
       return (await client.request('windows/list')).windows || [];
     },
     async callTool(name, args, windowId) {
@@ -861,9 +864,9 @@ function createMcpTransport(client) {
       await ensureInitialised();
       return client.listTools();
     },
-    async listWindows() {
-      const data = await call('list_genome_windows', {});
-      return Array.isArray(data?.windows) ? data.windows : [];
+    async listTabs() {
+      const data = await call('list_genome_tabs', {});
+      return Array.isArray(data?.tabs) ? data.tabs : [];
     },
     async callTool(name, args, windowId) {
       return call(name, windowId ? { ...args, windowId } : args);
@@ -934,9 +937,9 @@ async function commandStatus(context) {
   return { data };
 }
 
-async function commandWindows(context) {
-  const windows = await context.transport.listWindows();
-  return { data: { count: windows.length, windows } };
+async function commandTabs(context) {
+  const tabs = await context.transport.listTabs();
+  return { data: { count: tabs.length, tabs } };
 }
 
 async function commandToolsList(context) {
@@ -960,8 +963,23 @@ async function commandCall(context, toolName) {
   if (!toolName) throw new CliError('USAGE_ERROR', 'Usage: codexomics call <tool> [--args <json>] [--param key=value]');
   const baseArgs = await loadArgsObject(context.options.args, context.io);
   const tool = findTool(await context.transport.listTools(), toolName);
+  if (tool.name === 'switch_genome_tab' && context.options.tab) baseArgs.windowId = context.options.tab;
   const args = buildToolArguments(tool, baseArgs, context.options.param);
-  const data = await context.transport.callTool(tool.name, args, context.options.window);
+  const { view, tab } = context.options;
+  if (view !== undefined) {
+    if (!view.trim()) throw new CliError('USAGE_ERROR', 'Supply a non-empty view ID');
+    if (['switch_to_view', 'close_view'].includes(tool.name)) {
+      if (['view_id', 'view_index', 'view_name'].some(key => key in args)) {
+        throw new CliError('USAGE_ERROR', 'Specify only one view selector');
+      }
+      args.view_id = view;
+    } else if (['get_current_state', 'navigate_to_position', 'open_new_view'].includes(tool.name)) {
+      args.targetViewId = view;
+    } else {
+      throw new CliError('USAGE_ERROR', 'This tool does not support --view. Use switch_to_view first.');
+    }
+  }
+  const data = await context.transport.callTool(tool.name, args, tab);
   return { tool: toolName, data };
 }
 
@@ -970,7 +988,7 @@ async function commandChat(context, words) {
   if (!prompt) throw new CliError('USAGE_ERROR', 'Usage: codexomics chat <prompt...>');
   const data = await context.transport.chat(prompt, {
     multiAgent: context.options['multi-agent'],
-    windowId: context.options.window,
+    windowId: context.options.tab,
     onProgress: context.onProgress,
   });
   return { tool: AGENT_TOOL, data };
@@ -1002,7 +1020,7 @@ function formatJsonForHumans(value) {
   return typeof value === 'string' ? value : JSON.stringify(value, null, 2);
 }
 
-function describeWindows(windows) {
+function describeTabs(windows) {
   if (!windows || windows.length === 0) return 'none open';
   const focused = windows.find(window => window.isFocused);
   const label = focused ? `, focused: ${focused.genomeName || focused.windowId}` : '';
@@ -1018,7 +1036,7 @@ function renderHuman(command, outcome) {
             ['Connected', `local app (${data.endpoint})`],
             ['App version', data.appVersion || 'unknown'],
             ['CLI version', data.cliVersion],
-            ['Windows', describeWindows(data.windows)],
+            ['Tabs', describeTabs(data.tabs)],
             ['Tools', String(data.toolCount ?? 'unknown')],
             [
               'MCP server',
@@ -1031,16 +1049,22 @@ function renderHuman(command, outcome) {
             ['App version', data.appVersion || 'unknown'],
             ['CLI version', data.cliVersion],
             [
-              'Genome window',
+              'Genome tab',
               data.mainWindowReady === null ? 'unknown' : data.mainWindowReady ? 'connected' : 'not connected',
             ],
             ['Credential', data.authenticated === true ? `accepted (${data.toolCount} tools)` : 'rejected or missing'],
           ];
     return rows.map(([label, value]) => `${label.padEnd(14)}${value}`).join('\n');
   }
-  if (command === 'windows') {
-    if (data.count === 0) return 'No genome windows are open.';
-    return data.windows
+  if (command === 'views') {
+    return (
+      data.views.map(view => `${view.viewId}  ${view.title}${view.isActive ? '  [active]' : ''}`).join('\n') ||
+      'No views are open.'
+    );
+  }
+  if (command === 'tabs') {
+    if (data.count === 0) return 'No genome tabs are open.';
+    return data.tabs
       .map(
         window => `${window.windowId}  ${window.genomeName || '(no genome)'}${window.isFocused ? '  [focused]' : ''}`
       )
@@ -1154,9 +1178,16 @@ async function main(argv, io = {}) {
       return emit({ data: { usage: HELP_TEXT }, text: HELP_TEXT });
     }
 
+    if (options.view !== undefined && verb !== 'call') throw new CliError('USAGE_ERROR', '--view requires call');
     const commands = {
       status: () => commandStatus(context),
-      windows: () => commandWindows(context),
+      tabs: () => commandTabs(context),
+      views: async () => {
+        const { data } = await commandCall(context, 'list_views');
+        const inventory = data?.result ?? data;
+        if (!Array.isArray(inventory?.views)) throw new CliError('PROTOCOL_ERROR', 'Expected a view inventory');
+        return { data: inventory };
+      },
       'tools list': () => commandToolsList(context),
       'tools describe': () => commandToolsDescribe(context, rest[1]),
       call: () => commandCall(context, rest[0]),

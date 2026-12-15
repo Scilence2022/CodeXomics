@@ -19,8 +19,6 @@ const KNOWN_EXCEPTIONS = {
     'advanced_blast_search',
     'batch_blast_search',
     'get_blast_databases',
-    'list_genome_windows',
-    'switch_active_window',
     'toggle_annotation_track',
   ],
   toolNamesMissingRegistry: [
@@ -106,7 +104,6 @@ const KNOWN_EXCEPTIONS = {
     'search-task',
     'set_view_mode',
     'show_hide_features',
-    'switch_tab',
     'toggle_annotation_track',
     'utility_set_chatbox_layout',
     'utility_set_chatbox_minimized',
@@ -118,13 +115,7 @@ const KNOWN_EXCEPTIONS = {
     'write-final-report',
     'write-research-plan',
   ],
-  mcpMissingRegistry: [
-    'codexomics_chat',
-    'list_genome_windows',
-    'render_protein_structure_results',
-    'search_alphafold_by_sequence',
-    'switch_active_window',
-  ],
+  mcpMissingRegistry: ['codexomics_chat', 'render_protein_structure_results', 'search_alphafold_by_sequence'],
 };
 
 function read(relativePath) {

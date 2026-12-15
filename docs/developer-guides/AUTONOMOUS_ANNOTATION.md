@@ -9,7 +9,7 @@ CodeXomics treats Deep Gene Research (DGR) output as evidence for a proposed ann
 | External agent | An MCP client such as Codex, Claude, or OpenClaw connects to CodeXomics in **tools mode**. It can also connect to DGR directly. | The external client calls DGR, or CodeXomics calls DGR through its main-process proxy.                                                                                     | Structured CodeXomics ChangeSet tools          |
 | Internal agent | The CodeXomics ChatBox chooses the built-in research and ChangeSet tools.                                                       | The Electron main process proxies only the three durable annotation-workflow DGR tools for registered genome renderers; the renderer never receives the DGR bearer secret. | The same structured CodeXomics ChangeSet tools |
 
-CodeXomics **agent mode** is a natural-language gateway to the ChatBox and intentionally exposes only `codexomics_chat`, `list_genome_windows`, and `switch_active_window`. Do not use agent mode as the transaction boundary for a structured annotation commit.
+CodeXomics **agent mode** is a natural-language gateway to the ChatBox and intentionally exposes only `codexomics_chat`, `list_genome_tabs`, and `switch_genome_tab`. Do not use agent mode as the transaction boundary for a structured annotation commit.
 
 ## Lifecycle
 

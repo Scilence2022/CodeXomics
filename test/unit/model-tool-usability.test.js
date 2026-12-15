@@ -20,7 +20,7 @@ describe('model-facing tool contracts', () => {
     ['列出所有工具', 'list_available_tools'],
     ['查看当前浏览器状态', 'get_current_state'],
     ['列出已加载的文件', 'get_loaded_files_list'],
-    ['关闭当前标签页', 'close_tab'],
+    ['关闭当前视图', 'close_view'],
     ['保存当前视图', 'save_view_state'],
     ['截取当前视图', 'capture_snapshot'],
   ])('grounds the first action for %s', (query, name) => {
@@ -34,11 +34,11 @@ describe('model-facing tool contracts', () => {
 
   it('only teaches samples that match the tool and its advertised schema', () => {
     const tool = {
-      ...manifest.toolsByName.open_new_tab,
+      ...manifest.toolsByName.open_new_view,
       sample_usages: [
-        { user_query: 'Bad name', tool_call: 'close_tab()' },
-        { user_query: 'Bad argument', tool_call: 'open_new_tab(invented=true)' },
-        { user_query: 'Open tab', tool_call: "open_new_tab(title='Review')" },
+        { user_query: 'Bad name', tool_call: 'close_view()' },
+        { user_query: 'Bad argument', tool_call: 'open_new_view(invented=true)' },
+        { user_query: 'Open view', tool_call: "open_new_view(title='Review')" },
       ],
     };
     const prompt = adapter.formatSampleUsages([tool]);
@@ -80,8 +80,8 @@ describe('model-facing tool contracts', () => {
     const one = await lookup({ tool_name: 'view_markdown_file' });
     expect(one.total_tools).toBe(1);
     expect(one.categories.utility.tools[0].parameters.required).toEqual(['filePath']);
-    const hits = await lookup({ query: 'open_new_tab', category: 'navigation' });
-    expect(hits.categories.navigation.tools[0].name).toBe('open_new_tab');
+    const hits = await lookup({ query: 'open_new_view', category: 'navigation' });
+    expect(hits.categories.navigation.tools[0].name).toBe('open_new_view');
     expect((await lookup({ tool_name: 'undefined_tool' })).total_tools).toBe(0);
     expect((await lookup({ query: 'qzqzqzqz' })).total_tools).toBe(0);
   });
@@ -153,13 +153,13 @@ describe('model-facing tool contracts', () => {
 
   it('gives text-mode repairs when schemas exist but native calling is switched off', async () => {
     const harness = createAgentLoopHarness({
-      registryTools: [manifest.toolsByName.open_new_tab],
-      advertisedTools: ['open_new_tab'],
+      registryTools: [manifest.toolsByName.open_new_view],
+      advertisedTools: ['open_new_view'],
       config: { 'chatboxSettings.enableNativeFunctionCalling': false },
-      responses: [openAiToolCall('open_new_tab', { invented: true }), 'Done.'],
+      responses: [openAiToolCall('open_new_view', { invented: true }), 'Done.'],
     });
-    harness.chatManager.currentNativeTools = [adapter.toNativeFunctionTool(manifest.toolsByName.open_new_tab)];
-    await harness.send('Open a new tab.');
+    harness.chatManager.currentNativeTools = [adapter.toNativeFunctionTool(manifest.toolsByName.open_new_view)];
+    await harness.send('Open a new view.');
     const notice = harness.requests[1].find(message => message.content?.includes('[Tool Protocol Repair]'));
     expect(notice.content).toContain('$.invented');
     expect(notice.content).toContain('canonical JSON');

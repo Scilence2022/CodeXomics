@@ -348,7 +348,7 @@ class CliControlServer {
     }
   }
 
-  _executionContext(connection, toolName, timeoutMs) {
+  _executionContext(connection, toolName, timeoutMs, selectsView = false) {
     const startedAt = Date.now();
     return Object.freeze({
       source: 'cli',
@@ -357,7 +357,7 @@ class CliControlServer {
       permissions: ['*'],
       isAdmin: true,
       sessionId: connection.id,
-      mutating: !isReadOnlyToolName(toolName),
+      mutating: selectsView || !isReadOnlyToolName(toolName),
       requestDeadline: startedAt + timeoutMs,
       commitNotAfter: startedAt + Math.max(0, timeoutMs - Math.min(2000, Math.floor(timeoutMs / 10))),
     });
@@ -401,7 +401,7 @@ class CliControlServer {
       parameters: args,
       windowId: typeof params.windowId === 'string' ? params.windowId : null,
       clientId: `cli:${connection.id}`,
-      executionContext: this._executionContext(connection, name, timeoutMs),
+      executionContext: this._executionContext(connection, name, timeoutMs, args.targetViewId !== undefined),
       timeoutMs,
     });
     return { result };

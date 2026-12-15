@@ -133,9 +133,9 @@ class ToolExecutionService {
 
   static chatboxLocalTools = Object.freeze(
     new Set([
-      'list_genome_windows',
-      'switch_active_window',
-      'run_on_windows',
+      'list_genome_tabs',
+      'switch_genome_tab',
+      'run_on_tabs',
       'list_skills',
       'get_skill',
       'list_available_tools',

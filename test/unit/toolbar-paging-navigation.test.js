@@ -22,7 +22,7 @@ function createNavigationManager({ start, end, sequences, selectedChromosome = '
     updateStatistics: vi.fn(),
     displayGenomeView: vi.fn(),
     genomeNavigationBar: { update: vi.fn() },
-    tabManager: { updateCurrentTabPosition: vi.fn() },
+    viewManager: { updateCurrentViewPosition: vi.fn() },
   };
   const nm = Object.create(NavigationManager.prototype);
   nm.genomeBrowser = genomeBrowser;
@@ -82,7 +82,7 @@ describe('toolbar paging controls', () => {
     expect(genomeBrowser.currentPosition).toEqual({ start: 0, end: 800 });
   });
 
-  it('refreshes the view, nav bar and tab title on every committed move', () => {
+  it('refreshes the view, nav bar and view title on every committed move', () => {
     const { nm, genomeBrowser } = createNavigationManager({ start: 0, end: 1000 });
 
     nm.navigateNext();
@@ -90,8 +90,8 @@ describe('toolbar paging controls', () => {
     expect(genomeBrowser.updateStatistics).toHaveBeenCalledTimes(1);
     expect(genomeBrowser.displayGenomeView).toHaveBeenCalledTimes(1);
     expect(genomeBrowser.genomeNavigationBar.update).toHaveBeenCalledTimes(1);
-    // Tab titles are 1-based while currentPosition is 0-based.
-    expect(genomeBrowser.tabManager.updateCurrentTabPosition).toHaveBeenCalledWith('U00096', 1001, 2000, {
+    // View titles are 1-based while currentPosition is 0-based.
+    expect(genomeBrowser.viewManager.updateCurrentViewPosition).toHaveBeenCalledWith('U00096', 1001, 2000, {
       source: 'navigation',
     });
   });

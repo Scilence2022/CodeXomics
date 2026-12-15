@@ -28,7 +28,7 @@ describe('Evo 2 integration', () => {
         .getAvailableTools()
         .map(tool => tool.name)
         .sort()
-    ).toEqual(['codexomics_chat', 'list_genome_windows', 'switch_active_window']);
+    ).toEqual(['codexomics_chat', 'list_genome_tabs', 'switch_genome_tab']);
   });
   it('discovers the complete generation workflow from natural language', () => {
     const integration = new BuiltInToolsIntegration();

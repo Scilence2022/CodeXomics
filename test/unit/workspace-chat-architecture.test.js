@@ -183,7 +183,7 @@ describe('ToolGateway.executeOnWindows', () => {
     expect(out).toMatchObject({
       success: true,
       tool: 'find_gene_by_name',
-      windowCount: 2,
+      tabCount: 2,
       succeeded: 1,
       failed: 1,
     });
@@ -459,7 +459,7 @@ describe('DynamicToolsSnapshotAdapter multi-genome prompt and schema injection',
     expect(singleFind).toBeDefined();
     expect(singleFind.function.parameters.properties.windowId).toBeUndefined();
 
-    // Multi-genome context: includes Workspace Chat Scope, run_on_windows, and windowId/expected_genome on genome tools.
+    // Multi-genome context: includes Workspace Chat Scope, run_on_tabs, and windowId/expected_genome on genome tools.
     const multi = await adapter.generateDynamicSystemPrompt('find gene lacZ', {
       hasData: true,
       hasNetwork: true,
@@ -476,14 +476,14 @@ describe('DynamicToolsSnapshotAdapter multi-genome prompt and schema injection',
     expect(multi.systemPrompt).toContain('Workspace Chat Scope: All Open Genomes (2)');
     expect(multi.systemPrompt).toContain('win_1: E_coli_K12.gbk [ACTIVE, IN SCOPE]');
     expect(multi.systemPrompt).toContain('win_2: E_coli_O157.gbk [IN SCOPE]');
-    expect(multi.toolsUsed).toContain('run_on_windows');
+    expect(multi.toolsUsed).toContain('run_on_tabs');
 
     const multiFind = multi.nativeTools.find(t => t.function.name === 'find_gene_by_name');
     expect(multiFind.function.parameters.properties.windowId).toBeDefined();
     expect(multiFind.function.parameters.properties.expected_genome).toBeDefined();
 
-    // run_on_windows itself must NOT get a redundant single windowId injected.
-    const multiFanout = multi.nativeTools.find(t => t.function.name === 'run_on_windows');
+    // run_on_tabs itself must NOT get a redundant single windowId injected.
+    const multiFanout = multi.nativeTools.find(t => t.function.name === 'run_on_tabs');
     expect(multiFanout).toBeDefined();
     expect(multiFanout.function.parameters.properties.windowId).toBeUndefined();
     expect(multiFanout.function.parameters.properties.windowIds).toBeDefined();

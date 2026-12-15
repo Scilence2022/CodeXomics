@@ -94,14 +94,14 @@ class UtilityTools {
       toggle_settings_modal: {
         name: 'toggle_settings_modal',
         description:
-          "Open or close application settings modals/panels. Use this when users ask to open, close, show, hide, or toggle any settings interface such as LLM configuration, ChatBox settings, General settings, Track settings, MCP server settings, Multi-Agent settings, etc. Supported modal_name values: 'llm_config', 'chatbox_settings', 'general_settings', 'track_settings', 'mcp_settings', 'multi_agent_settings', 'tab_settings', 'search_settings', 'gene_detail_settings', 'external_tools', 'plugin_management', 'action_list', 'literature_settings'.",
+          "Open or close application settings modals/panels. Use this when users ask to open, close, show, hide, or toggle any settings interface such as LLM configuration, ChatBox settings, General settings, Track settings, MCP server settings, Multi-Agent settings, etc. Supported modal_name values: 'llm_config', 'chatbox_settings', 'general_settings', 'track_settings', 'mcp_settings', 'multi_agent_settings', 'view_settings', 'search_settings', 'gene_detail_settings', 'external_tools', 'plugin_management', 'action_list', 'literature_settings'.",
         parameters: {
           type: 'object',
           properties: {
             modal_name: {
               type: 'string',
               description:
-                "The settings modal to toggle. Supported values: 'llm_config', 'chatbox_settings', 'general_settings', 'track_settings', 'mcp_settings', 'multi_agent_settings', 'tab_settings', 'search_settings', 'gene_detail_settings', 'external_tools', 'plugin_management', 'action_list', 'literature_settings'",
+                "The settings modal to toggle. Supported values: 'llm_config', 'chatbox_settings', 'general_settings', 'track_settings', 'mcp_settings', 'multi_agent_settings', 'view_settings', 'search_settings', 'gene_detail_settings', 'external_tools', 'plugin_management', 'action_list', 'literature_settings'",
               enum: [
                 'llm_config',
                 'chatbox_settings',
@@ -109,7 +109,7 @@ class UtilityTools {
                 'track_settings',
                 'mcp_settings',
                 'multi_agent_settings',
-                'tab_settings',
+                'view_settings',
                 'search_settings',
                 'gene_detail_settings',
                 'external_tools',

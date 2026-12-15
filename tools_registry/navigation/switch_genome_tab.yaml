@@ -1,0 +1,20 @@
+name: switch_genome_tab
+version: 1.0.0
+description: Activate a genome tab by windowId from list_genome_tabs.
+category: navigation
+keywords: [switch, genome, tab, 标签页]
+priority: 1
+execution:
+  type: client
+  timeout: 15000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  required: [windowId]
+  properties:
+    windowId:
+      type: string
+      description: Genome tab identifier returned by list_genome_tabs.

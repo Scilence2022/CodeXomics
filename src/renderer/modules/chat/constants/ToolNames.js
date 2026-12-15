@@ -8,9 +8,12 @@ const TOOL_NAMES = {
   // === Navigation Tools ===
   NAVIGATION: {
     NAVIGATE_TO_POSITION: 'navigate_to_position',
-    OPEN_NEW_TAB: 'open_new_tab',
-    SWITCH_TO_TAB: 'switch_to_tab',
-    CLOSE_TAB: 'close_tab',
+    LIST_VIEWS: 'list_views',
+    LIST_GENOME_TABS: 'list_genome_tabs',
+    SWITCH_GENOME_TAB: 'switch_genome_tab',
+    OPEN_NEW_VIEW: 'open_new_view',
+    SWITCH_TO_VIEW: 'switch_to_view',
+    CLOSE_VIEW: 'close_view',
     NAVIGATE_TO: 'navigate_to',
     JUMP_TO_GENE: 'jump_to_gene',
     ZOOM_TO_GENE: 'zoom_to_gene',
@@ -29,7 +32,7 @@ const TOOL_NAMES = {
     GET_BOOKMARKS: 'get_bookmarks',
     SAVE_VIEW_STATE: 'save_view_state',
     RESTORE_VIEW_STATE: 'restore_view_state',
-    RUN_ON_WINDOWS: 'run_on_windows',
+    RUN_ON_TABS: 'run_on_tabs',
   },
 
   // === Search Tools ===

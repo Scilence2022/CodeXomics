@@ -27,7 +27,7 @@ class ToolCategoryManager {
       'reverse_complement',
       'codon_usage_analysis',
 
-      // Note: list_genome_windows and switch_active_window moved to clientSideTools
+      // Note: list_genome_tabs and switch_genome_tab moved to clientSideTools
       // because they need to query the Electron app's window registry via WebSocket
     ]);
 
@@ -58,9 +58,10 @@ class ToolCategoryManager {
 
       // UI operations
       'manage_project',
-      'open_new_tab',
-      'switch_tab',
-      'close_tab',
+      'list_views',
+      'open_new_view',
+      'switch_to_view',
+      'close_view',
       'capture_snapshot',
 
       // Sequence operations (require genome data access)
@@ -90,8 +91,8 @@ class ToolCategoryManager {
       'blast_search',
 
       // Multi-window management tools (require Electron app connection)
-      'list_genome_windows',
-      'switch_active_window',
+      'list_genome_tabs',
+      'switch_genome_tab',
     ]);
 
     // Tool execution modes

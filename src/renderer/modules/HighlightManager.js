@@ -1,13 +1,13 @@
 // @ts-check
 /**
- * HighlightManager - persistent, per-tab positional region highlights.
+ * HighlightManager - persistent, per-view positional region highlights.
  *
  * This is a NEW layer, deliberately independent of the single-slot sequence
  * "selection" (used for copy/extract) and of the search-match highlighter. It
  * owns a collection of named regions drawn as full-height overlay boxes across
  * the coordinate ruler + track stack, and they survive pan / zoom / tab switch.
  *
- * The canonical array lives on `genomeBrowser.highlights`; TabManager snapshots
+ * The canonical array lives on `genomeBrowser.highlights`; GenomeViewManager snapshots
  * and restores it per tab (session-only, never written to the project file).
  *
  * Coordinates are 1-based inclusive [start, end] to match `select_sequence_region`
@@ -28,7 +28,7 @@ class HighlightManager {
     if (!Array.isArray(this.gb.highlights)) this.gb.highlights = [];
   }
 
-  /** Canonical per-tab collection (also snapshotted by TabManager). */
+  /** Canonical per-view collection (also snapshotted by GenomeViewManager). */
   get highlights() {
     if (!Array.isArray(this.gb.highlights)) this.gb.highlights = [];
     return this.gb.highlights;

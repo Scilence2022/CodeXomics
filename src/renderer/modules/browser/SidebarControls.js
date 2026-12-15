@@ -123,9 +123,9 @@ class SidebarControls {
     // Use unified sync to ensure consistency
     browser.updateTrackVisibilityUI();
 
-    // Notify TabManager
-    if (browser.tabManager) {
-      browser.tabManager.onTrackVisibilityChanged();
+    // Notify GenomeViewManager
+    if (browser.viewManager) {
+      browser.viewManager.onTrackVisibilityChanged();
     }
 
     // Refresh view
@@ -162,9 +162,9 @@ class SidebarControls {
     // Use unified sync to ensure consistency across toolbar and sidebar
     browser.updateTrackVisibilityUI();
 
-    // Notify TabManager of track visibility change
-    if (browser.tabManager) {
-      browser.tabManager.onTrackVisibilityChanged();
+    // Notify GenomeViewManager of track visibility change
+    if (browser.viewManager) {
+      browser.viewManager.onTrackVisibilityChanged();
     }
 
     // Refresh the genome view if a file is loaded
@@ -217,7 +217,7 @@ class SidebarControls {
       });
     }
 
-    // 3. Ensure trackVisibility object is synchronized for TabManager/persistence
+    // 3. Ensure trackVisibility object is synchronized for GenomeViewManager/persistence
     browser.trackVisibility.genes = tracks.has('genes');
     browser.trackVisibility.gc = tracks.has('gc');
     browser.trackVisibility.variants = tracks.has('variants');

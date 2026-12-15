@@ -164,7 +164,7 @@ Use the Streamable HTTP endpoint and send the server key as a bearer token.
 }
 ```
 
-Tools mode is the default and filters tools by credential permissions. Agent mode exposes `codexomics_chat`, `list_genome_windows`, and `switch_active_window`. Standalone server development, scoped credentials, and legacy transports are covered in the [MCP Server Guide](docs/user-guides/MCP_SERVER_GUIDE.md).
+Tools mode is the default and filters tools by credential permissions. Agent mode exposes `codexomics_chat`, `list_genome_tabs`, and `switch_genome_tab`. Standalone server development, scoped credentials, and legacy transports are covered in the [MCP Server Guide](docs/user-guides/MCP_SERVER_GUIDE.md).
 
 ## Architecture At A Glance
 

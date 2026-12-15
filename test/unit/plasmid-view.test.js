@@ -46,10 +46,10 @@ async function parse(data) {
 
 function attachView(browser) {
   browser.exportManager = Object.assign(Object.create(ExportManager.prototype), { genomeBrowser: browser });
-  const tabs = [{}, {}];
-  let activeTab = tabs[0];
-  browser.tabManager = {
-    getCurrentTabState: () => activeTab,
+  const views = [{}, {}];
+  let activeView = views[0];
+  browser.viewManager = {
+    getCurrentViewState: () => activeView,
     clearAllCache: vi.fn(),
   };
   Object.assign(browser, {
@@ -75,8 +75,8 @@ function attachView(browser) {
   view.refresh();
   return {
     view,
-    activateTab(index) {
-      activeTab = tabs[index];
+    activateView(index) {
+      activeView = views[index];
       view.refresh();
     },
   };
@@ -236,7 +236,7 @@ describe('Plasmid view', () => {
   it('maps both sides of a reverse cross-origin feature to the matching linear intervals', async () => {
     const browser = await parse(fixture);
     browser.currentPosition = { start: 7, end: 12 };
-    const { view, activateTab } = attachView(browser);
+    const { view, activateView } = attachView(browser);
     el('plasmidModeBtn').click();
     expect(el('plasmidTopologyControl').hidden).toBe(true);
 
@@ -260,10 +260,10 @@ describe('Plasmid view', () => {
       { chromosome: 'CIRCLE', position: 24, displayPosition: 23 }
     );
 
-    activateTab(1);
+    activateView(1);
     expect(el('plasmidView').hidden).toBe(true);
     expect(el('genomeViewer').hidden).toBe(false);
-    activateTab(0);
+    activateView(0);
     expect(el('plasmidView').hidden).toBe(false);
     expect(el('genomeViewer').hidden).toBe(true);
     browser.selectChromosome('LINE');
@@ -682,7 +682,7 @@ describe('Plasmid view', () => {
 
   it('opens a record loaded as a plasmid in the map, marking only FASTA records circular', async () => {
     const browser = await parse(fixture);
-    const { view, activateTab } = attachView(browser);
+    const { view, activateView } = attachView(browser);
     browser.selectChromosome('LINE');
     view.refresh();
     expect(view.openLoadedPlasmid()).toBe(false);
@@ -701,12 +701,12 @@ describe('Plasmid view', () => {
     expect(browser.sourceFeatures.CIRCLE.topology).toBe('circular');
     expect(browser.refreshCurrentView).toHaveBeenCalled();
     expect(browser.uiManager.showPanel).toHaveBeenCalledWith('plasmidDisplaySection');
-    activateTab(1);
+    activateView(1);
     expect(el('plasmidView').hidden).toBe(true);
-    activateTab(0);
+    activateView(0);
     expect(el('plasmidView').hidden).toBe(false);
 
-    activateTab(1);
+    activateView(1);
     browser.genbankRecords = new Map();
     browser.sourceFeatures = {};
     view.refresh();

@@ -25,7 +25,7 @@ function loadBenchmarkSuites() {
         },
         getLastExecutionData: () => null,
       },
-      genomeBrowser: { tabManager: { tabs: new Map() } },
+      genomeBrowser: { viewManager: { views: new Map() } },
       electronAPI: { checkFileExists: async () => true },
     },
     console: { log() {}, info() {}, warn() {}, error() {}, debug() {} },
@@ -187,8 +187,8 @@ describe('benchmark contracts against the current tool registry', () => {
     adapter = new DynamicToolsSnapshotAdapter(snapshot, null);
   });
 
-  it('loads exactly the 143 simple and 28 complex automatic tests', () => {
-    expect(suites.simple.getTests()).toHaveLength(143);
+  it('loads exactly the 144 simple and 28 complex automatic tests', () => {
+    expect(suites.simple.getTests()).toHaveLength(144);
     expect(suites.complex.getTests()).toHaveLength(28);
   });
 
@@ -432,28 +432,28 @@ describe('benchmark contracts against the current tool registry', () => {
     expect(score(test, [listing, build, search], 'completion').success).toBe(false);
   });
 
-  it('checks actual tab outcomes independently of the selector used', async () => {
+  it('checks actual view outcomes independently of the selector used', async () => {
     const test = suites.complex.getTests().find(candidate => candidate.id === 'ui_auto_complex_02');
     const selectors = [
-      { tool_name: 'open_new_tab', parameters: {} },
-      { tool_name: 'switch_to_tab', parameters: { tab_index: 1 } },
-      { tool_name: 'close_tab', parameters: { tab_index: 1 } },
+      { tool_name: 'open_new_view', parameters: {} },
+      { tool_name: 'switch_to_view', parameters: { view_index: 1 } },
+      { tool_name: 'close_view', parameters: { view_index: 1 } },
     ];
     const play = async state => {
       const calls = [];
       for (const call of selectors) {
         const result = await buildBenchmarkToolResult(call.tool_name, call.parameters, state);
-        const tabEffect = StrictAutomaticEvaluator.getTabEffect({ ...call, success: result.success, result });
-        calls.push({ ...call, tabEffect });
+        const viewEffect = StrictAutomaticEvaluator.getViewEffect({ ...call, success: result.success, result });
+        calls.push({ ...call, viewEffect });
       }
       return calls;
     };
     const success = await play(createBenchmarkFixtureState());
     expect(score(test, success).success).toBe(true);
     expect(score(test, selectors, 'completion').success).toBe(false);
-    const otherTab = createBenchmarkFixtureState();
-    otherTab.tabs.push('unrelated');
-    expect(score(test, await play(otherTab), 'completion').success).toBe(false);
+    const otherView = createBenchmarkFixtureState();
+    otherView.views.push('unrelated');
+    expect(score(test, await play(otherView), 'completion').success).toBe(false);
   });
 
   it('does not treat repeated zoom or a search that changes the view as read-only verification', () => {

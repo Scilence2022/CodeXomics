@@ -212,7 +212,7 @@ class ModalDragManager {
       '#generalSettingsModal',
       '#externalToolsModal',
       '#actionListModal',
-      '#tabSettingsModal',
+      '#viewSettingsModal',
       '#multiAgentSettingsModal',
       '#chatboxSettingsModal',
       '#advancedSearchModal',

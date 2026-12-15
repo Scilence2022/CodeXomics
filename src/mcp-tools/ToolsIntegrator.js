@@ -66,49 +66,49 @@ class ToolsIntegrator {
   }
 
   combineAllTools() {
-    return Object.assign({}, ...this.toolDefinitionsByModule.values(), this.getWindowManagementTools());
+    return Object.assign({}, ...this.toolDefinitionsByModule.values(), this.getGenomeTabTools());
   }
 
   /**
    * Get window management tools for multi-window genome support.
    * These tools are executed server-side (main process), not delegated to renderer.
    */
-  getWindowManagementTools() {
+  getGenomeTabTools() {
     return {
-      list_genome_windows: {
-        name: 'list_genome_windows',
+      list_genome_tabs: {
+        name: 'list_genome_tabs',
         description:
-          'List all open CodeXomics genome browser windows and their loaded genomes. Use this to see which genomes are open and which window is focused.',
+          'List all open CodeXomics genome tabs and their loaded genomes. Use this to see which genomes are open and which tab is focused.',
         inputSchema: {
           type: 'object',
           properties: {},
           required: [],
         },
       },
-      switch_active_window: {
-        name: 'switch_active_window',
+      switch_genome_tab: {
+        name: 'switch_genome_tab',
         description:
-          'Focus/activate a specific CodeXomics window by its windowId. Subsequent tool calls without an explicit windowId will target this window.',
+          'Focus/activate a specific CodeXomics genome tab by its windowId. Subsequent tool calls without an explicit windowId will target this tab.',
         inputSchema: {
           type: 'object',
           properties: {
             windowId: {
               type: 'string',
               description:
-                'The window ID to focus (e.g., "win_1", "win_2"). Use list_genome_windows to see available IDs.',
+                'The genome tab’s window ID to focus (e.g., "win_1", "win_2"). Use list_genome_tabs to see available IDs.',
             },
           },
           required: ['windowId'],
         },
       },
-      run_on_windows: {
-        name: 'run_on_windows',
+      run_on_tabs: {
+        name: 'run_on_tabs',
         description:
-          'Run one read-only genome tool across multiple open CodeXomics windows at once and return the results ' +
+          'Run one read-only genome tool across multiple open CodeXomics genome tabs at once and return the results ' +
           'labeled by windowId and genomeName. Use this for simultaneous multi-genome analysis/comparison ' +
           '(e.g. run search_features or get_current_state on every open genome in a single call). Only read-only ' +
           'tools are allowed; mutating, navigation, and export tools are rejected so you cannot change several ' +
-          'genomes at once. Each window runs independently — one failure does not abort the others.',
+          'genomes at once. Each genome tab runs independently — one failure does not abort the others.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -125,7 +125,7 @@ class ToolsIntegrator {
               type: 'array',
               items: { type: 'string' },
               description:
-                'Optional. Restrict the fan-out to these windowIds (from list_genome_windows). Defaults to all open windows.',
+                'Optional. Restrict the fan-out to these windowIds (from list_genome_tabs). Defaults to all open windows.',
             },
           },
           required: ['tool'],
@@ -141,7 +141,7 @@ class ToolsIntegrator {
    * tools are excluded (they have their own window handling).
    */
   _addWindowTargetingParams(tool) {
-    const EXCLUDE = new Set(['list_genome_windows', 'switch_active_window', 'run_on_windows', 'codexomics_chat']);
+    const EXCLUDE = new Set(['list_genome_tabs', 'switch_genome_tab', 'run_on_tabs', 'codexomics_chat']);
     if (!tool || EXCLUDE.has(tool.name)) return tool;
     const schema = tool.inputSchema;
     if (!schema || schema.type !== 'object') return tool;
@@ -151,16 +151,22 @@ class ToolsIntegrator {
       props.windowId = {
         type: 'string',
         description:
-          'Optional. Target a specific CodeXomics genome window by its windowId (from list_genome_windows). ' +
+          'Optional. Target a specific CodeXomics genome tab by its windowId (from list_genome_tabs). ' +
           'If omitted, the focused window is used; when multiple windows are open and none is focused, the call ' +
           'fails with the list of available windows so you can disambiguate.',
+      };
+    }
+    if (['get_current_state', 'navigate_to_position', 'open_new_view'].includes(tool.name)) {
+      props.targetViewId = {
+        type: 'string',
+        description: 'Activate this view in the target genome tab before execution. See list_views.',
       };
     }
     if (!props.expected_genome) {
       props.expected_genome = {
         type: 'string',
         description:
-          'Optional. The genome name you expect to be loaded in the target window (from list_genome_windows). ' +
+          'Optional. The genome name you expect to be loaded in the target window (from list_genome_tabs). ' +
           'If it does not match, the call fails instead of returning data computed against the wrong genome.',
       };
     }
@@ -173,11 +179,11 @@ class ToolsIntegrator {
     // In agent mode, expose only the codexomics_chat tool + window management tools.
     // The AI agent inside CodeXomics handles all other tools autonomously.
     if (isAgentMode) {
-      const windowTools = this.getWindowManagementTools();
+      const windowTools = this.getGenomeTabTools();
       const agentTools = [
         ...Object.values(this.agentChatTools.getTools()),
-        windowTools.list_genome_windows,
-        windowTools.switch_active_window,
+        windowTools.list_genome_tabs,
+        windowTools.switch_genome_tab,
       ];
       const result = agentTools.map(tool => {
         const normalized = tool.parameters && !tool.inputSchema ? { ...tool, inputSchema: tool.parameters } : tool;
@@ -235,7 +241,7 @@ class ToolsIntegrator {
     const isAgentMode = this.server && this.server.mode === 'agent';
     const isAgentTool = toolName === 'codexomics_chat';
     const isWindowTool =
-      toolName === 'list_genome_windows' || toolName === 'switch_active_window' || toolName === 'run_on_windows';
+      toolName === 'list_genome_tabs' || toolName === 'switch_genome_tab' || toolName === 'run_on_tabs';
 
     if (isAgentMode && !isAgentTool && !isWindowTool) {
       console.log(`🤖 [Agent Mode] Routing '${toolName}' through codexomics_chat`);
@@ -493,14 +499,14 @@ class ToolsIntegrator {
       }
 
       // Multi-window management tools (server-side, no client delegation needed)
-      if (toolName === 'list_genome_windows') {
-        return this.executeListGenomeWindows();
+      if (toolName === 'list_genome_tabs') {
+        return this.executeListGenomeTabs();
       }
-      if (toolName === 'switch_active_window') {
-        return this.executeSwitchActiveWindow(parameters, clientId);
+      if (toolName === 'switch_genome_tab') {
+        return this.executeSwitchGenomeTab(parameters, clientId);
       }
-      if (toolName === 'run_on_windows') {
-        return await this.executeRunOnWindows(parameters, clientId);
+      if (toolName === 'run_on_tabs') {
+        return await this.executeRunOnTabs(parameters, clientId);
       }
 
       // Data manipulation tools
@@ -845,10 +851,10 @@ class ToolsIntegrator {
   }
 
   /**
-   * List all open genome browser windows (server-side, no client delegation)
+   * List all open genome tabs (server-side, no client delegation)
    */
-  executeListGenomeWindows() {
-    console.log(`[ToolsIntegrator] executeListGenomeWindows called`);
+  executeListGenomeTabs() {
+    console.log(`[ToolsIntegrator] executeListGenomeTabs called`);
     console.log(`[ToolsIntegrator] this.server: ${this.server ? 'exists' : 'null'}`);
     console.log(`[ToolsIntegrator] this.server.listWindows: ${this.server?.listWindows ? 'exists' : 'null'}`);
 
@@ -865,15 +871,15 @@ class ToolsIntegrator {
     console.log(`[ToolsIntegrator] listWindows returned: ${windows.length} windows`);
     return {
       success: true,
-      windowCount: windows.length,
-      windows: windows,
+      tabCount: windows.length,
+      tabs: windows,
     };
   }
 
   /**
    * Switch focus to a specific genome window (server-side, no client delegation)
    */
-  executeSwitchActiveWindow(parameters, clientId) {
+  executeSwitchGenomeTab(parameters, clientId) {
     const { windowId } = parameters;
     if (!windowId) {
       return { success: false, error: 'windowId parameter is required' };
@@ -959,7 +965,7 @@ class ToolsIntegrator {
    */
   isFanoutSafeTool(name) {
     if (!name) return false;
-    const EXCLUDE = new Set(['list_genome_windows', 'switch_active_window', 'run_on_windows', 'codexomics_chat']);
+    const EXCLUDE = new Set(['list_genome_tabs', 'switch_genome_tab', 'run_on_tabs', 'codexomics_chat']);
     if (EXCLUDE.has(name)) return false;
     return isReadOnlyToolName(name);
   }
@@ -988,13 +994,14 @@ class ToolsIntegrator {
    * independently (one failure does not abort the others), with bounded
    * concurrency. This is the primitive for simultaneous multi-genome analysis.
    */
-  async executeRunOnWindows(parameters, clientId) {
+  async executeRunOnTabs(parameters, clientId) {
     const innerTool = parameters?.tool;
     if (!innerTool) {
       return { success: false, error: 'Parameter "tool" is required (the read-only tool to run in each window).' };
     }
     if (
       !this.isFanoutSafeTool(innerTool) ||
+      parameters.parameters?.targetViewId !== undefined ||
       (innerTool === 'find_gene_by_name' && parameters.parameters?.navigate_to_gene === true)
     ) {
       return {
@@ -1023,7 +1030,7 @@ class ToolsIntegrator {
       const found = new Set(targets.map(w => w.windowId));
       const missing = requested.filter(id => !found.has(id));
       if (missing.length) {
-        return { success: false, error: `Unknown windowId(s): [${missing.join(', ')}]. Call list_genome_windows.` };
+        return { success: false, error: `Unknown windowId(s): [${missing.join(', ')}]. Call list_genome_tabs.` };
       }
     }
     if (!targets.length) {
@@ -1054,7 +1061,7 @@ class ToolsIntegrator {
     return {
       success: true,
       tool: innerTool,
-      windowCount: results.length,
+      tabCount: results.length,
       succeeded: results.filter(r => r.success).length,
       failed: results.filter(r => !r.success).length,
       results,

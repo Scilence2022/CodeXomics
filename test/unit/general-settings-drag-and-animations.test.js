@@ -48,7 +48,7 @@ describe('index.html settings ids', () => {
   it('gives each settings checkbox its own id', () => {
     expect(parsedIndex.querySelectorAll('#enableAnimations')).toHaveLength(1);
     expect(parsedIndex.querySelector('#enableAnimations').closest('#generalSettingsModal')).not.toBe(null);
-    expect(parsedIndex.querySelector('#tabHoverAnimations').closest('#tabSettingsModal')).not.toBe(null);
+    expect(parsedIndex.querySelector('#viewHoverAnimations').closest('#viewSettingsModal')).not.toBe(null);
   });
 
   it('groups the three drag settings in one section with distinct labels', () => {

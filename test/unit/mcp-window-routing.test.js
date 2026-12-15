@@ -116,7 +116,7 @@ describe('resolveInternalClientTarget (WebSocket path)', () => {
   });
 
   // Regression: focus must be read from the authoritative registry (mainWindowRegistry),
-  // the same source list_genome_windows uses — not the empty local windowRegistry cache.
+  // the same source list_genome_tabs uses — not the empty local windowRegistry cache.
   it('detects focus via the authoritative mainWindowRegistry when the local cache is empty', () => {
     ctx.internalClients.set('win_1', makeWsClient('win_1', 'ECOLI'));
     ctx.internalClients.set('win_2', makeWsClient('win_2', 'YEAST'));
@@ -132,7 +132,7 @@ describe('resolveInternalClientTarget (WebSocket path)', () => {
   it('falls back to the last activated window when nothing is focused (background automation)', () => {
     ctx.internalClients.set('win_1', makeWsClient('win_1', 'ECOLI'));
     ctx.internalClients.set('win_2', makeWsClient('win_2', 'YEAST'));
-    // No focus anywhere (app in background); switch_active_window set this.
+    // No focus anywhere (app in background); switch_genome_tab set this.
     ctx.activeWindowId = 'win_2';
     const { windowId } = ctx.resolveInternalClientTarget('codexomics_chat', null);
     expect(windowId).toBe('win_2');
@@ -235,7 +235,7 @@ describe('server initialize instructions (Layer 2)', () => {
   it('returns standing multi-window guidance', () => {
     const ctx = makeCtx();
     const text = ctx.getServerInstructions();
-    expect(text).toMatch(/list_genome_windows/);
+    expect(text).toMatch(/list_genome_tabs/);
     expect(text).toMatch(/windowId/);
     expect(text).toMatch(/expected_genome/);
   });
@@ -258,7 +258,7 @@ describe('tool schema decoration (Layer 2)', () => {
   });
 
   it('does not touch window-management or chat tools', () => {
-    for (const name of ['list_genome_windows', 'switch_active_window', 'codexomics_chat']) {
+    for (const name of ['list_genome_tabs', 'switch_genome_tab', 'codexomics_chat']) {
       const tool = { name, inputSchema: { type: 'object', properties: {} } };
       const out = decorate(tool);
       expect(out.inputSchema.properties.windowId).toBeUndefined();
@@ -305,8 +305,8 @@ describe('fan-out across windows (Layer 3)', () => {
       'delete_sequence',
       'add_annotation',
       'navigate_to_position',
-      'switch_active_window',
-      'run_on_windows',
+      'switch_genome_tab',
+      'run_on_tabs',
       'export_image',
       'create_track',
     ]) {
@@ -335,14 +335,14 @@ describe('fan-out across windows (Layer 3)', () => {
 
   it('rejects mutating inner tools', async () => {
     const ctx = makeFanoutCtx(async () => ({}));
-    const res = await ctx.executeRunOnWindows({ tool: 'delete_sequence' });
+    const res = await ctx.executeRunOnTabs({ tool: 'delete_sequence' });
     expect(res.success).toBe(false);
     expect(res.error).toMatch(/cannot be fanned out/i);
   });
 
   it('rejects an inner tool that does not exist', async () => {
     const ctx = makeFanoutCtx(async () => ({}));
-    const res = await ctx.executeRunOnWindows({ tool: 'get_unknown_thing' });
+    const res = await ctx.executeRunOnTabs({ tool: 'get_unknown_thing' });
     expect(res.success).toBe(false);
     expect(res.error).toMatch(/not found/i);
   });
@@ -352,9 +352,9 @@ describe('fan-out across windows (Layer 3)', () => {
       if (params.windowId === 'win_2') throw new Error('boom in yeast');
       return { matched: 3, windowId: params.windowId };
     });
-    const res = await ctx.executeRunOnWindows({ tool: 'search_features', parameters: { query: 'dnaA' } });
+    const res = await ctx.executeRunOnTabs({ tool: 'search_features', parameters: { query: 'dnaA' } });
     expect(res.success).toBe(true);
-    expect(res.windowCount).toBe(2);
+    expect(res.tabCount).toBe(2);
     expect(res.succeeded).toBe(1);
     expect(res.failed).toBe(1);
 
@@ -368,7 +368,7 @@ describe('fan-out across windows (Layer 3)', () => {
 
   it('errors on unknown windowIds in the restrict list', async () => {
     const ctx = makeFanoutCtx(async () => ({}));
-    const res = await ctx.executeRunOnWindows({ tool: 'search_features', windowIds: ['win_9'] });
+    const res = await ctx.executeRunOnTabs({ tool: 'search_features', windowIds: ['win_9'] });
     expect(res.success).toBe(false);
     expect(res.error).toMatch(/unknown windowid/i);
   });
@@ -379,7 +379,7 @@ describe('fan-out across windows (Layer 3)', () => {
       seen.push(params.windowId);
       return { ok: true };
     });
-    await ctx.executeRunOnWindows({ tool: 'search_features', parameters: { windowId: 'win_bogus' } });
+    await ctx.executeRunOnTabs({ tool: 'search_features', parameters: { windowId: 'win_bogus' } });
     expect(seen.sort()).toEqual(['win_1', 'win_2']);
   });
 });

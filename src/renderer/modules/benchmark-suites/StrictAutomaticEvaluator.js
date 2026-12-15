@@ -43,7 +43,7 @@ class StrictAutomaticEvaluator {
       database: ['dbName', 'databaseName'],
       dbName: ['database', 'databaseName'],
       databaseName: ['database', 'dbName'],
-      tabIndex: ['index', 'tab'],
+      viewIndex: ['index', 'view'],
       sequence: ['primerSequence', 'dna'],
       primerSequence: ['sequence'],
       dna: ['sequence'],
@@ -99,7 +99,7 @@ class StrictAutomaticEvaluator {
     // the tool schema accepts alternative keys for the same concept, any
     // concrete alternative satisfies the requirement.
     this.completionParameterAlternatives = {
-      switch_to_tab: { tabId: ['tabName', 'tabIndex'] },
+      switch_to_view: { viewId: ['viewName', 'viewIndex'] },
       blast_create_quick_db_for_current_genome: { dbName: ['genomeName'] },
       // navigate_to_position documents both spellings: `position` centers a
       // 2kb window, and a start-only call centers the same way. A schema-valid
@@ -769,9 +769,9 @@ class StrictAutomaticEvaluator {
       for (const mismatch of mismatches) {
         if (mismatch.reason !== 'missing') continue;
         // A context placeholder ("<current_chromosome>") or a cross-round
-        // reference ("{open_new_tab.tab_id}") does not have to be spelled out
+        // reference ("{open_new_view.view_id}") does not have to be spelled out
         // when the observed call is schema-valid and resolves the same concept
-        // through an alternative key (tab_index, genomeName, ...).
+        // through an alternative key (view_index, genomeName, ...).
         const requiredPrimerField =
           toolName === 'save_primer' &&
           ['sequence', 'chromosome', 'start', 'end', 'strand'].includes(this.normalizeParameterKey(mismatch.parameter));
@@ -955,30 +955,30 @@ class StrictAutomaticEvaluator {
     return { id, start, end };
   }
 
-  static getTabEffect(execution) {
+  static getViewEffect(execution) {
     if (execution?.success !== true) return null;
-    if (execution.tabEffect) return execution.tabEffect;
+    if (execution.viewEffect) return execution.viewEffect;
     const result = execution.result;
     const name = execution.tool_name ?? execution.tool ?? execution.toolName;
     if (!result || typeof result !== 'object') return null;
-    if (name === 'open_new_tab') {
-      return { tabId: result.tabId ?? result.tab_id, previousTabId: result.previous_tab_id };
+    if (name === 'open_new_view') {
+      return { viewId: result.viewId ?? result.view_id, previousViewId: result.previous_view_id };
     }
-    if (name === 'switch_to_tab') return { tabId: result.tab_id };
-    if (name === 'close_tab') return { tabId: result.closed_tab_id, activeTabId: result.active_tab_id };
+    if (name === 'switch_to_view') return { viewId: result.view_id };
+    if (name === 'close_view') return { viewId: result.closed_view_id, activeViewId: result.active_view_id };
     return null;
   }
 
-  verifyTabLifecycle(calls, matches) {
+  verifyViewLifecycle(calls, matches) {
     if (matches.length !== 3 || matches.some(match => !match.callObserved)) return false;
-    const [opened, switched, closed] = matches.map(match => calls[match.actualIndex].tabEffect);
+    const [opened, switched, closed] = matches.map(match => calls[match.actualIndex].viewEffect);
     return (
-      typeof opened?.tabId === 'string' &&
-      typeof opened.previousTabId === 'string' &&
-      opened.tabId !== opened.previousTabId &&
-      opened.tabId === switched?.tabId &&
-      opened.tabId === closed?.tabId &&
-      opened.previousTabId === closed.activeTabId
+      typeof opened?.viewId === 'string' &&
+      typeof opened.previousViewId === 'string' &&
+      opened.viewId !== opened.previousViewId &&
+      opened.viewId === switched?.viewId &&
+      opened.viewId === closed?.viewId &&
+      opened.previousViewId === closed.activeViewId
     );
   }
 
@@ -1003,7 +1003,7 @@ class StrictAutomaticEvaluator {
         call?.status || (executionSuccess === true ? 'completed' : executionSuccess === false ? 'failed' : 'unknown'),
       source,
       callId: call?.id || call?.call_id || call?.tool_call_id || null,
-      tabEffect: call?.tabEffect || null,
+      viewEffect: call?.viewEffect || null,
     };
   }
 
@@ -1060,7 +1060,7 @@ class StrictAutomaticEvaluator {
       call.executed = true;
       call.executionSuccess = this.getExecutionSuccess(execution, true);
       call.executionError = execution?.error || null;
-      call.tabEffect = StrictAutomaticEvaluator.getTabEffect(execution);
+      call.viewEffect = StrictAutomaticEvaluator.getViewEffect(execution);
       call.success = call.executionSuccess;
       call.status =
         execution?.status ||
@@ -1085,7 +1085,7 @@ class StrictAutomaticEvaluator {
     const expected = test?.expectedResult || {};
     if (Array.isArray(expected.tool_sequence)) return expected.tool_sequence;
     if (!expected.tool_name) return [];
-    const repeatedCount = Number(expected.expectedCallCount ?? expected.expectedTabsIncrease ?? 1);
+    const repeatedCount = Number(expected.expectedCallCount ?? expected.expectedViewsIncrease ?? 1);
     if (Number.isInteger(repeatedCount) && repeatedCount > 1) {
       return Array.from({ length: repeatedCount }, () => expected.tool_name);
     }
@@ -1163,7 +1163,7 @@ class StrictAutomaticEvaluator {
     expectedParameters,
     completionAlternatives = {},
     useExecutionEvidence = false,
-    verifyTabLifecycle = false
+    verifyViewLifecycle = false
   ) {
     const compare = (call, expectedIndex) => {
       const name = this.normalizeToolName(call.tool_name);
@@ -1171,8 +1171,8 @@ class StrictAutomaticEvaluator {
         ? completionAlternatives[name]
         : expectedParameters[expectedIndex] || {};
       let parameters = call.parameters;
-      if (verifyTabLifecycle && name === 'switch_to_tab' && call.tabEffect?.tabId) {
-        parameters = { ...parameters, tab_id: call.tabEffect.tabId };
+      if (verifyViewLifecycle && name === 'switch_to_view' && call.viewEffect?.viewId) {
+        parameters = { ...parameters, view_id: call.viewEffect.viewId };
       }
       const id = parameters?.id;
       if (
@@ -1328,7 +1328,7 @@ class StrictAutomaticEvaluator {
       expectedParameters,
       this.getCompletionAlternatives(test),
       assessmentMode === 'completion',
-      test.expectedResult?.verifyTabLifecycle === true
+      test.expectedResult?.verifyViewLifecycle === true
     );
     const parameterMatches = argumentMatches.filter(match => match.parametersMatch).length;
     const schemaChecks = calls.map(call => this.validateObservedCall(call));
@@ -1380,7 +1380,7 @@ class StrictAutomaticEvaluator {
 
     const exactSequence = this.completionMode ? sequence.matchedCount === expectedTools.length : sequence.exact;
     const stateVerified =
-      test.expectedResult?.verifyTabLifecycle !== true || this.verifyTabLifecycle(calls, argumentMatches);
+      test.expectedResult?.verifyViewLifecycle !== true || this.verifyViewLifecycle(calls, argumentMatches);
     const argumentsExact = expectedTools.length > 0 && parameterMatches === expectedTools.length && stateVerified;
     const schemasExact = calls.length > 0 && schemaValidCount === calls.length;
     const executionExact =
@@ -1439,7 +1439,7 @@ class StrictAutomaticEvaluator {
     errors.push(...this.formatArgumentErrors(argumentMatches, calls));
     if (!stateVerified) {
       errors.push(
-        'Tab outcomes do not verify switching to and closing the newly opened tab, then returning to the original tab'
+        'View outcomes do not verify switching to and closing the newly opened view, then returning to the original view'
       );
     }
     schemaChecks.forEach((check, index) => {

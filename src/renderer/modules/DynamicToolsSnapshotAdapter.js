@@ -828,7 +828,7 @@ class DynamicToolsSnapshotAdapter {
       );
       if (!shorthandMatch) return false;
       const hasNonGeneTarget =
-        /\b(?:all|every|multiple|primers?|themes?|styles?|modes?|models?|providers?|options?|items?|tabs?|tracks?|files?|regions?|sequences?|annotations?|features?|chromosomes?|positions?|colou?rs?|accents?|presets?|dna|rna|proteins?)\b/i.test(
+        /\b(?:all|every|multiple|primers?|themes?|styles?|modes?|models?|providers?|options?|items?|views?|tabs?|tracks?|files?|regions?|sequences?|annotations?|features?|chromosomes?|positions?|colou?rs?|accents?|presets?|dna|rna|proteins?)\b/i.test(
           originalQueryText
         );
       return !hasNonGeneTarget && /[A-Z0-9]/.test(shorthandMatch[1].substring(1));
@@ -846,7 +846,7 @@ class DynamicToolsSnapshotAdapter {
     }
 
     const isNonGeneSelection =
-      /\b(?:select|choose|use|switch\s+to)\b[\s\S]*?\b(?:genes?|primers?|themes?|styles?|modes?|models?|providers?|options?|items?|tabs?|tracks?|files?|regions?|sequences?|annotations?|features?|chromosomes?|positions?|colou?rs?|accents?|presets?)\b/.test(
+      /\b(?:select|choose|use|switch\s+to)\b[\s\S]*?\b(?:genes?|primers?|themes?|styles?|modes?|models?|providers?|options?|items?|views?|tabs?|tracks?|files?|regions?|sequences?|annotations?|features?|chromosomes?|positions?|colou?rs?|accents?|presets?)\b/.test(
         queryText
       ) ||
       /\b(?:themes?|styles?|modes?|models?|providers?|colou?rs?|accents?|presets?)\b[\s\S]*?\b(?:select|choose|use|switch)\b/.test(
@@ -988,9 +988,9 @@ class DynamicToolsSnapshotAdapter {
       properties: { ...(baseParameters.properties || {}) },
     };
     const WINDOW_ROUTING_EXCLUDED = new Set([
-      'list_genome_windows',
-      'switch_active_window',
-      'run_on_windows',
+      'list_genome_tabs',
+      'switch_genome_tab',
+      'run_on_tabs',
       'list_skills',
       'get_skill',
       'list_available_tools',
@@ -1006,7 +1006,7 @@ class DynamicToolsSnapshotAdapter {
         parameters.properties.windowId = {
           type: 'string',
           description:
-            'Optional. Target a specific open genome window by its windowId (from Current Context or list_genome_windows). Required for mutating tools when multiple genomes are in scope.',
+            'Optional. Target a specific open genome tab by its windowId (from Current Context or list_genome_tabs). Required for mutating tools when multiple genomes are in scope.',
         };
       }
       if (!parameters.properties.expected_genome) {
@@ -1402,9 +1402,9 @@ class DynamicToolsSnapshotAdapter {
       });
       workspaceSection =
         `\n- Workspace Chat Scope: ${scopeLabel}\n` +
-        `- Open Genome Windows (${workspaceWindows.length}):\n${windowLines.join('\n')}\n` +
-        `- Multi-Genome Rules: Pass \`windowId\` (and optional \`expected_genome\`) on genome tools to target a specific window, ` +
-        `or use \`run_on_windows\` to run any read-only tool across multiple windows in parallel. ` +
+        `- Open Genome Tabs (${workspaceWindows.length}):\n${windowLines.join('\n')}\n` +
+        `- Multi-Genome Rules: Pass \`windowId\` (and optional \`expected_genome\`) on genome tools to target a specific genome tab, ` +
+        `or use \`run_on_tabs\` to run any read-only tool across multiple genome tabs in parallel. ` +
         `When multiple genomes are in scope, never run a mutating or navigation tool without an explicit \`windowId\`.`;
     }
 
@@ -1611,7 +1611,7 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
     const multiGenomeMode = this.isMultiGenomeContext(context);
     if (multiGenomeMode) {
       const selectedNames = new Set(selectedTools.map(tool => tool.name));
-      for (const multiToolName of ['run_on_windows', 'list_genome_windows']) {
+      for (const multiToolName of ['run_on_tabs', 'list_genome_tabs']) {
         if (selectedNames.has(multiToolName)) continue;
         const candidate = this.toolsByName.get(multiToolName);
         if (candidate) {

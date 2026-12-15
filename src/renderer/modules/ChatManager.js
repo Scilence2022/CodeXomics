@@ -9,7 +9,7 @@ const chatModules =
         ToolExecutionLookup: require('./chat/services/ToolExecutionLookup'),
         WorkspaceFileService: require('./chat/services/WorkspaceFileService'),
         ToolCatalogView: require('./chat/services/ToolCatalogView'),
-        ChatTabService: require('./chat/services/ChatTabService'),
+        ChatViewService: require('./chat/services/ChatViewService'),
         FeatureSearchService: require('./chat/services/FeatureSearchService'),
         ChatExportService: require('./chat/services/ChatExportService'),
         ChatPanelLayout: require('./chat/services/ChatPanelLayout'),
@@ -1459,7 +1459,7 @@ class ChatManager {
   }
 
   /**
-   * Resolve which windowIds `run_on_windows` should target when the model omits `windowIds`.
+   * Resolve which windowIds `run_on_tabs` should target when the model omits `windowIds`.
    */
   resolveScopedWindowIds(explicitWindowIds = null) {
     if (Array.isArray(explicitWindowIds) && explicitWindowIds.length > 0) {
@@ -1658,7 +1658,7 @@ class ChatManager {
         // give clear guidance when multiple genomes are open.
         if (multiGenomeScope && !explicitWindowId && /Ambiguous target/i.test(response?.error || '')) {
           throw new Error(
-            `${response.error} Tip: pass windowId for one genome, or use run_on_windows to query all scoped genomes in parallel.`
+            `${response.error} Tip: pass windowId for one genome, or use run_on_tabs to query all scoped genomes in parallel.`
           );
         }
         throw new Error(response?.error || `Failed to execute '${toolName}' via workspace gateway`);
@@ -2470,16 +2470,16 @@ class ChatManager {
     };
   }
 
-  openNewTab(params) {
-    return chatModules.ChatTabService.openNewTab(this, params);
+  openNewView(params) {
+    return chatModules.ChatViewService.openNewView(this, params);
   }
 
-  closeTab(params) {
-    return chatModules.ChatTabService.closeTab(params);
+  closeView(params) {
+    return chatModules.ChatViewService.closeView(params);
   }
 
-  switchToTab(params) {
-    return chatModules.ChatTabService.switchToTab(params);
+  switchToView(params) {
+    return chatModules.ChatViewService.switchToView(params);
   }
 
   searchFeatures(params) {
@@ -2626,48 +2626,36 @@ class ChatManager {
           }
         : null,
 
-      // Enhanced: Add open tabs information
-      openTabs: this.getOpenTabsInfo(),
+      // Enhanced: Add open views information
+      openViews: this.getOpenViewsInfo(),
     };
 
     console.log('ChatManager getCurrentState - final state:', state);
     return state;
   }
 
-  /**
-   * Get information about all open tabs
-   * @returns {Array} Array of tab objects with id, title, position, chromosome, and isActive
-   */
-  getOpenTabsInfo() {
-    try {
-      if (!this.app?.tabManager?.tabs) {
-        return [];
-      }
+  getOpenViewsInfo() {
+    const manager = this.app?.viewManager;
+    if (!manager) return [];
+    return Array.from(manager.views.keys(), (viewId, index) => {
+      const state = manager.viewStates.get(viewId);
+      const isActive = viewId === manager.activeViewId;
+      const source = isActive ? this.app : state;
+      const position = source?.currentPosition;
+      return {
+        viewId,
+        index,
+        title: state?.title || viewId,
+        chromosome: source?.currentChromosome ?? null,
+        position: position ? { start: position.start, end: position.end } : null,
+        isActive,
+      };
+    });
+  }
 
-      const activeTabId = this.app.tabManager.activeTabId;
-      const tabs = [];
-
-      for (const [tabId, tabState] of this.app.tabManager.tabs.entries()) {
-        tabs.push({
-          id: tabId,
-          title: tabState.title || `Tab ${tabId}`,
-          chromosome: tabState.chromosome || this.app.currentChromosome,
-          position: tabState.position
-            ? {
-                start: tabState.position.start,
-                end: tabState.position.end,
-              }
-            : null,
-          isActive: tabId === activeTabId,
-          index: tabs.length,
-        });
-      }
-
-      return tabs;
-    } catch (error) {
-      console.warn('Error getting open tabs info:', error);
-      return [];
-    }
+  listViews() {
+    const views = this.getOpenViewsInfo();
+    return { success: true, views, count: views.length, activeViewId: this.app?.viewManager?.activeViewId ?? null };
   }
 
   async getSequence(params) {
@@ -7704,7 +7692,10 @@ TOOL AVAILABILITY:
         'jump_to_gene',
         'navigate_to_position',
         'search_by_position',
-        'open_new_tab',
+        'list_views',
+        'open_new_view',
+        'switch_to_view',
+        'close_view',
         'zoom_in',
         'zoom_out',
         'save_view_state',
@@ -7721,9 +7712,9 @@ TOOL AVAILABILITY:
         'select_sequence_region',
         'get_current_region_details',
         'get_sequence_selection',
-        'list_genome_windows',
-        'switch_active_window',
-        'run_on_windows',
+        'list_genome_tabs',
+        'switch_genome_tab',
+        'run_on_tabs',
       ],
       'SEQUENCE ANALYSIS': [
         'get_coding_sequence',
@@ -7955,9 +7946,10 @@ ${coreTools}
 
       // Navigation and state tools
       navigate_to_position: () => this.navigateToPosition(parameters),
-      open_new_tab: () => this.openNewTab(parameters),
-      close_tab: () => this.closeTab(parameters),
-      switch_to_tab: () => this.switchToTab(parameters),
+      list_views: () => this.listViews(),
+      open_new_view: () => this.openNewView(parameters),
+      close_view: () => this.closeView(parameters),
+      switch_to_view: () => this.switchToView(parameters),
       search_features: () => this.searchFeatures(parameters),
       get_current_state: () => this.getCurrentState(parameters),
       get_current_region: () => this.executeMicrobeFunction('getCurrentRegion', parameters),
@@ -8124,9 +8116,9 @@ ${coreTools}
       pan_right: () => this.panRight(parameters),
 
       // Multi-window management tools (IPC-based, no MCP server required)
-      list_genome_windows: () => this.listGenomeWindows(parameters),
-      switch_active_window: () => this.switchActiveWindow(parameters),
-      run_on_windows: () => this.runOnWindows(parameters),
+      list_genome_tabs: () => this.listGenomeTabs(parameters),
+      switch_genome_tab: () => this.switchGenomeTab(parameters),
+      run_on_tabs: () => this.runOnTabs(parameters),
 
       // Task management tools
       add_task: () => this.addTask(parameters),
@@ -8209,16 +8201,16 @@ ${coreTools}
     return chatModules.ChatWindowCommands.panRight(this, parameters);
   }
 
-  listGenomeWindows(parameters) {
-    return chatModules.ChatWindowCommands.listGenomeWindows(this, parameters);
+  listGenomeTabs(parameters) {
+    return chatModules.ChatWindowCommands.listGenomeTabs(this, parameters);
   }
 
-  switchActiveWindow(parameters) {
-    return chatModules.ChatWindowCommands.switchActiveWindow(parameters);
+  switchGenomeTab(parameters) {
+    return chatModules.ChatWindowCommands.switchGenomeTab(parameters);
   }
 
-  runOnWindows(parameters) {
-    return chatModules.ChatWindowCommands.runOnWindows(this, parameters);
+  runOnTabs(parameters) {
+    return chatModules.ChatWindowCommands.runOnTabs(this, parameters);
   }
 
   async manageProject(parameters = {}) {
@@ -8356,7 +8348,7 @@ AVAILABLE TOOLS SUMMARY:
 - MCP Tools: ${context.genomeBrowser.toolSources.mcp}
 
 KEY TOOLS BY CATEGORY:
-Navigation & State: navigate_to_position, get_current_state, jump_to_gene, zoom_to_gene, select_gene, select_sequence_region, open_new_tab, save_view_state, restore_view_state
+Navigation & State: navigate_to_position, get_current_state, jump_to_gene, zoom_to_gene, select_gene, select_sequence_region, list_genome_tabs, switch_genome_tab, run_on_tabs, list_views, open_new_view, switch_to_view, close_view, save_view_state, restore_view_state
 Search & Discovery: search_features, find_gene_by_name, search_sequence_motif
 Sequence Analysis: get_sequence, translate_dna, compute_gc, reverse_complement
 Advanced Analysis: predict_promoter, find_restriction_sites
@@ -8703,7 +8695,13 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       'jump_to_gene',
       'select_gene',
       'select_sequence_region',
-      'open_new_tab',
+      'list_genome_tabs',
+      'switch_genome_tab',
+      'run_on_tabs',
+      'list_views',
+      'open_new_view',
+      'switch_to_view',
+      'close_view',
       'scroll_left',
       'scroll_right',
       'zoom_in',

@@ -140,8 +140,8 @@ const toolInfo = `📚 Available Tools (Full List):
 - find_pathway_genes: Find pathway-associated genes
 
 🪟 Multi-Window Management:
-- list_genome_windows: List all open CodeXomics windows
-- switch_active_window: Focus a specific window by ID
+- list_genome_tabs: List all open CodeXomics windows
+- switch_genome_tab: Focus a specific window by ID
 
 🔗 Connection Info:
 - Protocol: JSON-RPC 2.0 (Claude MCP Standard)

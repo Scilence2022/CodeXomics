@@ -155,7 +155,7 @@ Tool modules live under `src/mcp-tools/`:
 - primer
 - annotation
 
-Tools mode filters the MCP list by the authenticated key's permissions. Agent mode exposes only `codexomics_chat`, `list_genome_windows`, and `switch_active_window`. Use the Electron listener for tools that need genome state. [MCP Server Guide](../user-guides/MCP_SERVER_GUIDE.md)
+Tools mode filters the MCP list by the authenticated key's permissions. Agent mode exposes only `codexomics_chat`, `list_genome_tabs`, and `switch_genome_tab`. Use the Electron listener for tools that need genome state. [MCP Server Guide](../user-guides/MCP_SERVER_GUIDE.md)
 
 ### Tool Entry Points
 

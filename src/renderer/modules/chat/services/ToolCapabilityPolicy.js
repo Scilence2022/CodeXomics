@@ -57,8 +57,9 @@ class ToolCapabilityPolicy {
 
       ui_operations: {
         tools: [
-          'close_tab',
-          'switch_tab',
+          'close_view',
+          'switch_to_view',
+          'switch_genome_tab',
           'create_annotation',
           'update_annotation',
           'merge_gene_research_report',
@@ -96,7 +97,7 @@ class ToolCapabilityPolicy {
       },
 
       repeatable_ui_operations: {
-        tools: ['open_new_tab'],
+        tools: ['open_new_view'],
         policy: 'bounded_repeat',
       },
 
@@ -110,8 +111,13 @@ class ToolCapabilityPolicy {
         policy: 'parameter_based',
       },
 
-      multi_window_operations: {
-        tools: ['run_on_windows'],
+      navigation_inventory: {
+        tools: ['list_views', 'list_genome_tabs'],
+        policy: 'always_allowed',
+      },
+
+      multi_tab_operations: {
+        tools: ['run_on_tabs'],
         policy: 'parameter_based',
       },
 

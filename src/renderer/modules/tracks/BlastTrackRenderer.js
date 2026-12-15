@@ -235,8 +235,8 @@ class BlastTrackRenderer {
         if (trackRenderer.genomeBrowser.genomeNavigationBar) {
           trackRenderer.genomeBrowser.genomeNavigationBar.update();
         }
-        if (trackRenderer.genomeBrowser.tabManager) {
-          trackRenderer.genomeBrowser.tabManager.updateCurrentTabPosition(chromosome, newStart + 1, newEnd, {
+        if (trackRenderer.genomeBrowser.viewManager) {
+          trackRenderer.genomeBrowser.viewManager.updateCurrentViewPosition(chromosome, newStart + 1, newEnd, {
             source: 'navigation',
           });
         }

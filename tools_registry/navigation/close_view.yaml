@@ -1,0 +1,130 @@
+name: 'close_view'
+description: 'Close a specific view in the browser interface by view ID, name, or index position. If no parameters are provided, the tool will close the currently active view page. Cannot close the last remaining view.'
+version: '1.0.0'
+author: 'CodeXomics'
+category: 'navigation'
+intent: 'view_management'
+priority: 1
+keywords: ['close', 'view', 'remove', 'delete', 'dismiss']
+aliases: ['remove_view', 'delete_view', 'dismiss_view']
+enabled: true
+
+parameters:
+  type: object
+  properties:
+    view_id:
+      type: 'string'
+      description: 'The unique identifier of the view to close'
+      example: 'view_12345'
+    view_name:
+      type: 'string'
+      description: 'The name/title of the view to close (supports partial matching)'
+      example: 'Genome Browser'
+    view_index:
+      type: 'integer'
+      description: 'The zero-based index position of the view to close'
+      minimum: 0
+      example: 1
+    clientId:
+      type: 'string'
+      description: 'Optional client identifier for the request'
+      example: 'browser_client_001'
+
+responses:
+  success:
+    type: 'object'
+    properties:
+      success:
+        type: 'boolean'
+        example: true
+      message:
+        type: 'string'
+        example: 'Successfully closed view'
+      closed_view_id:
+        type: 'string'
+        example: 'view_12345'
+      closed_view_title:
+        type: 'string'
+        example: 'Genome Browser'
+      remaining_views:
+        type: 'integer'
+        example: 3
+  error:
+    type: 'object'
+    properties:
+      success:
+        type: 'boolean'
+        example: false
+      error:
+        type: 'string'
+        example: 'View not found'
+
+usage_examples:
+  - description: 'Close view by ID'
+    input:
+      view_id: 'view_12345'
+    expected_output:
+      success: true
+      message: 'Successfully closed view'
+      closed_view_id: 'view_12345'
+      closed_view_title: 'Genome Browser'
+      remaining_views: 3
+
+  - description: 'Close view by name'
+    input:
+      view_name: 'Genome Browser'
+    expected_output:
+      success: true
+      message: 'Successfully closed view'
+      closed_view_id: 'view_12345'
+      closed_view_title: 'Genome Browser'
+      remaining_views: 3
+
+  - description: 'Close view by index'
+    input:
+      view_index: 1
+    expected_output:
+      success: true
+      message: 'Successfully closed view'
+      closed_view_id: 'view_67890'
+      closed_view_title: 'Data Analysis'
+      remaining_views: 3
+
+  - description: 'Close currently active view (no parameters provided)'
+    input: {}
+    expected_output:
+      success: true
+      message: 'Successfully closed view'
+      closed_view_id: 'view_active_id'
+      closed_view_title: 'Genome Browser'
+      remaining_views: 2
+
+error_handling:
+  - condition: 'View ID not found'
+    response:
+      success: false
+      error: "View with ID 'view_12345' not found"
+
+  - condition: 'View name not found'
+    response:
+      success: false
+      error: "No view found matching name 'Unknown View'"
+
+  - condition: 'View index out of range'
+    response:
+      success: false
+      error: 'View index 5 is out of range (0-2)'
+
+  - condition: 'Cannot close last view'
+    response:
+      success: false
+      error: 'Cannot close the last remaining view'
+
+integration:
+  mcp_tools: true
+  dynamic_registry: true
+  builtin_tools: true
+
+compatibility:
+  min_version: '1.0.0'
+  platforms: ['desktop', 'web']

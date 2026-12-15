@@ -19,10 +19,10 @@ class ToolDefinitionCreator {
   getAllToolDefinitions() {
     return {
       // Navigation Tools
-      open_new_tab: {
+      open_new_view: {
         category: 'navigation',
-        description: 'Open a new tab window for parallel genome analysis',
-        keywords: ['new', 'tab', 'window', 'parallel', 'analysis'],
+        description: 'Open another view within the current genome tab',
+        keywords: ['new', 'view', 'position', 'parallel', 'analysis'],
         priority: 1,
       },
       search_features: {

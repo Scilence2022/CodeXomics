@@ -712,24 +712,24 @@
         </div>
       </header>
 
-      <!-- Tab Bar -->
-      <div class="tab-bar" id="tabBar">
-        <div class="tab-container" id="tabContainer">
-          <!-- Tabs will be dynamically added here -->
+      <!-- Genome views -->
+      <div class="view-bar" id="viewBar">
+        <div class="view-container" id="viewContainer">
+          <!-- Views will be dynamically added here -->
         </div>
         <button
-          class="new-tab-button"
-          id="newTabButton"
-          title="New Genome Analysis"
-          data-i18n-title="common:workspace.newTab"
+          class="new-view-button"
+          id="newViewButton"
+          title="New View"
+          data-i18n-title="common:workspace.newView"
         >
           <i class="fas fa-plus"></i>
         </button>
         <button
-          class="tab-settings-button"
-          id="tabSettingsButton"
-          title="Tab Settings"
-          data-i18n-title="common:workspace.tabSettings"
+          class="view-settings-button"
+          id="viewSettingsButton"
+          title="View Settings"
+          data-i18n-title="common:workspace.viewSettings"
         >
           <i class="fas fa-cog"></i>
         </button>
@@ -7332,11 +7332,11 @@ Supported formats:
       </div>
     </div>
 
-    <!-- Tab Settings Modal -->
-    <div id="tabSettingsModal" class="modal">
-      <div class="modal-content tab-settings-modal resizable" data-min-width="480" data-min-height="420">
+    <!-- View Settings Modal -->
+    <div id="viewSettingsModal" class="modal">
+      <div class="modal-content view-settings-modal resizable" data-min-width="480" data-min-height="420">
         <div class="modal-header">
-          <h3 data-i18n-copy><i class="fas fa-cog"></i> Tab Behavior Settings</h3>
+          <h3 data-i18n-copy><i class="fas fa-cog"></i> View Behavior Settings</h3>
           <div class="modal-controls">
             <button class="reset-position-btn" title="Reset Position &amp; Size" data-i18n-copy-attrs="title">
               <i class="fas fa-crosshairs"></i>
@@ -7346,40 +7346,40 @@ Supported formats:
         </div>
 
         <div
-          class="tab-settings-nav"
+          class="view-settings-nav"
           role="tablist"
-          aria-label="Tab behavior settings sections"
+          aria-label="View behavior settings sections"
           data-i18n-copy-attrs="aria-label"
         >
           <button
             type="button"
-            class="tab-settings-nav-btn active"
+            class="view-settings-nav-btn active"
             data-pane="cache"
             role="tab"
             aria-selected="true"
-            aria-controls="tabSettingsPaneCache"
+            aria-controls="viewSettingsPaneCache"
             data-i18n-copy
           >
             <i class="fas fa-memory"></i> Caching
           </button>
           <button
             type="button"
-            class="tab-settings-nav-btn"
+            class="view-settings-nav-btn"
             data-pane="indicator"
             role="tab"
             aria-selected="false"
-            aria-controls="tabSettingsPaneIndicator"
+            aria-controls="viewSettingsPaneIndicator"
             data-i18n-copy
           >
             <i class="fas fa-map-marker-alt"></i> Position Indicator
           </button>
           <button
             type="button"
-            class="tab-settings-nav-btn"
+            class="view-settings-nav-btn"
             data-pane="track"
             role="tab"
             aria-selected="false"
-            aria-controls="tabSettingsPaneTrack"
+            aria-controls="viewSettingsPaneTrack"
             data-i18n-copy
           >
             <i class="fas fa-dna"></i> Track Styling
@@ -7388,25 +7388,25 @@ Supported formats:
 
         <div class="modal-body">
           <div
-            class="settings-section tab-settings-pane active"
-            id="tabSettingsPaneCache"
+            class="settings-section view-settings-pane active"
+            id="viewSettingsPaneCache"
             data-pane="cache"
             role="tabpanel"
           >
-            <h4 data-i18n-copy><i class="fas fa-memory"></i> Tab Rendering Cache</h4>
+            <h4 data-i18n-copy><i class="fas fa-memory"></i> View Rendering Cache</h4>
             <p class="help-text" data-i18n-copy>
-              Keeps the rendered tracks of a tab in memory so switching back to it is instant instead of re-drawing
+              Keeps the rendered tracks of a view in memory so switching back to it is instant instead of re-drawing
               every track.
             </p>
 
             <div class="setting-item">
               <div class="setting-label">
-                <label for="tabCacheEnabled" data-i18n-copy>Enable Tab Caching</label>
-                <p class="setting-description" data-i18n-copy>Reuse the rendered view when switching back to a tab</p>
+                <label for="viewCacheEnabled" data-i18n-copy>Enable View Caching</label>
+                <p class="setting-description" data-i18n-copy>Reuse the rendered view when switching back to a view</p>
               </div>
               <div class="setting-control">
                 <label class="switch">
-                  <input type="checkbox" id="tabCacheEnabled" checked />
+                  <input type="checkbox" id="viewCacheEnabled" checked />
                   <span class="slider"></span>
                 </label>
               </div>
@@ -7414,12 +7414,12 @@ Supported formats:
 
             <div class="setting-item" id="cacheSettingsGroup">
               <div class="setting-label">
-                <label for="maxCacheSize" data-i18n-copy>Maximum Cached Tabs</label>
+                <label for="maxCacheSize" data-i18n-copy>Maximum Cached Views</label>
                 <p class="setting-description" data-i18n-copy>Between 1 and 20. Higher values use more memory.</p>
               </div>
               <div class="setting-control">
                 <input type="number" id="maxCacheSize" min="1" max="20" value="10" class="form-control number-input" />
-                <span class="input-suffix" data-i18n-copy>tabs</span>
+                <span class="input-suffix" data-i18n-copy>views</span>
               </div>
             </div>
 
@@ -7444,8 +7444,8 @@ Supported formats:
               <div class="setting-control">
                 <div id="cacheStats" class="cache-stats">
                   <div class="stat-item">
-                    <span class="stat-label" data-i18n-copy>Cached tabs</span>
-                    <span class="stat-value" id="cachedTabsCount">0</span>
+                    <span class="stat-label" data-i18n-copy>Cached views</span>
+                    <span class="stat-value" id="cachedViewsCount">0</span>
                   </div>
                   <div class="stat-item">
                     <span class="stat-label" data-i18n-copy>Usage</span>
@@ -7455,7 +7455,7 @@ Supported formats:
                     <span class="stat-label" data-i18n-copy>Oldest entry</span>
                     <span class="stat-value" id="cacheOldestEntry">—</span>
                   </div>
-                  <button id="clearTabCacheBtn" class="btn btn-sm btn-secondary" data-i18n-copy>
+                  <button id="clearViewCacheBtn" class="btn btn-sm btn-secondary" data-i18n-copy>
                     <i class="fas fa-trash"></i> Clear Cache
                   </button>
                 </div>
@@ -7465,14 +7465,14 @@ Supported formats:
 
           <!-- Position Indicator Settings Section -->
           <div
-            class="settings-section tab-settings-pane"
-            id="tabSettingsPaneIndicator"
+            class="settings-section view-settings-pane"
+            id="viewSettingsPaneIndicator"
             data-pane="indicator"
             role="tabpanel"
           >
             <h4 data-i18n-copy><i class="fas fa-map-marker-alt"></i> Position Indicator Appearance</h4>
             <p class="help-text" data-i18n-copy>
-              Customize the marker drawn on each tab button to show where in the genome that tab is browsing.
+              Customize the marker drawn on each view button to show where in the genome that view is browsing.
             </p>
 
             <div class="setting-item">
@@ -7529,7 +7529,7 @@ Supported formats:
           </div>
 
           <!-- Chromosome Track Settings Section -->
-          <div class="settings-section tab-settings-pane" id="tabSettingsPaneTrack" data-pane="track" role="tabpanel">
+          <div class="settings-section view-settings-pane" id="viewSettingsPaneTrack" data-pane="track" role="tabpanel">
             <h4 data-i18n-copy><i class="fas fa-dna"></i> Chromosome Track Styling</h4>
             <p class="help-text" data-i18n-copy>
               Customize the miniature chromosome track that hosts the position indicator.
@@ -7585,12 +7585,12 @@ Supported formats:
 
             <div class="setting-item">
               <div class="setting-label">
-                <label for="tabHoverAnimations" data-i18n-copy>Enable Hover Animations</label>
+                <label for="viewHoverAnimations" data-i18n-copy>Enable Hover Animations</label>
                 <p class="setting-description" data-i18n-copy>Animate indicators on hover</p>
               </div>
               <div class="setting-control">
                 <label class="switch">
-                  <input type="checkbox" id="tabHoverAnimations" checked />
+                  <input type="checkbox" id="viewHoverAnimations" checked />
                   <span class="slider"></span>
                 </label>
               </div>
@@ -7599,18 +7599,18 @@ Supported formats:
         </div>
 
         <!-- Live preview, docked so it stays visible while settings are adjusted -->
-        <div class="tab-settings-preview" id="tabSettingsPreview" hidden>
-          <span class="tab-settings-preview-label" data-i18n-copy><i class="fas fa-eye"></i> Live preview</span>
+        <div class="view-settings-preview" id="viewSettingsPreview" hidden>
+          <span class="view-settings-preview-label" data-i18n-copy><i class="fas fa-eye"></i> Live preview</span>
           <div class="preview-container">
-            <div class="preview-tab">
-              <span class="tab-index-badge" title="LLM tab_index 0" aria-label="LLM tab_index 0">0</span>
-              <span class="tab-title">chr1:1,000-50,000</span>
-              <div class="tab-position-visualization" id="previewVisualization">
+            <div class="preview-view">
+              <span class="view-index-badge" title="LLM view_index 0" aria-label="LLM view_index 0">0</span>
+              <span class="view-title">chr1:1,000-50,000</span>
+              <div class="view-position-visualization" id="previewVisualization">
                 <div class="chromosome-track" id="previewTrack">
                   <div class="position-indicator" id="previewIndicator"></div>
                 </div>
               </div>
-              <button class="tab-close-button">
+              <button class="view-close-button">
                 <i class="fas fa-times"></i>
               </button>
             </div>
@@ -7618,12 +7618,12 @@ Supported formats:
         </div>
 
         <div class="modal-footer">
-          <button id="resetTabSettingsBtn" class="btn btn-warning" data-i18n-copy>
+          <button id="resetViewSettingsBtn" class="btn btn-warning" data-i18n-copy>
             <i class="fas fa-undo"></i> Reset to Defaults
           </button>
           <span class="modal-footer-spacer"></span>
           <button class="btn modal-close" data-i18n-copy>Cancel</button>
-          <button id="saveTabSettingsBtn" class="btn btn-primary" data-i18n-copy>
+          <button id="saveViewSettingsBtn" class="btn btn-primary" data-i18n-copy>
             <i class="fas fa-save"></i> Save Settings
           </button>
         </div>
@@ -7954,19 +7954,19 @@ Supported formats:
                 </div>
                 <div class="form-group">
                   <label data-i18n-copy>
-                    <input type="checkbox" id="enableRepeatedOpenNewTab" class="setting-checkbox" />
-                    Allow Explicit Multi-Tab Requests
+                    <input type="checkbox" id="enableRepeatedOpenNewView" class="setting-checkbox" />
+                    Allow Explicit Multi-View Requests
                   </label>
                   <small class="help-text" data-i18n-copy
-                    >Allow open_new_tab to run multiple times when the user explicitly requests multiple tabs. Disable
-                    this to permit only one new tab per request.</small
+                    >Allow open_new_view to run multiple times when the user explicitly requests multiple views. Disable
+                    this to permit only one new view per request.</small
                   >
                 </div>
                 <div class="form-group">
-                  <label for="maxRepeatedOpenNewTabCalls" data-i18n-copy>Maximum Tabs per Explicit Request:</label>
-                  <input type="number" id="maxRepeatedOpenNewTabCalls" class="input-full" min="1" max="20" step="1" />
+                  <label for="maxRepeatedOpenNewViewCalls" data-i18n-copy>Maximum Views per Explicit Request:</label>
+                  <input type="number" id="maxRepeatedOpenNewViewCalls" class="input-full" min="1" max="20" step="1" />
                   <small class="help-text" data-i18n-copy
-                    >Maximum open_new_tab calls allowed in both one model round and the full user request (1-20).</small
+                    >Maximum open_new_view calls allowed in both one model round and the full user request (1-20).</small
                   >
                 </div>
                 <div class="form-group">
@@ -8568,7 +8568,7 @@ skills/
     <script defer src="modules/DynamicToolsSnapshotAdapter.js"></script>
     <script defer src="modules/chat/services/WorkspaceFileService.js"></script>
     <script defer src="modules/chat/services/ToolCatalogView.js"></script>
-    <script defer src="modules/chat/services/ChatTabService.js"></script>
+    <script defer src="modules/chat/services/ChatViewService.js"></script>
     <script defer src="modules/chat/services/FeatureSearchService.js"></script>
     <script defer src="modules/chat/services/ChatExportService.js"></script>
     <script defer src="modules/chat/services/ChatPanelLayout.js"></script>
@@ -8645,13 +8645,13 @@ skills/
     <script defer src="modules/actions/ActionHistory.js"></script>
     <script defer src="modules/actions/ActionSnapshots.js"></script>
     <script defer src="modules/actions/ActionCommands.js"></script>
-    <script defer src="modules/actions/ActionTabCommands.js"></script>
+    <script defer src="modules/actions/ActionViewCommands.js"></script>
     <script defer src="modules/ActionManager.js"></script>
     <script defer src="modules/CheckpointManager.js"></script>
 
-    <!-- Tab Management System -->
-    <script defer src="modules/TabManager.js"></script>
-    <script defer src="modules/WindowTabManager.js"></script>
+    <!-- View Management System -->
+    <script defer src="modules/GenomeViewManager.js"></script>
+    <script defer src="modules/GenomeTabManager.js"></script>
 
     <!-- Literature Settings and Enhanced Citation Display -->
     <script defer src="modules/LiteratureSettings.js"></script>

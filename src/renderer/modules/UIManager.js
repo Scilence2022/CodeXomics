@@ -138,9 +138,9 @@ class UIManager {
 
       if (this.revealSidebarPanel(panelId, { automatic })) this.showSidebarIfHidden();
 
-      // Update tab manager about sidebar panel state change
-      if (panel.dataset.windowScoped !== 'true' && this.genomeBrowser.tabManager) {
-        this.genomeBrowser.tabManager.updateCurrentTabSidebarPanel(
+      // Update view manager about sidebar panel state change
+      if (panel.dataset.windowScoped !== 'true' && this.genomeBrowser.viewManager) {
+        this.genomeBrowser.viewManager.updateCurrentViewSidebarPanel(
           panelId,
           true,
           isBookmarksPanel ? null : panel.innerHTML
@@ -158,9 +158,9 @@ class UIManager {
     if (panel) {
       panel.style.display = 'none';
 
-      // Update tab manager about sidebar panel state change
-      if (panel.dataset.windowScoped !== 'true' && this.genomeBrowser.tabManager) {
-        this.genomeBrowser.tabManager.updateCurrentTabSidebarPanel(panelId, false, null);
+      // Update view manager about sidebar panel state change
+      if (panel.dataset.windowScoped !== 'true' && this.genomeBrowser.viewManager) {
+        this.genomeBrowser.viewManager.updateCurrentViewSidebarPanel(panelId, false, null);
       }
 
       // Special handling for gene details panel

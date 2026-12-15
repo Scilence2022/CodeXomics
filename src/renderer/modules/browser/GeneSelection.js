@@ -182,14 +182,14 @@ class GeneSelection {
     }
   }
   static showGeneDetailsPanel(browser, options = {}) {
-    const { syncTabState = true } = options;
+    const { syncViewState = true } = options;
     const geneDetailsSection = document.getElementById('geneDetailsSection');
     if (geneDetailsSection) {
       geneDetailsSection.style.display = 'block';
 
-      // Update tab manager about sidebar panel state change
-      if (syncTabState && browser.tabManager) {
-        browser.tabManager.updateCurrentTabSidebarPanel('geneDetailsSection', true, null);
+      // Update view manager about sidebar panel state change
+      if (syncViewState && browser.viewManager) {
+        browser.viewManager.updateCurrentViewSidebarPanel('geneDetailsSection', true, null);
       }
 
       // Scroll sidebar to bring gene details section into view
@@ -225,7 +225,7 @@ class GeneSelection {
         browser.populateGeneDetails(pending.gene, pending.operonInfo);
         // populateGeneDetails already synchronized content when the panel was
         // visible; a hidden panel needs one synchronization when it is shown.
-        browser.showGeneDetailsPanel({ syncTabState: !panelWasVisible });
+        browser.showGeneDetailsPanel({ syncViewState: !panelWasVisible });
       }, 0);
     });
   }
@@ -386,9 +386,9 @@ class GeneSelection {
       browser.updateStatistics(currentChr, browser.currentSequence[currentChr]);
       browser.displayGenomeView(currentChr, browser.currentSequence[currentChr]);
 
-      // Update current tab title with new position (from gene navigation)
-      if (browser.tabManager) {
-        browser.tabManager.updateCurrentTabPosition(currentChr, newStart + 1, newEnd, { source: 'navigation' });
+      // Update current view title with new position (from gene navigation)
+      if (browser.viewManager) {
+        browser.viewManager.updateCurrentViewPosition(currentChr, newStart + 1, newEnd, { source: 'navigation' });
       }
     }
   }
@@ -418,10 +418,10 @@ class GeneSelection {
       browser.clearSequenceSelection();
     }
 
-    // Update tab manager about gene selection clear
-    if (updateSidebar && browser.tabManager) {
-      browser.tabManager.updateCurrentTabSidebarPanel('geneDetailsSection', false, null);
-      browser.tabManager.updateCurrentTabSidebarPanel('primerDetailsSection', false, null);
+    // Update view manager about gene selection clear
+    if (updateSidebar && browser.viewManager) {
+      browser.viewManager.updateCurrentViewSidebarPanel('geneDetailsSection', false, null);
+      browser.viewManager.updateCurrentViewSidebarPanel('primerDetailsSection', false, null);
     }
 
     // Hide primer details panel if it was open

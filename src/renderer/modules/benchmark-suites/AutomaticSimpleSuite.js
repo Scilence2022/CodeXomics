@@ -918,34 +918,34 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
 
       // UI INTERACTION TASKS - Automatic + Simple
       {
-        id: 'tab_auto_01',
-        name: 'Open New Tab',
+        id: 'view_auto_01',
+        name: 'Open New View',
         type: 'function_call',
         category: 'ui_interaction',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Open a new tab',
+        instruction: 'Open a new view',
         expectedResult: {
-          tool_name: 'open_new_tab',
+          tool_name: 'open_new_view',
           parameters: {},
         },
         maxScore: 5,
         bonusScore: 0,
         timeout: 30000,
-        evaluator: this.evaluateTabOpeningCall.bind(this),
+        evaluator: this.evaluateViewOpeningCall.bind(this),
       },
 
-      // CLOSE TAB TASKS - Automatic + Simple
+      // CLOSE VIEW TASKS - Automatic + Simple
       {
-        id: 'tab_auto_02',
-        name: 'Close Tab',
+        id: 'view_auto_02',
+        name: 'Close View',
         type: 'function_call',
         category: 'navigation',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Close the current tab in the genome browser.',
+        instruction: 'Close the current view in the genome browser.',
         expectedResult: {
-          tool_name: 'close_tab',
+          tool_name: 'close_view',
           parameters: {},
         },
         maxScore: 5,
@@ -2507,7 +2507,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'navigation',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Clear all highlighted regions from the active tab.',
+        instruction: 'Clear all highlighted regions from the active view.',
         expectedResult: {
           tool_name: 'clear_highlights',
           parameters: {},
@@ -3009,6 +3009,20 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         },
         maxScore: 5,
         bonusScore: 1,
+        timeout: 30000,
+        evaluator: this.evaluateBasicFunctionCall.bind(this),
+      },
+      {
+        id: 'view_auto_03',
+        name: 'List Views in Current Genome Tab',
+        type: 'function_call',
+        category: 'navigation',
+        complexity: 'simple',
+        evaluation: 'automatic',
+        instruction: 'List the open views within the current genome tab.',
+        expectedResult: { tool_name: 'list_views', parameters: {} },
+        maxScore: 5,
+        bonusScore: 0,
         timeout: 30000,
         evaluator: this.evaluateBasicFunctionCall.bind(this),
       },
@@ -3605,10 +3619,10 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
   }
 
   /**
-   * Evaluate tab opening test: tabs count after > tabs count before = full score
+   * Evaluate view opening test: views count after > views count before = full score
    * Song's requirement: Simple pass/fail logic for automatic simple tests
    */
-  async evaluateTabOpeningCall(actualResult, expectedResult, testResult) {
+  async evaluateViewOpeningCall(actualResult, expectedResult, testResult) {
     const evaluation = {
       success: false,
       score: 0,
@@ -3617,7 +3631,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
       warnings: [],
     };
 
-    console.log('🗂️ [evaluateTabOpeningCall] Evaluating tab opening test:', {
+    console.log('🗂️ [evaluateViewOpeningCall] Evaluating view opening test:', {
       testId: testResult.testId,
       expectedTool: expectedResult.tool_name,
       actualResult: actualResult,
@@ -3628,55 +3642,55 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
       return evaluation;
     }
 
-    // Get tabs count through genomeBrowser.tabManager if available
-    let currentTabsCount = 0;
+    // Get views count through genomeBrowser.viewManager if available
+    let currentViewsCount = 0;
     try {
-      if (window.genomeBrowser && window.genomeBrowser.tabManager) {
-        currentTabsCount = window.genomeBrowser.tabManager.tabs.size;
-        console.log('🗂️ [evaluateTabOpeningCall] Current tabs count:', currentTabsCount);
+      if (window.genomeBrowser && window.genomeBrowser.viewManager) {
+        currentViewsCount = window.genomeBrowser.viewManager.views.size;
+        console.log('🗂️ [evaluateViewOpeningCall] Current views count:', currentViewsCount);
       } else {
-        evaluation.warnings.push('TabManager not available for direct count verification');
+        evaluation.warnings.push('GenomeViewManager not available for direct count verification');
       }
     } catch (error) {
-      console.warn('⚠️ [evaluateTabOpeningCall] Could not access TabManager:', error.message);
-      evaluation.warnings.push('Could not verify tab count directly');
+      console.warn('⚠️ [evaluateViewOpeningCall] Could not access GenomeViewManager:', error.message);
+      evaluation.warnings.push('Could not verify view count directly');
     }
 
     // Check tool execution first
     const basicEvaluation = await this.evaluateBasicFunctionCall(actualResult, expectedResult, testResult);
 
-    // If tool executed correctly, assume tab was opened (full score)
+    // If tool executed correctly, assume view was opened (full score)
     if (basicEvaluation.success) {
       evaluation.score = evaluation.maxScore;
       evaluation.success = true;
-      evaluation.warnings.push('Tab opening successful - tool executed correctly');
-      console.log('✅ [evaluateTabOpeningCall] Tab opening tool executed successfully - awarding full score');
+      evaluation.warnings.push('View opening successful - tool executed correctly');
+      console.log('✅ [evaluateViewOpeningCall] View opening tool executed successfully - awarding full score');
     } else {
       // Tool didn't execute correctly
       evaluation.score = 0;
       evaluation.success = false;
       evaluation.errors.push(...basicEvaluation.errors);
-      console.log('❌ [evaluateTabOpeningCall] Tab opening tool failed to execute');
+      console.log('❌ [evaluateViewOpeningCall] View opening tool failed to execute');
     }
 
     // Additional check: Look for success patterns in response
     if (typeof actualResult === 'string') {
-      const successPatterns = [/new tab.*opened/i, /tab.*created/i, /opened new tab/i, /successfully.*opened/i];
+      const successPatterns = [/new view.*opened/i, /view.*created/i, /opened new view/i, /successfully.*opened/i];
 
       const hasSuccessPattern = successPatterns.some(pattern => pattern.test(actualResult));
       if (hasSuccessPattern && evaluation.score === 0) {
         evaluation.score = evaluation.maxScore;
         evaluation.success = true;
-        evaluation.warnings.push('Tab opening detected from response text');
-        console.log('✅ [evaluateTabOpeningCall] Tab opening detected from response pattern');
+        evaluation.warnings.push('View opening detected from response text');
+        console.log('✅ [evaluateViewOpeningCall] View opening detected from response pattern');
       }
     }
 
-    console.log('🏁 [evaluateTabOpeningCall] Final evaluation:', {
+    console.log('🏁 [evaluateViewOpeningCall] Final evaluation:', {
       score: evaluation.score,
       maxScore: evaluation.maxScore,
       success: evaluation.success,
-      currentTabsCount: currentTabsCount,
+      currentViewsCount: currentViewsCount,
     });
 
     return evaluation;

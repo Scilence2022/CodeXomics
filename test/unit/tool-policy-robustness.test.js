@@ -97,10 +97,10 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
     expect(capabilityPolicy.getPolicyForTool('set_working_directory').name).toBe('system_utility');
   });
 
-  it('should classify open_new_tab as a bounded repeatable UI operation', () => {
+  it('should classify open_new_view as a bounded repeatable UI operation', () => {
     const ToolCapabilityPolicy = globalThis.ToolCapabilityPolicy;
     const capabilityPolicy = new ToolCapabilityPolicy();
-    const result = capabilityPolicy.getPolicyForTool('open_new_tab');
+    const result = capabilityPolicy.getPolicyForTool('open_new_view');
 
     expect(result.name).toBe('repeatable_ui_operations');
     expect(result.policy.policy).toBe('bounded_repeat');
@@ -355,24 +355,24 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
     expect(repeatedResult.suppressedTools).toHaveLength(0);
   });
 
-  it('should recognize tab counts expressed as nouns and enforce the hard request cap', () => {
+  it('should recognize view counts expressed as nouns and enforce the hard request cap', () => {
     const manager = createManager();
-    const tool = { tool_name: 'open_new_tab', parameters: {} };
+    const tool = { tool_name: 'open_new_view', parameters: {} };
 
-    expect(manager.getRequestedToolExecutionLimit('open five new tabs', tool)).toBe(5);
-    expect(manager.getRequestedToolExecutionLimit('open 5 tabs', tool)).toBe(5);
-    expect(manager.getRequestedToolExecutionLimit('open a tab 3 times', tool)).toBe(3);
-    expect(manager.getRequestedToolExecutionLimit('open a tab three times', tool)).toBe(3);
-    expect(manager.getRequestedToolExecutionLimit('open six tabs', tool)).toBe(6);
-    expect(manager.getRequestedToolExecutionLimit('create five new analysis tabs', tool)).toBe(5);
-    expect(manager.getRequestedToolExecutionLimit('create 99 new tabs', tool)).toBe(20);
+    expect(manager.getRequestedToolExecutionLimit('open five new views', tool)).toBe(5);
+    expect(manager.getRequestedToolExecutionLimit('open 5 views', tool)).toBe(5);
+    expect(manager.getRequestedToolExecutionLimit('open a view 3 times', tool)).toBe(3);
+    expect(manager.getRequestedToolExecutionLimit('open a view three times', tool)).toBe(3);
+    expect(manager.getRequestedToolExecutionLimit('open six views', tool)).toBe(6);
+    expect(manager.getRequestedToolExecutionLimit('create five new analysis views', tool)).toBe(5);
+    expect(manager.getRequestedToolExecutionLimit('create 99 new views', tool)).toBe(20);
   });
 
   it('scopes repeat budgets to the action clause for each tool', () => {
     const manager = createManager();
-    const open = { tool_name: 'open_new_tab', parameters: {} };
+    const open = { tool_name: 'open_new_view', parameters: {} };
     const zoom = { tool_name: 'zoom_in', parameters: {} };
-    const request = 'open a tab, then zoom in 3 times';
+    const request = 'open a view, then zoom in 3 times';
 
     const filtered = manager.filterExecutableToolInstances(
       [open, open, open, zoom, zoom, zoom, zoom],
@@ -380,7 +380,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
       request
     );
 
-    expect(filtered.executableTools.filter(tool => tool.tool_name === 'open_new_tab')).toHaveLength(1);
+    expect(filtered.executableTools.filter(tool => tool.tool_name === 'open_new_view')).toHaveLength(1);
     expect(filtered.executableTools.filter(tool => tool.tool_name === 'zoom_in')).toHaveLength(3);
 
     const priorSuccesses = new Map([[manager.getToolExecutionKey('zoom_in', {}), 3]]);
@@ -396,11 +396,11 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
 
   it('consumes reordered duplicate tool results at most once', () => {
     const manager = createManager();
-    const state = manager.createToolExecutionState('open two tabs and get the current state');
+    const state = manager.createToolExecutionState('open two views and get the current state');
     const tools = [
-      { tool_name: 'open_new_tab', parameters: {}, executionId: 'open_1' },
+      { tool_name: 'open_new_view', parameters: {}, executionId: 'open_1' },
       { tool_name: 'get_current_state', parameters: {}, executionId: 'state_1' },
-      { tool_name: 'open_new_tab', parameters: {}, executionId: 'open_2' },
+      { tool_name: 'open_new_view', parameters: {}, executionId: 'open_2' },
     ];
     manager.recordToolExecutionState(state, tools[0], 'queued', { id: 'open_1' });
     manager.recordToolExecutionState(state, tools[1], 'queued', { id: 'state_1' });
@@ -410,8 +410,8 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
       state,
       tools,
       [
-        { tool: 'open_new_tab', parameters: {}, success: true, result: { success: true } },
-        { tool: 'open_new_tab', parameters: {}, success: false, error: 'failed' },
+        { tool: 'open_new_view', parameters: {}, success: true, result: { success: true } },
+        { tool: 'open_new_view', parameters: {}, success: false, error: 'failed' },
         { tool: 'get_current_state', parameters: {}, success: true, result: { genomeLoaded: true } },
       ],
       1
@@ -420,22 +420,22 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
     expect(state.records.map(record => record.status)).toEqual(['success', 'success', 'failed']);
   });
 
-  it('should apply ChatBox settings to the explicit tab request budget', () => {
+  it('should apply ChatBox settings to the explicit view request budget', () => {
     const manager = createManager();
-    const tool = { tool_name: 'open_new_tab', parameters: {} };
+    const tool = { tool_name: 'open_new_view', parameters: {} };
 
     manager.configManager = {
       get: key =>
-        key === 'chatboxSettings' ? { enableRepeatedOpenNewTab: true, maxRepeatedOpenNewTabCalls: 3 } : undefined,
+        key === 'chatboxSettings' ? { enableRepeatedOpenNewView: true, maxRepeatedOpenNewViewCalls: 3 } : undefined,
     };
-    expect(manager.getRequestedToolExecutionLimit('open five new tabs', tool)).toBe(3);
+    expect(manager.getRequestedToolExecutionLimit('open five new views', tool)).toBe(3);
 
     manager.configManager.get = key =>
-      key === 'chatboxSettings' ? { enableRepeatedOpenNewTab: false, maxRepeatedOpenNewTabCalls: 20 } : undefined;
-    expect(manager.getRequestedToolExecutionLimit('open five new tabs', tool)).toBe(1);
+      key === 'chatboxSettings' ? { enableRepeatedOpenNewView: false, maxRepeatedOpenNewViewCalls: 20 } : undefined;
+    expect(manager.getRequestedToolExecutionLimit('open five new views', tool)).toBe(1);
   });
 
-  it('should queue five explicitly requested tabs in one model response', () => {
+  it('should queue five explicitly requested views in one model response', () => {
     const ToolExecutionPolicy = globalThis.ToolExecutionPolicy;
     const ToolCapabilityPolicy = globalThis.ToolCapabilityPolicy;
     const manager = createManager();
@@ -451,18 +451,18 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
     manager.shouldAllowToolExecution = (...args) => policy.shouldAllowToolExecution(...args);
 
     const tools = Array.from({ length: 6 }, (_, index) => ({
-      tool_name: 'open_new_tab',
-      parameters: { title: `New Tab ${index + 1}` },
+      tool_name: 'open_new_view',
+      parameters: { title: `New View ${index + 1}` },
     }));
-    const result = manager.createPendingToolExecutionQueue(tools, new Map(), 'open five new tabs', [], 1);
+    const result = manager.createPendingToolExecutionQueue(tools, new Map(), 'open five new views', [], 1);
 
     expect(result.pendingTools).toHaveLength(5);
     expect(result.pendingTools.map(tool => tool.parameters.title)).toEqual([
-      'New Tab 1',
-      'New Tab 2',
-      'New Tab 3',
-      'New Tab 4',
-      'New Tab 5',
+      'New View 1',
+      'New View 2',
+      'New View 3',
+      'New View 4',
+      'New View 5',
     ]);
     expect(result.suppressedTools).toHaveLength(1);
     expect(result.policyBlockedTools).toHaveLength(0);
@@ -484,20 +484,20 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
     manager.shouldAllowToolExecution = (...args) => policy.shouldAllowToolExecution(...args);
 
     const successfulCounts = new Map([
-      [manager.getToolExecutionKey('open_new_tab', { title: 'New Tab 1' }), 1],
-      [manager.getToolExecutionKey('open_new_tab', { title: 'New Tab 2' }), 1],
+      [manager.getToolExecutionKey('open_new_view', { title: 'New View 1' }), 1],
+      [manager.getToolExecutionKey('open_new_view', { title: 'New View 2' }), 1],
     ]);
     const tools = Array.from({ length: 4 }, (_, index) => ({
-      tool_name: 'open_new_tab',
-      parameters: { title: `Later Tab ${index + 1}` },
+      tool_name: 'open_new_view',
+      parameters: { title: `Later View ${index + 1}` },
     }));
-    const result = manager.createPendingToolExecutionQueue(tools, successfulCounts, 'open five new tabs', [], 2);
+    const result = manager.createPendingToolExecutionQueue(tools, successfulCounts, 'open five new views', [], 2);
 
     expect(result.pendingTools).toHaveLength(3);
     expect(result.suppressedTools).toHaveLength(1);
   });
 
-  it('should allow only one tab when the user did not request a repeat', () => {
+  it('should allow only one view when the user did not request a repeat', () => {
     const ToolExecutionPolicy = globalThis.ToolExecutionPolicy;
     const ToolCapabilityPolicy = globalThis.ToolCapabilityPolicy;
     const manager = createManager();
@@ -514,11 +514,11 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
 
     const result = manager.createPendingToolExecutionQueue(
       [
-        { tool_name: 'open_new_tab', parameters: { title: 'Requested Tab' } },
-        { tool_name: 'open_new_tab', parameters: { title: 'Unrequested Tab' } },
+        { tool_name: 'open_new_view', parameters: { title: 'Requested View' } },
+        { tool_name: 'open_new_view', parameters: { title: 'Unrequested View' } },
       ],
       new Map(),
-      'open a new tab',
+      'open a new view',
       [],
       1
     );
@@ -535,36 +535,36 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
       chatManager: manager,
       capabilityPolicy: new ToolCapabilityPolicy(),
     });
-    const tool = { tool_name: 'open_new_tab', parameters: {} };
-    const plannedResults = Array.from({ length: 20 }, () => ({ tool: 'open_new_tab', pending: true }));
+    const tool = { tool_name: 'open_new_view', parameters: {} };
+    const plannedResults = Array.from({ length: 20 }, () => ({ tool: 'open_new_view', pending: true }));
 
     expect(policy.shouldAllowToolExecution(tool, [], 1, plannedResults.slice(0, 19))).toBe(true);
     expect(policy.shouldAllowToolExecution(tool, [], 1, plannedResults)).toBe(false);
   });
 
-  it('should apply ChatBox settings to the per-round tab limit', () => {
+  it('should apply ChatBox settings to the per-round view limit', () => {
     const ToolExecutionPolicy = globalThis.ToolExecutionPolicy;
     const ToolCapabilityPolicy = globalThis.ToolCapabilityPolicy;
     const manager = createManager();
     manager.configManager = {
       get: key =>
-        key === 'chatboxSettings' ? { enableRepeatedOpenNewTab: true, maxRepeatedOpenNewTabCalls: 3 } : undefined,
+        key === 'chatboxSettings' ? { enableRepeatedOpenNewView: true, maxRepeatedOpenNewViewCalls: 3 } : undefined,
     };
     const policy = new ToolExecutionPolicy({
       chatManager: manager,
       capabilityPolicy: new ToolCapabilityPolicy(),
     });
-    const tool = { tool_name: 'open_new_tab', parameters: {} };
-    const twoPlanned = Array.from({ length: 2 }, () => ({ tool: 'open_new_tab', pending: true }));
-    const threePlanned = Array.from({ length: 3 }, () => ({ tool: 'open_new_tab', pending: true }));
+    const tool = { tool_name: 'open_new_view', parameters: {} };
+    const twoPlanned = Array.from({ length: 2 }, () => ({ tool: 'open_new_view', pending: true }));
+    const threePlanned = Array.from({ length: 3 }, () => ({ tool: 'open_new_view', pending: true }));
 
     expect(policy.shouldAllowToolExecution(tool, [], 1, twoPlanned)).toBe(true);
     expect(policy.shouldAllowToolExecution(tool, [], 1, threePlanned)).toBe(false);
 
     manager.configManager.get = key =>
-      key === 'chatboxSettings' ? { enableRepeatedOpenNewTab: false, maxRepeatedOpenNewTabCalls: 20 } : undefined;
+      key === 'chatboxSettings' ? { enableRepeatedOpenNewView: false, maxRepeatedOpenNewViewCalls: 20 } : undefined;
     expect(policy.shouldAllowToolExecution(tool, [], 1, [])).toBe(true);
-    expect(policy.shouldAllowToolExecution(tool, [], 1, [{ tool: 'open_new_tab', pending: true }])).toBe(false);
+    expect(policy.shouldAllowToolExecution(tool, [], 1, [{ tool: 'open_new_view', pending: true }])).toBe(false);
   });
 
   it('should build a pending execution queue from detected tool calls', () => {
@@ -1465,7 +1465,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
     // Two distinct analysis verbs without a list conjunction.
     expect(service.messageHasMultiStepIntent('calculate sequence statistics, perform codon analysis')).toBe(true);
     expect(service.messageHasMultiStepIntent('calculate the gc content and export the region features')).toBe(true);
-    expect(service.messageHasMultiStepIntent('open three tabs')).toBe(true);
+    expect(service.messageHasMultiStepIntent('open three views')).toBe(true);
     expect(service.messageHasMultiStepIntent('select lysC gene and tell me what it does')).toBe(true);
 
     // Single analysis verb stays on the fast path even if it repeats.

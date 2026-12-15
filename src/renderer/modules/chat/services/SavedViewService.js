@@ -80,13 +80,13 @@ class SavedViewService {
       // trackRenderer not available
     }
 
-    let activeTabId = null;
+    let activeViewId = null;
     try {
-      if (chat.app.tabManager) {
-        activeTabId = chat.app.tabManager.activeTabId;
+      if (chat.app.viewManager) {
+        activeViewId = chat.app.viewManager.activeViewId;
       }
     } catch (e) {
-      // tabManager not available
+      // viewManager not available
     }
 
     const viewState = {
@@ -97,7 +97,7 @@ class SavedViewService {
       position: chat.app.currentPosition ? { ...chat.app.currentPosition } : null,
       visibleTracks: visibleTracks,
       trackSettings: trackSettings,
-      activeTabId: activeTabId,
+      activeViewId: activeViewId,
       created: new Date().toISOString(),
     };
 
@@ -125,7 +125,7 @@ class SavedViewService {
       params.restoreTrackSettings ?? params.applyTrackSettings,
       true
     );
-    const restoreActiveTab = chat.coerceViewStateBoolean(params.restoreActiveTab ?? params.switchTab, true);
+    const restoreActiveView = chat.coerceViewStateBoolean(params.restoreActiveView ?? params.switchView, true);
 
     if (!id && !name) {
       throw new Error('restore_view_state requires either id or name');
@@ -144,18 +144,18 @@ class SavedViewService {
 
     const warnings = [];
     const restored = {
-      tab: null,
+      view: null,
       position: null,
       trackVisibility: [],
       trackSettings: [],
     };
 
-    if (restoreActiveTab && viewState.activeTabId) {
+    if (restoreActiveView && viewState.activeViewId) {
       try {
-        const tabResult = await chat.switchToTab({ tab_id: viewState.activeTabId });
-        restored.tab = tabResult.tab_id || viewState.activeTabId;
+        const viewResult = await chat.switchToView({ view_id: viewState.activeViewId });
+        restored.view = viewResult.view_id || viewState.activeViewId;
       } catch (error) {
-        warnings.push(`Active tab ${viewState.activeTabId} could not be restored: ${error.message}`);
+        warnings.push(`Active view ${viewState.activeViewId} could not be restored: ${error.message}`);
       }
     }
 

@@ -304,7 +304,7 @@ describe('ChatManager genome state for prompts', () => {
     };
     manager.getVisibleTracks = () => [];
     manager.getCurrentWorkingDirectory = () => null;
-    manager.getOpenTabsInfo = () => [];
+    manager.getOpenViewsInfo = () => [];
 
     const state = manager.getCurrentState();
 

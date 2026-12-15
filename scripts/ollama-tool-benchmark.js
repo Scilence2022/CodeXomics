@@ -259,7 +259,7 @@ async function evaluateTest(test, model, adapter, evaluators, runOptions = {}) {
         const result = validation.valid
           ? await buildBenchmarkToolResult(toolName, parameters, state)
           : { success: false, error: validation.errors.join(', ') };
-        const tabEffect = StrictAutomaticEvaluator.getTabEffect({
+        const viewEffect = StrictAutomaticEvaluator.getViewEffect({
           tool_name: toolName,
           success: result.success,
           result,
@@ -268,7 +268,7 @@ async function evaluateTest(test, model, adapter, evaluators, runOptions = {}) {
           tool_name: toolName,
           parameters,
           schema_valid: validation.valid,
-          ...(tabEffect && { tabEffect }),
+          ...(viewEffect && { viewEffect }),
         });
         messages.push({
           role: 'tool',

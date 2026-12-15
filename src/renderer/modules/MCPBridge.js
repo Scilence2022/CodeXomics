@@ -52,7 +52,7 @@ class MCPBridge {
 
   /**
    * Report the currently loaded genome to the MCP server
-   * Allows list_genome_windows to accurately describe the active window
+   * Allows list_genome_tabs to accurately describe the active window
    */
   reportGenomeLoaded(genomeName) {
     // Persist so the genome name survives reconnects and can be replayed when

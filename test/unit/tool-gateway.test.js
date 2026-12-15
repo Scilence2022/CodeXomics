@@ -38,7 +38,7 @@ describe('resolveWindowTarget', () => {
     );
     expect(() => resolveWindowTarget(registry, 'get_current_state', null)).toThrow(/Ambiguous target: 2/);
     expect(resolveWindowTarget(registry, 'get_current_state', null, { activeWindowId: 'w2' }).windowId).toBe('w2');
-    expect(resolveWindowTarget(registry, 'list_genome_windows', null).windowId).toBe('w1');
+    expect(resolveWindowTarget(registry, 'list_genome_tabs', null).windowId).toBe('w1');
   });
 
   it('falls back to the legacy main window only when the registry has none', () => {

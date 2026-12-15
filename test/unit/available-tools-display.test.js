@@ -98,8 +98,8 @@ describe('Available Tools Display - displayAvailableToolsInThinking gating', () 
     const localized = loadChatManagerClass({
       t: (key, values) => zhCommon.chat[key.split('.')[1]].replace(/\{\{(\w+)\}\}/g, (_, name) => values[name]),
     });
-    const userQuery = '关闭当前标签页';
-    const selectedTools = [{ name: 'close_tab' }];
+    const userQuery = '关闭当前视图';
+    const selectedTools = [{ name: 'close_view' }];
     const { mock, captured } = baseMock({
       getLastUserQuery: () => userQuery,
       lastSystemPromptMetadata: { mode: 'dynamic', userQuery, selectedTools },

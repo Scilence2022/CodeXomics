@@ -127,7 +127,7 @@ describe('CLI control socket', () => {
         transport: 'local',
         appVersion: CLI_VERSION,
         versionMatch: true,
-        windows: [{ windowId: 'w1', genomeName: 'ECOLI.gbk' }],
+        tabs: [{ windowId: 'w1', genomeName: 'ECOLI.gbk' }],
         toolCount: 2,
         mcp: { status: 'stopped' },
       },
@@ -145,6 +145,46 @@ describe('CLI control socket', () => {
     expect(gateway.execute).not.toHaveBeenCalled();
   });
 
+  it('lists the views in the selected tab using the renderer result envelope', async () => {
+    server.getCatalog = async () => [{ name: 'list_views', inputSchema: { type: 'object', properties: {} } }];
+    const views = [{ viewId: 'view-1', title: 'First', isActive: true }];
+    gateway.execute.mockResolvedValueOnce({ success: true, result: { views, count: 1 } });
+    const result = await run(['views', '--tab', 'w1', '--json']);
+    expect(result.envelope().data).toEqual({ views, count: 1 });
+    expect(gateway.execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        toolName: 'list_views',
+        windowId: 'w1',
+        executionContext: expect.objectContaining({ mutating: false }),
+      })
+    );
+  });
+
+  it('lists genome tabs and routes a view selection through the same gateway call', async () => {
+    const tabs = await run(['tabs', '--json']);
+    expect(tabs.envelope().data).toMatchObject({ count: 1, tabs: [{ windowId: 'w1' }] });
+    const result = await run([
+      'call',
+      'navigate_to_position',
+      '--param',
+      'chromosome=chr1',
+      '--param',
+      'start=100',
+      '--tab',
+      'w1',
+      '--view',
+      'view-2',
+      '--json',
+    ]);
+    expect(result.code).toBe(0);
+    expect(gateway.execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        windowId: 'w1',
+        parameters: { chromosome: 'chr1', start: 100, targetViewId: 'view-2' },
+      })
+    );
+  });
+
   it('runs a tool through the gateway with a CLI execution context', async () => {
     const result = await run([
       'call',
@@ -153,7 +193,7 @@ describe('CLI control socket', () => {
       'chromosome=chr1',
       '--param',
       'start=100',
-      '--window',
+      '--tab',
       'w1',
       '--json',
     ]);
@@ -203,7 +243,7 @@ describe('CLI control socket', () => {
     expect(missing.envelope().error.code).toBe('CLIENT_UNAVAILABLE');
 
     gateway.execute.mockRejectedValueOnce(new Error("Requested windowId 'w9' is not a registered CodeXomics window."));
-    const unknown = await run(['call', 'compute_gc', '--param', 'sequence=AT', '--window', 'w9', '--json']);
+    const unknown = await run(['call', 'compute_gc', '--param', 'sequence=AT', '--tab', 'w9', '--json']);
     expect(unknown.code).toBe(2);
     expect(unknown.envelope().error.code).toBe('USAGE_ERROR');
   });

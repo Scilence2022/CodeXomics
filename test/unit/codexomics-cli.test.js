@@ -125,7 +125,7 @@ describe('codexomics CLI', () => {
         'highlight=true',
         '--param',
         'tracks=genes,gc',
-        '--window',
+        '--tab',
         'w-2',
         '--json',
       ],

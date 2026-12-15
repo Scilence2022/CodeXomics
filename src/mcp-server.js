@@ -139,12 +139,12 @@ class StandardClaudeMCPServer extends EventEmitter {
     this.internalClientId = null;
 
     // Per-session default-window pins: Map of clientId → windowId. Set by
-    // switch_active_window so an external client's later un-addressed calls
+    // switch_genome_tab so an external client's later un-addressed calls
     // target a chosen window without depending on global OS focus.
     this.sessionWindowPins = new Map();
     this.httpSessionKey = randomBytes(32);
     this.httpToolRequests = new Map();
-    // Last window explicitly activated via switch_active_window. Used as a
+    // Last window explicitly activated via switch_genome_tab. Used as a
     // last-resort disambiguator when no windowId is passed, no per-session pin
     // applies, and no genome window is OS-focused (e.g. background automation).
     this.activeWindowId = null;
@@ -390,8 +390,8 @@ class StandardClaudeMCPServer extends EventEmitter {
         'search_annotations',
         'assess_annotation_quality',
         'list_annotation_quality_candidates',
-        'list_genome_windows',
-        'switch_active_window',
+        'list_genome_tabs',
+        'switch_genome_tab',
       ],
       'annotation:propose': [
         'create_annotation_changeset',
@@ -417,7 +417,7 @@ class StandardClaudeMCPServer extends EventEmitter {
   _assertToolPermission(toolName, executionContext) {
     if (
       this.mode === 'agent' &&
-      !['codexomics_chat', 'list_genome_windows', 'switch_active_window'].includes(toolName)
+      !['codexomics_chat', 'list_genome_tabs', 'switch_genome_tab'].includes(toolName)
     ) {
       throw new Error(`Tool ${toolName} is not available while the MCP server is in agent mode`);
     }
@@ -1922,7 +1922,7 @@ class StandardClaudeMCPServer extends EventEmitter {
     }
 
     // If the client didn't address a window explicitly, fall back to its
-    // per-session pin (set via switch_active_window) before resorting to focus.
+    // per-session pin (set via switch_genome_tab) before resorting to focus.
     if (!targetWindowId && clientId) {
       const pinned = this.getSessionWindowPin(clientId);
       if (pinned) targetWindowId = pinned;
@@ -2653,7 +2653,7 @@ class StandardClaudeMCPServer extends EventEmitter {
   // ambiguous target (multiple windows, none focused) is harmless, so we do not
   // force the caller to pass a windowId.
   isWindowAgnosticTool(toolName) {
-    const WINDOW_AGNOSTIC = new Set(['ping', 'list_genome_windows', 'switch_active_window', 'run_on_windows']);
+    const WINDOW_AGNOSTIC = new Set(['ping', 'list_genome_tabs', 'switch_genome_tab', 'run_on_tabs']);
     return WINDOW_AGNOSTIC.has(toolName);
   }
 
@@ -2662,7 +2662,7 @@ class StandardClaudeMCPServer extends EventEmitter {
     return Array.from(this.internalClients.values()).filter(ws => ws && ws.readyState === 1);
   }
 
-  // Authoritative window registry — the same source list_genome_windows uses, so
+  // Authoritative window registry — the same source list_genome_tabs uses, so
   // focus/targeting decisions stay consistent with what clients are told. In-app
   // the authoritative registry lives in main.js (mainWindowRegistry); the local
   // windowRegistry is only a cache and may be empty.
@@ -2705,7 +2705,7 @@ class StandardClaudeMCPServer extends EventEmitter {
       // Explicit but unknown — fail loud rather than silently retargeting.
       throw new Error(
         `Requested windowId '${targetWindowId}' is not a connected CodeXomics window. ` +
-          `Available windows: [${this.describeInternalWindows()}]. Call list_genome_windows to refresh.`
+          `Available windows: [${this.describeInternalWindows()}]. Call list_genome_tabs to refresh.`
       );
     }
 
@@ -2731,7 +2731,7 @@ class StandardClaudeMCPServer extends EventEmitter {
     if (this.isWindowAgnosticTool(toolName)) {
       return { client: live[0], windowId: live[0].windowId || 'default' };
     }
-    // Last resort: the window most recently activated via switch_active_window.
+    // Last resort: the window most recently activated via switch_genome_tab.
     if (this.activeWindowId && this.internalClients.has(this.activeWindowId)) {
       const c = this.internalClients.get(this.activeWindowId);
       if (c && c.readyState === 1) {
@@ -2740,8 +2740,8 @@ class StandardClaudeMCPServer extends EventEmitter {
     }
     throw new Error(
       `Ambiguous target: ${live.length} CodeXomics genome windows are open and none is focused. ` +
-        `Pass an explicit windowId to target a genome (call list_genome_windows to see options), ` +
-        `or call switch_active_window first. Available windows: [${this.describeInternalWindows()}]`
+        `Pass an explicit windowId to target a genome (call list_genome_tabs to see options), ` +
+        `or call switch_genome_tab first. Available windows: [${this.describeInternalWindows()}]`
     );
   }
 
@@ -2768,13 +2768,13 @@ class StandardClaudeMCPServer extends EventEmitter {
       'CodeXomics opens each genome in its own window with fully isolated state. Every tool call is routed to one genome window.',
       '',
       'To work reliably when more than one genome may be open:',
-      '1. Call list_genome_windows first. It returns each open window with its windowId, genomeName, and isFocused flag.',
+      '1. Call list_genome_tabs first. It returns each open genome tab with its windowId, genomeName, and isFocused flag.',
       '2. Pass windowId on each genome tool call to target a window deterministically. Do not rely on which window is focused.',
-      '3. Optionally also pass expected_genome (the genomeName from list_genome_windows). The call then fails loudly if that window has a different genome loaded, instead of answering from the wrong genome.',
+      '3. Optionally also pass expected_genome (the genomeName from list_genome_tabs). The call then fails loudly if that tab has a different genome loaded, instead of answering from the wrong genome.',
       '',
       'If you omit windowId while multiple windows are open and none is focused, the call fails and lists the available windows so you can choose.',
       'Every tool result includes a _meta object with the windowId and genomeName that actually answered — verify it matches your intent.',
-      'switch_active_window focuses a window and pins it as the default target for your subsequent un-addressed calls, but passing windowId per call is more reliable, especially with concurrent clients.',
+      'switch_genome_tab focuses a genome tab and pins it as the default target for your subsequent un-addressed calls, but passing windowId per call is more reliable, especially with concurrent clients.',
     ].join('\n');
   }
 

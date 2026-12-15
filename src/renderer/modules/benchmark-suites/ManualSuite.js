@@ -131,41 +131,41 @@ class ManualSuite extends BenchmarkEvaluatorBase {
       },
       {
         id: 'nav_manual_02',
-        name: 'Open New Browser Tab',
+        name: 'Open New Browser View',
         type: 'function_call',
         category: 'navigation',
         complexity: 'simple',
         evaluation: 'manual',
-        instruction: 'Open a new tab.',
+        instruction: 'Open a new view.',
         expectedResult: {
-          tool_name: 'open_new_tab',
+          tool_name: 'open_new_view',
           parameters: {},
         },
         maxScore: 5,
         bonusScore: 1,
         timeout: 300000,
         evaluator: this.evaluateBasicFunctionCall.bind(this),
-        manualVerification: 'Please verify: 1) New browser tab opens successfully；',
+        manualVerification: 'Please verify: 1) New browser view opens successfully；',
       },
       {
         id: 'nav_manual_03',
-        name: 'Switch to First Tab',
+        name: 'Switch to First View',
         type: 'function_call',
         category: 'navigation',
         complexity: 'simple',
         evaluation: 'manual',
-        instruction: 'Switch to the first tab (tab index 0).',
+        instruction: 'Switch to the first view (view index 0).',
         expectedResult: {
-          tool_name: 'switch_to_tab',
+          tool_name: 'switch_to_view',
           parameters: {
-            tab_index: 0,
+            view_index: 0,
           },
         },
         maxScore: 5,
         bonusScore: 1,
         timeout: 300000,
         evaluator: this.evaluateBasicFunctionCall.bind(this),
-        manualVerification: 'Please verify: 1) Browser switches to the first tab successfully；',
+        manualVerification: 'Please verify: 1) Browser switches to the first view successfully；',
       },
 
       // ANALYSIS TASKS - Manual + Simple
@@ -553,29 +553,29 @@ class ManualSuite extends BenchmarkEvaluatorBase {
       // COMPLEX NAVIGATION WORKFLOW - Manual + Complex
       {
         id: 'navi_manual_01',
-        name: 'Open tabs and navigate to different positions',
+        name: 'Open views and navigate to different positions',
         type: 'workflow',
         category: 'navigation',
         complexity: 'complex',
         evaluation: 'manual',
         instruction:
-          'Open three new tabs and navigate to different positions: 1) Open a new tab then navigate to position 1000000, 2) Open a new tab then jump to lacZ gene, 3) Open a new tab then navigate to position 2500000.',
+          'Open three new views and navigate to different positions: 1) Open a new view then navigate to position 1000000, 2) Open a new view then jump to lacZ gene, 3) Open a new view then navigate to position 2500000.',
         expectedResult: {
           tool_sequence: [
-            'open_new_tab',
+            'open_new_view',
             'navigate_to_position',
-            'open_new_tab',
+            'open_new_view',
             'jump_to_gene',
-            'open_new_tab',
+            'open_new_view',
             'navigate_to_position',
           ],
           parameters: [
-            {}, // open_new_tab 1
-            { chromosome: '<current_chromosome>', position: 1000000 }, // navigate to 1M in new tab
-            {}, // open_new_tab 2
-            { geneName: 'lacZ' }, // jump to lacZ in new tab
-            {}, // open_new_tab 3
-            { chromosome: '<current_chromosome>', position: 2500000 }, // navigate to 2.5M in new tab
+            {}, // open_new_view 1
+            { chromosome: '<current_chromosome>', position: 1000000 }, // navigate to 1M in new view
+            {}, // open_new_view 2
+            { geneName: 'lacZ' }, // jump to lacZ in new view
+            {}, // open_new_view 3
+            { chromosome: '<current_chromosome>', position: 2500000 }, // navigate to 2.5M in new view
           ],
         },
         maxScore: 15,
@@ -583,7 +583,7 @@ class ManualSuite extends BenchmarkEvaluatorBase {
         timeout: 300000,
         evaluator: this.evaluateComplexNavigationWorkflow.bind(this),
         manualVerification:
-          'Please verify: 1) Three new tabs are opened successfully, 2) First new tab automatically navigates to position 1000000, 3) Second new tab automatically navigates to lacZ gene location, 4) Third new tab automatically navigates to position 2500000, 5) Navigation in each tab is accurate and responsive.',
+          'Please verify: 1) Three new views are opened successfully, 2) First new view automatically navigates to position 1000000, 3) Second new view automatically navigates to lacZ gene location, 4) Third new view automatically navigates to position 2500000, 5) Navigation in each view is accurate and responsive.',
       },
     ];
   }
@@ -603,7 +603,7 @@ class ManualSuite extends BenchmarkEvaluatorBase {
   }
 
   /**
-   * Evaluate complex navigation workflow with multiple tabs and navigation
+   * Evaluate complex navigation workflow with multiple views and navigation
    */
   async evaluateComplexNavigationWorkflow(actualResult, expectedResult, testResult) {
     const evaluation = {
@@ -735,13 +735,13 @@ class ManualSuite extends BenchmarkEvaluatorBase {
     const maxWorkflowScore = 5; // 5 points for overall workflow success (reduced to make room for sequence score)
 
     // Check for key workflow components
-    const tabCreationCount = actualSequence.filter(tool => tool === 'open_new_tab').length;
+    const viewCreationCount = actualSequence.filter(tool => tool === 'open_new_view').length;
     const hasNavigation = actualSequence.includes('navigate_to_position') || actualSequence.includes('jump_to_gene');
-    const expectedTabCount = expectedSequence.filter(tool => tool === 'open_new_tab').length;
+    const expectedViewCount = expectedSequence.filter(tool => tool === 'open_new_view').length;
 
-    // Award points for tab creation (3 points max)
-    if (tabCreationCount > 0) {
-      workflowScore += Math.min(3, (tabCreationCount / Math.max(1, expectedTabCount)) * 3);
+    // Award points for view creation (3 points max)
+    if (viewCreationCount > 0) {
+      workflowScore += Math.min(3, (viewCreationCount / Math.max(1, expectedViewCount)) * 3);
     }
 
     // Award points for navigation (2 points)
@@ -826,47 +826,47 @@ class ManualSuite extends BenchmarkEvaluatorBase {
     return evaluation;
   }
 
-  async evaluateTabSwitchCall(actualResult, expectedResult, testResult) {
+  async evaluateViewSwitchCall(actualResult, expectedResult, testResult) {
     const evaluation = await this.evaluateBasicFunctionCall(actualResult, expectedResult, testResult);
 
-    console.log(`🔄 [ManualSuite] Evaluating tab switch call:`, {
+    console.log(`🔄 [ManualSuite] Evaluating view switch call:`, {
       testId: testResult.testId,
       expectedTool: expectedResult.tool_name,
       actualResult: actualResult,
     });
 
-    // Add tab switching-specific checks
+    // Add view switching-specific checks
     if (actualResult && actualResult.parameters) {
       const params = actualResult.parameters;
 
-      // Validate tab switching parameters
-      if (params.tab_id || params.tab_name || params.tab_index !== undefined) {
-        evaluation.score += 1; // Bonus for providing valid tab identification
+      // Validate view switching parameters
+      if (params.view_id || params.view_name || params.view_index !== undefined) {
+        evaluation.score += 1; // Bonus for providing valid view identification
 
         // Bonus for using appropriate parameter types
-        if (params.tab_index !== undefined && typeof params.tab_index === 'number') {
+        if (params.view_index !== undefined && typeof params.view_index === 'number') {
           evaluation.score += 1; // Bonus for correct index type
         }
 
-        if (params.tab_name && typeof params.tab_name === 'string') {
-          evaluation.score += 1; // Bonus for string tab name
+        if (params.view_name && typeof params.view_name === 'string') {
+          evaluation.score += 1; // Bonus for string view name
         }
 
-        if (params.tab_id && typeof params.tab_id === 'string') {
-          evaluation.score += 1; // Bonus for string tab ID
+        if (params.view_id && typeof params.view_id === 'string') {
+          evaluation.score += 1; // Bonus for string view ID
         }
       } else {
         evaluation.warnings.push(
-          'No valid tab identification parameter provided (tab_id, tab_name, or tab_index required)'
+          'No valid view identification parameter provided (view_id, view_name, or view_index required)'
         );
       }
 
       // Check for invalid combinations
-      const providedParams = [params.tab_id, params.tab_name, params.tab_index].filter(
+      const providedParams = [params.view_id, params.view_name, params.view_index].filter(
         p => p !== undefined && p !== null
       );
       if (providedParams.length > 1) {
-        evaluation.warnings.push('Multiple tab identification parameters provided - tool will use the first valid one');
+        evaluation.warnings.push('Multiple view identification parameters provided - tool will use the first valid one');
       }
     }
 

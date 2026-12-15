@@ -1,0 +1,19 @@
+name: list_views
+version: 1.0.0
+description: List browser views in the targeted genome tab with IDs, indexes, positions and active state.
+category: navigation
+keywords: [list, views, positions, 视图]
+priority: 1
+execution:
+  type: client
+  timeout: 15000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties: {}
+examples:
+  - user_query: List views in the current genome tab
+    tool_call: 'list_views()'

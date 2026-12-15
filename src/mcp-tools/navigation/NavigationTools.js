@@ -36,10 +36,16 @@ class NavigationTools {
         },
       },
 
-      open_new_tab: {
-        name: 'open_new_tab',
+      list_views: {
+        name: 'list_views',
+        description: 'List browser views in the targeted genome tab with IDs, indexes, positions and active state.',
+        parameters: { type: 'object', properties: {} },
+      },
+
+      open_new_view: {
+        name: 'open_new_view',
         description:
-          'Open one new analysis tab for a position, gene, or the current view. Call the tool multiple times only when the user explicitly requests multiple tabs.',
+          'Open one new analysis view for a position, gene, or the current view. Call the tool multiple times only when the user explicitly requests multiple views.',
         parameters: {
           type: 'object',
           properties: {
@@ -50,44 +56,44 @@ class NavigationTools {
               type: 'number',
               description: 'Center position (creates 2000bp range if start/end not provided)',
             },
-            geneName: { type: 'string', description: 'Gene name to open tab for (searches and focuses on gene)' },
+            geneName: { type: 'string', description: 'Gene name to open view for (searches and focuses on gene)' },
             title: {
               type: 'string',
-              description: 'Custom title for the new tab; generated from the active position when omitted',
+              description: 'Custom title for the new view; generated from the active position when omitted',
             },
             clientId: { type: 'string', description: 'Browser client ID' },
           },
         },
       },
 
-      switch_to_tab: {
-        name: 'switch_to_tab',
+      switch_to_view: {
+        name: 'switch_to_view',
         description:
-          'Switch to a specific tab by ID, name, or index. Use this to navigate between different analysis tabs.',
+          'Switch to a specific view by ID, name, or index. Use this to navigate between different analysis views.',
         parameters: {
           type: 'object',
           properties: {
-            tab_id: { type: 'string', description: 'Specific tab ID to switch to (e.g. "tab1", "tab2")' },
-            tab_name: { type: 'string', description: 'Tab name/title to search for and switch to' },
-            tab_index: { type: 'number', description: 'Tab index (0-based) to switch to', minimum: 0 },
+            view_id: { type: 'string', description: 'Specific view ID to switch to (e.g. "view1", "view2")' },
+            view_name: { type: 'string', description: 'View name/title to search for and switch to' },
+            view_index: { type: 'number', description: 'View index (0-based) to switch to', minimum: 0 },
             clientId: { type: 'string', description: 'Browser client ID' },
           },
-          anyOf: [{ required: ['tab_id'] }, { required: ['tab_name'] }, { required: ['tab_index'] }],
+          anyOf: [{ required: ['view_id'] }, { required: ['view_name'] }, { required: ['view_index'] }],
         },
       },
 
-      close_tab: {
-        name: 'close_tab',
+      close_view: {
+        name: 'close_view',
         description:
-          'Close a specific tab in the browser interface by tab ID, name, or index position. ' +
-          'If no parameters are provided, the tool will close the currently active tab page. ' +
-          'Cannot close the last remaining tab.',
+          'Close a specific view in the browser interface by view ID, name, or index position. ' +
+          'If no parameters are provided, the tool will close the currently active view page. ' +
+          'Cannot close the last remaining view.',
         parameters: {
           type: 'object',
           properties: {
-            tab_id: { type: 'string', description: 'Specific tab ID to close (e.g. "tab1", "tab2")' },
-            tab_name: { type: 'string', description: 'Tab name/title to search for and close' },
-            tab_index: { type: 'number', description: 'Tab index (0-based) to close', minimum: 0 },
+            view_id: { type: 'string', description: 'Specific view ID to close (e.g. "view1", "view2")' },
+            view_name: { type: 'string', description: 'View name/title to search for and close' },
+            view_index: { type: 'number', description: 'View index (0-based) to close', minimum: 0 },
             clientId: { type: 'string', description: 'Browser client ID' },
           },
         },
@@ -241,7 +247,7 @@ class NavigationTools {
       list_highlights: {
         name: 'list_highlights',
         description:
-          'List all positional highlights for the active tab, including each highlight id, chromosome, 1-based start/end, length, label, and color.',
+          'List all positional highlights for the active view, including each highlight id, chromosome, 1-based start/end, length, label, and color.',
         parameters: {
           type: 'object',
           properties: {
@@ -252,7 +258,7 @@ class NavigationTools {
 
       clear_highlights: {
         name: 'clear_highlights',
-        description: 'Remove ALL positional highlights from the active tab at once.',
+        description: 'Remove ALL positional highlights from the active view at once.',
         parameters: {
           type: 'object',
           properties: {
@@ -425,7 +431,7 @@ class NavigationTools {
       save_view_state: {
         name: 'save_view_state',
         description:
-          'Save the current genome browser view state (chromosome, position, visible tracks, track settings, active tab) for later restoration.',
+          'Save the current genome browser view state (chromosome, position, visible tracks, track settings, active view) for later restoration.',
         parameters: {
           type: 'object',
           properties: {
@@ -440,7 +446,7 @@ class NavigationTools {
       restore_view_state: {
         name: 'restore_view_state',
         description:
-          'Restore a saved genome browser view state by ID or name, including position, visible tracks, track settings, and active tab when available.',
+          'Restore a saved genome browser view state by ID or name, including position, visible tracks, track settings, and active view when available.',
         parameters: {
           type: 'object',
           properties: {
@@ -456,9 +462,9 @@ class NavigationTools {
               description: 'Whether to restore per-track display settings',
               default: true,
             },
-            restoreActiveTab: {
+            restoreActiveView: {
               type: 'boolean',
-              description: 'Whether to switch to the saved active tab if it still exists',
+              description: 'Whether to switch to the saved active view if it still exists',
               default: true,
             },
             clientId: { type: 'string', description: 'Browser client ID' },

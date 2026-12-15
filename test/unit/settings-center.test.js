@@ -26,7 +26,7 @@ const STATIC_MODALS = [
   'mcpSettingsModal',
   'searchSettingsModal',
   'geneDetailSettingsModal',
-  'tabSettingsModal',
+  'viewSettingsModal',
   'externalToolsModal',
   'pluginManagementModal',
 ];
@@ -94,9 +94,9 @@ describe('SettingsCenter structure', () => {
     }
   });
 
-  it('has no duplicate clear-cache button ids (General Caching vs Tab Settings)', () => {
+  it('has no duplicate clear-cache button ids (General Caching vs View Settings)', () => {
     expect(parsedIndex.querySelectorAll('#clearCacheBtn')).toHaveLength(1);
-    expect(parsedIndex.querySelector('#tabSettingsModal #clearTabCacheBtn')).not.toBeNull();
+    expect(parsedIndex.querySelector('#viewSettingsModal #clearViewCacheBtn')).not.toBeNull();
   });
 });
 
@@ -248,11 +248,11 @@ describe('SettingsCenter adoption and navigation', () => {
     expect(center.activePaneId).toBe('ai.mcp');
   });
 
-  it('treats an inline display (Tab Settings) as shown, too', async () => {
+  it('treats an inline display (View Settings) as shown, too', async () => {
     center = mount();
-    document.getElementById('tabSettingsModal').style.display = 'flex';
+    document.getElementById('viewSettingsModal').style.display = 'flex';
     await flush();
-    expect(center.activePaneId).toBe('general.tabs');
+    expect(center.activePaneId).toBe('general.views');
   });
 
   it('keeps the panel when its manager hides the modal after Save', async () => {

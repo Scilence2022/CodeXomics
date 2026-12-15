@@ -48,12 +48,12 @@ class ToolExecutionLookup {
     if (!tool || !tool.tool_name) return 1;
 
     let maximumRequestedExecutions = 20;
-    if (tool.tool_name === 'open_new_tab') {
+    if (tool.tool_name === 'open_new_view') {
       const chatboxSettings = chat.configManager?.get('chatboxSettings', {}) || {};
-      if (chatboxSettings.enableRepeatedOpenNewTab === false) {
+      if (chatboxSettings.enableRepeatedOpenNewView === false) {
         return 1;
       }
-      const configuredLimit = Number(chatboxSettings.maxRepeatedOpenNewTabCalls);
+      const configuredLimit = Number(chatboxSettings.maxRepeatedOpenNewViewCalls);
       if (Number.isFinite(configuredLimit)) {
         maximumRequestedExecutions = Math.max(1, Math.min(Math.trunc(configuredLimit), 20));
       }
@@ -95,7 +95,7 @@ class ToolExecutionLookup {
     }
 
     const repeatNounsByTool = {
-      open_new_tab: '(?:(?:new|additional|analysis|browser)\\s+)*(?:tabs?|windows?)',
+      open_new_view: '(?:(?:new|additional|analysis|browser)\\s+)*views?',
     };
     const repeatNoun = repeatNounsByTool[tool.tool_name];
     if (repeatNoun) {

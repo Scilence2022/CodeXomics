@@ -267,20 +267,20 @@ class ConfigManager {
         animations: true,
         autoSaveInterval: 30000, // 30 seconds
         confirmDeleteActions: true,
-        // Tab-specific configurations
-        tabSettings: {
-          persistTabStates: true,
-          maxStoredTabs: 50,
-          autoSaveTabStates: true,
+        // View-specific configurations
+        viewSettings: {
+          persistViewStates: true,
+          maxStoredViews: 50,
+          autoSaveViewStates: true,
           saveInterval: 5000, // 5 seconds
         },
       },
-      // Tab states storage - each tab has independent configuration
-      tabs: {
+      // View states storage - each view has independent configuration
+      views: {
         states: {},
-        activeTabId: null,
-        lastSessionTabs: [],
-        restoreTabsOnStartup: true,
+        activeViewId: null,
+        lastSessionViews: [],
+        restoreViewsOnStartup: true,
       },
       chat: {
         history: [],
@@ -950,7 +950,7 @@ class ConfigManager {
    * Build the renderer payload for the main-process config store.
    *
    * Keep this intentionally aligned with CONFIG_FILES in src/main/ipc-handlers.js.
-   * Runtime-only state such as tabs, genome sequences, annotations, and transient
+   * Runtime-only state such as views, genome sequences, annotations, and transient
    * manager caches must not be spread into this object.
    */
   buildPersistableConfig() {
@@ -1467,7 +1467,7 @@ class ConfigManager {
   /**
    * Build the object written by Settings > Backup > Export. Every credential
    * (API keys, tokens, Authorization headers) is removed, and so is state that
-   * only makes sense on this computer (recent files, saved tab sessions).
+   * only makes sense on this computer (recent files, saved view sessions).
    */
   buildSettingsExport() {
     this.syncBlastToolsFromStorage();
@@ -1481,7 +1481,7 @@ class ConfigManager {
     }
 
     if (sections.app) delete sections.app.recentFiles;
-    if (sections.ui) delete sections.ui.lastSessionTabs;
+    if (sections.ui) delete sections.ui.lastSessionViews;
 
     window.configurationCredentials.mapConfigurationCredentials(sections, () => undefined);
 
@@ -1528,7 +1528,7 @@ class ConfigManager {
 
       if (isPlainObject(incoming)) {
         if (section === 'app') delete incoming.recentFiles;
-        if (section === 'ui') delete incoming.lastSessionTabs;
+        if (section === 'ui') delete incoming.lastSessionViews;
         // A blank or missing credential in the file keeps the one stored here
         window.configurationCredentials.mapConfigurationCredentials(
           incoming,
@@ -1898,143 +1898,143 @@ class ConfigManager {
     }
   }
 
-  // Tab state management methods
-  async getTabStates() {
+  // View state management methods
+  async getViewStates() {
     await this.waitForInitialization();
-    return this.config.tabs?.states || {};
+    return this.config.views?.states || {};
   }
 
-  async setTabState(tabId, tabState) {
+  async setViewState(viewId, viewState) {
     await this.waitForInitialization();
 
-    if (!this.config.tabs) {
-      this.config.tabs = { states: {}, activeTabId: null, lastSessionTabs: [], restoreTabsOnStartup: true };
+    if (!this.config.views) {
+      this.config.views = { states: {}, activeViewId: null, lastSessionViews: [], restoreViewsOnStartup: true };
     }
-    if (!this.config.tabs.states) {
-      this.config.tabs.states = {};
+    if (!this.config.views.states) {
+      this.config.views.states = {};
     }
 
     // Add metadata
-    tabState.lastSaved = new Date().toISOString();
-    tabState.tabId = tabId;
+    viewState.lastSaved = new Date().toISOString();
+    viewState.viewId = viewId;
 
-    this.config.tabs.states[tabId] = tabState;
+    this.config.views.states[viewId] = viewState;
 
-    // Update last session tabs list
-    if (!this.config.tabs.lastSessionTabs.includes(tabId)) {
-      this.config.tabs.lastSessionTabs.push(tabId);
+    // Update last session views list
+    if (!this.config.views.lastSessionViews.includes(viewId)) {
+      this.config.views.lastSessionViews.push(viewId);
     }
 
-    // Limit stored tabs
-    const maxTabs = this.config.ui?.tabSettings?.maxStoredTabs || 50;
-    const allTabIds = Object.keys(this.config.tabs.states);
-    if (allTabIds.length > maxTabs) {
-      // Remove oldest tabs
-      const sortedTabs = allTabIds.sort((a, b) => {
-        const timeA = new Date(this.config.tabs.states[a].lastSaved || 0);
-        const timeB = new Date(this.config.tabs.states[b].lastSaved || 0);
+    // Limit stored views
+    const maxViews = this.config.ui?.viewSettings?.maxStoredViews || 50;
+    const allViewIds = Object.keys(this.config.views.states);
+    if (allViewIds.length > maxViews) {
+      // Remove oldest views
+      const sortedViews = allViewIds.sort((a, b) => {
+        const timeA = new Date(this.config.views.states[a].lastSaved || 0);
+        const timeB = new Date(this.config.views.states[b].lastSaved || 0);
         return timeA - timeB;
       });
 
-      const tabsToRemove = sortedTabs.slice(0, allTabIds.length - maxTabs);
-      tabsToRemove.forEach(id => {
-        delete this.config.tabs.states[id];
-        const index = this.config.tabs.lastSessionTabs.indexOf(id);
+      const viewsToRemove = sortedViews.slice(0, allViewIds.length - maxViews);
+      viewsToRemove.forEach(id => {
+        delete this.config.views.states[id];
+        const index = this.config.views.lastSessionViews.indexOf(id);
         if (index > -1) {
-          this.config.tabs.lastSessionTabs.splice(index, 1);
+          this.config.views.lastSessionViews.splice(index, 1);
         }
       });
     }
 
-    if (this.config.ui?.tabSettings?.autoSaveTabStates && this.debouncedSave) {
+    if (this.config.ui?.viewSettings?.autoSaveViewStates && this.debouncedSave) {
       this.debouncedSave();
     }
 
-    console.log(`Tab state saved for: ${tabId}`);
+    console.log(`View state saved for: ${viewId}`);
   }
 
-  async getTabState(tabId) {
+  async getViewState(viewId) {
     await this.waitForInitialization();
-    return this.config.tabs?.states?.[tabId] || null;
+    return this.config.views?.states?.[viewId] || null;
   }
 
-  async removeTabState(tabId) {
+  async removeViewState(viewId) {
     await this.waitForInitialization();
 
-    if (this.config.tabs?.states?.[tabId]) {
-      delete this.config.tabs.states[tabId];
+    if (this.config.views?.states?.[viewId]) {
+      delete this.config.views.states[viewId];
 
-      // Remove from last session tabs
-      const index = this.config.tabs.lastSessionTabs.indexOf(tabId);
+      // Remove from last session views
+      const index = this.config.views.lastSessionViews.indexOf(viewId);
       if (index > -1) {
-        this.config.tabs.lastSessionTabs.splice(index, 1);
+        this.config.views.lastSessionViews.splice(index, 1);
       }
 
       await this.saveConfig();
-      console.log(`Tab state removed for: ${tabId}`);
+      console.log(`View state removed for: ${viewId}`);
       return true;
     }
     return false;
   }
 
-  async setActiveTab(tabId) {
+  async setActiveView(viewId) {
     await this.waitForInitialization();
 
-    if (!this.config.tabs) {
-      this.config.tabs = { states: {}, activeTabId: null, lastSessionTabs: [], restoreTabsOnStartup: true };
+    if (!this.config.views) {
+      this.config.views = { states: {}, activeViewId: null, lastSessionViews: [], restoreViewsOnStartup: true };
     }
 
-    this.config.tabs.activeTabId = tabId;
+    this.config.views.activeViewId = viewId;
 
-    if (this.config.ui?.tabSettings?.autoSaveTabStates && this.debouncedSave) {
+    if (this.config.ui?.viewSettings?.autoSaveViewStates && this.debouncedSave) {
       this.debouncedSave();
     }
   }
 
-  async getActiveTab() {
+  async getActiveView() {
     await this.waitForInitialization();
-    return this.config.tabs?.activeTabId || null;
+    return this.config.views?.activeViewId || null;
   }
 
-  async getLastSessionTabs() {
+  async getLastSessionViews() {
     await this.waitForInitialization();
-    return this.config.tabs?.lastSessionTabs || [];
+    return this.config.views?.lastSessionViews || [];
   }
 
-  async clearTabStates() {
+  async clearViewStates() {
     await this.waitForInitialization();
 
-    if (!this.config.tabs) {
-      this.config.tabs = { states: {}, activeTabId: null, lastSessionTabs: [], restoreTabsOnStartup: true };
+    if (!this.config.views) {
+      this.config.views = { states: {}, activeViewId: null, lastSessionViews: [], restoreViewsOnStartup: true };
     }
 
-    this.config.tabs.states = {};
-    this.config.tabs.lastSessionTabs = [];
-    this.config.tabs.activeTabId = null;
+    this.config.views.states = {};
+    this.config.views.lastSessionViews = [];
+    this.config.views.activeViewId = null;
 
     await this.saveConfig();
-    console.log('All tab states cleared');
+    console.log('All view states cleared');
   }
 
-  async getTabSettings() {
+  async getViewSettings() {
     await this.waitForInitialization();
-    return this.config.ui?.tabSettings || {};
+    return this.config.ui?.viewSettings || {};
   }
 
-  async setTabSettings(settings) {
+  async setViewSettings(settings) {
     await this.waitForInitialization();
 
-    if (!this.config.ui.tabSettings) {
-      this.config.ui.tabSettings = {};
+    if (!this.config.ui.viewSettings) {
+      this.config.ui.viewSettings = {};
     }
 
-    this.config.ui.tabSettings = {
-      ...this.config.ui.tabSettings,
+    this.config.ui.viewSettings = {
+      ...this.config.ui.viewSettings,
       ...settings,
     };
 
     await this.saveConfig();
-    console.log('Tab settings updated');
+    console.log('View settings updated');
   }
 
   /**

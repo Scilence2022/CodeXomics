@@ -7,7 +7,7 @@ class TrackStateManager {
     this.trackSizes = new Map();
     this.trackOrder = [];
 
-    // Mapping between DOM class suffixes and internal track type keys (consistent with TabManager)
+    // Mapping between DOM class suffixes and internal track type keys (consistent with GenomeViewManager)
     this.trackTypeMapping = {
       gene: 'genes',
       gc: 'gc',
@@ -31,9 +31,9 @@ class TrackStateManager {
     console.log(`[TrackStateManager] Saving track size: ${mappedType} (from ${trackType}) = ${height}`);
     this.trackSizes.set(mappedType, height);
 
-    // Notify TabManager for tab-specific persistence
-    if (this.genomeBrowser.tabManager) {
-      this.genomeBrowser.tabManager.onTrackSizeChanged(mappedType, height);
+    // Notify GenomeViewManager for view-specific persistence
+    if (this.genomeBrowser.viewManager) {
+      this.genomeBrowser.viewManager.onTrackSizeChanged(mappedType, height);
     }
 
     this.saveState();
@@ -44,11 +44,11 @@ class TrackStateManager {
   getTrackSize(trackType) {
     const mappedType = this.trackTypeMapping[trackType] || trackType;
 
-    // Prioritize TabManager for tab-specific results
-    if (this.genomeBrowser.tabManager) {
-      const tabState = this.genomeBrowser.tabManager.getCurrentTabState();
-      if (tabState && tabState.trackSizes && tabState.trackSizes[mappedType]) {
-        return tabState.trackSizes[mappedType];
+    // Prioritize GenomeViewManager for view-specific results
+    if (this.genomeBrowser.viewManager) {
+      const viewState = this.genomeBrowser.viewManager.getCurrentViewState();
+      if (viewState && viewState.trackSizes && viewState.trackSizes[mappedType]) {
+        return viewState.trackSizes[mappedType];
       }
     }
 
@@ -64,11 +64,11 @@ class TrackStateManager {
 
   // Get saved track order
   getTrackOrder() {
-    // Prioritize TabManager for tab-specific results
-    if (this.genomeBrowser.tabManager) {
-      const tabState = this.genomeBrowser.tabManager.getCurrentTabState();
-      if (tabState && tabState.trackOrder && tabState.trackOrder.length > 0) {
-        return [...tabState.trackOrder];
+    // Prioritize GenomeViewManager for view-specific results
+    if (this.genomeBrowser.viewManager) {
+      const viewState = this.genomeBrowser.viewManager.getCurrentViewState();
+      if (viewState && viewState.trackOrder && viewState.trackOrder.length > 0) {
+        return [...viewState.trackOrder];
       }
     }
 
@@ -145,17 +145,17 @@ class TrackStateManager {
 
   // Load state from localStorage
   loadState() {
-    // If we have a TabManager, it should be the primary source of truth
-    if (this.genomeBrowser.tabManager) {
-      const tabState = this.genomeBrowser.tabManager.getCurrentTabState();
-      if (tabState) {
-        if (tabState.trackSizes) {
-          this.trackSizes = new Map(Object.entries(tabState.trackSizes));
+    // If we have a GenomeViewManager, it should be the primary source of truth
+    if (this.genomeBrowser.viewManager) {
+      const viewState = this.genomeBrowser.viewManager.getCurrentViewState();
+      if (viewState) {
+        if (viewState.trackSizes) {
+          this.trackSizes = new Map(Object.entries(viewState.trackSizes));
         }
-        if (tabState.trackOrder) {
-          this.trackOrder = [...tabState.trackOrder];
+        if (viewState.trackOrder) {
+          this.trackOrder = [...viewState.trackOrder];
         }
-        console.log('[TrackStateManager] Loaded state from TabManager');
+        console.log('[TrackStateManager] Loaded state from GenomeViewManager');
         return;
       }
     }

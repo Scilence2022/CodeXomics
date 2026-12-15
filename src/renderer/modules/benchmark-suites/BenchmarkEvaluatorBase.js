@@ -1162,8 +1162,8 @@ class BenchmarkEvaluatorBase {
       'get_action_list',
       'clear_actions',
       // UI
-      'open_new_tab',
-      'switch_to_tab',
+      'open_new_view',
+      'switch_to_view',
     ];
     return this._cachedKnownFunctions;
   }

@@ -585,8 +585,8 @@ functionExecuteActions(params) → Promise<result>
 functionClearActions(params) → result
 functionUndoLastAction(params) → Promise<result>
 functionGetClipboardContent(params) → result
-functionOpenNewTab(params) → Promise<result>
-functionSwitchToTab(params) → Promise<result>
+functionOpenNewView(params) → Promise<result>
+functionSwitchToView(params) → Promise<result>
 ```
 
 ### ModernActionManager Public Methods

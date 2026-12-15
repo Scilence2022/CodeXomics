@@ -1,0 +1,16 @@
+name: list_genome_tabs
+version: 1.0.0
+description: List independent genome tabs with their windowId, genome name and focus state.
+category: navigation
+keywords: [list, genome, tabs, 标签页]
+priority: 1
+execution:
+  type: client
+  timeout: 15000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties: {}

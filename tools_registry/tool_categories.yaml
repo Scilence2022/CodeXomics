@@ -19,15 +19,17 @@ categories:
 
   navigation:
     name: 'Navigation & State Management'
-    description: 'Tools for genome browser navigation, state management, and track control'
+    description: 'Tools for genome tabs, browser views, navigation, state management, and track control'
     icon: '🧭'
     priority: 1
     color: '#4CAF50'
     subcategories:
+      - 'genome_tabs'
+      - 'view_management'
       - 'browser_navigation'
       - 'state_management'
       - 'track_control'
-    tools_count: 33
+    tools_count: 37
 
   sequence:
     name: 'Sequence Analysis'

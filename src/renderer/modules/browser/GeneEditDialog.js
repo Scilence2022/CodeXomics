@@ -195,7 +195,7 @@ class GeneEditDialog {
       if (!pinned || browser.selectedGene?.gene === gene) {
         browser.populateGeneDetails(gene, pinned ? browser.selectedGene.operonInfo : operonInfo);
       }
-      browser.tabManager?.clearAllCache();
+      browser.viewManager?.clearAllCache();
       browser.plasmidView?.refresh(true);
       await browser.refreshTrackDisplay();
     } catch (error) {

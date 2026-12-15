@@ -170,7 +170,7 @@
     const windowText =
       count === 0
         ? i18n.copy('no genome window open')
-        : i18n.copy(count === 1 ? '{{count}} window' : '{{count}} windows', { count });
+        : i18n.copy(count === 1 ? '{{count}} tab' : '{{count}} tabs', { count });
     i18n.bindMessage(connectionText, 'This app · v{{version}} · {{windows}} · {{count}} tools', {
       version: info.appVersion,
       windows: focused?.genomeName ? `${windowText} · ${focused.genomeName}` : windowText,

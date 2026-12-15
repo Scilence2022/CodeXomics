@@ -3997,16 +3997,16 @@ class ActionManager {
     return this.functionGetClipboardContent(params || {});
   }
 
-  functionOpenNewTab(params) {
-    return window.ActionTabCommands.functionOpenNewTab(this, params);
+  functionOpenNewView(params) {
+    return window.ActionViewCommands.functionOpenNewView(this, params);
   }
 
-  functionSwitchToTab(params) {
-    return window.ActionTabCommands.functionSwitchToTab(this, params);
+  functionSwitchToView(params) {
+    return window.ActionViewCommands.functionSwitchToView(this, params);
   }
 
   searchGeneByName(geneName) {
-    return window.ActionTabCommands.searchGeneByName(this, geneName);
+    return window.ActionViewCommands.searchGeneByName(this, geneName);
   }
 
   /**

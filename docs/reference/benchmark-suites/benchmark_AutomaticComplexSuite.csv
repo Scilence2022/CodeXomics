@@ -25,5 +25,5 @@ sequence_analysis,6,analysis_auto_complex_03,Coding Sequence Translation Workflo
 sequence_analysis,7,analysis_auto_complex_05,Sequence Composition and Strand Workflow,"Navigate to 100000-101000, then Get the current visible DNA sequence, calculate its entropy, compute its reverse complement, and translate the same DNA sequence in reading frame 1."
 task_management,15,task_auto_complex_01,Task Checklist Lifecycle Workflow,"Clear existing checklist tasks, add a task titled ""Benchmark complex task"" as in_progress with progress 10, list in-progress tasks, update that task to completed with progress 100, delete that task, and list all tasks again."
 track_control,14,track_auto_complex_01,Track Control and Status Check,"Check the current visibility status of all tracks, then show the GC content track, hide the variants track, and check the track status again to confirm the visibility changes."
-ui_interaction,22,ui_auto_01,Open Five New Tabs,Open Five new tabs.
-ui_interaction,23,ui_auto_complex_02,Tab Lifecycle Workflow,"Open a new tab, switch to the newly opened tab, then close that tab to return to the original analysis context."
+ui_interaction,22,ui_auto_01,Open Five New Views,Open Five new views.
+ui_interaction,23,ui_auto_complex_02,View Lifecycle Workflow,"Open a new view, switch to the newly opened view, then close that view to return to the original analysis context."

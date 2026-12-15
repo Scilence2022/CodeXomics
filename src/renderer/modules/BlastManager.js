@@ -5462,8 +5462,8 @@ class BlastManager {
         if (this.app.genomeBrowser.genomeNavigationBar) {
           this.app.genomeBrowser.genomeNavigationBar.update();
         }
-        if (this.app.genomeBrowser.tabManager) {
-          this.app.genomeBrowser.tabManager.updateCurrentTabPosition(chromosome, newStart + 1, newEnd, {
+        if (this.app.genomeBrowser.viewManager) {
+          this.app.genomeBrowser.viewManager.updateCurrentViewPosition(chromosome, newStart + 1, newEnd, {
             source: 'navigation',
           });
         }

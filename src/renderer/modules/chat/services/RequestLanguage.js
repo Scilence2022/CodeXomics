@@ -98,14 +98,14 @@ const RequestLanguage = (() => {
   // Explicit workspace verbs and their objects, in the original language.
   const workspaceActions = [
     [
-      'close_tab',
+      'close_view',
       /^(?:cierra|cierre|ferme|fermez|закрой(?:те)?|أغلق)(?=\s|$|[,،!?])|閉じ(?:て|る)|닫아|닫으/iu,
-      /pestaña|onglet|вкладк|تبويب|タブ|탭/iu,
+      /\bvistas?\b|\bvues?\b|представлени|العرض|ビュー|뷰/iu,
     ],
     [
-      'open_new_tab',
+      'open_new_view',
       /^(?:abre|abra|ouvre|ouvrez|открой(?:те)?|افتح)(?=\s|$|[,،!?])|開(?:いて|く)|열어|여세/iu,
-      /pestaña|onglet|вкладк|تبويب|タブ|탭/iu,
+      /\bvistas?\b|\bvues?\b|представлени|العرض|ビュー|뷰/iu,
     ],
     [
       'view_markdown_file',
@@ -160,8 +160,12 @@ const RequestLanguage = (() => {
     ],
   ];
   const chineseWorkspaceActions = [
-    ['close_tab', /^(?:关闭.*标签页|把.{0,30}标签页.{0,20}关闭)/],
-    ['open_new_tab', /^(?:打开|新建|创建|添加|建个).{0,50}标签页/],
+    ['switch_genome_tab', /^(?:切换|转到|激活).*标签页/],
+    ['switch_to_view', /^(?:切换|转到|激活).*视图/],
+    ['list_views', /^(?:列出|显示|查看).*视图/],
+    ['list_genome_tabs', /^(?:列出|显示|查看).*标签页/],
+    ['close_view', /^(?:关闭.*视图|把.{0,30}视图.{0,20}关闭)/],
+    ['open_new_view', /^(?:打开|新建|创建|添加|建个).{0,50}视图/],
     ['view_markdown_file', /^(?:打开|查看).{0,30}(?:markdown|\.(?:md|markdown)\b)/i],
     ['get_current_state', /^(?:查看|获取).{0,30}浏览器.{0,10}状态/],
     ['get_loaded_files_list', /^(?:列出|查看).{0,30}(?:加载|载入|打开).{0,10}文件/],

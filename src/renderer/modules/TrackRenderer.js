@@ -2726,9 +2726,9 @@ class TrackRenderer {
       this.genomeBrowser.displayGenomeView(currentChr, this.genomeBrowser.currentSequence[currentChr]);
     }
 
-    // Notify TabManager
-    if (this.genomeBrowser.tabManager) {
-      this.genomeBrowser.tabManager.onTrackVisibilityChanged();
+    // Notify GenomeViewManager
+    if (this.genomeBrowser.viewManager) {
+      this.genomeBrowser.viewManager.onTrackVisibilityChanged();
     }
   }
 
@@ -2846,9 +2846,9 @@ This action cannot be undone.`;
           this.genomeBrowser.populateSidebarTracks();
         }
 
-        // Notify TabManager to synchronize state
-        if (this.genomeBrowser.tabManager) {
-          this.genomeBrowser.tabManager.onTrackVisibilityChanged();
+        // Notify GenomeViewManager to synchronize state
+        if (this.genomeBrowser.viewManager) {
+          this.genomeBrowser.viewManager.onTrackVisibilityChanged();
         }
       } else {
         // Remove file from multi-file manager

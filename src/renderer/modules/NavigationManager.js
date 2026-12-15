@@ -120,7 +120,7 @@ class NavigationManager {
 
   /**
    * Commit a position produced by the previous/next/start/end buttons and
-   * refresh everything that mirrors it (stats, tracks, nav bar, tab title).
+   * refresh everything that mirrors it (stats, tracks, nav bar, view title).
    */
   applyPagedPosition(chromosome, sequence, newStart, newEnd) {
     if (newStart === this.genomeBrowser.currentPosition.start && newEnd === this.genomeBrowser.currentPosition.end) {
@@ -133,9 +133,9 @@ class NavigationManager {
     // Update navigation bar
     this.genomeBrowser.genomeNavigationBar.update();
 
-    // Update current tab title with new position (from navigation buttons)
-    if (this.genomeBrowser.tabManager) {
-      this.genomeBrowser.tabManager.updateCurrentTabPosition(chromosome, newStart + 1, newEnd, {
+    // Update current view title with new position (from navigation buttons)
+    if (this.genomeBrowser.viewManager) {
+      this.genomeBrowser.viewManager.updateCurrentViewPosition(chromosome, newStart + 1, newEnd, {
         source: 'navigation',
       });
     }
@@ -209,8 +209,8 @@ class NavigationManager {
     this.genomeBrowser.displayGenomeView(currentChr, sequence);
     this.genomeBrowser.genomeNavigationBar.update();
 
-    if (this.genomeBrowser.tabManager) {
-      this.genomeBrowser.tabManager.updateCurrentTabPosition(currentChr, newStart + 1, newEnd, { source: 'zoom' });
+    if (this.genomeBrowser.viewManager) {
+      this.genomeBrowser.viewManager.updateCurrentViewPosition(currentChr, newStart + 1, newEnd, { source: 'zoom' });
     }
 
     return { success: true, factor: safeFactor, newRange, position: { start: newStart, end: newEnd } };
@@ -235,8 +235,8 @@ class NavigationManager {
     this.genomeBrowser.displayGenomeView(currentChr, sequence);
     this.genomeBrowser.genomeNavigationBar.update();
 
-    if (this.genomeBrowser.tabManager) {
-      this.genomeBrowser.tabManager.updateCurrentTabPosition(currentChr, newStart + 1, newEnd, { source: 'zoom' });
+    if (this.genomeBrowser.viewManager) {
+      this.genomeBrowser.viewManager.updateCurrentViewPosition(currentChr, newStart + 1, newEnd, { source: 'zoom' });
     }
 
     return { success: true, factor: safeFactor, newRange, position: { start: newStart, end: newEnd } };
@@ -385,8 +385,8 @@ class NavigationManager {
     if (gb.plasmidView?.active) gb.plasmidView.scrollToBase(validatedStart + 1);
 
     if (gb.genomeNavigationBar) gb.genomeNavigationBar.update();
-    if (gb.tabManager) {
-      gb.tabManager.updateCurrentTabPosition(chromosome, validatedStart + 1, validatedEnd, { source: 'navigation' });
+    if (gb.viewManager) {
+      gb.viewManager.updateCurrentViewPosition(chromosome, validatedStart + 1, validatedEnd, { source: 'navigation' });
     }
 
     return {
@@ -613,9 +613,9 @@ class NavigationManager {
       this.genomeBrowser.genomeNavigationBar.update();
     }
 
-    // Update current tab title with new position (from wheel zoom)
-    if (this.genomeBrowser.tabManager) {
-      this.genomeBrowser.tabManager.updateCurrentTabPosition(currentChr, start + 1, end, { source: 'zoom' });
+    // Update current view title with new position (from wheel zoom)
+    if (this.genomeBrowser.viewManager) {
+      this.genomeBrowser.viewManager.updateCurrentViewPosition(currentChr, start + 1, end, { source: 'zoom' });
     }
 
     // Show visual feedback
@@ -1126,9 +1126,9 @@ class NavigationManager {
     // Update navigation bar
     this.genomeBrowser.genomeNavigationBar.update();
 
-    // Update current tab title with new position (from position input)
-    if (this.genomeBrowser.tabManager) {
-      this.genomeBrowser.tabManager.updateCurrentTabPosition(currentChr, start + 1, end, { source: 'navigation' });
+    // Update current view title with new position (from position input)
+    if (this.genomeBrowser.viewManager) {
+      this.genomeBrowser.viewManager.updateCurrentViewPosition(currentChr, start + 1, end, { source: 'navigation' });
     }
   }
 
@@ -1372,12 +1372,12 @@ class NavigationManager {
   populateSearchResults(results, searchQuery) {
     const searchResultsSection = document.getElementById('searchResultsSection');
     const searchResultsList = document.getElementById('searchResultsList');
-    const tabManager = this.genomeBrowser.tabManager;
+    const viewManager = this.genomeBrowser.viewManager;
     this.searchResultsChromosome = document.getElementById('chromosomeSelect')?.value;
     this.searchResultsScroll = null;
     this.setSearchResultInspection(null);
-    tabManager?.updateCurrentTabSearchResults?.(results, searchQuery);
-    tabManager?.updateCurrentTabSidebarPanel('searchResultsSection', results.length > 0, null);
+    viewManager?.updateCurrentViewSearchResults?.(results, searchQuery);
+    viewManager?.updateCurrentViewSidebarPanel('searchResultsSection', results.length > 0, null);
 
     if (results.length === 0) {
       this.searchResults = [];
@@ -1579,9 +1579,9 @@ class NavigationManager {
     // Highlight search matches in sequence tracks (scrolling will be triggered automatically after highlighting)
     this.highlightSearchMatches([result]);
 
-    // Update current tab title with new position (from search)
-    if (this.genomeBrowser.tabManager) {
-      this.genomeBrowser.tabManager.updateCurrentTabPosition(currentChr, start + 1, end, { source: 'navigation' });
+    // Update current view title with new position (from search)
+    if (this.genomeBrowser.viewManager) {
+      this.genomeBrowser.viewManager.updateCurrentViewPosition(currentChr, start + 1, end, { source: 'navigation' });
     }
 
     this.currentSearchIndex = index;
@@ -1936,9 +1936,9 @@ class NavigationManager {
     this.commitDragRender(chromosome, sequence, resetVisuals);
     this.genomeBrowser.genomeNavigationBar.update();
 
-    // Update current tab title with new position (from drag)
-    if (this.genomeBrowser.tabManager) {
-      this.genomeBrowser.tabManager.updateCurrentTabPosition(chromosome, finalNewStart + 1, finalNewEnd, {
+    // Update current view title with new position (from drag)
+    if (this.genomeBrowser.viewManager) {
+      this.genomeBrowser.viewManager.updateCurrentViewPosition(chromosome, finalNewStart + 1, finalNewEnd, {
         source: 'drag',
       });
     }
@@ -2024,7 +2024,7 @@ class NavigationManager {
     // Format position with commas for readability. `start` is a 0-based
     // inclusive index and `end` is 0-based exclusive, so the 1-based inclusive
     // display range is (start + 1)..end - matching the bottom sequence title,
-    // the tab title and the position input. (end + 1) was off by one base.
+    // the view title and the position input. (end + 1) was off by one base.
     const range = end - start;
     const displayStart = (start + 1).toLocaleString();
     const displayEnd = end.toLocaleString();
@@ -2171,9 +2171,9 @@ class NavigationManager {
       this.genomeBrowser.displayGenomeView(chromosome, sequence);
       this.genomeBrowser.genomeNavigationBar.update();
 
-      // Update current tab title with new position (from circular drag)
-      if (this.genomeBrowser.tabManager) {
-        this.genomeBrowser.tabManager.updateCurrentTabPosition(chromosome, newStart + 1, newEnd, { source: 'drag' });
+      // Update current view title with new position (from circular drag)
+      if (this.genomeBrowser.viewManager) {
+        this.genomeBrowser.viewManager.updateCurrentViewPosition(chromosome, newStart + 1, newEnd, { source: 'drag' });
       }
     });
   }
@@ -2569,10 +2569,10 @@ class NavigationManager {
       searchResultsSection.style.display = 'none';
     }
 
-    // Update tab manager about search results panel state change
-    if (this.genomeBrowser.tabManager) {
-      this.genomeBrowser.tabManager.updateCurrentTabSidebarPanel('searchResultsSection', false, null);
-      this.genomeBrowser.tabManager.updateCurrentTabSearchResults?.([], '');
+    // Update view manager about search results panel state change
+    if (this.genomeBrowser.viewManager) {
+      this.genomeBrowser.viewManager.updateCurrentViewSidebarPanel('searchResultsSection', false, null);
+      this.genomeBrowser.viewManager.updateCurrentViewSearchResults?.([], '');
     }
 
     if (searchResultsList) {
