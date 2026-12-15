@@ -2605,9 +2605,8 @@ class LLMConfigManager {
    * The default is tuned for the path that actually runs: nearly every request
    * from this app carries native tool schemas, and the model's job is selecting
    * a tool and extracting arguments that must match a JSON Schema exactly. 0.7
-   * is a prose-writing default and measurably costs accuracy there. A
-   * production-parity benchmark run uses this value too; only an
-   * oracle-assisted run pins 0. Users who want more variety set
+   * is a prose-writing default and measurably costs accuracy there.
+   * In-app benchmarks use the same temperature. Users can adjust
    * `chatboxSettings.chatboxLLMTemperature`.
    */
   getTemperature() {

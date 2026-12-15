@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-15T14:41:53.351Z",
-  "registryHash": "6509590c7e270f83e17850a32cd2cd5fd903a0a97bbedcfa145620c933fbc547",
+  "generatedAt": "2026-12-15T15:27:10.648Z",
+  "registryHash": "540a8be6b5dc57d8ccc05f84dc0c091e8dda4ca1be298bd4b3697190c1e7f745",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -3963,16 +3963,6 @@
             "description": "Whether to halt benchmark execution on the first test failure. Default false.",
             "default": false,
             "example": false
-          },
-          "harness_mode": {
-            "type": "string",
-            "enum": [
-              "production-parity",
-              "oracle-assisted"
-            ],
-            "description": "production-parity (default) runs each test through the same ChatBox pipeline and settings a user message gets. oracle-assisted is the legacy controlled run: the test oracle ends the round loop once every expected call has executed, temperature is pinned to 0, streaming is off and 24 tools are advertised. Results from the two modes are not comparable.",
-            "default": "production-parity",
-            "example": "production-parity"
           }
         }
       },
@@ -32680,16 +32670,6 @@
             "description": "Whether to halt benchmark execution on the first test failure. Default false.",
             "default": false,
             "example": false
-          },
-          "harness_mode": {
-            "type": "string",
-            "enum": [
-              "production-parity",
-              "oracle-assisted"
-            ],
-            "description": "production-parity (default) runs each test through the same ChatBox pipeline and settings a user message gets. oracle-assisted is the legacy controlled run: the test oracle ends the round loop once every expected call has executed, temperature is pinned to 0, streaming is off and 24 tools are advertised. Results from the two modes are not comparable.",
-            "default": "production-parity",
-            "example": "production-parity"
           }
         }
       },

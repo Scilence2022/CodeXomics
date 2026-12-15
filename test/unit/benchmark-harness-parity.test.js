@@ -9,8 +9,7 @@
  *   top of the running test.
  * - The test oracle ended the round loop, and temperature / streaming / tool
  *   limit / Smart Executor / agent routing were forced, even though the
- *   in-app numbers were documented as reflecting shipped behaviour. Those are
- *   now the explicit `oracle-assisted` mode; the default is production parity.
+ *   in-app numbers were documented as reflecting shipped behaviour.
  * - Smart Executor (on by default in ChatBox) dropped tool_call_id, so a round
  *   of native calls fell back to the prose transcript in production but not in
  *   the benchmark.
@@ -52,44 +51,46 @@ function makeChatManager({ settings = {} } = {}) {
 function makeFramework(chatManager) {
   const framework = Object.create(LLMBenchmarkFramework.prototype);
   framework.chatManager = chatManager;
-  framework.harnessProfile = null;
   return framework;
 }
 
-describe('harness profile resolution', () => {
-  const framework = makeFramework(null);
-
-  it('defaults to production parity', () => {
-    const profile = framework.resolveHarnessProfile({});
-    expect(profile.harness_mode).toBe('production-parity');
-    expect(profile.oracleEarlyStop).toBe(false);
-    expect(profile.temperature).toBeNull();
-    expect(profile.disableStreaming).toBe(false);
-    expect(profile.toolSelectionLimit).toBeNull();
-    expect(profile.forceAgentSystemOff).toBe(false);
-    expect(profile.forceSmartExecutionOff).toBe(false);
-  });
-
-  it('keeps the legacy controlled configuration as oracle-assisted', () => {
-    const profile = framework.resolveHarnessProfile({ harnessMode: 'oracle-assisted' });
-    expect(profile).toMatchObject({
-      harness_mode: 'oracle-assisted',
-      oracleEarlyStop: true,
-      temperature: 0,
-      disableStreaming: true,
-      toolSelectionLimit: 24,
-      forceAgentSystemOff: true,
-      forceSmartExecutionOff: true,
+describe('in-app benchmark mode', () => {
+  it('records production parity and the configured request settings', () => {
+    const cm = makeChatManager({ settings: { 'chatboxSettings.dynamicToolsSelectionLimit': 17 } });
+    cm.llmConfigManager = { getTemperature: () => 0.6 };
+    cm.agentSystemEnabled = true;
+    cm.isSmartExecutionEnabled = true;
+    expect(makeFramework(cm).describeHarness()).toMatchObject({
+      harness_mode: 'production-parity',
+      harness_assistance: { oracle_early_stop: false, expected_steps_disclosed: false },
+      effective_request: {
+        temperature: 0.6,
+        streaming: 'as configured',
+        provider_fallback: 'disabled',
+        tool_selection_limit: 17,
+        smart_execution: true,
+        agent_system: true,
+      },
     });
-    expect(framework.resolveHarnessProfile({ productionParity: false }).harness_mode).toBe('oracle-assisted');
   });
 
-  it('refuses an unknown mode instead of mislabelling the run', () => {
-    expect(() => framework.resolveHarnessProfile({ harnessMode: 'fast' })).toThrow(/Unknown benchmark harness mode/);
+  it.each([
+    { harnessMode: 'oracle-assisted' },
+    { harness_mode: 'oracle-assisted' },
+    { productionParity: false },
+    { harnessMode: 'unknown' },
+  ])('rejects unsupported options before starting a run %j', async options => {
+    await expect(makeFramework(null).runAllBenchmarks(options)).rejects.toThrow(/production-parity/);
   });
 
-  it('gives a test run outside runAllBenchmarks() production parity', () => {
-    expect(framework.getActiveHarnessProfile().harness_mode).toBe('production-parity');
+  it('rejects legacy tool requests before opening the panel', async () => {
+    const commands = require('../../src/renderer/modules/chat/services/ChatBenchmarkCommands.js');
+    const chat = { _getBenchmarkManager: vi.fn() };
+    await expect(commands.startBenchmark(chat, { harness_mode: 'oracle-assisted' })).resolves.toMatchObject({
+      success: false,
+      error: expect.stringContaining('production-parity'),
+    });
+    expect(chat._getBenchmarkManager).not.toHaveBeenCalled();
   });
 });
 
@@ -102,20 +103,7 @@ describe('request overrides', () => {
   it('only disables provider fallback in a production-parity run', () => {
     const cm = makeChatManager();
     cm.benchmarkAutomationActive = true;
-    cm.benchmarkHarnessProfile = makeFramework(null).resolveHarnessProfile({});
     expect(cm.getBenchmarkRequestOverrides()).toEqual({ disableFallback: true });
-  });
-
-  it('pins temperature and thinking and turns streaming off only when oracle-assisted', () => {
-    const cm = makeChatManager();
-    cm.benchmarkAutomationActive = true;
-    cm.benchmarkHarnessProfile = makeFramework(null).resolveHarnessProfile({ harnessMode: 'oracle-assisted' });
-    expect(cm.getBenchmarkRequestOverrides()).toEqual({
-      disableFallback: true,
-      temperatureOverride: 0,
-      disableStreaming: true,
-      reasoningEffort: 'default',
-    });
   });
 
   it('records the temperature the request is really sent with', () => {
@@ -123,9 +111,6 @@ describe('request overrides', () => {
     cm.llmConfigManager = { getTemperature: () => 0.3 };
     const framework = makeFramework(cm);
     expect(framework.getEffectiveRequestTemperature({ temperature: 0.7 })).toBe(0.3);
-
-    framework.harnessProfile = framework.resolveHarnessProfile({ harnessMode: 'oracle-assisted' });
-    expect(framework.getEffectiveRequestTemperature({ temperature: 0.7 })).toBe(0);
   });
 });
 
@@ -251,15 +236,7 @@ describe('tool selection limit', () => {
   it('follows the ChatBox setting in a production-parity run', () => {
     const cm = makeChatManager({ settings: { 'chatboxSettings.limitDynamicToolsSelection': false } });
     cm.benchmarkAutomationActive = true;
-    cm.benchmarkHarnessProfile = makeFramework(null).resolveHarnessProfile({});
     expect(cm.getDynamicToolsSelectionLimit()).toBe(Infinity);
-  });
-
-  it('pins 24 tools when oracle-assisted', () => {
-    const cm = makeChatManager({ settings: { 'chatboxSettings.limitDynamicToolsSelection': false } });
-    cm.benchmarkAutomationActive = true;
-    cm.benchmarkHarnessProfile = makeFramework(null).resolveHarnessProfile({ harnessMode: 'oracle-assisted' });
-    expect(cm.getDynamicToolsSelectionLimit()).toBe(24);
   });
 });
 
@@ -401,11 +378,6 @@ describe('each test runs inside a ChatBox conversation', () => {
 
     expect(cm.conversationState.isProcessing).toBe(true);
     expect(cm.conversationState.currentRequestId).toBe(next.requestId);
-  });
-
-  it('only runs the oracle early stop when oracle-assisted', () => {
-    const source = fs.readFileSync(path.join(process.cwd(), 'src/renderer/modules/LLMBenchmarkFramework.js'), 'utf8');
-    expect(source).toContain('harnessProfile.oracleEarlyStop ? { shouldStopAfterRound } : {}');
   });
 });
 

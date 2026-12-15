@@ -926,16 +926,6 @@ class BenchmarkUI {
                                         </small>
                                     </div>
                                     <div>
-                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;" data-i18n-copy>Harness Mode:</label>
-                                        <select id="benchmarkHarnessMode">
-                                            <option value="production-parity" selected data-i18n-copy>Production parity (same pipeline as ChatBox)</option>
-                                            <option value="oracle-assisted" data-i18n-copy>Oracle-assisted (legacy controlled run)</option>
-                                        </select>
-                                        <small style="color: #6c757d; font-size: 12px; margin-top: 4px; display: block;" data-i18n-copy>
-                                            Only production-parity results reflect what a ChatBox user gets. Never compare the two modes.
-                                        </small>
-                                    </div>
-                                    <div>
                                         <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;" data-i18n-copy>Batch Delay (Rate Limit):</label>
                                         <select id="testDelay">
                                             <option value="0" selected data-i18n-copy>No delay</option>
@@ -4255,7 +4245,6 @@ class BenchmarkUI {
       testDelay: testDelayValue, // Delay every 10 tests to avoid rate limits
       concurrency: 1, // Shared browser/ChatBox state requires sequential execution
       defaultDirectory: this.getDefaultDirectory(), // Optional working directory
-      harnessMode: document.getElementById('benchmarkHarnessMode')?.value || 'production-parity',
       onProgress: (progress, suiteId, suiteResult) => {
         this.updateMainWindowProgress(progress, suiteId, suiteResult);
       },
@@ -5200,13 +5189,6 @@ class BenchmarkUI {
                             </select>
                         </div>
                         <div style="margin-top: 10px;">
-                            <label style="color: #34495e; font-size: 13px; margin-bottom: 4px; display: block;">Harness Mode:</label>
-                            <select id="benchmarkHarnessMode" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
-                                <option value="production-parity" selected>Production parity (same pipeline as ChatBox)</option>
-                                <option value="oracle-assisted">Oracle-assisted (legacy controlled run)</option>
-                            </select>
-                        </div>
-                        <div style="margin-top: 10px;">
                             <label style="color: #34495e; font-size: 13px; margin-bottom: 4px; display: block;">Batch Delay (Rate Limit):</label>
                             <select id="testDelay" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
                                 <option value="0" selected>No delay</option>
@@ -6052,7 +6034,6 @@ class BenchmarkUI {
                         timeout: timeoutRaw === -1 ? null : timeoutRaw,
                         useIndividualTimeouts: timeoutRaw === -1,
                         testDelay: parseInt(document.getElementById('testDelay')?.value || '0', 10),
-                        harnessMode: document.getElementById('benchmarkHarnessMode')?.value || 'production-parity',
                         onProgress: (progress, suiteId, suiteResult) => this.updateMainWindowProgress(progress, suiteId, suiteResult),
                         onTestProgress: (progress, testId, testResult, suiteId, testNumber) => this.updateMainWindowTestProgress(progress, testId, testResult, suiteId, testNumber)
                     };
