@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRequire } from 'module';
+import fs from 'fs';
 import path from 'path';
 
 const require = createRequire(import.meta.url);
 const ADVANCED_SEARCH_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/AdvancedSearchManager.js');
+const I18N_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/I18nManager.js');
+const ZH_UI_LOCALE_PATH = path.join(process.cwd(), 'src/locales/zh-CN/ui.json');
 
 describe('AdvancedSearchManager protein search', () => {
   let AdvancedSearchManager;
@@ -143,5 +146,80 @@ describe('AdvancedSearchManager protein search', () => {
       end: 33,
       matchedProteinSequence: 'PEPTIDE',
     });
+  });
+
+  it('opens as a non-blocking floating tool window and raises itself on show', () => {
+    const raiseFloatingWindow = vi.fn();
+    window.modalDragManager = { makeDraggable: vi.fn(), raiseFloatingWindow };
+
+    try {
+      const manager = createManager();
+      const modal = document.getElementById('advancedSearchModal');
+
+      expect(modal?.classList.contains('floating-tool-window')).toBe(true);
+
+      manager.showModal();
+      expect(modal?.classList.contains('show')).toBe(true);
+      expect(raiseFloatingWindow).toHaveBeenCalledWith(modal);
+
+      // Clicking the modal container itself must not dismiss a floating tool window
+      modal.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(modal?.classList.contains('show')).toBe(true);
+    } finally {
+      delete window.modalDragManager;
+    }
+  });
+
+  it('backs every i18n marker with zh-CN translations and switches languages live', () => {
+    const I18nManager = require(I18N_MANAGER_PATH);
+    const zhUi = JSON.parse(fs.readFileSync(ZH_UI_LOCALE_PATH, 'utf8'));
+    const hasTranslation = source => Object.hasOwn(zhUi.messages, String(source).trim().replace(/\s+/g, ' '));
+
+    const i18n = new I18nManager();
+    window.i18nManager = i18n;
+
+    try {
+      const manager = createManager({
+        escapeHtml: value => String(value),
+      });
+      const modal = document.getElementById('advancedSearchModal');
+
+      for (const element of modal.querySelectorAll('[data-i18n-copy]')) {
+        const texts = Array.from(element.childNodes).filter(
+          node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()
+        );
+        expect(
+          texts.some(node => hasTranslation(node.textContent)),
+          `Missing zh-CN translation for text: ${element.outerHTML}`
+        ).toBe(true);
+      }
+
+      for (const element of modal.querySelectorAll('[data-i18n-copy-attrs]')) {
+        for (const attr of element.getAttribute('data-i18n-copy-attrs').split(' ')) {
+          expect(
+            hasTranslation(element.getAttribute(attr)),
+            `Missing zh-CN translation for ${attr}: ${element.outerHTML}`
+          ).toBe(true);
+        }
+      }
+
+      i18n.commitLanguage('zh-CN', { ui: zhUi }, {});
+      expect(modal.querySelector('.modal-header h3')?.textContent).toContain('高级搜索');
+      expect(modal.querySelector('.search-tab[data-tab="gene"]')?.textContent).toContain('基因搜索');
+      expect(document.getElementById('geneSearchInput')?.placeholder).toBe('输入基因名、位点标签或产物关键词...');
+
+      manager.displayResults([{ type: 'gene', name: 'lacZ', details: 'CDS: beta-gal', position: 0, end: 10 }], 'gene');
+      expect(document.querySelector('#geneResultsPreview .search-results-preview-count')?.textContent).toBe(
+        '找到 1 条'
+      );
+
+      i18n.commitLanguage('en', {}, {});
+      expect(modal.querySelector('.modal-header h3')?.textContent).toContain('Advanced Search');
+      expect(document.querySelector('#geneResultsPreview .search-results-preview-count')?.textContent).toBe(
+        '1 found'
+      );
+    } finally {
+      delete window.i18nManager;
+    }
   });
 });

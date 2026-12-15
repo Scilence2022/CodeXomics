@@ -45,6 +45,28 @@ class AdvancedSearchManager {
   }
 
   /**
+   * Translate a UI copy string via I18nManager with English interpolation fallback
+   */
+  tCopy(source, values = {}) {
+    if (typeof window !== 'undefined' && window.i18nManager?.copy) {
+      return window.i18nManager.copy(source, values);
+    }
+    return String(source).replace(/\{\{(\w+)\}\}/g, (match, name) => String(values[name] ?? match));
+  }
+
+  /**
+   * Bind a live-translatable interpolated message to an element
+   */
+  bindCopyMessage(element, source, values = {}) {
+    if (!element) return;
+    if (typeof window !== 'undefined' && window.i18nManager?.bindMessage) {
+      window.i18nManager.bindMessage(element, source, values);
+    } else {
+      element.textContent = this.tCopy(source, values);
+    }
+  }
+
+  /**
    * Initialize the advanced search modal
    */
   initializeModal() {
@@ -52,6 +74,7 @@ class AdvancedSearchManager {
     if (document.getElementById('advancedSearchModal')) {
       this.modal = document.getElementById('advancedSearchModal');
       this.attachEventListeners();
+      window.i18nManager?.updateDOM?.(this.modal);
       return;
     }
 
@@ -61,6 +84,7 @@ class AdvancedSearchManager {
 
     this.modal = document.getElementById('advancedSearchModal');
     this.attachEventListeners();
+    window.i18nManager?.updateDOM?.(this.modal);
 
     // Make modal draggable using ModalDragManager
     if (window.modalDragManager) {
@@ -80,33 +104,33 @@ class AdvancedSearchManager {
    */
   createModalHtml() {
     return `
-        <div id="advancedSearchModal" class="modal">
+        <div id="advancedSearchModal" class="modal floating-tool-window">
             <div class="modal-content large resizable" data-min-width="560" data-min-height="500" data-max-width="1600">
                 <div class="modal-header">
-                    <h3><i class="fas fa-search-plus"></i> Advanced Search</h3>
+                    <h3 data-i18n-copy><i class="fas fa-search-plus"></i> Advanced Search</h3>
                     <div class="modal-controls">
                         <span class="keyboard-shortcut-hint">
                             <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>
                         </span>
-                        <button class="modal-close" onclick="window.advancedSearchManager?.hideModal()">&times;</button>
+                        <button class="modal-close" aria-label="Close" data-i18n-copy-attrs="aria-label" onclick="window.advancedSearchManager?.hideModal()">&times;</button>
                     </div>
                 </div>
                 <div class="modal-body">
                     <!-- Search Type Tabs -->
                     <div class="search-tabs">
-                        <button class="search-tab active" data-tab="gene">
+                        <button class="search-tab active" data-tab="gene" data-i18n-copy>
                             <i class="fas fa-dna"></i> Gene Search
                         </button>
-                        <button class="search-tab" data-tab="sequence">
+                        <button class="search-tab" data-tab="sequence" data-i18n-copy>
                             <i class="fas fa-align-left"></i> Sequence Search
                         </button>
-                        <button class="search-tab" data-tab="protein">
+                        <button class="search-tab" data-tab="protein" data-i18n-copy>
                             <i class="fas fa-flask"></i> Protein Search
                         </button>
-                        <button class="search-tab" data-tab="motif">
+                        <button class="search-tab" data-tab="motif" data-i18n-copy>
                             <i class="fas fa-puzzle-piece"></i> Motif Search
                         </button>
-                        <button class="search-tab" data-tab="regex">
+                        <button class="search-tab" data-tab="regex" data-i18n-copy>
                             <i class="fas fa-asterisk"></i> Regex Search
                         </button>
                     </div>
@@ -114,41 +138,41 @@ class AdvancedSearchManager {
                     <!-- Gene Search Tab -->
                     <div class="search-tab-content active" data-tab="gene">
                         <div class="search-main-input">
-                            <input type="text" id="geneSearchInput" placeholder="Enter gene name, locus tag, or product keyword...">
-                            <button class="btn btn-primary btn-search" onclick="window.advancedSearchManager?.performSearch('gene')">
+                            <input type="text" id="geneSearchInput" placeholder="Enter gene name, locus tag, or product keyword..." data-i18n-copy-attrs="placeholder">
+                            <button class="btn btn-primary btn-search" data-i18n-copy onclick="window.advancedSearchManager?.performSearch('gene')">
                                 <i class="fas fa-search"></i> Search
                             </button>
                         </div>
                         
                         <div class="search-options">
                             <div class="search-options-header">
-                                <h4><i class="fas fa-sliders-h"></i> Search Options</h4>
+                                <h4 data-i18n-copy><i class="fas fa-sliders-h"></i> Search Options</h4>
                                 <i class="fas fa-chevron-down"></i>
                             </div>
                             <div class="search-options-grid">
                                 <div class="search-option">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="geneSearchCaseSensitive">
                                         Case sensitive
                                     </label>
                                 </div>
                                 <div class="search-option">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="geneSearchExactMatch">
                                         Exact match only
                                     </label>
                                 </div>
                                 <div class="search-option">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="geneSearchProduct" checked>
                                         Search in product descriptions
                                     </label>
                                 </div>
                                 <div class="search-scope-select">
-                                    <label for="geneSearchScope">Scope:</label>
+                                    <label for="geneSearchScope" data-i18n-copy>Scope:</label>
                                     <select id="geneSearchScope">
-                                        <option value="current">Current chromosome</option>
-                                        <option value="all">All chromosomes</option>
+                                        <option value="current" data-i18n-copy>Current chromosome</option>
+                                        <option value="all" data-i18n-copy>All chromosomes</option>
                                     </select>
                                 </div>
                             </div>
@@ -158,18 +182,18 @@ class AdvancedSearchManager {
                         <div class="search-results-preview" id="geneResultsPreview">
                             <div class="search-results-preview-empty">
                                 <i class="fas fa-dna"></i>
-                                <p>Enter a search term to find genes</p>
+                                <p data-i18n-copy>Enter a search term to find genes</p>
                             </div>
                         </div>
                         
                         <!-- Search History -->
                         <div class="search-history">
                             <div class="search-history-header">
-                                <h4><i class="fas fa-history"></i> Recent Searches</h4>
-                                <button class="btn-clear-history" onclick="window.advancedSearchManager?.clearHistory()">Clear</button>
+                                <h4 data-i18n-copy><i class="fas fa-history"></i> Recent Searches</h4>
+                                <button class="btn-clear-history" data-i18n-copy onclick="window.advancedSearchManager?.clearHistory()">Clear</button>
                             </div>
                             <div class="search-history-list" id="geneSearchHistory">
-                                <div class="search-history-empty">No recent searches</div>
+                                <div class="search-history-empty" data-i18n-copy>No recent searches</div>
                             </div>
                         </div>
                     </div>
@@ -177,40 +201,40 @@ class AdvancedSearchManager {
                     <!-- Sequence Search Tab -->
                     <div class="search-tab-content" data-tab="sequence">
                         <div class="search-main-input">
-                            <input type="text" id="sequenceSearchInput" placeholder="Enter DNA sequence (e.g., ATGATG)...">
-                            <button class="btn btn-primary btn-search" onclick="window.advancedSearchManager?.performSearch('sequence')">
+                            <input type="text" id="sequenceSearchInput" placeholder="Enter DNA sequence (e.g., ATGATG)..." data-i18n-copy-attrs="placeholder">
+                            <button class="btn btn-primary btn-search" data-i18n-copy onclick="window.advancedSearchManager?.performSearch('sequence')">
                                 <i class="fas fa-search"></i> Search
                             </button>
                         </div>
                         
                         <div class="search-options">
                             <div class="search-options-header">
-                                <h4><i class="fas fa-sliders-h"></i> Search Options</h4>
+                                <h4 data-i18n-copy><i class="fas fa-sliders-h"></i> Search Options</h4>
                             </div>
                             <div class="search-options-grid">
                                 <div class="search-option">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="seqSearchCaseSensitive">
                                         Case sensitive
                                     </label>
                                 </div>
                                 <div class="search-option">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="seqSearchReverseComplement" checked>
                                         Include reverse complement
                                     </label>
                                 </div>
                                 <div class="search-option">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="seqSearchHighlight" checked>
                                         Highlight matches in view
                                     </label>
                                 </div>
                                 <div class="search-scope-select">
-                                    <label for="seqSearchScope">Scope:</label>
+                                    <label for="seqSearchScope" data-i18n-copy>Scope:</label>
                                     <select id="seqSearchScope">
-                                        <option value="current">Current chromosome</option>
-                                        <option value="all">All chromosomes</option>
+                                        <option value="current" data-i18n-copy>Current chromosome</option>
+                                        <option value="all" data-i18n-copy>All chromosomes</option>
                                     </select>
                                 </div>
                             </div>
@@ -219,16 +243,16 @@ class AdvancedSearchManager {
                         <div class="search-results-preview" id="sequenceResultsPreview">
                             <div class="search-results-preview-empty">
                                 <i class="fas fa-align-left"></i>
-                                <p>Enter a DNA sequence to search</p>
+                                <p data-i18n-copy>Enter a DNA sequence to search</p>
                             </div>
                         </div>
                         
                         <div class="search-history">
                             <div class="search-history-header">
-                                <h4><i class="fas fa-history"></i> Recent Searches</h4>
+                                <h4 data-i18n-copy><i class="fas fa-history"></i> Recent Searches</h4>
                             </div>
                             <div class="search-history-list" id="sequenceSearchHistory">
-                                <div class="search-history-empty">No recent searches</div>
+                                <div class="search-history-empty" data-i18n-copy>No recent searches</div>
                             </div>
                         </div>
                     </div>
@@ -236,34 +260,34 @@ class AdvancedSearchManager {
                     <!-- Protein Search Tab -->
                     <div class="search-tab-content" data-tab="protein">
                         <div class="search-main-input">
-                            <input type="text" id="proteinSearchInput" placeholder="Enter protein sequence (e.g., MKTAYIAKQRQISFVKSHFSRQ)...">
-                            <button class="btn btn-primary btn-search" onclick="window.advancedSearchManager?.performSearch('protein')">
+                            <input type="text" id="proteinSearchInput" placeholder="Enter protein sequence (e.g., MKTAYIAKQRQISFVKSHFSRQ)..." data-i18n-copy-attrs="placeholder">
+                            <button class="btn btn-primary btn-search" data-i18n-copy onclick="window.advancedSearchManager?.performSearch('protein')">
                                 <i class="fas fa-search"></i> Search
                             </button>
                         </div>
 
                         <div class="search-options">
                             <div class="search-options-header">
-                                <h4><i class="fas fa-sliders-h"></i> Search Options</h4>
+                                <h4 data-i18n-copy><i class="fas fa-sliders-h"></i> Search Options</h4>
                             </div>
                             <div class="search-options-grid">
                                 <div class="search-option">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="proteinSearchCaseSensitive">
                                         Case sensitive
                                     </label>
                                 </div>
                                 <div class="search-option">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="proteinSearchHighlight" checked>
                                         Highlight coding region
                                     </label>
                                 </div>
                                 <div class="search-scope-select">
-                                    <label for="proteinSearchScope">Scope:</label>
+                                    <label for="proteinSearchScope" data-i18n-copy>Scope:</label>
                                     <select id="proteinSearchScope">
-                                        <option value="current">Current chromosome</option>
-                                        <option value="all">All chromosomes</option>
+                                        <option value="current" data-i18n-copy>Current chromosome</option>
+                                        <option value="all" data-i18n-copy>All chromosomes</option>
                                     </select>
                                 </div>
                             </div>
@@ -272,16 +296,16 @@ class AdvancedSearchManager {
                         <div class="search-results-preview" id="proteinResultsPreview">
                             <div class="search-results-preview-empty">
                                 <i class="fas fa-flask"></i>
-                                <p>Enter a protein sequence to search translated CDS features</p>
+                                <p data-i18n-copy>Enter a protein sequence to search translated CDS features</p>
                             </div>
                         </div>
 
                         <div class="search-history">
                             <div class="search-history-header">
-                                <h4><i class="fas fa-history"></i> Recent Searches</h4>
+                                <h4 data-i18n-copy><i class="fas fa-history"></i> Recent Searches</h4>
                             </div>
                             <div class="search-history-list" id="proteinSearchHistory">
-                                <div class="search-history-empty">No recent searches</div>
+                                <div class="search-history-empty" data-i18n-copy>No recent searches</div>
                             </div>
                         </div>
                     </div>
@@ -289,18 +313,18 @@ class AdvancedSearchManager {
                     <!-- Motif Search Tab -->
                     <div class="search-tab-content" data-tab="motif">
                         <div class="search-main-input">
-                            <input type="text" id="motifSearchInput" placeholder="Enter motif using IUPAC codes (e.g., TATAWW for TATA box)...">
-                            <button class="btn btn-primary btn-search" onclick="window.advancedSearchManager?.performSearch('motif')">
+                            <input type="text" id="motifSearchInput" placeholder="Enter motif using IUPAC codes (e.g., TATAWW for TATA box)..." data-i18n-copy-attrs="placeholder">
+                            <button class="btn btn-primary btn-search" data-i18n-copy onclick="window.advancedSearchManager?.performSearch('motif')">
                                 <i class="fas fa-search"></i> Search
                             </button>
                         </div>
                         
                         <div class="motif-options">
-                            <span style="font-size: 12px; color: var(--text-secondary); margin-right: 8px;">Quick presets:</span>
+                            <span style="font-size: 12px; color: var(--text-secondary); margin-right: 8px;" data-i18n-copy>Quick presets:</span>
                             ${this.motifPresets
                               .map(
                                 preset => `
-                                <button class="motif-preset" data-pattern="${preset.pattern}" title="${preset.pattern}">
+                                <button class="motif-preset" data-pattern="${preset.pattern}" title="${preset.pattern}" data-i18n-copy>
                                     ${preset.name}
                                 </button>
                             `
@@ -310,17 +334,17 @@ class AdvancedSearchManager {
                         
                         <div class="search-options">
                             <div class="search-options-header">
-                                <h4><i class="fas fa-sliders-h"></i> Search Options</h4>
+                                <h4 data-i18n-copy><i class="fas fa-sliders-h"></i> Search Options</h4>
                             </div>
                             <div class="search-options-grid">
                                 <div class="search-option">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="motifSearchReverseComplement" checked>
                                         Include reverse complement
                                     </label>
                                 </div>
                                 <div class="search-option">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="motifSearchHighlight" checked>
                                         Highlight matches
                                     </label>
@@ -331,7 +355,7 @@ class AdvancedSearchManager {
                         <div class="search-results-preview" id="motifResultsPreview">
                             <div class="search-results-preview-empty">
                                 <i class="fas fa-puzzle-piece"></i>
-                                <p>Enter a motif pattern to search</p>
+                                <p data-i18n-copy>Enter a motif pattern to search</p>
                             </div>
                         </div>
                     </div>
@@ -339,35 +363,35 @@ class AdvancedSearchManager {
                     <!-- Regex Search Tab -->
                     <div class="search-tab-content" data-tab="regex">
                         <div class="search-main-input">
-                            <input type="text" id="regexSearchInput" placeholder="Enter regular expression pattern...">
-                            <button class="btn btn-primary btn-search" onclick="window.advancedSearchManager?.performSearch('regex')">
+                            <input type="text" id="regexSearchInput" placeholder="Enter regular expression pattern..." data-i18n-copy-attrs="placeholder">
+                            <button class="btn btn-primary btn-search" data-i18n-copy onclick="window.advancedSearchManager?.performSearch('regex')">
                                 <i class="fas fa-search"></i> Search
                             </button>
                         </div>
                         
                         <div class="regex-help">
-                            <h5><i class="fas fa-info-circle"></i> Regex Quick Reference</h5>
+                            <h5 data-i18n-copy><i class="fas fa-info-circle"></i> Regex Quick Reference</h5>
                             <div class="regex-examples">
-                                <div class="regex-example"><code>ATG.*TAA</code> Start to stop codon</div>
-                                <div class="regex-example"><code>[AT]{6,}</code> AT-rich region (6+ bp)</div>
-                                <div class="regex-example"><code>GC{3,5}</code> G followed by 3-5 Cs</div>
-                                <div class="regex-example"><code>(CAG){10,}</code> CAG repeat expansion</div>
+                                <div class="regex-example" data-i18n-copy><code>ATG.*TAA</code> Start to stop codon</div>
+                                <div class="regex-example" data-i18n-copy><code>[AT]{6,}</code> AT-rich region (6+ bp)</div>
+                                <div class="regex-example" data-i18n-copy><code>GC{3,5}</code> G followed by 3-5 Cs</div>
+                                <div class="regex-example" data-i18n-copy><code>(CAG){10,}</code> CAG repeat expansion</div>
                             </div>
                         </div>
                         
                         <div class="search-options">
                             <div class="search-options-header">
-                                <h4><i class="fas fa-sliders-h"></i> Search Options</h4>
+                                <h4 data-i18n-copy><i class="fas fa-sliders-h"></i> Search Options</h4>
                             </div>
                             <div class="search-options-grid">
                                 <div class="search-option">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="regexSearchCaseInsensitive" checked>
                                         Case insensitive
                                     </label>
                                 </div>
                                 <div class="search-option">
-                                    <label>
+                                    <label data-i18n-copy>
                                         <input type="checkbox" id="regexSearchHighlight" checked>
                                         Highlight matches
                                     </label>
@@ -378,7 +402,7 @@ class AdvancedSearchManager {
                         <div class="search-results-preview" id="regexResultsPreview">
                             <div class="search-results-preview-empty">
                                 <i class="fas fa-asterisk"></i>
-                                <p>Enter a regex pattern to search</p>
+                                <p data-i18n-copy>Enter a regex pattern to search</p>
                             </div>
                         </div>
                     </div>
@@ -386,7 +410,7 @@ class AdvancedSearchManager {
                     <!-- Loading State -->
                     <div class="search-loading" id="searchLoading">
                         <div class="spinner"></div>
-                        <span>Searching...</span>
+                        <span data-i18n-copy>Searching...</span>
                     </div>
                 </div>
                 <div class="resize-handle resize-handle-n"></div>
@@ -411,13 +435,6 @@ class AdvancedSearchManager {
       tab.addEventListener('click', e => {
         this.switchTab(e.target.closest('.search-tab').dataset.tab);
       });
-    });
-
-    // Close on backdrop click
-    this.modal.addEventListener('click', e => {
-      if (e.target === this.modal) {
-        this.hideModal();
-      }
     });
 
     // Enter key to search
@@ -497,6 +514,8 @@ class AdvancedSearchManager {
    */
   showModal() {
     this.modal.classList.add('show');
+    window.modalDragManager?.raiseFloatingWindow?.(this.modal);
+    window.i18nManager?.updateDOM?.(this.modal);
     this.updateHistoryDisplay();
     this.initializeResizable();
 
@@ -635,7 +654,7 @@ class AdvancedSearchManager {
             position: annotation.start,
             end: annotation.end,
             name: geneName || locusTag || annotation.type,
-            details: `${annotation.type}: ${product || 'No description'}`,
+            details: `${annotation.type}: ${product || this.tCopy('No description')}`,
             chromosome: chr,
             annotation: annotation,
           });
@@ -676,8 +695,8 @@ class AdvancedSearchManager {
           type: 'sequence',
           position: index,
           end: index + searchTerm.length,
-          name: `Sequence match`,
-          details: `Forward strand at position ${index + 1}`,
+          name: this.tCopy('Sequence match'),
+          details: this.tCopy('Forward strand at position {{position}}', { position: index + 1 }),
           chromosome: chr,
           strand: '+',
         });
@@ -693,8 +712,8 @@ class AdvancedSearchManager {
             type: 'sequence',
             position: rcIndex,
             end: rcIndex + rc.length,
-            name: `Reverse complement`,
-            details: `Reverse strand at position ${rcIndex + 1}`,
+            name: this.tCopy('Reverse complement'),
+            details: this.tCopy('Reverse strand at position {{position}}', { position: rcIndex + 1 }),
             chromosome: chr,
             strand: '-',
           });
@@ -719,7 +738,7 @@ class AdvancedSearchManager {
 
     const normalizedQuery = this.normalizeProteinSequence(query);
     if (!normalizedQuery) {
-      this.genomeBrowser.updateStatus?.('Enter a valid protein sequence to search');
+      this.genomeBrowser.updateStatus?.(this.tCopy('Enter a valid protein sequence to search'));
       return results;
     }
 
@@ -757,7 +776,8 @@ class AdvancedSearchManager {
             if (genomicRange) {
               const geneName =
                 this.getFeatureQualifier(feature, 'gene') || this.getFeatureQualifier(feature, 'locus_tag');
-              const product = this.getFeatureQualifier(feature, 'product') || feature.product || 'Translated CDS';
+              const product =
+                this.getFeatureQualifier(feature, 'product') || feature.product || this.tCopy('Translated CDS');
               const label = geneName || feature.name || feature.id || product;
               const proteinStart = index + 1;
               const proteinEnd = index + searchTerm.length;
@@ -767,8 +787,14 @@ class AdvancedSearchManager {
                 type: 'protein',
                 position: genomicRange.start,
                 end: genomicRange.end,
-                name: `${label} protein match`,
-                details: `${product}; aa ${proteinStart}-${proteinEnd} (${matchedProteinSequence}) on ${feature.strand || '+'} strand`,
+                name: this.tCopy('{{name}} protein match', { name: label }),
+                details: this.tCopy('{{product}}; aa {{start}}-{{end}} ({{sequence}}) on {{strand}} strand', {
+                  product,
+                  start: proteinStart,
+                  end: proteinEnd,
+                  sequence: matchedProteinSequence,
+                  strand: feature.strand || '+',
+                }),
                 chromosome: chr,
                 strand: feature.strand || '+',
                 annotation: feature,
@@ -975,8 +1001,11 @@ class AdvancedSearchManager {
           type: 'regex',
           position: match.index,
           end: match.index + match[0].length,
-          name: `Pattern match`,
-          details: `"${match[0]}" at position ${match.index + 1}`,
+          name: this.tCopy('Pattern match'),
+          details: this.tCopy('"{{match}}" at position {{position}}', {
+            match: match[0],
+            position: match.index + 1,
+          }),
           chromosome: currentChr,
           matchedText: match[0],
         });
@@ -986,7 +1015,7 @@ class AdvancedSearchManager {
       }
     } catch (e) {
       console.error('Invalid regex pattern:', e);
-      this.genomeBrowser.updateStatus(`Invalid regex pattern: ${e.message}`);
+      this.genomeBrowser.updateStatus(this.tCopy('Invalid regex pattern: {{message}}', { message: e.message }));
     }
 
     return results.sort((a, b) => a.position - b.position);
@@ -1016,9 +1045,10 @@ class AdvancedSearchManager {
       preview.innerHTML = `
                 <div class="search-results-preview-empty">
                     <i class="fas fa-search"></i>
-                    <p>No matches found</p>
+                    <p data-i18n-copy>No matches found</p>
                 </div>
             `;
+      window.i18nManager?.updateDOM?.(preview);
       return;
     }
 
@@ -1033,8 +1063,8 @@ class AdvancedSearchManager {
 
     preview.innerHTML = `
             <div class="search-results-preview-header">
-                <span>Results</span>
-                <span class="search-results-preview-count">${results.length} found</span>
+                <span data-i18n-copy>Results</span>
+                <span class="search-results-preview-count"></span>
             </div>
             <div class="search-results-preview-list">
                 ${results
@@ -1057,14 +1087,22 @@ class AdvancedSearchManager {
                 ${
                   results.length > 50
                     ? `
-                    <div style="text-align: center; padding: 12px; color: var(--text-secondary); font-size: 12px;">
-                        Showing 50 of ${results.length} results
-                    </div>
+                    <div class="search-results-preview-more" style="text-align: center; padding: 12px; color: var(--text-secondary); font-size: 12px;"></div>
                 `
                     : ''
                 }
             </div>
         `;
+
+    this.bindCopyMessage(preview.querySelector('.search-results-preview-count'), '{{count}} found', {
+      count: results.length,
+    });
+    if (results.length > 50) {
+      this.bindCopyMessage(preview.querySelector('.search-results-preview-more'), 'Showing 50 of {{count}} results', {
+        count: results.length,
+      });
+    }
+    window.i18nManager?.updateDOM?.(preview);
 
     // Add click handlers to navigate to results
     preview.querySelectorAll('.search-results-preview-item').forEach(item => {
@@ -1117,7 +1155,12 @@ class AdvancedSearchManager {
       this.genomeBrowser.navigationManager.highlightSearchMatches([result]);
     }
 
-    this.genomeBrowser.updateStatus(`Navigated to: ${result.name} at position ${result.position + 1}`);
+    this.genomeBrowser.updateStatus(
+      this.tCopy('Navigated to: {{name}} at position {{position}}', {
+        name: result.name,
+        position: result.position + 1,
+      })
+    );
   }
 
   /**
@@ -1208,7 +1251,8 @@ class AdvancedSearchManager {
       const relevantHistory = this.searchHistory.slice(0, 10);
 
       if (relevantHistory.length === 0) {
-        container.innerHTML = '<div class="search-history-empty">No recent searches</div>';
+        container.innerHTML = '<div class="search-history-empty" data-i18n-copy>No recent searches</div>';
+        window.i18nManager?.updateDOM?.(container);
         return;
       }
 
