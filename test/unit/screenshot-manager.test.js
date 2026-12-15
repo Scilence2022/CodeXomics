@@ -28,6 +28,8 @@ describe('ScreenshotManager', () => {
         <div class="modal floating-tool-window show">Gel B</div>
       `;
       const rect = { x: 10, y: 20, width: 200, height: 100 };
+      manager.getSnapshotElement = async () => document.body;
+      manager.getVisibleCaptureRect = () => rect;
       manager.invokeCapture = vi.fn(async options => {
         const hidden = document.documentElement.classList.contains('capture-genome-content');
         if (options.imageDataUrl) {
@@ -39,8 +41,8 @@ describe('ScreenshotManager', () => {
       });
 
       await Promise.all([
-        manager.captureNativeScreenshot({ target, rect, mode: 'visible', format: 'jpeg', filePath: 'tracks.jpg' }),
-        manager.captureNativeScreenshot({ target: 'full_application', format: 'png', save: false }),
+        manager.captureScreenshot({ target, mode: 'visible', format: 'jpeg', filePath: 'tracks.jpg' }),
+        manager.captureFullApplicationScreenshot({ format: 'png', save: false }),
       ]);
 
       expect(manager.invokeCapture).toHaveBeenCalledWith(
@@ -55,6 +57,36 @@ describe('ScreenshotManager', () => {
     }
   );
 
+  it('honors an explicit no-save request even if a file path was supplied', async () => {
+    const { registerScreenshotsIpcHandlers } = require('../../src/main/ipc-screenshots');
+    const handlers = new Map();
+    const resolveIpcFileAccess = vi.fn(() => {
+      throw new Error('Unexpected file access');
+    });
+    registerScreenshotsIpcHandlers({
+      ipcMain: { handle: (key, handler) => handlers.set(key, handler) },
+      resolveIpcFileAccess,
+      nativeImage: {
+        createFromDataURL: () => ({
+          isEmpty: () => false,
+          getSize: () => ({ width: 1, height: 1 }),
+          toPNG: () => Buffer.from('image'),
+        }),
+      },
+    });
+    const result = await handlers.get('screenshot:capture')(
+      {},
+      {
+        imageDataUrl: 'data:image/png;base64,AAAA',
+        save: false,
+        returnImageData: true,
+        filePath: '/tmp/unused.png',
+      }
+    );
+    expect(result).toMatchObject({ success: true, filePath: null, imageDataEncoding: 'base64' });
+    expect(resolveIpcFileAccess).not.toHaveBeenCalled();
+  });
+
   it('restores the tool windows when the cropped pixel capture fails', async () => {
     const manager = createManager();
     document.body.innerHTML = '<div class="modal floating-tool-window show">Gel</div>';
@@ -65,6 +97,50 @@ describe('ScreenshotManager', () => {
     );
     expect(document.documentElement.classList.contains('capture-genome-content')).toBe(false);
     expect(document.querySelector('.floating-tool-window.show')).toBeTruthy();
+  });
+
+  it.each([
+    ['floating ChatBox', '<div id="llmChatPanel" class="chat-panel resizable-movable">Chat</div>'],
+    ['benchmark overlay', '<div id="benchmarkInterface" class="benchmark-interface">Benchmark</div>'],
+    ['open modal', '<div id="actionListModal" class="modal show">Actions</div>'],
+    [
+      'active toast notification',
+      '<div class="notification-container"><div class="notification-toast">Done</div></div>',
+    ],
+  ])('excludes a visible %s during genome capture and restores it afterward', async (_label, markup) => {
+    const manager = createManager();
+    document.body.innerHTML = markup;
+    const states = [];
+    manager.invokeCapture = vi.fn(async options => {
+      states.push(document.documentElement.classList.contains('capture-genome-content'));
+      return options.imageDataUrl
+        ? { success: true, filePath: options.filePath, format: options.format }
+        : { success: true, imageData: 'AAAA' };
+    });
+
+    await manager.captureNativeScreenshot({ target: 'visible_tracks', mode: 'visible', filePath: 'clean.png' });
+
+    expect(states).toEqual([true, false]);
+    expect(document.documentElement.classList.contains('capture-genome-content')).toBe(false);
+  });
+
+  it('skips the overlay-hiding pass when only docked ChatBox or hidden overlays exist', async () => {
+    const manager = createManager();
+    document.body.innerHTML = `
+      <div id="llmChatPanel" class="chat-panel resizable-movable docked">Docked Chat</div>
+      <div id="llmChatPanelHidden" class="chat-panel resizable-movable" style="display: none;">Hidden Chat</div>
+      <div class="notification-container"></div>
+    `;
+    manager.invokeCapture = vi.fn(async () => ({
+      success: true,
+      filePath: 'direct.png',
+      format: 'png',
+    }));
+
+    await manager.captureNativeScreenshot({ target: 'visible_tracks', mode: 'visible', filePath: 'direct.png' });
+
+    expect(manager.invokeCapture).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.classList.contains('capture-genome-content')).toBe(false);
   });
 
   it('captures each visible track when target=track and trackType=all', async () => {
@@ -526,6 +602,34 @@ describe('ScreenshotManager', () => {
     expect(track.scrollIntoView).toHaveBeenCalled();
     expect(scrollTopDuringCapture).toBe(194);
     expect(viewer.scrollTop).toBe(0);
+  });
+
+  it('serializes scrolling and restoration across simultaneous track and application captures', async () => {
+    const manager = createManager();
+    document.body.innerHTML = '<div id="genomeViewer"><div id="first"></div><div id="second"></div></div>';
+    const viewer = document.getElementById('genomeViewer');
+    viewer.scrollTop = 17;
+    const seen = [];
+    for (const [track, offset] of [
+      ['first', 110],
+      ['second', 220],
+    ]) {
+      const element = document.getElementById(track);
+      element.scrollIntoView = () => {
+        viewer.scrollTop = offset;
+      };
+      setRect(element, { left: 5, top: 10, right: 205, bottom: 110, width: 200, height: 100 });
+    }
+    manager.getSnapshotElement = async (_, track) => document.getElementById(track);
+    manager.invokeCapture = async () => {
+      seen.push(viewer.scrollTop);
+      return { success: true, imageData: 'AAAA' };
+    };
+    const track = trackType => manager.captureScreenshot({ target: 'track', trackType, mode: 'visible' });
+    const results = await Promise.all([track('first'), track('second'), manager.captureFullApplicationScreenshot()]);
+    expect(results.every(result => result.success)).toBe(true);
+    expect(seen).toEqual([110, 220, 17]);
+    expect(viewer.scrollTop).toBe(17);
   });
 
   it('restores scroll positions even when the native capture fails', async () => {

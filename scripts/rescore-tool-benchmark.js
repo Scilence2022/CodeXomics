@@ -4,7 +4,14 @@
 
 const fs = require('fs');
 const path = require('path');
-const { loadAutomaticTests, BENCHMARK_SCOPE, isRetiredAutomaticTest } = require('./lib/automatic-benchmark');
+const {
+  failEvaluation,
+  getReportHarnessMode,
+  verifyPromptHash,
+  loadAutomaticTests,
+  BENCHMARK_SCOPE,
+  isRetiredAutomaticTest,
+} = require('./lib/automatic-benchmark');
 const crypto = require('crypto');
 const DynamicToolsSnapshotAdapter = require('../src/renderer/modules/DynamicToolsSnapshotAdapter.js');
 const StrictAutomaticEvaluator = require('../src/renderer/modules/benchmark-suites/StrictAutomaticEvaluator.js');
@@ -101,6 +108,7 @@ function main() {
     validateToolCall: (name, parameters) => adapter.validateToolCall(name, parameters),
   });
 
+  const harnessMode = getReportHarnessMode(source.records, source.summary?.harness_mode);
   const retired = source.records.filter(record => isRetiredAutomaticTest(record.suite_id, record.test_id));
   const records = source.records
     .filter(record => !isRetiredAutomaticTest(record.suite_id, record.test_id))
@@ -108,10 +116,7 @@ function main() {
       const key = `${record.suite_id}/${record.test_id}`;
       const test = testByKey.get(key);
       if (!test) throw new Error(`Source report contains an unknown automatic test: ${key}`);
-      const currentPromptHash = sha256(test.instruction);
-      if (record.prompt_sha256 && record.prompt_sha256 !== currentPromptHash) {
-        throw new Error(`Prompt hash mismatch for ${key}; rerun the model instead of rescoring stale output`);
-      }
+      const currentPromptHash = verifyPromptHash(record, test);
       const calls = (record.calls || []).map(normalizeSourceCall);
       const evaluation = evaluator.evaluate(test, {
         actualResult: { nativeFunctionCalls: calls },
@@ -121,11 +126,14 @@ function main() {
         },
       });
       if (record.api_error || record.truncated_turns > 0) {
-        evaluation.success = false;
-        evaluation.errors.unshift(record.api_error || 'Model output was truncated');
+        failEvaluation(evaluation, record.api_error || 'Model output was truncated');
       }
       return {
         test_id: record.test_id,
+        harness_mode: harnessMode,
+        api_error: record.api_error,
+        truncated_turns: record.truncated_turns,
+        final_response_received: record.final_response_received,
         suite_id: record.suite_id,
         category: record.category,
         prompt_sha256: currentPromptHash,
@@ -148,7 +156,8 @@ function main() {
   const report = {
     summary: {
       schema_version: '2.0',
-      scorer: 'strict-automatic-v4',
+      scorer: StrictAutomaticEvaluator.scoringMode,
+      harness_mode: harnessMode,
       assessment_tier: 'native-function-contract',
       source_report: path.relative(REPO_ROOT, options.input),
       source_report_sha256: sha256(sourceText),

@@ -139,6 +139,10 @@ function registerScreenshotsIpcHandlers({
     workspaceHostManager.getNativeWindow(getMainGenomeTarget());
 
   const resolveScreenshotSavePath = async (event, options, format) => {
+    if (options.save === false || options.saveFile === false) {
+      return null;
+    }
+
     const explicitPath =
       options.filePath ||
       options.file_path ||
@@ -164,10 +168,6 @@ function registerScreenshotsIpcHandlers({
         source: options.source,
       });
       return withScreenshotExtension(safeFilePath, format);
-    }
-
-    if (options.save === false || options.saveFile === false) {
-      return null;
     }
 
     if (options.auto_save || options.autoSave) {

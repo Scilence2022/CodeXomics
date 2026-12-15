@@ -271,6 +271,41 @@ const GOLDEN_RUNS = {
 
 const WRONG_RUNS = [
   {
+    label: 'lists a different feature type and omits the newly created annotation',
+    testId: 'annotation_auto_complex_01',
+    calls: GOLDEN_RUNS.annotation_auto_complex_01.map(([name, args]) => [
+      name,
+      name === 'list_annotations' ? { ...args, type: 'CDS' } : args,
+    ]),
+  },
+  { label: 'zooms before navigating', testId: 'nav_auto_01', calls: [...GOLDEN_RUNS.nav_auto_01].reverse() },
+  {
+    label: 'lists views before tabs',
+    testId: 'nav_auto_complex_03',
+    calls: [...GOLDEN_RUNS.nav_auto_complex_03].reverse(),
+  },
+  {
+    label: 'loads an overlay before the genome',
+    testId: 'file_auto_01',
+    calls: [...GOLDEN_RUNS.file_auto_01].reverse(),
+  },
+  {
+    label: 'saves nothing before previewing a previous file',
+    testId: 'file_auto_complex_02',
+    calls: [
+      ['capture_snapshot', { ...GOLDEN_RUNS.file_auto_complex_02[0][1], save: false, returnImageData: true }],
+      GOLDEN_RUNS.file_auto_complex_02[1],
+    ],
+  },
+  {
+    label: 'claims completion with only partial progress',
+    testId: 'task_auto_complex_01',
+    calls: GOLDEN_RUNS.task_auto_complex_01.map(([name, args]) => [
+      name,
+      name === 'update_task' ? { ...args, progress: 50 } : args,
+    ]),
+  },
+  {
     label: 'toggles the tracks to the opposite visibility',
     testId: 'track_auto_complex_01',
     calls: [
@@ -490,6 +525,28 @@ describe('AutomaticComplexSuite golden paths', () => {
     }
 
     expect(failures).toEqual([]);
+  });
+
+  it('accepts either order of independent checks after their shared prerequisite', async () => {
+    const [source, first, second] = GOLDEN_RUNS.primer_auto_complex_01;
+    const test = tests.get('primer_auto_complex_01');
+    expect((await evaluateRun(test, [source, second, first])).success).toBe(true);
+    expect((await evaluateRun(test, [second, source, first])).success).toBe(false);
+  });
+
+  it('matches post-group verification calls when an exploratory read appears before or inside an unordered group', async () => {
+    const [openFirst, openSecond, listViews] = GOLDEN_RUNS.ui_auto_01;
+    const viewTest = tests.get('ui_auto_01');
+    expect((await evaluateRun(viewTest, [listViews, openSecond, openFirst, listViews])).success).toBe(true);
+    expect((await evaluateRun(viewTest, [listViews, openSecond, openFirst])).success).toBe(false);
+    expect((await evaluateRun(viewTest, [openFirst, openSecond, openFirst, listViews])).success).toBe(false);
+
+    const [statusBefore, toggleGc, toggleVariants, statusAfter] = GOLDEN_RUNS.track_auto_complex_01;
+    const trackTest = tests.get('track_auto_complex_01');
+    expect(
+      (await evaluateRun(trackTest, [statusBefore, toggleVariants, statusBefore, toggleGc, statusAfter])).success
+    ).toBe(true);
+    expect((await evaluateRun(trackTest, [statusBefore, toggleVariants, statusBefore, toggleGc])).success).toBe(false);
   });
 
   it('scores wrong or incomplete runs as failures', async () => {

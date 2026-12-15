@@ -26,8 +26,8 @@ class LLMBenchmarkFramework {
     this.reportGenerator = new BenchmarkReportGenerator();
     this.strictAutomaticEvaluator = new StrictAutomaticEvaluator({
       // The real in-app benchmark scores task completion like the offline
-      // audit tier (equivalent tools, read-only extras, duplicates of
-      // required capabilities, schema-documented alternatives) while still
+      // audit tier (equivalent tools, read-only extras, schema-documented
+      // alternatives and case-specific order constraints) while still
       // requiring real execution success for every expected call.
       assessmentMode: 'completion',
       requireExecutionForCompletion: true,
@@ -1090,7 +1090,7 @@ class LLMBenchmarkFramework {
         `• Evaluate computational efficiency and performance</br>` +
         `• Document behavioral patterns and edge cases</br>` +
         `🔬 **Quality Assurance Protocol:**</br>` +
-        `• Each test scored on 100-point scale</br>` +
+        `• Partial credit is calculated per requested step</br>` +
         `• Passing an automatic case requires every requested step and outcome</br>` +
         `• Automated function call detection</br>` +
         `• Parameter validation and compliance checking</br>` +
@@ -1775,6 +1775,7 @@ class LLMBenchmarkFramework {
           name: test.name,
           type: test.type,
           expectedResult: test.expectedResult,
+          assertCallOnly: test.assertCallOnly === true,
           maxScore: test.maxScore,
         },
       };

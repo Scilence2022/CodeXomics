@@ -84,7 +84,13 @@ class ToolExecutionService {
       // tool selection and arguments, not on the side effect. Record the call and
       // return without running it, so an expensive or network-bound tool cannot make
       // a test about model behaviour depend on NCBI latency or a local subprocess.
-      if (this.chatManager?.callOnlyTools?.has(toolName)) {
+      // A wrong tool in a call-only case must be scored without dispatching
+      // it either. External requests carry their own execution context.
+      const recordingOnly =
+        this.chatManager?.benchmarkAutomationActive &&
+        this.chatManager.callOnlyTools?.size &&
+        !options.executionContext;
+      if (recordingOnly || this.chatManager?.callOnlyTools?.has(toolName)) {
         console.log(`[ToolExecutionService] Call-only mode: recording '${toolName}' without executing it`);
         const tracker = this.chatManager.toolExecutionTracker;
         const callOnlyId = tracker?.recordExecutionStart?.(toolName, parameters, { callOnly: true });
@@ -161,6 +167,15 @@ class ToolExecutionService {
   );
 
   async _dispatch(toolName, parameters, options = {}) {
+    if (this.chatManager?.benchmarkAutomationActive === true) {
+      if (['request_annotation_approval', 'reject_annotation_changeset'].includes(toolName)) {
+        throw new Error('Curator confirmation requires an interactive session. Leave the ChangeSet for human review.');
+      }
+      if (['execute_actions', 'action_execute_actions'].includes(toolName)) {
+        throw new Error('Sequence-edit execution requires interactive approval even with auto_save enabled.');
+      }
+    }
+
     // Workspace Chat Mode & explicit cross-window targeting:
     // Any non-ChatBox-local tool targeting another genome window (or originating
     // from the docked Workspace ChatBox sidebar) executes through ToolGateway on
@@ -180,14 +195,6 @@ class ToolExecutionService {
       }
     }
 
-    if (this.chatManager?.benchmarkAutomationActive === true) {
-      if (['request_annotation_approval', 'reject_annotation_changeset'].includes(toolName)) {
-        throw new Error('Curator confirmation requires an interactive session. Leave the ChangeSet for human review.');
-      }
-      if (['execute_actions', 'action_execute_actions'].includes(toolName) && parameters.auto_save !== true) {
-        throw new Error('Sequence-edit export requires auto_save: true during an unattended benchmark.');
-      }
-    }
     {
       // --- PRIORITY 1: MULTI-AGENT SETTINGS (if handled exclusively) ---
       if (

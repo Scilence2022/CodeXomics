@@ -140,7 +140,7 @@ describe('call-only benchmark mode', () => {
   const source = readSource('src/renderer/modules/chat/services/ToolExecutionService.js');
 
   it('short-circuits before dispatch for tools in the call-only set', () => {
-    expect(source).toMatch(/if \(this\.chatManager\?\.callOnlyTools\?\.has\(toolName\)\) \{/);
+    expect(source).toMatch(/if \(recordingOnly \|\| this\.chatManager\?\.callOnlyTools\?\.has\(toolName\)\) \{/);
     expect(source).toMatch(/callOnly: true/);
     expect(source).toMatch(/executed: false/);
     // Must be decided before the tool is dispatched.

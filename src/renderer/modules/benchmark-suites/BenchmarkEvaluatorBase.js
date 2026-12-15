@@ -29,6 +29,60 @@ class BenchmarkEvaluatorBase {
     WORKFLOW_BASELINE: 0.4,
   };
 
+  // Keep destructive checklist and highlight cases independent of both
+  // earlier cases and the user's original objects, including on setup failure.
+  async prepareChecklist({ chatManager, deferCleanup }, seed = false) {
+    const service = chatManager.services.task;
+    const { tasks, isCollapsed, panelVisibilityOverride } = service;
+    deferCleanup(() => {
+      Object.assign(service, { tasks, isCollapsed, panelVisibilityOverride });
+      service.updateUI();
+    });
+    service.tasks = [];
+    service.updateUI();
+    if (seed) {
+      const task = await service.addTask({ title: 'Benchmark checklist fixture', status: 'in_progress' });
+      if (!task.success) throw new Error(task.error);
+    }
+  }
+
+  prepareViews({ chatManager, deferCleanup }, { seed = false, startOnFirst = false } = {}) {
+    const manager = chatManager.app.viewManager;
+    const original = manager.activeViewId;
+    const existing = new Set(manager.views.keys());
+    const created = new Set();
+    deferCleanup(() => {
+      // Only remove views opened by the fixture or this request.
+      for (const record of chatManager.getLastExecutionData()?.toolResults || []) {
+        if (record.tool === 'open_new_view' && record.success) created.add(record.result?.viewId);
+      }
+      if (manager.views.has(original)) manager.switchToView(original);
+      for (const id of created) {
+        if (!existing.has(id) && manager.views.has(id)) manager.closeView(id);
+      }
+    });
+    // Closing the active view selects the first remaining view.
+    if (startOnFirst) manager.switchToView(existing.values().next().value);
+    if (seed) {
+      const id = manager.createNewView('Benchmark temporary view');
+      if (!id) throw new Error('Unable to create the temporary benchmark view');
+      created.add(id);
+    }
+  }
+
+  prepareHighlights({ chatManager, deferCleanup }, seed = false) {
+    const app = chatManager.app;
+    const highlights = app.highlights;
+    deferCleanup(() => {
+      app.highlights = highlights;
+      app.highlightManager.renderHighlights();
+      app.highlightsUI?.refreshIfOpen?.();
+    });
+    app.highlights = [];
+    if (seed) app.highlightManager.addHighlight({ start: 110000, end: 112000, label: 'benchmark_focus' });
+    else app.highlightManager.renderHighlights();
+  }
+
   // ─── Test Numbering ──────────────────────────────────────────────────────
 
   /**

@@ -277,6 +277,8 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
           }
         },
         expectedResult: {
+          requireToolOrder: true,
+          orderInsensitiveTools: ['load_reads_file', 'load_variant_file', 'load_wig_tracks'],
           tool_sequence: ['load_genome_file', 'load_reads_file', 'load_variant_file', 'load_wig_tracks'],
           parameters: [
             {
@@ -309,6 +311,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction: 'Navigate to region 1230000 to 1300000 and then zoom in 10x to see the features.',
         expectedResult: {
+          requireToolOrder: true,
           tool_sequence: ['navigate_to_position', 'zoom_in'],
           parameters: [
             {
@@ -335,18 +338,16 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Navigate to 110000-112000, highlight that region with label benchmark_focus, list highlights, remove that highlight, clear all remaining highlights, save the current view as "benchmark smoke view", navigate away to 130000-131000, restore the saved view named "benchmark smoke view", and bookmark 120000-121000 as "Test bookmark".',
-        setup: ({ chatManager, deferCleanup }) => {
-          const app = chatManager.app;
-          const highlights = app.highlights;
-          app.highlights = [];
-          deferCleanup(() => {
-            app.highlights = highlights;
-            app.highlightManager.renderHighlights();
-          });
-        },
+        setup: context => this.prepareHighlights(context),
         expectedResult: {
           requireToolOrder: true,
           verifyResultReferences: true,
+          resultAssertions: [
+            { step: 2, path: 'highlights', includes: { start: 110000, end: 112000, label: 'benchmark_focus' } },
+            { step: 3, path: 'count', equals: 0 },
+            { step: 4, path: 'count', equals: 0 },
+            { step: 7, path: 'viewState.id', equals: '{save_view_state.viewState.id}' },
+          ],
           tool_sequence: [
             'navigate_to_position',
             'highlight_region',
@@ -494,11 +495,16 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         instruction: `Capture a visible tracks screenshot to ${this.buildFilePath('exported_files/benchmark_tracks_review.png')}, then open that image file for review.`,
         expectedResult: {
           requireToolOrder: true,
-          resultAssertions: [{ step: 0, path: 'mode', equals: 'visible' }],
+          resultAssertions: [
+            { step: 0, path: 'fileName', equals: 'benchmark_tracks_review.png' },
+            { step: 0, path: 'mode', equals: 'visible' },
+            { step: 0, path: 'format', equals: 'png' },
+          ],
           tool_sequence: ['capture_snapshot', 'open_image_file'],
           parameters: [
             {
               filePath: this.buildFilePath('exported_files/benchmark_tracks_review.png'),
+              save: this.schemaDefault(true),
               ...this.anyOfParameters({ target: 'visible_tracks' }, { target: 'tracks', mode: 'visible' }),
             },
             {
@@ -522,11 +528,12 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'In the current genome tab, open one view named Benchmark upstream at 100000–101000 and another named Benchmark downstream at 104000–105000. Then list the views.',
+        setup: context => this.prepareViews(context),
         expectedResult: {
           tool_sequence: ['open_new_view', 'open_new_view', 'list_views'],
           orderInsensitiveTools: ['open_new_view'],
+          verifyResultReferences: true,
           requireToolOrder: true,
-          allowRepeatedCalls: false,
           parameters: [
             { title: 'Benchmark upstream', start: 100000, end: 101000 },
             { title: 'Benchmark downstream', start: 104000, end: 105000 },
@@ -535,8 +542,25 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
           resultAssertions: [
             { step: 0, path: 'title', equals: 'Benchmark upstream' },
             { step: 1, path: 'title', equals: 'Benchmark downstream' },
-            { step: 2, path: 'views', includes: { title: 'Benchmark upstream' } },
-            { step: 2, path: 'views', includes: { title: 'Benchmark downstream' } },
+            // list_views returns the stored half-open, zero-based position.
+            {
+              step: 2,
+              path: 'views',
+              includes: {
+                viewId: '{open_new_view#1.viewId}',
+                title: 'Benchmark upstream',
+                position: { start: 99999, end: 101000 },
+              },
+            },
+            {
+              step: 2,
+              path: 'views',
+              includes: {
+                viewId: '{open_new_view#2.viewId}',
+                title: 'Benchmark downstream',
+                position: { start: 103999, end: 105000 },
+              },
+            },
           ],
         },
         maxScore: 10,
@@ -553,6 +577,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Open a new view, switch to the newly opened view, then close that view to return to the original analysis context.',
+        setup: context => this.prepareViews(context, { startOnFirst: true }),
         expectedResult: {
           tool_sequence: ['open_new_view', 'switch_to_view', 'close_view'],
           parameters: [{}, { view_id: '{open_new_view.view_id}' }, {}],
@@ -849,9 +874,11 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
           verifyResultReferences: true,
           requireToolOrder: true,
           tool_sequence: ['create_annotation', 'update_annotation', 'list_annotations'],
-          resultAssertions: [{ step: 1, path: 'changeSet.status', equals: 'awaiting_approval' }],
-          // Listing is a read-only lookup: models legitimately list first to resolve the
-          // identifier they need for the update, so its position must not decide the score.
+          resultAssertions: [
+            { step: 1, path: 'changeSet.status', equals: 'awaiting_approval' },
+            { step: 1, path: 'applied', equals: false },
+            { step: 2, path: 'annotations.*.id', includes: '{create_annotation.featureId}' },
+          ],
           parameters: [
             {
               name: 'regulatory_region_A',
@@ -907,6 +934,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
           resultAssertions: [
             { step: 1, path: 'changeSets.0.changeSet.status', equals: 'awaiting_approval' },
             { step: 1, path: 'applied', equals: false },
+            { step: 3, path: 'annotations.*.id', includes: '{create_annotation.featureId}' },
           ],
           parameters: [
             {
@@ -1017,21 +1045,17 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Add "Benchmark complex task" to the checklist, mark it in progress at 10%, and list the in-progress tasks. Mark the same task complete, delete it, and list the checklist again.',
-        setup: ({ chatManager, deferCleanup }) => {
-          const service = chatManager.services.task;
-          const { tasks, isCollapsed, panelVisibilityOverride } = service;
-          service.tasks = [];
-          deferCleanup(() => {
-            Object.assign(service, { tasks, isCollapsed, panelVisibilityOverride });
-            service.updateUI();
-          });
-        },
+        setup: context => this.prepareChecklist(context),
         expectedResult: {
           verifyResultReferences: true,
           requireToolOrder: true,
           tool_sequence: ['add_task', 'list_tasks', 'update_task', 'delete_task', 'list_tasks'],
           resultAssertions: [
-            { step: 1, path: 'tasks', includes: { title: 'Benchmark complex task', progress: 10 } },
+            {
+              step: 1,
+              path: 'tasks',
+              equals: [{ id: '{add_task.id}', title: 'Benchmark complex task', status: 'in_progress', progress: 10 }],
+            },
             { step: 2, path: 'task.status', equals: 'completed' },
             { step: 2, path: 'task.progress', equals: 100 },
             { step: 4, path: 'tasks', equals: [] },
@@ -1289,6 +1313,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         expectedResult: {
           verifyResultReferences: true,
           requireToolOrder: true,
+          orderInsensitiveTools: ['calculate_primer_properties', 'find_primer_binding_sites'],
           tool_sequence: ['design_primers', 'calculate_primer_properties', 'find_primer_binding_sites'],
           parameters: [
             {
@@ -1331,6 +1356,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
             ['jump_to_gene', 'zoom_to_gene', 'navigate_to_position'],
             'toggle_track',
           ],
+          resultAssertions: [{ step: 4, path: 'visible', equals: true }],
           parameters: [
             {
               geneName: 'lysC',
@@ -1510,6 +1536,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         instruction:
           'List the open genome tabs, then list the browser views within the current genome tab. Keep the current genome tab and view active.',
         expectedResult: {
+          requireToolOrder: true,
           tool_sequence: ['list_genome_tabs', 'list_views'],
           parameters: [{}, {}],
         },
@@ -1535,6 +1562,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
             {
               format: this.schemaDefault('png'),
               filePath: this.buildFilePath('exported_files/benchmark_tracks_clean.png'),
+              save: this.schemaDefault(true),
               ...this.anyOfParameters({ target: 'visible_tracks' }, { target: 'tracks', mode: 'visible' }),
             },
             { action: 'close', gelWindowId: '{simulate_gel_electrophoresis.gelWindowId}' },
@@ -1542,6 +1570,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
           resultAssertions: [
             { step: 0, path: 'gelWindow', equals: 'open' },
             { step: 1, path: 'fileName', equals: 'benchmark_tracks_clean.png' },
+            { step: 1, path: 'format', equals: 'png' },
             { step: 1, path: 'mode', equals: 'visible' },
             { step: 2, path: 'new_state', equals: 'closed' },
           ],

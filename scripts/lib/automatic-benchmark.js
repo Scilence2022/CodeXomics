@@ -2,6 +2,7 @@
 /* eslint-disable no-new-func */
 
 const fs = require('node:fs');
+const { createHash } = require('node:crypto');
 const path = require('node:path');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -65,7 +66,33 @@ function loadAutomaticTests(defaultDirectory = './test_data/') {
   return tests;
 }
 
+function getReportHarnessMode(records, summaryMode) {
+  const modes = new Set(records.map(record => record.harness_mode || summaryMode || 'unknown'));
+  if (summaryMode) modes.add(summaryMode);
+  if (modes.size > 1) throw new Error('Cannot combine different harness modes in one benchmark report');
+  return modes.values().next().value || 'unknown';
+}
+
+function verifyPromptHash(record, test) {
+  const hash = createHash('sha256').update(test.instruction).digest('hex');
+  if (record.prompt_sha256 && record.prompt_sha256 !== hash) {
+    throw new Error(
+      `Prompt hash mismatch for ${test.suiteId}/${test.id}; rerun the model instead of rescoring stale output`
+    );
+  }
+  return hash;
+}
+
+function failEvaluation(evaluation, message) {
+  evaluation.success = false;
+  evaluation.score = Math.min(evaluation.score, evaluation.maxScore - 1);
+  evaluation.errors.unshift(message);
+}
+
 module.exports = {
+  getReportHarnessMode,
+  verifyPromptHash,
+  failEvaluation,
   AUTOMATIC_COUNTS,
   BENCHMARK_SCOPE,
   RETIRED_AUTOMATIC_TESTS,

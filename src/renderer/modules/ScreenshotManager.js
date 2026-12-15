@@ -2,10 +2,18 @@
  * ScreenshotManager - Captures image snapshots of the application, genome tracks, and plasmid view.
  */
 class ScreenshotManager {
+  static GENOME_CAPTURE_OVERLAY_SELECTOR = [
+    '.floating-tool-window.show',
+    '.modal.show',
+    '.chat-panel.resizable-movable:not(.docked)',
+    '#benchmarkInterface',
+    '.notification-container .notification-toast',
+  ].join(', ');
+
   constructor(genomeBrowser) {
     this.genomeBrowser = genomeBrowser;
     this.defaultMaxPixels = 64000000;
-    this.nativeCaptureQueue = Promise.resolve();
+    this.captureQueue = Promise.resolve();
   }
 
   async captureFullApplicationScreenshot(parameters = {}) {
@@ -31,7 +39,15 @@ class ScreenshotManager {
     return this.captureTracksScreenshot(parameters);
   }
 
-  async captureScreenshot(parameters = {}) {
+  captureScreenshot(parameters = {}) {
+    // Scroll, measure, paint and restore as one operation. Queuing only the
+    // native IPC lets another request scroll a different track into the crop.
+    const capture = this.captureQueue.then(() => this.performCapture(parameters));
+    this.captureQueue = capture.catch(() => {});
+    return capture;
+  }
+
+  async performCapture(parameters) {
     try {
       const requestedTarget = this.normalizeTarget(parameters.target || parameters.scope || parameters.area);
       const mode = this.normalizeMode(parameters.mode || parameters.captureMode, requestedTarget);
@@ -873,6 +889,16 @@ class ScreenshotManager {
     return ['hidden', 'clip', 'auto', 'scroll', 'overlay'].includes(String(value || '').trim());
   }
 
+  hasVisibleCaptureOverlay() {
+    for (const element of document.querySelectorAll(ScreenshotManager.GENOME_CAPTURE_OVERLAY_SELECTOR)) {
+      if (element.hidden || element.style?.display === 'none' || element.style?.visibility === 'hidden') continue;
+      const computed = window.getComputedStyle?.(element);
+      if (computed && (computed.display === 'none' || computed.visibility === 'hidden')) continue;
+      return true;
+    }
+    return false;
+  }
+
   async captureNativeScreenshot(options) {
     const captureOptions = {
       target: options.target,
@@ -891,14 +917,12 @@ class ScreenshotManager {
       save: options.save !== undefined ? options.save : true,
     };
 
-    // A cropped capturePage still sees anything painted over the requested rect.
-    // Serialize native captures so a full-window screenshot cannot see the
-    // temporary visibility change made for a concurrent tracks screenshot.
-    const capture = this.nativeCaptureQueue.then(async () => {
-      if (options.target === 'full_application' || !document.querySelector('.floating-tool-window.show')) {
-        return this.invokeCapture(captureOptions);
-      }
-
+    let result;
+    if (options.target === 'full_application' || !this.hasVisibleCaptureOverlay()) {
+      result = await this.invokeCapture(captureOptions);
+    } else {
+      // capturePage includes anything painted over the requested rectangle.
+      // Restore the panels before opening a save dialog or writing the file.
       const root = document.documentElement;
       root.classList.add('capture-genome-content');
       try {
@@ -910,19 +934,14 @@ class ScreenshotManager {
           returnImageData: true,
           maxImageBytes: 64 * 1024 * 1024,
         });
-        return { imageDataUrl: `data:image/png;base64,${pixels.imageData}` };
+        if (!pixels.imageData) throw new Error('No pixels returned for genome capture');
+        captureOptions.imageDataUrl = `data:image/png;base64,${pixels.imageData}`;
       } finally {
         root.classList.remove('capture-genome-content');
         await this.waitForPaint();
       }
-    });
-    this.nativeCaptureQueue = capture.catch(() => {});
-
-    const frame = await capture;
-    // The floating windows are already back while a save dialog is open.
-    const result = frame.imageDataUrl
-      ? await this.invokeCapture({ ...captureOptions, imageDataUrl: frame.imageDataUrl })
-      : frame;
+      result = await this.invokeCapture(captureOptions);
+    }
 
     return this.formatResult(result, options.target, options.mode, {
       notify: options.notify,

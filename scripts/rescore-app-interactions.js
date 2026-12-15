@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const DynamicToolsSnapshotAdapter = require('../src/renderer/modules/DynamicToolsSnapshotAdapter.js');
 const StrictAutomaticEvaluator = require('../src/renderer/modules/benchmark-suites/StrictAutomaticEvaluator.js');
-const { loadAutomaticTests } = require('./rescore-task-completion.js');
+const { loadAutomaticTests, getReportHarnessMode } = require('./lib/automatic-benchmark');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const MANIFEST_PATH = path.join(REPO_ROOT, 'tools_registry', 'generated', 'tool-registry-manifest.json');
@@ -36,12 +36,8 @@ function parseArgs(argv) {
 }
 
 function buildTestResult(interaction) {
-  const functionCalls = Array.isArray(interaction.response?.functionCalls)
-    ? interaction.response.functionCalls
-    : [];
-  const toolExecutions = Array.isArray(interaction.response?.toolExecutions)
-    ? interaction.response.toolExecutions
-    : [];
+  const functionCalls = Array.isArray(interaction.response?.functionCalls) ? interaction.response.functionCalls : [];
+  const toolExecutions = Array.isArray(interaction.response?.toolExecutions) ? interaction.response.toolExecutions : [];
   const executionByCallId = new Map();
   for (const execution of toolExecutions) {
     const callId = execution.call_id ?? execution.tool_call_id ?? execution.id ?? null;
@@ -79,6 +75,7 @@ function main() {
     loadAutomaticTests(options.testDataDir || APP_TEST_DATA_DIR).map(test => [`${test.suiteId}:${test.id}`, test])
   );
   const latestByTest = new Map();
+  const modes = new Set();
 
   for (const filename of fs.readdirSync(options.dir)) {
     if (!filename.startsWith('interaction_automatic_') || !filename.endsWith('.json')) continue;
@@ -94,6 +91,8 @@ function main() {
     if (timestamp < options.start * 1000 || timestamp > options.end * 1000) continue;
     if (!interaction.testId) continue;
     const key = `${suiteId}:${interaction.testId}`;
+    if (!tests.has(key)) continue;
+    modes.add(interaction.request?.harnessMode || 'unknown');
     const existing = latestByTest.get(key);
     // The user's reported run (B1) started at 11:44; a second run (B2) began
     // around 11:57 and wrote later copies of the same tests. Taking the
@@ -103,6 +102,7 @@ function main() {
     }
   }
 
+  const harnessMode = getReportHarnessMode([...modes].map(harness_mode => ({ harness_mode })));
   const records = [];
   for (const [key, { interaction, suiteId }] of latestByTest) {
     const testId = interaction.testId;
@@ -122,10 +122,17 @@ function main() {
 
   const summarize = subset => {
     const passed = subset.filter(record => record.evaluation.success).length;
-    return { tests: subset.length, passed, failed: subset.length - passed, accuracy: subset.length ? passed / subset.length : 0 };
+    return {
+      tests: subset.length,
+      passed,
+      failed: subset.length - passed,
+      accuracy: subset.length ? passed / subset.length : 0,
+    };
   };
   const summary = {
     mode: options.mode,
+    harness_mode: harnessMode,
+    scorer: StrictAutomaticEvaluator.scoringMode,
     requireExecutionForCompletion: true,
     window: [options.start, options.end],
     overall: summarize(records),

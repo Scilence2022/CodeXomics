@@ -47,9 +47,17 @@
   z-index: 9999;
 }
 
-/* Native genome captures preserve the layout and exclude overlapping tools. */
-.capture-genome-content .floating-tool-window,
-.capture-genome-content .floating-tool-window * {
+/* Native genome captures preserve the layout and exclude overlapping tools and overlays. */
+:root.capture-genome-content .floating-tool-window,
+:root.capture-genome-content .floating-tool-window *,
+:root.capture-genome-content .modal.show,
+:root.capture-genome-content .modal.show *,
+:root.capture-genome-content .chat-panel.resizable-movable:not(.docked),
+:root.capture-genome-content .chat-panel.resizable-movable:not(.docked) *,
+:root.capture-genome-content #benchmarkInterface,
+:root.capture-genome-content #benchmarkInterface *,
+:root.capture-genome-content .notification-container,
+:root.capture-genome-content .notification-container * {
   visibility: hidden !important;
 }
 

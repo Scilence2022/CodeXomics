@@ -187,6 +187,21 @@ describe('benchmark contracts against the current tool registry', () => {
     adapter = new DynamicToolsSnapshotAdapter(snapshot, null);
   });
 
+  it('preserves harness provenance and fails closed on incompatible rescoring inputs', () => {
+    const { getReportHarnessMode, failEvaluation, verifyPromptHash } = require('../../scripts/lib/automatic-benchmark');
+    const production = { harness_mode: 'production-parity' };
+    const oracle = { harness_mode: 'oracle-assisted' };
+    expect(getReportHarnessMode([production])).toBe('production-parity');
+    expect(getReportHarnessMode([{}], 'oracle-assisted')).toBe('oracle-assisted');
+    expect(getReportHarnessMode([{}])).toBe('unknown');
+    expect(() => getReportHarnessMode([production, oracle])).toThrow('harness modes');
+    expect(() => getReportHarnessMode([production], 'oracle-assisted')).toThrow('harness modes');
+    expect(() => verifyPromptHash({ prompt_sha256: 'old' }, suites.simple.getTests()[0])).toThrow('Prompt hash');
+    const evaluation = { success: true, score: 5, maxScore: 5, errors: [] };
+    failEvaluation(evaluation, 'Truncated');
+    expect(evaluation).toMatchObject({ success: false, score: 4, errors: ['Truncated'] });
+  });
+
   it('loads exactly the 153 simple and 34 complex automatic tests', () => {
     expect(suites.simple.getTests()).toHaveLength(153);
     expect(suites.complex.getTests()).toHaveLength(34);
@@ -258,6 +273,74 @@ describe('benchmark contracts against the current tool registry', () => {
       },
     });
   }
+
+  it('replays every simple case with registry-valid calls and rejects missing or failed evidence', async () => {
+    const failures = [];
+    for (const test of suites.simple.getTests()) {
+      const [step] = expectedSteps(test);
+      const [name] = step.toolNames;
+      const tool = adapter.toolsByName.get(name);
+      const schema = adapter.sanitizeNativeSchema(adapter.normalizeToolSchema(tool), true);
+      const parameters = expandExpectedValue(step.parameters)
+        .map(value => materializeExpected(value, schema))
+        .find(value => adapter.validateToolCall(name, value).valid);
+      const result = await buildBenchmarkToolResult(name, parameters, createBenchmarkFixtureState(test));
+      const evaluate = (success, output) => evaluateRecordedCall(test, name, parameters, success, 'completion', output);
+      const evaluation = evaluate(result.success !== false, result);
+      if (!evaluation.success || evaluation.errors.length) failures.push([test.id, evaluation.errors, result.error]);
+      if (test.assertCallOnly) {
+        expect(evaluation.details.executionObservedCount, test.id).toBe(0);
+      } else {
+        expect(evaluate(false, result).success, test.id).toBe(false);
+        expect(evaluate(null).success, test.id).toBe(false);
+        expect(evaluate(true, { ...result, success: false }).success, test.id).toBe(false);
+        if (test.expectedResult.resultAssertions) expect(evaluate(true, {}).success, test.id).toBe(false);
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it('requires a centered jump to the requested point, including when aliases conflict', () => {
+    const test = suites.simple.getTests().find(item => item.id === 'nav_auto_01');
+    const accepts = parameters => evaluateRecordedCall(test, 'navigate_to_position', parameters).success;
+    expect(accepts({ start: 100000 })).toBe(true);
+    expect(accepts({ start: 100000, end: 100000 })).toBe(true);
+    expect(accepts({ start: 123 })).toBe(false);
+    expect(accepts({ position: 100000, start: 123, end: 456 })).toBe(false);
+  });
+
+  it('does not turn an unexpected write into a passing call-only contract', () => {
+    const test = suites.simple.getTests().find(item => item.id === 'annot_auto_06');
+    const remove = { tool_name: 'delete_annotation', parameters: { identifier: 'fakG' } };
+    const extra = { tool_name: 'clear_highlights', parameters: {} };
+    expect(score(test, [remove], 'completion').success).toBe(true);
+    expect(score(test, [remove, extra], 'completion')).toMatchObject({
+      success: false,
+      details: { contractSatisfied: false, unexpectedCalls: ['clear_highlights'] },
+    });
+  });
+
+  it('requires evidence that the requested visible screenshot was saved', () => {
+    const test = suites.simple.getTests().find(item => item.id === 'fileop_auto_01');
+    const args = { target: 'visible_tracks', filePath: test.expectedResult.parameters.filePath };
+    const result = { mode: 'visible', format: 'png', fileName: 'benchmark_tracks.png' };
+    const run = (parameters, output) =>
+      evaluateRecordedCall(test, 'capture_snapshot', parameters, true, 'completion', output);
+    expect(run(args, result).success).toBe(true);
+    expect(run({ ...args, save: false }, result).success).toBe(false);
+    expect(run(args, { ...result, fileName: null }).success).toBe(false);
+    expect(run(args, { ...result, format: 'jpeg' }).success).toBe(false);
+    expect(run(args, { ...result, mode: 'full' }).success).toBe(false);
+  });
+
+  it('keeps typed evidence distinct from argument aliases and coercions', () => {
+    const test = suites.simple.getTests().find(item => item.id === 'nav_auto_17');
+    for (const count of [null, false, '0', 1]) {
+      expect(
+        evaluateRecordedCall(test, 'clear_highlights', {}, true, 'completion', { cleared: 1, count }).success
+      ).toBe(false);
+    }
+  });
 
   it('accepts one WIG path through either published argument and checks the effective file list', () => {
     const test = suites.simple.getTests().find(test => test.id === 'load_auto_05');
@@ -427,6 +510,9 @@ describe('benchmark contracts against the current tool registry', () => {
         llmInteractionData: { response: { toolExecutions } },
       });
     expect(evaluate(executions)).toMatchObject({ success: true, score: 15 });
+    expect(evaluate([executions[0], executions[1], { ...executions[2], tool: 'get_current_state' }]).success).toBe(
+      false
+    );
     expect(evaluate([{ ...executions[0], call_id: 'another-turn' }, ...executions.slice(1)]).success).toBe(false);
     expect(
       evaluate([{ ...executions[0], result: { error: 'No valid primer pair' } }, ...executions.slice(1)]).success

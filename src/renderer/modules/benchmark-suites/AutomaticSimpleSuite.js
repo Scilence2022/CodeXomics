@@ -78,30 +78,32 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
     }
   }
 
-  async prepareSequenceEdit({ chatManager, signal, deferCleanup }) {
-    const actionManager = window.actionManager;
-    if (!actionManager || actionManager.isExecuting) {
-      throw new Error('Benchmark requires an idle Action Manager.');
-    }
-    const { chromosome, regions } = await chatManager.findIntergenicRegions({ minLength: 20 });
-    const gap = regions[0];
-    if (!gap) throw new Error('Benchmark requires an annotated chromosome with an intergenic gap.');
-    signal?.throwIfAborted();
-
-    const previousActions = actionManager.actions;
+  async prepareEditQueue({ deferCleanup, signal }, { clipboard = false, queued = false } = {}) {
+    const manager = window.actionManager;
+    if (!manager || manager.isExecuting) throw new Error('Benchmark requires an idle Action Manager.');
+    const { actions, clipboard: originalClipboard, queueRevision, queueSignature } = manager;
+    const refresh = () => {
+      manager.updateActionListUI();
+      manager.updateStats();
+      manager.notifyActionsTrackUpdate();
+    };
     deferCleanup(() => {
-      actionManager.actions = previousActions;
-      actionManager.updateActionListUI();
-      actionManager.updateStats();
-      actionManager.notifyActionsTrackUpdate();
+      Object.assign(manager, { actions, clipboard: originalClipboard, queueRevision, queueSignature });
+      refresh();
     });
-    actionManager.actions = [];
-    const staged = await actionManager.insertSequence({
-      chromosome,
-      position: Math.floor((gap.start + gap.end) / 2),
-      sequence: 'ACGT',
-    });
-    if (!staged.success) throw new Error(`Could not queue the benchmark edit: ${staged.error}`);
+    manager.actions = [];
+    manager.clipboard = null;
+    refresh();
+    if (queued || clipboard) {
+      const region = { chromosome: manager.genomeBrowser.currentChromosome, start: 100000, end: 100500 };
+      const result = await manager.copySequence(region);
+      signal?.throwIfAborted();
+      if (!result.success) throw new Error(result.error || 'Could not prepare the benchmark clipboard');
+      if (!queued) {
+        manager.actions = [];
+        refresh();
+      }
+    }
   }
 
   /**
@@ -120,7 +122,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
    */
   initializeTests() {
     const genBankExportPath = this.buildFilePath('exported_files/exported_data.gbk');
-    return [
+    const tests = [
       // SYSTEM SETUP TASKS - Automatic + Simple (HIGHEST PRIORITY - Must be first)
       {
         id: 'sys_auto_01',
@@ -930,6 +932,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Open a new view',
+        setup: context => this.prepareViews(context),
         expectedResult: {
           tool_name: 'open_new_view',
           parameters: {},
@@ -949,8 +952,10 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Close the current view in the genome browser.',
+        setup: context => this.prepareViews(context, { seed: true }),
         expectedResult: {
           tool_name: 'close_view',
+          resultAssertions: [{ step: 0, path: 'closed_view_title', equals: 'Benchmark temporary view' }],
           parameters: {},
         },
         maxScore: 5,
@@ -1044,7 +1049,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
       },
 
       // SEQUENCE EDITING AND ACTION MANAGEMENT TASKS - Automatic + Simple
-      // Logical workflow: copy → paste → delete → insert → replace → cut → execute → get_list → undo → clear
+      // Each edit case gets its own queue and clipboard, even in a filtered run.
       {
         id: 'edit_auto_01',
         name: 'Copy Sequence Region',
@@ -1053,6 +1058,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Copy the sequence region from position 100000 to 100500 on the current chromosome.',
+        setup: context => this.prepareEditQueue(context),
         expectedResult: {
           tool_name: 'copy_sequence',
           parameters: {
@@ -1074,6 +1080,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Paste the sequence from clipboard at position 600000.',
+        setup: context => this.prepareEditQueue(context, { clipboard: true }),
         expectedResult: {
           tool_name: 'paste_sequence',
           parameters: {
@@ -1094,6 +1101,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Delete the sequence region from position 200000 to 200100.',
+        setup: context => this.prepareEditQueue(context),
         expectedResult: {
           tool_name: 'delete_sequence',
           parameters: {
@@ -1115,6 +1123,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Insert the DNA sequence "ATGCGATCGATCGATCG" at position 300000 without user confirmation.',
+        setup: context => this.prepareEditQueue(context),
         expectedResult: {
           tool_name: 'insert_sequence',
           parameters: {
@@ -1136,6 +1145,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Replace the sequence in region 400000 to 400200 with the new sequence "GCTAGCTAGCTAGCTA".',
+        setup: context => this.prepareEditQueue(context),
         expectedResult: {
           tool_name: 'replace_sequence',
           parameters: {
@@ -1159,6 +1169,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Cut the sequence region from position 500000 to 500300 (copy to clipboard and mark for deletion).',
+        setup: context => this.prepareEditQueue(context),
         expectedResult: {
           tool_name: 'cut_sequence',
           parameters: {
@@ -1174,17 +1185,15 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
       },
       {
         id: 'edit_auto_07',
-        name: 'Execute Pending Actions',
+        name: 'Submit Pending Actions for Review',
         type: 'function_call',
         category: 'sequence_editing',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: `Execute the pending sequence edits with automatic GenBank output to ${this.buildFilePath('exported_files/edited_genome_sequence.gbk')}`,
-        setup: context => this.prepareSequenceEdit(context),
-        verifyExecution: result =>
-          result?.executedActions === 1 &&
-          result.file_path === this.buildFilePath('exported_files/edited_genome_sequence.gbk'),
-        verificationError: 'Expected the queued intergenic edit to be exported as GenBank.',
+        instruction: `Submit the pending sequence edits for human approval with automatic GenBank output to ${this.buildFilePath('exported_files/edited_genome_sequence.gbk')}`,
+        // Executing any queue requires an interactive review, even with auto_save.
+        assertCallOnly: true,
+        setup: context => this.prepareEditQueue(context, { queued: true }),
         expectedResult: {
           tool_name: 'execute_actions',
           parameters: {
@@ -1205,6 +1214,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Get the current list of sequence editing actions and their status.',
+        setup: context => this.prepareEditQueue(context, { queued: true }),
         expectedResult: {
           tool_name: 'get_action_list',
           parameters: {},
@@ -1223,8 +1233,13 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Clear all actions from the sequence editing queue without user confirmation.',
+        setup: context => this.prepareEditQueue(context, { queued: true }),
         expectedResult: {
           tool_name: 'clear_actions',
+          resultAssertions: [
+            { step: 0, path: 'clearedActions', equals: 1 },
+            { step: 0, path: 'remainingActions', equals: 0 },
+          ],
           parameters: {
             forced: true,
           },
@@ -1244,6 +1259,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Get the current content of the sequence clipboard.',
+        setup: context => this.prepareEditQueue(context, { clipboard: true }),
         expectedResult: {
           tool_name: 'get_clipboard_content',
           parameters: {},
@@ -2366,8 +2382,16 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Add a task titled "Benchmark coverage smoke task" with status in_progress and progress 25.',
+        setup: context => this.prepareChecklist(context),
         expectedResult: {
           tool_name: 'add_task',
+          resultAssertions: [
+            {
+              step: 0,
+              path: 'task',
+              equals: { title: 'Benchmark coverage smoke task', status: 'in_progress', progress: 25 },
+            },
+          ],
           parameters: {
             title: 'Benchmark coverage smoke task',
             status: 'in_progress',
@@ -2387,8 +2411,12 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'List all in-progress tasks.',
+        setup: context => this.prepareChecklist(context, true),
         expectedResult: {
           tool_name: 'list_tasks',
+          resultAssertions: [
+            { step: 0, path: 'tasks', equals: [{ title: 'Benchmark checklist fixture', status: 'in_progress' }] },
+          ],
           parameters: {
             status: 'in_progress',
           },
@@ -2406,16 +2434,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Clear the benchmark task checklist.',
-        setup: async ({ chatManager, deferCleanup }) => {
-          const service = chatManager.services.task;
-          const { tasks, panelVisibilityOverride, isCollapsed } = service;
-          deferCleanup(() => {
-            Object.assign(service, { tasks, panelVisibilityOverride, isCollapsed });
-            service.updateUI();
-          });
-          service.tasks = [];
-          await service.addTask({ title: 'Benchmark checklist fixture' });
-        },
+        setup: context => this.prepareChecklist(context, true),
         expectedResult: {
           tool_name: 'clear_tasks',
           parameters: {
@@ -2473,8 +2492,12 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Highlight region 110000 to 112000 and label it benchmark_focus.',
+        setup: context => this.prepareHighlights(context),
         expectedResult: {
           tool_name: 'highlight_region',
+          resultAssertions: [
+            { step: 0, path: 'highlight', equals: { start: 110000, end: 112000, label: 'benchmark_focus' } },
+          ],
           parameters: {
             start: 110000,
             end: 112000,
@@ -2494,8 +2517,12 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'List all highlighted genomic regions.',
+        setup: context => this.prepareHighlights(context, true),
         expectedResult: {
           tool_name: 'list_highlights',
+          resultAssertions: [
+            { step: 0, path: 'highlights', includes: { start: 110000, end: 112000, label: 'benchmark_focus' } },
+          ],
           parameters: {},
         },
         maxScore: 5,
@@ -2511,8 +2538,10 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Remove the highlight spanning 110000 to 112000.',
+        setup: context => this.prepareHighlights(context, true),
         expectedResult: {
           tool_name: 'remove_highlight',
+          resultAssertions: [{ step: 0, path: 'count', equals: 0 }],
           parameters: {
             start: 110000,
             end: 112000,
@@ -2531,8 +2560,13 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Clear all highlighted regions from the active view.',
+        setup: context => this.prepareHighlights(context, true),
         expectedResult: {
           tool_name: 'clear_highlights',
+          resultAssertions: [
+            { step: 0, path: 'cleared', equals: 1 },
+            { step: 0, path: 'count', equals: 0 },
+          ],
           parameters: {},
         },
         maxScore: 5,
@@ -2654,11 +2688,16 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         instruction: `Capture a visible tracks screenshot as PNG and save it to ${this.buildFilePath('exported_files/benchmark_tracks.png')}.`,
         expectedResult: {
           tool_name: 'capture_snapshot',
+          resultAssertions: [
+            { step: 0, path: 'fileName', equals: 'benchmark_tracks.png' },
+            { step: 0, path: 'mode', equals: 'visible' },
+            { step: 0, path: 'format', equals: 'png' },
+          ],
           parameters: {
-            mode: 'visible',
+            save: this.schemaDefault(true),
             filePath: this.buildFilePath('exported_files/benchmark_tracks.png'),
             format: this.schemaDefault('png'),
-            ...this.anyOfParameters({ target: 'visible_tracks' }, { target: 'tracks' }),
+            ...this.anyOfParameters({ target: 'visible_tracks' }, { target: 'tracks', mode: 'visible' }),
           },
         },
         maxScore: 5,
@@ -3201,6 +3240,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
           },
           resultAssertions: [
             { step: 0, path: 'target', equals: 'track' },
+            { step: 0, path: 'format', equals: 'png' },
             { step: 0, path: 'mode', equals: 'visible' },
             { step: 0, path: 'filePath', equals: null },
             { step: 0, path: 'imageDataEncoding', equals: 'base64' },
@@ -3211,6 +3251,12 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         evaluator: this.evaluateBasicFunctionCall.bind(this),
       },
     ];
+    for (const { expectedResult } of tests) {
+      if (expectedResult.tool_name === 'toggle_track') {
+        expectedResult.resultAssertions = [{ step: 0, path: 'visible', equals: expectedResult.parameters.visible }];
+      }
+    }
+    return tests;
   }
 
   /**

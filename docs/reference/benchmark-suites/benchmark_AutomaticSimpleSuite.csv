@@ -100,7 +100,7 @@ sequence_editing,49,edit_auto_03,Delete Sequence Region,Delete the sequence regi
 sequence_editing,50,edit_auto_04,Insert Sequence at Position,"Insert the DNA sequence ""ATGCGATCGATCGATCG"" at position 300000 without user confirmation."
 sequence_editing,51,edit_auto_05,Replace Sequence Region,"Replace the sequence in region 400000 to 400200 with the new sequence ""GCTAGCTAGCTAGCTA""."
 sequence_editing,52,edit_auto_06,Cut Sequence Region,Cut the sequence region from position 500000 to 500300 (copy to clipboard and mark for deletion).
-sequence_editing,53,edit_auto_07,Execute Pending Actions,Execute the pending sequence edits with automatic GenBank output to ${this.buildFilePath('exported_files/edited_genome_sequence.gbk')}
+sequence_editing,53,edit_auto_07,Submit Pending Actions for Review,Submit the pending sequence edits for human approval with automatic GenBank output to ${this.buildFilePath('exported_files/edited_genome_sequence.gbk')}
 sequence_editing,54,edit_auto_08,Get Action List,Get the current list of sequence editing actions and their status.
 sequence_editing,55,edit_auto_09,Clear Action Queue,Clear all actions from the sequence editing queue without user confirmation.
 sequence_editing,56,edit_auto_10,Get Clipboard Content,Get the current content of the sequence clipboard.
