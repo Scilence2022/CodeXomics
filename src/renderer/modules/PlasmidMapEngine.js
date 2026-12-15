@@ -1305,6 +1305,10 @@ class PlasmidMapEngine {
         return PlasmidMapEngine._dedupeEnzymes(
           applyPrefs(catalog.filter(e => e.commercial), { minLenFloor: 6 })
         );
+      case 'eight-plus':
+        return PlasmidMapEngine._dedupeEnzymes(
+          applyPrefs(catalog.filter(e => e.commercial), { minLenFloor: 8 })
+        );
       case 'type-iis':
       case 'typeIIs': {
         const typeIIsSet = new Set(TYPE_IIS_CLONING_ENZYMES.map(n => n.toLowerCase()));
@@ -1568,6 +1572,258 @@ class PlasmidMapEngine {
 
     sites.sort((a, b) => a.topCut0 - b.topCut0 || a.start - b.start);
     return sites;
+  }
+
+  /**
+   * Scans a single enzyme linearly inside a sliced window `[padStart, padEnd)` of a
+   * genome sequence, returning only hits whose cut position falls within `[start0, end0]`.
+   */
+  static _scanEnzymeLinearWindow(windowUpper, padStart, start0, end0, enzyme) {
+    const { recognition, recognitionLength, topCut, bottomCut } = enzyme;
+    const reverse = PlasmidMapEngine.reverseComplement(recognition);
+    const sites = [];
+    const seenKeys = new Set();
+
+    const collect = (motif, strand, topOffset, bottomOffset) => {
+      const pushHit = (localIdx, matchedText) => {
+        const genomicStart0 = padStart + localIdx;
+        const primaryOffset = topOffset ?? bottomOffset ?? 0;
+        const cutPos0 = genomicStart0 + primaryOffset;
+        if (cutPos0 < start0 || cutPos0 > end0) return;
+
+        const key = `${genomicStart0}:${cutPos0}:${strand}`;
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+
+        sites.push({
+          enzyme: enzyme.name,
+          recognition,
+          recognitionLength,
+          pattern: PlasmidMapEngine.formatRecognitionPattern(enzyme),
+          overhangType: enzyme.overhangType,
+          overhangLength: enzyme.overhangLength,
+          nicking: Boolean(enzyme.nicking),
+          isotype: enzyme.isotype,
+          suppliers: enzyme.suppliers || [],
+          site: matchedText,
+          strand,
+          position: genomicStart0 + 1,
+          start: genomicStart0 + 1,
+          end: genomicStart0 + recognitionLength,
+          cutPos: cutPos0 + 1,
+          cutPos0,
+        });
+      };
+
+      if (/[^ACGT]/.test(motif)) {
+        const regex = PlasmidMapEngine._buildIUPACRegex(motif);
+        let match;
+        while ((match = regex.exec(windowUpper)) !== null) {
+          pushHit(match.index, match[0]);
+          regex.lastIndex = match.index + 1;
+        }
+      } else {
+        for (let idx = windowUpper.indexOf(motif); idx !== -1; idx = windowUpper.indexOf(motif, idx + 1)) {
+          pushHit(idx, motif);
+        }
+      }
+    };
+
+    collect(recognition, '+', topCut, bottomCut);
+    if (reverse !== recognition) {
+      collect(
+        reverse,
+        '-',
+        bottomCut === null ? null : recognitionLength - bottomCut,
+        topCut === null ? null : recognitionLength - topCut
+      );
+    }
+
+    sites.sort((a, b) => a.cutPos0 - b.cutPos0 || a.start - b.start);
+    return sites;
+  }
+
+  /**
+   * Large-genome-safe linear restriction site scanner for a visible viewport window.
+   * Only slices `[start0 - pad, end0 + pad]` and short-circuits in O(1) when the
+   * viewport exceeds `maxWindowBp`.
+   */
+  static findLinearRestrictionSitesInWindow(sequence, start0, end0, options = {}) {
+    const seqLen = typeof sequence === 'string' ? sequence.length : 0;
+    const clampedStart = Math.max(0, Math.floor(Number(start0) || 0));
+    const clampedEnd = Math.min(seqLen, Math.ceil(Number(end0) || 0));
+    const windowLength = Math.max(0, clampedEnd - clampedStart);
+
+    const {
+      enzymeDb = null,
+      preset = 'unique-six-plus',
+      maxWindowBp = 50000,
+      maxSites = 80,
+      minRecognitionLength = 6,
+      hideDegenerate = false,
+      specificEnzymes = null,
+    } = options;
+
+    if (!seqLen || windowLength <= 0) {
+      return { skipped: false, windowLength: 0, maxWindowBp, totalSites: 0, capped: false, sites: [], enzymeCount: 0 };
+    }
+
+    if (maxWindowBp > 0 && windowLength > maxWindowBp) {
+      return {
+        skipped: true,
+        reason: 'window-too-large',
+        windowLength,
+        maxWindowBp,
+        totalSites: 0,
+        capped: false,
+        sites: [],
+        enzymeCount: 0,
+      };
+    }
+
+    let candidates;
+    if (Array.isArray(specificEnzymes) && specificEnzymes.length > 0) {
+      const wanted = new Set(specificEnzymes.map(n => String(n).toLowerCase()));
+      candidates = PlasmidMapEngine.getEnzymeCatalog(enzymeDb).filter(
+        e => !/-HFv?2?$|-v2$/i.test(e.name) && wanted.has(e.name.toLowerCase())
+      );
+    } else {
+      const effectiveMinLen =
+        preset === 'eight-plus'
+          ? Math.max(8, minRecognitionLength || 0)
+          : preset === 'six-plus' || preset === 'unique-six-plus'
+            ? Math.max(6, minRecognitionLength || 0)
+            : preset === 'nicking'
+              ? 3
+              : minRecognitionLength || 4;
+      candidates = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, preset, {
+        minRecognitionLength: effectiveMinLen,
+        hideDegenerate,
+      });
+    }
+
+    const pad = Math.min(32, Math.max(16, candidates.reduce((m, e) => Math.max(m, e.recognitionLength + 16), 0)));
+    const padStart = Math.max(0, clampedStart - pad);
+    const padEnd = Math.min(seqLen, clampedEnd + pad);
+    const windowUpper = sequence.slice(padStart, padEnd).toUpperCase();
+
+    const maxCutsInView =
+      preset === 'unique-cutters' || preset === 'unique-six-plus'
+        ? 1
+        : preset === 'unique-dual'
+          ? 2
+          : 0;
+
+    const allSites = [];
+    let enzymeCount = 0;
+
+    for (const enzyme of candidates) {
+      const hits = PlasmidMapEngine._scanEnzymeLinearWindow(windowUpper, padStart, clampedStart, clampedEnd, enzyme);
+      if (!hits.length) continue;
+      if (maxCutsInView > 0 && hits.length > maxCutsInView) continue;
+      enzymeCount++;
+      const isUniqueInView = hits.length === 1;
+      for (const hit of hits) {
+        hit.cutsInView = hits.length;
+        hit.isUniqueInView = isUniqueInView;
+        allSites.push(hit);
+      }
+    }
+
+    const totalSites = allSites.length;
+    let sites = allSites;
+    let capped = false;
+
+    if (maxSites > 0 && allSites.length > maxSites) {
+      capped = true;
+      const commonOrder = new Map(COMMON_CLONING_ENZYMES.map((n, i) => [n.toLowerCase(), i]));
+      // Prioritize unique-in-view, longer recognition motifs (8bp > 6bp > 4bp), and classic enzymes
+      const prioritized = [...allSites].sort((a, b) => {
+        if (a.isUniqueInView !== b.isUniqueInView) return a.isUniqueInView ? -1 : 1;
+        if (a.recognitionLength !== b.recognitionLength) return b.recognitionLength - a.recognitionLength;
+        const rA = commonOrder.has(a.enzyme.toLowerCase()) ? commonOrder.get(a.enzyme.toLowerCase()) : 9999;
+        const rB = commonOrder.has(b.enzyme.toLowerCase()) ? commonOrder.get(b.enzyme.toLowerCase()) : 9999;
+        if (rA !== rB) return rA - rB;
+        return a.cutPos0 - b.cutPos0;
+      });
+      sites = prioritized.slice(0, maxSites).sort((a, b) => a.cutPos0 - b.cutPos0 || a.enzyme.localeCompare(b.enzyme));
+    } else {
+      sites.sort((a, b) => a.cutPos0 - b.cutPos0 || a.enzyme.localeCompare(b.enzyme));
+    }
+
+    return {
+      skipped: false,
+      windowLength,
+      maxWindowBp,
+      totalSites,
+      capped,
+      sites,
+      enzymeCount,
+    };
+  }
+
+  /**
+   * Computes catalog & viewport-local counts for the Gene Track restriction enzyme menu.
+   */
+  static computeLinearWindowMenuCounts(sequence, start0, end0, enzymeDb = null, options = {}) {
+    const seqLen = typeof sequence === 'string' ? sequence.length : 0;
+    const clampedStart = Math.max(0, Math.floor(Number(start0) || 0));
+    const clampedEnd = Math.min(seqLen, Math.ceil(Number(end0) || 0));
+    const windowLength = Math.max(0, clampedEnd - clampedStart);
+    const { maxWindowBp = 50000, minRecognitionLength = 4, hideDegenerate = false } = options;
+
+    const prefOpts = { minRecognitionLength, hideDegenerate };
+    const allCommercial = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, 'all-commercial', prefOpts);
+    const nonredundant = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, 'nonredundant-commercial', prefOpts);
+    const neb = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, 'neb', prefOpts);
+    const thermo = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, 'thermo-fisher', prefOpts);
+    const sixPlus = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, 'six-plus', prefOpts);
+    const eightPlus = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, 'eight-plus', prefOpts);
+    const typeIIs = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, 'type-iis', prefOpts);
+    const nicking = PlasmidMapEngine.getEnzymeSetCandidates(enzymeDb, 'nicking', prefOpts);
+
+    let uniqueInView = null;
+    let uniqueDualInView = null;
+    let uniqueSixPlusInView = null;
+
+    if (seqLen > 0 && windowLength > 0 && (maxWindowBp <= 0 || windowLength <= maxWindowBp)) {
+      uniqueInView = 0;
+      uniqueDualInView = 0;
+      uniqueSixPlusInView = 0;
+      const pad = 32;
+      const padStart = Math.max(0, clampedStart - pad);
+      const padEnd = Math.min(seqLen, clampedEnd + pad);
+      const windowUpper = sequence.slice(padStart, padEnd).toUpperCase();
+
+      for (const enzyme of nonredundant) {
+        const hits = PlasmidMapEngine._scanEnzymeLinearWindow(windowUpper, padStart, clampedStart, clampedEnd, enzyme);
+        if (hits.length === 1) {
+          uniqueInView++;
+          uniqueDualInView++;
+          if (enzyme.recognitionLength >= 6) uniqueSixPlusInView++;
+        } else if (hits.length === 2) {
+          uniqueDualInView++;
+        }
+      }
+    }
+
+    const counts = {
+      'all-commercial': allCommercial.length,
+      'nonredundant-commercial': nonredundant.length,
+      neb: neb.length,
+      'thermo-fisher': thermo.length,
+      'unique-cutters': uniqueInView,
+      'unique-dual': uniqueDualInView,
+      'six-plus': sixPlus.length,
+      'unique-six-plus': uniqueSixPlusInView,
+      'eight-plus': eightPlus.length,
+      'type-iis': typeIIs.length,
+      nicking: nicking.length,
+    };
+    for (const supplier of PlasmidMapEngine.getCommercialSuppliers(enzymeDb, prefOpts)) {
+      counts[`supplier:${supplier.code}`] = supplier.count;
+    }
+    return counts;
   }
 
   /**

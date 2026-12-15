@@ -1,6 +1,7 @@
 const trackModules =
   typeof module !== 'undefined' && module.exports
     ? {
+        GeneRestrictionOverlay: require('./tracks/GeneRestrictionOverlay'),
         GeneTrackRenderer: require('./tracks/GeneTrackRenderer'),
         PrimerTrackRenderer: require('./tracks/PrimerTrackRenderer'),
         BlastTrackRenderer: require('./tracks/BlastTrackRenderer'),
@@ -368,6 +369,54 @@ class TrackRenderer {
         this.toggleCircularMode(circularBtn);
       });
       buttonsContainer.appendChild(circularBtn);
+
+      // Add restriction sites toggle & set menu controls in Gene Track header (main track only)
+      if (!fileId) {
+        const geneSettings = this.getTrackSettings('genes');
+        const restrictionGroup = document.createElement('div');
+        restrictionGroup.className = 'track-restriction-group';
+
+        const restrictionBtn = document.createElement('button');
+        restrictionBtn.type = 'button';
+        restrictionBtn.className = 'track-btn track-restriction-btn';
+        restrictionBtn.innerHTML = '<i class="fas fa-cut"></i>';
+        const isRestrictionOn = Boolean(geneSettings.showRestrictionSites);
+        restrictionBtn.classList.toggle('active', isRestrictionOn);
+        restrictionBtn.setAttribute('aria-pressed', String(isRestrictionOn));
+        this.setTrackControlHint(
+          restrictionBtn,
+          isRestrictionOn
+            ? 'Restriction sites are shown. Click to hide or right-click to choose enzyme set.'
+            : 'Show restriction enzyme sites on Gene Track (right-click to choose enzyme set).'
+        );
+
+        const restrictionMenuBtn = document.createElement('button');
+        restrictionMenuBtn.type = 'button';
+        restrictionMenuBtn.className = 'track-btn track-restriction-menu-btn';
+        restrictionMenuBtn.innerHTML = '<i class="fas fa-chevron-down"></i>';
+        restrictionMenuBtn.setAttribute('aria-haspopup', 'menu');
+        this.setTrackControlHint(restrictionMenuBtn, 'Choose restriction enzyme set & settings');
+
+        restrictionBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          const current = this.getTrackSettings('genes');
+          trackModules.GeneRestrictionOverlay?.applySettingsPatch(this, {
+            showRestrictionSites: !current.showRestrictionSites,
+          });
+        });
+        restrictionBtn.addEventListener('contextmenu', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          trackModules.GeneRestrictionOverlay?.openHeaderMenu(this, restrictionMenuBtn);
+        });
+        restrictionMenuBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          trackModules.GeneRestrictionOverlay?.openHeaderMenu(this, restrictionMenuBtn);
+        });
+
+        restrictionGroup.append(restrictionBtn, restrictionMenuBtn);
+        buttonsContainer.appendChild(restrictionGroup);
+      }
     }
 
     // Add WIG Track Management toggle button
@@ -3001,6 +3050,14 @@ This action cannot be undone.`;
         wheelZoomSensitivity: 0.1, // Mouse wheel zoom sensitivity
         overrideGlobalZoom: false, // Override global zoom settings
         maxBorderWidth: 1, // Maximum border width for gene elements
+        showRestrictionSites: false, // Restriction enzyme overlay (off by default for large genomes)
+        restrictionEnzymeSet: 'unique-six-plus', // Active enzyme set for Gene Track
+        restrictionMaxWindowBp: 50000, // Large-genome guard: skip scan above 50 kb
+        restrictionMaxSites: 80, // Density cap for rendered cut sites
+        restrictionMinLength: 6, // Default 6+ bp recognition sites
+        restrictionShowLabels: true, // Show enzyme names above ticks
+        restrictionHideDegenerate: false, // Hide IUPAC ambiguous motifs
+        restrictionCustomEnzymes: [], // Custom chosen enzyme list
       },
 
       sequence: {

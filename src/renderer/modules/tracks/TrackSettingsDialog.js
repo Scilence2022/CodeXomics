@@ -287,6 +287,35 @@ class TrackSettingsDialog {
         const circularModeElement = modal.querySelector('#genesCircularMode');
         settings.circularMode = circularModeElement?.checked || false;
 
+        const showRestrictionElement = modal.querySelector('#genesShowRestrictionSites');
+        if (showRestrictionElement) {
+          settings.showRestrictionSites = showRestrictionElement.checked;
+        }
+        const restrictionSetElement = modal.querySelector('#genesRestrictionEnzymeSet');
+        if (restrictionSetElement) {
+          settings.restrictionEnzymeSet = restrictionSetElement.value || 'unique-six-plus';
+        }
+        const restrictionMaxWindowElement = modal.querySelector('#genesRestrictionMaxWindowBp');
+        if (restrictionMaxWindowElement) {
+          settings.restrictionMaxWindowBp = parseInt(restrictionMaxWindowElement.value, 10) || 50000;
+        }
+        const restrictionMaxSitesElement = modal.querySelector('#genesRestrictionMaxSites');
+        if (restrictionMaxSitesElement) {
+          settings.restrictionMaxSites = parseInt(restrictionMaxSitesElement.value, 10) || 80;
+        }
+        const restrictionMinLengthElement = modal.querySelector('#genesRestrictionMinLength');
+        if (restrictionMinLengthElement) {
+          settings.restrictionMinLength = parseInt(restrictionMinLengthElement.value, 10) || 6;
+        }
+        const restrictionShowLabelsElement = modal.querySelector('#genesRestrictionShowLabels');
+        if (restrictionShowLabelsElement) {
+          settings.restrictionShowLabels = restrictionShowLabelsElement.checked;
+        }
+        const restrictionHideDegenerateElement = modal.querySelector('#genesRestrictionHideDegenerate');
+        if (restrictionHideDegenerateElement) {
+          settings.restrictionHideDegenerate = restrictionHideDegenerateElement.checked;
+        }
+
         console.log('Collected gene settings from form:', settings);
         break;
       }
