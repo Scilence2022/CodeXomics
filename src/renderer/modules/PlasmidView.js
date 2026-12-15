@@ -1352,7 +1352,7 @@ class PlasmidView {
     this.root.addEventListener(
       'keydown',
       event => {
-        if (event.key === 'Escape' && menu.hidePopover && menu.matches?.(':popover-open')) {
+        if (event.key === 'Escape' && menu.hidePopover && this._enzymeMenuIsOpen(menu)) {
           event.preventDefault();
           event.stopPropagation();
           menu.hidePopover();
@@ -1366,6 +1366,15 @@ class PlasmidView {
     this._bindEnzymeDialogs();
     this._syncEnzymeFilterTriggerLabel();
     this.renderEnzymeCutChoices();
+  }
+
+  _enzymeMenuIsOpen(menu) {
+    try {
+      return menu.matches?.(':popover-open') === true;
+    } catch {
+      // jsdom's selector engine cannot compile ':popover-open'; fall back to the open attribute.
+      return menu.hasAttribute?.('open') === true;
+    }
   }
 
   _handleEnzymeMenuShortcut(event) {
