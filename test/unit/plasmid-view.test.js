@@ -105,6 +105,55 @@ describe('Plasmid view', () => {
     );
   });
 
+  it('places short feature names inside enzyme ticks and persists changes to track order', async () => {
+    const browser = await parse(fixture);
+    browser.currentSequence.CIRCLE = 'GAATTC' + 'A'.repeat(994);
+    browser.currentAnnotations.CIRCLE.push({
+      type: 'CDS', start: 400, end: 402, strand: 1, qualifiers: { label: 'Tiny' },
+    });
+    const { view } = attachView(browser);
+    browser.configManager = { set: vi.fn() };
+    el('plasmidModeBtn').click();
+    const names = el('plasmidMapNames');
+    const inline = el('plasmidMapInlineLabels');
+    expect(el('plasmidLabelStyle').value).toBe('inline');
+    expect(names.textContent).toContain('Tiny');
+    const radius = () => Number(names.querySelector('path').getAttribute('d').match(/A ([\d.]+)/)[1]);
+    const enzymeRadius = () => {
+      const tick = el('plasmidMapEnzymes').querySelector('line');
+      return Math.hypot(tick.getAttribute('x1') - PlasmidView.CENTER_X, tick.getAttribute('y1') - PlasmidView.CENTER_Y);
+    };
+    expect(radius()).toBeLessThan(enzymeRadius());
+    el('plasmidTrackOrderList').querySelector('button[data-track="names"][data-track-move="1"]').click();
+    expect(radius()).toBeGreaterThan(enzymeRadius());
+    const saved = browser.configManager.set.mock.calls.at(-1)[1];
+    expect(saved.trackOrder).toEqual(['features', 'primers', 'enzymes', 'names']);
+    el('plasmidResetDisplaySettings').click();
+    expect(radius()).toBeLessThan(enzymeRadius());
+    view.applyDisplaySettings(saved);
+    expect(radius()).toBeGreaterThan(enzymeRadius());
+    el('plasmidToggleLabels').click();
+    expect(names.children).toHaveLength(0);
+    expect(inline.children).toHaveLength(0);
+  });
+
+  it('labels the joined origin feature only once and can move its name to a separate track', async () => {
+    const { view } = attachView(await parse(fixture));
+    el('plasmidModeBtn').click();
+    const inline = el('plasmidMapInlineLabels');
+    const label = inline.querySelector('textPath');
+    expect(label.textContent).toBe('Existing label');
+    expect(label.getAttribute('startOffset')).toBe('50%');
+    expect(inline.querySelector(label.getAttribute('href'))).not.toBeNull();
+    expect(el('plasmidMapNames').textContent).not.toContain('Existing label');
+    el('plasmidLabelStyle').value = 'track';
+    el('plasmidLabelStyle').dispatchEvent(new Event('change'));
+    expect(inline.children).toHaveLength(0);
+    expect(el('plasmidMapNames').textContent).toContain('Existing label');
+    view.applyDisplaySettings({ trackOrder: ['names', 'bad', 'names'] });
+    expect(view.displaySettings.trackOrder).toEqual(['names', 'features', 'primers', 'enzymes']);
+  });
+
   it('reveals more callouts at higher zoom and keeps the selected annotation labeled', async () => {
     const browser = await parse(fixture);
     browser.currentSequence.CIRCLE = 'A'.repeat(1000);
@@ -117,6 +166,7 @@ describe('Plasmid view', () => {
     }));
     const { view } = attachView(browser);
     el('plasmidModeBtn').click();
+    view.applyDisplaySettings({ labelStyle: 'callout' });
     const labels = () => el('plasmidMapLabels').querySelectorAll('[data-feature]');
     expect(labels()).toHaveLength(18);
     expect(el('plasmidLabelCount').hidden).toBe(false);
@@ -194,6 +244,7 @@ describe('Plasmid view', () => {
     const entry = view.features[0];
     const original = JSON.stringify(entry.feature);
     view.focusFeature(entry);
+    change('plasmidLabelStyle', 'callout');
     const leader = () => el('plasmidMapLabels').querySelector('[data-feature] polyline').getAttribute('points');
     const before = leader();
     change('plasmidDy', '40', 'input');
@@ -1020,7 +1071,7 @@ describe('Plasmid view', () => {
     expect(primerArcRadii.length).toBeGreaterThanOrEqual(2);
     expect(Math.min(...primerArcRadii)).toBeGreaterThan(PlasmidView.BACKBONE_R);
     expect(el('plasmidTabCountPrimers').textContent).toBe('1');
-    const primerCallout = () => el('plasmidMapLabels').querySelector('[data-primer="0"]');
+    const primerCallout = () => el('plasmidMapNames').querySelector('[data-primer="0"]');
     expect(primerCallout().textContent).toBe('Fwd_check');
     binding.name = 'Renamed';
     view.refresh();
@@ -1082,6 +1133,8 @@ describe('Plasmid view', () => {
     expect(svgPath).toBe('/fixtures/pCLONE.svg');
     expect(svgContent).toContain('<?xml version="1.0" encoding="UTF-8"?>');
     expect(svgContent).toContain('<style>');
+    expect(svgContent).toContain('href="#plasmid-label-arc-');
+    expect(svgContent).toContain('>ori_gene</textPath>');
     expect(svgContent).not.toContain('plasmidMapHint');
     expect(svgContent).not.toContain('tabindex=');
     expect(svgContent).not.toContain('id="plasmidViewportArc"');

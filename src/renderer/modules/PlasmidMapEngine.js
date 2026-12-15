@@ -845,6 +845,102 @@ class PlasmidMapEngine {
   }
 
   /**
+   * Text colour (white or near-black) with the better WCAG-style contrast on `background`.
+   */
+  static contrastTextColor(background) {
+    const raw = String(background || '').trim();
+    let r;
+    let g;
+    let b;
+    const hex = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    const rgb = raw.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i);
+    if (hex) {
+      const h = hex[1].length === 3 ? hex[1].replace(/./g, c => c + c) : hex[1];
+      r = parseInt(h.slice(0, 2), 16);
+      g = parseInt(h.slice(2, 4), 16);
+      b = parseInt(h.slice(4, 6), 16);
+    } else if (rgb) {
+      [r, g, b] = [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+    } else {
+      return '#1f2937';
+    }
+    const lin = v => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    return luminance > 0.218 ? '#1f2937' : '#ffffff';
+  }
+
+  /**
+   * Approximate rendered width of `text` at `fontSize` px for a proportional sans-serif font.
+   */
+  static estimateTextWidth(text, fontSize) {
+    let units = 0;
+    for (const ch of String(text || '')) {
+      if ('iljtfI.,:;\'|!()[] '.includes(ch)) units += 0.34;
+      else if ('mwMW@%'.includes(ch)) units += 0.86;
+      else if (/[A-Z0-9]/.test(ch)) units += 0.66;
+      else if (ch.charCodeAt(0) > 0x2e80) units += 1;
+      else units += 0.55;
+    }
+    return units * Number(fontSize || 10);
+  }
+
+  /**
+   * SVG path that text can follow on a circle. The path is flipped on the lower half so
+   * the text always reads left-to-right; `baselineR` must already account for that flip.
+   */
+  static arcTextPath(cx, cy, radius, centerAngle, halfSweep) {
+    const flipped = Math.sin(centerAngle) > 0;
+    const a0 = centerAngle - halfSweep;
+    const a1 = centerAngle + halfSweep;
+    const point = angle => {
+      const p = PlasmidMapEngine.polarToCartesian(cx, cy, radius, angle);
+      return `${PlasmidMapEngine.formatCoord(p.x)},${PlasmidMapEngine.formatCoord(p.y)}`;
+    };
+    const d = flipped
+      ? `M ${point(a1)} A ${radius},${radius} 0 0 0 ${point(a0)}`
+      : `M ${point(a0)} A ${radius},${radius} 0 0 1 ${point(a1)}`;
+    return { d, flipped };
+  }
+
+  /**
+   * Greedy angular packing of names around one or more concentric label lanes.
+   * `items`: `[{ angle, widthPx, priority }]`. Lane `l` sits at `baseRadius + l * laneStep`.
+   * Returns `{ placed: [{ ...item, lane, radius, halfSweep }], dropped }`.
+   */
+  static layoutArcLabels(items, options = {}) {
+    const { baseRadius = 170, laneStep = 14, maxLanes = 2, gapPx = 4 } = options;
+    const TAU = Math.PI * 2;
+    const norm = a => ((a % TAU) + TAU) % TAU;
+    const laneIntervals = Array.from({ length: Math.max(1, maxLanes) }, () => []);
+    const overlaps = (list, start, half) =>
+      list.some(other => {
+        const gap = Math.abs(norm(start - other.center + Math.PI) - Math.PI);
+        return gap < half + other.half;
+      });
+
+    const ordered = [...(items || [])].sort((a, b) => (b.priority || 0) - (a.priority || 0));
+    const placed = [];
+    const dropped = [];
+    for (const item of ordered) {
+      let done = false;
+      for (let lane = 0; lane < laneIntervals.length && !done; lane++) {
+        const radius = baseRadius + lane * laneStep;
+        const half = (item.widthPx / 2 + gapPx / 2) / radius;
+        if (half >= Math.PI / 2) continue;
+        if (overlaps(laneIntervals[lane], item.angle, half)) continue;
+        laneIntervals[lane].push({ center: item.angle, half });
+        placed.push({ ...item, lane, radius, halfSweep: Math.max(0, half - gapPx / 2 / radius) });
+        done = true;
+      }
+      if (!done) dropped.push(item);
+    }
+    return { placed, dropped };
+  }
+
+  /**
    * Assigns non-overlapping concentric lanes to features on a circular sequence.
    * Forward features pack outward from the backbone; reverse features pack inward
    * (or outward if only one strand exists), with unknown-strand features on the backbone ring.
@@ -856,6 +952,7 @@ class PlasmidMapEngine {
       bandThickness = 11,
       laneGap = 3.5,
       padBases = Math.max(1, Math.round(length * 0.008)),
+      outerBaseR = backboneR + 4,
     } = options;
 
     const toLinearIntervals = segments => {
@@ -938,9 +1035,9 @@ class PlasmidMapEngine {
     let maxOuterR = backboneR + 8;
     let minInnerR = backboneR - 8;
 
-    // Forward lanes stack outward from backboneR + 4
+    // Forward lanes stack outward from outerBaseR (backboneR + 4 unless the track is moved outward)
     for (const [index, lane] of fwdPacked.assignments.entries()) {
-      const innerR = backboneR + 4 + lane * step;
+      const innerR = outerBaseR + lane * step;
       const outerR = innerR + thickness;
       laneMap.set(index, { lane, innerR, outerR, midR: (innerR + outerR) / 2 });
       if (outerR > maxOuterR) maxOuterR = outerR;
@@ -948,7 +1045,11 @@ class PlasmidMapEngine {
 
     // Unknown-strand lanes sit right outside forward lanes (or directly on backbone if no forward lanes)
     const unkBaseOffset =
-      fwdPacked.laneCount > 0 ? backboneR + 4 + fwdPacked.laneCount * step : backboneR - thickness / 2;
+      fwdPacked.laneCount > 0
+        ? outerBaseR + fwdPacked.laneCount * step
+        : outerBaseR > backboneR + 4
+          ? outerBaseR
+          : backboneR - thickness / 2;
     for (const [index, lane] of unkPacked.assignments.entries()) {
       const innerR = unkBaseOffset + lane * step;
       const outerR = innerR + thickness;

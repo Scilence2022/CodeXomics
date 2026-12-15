@@ -154,6 +154,36 @@
   gap: 8px;
 }
 
+.plasmid-track-order {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm, 4px);
+}
+
+.plasmid-track-order-item {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+}
+
+.plasmid-track-order-item + .plasmid-track-order-item {
+  border-top: 1px solid var(--border-color);
+}
+
+.plasmid-track-order-item button:disabled {
+  opacity: 0.35;
+}
+
+#plasmidMap .plasmid-track-name:hover text,
+#plasmidMap .plasmid-track-name.is-selected text {
+  fill: var(--primary-color);
+  text-decoration: underline;
+}
+
 .plasmid-export-group {
   display: inline-flex;
   align-items: center;
