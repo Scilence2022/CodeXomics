@@ -14,9 +14,31 @@ class GeneTrackRenderer {
     // track stack — see createCoordinateRulerBar — so it is not embedded here.
 
     // Add sequence display if enabled
+    let topOverlayOffset = 0;
     if (settings.showSequence) {
       const sequenceHeight = settings.sequenceHeight || 25;
       trackRenderer.createGenesSequenceVisualization(trackContent, viewport, sequenceHeight, settings);
+      topOverlayOffset += sequenceHeight;
+    }
+
+    // Add restriction enzyme sites strip if enabled (large-genome window-guarded)
+    const RestrictionOverlay =
+      typeof GeneRestrictionOverlay !== 'undefined'
+        ? GeneRestrictionOverlay
+        : typeof window !== 'undefined' && window.GeneRestrictionOverlay
+          ? window.GeneRestrictionOverlay
+          : typeof require === 'function'
+            ? require('./GeneRestrictionOverlay')
+            : null;
+    if (settings.showRestrictionSites && RestrictionOverlay) {
+      topOverlayOffset += RestrictionOverlay.renderRestrictionStrip(
+        trackRenderer,
+        trackContent,
+        chromosome,
+        viewport,
+        settings,
+        topOverlayOffset
+      );
     }
 
     // Get and validate data
@@ -33,8 +55,9 @@ class GeneTrackRenderer {
         'No genes/features in this region or all filtered out',
         'no-genes-message'
       );
+      if (topOverlayOffset > 0) noGenesMsg.style.marginTop = `${topOverlayOffset}px`;
       trackContent.appendChild(noGenesMsg);
-      trackContent.style.height = '80px';
+      trackContent.style.height = `${Math.max(80 + topOverlayOffset, 80)}px`;
       return track;
     }
 
@@ -205,8 +228,18 @@ class GeneTrackRenderer {
     const geneRows = trackRenderer.arrangeGenesInRows(visibleGenes, viewport.start, viewport.end, operons, settings);
     const layout = trackRenderer.calculateGeneTrackLayout(geneRows, settings);
 
-    // Calculate offset for gene elements if sequence is shown
-    const sequenceOffset = settings.showSequence ? settings.sequenceHeight || 25 : 0;
+    // Calculate offset for gene elements if sequence and/or restriction strip is shown
+    const RestrictionOverlay =
+      typeof GeneRestrictionOverlay !== 'undefined'
+        ? GeneRestrictionOverlay
+        : typeof window !== 'undefined' && window.GeneRestrictionOverlay
+          ? window.GeneRestrictionOverlay
+          : typeof require === 'function'
+            ? require('./GeneRestrictionOverlay')
+            : null;
+    const sequenceOffset =
+      (settings.showSequence ? settings.sequenceHeight || 25 : 0) +
+      (RestrictionOverlay ? RestrictionOverlay.getStripHeight(settings) : 0);
 
     // Set calculated height including sequence space
     trackContent.style.height = `${Math.max(layout.totalHeight + sequenceOffset, 120)}px`;

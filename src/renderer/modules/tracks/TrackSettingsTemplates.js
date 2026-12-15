@@ -20,6 +20,9 @@ class TrackSettingsTemplates {
                     <button class="tab-button" data-tab="genes-visuals" data-i18n-copy>
                         <i class="fas fa-palette"></i> Visuals
                     </button>
+                    <button class="tab-button" data-tab="genes-restriction" data-i18n-copy>
+                        <i class="fas fa-cut"></i> Restriction Sites
+                    </button>
                 </div>
 
                 <div class="llm-provider-config">
@@ -167,6 +170,79 @@ class TrackSettingsTemplates {
                                     <option value="monospace" ${(settings.fontFamily || 'Arial, sans-serif') === 'monospace' ? 'selected' : ''} data-i18n-copy>Monospace</option>
                                     <option value="Georgia, serif" ${(settings.fontFamily || 'Arial, sans-serif') === 'Georgia, serif' ? 'selected' : ''}>Georgia</option>
                                 </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- RESTRICTION SITES TAB -->
+                    <div class="tab-content" id="genes-restriction-tab">
+                        <div class="settings-section">
+                            <h4 data-i18n-copy>Restriction Enzyme Visualization</h4>
+                            <div class="form-group">
+                                <label data-i18n-copy>
+                                    <input type="checkbox" id="genesShowRestrictionSites" ${settings.showRestrictionSites ? 'checked' : ''}>
+                                    Show restriction enzyme sites on Gene Track
+                                </label>
+                                <div class="help-text" data-i18n-copy>Displays cut sites in a dedicated strip above gene rows when zoomed within the maximum visible window.</div>
+                            </div>
+                            <div class="form-group">
+                                <label for="genesRestrictionEnzymeSet" data-i18n-copy>Enzyme Set:</label>
+                                <select id="genesRestrictionEnzymeSet" class="form-select">
+                                    <option value="unique-six-plus" ${(settings.restrictionEnzymeSet || 'unique-six-plus') === 'unique-six-plus' ? 'selected' : ''} data-i18n-copy>Unique 6+ in View</option>
+                                    <option value="unique-cutters" ${settings.restrictionEnzymeSet === 'unique-cutters' ? 'selected' : ''} data-i18n-copy>Unique in View</option>
+                                    <option value="unique-dual" ${settings.restrictionEnzymeSet === 'unique-dual' ? 'selected' : ''} data-i18n-copy>Unique &amp; Dual in View</option>
+                                    <option value="eight-plus" ${settings.restrictionEnzymeSet === 'eight-plus' ? 'selected' : ''} data-i18n-copy>8+ Rare Cutters</option>
+                                    <option value="six-plus" ${settings.restrictionEnzymeSet === 'six-plus' ? 'selected' : ''} data-i18n-copy>6+ Cutters</option>
+                                    <option value="type-iis" ${settings.restrictionEnzymeSet === 'type-iis' ? 'selected' : ''} data-i18n-copy>Type IIS Enzymes</option>
+                                    <option value="nicking" ${settings.restrictionEnzymeSet === 'nicking' ? 'selected' : ''} data-i18n-copy>Nicking Endonucleases</option>
+                                    <option value="nonredundant-commercial" ${settings.restrictionEnzymeSet === 'nonredundant-commercial' ? 'selected' : ''} data-i18n-copy>Nonredundant Commercial</option>
+                                    <option value="all-commercial" ${settings.restrictionEnzymeSet === 'all-commercial' ? 'selected' : ''} data-i18n-copy>All Commercial</option>
+                                    <option value="neb" ${settings.restrictionEnzymeSet === 'neb' ? 'selected' : ''} data-i18n-copy>New England Biolabs</option>
+                                    <option value="thermo-fisher" ${settings.restrictionEnzymeSet === 'thermo-fisher' ? 'selected' : ''} data-i18n-copy>Thermo Fisher (Fermentas)</option>
+                                    <option value="custom" ${settings.restrictionEnzymeSet === 'custom' ? 'selected' : ''} data-i18n-copy>Custom Enzymes</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="genesRestrictionMaxWindowBp" data-i18n-copy>Max Visible Window (Large Genome Guard):</label>
+                                <select id="genesRestrictionMaxWindowBp" class="form-select">
+                                    <option value="10000" ${Number(settings.restrictionMaxWindowBp ?? 50000) === 10000 ? 'selected' : ''}>10 kb</option>
+                                    <option value="25000" ${Number(settings.restrictionMaxWindowBp ?? 50000) === 25000 ? 'selected' : ''}>25 kb</option>
+                                    <option value="50000" ${Number(settings.restrictionMaxWindowBp ?? 50000) === 50000 ? 'selected' : ''} data-i18n-copy>50 kb (Default)</option>
+                                    <option value="100000" ${Number(settings.restrictionMaxWindowBp ?? 50000) === 100000 ? 'selected' : ''}>100 kb</option>
+                                    <option value="250000" ${Number(settings.restrictionMaxWindowBp ?? 50000) === 250000 ? 'selected' : ''}>250 kb</option>
+                                </select>
+                                <div class="help-text" data-i18n-copy>Scanning is automatically skipped when zoomed out wider than this window to keep large chromosomes fast.</div>
+                            </div>
+                            <div class="form-group">
+                                <label for="genesRestrictionMaxSites" data-i18n-copy>Max Sites Displayed in View:</label>
+                                <select id="genesRestrictionMaxSites" class="form-select">
+                                    <option value="40" ${Number(settings.restrictionMaxSites ?? 80) === 40 ? 'selected' : ''}>40</option>
+                                    <option value="80" ${Number(settings.restrictionMaxSites ?? 80) === 80 ? 'selected' : ''} data-i18n-copy>80 (Default)</option>
+                                    <option value="150" ${Number(settings.restrictionMaxSites ?? 80) === 150 ? 'selected' : ''}>150</option>
+                                    <option value="300" ${Number(settings.restrictionMaxSites ?? 80) === 300 ? 'selected' : ''}>300</option>
+                                </select>
+                                <div class="help-text" data-i18n-copy>When more sites exist in the viewport, unique-in-view and longer recognition sites are prioritized.</div>
+                            </div>
+                            <div class="form-group">
+                                <label for="genesRestrictionMinLength" data-i18n-copy>Minimum Recognition Length:</label>
+                                <select id="genesRestrictionMinLength" class="form-select">
+                                    <option value="4" ${Number(settings.restrictionMinLength ?? 6) === 4 ? 'selected' : ''} data-i18n-copy>4+ bp (All)</option>
+                                    <option value="5" ${Number(settings.restrictionMinLength ?? 6) === 5 ? 'selected' : ''} data-i18n-copy>5+ bp</option>
+                                    <option value="6" ${Number(settings.restrictionMinLength ?? 6) === 6 ? 'selected' : ''} data-i18n-copy>6+ bp (Default)</option>
+                                    <option value="8" ${Number(settings.restrictionMinLength ?? 6) === 8 ? 'selected' : ''} data-i18n-copy>8+ bp (Rare cutters)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label data-i18n-copy>
+                                    <input type="checkbox" id="genesRestrictionShowLabels" ${settings.restrictionShowLabels !== false ? 'checked' : ''}>
+                                    Show enzyme labels above cut ticks
+                                </label>
+                            </div>
+                            <div class="form-group">
+                                <label data-i18n-copy>
+                                    <input type="checkbox" id="genesRestrictionHideDegenerate" ${settings.restrictionHideDegenerate ? 'checked' : ''}>
+                                    Hide degenerate (IUPAC) recognition sites
+                                </label>
                             </div>
                         </div>
                     </div>
