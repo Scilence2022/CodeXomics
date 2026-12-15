@@ -1470,7 +1470,7 @@ class SequenceUtils {
     strandSpacer.setAttribute('aria-hidden', 'true');
 
     const track = document.createElement('div');
-    track.className = 'sequence-restriction-track';
+    track.className = 'sequence-restriction-lane';
 
     const safeCharWidth = Number(charWidth) > 0 ? Number(charWidth) : 9.4;
     let lastLabelRightPx = -Infinity;

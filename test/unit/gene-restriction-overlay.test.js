@@ -280,10 +280,12 @@ describe('Gene Track Restriction Enzyme Overlay', () => {
     });
   });
 
-  it('keeps enzyme names and unlabeled cut ticks pointer-accessible', () => {
+  it('keeps enzyme names inside their row and unlabeled cut ticks pointer-accessible', () => {
     const css = readFileSync(require.resolve('../../src/renderer/css/sequence-tracks.css'), 'utf8');
     const style = document.createElement('style');
-    style.textContent = css;
+    // The app loads global track panel rules after the sequence stylesheet.
+    const legacy = readFileSync(require.resolve('../../src/renderer/css/legacy/05-chatbox-settings.css'), 'utf8');
+    style.textContent = css + '\n' + legacy;
     document.head.append(style);
     try {
       const utils = Object.create(SequenceUtils.prototype);
@@ -293,6 +295,9 @@ describe('Gene Track Restriction Enzyme Overlay', () => {
       document.body.append(row);
       const label = row.querySelector('.sequence-restriction-label');
       const tickOnly = row.querySelectorAll('button')[1];
+      const lane = tickOnly.parentElement;
+      expect(parseFloat(getComputedStyle(lane).marginBottom || '0')).toBe(0);
+      expect(getComputedStyle(lane).height).toBe(getComputedStyle(row).height);
       expect(getComputedStyle(label).pointerEvents).toBe('auto');
       expect(tickOnly.querySelector('.sequence-restriction-label')).toBeNull();
       expect(parseFloat(getComputedStyle(tickOnly).width)).toBeGreaterThanOrEqual(8);
