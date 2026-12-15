@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-15T08:56:49.464Z",
-  "registryHash": "32917ca9d27274a3aa74e466e40476417b295503fdc0212129055edd498d568d",
+  "generatedAt": "2026-12-15T14:38:11.117Z",
+  "registryHash": "19d5dfdbf46cfb67b042d51705a7152f0230a4ccf602eac521d1f023800ab3c0",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 230,
-    "appTools": 230,
+    "tools": 232,
+    "appTools": 232,
     "userTools": 0,
-    "uniqueTools": 230,
+    "uniqueTools": 232,
     "categories": 18,
-    "builtInTools": 195,
+    "builtInTools": 197,
     "diagnostics": 0
   },
   "categories": {
@@ -42,6 +42,7 @@
         "color": "#4CAF50",
         "subcategories": [
           "genome_tabs",
+          "display_modes",
           "view_management",
           "browser_navigation",
           "state_management",
@@ -14344,6 +14345,68 @@
       }
     },
     {
+      "name": "create_genome_tab",
+      "version": "1.0.0",
+      "description": "Create an independent genome tab. To open a GBK or FASTA in it, pass filePath or showFileDialog here in one call. Never load separately in the original tab.",
+      "category": "navigation",
+      "subcategory": "genome_tabs",
+      "keywords": [
+        "new",
+        "create",
+        "genome",
+        "tab",
+        "gbk",
+        "genbank",
+        "fasta",
+        "新建",
+        "标签页",
+        "页签"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 60000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "required": [],
+        "properties": {
+          "filePath": {
+            "type": "string",
+            "description": "Path to a GenBank or FASTA file to load in the new tab only."
+          },
+          "showFileDialog": {
+            "type": "boolean",
+            "description": "Open the genome file picker in the new tab when no path was supplied. Omit both fields for a blank tab."
+          }
+        }
+      },
+      "source": "app_registry",
+      "sourceFile": "navigation/create_genome_tab.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "createGenomeTab"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "create_genome_tab",
+        "method": "createGenomeTab",
+        "category": "navigation",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
       "name": "find_gene_by_name",
       "aliases": [
         "find_gene"
@@ -17560,6 +17623,70 @@
       }
     },
     {
+      "name": "set_display_mode",
+      "version": "1.0.0",
+      "description": "Set the current view to plasmid map or genome tracks without changing topology. Plasmid requires circular GenBank or FASTA.",
+      "category": "navigation",
+      "subcategory": "display_modes",
+      "keywords": [
+        "plasmid",
+        "map",
+        "genome",
+        "tracks",
+        "display",
+        "mode",
+        "质粒",
+        "图谱",
+        "模式",
+        "视图"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "plasmid",
+              "genome"
+            ],
+            "description": "Use plasmid for the plasmid map or genome to return to standard genome tracks."
+          }
+        }
+      },
+      "source": "app_registry",
+      "sourceFile": "navigation/set_display_mode.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "setDisplayMode"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "set_display_mode",
+        "method": "setDisplayMode",
+        "category": "navigation",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
       "name": "set_track_settings",
       "version": "1.0.0",
       "description": "Set settings for a specific track type in the genome browser (genes, primers, reads, sequence, gc, variants, actions, blast, wigTracks, sequenceLine). Only provided parameters will be updated. For multi-instance tracks, provide file_id to update instance-specific settings.",
@@ -17730,7 +17857,7 @@
     },
     {
       "name": "switch_to_view",
-      "description": "Switch to a specific view in the browser interface by view ID, name, or index position",
+      "description": "Switch between existing analysis views by ID, name or index. For Plasmid or genome display use set_display_mode.",
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "navigation",
@@ -42637,6 +42764,68 @@
         "source": "builtin_tools_map"
       }
     },
+    "create_genome_tab": {
+      "name": "create_genome_tab",
+      "version": "1.0.0",
+      "description": "Create an independent genome tab. To open a GBK or FASTA in it, pass filePath or showFileDialog here in one call. Never load separately in the original tab.",
+      "category": "navigation",
+      "subcategory": "genome_tabs",
+      "keywords": [
+        "new",
+        "create",
+        "genome",
+        "tab",
+        "gbk",
+        "genbank",
+        "fasta",
+        "新建",
+        "标签页",
+        "页签"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 60000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "required": [],
+        "properties": {
+          "filePath": {
+            "type": "string",
+            "description": "Path to a GenBank or FASTA file to load in the new tab only."
+          },
+          "showFileDialog": {
+            "type": "boolean",
+            "description": "Open the genome file picker in the new tab when no path was supplied. Omit both fields for a blank tab."
+          }
+        }
+      },
+      "source": "app_registry",
+      "sourceFile": "navigation/create_genome_tab.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "createGenomeTab"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "create_genome_tab",
+        "method": "createGenomeTab",
+        "category": "navigation",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "find_gene_by_name": {
       "name": "find_gene_by_name",
       "aliases": [
@@ -45853,6 +46042,70 @@
         "source": "builtin_tools_map"
       }
     },
+    "set_display_mode": {
+      "name": "set_display_mode",
+      "version": "1.0.0",
+      "description": "Set the current view to plasmid map or genome tracks without changing topology. Plasmid requires circular GenBank or FASTA.",
+      "category": "navigation",
+      "subcategory": "display_modes",
+      "keywords": [
+        "plasmid",
+        "map",
+        "genome",
+        "tracks",
+        "display",
+        "mode",
+        "质粒",
+        "图谱",
+        "模式",
+        "视图"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "plasmid",
+              "genome"
+            ],
+            "description": "Use plasmid for the plasmid map or genome to return to standard genome tracks."
+          }
+        }
+      },
+      "source": "app_registry",
+      "sourceFile": "navigation/set_display_mode.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "setDisplayMode"
+      },
+      "sample_usages": [],
+      "builtin": {
+        "name": "set_display_mode",
+        "method": "setDisplayMode",
+        "category": "navigation",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "set_track_settings": {
       "name": "set_track_settings",
       "version": "1.0.0",
@@ -46024,7 +46277,7 @@
     },
     "switch_to_view": {
       "name": "switch_to_view",
-      "description": "Switch to a specific view in the browser interface by view ID, name, or index position",
+      "description": "Switch between existing analysis views by ID, name or index. For Plasmid or genome display use set_display_mode.",
       "version": "1.0.0",
       "author": "CodeXomics",
       "category": "navigation",
@@ -58553,6 +58806,26 @@
       "source": "builtin_tools_map"
     },
     {
+      "name": "set_display_mode",
+      "method": "setDisplayMode",
+      "category": "navigation",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "create_genome_tab",
+      "method": "createGenomeTab",
+      "category": "navigation",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
       "name": "switch_genome_tab",
       "method": "switchGenomeTab",
       "category": "navigation",
@@ -60498,6 +60771,26 @@
     "list_genome_tabs": {
       "name": "list_genome_tabs",
       "method": "listGenomeTabs",
+      "category": "navigation",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "set_display_mode": {
+      "name": "set_display_mode",
+      "method": "setDisplayMode",
+      "category": "navigation",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "create_genome_tab": {
+      "name": "create_genome_tab",
+      "method": "createGenomeTab",
       "category": "navigation",
       "type": "built-in",
       "priority": 1,

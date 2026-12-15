@@ -36,6 +36,8 @@ const BUILTIN_TOOL_EXEMPTIONS = {
   blast_search_batch:
     'Batch BLAST network orchestration; single-call BLAST behavior is covered by blast_search (blast_auto_03). Dropped from the automatic simple suite to avoid slow, network-dependent duplicate runs.',
   // MCP agent-mode window management tools dropped from the automatic simple suite.
+  create_genome_tab: 'Creates a separate renderer outside the single-window benchmark. Covered by genome-tab tool tests.',
+  set_display_mode: 'Requires a compatible record and interactive large-record confirmation. Covered by display mode tests.',
   list_genome_tabs:
     'MCP agent-mode window-management tool; has no evaluable single-window behavior in the standard automatic benchmark flow.',
   switch_genome_tab:

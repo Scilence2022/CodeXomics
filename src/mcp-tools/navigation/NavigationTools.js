@@ -36,6 +36,30 @@ class NavigationTools {
         },
       },
 
+      set_display_mode: {
+        name: 'set_display_mode',
+        description: 'Set the current view to plasmid map or genome tracks without changing topology. Plasmid requires circular GenBank or FASTA.',
+        parameters: {
+          type: 'object',
+          required: ['mode'],
+          properties: {
+            mode: { type: 'string', enum: ['plasmid', 'genome'] },
+          },
+        },
+      },
+
+      create_genome_tab: {
+        name: 'create_genome_tab',
+        description: 'Create an independent genome tab. To open a GBK or FASTA in it, pass filePath or showFileDialog here in one call. Never load separately in the original tab.',
+        parameters: {
+          type: 'object',
+          properties: {
+            filePath: { type: 'string', description: 'GenBank or FASTA path to load in the new tab.' },
+            showFileDialog: { type: 'boolean', description: 'Show the file picker in the new tab instead of supplying a path.' },
+          },
+        },
+      },
+
       list_views: {
         name: 'list_views',
         description: 'List browser views in the targeted genome tab with IDs, indexes, positions and active state.',
@@ -69,7 +93,7 @@ class NavigationTools {
       switch_to_view: {
         name: 'switch_to_view',
         description:
-          'Switch to a specific view by ID, name, or index. Use this to navigate between different analysis views.',
+          'Switch to a specific view by ID, name, or index. For Plasmid or genome display use set_display_mode.',
         parameters: {
           type: 'object',
           properties: {

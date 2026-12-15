@@ -144,6 +144,8 @@ class ToolExecutionPolicy {
       'zoom_out',
       'close_view',
       'switch_genome_tab',
+      'set_display_mode',
+      'create_genome_tab',
       'switch_to_view',
       'open_new_view',
       'restore_view_state',

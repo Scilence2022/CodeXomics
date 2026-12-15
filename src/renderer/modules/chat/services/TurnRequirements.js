@@ -244,7 +244,7 @@ class TurnRequirements {
   }
   static getSequentialRequestClauses(chat, ChatRequestLanguage, originalMessage) {
     const actionVerb = chat.getActionVerbPattern();
-    return ChatRequestLanguage.splitOutsideQuotes(
+    const steps = ChatRequestLanguage.splitOutsideQuotes(
       originalMessage,
       new RegExp(
         `[ \\t]*(?:${ChatRequestLanguage.localizedSequence.source}|[,;，；]\\s*(?:(?:and\\s+)?then\\s+)?|\\b(?:and\\s+then|then|after\\s+that|followed\\s+by|next|finally)\\b|\\band(?=\\s+(?:please\\s+)?${actionVerb}\\b)|[。\\n])[ \\t]*`,
@@ -259,6 +259,7 @@ class TurnRequirements {
       }
       return clauses;
     }, []);
+    return ChatRequestLanguage.joinNewTabLoad(steps);
   }
 
   /**
@@ -328,6 +329,12 @@ class TurnRequirements {
     });
 
     const workspaceTool = ChatRequestLanguage.workspaceAction(actionText);
+    if (workspaceTool === 'create_genome_tab' && ChatRequestLanguage.mentionsGenomeFile(text)) {
+      return requirement(workspaceTool, (name, record) => {
+        const params = record?.normalizedParameters || record?.parameters;
+        return name === workspaceTool && Boolean(params?.filePath || params?.showFileDialog);
+      });
+    }
     if (workspaceTool) return requirement(workspaceTool, name => name === workspaceTool);
 
     const gel = chat.getRequestedGelOperation(contextMessage);

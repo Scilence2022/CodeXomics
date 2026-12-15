@@ -8,6 +8,8 @@ const TOOL_NAMES = {
   // === Navigation Tools ===
   NAVIGATION: {
     NAVIGATE_TO_POSITION: 'navigate_to_position',
+    SET_DISPLAY_MODE: 'set_display_mode',
+    CREATE_GENOME_TAB: 'create_genome_tab',
     LIST_VIEWS: 'list_views',
     LIST_GENOME_TABS: 'list_genome_tabs',
     SWITCH_GENOME_TAB: 'switch_genome_tab',

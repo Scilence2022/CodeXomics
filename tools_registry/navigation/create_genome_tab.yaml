@@ -1,0 +1,24 @@
+name: create_genome_tab
+version: 1.0.0
+description: 'Create an independent genome tab. To open a GBK or FASTA in it, pass filePath or showFileDialog here in one call. Never load separately in the original tab.'
+category: navigation
+subcategory: genome_tabs
+keywords: [new, create, genome, tab, gbk, genbank, fasta, 新建, 标签页, 页签]
+priority: 1
+execution:
+  type: client
+  timeout: 60000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  required: []
+  properties:
+    filePath:
+      type: string
+      description: Path to a GenBank or FASTA file to load in the new tab only.
+    showFileDialog:
+      type: boolean
+      description: Open the genome file picker in the new tab when no path was supplied. Omit both fields for a blank tab.

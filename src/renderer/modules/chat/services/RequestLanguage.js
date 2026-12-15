@@ -199,6 +199,29 @@ const RequestLanguage = (() => {
     return clauses.filter(Boolean);
   }
 
+  function mentionsGenomeFile(text) {
+    return /gbk|genbank|fasta|\.gb(?:ff)?\b|\.f(?:a|na|as)\b|genome file|基因组文件/i.test(text);
+  }
+
+  // Keep discovery and completion checks aligned on the one call that creates
+  // a tab and loads its initial file. A second load would target the original tab.
+  function joinNewTabLoad(clauses) {
+    const steps = [];
+    for (const clause of clauses) {
+      const previous = steps.at(-1);
+      if (
+        previous && !mentionsGenomeFile(previous) && mentionsGenomeFile(clause) &&
+        /^(?:open\b|load\b|import\b|(?:在新.*?中?)?(?:打开|加载|载入|导入))/i.test(clause) &&
+        workspaceAction(previous) === 'create_genome_tab'
+      ) {
+        steps[steps.length - 1] += ' ' + clause;
+      } else {
+        steps.push(clause);
+      }
+    }
+    return steps;
+  }
+
   function workspaceAction(value) {
     const text = maskQuoted(value)
       .normalize('NFKC')
@@ -206,6 +229,14 @@ const RequestLanguage = (() => {
       .replace(/^(?:(?:por favor|s['’]il vous plaît|пожалуйста|من فضلك)[\s,،]+)+/iu, '');
     if (isInstructional(value) || isNegative(value)) return null;
     const chineseText = normalizeChinese(text).replace(chineseLead, '');
+    if (
+      /^(?:(?:新建|创建|添加)(?:一个|个|新的?|的|基因组|\s)*|(?:打开|在).*?新(?:的|基因组|\s)*)(?:标签页|页签|tab\b)/i.test(chineseText) ||
+      /^(?:please\s+)?(?:(?:open|load|import|create|add)\b.*?\bnew\s+(?:genome\s+)?tabs?|create\s+.*?\btabs?|new\s+(?:genome\s+)?tab)\b/i.test(text)
+    ) return 'create_genome_tab';
+    if (
+      /^(?:切换|转到|进入|打开|显示|返回|退出|关闭|改为|恢复).*?(?:plasmid|质粒|genome|基因组|常规|普通|标准)\s*(?:视图|模式|图谱|地图|map|view|mode)/i.test(chineseText) ||
+      /^(?:please\s+)?(?:switch|change|open|show|return|go|enter|exit|close|restore|use)\b.*?\b(?:plasmid|genome|standard|normal)\s+(?:view|mode|map|tracks)\b/i.test(text)
+    ) return 'set_display_mode';
     const chinese = chineseWorkspaceActions.find(([, pattern]) => pattern.test(chineseText));
     if (chinese) return chinese[0];
     if (
@@ -252,6 +283,8 @@ const RequestLanguage = (() => {
     stripChineseLead: text => text.replace(chineseLead, ''),
     splitOutsideQuotes,
     workspaceAction,
+    mentionsGenomeFile,
+    joinNewTabLoad,
     isInstructional,
     isNegative,
     hasNonEnglishText,

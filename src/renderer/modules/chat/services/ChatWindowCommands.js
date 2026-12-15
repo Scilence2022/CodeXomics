@@ -1,4 +1,47 @@
 class ChatWindowCommands {
+  static setDisplayMode(chat, { mode } = {}) {
+    if (!['genome', 'plasmid'].includes(mode)) return { success: false, error: 'Specify plasmid or genome.' };
+    const view = chat.app?.plasmidView;
+    if (!view) return { success: false, error: 'Plasmid display is unavailable in this window.' };
+    const open = mode === 'plasmid';
+    if (open && !view.available) {
+      return { success: false, error: 'Plasmid display requires a circular GenBank record or a FASTA record.' };
+    }
+    if (view.setOpen(open, { revealControls: open }) !== open) {
+      return { success: false, error: 'Display change cancelled or unavailable.' };
+    }
+    return { success: true, mode, message: 'Active display mode: ' + mode };
+  }
+
+  static async createGenomeTab(chat, parameters = {}) {
+    const { filePath, showFileDialog = false, __executionContext: context } = parameters;
+    if (filePath !== undefined && (typeof filePath !== 'string' || !filePath.trim() || showFileDialog)) {
+      return { success: false, error: 'Supply a file path or request a file dialog, not both.' };
+    }
+    let windowId;
+    try {
+      context?.signal?.throwIfAborted();
+      const tab = await window.ipcRenderer.invoke('window-tabs:new-tab', { waitForTools: true });
+      windowId = tab?.windowId;
+      if (!tab?.success || !windowId) throw new Error(tab?.error || 'Could not identify the new genome tab.');
+      context?.signal?.throwIfAborted();
+      if (!filePath && !showFileDialog) return { ...tab, message: 'Created a blank genome tab.' };
+
+      // The turn stays pinned to its original genome. Never rely on focus here.
+      const response = await chat.executeToolViaWorkspaceGateway(
+        'load_genome_file',
+        { windowId, ...(filePath ? { filePath } : { showFileDialog: true }) },
+        { signal: context?.signal }
+      );
+      const result = response?.result ?? response;
+      if (!result?.success) throw new Error(result?.error || 'Genome loading failed.');
+      return { ...tab, action: result.action || 'loaded', filePath: result.filePath, message: result.message };
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      return { success: false, windowId, error: error.message };
+    }
+  }
+
   /**
    * Zoom in the current genome view
    */

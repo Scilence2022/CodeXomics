@@ -142,6 +142,8 @@ class ToolCatalogView {
           'run_on_tabs',
           'list_views',
           'open_new_view',
+          'set_display_mode',
+          'create_genome_tab',
           'switch_to_view',
           'close_view',
           'zoom_in',

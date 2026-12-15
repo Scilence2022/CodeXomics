@@ -501,7 +501,7 @@ class DynamicToolsSnapshotAdapter {
         'giu'
       )
     );
-    return clauses.length > 1 ? clauses : [text];
+    return clauses.length > 1 ? ToolRetrievalLanguage.joinNewTabLoad(clauses) : [text];
   }
 
   normalizeMcpTool(tool) {
@@ -811,6 +811,15 @@ class DynamicToolsSnapshotAdapter {
 
   selectRelevantTools(query, context = {}, limit = Infinity, retrieval = this.rankRelevantTools(query, context)) {
     let scoredTools = retrieval.ranked;
+
+    // Avoid offering overlapping view and file operations for a single explicit workspace action.
+    const actions = retrieval.workspaceActions;
+    if (actions.length && actions.every(name => name === 'set_display_mode')) {
+      scoredTools = scoredTools.filter(entry => !['switch_to_view', 'open_new_view', 'close_view'].includes(entry.tool.name));
+    }
+    if (actions.length && actions.every(name => name === 'create_genome_tab')) {
+      scoredTools = scoredTools.filter(entry => !['open_new_view', 'load_genome_file', 'load_annotation_file'].includes(entry.tool.name));
+    }
 
     const originalQueryText = String(query || '');
     const queryText = originalQueryText.toLowerCase();

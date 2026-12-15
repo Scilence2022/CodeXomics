@@ -63,6 +63,11 @@ describe('multilingual chat tool requests', () => {
   });
 
   it.each([
+    ['切换为Plasmid视图', 'set_display_mode'],
+    ['退出质粒视图', 'set_display_mode'],
+    ['Switch back to genome view', 'set_display_mode'],
+    ['新建一个标签页', 'create_genome_tab'],
+    ['Open sample.gbk in a new tab', 'create_genome_tab'],
     ['切换到第二个标签页', 'switch_genome_tab'],
     ['切换到第二个视图', 'switch_to_view'],
     ['列出所有视图', 'list_views'],
@@ -76,6 +81,22 @@ describe('multilingual chat tool requests', () => {
     expect(adapter.selectRelevantTools(query, {}, 1)[0]?.name).toBe(name);
     expect(manager.getSequentialActionRequirements(query).requirements[0]?.capability).toBe(name);
   });
+
+  it.each(['新建新的tab，然后在新的tab中打开新的gbk文件', 'Create a new tab and load "/tmp/example.gbk"'])(
+    'requires a single targeted file operation for %s', query => {
+      const manager = Object.create(ChatManager.prototype);
+      const adapter = new Adapter(manifest, manager);
+      const names = adapter.selectRelevantTools(query, {}, 4).map(tool => tool.name);
+      expect(names[0]).toBe('create_genome_tab');
+      expect(names).not.toContain('load_genome_file');
+      const { requirements } = manager.getSequentialActionRequirements(query);
+      expect(requirements).toHaveLength(1);
+      const matches = parameters => requirements[0].matcher('create_genome_tab', { parameters });
+      expect(matches({})).toBe(false);
+      expect(matches({ filePath: '/tmp/example.gbk' })).toBe(true);
+      expect(matches({ showFileDialog: true })).toBe(true);
+    }
+  );
 
   it('executes the positive step in a mixed request while withholding the prohibited step', async () => {
     const harness = withRealPrompt({

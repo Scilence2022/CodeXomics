@@ -1,0 +1,22 @@
+name: set_display_mode
+version: 1.0.0
+description: 'Set the current view to plasmid map or genome tracks without changing topology. Plasmid requires circular GenBank or FASTA.'
+category: navigation
+subcategory: display_modes
+keywords: [plasmid, map, genome, tracks, display, mode, 质粒, 图谱, 模式, 视图]
+priority: 1
+execution:
+  type: client
+  timeout: 15000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  required: [mode]
+  properties:
+    mode:
+      type: string
+      enum: [plasmid, genome]
+      description: Use plasmid for the plasmid map or genome to return to standard genome tracks.

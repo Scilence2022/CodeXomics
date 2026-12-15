@@ -1,5 +1,5 @@
 name: 'switch_to_view'
-description: 'Switch to a specific view in the browser interface by view ID, name, or index position'
+description: 'Switch between existing analysis views by ID, name or index. For Plasmid or genome display use set_display_mode.'
 version: '1.0.0'
 author: 'CodeXomics'
 category: 'navigation'

@@ -25,6 +25,7 @@ categories:
     color: '#4CAF50'
     subcategories:
       - 'genome_tabs'
+      - 'display_modes'
       - 'view_management'
       - 'browser_navigation'
       - 'state_management'

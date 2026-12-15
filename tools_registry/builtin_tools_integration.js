@@ -1153,6 +1153,20 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
+    this.builtInToolsMap.set('set_display_mode', {
+      method: 'setDisplayMode',
+      category: 'navigation',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('create_genome_tab', {
+      method: 'createGenomeTab',
+      category: 'navigation',
+      type: 'built-in',
+      priority: 1,
+    });
+
     this.builtInToolsMap.set('switch_genome_tab', {
       method: 'switchGenomeTab',
       category: 'navigation',
@@ -2004,6 +2018,13 @@ class BuiltInToolsIntegration {
       if (/\b(switch|activate|select|go\s+to)\b|切换|激活|转到/i.test(query)) {
         relevantTools.push({ name: 'switch_genome_tab', confidence: 0.96, reason: 'Switch genome tabs' });
       }
+    }
+
+    if (/(?:plasmid|质粒|基因组|genome)\s*(?:view|map|mode|视图|模式|图谱)/i.test(query)) {
+      relevantTools.push({ name: 'set_display_mode', confidence: 0.99, reason: 'Genome display mode' });
+    }
+    if (/\bnew\s+(?:genome\s+)?tabs?\b|\bcreate\s+.*?\btabs?\b|(?:新建|创建|在新).*?(?:标签页|页签|tab)/i.test(query)) {
+      relevantTools.push({ name: 'create_genome_tab', confidence: 0.99, reason: 'Create an independent genome tab' });
     }
 
     // Check for view management patterns
@@ -3263,6 +3284,8 @@ ${navigationTools.map(tool => `- **${tool.name}**: Built-in ${tool.category} too
 
 **View Management Instructions:**
 - Use open_new_view to create new analysis views for parallel workflows
+- Use create_genome_tab with filePath or showFileDialog to open a genome in a new tab
+- Use set_display_mode for the plasmid map or genome tracks
 - Use switch_to_view to navigate between existing views by ID, name, or index
 - Use close_view to close views by ID, name, or index (cannot close the last remaining view)
 - Use navigate_to_position to move within the current view to specific genomic locations

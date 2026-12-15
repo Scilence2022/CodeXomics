@@ -58,6 +58,8 @@ class ToolCapabilityPolicy {
       ui_operations: {
         tools: [
           'close_view',
+          'set_display_mode',
+          'create_genome_tab',
           'switch_to_view',
           'switch_genome_tab',
           'create_annotation',
