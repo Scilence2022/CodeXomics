@@ -1295,7 +1295,9 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 0;
+  /* Keep an actual hit target around the cut, even when a crowded label is omitted. */
+  width: 10px;
+  margin: 0 0 0 -5px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1311,18 +1313,19 @@
 .sequence-restriction-label {
   position: absolute;
   top: 1px;
-  left: 2px;
+  left: 7px;
   font-size: 0.68rem;
   font-weight: 600;
   line-height: 1.1;
   white-space: nowrap;
   color: currentColor;
-  pointer-events: none;
+  pointer-events: auto;
+  z-index: 1;
 }
 
 .sequence-restriction-tick {
   position: absolute;
-  left: 0;
+  left: 50%;
   bottom: 0;
   width: 1.5px;
   height: 7px;
@@ -1336,7 +1339,191 @@
   width: 0;
 }
 
-.sequence-restriction-site:hover .sequence-restriction-tick {
+.sequence-restriction-site.is-hovered .sequence-restriction-tick {
   height: 100%;
   width: 2px;
+}
+
+/* ============================================================================
+ * Sequence Track Hover Cleavage Visualization (Inline SVG + Floating Card)
+ * ============================================================================ */
+
+.sequence-restriction-site.is-hovered .sequence-restriction-label {
+  text-decoration: underline;
+}
+
+.sequence-cleavage-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 8;
+  overflow: visible;
+  color: var(--plasmid-enzyme, #0369a1);
+}
+
+.sequence-cleavage-overlay.is-unique {
+  color: var(--plasmid-enzyme-unique, #be123c);
+}
+
+.sequence-cleavage-rec-box {
+  fill: color-mix(in srgb, currentColor 12%, transparent);
+  stroke: color-mix(in srgb, currentColor 45%, transparent);
+  stroke-width: 1;
+}
+
+.sequence-cleavage-overhang-box {
+  fill: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.sequence-cleavage-path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sequence-cleavage-overlay.is-nick .sequence-cleavage-path {
+  stroke-dasharray: 3 2;
+}
+
+.sequence-cleavage-arrow {
+  fill: currentColor;
+}
+
+.sequence-cleavage-popover {
+  position: fixed;
+  z-index: 10060;
+  pointer-events: none;
+  min-width: 210px;
+  max-width: min(440px, calc(100vw - 16px));
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--plasmid-border, var(--border-color, #cbd5e1));
+  background: var(--plasmid-surface, var(--bg-primary, #ffffff));
+  color: var(--text-primary, #0f172a);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.2), 0 2px 6px rgba(15, 23, 42, 0.08);
+  font-size: 0.76rem;
+  --cleavage-accent: var(--plasmid-enzyme, #0369a1);
+}
+
+.sequence-cleavage-popover.is-unique {
+  --cleavage-accent: var(--plasmid-enzyme-unique, #be123c);
+}
+
+.sequence-cleavage-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.sequence-cleavage-popover-header strong {
+  color: var(--cleavage-accent);
+  font-size: 0.84rem;
+}
+
+.sequence-cleavage-popover-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--cleavage-accent) 12%, transparent);
+  color: var(--cleavage-accent);
+}
+
+.sequence-cleavage-diagram {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--plasmid-panel, var(--bg-secondary, #f8fafc));
+  border: 1px solid var(--plasmid-border, var(--border-color, #e2e8f0));
+  font-family: var(--font-mono, 'Courier New', ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+.sequence-cleavage-strand {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  line-height: 1.2;
+}
+
+.sequence-cleavage-end {
+  font-size: 0.64rem;
+  color: var(--text-secondary, #64748b);
+  width: 14px;
+  text-align: center;
+  font-family: sans-serif;
+}
+
+.sequence-cleavage-bases {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.sequence-cleavage-base {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 11px;
+  height: 16px;
+  font-size: 0.78rem;
+  color: var(--text-secondary, #64748b);
+}
+
+.sequence-cleavage-base.is-rec {
+  font-weight: 700;
+  color: var(--text-primary, #0f172a);
+  background: color-mix(in srgb, var(--cleavage-accent) 11%, transparent);
+}
+
+.sequence-cleavage-base.is-overhang {
+  color: var(--cleavage-accent);
+  font-weight: 700;
+  background: color-mix(in srgb, var(--cleavage-accent) 20%, transparent);
+}
+
+.sequence-cleavage-cut-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--cleavage-accent);
+  transform: translateX(-50%);
+}
+
+.sequence-cleavage-popover.is-nick .sequence-cleavage-cut-bar {
+  background: transparent;
+  border-left: 2px dashed var(--cleavage-accent);
+  width: 0;
+}
+
+.sequence-cleavage-connector {
+  margin-left: 19px;
+  height: 12px;
+  line-height: 0;
+}
+
+.sequence-cleavage-connector-path {
+  fill: none;
+  stroke: var(--cleavage-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sequence-cleavage-popover.is-nick .sequence-cleavage-connector-path {
+  stroke-dasharray: 2.5 2;
+}
+
+.sequence-cleavage-popover-meta {
+  margin-top: 6px;
+  font-size: 0.7rem;
+  color: var(--text-secondary, #475569);
+  white-space: nowrap;
 }

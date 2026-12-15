@@ -1161,6 +1161,7 @@ class SequenceUtils {
     this.performanceStats.cacheMisses = 0;
 
     const container = document.getElementById('sequenceContent');
+    this.hideRestrictionCleavagePreview();
     const previousLayout = this.sequenceLayout;
     let navigation;
     if (
@@ -1228,6 +1229,7 @@ class SequenceUtils {
       )
     );
     container.appendChild(sequenceView);
+    this.bindSequenceRestrictionInteractions(sequenceView, fullSequence);
 
     const renderContext = this.createRenderContext(chromosome);
     const layout = this.measureSequenceLayout(sequenceView, chromosome, viewStart, sequenceSettings, renderContext);
@@ -1480,7 +1482,22 @@ class SequenceUtils {
       marker.className = `sequence-restriction-site${site.isUniqueInView ? ' is-unique' : ''}${site.nicking ? ' is-nick' : ''}`;
       marker.style.left = `${leftPx.toFixed(1)}px`;
       marker.dataset.enzyme = site.enzyme;
+      marker.dataset.start = String(site.start);
+      marker.dataset.end = String(site.end);
       marker.dataset.cutPos = String(site.cutPos);
+      marker.dataset.topCut0 = site.topCut0 === null || site.topCut0 === undefined ? '' : String(site.topCut0);
+      marker.dataset.bottomCut0 =
+        site.bottomCut0 === null || site.bottomCut0 === undefined ? '' : String(site.bottomCut0);
+      marker.dataset.strand = site.strand || '+';
+      marker.dataset.overhangType = site.overhangType || '';
+      marker.dataset.overhangLength =
+        site.overhangLength === null || site.overhangLength === undefined ? '' : String(site.overhangLength);
+      marker.dataset.nicking = site.nicking ? '1' : '0';
+      marker.dataset.pattern = site.pattern || '';
+      marker.dataset.cutsInView = String(site.cutsInView || 1);
+      marker.dataset.isUnique = site.isUniqueInView ? '1' : '0';
+      marker.dataset.lineStart = String(lineStartPos);
+      marker.dataset.charWidth = String(safeCharWidth);
 
       const overhangLabel = site.nicking
         ? t('Nick')
@@ -1491,8 +1508,8 @@ class SequenceUtils {
             : '3′ overhang';
       const cutCountLabel =
         site.cutsInView === 1 ? t('1 cut in view') : t('{{count}} cuts in view', { count: site.cutsInView });
-      marker.title = `${site.enzyme} · ${site.pattern} · ${site.cutPos.toLocaleString()} bp (${site.strand}) · ${overhangLabel} · ${cutCountLabel}`;
-      marker.setAttribute('aria-label', marker.title);
+      const description = `${site.enzyme} · ${site.pattern} · ${site.cutPos.toLocaleString()} bp (${site.strand}) · ${overhangLabel} · ${cutCountLabel}`;
+      marker.setAttribute('aria-label', description);
 
       const estWidthPx = site.enzyme.length * 6.5 + 8;
       if (leftPx >= lastLabelRightPx) {
@@ -1507,18 +1524,392 @@ class SequenceUtils {
       tick.className = 'sequence-restriction-tick';
       marker.append(tick);
 
-      marker.addEventListener('click', e => {
-        e.stopPropagation();
-        if (typeof this.genomeBrowser?.selectSequenceRegion === 'function') {
-          this.genomeBrowser.selectSequenceRegion(site.start, site.end, { source: 'sequence-restriction-site' });
-        }
-      });
-
       track.append(marker);
     }
 
     row.append(posSpacer, strandSpacer, track);
     return row;
+  }
+
+  bindSequenceRestrictionInteractions(sequenceView, fullSequence) {
+    if (!sequenceView) return;
+    sequenceView.addEventListener('mouseover', event => {
+      const marker = event.target?.closest?.('.sequence-restriction-site');
+      if (!marker || marker === this._activeCleavageMarker) return;
+      this.showRestrictionCleavagePreview(marker, fullSequence);
+    });
+    sequenceView.addEventListener('mouseout', event => {
+      const marker = event.target?.closest?.('.sequence-restriction-site');
+      if (!marker) return;
+      const related = event.relatedTarget;
+      if (related && marker.contains(related)) return;
+      this.hideRestrictionCleavagePreview();
+    });
+    sequenceView.addEventListener('focusin', event => {
+      const marker = event.target?.closest?.('.sequence-restriction-site');
+      if (!marker) return;
+      this.showRestrictionCleavagePreview(marker, fullSequence);
+    });
+    sequenceView.addEventListener('focusout', event => {
+      const marker = event.target?.closest?.('.sequence-restriction-site');
+      if (!marker) return;
+      this.hideRestrictionCleavagePreview();
+    });
+    sequenceView.addEventListener('click', event => {
+      const marker = event.target?.closest?.('.sequence-restriction-site');
+      if (!marker) return;
+      event.stopPropagation();
+      const start = Number(marker.dataset.start);
+      const end = Number(marker.dataset.end);
+      if (Number.isFinite(start) && Number.isFinite(end) && typeof this.genomeBrowser?.selectSequenceRegion === 'function') {
+        this.genomeBrowser.selectSequenceRegion(start, end, { source: 'sequence-restriction-site' });
+      }
+    });
+  }
+
+  _readRestrictionMarkerData(marker) {
+    const ds = marker?.dataset || {};
+    const parseNullableNum = val => (val === '' || val === undefined ? null : Number(val));
+    return {
+      enzyme: ds.enzyme || '',
+      start: Number(ds.start) || 1,
+      end: Number(ds.end) || 1,
+      cutPos: Number(ds.cutPos) || 1,
+      topCut0: parseNullableNum(ds.topCut0),
+      bottomCut0: parseNullableNum(ds.bottomCut0),
+      strand: ds.strand || '+',
+      overhangType: ds.overhangType || '',
+      overhangLength: parseNullableNum(ds.overhangLength),
+      nicking: ds.nicking === '1',
+      pattern: ds.pattern || '',
+      cutsInView: Number(ds.cutsInView) || 1,
+      isUnique: ds.isUnique === '1',
+      lineStart: Number(ds.lineStart) || 0,
+      charWidth: Number(ds.charWidth) || 9.4,
+    };
+  }
+
+  hideRestrictionCleavagePreview() {
+    if (this._activeCleavageMarker) {
+      document.removeEventListener('scroll', this._dismissCleavage, true);
+      this._activeCleavageMarker.classList.remove('is-hovered');
+      this._activeCleavageMarker = null;
+    }
+    if (this._activeCleavageOverlay) {
+      this._activeCleavageOverlay.remove();
+      this._activeCleavageOverlay = null;
+    }
+    if (this._activeCleavagePopover) {
+      this._activeCleavagePopover.remove();
+      this._activeCleavagePopover = null;
+    }
+  }
+
+  showRestrictionCleavagePreview(marker, fullSequence = '') {
+    this.hideRestrictionCleavagePreview();
+    if (!marker) return;
+
+    const data = this._readRestrictionMarkerData(marker);
+    this._activeCleavageMarker = marker;
+    marker.classList.add('is-hovered');
+    this._dismissCleavage ??= () => this.hideRestrictionCleavagePreview();
+    document.addEventListener('scroll', this._dismissCleavage, true);
+
+    this._renderInlineCleavageOverlay(marker, data);
+    this._renderFloatingCleavagePopover(marker, data, fullSequence || this.sequenceLayout?.fullSequence || '');
+  }
+
+  _renderInlineCleavageOverlay(marker, data) {
+    const strandContainer = marker.closest?.('.strand-container');
+    const mainRow = strandContainer?.querySelector('.main-strand-row');
+    if (!strandContainer || !mainRow) return;
+
+    const compRow = strandContainer.querySelector('.complement-strand-row');
+    const basesDiv = mainRow.querySelector('.sequence-bases');
+    const basesLeft = basesDiv?.offsetLeft || 0;
+    const lineLen = basesDiv?.textContent?.length || this.sequenceLayout?.basesPerLine || 60;
+    const cw = data.charWidth;
+
+    // Position labels and baseline alignment can make the row taller than the bases.
+    const topY0 = basesDiv?.offsetTop || mainRow.offsetTop || 20;
+    const topH = basesDiv?.offsetHeight || mainRow.offsetHeight || 22;
+    const topY1 = topY0 + topH;
+    const hasComp = Boolean(compRow);
+    const compBases = compRow?.querySelector('.sequence-bases');
+    const compY0 = hasComp ? compBases?.offsetTop || compRow.offsetTop || topY1 + 8 : topY1;
+    const compH = hasComp ? compBases?.offsetHeight || compRow.offsetHeight || 22 : 0;
+    const bottomY1 = hasComp ? compY0 + compH : topY1;
+    const midY = hasComp ? (topY1 + compY0) / 2 : topY1 - 1;
+    const svgHeight = Math.max(bottomY1 + 2, topY1 + 4);
+    const svgWidth = Math.max(strandContainer.clientWidth || 0, basesLeft + lineLen * cw + 12);
+
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', `sequence-cleavage-overlay${data.isUnique ? ' is-unique' : ''}${data.nicking ? ' is-nick' : ''}`);
+    svg.setAttribute('width', String(svgWidth));
+    svg.setAttribute('height', String(svgHeight));
+    svg.setAttribute('viewBox', `0 0 ${svgWidth} ${svgHeight}`);
+    svg.setAttribute('aria-hidden', 'true');
+
+    // 1. Recognition site highlight box
+    const recStartLocal = Math.max(0, data.start - 1 - data.lineStart);
+    const recEndLocal = Math.min(lineLen, data.end - data.lineStart);
+    if (recEndLocal > recStartLocal) {
+      const recRect = document.createElementNS(NS, 'rect');
+      recRect.setAttribute('class', 'sequence-cleavage-rec-box');
+      recRect.setAttribute('x', (basesLeft + recStartLocal * cw).toFixed(1));
+      recRect.setAttribute('y', String(topY0 + 1));
+      recRect.setAttribute('width', ((recEndLocal - recStartLocal) * cw).toFixed(1));
+      recRect.setAttribute('height', String(Math.max(4, bottomY1 - topY0 - 2)));
+      recRect.setAttribute('rx', '3');
+      svg.append(recRect);
+    }
+
+    const toX = pos0 => basesLeft + (pos0 - data.lineStart) * cw;
+    const inLine = pos0 => pos0 !== null && pos0 >= data.lineStart && pos0 <= data.lineStart + lineLen;
+
+    // 2. Overhang tint box (between topCut0 and bottomCut0)
+    if (data.topCut0 !== null && data.bottomCut0 !== null && data.topCut0 !== data.bottomCut0) {
+      const ovStart = Math.max(data.lineStart, Math.min(data.topCut0, data.bottomCut0));
+      const ovEnd = Math.min(data.lineStart + lineLen, Math.max(data.topCut0, data.bottomCut0));
+      if (ovEnd > ovStart) {
+        const ovRect = document.createElementNS(NS, 'rect');
+        ovRect.setAttribute('class', 'sequence-cleavage-overhang-box');
+        ovRect.setAttribute('x', toX(ovStart).toFixed(1));
+        ovRect.setAttribute('y', String(topY0 + 2));
+        ovRect.setAttribute('width', ((ovEnd - ovStart) * cw).toFixed(1));
+        ovRect.setAttribute('height', String(Math.max(4, bottomY1 - topY0 - 4)));
+        svg.append(ovRect);
+      }
+    }
+
+    // 3. Actual cleavage path (staircase / blunt / nick)
+    const addArrow = (x, y, dir) => {
+      const tri = document.createElementNS(NS, 'polygon');
+      tri.setAttribute('class', 'sequence-cleavage-arrow');
+      const pts =
+        dir === 'down'
+          ? `${x - 3.5},${y} ${x + 3.5},${y} ${x},${y + 4.5}`
+          : `${x - 3.5},${y} ${x + 3.5},${y} ${x},${y - 4.5}`;
+      tri.setAttribute('points', pts);
+      svg.append(tri);
+    };
+
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('class', 'sequence-cleavage-path');
+
+    if (data.nicking) {
+      if (inLine(data.topCut0)) {
+        const x = toX(data.topCut0);
+        path.setAttribute('d', `M ${x.toFixed(1)} ${topY0 + 1} L ${x.toFixed(1)} ${topY1 - 1}`);
+        addArrow(x, topY0, 'down');
+      } else if (inLine(data.bottomCut0)) {
+        const x = toX(data.bottomCut0);
+        const y0 = hasComp ? compY0 + 1 : topY1 - 6;
+        const y1 = hasComp ? bottomY1 - 1 : topY1;
+        path.setAttribute('d', `M ${x.toFixed(1)} ${y0} L ${x.toFixed(1)} ${y1}`);
+        addArrow(x, y1, 'up');
+      }
+    } else if (inLine(data.topCut0) && inLine(data.bottomCut0)) {
+      const xTop = toX(data.topCut0);
+      const xBot = toX(data.bottomCut0);
+      if (hasComp) {
+        path.setAttribute(
+          'd',
+          `M ${xTop.toFixed(1)} ${topY0 + 1} L ${xTop.toFixed(1)} ${midY.toFixed(1)} L ${xBot.toFixed(1)} ${midY.toFixed(1)} L ${xBot.toFixed(1)} ${bottomY1 - 1}`
+        );
+        addArrow(xTop, topY0, 'down');
+        addArrow(xBot, bottomY1, 'up');
+      } else {
+        path.setAttribute(
+          'd',
+          xTop === xBot
+            ? `M ${xTop.toFixed(1)} ${topY0 + 1} L ${xTop.toFixed(1)} ${topY1}`
+            : `M ${xTop.toFixed(1)} ${topY0 + 1} L ${xTop.toFixed(1)} ${topY1 - 1} L ${xBot.toFixed(1)} ${topY1 - 1}`
+        );
+        addArrow(xTop, topY0, 'down');
+        if (xTop !== xBot) addArrow(xBot, topY1, 'up');
+      }
+    } else if (inLine(data.topCut0)) {
+      const xTop = toX(data.topCut0);
+      path.setAttribute('d', `M ${xTop.toFixed(1)} ${topY0 + 1} L ${xTop.toFixed(1)} ${topY1 - 1}`);
+      addArrow(xTop, topY0, 'down');
+    } else if (inLine(data.bottomCut0)) {
+      const xBot = toX(data.bottomCut0);
+      const y0 = hasComp ? compY0 + 1 : topY1 - 6;
+      path.setAttribute('d', `M ${xBot.toFixed(1)} ${y0} L ${xBot.toFixed(1)} ${bottomY1 - 1}`);
+      addArrow(xBot, bottomY1, 'up');
+    }
+
+    if (path.getAttribute('d')) {
+      svg.append(path);
+    }
+
+    strandContainer.appendChild(svg);
+    this._activeCleavageOverlay = svg;
+  }
+
+  _renderFloatingCleavagePopover(marker, data, fullSequence) {
+    if (!fullSequence || typeof document === 'undefined' || !document.body) return;
+
+    const Overlay =
+      (typeof window !== 'undefined' && window.GeneRestrictionOverlay) ||
+      (typeof require === 'function' ? require('./tracks/GeneRestrictionOverlay') : null);
+    const t = (text, vals) => (Overlay?.t ? Overlay.t(text, vals) : text);
+
+    const recStart0 = data.start - 1;
+    const recEnd0 = data.end;
+    const points = [recStart0, recEnd0];
+    if (data.topCut0 !== null) points.push(data.topCut0);
+    if (data.bottomCut0 !== null) points.push(data.bottomCut0);
+    const minPos0 = Math.min(...points);
+    const maxPos0 = Math.max(...points);
+
+    const flank = 2;
+    const winStart0 = Math.max(0, minPos0 - flank);
+    const winEnd0 = Math.min(fullSequence.length, maxPos0 + flank);
+    const topSeq = fullSequence.slice(winStart0, winEnd0).toUpperCase();
+    if (!topSeq) return;
+    const botSeq = this.getComplement(topSeq);
+
+    const topCutLocal = data.topCut0 === null ? null : data.topCut0 - winStart0;
+    const botCutLocal = data.bottomCut0 === null ? null : data.bottomCut0 - winStart0;
+    const recLocalStart = recStart0 - winStart0;
+    const recLocalEnd = recEnd0 - winStart0;
+    const hasOverhang = data.topCut0 !== null && data.bottomCut0 !== null && data.topCut0 !== data.bottomCut0;
+    const ovLocalStart = hasOverhang ? Math.min(topCutLocal, botCutLocal) : -1;
+    const ovLocalEnd = hasOverhang ? Math.max(topCutLocal, botCutLocal) : -1;
+    const overhangSeq = hasOverhang
+      ? topSeq.slice(Math.max(0, ovLocalStart), Math.min(topSeq.length, ovLocalEnd))
+      : '';
+
+    const popover = document.createElement('div');
+    popover.className = `sequence-cleavage-popover${data.isUnique ? ' is-unique' : ''}${data.nicking ? ' is-nick' : ''}`;
+    popover.setAttribute('role', 'tooltip');
+    popover.dataset.enzyme = data.enzyme;
+
+    // Header
+    const header = document.createElement('div');
+    header.className = 'sequence-cleavage-popover-header';
+    const title = document.createElement('strong');
+    title.textContent = data.enzyme;
+    const badge = document.createElement('span');
+    badge.className = 'sequence-cleavage-popover-badge';
+    if (data.nicking) {
+      badge.textContent = data.topCut0 !== null ? t('Top-strand nick') : t('Bottom-strand nick');
+    } else if (data.overhangType === 'blunt') {
+      badge.textContent = t('Blunt');
+    } else {
+      const dir = data.overhangType === "5'_overhang" ? '5′' : '3′';
+      badge.textContent = `${dir} ${t('overhang')} (${data.overhangLength || overhangSeq.length} nt)`;
+    }
+    header.append(title, badge);
+    popover.append(header);
+
+    // Double-stranded cleavage diagram
+    const diagram = document.createElement('div');
+    diagram.className = 'sequence-cleavage-diagram';
+    const cellW = 11;
+
+    const buildStrandRow = (strandSeq, cutLocal, prefixLabel, suffixLabel, isTop) => {
+      const row = document.createElement('div');
+      row.className = `sequence-cleavage-strand ${isTop ? 'is-top' : 'is-bottom'}`;
+      const pre = document.createElement('span');
+      pre.className = 'sequence-cleavage-end';
+      pre.textContent = prefixLabel;
+      const bases = document.createElement('span');
+      bases.className = 'sequence-cleavage-bases';
+      for (let i = 0; i < strandSeq.length; i++) {
+        const ch = document.createElement('span');
+        ch.className = 'sequence-cleavage-base';
+        if (i >= recLocalStart && i < recLocalEnd) ch.classList.add('is-rec');
+        if (hasOverhang && i >= ovLocalStart && i < ovLocalEnd) ch.classList.add('is-overhang');
+        ch.textContent = strandSeq[i];
+        bases.append(ch);
+      }
+      if (cutLocal !== null && cutLocal >= 0 && cutLocal <= strandSeq.length) {
+        const cutBar = document.createElement('span');
+        cutBar.className = `sequence-cleavage-cut-bar ${isTop ? 'is-top' : 'is-bottom'}`;
+        cutBar.style.left = `${cutLocal * cellW}px`;
+        bases.append(cutBar);
+      }
+      const suf = document.createElement('span');
+      suf.className = 'sequence-cleavage-end';
+      suf.textContent = suffixLabel;
+      row.append(pre, bases, suf);
+      return row;
+    };
+
+    const topRowEl = buildStrandRow(topSeq, topCutLocal, "5'", "3'", true);
+    const botRowEl = buildStrandRow(botSeq, botCutLocal, "3'", "5'", false);
+
+    // Connector SVG between top and bottom strand showing exact staircase cut
+    const NS = 'http://www.w3.org/2000/svg';
+    const connWrap = document.createElement('div');
+    connWrap.className = 'sequence-cleavage-connector';
+    const connSvg = document.createElementNS(NS, 'svg');
+    const svgW = Math.max(topSeq.length * cellW, 20);
+    connSvg.setAttribute('width', String(svgW));
+    connSvg.setAttribute('height', '12');
+    connSvg.setAttribute('viewBox', `0 0 ${svgW} 12`);
+    const connPath = document.createElementNS(NS, 'path');
+    connPath.setAttribute('class', 'sequence-cleavage-connector-path');
+    if (!data.nicking && topCutLocal !== null && botCutLocal !== null) {
+      const x1 = topCutLocal * cellW;
+      const x2 = botCutLocal * cellW;
+      connPath.setAttribute('d', `M ${x1} 0 L ${x1} 6 L ${x2} 6 L ${x2} 12`);
+      connSvg.append(connPath);
+    } else if (data.nicking && topCutLocal !== null) {
+      const x1 = topCutLocal * cellW;
+      connPath.setAttribute('d', `M ${x1} 0 L ${x1} 5`);
+      connSvg.append(connPath);
+    } else if (data.nicking && botCutLocal !== null) {
+      const x2 = botCutLocal * cellW;
+      connPath.setAttribute('d', `M ${x2} 7 L ${x2} 12`);
+      connSvg.append(connPath);
+    }
+    connWrap.append(connSvg);
+
+    diagram.append(topRowEl, connWrap, botRowEl);
+    popover.append(diagram);
+
+    // Metadata footer
+    const meta = document.createElement('div');
+    meta.className = 'sequence-cleavage-popover-meta';
+    const parts = [];
+    if (data.pattern) parts.push(data.pattern);
+    if (overhangSeq) {
+      const dir = data.overhangType === "5'_overhang" ? '5′' : '3′';
+      parts.push(`${dir}: ${overhangSeq}`);
+    }
+    if (data.nicking) {
+      parts.push(`${t('Cut')}: ${data.cutPos.toLocaleString()} bp`);
+    } else if (data.topCut0 !== null && data.bottomCut0 !== null) {
+      parts.push(`${(data.topCut0 + 1).toLocaleString()} / ${(data.bottomCut0 + 1).toLocaleString()} bp`);
+    }
+    parts.push(
+      data.cutsInView === 1 ? t('1 cut in view') : t('{{count}} cuts in view', { count: data.cutsInView })
+    );
+    meta.textContent = parts.join(' · ');
+    popover.append(meta);
+
+    document.body.append(popover);
+    const rect = marker.getBoundingClientRect();
+    const popW = Math.max(popover.offsetWidth || 0, 220);
+    const popH = Math.max(popover.offsetHeight || 0, 96);
+    const left = Math.max(8, Math.min(rect.left - 12, window.innerWidth - popW - 8));
+    const rowBottom = marker.closest('.strand-container')?.getBoundingClientRect().bottom || rect.bottom;
+    const top = rect.top >= popH + 14 ? rect.top - popH - 6 : Math.min(rowBottom + 6, window.innerHeight - popH - 8);
+    popover.style.left = `${left}px`;
+    popover.style.top = `${Math.max(8, top)}px`;
+
+    this._activeCleavagePopover = popover;
+  }
+
+  getRestrictionRenderKey(sites) {
+    return sites
+      .map(site => [site.enzyme, site.start, site.end, site.topCut0, site.bottomCut0, site.strand, site.cutsInView].join('/'))
+      .join(';');
   }
 
   buildLineFeatureIndex(
@@ -1543,7 +1934,7 @@ class SequenceUtils {
       this.getAnnotationHash(annotations),
       charWidth,
       this.getPrimerRenderKey(primerBindings),
-      restrictionSites.length,
+      this.getRestrictionRenderKey(restrictionSites),
       this.getSettingsHash(settings),
     ].join(':');
 
@@ -1726,7 +2117,7 @@ class SequenceUtils {
       this.getAnnotationHash(lineFeatureSet?.cds || []),
       this.getPrimerRenderKey(primers),
       lineFeatureSet?.primerLanes?.width,
-      lineRestrictionSites.length,
+      this.getRestrictionRenderKey(lineRestrictionSites),
       this.getSettingsHash(sequenceSettings),
     ].join(':');
 
@@ -1778,7 +2169,7 @@ class SequenceUtils {
     // Create a container for both strands so they stack vertically
     const strandContainer = document.createElement('div');
     strandContainer.className = 'strand-container';
-    strandContainer.style.cssText = 'flex: 1; display: flex; flex-direction: column; overflow: hidden;';
+    strandContainer.style.cssText = 'position: relative; flex: 1; display: flex; flex-direction: column; overflow: hidden;';
 
     // Restriction enzyme cut-site row above the forward strand
     if (lineRestrictionSites.length > 0) {
@@ -3176,6 +3567,7 @@ class SequenceUtils {
    * Clear all performance caches
    */
   clearRenderCache() {
+    this.hideRestrictionCleavagePreview();
     this.renderCache.clear();
     this.featureCache.clear();
     this.lineFeatureCache.clear();

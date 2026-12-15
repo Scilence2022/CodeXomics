@@ -1688,6 +1688,8 @@ class PlasmidMapEngine {
     const collect = (motif, strand, topOffset, bottomOffset) => {
       const pushHit = (localIdx, matchedText) => {
         const genomicStart0 = padStart + localIdx;
+        const topCut0 = topOffset === null ? null : genomicStart0 + topOffset;
+        const bottomCut0 = bottomOffset === null ? null : genomicStart0 + bottomOffset;
         const primaryOffset = topOffset ?? bottomOffset ?? 0;
         const cutPos0 = genomicStart0 + primaryOffset;
         if (cutPos0 < start0 || cutPos0 > end0) return;
@@ -1704,6 +1706,7 @@ class PlasmidMapEngine {
           overhangType: enzyme.overhangType,
           overhangLength: enzyme.overhangLength,
           nicking: Boolean(enzyme.nicking),
+          cutsOutsideSite: Boolean(enzyme.cutsOutsideSite),
           isotype: enzyme.isotype,
           suppliers: enzyme.suppliers || [],
           site: matchedText,
@@ -1713,6 +1716,8 @@ class PlasmidMapEngine {
           end: genomicStart0 + recognitionLength,
           cutPos: cutPos0 + 1,
           cutPos0,
+          topCut0,
+          bottomCut0,
         });
       };
 
