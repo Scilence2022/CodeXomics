@@ -107,7 +107,7 @@ function createWorkspace() {
     BrowserWindow,
     View,
     WebContentsView,
-    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    ipcMain: Object.assign(new EventEmitter(), { handle: (channel, handler) => handlers.set(channel, handler) }),
   };
   function load(name, dependencies = {}) {
     const source = resolve(process.cwd(), 'src/main', `${name}.js`);
@@ -142,11 +142,34 @@ function createWorkspace() {
     return handlers.get(`window-tabs:${action}`)({ sender: host.webContents }, ...args);
   }
 
-  return { tabs, hosts, add, invoke, windowRegistry };
+  return { tabs, hosts, add, invoke, windowRegistry, ipcMain: electron.ipcMain };
 }
 
 describe('Genome workspace window transitions', () => {
   afterEach(() => vi.useRealTimers());
+
+  it('waits only for the new renderer and releases its readiness listener', async () => {
+    const { tabs, add, invoke, ipcMain, windowRegistry } = createWorkspace();
+    const first = add('first');
+    tabs.setWindowTabsDependencies({ createWindow: () => add('second', first) });
+    const pending = invoke(first, 'new-tab', { waitForTools: true });
+    const channel = 'internal-mcp-server-ready';
+    ipcMain.emit(channel, { sender: first.webContents });
+    expect(ipcMain.listenerCount(channel)).toBe(1);
+    ipcMain.emit(channel, { sender: windowRegistry.get('second').window.webContents });
+    expect(await pending).toMatchObject({ success: true, windowId: 'second' });
+    expect(ipcMain.listenerCount(channel)).toBe(0);
+  });
+
+  it('keeps workspace chat in visible tab order after moving a tab', async () => {
+    const { hosts, add, invoke } = createWorkspace();
+    const first = add('first');
+    add('second', first);
+    add('third', first);
+    const result = await invoke(first, 'reorder', 'third', 0);
+    expect(result.tabs.map(tab => tab.windowId)).toEqual(['third', 'first', 'second']);
+    expect(hosts.getWorkspaceForWindowId('first').viewIds).toEqual(['third', 'first', 'second']);
+  });
 
   it('uses New Tab for empty views and preserves custom titles and loaded genome names', () => {
     const { tabs, add, windowRegistry } = createWorkspace();

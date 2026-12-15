@@ -497,6 +497,9 @@ class ToolsRegistryManager {
         'extract data',
       ],
       navigation: [
+        'close tab', 'detach tab', 'reorder tabs', 'plasmid analysis', 'export plasmid map',
+        '关闭标签页', '分离标签页', '移动标签页', '质粒分析', '导出质粒图谱',
+        'plasmid view', 'plasmid map', '质粒视图', 'new tab', '新建标签页', '新建tab',
         'view',
         'views',
         'genome tab',
@@ -1059,6 +1062,9 @@ class ToolsRegistryManager {
         'preview image',
       ],
       navigation: [
+        'close tab', 'detach tab', 'reorder tabs', 'plasmid analysis', 'export plasmid map',
+        '关闭标签页', '分离标签页', '移动标签页', '质粒分析', '导出质粒图谱',
+        'plasmid view', 'plasmid map', '质粒视图', 'new tab', '新建标签页', '新建tab',
         'view',
         'views',
         'genome tab',

@@ -1,0 +1,25 @@
+name: open_plasmid_analysis
+version: 1.0.0
+description: 'Show the plasmid analysis panel for a circular record. Select enzymes, digest or primers.'
+category: navigation
+subcategory: plasmid
+keywords: [open, plasmid, analysis, panel, 质粒, 分析, 面板]
+priority: 1
+execution:
+  type: client
+  timeout: 60000
+  retries: 0
+  requires_auth: false
+  requires_data: true
+  requires_network: false
+parameters:
+  type: object
+  required: []
+  properties:
+    panel:
+      type: string
+      description: Analysis panel to show. Defaults to enzymes.
+      enum:
+        - enzymes
+        - digest
+        - primers

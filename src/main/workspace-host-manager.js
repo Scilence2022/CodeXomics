@@ -390,6 +390,12 @@ function sendHostSnapshot(handle, snapshot) {
   const hostWindow = handle?.getNativeWindow();
   if (!isUsableWindow(hostWindow)) return;
   const workspace = getWorkspaceForHandle(handle);
+  // Workspace Chat lists tabs in viewIds order. Keep it aligned with the
+  // visible strip after a move, without dropping views still initializing.
+  if (workspace && snapshot?.tabs?.length === workspace.viewIds.length) {
+    const ordered = snapshot.tabs.map(tab => tab.windowId);
+    if (workspace.viewIds.every(id => ordered.includes(id))) workspace.viewIds = ordered;
+  }
   const enriched = workspace
     ? {
         ...snapshot,

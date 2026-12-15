@@ -501,7 +501,7 @@ class DynamicToolsSnapshotAdapter {
         'giu'
       )
     );
-    return clauses.length > 1 ? clauses : [text];
+    return clauses.length > 1 ? ToolRetrievalLanguage.joinNewTabLoad(clauses) : [text];
   }
 
   normalizeMcpTool(tool) {
@@ -812,6 +812,15 @@ class DynamicToolsSnapshotAdapter {
   selectRelevantTools(query, context = {}, limit = Infinity, retrieval = this.rankRelevantTools(query, context)) {
     let scoredTools = retrieval.ranked;
 
+    // Avoid offering overlapping view and file operations for a single explicit workspace action.
+    const actions = retrieval.workspaceActions;
+    if (actions.length && actions.every(name => name === 'set_display_mode')) {
+      scoredTools = scoredTools.filter(entry => !['switch_to_view', 'open_new_view', 'close_view'].includes(entry.tool.name));
+    }
+    if (actions.length && actions.every(name => name === 'create_genome_tab')) {
+      scoredTools = scoredTools.filter(entry => !['open_new_view', 'load_genome_file', 'load_annotation_file'].includes(entry.tool.name));
+    }
+
     const originalQueryText = String(query || '');
     const queryText = originalQueryText.toLowerCase();
     const fallbackGeneSelectionIntent = (() => {
@@ -866,6 +875,14 @@ class DynamicToolsSnapshotAdapter {
       if (!tool || selected.length >= limit || selectedNames.has(tool.name)) continue;
       selected.push(tool);
       selectedNames.add(tool.name);
+    }
+
+    if (actions.some(name => ['close_genome_tab', 'detach_genome_tab', 'reorder_genome_tabs'].includes(name))) {
+      const list = this.toolsByName.get('list_genome_tabs');
+      if (list && selected.length < limit && !selectedNames.has(list.name)) {
+        selected.push(list);
+        selectedNames.add(list.name);
+      }
     }
 
     // Multi-step requests need at least one candidate from every clause before
@@ -990,6 +1007,7 @@ class DynamicToolsSnapshotAdapter {
     const WINDOW_ROUTING_EXCLUDED = new Set([
       'list_genome_tabs',
       'switch_genome_tab',
+      'close_genome_tab',
       'run_on_tabs',
       'list_skills',
       'get_skill',

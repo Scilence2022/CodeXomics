@@ -8,6 +8,13 @@ const TOOL_NAMES = {
   // === Navigation Tools ===
   NAVIGATION: {
     NAVIGATE_TO_POSITION: 'navigate_to_position',
+    SET_DISPLAY_MODE: 'set_display_mode',
+    CREATE_GENOME_TAB: 'create_genome_tab',
+    CLOSE_GENOME_TAB: 'close_genome_tab',
+    DETACH_GENOME_TAB: 'detach_genome_tab',
+    REORDER_GENOME_TABS: 'reorder_genome_tabs',
+    OPEN_PLASMID_ANALYSIS: 'open_plasmid_analysis',
+    EXPORT_PLASMID_MAP: 'export_plasmid_map',
     LIST_VIEWS: 'list_views',
     LIST_GENOME_TABS: 'list_genome_tabs',
     SWITCH_GENOME_TAB: 'switch_genome_tab',

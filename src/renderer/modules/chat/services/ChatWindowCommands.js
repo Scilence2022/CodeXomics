@@ -1,4 +1,119 @@
 class ChatWindowCommands {
+  static async closeGenomeTab(chat, { windowId, __executionContext: context } = {}) {
+    if (!windowId || chat.benchmarkAutomationActive) {
+      return { success: false, error: 'Closing a tab requires a windowId and interactive confirmation.' };
+    }
+    try {
+      const state = await chat.listGenomeTabs();
+      const tab = state.tabs?.find(item => item.windowId === windowId);
+      if (!tab) return { success: false, error: 'Unknown genome tab. Refresh list_genome_tabs.' };
+      context?.signal?.throwIfAborted();
+      const title = tab.genomeName || tab.title || 'Genome tab';
+      if (!window.confirm(`Close ${title} (${windowId})? Unsaved changes will be lost.`)) {
+        return { success: false, status: 'cancelled', error: 'Tab closure cancelled.' };
+      }
+      context?.signal?.throwIfAborted();
+      return await window.ipcRenderer.invoke('window-tabs:close', windowId);
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      return { success: false, error: error.message };
+    }
+  }
+
+  static detachGenomeTab(chat, parameters) {
+    return this.changeTabLayout('detach', parameters);
+  }
+
+  static reorderGenomeTabs(chat, parameters) {
+    return this.changeTabLayout('reorder', parameters);
+  }
+
+  static async changeTabLayout(action, { windowId, position, __executionContext: context } = {}) {
+    try {
+      const ipc = window.ipcRenderer;
+      const state = await ipc.invoke('window-tabs:list');
+      // ToolGateway consumes windowId when dispatching to a specific renderer.
+      const target = windowId ?? state.windowId;
+      if (!target || !state.tabs?.some(tab => tab.windowId === target)) {
+        return { success: false, error: 'Genome tab unavailable in this window. Refresh list_genome_tabs.' };
+      }
+      context?.signal?.throwIfAborted();
+      if (action === 'detach') return await ipc.invoke('window-tabs:detach', target);
+      if (!Number.isInteger(position) || position < 1 || position > state.tabs.length) {
+        return { success: false, error: 'Position must be between 1 and ' + state.tabs.length };
+      }
+      return await ipc.invoke('window-tabs:reorder', target, position - 1);
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      return { success: false, error: error.message };
+    }
+  }
+
+  static openPlasmidAnalysis(chat, { panel = 'enzymes' } = {}) {
+    if (!['enzymes', 'digest', 'primers'].includes(panel)) {
+      return { success: false, error: 'Specify enzymes, digest or primers.' };
+    }
+    const view = chat.app?.plasmidView;
+    if (!view?.available || !view.circular) {
+      return { success: false, error: 'Plasmid analysis requires a circular record.' };
+    }
+    if (!view.showAnalysis(panel)) return { success: false, error: 'Plasmid analysis was not opened.' };
+    return { success: true, panel, message: 'Opened plasmid analysis panel: ' + panel };
+  }
+
+  static async exportPlasmidMap(chat, { format } = {}) {
+    const view = chat.app?.plasmidView;
+    if (!['svg', 'png'].includes(format)) return { success: false, error: 'Specify svg or png.' };
+    if (!view?.active || !view.circular) {
+      return { success: false, error: 'Open a circular plasmid map with set_display_mode before exporting.' };
+    }
+    const result = format === 'svg' ? await view.exportSvg() : await view.exportPng();
+    return { ...result, format };
+  }
+
+  static setDisplayMode(chat, { mode } = {}) {
+    if (!['genome', 'plasmid'].includes(mode)) return { success: false, error: 'Specify plasmid or genome.' };
+    const view = chat.app?.plasmidView;
+    if (!view) return { success: false, error: 'Plasmid display is unavailable in this window.' };
+    const open = mode === 'plasmid';
+    if (open && !view.available) {
+      return { success: false, error: 'Plasmid display requires a circular GenBank record or a FASTA record.' };
+    }
+    if (view.setOpen(open, { revealControls: open }) !== open) {
+      return { success: false, error: 'Display change cancelled or unavailable.' };
+    }
+    return { success: true, mode, message: 'Active display mode: ' + mode };
+  }
+
+  static async createGenomeTab(chat, parameters = {}) {
+    const { filePath, showFileDialog = false, __executionContext: context } = parameters;
+    if (filePath !== undefined && (typeof filePath !== 'string' || !filePath.trim() || showFileDialog)) {
+      return { success: false, error: 'Supply a file path or request a file dialog, not both.' };
+    }
+    let windowId;
+    try {
+      context?.signal?.throwIfAborted();
+      const tab = await window.ipcRenderer.invoke('window-tabs:new-tab', { waitForTools: true });
+      windowId = tab?.windowId;
+      if (!tab?.success || !windowId) throw new Error(tab?.error || 'Could not identify the new genome tab.');
+      context?.signal?.throwIfAborted();
+      if (!filePath && !showFileDialog) return { ...tab, message: 'Created a blank genome tab.' };
+
+      // The turn stays pinned to its original genome. Never rely on focus here.
+      const response = await chat.executeToolViaWorkspaceGateway(
+        'load_genome_file',
+        { windowId, ...(filePath ? { filePath } : { showFileDialog: true }) },
+        { signal: context?.signal }
+      );
+      const result = response?.result ?? response;
+      if (!result?.success) throw new Error(result?.error || 'Genome loading failed.');
+      return { ...tab, action: result.action || 'loaded', filePath: result.filePath, message: result.message };
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      return { success: false, windowId, error: error.message };
+    }
+  }
+
   /**
    * Zoom in the current genome view
    */

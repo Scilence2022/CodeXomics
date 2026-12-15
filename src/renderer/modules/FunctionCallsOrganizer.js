@@ -39,6 +39,13 @@ class FunctionCallsOrganizer {
           'list_genome_tabs',
           'switch_genome_tab',
           'open_new_view',
+          'close_genome_tab',
+          'detach_genome_tab',
+          'reorder_genome_tabs',
+          'open_plasmid_analysis',
+          'export_plasmid_map',
+          'set_display_mode',
+          'create_genome_tab',
           'switch_to_view',
           'close_view',
           'run_on_tabs',
@@ -728,6 +735,7 @@ class FunctionCallsOrganizer {
 
     // File loading tools should be executed sequentially for proper dependency order
     const fileLoadingTools = [
+      'create_genome_tab',
       'load_genome',
       'load_genome_file',
       'load_fasta',

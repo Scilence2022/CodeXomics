@@ -36,6 +36,92 @@ class NavigationTools {
         },
       },
 
+      set_display_mode: {
+        name: 'set_display_mode',
+        description:
+          'Set the current view to plasmid map or genome tracks without changing topology. Plasmid requires circular GenBank or FASTA.',
+        parameters: {
+          type: 'object',
+          required: ['mode'],
+          properties: {
+            mode: { type: 'string', enum: ['plasmid', 'genome'] },
+          },
+        },
+      },
+
+      create_genome_tab: {
+        name: 'create_genome_tab',
+        description:
+          'Create an independent genome tab. To open a GBK or FASTA in it, pass filePath or showFileDialog here in one call. Never load separately in the original tab.',
+        parameters: {
+          type: 'object',
+          properties: {
+            filePath: { type: 'string', description: 'GenBank or FASTA path to load in the new tab.' },
+            showFileDialog: {
+              type: 'boolean',
+              description: 'Show the file picker in the new tab instead of supplying a path.',
+            },
+          },
+        },
+      },
+
+      detach_genome_tab: {
+        name: 'detach_genome_tab',
+        description: 'Move the targeted genome tab into its own native window. Use list_genome_tabs for windowId.',
+        parameters: {
+          type: 'object',
+          required: [],
+          properties: {
+            windowId: {
+              type: 'string',
+              description: 'Genome tab ID from list_genome_tabs. Defaults to the targeted tab.',
+            },
+          },
+        },
+      },
+
+      reorder_genome_tabs: {
+        name: 'reorder_genome_tabs',
+        description:
+          'Move the targeted genome tab within its window. Use list_genome_tabs for windowId and specify the final one-based position.',
+        parameters: {
+          type: 'object',
+          required: ['position'],
+          properties: {
+            position: { type: 'integer', description: 'Final position, starting at 1.', minimum: 1 },
+            windowId: { type: 'string', description: 'ID from list_genome_tabs. Defaults to the targeted tab.' },
+          },
+        },
+      },
+
+      open_plasmid_analysis: {
+        name: 'open_plasmid_analysis',
+        description: 'Show the plasmid analysis panel for a circular record. Select enzymes, digest or primers.',
+        parameters: {
+          type: 'object',
+          required: [],
+          properties: {
+            panel: {
+              type: 'string',
+              description: 'Analysis panel to show. Defaults to enzymes.',
+              enum: ['enzymes', 'digest', 'primers'],
+            },
+          },
+        },
+      },
+
+      export_plasmid_map: {
+        name: 'export_plasmid_map',
+        description: 'Export the open circular plasmid map as SVG or PNG using the interactive save or download flow.',
+        parameters: {
+          type: 'object',
+          required: ['format'],
+          properties: {
+            format: { type: 'string', description: 'Image format for the exported plasmid map.', enum: ['svg', 'png'] },
+          },
+        },
+      },
+
       list_views: {
         name: 'list_views',
         description: 'List browser views in the targeted genome tab with IDs, indexes, positions and active state.',
@@ -69,7 +155,7 @@ class NavigationTools {
       switch_to_view: {
         name: 'switch_to_view',
         description:
-          'Switch to a specific view by ID, name, or index. Use this to navigate between different analysis views.',
+          'Switch to a specific view by ID, name, or index. For Plasmid or genome display use set_display_mode.',
         parameters: {
           type: 'object',
           properties: {

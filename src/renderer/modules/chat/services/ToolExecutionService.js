@@ -145,6 +145,7 @@ class ToolExecutionService {
     new Set([
       'list_genome_tabs',
       'switch_genome_tab',
+      'close_genome_tab',
       'run_on_tabs',
       'list_skills',
       'get_skill',
@@ -232,6 +233,13 @@ class ToolExecutionService {
       // Window controls always run against this renderer, including calls delegated by MCP.
       if (
         [
+          'close_genome_tab',
+          'detach_genome_tab',
+          'reorder_genome_tabs',
+          'open_plasmid_analysis',
+          'export_plasmid_map',
+          'set_display_mode',
+          'create_genome_tab',
           'manage_project',
           'toggle_gel_electrophoresis',
           'toggle_dna_marker_browser',

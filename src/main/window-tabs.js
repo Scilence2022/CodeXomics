@@ -808,8 +808,28 @@ function registerWindowTabIpcHandlers() {
     return toggleFullScreenForWindowTab(getWindowIdFromWebContents(event.sender));
   });
 
-  ipcMain.handle('window-tabs:new-tab', async event => {
-    return createWindowLevelTab(getWindowIdFromWebContents(event.sender));
+  ipcMain.handle('window-tabs:new-tab', async (event, options) => {
+    const tab = createWindowLevelTab(getWindowIdFromWebContents(event.sender));
+    if (!options?.waitForTools || !tab.success) return tab;
+
+    // DOM readiness precedes registration of the renderer's tool handlers.
+    const contents = getBrowserWindow(tab.windowId)?.webContents;
+    if (!contents || contents.isDestroyed()) return { ...tab, success: false, error: 'New tab unavailable' };
+    return new Promise(resolve => {
+      const finish = error => {
+        clearTimeout(timer);
+        ipcMain.removeListener('internal-mcp-server-ready', ready);
+        contents.removeListener('destroyed', closed);
+        resolve(error ? { ...tab, success: false, error } : tab);
+      };
+      const ready = event => {
+        if (event.sender === contents) finish();
+      };
+      const closed = () => finish('New tab closed before initialization');
+      const timer = setTimeout(() => finish('New tab created but tool initialization timed out'), 15000);
+      contents.once('destroyed', closed);
+      ipcMain.on('internal-mcp-server-ready', ready);
+    });
   });
 }
 
