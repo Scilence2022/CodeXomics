@@ -202,9 +202,9 @@ describe('benchmark contracts against the current tool registry', () => {
     expect(evaluation).toMatchObject({ success: false, score: 4, errors: ['Truncated'] });
   });
 
-  it('loads exactly the 153 simple and 34 complex automatic tests', () => {
-    expect(suites.simple.getTests()).toHaveLength(153);
-    expect(suites.complex.getTests()).toHaveLength(34);
+  it('loads exactly the 157 simple and 36 complex automatic tests', () => {
+    expect(suites.simple.getTests()).toHaveLength(157);
+    expect(suites.complex.getTests()).toHaveLength(36);
   });
 
   it('gives every expected tool alternative a schema-valid parameter contract', () => {
@@ -298,6 +298,58 @@ describe('benchmark contracts against the current tool registry', () => {
       }
     }
     expect(failures).toEqual([]);
+  });
+
+  it('rejects named-view navigation and no-op results for the original Chinese request', () => {
+    const test = suites.simple.getTests().find(item => item.instruction === '切换为Plasmid视图');
+    expect(
+      evaluateRecordedCall(test, 'switch_to_view', { view_name: 'Plasmid View' }, true, 'completion', {
+        mode: 'plasmid',
+      }).success
+    ).toBe(false);
+    expect(
+      evaluateRecordedCall(test, 'set_display_mode', { mode: 'plasmid' }, true, 'completion', { mode: 'genome' })
+        .success
+    ).toBe(false);
+  });
+
+  it('binds the moved tab and its final position to the create result', async () => {
+    const test = suites.complex.getTests().find(item => item.id === 'workspace_auto_complex_02');
+    const state = createBenchmarkFixtureState(test);
+    const create = test.expectedResult.parameters[0];
+    const created = await buildBenchmarkToolResult('create_genome_tab', create, state);
+    const move = { windowId: created.windowId, position: 1 };
+    const moved = await buildBenchmarkToolResult('reorder_genome_tabs', move, state);
+    const scorer = new StrictAutomaticEvaluator({
+      assessmentMode: 'completion',
+      requireExecutionForCompletion: true,
+      validateToolCall: adapter.validateToolCall.bind(adapter),
+    });
+    const run = (params, first, second) =>
+      scorer.evaluate(test, {
+        actualResult: {
+          nativeFunctionCalls: [
+            { call_id: 'create', tool_name: 'create_genome_tab', parameters: create },
+            { call_id: 'move', tool_name: 'reorder_genome_tabs', parameters: params },
+          ],
+        },
+        llmInteractionData: {
+          response: {
+            toolExecutions: [
+              { call_id: 'create', tool: 'create_genome_tab', success: true, result: first },
+              { call_id: 'move', tool: 'reorder_genome_tabs', success: true, result: second },
+            ],
+          },
+        },
+      });
+    expect(run(move, created, moved)).toMatchObject({ success: true });
+    expect(run({ ...move, windowId: 'original' }, created, moved).success).toBe(false);
+    expect(run(move, { ...created, action: 'dialog_opened' }, moved).success).toBe(false);
+    expect(run(move, created, { ...moved, tabs: [...moved.tabs].reverse() }).success).toBe(false);
+    expect(
+      await buildBenchmarkToolResult('reorder_genome_tabs', { windowId: 'missing', position: 1 }, state)
+    ).toMatchObject({ success: false });
+    expect(state.tabs[1]).toMatchObject({ windowId: 'original', genomeName: 'ECOLI.gbk' });
   });
 
   it('requires a centered jump to the requested point, including when aliases conflict', () => {

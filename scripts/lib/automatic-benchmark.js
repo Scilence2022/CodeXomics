@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto');
 const path = require('node:path');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
-const AUTOMATIC_COUNTS = Object.freeze({ automatic_simple: 153, automatic_complex: 34 });
+const AUTOMATIC_COUNTS = Object.freeze({ automatic_simple: 157, automatic_complex: 36 });
 const BENCHMARK_SCOPE = Object.freeze({ ...AUTOMATIC_COUNTS, manual_tests_included: 0 });
 const RETIRED_AUTOMATIC_TESTS = Object.freeze([
   {
@@ -31,6 +31,7 @@ function isRetiredAutomaticTest(suiteId, id) {
 
 function isCompatibleDatasetScope(scope) {
   if (scope?.manual_tests_included !== 0) return false;
+  if (scope.automatic_simple === 153 && scope.automatic_complex === 34) return true;
   if (scope.automatic_simple === 144 && [28, 29].includes(scope.automatic_complex)) return true;
   return (
     scope.automatic_simple === AUTOMATIC_COUNTS.automatic_simple &&

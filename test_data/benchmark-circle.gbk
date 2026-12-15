@@ -1,0 +1,10 @@
+LOCUS       BENCHCIRCLE               60 bp    DNA     circular SYN 01-JAN-2026
+DEFINITION  Synthetic circular display fixture.
+ACCESSION   BENCHCIRCLE
+FEATURES             Location/Qualifiers
+     source          1..60
+     misc_feature    10..30
+                     /label="Display marker"
+ORIGIN
+        1 acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt
+//

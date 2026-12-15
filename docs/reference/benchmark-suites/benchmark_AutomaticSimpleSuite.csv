@@ -152,3 +152,7 @@ track_settings,123,settings_auto_08,Batch Set Track Settings,Set genes track hei
 ui_interaction,41,view_auto_01,Open New View,Open a new view
 utility,99,util_auto_01,Download Internet File,Download a file from the URL https://ftp.ncbi.nlm.nih.gov/genomes/README_change_notice.txt to the working directory.
 utility,100,util_auto_02,View Markdown File,View the ${this.buildFilePath('README.md')} file in the markdown viewer.
+workspace_display_management,154,workspace_auto_01,Switch to Plasmid View in Chinese,切换为Plasmid视图
+workspace_display_management,155,workspace_auto_02,Switch to Plasmid View,Switch to the plasmid view
+workspace_display_management,156,workspace_auto_03,Restore Genome Tracks,Switch back to genome view
+workspace_display_management,157,workspace_auto_04,Open Plasmid Analysis,打开质粒分析面板，显示酶切分析（digest）

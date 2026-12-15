@@ -93,8 +93,8 @@ describe('AutomaticComplexSuite', () => {
       const tests = suite.getTests();
       const testIds = tests.map(t => t.id);
 
-      // Total of 34 tests expected
-      expect(tests.length).toBe(34);
+      // Total of 36 tests expected
+      expect(tests.length).toBe(36);
       expect(testIds).toEqual([
         'file_auto_01',
         'nav_auto_01',
@@ -130,6 +130,8 @@ describe('AutomaticComplexSuite', () => {
         'project_auto_complex_01',
         'nav_auto_complex_03',
         'file_auto_complex_03',
+        'workspace_auto_complex_01',
+        'workspace_auto_complex_02',
       ]);
 
       // Verify the new complex test cases exist

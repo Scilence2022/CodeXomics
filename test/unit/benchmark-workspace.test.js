@@ -1,0 +1,123 @@
+import { describe, expect, it, vi } from 'vitest';
+import { loadScript } from '../helpers/load-script';
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+
+const require = createRequire(import.meta.url);
+const FileManager = require('../../src/renderer/modules/FileManager');
+const ToolExecutionService = require('../../src/renderer/modules/chat/services/ToolExecutionService');
+
+function harness() {
+  const invoke = vi.fn(async () => ({ success: true }));
+  const window = { ipcRenderer: { invoke } };
+  const dir = 'src/renderer/modules/';
+  loadScript(dir + 'benchmark-suites/BenchmarkEvaluatorBase.js', { window });
+  loadScript(dir + 'LLMBenchmarkFramework.js', { window });
+  const suite = new window.BenchmarkEvaluatorBase();
+  const framework = Object.create(window.LLMBenchmarkFramework.prototype);
+  const states = new Map([['user', { currentChromosome: 'original', displayMode: 'genome' }]]);
+  const chat = {
+    benchmarkAutomationActive: true,
+    listGenomeTabs: async () => ({
+      success: true,
+      activeWindowId: 'user',
+      tabs: Array.from(states.keys(), windowId => ({ windowId })),
+    }),
+    createGenomeTab: vi.fn(async ({ filePath }) => {
+      states.set('owned', { currentChromosome: filePath ? 'BENCHCIRCLE' : null, displayMode: 'genome' });
+      return { success: true, windowId: 'owned' };
+    }),
+    executeToolViaWorkspaceGateway: vi.fn(async (name, { windowId, mode }) => {
+      const state = states.get(windowId);
+      if (name === 'get_current_state') return { result: { ...state } };
+      if (name === 'set_display_mode') state.displayMode = mode;
+      return { result: { success: true, mode } };
+    }),
+  };
+  const service = new ToolExecutionService({}, chat);
+  framework.chatManager = chat;
+  framework.getDefaultWorkingDirectory = () => '/fixtures';
+  const run = (start, manual = false) =>
+    framework.executeTest({
+      id: 'workspace',
+      instruction: 'Temporary tab {fixtureId}',
+      expectedResult: { tool_name: 'close_genome_tab' },
+      evaluation: manual ? 'manual' : 'automatic',
+      setup: context => suite.prepareWorkspace(context, { start }),
+    });
+  return { chat, states, framework, invoke, service, run };
+}
+
+describe('workspace benchmark isolation', () => {
+  it('loads the bundled small circular record with the application parser', async () => {
+    const app = {
+      populateChromosomeSelect() {},
+      updateStatus() {},
+      selectChromosome(name) {
+        this.currentChromosome = name;
+      },
+    };
+    const loader = new FileManager(app);
+    const path = 'test_data/benchmark-circle.gbk';
+    loader.currentFile = { path, data: readFileSync(path, 'utf8') };
+    loader.updateLoadedFilesList = () => {};
+    await loader.parseGenBank();
+    expect(app.currentChromosome).toBe('BENCHCIRCLE');
+    expect(app.sourceFeatures.BENCHCIRCLE.topology).toBe('circular');
+    expect(app.currentSequence.BENCHCIRCLE).toHaveLength(60);
+  });
+
+  it('rejects unknown targets, reads actual state and cleans up after a failed operation', async () => {
+    const { chat, states, framework, invoke, service, run } = harness();
+    framework.sendTestInstruction = async () => {
+      states.set('concurrent', {});
+      await expect(service.execute('reorder_genome_tabs', { windowId: 'user', position: 1 })).rejects.toThrow(
+        'temporary'
+      );
+      await expect(service.execute('close_genome_tab', { windowId: 'owned' })).rejects.toThrow('Unsupported');
+      await expect(service.execute('load_genome_file', {})).rejects.toThrow('Unsupported');
+      chat.executeToolViaWorkspaceGateway.mockResolvedValueOnce({ result: { success: true, mode: 'plasmid' } });
+      return service.execute('set_display_mode', { mode: 'plasmid' });
+    };
+    await expect(run('circle')).rejects.toThrow('not active');
+    expect(invoke.mock.calls).toEqual([
+      ['window-tabs:close', 'owned'],
+      ['window-tabs:switch', 'user'],
+    ]);
+    expect(chat.benchmarkWorkspace).toBeUndefined();
+  });
+
+  it('detects changes to the original genome before cleanup', async () => {
+    const { framework, states, invoke, run } = harness();
+    framework.sendTestInstruction = async () => {
+      states.get('user').currentChromosome = 'changed';
+      return 'Done';
+    };
+    framework.parseTestResponse = async () => ({});
+    await expect(run('circle')).rejects.toThrow('original genome');
+    expect(invoke).toHaveBeenCalledWith('window-tabs:close', 'owned');
+  });
+
+  it('closes a partially initialized tab on setup failure', async () => {
+    const { chat, invoke, run } = harness();
+    chat.createGenomeTab.mockResolvedValue({ success: false, windowId: 'owned', error: 'Missing file' });
+    await expect(run('circle')).rejects.toThrow('Missing file');
+    expect(invoke).toHaveBeenCalledWith('window-tabs:close', 'owned');
+  });
+
+  it('keeps the manual fixture until grading, then restores the original tab', async () => {
+    const { framework, chat, invoke, run } = harness();
+    framework.executeManualTest = async test => {
+      expect(test.instruction).toBe('Temporary tab owned');
+      expect(chat.benchmarkWorkspace.canClose('user')).toBe(false);
+      expect(chat.benchmarkWorkspace.canClose('owned')).toBe(true);
+      expect(invoke).not.toHaveBeenCalled();
+      return { graded: true };
+    };
+    await expect(run('blank', true)).resolves.toEqual({ graded: true });
+    expect(invoke.mock.calls).toEqual([
+      ['window-tabs:close', 'owned'],
+      ['window-tabs:switch', 'user'],
+    ]);
+  });
+});

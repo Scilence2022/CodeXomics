@@ -13,6 +13,12 @@ const registry = require('../../tools_registry/generated/tool-registry-manifest.
 function createBenchmarkFixtureState(test = {}) {
   const closeView = test.id === 'view_auto_02';
   return {
+    workspace: test.category === 'workspace_display_management',
+    tabs: [
+      { windowId: 'original', genomeName: test.complexity === 'simple' ? 'benchmark-circle.gbk' : 'ECOLI.gbk' },
+      ...(test.id === 'workspace_auto_complex_02' ? [{ windowId: 'reference', genomeName: null }] : []),
+    ],
+    displayMode: test.id === 'workspace_auto_03' ? 'plasmid' : 'genome',
     views: closeView ? ['original', 'temporary'] : ['original'],
     titles: new Map([
       ['original', 'Original'],
@@ -96,6 +102,45 @@ async function buildBenchmarkToolResult(toolName, parameters = {}, state = creat
 }
 
 async function executeBenchmarkFixture(toolName, parameters, state) {
+  if (state.workspace) {
+    const tab = state.tabs.find(item => item.windowId === (parameters.windowId ?? 'original'));
+    if (!tab) return { success: false, error: 'Unknown genome tab' };
+    switch (toolName) {
+      case 'create_genome_tab': {
+        if (path.basename(parameters.filePath || '') !== 'benchmark-circle.gbk' || parameters.showFileDialog) {
+          return { success: false, error: 'Expected a benchmark GenBank fixture' };
+        }
+        const windowId = 'temporary-' + state.tabs.length;
+        state.tabs.push({ windowId, genomeName: 'benchmark-circle.gbk' });
+        return { success: true, action: 'loaded', windowId, filePath: parameters.filePath };
+      }
+      case 'list_genome_tabs':
+        return { success: true, tabCount: state.tabs.length, tabs: [...state.tabs] };
+      case 'reorder_genome_tabs': {
+        const position = parameters.position;
+        if (!tab.windowId.startsWith('temporary-') || !Number.isInteger(position) || position < 1 || position > state.tabs.length) {
+          return { success: false, error: 'Invalid tab or position' };
+        }
+        state.tabs.splice(state.tabs.indexOf(tab), 1);
+        state.tabs.splice(position - 1, 0, tab);
+        return { success: true, windowId: tab.windowId, tabs: [...state.tabs] };
+      }
+      case 'set_display_mode':
+        if (!['genome', 'plasmid'].includes(parameters.mode)) return { success: false, error: 'Invalid display mode' };
+        state.displayMode = parameters.mode;
+        return { success: true, mode: state.displayMode };
+      case 'open_plasmid_analysis':
+        state.displayMode = 'plasmid';
+        state.panel = parameters.panel || 'enzymes';
+        return { success: true, panel: state.panel };
+      case 'get_genome_info':
+        return { success: true, genomeName: tab.genomeName };
+      case 'get_current_state':
+        return { success: true, ...tab, displayMode: state.displayMode, plasmidAnalysisPanel: state.panel };
+      default:
+        return { success: false, error: 'Unsupported workspace operation' };
+    }
+  }
   switch (toolName) {
     case 'clear_actions': {
       const clearedActions = state.queuedActions;

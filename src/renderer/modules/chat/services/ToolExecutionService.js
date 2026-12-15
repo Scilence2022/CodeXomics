@@ -173,6 +173,9 @@ class ToolExecutionService {
 
   async _dispatch(toolName, parameters, options = {}) {
     if (this.chatManager?.benchmarkAutomationActive === true) {
+      if (this.chatManager.benchmarkWorkspace && !options.executionContext) {
+        return this.chatManager.benchmarkWorkspace.execute(toolName, parameters);
+      }
       if (['request_annotation_approval', 'reject_annotation_changeset'].includes(toolName)) {
         throw new Error('Curator confirmation requires an interactive session. Leave the ChangeSet for human review.');
       }

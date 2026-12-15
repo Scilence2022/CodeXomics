@@ -406,6 +406,26 @@ class ManualComplexSuite extends BenchmarkEvaluatorBase {
         manualVerification:
           'Please verify: 1) Genome and annotations load successfully, 2) Sequence analysis is comprehensive, 3) The reported GC content is based on the retrieved sequence, 4) Workflow is efficient and logical, 5) Results meet analysis objectives.',
       },
+      {
+        id: 'workspace_manual_complex_01',
+        name: 'Open and Export a New Plasmid Map',
+        type: 'workflow',
+        category: 'workspace_display_management',
+        complexity: 'complex',
+        evaluation: 'manual',
+        instruction:
+          'Open "{fixturePath}" in a new genome tab, switch that new tab to plasmid view, then export its plasmid map as SVG.',
+        setup: context => this.prepareWorkspace(context, { start: 'original' }),
+        expectedResult: {
+          tool_sequence: ['create_genome_tab', 'set_display_mode', 'export_plasmid_map'],
+          parameters: [{ filePath: '{fixturePath}' }, { mode: 'plasmid' }, { format: 'svg' }],
+        },
+        maxScore: 10,
+        timeout: 300000,
+        evaluator: this.evaluateWorkflowCall.bind(this),
+        manualVerification:
+          'Verify the original genome is unchanged, the new tab contains BENCHCIRCLE, and the saved SVG matches its map. Remove the test copy.',
+      },
     ];
   }
 
