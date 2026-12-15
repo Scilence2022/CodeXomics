@@ -2900,10 +2900,15 @@
     </div>
 
     <!-- Annotation ChangeSet Review -->
-    <div id="annotationReviewModal" class="modal">
+    <div
+      id="annotationReviewModal"
+      class="modal floating-tool-window"
+      role="dialog"
+      aria-labelledby="annotationReviewTitle"
+    >
       <div class="modal-content annotation-review-modal resizable">
         <div class="modal-header">
-          <h3 data-i18n-copy><i class="fas fa-clipboard-check"></i> Annotation Review</h3>
+          <h3 id="annotationReviewTitle" data-i18n-copy><i class="fas fa-clipboard-check"></i> Annotation Review</h3>
           <div class="modal-controls">
             <button class="reset-position-btn" title="Reset Position" data-i18n-copy-attrs="title">
               <i class="fas fa-crosshairs"></i>

@@ -201,6 +201,70 @@ describe('AnnotationReviewManager', () => {
     expect(html).not.toContain('id="annotationReviewBtn"');
   });
 
+  it('uses the floating tool window pattern and raises an open Review without clearing its selection', () => {
+    const html = fs.readFileSync(RENDERER_INDEX_PATH, 'utf8');
+    expect(html).toMatch(/id="annotationReviewModal"\s+class="modal floating-tool-window"\s+role="dialog"/);
+    const raiseFloatingWindow = vi.fn();
+    const Manager = loadManager({ modalDragManager: { raiseFloatingWindow } });
+    const manager = new Manager({});
+    const review = document.getElementById('annotationReviewModal');
+    review.classList.add('show');
+    const refreshQueue = vi.spyOn(manager, 'refreshQueue');
+
+    manager.showReviewCenter();
+
+    expect(raiseFloatingWindow).toHaveBeenCalledWith(review);
+    expect(refreshQueue).not.toHaveBeenCalled();
+  });
+
+  it('rejects actions from the previous genome and reloads an open queue after genome import', async () => {
+    const previous = summary('old-change', 'oldGene', 'old-hash');
+    const current = summary('new-change', 'newGene', 'new-hash');
+    const records = [previous];
+    const { manager, app, service, mockWindow } = actionFixture(records);
+    const review = document.getElementById('annotationReviewModal');
+    review.classList.add('show');
+    app.loadedGenomePath = '/old.gbk';
+    app.currentAnnotations = {};
+    await manager.refreshQueue();
+    await manager.viewChangeSet(previous.id);
+    manager.toggleSelectAll(true);
+    expect(manager._selectedChangeSets()).toEqual([previous]);
+
+    // An import can replace the model before its post-import UI refresh.
+    app.loadedGenomePath = '/new.gbk';
+    app.currentAnnotations = {};
+    await manager.approveSelected(true);
+    expect(mockWindow.confirm).not.toHaveBeenCalled();
+    expect(service.requestAnnotationApproval).not.toHaveBeenCalled();
+
+    records.splice(0, records.length, current);
+    manager.onGenomeLoaded();
+    await vi.waitFor(() => expect(manager.changeSets.get(current.id)).toEqual(current));
+    expect(manager._selectedChangeSets()).toEqual([]);
+    expect(document.getElementById('annotationReviewDetail').textContent).toBe('');
+    expect(review.classList.contains('show')).toBe(true);
+  });
+
+  it('discards a pending queue response from the previous genome', async () => {
+    const stale = summary('old-change', 'oldGene', 'old-hash');
+    const current = summary('new-change', 'newGene', 'new-hash');
+    const { manager, app, service } = actionFixture([current]);
+    app.loadedGenomePath = '/old.gbk';
+    let finishOldRead;
+    service.listAnnotationChangesets.mockImplementationOnce(() => new Promise(resolve => (finishOldRead = resolve)));
+    const oldRead = manager.refreshQueue();
+
+    app.loadedGenomePath = '/new.gbk';
+    document.getElementById('annotationReviewModal').classList.add('show');
+    manager.onGenomeLoaded();
+    finishOldRead({ changeSets: [stale] });
+    await oldRead;
+
+    expect([...manager.changeSets.keys()]).toEqual([current.id]);
+    expect(document.getElementById('annotationReviewQueue').textContent).not.toContain('oldGene');
+  });
+
   it('uses one explicit batch confirmation while issuing independent approvals and commits', async () => {
     const mockWindow = {
       confirm: vi.fn(() => true),

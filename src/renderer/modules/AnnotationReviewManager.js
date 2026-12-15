@@ -131,10 +131,15 @@ class AnnotationReviewManager {
       return;
     }
     this._bindStaticEvents();
-    this._populateGovernanceForm();
+    const alreadyOpen = modal.classList.contains('show');
     modal.classList.add('show');
+    window.modalDragManager?.raiseFloatingWindow?.(modal);
+    if (alreadyOpen && !options.tab && !options.changeSetId) return;
+
+    this._populateGovernanceForm();
     this._initializeModalBehavior();
     this.showModalTab(options.tab || 'queue');
+    if (!alreadyOpen) modal.querySelector('.annotation-review-nav-btn.active')?.focus();
     // Reading the ledger costs more than a frame, and starting it in the click
     // handler holds back the paint that shows the modal, so the button feels
     // dead. Show the spinner first and let the queue load on the next frame.
@@ -142,6 +147,28 @@ class AnnotationReviewManager {
     const loadQueue = () => void this.refreshQueue({ focusChangeSetId: options.changeSetId || null });
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(loadQueue);
     else loadQueue();
+  }
+
+  onGenomeLoaded() {
+    this.queueWorkspace = null;
+    this.appliedWorkspace = null;
+    this.changeSets.clear();
+    this.appliedGeneGroups.clear();
+    this.expandedAppliedGeneKeys.clear();
+    this.approvalTokens.clear();
+    this.detailRequestId += 1;
+    this._closeDetachedDetail();
+    this._updatePendingBadge({});
+    this._updateAppliedCount({});
+    this._renderQueue({ total: 0, changeSets: [] });
+    this._renderAppliedGenes([]);
+
+    if (document.getElementById('annotationReviewModal')?.classList.contains('show')) {
+      void this.refreshQueue();
+      if (this._isAppliedTabActive()) void this.refreshAppliedGenes();
+    } else {
+      void this.refreshPendingBadge();
+    }
   }
 
   _renderQueueLoading() {
@@ -209,6 +236,7 @@ class AnnotationReviewManager {
       return;
     }
     this.isAppliedLoading = true;
+    const workspace = this._getReviewWorkspace();
     list.innerHTML =
       '<div class="annotation-review-loading"><i class="fas fa-spinner fa-spin"></i> Loading annotated genes…</div>';
     try {
@@ -219,7 +247,9 @@ class AnnotationReviewManager {
         query,
         limit: 1000,
       });
+      if (!this._isCurrentReviewWorkspace(workspace)) return;
       const groups = this._groupAppliedChangeSets(result.changeSets || []);
+      this.appliedWorkspace = workspace;
       this.appliedGeneGroups = new Map(groups.map(group => [group.key, group]));
       // Keep only the expansions that survived the reload, otherwise a stale
       // key would silently re-expand a different gene later.
@@ -229,6 +259,7 @@ class AnnotationReviewManager {
       this._renderAppliedGenes(this._sortAppliedGroups(groups));
       this._updateAppliedCount(result.statusCounts || {});
     } catch (error) {
+      if (!this._isCurrentReviewWorkspace(workspace)) return;
       list.innerHTML = `<div class="annotation-review-empty error"><i class="fas fa-exclamation-triangle"></i><p>${this._escape(error.message)}</p></div>`;
     } finally {
       this.isAppliedLoading = false;
@@ -466,6 +497,7 @@ class AnnotationReviewManager {
   }
 
   locateAppliedGene(key) {
+    if (this.appliedWorkspace && !this._isCurrentReviewWorkspace(this.appliedWorkspace)) return;
     const group = this.appliedGeneGroups.get(key);
     const coordinates = group?.coordinates || {};
     if (!this._hasTargetLocation(group)) {
@@ -521,6 +553,7 @@ class AnnotationReviewManager {
     const queue = document.getElementById('annotationReviewQueue');
     if (!queue) return;
     this.isLoading = true;
+    const workspace = this._getReviewWorkspace();
     this._renderQueueLoading();
     this._updateActionState();
     try {
@@ -537,6 +570,8 @@ class AnnotationReviewManager {
         query,
         limit: 1000,
       });
+      if (!this._isCurrentReviewWorkspace(workspace)) return;
+      this.queueWorkspace = workspace;
       this.changeSets = new Map((result.changeSets || []).map(changeSet => [changeSet.id, changeSet]));
       this._closeDetachedDetail();
       this._renderQueue(result);
@@ -545,6 +580,7 @@ class AnnotationReviewManager {
       const focusId = options.focusChangeSetId || this.activeChangeSetId;
       if (focusId && this.changeSets.has(focusId)) await this.viewChangeSet(focusId);
     } catch (error) {
+      if (!this._isCurrentReviewWorkspace(workspace)) return;
       this.changeSets.clear();
       this._closeDetachedDetail();
       queue.innerHTML = `<div class="annotation-review-empty error"><i class="fas fa-exclamation-triangle"></i><p>${this._escape(error.message)}</p></div>`;
@@ -666,8 +702,8 @@ class AnnotationReviewManager {
     const detail = document.getElementById('annotationReviewDetail');
     if (!detail) return;
     const requestId = ++this.detailRequestId;
-    const genomePath = this.app.loadedGenomePath;
-    const annotations = this.app.currentAnnotations;
+    const workspace = this._getReviewWorkspace();
+    if (this.queueWorkspace && !this._isCurrentReviewWorkspace(this.queueWorkspace)) return;
     this._setActiveChangeSet(changeSetId);
     detail.innerHTML =
       '<div class="annotation-review-loading"><i class="fas fa-spinner fa-spin"></i> Loading full proposal…</div>';
@@ -676,8 +712,7 @@ class AnnotationReviewManager {
       if (
         requestId !== this.detailRequestId ||
         this.activeChangeSetId !== changeSetId ||
-        genomePath !== this.app.loadedGenomePath ||
-        annotations !== this.app.currentAnnotations
+        !this._isCurrentReviewWorkspace(workspace)
       ) {
         return;
       }
@@ -686,7 +721,11 @@ class AnnotationReviewManager {
       detail.innerHTML = this._renderChangeSetDetail(changeSet, summary);
       detail.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
     } catch (error) {
-      if (requestId === this.detailRequestId && this.activeChangeSetId === changeSetId) {
+      if (
+        requestId === this.detailRequestId &&
+        this.activeChangeSetId === changeSetId &&
+        this._isCurrentReviewWorkspace(workspace)
+      ) {
         detail.innerHTML = `<div class="annotation-review-empty error"><p>${this._escape(error.message)}</p></div>`;
       }
     }
@@ -1132,8 +1171,12 @@ class AnnotationReviewManager {
 
   async _runReviewAction(operation) {
     if (this.isActing || this.isLoading) return;
+    if (this.queueWorkspace && !this._isCurrentReviewWorkspace(this.queueWorkspace)) {
+      this._notify('The loaded genome workspace changed during review; retry the action', 'warning');
+      return;
+    }
     this.isActing = true;
-    this.actionWorkspace = { path: this.app.loadedGenomePath, annotations: this.app.currentAnnotations };
+    this.actionWorkspace = this._getReviewWorkspace();
     this._updateActionState();
     try {
       return await operation();
@@ -1145,12 +1188,24 @@ class AnnotationReviewManager {
     }
   }
 
+  _getReviewWorkspace() {
+    return {
+      path: this.app.loadedGenomePath,
+      sourceSha256: this.app.loadedGenomeSourceSha256,
+      annotations: this.app.currentAnnotations,
+    };
+  }
+
+  _isCurrentReviewWorkspace(workspace) {
+    return (
+      workspace.path === this.app.loadedGenomePath &&
+      workspace.sourceSha256 === this.app.loadedGenomeSourceSha256 &&
+      workspace.annotations === this.app.currentAnnotations
+    );
+  }
+
   _assertReviewWorkspace() {
-    const workspace = this.actionWorkspace;
-    if (
-      workspace &&
-      (workspace.path !== this.app.loadedGenomePath || workspace.annotations !== this.app.currentAnnotations)
-    ) {
+    if (this.actionWorkspace && !this._isCurrentReviewWorkspace(this.actionWorkspace)) {
       throw new Error('The loaded genome workspace changed during review; retry the action');
     }
   }
@@ -1199,6 +1254,7 @@ class AnnotationReviewManager {
               changeSetId: changeSet.id,
               expiresInMinutes: this.settings.approvalExpiryMinutes,
             });
+            this._assertReviewWorkspace();
             approvalToken = approved.approvalToken;
             this.approvalTokens.set(changeSet.id, approvalToken);
           }
@@ -1655,6 +1711,8 @@ class AnnotationReviewManager {
   }
 
   _handleLedgerChanged(event) {
+    const genomePath = event?.detail?.genomePath;
+    if (genomePath && this.app.loadedGenomePath && genomePath !== this.app.loadedGenomePath) return;
     const statusCounts = event?.detail?.statusCounts;
     if (statusCounts) {
       this._updatePendingBadge(statusCounts);
@@ -1678,11 +1736,13 @@ class AnnotationReviewManager {
   async refreshPendingBadge() {
     if (this.isLoading || this.isBadgeRefreshing) return;
     this.isBadgeRefreshing = true;
+    const workspace = this._getReviewWorkspace();
     try {
       const result = await this._annotationService().listAnnotationChangesets({
         statuses: ['awaiting_approval'],
         limit: 1,
       });
+      if (!this._isCurrentReviewWorkspace(workspace)) return;
       this._updatePendingBadge(result.statusCounts || {});
       this._updateAppliedCount(result.statusCounts || {});
     } catch (error) {
@@ -1691,6 +1751,7 @@ class AnnotationReviewManager {
       console.debug('[AnnotationReview] pending badge refresh skipped:', error?.message || error);
     } finally {
       this.isBadgeRefreshing = false;
+      if (!this._isCurrentReviewWorkspace(workspace)) void this.refreshPendingBadge();
     }
   }
 
