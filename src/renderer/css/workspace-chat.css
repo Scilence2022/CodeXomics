@@ -12,6 +12,10 @@ body.workspace-chat-body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
+.workspace-chat-body[data-side='left']::before {
+  inset: 0 0 0 auto;
+}
+
 .workspace-chat-root {
   /* Keep floating ChatBox layers below the divider painted by body::before. */
   isolation: isolate;
@@ -86,6 +90,12 @@ body.workspace-chat-body #chatHeader .chat-controls .chat-btn {
 body.workspace-chat-body #chatHeader .chat-controls .chat-btn:is(:hover, :focus-visible, .active) {
   color: var(--primary-color);
   background: var(--bg-tertiary);
+}
+
+@media (max-width: 340px) {
+  .workspace-chat-title-badge {
+    display: none;
+  }
 }
 
 .workspace-chat-title-badge {

@@ -80,8 +80,7 @@ class UIService {
   setupChatDragging() {
     const chatPanel = document.getElementById('llmChatPanel');
     const chatHeader = document.getElementById('chatHeader');
-    document.getElementById('chatDockContainer');
-    document.getElementById('chatDockSplitter');
+    const dockContainer = document.getElementById('chatDockContainer');
     let isDragging = false;
     let startX;
     let startY;
@@ -142,7 +141,7 @@ class UIService {
         }
       } else {
         // Docked mode: auto-undock when dragged past threshold
-        const dragDistance = startX - e.clientX; // Positive when dragging left
+        const dragDistance = dockContainer?.dataset.side === 'left' ? e.clientX - startX : startX - e.clientX;
         const undockThreshold = 80; // Pixels to drag before auto-undock
 
         if (dragDistance > undockThreshold) {

@@ -378,7 +378,25 @@ class WorkspaceChatHost {
     }
   }
 
+  async setChatSide(side, persist = true) {
+    try {
+      const result = await this.ipc.invoke('workspace-chat:set-side', side);
+      if (!result?.success) throw new Error(result?.error || 'Could not move ChatBox');
+      document.body.dataset.side = side;
+      window.ChatPanelLayout.updateSideButton(side === 'left');
+      if (persist) await this.configManager.set('chat.dockSide', side);
+    } catch (err) {
+      this.showToast(err.message, 'error');
+    }
+  }
+
   wireWorkspaceControls() {
+    const sideBtn = document.getElementById('switchChatSideBtn');
+    sideBtn?.addEventListener('click', () => {
+      this.setChatSide(document.body.dataset.side === 'left' ? 'right' : 'left');
+    });
+    if (this.configManager.get('chat.dockSide') === 'left') this.setChatSide('left', false);
+
     // Intercept Hide button to close the docked Workspace ChatBox view
     const closeBtn = document.getElementById('closeChatBtn');
     if (closeBtn) {

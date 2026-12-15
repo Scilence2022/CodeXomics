@@ -101,6 +101,7 @@ const allowedInvokeChannels = [
   'workspace-chat:get-state',
   'workspace-chat:toggle',
   'workspace-chat:set-visible',
+  'workspace-chat:set-side',
   'workspace-chat:set-width',
   'workspace-chat:execute-tool',
   'workspace-chat:cancel-tool',

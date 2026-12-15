@@ -149,6 +149,10 @@ function registerWorkspaceChatIpcHandlers({
     return workspaceHostManager.setWorkspaceChatVisible(workspace, visible, options);
   });
 
+  ipcMain.handle('workspace-chat:set-side', (event, side) => {
+    return workspaceHostManager.setWorkspaceChatSide(resolveWorkspaceForEvent(event), side);
+  });
+
   ipcMain.handle('workspace-chat:set-width', async (event, width) => {
     const workspace = resolveWorkspaceForEvent(event);
     if (!workspace) {
