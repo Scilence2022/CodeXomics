@@ -7,6 +7,7 @@ const RestrictionEnzymeDatabase = require('../../src/renderer/modules/chat/servi
 const GeneRestrictionOverlay = require('../../src/renderer/modules/tracks/GeneRestrictionOverlay.js');
 const TrackSettingsTemplates = require('../../src/renderer/modules/tracks/TrackSettingsTemplates.js');
 const TrackSettingsDialog = require('../../src/renderer/modules/tracks/TrackSettingsDialog.js');
+const SequenceUtils = require('../../src/renderer/modules/SequenceUtils.js');
 
 describe('Gene Track Restriction Enzyme Overlay', () => {
   afterEach(() => {
@@ -191,5 +192,140 @@ describe('Gene Track Restriction Enzyme Overlay', () => {
       restrictionShowLabels: false,
       restrictionHideDegenerate: true,
     });
+  });
+
+  it('synchronizes restriction enzyme settings across Sequence Track, Gene Track, and Plasmid View', () => {
+    const store = {
+      genes: {
+        showRestrictionSites: true,
+        restrictionEnzymeSet: 'unique-six-plus',
+        restrictionMaxWindowBp: 50000,
+        restrictionMinLength: 6,
+        restrictionHideDegenerate: false,
+        restrictionCustomEnzymes: [],
+      },
+      sequence: {
+        showRestrictionSites: false,
+        restrictionEnzymeSet: 'unique-six-plus',
+        restrictionMaxWindowBp: 50000,
+        restrictionMinLength: 6,
+        restrictionHideDegenerate: false,
+        restrictionCustomEnzymes: [],
+      },
+    };
+    const configStore = { plasmidEnzymePrefs: { preferredSuppliers: ['N', 'B'] } };
+    const plasmidView = {
+      enzymePrefs: { preferredSuppliers: ['N', 'B'], minRecognitionLength: 6, hideDegenerate: false },
+      customEnzymeNames: new Set(),
+      setEnzymeSet: vi.fn(),
+      applyEnzymePreferences: vi.fn(),
+    };
+    const browser = {
+      currentChromosome: 'chr1',
+      currentSequence: { chr1: 'AAAAAGAATTCAAAAAGCGGCCGCAAAAA' },
+      configManager: {
+        get: (k, fb) => (k in configStore ? configStore[k] : fb),
+        set: (k, v) => {
+          configStore[k] = v;
+        },
+      },
+      plasmidView,
+      sequenceUtils: {
+        updateSequenceToolbarButtons: vi.fn(),
+        clearRenderCache: vi.fn(),
+      },
+      refreshSequenceTrack: vi.fn(),
+    };
+    const trackRenderer = {
+      genomeBrowser: browser,
+      getCurrentViewport: () => ({ start: 0, end: 29 }),
+      getTrackSettings: type => ({ ...store[type] }),
+      saveTrackSettings: vi.fn((type, next) => {
+        store[type] = next;
+      }),
+      updateGenesTrackDisplay: vi.fn(),
+    };
+    browser.trackRenderer = trackRenderer;
+
+    // 1. Choose "type-iis" from Sequence Track menu -> enables Sequence Track and syncs Gene Track + Plasmid View
+    const anchor = document.createElement('button');
+    document.body.append(anchor);
+    GeneRestrictionOverlay.openHeaderMenu(trackRenderer, anchor, { targetTrack: 'sequence' });
+    const menu = document.querySelector('.genes-restriction-menu');
+    expect(menu.dataset.targetTrack).toBe('sequence');
+    menu.querySelector('[data-enzyme-set="type-iis"]').click();
+
+    expect(store.sequence.showRestrictionSites).toBe(true);
+    expect(store.sequence.restrictionEnzymeSet).toBe('type-iis');
+    expect(store.genes.restrictionEnzymeSet).toBe('type-iis');
+    expect(configStore.plasmidEnzymePrefs.activeSet).toBe('type-iis');
+    expect(plasmidView.setEnzymeSet).toHaveBeenCalledWith(
+      'type-iis',
+      expect.objectContaining({ reveal: false, skipSharedSync: true })
+    );
+    expect(trackRenderer.updateGenesTrackDisplay).toHaveBeenCalled();
+
+    // 2. Verify Sequence Track settings template & collection
+    const modal = document.createElement('div');
+    modal.innerHTML = TrackSettingsTemplates.createSequenceSettingsContent(store.sequence);
+    modal.querySelector('#sequenceShowRestrictionSites').checked = true;
+    modal.querySelector('#sequenceRestrictionEnzymeSet').value = 'neb';
+    modal.querySelector('#sequenceRestrictionMaxWindowBp').value = '25000';
+    const seqCollected = TrackSettingsDialog.collectSettingsFromModal(trackRenderer, 'sequence', modal);
+    expect(seqCollected).toMatchObject({
+      showRestrictionSites: true,
+      restrictionEnzymeSet: 'neb',
+      restrictionMaxWindowBp: 25000,
+    });
+  });
+
+  it('indexes restriction sites per Sequence Track line, accounts for virtual scroll offsets, and renders clickable markers', () => {
+    const selectSequenceRegion = vi.fn();
+    const utils = Object.create(SequenceUtils.prototype);
+    utils.strandLabelWidth = 22;
+    utils.genomeBrowser = { selectSequenceRegion };
+    utils.lineFeatureCache = new Map();
+    utils.performanceStats = { cacheHits: 0, cacheMisses: 0 };
+    utils.isCircularModeEnabled = () => false;
+    utils.getSequenceLength = () => 120;
+    utils.getAnnotationHash = () => '0';
+    utils.getPrimerRenderKey = () => '0';
+    utils.shouldRenderAnnotationInSequence = () => false;
+
+    const seq = 'A'.repeat(10) + 'GAATTC' + 'A'.repeat(104);
+    const settings = {
+      showRestrictionSites: true,
+      restrictionEnzymeSet: 'unique-six-plus',
+      restrictionMaxWindowBp: 50000,
+      restrictionMaxSites: 120,
+      restrictionMinLength: 6,
+    };
+
+    const scan = utils.getViewportRestrictionSites(seq, 0, 120, settings);
+    expect(scan.skipped).toBe(false);
+    expect(scan.sites.some(s => s.enzyme === 'EcoRI')).toBe(true);
+
+    const lineIndex = utils.buildLineFeatureIndex([], 0, 120, 60, 'chr1', settings, [], 9.4, scan.sites);
+    expect(lineIndex).toHaveLength(2);
+    expect(lineIndex[0].restrictionSites.some(s => s.enzyme === 'EcoRI')).toBe(true);
+    expect(lineIndex[1].restrictionSites).toHaveLength(0);
+
+    // Line 0 gets +20px restrictionHeight; line 1 stays baseHeight
+    const offsets = utils.getSequenceLineOffsets(lineIndex, {
+      baseHeight: 36,
+      proteinHeight: 16,
+      primerHeight: 16,
+      restrictionHeight: 20,
+    });
+    expect(offsets[1] - offsets[0]).toBe(56);
+    expect(offsets[2] - offsets[1]).toBe(36);
+
+    // Clicking the rendered EcoRI marker selects its recognition motif [11, 16]
+    const row = utils.createSequenceRestrictionRow(lineIndex[0].restrictionSites, 0, 9.4);
+    const ecoBtn = row.querySelector('.sequence-restriction-site[data-enzyme="EcoRI"]');
+    expect(ecoBtn).not.toBeNull();
+    expect(ecoBtn.classList.contains('is-unique')).toBe(true);
+    ecoBtn.click();
+    expect(selectSequenceRegion).toHaveBeenCalledWith(11, 16, { source: 'sequence-restriction-site' });
   });
 });

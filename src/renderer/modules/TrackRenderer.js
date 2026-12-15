@@ -3070,6 +3070,13 @@ This action cannot be undone.`;
         renderingMode: 'canvas', // Default rendering mode for sequence track
         showProteinSequence: false,
         showPrimers: false,
+        showRestrictionSites: false,
+        restrictionEnzymeSet: 'unique-six-plus',
+        restrictionMaxWindowBp: 50000,
+        restrictionMaxSites: 120,
+        restrictionMinLength: 6,
+        restrictionHideDegenerate: false,
+        restrictionCustomEnzymes: [],
         showComplementary: false,
         copyFormat: 'clean',
         lineHeight: 28, // Vertical height of each sequence line (px)

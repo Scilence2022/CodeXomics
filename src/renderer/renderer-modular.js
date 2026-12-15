@@ -1283,6 +1283,23 @@ class GenomeBrowser {
     document.getElementById('togglePrimerSequenceBtn')?.addEventListener('click', () => {
       this.sequenceUtils.toggleSequenceTrackSetting('showPrimers');
     });
+    const seqRestrictionBtn = document.getElementById('toggleRestrictionSequenceBtn');
+    const seqRestrictionMenuBtn = document.getElementById('sequenceRestrictionMenuBtn');
+    seqRestrictionBtn?.addEventListener('click', () => {
+      this.sequenceUtils.toggleSequenceTrackSetting('showRestrictionSites');
+    });
+    seqRestrictionBtn?.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      window.GeneRestrictionOverlay?.openHeaderMenu(this.trackRenderer, seqRestrictionMenuBtn || seqRestrictionBtn, {
+        targetTrack: 'sequence',
+      });
+    });
+    seqRestrictionMenuBtn?.addEventListener('click', e => {
+      e.stopPropagation();
+      window.GeneRestrictionOverlay?.openHeaderMenu(this.trackRenderer, seqRestrictionMenuBtn, {
+        targetTrack: 'sequence',
+      });
+    });
     document.getElementById('toggleComplementaryStrandBtn')?.addEventListener('click', () => {
       this.sequenceUtils.toggleSequenceTrackSetting('showComplementary');
     });

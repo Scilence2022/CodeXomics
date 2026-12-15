@@ -1326,7 +1326,22 @@ class PlasmidView {
       this.renderMapLayers();
     }
     this.renderEnzymeCutChoices();
-    if (save) this.browser.configManager?.set('plasmidEnzymePrefs', next);
+    if (save) {
+      this.browser.configManager?.set('plasmidEnzymePrefs', next);
+      this._syncSharedEnzymeConfig({
+        source: 'plasmid-prefs',
+        minRecognitionLength: next.minRecognitionLength,
+        hideDegenerate: next.hideDegenerate,
+        preferredSuppliers: next.preferredSuppliers,
+      });
+    }
+  }
+
+  _syncSharedEnzymeConfig(patch) {
+    const Overlay =
+      (typeof window !== 'undefined' && window.GeneRestrictionOverlay) ||
+      (typeof require === 'function' ? require('./tracks/GeneRestrictionOverlay') : null);
+    Overlay?.syncSharedEnzymeConfig?.(this, patch);
   }
 
   _supplierCodeToSetId(code) {
@@ -1604,7 +1619,7 @@ class PlasmidView {
     container.replaceChildren(frag);
   }
 
-  setEnzymeSet(setId, { reveal = false, cutFilter = null, markUserSelection = true } = {}) {
+  setEnzymeSet(setId, { reveal = false, cutFilter = null, markUserSelection = true, skipSharedSync = false } = {}) {
     const isDynamicSupplier = typeof setId === 'string' && setId.startsWith('supplier:');
     const item = this._getEnzymeMenuGroups()
       .flat()
@@ -1636,6 +1651,13 @@ class PlasmidView {
       this.renderMapLayers();
     }
     this.renderEnzymeCutChoices();
+    if (markUserSelection && !skipSharedSync) {
+      this._syncSharedEnzymeConfig({
+        source: 'plasmid',
+        enzymeSet: setId,
+        ...(setId === 'custom' ? { customEnzymes: Array.from(this.customEnzymeNames) } : {}),
+      });
+    }
   }
 
   setEnzymeCutFilter(value, { reveal = false } = {}) {
