@@ -1,12 +1,13 @@
 name: decompose_task
-version: 1.0.0
-description: Decompose a complex task into subtasks
+version: 1.1.0
+description: Decompose a task description into candidate specialist tool subtasks without executing side effects
 category: coordination
 keywords:
   - decompose
   - task
-  - subtasks
   - complex
+  - subtasks
+  - plan
 priority: 2
 execution:
   type: client
@@ -24,16 +25,13 @@ parameters:
       default: default
     task:
       type: string
-      description: Task description
-    priority:
-      type: string
-      description: Task priority
-      enum:
-        - low
-        - normal
-        - high
-        - urgent
-      default: normal
+      description: Natural-language description of the task to decompose
+    agents:
+      type: array
+      items:
+        type: string
+      description: Optional list of specialist agent names to restrict tool matching
+      default: []
   required:
     - task
 sample_usages: []
@@ -43,7 +41,9 @@ relationships:
   enhances: []
   alternatives: []
   prerequisites: []
-  follow_up: []
+  follow_up:
+    - create_workflow
+    - coordinate_task
 metadata:
   usage_count: 0
   success_rate: 0
@@ -55,9 +55,9 @@ metadata:
   complexity: moderate
   usage_pattern: common
 error_handling:
-  task_decomposition_failed: Returns error if task cannot be decomposed
-  agent_unavailable: Returns error if required agent is unavailable
+  task_decomposition_failed: Returns error if task description is missing or no enabled specialist matches
 returns:
-  success: boolean - Whether coordination was successful
-  task_id: string - Unique identifier for this task
-  results: object - Integrated results from all subtasks
+  success: boolean - Whether candidate subtasks were identified
+  executed: boolean - Always false (planning only)
+  task: string - Original task description
+  subtasks: array - Candidate tool steps with assigned specialist agent names

@@ -35,44 +35,6 @@ class AnalysisAgent extends AgentBase {
     console.log(`🔬 AnalysisAgent: Sequence analysis tools initialized`);
   }
 
-  /**
-   * Perform function execution with ChatManager delegation
-   */
-  async performExecution(functionName, parameters, context) {
-    const chatManager = this.multiAgentSystem.chatManager;
-
-    // Try ChatManager first (authoritative execution path)
-    if (chatManager && typeof chatManager.executeToolByName === 'function') {
-      try {
-        const result = await chatManager.executeToolByName(functionName, parameters, { bypassAgent: true });
-        return result;
-      } catch (error) {
-        console.warn(
-          `AnalysisAgent: ChatManager execution failed for ${functionName}, falling back to local implementation`
-        );
-      }
-    }
-
-    // Fall back to local implementation
-    return await this._performLocalExecution(functionName, parameters, context);
-  }
-
-  /**
-   * Local execution fallback
-   */
-  async _performLocalExecution(functionName, parameters, context) {
-    // Check toolMapping for local implementations
-    if (this.toolMapping.has(functionName)) {
-      const toolFunction = this.toolMapping.get(functionName);
-      return await toolFunction(parameters, context);
-    }
-
-    throw new Error(`AnalysisAgent: Function ${functionName} not implemented locally and ChatManager unavailable`);
-  }
-
-  /**
-   * Register the tool mappings
-   */
   registerToolMapping() {
     // Sequence analysis tools
     this.toolMapping.set('get_sequence', this.getSequence.bind(this));

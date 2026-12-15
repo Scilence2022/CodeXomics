@@ -644,6 +644,7 @@ class ChatManager {
       await this.loadScript('modules/Agents/DataAgent.js');
       await this.loadScript('modules/Agents/ExternalAgent.js');
       await this.loadScript('modules/Agents/PluginAgent.js');
+      await this.loadScript('modules/Agents/DeepResearchAgent.js');
       await this.loadScript('modules/Agents/CoordinatorAgent.js');
 
       // Load memory system modules
@@ -658,6 +659,9 @@ class ChatManager {
         if (typeof MemorySystem !== 'undefined') {
           this.memorySystem = new MemorySystem(this.multiAgentSystem);
           await this.memorySystem.initialize();
+          if (this.app) {
+            this.app.memorySystem = this.memorySystem;
+          }
         }
 
         // Legacy Multi-Agent System initialized successfully
@@ -672,7 +676,8 @@ class ChatManager {
         // MultiAgentSystem not available
       }
     } catch (error) {
-      // Failed to initialize Legacy Multi-Agent System
+      if (!this.multiAgentSystem?.isInitialized) this.multiAgentSystem = null;
+      console.error('[ChatManager] Agent system startup failed', error);
     }
   }
 
@@ -783,7 +788,7 @@ class ChatManager {
   getAgentSystemStatus() {
     const status = {
       enabled: this.agentSystemEnabled,
-      initialized: this.multiAgentSystem !== null,
+      initialized: this.multiAgentSystem?.isInitialized === true,
       settings: this.agentSystemSettings,
       stats: this.multiAgentSystem ? this.multiAgentSystem.getSystemStats() : null,
       memoryStats: this.memorySystem ? this.memorySystem.getMemoryStats() : null,
@@ -3941,7 +3946,9 @@ class ChatManager {
       }
 
       // Check if multi-agent system is enabled
-      const multiAgentEnabled = this.configManager.get('multiAgentSettings.multiAgentSystemEnabled', false);
+      const multiAgentEnabled = Boolean(
+        this.agentSystemEnabled || this.configManager.get('multiAgentSettings.multiAgentSystemEnabled', false)
+      );
       const showAgentInfo = this.configManager.get('multiAgentSettings.multiAgentShowInfo', true);
 
       if (multiAgentEnabled) {
@@ -3949,12 +3956,12 @@ class ChatManager {
         this.addMultiAgentActivationMessage();
 
         if (showAgentInfo) {
+          const agentCount = this.multiAgentSystem?.agents?.size || 7;
           this.addThinkingMessage(
             `🤖 **Multi-Agent System Activated**\n\n` +
               `🔄 **Agent Coordination Mode**: Enabled\n` +
-              `📊 **Available Agents**: 8 specialized agents\n` +
-              `🧠 **Decision Process**: Intelligent agent selection and coordination\n` +
-              `⚡ **Performance**: Optimized execution with caching\n\n` +
+              `📊 **Available Agents**: ${agentCount} specialized agents\n` +
+              `🧠 **Decision Process**: Intelligent agent selection and coordination\n\n` +
               `*Multi-agent system will now coordinate tool execution across specialized agents...*`
           );
         }
@@ -11909,8 +11916,8 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     return chatModules.AgentActivityView.formatAgentResult(result);
   }
 
-  getAgentForTool(toolName) {
-    return chatModules.AgentActivityView.getAgentForTool(toolName);
+  getAgentForTool(toolName, parameters) {
+    return chatModules.AgentActivityView.getAgentForTool(this, toolName, parameters);
   }
 
   getAgentReasoning(toolName, parameters) {

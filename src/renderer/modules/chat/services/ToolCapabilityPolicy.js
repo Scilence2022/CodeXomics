@@ -335,6 +335,32 @@ class ToolCapabilityPolicy {
         tools: ['get-task-status', 'cancel-research-run', 'get_annotation_research_workflow'],
         policy: 'always_allowed',
       },
+
+      // Multi-agent coordination tools: read-only status/routing inspection may be
+      // repeated freely, while workflow/task coordination tools use parameter-based
+      // deduplication so distinct tasks in the same turn are not blocked.
+      coordination_inspection: {
+        tools: ['get_workflow_status', 'get_agent_status', 'balance_load'],
+        policy: 'always_allowed',
+      },
+
+      coordination_execution: {
+        tools: [
+          'coordinate_task',
+          'decompose_task',
+          'integrate_results',
+          'create_workflow',
+          'execute_workflow',
+          'assign_task_to_agent',
+          'handle_error',
+          'retry_failed_task',
+          'fallback_strategy',
+          'optimize_execution',
+          'cache_strategy',
+          'parallel_execution',
+        ],
+        policy: 'parameter_based',
+      },
     };
   }
 

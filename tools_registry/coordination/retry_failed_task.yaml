@@ -1,17 +1,17 @@
 name: retry_failed_task
-version: 1.0.0
-description: Retry a failed task with different parameters
+version: 1.1.0
+description: Retry a retrieval tool task with bounded linear backoff and cancellation support
 category: coordination
 keywords:
   - retry
   - failed
   - task
-  - parameters
+  - backoff
 priority: 2
 execution:
   type: client
   timeout: 60000
-  retries: 2
+  retries: 1
   requires_auth: false
   requires_data: false
   requires_network: false
@@ -23,17 +23,33 @@ parameters:
       description: Browser client ID for multi-window support
       default: default
     task:
-      type: string
-      description: Task description
-    priority:
-      type: string
-      description: Task priority
-      enum:
-        - low
-        - normal
-        - high
-        - urgent
-      default: normal
+      type: object
+      description: Tool task to execute and retry on failure
+      properties:
+        type:
+          type: string
+          description: Retrieval tool name to invoke
+        parameters:
+          type: object
+          description: Arguments passed to the tool
+          default: {}
+        agent:
+          type: string
+          description: Optional specialist agent name or "auto"
+      required:
+        - type
+    maxRetries:
+      type: integer
+      description: Maximum number of attempts (1 to 5)
+      minimum: 1
+      maximum: 5
+      default: 3
+    backoffDelay:
+      type: number
+      description: Base linear backoff delay in milliseconds (0 to 5000)
+      minimum: 0
+      maximum: 5000
+      default: 1000
   required:
     - task
 sample_usages: []
@@ -55,9 +71,9 @@ metadata:
   complexity: moderate
   usage_pattern: common
 error_handling:
-  task_decomposition_failed: Returns error if task cannot be decomposed
-  agent_unavailable: Returns error if required agent is unavailable
+  invalid_retry_bounds: Returns error if maxRetries or backoffDelay is outside allowed bounds
+  retry_exhausted: Returns failure after maxRetries attempts or immediately for non-retrieval tools
 returns:
-  success: boolean - Whether coordination was successful
-  task_id: string - Unique identifier for this task
-  results: object - Integrated results from all subtasks
+  success: boolean - Whether an attempt succeeded
+  result: object - Successful tool output
+  attempts: integer - Total attempts executed

@@ -1,16 +1,17 @@
 name: execute_workflow
-version: 1.0.0
-description: Execute a predefined workflow
+version: 1.1.0
+description: Execute a previously created multi-step workflow with preflight validation, timeout, and cancellation support
 category: coordination
 keywords:
   - execute
   - workflow
-  - predefined
+  - run
+  - multi-step
 priority: 2
 execution:
   type: client
   timeout: 60000
-  retries: 2
+  retries: 1
   requires_auth: false
   requires_data: false
   requires_network: false
@@ -21,28 +22,32 @@ parameters:
       type: string
       description: Browser client ID for multi-window support
       default: default
-    task:
+    workflowId:
       type: string
-      description: Task description
-    priority:
-      type: string
-      description: Task priority
-      enum:
-        - low
-        - normal
-        - high
-        - urgent
-      default: normal
+      description: Identifier of the workflow created by create_workflow
+    parameters:
+      type: object
+      description: Optional shared base parameters merged into every workflow step
+      default: {}
+    timeout:
+      type: integer
+      description: Maximum execution duration in milliseconds (1 to 60000)
+      minimum: 1
+      maximum: 60000
+      default: 60000
   required:
-    - task
+    - workflowId
 sample_usages: []
 relationships:
-  depends_on: []
+  depends_on:
+    - create_workflow
   conflicts_with: []
   enhances: []
   alternatives: []
-  prerequisites: []
-  follow_up: []
+  prerequisites:
+    - create_workflow
+  follow_up:
+    - get_workflow_status
 metadata:
   usage_count: 0
   success_rate: 0
@@ -54,9 +59,9 @@ metadata:
   complexity: moderate
   usage_pattern: common
 error_handling:
-  task_decomposition_failed: Returns error if task cannot be decomposed
-  agent_unavailable: Returns error if required agent is unavailable
+  workflow_not_found: Returns error if workflowId does not exist or is already running
+  execution_timeout: Throws TimeoutError if workflow execution exceeds timeout
 returns:
-  success: boolean - Whether coordination was successful
-  task_id: string - Unique identifier for this task
-  results: object - Integrated results from all subtasks
+  success: boolean - Whether all workflow steps succeeded
+  workflowId: string - Executed workflow identifier
+  result: object - Ordered step results and total executionTime

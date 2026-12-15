@@ -1,12 +1,12 @@
 name: handle_error
-version: 1.0.0
-description: Handle errors in task execution
+version: 1.1.0
+description: Classify a task error and recommend a recovery strategy without executing retries
 category: coordination
 keywords:
   - handle
   - error
-  - execution
-  - task
+  - recovery
+  - diagnose
 priority: 2
 execution:
   type: client
@@ -22,20 +22,16 @@ parameters:
       type: string
       description: Browser client ID for multi-window support
       default: default
-    task:
+    error:
       type: string
-      description: Task description
-    priority:
-      type: string
-      description: Task priority
-      enum:
-        - low
-        - normal
-        - high
-        - urgent
-      default: normal
+      description: Error message or failure summary to evaluate
+    retryCount:
+      type: integer
+      description: Number of retry attempts already performed
+      minimum: 0
+      default: 0
   required:
-    - task
+    - error
 sample_usages: []
 relationships:
   depends_on: []
@@ -43,7 +39,9 @@ relationships:
   enhances: []
   alternatives: []
   prerequisites: []
-  follow_up: []
+  follow_up:
+    - retry_failed_task
+    - fallback_strategy
 metadata:
   usage_count: 0
   success_rate: 0
@@ -52,12 +50,12 @@ metadata:
   tags:
     - coordination
     - important
-  complexity: moderate
+  complexity: simple
   usage_pattern: common
 error_handling:
-  task_decomposition_failed: Returns error if task cannot be decomposed
-  agent_unavailable: Returns error if required agent is unavailable
+  missing_error: Returns error if error details are empty
 returns:
-  success: boolean - Whether coordination was successful
-  task_id: string - Unique identifier for this task
-  results: object - Integrated results from all subtasks
+  success: boolean - Whether error classification succeeded
+  executed: boolean - Always false (advisory only)
+  recoveryStrategy: string - Recommended action ("retry" or "review")
+  message: string - Normalized error message

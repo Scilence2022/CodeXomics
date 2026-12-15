@@ -377,7 +377,7 @@ class ToolExecutionQueue {
             ? chat.cloneToolParameters(executionParameters)
             : null;
         const executionStart = Date.now();
-        const result = await chat.executeToolByName(tool.tool_name, executionParameters);
+        const result = await chat.executeToolByName(tool.tool_name, executionParameters, {signal: options.abortController?.signal});
         const explicitFailure = result && typeof result === 'object' && result.success === false;
         const executionTime = Date.now() - executionStart;
         const toolResult = {
@@ -400,6 +400,7 @@ class ToolExecutionQueue {
           referenceContext.push(toolResult);
         }
       } catch (error) {
+        if (error?.name === 'AbortError' || chat.isAbortError?.(error)) throw error;
         toolResults.push({
           tool: tool.tool_name,
           tool_name: tool.tool_name,

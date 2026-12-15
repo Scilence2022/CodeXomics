@@ -1,12 +1,13 @@
 name: integrate_results
-version: 1.0.0
-description: Integrate results from multiple subtasks
+version: 1.1.0
+description: Merge and summarize results from multiple agent subtasks ordered by priority
 category: coordination
 keywords:
   - integrate
   - results
-  - subtasks
-  - multiple
+  - combine
+  - merge
+  - agents
 priority: 2
 execution:
   type: client
@@ -22,20 +23,26 @@ parameters:
       type: string
       description: Browser client ID for multi-window support
       default: default
-    task:
-      type: string
-      description: Task description
-    priority:
-      type: string
-      description: Task priority
-      enum:
-        - low
-        - normal
-        - high
-        - urgent
-      default: normal
+    results:
+      type: array
+      description: Subtask result objects to integrate
+      items:
+        type: object
+        properties:
+          success:
+            type: boolean
+            description: Whether the subtask succeeded
+          data:
+            type: object
+            description: Result payload to merge
+          error:
+            type: string
+            description: Error message if the subtask failed
+          priority:
+            type: number
+            description: Optional numeric priority for merge ordering
   required:
-    - task
+    - results
 sample_usages: []
 relationships:
   depends_on: []
@@ -55,9 +62,8 @@ metadata:
   complexity: moderate
   usage_pattern: common
 error_handling:
-  task_decomposition_failed: Returns error if task cannot be decomposed
-  agent_unavailable: Returns error if required agent is unavailable
+  invalid_results: Returns error if results is not an array
 returns:
-  success: boolean - Whether coordination was successful
-  task_id: string - Unique identifier for this task
-  results: object - Integrated results from all subtasks
+  success: boolean - True only when all input results succeeded
+  integratedResult: object - Merged data, metadata counts, and optional warnings
+  error: string - Combined error messages when any subtask failed

@@ -5,6 +5,7 @@
 class AgentBase {
   constructor(multiAgentSystem, name, capabilities = []) {
     this.multiAgentSystem = multiAgentSystem;
+    this.chatManager = multiAgentSystem.chatManager;
     this.name = name;
     this.capabilities = capabilities;
 
@@ -49,7 +50,6 @@ class AgentBase {
    */
   async initialize() {
     try {
-      this.isActive = true;
       this.setupEventHandlers();
       this.loadOptimizationRules();
 
@@ -63,6 +63,7 @@ class AgentBase {
         await this.performInitialization();
       }
 
+      this.isActive = true;
       console.log(`✅ Agent ${this.name} initialized successfully`);
       this.emit('agent-initialized', { agent: this.name });
     } catch (error) {
@@ -81,7 +82,8 @@ class AgentBase {
   /**
    * Check if agent can execute a function
    */
-  canExecute(functionName, parameters) {
+  canExecute(functionName, parameters = {}) {
+    if (this._enabledBySettings === false) return { canExecute: false, reason: 'Agent disabled' };
     // Check if function is in tool mapping
     if (this.toolMapping.has(functionName)) {
       const resourceCheck = this.checkResourceAvailability(functionName, parameters);
@@ -91,6 +93,7 @@ class AgentBase {
 
       return {
         canExecute: true,
+        requirements: resourceCheck.requirements,
         capability: { functionName, type: 'tool_mapping' },
         estimatedTime: 2000,
         priority: 'normal',
@@ -123,6 +126,7 @@ class AgentBase {
 
     return {
       canExecute: true,
+      requirements: resourceCheck.requirements,
       capability,
       estimatedTime: capability.estimatedTime || 1000,
       priority: capability.priority || 'normal',
@@ -132,89 +136,69 @@ class AgentBase {
   /**
    * Execute a function
    */
-  async executeFunction(functionName, parameters, context) {
+  async executeFunction(functionName, parameters = {}, context = {}) {
+    context.signal?.throwIfAborted();
     const startTime = performance.now();
     const taskId = this.generateTaskId();
+    const capability = this.canExecute(functionName, parameters);
+    if (!capability.canExecute) throw new Error(capability.reason);
 
+    const task = { id: taskId, functionName, parameters, context, startTime, capability };
+    this.currentTasks.set(taskId, task);
+    const requirements = capability.requirements || {};
+    for (const [resource, amount] of Object.entries(requirements)) this.resourceUsage[resource] += amount;
+    let result;
+    let failure;
     try {
-      // Validate execution capability
-      const capability = this.canExecute(functionName, parameters);
-      if (!capability.canExecute) {
-        throw new Error(capability.reason);
-      }
-
-      // Create task context
-      const taskContext = {
-        id: taskId,
-        functionName,
-        parameters,
-        context,
-        startTime,
-        capability,
-      };
-
-      // Add to current tasks
-      this.currentTasks.set(taskId, taskContext);
-
-      // Execute the function
-      const result = await this.performExecution(functionName, parameters, taskContext);
-
-      // Update performance metrics
-      const executionTime = performance.now() - startTime;
-      this.updatePerformanceMetrics(functionName, executionTime, true);
-
-      // Remove from current tasks
-      this.currentTasks.delete(taskId);
-
-      // Emit completion event
-      this.emit('task-completed', {
-        taskId,
-        functionName,
-        parameters,
-        result,
-        executionTime,
-        success: true,
-      });
-
+      result = await this.performExecution(functionName, parameters, task);
+      context.signal?.throwIfAborted();
       return result;
     } catch (error) {
-      // Handle execution failure
-      const executionTime = performance.now() - startTime;
-      this.updatePerformanceMetrics(functionName, executionTime, false);
-
-      // Remove from current tasks
-      this.currentTasks.delete(taskId);
-
-      // Emit failure event
-      this.emit('task-failed', {
-        taskId,
-        functionName,
-        parameters,
-        error: error.message,
-        executionTime,
-        success: false,
-      });
-
+      failure = error;
       throw error;
+    } finally {
+      this.currentTasks.delete(taskId);
+      for (const [resource, amount] of Object.entries(requirements)) {
+        this.resourceUsage[resource] = Math.max(0, this.resourceUsage[resource] - amount);
+      }
+      const executionTime = performance.now() - startTime;
+      const success = !failure && result?.success !== false;
+      this.updatePerformanceMetrics(functionName, executionTime, success);
+      this.emit(success ? 'task-completed' : 'task-failed', {
+        taskId, functionName, parameters, result, executionTime, success,
+        source: context.executionContext?.source,
+        ...(!success && { error: failure?.message || result?.error || 'Tool reported failure' }),
+      });
     }
   }
 
   /**
-   * Perform the actual function execution
+   * Continue the original dispatch after routing. Only an absent handler
+   * permits local execution. Errors from a handler are terminal.
    */
-  async performExecution(functionName, parameters, context) {
-    // Check if function is mapped to a tool
-    if (this.toolMapping.has(functionName)) {
-      const toolFunction = this.toolMapping.get(functionName);
-      return await toolFunction(parameters, context);
-    }
+  async performExecution(functionName, parameters, task = {}) {
+    const { dispatch, signal, executionContext } = task.context || {};
+    const local = () => {
+      signal?.throwIfAborted();
+      return this._performLocalExecution(functionName, parameters, task);
+    };
+    if (dispatch) return dispatch(local);
 
-    // Fallback to subclass implementation
-    if (typeof this.executeFunction === 'function') {
-      return await this.executeFunction(functionName, parameters, context);
+    const chat = this.multiAgentSystem.chatManager;
+    if (typeof chat?.executeToolByName === 'function') {
+      try {
+        return await chat.executeToolByName(functionName, parameters, { bypassAgent: true, signal, executionContext });
+      } catch (error) {
+        if (error.code !== 'TOOL_NOT_FOUND' && (task.context || error.name === 'AbortError' || error.name === 'TimeoutError')) throw error;
+      }
     }
+    return local();
+  }
 
-    throw new Error(`Function ${functionName} not implemented for agent ${this.name}`);
+  async _performLocalExecution(functionName, parameters, task) {
+    const handler = this.toolMapping.get(functionName);
+    if (!handler) throw new Error(`Function ${functionName} not implemented for agent ${this.name}`);
+    return handler(parameters, task);
   }
 
   /**
@@ -385,9 +369,6 @@ class AgentBase {
    * Handle task completion
    */
   handleTaskCompleted(data) {
-    // Release resources
-    this.releaseResources(data.functionName);
-
     // Apply optimization rules
     this.applyOptimizationRules(data);
 
@@ -398,9 +379,6 @@ class AgentBase {
    * Handle task failure
    */
   handleTaskFailed(data) {
-    // Release resources
-    this.releaseResources(data.functionName);
-
     // Update failure patterns
     this.updateFailurePatterns(data);
 
@@ -428,42 +406,6 @@ class AgentBase {
     if (systemUsage.memory / totalAvailable.memory > 0.8) {
       this.scaleDownResourceUsage('memory');
     }
-  }
-
-  /**
-   * Release resources after task completion
-   */
-  releaseResources(functionName) {
-    // Default resource release
-    const release = {
-      cpu: 10,
-      memory: 50,
-      network: 0,
-      cache: 10,
-    };
-
-    // Adjust based on function type
-    if (functionName.includes('blast')) {
-      release.network = 30;
-      release.cpu = 20;
-    }
-
-    if (functionName.includes('analyze') || functionName.includes('compute')) {
-      release.cpu = 30;
-      release.memory = 100;
-    }
-
-    // Release resources
-    for (const [resourceType, amount] of Object.entries(release)) {
-      this.resourceUsage[resourceType] = Math.max(0, this.resourceUsage[resourceType] - amount);
-    }
-
-    // Notify system of resource availability
-    this.multiAgentSystem.eventBus.dispatchEvent(
-      new CustomEvent('resource-available', {
-        detail: { resourceType: 'mixed', amount: release },
-      })
-    );
   }
 
   /**
@@ -528,7 +470,6 @@ class AgentBase {
     failures.patterns.push({
       timestamp: Date.now(),
       error: data.error,
-      parameters: data.parameters,
     });
 
     // Keep only recent failures

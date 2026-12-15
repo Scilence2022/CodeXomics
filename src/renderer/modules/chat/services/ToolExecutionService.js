@@ -55,11 +55,15 @@ class ToolExecutionService {
   constructor(app, chatManager) {
     this.app = app;
     this.chatManager = chatManager;
-    this.activeAgentExecutions = new Set();
+    this.activeAgentExecutions = new Map();
   }
 
   async execute(toolName, parameters, options = {}) {
     try {
+      // Legacy delegates may return the same invocation without bypassAgent.
+      // Scope the guard to that request, never to other calls of the same tool.
+      const pending = this.activeAgentExecutions.get(parameters);
+      if (pending?.toolName === toolName) return pending.dispatch();
       options.signal?.throwIfAborted();
       parameters = parameters && typeof parameters === 'object' ? { ...parameters } : {};
       // Execution identity is an out-of-band runtime property. Never trust a
@@ -303,30 +307,35 @@ class ToolExecutionService {
       }
 
       // --- PRIORITY 3: MULTI-AGENT ROUTING (when enabled) ---
-      if (
-        this.chatManager.agentSystemEnabled &&
-        this.chatManager.multiAgentSystem &&
-        !options.bypassAgent &&
-        !this.activeAgentExecutions.has(toolName)
-      ) {
+      if (this.chatManager.agentSystemEnabled && this.chatManager.multiAgentSystem && !options.bypassAgent) {
+        let dispatched;
+        const dispatch = local => {
+          options.signal?.throwIfAborted();
+          dispatched ??= this._dispatchRemaining(toolName, parameters, local);
+          return dispatched;
+        };
+        this.activeAgentExecutions.set(parameters, { toolName, dispatch });
         try {
-          this.activeAgentExecutions.add(toolName);
-          const agentResult = await this.chatManager.multiAgentSystem.executeTool(toolName, parameters);
-          // Only accept the result if it's clearly successful with a defined result
-          if (agentResult && agentResult.success === true && agentResult.result !== undefined) {
-            return agentResult.result;
-          }
-          // If the agent couldn't handle it (success=false or no result), fall through
-        } catch (agentError) {
-          console.log(
-            `[ToolExecutionService] Multi-agent routing failed for ${toolName}: ${agentError.message}, falling through`
-          );
-          // Fall through to other priorities
+          const response = await this.chatManager.multiAgentSystem.executeTool(toolName, parameters, {
+            signal: options.signal,
+            executionContext: parameters.__executionContext,
+            dispatch,
+          });
+          // A negative tool result, a thrown error and a void return are all
+          // terminal once an agent took ownership of this invocation.
+          if (response?.handled) return response.result;
+          if (dispatched) return dispatched;
+          if (response?.success) return response.result;
         } finally {
-          this.activeAgentExecutions.delete(toolName);
+          this.activeAgentExecutions.delete(parameters);
         }
       }
+      return this._dispatchRemaining(toolName, parameters);
+    }
+  }
 
+  async _dispatchRemaining(toolName, parameters, local) {
+    {
       // Special handling for known MCP tools that match their server IDs
       const knownMcpToolServerMapping = {
         'deep-gene-research': 'deep-gene-research',
@@ -526,7 +535,8 @@ class ToolExecutionService {
         }
       }
 
-      throw new Error(`Unknown tool: ${toolName}`);
+      if (local) return local();
+      throw Object.assign(new Error(`Unknown tool: ${toolName}`), { code: 'TOOL_NOT_FOUND' });
     }
   }
 

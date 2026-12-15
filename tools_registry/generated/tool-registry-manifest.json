@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-15T06:42:18.639Z",
-  "registryHash": "808dafbf3fda3bcf841666aba57f128422104ac90c3f3548fb272245d06f4a68",
+  "generatedAt": "2026-12-15T08:56:49.464Z",
+  "registryHash": "32917ca9d27274a3aa74e466e40476417b295503fdc0212129055edd498d568d",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -4176,8 +4176,8 @@
     },
     {
       "name": "assign_task_to_agent",
-      "version": "1.0.0",
-      "description": "Assign a subtask to a specific agent",
+      "version": "1.1.0",
+      "description": "Dispatch a validated tool subtask to a specific enabled specialist agent",
       "category": "coordination",
       "keywords": [
         "assign",
@@ -4189,7 +4189,7 @@
       "execution": {
         "type": "client",
         "timeout": 60000,
-        "retries": 2,
+        "retries": 1,
         "requires_auth": false,
         "requires_data": false,
         "requires_network": false
@@ -4202,23 +4202,31 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
+          "agentName": {
             "type": "string",
-            "description": "Task description"
+            "description": "Target specialist agent name (e.g. NavigationAgent, AnalysisAgent, DataAgent, ExternalAgent, PluginAgent, DeepResearchAgent)"
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "task": {
+            "type": "object",
+            "description": "Concrete tool invocation to run on the target agent",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Tool name to execute"
+              },
+              "parameters": {
+                "type": "object",
+                "description": "Arguments passed to the tool",
+                "default": {}
+              }
+            },
+            "required": [
+              "type"
+            ]
           }
         },
         "required": [
+          "agentName",
           "task"
         ]
       },
@@ -4244,13 +4252,13 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "agent_unavailable": "Returns error if target agent is disabled, unknown, or cannot execute the tool"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether the agent completed the task",
+        "agent": "string - Target agent name",
+        "task": "string - Executed tool name",
+        "result": "object - Tool execution output"
       },
       "source": "app_registry",
       "sourceFile": "coordination/assign_task_to_agent.yaml",
@@ -4262,14 +4270,15 @@
     },
     {
       "name": "balance_load",
-      "version": "1.0.0",
-      "description": "Balance workload across available agents",
+      "version": "1.1.0",
+      "description": "Evaluate available enabled agents and select the optimal agent for a tool",
       "category": "coordination",
       "keywords": [
         "balance",
         "load",
         "workload",
-        "agents"
+        "agents",
+        "select"
       ],
       "priority": 2,
       "execution": {
@@ -4288,24 +4297,18 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
+          "taskType": {
             "type": "string",
-            "description": "Task description"
+            "description": "Tool name to evaluate across available agents"
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "parameters": {
+            "type": "object",
+            "description": "Optional tool arguments used for capability and resource evaluation",
+            "default": {}
           }
         },
         "required": [
-          "task"
+          "taskType"
         ]
       },
       "sample_usages": [],
@@ -4315,7 +4318,9 @@
         "enhances": [],
         "alternatives": [],
         "prerequisites": [],
-        "follow_up": []
+        "follow_up": [
+          "assign_task_to_agent"
+        ]
       },
       "metadata": {
         "usage_count": 0,
@@ -4326,17 +4331,16 @@
           "coordination",
           "important"
         ],
-        "complexity": "moderate",
+        "complexity": "simple",
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "agent_unavailable": "Returns error if no enabled agent can execute taskType"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether an eligible agent was found",
+        "selectedAgent": "string - Name of the highest-scoring agent",
+        "score": "number - Computed routing score for the selected agent"
       },
       "source": "app_registry",
       "sourceFile": "coordination/balance_load.yaml",
@@ -4348,8 +4352,8 @@
     },
     {
       "name": "cache_strategy",
-      "version": "1.0.0",
-      "description": "Implement caching strategy for repeated operations",
+      "version": "1.1.0",
+      "description": "Execute a tool task with bounded result caching strictly for pure, self-contained sequence computations",
       "category": "coordination",
       "keywords": [
         "cache",
@@ -4361,7 +4365,7 @@
       "execution": {
         "type": "client",
         "timeout": 60000,
-        "retries": 2,
+        "retries": 1,
         "requires_auth": false,
         "requires_data": false,
         "requires_network": false
@@ -4375,23 +4379,41 @@
             "default": "default"
           },
           "task": {
-            "type": "string",
-            "description": "Task description"
+            "type": "object",
+            "description": "Tool task to execute (caching only applies to pure sequence computations such as reverse_complement and calculate_gc_content)",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Tool name to execute"
+              },
+              "parameters": {
+                "type": "object",
+                "description": "Tool arguments",
+                "default": {}
+              },
+              "agent": {
+                "type": "string",
+                "description": "Optional specialist agent name or \"auto\""
+              }
+            },
+            "required": [
+              "type"
+            ]
           },
-          "priority": {
+          "cacheKey": {
             "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+            "description": "Cache key namespace for this computation"
+          },
+          "ttl": {
+            "type": "number",
+            "description": "Cache time-to-live in milliseconds",
+            "minimum": 1,
+            "default": 300000
           }
         },
         "required": [
-          "task"
+          "task",
+          "cacheKey"
         ]
       },
       "sample_usages": [],
@@ -4416,13 +4438,12 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "invalid_cache_config": "Returns error if cacheKey is missing or ttl is not a positive number"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether execution or cache retrieval succeeded",
+        "source": "string - \"cache\" or \"execution\"",
+        "result": "object - Cloned cached result or fresh execution output"
       },
       "source": "app_registry",
       "sourceFile": "coordination/cache_strategy.yaml",
@@ -4434,8 +4455,8 @@
     },
     {
       "name": "coordinate_task",
-      "version": "1.3.0",
-      "description": "Coordinate complex tasks across multiple AI agents. Decomposes tasks, assigns subtasks to appropriate agents, and integrates results into a coherent response.",
+      "version": "1.4.0",
+      "description": "Coordinate complex tasks across specialist AI agents. Without steps, returns a suggested specialist plan via task decomposition; with concrete steps, creates and executes a validated workflow.",
       "category": "coordination",
       "keywords": [
         "coordinate",
@@ -4460,11 +4481,91 @@
         "properties": {
           "task": {
             "type": "string",
-            "description": "Description of the complex task to coordinate",
+            "description": "Description or name of the task to coordinate",
             "examples": [
-              "Analyze the lacZ gene and find similar proteins",
-              "Generate a synthetic operon with regulatory elements"
+              "Analyze the lacZ gene and inspect GC content",
+              "Inspect current genome state and sequence metadata"
             ]
+          },
+          "steps": {
+            "type": "array",
+            "description": "Optional concrete workflow steps to execute. Omit to decompose the task into suggested specialist tools first.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Unique identifier for the step"
+                },
+                "type": {
+                  "type": "string",
+                  "description": "Tool name to invoke for this step"
+                },
+                "parameters": {
+                  "type": "object",
+                  "description": "Arguments for the tool"
+                },
+                "agent": {
+                  "type": "string",
+                  "description": "Optional specialist agent name or \"auto\""
+                }
+              },
+              "required": [
+                "id",
+                "type"
+              ]
+            }
+          },
+          "dependencies": {
+            "type": "array",
+            "description": "Optional directed dependencies between workflow step IDs",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "Prerequisite step ID"
+                },
+                "to": {
+                  "type": "string",
+                  "description": "Dependent step ID"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ]
+            },
+            "default": []
+          },
+          "parameters": {
+            "type": "object",
+            "description": "Optional shared parameters merged into every workflow step"
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Specific specialist agents to consider when decomposing a task (optional, considers all enabled specialists if empty)",
+            "default": [],
+            "examples": [
+              [
+                "NavigationAgent",
+                "AnalysisAgent"
+              ],
+              [
+                "DataAgent",
+                "ExternalAgent"
+              ]
+            ]
+          },
+          "timeout": {
+            "type": "integer",
+            "description": "Maximum workflow execution time in milliseconds",
+            "default": 30000,
+            "minimum": 1,
+            "maximum": 60000
           },
           "priority": {
             "type": "string",
@@ -4476,47 +4577,6 @@
             ],
             "description": "Task priority level",
             "default": "normal"
-          },
-          "timeout": {
-            "type": "number",
-            "description": "Maximum time to spend on the task (milliseconds)",
-            "default": 30000,
-            "minimum": 5000,
-            "maximum": 300000
-          },
-          "agents": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Specific agents to involve (optional, auto-selects if empty)",
-            "default": [],
-            "examples": [
-              [
-                "sequence",
-                "protein",
-                "database"
-              ],
-              [
-                "analysis",
-                "visualization"
-              ]
-            ]
-          },
-          "parallel_execution": {
-            "type": "boolean",
-            "description": "Whether to execute subtasks in parallel when possible",
-            "default": true
-          },
-          "include_intermediate_results": {
-            "type": "boolean",
-            "description": "Whether to include intermediate results in the response",
-            "default": false
-          },
-          "error_recovery": {
-            "type": "boolean",
-            "description": "Whether to attempt error recovery for failed subtasks",
-            "default": true
           },
           "clientId": {
             "type": "string",
@@ -4530,28 +4590,16 @@
       },
       "sample_usages": [
         {
-          "user_query": "Analyze the lacZ gene and find similar proteins in other organisms",
-          "tool_call": "coordinate_task(task='Analyze the lacZ gene and find similar proteins in other organisms', priority='high', parallel_execution=true)",
-          "thought": "This requires sequence analysis, database search, and protein comparison across multiple agents",
-          "expected_result": "Coordinated analysis involving sequence retrieval, BLAST search, and protein structure analysis"
+          "user_query": "Plan which agents should analyze the lacZ gene sequence and annotations",
+          "tool_call": "coordinate_task(task='Analyze the lacZ gene sequence and annotations', agents=['AnalysisAgent', 'DataAgent'])",
+          "thought": "Decompose the request into candidate specialist tools before supplying concrete arguments",
+          "expected_result": "Suggested subtasks mapped to enabled specialist agents"
         },
         {
-          "user_query": "Generate a synthetic operon with regulatory elements",
-          "tool_call": "coordinate_task(task='Generate a synthetic operon with regulatory elements', agents=['sequence'], timeout=60000)",
-          "thought": "This requires sequence analysis agents working together",
-          "expected_result": "Synthetic operon with promoter, genes, and terminator elements"
-        },
-        {
-          "user_query": "Compare two genomes and identify unique genes",
-          "tool_call": "coordinate_task(task='Compare two genomes and identify unique genes', parallel_execution=true, include_intermediate_results=true)",
-          "thought": "This requires multiple sequence analysis and comparison operations",
-          "expected_result": "Comprehensive genome comparison with unique gene identification"
-        },
-        {
-          "user_query": "Design a CRISPR system for gene editing",
-          "tool_call": "coordinate_task(task='Design a CRISPR system for gene editing', agents=['protein'], error_recovery=true)",
-          "thought": "This requires protein structure analysis for CRISPR design",
-          "expected_result": "Complete CRISPR system design with guide RNAs and Cas protein selection"
+          "user_query": "Run a two-step read-only workflow to fetch state and calculate GC content",
+          "tool_call": "coordinate_task(task='Inspect state and GC content', steps=[{'id':'s1','type':'get_current_state'},{'id':'s2','type':'calculate_gc_content','parameters':{'sequence':'ATGCGC'}}], dependencies=[{'from':'s1','to':'s2'}])",
+          "thought": "Execute a validated DAG workflow across specialist agents",
+          "expected_result": "Workflow execution results in topological order"
         }
       ],
       "relationships": {
@@ -4584,23 +4632,17 @@
         "usage_pattern": "occasional"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed into subtasks",
-        "agent_unavailable": "Returns error if required agents are not available",
-        "execution_timeout": "Returns error if task execution exceeds timeout",
-        "integration_failed": "Returns error if results cannot be integrated",
-        "partial_failure": "Returns partial results if some subtasks fail"
+        "task_decomposition_failed": "Returns error if no enabled specialist matches the task",
+        "agent_unavailable": "Returns error if required specialist agents are disabled or unavailable",
+        "execution_timeout": "Aborts workflow and throws TimeoutError if execution exceeds timeout",
+        "cyclic_dependencies": "Returns error if workflow dependencies contain a cycle"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this coordinated task",
-        "subtasks": "array - List of subtasks that were executed",
-        "results": "object - Integrated results from all subtasks",
-        "execution_time": "number - Total execution time in milliseconds",
-        "agents_used": "array - List of agents that participated",
-        "success_rate": "number - Percentage of subtasks that succeeded",
-        "errors": "array - List of any errors encountered",
-        "intermediate_results": "array - Intermediate results (if requested)",
-        "workflow_status": "string - Current status of the workflow"
+        "success": "boolean - Whether planning or workflow coordination succeeded",
+        "executed": "boolean - False when returning a decomposition plan without steps",
+        "subtasks": "array - Suggested specialist tool steps when decomposing",
+        "workflowId": "string - Workflow ID when steps were executed",
+        "result": "object - Workflow execution results and timing when steps were executed"
       },
       "source": "app_registry",
       "sourceFile": "coordination/coordinate_task.yaml",
@@ -4612,14 +4654,14 @@
     },
     {
       "name": "create_workflow",
-      "version": "1.0.0",
-      "description": "Create a workflow for complex analysis",
+      "version": "1.1.0",
+      "description": "Create and topologically validate a multi-step agent workflow",
       "category": "coordination",
       "keywords": [
         "create",
         "workflow",
-        "analysis",
-        "complex"
+        "multi-step",
+        "dag"
       ],
       "priority": 2,
       "execution": {
@@ -4638,24 +4680,65 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
+          "name": {
             "type": "string",
-            "description": "Task description"
+            "description": "Human-readable name for the workflow"
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "steps": {
+            "type": "array",
+            "description": "Non-empty list of workflow tool steps",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Unique step identifier"
+                },
+                "type": {
+                  "type": "string",
+                  "description": "Tool name to execute in this step"
+                },
+                "parameters": {
+                  "type": "object",
+                  "description": "Tool arguments for this step"
+                },
+                "agent": {
+                  "type": "string",
+                  "description": "Optional specialist agent name or \"auto\""
+                }
+              },
+              "required": [
+                "id",
+                "type"
+              ]
+            }
+          },
+          "dependencies": {
+            "type": "array",
+            "description": "Optional prerequisite edges between step IDs",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "Prerequisite step ID"
+                },
+                "to": {
+                  "type": "string",
+                  "description": "Dependent step ID"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ]
+            },
+            "default": []
           }
         },
         "required": [
-          "task"
+          "name",
+          "steps"
         ]
       },
       "sample_usages": [],
@@ -4665,7 +4748,10 @@
         "enhances": [],
         "alternatives": [],
         "prerequisites": [],
-        "follow_up": []
+        "follow_up": [
+          "execute_workflow",
+          "get_workflow_status"
+        ]
       },
       "metadata": {
         "usage_count": 0,
@@ -4680,13 +4766,11 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "invalid_workflow": "Returns error if step IDs are duplicated, dependencies reference unknown steps, or a cycle exists"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether the workflow was created",
+        "workflow": "object - Created workflow metadata including id, name, topologically ordered steps, and status"
       },
       "source": "app_registry",
       "sourceFile": "coordination/create_workflow.yaml",
@@ -4698,14 +4782,15 @@
     },
     {
       "name": "decompose_task",
-      "version": "1.0.0",
-      "description": "Decompose a complex task into subtasks",
+      "version": "1.1.0",
+      "description": "Decompose a task description into candidate specialist tool subtasks without executing side effects",
       "category": "coordination",
       "keywords": [
         "decompose",
         "task",
+        "complex",
         "subtasks",
-        "complex"
+        "plan"
       ],
       "priority": 2,
       "execution": {
@@ -4726,18 +4811,15 @@
           },
           "task": {
             "type": "string",
-            "description": "Task description"
+            "description": "Natural-language description of the task to decompose"
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional list of specialist agent names to restrict tool matching",
+            "default": []
           }
         },
         "required": [
@@ -4751,7 +4833,10 @@
         "enhances": [],
         "alternatives": [],
         "prerequisites": [],
-        "follow_up": []
+        "follow_up": [
+          "create_workflow",
+          "coordinate_task"
+        ]
       },
       "metadata": {
         "usage_count": 0,
@@ -4766,13 +4851,13 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "task_decomposition_failed": "Returns error if task description is missing or no enabled specialist matches"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether candidate subtasks were identified",
+        "executed": "boolean - Always false (planning only)",
+        "task": "string - Original task description",
+        "subtasks": "array - Candidate tool steps with assigned specialist agent names"
       },
       "source": "app_registry",
       "sourceFile": "coordination/decompose_task.yaml",
@@ -4784,19 +4869,20 @@
     },
     {
       "name": "execute_workflow",
-      "version": "1.0.0",
-      "description": "Execute a predefined workflow",
+      "version": "1.1.0",
+      "description": "Execute a previously created multi-step workflow with preflight validation, timeout, and cancellation support",
       "category": "coordination",
       "keywords": [
         "execute",
         "workflow",
-        "predefined"
+        "run",
+        "multi-step"
       ],
       "priority": 2,
       "execution": {
         "type": "client",
         "timeout": 60000,
-        "retries": 2,
+        "retries": 1,
         "requires_auth": false,
         "requires_data": false,
         "requires_network": false
@@ -4809,34 +4895,41 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
+          "workflowId": {
             "type": "string",
-            "description": "Task description"
+            "description": "Identifier of the workflow created by create_workflow"
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "parameters": {
+            "type": "object",
+            "description": "Optional shared base parameters merged into every workflow step",
+            "default": {}
+          },
+          "timeout": {
+            "type": "integer",
+            "description": "Maximum execution duration in milliseconds (1 to 60000)",
+            "minimum": 1,
+            "maximum": 60000,
+            "default": 60000
           }
         },
         "required": [
-          "task"
+          "workflowId"
         ]
       },
       "sample_usages": [],
       "relationships": {
-        "depends_on": [],
+        "depends_on": [
+          "create_workflow"
+        ],
         "conflicts_with": [],
         "enhances": [],
         "alternatives": [],
-        "prerequisites": [],
-        "follow_up": []
+        "prerequisites": [
+          "create_workflow"
+        ],
+        "follow_up": [
+          "get_workflow_status"
+        ]
       },
       "metadata": {
         "usage_count": 0,
@@ -4851,13 +4944,13 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "workflow_not_found": "Returns error if workflowId does not exist or is already running",
+        "execution_timeout": "Throws TimeoutError if workflow execution exceeds timeout"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether all workflow steps succeeded",
+        "workflowId": "string - Executed workflow identifier",
+        "result": "object - Ordered step results and total executionTime"
       },
       "source": "app_registry",
       "sourceFile": "coordination/execute_workflow.yaml",
@@ -4869,20 +4962,20 @@
     },
     {
       "name": "fallback_strategy",
-      "version": "1.0.0",
-      "description": "Implement fallback strategy for failed tasks",
+      "version": "1.1.0",
+      "description": "Execute a primary tool task and sequentially try fallback tool tasks if earlier tasks fail",
       "category": "coordination",
       "keywords": [
         "fallback",
         "strategy",
-        "failed",
-        "tasks"
+        "recovery",
+        "alternative"
       ],
       "priority": 2,
       "execution": {
         "type": "client",
         "timeout": 60000,
-        "retries": 2,
+        "retries": 1,
         "requires_auth": false,
         "requires_data": false,
         "requires_network": false
@@ -4895,24 +4988,57 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
-            "type": "string",
-            "description": "Task description"
+          "primaryTask": {
+            "type": "object",
+            "description": "Primary tool task to attempt first",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Tool name to execute"
+              },
+              "parameters": {
+                "type": "object",
+                "description": "Tool arguments",
+                "default": {}
+              },
+              "agent": {
+                "type": "string",
+                "description": "Optional specialist agent name or \"auto\""
+              }
+            },
+            "required": [
+              "type"
+            ]
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "fallbackTasks": {
+            "type": "array",
+            "description": "Ordered list of fallback tool tasks to try if previous tasks fail",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "description": "Fallback tool name to execute"
+                },
+                "parameters": {
+                  "type": "object",
+                  "description": "Fallback tool arguments",
+                  "default": {}
+                },
+                "agent": {
+                  "type": "string",
+                  "description": "Optional specialist agent name or \"auto\""
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
           }
         },
         "required": [
-          "task"
+          "primaryTask",
+          "fallbackTasks"
         ]
       },
       "sample_usages": [],
@@ -4937,13 +5063,12 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "all_failed": "Returns combined error messages if primaryTask and all fallbackTasks fail"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether primary or any fallback task succeeded",
+        "strategy": "string - \"primary\" or \"fallback\"",
+        "result": "object - Successful task output"
       },
       "source": "app_registry",
       "sourceFile": "coordination/fallback_strategy.yaml",
@@ -4955,13 +5080,14 @@
     },
     {
       "name": "get_agent_status",
-      "version": "1.0.0",
-      "description": "Get status of a specific agent",
+      "version": "1.1.0",
+      "description": "Get status, active tasks, resource usage, and metrics for one or all registered agents",
       "category": "coordination",
       "keywords": [
-        "get",
+        "status",
         "agent",
-        "status"
+        "monitor",
+        "health"
       ],
       "priority": 2,
       "execution": {
@@ -4980,25 +5106,12 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
+          "agentName": {
             "type": "string",
-            "description": "Task description"
-          },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+            "description": "Optional agent name to inspect (omit or pass \"all\" to inspect all registered agents)"
           }
         },
-        "required": [
-          "task"
-        ]
+        "required": []
       },
       "sample_usages": [],
       "relationships": {
@@ -5018,17 +5131,16 @@
           "coordination",
           "important"
         ],
-        "complexity": "moderate",
+        "complexity": "simple",
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "agent_not_found": "Returns error if the specified agentName does not match any registered agent"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether agent status lookup succeeded",
+        "status": "object - Single agent status when agentName is specified",
+        "agents": "object - Map of agent statuses when agentName is omitted or \"all\""
       },
       "source": "app_registry",
       "sourceFile": "coordination/get_agent_status.yaml",
@@ -5040,14 +5152,14 @@
     },
     {
       "name": "get_workflow_status",
-      "version": "1.0.0",
-      "description": "Get current status of a workflow execution",
+      "version": "1.1.0",
+      "description": "Inspect the current status, progress, and error state of a workflow",
       "category": "coordination",
       "keywords": [
-        "get",
-        "workflow",
         "status",
-        "execution"
+        "workflow",
+        "progress",
+        "monitor"
       ],
       "priority": 2,
       "execution": {
@@ -5066,29 +5178,20 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
+          "workflowId": {
             "type": "string",
-            "description": "Task description"
-          },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+            "description": "Identifier of the workflow to inspect"
           }
         },
         "required": [
-          "task"
+          "workflowId"
         ]
       },
       "sample_usages": [],
       "relationships": {
-        "depends_on": [],
+        "depends_on": [
+          "create_workflow"
+        ],
         "conflicts_with": [],
         "enhances": [],
         "alternatives": [],
@@ -5104,17 +5207,15 @@
           "coordination",
           "important"
         ],
-        "complexity": "moderate",
+        "complexity": "simple",
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "workflow_not_found": "Returns error if workflowId is unknown"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether the workflow was found",
+        "status": "object - Workflow state, step count, completedSteps, timestamps, and error if any"
       },
       "source": "app_registry",
       "sourceFile": "coordination/get_workflow_status.yaml",
@@ -5126,14 +5227,14 @@
     },
     {
       "name": "handle_error",
-      "version": "1.0.0",
-      "description": "Handle errors in task execution",
+      "version": "1.1.0",
+      "description": "Classify a task error and recommend a recovery strategy without executing retries",
       "category": "coordination",
       "keywords": [
         "handle",
         "error",
-        "execution",
-        "task"
+        "recovery",
+        "diagnose"
       ],
       "priority": 2,
       "execution": {
@@ -5152,24 +5253,19 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
+          "error": {
             "type": "string",
-            "description": "Task description"
+            "description": "Error message or failure summary to evaluate"
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "retryCount": {
+            "type": "integer",
+            "description": "Number of retry attempts already performed",
+            "minimum": 0,
+            "default": 0
           }
         },
         "required": [
-          "task"
+          "error"
         ]
       },
       "sample_usages": [],
@@ -5179,7 +5275,10 @@
         "enhances": [],
         "alternatives": [],
         "prerequisites": [],
-        "follow_up": []
+        "follow_up": [
+          "retry_failed_task",
+          "fallback_strategy"
+        ]
       },
       "metadata": {
         "usage_count": 0,
@@ -5190,17 +5289,17 @@
           "coordination",
           "important"
         ],
-        "complexity": "moderate",
+        "complexity": "simple",
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "missing_error": "Returns error if error details are empty"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether error classification succeeded",
+        "executed": "boolean - Always false (advisory only)",
+        "recoveryStrategy": "string - Recommended action (\"retry\" or \"review\")",
+        "message": "string - Normalized error message"
       },
       "source": "app_registry",
       "sourceFile": "coordination/handle_error.yaml",
@@ -5212,14 +5311,15 @@
     },
     {
       "name": "integrate_results",
-      "version": "1.0.0",
-      "description": "Integrate results from multiple subtasks",
+      "version": "1.1.0",
+      "description": "Merge and summarize results from multiple agent subtasks ordered by priority",
       "category": "coordination",
       "keywords": [
         "integrate",
         "results",
-        "subtasks",
-        "multiple"
+        "combine",
+        "merge",
+        "agents"
       ],
       "priority": 2,
       "execution": {
@@ -5238,24 +5338,34 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
-            "type": "string",
-            "description": "Task description"
-          },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "results": {
+            "type": "array",
+            "description": "Subtask result objects to integrate",
+            "items": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "description": "Whether the subtask succeeded"
+                },
+                "data": {
+                  "type": "object",
+                  "description": "Result payload to merge"
+                },
+                "error": {
+                  "type": "string",
+                  "description": "Error message if the subtask failed"
+                },
+                "priority": {
+                  "type": "number",
+                  "description": "Optional numeric priority for merge ordering"
+                }
+              }
+            }
           }
         },
         "required": [
-          "task"
+          "results"
         ]
       },
       "sample_usages": [],
@@ -5280,13 +5390,12 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "invalid_results": "Returns error if results is not an array"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - True only when all input results succeeded",
+        "integratedResult": "object - Merged data, metadata counts, and optional warnings",
+        "error": "string - Combined error messages when any subtask failed"
       },
       "source": "app_registry",
       "sourceFile": "coordination/integrate_results.yaml",
@@ -5298,8 +5407,8 @@
     },
     {
       "name": "optimize_execution",
-      "version": "1.0.0",
-      "description": "Optimize execution strategy for better performance",
+      "version": "1.1.0",
+      "description": "Recommend optimized tool parameters and execution path using MemorySystem context",
       "category": "coordination",
       "keywords": [
         "optimize",
@@ -5325,19 +5434,32 @@
             "default": "default"
           },
           "task": {
-            "type": "string",
-            "description": "Task description"
+            "type": "object",
+            "description": "Tool task to inspect and optimize",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Tool name"
+              },
+              "parameters": {
+                "type": "object",
+                "description": "Proposed tool parameters",
+                "default": {}
+              }
+            },
+            "required": [
+              "type"
+            ]
           },
-          "priority": {
+          "optimizationLevel": {
             "type": "string",
-            "description": "Task priority",
+            "description": "Desired optimization intensity",
             "enum": [
               "low",
-              "normal",
-              "high",
-              "urgent"
+              "medium",
+              "high"
             ],
-            "default": "normal"
+            "default": "medium"
           }
         },
         "required": [
@@ -5366,13 +5488,11 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "missing_task": "Returns error if task object is missing"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether optimization completed",
+        "optimization": "object - Original parameters, optimizedParameters, executionPath, and optimizationLevel"
       },
       "source": "app_registry",
       "sourceFile": "coordination/optimize_execution.yaml",
@@ -5384,20 +5504,21 @@
     },
     {
       "name": "parallel_execution",
-      "version": "1.0.0",
-      "description": "Execute multiple tasks in parallel",
+      "version": "1.1.0",
+      "description": "Execute multiple validated retrieval tool tasks in parallel batches with bounded concurrency",
       "category": "coordination",
       "keywords": [
         "parallel",
         "execution",
         "multiple",
-        "tasks"
+        "tasks",
+        "batch"
       ],
       "priority": 2,
       "execution": {
         "type": "client",
         "timeout": 60000,
-        "retries": 2,
+        "retries": 1,
         "requires_auth": false,
         "requires_data": false,
         "requires_network": false
@@ -5410,24 +5531,41 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
-            "type": "string",
-            "description": "Task description"
+          "tasks": {
+            "type": "array",
+            "description": "Non-empty list of tool tasks to execute in parallel batches",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "description": "Tool name to execute"
+                },
+                "parameters": {
+                  "type": "object",
+                  "description": "Tool arguments",
+                  "default": {}
+                },
+                "agent": {
+                  "type": "string",
+                  "description": "Optional specialist agent name or \"auto\""
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "maxConcurrency": {
+            "type": "integer",
+            "description": "Maximum tasks executed simultaneously per batch (1 to 16)",
+            "minimum": 1,
+            "maximum": 16,
+            "default": 5
           }
         },
         "required": [
-          "task"
+          "tasks"
         ]
       },
       "sample_usages": [],
@@ -5437,7 +5575,9 @@
         "enhances": [],
         "alternatives": [],
         "prerequisites": [],
-        "follow_up": []
+        "follow_up": [
+          "integrate_results"
+        ]
       },
       "metadata": {
         "usage_count": 0,
@@ -5452,13 +5592,13 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "invalid_batch": "Returns error if tasks is empty or maxConcurrency is outside 1..16",
+        "partial_failure": "Returns success false with successful and failed task lists when any task fails"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - True only when all tasks succeeded",
+        "error": "string - Summary error count when one or more tasks failed",
+        "results": "object - Contains successful, failed, total, and successRate"
       },
       "source": "app_registry",
       "sourceFile": "coordination/parallel_execution.yaml",
@@ -5470,20 +5610,20 @@
     },
     {
       "name": "retry_failed_task",
-      "version": "1.0.0",
-      "description": "Retry a failed task with different parameters",
+      "version": "1.1.0",
+      "description": "Retry a retrieval tool task with bounded linear backoff and cancellation support",
       "category": "coordination",
       "keywords": [
         "retry",
         "failed",
         "task",
-        "parameters"
+        "backoff"
       ],
       "priority": 2,
       "execution": {
         "type": "client",
         "timeout": 60000,
-        "retries": 2,
+        "retries": 1,
         "requires_auth": false,
         "requires_data": false,
         "requires_network": false
@@ -5497,19 +5637,40 @@
             "default": "default"
           },
           "task": {
-            "type": "string",
-            "description": "Task description"
+            "type": "object",
+            "description": "Tool task to execute and retry on failure",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Retrieval tool name to invoke"
+              },
+              "parameters": {
+                "type": "object",
+                "description": "Arguments passed to the tool",
+                "default": {}
+              },
+              "agent": {
+                "type": "string",
+                "description": "Optional specialist agent name or \"auto\""
+              }
+            },
+            "required": [
+              "type"
+            ]
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "maxRetries": {
+            "type": "integer",
+            "description": "Maximum number of attempts (1 to 5)",
+            "minimum": 1,
+            "maximum": 5,
+            "default": 3
+          },
+          "backoffDelay": {
+            "type": "number",
+            "description": "Base linear backoff delay in milliseconds (0 to 5000)",
+            "minimum": 0,
+            "maximum": 5000,
+            "default": 1000
           }
         },
         "required": [
@@ -5538,13 +5699,13 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "invalid_retry_bounds": "Returns error if maxRetries or backoffDelay is outside allowed bounds",
+        "retry_exhausted": "Returns failure after maxRetries attempts or immediately for non-retrieval tools"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether an attempt succeeded",
+        "result": "object - Successful tool output",
+        "attempts": "integer - Total attempts executed"
       },
       "source": "app_registry",
       "sourceFile": "coordination/retry_failed_task.yaml",
@@ -32309,8 +32470,8 @@
     },
     "assign_task_to_agent": {
       "name": "assign_task_to_agent",
-      "version": "1.0.0",
-      "description": "Assign a subtask to a specific agent",
+      "version": "1.1.0",
+      "description": "Dispatch a validated tool subtask to a specific enabled specialist agent",
       "category": "coordination",
       "keywords": [
         "assign",
@@ -32322,7 +32483,7 @@
       "execution": {
         "type": "client",
         "timeout": 60000,
-        "retries": 2,
+        "retries": 1,
         "requires_auth": false,
         "requires_data": false,
         "requires_network": false
@@ -32335,23 +32496,31 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
+          "agentName": {
             "type": "string",
-            "description": "Task description"
+            "description": "Target specialist agent name (e.g. NavigationAgent, AnalysisAgent, DataAgent, ExternalAgent, PluginAgent, DeepResearchAgent)"
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "task": {
+            "type": "object",
+            "description": "Concrete tool invocation to run on the target agent",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Tool name to execute"
+              },
+              "parameters": {
+                "type": "object",
+                "description": "Arguments passed to the tool",
+                "default": {}
+              }
+            },
+            "required": [
+              "type"
+            ]
           }
         },
         "required": [
+          "agentName",
           "task"
         ]
       },
@@ -32377,13 +32546,13 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "agent_unavailable": "Returns error if target agent is disabled, unknown, or cannot execute the tool"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether the agent completed the task",
+        "agent": "string - Target agent name",
+        "task": "string - Executed tool name",
+        "result": "object - Tool execution output"
       },
       "source": "app_registry",
       "sourceFile": "coordination/assign_task_to_agent.yaml",
@@ -32395,14 +32564,15 @@
     },
     "balance_load": {
       "name": "balance_load",
-      "version": "1.0.0",
-      "description": "Balance workload across available agents",
+      "version": "1.1.0",
+      "description": "Evaluate available enabled agents and select the optimal agent for a tool",
       "category": "coordination",
       "keywords": [
         "balance",
         "load",
         "workload",
-        "agents"
+        "agents",
+        "select"
       ],
       "priority": 2,
       "execution": {
@@ -32421,24 +32591,18 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
+          "taskType": {
             "type": "string",
-            "description": "Task description"
+            "description": "Tool name to evaluate across available agents"
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "parameters": {
+            "type": "object",
+            "description": "Optional tool arguments used for capability and resource evaluation",
+            "default": {}
           }
         },
         "required": [
-          "task"
+          "taskType"
         ]
       },
       "sample_usages": [],
@@ -32448,7 +32612,9 @@
         "enhances": [],
         "alternatives": [],
         "prerequisites": [],
-        "follow_up": []
+        "follow_up": [
+          "assign_task_to_agent"
+        ]
       },
       "metadata": {
         "usage_count": 0,
@@ -32459,17 +32625,16 @@
           "coordination",
           "important"
         ],
-        "complexity": "moderate",
+        "complexity": "simple",
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "agent_unavailable": "Returns error if no enabled agent can execute taskType"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether an eligible agent was found",
+        "selectedAgent": "string - Name of the highest-scoring agent",
+        "score": "number - Computed routing score for the selected agent"
       },
       "source": "app_registry",
       "sourceFile": "coordination/balance_load.yaml",
@@ -32481,8 +32646,8 @@
     },
     "cache_strategy": {
       "name": "cache_strategy",
-      "version": "1.0.0",
-      "description": "Implement caching strategy for repeated operations",
+      "version": "1.1.0",
+      "description": "Execute a tool task with bounded result caching strictly for pure, self-contained sequence computations",
       "category": "coordination",
       "keywords": [
         "cache",
@@ -32494,7 +32659,7 @@
       "execution": {
         "type": "client",
         "timeout": 60000,
-        "retries": 2,
+        "retries": 1,
         "requires_auth": false,
         "requires_data": false,
         "requires_network": false
@@ -32508,23 +32673,41 @@
             "default": "default"
           },
           "task": {
-            "type": "string",
-            "description": "Task description"
+            "type": "object",
+            "description": "Tool task to execute (caching only applies to pure sequence computations such as reverse_complement and calculate_gc_content)",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Tool name to execute"
+              },
+              "parameters": {
+                "type": "object",
+                "description": "Tool arguments",
+                "default": {}
+              },
+              "agent": {
+                "type": "string",
+                "description": "Optional specialist agent name or \"auto\""
+              }
+            },
+            "required": [
+              "type"
+            ]
           },
-          "priority": {
+          "cacheKey": {
             "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+            "description": "Cache key namespace for this computation"
+          },
+          "ttl": {
+            "type": "number",
+            "description": "Cache time-to-live in milliseconds",
+            "minimum": 1,
+            "default": 300000
           }
         },
         "required": [
-          "task"
+          "task",
+          "cacheKey"
         ]
       },
       "sample_usages": [],
@@ -32549,13 +32732,12 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "invalid_cache_config": "Returns error if cacheKey is missing or ttl is not a positive number"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether execution or cache retrieval succeeded",
+        "source": "string - \"cache\" or \"execution\"",
+        "result": "object - Cloned cached result or fresh execution output"
       },
       "source": "app_registry",
       "sourceFile": "coordination/cache_strategy.yaml",
@@ -32567,8 +32749,8 @@
     },
     "coordinate_task": {
       "name": "coordinate_task",
-      "version": "1.3.0",
-      "description": "Coordinate complex tasks across multiple AI agents. Decomposes tasks, assigns subtasks to appropriate agents, and integrates results into a coherent response.",
+      "version": "1.4.0",
+      "description": "Coordinate complex tasks across specialist AI agents. Without steps, returns a suggested specialist plan via task decomposition; with concrete steps, creates and executes a validated workflow.",
       "category": "coordination",
       "keywords": [
         "coordinate",
@@ -32593,11 +32775,91 @@
         "properties": {
           "task": {
             "type": "string",
-            "description": "Description of the complex task to coordinate",
+            "description": "Description or name of the task to coordinate",
             "examples": [
-              "Analyze the lacZ gene and find similar proteins",
-              "Generate a synthetic operon with regulatory elements"
+              "Analyze the lacZ gene and inspect GC content",
+              "Inspect current genome state and sequence metadata"
             ]
+          },
+          "steps": {
+            "type": "array",
+            "description": "Optional concrete workflow steps to execute. Omit to decompose the task into suggested specialist tools first.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Unique identifier for the step"
+                },
+                "type": {
+                  "type": "string",
+                  "description": "Tool name to invoke for this step"
+                },
+                "parameters": {
+                  "type": "object",
+                  "description": "Arguments for the tool"
+                },
+                "agent": {
+                  "type": "string",
+                  "description": "Optional specialist agent name or \"auto\""
+                }
+              },
+              "required": [
+                "id",
+                "type"
+              ]
+            }
+          },
+          "dependencies": {
+            "type": "array",
+            "description": "Optional directed dependencies between workflow step IDs",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "Prerequisite step ID"
+                },
+                "to": {
+                  "type": "string",
+                  "description": "Dependent step ID"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ]
+            },
+            "default": []
+          },
+          "parameters": {
+            "type": "object",
+            "description": "Optional shared parameters merged into every workflow step"
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Specific specialist agents to consider when decomposing a task (optional, considers all enabled specialists if empty)",
+            "default": [],
+            "examples": [
+              [
+                "NavigationAgent",
+                "AnalysisAgent"
+              ],
+              [
+                "DataAgent",
+                "ExternalAgent"
+              ]
+            ]
+          },
+          "timeout": {
+            "type": "integer",
+            "description": "Maximum workflow execution time in milliseconds",
+            "default": 30000,
+            "minimum": 1,
+            "maximum": 60000
           },
           "priority": {
             "type": "string",
@@ -32609,47 +32871,6 @@
             ],
             "description": "Task priority level",
             "default": "normal"
-          },
-          "timeout": {
-            "type": "number",
-            "description": "Maximum time to spend on the task (milliseconds)",
-            "default": 30000,
-            "minimum": 5000,
-            "maximum": 300000
-          },
-          "agents": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Specific agents to involve (optional, auto-selects if empty)",
-            "default": [],
-            "examples": [
-              [
-                "sequence",
-                "protein",
-                "database"
-              ],
-              [
-                "analysis",
-                "visualization"
-              ]
-            ]
-          },
-          "parallel_execution": {
-            "type": "boolean",
-            "description": "Whether to execute subtasks in parallel when possible",
-            "default": true
-          },
-          "include_intermediate_results": {
-            "type": "boolean",
-            "description": "Whether to include intermediate results in the response",
-            "default": false
-          },
-          "error_recovery": {
-            "type": "boolean",
-            "description": "Whether to attempt error recovery for failed subtasks",
-            "default": true
           },
           "clientId": {
             "type": "string",
@@ -32663,28 +32884,16 @@
       },
       "sample_usages": [
         {
-          "user_query": "Analyze the lacZ gene and find similar proteins in other organisms",
-          "tool_call": "coordinate_task(task='Analyze the lacZ gene and find similar proteins in other organisms', priority='high', parallel_execution=true)",
-          "thought": "This requires sequence analysis, database search, and protein comparison across multiple agents",
-          "expected_result": "Coordinated analysis involving sequence retrieval, BLAST search, and protein structure analysis"
+          "user_query": "Plan which agents should analyze the lacZ gene sequence and annotations",
+          "tool_call": "coordinate_task(task='Analyze the lacZ gene sequence and annotations', agents=['AnalysisAgent', 'DataAgent'])",
+          "thought": "Decompose the request into candidate specialist tools before supplying concrete arguments",
+          "expected_result": "Suggested subtasks mapped to enabled specialist agents"
         },
         {
-          "user_query": "Generate a synthetic operon with regulatory elements",
-          "tool_call": "coordinate_task(task='Generate a synthetic operon with regulatory elements', agents=['sequence'], timeout=60000)",
-          "thought": "This requires sequence analysis agents working together",
-          "expected_result": "Synthetic operon with promoter, genes, and terminator elements"
-        },
-        {
-          "user_query": "Compare two genomes and identify unique genes",
-          "tool_call": "coordinate_task(task='Compare two genomes and identify unique genes', parallel_execution=true, include_intermediate_results=true)",
-          "thought": "This requires multiple sequence analysis and comparison operations",
-          "expected_result": "Comprehensive genome comparison with unique gene identification"
-        },
-        {
-          "user_query": "Design a CRISPR system for gene editing",
-          "tool_call": "coordinate_task(task='Design a CRISPR system for gene editing', agents=['protein'], error_recovery=true)",
-          "thought": "This requires protein structure analysis for CRISPR design",
-          "expected_result": "Complete CRISPR system design with guide RNAs and Cas protein selection"
+          "user_query": "Run a two-step read-only workflow to fetch state and calculate GC content",
+          "tool_call": "coordinate_task(task='Inspect state and GC content', steps=[{'id':'s1','type':'get_current_state'},{'id':'s2','type':'calculate_gc_content','parameters':{'sequence':'ATGCGC'}}], dependencies=[{'from':'s1','to':'s2'}])",
+          "thought": "Execute a validated DAG workflow across specialist agents",
+          "expected_result": "Workflow execution results in topological order"
         }
       ],
       "relationships": {
@@ -32717,23 +32926,17 @@
         "usage_pattern": "occasional"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed into subtasks",
-        "agent_unavailable": "Returns error if required agents are not available",
-        "execution_timeout": "Returns error if task execution exceeds timeout",
-        "integration_failed": "Returns error if results cannot be integrated",
-        "partial_failure": "Returns partial results if some subtasks fail"
+        "task_decomposition_failed": "Returns error if no enabled specialist matches the task",
+        "agent_unavailable": "Returns error if required specialist agents are disabled or unavailable",
+        "execution_timeout": "Aborts workflow and throws TimeoutError if execution exceeds timeout",
+        "cyclic_dependencies": "Returns error if workflow dependencies contain a cycle"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this coordinated task",
-        "subtasks": "array - List of subtasks that were executed",
-        "results": "object - Integrated results from all subtasks",
-        "execution_time": "number - Total execution time in milliseconds",
-        "agents_used": "array - List of agents that participated",
-        "success_rate": "number - Percentage of subtasks that succeeded",
-        "errors": "array - List of any errors encountered",
-        "intermediate_results": "array - Intermediate results (if requested)",
-        "workflow_status": "string - Current status of the workflow"
+        "success": "boolean - Whether planning or workflow coordination succeeded",
+        "executed": "boolean - False when returning a decomposition plan without steps",
+        "subtasks": "array - Suggested specialist tool steps when decomposing",
+        "workflowId": "string - Workflow ID when steps were executed",
+        "result": "object - Workflow execution results and timing when steps were executed"
       },
       "source": "app_registry",
       "sourceFile": "coordination/coordinate_task.yaml",
@@ -32745,14 +32948,14 @@
     },
     "create_workflow": {
       "name": "create_workflow",
-      "version": "1.0.0",
-      "description": "Create a workflow for complex analysis",
+      "version": "1.1.0",
+      "description": "Create and topologically validate a multi-step agent workflow",
       "category": "coordination",
       "keywords": [
         "create",
         "workflow",
-        "analysis",
-        "complex"
+        "multi-step",
+        "dag"
       ],
       "priority": 2,
       "execution": {
@@ -32771,24 +32974,65 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
+          "name": {
             "type": "string",
-            "description": "Task description"
+            "description": "Human-readable name for the workflow"
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "steps": {
+            "type": "array",
+            "description": "Non-empty list of workflow tool steps",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Unique step identifier"
+                },
+                "type": {
+                  "type": "string",
+                  "description": "Tool name to execute in this step"
+                },
+                "parameters": {
+                  "type": "object",
+                  "description": "Tool arguments for this step"
+                },
+                "agent": {
+                  "type": "string",
+                  "description": "Optional specialist agent name or \"auto\""
+                }
+              },
+              "required": [
+                "id",
+                "type"
+              ]
+            }
+          },
+          "dependencies": {
+            "type": "array",
+            "description": "Optional prerequisite edges between step IDs",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "Prerequisite step ID"
+                },
+                "to": {
+                  "type": "string",
+                  "description": "Dependent step ID"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ]
+            },
+            "default": []
           }
         },
         "required": [
-          "task"
+          "name",
+          "steps"
         ]
       },
       "sample_usages": [],
@@ -32798,7 +33042,10 @@
         "enhances": [],
         "alternatives": [],
         "prerequisites": [],
-        "follow_up": []
+        "follow_up": [
+          "execute_workflow",
+          "get_workflow_status"
+        ]
       },
       "metadata": {
         "usage_count": 0,
@@ -32813,13 +33060,11 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "invalid_workflow": "Returns error if step IDs are duplicated, dependencies reference unknown steps, or a cycle exists"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether the workflow was created",
+        "workflow": "object - Created workflow metadata including id, name, topologically ordered steps, and status"
       },
       "source": "app_registry",
       "sourceFile": "coordination/create_workflow.yaml",
@@ -32831,14 +33076,15 @@
     },
     "decompose_task": {
       "name": "decompose_task",
-      "version": "1.0.0",
-      "description": "Decompose a complex task into subtasks",
+      "version": "1.1.0",
+      "description": "Decompose a task description into candidate specialist tool subtasks without executing side effects",
       "category": "coordination",
       "keywords": [
         "decompose",
         "task",
+        "complex",
         "subtasks",
-        "complex"
+        "plan"
       ],
       "priority": 2,
       "execution": {
@@ -32859,18 +33105,15 @@
           },
           "task": {
             "type": "string",
-            "description": "Task description"
+            "description": "Natural-language description of the task to decompose"
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional list of specialist agent names to restrict tool matching",
+            "default": []
           }
         },
         "required": [
@@ -32884,7 +33127,10 @@
         "enhances": [],
         "alternatives": [],
         "prerequisites": [],
-        "follow_up": []
+        "follow_up": [
+          "create_workflow",
+          "coordinate_task"
+        ]
       },
       "metadata": {
         "usage_count": 0,
@@ -32899,13 +33145,13 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "task_decomposition_failed": "Returns error if task description is missing or no enabled specialist matches"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether candidate subtasks were identified",
+        "executed": "boolean - Always false (planning only)",
+        "task": "string - Original task description",
+        "subtasks": "array - Candidate tool steps with assigned specialist agent names"
       },
       "source": "app_registry",
       "sourceFile": "coordination/decompose_task.yaml",
@@ -32917,19 +33163,20 @@
     },
     "execute_workflow": {
       "name": "execute_workflow",
-      "version": "1.0.0",
-      "description": "Execute a predefined workflow",
+      "version": "1.1.0",
+      "description": "Execute a previously created multi-step workflow with preflight validation, timeout, and cancellation support",
       "category": "coordination",
       "keywords": [
         "execute",
         "workflow",
-        "predefined"
+        "run",
+        "multi-step"
       ],
       "priority": 2,
       "execution": {
         "type": "client",
         "timeout": 60000,
-        "retries": 2,
+        "retries": 1,
         "requires_auth": false,
         "requires_data": false,
         "requires_network": false
@@ -32942,34 +33189,41 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
+          "workflowId": {
             "type": "string",
-            "description": "Task description"
+            "description": "Identifier of the workflow created by create_workflow"
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "parameters": {
+            "type": "object",
+            "description": "Optional shared base parameters merged into every workflow step",
+            "default": {}
+          },
+          "timeout": {
+            "type": "integer",
+            "description": "Maximum execution duration in milliseconds (1 to 60000)",
+            "minimum": 1,
+            "maximum": 60000,
+            "default": 60000
           }
         },
         "required": [
-          "task"
+          "workflowId"
         ]
       },
       "sample_usages": [],
       "relationships": {
-        "depends_on": [],
+        "depends_on": [
+          "create_workflow"
+        ],
         "conflicts_with": [],
         "enhances": [],
         "alternatives": [],
-        "prerequisites": [],
-        "follow_up": []
+        "prerequisites": [
+          "create_workflow"
+        ],
+        "follow_up": [
+          "get_workflow_status"
+        ]
       },
       "metadata": {
         "usage_count": 0,
@@ -32984,13 +33238,13 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "workflow_not_found": "Returns error if workflowId does not exist or is already running",
+        "execution_timeout": "Throws TimeoutError if workflow execution exceeds timeout"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether all workflow steps succeeded",
+        "workflowId": "string - Executed workflow identifier",
+        "result": "object - Ordered step results and total executionTime"
       },
       "source": "app_registry",
       "sourceFile": "coordination/execute_workflow.yaml",
@@ -33002,20 +33256,20 @@
     },
     "fallback_strategy": {
       "name": "fallback_strategy",
-      "version": "1.0.0",
-      "description": "Implement fallback strategy for failed tasks",
+      "version": "1.1.0",
+      "description": "Execute a primary tool task and sequentially try fallback tool tasks if earlier tasks fail",
       "category": "coordination",
       "keywords": [
         "fallback",
         "strategy",
-        "failed",
-        "tasks"
+        "recovery",
+        "alternative"
       ],
       "priority": 2,
       "execution": {
         "type": "client",
         "timeout": 60000,
-        "retries": 2,
+        "retries": 1,
         "requires_auth": false,
         "requires_data": false,
         "requires_network": false
@@ -33028,24 +33282,57 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
-            "type": "string",
-            "description": "Task description"
+          "primaryTask": {
+            "type": "object",
+            "description": "Primary tool task to attempt first",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Tool name to execute"
+              },
+              "parameters": {
+                "type": "object",
+                "description": "Tool arguments",
+                "default": {}
+              },
+              "agent": {
+                "type": "string",
+                "description": "Optional specialist agent name or \"auto\""
+              }
+            },
+            "required": [
+              "type"
+            ]
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "fallbackTasks": {
+            "type": "array",
+            "description": "Ordered list of fallback tool tasks to try if previous tasks fail",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "description": "Fallback tool name to execute"
+                },
+                "parameters": {
+                  "type": "object",
+                  "description": "Fallback tool arguments",
+                  "default": {}
+                },
+                "agent": {
+                  "type": "string",
+                  "description": "Optional specialist agent name or \"auto\""
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
           }
         },
         "required": [
-          "task"
+          "primaryTask",
+          "fallbackTasks"
         ]
       },
       "sample_usages": [],
@@ -33070,13 +33357,12 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "all_failed": "Returns combined error messages if primaryTask and all fallbackTasks fail"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether primary or any fallback task succeeded",
+        "strategy": "string - \"primary\" or \"fallback\"",
+        "result": "object - Successful task output"
       },
       "source": "app_registry",
       "sourceFile": "coordination/fallback_strategy.yaml",
@@ -33088,13 +33374,14 @@
     },
     "get_agent_status": {
       "name": "get_agent_status",
-      "version": "1.0.0",
-      "description": "Get status of a specific agent",
+      "version": "1.1.0",
+      "description": "Get status, active tasks, resource usage, and metrics for one or all registered agents",
       "category": "coordination",
       "keywords": [
-        "get",
+        "status",
         "agent",
-        "status"
+        "monitor",
+        "health"
       ],
       "priority": 2,
       "execution": {
@@ -33113,25 +33400,12 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
+          "agentName": {
             "type": "string",
-            "description": "Task description"
-          },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+            "description": "Optional agent name to inspect (omit or pass \"all\" to inspect all registered agents)"
           }
         },
-        "required": [
-          "task"
-        ]
+        "required": []
       },
       "sample_usages": [],
       "relationships": {
@@ -33151,17 +33425,16 @@
           "coordination",
           "important"
         ],
-        "complexity": "moderate",
+        "complexity": "simple",
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "agent_not_found": "Returns error if the specified agentName does not match any registered agent"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether agent status lookup succeeded",
+        "status": "object - Single agent status when agentName is specified",
+        "agents": "object - Map of agent statuses when agentName is omitted or \"all\""
       },
       "source": "app_registry",
       "sourceFile": "coordination/get_agent_status.yaml",
@@ -33173,14 +33446,14 @@
     },
     "get_workflow_status": {
       "name": "get_workflow_status",
-      "version": "1.0.0",
-      "description": "Get current status of a workflow execution",
+      "version": "1.1.0",
+      "description": "Inspect the current status, progress, and error state of a workflow",
       "category": "coordination",
       "keywords": [
-        "get",
-        "workflow",
         "status",
-        "execution"
+        "workflow",
+        "progress",
+        "monitor"
       ],
       "priority": 2,
       "execution": {
@@ -33199,29 +33472,20 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
+          "workflowId": {
             "type": "string",
-            "description": "Task description"
-          },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+            "description": "Identifier of the workflow to inspect"
           }
         },
         "required": [
-          "task"
+          "workflowId"
         ]
       },
       "sample_usages": [],
       "relationships": {
-        "depends_on": [],
+        "depends_on": [
+          "create_workflow"
+        ],
         "conflicts_with": [],
         "enhances": [],
         "alternatives": [],
@@ -33237,17 +33501,15 @@
           "coordination",
           "important"
         ],
-        "complexity": "moderate",
+        "complexity": "simple",
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "workflow_not_found": "Returns error if workflowId is unknown"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether the workflow was found",
+        "status": "object - Workflow state, step count, completedSteps, timestamps, and error if any"
       },
       "source": "app_registry",
       "sourceFile": "coordination/get_workflow_status.yaml",
@@ -33259,14 +33521,14 @@
     },
     "handle_error": {
       "name": "handle_error",
-      "version": "1.0.0",
-      "description": "Handle errors in task execution",
+      "version": "1.1.0",
+      "description": "Classify a task error and recommend a recovery strategy without executing retries",
       "category": "coordination",
       "keywords": [
         "handle",
         "error",
-        "execution",
-        "task"
+        "recovery",
+        "diagnose"
       ],
       "priority": 2,
       "execution": {
@@ -33285,24 +33547,19 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
+          "error": {
             "type": "string",
-            "description": "Task description"
+            "description": "Error message or failure summary to evaluate"
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "retryCount": {
+            "type": "integer",
+            "description": "Number of retry attempts already performed",
+            "minimum": 0,
+            "default": 0
           }
         },
         "required": [
-          "task"
+          "error"
         ]
       },
       "sample_usages": [],
@@ -33312,7 +33569,10 @@
         "enhances": [],
         "alternatives": [],
         "prerequisites": [],
-        "follow_up": []
+        "follow_up": [
+          "retry_failed_task",
+          "fallback_strategy"
+        ]
       },
       "metadata": {
         "usage_count": 0,
@@ -33323,17 +33583,17 @@
           "coordination",
           "important"
         ],
-        "complexity": "moderate",
+        "complexity": "simple",
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "missing_error": "Returns error if error details are empty"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether error classification succeeded",
+        "executed": "boolean - Always false (advisory only)",
+        "recoveryStrategy": "string - Recommended action (\"retry\" or \"review\")",
+        "message": "string - Normalized error message"
       },
       "source": "app_registry",
       "sourceFile": "coordination/handle_error.yaml",
@@ -33345,14 +33605,15 @@
     },
     "integrate_results": {
       "name": "integrate_results",
-      "version": "1.0.0",
-      "description": "Integrate results from multiple subtasks",
+      "version": "1.1.0",
+      "description": "Merge and summarize results from multiple agent subtasks ordered by priority",
       "category": "coordination",
       "keywords": [
         "integrate",
         "results",
-        "subtasks",
-        "multiple"
+        "combine",
+        "merge",
+        "agents"
       ],
       "priority": 2,
       "execution": {
@@ -33371,24 +33632,34 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
-            "type": "string",
-            "description": "Task description"
-          },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "results": {
+            "type": "array",
+            "description": "Subtask result objects to integrate",
+            "items": {
+              "type": "object",
+              "properties": {
+                "success": {
+                  "type": "boolean",
+                  "description": "Whether the subtask succeeded"
+                },
+                "data": {
+                  "type": "object",
+                  "description": "Result payload to merge"
+                },
+                "error": {
+                  "type": "string",
+                  "description": "Error message if the subtask failed"
+                },
+                "priority": {
+                  "type": "number",
+                  "description": "Optional numeric priority for merge ordering"
+                }
+              }
+            }
           }
         },
         "required": [
-          "task"
+          "results"
         ]
       },
       "sample_usages": [],
@@ -33413,13 +33684,12 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "invalid_results": "Returns error if results is not an array"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - True only when all input results succeeded",
+        "integratedResult": "object - Merged data, metadata counts, and optional warnings",
+        "error": "string - Combined error messages when any subtask failed"
       },
       "source": "app_registry",
       "sourceFile": "coordination/integrate_results.yaml",
@@ -33431,8 +33701,8 @@
     },
     "optimize_execution": {
       "name": "optimize_execution",
-      "version": "1.0.0",
-      "description": "Optimize execution strategy for better performance",
+      "version": "1.1.0",
+      "description": "Recommend optimized tool parameters and execution path using MemorySystem context",
       "category": "coordination",
       "keywords": [
         "optimize",
@@ -33458,19 +33728,32 @@
             "default": "default"
           },
           "task": {
-            "type": "string",
-            "description": "Task description"
+            "type": "object",
+            "description": "Tool task to inspect and optimize",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Tool name"
+              },
+              "parameters": {
+                "type": "object",
+                "description": "Proposed tool parameters",
+                "default": {}
+              }
+            },
+            "required": [
+              "type"
+            ]
           },
-          "priority": {
+          "optimizationLevel": {
             "type": "string",
-            "description": "Task priority",
+            "description": "Desired optimization intensity",
             "enum": [
               "low",
-              "normal",
-              "high",
-              "urgent"
+              "medium",
+              "high"
             ],
-            "default": "normal"
+            "default": "medium"
           }
         },
         "required": [
@@ -33499,13 +33782,11 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "missing_task": "Returns error if task object is missing"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether optimization completed",
+        "optimization": "object - Original parameters, optimizedParameters, executionPath, and optimizationLevel"
       },
       "source": "app_registry",
       "sourceFile": "coordination/optimize_execution.yaml",
@@ -33517,20 +33798,21 @@
     },
     "parallel_execution": {
       "name": "parallel_execution",
-      "version": "1.0.0",
-      "description": "Execute multiple tasks in parallel",
+      "version": "1.1.0",
+      "description": "Execute multiple validated retrieval tool tasks in parallel batches with bounded concurrency",
       "category": "coordination",
       "keywords": [
         "parallel",
         "execution",
         "multiple",
-        "tasks"
+        "tasks",
+        "batch"
       ],
       "priority": 2,
       "execution": {
         "type": "client",
         "timeout": 60000,
-        "retries": 2,
+        "retries": 1,
         "requires_auth": false,
         "requires_data": false,
         "requires_network": false
@@ -33543,24 +33825,41 @@
             "description": "Browser client ID for multi-window support",
             "default": "default"
           },
-          "task": {
-            "type": "string",
-            "description": "Task description"
+          "tasks": {
+            "type": "array",
+            "description": "Non-empty list of tool tasks to execute in parallel batches",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "description": "Tool name to execute"
+                },
+                "parameters": {
+                  "type": "object",
+                  "description": "Tool arguments",
+                  "default": {}
+                },
+                "agent": {
+                  "type": "string",
+                  "description": "Optional specialist agent name or \"auto\""
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "maxConcurrency": {
+            "type": "integer",
+            "description": "Maximum tasks executed simultaneously per batch (1 to 16)",
+            "minimum": 1,
+            "maximum": 16,
+            "default": 5
           }
         },
         "required": [
-          "task"
+          "tasks"
         ]
       },
       "sample_usages": [],
@@ -33570,7 +33869,9 @@
         "enhances": [],
         "alternatives": [],
         "prerequisites": [],
-        "follow_up": []
+        "follow_up": [
+          "integrate_results"
+        ]
       },
       "metadata": {
         "usage_count": 0,
@@ -33585,13 +33886,13 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "invalid_batch": "Returns error if tasks is empty or maxConcurrency is outside 1..16",
+        "partial_failure": "Returns success false with successful and failed task lists when any task fails"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - True only when all tasks succeeded",
+        "error": "string - Summary error count when one or more tasks failed",
+        "results": "object - Contains successful, failed, total, and successRate"
       },
       "source": "app_registry",
       "sourceFile": "coordination/parallel_execution.yaml",
@@ -33603,20 +33904,20 @@
     },
     "retry_failed_task": {
       "name": "retry_failed_task",
-      "version": "1.0.0",
-      "description": "Retry a failed task with different parameters",
+      "version": "1.1.0",
+      "description": "Retry a retrieval tool task with bounded linear backoff and cancellation support",
       "category": "coordination",
       "keywords": [
         "retry",
         "failed",
         "task",
-        "parameters"
+        "backoff"
       ],
       "priority": 2,
       "execution": {
         "type": "client",
         "timeout": 60000,
-        "retries": 2,
+        "retries": 1,
         "requires_auth": false,
         "requires_data": false,
         "requires_network": false
@@ -33630,19 +33931,40 @@
             "default": "default"
           },
           "task": {
-            "type": "string",
-            "description": "Task description"
+            "type": "object",
+            "description": "Tool task to execute and retry on failure",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Retrieval tool name to invoke"
+              },
+              "parameters": {
+                "type": "object",
+                "description": "Arguments passed to the tool",
+                "default": {}
+              },
+              "agent": {
+                "type": "string",
+                "description": "Optional specialist agent name or \"auto\""
+              }
+            },
+            "required": [
+              "type"
+            ]
           },
-          "priority": {
-            "type": "string",
-            "description": "Task priority",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ],
-            "default": "normal"
+          "maxRetries": {
+            "type": "integer",
+            "description": "Maximum number of attempts (1 to 5)",
+            "minimum": 1,
+            "maximum": 5,
+            "default": 3
+          },
+          "backoffDelay": {
+            "type": "number",
+            "description": "Base linear backoff delay in milliseconds (0 to 5000)",
+            "minimum": 0,
+            "maximum": 5000,
+            "default": 1000
           }
         },
         "required": [
@@ -33671,13 +33993,13 @@
         "usage_pattern": "common"
       },
       "error_handling": {
-        "task_decomposition_failed": "Returns error if task cannot be decomposed",
-        "agent_unavailable": "Returns error if required agent is unavailable"
+        "invalid_retry_bounds": "Returns error if maxRetries or backoffDelay is outside allowed bounds",
+        "retry_exhausted": "Returns failure after maxRetries attempts or immediately for non-retrieval tools"
       },
       "returns": {
-        "success": "boolean - Whether coordination was successful",
-        "task_id": "string - Unique identifier for this task",
-        "results": "object - Integrated results from all subtasks"
+        "success": "boolean - Whether an attempt succeeded",
+        "result": "object - Successful tool output",
+        "attempts": "integer - Total attempts executed"
       },
       "source": "app_registry",
       "sourceFile": "coordination/retry_failed_task.yaml",

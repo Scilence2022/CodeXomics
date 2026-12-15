@@ -193,6 +193,8 @@ class AgentActivityView {
       'Network Agent': '🌐',
       'External Agent': '🔗',
       'Plugin Agent': '🔌',
+      'Deep Research Agent': '🔬',
+      'Coordinator Agent': '🎯',
     };
     return agentIcons[agentName] || '🤖';
   }
@@ -213,126 +215,16 @@ class AgentActivityView {
   /**
    * Determine the responsible agent from the tool name
    */
-  static getAgentForTool(toolName) {
-    const toolAgentMap = {
-      // Navigation Agent - navigation and positioning
-      navigate_to_position: 'Navigation Agent',
-      open_new_view: 'Navigation Agent',
-      scroll_left: 'Navigation Agent',
-      scroll_right: 'Navigation Agent',
-      zoom_in: 'Navigation Agent',
-      zoom_out: 'Navigation Agent',
-      zoom_to_gene: 'Navigation Agent',
-      bookmark_position: 'Navigation Agent',
-      get_bookmarks: 'Navigation Agent',
-      save_view_state: 'Navigation Agent',
-      restore_view_state: 'Navigation Agent',
-      get_current_state: 'Navigation Agent',
-      get_current_region: 'Navigation Agent',
-      jump_to_gene: 'Navigation Agent',
-      select_gene: 'Navigation Agent',
-      select_sequence_region: 'Navigation Agent',
-
-      // Analysis Agent - data analysis and statistics
-      compare_regions: 'Analysis Agent',
-      codon_usage_analysis: 'Analysis Agent',
-      analyze_codon_usage: 'Analysis Agent',
-      calculate_entropy: 'Analysis Agent',
-      calculate_melting_temp: 'Analysis Agent',
-      calculate_molecular_weight: 'Analysis Agent',
-      predict_promoter: 'Analysis Agent',
-      predict_rbs: 'Analysis Agent',
-      predict_terminator: 'Analysis Agent',
-      find_similar_sequences: 'Analysis Agent',
-
-      // Data Agent - data management and export
-      export_data: 'Data Agent',
-      capture_snapshot: 'Data Agent',
-      open_image_file: 'Data Agent',
-      export_region_features: 'Data Agent',
-      get_file_info: 'Data Agent',
-      get_genome_info: 'Data Agent',
-      get_chromosome_list: 'Data Agent',
-      get_track_status: 'Data Agent',
-      add_track: 'Data Agent',
-      add_variant: 'Data Agent',
-
-      // Sequence Agent - sequence analysis
-      get_sequence: 'Sequence Agent',
-      translate_sequence: 'Sequence Agent',
-      translate_dna: 'Sequence Agent',
-      calculate_gc_content: 'Sequence Agent',
-      compute_gc: 'Sequence Agent',
-      calc_region_gc: 'Sequence Agent',
-      reverse_complement: 'Sequence Agent',
-      find_restriction_sites: 'Sequence Agent',
-      virtual_digest: 'Sequence Agent',
-      get_upstream_region: 'Sequence Agent',
-      get_downstream_region: 'Sequence Agent',
-      search_sequence_motif: 'Sequence Agent',
-
-      // Protein Agent - protein-related
-      open_protein_viewer: 'Protein Agent',
-      fetch_protein_structure: 'Protein Agent',
-      search_pdb_structures: 'Protein Agent',
-      get_pdb_details: 'Protein Agent',
-      amino_acid_composition: 'Protein Agent',
-
-      // Network Agent - network and external data
-      blast_search: 'Network Agent',
-      blast_sequence_from_region: 'Network Agent',
-      get_blast_databases: 'Network Agent',
-      batch_blast_search: 'Network Agent',
-      advanced_blast_search: 'Network Agent',
-      show_metabolic_pathway: 'Network Agent',
-      find_pathway_genes: 'Network Agent',
-
-      // External Agent - external tools and APIs
-      search_features: 'External Agent',
-      find_gene_by_name: 'External Agent',
-      find_gene: 'External Agent', // legacy alias
-      search_by_position: 'External Agent',
-      search_motif: 'External Agent',
-      search_pattern: 'External Agent',
-      search_intergenic_regions: 'External Agent',
-      get_nearby_features: 'External Agent',
-      find_intergenic_regions: 'External Agent',
-
-      // Plugin Agent - plugin features
-      get_gene_details: 'Plugin Agent',
-      get_operons: 'Plugin Agent',
-      create_annotation: 'Plugin Agent',
-      add_annotation: 'Plugin Agent',
-      edit_annotation: 'Plugin Agent',
-      delete_annotation: 'Plugin Agent',
-      batch_create_annotations: 'Plugin Agent',
-      merge_annotations: 'Plugin Agent',
-      toggle_track: 'Plugin Agent',
-      toggle_annotation_track: 'Plugin Agent',
-    };
-
-    return toolAgentMap[toolName] || 'System Agent';
+  static getAgentForTool(chat, toolName, parameters = {}) {
+    const agent = chat.agentSystemEnabled && chat.multiAgentSystem?.getAgentForTool(toolName, parameters);
+    return agent ? agent.name.replace(/([a-z])([A-Z])/g, '$1 $2') : 'System Agent';
   }
 
-  /**
-   * Generate the agent's decision reasoning
-   */
   static getAgentReasoning(chat, toolName, parameters) {
-    const agentName = chat.getAgentForTool(toolName);
-
-    const reasoningTemplates = {
-      'Navigation Agent': `This tool requires navigation and positioning capabilities. ${agentName} specializes in spatial operations and view management, making it the optimal choice for coordinate-based tasks.`,
-      'Analysis Agent': `This tool involves data analysis and statistical computation. ${agentName} is designed for analytical operations and pattern recognition, ensuring accurate and efficient processing.`,
-      'Data Agent': `This tool handles data management and export operations. ${agentName} is optimized for file operations and data transformation, providing reliable data handling capabilities.`,
-      'Sequence Agent': `This tool performs sequence analysis and manipulation. ${agentName} is specialized in DNA/RNA sequence processing and bioinformatics algorithms.`,
-      'Protein Agent': `This tool deals with protein structure and function analysis. ${agentName} is designed for structural biology and protein-related computations.`,
-      'Network Agent': `This tool requires external database access and network operations. ${agentName} is optimized for API calls and external data retrieval.`,
-      'External Agent': `This tool involves search and discovery operations. ${agentName} is specialized in information retrieval and pattern matching across datasets.`,
-      'Plugin Agent': `This tool utilizes plugin functionality and annotation systems. ${agentName} is designed to manage plugin integrations and annotation workflows.`,
-      'System Agent': `This tool requires general system operations. ${agentName} provides standard execution capabilities for system-level tasks.`,
-    };
-
-    return reasoningTemplates[agentName] || reasoningTemplates['System Agent'];
+    const agentName = chat.getAgentForTool(toolName, parameters);
+    return agentName === 'System Agent'
+      ? 'No specialized agent selected. Using standard tool dispatch.'
+      : `${agentName} is enabled and supports this tool with the supplied parameters.`;
   }
 }
 

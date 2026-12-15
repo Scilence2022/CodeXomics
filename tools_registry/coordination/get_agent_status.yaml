@@ -1,11 +1,12 @@
 name: get_agent_status
-version: 1.0.0
-description: Get status of a specific agent
+version: 1.1.0
+description: Get status, active tasks, resource usage, and metrics for one or all registered agents
 category: coordination
 keywords:
-  - get
-  - agent
   - status
+  - agent
+  - monitor
+  - health
 priority: 2
 execution:
   type: client
@@ -21,20 +22,10 @@ parameters:
       type: string
       description: Browser client ID for multi-window support
       default: default
-    task:
+    agentName:
       type: string
-      description: Task description
-    priority:
-      type: string
-      description: Task priority
-      enum:
-        - low
-        - normal
-        - high
-        - urgent
-      default: normal
-  required:
-    - task
+      description: Optional agent name to inspect (omit or pass "all" to inspect all registered agents)
+  required: []
 sample_usages: []
 relationships:
   depends_on: []
@@ -51,12 +42,11 @@ metadata:
   tags:
     - coordination
     - important
-  complexity: moderate
+  complexity: simple
   usage_pattern: common
 error_handling:
-  task_decomposition_failed: Returns error if task cannot be decomposed
-  agent_unavailable: Returns error if required agent is unavailable
+  agent_not_found: Returns error if the specified agentName does not match any registered agent
 returns:
-  success: boolean - Whether coordination was successful
-  task_id: string - Unique identifier for this task
-  results: object - Integrated results from all subtasks
+  success: boolean - Whether agent status lookup succeeded
+  status: object - Single agent status when agentName is specified
+  agents: object - Map of agent statuses when agentName is omitted or "all"
