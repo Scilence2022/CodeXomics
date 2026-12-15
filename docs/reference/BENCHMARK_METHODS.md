@@ -10,7 +10,13 @@ The in-app harness captures tool calls and results across the current request's 
 
 ## Test Suite Design
 
-The current source defines 153 Automatic Simple cases and 34 Automatic Complex cases. The simple suite covers operations such as gene search, sequence retrieval, and navigation. The complex suite covers multi-step workflows. Manual cases use a separate human-scored workflow. [Running tests](../user-guides/USER_GUIDE.md#benchmark-testing)
+The current source defines 157 Automatic Simple cases and 36 Automatic Complex cases. The simple suite covers operations such as gene search, sequence retrieval, and navigation. The complex suite covers multi-step workflows. Manual cases use a separate human-scored workflow. [Running tests](../user-guides/USER_GUIDE.md#benchmark-testing)
+
+### Workspace and display management
+
+The six automatic cases in `workspace_display_management` cover Chinese and English display requests, returning to genome tracks, opening the analysis panel, loading a GenBank file in a new tab, and moving that tab. The scorer checks the returned tab ID against both the move argument and the first position in the resulting tab order. The in-app harness reads the display state and checks that the original genome is unchanged before cleanup. Offline runners simulate these operations and report their own harness mode.
+
+Nine manual cases cover unavailable displays, invalid tab IDs, closing and detaching a temporary tab, cancelling close or save dialogs, checking SVG and PNG output, and opening a new genome through to exporting its map. The operator verifies the output files and removes the test copies. The harness closes its temporary tabs after grading.
 
 ## Test Execution Protocol
 

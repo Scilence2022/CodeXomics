@@ -39,6 +39,14 @@ const BLAST_QUERY =
  * resulting behaviour is identical to sending them.
  */
 const GOLDEN_RUNS = {
+  workspace_auto_complex_01: [
+    ['create_genome_tab', { filePath: DIR + 'benchmark-circle.gbk' }],
+    ['list_genome_tabs', {}],
+  ],
+  workspace_auto_complex_02: [
+    ['create_genome_tab', { filePath: DIR + 'benchmark-circle.gbk' }],
+    ['reorder_genome_tabs', { windowId: 'temporary-2', position: 1 }],
+  ],
   file_auto_01: [
     ['load_genome_file', { filePath: DIR + 'ECOLI.gbk' }],
     ['load_reads_file', { filePath: DIR + '1655_C10.sorted.bam' }],
@@ -443,7 +451,7 @@ const evaluator = new StrictAutomaticEvaluator({
 });
 
 async function evaluateRun(test, calls, { failed = false } = {}) {
-  const state = createBenchmarkFixtureState();
+  const state = createBenchmarkFixtureState(test);
   const functionCalls = [];
   const toolExecutions = [];
   for (const [tool_name, parameters] of calls) {

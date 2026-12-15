@@ -48,15 +48,15 @@ function assertCoverage(suite, limit) {
 }
 
 describe('automatic benchmark retrieval gates', () => {
-  it('covers all 153 simple cases at Top-8', () => {
+  it('covers all 157 simple cases at Top-8', () => {
     const { simple } = loadSuites();
-    expect(simple.getTests()).toHaveLength(153);
+    expect(simple.getTests()).toHaveLength(157);
     assertCoverage(simple, 8);
   });
 
-  it('covers every expected step in all 34 complex cases at Top-24', () => {
+  it('covers every expected step in all 36 complex cases at Top-24', () => {
     const { complex } = loadSuites();
-    expect(complex.getTests()).toHaveLength(34);
+    expect(complex.getTests()).toHaveLength(36);
     assertCoverage(complex, 24);
   });
 });

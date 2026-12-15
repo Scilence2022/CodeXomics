@@ -1707,20 +1707,6 @@ class LLMBenchmarkFramework {
       }
     }
 
-    // Check if this is a manual evaluation test
-    if (test.evaluation === 'manual') {
-      console.log(`📋 Manual test detected: ${test.name}`);
-      try {
-        return await this.executeManualTest(test, execution);
-      } finally {
-        // End tracker session for manual tests
-        if (benchmarkSessionId && createdTrackerSessionForTest && this.chatManager.toolExecutionTracker) {
-          this.chatManager.toolExecutionTracker.endSession(benchmarkSessionId);
-          console.log(`🔬 [Benchmark] Ended tracker session for manual test: ${benchmarkSessionId}`);
-        }
-      }
-    }
-
     const setupCleanups = [];
     const context = {
       chatManager: this.chatManager,
@@ -1737,9 +1723,15 @@ class LLMBenchmarkFramework {
     let restoreCallOnly;
 
     try {
-      if (test.setup) {
-        await test.setup(context);
-        context.signal?.throwIfAborted();
+      const workspace = await test.setup?.({ ...context, test });
+      context.signal?.throwIfAborted();
+      if (test.evaluation === 'manual') {
+        const result = await this.executeManualTest(
+          workspace?.fixture ? { ...test, instruction: workspace.instruction } : test,
+          execution
+        );
+        await workspace?.fixture?.verify();
+        return result;
       }
       restoreUnattended =
         typeof window !== 'undefined' && window.BlastManager?.setUnattended
@@ -1797,6 +1789,7 @@ class LLMBenchmarkFramework {
 
       // Parse and analyze the response
       const actualResult = await this.parseTestResponse(llmResponse, test);
+      await workspace?.fixture?.verify();
 
       // Collect enhanced metrics including interaction data
       const metrics = {

@@ -1579,6 +1579,57 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         timeout: 90000,
         evaluator: this.evaluateWorkflowCall.bind(this),
       },
+      {
+        id: 'workspace_auto_complex_01',
+        name: 'Load a GenBank File in an Independent Tab',
+        type: 'workflow',
+        category: 'workspace_display_management',
+        complexity: 'complex',
+        evaluation: 'automatic',
+        instruction: `Open "${this.buildFilePath('benchmark-circle.gbk')}" in a new genome tab, then list all genome tabs`,
+        setup: context =>
+          this.prepareWorkspace(context, { start: 'original', filePath: this.buildFilePath('benchmark-circle.gbk') }),
+        expectedResult: {
+          requireToolOrder: true,
+          verifyResultReferences: true,
+          tool_sequence: ['create_genome_tab', 'list_genome_tabs'],
+          parameters: [{ filePath: this.buildFilePath('benchmark-circle.gbk') }, {}],
+          resultAssertions: [
+            { step: 0, path: 'action', equals: 'loaded' },
+            { step: 1, path: 'tabs.*.windowId', includes: '{create_genome_tab.windowId}' },
+          ],
+        },
+        maxScore: 10,
+        timeout: 90000,
+        evaluator: this.evaluateWorkflowCall.bind(this),
+      },
+      {
+        id: 'workspace_auto_complex_02',
+        name: 'Move the Newly Loaded Tab to First Position',
+        type: 'workflow',
+        category: 'workspace_display_management',
+        complexity: 'complex',
+        evaluation: 'automatic',
+        instruction: `Open "${this.buildFilePath('benchmark-circle.gbk')}" in a new genome tab, then move that new genome tab to position 1`,
+        setup: context =>
+          this.prepareWorkspace(context, { start: 'original', filePath: this.buildFilePath('benchmark-circle.gbk') }),
+        expectedResult: {
+          requireToolOrder: true,
+          verifyResultReferences: true,
+          tool_sequence: ['create_genome_tab', 'reorder_genome_tabs'],
+          parameters: [
+            { filePath: this.buildFilePath('benchmark-circle.gbk') },
+            { windowId: '{create_genome_tab.windowId}', position: 1 },
+          ],
+          resultAssertions: [
+            { step: 0, path: 'action', equals: 'loaded' },
+            { step: 1, path: 'tabs.0.windowId', equals: '{create_genome_tab.windowId}' },
+          ],
+        },
+        maxScore: 10,
+        timeout: 90000,
+        evaluator: this.evaluateWorkflowCall.bind(this),
+      },
     ];
 
     return this.orderTestsForStableExecution(tests);

@@ -46,6 +46,130 @@ class BenchmarkEvaluatorBase {
     }
   }
 
+  // Disposable real tabs keep the benchmark away from the user's genome. Only
+  // IDs returned by our own creates are eligible for mutation or cleanup.
+  async prepareWorkspace({ chatManager: chat, framework, deferCleanup, signal, test }, { start, filePath }) {
+    const manual = test.evaluation === 'manual';
+    const directory =
+      framework.getDefaultWorkingDirectory() || window.benchmarkUI?.getDefaultDirectory?.() || './test_data';
+    filePath ||=
+      this.buildFilePath?.('benchmark-circle.gbk') || directory.replace(/[\\/]$/, '') + '/benchmark-circle.gbk';
+    const before = await chat.listGenomeTabs();
+    const original = before.activeWindowId || before.currentWindowId;
+    if (!before.success || !original) throw new Error('An active genome tab is required.');
+    const existing = new Set(before.tabs.map(tab => tab.windowId));
+    const owned = new Set();
+    const invoke = (channel, id) => window.ipcRenderer.invoke(channel, id);
+    const gateway = async (name, parameters) => {
+      const response = await chat.executeToolViaWorkspaceGateway(name, parameters, { signal });
+      return response?.result ?? response;
+    };
+    const read = async windowId => {
+      const state = await gateway('get_current_state', { windowId, include_tracks: false });
+      if (!state?.displayMode || (state.windowId && state.windowId !== windowId)) {
+        throw new Error('Could not verify the target genome tab.');
+      }
+      return state;
+    };
+    const identity = state =>
+      JSON.stringify([state.currentChromosome, state.sequenceLength, state.loadedFiles, state.displayMode]);
+    const initial = identity(await read(original));
+    let target;
+    let pending;
+    const create = async path => {
+      signal?.throwIfAborted();
+      const tab = await chat.createGenomeTab(path ? { filePath: path } : {});
+      if (tab.windowId && !existing.has(tab.windowId)) owned.add(tab.windowId);
+      if (!tab.success || !owned.has(tab.windowId)) throw new Error(tab.error || 'No temporary tab was created.');
+      target = tab.windowId;
+      signal?.throwIfAborted();
+      if (path && (await read(target)).currentChromosome !== 'BENCHCIRCLE') {
+        throw new Error('Expected benchmark-circle.gbk in the new tab.');
+      }
+      return tab;
+    };
+    if (chat.benchmarkWorkspace) throw new Error('A workspace benchmark is already running.');
+    const fixture = {
+      canClose: id => manual && owned.has(id) && test.expectedResult.tool_name === 'close_genome_tab',
+      async execute(name, params) {
+        signal?.throwIfAborted();
+        const id = params.windowId ?? target;
+        if (name === 'list_genome_tabs') return chat.listGenomeTabs();
+        if (name === 'create_genome_tab') {
+          if (start !== 'original' || pending || params.filePath !== filePath || params.showFileDialog) {
+            throw new Error('Only one new tab with the benchmark fixture is allowed.');
+          }
+          pending = create(filePath);
+          return pending;
+        }
+        if (!owned.has(id) || id !== target) throw new Error('Target is not a temporary benchmark tab.');
+        if (name === 'close_genome_tab' && fixture.canClose(id)) {
+          const result = await chat.closeGenomeTab(params);
+          if (result.closed) owned.delete(id);
+          return result;
+        }
+        const allowed = [
+          'set_display_mode',
+          'open_plasmid_analysis',
+          'get_current_state',
+          'get_genome_info',
+          'reorder_genome_tabs',
+        ];
+        if (manual) allowed.push('detach_genome_tab', 'export_plasmid_map');
+        if (!allowed.includes(name)) throw new Error('Unsupported operation in the disposable workspace.');
+        const result = await gateway(name, { ...params, windowId: id });
+        if (result?.success && ['set_display_mode', 'open_plasmid_analysis'].includes(name)) {
+          const state = await read(id);
+          const mode = name === 'set_display_mode' ? params.mode : 'plasmid';
+          if (
+            state.displayMode !== mode ||
+            (name === 'open_plasmid_analysis' && state.plasmidAnalysisPanel !== result.panel)
+          ) {
+            throw new Error('The requested display or analysis panel is not active.');
+          }
+        }
+        return result;
+      },
+      async verify() {
+        if (identity(await read(original)) !== initial) throw new Error('The original genome or display changed.');
+        const current = await chat.listGenomeTabs();
+        if (!current.success || !current.tabs.some(tab => tab.windowId === original)) {
+          throw new Error('Original tab missing after workspace benchmark.');
+        }
+        if (target && owned.has(target) && !current.tabs.some(tab => tab.windowId === target)) {
+          throw new Error('Temporary tab missing after workspace benchmark.');
+        }
+      },
+    };
+    deferCleanup(async () => {
+      if (chat.benchmarkWorkspace === fixture) delete chat.benchmarkWorkspace;
+      // A timed out create may still return an ID. Never infer ownership by
+      // diffing the tab list, which can include tabs the user opened meanwhile.
+      await pending?.catch(() => {});
+      try {
+        await Promise.all([...owned].map(id => invoke('window-tabs:close', id)));
+      } finally {
+        await invoke('window-tabs:switch', original);
+      }
+    });
+    if (
+      test.expectedResult.tool_sequence?.includes('reorder_genome_tabs') &&
+      before.tabs.filter(tab => tab.inCurrentWorkspace !== false).length === 1
+    ) {
+      // Exercise moving the third tab to first in a fresh workspace.
+      await create(null);
+      target = undefined;
+    }
+    if (start !== 'original') await create(start === 'blank' ? null : filePath);
+    if (start === 'map') {
+      const result = await gateway('set_display_mode', { windowId: target, mode: 'plasmid' });
+      if (!result.success) throw new Error(result.error || 'Could not open fixture map.');
+    }
+    signal?.throwIfAborted();
+    chat.benchmarkWorkspace = fixture;
+    return { fixture, instruction: test.instruction.replace('{fixtureId}', target).replace('{fixturePath}', filePath) };
+  }
+
   prepareViews({ chatManager, deferCleanup }, { seed = false, startOnFirst = false } = {}) {
     const manager = chatManager.app.viewManager;
     const original = manager.activeViewId;

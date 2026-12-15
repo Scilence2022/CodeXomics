@@ -36,15 +36,6 @@ const BUILTIN_TOOL_EXEMPTIONS = {
   blast_search_batch:
     'Batch BLAST network orchestration; single-call BLAST behavior is covered by blast_search (blast_auto_03). Dropped from the automatic simple suite to avoid slow, network-dependent duplicate runs.',
   // MCP agent-mode window management tools dropped from the automatic simple suite.
-  close_genome_tab: 'Requires an interactive workspace or circular map fixture. Covered by genome-tab tool tests.',
-  detach_genome_tab: 'Requires an interactive workspace or circular map fixture. Covered by genome-tab tool tests.',
-  reorder_genome_tabs: 'Requires an interactive workspace or circular map fixture. Covered by genome-tab tool tests.',
-  open_plasmid_analysis: 'Requires an interactive workspace or circular map fixture. Covered by genome-tab tool tests.',
-  export_plasmid_map: 'Requires an interactive workspace or circular map fixture. Covered by genome-tab tool tests.',
-  create_genome_tab: 'Creates a separate renderer outside the single-window benchmark. Covered by genome-tab tool tests.',
-  set_display_mode: 'Requires a compatible record and interactive large-record confirmation. Covered by display mode tests.',
-  list_genome_tabs:
-    'MCP agent-mode window-management tool; has no evaluable single-window behavior in the standard automatic benchmark flow.',
   switch_genome_tab:
     'MCP agent-mode window-management tool; the removed test relied on a placeholder windowId and was not evaluable in the standard automatic benchmark flow.',
   run_on_tabs:

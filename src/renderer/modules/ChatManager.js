@@ -2576,6 +2576,10 @@ class ChatManager {
 
     const state = {
       displayMode: this.app.plasmidView?.active ? 'plasmid' : 'genome',
+      plasmidAnalysisPanel:
+        this.app.plasmidView?.active && this.app.plasmidView.elements?.plasmidAnalysisSection?.style.display === 'block'
+          ? this.app.plasmidView.activeTab
+          : null,
       // Multi-window support: include window identifier
       windowId: this.app.windowId || null,
       currentChromosome: this.app.currentChromosome,
