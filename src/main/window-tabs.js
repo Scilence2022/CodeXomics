@@ -129,10 +129,10 @@ function getTitleForWindow(windowId) {
   const genomeName = entry?.genomeName || null;
   if (genomeName) return genomeName;
 
-  const title = win && !win.isDestroyed() ? win.getTitle() : '';
-  if (title && title !== 'CodeXomics') return title.replace(/\s+\[win_[^\]]+\]/, '');
-
-  return `Genome ${String(windowId || '').slice(-6) || 'Window'}`;
+  // A newly created view can still inherit the previous tab's native window title.
+  const pageTitle = win && !win.isDestroyed() ? (win.webContents?.getTitle?.() ?? win.getTitle()) : '';
+  const title = pageTitle.replace(/\s+\[win_[^\]]+\]/, '').trim();
+  return !title || /^CodeXomics(?: v\d+(?:\.\d+)*)?$/i.test(title) ? 'New Tab' : title;
 }
 
 function getSnapshotForWindow(windowId) {

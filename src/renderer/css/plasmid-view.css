@@ -109,6 +109,10 @@
 }
 
 .plasmid-map-stepper .plasmid-map-readout {
+  box-sizing: border-box;
+  text-align: center;
+  cursor: text;
+  width: 52px;
   height: auto;
   min-width: 52px;
   border-inline: 1px solid var(--plasmid-border);
@@ -128,7 +132,8 @@
 }
 
 #plasmidMap:focus-visible,
-.plasmid-map-stepper button:focus-visible {
+.plasmid-map-stepper button:focus-visible,
+.plasmid-map-stepper .plasmid-map-readout:focus {
   outline: 2px solid var(--primary-color, #2563eb);
   outline-offset: -2px;
 }

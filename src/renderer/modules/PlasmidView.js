@@ -134,8 +134,8 @@ class PlasmidView {
       'exportPlasmidPngBtn',
       'plasmidSettingsBtn',
       'plasmidViewMapActions',
-      'plasmidMapZoomReset',
-      'plasmidMapRotateReset',
+      'plasmidMapZoomInput',
+      'plasmidMapRotateInput',
       'plasmidMapZoomIn',
       'plasmidMapZoomOut',
       'plasmidMapRotateCW',
@@ -290,9 +290,13 @@ class PlasmidView {
     for (const button of [el.plasmidRotateCW, el.plasmidMapRotateCW]) {
       button?.addEventListener('click', () => this.setRotation(this.rotationDeg + 45));
     }
-    for (const button of [el.plasmidRotateReset, el.plasmidMapRotateReset]) {
-      button?.addEventListener('click', () => this.setRotation(0));
-    }
+    el.plasmidRotateReset?.addEventListener('click', () => this.setRotation(0));
+    this._bindMapInput(
+      el.plasmidMapRotateInput,
+      '°',
+      () => Math.round(this.rotationDeg) % 360,
+      value => this.setRotation(value)
+    );
 
     for (const button of [el.plasmidZoomOut, el.plasmidMapZoomOut]) {
       button?.addEventListener('click', () => this.setZoom(this.zoom - 0.25));
@@ -300,9 +304,13 @@ class PlasmidView {
     for (const button of [el.plasmidZoomIn, el.plasmidMapZoomIn]) {
       button?.addEventListener('click', () => this.setZoom(this.zoom + 0.25));
     }
-    for (const button of [el.plasmidZoomReset, el.plasmidMapZoomReset]) {
-      button?.addEventListener('click', () => this.resetZoomAndPan());
-    }
+    el.plasmidZoomReset?.addEventListener('click', () => this.resetZoomAndPan());
+    this._bindMapInput(
+      el.plasmidMapZoomInput,
+      '%',
+      () => Math.round(this.zoom * 100),
+      value => this.setZoom(value / 100)
+    );
     el.plasmidMapReset?.addEventListener('click', () => {
       this.resetZoomAndPan();
       if (this.rotationDeg !== 0) this.setRotation(0);
@@ -500,6 +508,30 @@ class PlasmidView {
     return PlasmidView.getEngine().arcPath(start, span, length, radius, cx, cy, rotationDeg);
   }
 
+  _bindMapInput(input, unit, read, apply) {
+    if (!input) return;
+    let original;
+    input.addEventListener('focus', () => {
+      original = String(read());
+      input.value = original;
+      input.select();
+    });
+    input.addEventListener('keydown', event => {
+      if (event.isComposing || !['Enter', 'Escape'].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === 'Escape') input.value = original;
+      input.blur();
+    });
+    input.addEventListener('blur', () => {
+      const text = input.value.trim();
+      const digits = text.endsWith(unit) ? text.slice(0, -1).trim() : text;
+      const value = Number(digits);
+      if (digits !== original && /^[+-]?\d+$/.test(digits) && Number.isSafeInteger(value)) apply(value);
+      input.value = `${read()}${unit}`;
+    });
+  }
+
   _handleMapKey(event) {
     if (!this.active || !this.circular || this._mapRotate || this._mapPan || this._dragState) return;
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
@@ -533,8 +565,9 @@ class PlasmidView {
     this.rotationDeg = rotation;
     const el = this.elements;
     const label = `${Math.round(rotation) % 360}°`;
-    for (const button of [el.plasmidRotateReset, el.plasmidMapRotateReset]) {
-      if (button) button.textContent = label;
+    if (el.plasmidRotateReset) el.plasmidRotateReset.textContent = label;
+    if (el.plasmidMapRotateInput && document.activeElement !== el.plasmidMapRotateInput) {
+      el.plasmidMapRotateInput.value = label;
     }
     // Keep the readouts live, but lay out SVG labels at most once per drag frame.
     if (this._mapRotate && typeof requestAnimationFrame === 'function') {
@@ -571,8 +604,9 @@ class PlasmidView {
     this.zoom = zoom;
     if (densityChanged && this.active && this.circular) this.renderMapLayers();
     const el = this.elements;
-    for (const button of [el.plasmidZoomReset, el.plasmidMapZoomReset]) {
-      if (button) button.textContent = `${Math.round(zoom * 100)}%`;
+    if (el.plasmidZoomReset) el.plasmidZoomReset.textContent = `${Math.round(zoom * 100)}%`;
+    if (el.plasmidMapZoomInput && document.activeElement !== el.plasmidMapZoomInput) {
+      el.plasmidMapZoomInput.value = `${Math.round(zoom * 100)}%`;
     }
     for (const button of [el.plasmidZoomIn, el.plasmidMapZoomIn]) {
       if (button) button.disabled = zoom === MAX_ZOOM;

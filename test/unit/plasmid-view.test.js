@@ -368,6 +368,44 @@ describe('Plasmid view', () => {
     expect(el('plasmidMapStage').hasAttribute('transform')).toBe(false);
   });
 
+  it('edits map zoom and rotation in place and restores cancelled or invalid edits', async () => {
+    const { view } = attachView(await parse(fixture));
+    el('plasmidModeBtn').click();
+    const zoom = el('plasmidMapZoomInput');
+    const rotation = el('plasmidMapRotateInput');
+    zoom.focus();
+    expect(zoom.value).toBe('100');
+    expect(zoom.selectionEnd - zoom.selectionStart).toBe(3);
+    zoom.value = '160';
+    zoom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(view.zoom).toBe(1.6);
+    expect(zoom.value).toBe('160%');
+    expect(el('plasmidZoomReset').textContent).toBe('160%');
+    rotation.focus();
+    rotation.value = '-30°';
+    rotation.blur();
+    expect(view.rotationDeg).toBe(330);
+    expect(rotation.value).toBe('330°');
+    expect(el('plasmidRotateReset').textContent).toBe('330°');
+    rotation.focus();
+    rotation.value = '42';
+    rotation.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(rotation.value).toBe('330°');
+    for (const text of ['', 'bad', '45x']) {
+      zoom.focus();
+      zoom.value = text;
+      zoom.blur();
+      expect(zoom.value).toBe('160%');
+    }
+    zoom.focus();
+    zoom.value = '300%';
+    zoom.blur();
+    expect(zoom.value).toBe('225%');
+    el('plasmidMapReset').click();
+    expect(zoom.value).toBe('100%');
+    expect(rotation.value).toBe('0°');
+  });
+
   it('keeps both toolbars in sync and limits keyboard navigation to the map', async () => {
     const { view } = attachView(await parse(fixture));
     el('plasmidModeBtn').click();
@@ -381,16 +419,16 @@ describe('Plasmid view', () => {
     key('[');
     key('ArrowRight');
     expect(view.pan.x).toBeGreaterThan(0);
-    expect(el('plasmidMapRotateReset').textContent).toBe('315°');
-    expect(el('plasmidMapZoomReset').textContent).toBe('125%');
-    el('plasmidMapZoomReset').click();
+    expect(el('plasmidMapRotateInput').value).toBe('315°');
+    expect(el('plasmidMapZoomInput').value).toBe('125%');
+    el('plasmidZoomReset').click();
     expect(view.pan.x).toBe(0);
     expect(el('plasmidZoomReset').textContent).toBe('100%');
     expect(view.rotationDeg).toBe(315);
     view.setZoom(5);
     expect(el('plasmidMapZoomIn').disabled).toBe(true);
     expect(el('plasmidZoomIn').disabled).toBe(true);
-    el('plasmidMapRotateReset').click();
+    el('plasmidRotateReset').click();
     expect(view.rotationDeg).toBe(0);
     expect(view.zoom).toBe(2.25);
     view.setZoom(0);
@@ -420,7 +458,7 @@ describe('Plasmid view', () => {
       pointer(surface, 'pointermove', 320, 360);
       expect(frame).toHaveBeenCalledOnce();
       expect(render).not.toHaveBeenCalled();
-      expect(el('plasmidMapRotateReset').textContent).toBe('180°');
+      expect(el('plasmidMapRotateInput').value).toBe('180°');
       frame.mock.calls[0][0]();
       expect(render).toHaveBeenCalledOnce();
       pointer(surface, 'pointermove', 190, 230);

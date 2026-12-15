@@ -512,6 +512,8 @@
             const tabButton = document.createElement('button');
             tabButton.type = 'button';
             tabButton.className = `workspace-tab${tab.isActive ? ' active' : ''}`;
+            const isNewTab = !tab.genomeName && tab.title === 'New Tab';
+            if (isNewTab) tabButton.setAttribute('data-i18n-copy-attrs', 'title');
             tabButton.title = tab.title || tab.windowId;
             tabButton.dataset.windowId = tab.windowId;
             tabButton.draggable = true;
@@ -522,6 +524,7 @@
 
             const title = document.createElement('span');
             title.className = 'workspace-tab-title';
+            if (isNewTab) title.setAttribute('data-i18n-copy', '');
             title.textContent = tab.title || tab.windowId;
 
             const detach = document.createElement('button');
