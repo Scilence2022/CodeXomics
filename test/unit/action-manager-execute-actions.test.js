@@ -1044,3 +1044,198 @@ describe('Queue workspace controls', () => {
     }
   });
 });
+
+describe('Plasmid View sequence editing safeguards', () => {
+  it('cuts a selected plasmid region, syncs Plasmid View queued overlay, clears selection, and copies to clipboard', async () => {
+    const { genomeBrowser, manager } = createManager('AACCGGTTAACCGGTT');
+    delete manager.notifyActionsTrackUpdate;
+    genomeBrowser.currentChromosome = 'chr1';
+    const renderQueuedActions = vi.fn();
+    const copyToSystemClipboard = vi.fn(async () => {});
+    genomeBrowser.plasmidView = { active: true, circular: true, renderQueuedActions };
+    genomeBrowser.sequenceUtils = {
+      getCursorPosition: () => -1,
+      copyToSystemClipboard,
+    };
+    genomeBrowser.clearSequenceSelection = vi.fn(() => {
+      genomeBrowser.currentSequenceSelection = null;
+    });
+    genomeBrowser.currentSequenceSelection = {
+      chromosome: 'chr1',
+      start: 3,
+      end: 6,
+      active: true,
+      coordinateSystem: 'one-based-inclusive',
+      segments: [{ start: 3, end: 6 }],
+      wrapsOrigin: false,
+    };
+
+    await manager.handleCutSequence();
+
+    expect(manager.actions).toHaveLength(1);
+    expect(manager.actions[0]).toMatchObject({
+      type: 'cut_sequence',
+      target: 'chr1:3-6(+)',
+    });
+    expect(manager.clipboard).toMatchObject({
+      type: 'cut',
+      chromosome: 'chr1',
+      start: 3,
+      end: 6,
+      strand: '+',
+      sequence: 'CCGG',
+    });
+    expect(copyToSystemClipboard).toHaveBeenCalledWith('CCGG', expect.objectContaining({ start: 3, end: 6 }));
+    expect(genomeBrowser.clearSequenceSelection).toHaveBeenCalledOnce();
+    expect(renderQueuedActions).toHaveBeenCalled();
+  });
+
+  it('refuses cutting a cross-origin GenBank feature instead of cutting the entire plasmid', async () => {
+    const { genomeBrowser, manager } = createManager('ACGTACGTACGTACGTACGTACGT');
+    const crossOriginFeature = {
+      type: 'misc_feature',
+      name: 'ori_wrap',
+      start: 1,
+      end: 24,
+      strand: -1,
+      location: 'complement(join(21..24,1..3))',
+      segments: [
+        { start: 21, end: 24 },
+        { start: 1, end: 3 },
+      ],
+    };
+    genomeBrowser.selectedGene = { gene: crossOriginFeature };
+    genomeBrowser.sequenceSelection = {
+      active: true,
+      source: 'gene',
+      chromosome: 'chr1',
+      start: 1,
+      end: 24,
+      strand: -1,
+      geneName: 'ori_wrap',
+    };
+
+    await manager.handleCutSequence();
+
+    expect(manager.actions).toHaveLength(0);
+    expect(genomeBrowser.showNotification).toHaveBeenCalledWith(
+      expect.stringContaining('crosses the circular origin'),
+      'warning'
+    );
+  });
+
+  it('ignores stale selections from another chromosome in getActiveSelection', () => {
+    const { genomeBrowser, manager } = createManager('AACCGGTT');
+    genomeBrowser.currentSequence.chr2 = 'TTTTAAAA';
+    genomeBrowser.currentChromosome = 'chr2';
+    genomeBrowser.currentSequenceSelection = {
+      chromosome: 'chr1',
+      start: 1,
+      end: 4,
+      active: true,
+      coordinateSystem: 'one-based-inclusive',
+    };
+
+    expect(manager.getActiveSelection()).toEqual({ hasSelection: false, source: 'none' });
+  });
+
+  it('excludes source features, flips numeric GenBank strands, and cleans clipped CDS metadata on Cut + Reverse-Complement Paste', async () => {
+    loadRendererClass('src/renderer/modules/export/GenBankExporter.js');
+    const RealGenBankExporter = window.GenBankExporter;
+    const { genomeBrowser, manager } = createManager('AAAATGGCTGAACCCCTAAAGGGG', [
+      {
+        type: 'source',
+        start: 1,
+        end: 24,
+        strand: 1,
+        location: '1..24',
+        genbankLocationBounds: [1, 24, 1],
+      },
+      {
+        type: 'CDS',
+        name: 'lacZalpha',
+        start: 4,
+        end: 19,
+        strand: -1,
+        location: 'complement(4..19)',
+        genbankLocationBounds: [4, 19, -1],
+        qualifiers: { gene: 'lacZalpha', translation: 'MAE', protein_id: 'old_id' },
+      },
+      {
+        type: 'gene',
+        name: 'short_gene',
+        start: 6,
+        end: 9,
+        strand: -1,
+        location: 'complement(6..9)',
+        genbankLocationBounds: [6, 9, -1],
+        qualifiers: { gene: 'short_gene' },
+      },
+    ]);
+    genomeBrowser.currentChromosome = 'chr1';
+    genomeBrowser.sourceFeatures = { chr1: { topology: 'circular' } };
+    let capturedFeatures = null;
+    const origExport = RealGenBankExporter.prototype.exportGenBank;
+    vi.spyOn(RealGenBankExporter.prototype, 'exportGenBank').mockImplementation(function (params) {
+      capturedFeatures = params.getFeatures('chr1');
+      return origExport.call(this, params);
+    });
+
+    await manager.functionCutSequence({ chromosome: 'chr1', start: 4, end: 11, strand: '+' });
+    await manager.functionPasteSequence({ chromosome: 'chr1', position: 21, reverse_complement: true });
+
+    const result = await manager.executeAllActionsInternal({ saveFile: '/tmp/plasmid-cut-rc-paste.gbk' });
+
+    expect(result.success).toBe(true);
+    expect(window.electronAPI.writeFile).toHaveBeenCalledOnce();
+    const [, gbkContent] = window.electronAPI.writeFile.mock.calls[0];
+    expect(gbkContent).toMatch(/LOCUS.*circular/);
+    expect(gbkContent).not.toMatch(/\/translation=|\/protein_id=/);
+
+    const exportedFeatures = capturedFeatures;
+    // Never duplicate the record-level source feature on paste
+    expect(exportedFeatures.filter(f => f.type === 'source')).toHaveLength(1);
+
+    // Numeric strand (-1) on GenBank feature flips to +1 on reverse-complement paste and clears stale location metadata
+    const pastedGene = exportedFeatures.find(f => f.name?.startsWith('short_gene_copy_'));
+    expect(pastedGene).toBeDefined();
+    expect(pastedGene.strand).toBe(1);
+    expect(pastedGene.location).toBeUndefined();
+    expect(pastedGene.genbankLocationBounds).toBeUndefined();
+
+    // Clipped CDS becomes a misc_feature review annotation without stale translation/protein_id
+    const pastedCds = exportedFeatures.find(f => f.name?.startsWith('lacZalpha_copy_'));
+    expect(pastedCds).toBeDefined();
+    expect(pastedCds.type).toBe('misc_feature');
+    expect(pastedCds.strand).toBe(1);
+    expect(pastedCds.qualifiers.translation).toBeUndefined();
+    expect(pastedCds.qualifiers.protein_id).toBeUndefined();
+  });
+
+  it('uses Plasmid View full-record range in showSequenceSelectionModal when linear currentPosition previously wrapped origin', () => {
+    const { genomeBrowser, manager } = createManager('AACCGGTT');
+    genomeBrowser.currentChromosome = 'chr1';
+    genomeBrowser.currentPosition = { start: 6, end: 10 };
+    genomeBrowser.sequenceUtils = {
+      getSequenceViewRange: () => ({ start: 0, end: 8 }),
+      getCursorPosition: () => -1,
+    };
+    document.body.innerHTML = `
+      <div id="sequenceSelectionModal" class="modal">
+        <h3 id="sequenceSelectionTitle"></h3>
+        <select id="chromosomeSelectSeq"></select>
+        <input id="startPositionSeq" />
+        <input id="endPositionSeq" />
+        <select id="strandSelectSeq"><option value="+">+</option></select>
+        <div id="sequencePreview"></div>
+      </div>
+    `;
+
+    manager.showSequenceSelectionModal('cut');
+
+    expect(document.getElementById('sequenceSelectionModal').classList.contains('show')).toBe(true);
+    expect(document.getElementById('startPositionSeq').value).toBe('1');
+    expect(document.getElementById('endPositionSeq').value).toBe('8');
+    expect(genomeBrowser.showNotification).not.toHaveBeenCalled();
+  });
+});

@@ -5,8 +5,9 @@ class ActionDialogs {
   static showSequenceSelectionModal(manager, operation) {
     manager.currentOperation = operation;
 
-    if (manager.genomeBrowser.currentSequenceSelection?.wrapsOrigin) {
-      manager.requireLinearSelection({ wrapsOrigin: true }, operation.charAt(0).toUpperCase() + operation.slice(1));
+    const activeSelection = manager.getActiveSelection();
+    if (activeSelection?.hasSelection && activeSelection.wrapsOrigin) {
+      manager.requireLinearSelection(activeSelection, operation.charAt(0).toUpperCase() + operation.slice(1));
       return;
     }
 
@@ -19,61 +20,21 @@ class ActionDialogs {
     let defaultEnd = 1000;
     let selectionSource = 'default';
 
-    // Priority 1: Check if there's a manual sequence selection
-    if (manager.genomeBrowser.currentSequenceSelection) {
-      const selection = manager.getActiveSelection();
-      defaultChromosome = selection.chromosome;
-      defaultStart = selection.start;
-      defaultEnd = selection.end;
-      selectionSource = 'manual';
-
-      console.log('Using manual sequence selection for action:', {
-        chromosome: defaultChromosome,
-        start: defaultStart,
-        end: defaultEnd,
-        length: defaultEnd - defaultStart + 1,
-        source: 'manual track selection',
-      });
-    } else if (
-      // Priority 2: Check if there's an active gene selection (from sequenceSelection)
-      manager.genomeBrowser.sequenceSelection &&
-      manager.genomeBrowser.sequenceSelection.active &&
-      manager.genomeBrowser.sequenceSelection.source === 'gene'
-    ) {
-      const selection = manager.genomeBrowser.sequenceSelection;
-      defaultChromosome = selection.chromosome || manager.genomeBrowser.currentChromosome;
-      defaultStart = parseInt(selection.start) || 1;
-      defaultEnd = parseInt(selection.end) || defaultStart + 1000;
-      selectionSource = 'gene';
-
-      console.log('Using active gene selection for action:', {
-        chromosome: defaultChromosome,
-        start: defaultStart,
-        end: defaultEnd,
-        gene: selection.geneName,
-        source: 'gene selection',
-      });
-    } else if (manager.genomeBrowser.selectedGene && manager.genomeBrowser.selectedGene.gene) {
-      // Priority 3: Check if there's a selected gene (from selectedGene)
-      const gene = manager.genomeBrowser.selectedGene.gene;
-      defaultChromosome = gene.chromosome || manager.genomeBrowser.currentChromosome;
-      defaultStart = parseInt(gene.start) || 1;
-      defaultEnd = parseInt(gene.end) || defaultStart + 1000;
-      selectionSource = 'selectedGene';
-
-      console.log('Using selected gene for action:', {
-        chromosome: defaultChromosome,
-        start: defaultStart,
-        end: defaultEnd,
-        gene: gene.name || gene.locus_tag,
-        source: 'selected gene',
-      });
+    // Priority 1-3: Active selection (manual, gene, or selectedGene) on current chromosome
+    if (activeSelection?.hasSelection) {
+      defaultChromosome = activeSelection.chromosome;
+      defaultStart = activeSelection.start;
+      defaultEnd = activeSelection.end;
+      selectionSource = activeSelection.source;
     } else if (manager.genomeBrowser.currentChromosome) {
-      // Priority 4: Fall back to current genome view
+      // Priority 4: Fall back to current genome view (respecting Plasmid View's full-record range)
       defaultChromosome = manager.genomeBrowser.currentChromosome;
       const sequenceLength = manager.genomeBrowser.currentSequence?.[defaultChromosome]?.length || 0;
-      const viewStart = Number(manager.genomeBrowser.currentPosition?.start) || 0;
-      const viewEnd = Number(manager.genomeBrowser.currentPosition?.end) || 0;
+      const viewRange =
+        manager.genomeBrowser.sequenceUtils?.getSequenceViewRange?.(defaultChromosome) ||
+        manager.genomeBrowser.currentPosition;
+      const viewStart = Number(viewRange?.start) || 0;
+      const viewEnd = Number(viewRange?.end) || 0;
       if (operation !== 'paste' && sequenceLength > 0 && (viewStart >= sequenceLength || viewEnd > sequenceLength)) {
         manager.genomeBrowser.showNotification(
           'A cross-origin circular view cannot prefill one linear action interval.',

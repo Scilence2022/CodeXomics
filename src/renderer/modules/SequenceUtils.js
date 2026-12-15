@@ -255,6 +255,7 @@ class SequenceUtils {
 
     // Update cursor visual in the sequence display
     this.renderCursor();
+    this.genomeBrowser.plasmidView?.updateSelectionOverlay?.();
   }
 
   /**
@@ -293,6 +294,7 @@ class SequenceUtils {
     this.cursor.visible = false;
     this.cursor.element = null;
     this.cursor.genome = null;
+    this.genomeBrowser.plasmidView?.updateSelectionOverlay?.();
 
     console.log('📌 [SequenceUtils] Cursor cleared');
   }
@@ -2320,6 +2322,7 @@ class SequenceUtils {
       renderedStart = start;
       renderedEnd = end;
       this.restoreSequenceHighlight(viewport);
+      if (this.getCursorPosition() >= 0) this.renderCursor();
     };
 
     this.sequenceScrollHandler = () => {
