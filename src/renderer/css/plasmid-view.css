@@ -953,6 +953,19 @@
   background: var(--plasmid-panel);
 }
 
+.plasmid-enzyme-dialog.is-draggable .plasmid-enzyme-dialog-header {
+  cursor: grab;
+  user-select: none;
+}
+
+.plasmid-enzyme-dialog.is-dragging {
+  box-shadow: 0 24px 52px rgba(15, 23, 42, 0.34);
+}
+
+.plasmid-enzyme-dialog.is-dragging .plasmid-enzyme-dialog-header {
+  cursor: grabbing;
+}
+
 .plasmid-enzyme-dialog-header h3 {
   margin: 0;
   font-size: 0.95rem;

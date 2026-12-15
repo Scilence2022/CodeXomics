@@ -1180,11 +1180,107 @@ class PlasmidView {
 
   _showDialog(dialog) {
     if (!dialog) return;
+    this._resetDialogPosition(dialog);
     if (typeof dialog.showModal === 'function') {
       if (!dialog.open) dialog.showModal();
     } else {
       dialog.setAttribute('open', '');
     }
+  }
+
+  _resetDialogPosition(dialog) {
+    if (!dialog) return;
+    dialog.classList.remove('is-dragging');
+    delete dialog.dataset.suppressBackdropClick;
+    dialog.style.position = '';
+    dialog.style.left = '';
+    dialog.style.top = '';
+    dialog.style.right = '';
+    dialog.style.bottom = '';
+    dialog.style.margin = '';
+  }
+
+  _makeDialogDraggable(dialog) {
+    if (!dialog || dialog.dataset.draggableBound === 'true') return;
+    const header = dialog.querySelector('.plasmid-enzyme-dialog-header');
+    if (!header) return;
+
+    dialog.dataset.draggableBound = 'true';
+    dialog.classList.add('is-draggable');
+
+    const doc = dialog.ownerDocument || this.root || document;
+    const win = doc.defaultView || window;
+
+    header.addEventListener('mousedown', event => {
+      if (event.button !== 0) return;
+      if (event.target.closest('button, input, select, textarea, a, [data-close-dialog]')) return;
+
+      event.preventDefault();
+      const rect = dialog.getBoundingClientRect();
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const offsetX = event.clientX - rect.left;
+      const offsetY = event.clientY - rect.top;
+      let moved = false;
+
+      dialog.style.position = 'fixed';
+      dialog.style.margin = '0';
+      dialog.style.right = 'auto';
+      dialog.style.bottom = 'auto';
+      dialog.style.left = `${rect.left}px`;
+      dialog.style.top = `${rect.top}px`;
+      dialog.classList.add('is-dragging');
+
+      const prevCursor = doc.body?.style.cursor ?? '';
+      const prevUserSelect = doc.body?.style.userSelect ?? '';
+      if (doc.body) {
+        doc.body.style.cursor = 'grabbing';
+        doc.body.style.userSelect = 'none';
+      }
+
+      const handleMouseMove = moveEvent => {
+        moveEvent.preventDefault();
+        if (Math.abs(moveEvent.clientX - startX) > 2 || Math.abs(moveEvent.clientY - startY) > 2) {
+          moved = true;
+        }
+        const nextLeft = moveEvent.clientX - offsetX;
+        const nextTop = moveEvent.clientY - offsetY;
+        const currentRect = dialog.getBoundingClientRect();
+        const width = currentRect.width || dialog.offsetWidth || 0;
+        const height = currentRect.height || dialog.offsetHeight || 0;
+        const viewportWidth = win?.innerWidth || 0;
+        const viewportHeight = win?.innerHeight || 0;
+        const maxLeft = viewportWidth > 0 ? Math.max(0, viewportWidth - width) : nextLeft;
+        const maxTop = viewportHeight > 0 ? Math.max(0, viewportHeight - height) : nextTop;
+        const clampedLeft = viewportWidth > 0 ? Math.min(Math.max(0, nextLeft), maxLeft) : nextLeft;
+        const clampedTop = viewportHeight > 0 ? Math.min(Math.max(0, nextTop), maxTop) : nextTop;
+        dialog.style.left = `${clampedLeft}px`;
+        dialog.style.top = `${clampedTop}px`;
+      };
+
+      const stopDrag = () => {
+        doc.removeEventListener('mousemove', handleMouseMove);
+        doc.removeEventListener('mouseup', stopDrag);
+        win?.removeEventListener('blur', stopDrag);
+        dialog.removeEventListener('close', stopDrag);
+        dialog.classList.remove('is-dragging');
+        if (doc.body) {
+          doc.body.style.cursor = prevCursor;
+          doc.body.style.userSelect = prevUserSelect;
+        }
+        if (moved) {
+          dialog.dataset.suppressBackdropClick = 'true';
+          setTimeout(() => {
+            delete dialog.dataset.suppressBackdropClick;
+          }, 0);
+        }
+      };
+
+      doc.addEventListener('mousemove', handleMouseMove);
+      doc.addEventListener('mouseup', stopDrag);
+      win?.addEventListener('blur', stopDrag);
+      dialog.addEventListener('close', stopDrag);
+    });
   }
 
   _closeDialog(dialog) {
@@ -1574,7 +1670,12 @@ class PlasmidView {
     const el = this.elements;
     for (const dialog of [el.plasmidChooseEnzymesDialog, el.plasmidNoncuttersDialog, el.plasmidEnzymePrefsDialog]) {
       if (!dialog) continue;
+      this._makeDialogDraggable(dialog);
       dialog.addEventListener('click', event => {
+        if (event.target === dialog && dialog.dataset.suppressBackdropClick === 'true') {
+          delete dialog.dataset.suppressBackdropClick;
+          return;
+        }
         if (event.target === dialog || event.target.closest('[data-close-dialog]')) {
           this._closeDialog(dialog);
         }
