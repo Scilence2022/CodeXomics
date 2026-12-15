@@ -312,4 +312,54 @@ describe('PlasmidMapEngine', () => {
     expect(withObstacles.laneMap.get(0).innerR).toBe(157);
     expect(withObstacles.laneMap.get(1).innerR).toBe(142);
   });
+
+  it('resolves commercial, supplier, Type IIS, and nicking enzyme sets and computes menu counts', () => {
+    const db = new RestrictionEnzymeDatabase();
+    const allCommercial = PlasmidMapEngine.getEnzymeSetCandidates(db, 'all-commercial');
+    const nonredundant = PlasmidMapEngine.getEnzymeSetCandidates(db, 'nonredundant-commercial');
+    const neb = PlasmidMapEngine.getEnzymeSetCandidates(db, 'neb');
+    const thermo = PlasmidMapEngine.getEnzymeSetCandidates(db, 'thermo-fisher');
+    const sixPlus = PlasmidMapEngine.getEnzymeSetCandidates(db, 'six-plus');
+    const typeIIs = PlasmidMapEngine.getEnzymeSetCandidates(db, 'type-iis');
+    const nicking = PlasmidMapEngine.getEnzymeSetCandidates(db, 'nicking');
+
+    expect(allCommercial.length).toBeGreaterThan(nonredundant.length);
+    expect(neb.length).toBeGreaterThan(150);
+    expect(thermo.length).toBeGreaterThan(150);
+    const suppliers = PlasmidMapEngine.getCommercialSuppliers(db);
+    expect(suppliers.some(s => s.code === 'K' && s.name === 'TaKaRa' && s.count > 50)).toBe(true);
+    const takara = PlasmidMapEngine.getEnzymeSetCandidates(db, 'supplier:K');
+    expect(takara.length).toBeGreaterThan(50);
+    expect(takara.every(e => e.supplierCodes.includes('K'))).toBe(true);
+    expect(sixPlus.every(e => e.recognitionLength >= 6)).toBe(true);
+    expect(typeIIs.some(e => e.name === 'BsaI')).toBe(true);
+    expect(nicking.length).toBe(12);
+
+    // Sequence containing unique EcoRI (GAATTC), dual BamHI (GGATCC x2), and Nb.BbvCI (CCTCAGC)
+    const seq = 'AAAAAGAATTCAAAAAGGATCCAAAAACCTCAGCAAAAAGGATCCAAAAA';
+    const counts = PlasmidMapEngine.computeEnzymeMenuCounts(seq, db);
+    expect(counts['all-commercial']).toBe(allCommercial.length);
+    expect(counts['nonredundant-commercial']).toBe(nonredundant.length);
+    expect(counts.nicking).toBe(12);
+    expect(counts['unique-cutters']).toBeGreaterThanOrEqual(1);
+    expect(counts['unique-dual']).toBeGreaterThanOrEqual(counts['unique-cutters']);
+    expect(counts['unique-six-plus']).toBeGreaterThanOrEqual(1);
+    expect(counts.noncutters).toBeGreaterThan(0);
+
+    // Nicking endonucleases scan circularly and are excluded from dsDNA digest fragmentation
+    const nickHits = PlasmidMapEngine.findCircularRestrictionSites(seq, {
+      enzymeDb: db,
+      preset: 'nicking',
+      maxCuts: 0,
+    });
+    const nbBbvCI = nickHits.find(e => e.name === 'Nb.BbvCI');
+    expect(nbBbvCI).toBeDefined();
+    expect(nbBbvCI.nicking).toBe(true);
+    expect(nbBbvCI.cuts).toBe(1);
+    expect(Number.isFinite(nbBbvCI.sites[0].cutPos)).toBe(true);
+
+    const digest = PlasmidMapEngine.computeCircularDigest(seq.length, nbBbvCI.sites);
+    expect(digest.cuts).toHaveLength(0);
+    expect(digest.fragments[0].circular).toBe(true);
+  });
 });

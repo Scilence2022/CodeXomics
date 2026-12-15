@@ -2101,11 +2101,20 @@
                         aria-label="Enzyme preset"
                         data-i18n-copy-attrs="aria-label"
                       >
+                        <option value="unique-cutters" data-i18n-copy>Unique Cutters</option>
+                        <option value="unique-dual" data-i18n-copy>Unique &amp; Dual Cutters</option>
+                        <option value="six-plus" data-i18n-copy>6+ Cutters</option>
+                        <option value="unique-six-plus" data-i18n-copy>Unique 6+ Cutters</option>
+                        <option value="all-commercial" data-i18n-copy>All Commercial</option>
+                        <option value="nonredundant-commercial" data-i18n-copy>Nonredundant Commercial</option>
+                        <option value="neb" data-i18n-copy>New England Biolabs</option>
+                        <option value="thermo-fisher" data-i18n-copy>Thermo Fisher (Fermentas)</option>
+                        <option value="type-iis" data-i18n-copy>Type IIS Enzymes</option>
+                        <option value="nicking" data-i18n-copy>Nicking Endonucleases</option>
                         <option value="unique" data-i18n-copy>Canonical commercial 6+ bp</option>
                         <option value="common" data-i18n-copy>Common cloning</option>
-                        <option value="typeIIs" data-i18n-copy>Type IIS / Golden Gate</option>
                         <option value="blunt" data-i18n-copy>Blunt cutters</option>
-                        <option value="all" data-i18n-copy>All commercial 6+ bp</option>
+                        <option value="custom" data-i18n-copy hidden>Custom Enzymes</option>
                       </select>
                       <select
                         id="plasmidEnzymeMaxCuts"
@@ -2560,7 +2569,7 @@
                             type="button"
                             class="plasmid-legend-toggle"
                             aria-pressed="true"
-                            title="Right-click to filter by cut count"
+                            title="Right-click to choose restriction enzyme set"
                             data-i18n-copy-attrs="title"
                           >
                             <i class="fas fa-cut plasmid-legend-icon is-enzyme" aria-hidden="true"></i>
@@ -2571,19 +2580,227 @@
                             type="button"
                             class="plasmid-legend-toggle"
                             popovertarget="plasmidEnzymeFilterPopover"
-                            aria-label="Restriction enzyme cut count"
-                            title="Restriction enzyme cut count"
+                            aria-haspopup="menu"
+                            aria-expanded="false"
+                            aria-label="Restriction enzyme sets"
+                            title="Restriction enzyme sets"
                             data-i18n-copy-attrs="aria-label title"
                           >
                             <i class="fas fa-chevron-down" aria-hidden="true"></i>
                           </button>
                         </div>
-                        <div id="plasmidEnzymeFilterPopover" class="plasmid-enzyme-filter-popover" popover="manual">
-                          <fieldset>
-                            <legend data-i18n-copy>Restriction enzyme cut count</legend>
-                            <div id="plasmidEnzymeCutChoices"></div>
-                          </fieldset>
+                        <div
+                          id="plasmidEnzymeFilterPopover"
+                          class="plasmid-enzyme-filter-popover"
+                          popover="manual"
+                          role="menu"
+                          aria-label="Restriction enzyme sets"
+                          data-i18n-copy-attrs="aria-label"
+                        >
+                          <div id="plasmidEnzymeMenuList" class="plasmid-enzyme-menu-list"></div>
                         </div>
+                        <dialog
+                          id="plasmidChooseEnzymesDialog"
+                          class="plasmid-enzyme-dialog"
+                          aria-labelledby="plasmidChooseEnzymesTitle"
+                        >
+                          <div class="plasmid-enzyme-dialog-surface">
+                            <header class="plasmid-enzyme-dialog-header">
+                              <h3 id="plasmidChooseEnzymesTitle" data-i18n-copy>Choose Enzymes</h3>
+                              <button
+                                type="button"
+                                class="plasmid-enzyme-dialog-close"
+                                data-close-dialog
+                                aria-label="Close"
+                                data-i18n-copy-attrs="aria-label"
+                              >
+                                &times;
+                              </button>
+                            </header>
+                            <div class="plasmid-enzyme-dialog-toolbar">
+                              <input
+                                id="plasmidChooseEnzymeSearch"
+                                type="search"
+                                class="plasmid-search-input"
+                                placeholder="Search enzyme name, motif, or supplier…"
+                                data-i18n-copy-attrs="placeholder"
+                              />
+                              <select
+                                id="plasmidChooseEnzymeScope"
+                                class="select plasmid-compact-select"
+                                aria-label="Enzyme scope"
+                                data-i18n-copy-attrs="aria-label"
+                              >
+                                <option value="nonredundant-commercial" data-i18n-copy>Nonredundant Commercial</option>
+                                <option value="all-commercial" data-i18n-copy>All Commercial</option>
+                                <option value="neb" data-i18n-copy>New England Biolabs</option>
+                                <option value="thermo-fisher" data-i18n-copy>Thermo Fisher (Fermentas)</option>
+                                <option value="six-plus" data-i18n-copy>6+ Cutters</option>
+                                <option value="type-iis" data-i18n-copy>Type IIS Enzymes</option>
+                                <option value="nicking" data-i18n-copy>Nicking Endonucleases</option>
+                                <option value="cutters-only" data-i18n-copy>Cutters on this sequence</option>
+                              </select>
+                            </div>
+                            <div class="plasmid-enzyme-dialog-actions-bar">
+                              <span id="plasmidChooseEnzymeSummary" class="plasmid-muted-text"></span>
+                              <div class="plasmid-view-actions">
+                                <button id="plasmidChooseSelectUnique" type="button" class="btn btn-sm" data-i18n-copy>
+                                  Unique Cutters
+                                </button>
+                                <button id="plasmidChooseSelectVisible" type="button" class="btn btn-sm" data-i18n-copy>
+                                  Select Visible
+                                </button>
+                                <button id="plasmidChooseClearAll" type="button" class="btn btn-sm" data-i18n-copy>
+                                  Clear
+                                </button>
+                              </div>
+                            </div>
+                            <div id="plasmidChooseEnzymeList" class="plasmid-enzyme-dialog-list"></div>
+                            <footer class="plasmid-enzyme-dialog-footer">
+                              <button type="button" class="btn btn-sm" data-close-dialog data-i18n-copy>Cancel</button>
+                              <button id="plasmidChooseApplyBtn" type="button" class="btn btn-sm btn-primary" data-i18n-copy>
+                                Apply Selection
+                              </button>
+                            </footer>
+                          </div>
+                        </dialog>
+                        <dialog
+                          id="plasmidNoncuttersDialog"
+                          class="plasmid-enzyme-dialog"
+                          aria-labelledby="plasmidNoncuttersTitle"
+                        >
+                          <div class="plasmid-enzyme-dialog-surface">
+                            <header class="plasmid-enzyme-dialog-header">
+                              <h3 id="plasmidNoncuttersTitle" data-i18n-copy>Noncutters</h3>
+                              <button
+                                type="button"
+                                class="plasmid-enzyme-dialog-close"
+                                data-close-dialog
+                                aria-label="Close"
+                                data-i18n-copy-attrs="aria-label"
+                              >
+                                &times;
+                              </button>
+                            </header>
+                            <div class="plasmid-enzyme-dialog-toolbar">
+                              <input
+                                id="plasmidNoncuttersSearch"
+                                type="search"
+                                class="plasmid-search-input"
+                                placeholder="Filter noncutters by name or motif…"
+                                data-i18n-copy-attrs="placeholder"
+                              />
+                              <select
+                                id="plasmidNoncuttersScope"
+                                class="select plasmid-compact-select"
+                                aria-label="Noncutter catalog"
+                                data-i18n-copy-attrs="aria-label"
+                              >
+                                <option value="nonredundant-commercial" data-i18n-copy>Nonredundant Commercial</option>
+                                <option value="all-commercial" data-i18n-copy>All Commercial</option>
+                                <option value="neb" data-i18n-copy>New England Biolabs</option>
+                                <option value="thermo-fisher" data-i18n-copy>Thermo Fisher (Fermentas)</option>
+                                <option value="six-plus" data-i18n-copy>6+ Cutters</option>
+                                <option value="type-iis" data-i18n-copy>Type IIS Enzymes</option>
+                                <option value="nicking" data-i18n-copy>Nicking Endonucleases</option>
+                              </select>
+                            </div>
+                            <div class="plasmid-enzyme-dialog-actions-bar">
+                              <span id="plasmidNoncuttersSummary" class="plasmid-muted-text"></span>
+                              <button id="plasmidNoncuttersCopyBtn" type="button" class="btn btn-sm" data-i18n-copy>
+                                Copy List
+                              </button>
+                            </div>
+                            <div id="plasmidNoncuttersList" class="plasmid-enzyme-dialog-list"></div>
+                            <footer class="plasmid-enzyme-dialog-footer">
+                              <button type="button" class="btn btn-sm btn-primary" data-close-dialog data-i18n-copy>
+                                Close
+                              </button>
+                            </footer>
+                          </div>
+                        </dialog>
+                        <dialog
+                          id="plasmidEnzymePrefsDialog"
+                          class="plasmid-enzyme-dialog plasmid-enzyme-dialog--compact"
+                          aria-labelledby="plasmidEnzymePrefsTitle"
+                        >
+                          <div class="plasmid-enzyme-dialog-surface">
+                            <header class="plasmid-enzyme-dialog-header">
+                              <h3 id="plasmidEnzymePrefsTitle" data-i18n-copy>Enzymes Preferences</h3>
+                              <button
+                                type="button"
+                                class="plasmid-enzyme-dialog-close"
+                                data-close-dialog
+                                aria-label="Close"
+                                data-i18n-copy-attrs="aria-label"
+                              >
+                                &times;
+                              </button>
+                            </header>
+                            <div class="plasmid-enzyme-prefs-body">
+                              <label class="plasmid-pref-row">
+                                <span data-i18n-copy>Default enzyme set</span>
+                                <select id="plasmidPrefDefaultSet" class="select plasmid-compact-select">
+                                  <option value="unique-cutters" data-i18n-copy>Unique Cutters</option>
+                                  <option value="unique-dual" data-i18n-copy>Unique &amp; Dual Cutters</option>
+                                  <option value="unique-six-plus" data-i18n-copy>Unique 6+ Cutters</option>
+                                  <option value="six-plus" data-i18n-copy>6+ Cutters</option>
+                                  <option value="nonredundant-commercial" data-i18n-copy>Nonredundant Commercial</option>
+                                  <option value="all-commercial" data-i18n-copy>All Commercial</option>
+                                  <option value="neb" data-i18n-copy>New England Biolabs</option>
+                                  <option value="thermo-fisher" data-i18n-copy>Thermo Fisher (Fermentas)</option>
+                                  <option value="type-iis" data-i18n-copy>Type IIS Enzymes</option>
+                                  <option value="nicking" data-i18n-copy>Nicking Endonucleases</option>
+                                </select>
+                              </label>
+                              <label class="plasmid-pref-row">
+                                <span data-i18n-copy>Max enzymes shown on map</span>
+                                <select id="plasmidPrefMaxMapEnzymes" class="select plasmid-compact-select">
+                                  <option value="16">16</option>
+                                  <option value="24" selected>24</option>
+                                  <option value="36">36</option>
+                                  <option value="48">48</option>
+                                  <option value="72">72</option>
+                                  <option value="0" data-i18n-copy>Unlimited</option>
+                                </select>
+                              </label>
+                              <label class="plasmid-pref-row">
+                                <span data-i18n-copy>Minimum recognition length</span>
+                                <select id="plasmidPrefMinSiteLength" class="select plasmid-compact-select">
+                                  <option value="4" selected data-i18n-copy>4+ bp (All)</option>
+                                  <option value="5" data-i18n-copy>5+ bp</option>
+                                  <option value="6" data-i18n-copy>6+ bp</option>
+                                  <option value="8" data-i18n-copy>8+ bp (Rare cutters)</option>
+                                </select>
+                              </label>
+                              <label class="plasmid-pref-check">
+                                <input id="plasmidPrefHideDegenerate" type="checkbox" />
+                                <span data-i18n-copy>Hide degenerate (IUPAC) recognition sites</span>
+                              </label>
+                              <label class="plasmid-pref-check">
+                                <input id="plasmidPrefShowEnzymeLabels" type="checkbox" checked />
+                                <span data-i18n-copy>Show enzyme labels on map</span>
+                              </label>
+                              <div class="plasmid-pref-suppliers">
+                                <span class="plasmid-pref-suppliers-title" data-i18n-copy>
+                                  Commercial suppliers shown in enzyme menu
+                                </span>
+                                <div id="plasmidPrefSuppliersList" class="plasmid-pref-suppliers-list"></div>
+                              </div>
+                            </div>
+                            <footer class="plasmid-enzyme-dialog-footer">
+                              <button id="plasmidPrefOpenSettingsBtn" type="button" class="btn btn-sm" data-i18n-copy>
+                                Plasmid Settings…
+                              </button>
+                              <div class="plasmid-view-actions">
+                                <button type="button" class="btn btn-sm" data-close-dialog data-i18n-copy>Cancel</button>
+                                <button id="plasmidPrefSaveBtn" type="button" class="btn btn-sm btn-primary" data-i18n-copy>
+                                  Save
+                                </button>
+                              </div>
+                            </footer>
+                          </div>
+                        </dialog>
                       </div>
                     </div>
                     <p id="plasmidMapHint" class="plasmid-map-hint" data-i18n-copy>

@@ -737,39 +737,303 @@
 .plasmid-enzyme-filter-popover {
   position: fixed;
   inset: auto;
-  width: 200px;
-  max-height: 50vh;
+  min-width: 284px;
+  max-width: min(350px, calc(100vw - 16px));
+  max-height: min(75vh, 520px);
+  overflow-y: auto;
   margin: 0;
-  padding: 8px;
+  padding: 5px 0;
   border: 1px solid var(--plasmid-border);
-  border-radius: var(--radius-md, 6px);
+  border-radius: 8px;
   background: var(--plasmid-surface);
   color: var(--text-primary);
-  box-shadow: var(--shadow-md);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.08);
+  font-size: 0.8125rem;
+  line-height: 1.35;
 }
 
-.plasmid-enzyme-filter-popover fieldset {
-  margin: 0;
-  padding: 0;
-  border: 0;
+.plasmid-enzyme-menu-list {
+  display: flex;
+  flex-direction: column;
 }
 
-.plasmid-enzyme-filter-popover legend {
-  padding: 3px 6px;
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.plasmid-enzyme-filter-popover label {
+.plasmid-enzyme-menu-item {
+  appearance: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 6px;
+  width: 100%;
+  margin: 0;
+  padding: 5px 12px 5px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.plasmid-enzyme-menu-item:hover,
+.plasmid-enzyme-menu-item:focus-visible {
+  background: var(--plasmid-panel);
+  outline: none;
+}
+
+.plasmid-enzyme-menu-item[aria-checked='true'] {
+  font-weight: 500;
+}
+
+.plasmid-enzyme-menu-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  flex: 0 0 16px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.plasmid-enzyme-menu-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plasmid-enzyme-menu-count {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.plasmid-enzyme-menu-shortcut {
+  flex: 0 0 auto;
+  margin-left: 16px;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+}
+
+.plasmid-enzyme-menu-separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--plasmid-border);
+  flex: 0 0 auto;
+}
+
+/* Plasmid enzyme dialogs (Choose Enzymes, Noncutters, Preferences) */
+.plasmid-enzyme-dialog {
+  padding: 0;
+  border: 1px solid var(--plasmid-border);
+  border-radius: 10px;
+  background: var(--plasmid-surface);
+  color: var(--text-primary);
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.24);
+  width: min(620px, calc(100vw - 32px));
+  max-height: min(82vh, 660px);
+  overflow: hidden;
+}
+
+.plasmid-enzyme-dialog--compact {
+  width: min(440px, calc(100vw - 32px));
+}
+
+.plasmid-enzyme-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.42);
+}
+
+.plasmid-enzyme-dialog-surface {
+  display: flex;
+  flex-direction: column;
+  max-height: min(82vh, 660px);
+}
+
+.plasmid-enzyme-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--plasmid-border);
+  background: var(--plasmid-panel);
+}
+
+.plasmid-enzyme-dialog-header h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.plasmid-enzyme-dialog-close {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 1.25rem;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 4px;
   cursor: pointer;
 }
 
-.plasmid-enzyme-filter-popover label:hover {
+.plasmid-enzyme-dialog-close:hover {
+  background: var(--plasmid-border);
+  color: var(--text-primary);
+}
+
+.plasmid-enzyme-dialog-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 10px 16px 8px;
+}
+
+.plasmid-enzyme-dialog-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 16px 8px;
+  border-bottom: 1px solid var(--plasmid-border);
+}
+
+.plasmid-enzyme-dialog-list {
+  flex: 1 1 auto;
+  min-height: 180px;
+  max-height: 380px;
+  overflow-y: auto;
+  padding: 6px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plasmid-enzyme-dialog-row {
+  display: grid;
+  grid-template-columns: auto minmax(90px, 1fr) minmax(90px, auto) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  font-size: 0.8rem;
+}
+
+.plasmid-enzyme-dialog-row--readonly {
+  grid-template-columns: minmax(90px, 1fr) minmax(90px, auto) auto auto;
+}
+
+.plasmid-enzyme-dialog-row:hover {
   background: var(--plasmid-panel);
+}
+
+.plasmid-enzyme-dialog-row code {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.plasmid-enzyme-dialog-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  background: var(--plasmid-panel);
+  color: var(--text-secondary);
+  border: 1px solid var(--plasmid-border);
+}
+
+.plasmid-enzyme-dialog-badge.is-unique {
+  color: var(--plasmid-enzyme-unique, #be123c);
+  border-color: color-mix(in srgb, var(--plasmid-enzyme-unique, #be123c) 35%, transparent);
+}
+
+.plasmid-enzyme-prefs-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.plasmid-pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.82rem;
+}
+
+.plasmid-pref-row select {
+  min-width: 190px;
+}
+
+.plasmid-pref-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.plasmid-pref-suppliers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--plasmid-border);
+}
+
+.plasmid-pref-suppliers-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.plasmid-pref-suppliers-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 10px;
+  max-height: 156px;
+  overflow-y: auto;
+  padding: 6px 8px;
+  border: 1px solid var(--plasmid-border);
+  border-radius: 6px;
+  background: var(--plasmid-panel);
+}
+
+.plasmid-pref-supplier-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plasmid-pref-supplier-item .plasmid-enzyme-menu-count {
+  font-size: 0.72rem;
+}
+
+.plasmid-enzyme-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--plasmid-border);
+  background: var(--plasmid-panel);
+}
+
+.plasmid-enzyme-dialog-footer > :only-child {
+  margin-left: auto;
 }
 
 .plasmid-legend-dot {
