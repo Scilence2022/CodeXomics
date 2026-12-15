@@ -1758,11 +1758,6 @@ class ChatManager {
   }
 
   getDynamicToolsSelectionLimit() {
-    // Only an oracle-assisted benchmark run pins the candidate count; a
-    // production-parity run selects exactly as many tools as ChatBox would.
-    const pinnedLimit = this.getBenchmarkHarnessProfile()?.toolSelectionLimit;
-    if (Number.isFinite(pinnedLimit) && pinnedLimit >= 1) return Math.floor(pinnedLimit);
-
     const shouldLimit = this.configManager.get('chatboxSettings.limitDynamicToolsSelection', true);
     if (!shouldLimit) return Infinity;
 
@@ -3741,34 +3736,9 @@ class ChatManager {
     }
   }
 
-  /**
-   * The benchmark harness profile of the run in progress, or null outside a
-   * benchmark run. Set by LLMBenchmarkFramework.runAllBenchmarks().
-   * @returns {object|null}
-   */
-  getBenchmarkHarnessProfile() {
-    if (this.benchmarkAutomationActive !== true) return null;
-    return this.benchmarkHarnessProfile || null;
-  }
-
-  /**
-   * Request options a benchmark run layers over the normal ChatBox request.
-   *
-   * Outside a benchmark nothing changes. Every benchmark run disables provider
-   * fallback, because a scored answer must come from the model the record
-   * names. Only an oracle-assisted run also pins the temperature and turns
-   * streaming off; a production-parity run otherwise sends exactly the request
-   * ChatBox sends.
-   * @returns {{disableFallback?: boolean, temperatureOverride?: number, disableStreaming?: boolean}}
-   */
+  // Keep scored responses attributable to the configured model.
   getBenchmarkRequestOverrides() {
-    if (this.benchmarkAutomationActive !== true) return {};
-    const profile = this.getBenchmarkHarnessProfile() || {};
-    const overrides = { disableFallback: true };
-    if (Number.isFinite(profile.temperature)) overrides.temperatureOverride = profile.temperature;
-    if (profile.disableStreaming === true) overrides.disableStreaming = true;
-    if (typeof profile.reasoningEffort === 'string') overrides.reasoningEffort = profile.reasoningEffort;
-    return overrides;
+    return this.benchmarkAutomationActive === true ? { disableFallback: true } : {};
   }
 
   async sendMessage() {
@@ -4071,9 +4041,7 @@ class ChatManager {
         const modelSelection = this.getChatboxModelSelection();
         const provider = this.llmConfigManager.providers?.[modelSelection?.providerKey];
         const requestOverrides = this.getBenchmarkRequestOverrides();
-        const reasoningEffort =
-          requestOverrides.reasoningEffort ??
-          this.chatBoxSettingsManager?.getSetting('chatboxReasoningEffort', 'default');
+        const reasoningEffort = this.chatBoxSettingsManager?.getSetting('chatboxReasoningEffort', 'default');
         const budgetReport = this.enforceConversationTokenBudget(conversationHistory, {
           originalMessage: message,
           tools: nativeFunctionCalling ? this.currentNativeTools : [],
@@ -4581,31 +4549,6 @@ class ChatManager {
               // Track tool results
               executionData.toolResults.push(...toolResults);
               executionData.rounds = currentRound;
-            }
-
-            // BENCHMARK EARLY STOP: when the benchmark runner supplies a
-            // coverage callback, stop as soon as every expected call has been
-            // observed and executed successfully. A model that already
-            // completed the task must not over-complete with extra
-            // viewer/verification/wrap-up calls that the completion scorer
-            // would otherwise have to tolerate or penalize one tool at a time.
-            if (typeof options?.shouldStopAfterRound === 'function') {
-              let covered = false;
-              try {
-                covered = await options.shouldStopAfterRound({
-                  functionCalls: executionData.functionCalls,
-                  toolResults: executionData.toolResults,
-                  rounds: currentRound,
-                });
-              } catch (coverageError) {
-                console.warn('[Benchmark] shouldStopAfterRound failed:', coverageError);
-              }
-              if (covered) {
-                console.log(`=== [Benchmark] Early stop after round ${currentRound}: expected coverage reached ===`);
-                finalResponse = 'Completed all requested tool calls.';
-                taskCompleted = true;
-                break;
-              }
             }
 
             // Show the tool execution result
@@ -5529,10 +5472,7 @@ class ChatManager {
         const promptData = await this.dynamicTools.generateDynamicSystemPrompt(lastUserQuery, context, {
           selectionLimit: this.getDynamicToolsSelectionLimit(),
           nativeFunctionCalling: this.configManager.get('chatboxSettings.enableNativeFunctionCalling', true),
-          translateQuery:
-            signal && this.getBenchmarkHarnessProfile()?.harness_mode !== 'oracle-assisted'
-              ? query => this.translateQueryForToolRetrieval(query, options)
-              : undefined,
+          translateQuery: signal ? query => this.translateQueryForToolRetrieval(query, options) : undefined,
         });
         signal?.throwIfAborted();
         console.log('🔧 [buildSystemMessage] Generated prompt data:', promptData);

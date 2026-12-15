@@ -36,6 +36,11 @@ class ChatBenchmarkCommands {
    * Start a benchmark run with the given options.
    */
   static async startBenchmark(chat, parameters = {}) {
+    const harnessMode = 'production-parity';
+    if (parameters.harness_mode != null && parameters.harness_mode !== harnessMode) {
+      return { success: false, error: "In-app benchmarks only support 'production-parity'." };
+    }
+
     let bm = chat._getBenchmarkManager();
     if (!bm) {
       // Benchmark modules not yet loaded — initialize on demand via the app
@@ -65,13 +70,6 @@ class ChatBenchmarkCommands {
     const llmInteractionsFailedOnly =
       parameters.llm_interactions_failed_only !== undefined ? parameters.llm_interactions_failed_only : false;
     const stopOnError = parameters.stop_on_error !== undefined ? parameters.stop_on_error : false;
-    const harnessMode = parameters.harness_mode || 'production-parity';
-    if (!['production-parity', 'oracle-assisted'].includes(harnessMode)) {
-      return {
-        success: false,
-        error: `Unknown harness_mode '${harnessMode}'. Use 'production-parity' or 'oracle-assisted'.`,
-      };
-    }
 
     // Open the interface first so the user can see progress
     try {
@@ -134,8 +132,6 @@ class ChatBenchmarkCommands {
         if (failedOnlyEl) failedOnlyEl.checked = llmInteractionsFailedOnly;
         const stopOnErrorEl = document.getElementById('stopOnError');
         if (stopOnErrorEl) stopOnErrorEl.checked = stopOnError;
-        const harnessModeEl = document.getElementById('benchmarkHarnessMode');
-        if (harnessModeEl) harnessModeEl.value = harnessMode;
 
         // Trigger via the UI so it handles running-state, elapsed timer, and results display
         if (bm.ui && typeof bm.ui.startMainWindowBenchmark === 'function') {
@@ -155,7 +151,6 @@ class ChatBenchmarkCommands {
               includeLLMInteractions,
               llmInteractionsFailedOnly,
               stopOnError,
-              harnessMode,
             })
             .catch(err => console.error('[startBenchmark] Fallback run error:', err));
         }

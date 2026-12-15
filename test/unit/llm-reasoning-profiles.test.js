@@ -233,17 +233,16 @@ describe('the ChatBox request', () => {
     expect(harness.lastOptions.reasoningEffort).toBe('high');
   });
 
-  it('lets an oracle-assisted benchmark run override it', async () => {
+  it('preserves the configured thinking level during benchmarks', async () => {
     const harness = createAgentLoopHarness({ responses: ['Done.'] });
     harness.chatManager.chatBoxSettingsManager = {
       getSetting: (key, fallback) => (key === 'chatboxReasoningEffort' ? 'high' : fallback),
     };
     harness.chatManager.benchmarkAutomationActive = true;
-    harness.chatManager.benchmarkHarnessProfile = { reasoningEffort: 'default' };
 
     await harness.send('what is lysC?');
 
-    expect(harness.lastOptions.reasoningEffort).toBe('default');
+    expect(harness.lastOptions.reasoningEffort).toBe('high');
   });
 });
 

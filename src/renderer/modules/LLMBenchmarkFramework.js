@@ -158,75 +158,7 @@ class LLMBenchmarkFramework {
     return total;
   }
 
-  /**
-   * The two in-app harness modes. They mirror the offline CLI harnesses'
-   * `harness_mode` so every report states which one produced it.
-   *
-   * - `production-parity` (default): the test instruction goes through the same
-   *   ChatBox pipeline a user message does, with the user's own settings —
-   *   temperature, streaming, tool-selection limit, Smart Executor and agent
-   *   routing — and the round loop ends the way it does in normal use. The one
-   *   deviation is that provider fallback is off, so a scored answer always
-   *   comes from the model the record names.
-   * - `oracle-assisted`: the legacy controlled configuration. The test oracle
-   *   ends the round loop as soon as every expected call has executed, the
-   *   temperature is pinned to 0, streaming is off, exactly 24 candidate tools
-   *   are advertised, and Smart Executor / agent routing are disabled. These
-   *   numbers measure how a model does under assistance, not what a user sees.
-   *
-   * Accuracy from the two modes measures different things; never pool them.
-   */
-  static get HARNESS_PROFILES() {
-    return {
-      'production-parity': {
-        harness_mode: 'production-parity',
-        oracleEarlyStop: false,
-        temperature: null,
-        disableStreaming: false,
-        disableFallback: true,
-        toolSelectionLimit: null,
-        forceAgentSystemOff: false,
-        forceSmartExecutionOff: false,
-      },
-      'oracle-assisted': {
-        harness_mode: 'oracle-assisted',
-        oracleEarlyStop: true,
-        temperature: 0,
-        disableStreaming: true,
-        // The user's ChatBox thinking level does not apply: oracle runs send
-        // the model's default request.
-        reasoningEffort: 'default',
-        disableFallback: true,
-        toolSelectionLimit: 24,
-        forceAgentSystemOff: true,
-        forceSmartExecutionOff: true,
-      },
-    };
-  }
-
-  /**
-   * Resolve the harness profile a run uses. Accepts `options.harnessMode`
-   * ('production-parity' | 'oracle-assisted') or the CLI-style boolean
-   * `options.productionParity`. An unknown mode throws instead of silently
-   * running one mode under the other's label.
-   */
-  resolveHarnessProfile(options = {}) {
-    let mode = options.harnessMode;
-    if (mode === undefined || mode === null || mode === '') {
-      mode = options.productionParity === false ? 'oracle-assisted' : 'production-parity';
-    }
-    const profile = LLMBenchmarkFramework.HARNESS_PROFILES[mode];
-    if (!profile) {
-      throw new Error(`Unknown benchmark harness mode '${mode}'. Use 'production-parity' or 'oracle-assisted'.`);
-    }
-    return { ...profile };
-  }
-
-  /**
-   * What the run actually did, for the results record: the mode plus the
-   * effective request settings, so a report never needs to infer them.
-   */
-  describeHarness(profile) {
+  describeHarness() {
     const chatManager = this.chatManager;
     let configuredTemperature = null;
     try {
@@ -243,14 +175,14 @@ class LLMBenchmarkFramework {
       toolSelectionLimit = null;
     }
     return {
-      harness_mode: profile.harness_mode,
+      harness_mode: 'production-parity',
       harness_assistance: {
-        oracle_early_stop: profile.oracleEarlyStop === true,
+        oracle_early_stop: false,
         expected_steps_disclosed: false,
       },
       effective_request: {
-        temperature: Number.isFinite(profile.temperature) ? profile.temperature : configuredTemperature,
-        streaming: profile.disableStreaming === true ? 'disabled' : 'as configured',
+        temperature: configuredTemperature,
+        streaming: 'as configured',
         provider_fallback: 'disabled',
         tool_selection_limit: toolSelectionLimit,
         smart_execution: chatManager?.isSmartExecutionEnabled === true,
@@ -266,6 +198,12 @@ class LLMBenchmarkFramework {
   async runAllBenchmarks(options = {}) {
     if (this.isRunning) {
       throw new Error('Benchmark is already running');
+    }
+
+    // Reject legacy requests before starting a run or assigning report metadata.
+    const mode = options.harnessMode ?? options.harness_mode ?? 'production-parity';
+    if (mode !== 'production-parity' || options.productionParity === false) {
+      throw new Error("In-app benchmarks only support 'production-parity'.");
     }
 
     // CRITICAL FIX: Validate LLM configuration before starting any tests
@@ -300,9 +238,6 @@ class LLMBenchmarkFramework {
 
     console.log('✅ [Benchmark] LLM Configuration validated:', enabledProviders.join(', '));
 
-    // Resolved before the run starts so an unknown mode fails fast.
-    const harnessProfile = this.resolveHarnessProfile(options);
-
     this.isRunning = true;
     this.isPaused = false;
     this._stoppedOnError = false;
@@ -312,9 +247,6 @@ class LLMBenchmarkFramework {
     let benchmarkRunSessionId = null;
     let finishChatDisplay;
     const previousBenchmarkAutomationActive = this.chatManager?.benchmarkAutomationActive === true;
-    const previousAgentSystemEnabled = this.chatManager?.agentSystemEnabled;
-    const previousSmartExecutionEnabled = this.chatManager?.isSmartExecutionEnabled;
-    const previousHarnessProfile = this.chatManager?.benchmarkHarnessProfile;
 
     // Shared ChatManager/genome browser state requires sequential execution.
     const requestedConcurrency = Number(options.concurrency || 1);
@@ -375,11 +307,6 @@ class LLMBenchmarkFramework {
       finishChatDisplay = this.startWorkspaceChatDisplay();
       if (this.chatManager) {
         this.chatManager.benchmarkAutomationActive = true;
-        this.chatManager.benchmarkHarnessProfile = harnessProfile;
-        // A production-parity run keeps the user's routing and execution
-        // settings: that is the pipeline whose behaviour it claims to measure.
-        if (harnessProfile.forceAgentSystemOff) this.chatManager.agentSystemEnabled = false;
-        if (harnessProfile.forceSmartExecutionOff) this.chatManager.isSmartExecutionEnabled = false;
         if (this.chatManager.toolExecutionTracker) {
           benchmarkRunSessionId = `benchmark_run_${startTime}`;
           this.chatManager.toolExecutionTracker.startSession(benchmarkRunSessionId, {
@@ -408,11 +335,10 @@ class LLMBenchmarkFramework {
         },
         harness: {
           run_id: benchmarkRunSessionId || `benchmark_run_${startTime}`,
-          ...this.describeHarness(harnessProfile),
+          ...this.describeHarness(),
         },
       };
-      this.harnessProfile = harnessProfile;
-      console.log(`🔬 [Benchmark] Harness mode: ${harnessProfile.harness_mode}`, results.harness);
+      console.log(`🔬 [Benchmark] Harness mode: ${results.harness.harness_mode}`, results.harness);
       console.log(`📊 [Progress Tracking] Total tests to run: ${totalTestCount}`);
       this._notifyStateChange('running', { totalTests: totalTestCount });
 
@@ -573,11 +499,7 @@ class LLMBenchmarkFramework {
       }
       if (this.chatManager) {
         this.chatManager.benchmarkAutomationActive = previousBenchmarkAutomationActive;
-        this.chatManager.agentSystemEnabled = previousAgentSystemEnabled;
-        this.chatManager.isSmartExecutionEnabled = previousSmartExecutionEnabled;
-        this.chatManager.benchmarkHarnessProfile = previousHarnessProfile;
       }
-      this.harnessProfile = null;
       this.isRunning = false;
       this.isPaused = false;
       this._currentExecution = null;
@@ -1489,22 +1411,7 @@ class LLMBenchmarkFramework {
     return result;
   }
 
-  /**
-   * The profile of the run in progress. A test executed outside
-   * runAllBenchmarks() (single-test debugging) gets production parity.
-   */
-  getActiveHarnessProfile() {
-    return this.harnessProfile || LLMBenchmarkFramework.HARNESS_PROFILES['production-parity'];
-  }
-
-  /**
-   * The temperature the request is really sent with: the harness pin when the
-   * profile has one, otherwise the ChatBox temperature the provider call
-   * resolves. The provider's own `temperature` field is not what is sent.
-   */
   getEffectiveRequestTemperature(providerConfig = {}) {
-    const profile = this.getActiveHarnessProfile();
-    if (Number.isFinite(profile.temperature)) return profile.temperature;
     try {
       const configured = this.chatManager?.llmConfigManager?.getTemperature?.();
       if (Number.isFinite(configured)) return configured;
@@ -2080,7 +1987,7 @@ class LLMBenchmarkFramework {
         contextLength: 0, // Length of conversation context
         availableTools: [], // Available function tools
         requestId: this.generateRequestId(),
-        harnessMode: this.getActiveHarnessProfile().harness_mode,
+        harnessMode: 'production-parity',
         providerRequests: [],
       },
 
@@ -2283,31 +2190,7 @@ class LLMBenchmarkFramework {
           `[Benchmark][request] sending test ${options.testInfo?.id || 'unknown'} to LLM at ${new Date().toISOString()}`
         );
         const requestSentAt = Date.now();
-        // Expected-coverage early stop: once every expected call has been
-        // observed and executed successfully, the round loop stops so the model
-        // cannot over-complete with extra viewer/verification/wrap-up calls.
-        // Uses the same completion+execution evaluator as final scoring, so the
-        // stop decision matches the pass decision.
-        // Oracle-assisted runs only: production ChatBox has no oracle to tell
-        // it the task is done, so a production-parity run lets the loop end
-        // on its own and any over-completion is scored as it happened.
-        const harnessProfile = this.getActiveHarnessProfile();
-        const shouldStopAfterRound = async ({ functionCalls, toolResults }) => {
-          if (!options.testInfo) return false;
-          const partialResult = {
-            actualResult: {
-              nativeFunctionCalls: functionCalls,
-              executedFunctionCalls: functionCalls,
-            },
-            llmInteractionData: {
-              request: { dynamicToolsAnalysis: { selectedToolNames: [] } },
-              response: { functionCalls, toolExecutions: toolResults },
-            },
-          };
-          return this.strictAutomaticEvaluator.evaluate(options.testInfo, partialResult).success === true;
-        };
         response = await this.chatManager.sendToLLM(instruction, {
-          ...(harnessProfile.oracleEarlyStop ? { shouldStopAfterRound } : {}),
           onProviderRequest: request => {
             if (!signal.aborted) interactionData.request.providerRequests.push(request);
           },

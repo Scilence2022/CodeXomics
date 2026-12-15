@@ -204,14 +204,9 @@ describe('benchmark runtime hardening', () => {
     expect(callOnlySource).toContain('callOnlyNames.add(equivalent)');
   });
 
-  it('stops the round loop when expected coverage is reached', () => {
-    const chatManager = readSource('src/renderer/modules/ChatManager.js');
-    const framework = readSource('src/renderer/modules/LLMBenchmarkFramework.js');
-
-    expect(chatManager).toContain('options?.shouldStopAfterRound');
-    expect(chatManager).toContain('Early stop after round');
-    expect(framework).toContain('shouldStopAfterRound = async');
-    expect(framework).toContain('strictAutomaticEvaluator.evaluate(options.testInfo, partialResult)');
+  it('keeps expected coverage out of the ChatBox round loop', () => {
+    expect(readSource('src/renderer/modules/ChatManager.js')).not.toContain('shouldStopAfterRound');
+    expect(readSource('src/renderer/modules/LLMBenchmarkFramework.js')).not.toContain('shouldStopAfterRound');
   });
 
   it('persists tool failure reasons in interaction records', () => {

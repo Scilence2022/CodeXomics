@@ -90,6 +90,8 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
 
     const element = id => document.getElementById(id);
     const panel = element('benchmarkInterface');
+    expect(element('benchmarkHarnessMode')).toBeNull();
+    expect(panel.textContent).not.toContain('Oracle');
     expect(panel.querySelector('.title-text').textContent).toBe('CodeXomics 基准测试');
     expect(element('startBenchmark').textContent).toContain('开始基准测试');
     expect(element('defaultFileDirectory').placeholder).toBe('留空以使用当前工作目录…');

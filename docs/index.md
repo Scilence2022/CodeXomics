@@ -80,7 +80,7 @@ Load a genome with **File → Load File → Genome File**. To use the ChatBox, o
 
 - Ask the ChatBox to navigate, search, design primers, run BLAST, or simulate restriction digest and gel electrophoresis. [User Guide](user-guides/USER_GUIDE.md#ai-assistant)
 - Track Deep Gene Research in the ChatBox and review evidence-backed annotation ChangeSets in the Review Center. [Deep Gene Research](user-guides/USER_GUIDE.md#deep-gene-research)
-- Run automatic benchmarks in production-parity or oracle-assisted mode. [Benchmark Methods](reference/BENCHMARK_METHODS.md)
+- Run automatic benchmarks with your ChatBox settings. [Benchmark Methods](reference/BENCHMARK_METHODS.md)
 
 ### Extensibility
 
