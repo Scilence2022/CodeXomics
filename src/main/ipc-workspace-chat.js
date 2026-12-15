@@ -38,6 +38,7 @@ function registerWorkspaceChatIpcHandlers({
 
   /** @type {Map<string, AbortController>} */
   const activeToolControllers = new Map();
+  const benchmarkDisplays = new WeakMap();
 
   function resolveWorkspaceForEvent(event) {
     const sender = event?.sender;
@@ -129,6 +130,55 @@ function registerWorkspaceChatIpcHandlers({
 
   ipcMain.handle('workspace-chat:get-state', async event => {
     return buildWorkspaceState(event);
+  });
+
+  // Benchmark UI updates only travel from a registered genome view to its own
+  // workspace ChatBox. Keep the last frame for a ChatBox that is still loading.
+  ipcMain.handle('workspace-chat:benchmark-display', (event, payload = {}) => {
+    const sender = event.sender;
+    const { phase, html } = payload || {};
+    if (!['start', 'update', 'finish'].includes(phase) || typeof html !== 'string' || html.length > 500000) return;
+
+    const origin = workspaceHostManager.getAllViewHandles().find(handle => handle.webContents === sender);
+    const workspace = origin && workspaceHostManager.getWorkspaceForWindowId(origin.windowId);
+    if (!workspace) return;
+
+    const previous = benchmarkDisplays.get(workspace);
+    if (phase !== 'start' && (previous?.sender !== sender || !previous.frame.active)) return;
+    const frame = {
+      run: phase === 'start' ? (previous?.frame.run || 0) + 1 : previous.frame.run,
+      active: phase !== 'finish',
+      html,
+    };
+    if (phase !== 'update' && previous?.onOriginDestroyed) {
+      previous.sender.removeListener('destroyed', previous.onOriginDestroyed);
+    }
+    const display = { sender, frame, onOriginDestroyed: phase === 'update' ? previous.onOriginDestroyed : null };
+    benchmarkDisplays.set(workspace, display);
+
+    if (phase === 'start') {
+      workspaceHostManager.setWorkspaceChatVisible(workspace, true, { focus: false });
+      display.onOriginDestroyed = () => {
+        const current = benchmarkDisplays.get(workspace);
+        current.frame = { ...current.frame, active: false };
+        current.onOriginDestroyed = null;
+        sendBenchmarkDisplay(workspace, current.frame);
+      };
+      sender.once('destroyed', display.onOriginDestroyed);
+    }
+    sendBenchmarkDisplay(workspace, frame);
+  });
+
+  function sendBenchmarkDisplay(workspace, frame) {
+    const chatContents = workspace.chatView?.webContents;
+    if (chatContents && !chatContents.isDestroyed()) {
+      chatContents.send('workspace-chat:benchmark-display', frame);
+    }
+  }
+
+  ipcMain.handle('workspace-chat:get-benchmark-display', event => {
+    const workspace = workspaceHostManager.getWorkspaceForChatWebContents(event.sender);
+    return workspace ? benchmarkDisplays.get(workspace)?.frame : undefined;
   });
 
   ipcMain.handle('workspace-chat:toggle', async (event, options = {}) => {

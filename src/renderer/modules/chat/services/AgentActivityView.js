@@ -44,7 +44,7 @@ class AgentActivityView {
     if (!messagesContainer) return;
     const decisionDiv = document.createElement('div');
     decisionDiv.className = 'message assistant-message agent-decision';
-    decisionDiv.innerHTML = `
+    const decisionHtml = `
             <div class="message-content">
                 <div class="agent-decision-content">
                     <div class="agent-header">
@@ -78,6 +78,9 @@ class AgentActivityView {
             </div>
         `;
 
+    decisionDiv.innerHTML = messagesContainer.hasAttribute('data-workspace-benchmark')
+      ? window.SanitizeService.sanitizeChatActivity(decisionHtml)
+      : decisionHtml;
     messagesContainer.appendChild(decisionDiv);
 
     // Add to Evolution data
@@ -123,7 +126,7 @@ class AgentActivityView {
     if (!messagesContainer) return;
     const resultDiv = document.createElement('div');
     resultDiv.className = 'message assistant-message agent-result';
-    resultDiv.innerHTML = `
+    const resultHtml = `
             <div class="message-content">
                 <div class="agent-result-content">
                     <div class="agent-result-header">
@@ -146,6 +149,9 @@ class AgentActivityView {
             </div>
         `;
 
+    resultDiv.innerHTML = messagesContainer.hasAttribute('data-workspace-benchmark')
+      ? window.SanitizeService.sanitizeChatActivity(resultHtml)
+      : resultHtml;
     messagesContainer.appendChild(resultDiv);
 
     // Add to Evolution data

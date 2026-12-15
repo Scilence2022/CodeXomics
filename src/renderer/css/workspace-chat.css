@@ -28,6 +28,22 @@ body.workspace-chat-body {
   background: var(--bg-primary, #ffffff);
 }
 
+.workspace-benchmark-display {
+  flex: 0 0 auto;
+  min-width: 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.workspace-benchmark-display > summary {
+  cursor: pointer;
+  padding: 8px 12px;
+}
+
+.workspace-benchmark-display > .chat-messages {
+  max-height: 50vh;
+  background: var(--bg-primary);
+}
+
 /* Force #llmChatPanel to fill the entire Workspace ChatBox WebContentsView cleanly */
 body.workspace-chat-body #llmChatPanel {
   position: static !important;

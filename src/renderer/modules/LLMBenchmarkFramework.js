@@ -310,6 +310,7 @@ class LLMBenchmarkFramework {
     this.verboseLogging = Boolean(options.verboseLogging);
     const startTime = Date.now();
     let benchmarkRunSessionId = null;
+    let finishChatDisplay;
     const previousBenchmarkAutomationActive = this.chatManager?.benchmarkAutomationActive === true;
     const previousAgentSystemEnabled = this.chatManager?.agentSystemEnabled;
     const previousSmartExecutionEnabled = this.chatManager?.isSmartExecutionEnabled;
@@ -371,6 +372,7 @@ class LLMBenchmarkFramework {
         throw new Error('No tests selected to run. Please select at least one test suite with active tests.');
       }
 
+      finishChatDisplay = this.startWorkspaceChatDisplay();
       if (this.chatManager) {
         this.chatManager.benchmarkAutomationActive = true;
         this.chatManager.benchmarkHarnessProfile = harnessProfile;
@@ -416,7 +418,9 @@ class LLMBenchmarkFramework {
 
       // CRITICAL FIX: Initial cleanup before any suites run
       if (this.chatManager) {
-        if (typeof this.chatManager.clearChat === 'function') {
+        if (finishChatDisplay) {
+          this.chatManager.resetChatDisplay();
+        } else if (typeof this.chatManager.clearChat === 'function') {
           this.chatManager.clearChat();
           console.log('🧹 [Benchmark] Initial cleanup: cleared chat history before starting benchmark run');
         }
@@ -562,6 +566,7 @@ class LLMBenchmarkFramework {
 
       return results;
     } finally {
+      finishChatDisplay?.();
       if (benchmarkRunSessionId && this.chatManager?.toolExecutionTracker) {
         this.chatManager.toolExecutionTracker.endSession(benchmarkRunSessionId);
         console.log(`🔬 [Benchmark] Ended run-level tracker session: ${benchmarkRunSessionId}`);
@@ -580,6 +585,52 @@ class LLMBenchmarkFramework {
       this._releasePauseWaiters();
       this._cancelPendingDelays();
     }
+  }
+
+  startWorkspaceChatDisplay() {
+    const ipc = typeof window !== 'undefined' && window.ipcRenderer;
+    if (
+      !ipc?.invoke ||
+      !this.chatManager.isEmbeddedWorkspaceGenomeView?.() ||
+      document.getElementById('chatMessages')
+    ) {
+      return;
+    }
+
+    // Use the same rendering path as a floating ChatBox, including streamed
+    // tokens and tool activity. The suite and its fixtures stay in this tab.
+    const messages = document.createElement('div');
+    messages.id = 'chatMessages';
+    messages.dataset.workspaceBenchmark = '';
+    messages.hidden = true;
+    document.body.appendChild(messages);
+
+    const publish = phase => {
+      ipc
+        .invoke('workspace-chat:benchmark-display', {
+          phase,
+          html: messages.innerHTML.slice(-500000),
+        })
+        .catch(error => console.warn('[Benchmark] Could not update workspace ChatBox:', error.message));
+    };
+    let timer;
+    const observer = new MutationObserver(() => {
+      if (timer !== undefined) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        publish('update');
+      }, 80);
+    });
+    observer.observe(messages, { childList: true, subtree: true, characterData: true, attributes: true });
+    publish('start');
+
+    return () => {
+      observer.disconnect();
+      clearTimeout(timer);
+      publish('finish');
+      this.chatManager.resetChatDisplay();
+      messages.remove();
+    };
   }
 
   /**
@@ -886,7 +937,9 @@ class LLMBenchmarkFramework {
 
       // CRITICAL FIX: Clear chat history and previous execution data before test starts to prevent memory bloat and context contamination
       if (this.chatManager) {
-        if (typeof this.chatManager.clearChat === 'function') {
+        if (this.chatManager.isEmbeddedWorkspaceGenomeView?.()) {
+          this.chatManager.resetChatDisplay();
+        } else if (typeof this.chatManager.clearChat === 'function') {
           this.chatManager.clearChat();
           if (this.verboseLogging) {
             console.log(`🧹 [Benchmark] Cleared chat history before test ${test.id}`);

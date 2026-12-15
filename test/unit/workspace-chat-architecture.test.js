@@ -11,6 +11,7 @@ const require = createRequire(import.meta.url);
 const { ToolGateway, isFanoutSafeTool } = require('../../src/main/tool-gateway.js');
 const { WorkspaceChatSessionStore } = require('../../src/main/workspace-chat-session-store.js');
 const { registerWorkspaceChatIpcHandlers } = require('../../src/main/ipc-workspace-chat.js');
+const workspaceHostManager = require('../../src/main/workspace-host-manager.js');
 const DynamicToolsSnapshotAdapter = require('../../src/renderer/modules/DynamicToolsSnapshotAdapter.js');
 
 function fakeWindow({ focused = false, destroyed = false, title = 'CodeXomics' } = {}) {
@@ -374,9 +375,47 @@ describe('WorkspaceChatSessionStore', () => {
 describe('ipc-workspace-chat handlers', () => {
   const tempDirs = [];
   afterEach(() => {
+    vi.restoreAllMocks();
     while (tempDirs.length) {
       fs.rmSync(tempDirs.pop(), { recursive: true, force: true });
     }
+  });
+
+  it('relays benchmark frames to the originating workspace only and retains the final frame', () => {
+    const handlers = new Map();
+    const origin = fakeWindow().webContents;
+    const unrelated = fakeWindow().webContents;
+    const chat = fakeWindow().webContents;
+    const workspace = { chatView: { webContents: chat } };
+    vi.spyOn(workspaceHostManager, 'getAllViewHandles').mockReturnValue([{ windowId: 'bench', webContents: origin }]);
+    vi.spyOn(workspaceHostManager, 'getWorkspaceForWindowId').mockReturnValue(workspace);
+    vi.spyOn(workspaceHostManager, 'getWorkspaceForChatWebContents').mockImplementation(sender => {
+      return sender === chat ? workspace : null;
+    });
+    const show = vi.spyOn(workspaceHostManager, 'setWorkspaceChatVisible').mockImplementation(() => {});
+    registerWorkspaceChatIpcHandlers({
+      ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+      sessionStore: {},
+    });
+
+    const publish = handlers.get('workspace-chat:benchmark-display');
+    const read = handlers.get('workspace-chat:get-benchmark-display');
+    publish({ sender: unrelated }, { phase: 'start', html: '' });
+    expect(chat.send).not.toHaveBeenCalled();
+    publish({ sender: origin }, { phase: 'start', html: '' });
+    expect(show).toHaveBeenCalledWith(workspace, true, { focus: false });
+    publish({ sender: origin }, { phase: 'update', html: '<div>Running a test</div>' });
+    expect(chat.send).toHaveBeenLastCalledWith('workspace-chat:benchmark-display', {
+      run: 1,
+      active: true,
+      html: '<div>Running a test</div>',
+    });
+    expect(read({ sender: unrelated })).toBeUndefined();
+
+    publish({ sender: origin }, { phase: 'finish', html: '<div>Test complete</div>' });
+    publish({ sender: origin }, { phase: 'update', html: 'Late update' });
+    expect(read({ sender: chat })).toEqual({ run: 1, active: false, html: '<div>Test complete</div>' });
+    expect(origin.listenerCount('destroyed')).toBe(0);
   });
 
   it('enforces cross-genome mutation safety while allowing read-only tools and fan-out', async () => {
@@ -609,6 +648,17 @@ describe('workspace-chat.html end-to-end renderer boot', () => {
     expect(win.document.querySelectorAll('.workspace-genome-pill')).toHaveLength(2);
     expect(win.document.getElementById('workspaceScopePills').textContent).toContain('pUC19_L09137.gbk');
     expect(win.document.getElementById('workspaceScopePills').textContent).toContain('E_coli_K12.gbk');
+    const [, renderBenchmark] = win.ipcRenderer.on.mock.calls.find(
+      ([channel]) => channel === 'workspace-chat:benchmark-display'
+    );
+    renderBenchmark({}, { run: 1, active: true, html: '<div>Test running<img src=x onerror="alert(1)"></div>' });
+    const benchmark = win.document.querySelector('.workspace-benchmark-display');
+    expect(benchmark.open).toBe(true);
+    expect(benchmark.textContent).toContain('Test running');
+    expect(benchmark.querySelector('img')).toBeNull();
+    expect(win.document.getElementById('chatMessages').textContent).not.toContain('Test running');
+    renderBenchmark({}, { run: 1, active: false, html: '<div>Test complete</div>' });
+    expect(benchmark.textContent).toContain('Test complete');
 
     // Verify session persistence hooks addMessageToChat cleanly without throwing.
     win.chatManager.addMessageToChat('Compare lacZ across genomes', 'user');

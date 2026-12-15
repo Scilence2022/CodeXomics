@@ -232,7 +232,11 @@ class ChatActivityPanel {
         // behaviour: script elements created by innerHTML never execute, and
         // moving those nodes does not re-enable them.
         const holder = document.createElement('div');
-        holder.innerHTML = '\n' + message;
+        holder.innerHTML =
+          '\n' +
+          (thinkingContent.closest('[data-workspace-benchmark]')
+            ? window.SanitizeService.sanitizeChatActivity(message)
+            : message);
         while (holder.firstChild) {
           thinkingContent.appendChild(holder.firstChild);
         }

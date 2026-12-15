@@ -11857,7 +11857,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       `<span class="activity-title">Agent Activity</span>` +
       `<span class="activity-summary"></span>` +
       `</div>` +
-      `<div class="thinking-content">${message}</div>` +
+      `<div class="thinking-content">${messagesContainer.hasAttribute('data-workspace-benchmark') ? window.SanitizeService.sanitizeChatActivity(message) : message}</div>` +
       `</div></div>`;
 
     messagesContainer.appendChild(thinkingDiv);

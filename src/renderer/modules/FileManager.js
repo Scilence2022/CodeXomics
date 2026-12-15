@@ -755,6 +755,7 @@ class FileManager {
           [browser.geneNotesManager, 'reloadForFile'],
           [browser.geneAttachmentsManager, 'reloadForFile'],
           [browser.primerManager, 'reloadForFile'],
+          [browser.annotationReviewManager, 'onGenomeLoaded'],
         ];
         for (const [manager, method, argument] of updates) {
           if (typeof manager?.[method] !== 'function') continue;

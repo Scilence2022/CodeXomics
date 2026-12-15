@@ -208,6 +208,7 @@ class WorkspaceChatHost {
     }
 
     this.mountScopeBar();
+    this.mountBenchmarkDisplay();
     this.wireWorkspaceControls();
     this.wireEditCommandScoping();
     this.wireSessionPersistence();
@@ -219,6 +220,66 @@ class WorkspaceChatHost {
         console.warn('[WorkspaceChatHost] ChatBox settings init warning:', err?.message || err);
       });
     }
+  }
+
+  mountBenchmarkDisplay() {
+    const messages = document.getElementById('chatMessages');
+    if (!messages || !this.ipc?.on) return;
+
+    const panel = document.createElement('details');
+    panel.className = 'workspace-benchmark-display';
+    panel.hidden = true;
+    const summary = document.createElement('summary');
+    summary.textContent = 'Benchmark';
+    const running = document.createElement('span');
+    running.hidden = true;
+    running.setAttribute('aria-hidden', 'true');
+    const spinner = document.createElement('i');
+    spinner.className = 'fas fa-spinner fa-spin';
+    running.append(' ', spinner);
+    summary.appendChild(running);
+    const output = document.createElement('div');
+    output.className = 'chat-messages';
+    output.setAttribute('data-selectable-text', '');
+    panel.append(summary, output);
+    messages.before(panel);
+
+    const render = frame => {
+      if (!frame || typeof frame.html !== 'string') return;
+      const newRun = panel.dataset.run !== String(frame.run);
+      panel.dataset.run = frame.run;
+      panel.hidden = false;
+      running.hidden = !frame.active;
+      if (newRun) panel.open = frame.active;
+      const scrollTop = output.scrollTop;
+      const template = document.createElement('template');
+      template.innerHTML = window.SanitizeService.sanitizeChatActivity(frame.html);
+      // Retain the open state of reasoning and round details while they update.
+      const oldDetails = output.querySelectorAll('details');
+      template.content.querySelectorAll('details').forEach((details, index) => {
+        const previous = oldDetails[index];
+        if (!newRun && previous && previous.firstElementChild?.textContent === details.firstElementChild?.textContent) {
+          details.open = previous.open;
+        }
+      });
+      output.replaceChildren(template.content);
+      output
+        .querySelectorAll('.thinking-process')
+        .forEach(activity => this.chatManager.bindActivityHeaderToggle(activity));
+      output.scrollTop = this.chatManager.autoScrollToBottom ? output.scrollHeight : scrollTop;
+    };
+
+    let receivedLiveFrame = false;
+    this.ipc.on('workspace-chat:benchmark-display', (_event, frame) => {
+      receivedLiveFrame = true;
+      render(frame);
+    });
+    this.ipc
+      .invoke('workspace-chat:get-benchmark-display')
+      .then(frame => {
+        if (!receivedLiveFrame) render(frame);
+      })
+      .catch(error => console.warn('[WorkspaceChatHost] Could not load benchmark display:', error.message));
   }
 
   mountScopeBar() {
