@@ -1,12 +1,12 @@
 name: get_workflow_status
-version: 1.0.0
-description: Get current status of a workflow execution
+version: 1.1.0
+description: Inspect the current status, progress, and error state of a workflow
 category: coordination
 keywords:
-  - get
-  - workflow
   - status
-  - execution
+  - workflow
+  - progress
+  - monitor
 priority: 2
 execution:
   type: client
@@ -22,23 +22,15 @@ parameters:
       type: string
       description: Browser client ID for multi-window support
       default: default
-    task:
+    workflowId:
       type: string
-      description: Task description
-    priority:
-      type: string
-      description: Task priority
-      enum:
-        - low
-        - normal
-        - high
-        - urgent
-      default: normal
+      description: Identifier of the workflow to inspect
   required:
-    - task
+    - workflowId
 sample_usages: []
 relationships:
-  depends_on: []
+  depends_on:
+    - create_workflow
   conflicts_with: []
   enhances: []
   alternatives: []
@@ -52,12 +44,10 @@ metadata:
   tags:
     - coordination
     - important
-  complexity: moderate
+  complexity: simple
   usage_pattern: common
 error_handling:
-  task_decomposition_failed: Returns error if task cannot be decomposed
-  agent_unavailable: Returns error if required agent is unavailable
+  workflow_not_found: Returns error if workflowId is unknown
 returns:
-  success: boolean - Whether coordination was successful
-  task_id: string - Unique identifier for this task
-  results: object - Integrated results from all subtasks
+  success: boolean - Whether the workflow was found
+  status: object - Workflow state, step count, completedSteps, timestamps, and error if any

@@ -1,12 +1,12 @@
 name: create_workflow
-version: 1.0.0
-description: Create a workflow for complex analysis
+version: 1.1.0
+description: Create and topologically validate a multi-step agent workflow
 category: coordination
 keywords:
   - create
   - workflow
-  - analysis
-  - complex
+  - multi-step
+  - dag
 priority: 2
 execution:
   type: client
@@ -22,20 +22,49 @@ parameters:
       type: string
       description: Browser client ID for multi-window support
       default: default
-    task:
+    name:
       type: string
-      description: Task description
-    priority:
-      type: string
-      description: Task priority
-      enum:
-        - low
-        - normal
-        - high
-        - urgent
-      default: normal
+      description: Human-readable name for the workflow
+    steps:
+      type: array
+      description: Non-empty list of workflow tool steps
+      items:
+        type: object
+        properties:
+          id:
+            type: string
+            description: Unique step identifier
+          type:
+            type: string
+            description: Tool name to execute in this step
+          parameters:
+            type: object
+            description: Tool arguments for this step
+          agent:
+            type: string
+            description: Optional specialist agent name or "auto"
+        required:
+          - id
+          - type
+    dependencies:
+      type: array
+      description: Optional prerequisite edges between step IDs
+      items:
+        type: object
+        properties:
+          from:
+            type: string
+            description: Prerequisite step ID
+          to:
+            type: string
+            description: Dependent step ID
+        required:
+          - from
+          - to
+      default: []
   required:
-    - task
+    - name
+    - steps
 sample_usages: []
 relationships:
   depends_on: []
@@ -43,7 +72,9 @@ relationships:
   enhances: []
   alternatives: []
   prerequisites: []
-  follow_up: []
+  follow_up:
+    - execute_workflow
+    - get_workflow_status
 metadata:
   usage_count: 0
   success_rate: 0
@@ -55,9 +86,7 @@ metadata:
   complexity: moderate
   usage_pattern: common
 error_handling:
-  task_decomposition_failed: Returns error if task cannot be decomposed
-  agent_unavailable: Returns error if required agent is unavailable
+  invalid_workflow: Returns error if step IDs are duplicated, dependencies reference unknown steps, or a cycle exists
 returns:
-  success: boolean - Whether coordination was successful
-  task_id: string - Unique identifier for this task
-  results: object - Integrated results from all subtasks
+  success: boolean - Whether the workflow was created
+  workflow: object - Created workflow metadata including id, name, topologically ordered steps, and status

@@ -248,13 +248,19 @@ class SmartExecutor {
         this.throwIfAborted(abortController);
         const startedAt = Date.now();
         try {
-          return await this.executeSingleTool(tool);
+          return await this.executeSingleTool(tool, abortController);
         } finally {
           times.set(tool, Date.now() - startedAt);
         }
       })
     );
     this.throwIfAborted(abortController);
+    const aborted = results.find(
+      result =>
+        result.status === 'rejected' &&
+        (result.reason?.name === 'AbortError' || this.chatManager?.isAbortError?.(result.reason))
+    );
+    if (aborted) throw aborted.reason;
 
     return results.map((result, index) => {
       const explicitFailure =
@@ -287,7 +293,7 @@ class SmartExecutor {
       this.throwIfAborted(abortController);
       const startedAt = Date.now();
       try {
-        const result = await this.executeSingleTool(tool);
+        const result = await this.executeSingleTool(tool, abortController);
         this.throwIfAborted(abortController);
         const explicitFailure = result && typeof result === 'object' && result.success === false;
         results.push(
@@ -300,7 +306,7 @@ class SmartExecutor {
           })
         );
       } catch (error) {
-        if (this.chatManager?.isAbortError?.(error)) throw error;
+        if (error?.name === 'AbortError' || this.chatManager?.isAbortError?.(error)) throw error;
         results.push(
           this.buildResultRecord(tool, {
             success: false,
@@ -319,12 +325,14 @@ class SmartExecutor {
   /**
    * Execute a single tool
    */
-  async executeSingleTool(tool) {
+  async executeSingleTool(tool, abortController = null) {
     const category = this.organizer.getFunctionCategory(tool.tool_name);
     console.log(`   🔧 Executing ${tool.tool_name} (${category?.name || 'unknown'})`);
 
     try {
-      const result = await this.chatManager.executeToolByName(tool.tool_name, tool.parameters);
+      const result = await this.chatManager.executeToolByName(tool.tool_name, tool.parameters, {
+        signal: abortController?.signal,
+      });
       return result;
     } catch (error) {
       console.error(`Tool execution failed for ${tool.tool_name}:`, error);

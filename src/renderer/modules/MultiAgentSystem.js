@@ -3,6 +3,16 @@
  * Intelligent coordination of function calling across all subsystems
  */
 class MultiAgentSystem {
+  static DEFAULT_AGENT_TOGGLES = Object.freeze({
+    agentNavigationEnabled: 'NavigationAgent',
+    agentAnalysisEnabled: 'AnalysisAgent',
+    agentDataEnabled: 'DataAgent',
+    agentExternalEnabled: 'ExternalAgent',
+    agentPluginEnabled: 'PluginAgent',
+    agentDeepResearchEnabled: 'DeepResearchAgent',
+    agentCoordinatorEnabled: 'CoordinatorAgent',
+  });
+
   constructor(chatManager, configManager) {
     this.chatManager = chatManager;
     this.configManager = configManager;
@@ -18,7 +28,6 @@ class MultiAgentSystem {
     this.executionHistory = new Map();
 
     // Performance optimization
-    this.cache = new Map();
     this.executionMetrics = new Map();
     this.learningData = new Map();
 
@@ -32,65 +41,53 @@ class MultiAgentSystem {
     this._resourceMonitorInterval = null;
 
     console.log('🤖 MultiAgentSystem initializing...');
-    this.initialize();
+    this.ready = this.start();
   }
 
   /**
    * Initialize the multi-agent system
    */
-  async initialize() {
+  initialize() {
+    // The constructor and ChatManager both request startup. Share the same
+    // promise, including while agents are still loading their dependencies.
+    return this.ready;
+  }
+
+  async start() {
+    this.initializeResourceManager();
     try {
-      // Initialize core agents
       await this.initializeAgents();
-
-      // Setup communication protocols
       this.setupCommunicationProtocols();
-
-      // Initialize resource management
-      this.initializeResourceManager();
-
-      // Setup performance monitoring
       this.setupPerformanceMonitoring();
-
       this.isInitialized = true;
-      console.log('✅ MultiAgentSystem initialized successfully');
-
-      // Emit initialization event
-      this.eventBus.dispatchEvent(
-        new CustomEvent('system-initialized', {
-          detail: { agentCount: this.agents.size },
-        })
-      );
+      this.eventBus.dispatchEvent(new CustomEvent('system-initialized', {
+        detail: { agentCount: this.agents.size },
+      }));
     } catch (error) {
-      console.error('❌ MultiAgentSystem initialization failed:', error);
+      await this.disposeAgents();
       throw error;
     }
   }
 
-  /**
-   * Initialize all agents
-   */
   async initializeAgents() {
-    try {
-      // Core function execution agents (only register agents that exist)
-      this.registerAgent('NavigationAgent', new NavigationAgent(this));
-      this.registerAgent('AnalysisAgent', new AnalysisAgent(this));
-      this.registerAgent('DataAgent', new DataAgent(this));
-      this.registerAgent('ExternalAgent', new ExternalAgent(this));
-      this.registerAgent('PluginAgent', new PluginAgent(this));
-      this.registerAgent('DeepResearchAgent', new DeepResearchAgent(this));
-
-      // Coordination agents
-      this.registerAgent('CoordinatorAgent', new CoordinatorAgent(this));
-
-      // TODO: Add these agents when their implementations are available:
-      // this.registerAgent('MemoryAgent', new MemoryAgent(this));
-      // this.registerAgent('OptimizationAgent', new OptimizationAgent(this));
-
-      console.log(`🤖 Registered ${this.agents.size} agents`);
-    } catch (error) {
-      console.error('❌ Agent initialization failed:', error);
-      throw error;
+    const agents = {
+      NavigationAgent, AnalysisAgent, DataAgent, ExternalAgent, PluginAgent, DeepResearchAgent, CoordinatorAgent,
+    };
+    for (const [name, Agent] of Object.entries(agents)) {
+      const agent = new Agent(this);
+      agent.name = name;
+      await agent.initialize();
+      this.registerAgent(name, agent);
+    }
+    // Preferences may have loaded before the agents existed, including in
+    // renderers that do not construct the settings panel.
+    const toggles =
+      (typeof window !== 'undefined' && window.MultiAgentSettingsManager?.AGENT_TOGGLES) ||
+      MultiAgentSystem.DEFAULT_AGENT_TOGGLES;
+    const settings = this.configManager?.get?.('multiAgentSettings', {}) || {};
+    for (const [key, name] of Object.entries(toggles)) {
+      const agent = this.agents.get(name);
+      if (agent) agent._enabledBySettings = settings[key] !== false;
     }
   }
 
@@ -101,18 +98,14 @@ class MultiAgentSystem {
     this.agents.set(name, agent);
     this.agentCapabilities.set(name, agent.getCapabilities());
 
-    // Setup agent event listeners
-    agent.on('task-completed', data => {
-      this.handleAgentTaskCompleted(name, data);
-    });
-
-    agent.on('task-failed', data => {
-      this.handleAgentTaskFailed(name, data);
-    });
-
-    agent.on('resource-request', data => {
-      this.handleResourceRequest(name, data);
-    });
+    // Observe outcomes once. AgentBase already publishes them to the bus.
+    for (const event of ['task-completed', 'task-failed']) {
+      agent.on(event, data => {
+        this.updateExecutionMetrics({ agent: name, functionName: data.functionName }, data.executionTime, data.success);
+        this.updateLearningData(name, data);
+      });
+    }
+    agent.on('resource-request', data => this.handleResourceRequest(name, data));
 
     console.log(`🤖 Agent registered: ${name} with ${agent.getCapabilities().length} capabilities`);
   }
@@ -135,16 +128,6 @@ class MultiAgentSystem {
    * Setup communication protocols between agents
    */
   setupCommunicationProtocols() {
-    // Inter-agent messaging
-    this.eventBus.addEventListener('agent-message', event => {
-      this.routeAgentMessage(event.detail);
-    });
-
-    // Workflow coordination
-    this.eventBus.addEventListener('workflow-step', event => {
-      this.handleWorkflowStep(event.detail);
-    });
-
     // Resource coordination
     this.eventBus.addEventListener('resource-available', event => {
       this.handleResourceAvailable(event.detail);
@@ -194,69 +177,38 @@ class MultiAgentSystem {
   /**
    * Execute tool with intelligent agent routing (alias for executeFunction)
    */
-  async executeTool(functionName, parameters, context = {}) {
+  async executeTool(functionName, parameters = {}, context = {}) {
+    await this.ready;
+    context.signal?.throwIfAborted();
     const startTime = performance.now();
-    const executionId = this.generateExecutionId();
-
-    try {
-      // Determine optimal agent for execution
-      const optimalAgent = this.selectOptimalAgent(functionName, parameters, context);
-
-      // If no agent can handle this tool, return a result that signals
-      // ToolExecutionService to fall through to other priorities
-      if (!optimalAgent) {
-        return {
-          success: false,
-          result: null,
-          agent: null,
-          executionTime: performance.now() - startTime,
-          reason: `No specialized agent for ${functionName}`,
-        };
-      }
-
-      // Create execution context
-      const executionContext = {
-        id: executionId,
-        functionName,
-        parameters,
-        context,
-        startTime,
-        agent: optimalAgent.name,
-        priority: this.calculatePriority(functionName, context),
-        dependencies: this.analyzeDependencies(functionName, parameters),
-      };
-
-      // Check cache first
-      const cachedResult = this.checkCache(functionName, parameters);
-      if (cachedResult) {
-        console.log(`⚡ Cache hit for ${functionName}`);
-        return {
-          success: true,
-          result: cachedResult,
-          agent: optimalAgent.name,
-          executionTime: performance.now() - startTime,
-          cacheHit: true,
-        };
-      }
-
-      // Execute through optimal agent
-      const result = await optimalAgent.agent.executeFunction(functionName, parameters, executionContext);
-
-      // Cache result if appropriate
-      this.cacheResult(functionName, parameters, result);
-
-      // Update execution metrics
-      this.updateExecutionMetrics(executionContext, performance.now() - startTime, true);
-
+    const selected = this.selectOptimalAgent(functionName, parameters, context);
+    if (!selected) {
       return {
-        success: true,
-        result: result,
-        agent: optimalAgent.name,
+        handled: false, success: false, result: null, agent: null,
+        executionTime: performance.now() - startTime,
+        reason: `No specialized agent for ${functionName}`,
+      };
+    }
+
+    // Agent selection never implies that a tool is pure. Both writes and
+    // reads of mutable window state must reach the implementation every time.
+    const execution = {
+      ...context,
+      id: this.generateExecutionId(),
+      functionName, parameters, startTime, agent: selected.name,
+      priority: this.calculatePriority(functionName, context),
+      dependencies: this.analyzeDependencies(functionName, parameters),
+    };
+    try {
+      const result = await selected.agent.executeFunction(functionName, parameters, execution);
+      return {
+        handled: true, success: result?.success !== false, result, agent: selected.name,
         executionTime: performance.now() - startTime,
       };
     } catch (error) {
-      // Handle execution failure
-      this.handleExecutionFailure(executionId, functionName, error);
+      this.eventBus.dispatchEvent(new CustomEvent('execution-failed', {
+        detail: { executionId: execution.id, agent: selected.name, functionName, error: error.message },
+      }));
       throw error;
     }
   }
@@ -264,13 +216,14 @@ class MultiAgentSystem {
   /**
    * Select optimal agent for function execution
    */
-  selectOptimalAgent(functionName, parameters, context) {
+  selectOptimalAgent(functionName, parameters = {}, context = {}) {
+    if (!this.isInitialized) return null;
     const candidates = [];
 
     // Evaluate each agent's capability
     for (const [agentName, agent] of this.agents) {
       // Skip agents disabled via settings (Agent Settings)
-      if (agent._enabledBySettings === false) {
+      if (!agent.isActive || agent._enabledBySettings === false) {
         console.log(`🤖 Skipping disabled agent ${agentName} for ${functionName}`);
         continue;
       }
@@ -310,8 +263,8 @@ class MultiAgentSystem {
     // Historical performance
     const performance = this.executionMetrics.get(`${agentName}:${functionName}`);
     if (performance) {
-      score += (1 / performance.averageTime) * 1000; // Faster is better
-      score += performance.successRate * 100; // Higher success rate is better
+      // Bound latency so a near-zero or failed call cannot dominate selection.
+      score += performance.successRate * (80 + 20 / (1 + performance.averageTime / 1000));
     }
 
     // Current resource availability
@@ -322,8 +275,8 @@ class MultiAgentSystem {
     }
 
     // Context relevance
-    const contextScore = this.calculateContextRelevance(agentName, context);
-    score += contextScore * 200;
+    const contextScore = this.calculateContextRelevance(agentName, functionName, context);
+    score += contextScore * 20;
 
     // Specialization bonus
     if (this.isSpecializedAgent(agentName, functionName)) {
@@ -399,103 +352,6 @@ class MultiAgentSystem {
   }
 
   /**
-   * Check cache for function result
-   */
-  checkCache(functionName, parameters) {
-    const cacheKey = this.generateCacheKey(functionName, parameters);
-    const cached = this.cache.get(cacheKey);
-
-    if (cached && Date.now() - cached.timestamp < cached.ttl) {
-      return cached.result;
-    }
-
-    return null;
-  }
-
-  /**
-   * Cache function result
-   */
-  cacheResult(functionName, parameters, result) {
-    const cacheKey = this.generateCacheKey(functionName, parameters);
-    const ttl = this.calculateCacheTTL(functionName);
-
-    this.cache.set(cacheKey, {
-      result,
-      timestamp: Date.now(),
-      ttl,
-    });
-
-    // Clean old cache entries
-    this.cleanCache();
-  }
-
-  /**
-   * Generate cache key
-   */
-  generateCacheKey(functionName, parameters) {
-    return `${functionName}:${JSON.stringify(parameters)}`;
-  }
-
-  /**
-   * Calculate cache TTL based on function type
-   */
-  calculateCacheTTL(functionName) {
-    // Short TTL for dynamic data
-    if (functionName.includes('get_current') || functionName.includes('navigate')) {
-      return 30000; // 30 seconds
-    }
-
-    // Medium TTL for analysis results
-    if (functionName.includes('analyze') || functionName.includes('compute')) {
-      return 300000; // 5 minutes
-    }
-
-    // Long TTL for static data
-    if (functionName.includes('get_sequence') || functionName.includes('get_gene')) {
-      return 3600000; // 1 hour
-    }
-
-    return 600000; // Default 10 minutes
-  }
-
-  /**
-   * Clean old cache entries
-   */
-  cleanCache() {
-    const now = Date.now();
-    for (const [key, value] of this.cache.entries()) {
-      if (now - value.timestamp > value.ttl) {
-        this.cache.delete(key);
-      }
-    }
-  }
-
-  /**
-   * Handle execution failure
-   */
-  handleExecutionFailure(executionId, functionName, error) {
-    console.error(`❌ Function execution failed: ${functionName}`, error);
-
-    // Update failure metrics
-    this.updateExecutionMetrics(
-      {
-        id: executionId,
-        functionName,
-        agent: 'unknown',
-      },
-      0,
-      false
-    );
-
-    // Notify agents of failure
-    this.eventBus.dispatchEvent(
-      new CustomEvent('execution-failed', {
-        detail: { executionId, functionName, error: error.message },
-      })
-    );
-  }
-
-  /**
    * Update execution metrics
    */
   updateExecutionMetrics(context, executionTime, success) {
@@ -531,7 +387,7 @@ class MultiAgentSystem {
     const metrics = {
       totalAgents: this.agents.size,
       activeWorkflows: this.activeWorkflows.size,
-      cacheSize: this.cache.size,
+      cacheSize: 0, // Retained for stats consumers.
       averageExecutionTime: 0,
       successRate: 0,
     };
@@ -580,6 +436,10 @@ class MultiAgentSystem {
       totalAllocated.cache += usage.cache || 0;
     }
 
+    this.resourceManager.cpu.allocated = totalAllocated.cpu;
+    this.resourceManager.memory.allocated = totalAllocated.memory;
+    this.resourceManager.network.allocated = totalAllocated.network;
+    this.resourceManager.cache.allocated = totalAllocated.cache;
     this.resourceManager.allocated = totalAllocated;
 
     // Emit resource event
@@ -591,50 +451,17 @@ class MultiAgentSystem {
   }
 
   /**
-   * Handle agent task completion
-   */
-  handleAgentTaskCompleted(agentName, data) {
-    console.log(`✅ Agent ${agentName} completed task:`, data);
-
-    // Update learning data
-    this.updateLearningData(agentName, data);
-
-    // Notify other agents if needed
-    this.eventBus.dispatchEvent(
-      new CustomEvent('task-completed', {
-        detail: { agent: agentName, ...data },
-      })
-    );
-  }
-
-  /**
-   * Handle agent task failure
-   */
-  handleAgentTaskFailed(agentName, data) {
-    console.error(`❌ Agent ${agentName} failed task:`, data);
-
-    // Update failure metrics
-    this.updateExecutionMetrics(
-      {
-        agent: agentName,
-        functionName: data.functionName,
-      },
-      0,
-      false
-    );
-
-    // Attempt recovery or fallback
-    this.handleTaskFailure(agentName, data);
-  }
-
-  /**
    * Handle resource requests
    */
   handleResourceRequest(agentName, data) {
-    const { resourceType, amount } = data;
+    const { resourceType, amount } = data || {};
+    const resource = this.resourceManager?.[resourceType];
+    if (!resource || !Number.isFinite(amount) || amount < 0) {
+      return;
+    }
 
-    if (this.resourceManager[resourceType].allocated + amount <= this.resourceManager[resourceType].available) {
-      this.resourceManager[resourceType].allocated += amount;
+    if (resource.allocated + amount <= resource.available) {
+      resource.allocated += amount;
 
       // Notify agent of resource allocation
       const agent = this.agents.get(agentName);
@@ -653,87 +480,21 @@ class MultiAgentSystem {
   /**
    * Handle resource availability
    */
-  handleResourceAvailable(data) {
-    const { resourceType, amount } = data;
-    this.resourceManager[resourceType].allocated = Math.max(0, this.resourceManager[resourceType].allocated - amount);
+  handleResourceAvailable({ resourceType, amount }) {
+    const resource = this.resourceManager[resourceType];
+    if (resource && Number.isFinite(amount) && amount > 0) {
+      resource.allocated = Math.max(0, resource.allocated - amount);
+    }
   }
 
-  /**
-   * Update learning data for agent optimization
-   */
+  // Retain only bounded, non-payload metadata for routing. Tool inputs may
+  // contain file contents, credentials or very large data.
   updateLearningData(agentName, data) {
     const key = `${agentName}:${data.functionName}`;
-    const learning = this.learningData.get(key) || {
-      executions: 0,
-      successRate: 0,
-      averageTime: 0,
-      patterns: [],
-    };
-
-    learning.executions++;
-    learning.patterns.push({
-      timestamp: Date.now(),
-      parameters: data.parameters,
-      executionTime: data.executionTime,
-      success: data.success,
-    });
-
-    // Keep only recent patterns
-    if (learning.patterns.length > 100) {
-      learning.patterns = learning.patterns.slice(-100);
-    }
-
-    this.learningData.set(key, learning);
-  }
-
-  /**
-   * Handle task failure with recovery strategies
-   */
-  handleTaskFailure(agentName, data) {
-    // Try alternative agent
-    const alternativeAgent = this.findAlternativeAgent(data.functionName);
-    if (alternativeAgent) {
-      console.log(`🔄 Retrying with alternative agent: ${alternativeAgent.name}`);
-      alternativeAgent.executeFunction(data.functionName, data.parameters, data.context);
-    } else {
-      // Fallback to basic execution
-      console.log(`🔄 Falling back to basic execution for: ${data.functionName}`);
-      this.fallbackExecution(data.functionName, data.parameters);
-    }
-  }
-
-  /**
-   * Find alternative agent for function execution
-   */
-  findAlternativeAgent(functionName) {
-    const candidates = [];
-
-    for (const [agentName, agent] of this.agents) {
-      if (agent.canExecute(functionName, {}).canExecute) {
-        const metrics = this.executionMetrics.get(`${agentName}:${functionName}`);
-        if (metrics && metrics.successRate > 0.8) {
-          candidates.push({ agent, name: agentName, score: metrics.successRate });
-        }
-      }
-    }
-
-    candidates.sort((a, b) => b.score - a.score);
-    return candidates[0];
-  }
-
-  /**
-   * Fallback execution for failed functions
-   */
-  async fallbackExecution(functionName, parameters) {
-    try {
-      // Try direct execution through ChatManager
-      const result = await this.chatManager.executeToolByName(functionName, parameters);
-      console.log(`✅ Fallback execution successful for: ${functionName}`);
-      return result;
-    } catch (error) {
-      console.error(`❌ Fallback execution failed for: ${functionName}`, error);
-      throw error;
-    }
+    const patterns = this.learningData.get(key) || [];
+    patterns.push({ source: data.source, success: data.success });
+    if (patterns.length > 100) patterns.shift();
+    this.learningData.set(key, patterns);
   }
 
   /**
@@ -746,43 +507,13 @@ class MultiAgentSystem {
   /**
    * Calculate context relevance for agent selection
    */
-  calculateContextRelevance(agentName, context) {
-    let relevance = 0;
-
-    // Check if agent has handled similar context
-    const learning = Array.from(this.learningData.entries())
-      .filter(([key]) => key.startsWith(agentName))
-      .map(([, data]) => data);
-
-    for (const data of learning) {
-      for (const pattern of data.patterns) {
-        if (this.contextSimilarity(context, pattern.parameters) > 0.7) {
-          relevance += pattern.success ? 1 : -0.5;
-        }
-      }
-    }
-
-    return Math.max(0, relevance);
-  }
-
-  /**
-   * Calculate context similarity
-   */
-  contextSimilarity(context1, context2) {
-    const keys1 = Object.keys(context1);
-    const keys2 = Object.keys(context2);
-    const commonKeys = keys1.filter(key => keys2.includes(key));
-
-    if (commonKeys.length === 0) return 0;
-
-    let similarity = 0;
-    for (const key of commonKeys) {
-      if (context1[key] === context2[key]) {
-        similarity += 1;
-      }
-    }
-
-    return similarity / commonKeys.length;
+  calculateContextRelevance(agentName, functionName, context) {
+    const source = context?.executionContext?.source;
+    if (!source) return 0;
+    const patterns = this.learningData.get(`${agentName}:${functionName}`) || [];
+    const matches = patterns.filter(pattern => pattern.source === source);
+    if (!matches.length) return 0;
+    return matches.filter(pattern => pattern.success).length / matches.length;
   }
 
   /**
@@ -829,6 +560,7 @@ class MultiAgentSystem {
       AnalysisAgent: [
         // From registerToolMapping() — excluding legacy aliases
         'get_sequence',
+        'translate_sequence',
         'translate_dna',
         'reverse_complement',
         'calculate_gc_content',
@@ -996,35 +728,11 @@ class MultiAgentSystem {
   /**
    * Get agent information for a specific tool
    */
-  getAgentForTool(toolName) {
-    const candidates = [];
-
-    // Evaluate each agent's capability
-    for (const [agentName, agent] of this.agents) {
-      const capability = agent.canExecute(toolName, {});
-      if (capability.canExecute) {
-        const score = this.calculateAgentScore(agentName, toolName, {});
-        candidates.push({
-          agent,
-          name: agentName,
-          capability,
-          score,
-        });
-      }
-    }
-
-    // Sort by score and return best match
-    candidates.sort((a, b) => b.score - a.score);
-
-    if (candidates.length === 0) {
-      return null;
-    }
-
-    return {
-      name: candidates[0].name,
-      score: candidates[0].score,
-      capability: candidates[0].capability,
-    };
+  getAgentForTool(toolName, parameters = {}, context = {}) {
+    const selected = this.selectOptimalAgent(toolName, parameters, context);
+    if (!selected) return null;
+    const { name, score, capability } = selected;
+    return { name, score, capability };
   }
 
   /**
@@ -1034,7 +742,7 @@ class MultiAgentSystem {
     return {
       agents: this.agents.size,
       activeWorkflows: this.activeWorkflows.size,
-      cacheSize: this.cache.size,
+      cacheSize: 0, // Retained for stats consumers.
       executionMetrics: Object.fromEntries(this.executionMetrics),
       resourceUsage: this.resourceManager,
       isInitialized: this.isInitialized,
@@ -1045,8 +753,12 @@ class MultiAgentSystem {
    * Shutdown the multi-agent system
    */
   async shutdown() {
-    console.log('🔄 Shutting down MultiAgentSystem...');
+    await this.ready;
+    await this.disposeAgents();
+  }
 
+  async disposeAgents() {
+    this.isInitialized = false;
     // Clear monitoring intervals to prevent timer leaks
     if (this._perfMonitorInterval) {
       clearInterval(this._perfMonitorInterval);
@@ -1062,13 +774,12 @@ class MultiAgentSystem {
       await agent.shutdown();
     }
 
+    this.agents.clear();
+    this.agentCapabilities.clear();
+    this.activeWorkflows.clear();
     // Clear caches
-    this.cache.clear();
     this.executionMetrics.clear();
     this.learningData.clear();
-
-    this.isInitialized = false;
-    console.log('✅ MultiAgentSystem shutdown complete');
   }
 }
 

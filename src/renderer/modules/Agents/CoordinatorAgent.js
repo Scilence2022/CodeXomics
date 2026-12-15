@@ -15,6 +15,7 @@ class CoordinatorAgent extends AgentBase {
     this.configManager = multiAgentSystem.configManager;
     this.memorySystem = null;
     this.workflowEngine = null;
+    this.resultCache = new Map();
   }
 
   /**
@@ -38,44 +39,6 @@ class CoordinatorAgent extends AgentBase {
     console.log(`🎯 CoordinatorAgent: Coordination tools initialized`);
   }
 
-  /**
-   * Perform function execution with ChatManager delegation
-   */
-  async performExecution(functionName, parameters, context) {
-    const chatManager = this.multiAgentSystem.chatManager;
-
-    // Try ChatManager first (authoritative execution path)
-    if (chatManager && typeof chatManager.executeToolByName === 'function') {
-      try {
-        const result = await chatManager.executeToolByName(functionName, parameters, { bypassAgent: true });
-        return result;
-      } catch (error) {
-        console.warn(
-          `CoordinatorAgent: ChatManager execution failed for ${functionName}, falling back to local implementation`
-        );
-      }
-    }
-
-    // Fall back to local implementation
-    return await this._performLocalExecution(functionName, parameters, context);
-  }
-
-  /**
-   * Local execution fallback
-   */
-  async _performLocalExecution(functionName, parameters, context) {
-    // Check toolMapping for local implementations
-    if (this.toolMapping.has(functionName)) {
-      const toolFunction = this.toolMapping.get(functionName);
-      return await toolFunction(parameters, context);
-    }
-
-    throw new Error(`CoordinatorAgent: Function ${functionName} not implemented locally and ChatManager unavailable`);
-  }
-
-  /**
-   * Register the tool mappings
-   */
   registerToolMapping() {
     // Task coordination tools
     this.toolMapping.set('coordinate_task', this.coordinateTask.bind(this));
@@ -105,111 +68,45 @@ class CoordinatorAgent extends AgentBase {
     console.log(`🎯 CoordinatorAgent: Registered ${this.toolMapping.size} coordination tools`);
   }
 
-  /**
-   * Coordinate tasks
-   */
-  async coordinateTask(parameters, strategy) {
-    try {
-      const { task, timeout = 30000 } = parameters;
-
-      if (!task) {
-        throw new Error('Task is required');
-      }
-
-      // 1. Analyze the task
-      const taskAnalysis = await this.analyzeTask(task);
-
-      // 2. Decompose the task
-      const subtasks = await this.decomposeTask(taskAnalysis);
-
-      // 3. Assign tasks to agents
-      const assignments = await this.assignSubtasksToAgents(subtasks);
-
-      // 4. Execute the tasks
-      const results = await this.executeSubtasks(assignments, timeout);
-
-      // 5. Integrate the results
-      const integratedResult = await this.integrateResults(results);
-
-      // 6. Record to the memory system
-      if (this.memorySystem && typeof this.memorySystem.recordToolCall === 'function') {
-        try {
-          await this.memorySystem.recordToolCall('coordinate_task', parameters, integratedResult, Date.now());
-        } catch (err) {
-          console.warn('CoordinatorAgent: Failed to record to memory system', err);
+  // Prose is a request for a plan. Ranking can suggest tools, but it cannot
+  // supply their arguments or authorize side effects.
+  async decomposeTask({ task, agents = [] } = {}) {
+    if (typeof task !== 'string' || !task.trim()) return { success: false, error: 'Task description required' };
+    const tools = this.chatManager?.dynamicTools?.selectRelevantTools?.(task, { agentSystemEnabled: false }, 12) || [];
+    const requestedAgents = Array.isArray(agents) ? agents : [];
+    const allowed = new Set(requestedAgents.map(name => this.resolveAgent(name)?.name));
+    const subtasks = [];
+    for (const { name, description } of tools) {
+      if (!allowed.size) {
+        const best = this.multiAgentSystem.selectOptimalAgent(name, {}, {});
+        if (best && best.agent !== this) {
+          subtasks.push({ type: name, agent: best.name, description });
         }
+        continue;
       }
-
-      return {
-        success: true,
-        result: integratedResult,
-        taskAnalysis,
-        subtasks: subtasks.length,
-        executionTime: Date.now(),
-      };
-    } catch (error) {
-      return {
-        success: false,
-        error: error.message,
-      };
+      for (const [agentName, agent] of this.multiAgentSystem.agents) {
+        if (agent === this || !agent.isActive || agent._enabledBySettings === false) continue;
+        if (!allowed.has(agentName)) continue;
+        if (!agent.toolMapping.has(name) && !agent.capabilities.some(cap => cap.functionName === name)) continue;
+        subtasks.push({ type: name, agent: agentName, description });
+        break;
+      }
     }
+    return {
+      success: subtasks.length > 0, executed: false, task, subtasks,
+      ...(subtasks.length ? { next: 'Choose the relevant tools and supply their required arguments.' }
+        : { error: 'No matching enabled specialists. Specify concrete tool steps.' }),
+    };
   }
 
-  /**
-   * Decompose a task
-   */
-  async decomposeTask(parameters, strategy) {
-    try {
-      const { task } = parameters;
-
-      if (!task) {
-        throw new Error('Task is required');
-      }
-
-      const subtasks = [];
-
-      // Decompose based on the task type
-      if (task.type === 'sequence_analysis') {
-        subtasks.push(
-          { type: 'data_retrieval', agent: 'data', priority: 'high' },
-          { type: 'sequence_processing', agent: 'analysis', priority: 'high' },
-          { type: 'result_formatting', agent: 'data', priority: 'low' }
-        );
-      } else if (task.type === 'external_search') {
-        subtasks.push(
-          { type: 'api_call', agent: 'external', priority: 'high' },
-          { type: 'result_processing', agent: 'analysis', priority: 'medium' },
-          { type: 'data_storage', agent: 'data', priority: 'low' }
-        );
-      } else if (task.type === 'plugin_execution') {
-        subtasks.push(
-          { type: 'plugin_validation', agent: 'plugin', priority: 'high' },
-          { type: 'plugin_execution', agent: 'plugin', priority: 'high' },
-          { type: 'result_integration', agent: 'coordinator', priority: 'medium' }
-        );
-      } else {
-        // Generic task decomposition
-        subtasks.push(
-          { type: 'task_analysis', agent: 'coordinator', priority: 'high' },
-          { type: 'execution', agent: 'auto', priority: 'high' },
-          { type: 'result_validation', agent: 'coordinator', priority: 'medium' }
-        );
-      }
-
-      return {
-        success: true,
-        subtasks: subtasks.map((subtask, index) => ({
-          id: `subtask_${index}`,
-          ...subtask,
-          dependencies: this.getDependencies(subtask, subtasks, index),
-        })),
-      };
-    } catch (error) {
-      return {
-        success: false,
-        error: error.message,
-      };
-    }
+  async coordinateTask(parameters = {}, strategy) {
+    if (!parameters.steps) return this.decomposeTask(parameters);
+    const created = await this.createWorkflow({ ...parameters, name: parameters.task || parameters.name });
+    if (!created.success) return created;
+    return this.executeWorkflow(
+      { workflowId: created.workflow.id, parameters: parameters.parameters, timeout: parameters.timeout },
+      strategy
+    );
   }
 
   /**
@@ -224,11 +121,11 @@ class CoordinatorAgent extends AgentBase {
       }
 
       // Sort the results by priority
-      results.sort((a, b) => b.priority - a.priority);
+      const ordered = [...results].sort((a, b) => (b.priority || 0) - (a.priority || 0));
 
       // Integrate the results
       const integratedResult = {
-        success: true,
+        success: results.every(result => result.success),
         data: {},
         metadata: {
           totalResults: results.length,
@@ -239,7 +136,7 @@ class CoordinatorAgent extends AgentBase {
       };
 
       // Merge the data
-      results.forEach(result => {
+      ordered.forEach(result => {
         if (result.success && result.data) {
           Object.assign(integratedResult.data, result.data);
         }
@@ -252,8 +149,9 @@ class CoordinatorAgent extends AgentBase {
       }
 
       return {
-        success: true,
+        success: integratedResult.success,
         integratedResult,
+        ...(errors.length && { error: errors.join(', ') }),
       };
     } catch (error) {
       return {
@@ -304,7 +202,7 @@ class CoordinatorAgent extends AgentBase {
         throw new Error('Workflow ID is required');
       }
 
-      const result = await this.workflowEngine.executeWorkflow(workflowId, workflowParams);
+      const result = await this.workflowEngine.executeWorkflow(workflowId, workflowParams, strategy?.context, parameters.timeout);
 
       return {
         success: true,
@@ -312,7 +210,9 @@ class CoordinatorAgent extends AgentBase {
         workflowId,
       };
     } catch (error) {
+      if (error.name === 'AbortError' || error.name === 'TimeoutError') throw error;
       return {
+        workflowId: parameters.workflowId,
         success: false,
         error: error.message,
       };
@@ -344,61 +244,94 @@ class CoordinatorAgent extends AgentBase {
     }
   }
 
-  /**
-   * Assign tasks to agents
-   */
-  async assignTaskToAgent(parameters, strategy) {
+  resolveAgent(name) {
+    if (typeof name !== 'string') return null;
+    const normalize = value => value.toLowerCase().replace(/[-_ ]/g, '').replace(/agent$/, '');
+    return [...this.multiAgentSystem.agents.values()].find(agent => normalize(agent.name) === normalize(name));
+  }
+
+  // Every nested call, including recovery and parallel branches, uses the
+  // same validation and inherits only the parent's trusted execution context.
+  resolveTask(task, context = {}) {
+    context.signal?.throwIfAborted();
+    const { type, parameters = {}, agent: requested } = task || {};
+    if (!type || typeof type !== 'string' || !parameters || typeof parameters !== 'object' || Array.isArray(parameters)) {
+      throw new Error('A tool name and parameter object are required');
+    }
+    const agent = requested && requested !== 'auto'
+      ? this.resolveAgent(requested)
+      : this.multiAgentSystem.selectOptimalAgent(type, parameters, context)?.agent;
+    if (!agent?.isActive || agent === this || !agent.canExecute(type, parameters).canExecute) {
+      throw new Error(`No enabled specialist can execute ${type}`);
+    }
+    const chat = this.chatManager;
+    if (chat?.conversationState?.isProcessing) {
+      const advertised = chat.lastSystemPromptMetadata?.selectedTools || [];
+      const isRetrieval = typeof chat.isRetrievalOnlyToolName === 'function' && chat.isRetrievalOnlyToolName(type);
+      if (!advertised.some(tool => tool.name === type) || !isRetrieval) {
+        throw new Error(`Use a direct tool call for ${type}. Nested calls require advertised retrieval tools.`);
+      }
+      const validation = chat.dynamicTools?.validateToolCall?.(type, parameters);
+      if (validation && !validation.valid) throw new Error(validation.errors.join(', '));
+    }
+    return agent;
+  }
+
+  async executeTask(task, context = {}) {
+    const agent = this.resolveTask(task, context);
+    const { signal, executionContext } = context;
+    const parameters = { ...task.parameters };
+    delete parameters.__executionContext;
+    const result = await agent.executeFunction(task.type, parameters, { signal, executionContext });
+    if (result?.success === false) throw new Error(result.error || result.message || `${task.type} failed`);
+    return result;
+  }
+
+  async assignTaskToAgent({ task, agentName } = {}, strategy) {
     try {
-      const { task, agentName, priority = 'normal' } = parameters;
-
-      if (!task || !agentName) {
-        throw new Error('Task and agent name are required');
+      if (!agentName) throw new Error('Agent name is required');
+      if (!task || typeof task !== 'object' || Array.isArray(task)) {
+        throw new Error('Task object with tool type is required');
       }
-
-      // Fix: Use agents Map directly instead of non-existent getAgent()
-      const agent = this.multiAgentSystem.agents.get(agentName) || this.multiAgentSystem.getAgent?.(agentName);
-      if (!agent) {
-        throw new Error(`Agent not found: ${agentName}`);
-      }
-
-      const result = await agent.executeFunction(task.type, task.parameters, {
-        priority,
-        timeout: task.timeout || 15000,
-      });
-
-      return {
-        success: true,
-        result: result,
-        agent: agentName,
-        task: task.type,
-      };
+      const result = await this.executeTask({ ...task, agent: agentName }, strategy?.context);
+      return { success: true, result, agent: agentName, task: task.type };
     } catch (error) {
-      return {
-        success: false,
-        error: error.message,
-      };
+      if (error.name === 'AbortError' || error.name === 'TimeoutError') throw error;
+      return { success: false, error: error.message };
     }
   }
 
   /**
    * Get the agent status
    */
-  async getAgentStatus(parameters, strategy) {
+  async getAgentStatus(parameters = {}, strategy) {
     try {
       const { agentName } = parameters;
 
-      if (!agentName) {
-        throw new Error('Agent name is required');
+      if (!agentName || agentName === 'all') {
+        const agents = {};
+        for (const [name, agent] of this.multiAgentSystem.agents) {
+          agents[name] = {
+            ...agent.getStatus(),
+            enabledBySettings: agent._enabledBySettings !== false,
+          };
+        }
+        return {
+          success: true,
+          agents,
+        };
       }
 
-      // Fix: Use agents Map directly instead of non-existent getAgent()
-      const agent = this.multiAgentSystem.agents.get(agentName) || this.multiAgentSystem.getAgent?.(agentName);
+      const agent = this.resolveAgent(agentName);
       if (!agent) {
         throw new Error(`Agent not found: ${agentName}`);
       }
 
       // Fix: Use getStatus() instead of non-existent healthCheck()
-      const status = agent.getStatus();
+      const status = {
+        ...agent.getStatus(),
+        enabledBySettings: agent._enabledBySettings !== false,
+      };
 
       return {
         success: true,
@@ -412,159 +345,52 @@ class CoordinatorAgent extends AgentBase {
     }
   }
 
-  /**
-   * Load balancing
-   */
-  async balanceLoad(parameters, strategy) {
-    try {
-      const { taskType } = parameters;
-
-      // Fix: Use agents Map directly instead of non-existent getAllAgents()
-      const agentStatuses = [];
-      for (const [name, agent] of this.multiAgentSystem.agents) {
-        // Fix: Use getStatus() instead of non-existent healthCheck()
-        const status = agent.getStatus();
-        agentStatuses.push({ name, status });
-      }
-
-      // Choose the agent with the lowest load
-      const availableAgents = agentStatuses.filter(agent => agent.status.isActive);
-
-      if (availableAgents.length === 0) {
-        throw new Error('No available agents');
-      }
-
-      // Choose based on task type and agent capabilities
-      const bestAgent = this.selectBestAgent(taskType, availableAgents);
-
-      return {
-        success: true,
-        selectedAgent: bestAgent.name,
-        reason: bestAgent.reason,
-        alternatives: availableAgents.map(a => a.name),
-      };
-    } catch (error) {
-      return {
-        success: false,
-        error: error.message,
-      };
-    }
+  async balanceLoad({ taskType, parameters = {} }) {
+    const best = this.multiAgentSystem.getAgentForTool(taskType, parameters);
+    if (!best) return { success: false, error: `No available agent for ${taskType}` };
+    return { success: true, selectedAgent: best.name, score: best.score };
   }
 
-  /**
-   * Handle errors
-   */
-  async handleError(parameters, strategy) {
-    try {
-      const { error, context, retryCount = 0 } = parameters;
-
-      if (!error) {
-        throw new Error('Error details are required');
-      }
-
-      // Analyze the error type
-      const errorAnalysis = this.analyzeError(error, context);
-
-      // Choose a recovery strategy
-      const recoveryStrategy = this.selectRecoveryStrategy(errorAnalysis, retryCount);
-
-      // Perform the recovery
-      const recoveryResult = await this.executeRecoveryStrategy(recoveryStrategy, context);
-
-      return {
-        success: true,
-        errorAnalysis,
-        recoveryStrategy: recoveryStrategy.type,
-        recoveryResult,
-      };
-    } catch (error) {
-      return {
-        success: false,
-        error: error.message,
-      };
-    }
+  async handleError({ error, retryCount = 0 }) {
+    const message = typeof error === 'string' ? error : error?.message;
+    if (!message) return { success: false, error: 'Error details are required' };
+    const retryable = /network|temporarily unavailable/i.test(message) && retryCount < 3;
+    return { success: true, executed: false, recoveryStrategy: retryable ? 'retry' : 'review', message };
   }
 
-  /**
-   * Retry a failed task
-   */
-  async retryFailedTask(parameters, strategy) {
-    try {
-      const { task, maxRetries = 3, backoffDelay = 1000 } = parameters;
-
-      if (!task) {
-        throw new Error('Task is required');
-      }
-
-      let lastError = null;
-      for (let attempt = 1; attempt <= maxRetries; attempt++) {
-        try {
-          const result = await this.executeTask(task);
-          return {
-            success: true,
-            result: result,
-            attempts: attempt,
-          };
-        } catch (error) {
-          lastError = error;
-          if (attempt < maxRetries) {
-            await this.delay(backoffDelay * attempt);
-          }
-        }
-      }
-
-      throw lastError;
-    } catch (error) {
-      return {
-        success: false,
-        error: error.message,
-      };
+  async retryFailedTask({ task, maxRetries = 3, backoffDelay = 1000 }, strategy) {
+    if (!Number.isInteger(maxRetries) || maxRetries < 1 || maxRetries > 5 ||
+      !Number.isFinite(backoffDelay) || backoffDelay < 0 || backoffDelay > 5000) {
+      return { success: false, error: 'Invalid retry count or backoff delay' };
     }
-  }
-
-  /**
-   * Fallback strategy
-   */
-  async fallbackStrategy(parameters, strategy) {
-    try {
-      const { primaryTask, fallbackTasks } = parameters;
-
-      if (!primaryTask || !fallbackTasks) {
-        throw new Error('Primary task and fallback tasks are required');
-      }
-
-      // Try the primary task
+    const signal = strategy?.context?.signal;
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        const result = await this.executeTask(primaryTask);
-        return {
-          success: true,
-          result: result,
-          strategy: 'primary',
-        };
+        const result = await this.executeTask(task, strategy?.context);
+        return { success: true, result, attempts: attempt };
       } catch (error) {
-        // Try the fallback task
-        for (const fallbackTask of fallbackTasks) {
-          try {
-            const result = await this.executeTask(fallbackTask);
-            return {
-              success: true,
-              result: result,
-              strategy: 'fallback',
-              fallbackTask: fallbackTask.type,
-            };
-          } catch (fallbackError) {
-            console.warn(`Fallback task failed: ${fallbackError.message}`);
-          }
+        if (error.name === 'AbortError' || error.name === 'TimeoutError') throw error;
+        if (attempt === maxRetries || !this.chatManager?.isRetrievalOnlyToolName?.(task?.type)) {
+          return { success: false, error: error.message, attempts: attempt };
         }
-
-        throw new Error('All tasks failed');
+        await this.delay(backoffDelay * attempt, signal);
       }
-    } catch (error) {
-      return {
-        success: false,
-        error: error.message,
-      };
     }
+  }
+
+  async fallbackStrategy({ primaryTask, fallbackTasks }, strategy) {
+    if (!primaryTask || !Array.isArray(fallbackTasks)) return { success: false, error: 'Missing tasks' };
+    const errors = [];
+    for (const task of [primaryTask, ...fallbackTasks]) {
+      try {
+        const result = await this.executeTask(task, strategy?.context);
+        return { success: true, result, strategy: task === primaryTask ? 'primary' : 'fallback' };
+      } catch (error) {
+        if (error.name === 'AbortError' || error.name === 'TimeoutError') throw error;
+        errors.push(error.message);
+      }
+    }
+    return { success: false, error: errors.join(', ') };
   }
 
   /**
@@ -578,11 +404,13 @@ class CoordinatorAgent extends AgentBase {
         throw new Error('Task is required');
       }
 
+      const memorySystem = this.memorySystem || this.chatManager?.memorySystem || this.app?.memorySystem || null;
+
       // Fix: Wrap memorySystem calls in null checks
       let memoryContext = {};
-      if (this.memorySystem) {
+      if (memorySystem) {
         try {
-          memoryContext = (await this.memorySystem.retrieveMemoryContext(task.type, task.parameters, {})) || {};
+          memoryContext = (await memorySystem.retrieveMemoryContext(task.type, task.parameters, {})) || {};
         } catch (err) {
           console.warn('CoordinatorAgent: memorySystem.retrieveMemoryContext failed', err);
           memoryContext = {};
@@ -590,9 +418,9 @@ class CoordinatorAgent extends AgentBase {
       }
 
       let optimizedParameters = task.parameters;
-      if (this.memorySystem && typeof this.memorySystem.optimizeParameters === 'function') {
+      if (memorySystem && typeof memorySystem.optimizeParameters === 'function') {
         try {
-          optimizedParameters = this.memorySystem.optimizeParameters(task.type, task.parameters, memoryContext);
+          optimizedParameters = memorySystem.optimizeParameters(task.type, task.parameters, memoryContext);
         } catch (err) {
           console.warn('CoordinatorAgent: memorySystem.optimizeParameters failed', err);
           optimizedParameters = task.parameters;
@@ -600,9 +428,9 @@ class CoordinatorAgent extends AgentBase {
       }
 
       let executionPath = 'default';
-      if (this.memorySystem && typeof this.memorySystem.selectExecutionPath === 'function') {
+      if (memorySystem && typeof memorySystem.selectExecutionPath === 'function') {
         try {
-          executionPath = this.memorySystem.selectExecutionPath(task.type, optimizedParameters, memoryContext);
+          executionPath = memorySystem.selectExecutionPath(task.type, optimizedParameters, memoryContext);
         } catch (err) {
           console.warn('CoordinatorAgent: memorySystem.selectExecutionPath failed', err);
           executionPath = 'default';
@@ -626,510 +454,193 @@ class CoordinatorAgent extends AgentBase {
     }
   }
 
-  /**
-   * Caching strategy
-   */
-  async cacheStrategy(parameters, strategy) {
+  async cacheStrategy({ task, cacheKey, ttl = 300000 }, strategy) {
+    // Only explicitly supplied, self-contained input is reusable. Never cache
+    // window state, implicit selections, failures, or mutations.
+    if (!cacheKey || !Number.isFinite(ttl) || ttl <= 0) return { success: false, error: 'Invalid cache key or TTL' };
     try {
-      const { task, cacheKey, ttl = 300000 } = parameters;
-
-      if (!task || !cacheKey) {
-        throw new Error('Task and cache key are required');
+      const agent = this.resolveTask(task, strategy?.context);
+      const reusable = ['reverse_complement', 'calculate_gc_content'].includes(task.type)
+        && typeof task.parameters?.sequence === 'string' && task.parameters.sequence.length > 0
+        && Object.keys(task.parameters).length === 1 && !strategy?.context?.executionContext;
+      const key = reusable && JSON.stringify([agent.name, task.type, task.parameters, cacheKey]);
+      const cached = key && this.resultCache.get(key);
+      if (cached && cached.expires > Date.now()) {
+        return { success: true, result: structuredClone(cached.result), source: 'cache' };
       }
-
-      // Check the cache
-      const cachedResult = this.getCachedResult(cacheKey);
-      if (cachedResult) {
-        return {
-          success: true,
-          result: cachedResult,
-          source: 'cache',
-        };
+      const result = await this.executeTask(task, strategy?.context);
+      if (key) {
+        if (this.resultCache.size >= 32) this.resultCache.delete(this.resultCache.keys().next().value);
+        this.resultCache.set(key, { result: structuredClone(result), expires: Date.now() + ttl });
       }
-
-      // Execute the task
-      const result = await this.executeTask(task);
-
-      // Cache the result
-      this.cacheResult(cacheKey, result, ttl);
-
-      return {
-        success: true,
-        result: result,
-        source: 'execution',
-      };
+      return { success: true, result, source: 'execution' };
     } catch (error) {
-      return {
-        success: false,
-        error: error.message,
-      };
+      if (error.name === 'AbortError' || error.name === 'TimeoutError') throw error;
+      return { success: false, error: error.message };
     }
   }
 
-  /**
-   * Parallel execution
-   */
-  async parallelExecution(parameters, strategy) {
-    try {
-      const { tasks, maxConcurrency = 5 } = parameters;
-
-      if (!tasks || !Array.isArray(tasks)) {
-        throw new Error('Tasks array is required');
-      }
-
-      // Group the tasks
-      const taskGroups = this.groupTasksForParallelExecution(tasks, maxConcurrency);
-
-      // Execute in parallel
-      const results = [];
-      for (const group of taskGroups) {
-        const groupResults = await Promise.allSettled(group.map(task => this.executeTask(task)));
-        results.push(...groupResults);
-      }
-
-      // Process the results
-      const successfulResults = results.filter(r => r.status === 'fulfilled').map(r => r.value);
-
-      const failedResults = results.filter(r => r.status === 'rejected').map(r => r.reason);
-
-      return {
-        success: true,
-        results: {
-          successful: successfulResults,
-          failed: failedResults,
-          total: results.length,
-          successRate: successfulResults.length / results.length,
-        },
-      };
-    } catch (error) {
-      return {
-        success: false,
-        error: error.message,
-      };
+  async parallelExecution({ tasks, maxConcurrency = 5 } = {}, strategy) {
+    if (!Array.isArray(tasks) || !tasks.length || !Number.isInteger(maxConcurrency) ||
+      maxConcurrency < 1 || maxConcurrency > 16) {
+      return { success: false, error: 'Non-empty tasks and concurrency between 1 and 16 required' };
     }
-  }
-
-  // Helper methods
-
-  /**
-   * Analyze a task
-   */
-  async analyzeTask(task) {
-    return {
-      type: task.type,
-      complexity: this.assessComplexity(task),
-      requirements: this.extractRequirements(task),
-      estimatedTime: this.estimateExecutionTime(task),
-    };
-  }
-
-  /**
-   * Assess complexity
-   */
-  assessComplexity(task) {
-    // Assess complexity based on task type and parameters
-    const complexityFactors = {
-      dataSize: task.parameters?.dataSize || 1,
-      operationCount: task.parameters?.operationCount || 1,
-      externalCalls: task.type.includes('external') ? 2 : 1,
-    };
-
-    return Object.values(complexityFactors).reduce((sum, factor) => sum + factor, 0);
-  }
-
-  /**
-   * Extract requirements
-   */
-  extractRequirements(task) {
-    return {
-      agents: this.getRequiredAgents(task),
-      resources: this.getRequiredResources(task),
-      permissions: this.getRequiredPermissions(task),
-    };
-  }
-
-  /**
-   * Estimate the execution time
-   */
-  estimateExecutionTime(task) {
-    const baseTime = 1000; // base time 1 second
-    const complexity = this.assessComplexity(task);
-    return baseTime * complexity;
-  }
-
-  /**
-   * Get the dependencies
-   */
-  getDependencies(subtask, allSubtasks, currentIndex) {
-    const dependencies = [];
-
-    // Determine dependencies based on the task type
-    if (subtask.type === 'result_processing') {
-      dependencies.push('data_retrieval');
-    } else if (subtask.type === 'result_integration') {
-      dependencies.push('execution');
-    }
-
-    return dependencies;
-  }
-
-  /**
-   * Assign subtasks to agents
-   */
-  async assignSubtasksToAgents(subtasks) {
-    const assignments = [];
-
-    for (const subtask of subtasks) {
-      const agentName = subtask.agent === 'auto' ? await this.selectBestAgent(subtask.type) : subtask.agent;
-
-      assignments.push({
-        subtask,
-        agent: agentName,
-        priority: subtask.priority,
-      });
-    }
-
-    return assignments;
-  }
-
-  /**
-   * Execute a subtask
-   */
-  async executeSubtasks(assignments, timeout) {
-    const results = [];
-
-    for (const assignment of assignments) {
-      try {
-        const result = await Promise.race([
-          this.assignTaskToAgent({
-            task: assignment.subtask,
-            agentName: assignment.agent,
-            priority: assignment.priority,
-          }),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), timeout)),
-        ]);
-
-        results.push(result);
-      } catch (error) {
-        results.push({
-          success: false,
-          error: error.message,
-          subtask: assignment.subtask.type,
-          agent: assignment.agent,
-        });
-      }
-    }
-
-    return results;
-  }
-
-  /**
-   * Select the best agent
-   */
-  selectBestAgent(taskType, availableAgents) {
-    // Select the best agent based on task type and agent capabilities
-    const agentCapabilities = {
-      data_retrieval: ['DataAgent'],
-      sequence_processing: ['AnalysisAgent'],
-      api_call: ['ExternalAgent'],
-      plugin_execution: ['PluginAgent'],
-      navigation: ['NavigationAgent'],
-    };
-
-    const preferredAgents = agentCapabilities[taskType] || ['CoordinatorAgent'];
-
-    for (const preferredAgent of preferredAgents) {
-      const agent = availableAgents.find(a => a.name === preferredAgent);
-      if (agent) {
-        return { name: agent.name, reason: `Preferred agent for ${taskType}` };
-      }
-    }
-
-    // If there's no preferred agent, choose the one with the lowest load
-    const leastLoadedAgent = availableAgents.reduce((min, agent) =>
-      (agent.status.performanceStats?.totalExecutions || 0) < (min.status.performanceStats?.totalExecutions || 0)
-        ? agent
-        : min
-    );
-
-    return { name: leastLoadedAgent.name, reason: 'Least loaded agent' };
-  }
-
-  /**
-   * Analyze an error
-   */
-  analyzeError(error, context) {
-    return {
-      type: this.classifyError(error),
-      severity: this.assessErrorSeverity(error),
-      recoverable: this.isErrorRecoverable(error),
-      context: context,
-    };
-  }
-
-  /**
-   * Choose a recovery strategy
-   */
-  selectRecoveryStrategy(errorAnalysis, retryCount) {
-    if (retryCount >= 3) {
-      return { type: 'fallback', action: 'use_alternative_method' };
-    }
-
-    if (errorAnalysis.recoverable) {
-      return { type: 'retry', action: 'retry_with_backoff' };
-    }
-
-    return { type: 'fallback', action: 'use_alternative_method' };
-  }
-
-  /**
-   * Execute a recovery strategy
-   */
-  async executeRecoveryStrategy(strategy, context) {
-    switch (strategy.type) {
-      case 'retry':
-        return await this.retryFailedTask({ task: context.task, maxRetries: 1 });
-      case 'fallback':
-        return await this.fallbackStrategy({
-          primaryTask: context.task,
-          fallbackTasks: context.fallbackTasks,
-        });
-      default:
-        throw new Error(`Unknown recovery strategy: ${strategy.type}`);
-    }
-  }
-
-  /**
-   * Execute a task
-   */
-  async executeTask(task) {
-    // Fix: Use agents Map directly with fallback to getAgent()
-    const agent = this.multiAgentSystem.agents.get(task.agent) || this.multiAgentSystem.getAgent?.(task.agent);
-    if (!agent) {
-      throw new Error(`Agent not found: ${task.agent}`);
-    }
-
-    return await agent.executeFunction(task.type, task.parameters, {});
-  }
-
-  /**
-   * Group tasks for parallel execution
-   */
-  groupTasksForParallelExecution(tasks, maxConcurrency) {
-    const groups = [];
+    const successful = [];
+    const failed = [];
     for (let i = 0; i < tasks.length; i += maxConcurrency) {
-      groups.push(tasks.slice(i, i + maxConcurrency));
+      strategy?.context?.signal?.throwIfAborted();
+      const group = tasks.slice(i, i + maxConcurrency);
+      const results = await Promise.allSettled(group.map(task => this.executeTask(task, strategy?.context)));
+      for (const [index, result] of results.entries()) {
+        if (result.status === 'fulfilled') successful.push(result.value);
+        else if (result.reason?.name === 'AbortError' || result.reason?.name === 'TimeoutError') throw result.reason;
+        else failed.push({ index: i + index, error: result.reason?.message || String(result.reason) });
+      }
     }
-    return groups;
+    return {
+      success: !failed.length,
+      ...(failed.length && { error: `${failed.length} task(s) failed` }),
+      results: { successful, failed, total: tasks.length, successRate: successful.length / tasks.length },
+    };
   }
 
-  /**
-   * Delay function
-   */
-  delay(ms) {
-    return new Promise(resolve => setTimeout(resolve, ms));
-  }
-
-  /**
-   * Classify an error
-   */
-  classifyError(error) {
-    if (error.message.includes('timeout')) return 'timeout';
-    if (error.message.includes('network')) return 'network';
-    if (error.message.includes('permission')) return 'permission';
-    if (error.message.includes('not found')) return 'not_found';
-    return 'unknown';
-  }
-
-  /**
-   * Assess error severity
-   */
-  assessErrorSeverity(error) {
-    if (error.message.includes('critical')) return 'critical';
-    if (error.message.includes('fatal')) return 'critical';
-    if (error.message.includes('timeout')) return 'medium';
-    return 'low';
-  }
-
-  /**
-   * Check whether an error is recoverable
-   */
-  isErrorRecoverable(error) {
-    const nonRecoverableErrors = ['permission', 'not_found', 'invalid_parameter'];
-    const errorType = this.classifyError(error);
-    return !nonRecoverableErrors.includes(errorType);
-  }
-
-  /**
-   * Get a cached result
-   */
-  getCachedResult(cacheKey) {
-    // Simple cache implementation using the agent's learning data
-    const cached = this.learningData.get(`cache_${cacheKey}`);
-    if (cached && Date.now() - cached.timestamp < cached.ttl) {
-      return cached.result;
-    }
-    return null;
-  }
-
-  /**
-   * Cache a result
-   */
-  cacheResult(cacheKey, result, ttl) {
-    this.learningData.set(`cache_${cacheKey}`, {
-      result,
-      timestamp: Date.now(),
-      ttl,
+  delay(ms, signal) {
+    signal?.throwIfAborted();
+    return new Promise((resolve, reject) => {
+      const abort = () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', abort);
+        resolve();
+      }, ms);
+      signal?.addEventListener('abort', abort, { once: true });
     });
   }
 }
 
-/**
- * Workflow engine
- */
 class WorkflowEngine {
   constructor(coordinatorAgent) {
     this.coordinatorAgent = coordinatorAgent;
     this.workflows = new Map();
-    this.executions = new Map();
   }
 
-  /**
-   * Create a workflow
-   */
-  async createWorkflow(name, steps, dependencies) {
-    const workflowId = `workflow_${Date.now()}`;
+  createWorkflow(name, steps, dependencies = []) {
+    if (typeof name !== 'string' || !name.trim()) throw new Error('Workflow name required');
+    const ordered = this.topologicalSort(steps, dependencies);
     const workflow = {
-      id: workflowId,
-      name,
-      steps,
-      dependencies,
-      status: 'created',
-      createdAt: Date.now(),
+      id: `workflow_${this.coordinatorAgent.generateTaskId()}`,
+      name, steps: structuredClone(ordered), status: 'created', createdAt: Date.now(), completedSteps: 0,
     };
-
-    this.workflows.set(workflowId, workflow);
-    return workflow;
+    this.workflows.set(workflow.id, workflow);
+    return { ...workflow, steps: structuredClone(workflow.steps) };
   }
 
-  /**
-   * Execute a workflow
-   */
-  async executeWorkflow(workflowId, parameters) {
+  getWorkflowStatus(workflowId) {
     const workflow = this.workflows.get(workflowId);
-    if (!workflow) {
-      throw new Error(`Workflow not found: ${workflowId}`);
-    }
+    if (!workflow) throw new Error(`Workflow not found: ${workflowId}`);
+    return { ...workflow, steps: workflow.steps.length };
+  }
 
-    const executionId = `exec_${Date.now()}`;
-    const execution = {
-      id: executionId,
-      workflowId,
-      status: 'running',
-      startTime: Date.now(),
-      results: [],
-    };
-
-    this.executions.set(executionId, execution);
-
+  async executeWorkflow(workflowId, parameters = {}, context = {}, timeout = 60000) {
+    const workflow = this.workflows.get(workflowId);
+    if (!workflow) throw new Error(`Workflow not found: ${workflowId}`);
+    if (workflow.status === 'running') throw new Error('Workflow already running');
+    if (!Number.isInteger(timeout) || timeout < 1 || timeout > 60000) throw new Error('Invalid workflow timeout');
+    const controller = new AbortController();
+    const cancel = () => controller.abort(context.signal.reason);
+    context.signal?.throwIfAborted();
+    context.signal?.addEventListener('abort', cancel, { once: true });
+    const timer = setTimeout(() => controller.abort(new DOMException('Workflow timed out', 'TimeoutError')), timeout);
+    const active = this.coordinatorAgent.multiAgentSystem.activeWorkflows;
+    Object.assign(workflow, { status: 'running', startTime: Date.now(), completedSteps: 0, error: null, endTime: null });
+    active.set(workflowId, workflow);
     try {
-      // Sort the steps by dependency
-      const sortedSteps = this.topologicalSort(workflow.steps, workflow.dependencies);
-
-      // Execute the steps
-      for (const step of sortedSteps) {
-        const result = await this.executeStep(step, parameters);
-        execution.results.push(result);
+      const steps = workflow.steps.map(step => ({ ...step, parameters: { ...parameters, ...step.parameters } }));
+      const options = { signal: controller.signal, executionContext: context.executionContext };
+      // Preflight the entire plan before the first call and check each step
+      // again at dispatch, in case settings changed while a step was running.
+      for (const step of steps) this.coordinatorAgent.resolveTask(step, options);
+      const results = [];
+      for (const step of steps) {
+        const stepPromise = this.coordinatorAgent.executeTask(step, options);
+        stepPromise.catch(() => {});
+        const stepResult = await this.raceWithSignal(stepPromise, controller.signal);
+        results.push(stepResult);
+        controller.signal.throwIfAborted();
+        workflow.completedSteps++;
       }
-
-      execution.status = 'completed';
-      execution.endTime = Date.now();
-
-      return {
-        success: true,
-        results: execution.results,
-        executionTime: execution.endTime - execution.startTime,
-      };
+      workflow.status = 'completed';
+      return { success: true, results, executionTime: Date.now() - workflow.startTime };
     } catch (error) {
-      execution.status = 'failed';
-      execution.error = error.message;
+      workflow.status =
+        error.name === 'TimeoutError'
+          ? 'timed_out'
+          : controller.signal.aborted || error.name === 'AbortError'
+            ? 'cancelled'
+            : 'failed';
+      workflow.error = error.message;
       throw error;
+    } finally {
+      clearTimeout(timer);
+      context.signal?.removeEventListener('abort', cancel);
+      workflow.endTime = Date.now();
+      active.delete(workflowId);
     }
   }
 
-  /**
-   * Get the workflow status
-   */
-  async getWorkflowStatus(workflowId) {
-    const workflow = this.workflows.get(workflowId);
-    if (!workflow) {
-      throw new Error(`Workflow not found: ${workflowId}`);
-    }
-
-    return {
-      id: workflow.id,
-      name: workflow.name,
-      status: workflow.status,
-      steps: workflow.steps.length,
-      createdAt: workflow.createdAt,
-    };
+  raceWithSignal(promise, signal) {
+    if (!signal) return promise;
+    signal.throwIfAborted();
+    return new Promise((resolve, reject) => {
+      const onAbort = () => reject(signal.reason);
+      signal.addEventListener('abort', onAbort, { once: true });
+      promise.then(
+        value => {
+          signal.removeEventListener('abort', onAbort);
+          resolve(value);
+        },
+        error => {
+          signal.removeEventListener('abort', onAbort);
+          reject(error);
+        }
+      );
+    });
   }
 
-  /**
-   * Execute a step - Fix: Route through ChatManager instead of recursive coordinatorAgent.executeFunction
-   */
-  async executeStep(step, parameters) {
-    const stepParameters = { ...parameters, ...step.parameters };
-
-    // Fix: Route through ChatManager to avoid recursive executeFunction -> performExecution loop
-    const chatManager = this.coordinatorAgent.multiAgentSystem.chatManager;
-    if (chatManager && typeof chatManager.executeToolByName === 'function') {
-      try {
-        return await chatManager.executeToolByName(step.type, stepParameters, { bypassAgent: true });
-      } catch (error) {
-        console.warn(`WorkflowEngine: ChatManager execution failed for step ${step.type}, trying agent system`);
-      }
-    }
-
-    // Fallback: Find the appropriate agent in the multi-agent system
-    for (const [, agent] of this.coordinatorAgent.multiAgentSystem.agents) {
-      if (agent.canExecute(step.type, stepParameters).canExecute) {
-        return await agent.executeFunction(step.type, stepParameters, {});
-      }
-    }
-
-    throw new Error(`No agent can execute workflow step: ${step.type}`);
-  }
-
-  /**
-   * Topological sort
-   */
+  // Kahn's algorithm rejects cycles and missing references before dispatch.
   topologicalSort(steps, dependencies) {
-    // Simple topological-sort implementation
-    const sorted = [];
-    const visited = new Set();
-
-    const visit = step => {
-      if (visited.has(step.id)) return;
-      visited.add(step.id);
-
-      const stepDeps = dependencies.filter(d => d.to === step.id);
-      for (const dep of stepDeps) {
-        const depStep = steps.find(s => s.id === dep.from);
-        if (depStep) visit(depStep);
-      }
-
-      sorted.push(step);
-    };
-
+    if (!Array.isArray(steps) || !steps.length || !Array.isArray(dependencies)) throw new Error('Invalid workflow');
+    const nodes = new Map();
     for (const step of steps) {
-      visit(step);
+      if (typeof step?.id !== 'string' || !step.id.trim() || typeof step.type !== 'string' || !step.type.trim()) {
+        throw new Error('Every step requires an id and tool type');
+      }
+      if (nodes.has(step.id)) throw new Error(`Duplicate step id: ${step.id}`);
+      nodes.set(step.id, { step, pending: 0, next: [] });
     }
-
-    return sorted;
+    for (const edge of dependencies) {
+      const from = nodes.get(edge?.from);
+      const to = nodes.get(edge?.to);
+      if (!from || !to) throw new Error('Dependency refers to an unknown step');
+      from.next.push(to);
+      to.pending++;
+    }
+    const ready = [...nodes.values()].filter(node => node.pending === 0);
+    for (const node of ready) {
+      for (const next of node.next) if (--next.pending === 0) ready.push(next);
+    }
+    if (ready.length !== steps.length) throw new Error('Cyclic workflow dependencies');
+    return ready.map(node => node.step);
   }
 }
 
-// Export the agent
-window.CoordinatorAgent = CoordinatorAgent;
-window.WorkflowEngine = WorkflowEngine;
+if (typeof window !== 'undefined') {
+  window.CoordinatorAgent = CoordinatorAgent;
+  window.WorkflowEngine = WorkflowEngine;
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { CoordinatorAgent, WorkflowEngine };
+}

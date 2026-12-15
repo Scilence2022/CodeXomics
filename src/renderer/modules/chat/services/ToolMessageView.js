@@ -38,7 +38,7 @@ class ToolMessageView {
         if (chat.agentSystemEnabled && chat.agentSystemSettings.showAgentInfo && chat.multiAgentSystem) {
           try {
             if (typeof chat.multiAgentSystem.getAgentForTool === 'function') {
-              const agentInfo = chat.multiAgentSystem.getAgentForTool(tool.tool_name);
+              const agentInfo = chat.multiAgentSystem.getAgentForTool(tool.tool_name, tool.parameters);
               if (agentInfo) {
                 toolDisplay += ` <span class="agent-info" style="color: #4CAF50; font-size: 0.9em;"><i class="fas fa-robot"></i>[${agentInfo.name}]</span>`;
               }

@@ -67,44 +67,6 @@ class DeepResearchAgent extends AgentBase {
     }
   }
 
-  /**
-   * Perform function execution with ChatManager delegation
-   */
-  async performExecution(functionName, parameters, context) {
-    const chatManager = this.multiAgentSystem.chatManager;
-
-    // Try ChatManager first (authoritative execution path)
-    if (chatManager && typeof chatManager.executeToolByName === 'function') {
-      try {
-        const result = await chatManager.executeToolByName(functionName, parameters, { bypassAgent: true });
-        return result;
-      } catch (error) {
-        console.warn(
-          `DeepResearchAgent: ChatManager execution failed for ${functionName}, falling back to local implementation`
-        );
-      }
-    }
-
-    // Fall back to local implementation
-    return await this._performLocalExecution(functionName, parameters, context);
-  }
-
-  /**
-   * Local execution fallback
-   */
-  async _performLocalExecution(functionName, parameters, context) {
-    // Check toolMapping for local implementations
-    if (this.toolMapping.has(functionName)) {
-      const toolFunction = this.toolMapping.get(functionName);
-      return await toolFunction(parameters, context);
-    }
-
-    throw new Error(`DeepResearchAgent: Function ${functionName} not implemented locally and ChatManager unavailable`);
-  }
-
-  /**
-   * Register the tool mappings - ONLY implemented tools
-   */
   registerToolMapping() {
     // Core deep-research tools (IMPLEMENTED)
     this.toolMapping.set('deep_research', this.performDeepResearch.bind(this));

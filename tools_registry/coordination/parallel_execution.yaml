@@ -1,17 +1,18 @@
 name: parallel_execution
-version: 1.0.0
-description: Execute multiple tasks in parallel
+version: 1.1.0
+description: Execute multiple validated retrieval tool tasks in parallel batches with bounded concurrency
 category: coordination
 keywords:
   - parallel
   - execution
   - multiple
   - tasks
+  - batch
 priority: 2
 execution:
   type: client
   timeout: 60000
-  retries: 2
+  retries: 1
   requires_auth: false
   requires_data: false
   requires_network: false
@@ -22,20 +23,32 @@ parameters:
       type: string
       description: Browser client ID for multi-window support
       default: default
-    task:
-      type: string
-      description: Task description
-    priority:
-      type: string
-      description: Task priority
-      enum:
-        - low
-        - normal
-        - high
-        - urgent
-      default: normal
+    tasks:
+      type: array
+      description: Non-empty list of tool tasks to execute in parallel batches
+      items:
+        type: object
+        properties:
+          type:
+            type: string
+            description: Tool name to execute
+          parameters:
+            type: object
+            description: Tool arguments
+            default: {}
+          agent:
+            type: string
+            description: Optional specialist agent name or "auto"
+        required:
+          - type
+    maxConcurrency:
+      type: integer
+      description: Maximum tasks executed simultaneously per batch (1 to 16)
+      minimum: 1
+      maximum: 16
+      default: 5
   required:
-    - task
+    - tasks
 sample_usages: []
 relationships:
   depends_on: []
@@ -43,7 +56,8 @@ relationships:
   enhances: []
   alternatives: []
   prerequisites: []
-  follow_up: []
+  follow_up:
+    - integrate_results
 metadata:
   usage_count: 0
   success_rate: 0
@@ -55,9 +69,9 @@ metadata:
   complexity: moderate
   usage_pattern: common
 error_handling:
-  task_decomposition_failed: Returns error if task cannot be decomposed
-  agent_unavailable: Returns error if required agent is unavailable
+  invalid_batch: Returns error if tasks is empty or maxConcurrency is outside 1..16
+  partial_failure: Returns success false with successful and failed task lists when any task fails
 returns:
-  success: boolean - Whether coordination was successful
-  task_id: string - Unique identifier for this task
-  results: object - Integrated results from all subtasks
+  success: boolean - True only when all tasks succeeded
+  error: string - Summary error count when one or more tasks failed
+  results: object - Contains successful, failed, total, and successRate

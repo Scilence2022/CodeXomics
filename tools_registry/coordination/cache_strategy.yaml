@@ -1,6 +1,6 @@
 name: cache_strategy
-version: 1.0.0
-description: Implement caching strategy for repeated operations
+version: 1.1.0
+description: Execute a tool task with bounded result caching strictly for pure, self-contained sequence computations
 category: coordination
 keywords:
   - cache
@@ -11,7 +11,7 @@ priority: 2
 execution:
   type: client
   timeout: 60000
-  retries: 2
+  retries: 1
   requires_auth: false
   requires_data: false
   requires_network: false
@@ -23,19 +23,32 @@ parameters:
       description: Browser client ID for multi-window support
       default: default
     task:
+      type: object
+      description: Tool task to execute (caching only applies to pure sequence computations such as reverse_complement and calculate_gc_content)
+      properties:
+        type:
+          type: string
+          description: Tool name to execute
+        parameters:
+          type: object
+          description: Tool arguments
+          default: {}
+        agent:
+          type: string
+          description: Optional specialist agent name or "auto"
+      required:
+        - type
+    cacheKey:
       type: string
-      description: Task description
-    priority:
-      type: string
-      description: Task priority
-      enum:
-        - low
-        - normal
-        - high
-        - urgent
-      default: normal
+      description: Cache key namespace for this computation
+    ttl:
+      type: number
+      description: Cache time-to-live in milliseconds
+      minimum: 1
+      default: 300000
   required:
     - task
+    - cacheKey
 sample_usages: []
 relationships:
   depends_on: []
@@ -55,9 +68,8 @@ metadata:
   complexity: moderate
   usage_pattern: common
 error_handling:
-  task_decomposition_failed: Returns error if task cannot be decomposed
-  agent_unavailable: Returns error if required agent is unavailable
+  invalid_cache_config: Returns error if cacheKey is missing or ttl is not a positive number
 returns:
-  success: boolean - Whether coordination was successful
-  task_id: string - Unique identifier for this task
-  results: object - Integrated results from all subtasks
+  success: boolean - Whether execution or cache retrieval succeeded
+  source: string - "cache" or "execution"
+  result: object - Cloned cached result or fresh execution output

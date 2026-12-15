@@ -1,12 +1,13 @@
 name: balance_load
-version: 1.0.0
-description: Balance workload across available agents
+version: 1.1.0
+description: Evaluate available enabled agents and select the optimal agent for a tool
 category: coordination
 keywords:
   - balance
   - load
   - workload
   - agents
+  - select
 priority: 2
 execution:
   type: client
@@ -22,20 +23,15 @@ parameters:
       type: string
       description: Browser client ID for multi-window support
       default: default
-    task:
+    taskType:
       type: string
-      description: Task description
-    priority:
-      type: string
-      description: Task priority
-      enum:
-        - low
-        - normal
-        - high
-        - urgent
-      default: normal
+      description: Tool name to evaluate across available agents
+    parameters:
+      type: object
+      description: Optional tool arguments used for capability and resource evaluation
+      default: {}
   required:
-    - task
+    - taskType
 sample_usages: []
 relationships:
   depends_on: []
@@ -43,7 +39,8 @@ relationships:
   enhances: []
   alternatives: []
   prerequisites: []
-  follow_up: []
+  follow_up:
+    - assign_task_to_agent
 metadata:
   usage_count: 0
   success_rate: 0
@@ -52,12 +49,11 @@ metadata:
   tags:
     - coordination
     - important
-  complexity: moderate
+  complexity: simple
   usage_pattern: common
 error_handling:
-  task_decomposition_failed: Returns error if task cannot be decomposed
-  agent_unavailable: Returns error if required agent is unavailable
+  agent_unavailable: Returns error if no enabled agent can execute taskType
 returns:
-  success: boolean - Whether coordination was successful
-  task_id: string - Unique identifier for this task
-  results: object - Integrated results from all subtasks
+  success: boolean - Whether an eligible agent was found
+  selectedAgent: string - Name of the highest-scoring agent
+  score: number - Computed routing score for the selected agent

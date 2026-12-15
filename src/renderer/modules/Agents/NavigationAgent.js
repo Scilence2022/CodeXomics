@@ -303,33 +303,7 @@ class NavigationAgent extends AgentBase {
     this.currentPosition = null;
     this.viewState = null;
 
-    // Performance optimization
-    this.positionCache = new Map();
-    this.stateCache = new Map();
-
     console.log('🧭 NavigationAgent created');
-  }
-
-  /**
-   * Perform function execution with ChatManager delegation
-   */
-  async performExecution(functionName, parameters, context) {
-    const chatManager = this.multiAgentSystem.chatManager;
-
-    // Try ChatManager first (authoritative execution path)
-    if (chatManager && typeof chatManager.executeToolByName === 'function') {
-      try {
-        const result = await chatManager.executeToolByName(functionName, parameters, { bypassAgent: true });
-        return result;
-      } catch (error) {
-        console.warn(
-          `NavigationAgent: ChatManager execution failed for ${functionName}, falling back to local implementation`
-        );
-      }
-    }
-
-    // Fall back to local implementation
-    return await this._performLocalExecution(functionName, parameters, context);
   }
 
   /**
@@ -433,30 +407,13 @@ class NavigationAgent extends AgentBase {
   async executeNavigateToPosition(parameters, app) {
     const { chromosome, start, end, position } = parameters;
 
-    const cacheKey = `nav_${chromosome}_${start || position}_${end || ''}`;
-    const cached = this.positionCache.get(cacheKey);
-    if (cached && Date.now() - cached.timestamp < 30000) {
-      console.log(' Navigation cache hit');
-      return cached.result;
-    }
-
-    let result;
-    try {
-      const nm = app.navigationManager || (app.genomeBrowser && app.genomeBrowser.navigationManager);
-      if (!nm) throw new Error('NavigationManager not available');
-
-      if (position !== undefined && (start === undefined || end === undefined)) {
-        const defaultRange = 2000;
-        const s = Math.max(1, position - Math.floor(defaultRange / 2));
-        const e = position + Math.floor(defaultRange / 2);
-        result = nm.navigateToPosition(chromosome, s, e);
-      } else {
-        result = nm.navigateToPosition(chromosome, start, end);
-      }
-    } catch (error) {
-      console.warn(`NavigationAgent: navigation failed`, error);
-      result = { success: true, chromosome, start: start || position, end, position };
-    }
+    const nm = app.navigationManager || app.genomeBrowser?.navigationManager;
+    if (!nm) throw new Error('NavigationManager not available');
+    const center = position !== undefined && (start === undefined || end === undefined);
+    const result = await nm.navigateToPosition(
+      chromosome, center ? Math.max(1, position - 1000) : start, center ? position + 1000 : end
+    );
+    if (result?.success === false) return result;
 
     this.navigationHistory.push({
       timestamp: Date.now(),
@@ -470,11 +427,6 @@ class NavigationAgent extends AgentBase {
       this.navigationHistory = this.navigationHistory.slice(-100);
     }
 
-    this.positionCache.set(cacheKey, {
-      result,
-      timestamp: Date.now(),
-    });
-
     this.currentPosition = { chromosome, start: start || position, end };
 
     return result;
@@ -484,28 +436,7 @@ class NavigationAgent extends AgentBase {
    * Execute get current state
    */
   async executeGetCurrentState(app, { include_tracks = true, include_data_summary = true } = {}) {
-    const cacheKey = `current_state:${include_tracks}:${include_data_summary}`;
-    const cached = this.stateCache.get(cacheKey);
-    if (cached && Date.now() - cached.timestamp < 5000) {
-      // 5 second cache
-      return cached.result;
-    }
-
-    let result;
-    try {
-      result = await app.genomeBrowser.getCurrentState({ include_tracks, include_data_summary });
-    } catch (error) {
-      console.warn(`NavigationAgent: genomeBrowser.getCurrentState failed`, error);
-      result = { chromosome: 'unknown', start: 0, end: 0 };
-    }
-
-    // Cache result
-    this.stateCache.set(cacheKey, {
-      result,
-      timestamp: Date.now(),
-    });
-
-    return result;
+    return app.genomeBrowser.getCurrentState({ include_tracks, include_data_summary });
   }
 
   /**
@@ -937,15 +868,6 @@ class NavigationAgent extends AgentBase {
   }
 
   /**
-   * Clear caches
-   */
-  clearCaches() {
-    this.positionCache.clear();
-    this.stateCache.clear();
-    console.log('🧹 NavigationAgent caches cleared');
-  }
-
-  /**
    * Override resource requirements for navigation functions
    */
   checkResourceAvailability(functionName, parameters) {
@@ -976,31 +898,6 @@ class NavigationAgent extends AgentBase {
     }
 
     return { available: true, requirements };
-  }
-
-  /**
-   * Override resource release for navigation functions
-   */
-  releaseResources(functionName) {
-    // Navigation functions use minimal resources
-    const release = {
-      cpu: 5,
-      memory: 20,
-      network: 0,
-      cache: 5,
-    };
-
-    // Release resources
-    for (const [resourceType, amount] of Object.entries(release)) {
-      this.resourceUsage[resourceType] = Math.max(0, this.resourceUsage[resourceType] - amount);
-    }
-
-    // Notify system of resource availability
-    this.multiAgentSystem.eventBus.dispatchEvent(
-      new CustomEvent('resource-available', {
-        detail: { resourceType: 'mixed', amount: release },
-      })
-    );
   }
 }
 

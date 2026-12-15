@@ -1,17 +1,17 @@
 name: fallback_strategy
-version: 1.0.0
-description: Implement fallback strategy for failed tasks
+version: 1.1.0
+description: Execute a primary tool task and sequentially try fallback tool tasks if earlier tasks fail
 category: coordination
 keywords:
   - fallback
   - strategy
-  - failed
-  - tasks
+  - recovery
+  - alternative
 priority: 2
 execution:
   type: client
   timeout: 60000
-  retries: 2
+  retries: 1
   requires_auth: false
   requires_data: false
   requires_network: false
@@ -22,20 +22,43 @@ parameters:
       type: string
       description: Browser client ID for multi-window support
       default: default
-    task:
-      type: string
-      description: Task description
-    priority:
-      type: string
-      description: Task priority
-      enum:
-        - low
-        - normal
-        - high
-        - urgent
-      default: normal
+    primaryTask:
+      type: object
+      description: Primary tool task to attempt first
+      properties:
+        type:
+          type: string
+          description: Tool name to execute
+        parameters:
+          type: object
+          description: Tool arguments
+          default: {}
+        agent:
+          type: string
+          description: Optional specialist agent name or "auto"
+      required:
+        - type
+    fallbackTasks:
+      type: array
+      description: Ordered list of fallback tool tasks to try if previous tasks fail
+      items:
+        type: object
+        properties:
+          type:
+            type: string
+            description: Fallback tool name to execute
+          parameters:
+            type: object
+            description: Fallback tool arguments
+            default: {}
+          agent:
+            type: string
+            description: Optional specialist agent name or "auto"
+        required:
+          - type
   required:
-    - task
+    - primaryTask
+    - fallbackTasks
 sample_usages: []
 relationships:
   depends_on: []
@@ -55,9 +78,8 @@ metadata:
   complexity: moderate
   usage_pattern: common
 error_handling:
-  task_decomposition_failed: Returns error if task cannot be decomposed
-  agent_unavailable: Returns error if required agent is unavailable
+  all_failed: Returns combined error messages if primaryTask and all fallbackTasks fail
 returns:
-  success: boolean - Whether coordination was successful
-  task_id: string - Unique identifier for this task
-  results: object - Integrated results from all subtasks
+  success: boolean - Whether primary or any fallback task succeeded
+  strategy: string - "primary" or "fallback"
+  result: object - Successful task output

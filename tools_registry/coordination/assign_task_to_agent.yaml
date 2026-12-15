@@ -1,6 +1,6 @@
 name: assign_task_to_agent
-version: 1.0.0
-description: Assign a subtask to a specific agent
+version: 1.1.0
+description: Dispatch a validated tool subtask to a specific enabled specialist agent
 category: coordination
 keywords:
   - assign
@@ -11,7 +11,7 @@ priority: 2
 execution:
   type: client
   timeout: 60000
-  retries: 2
+  retries: 1
   requires_auth: false
   requires_data: false
   requires_network: false
@@ -22,19 +22,24 @@ parameters:
       type: string
       description: Browser client ID for multi-window support
       default: default
+    agentName:
+      type: string
+      description: Target specialist agent name (e.g. NavigationAgent, AnalysisAgent, DataAgent, ExternalAgent, PluginAgent, DeepResearchAgent)
     task:
-      type: string
-      description: Task description
-    priority:
-      type: string
-      description: Task priority
-      enum:
-        - low
-        - normal
-        - high
-        - urgent
-      default: normal
+      type: object
+      description: Concrete tool invocation to run on the target agent
+      properties:
+        type:
+          type: string
+          description: Tool name to execute
+        parameters:
+          type: object
+          description: Arguments passed to the tool
+          default: {}
+      required:
+        - type
   required:
+    - agentName
     - task
 sample_usages: []
 relationships:
@@ -55,9 +60,9 @@ metadata:
   complexity: moderate
   usage_pattern: common
 error_handling:
-  task_decomposition_failed: Returns error if task cannot be decomposed
-  agent_unavailable: Returns error if required agent is unavailable
+  agent_unavailable: Returns error if target agent is disabled, unknown, or cannot execute the tool
 returns:
-  success: boolean - Whether coordination was successful
-  task_id: string - Unique identifier for this task
-  results: object - Integrated results from all subtasks
+  success: boolean - Whether the agent completed the task
+  agent: string - Target agent name
+  task: string - Executed tool name
+  result: object - Tool execution output

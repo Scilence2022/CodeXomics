@@ -34,13 +34,17 @@ class MemorySystem {
     this.eventBus = new EventTarget();
 
     console.log('🧠 MemorySystem initializing...');
-    this.initialize();
+    this.ready = this.start();
   }
 
   /**
    * Initialize the memory system
    */
-  async initialize() {
+  initialize() {
+    return this.ready;
+  }
+
+  async start() {
     try {
       // Initialize memory layers
       await this.shortTermMemory.initialize();
