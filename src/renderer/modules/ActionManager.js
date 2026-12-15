@@ -809,6 +809,7 @@ class ActionManager {
    * Notify actions track to update when actions change
    */
   notifyActionsTrackUpdate() {
+    this.genomeBrowser?.plasmidView?.renderQueuedActions?.();
     if (this.genomeBrowser && this.genomeBrowser.trackRenderer) {
       // Check if actions track is visible
       const trackActionsCheckbox = document.getElementById('trackActions');
@@ -860,6 +861,10 @@ class ActionManager {
           sequence: sequence,
           source: `${selectionInfo.chromosome}:${selectionInfo.start}-${selectionInfo.end}`,
           timestamp: new Date(),
+          chromosome: selectionInfo.chromosome,
+          start: selectionInfo.start,
+          end: selectionInfo.end,
+          strand: selectionInfo.strand,
           sourceInfo: selectionInfo,
           comprehensiveData: comprehensiveData,
         };
@@ -929,6 +934,10 @@ class ActionManager {
           sequence: sequence,
           source: `${selectionInfo.chromosome}:${selectionInfo.start}-${selectionInfo.end}`,
           timestamp: new Date(),
+          chromosome: selectionInfo.chromosome,
+          start: selectionInfo.start,
+          end: selectionInfo.end,
+          strand: selectionInfo.strand,
           sourceInfo: selectionInfo,
           comprehensiveData: comprehensiveData,
         };
@@ -936,9 +945,15 @@ class ActionManager {
           sequence: sequence.length + ' bp',
           features: comprehensiveData.features.length,
         });
+
+        // Also copy to system clipboard for convenience (consistent with Copy)
+        if (this.genomeBrowser?.sequenceUtils?.copyToSystemClipboard) {
+          await this.genomeBrowser.sequenceUtils.copyToSystemClipboard(sequence, selectionInfo);
+        }
       }
 
       this.createActionFromSelection('cut', selectionInfo);
+      this.clearSelectionAfterDestructiveQueue(selectionInfo);
     } else {
       this.showSequenceSelectionModal('cut');
     }
@@ -1061,9 +1076,36 @@ class ActionManager {
       if (!this.requireLinearSelection(selectionInfo, 'Delete')) return;
 
       this.createActionFromSelection('delete', selectionInfo);
+      this.clearSelectionAfterDestructiveQueue(selectionInfo);
     } else {
       this.showSequenceSelectionModal('delete');
     }
+  }
+
+  clearSelectionAfterDestructiveQueue(selectionInfo) {
+    if (!selectionInfo) return;
+    if (selectionInfo.source === 'gene' || selectionInfo.source === 'selectedGene') {
+      if (this.genomeBrowser.plasmidView?.selectedFeature) {
+        this.genomeBrowser.plasmidView.selectFeature(null, undefined, { syncBrowser: false, redraw: true });
+      }
+      this.genomeBrowser.clearGeneSelection?.({ renderCanvas: true, clearSequence: true, updateSidebar: false });
+    } else {
+      this.genomeBrowser.clearSequenceSelection?.();
+    }
+  }
+
+  isFeatureWrappingOrigin(feature, chromosome = this.genomeBrowser?.currentChromosome) {
+    if (!feature) return false;
+    if (feature.wrapsOrigin) return true;
+    const start = Number(feature.start);
+    const end = Number(feature.end);
+    if (Number.isFinite(start) && Number.isFinite(end) && start > end) return true;
+    const length = this.genomeBrowser?.currentSequence?.[chromosome]?.length || 0;
+    const segments = feature.genbankLocalSegments || feature.segments;
+    if (length > 0 && Array.isArray(segments) && segments.length > 1) {
+      return segments.some((seg, i) => seg.end === length && segments[(i + 1) % segments.length].start === 1);
+    }
+    return false;
   }
 
   /**
@@ -1104,24 +1146,29 @@ class ActionManager {
    * Get the currently active selection (prioritized)
    */
   getActiveSelection() {
+    const currentChromosome = this.genomeBrowser.currentChromosome;
+
     // Priority 1: Manual sequence selection
-    if (this.genomeBrowser.currentSequenceSelection) {
+    if (this.genomeBrowser.currentSequenceSelection && this.genomeBrowser.currentSequenceSelection.active !== false) {
       const selection = this.genomeBrowser.currentSequenceSelection;
-      const rawStart = parseInt(selection.start);
-      const rawEnd = parseInt(selection.end);
-      const start = selection.coordinateSystem === 'zero-based-inclusive' ? rawStart + 1 : rawStart;
-      const end = selection.coordinateSystem === 'zero-based-inclusive' ? rawEnd + 1 : rawEnd;
-      return {
-        hasSelection: true,
-        chromosome: selection.chromosome,
-        start,
-        end,
-        segments: selection.segments,
-        wrapsOrigin: Boolean(selection.wrapsOrigin || selection.segments?.length > 1 || start > end),
-        strand: '+', // Default for manual selections
-        source: 'manual',
-        name: `Manual Selection (${selection.chromosome}:${start}-${end})`,
-      };
+      const selectionChr = selection.chromosome || currentChromosome;
+      if (!currentChromosome || !selectionChr || selectionChr === currentChromosome) {
+        const rawStart = parseInt(selection.start);
+        const rawEnd = parseInt(selection.end);
+        const start = selection.coordinateSystem === 'zero-based-inclusive' ? rawStart + 1 : rawStart;
+        const end = selection.coordinateSystem === 'zero-based-inclusive' ? rawEnd + 1 : rawEnd;
+        return {
+          hasSelection: true,
+          chromosome: selectionChr,
+          start,
+          end,
+          segments: selection.segments,
+          wrapsOrigin: Boolean(selection.wrapsOrigin || selection.segments?.length > 1 || start > end),
+          strand: '+', // Default for manual selections
+          source: 'manual',
+          name: `Manual Selection (${selectionChr}:${start}-${end})`,
+        };
+      }
     }
 
     // Priority 2: Active gene selection
@@ -1131,31 +1178,44 @@ class ActionManager {
       this.genomeBrowser.sequenceSelection.source === 'gene'
     ) {
       const selection = this.genomeBrowser.sequenceSelection;
-      return {
-        hasSelection: true,
-        chromosome: selection.chromosome || this.genomeBrowser.currentChromosome,
-        start: parseInt(selection.start),
-        end: parseInt(selection.end),
-        strand: selection.strand === '-' || selection.strand === -1 ? '-' : '+',
-        wrapsOrigin: selection.wrapsOrigin || selection.start > selection.end,
-        source: 'gene',
-        name: selection.geneName || 'Gene Selection',
-      };
+      const selectionChr = selection.chromosome || currentChromosome;
+      if (!currentChromosome || !selectionChr || selectionChr === currentChromosome) {
+        const selectedGene = this.genomeBrowser.selectedGene?.gene;
+        const wrapsOrigin = Boolean(
+          selection.wrapsOrigin ||
+            selection.start > selection.end ||
+            this.isFeatureWrappingOrigin(selectedGene, selectionChr)
+        );
+        return {
+          hasSelection: true,
+          chromosome: selectionChr,
+          start: parseInt(selection.start),
+          end: parseInt(selection.end),
+          strand: selection.strand === '-' || selection.strand === -1 ? '-' : '+',
+          wrapsOrigin,
+          source: 'gene',
+          name: selection.geneName || 'Gene Selection',
+        };
+      }
     }
 
-    // Priority 3: Selected gene
-    if (this.genomeBrowser.selectedGene && this.genomeBrowser.selectedGene.gene) {
+    // Priority 3: Selected gene (skip if user explicitly placed an insertion cursor after clearing selection)
+    const cursorPosition = this.genomeBrowser.sequenceUtils?.getCursorPosition?.() ?? -1;
+    if (this.genomeBrowser.selectedGene && this.genomeBrowser.selectedGene.gene && cursorPosition < 0) {
       const gene = this.genomeBrowser.selectedGene.gene;
-      return {
-        hasSelection: true,
-        chromosome: gene.chromosome || this.genomeBrowser.currentChromosome,
-        start: parseInt(gene.start),
-        end: parseInt(gene.end),
-        strand: gene.strand === '-' || gene.strand === -1 ? '-' : '+',
-        wrapsOrigin: gene.wrapsOrigin || gene.start > gene.end,
-        source: 'selectedGene',
-        name: gene.name || gene.locus_tag || 'Selected Gene',
-      };
+      const geneChr = gene.chromosome || currentChromosome;
+      if (!currentChromosome || !geneChr || geneChr === currentChromosome) {
+        return {
+          hasSelection: true,
+          chromosome: geneChr,
+          start: parseInt(gene.start),
+          end: parseInt(gene.end),
+          strand: gene.strand === '-' || gene.strand === -1 ? '-' : '+',
+          wrapsOrigin: this.isFeatureWrappingOrigin(gene, geneChr),
+          source: 'selectedGene',
+          name: gene.name || gene.locus_tag || 'Selected Gene',
+        };
+      }
     }
 
     return {
@@ -1493,9 +1553,13 @@ class ActionManager {
         ? this.getFeaturesFromGenomeData(executionGenomeData, chromosome)
         : this.genomeBrowser.currentAnnotations?.[chromosome] || [];
 
-      // Collect features in the region with deep copy
+      // Collect features in the region with deep copy (never copy record-level source or sidecar primers)
       comprehensiveData.features = features
-        .filter(feature => feature.start <= end && feature.end >= start)
+        .filter(feature => {
+          const type = String(feature?.type || '').toLowerCase();
+          if (type === 'source' || type === 'primer' || type === 'primer_bind') return false;
+          return feature.start <= end && feature.end >= start;
+        })
         .map(feature => JSON.parse(JSON.stringify(feature)));
 
       // Collect variants if available
@@ -2935,6 +2999,10 @@ class ActionManager {
         newFeature.strand = '-';
       } else if (newFeature.strand === '-') {
         newFeature.strand = '+';
+      } else if (newFeature.strand === 1) {
+        newFeature.strand = -1;
+      } else if (newFeature.strand === -1) {
+        newFeature.strand = 1;
       }
     } else {
       relativeStart = clippedStart - sourceStart;
@@ -2944,6 +3012,17 @@ class ActionManager {
     newFeature.start = targetStart + relativeStart;
     newFeature.end = targetStart + relativeEnd;
     newFeature.chromosome = targetChromosome;
+    // Clear inherited GenBank location metadata so pasted features format from their new coordinates and strand.
+    delete newFeature.location;
+    delete newFeature.genbankLocation;
+    delete newFeature.genbankLocationBounds;
+    delete newFeature.genbankLocationSpan;
+    delete newFeature.segments;
+    delete newFeature.genbankLocalSegments;
+    delete newFeature.genbankLocationEdited;
+    delete newFeature.genbankLocationCoordinateError;
+    delete newFeature.genbankQualifierCoordinateError;
+    delete newFeature.genbankCdsTranslationBeforeEdit;
     newFeature.copiedFrom = {
       chromosome: sourceRegion.chromosome,
       start: clippedStart,
@@ -2952,10 +3031,34 @@ class ActionManager {
     };
 
     if (clippedStart !== featureStart || clippedEnd !== featureEnd) {
-      this.appendFeatureNote(
-        newFeature,
-        `Feature clipped from ${featureStart}-${featureEnd} to copied region ${clippedStart}-${clippedEnd}.`
-      );
+      const clipNote = `Feature clipped from ${featureStart}-${featureEnd} to copied region ${clippedStart}-${clippedEnd}.`;
+      this.appendFeatureNote(newFeature, clipNote);
+      if (newFeature.type?.toLowerCase() === 'cds') {
+        const name = newFeature.name || newFeature.qualifiers?.gene || 'unnamed';
+        newFeature.type = 'misc_feature';
+        const reviewNote = `Fragment of CDS ${name} clipped from ${featureStart}-${featureEnd} during paste. Annotation review required.`;
+        this.appendFeatureNote(newFeature, reviewNote);
+        if (newFeature.qualifiers) {
+          newFeature.qualifiers = { ...newFeature.qualifiers };
+          delete newFeature.qualifiers.translation;
+          delete newFeature.qualifiers.protein_id;
+          delete newFeature.genbankLegacyTranslation;
+          const existing = newFeature.qualifiers.note;
+          newFeature.qualifiers.note = Array.isArray(existing)
+            ? [...existing, reviewNote]
+            : existing
+              ? [existing, reviewNote]
+              : reviewNote;
+        }
+      } else if (newFeature.qualifiers) {
+        newFeature.qualifiers = { ...newFeature.qualifiers };
+        const existing = newFeature.qualifiers.note;
+        newFeature.qualifiers.note = Array.isArray(existing)
+          ? [...existing, clipNote]
+          : existing
+            ? [existing, clipNote]
+            : clipNote;
+      }
     }
 
     return newFeature;

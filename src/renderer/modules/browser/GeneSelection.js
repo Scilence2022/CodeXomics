@@ -245,13 +245,23 @@ class GeneSelection {
     }
 
     // Set the sequence selection to the gene region
+    const sequenceLength = browser.currentSequence?.[currentChr]?.length || 0;
+    const geneSegments = gene.genbankLocalSegments || gene.segments;
+    const wrapsOrigin = Boolean(
+      gene.wrapsOrigin ||
+        start > end ||
+        (sequenceLength > 0 &&
+          Array.isArray(geneSegments) &&
+          geneSegments.length > 1 &&
+          geneSegments.some((seg, i) => seg.end === sequenceLength && geneSegments[(i + 1) % geneSegments.length].start === 1))
+    );
     browser.sequenceSelection = {
       start,
       end,
       active: true,
       chromosome: currentChr,
       strand: gene.strand,
-      wrapsOrigin: gene.wrapsOrigin,
+      wrapsOrigin,
       source: 'gene', // Mark that this selection came from a gene click
       geneName: gene.qualifiers?.gene || gene.qualifiers?.locus_tag || gene.type,
     };
