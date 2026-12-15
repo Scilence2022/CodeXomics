@@ -52,6 +52,7 @@
     "ExternalAgent": "readonly",
     "FeatureGlyphLegend": "readonly",
     "FunctionCallsOrganizer": "readonly",
+    "GeneRestrictionOverlay": "readonly",
     "GeneShapeCreators": "readonly",
     "GeneticCodes": "readonly",
     "LLMBenchmarkFramework": "readonly",
