@@ -659,6 +659,12 @@ class LLMConfigManager {
 
     // Manual "refresh models" button on each provider tab
     providerNames.forEach(providerKey => {
+      const updateHint = () => llmModules.ProviderModelCatalog.updateContextHint(this, providerKey);
+      document.getElementById(providerKey + 'Model')?.addEventListener('change', updateHint);
+      document.getElementById(providerKey + 'ModelOther')?.addEventListener('input', updateHint);
+      const endpointId = providerKey === 'local' ? 'localEndpoint' : providerKey + 'BaseUrl';
+      document.getElementById(endpointId)?.addEventListener('input', updateHint);
+      document.getElementById(providerKey + 'ApiKey')?.addEventListener('input', updateHint);
       const refreshBtn = document.getElementById(`refresh${this.capitalizeProviderKey(providerKey)}ModelsBtn`);
       if (refreshBtn) {
         refreshBtn.addEventListener('click', () => {
@@ -896,6 +902,7 @@ class LLMConfigManager {
 
       // Never refreshed from the API: the shipped list wins
       delete provider.remoteModels;
+      delete provider.modelContextWindows;
       delete provider.modelsSource;
       delete provider.modelsUpdatedAt;
       delete provider.modelsFingerprint;
@@ -1299,6 +1306,7 @@ class LLMConfigManager {
         }
         if (baseUrlField) baseUrlField.value = provider.baseUrl || '';
       }
+      llmModules.ProviderModelCatalog.updateContextHint(this, prefix);
     });
 
     // Load model type selection
@@ -1375,8 +1383,12 @@ class LLMConfigManager {
     return llmModules.ProviderModelCatalog.dedupeModelIds(ids);
   }
 
-  fetchProviderModels(providerKey, config) {
-    return llmModules.ProviderModelCatalog.fetchProviderModels(this, providerKey, config);
+  getModelContextWindow(providerKey, model) {
+    return llmModules.ProviderModelCatalog.contextWindow(this, providerKey, model);
+  }
+
+  fetchProviderModels(providerKey, config, includeLimits) {
+    return llmModules.ProviderModelCatalog.fetchProviderModels(this, providerKey, config, includeLimits);
   }
 
   orderFetchedModels(providerKey, fetchedModels) {
@@ -1960,14 +1972,15 @@ class LLMConfigManager {
     const body = JSON.stringify(payload);
     const outputTokens =
       payload.max_tokens ?? payload.max_completion_tokens ?? payload.generationConfig?.maxOutputTokens ?? 0;
-    const budget = options.contextTokenBudget;
+    // A fallback may change both provider and model after the transcript was trimmed.
+    const budget = options.resolveContextBudget?.({ providerKey, model }) ?? options.contextTokenBudget;
     const collectEvidence = typeof options.onProviderRequest === 'function';
     const inputBytes = budget > 0 || collectEvidence ? new TextEncoder().encode(body).length : 0;
     const estimatedInputTokens = Math.ceil(inputBytes / 4);
     if (budget > 0 && estimatedInputTokens + outputTokens > budget) {
       const error = new Error(
         `The request for ${model} needs about ${estimatedInputTokens + outputTokens} context tokens (${outputTokens} reserved for the response). ` +
-          `The configured limit is ${budget}. Shorten the request or adjust llm.maxContextTokens.`
+          `The effective limit is ${budget}. Shorten the request or adjust llm.maxContextTokens.`
       );
       error.code = 'LLM_CONTEXT_BUDGET';
       throw error;

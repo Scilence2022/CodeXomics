@@ -19,12 +19,7 @@
  * policy layer are unaffected.
  */
 
-/**
- * Token ceiling for one request payload, before the transcript is trimmed.
- * Comfortably under the context window of every cloud model the app targets, so
- * it only engages on a genuinely runaway turn. Lower it via
- * `llm.maxContextTokens` for a small local model.
- */
+// Fallback when neither the endpoint nor a known model supplies a window.
 const DEFAULT_MAX_CONTEXT_TOKENS = 120000;
 /** Floor for a configured budget; below this nothing useful survives trimming. */
 const MIN_MAX_CONTEXT_TOKENS = 4000;
@@ -364,8 +359,13 @@ class ConversationTranscriptService {
     return conversationHistory.reduce((total, message) => total + this.estimateMessageTokens(message), 0);
   }
 
-  getConversationTokenBudget() {
-    const configured = Number(this.chatManager?.configManager?.get('llm.maxContextTokens', DEFAULT_MAX_CONTEXT_TOKENS));
+  getConversationTokenBudget(selection) {
+    const raw = this.chatManager?.configManager?.get('llm.maxContextTokens', null);
+    if (raw == null) {
+      const info = this.chatManager?.llmConfigManager?.getModelContextWindow?.(selection?.providerKey, selection?.model);
+      return info?.tokens ?? DEFAULT_MAX_CONTEXT_TOKENS;
+    }
+    const configured = Number(raw);
     // A garbage value is a misconfiguration, not a request to disable the
     // budget; only an explicit zero or negative turns enforcement off.
     if (!Number.isFinite(configured)) return DEFAULT_MAX_CONTEXT_TOKENS;
@@ -409,7 +409,7 @@ class ConversationTranscriptService {
   }
 
   enforceConversationTokenBudget(conversationHistory, options = {}) {
-    const budget = this.getConversationTokenBudget();
+    const budget = options.contextTokenBudget ?? this.getConversationTokenBudget();
     if (!budget || !Array.isArray(conversationHistory) || conversationHistory.length === 0) return null;
 
     const schemas = Array.isArray(options.tools) && options.tools.length ? JSON.stringify(options.tools) : '';
