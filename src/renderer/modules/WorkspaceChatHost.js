@@ -251,34 +251,160 @@ class WorkspaceChatHost {
   }
 
   mountBenchmarkDisplay() {
+    const chatPanel = document.getElementById('llmChatPanel');
     const messages = document.getElementById('chatMessages');
-    if (!messages || !this.ipc?.on) return;
+    if (!chatPanel || !messages || !this.ipc?.on) return;
 
-    const panel = document.createElement('details');
+    const switcher = document.createElement('div');
+    switcher.id = 'workspaceViewSwitcher';
+    switcher.className = 'workspace-view-switcher';
+    switcher.hidden = true;
+    switcher.innerHTML = `
+      <div class="workspace-view-tabs" role="tablist" aria-label="Workspace AI views">
+        <button type="button" class="workspace-view-tab active" data-workspace-view-tab="chat" role="tab" aria-selected="true">
+          <i class="fas fa-comments" aria-hidden="true"></i>
+          <span>Chat</span>
+        </button>
+        <button type="button" class="workspace-view-tab" data-workspace-view-tab="benchmark" role="tab" aria-selected="false">
+          <i class="fas fa-flask" aria-hidden="true"></i>
+          <span>Benchmark</span>
+          <span class="workspace-benchmark-tab-indicator" hidden aria-hidden="true"></span>
+        </button>
+      </div>
+      <button type="button" class="workspace-benchmark-dismiss-btn" title="Dismiss benchmark output" aria-label="Dismiss benchmark output" hidden>
+        <i class="fas fa-times" aria-hidden="true"></i>
+      </button>
+    `;
+
+    const notice = document.createElement('div');
+    notice.className = 'workspace-benchmark-chat-notice';
+    notice.hidden = true;
+    notice.innerHTML = `
+      <span class="workspace-benchmark-chat-notice-text"></span>
+      <button type="button" class="workspace-benchmark-notice-link">View</button>
+    `;
+
+    const panel = document.createElement('section');
     panel.className = 'workspace-benchmark-display';
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-label', 'Benchmark output');
     panel.hidden = true;
-    const summary = document.createElement('summary');
-    summary.textContent = 'Benchmark';
-    const running = document.createElement('span');
-    running.hidden = true;
-    running.setAttribute('aria-hidden', 'true');
-    const spinner = document.createElement('i');
-    spinner.className = 'fas fa-spinner fa-spin';
-    running.append(' ', spinner);
-    summary.appendChild(running);
+
+    const bar = document.createElement('div');
+    bar.className = 'workspace-benchmark-bar';
+    bar.innerHTML = `
+      <div class="workspace-benchmark-meta">
+        <i class="fas fa-shield-alt" aria-hidden="true"></i>
+        <span class="workspace-benchmark-meta-text">Isolated context</span>
+        <span class="workspace-benchmark-state-pill"></span>
+      </div>
+      <div class="workspace-benchmark-actions">
+        <button type="button" class="workspace-benchmark-action-btn" data-action="analyze-in-chat" hidden>
+          <i class="fas fa-comment-dots" aria-hidden="true"></i>
+          <span>Analyze in Chat</span>
+        </button>
+      </div>
+    `;
+
     const output = document.createElement('div');
     output.className = 'chat-messages';
     output.setAttribute('data-selectable-text', '');
-    panel.append(summary, output);
-    messages.before(panel);
+    panel.append(bar, output);
+
+    const scopeBar = document.getElementById('workspaceScopeBar');
+    if (scopeBar) {
+      scopeBar.insertAdjacentElement('beforebegin', switcher);
+    } else {
+      messages.before(switcher);
+    }
+    messages.before(notice, panel);
+
+    const chatTab = switcher.querySelector('[data-workspace-view-tab="chat"]');
+    const benchmarkTab = switcher.querySelector('[data-workspace-view-tab="benchmark"]');
+    const tabIndicator = switcher.querySelector('.workspace-benchmark-tab-indicator');
+    const dismissBtn = switcher.querySelector('.workspace-benchmark-dismiss-btn');
+    const metaText = bar.querySelector('.workspace-benchmark-meta-text');
+    const statePill = bar.querySelector('.workspace-benchmark-state-pill');
+    const analyzeBtn = bar.querySelector('[data-action="analyze-in-chat"]');
+    const noticeText = notice.querySelector('.workspace-benchmark-chat-notice-text');
+    const noticeLink = notice.querySelector('.workspace-benchmark-notice-link');
+
+    let currentView = 'chat';
+    let benchmarkActive = false;
+    let benchmarkTargetLabel = '';
+
+    const updateNoticeVisibility = () => {
+      const showNotice = !switcher.hidden && benchmarkActive && currentView === 'chat';
+      notice.hidden = !showNotice;
+      if (showNotice) {
+        const targetSuffix = benchmarkTargetLabel ? ` on ${benchmarkTargetLabel}` : '';
+        noticeText.textContent = `Benchmark running in isolated context${targetSuffix} (mutating tools on that tab are paused).`;
+      }
+    };
+
+    const setActiveView = view => {
+      currentView = view === 'benchmark' && !switcher.hidden ? 'benchmark' : 'chat';
+      chatPanel.dataset.workspaceView = currentView;
+      panel.hidden = currentView !== 'benchmark';
+      chatTab.classList.toggle('active', currentView === 'chat');
+      chatTab.setAttribute('aria-selected', String(currentView === 'chat'));
+      benchmarkTab.classList.toggle('active', currentView === 'benchmark');
+      benchmarkTab.setAttribute('aria-selected', String(currentView === 'benchmark'));
+      updateNoticeVisibility();
+    };
+
+    chatPanel.dataset.workspaceView = 'chat';
+
+    chatTab.addEventListener('click', () => setActiveView('chat'));
+    benchmarkTab.addEventListener('click', () => setActiveView('benchmark'));
+    noticeLink.addEventListener('click', () => setActiveView('benchmark'));
+
+    dismissBtn.addEventListener('click', () => {
+      if (benchmarkActive) return;
+      switcher.hidden = true;
+      setActiveView('chat');
+    });
+
+    analyzeBtn.addEventListener('click', () => {
+      setActiveView('chat');
+      const input = document.getElementById('chatInput');
+      if (input) {
+        if (!input.value.trim()) {
+          input.value =
+            'Please analyze the latest benchmark results and summarize any failures or tool-calling issues.';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        input.focus();
+      }
+    });
 
     const render = frame => {
       if (!frame || typeof frame.html !== 'string') return;
       const newRun = panel.dataset.run !== String(frame.run);
       panel.dataset.run = frame.run;
-      panel.hidden = false;
-      running.hidden = !frame.active;
-      if (newRun) panel.open = frame.active;
+      benchmarkActive = Boolean(frame.active);
+      benchmarkTargetLabel = frame.genomeName || frame.windowId || '';
+
+      switcher.hidden = false;
+      dismissBtn.hidden = benchmarkActive;
+      analyzeBtn.hidden = benchmarkActive;
+
+      tabIndicator.hidden = false;
+      tabIndicator.className = `workspace-benchmark-tab-indicator ${benchmarkActive ? 'is-running' : 'is-complete'}`;
+      tabIndicator.innerHTML = benchmarkActive
+        ? '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i>'
+        : '<i class="fas fa-check-circle" aria-hidden="true"></i>';
+
+      metaText.textContent = benchmarkTargetLabel ? `Isolated context · ${benchmarkTargetLabel}` : 'Isolated context';
+      statePill.textContent = benchmarkActive ? 'Running' : 'Completed';
+      statePill.className = `workspace-benchmark-state-pill ${benchmarkActive ? 'is-running' : 'is-complete'}`;
+
+      if (newRun && benchmarkActive) {
+        setActiveView('benchmark');
+      } else {
+        updateNoticeVisibility();
+      }
+
       const scrollTop = output.scrollTop;
       const template = document.createElement('template');
       template.innerHTML = window.SanitizeService.sanitizeChatActivity(frame.html);

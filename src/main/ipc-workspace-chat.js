@@ -21,6 +21,17 @@ const ALLOWED_SETTINGS_CHANNELS = new Set([
 const DEFAULT_TOOL_TIMEOUT_MS = 60000;
 const MAX_TOOL_TIMEOUT_MS = 10 * 60 * 1000;
 
+const BENCHMARK_CONTROL_TOOLS = new Set([
+  'open_benchmark',
+  'start_benchmark',
+  'stop_benchmark',
+  'pause_benchmark',
+  'resume_benchmark',
+  'get_benchmark_results',
+  'get_benchmark_status',
+  'export_benchmark_results',
+]);
+
 function registerWorkspaceChatIpcHandlers({
   ipcMain,
   app,
@@ -145,10 +156,18 @@ function registerWorkspaceChatIpcHandlers({
 
     const previous = benchmarkDisplays.get(workspace);
     if (phase !== 'start' && (previous?.sender !== sender || !previous.frame.active)) return;
+    const registryEntry = origin.windowId ? windowRegistry?.getWindow?.(origin.windowId) : null;
+    const genomeName =
+      registryEntry?.genomeName ||
+      origin.genomeName ||
+      (typeof origin.getTitle === 'function' ? origin.getTitle() : null) ||
+      null;
     const frame = {
       run: phase === 'start' ? (previous?.frame.run || 0) + 1 : previous.frame.run,
       active: phase !== 'finish',
       html,
+      windowId: origin.windowId || null,
+      genomeName,
     };
     if (phase !== 'update' && previous?.onOriginDestroyed) {
       previous.sender.removeListener('destroyed', previous.onOriginDestroyed);
@@ -245,6 +264,23 @@ function registerWorkspaceChatIpcHandlers({
     const workspace = resolveWorkspaceForEvent(event);
     const activeWindowId = workspace?.activeViewId || null;
     const targetWindowId = windowId || fallbackWindowId || activeWindowId || null;
+
+    const activeBenchmark = workspace ? benchmarkDisplays.get(workspace) : null;
+    if (
+      !readOnly &&
+      !BENCHMARK_CONTROL_TOOLS.has(toolName) &&
+      activeBenchmark?.frame?.active &&
+      activeBenchmark.frame.windowId &&
+      targetWindowId === activeBenchmark.frame.windowId
+    ) {
+      const targetLabel = activeBenchmark.frame.genomeName || targetWindowId;
+      return {
+        success: false,
+        error:
+          `Benchmark safety guard: cannot run mutating tool '${toolName}' on '${targetLabel}' ` +
+          `while a benchmark is active on that tab. Wait for the benchmark to finish or target another genome tab.`,
+      };
+    }
     const boundedTimeout = Math.max(
       1000,
       Math.min(MAX_TOOL_TIMEOUT_MS, Number.isFinite(Number(timeoutMs)) ? Number(timeoutMs) : DEFAULT_TOOL_TIMEOUT_MS)
