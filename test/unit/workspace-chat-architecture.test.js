@@ -693,8 +693,17 @@ describe('workspace-chat.html end-to-end renderer boot', () => {
     // Verify Tasks panel toggle button mounts and shows the Tasks panel inside Workspace ChatBox.
     const toggleTasksBtn = win.document.getElementById('toggleTasksPanelBtn');
     expect(toggleTasksBtn).not.toBeNull();
+    const agentBtn = win.document.querySelector('#chatHeader .chat-controls #multiAgentToggleBtn');
+    expect(agentBtn.nextElementSibling).toBe(toggleTasksBtn);
+    for (const enabled of [true, false]) {
+      win.chatManager.agentSystemEnabled = enabled;
+      win.chatManager.updateMultiAgentToggleButton();
+      expect(agentBtn.textContent.trim()).toBe('');
+      expect(agentBtn.getAttribute('aria-pressed')).toBe(String(enabled));
+      expect(agentBtn.classList.contains('active')).toBe(enabled);
+    }
     toggleTasksBtn.click();
-    expect(win.document.getElementById('tasksDockContainer')).not.toBeNull();
+    expect(win.document.querySelector('#llmChatPanel > .workspace-tasks-dock #tasksPanel')).not.toBeNull();
     expect(win.document.getElementById('tasksDockContainer').style.display).toBe('flex');
     expect(win.document.getElementById('tasksPanel')).not.toBeNull();
     expect(win.document.getElementById('tasksPanel').style.display).not.toBe('none');

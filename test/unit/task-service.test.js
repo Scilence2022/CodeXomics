@@ -241,6 +241,19 @@ describe('TaskService - Panel visibility toggle', () => {
     expect(taskService.isPanelVisible()).toBe(false);
   });
 
+  it('keeps benchmark checklist operations headless in embedded genome tabs', async () => {
+    document.querySelector('.main-content').innerHTML = `
+      <div id="tasksDockSplitter" style="display: none"></div>
+      <div id="tasksDockContainer" style="display: none"></div>`;
+    const embedded = createTaskService({ isEmbeddedWorkspaceGenomeView: () => true });
+    const result = await embedded.addTask({ title: 'Benchmark checklist fixture' });
+    expect(result.success).toBe(true);
+    expect(embedded.getTasksContextString()).toContain('Benchmark checklist fixture');
+    expect(document.getElementById('tasksPanel')).toBeNull();
+    expect(document.getElementById('tasksDockContainer').style.display).toBe('none');
+    expect(document.getElementById('tasksDockSplitter').style.display).toBe('none');
+  });
+
   it('should become visible automatically once a task is added', async () => {
     await taskService.addTask({ title: 'Task A' });
     expect(taskService.isPanelVisible()).toBe(true);

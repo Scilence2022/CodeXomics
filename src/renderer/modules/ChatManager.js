@@ -2129,39 +2129,14 @@ class ChatManager {
 
       // Update button attributes
       button.setAttribute('data-enabled', isEnabled.toString());
+      button.setAttribute('aria-pressed', String(isEnabled));
       button.title = isEnabled ? 'Disable Multi-Agent System' : 'Enable Multi-Agent System';
 
       // Update button visual state
       button.classList.toggle('enabled', isEnabled);
       button.classList.toggle('active', isEnabled);
 
-      // Update icon
-      const icon = button.querySelector('i');
-      if (icon) {
-        icon.className = 'fas fa-users-cog';
-      }
-
-      // Update text content with shorter labels
-      const textSpan = button.querySelector('.toggle-text');
-      if (textSpan) {
-        textSpan.textContent = isEnabled ? 'ON' : 'OFF';
-      }
       window.i18nManager?.updateDOM(button);
-
-      // Apply visual styling based on state
-      if (isEnabled) {
-        button.style.backgroundColor = '#4CAF50';
-        button.style.color = '#ffffff';
-        button.style.border = '1px solid #4CAF50';
-        button.style.boxShadow = '0 0 10px rgba(76, 175, 80, 0.3)';
-      } else {
-        button.style.backgroundColor = '#6c757d';
-        button.style.color = '#ffffff';
-        button.style.border = '1px solid #6c757d';
-        button.style.boxShadow = 'none';
-      }
-
-      console.log(`🤖 Multi-Agent toggle button updated: ${isEnabled ? 'ON' : 'OFF'}`);
     }
   }
 
@@ -3220,12 +3195,11 @@ class ChatManager {
                 <div class="chat-header" id="chatHeader">
                     <div class="chat-title">
                         <i class="fas fa-robot"></i>
-                        <button id="multiAgentToggleBtn" class="btn btn-sm chat-btn multi-agent-toggle" title="Enable Multi-Agent System" data-i18n-copy-attrs="title" data-enabled="false">
-                            <i class="fas fa-users-cog"></i>
-                            <span class="toggle-text" data-i18n-copy>OFF</span>
-                        </button>
                     </div>
                     <div class="chat-controls">
+                        <button id="multiAgentToggleBtn" class="btn btn-sm chat-btn multi-agent-toggle" title="Enable Multi-Agent System" data-i18n-copy-attrs="title" data-enabled="false" aria-pressed="false">
+                            <i class="fas fa-users-cog" aria-hidden="true"></i>
+                        </button>
                         <button id="toggleTasksPanelBtn" class="btn btn-sm chat-btn" title="Show Tasks panel" data-i18n-copy-attrs="title" aria-pressed="false">
                             <i class="fas fa-tasks"></i>
                         </button>
