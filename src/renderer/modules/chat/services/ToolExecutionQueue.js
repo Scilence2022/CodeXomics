@@ -194,6 +194,7 @@ class ToolExecutionQueue {
     );
     const pendingTools = [];
     const policyBlockedTools = [];
+    const approvalBlocks = new Set();
     const plannedToolResults = [];
 
     for (const tool of executionFilter.suppressedTools) {
@@ -204,14 +205,18 @@ class ToolExecutionQueue {
     }
 
     for (const tool of executionFilter.executableTools) {
-      const shouldAllow = chat.shouldAllowToolExecution(tool, conversationHistory, currentRound, plannedToolResults);
+      const approvalReason = chat.services?.execution?.getApprovalBlockReason?.(tool.tool_name);
+      const shouldAllow =
+        !approvalReason && chat.shouldAllowToolExecution(tool, conversationHistory, currentRound, plannedToolResults);
       if (!shouldAllow) {
         console.log(`🚫 [Policy] Blocking execution of: ${tool.tool_name}`);
-        chat.showThinkingProcess && chat.updateThinkingMessage(`🚫 Policy blocked: ${tool.tool_name}`);
+        chat.showThinkingProcess &&
+          chat.updateThinkingMessage(`🚫 Policy blocked: ${tool.tool_name} ${approvalReason || ''}`.trim());
+        if (approvalReason) approvalBlocks.add(approvalReason);
         policyBlockedTools.push(tool);
         chat.recordToolExecutionState(toolExecutionState, tool, 'blocked', {
           round: currentRound,
-          reason: 'tool execution policy blocked this call',
+          reason: approvalReason || 'tool execution policy blocked this call',
         });
         continue;
       }
@@ -241,6 +246,7 @@ class ToolExecutionQueue {
       pendingTools,
       suppressedTools: executionFilter.suppressedTools,
       policyBlockedTools,
+      approvalBlocks: [...approvalBlocks],
     };
   }
   static filterExecutableToolInstances(
@@ -377,7 +383,9 @@ class ToolExecutionQueue {
             ? chat.cloneToolParameters(executionParameters)
             : null;
         const executionStart = Date.now();
-        const result = await chat.executeToolByName(tool.tool_name, executionParameters, {signal: options.abortController?.signal});
+        const result = await chat.executeToolByName(tool.tool_name, executionParameters, {
+          signal: options.abortController?.signal,
+        });
         const explicitFailure = result && typeof result === 'object' && result.success === false;
         const executionTime = Date.now() - executionStart;
         const toolResult = {

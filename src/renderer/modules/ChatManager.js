@@ -4263,6 +4263,13 @@ class ChatManager {
           );
           console.log('=======================================');
 
+          if (pendingExecution.approvalBlocks?.length) {
+            taskCompleted = true;
+            toolExecutionState.terminationReason = 'interactive_approval_required';
+            finalResponse = pendingExecution.approvalBlocks.join(' ');
+            break;
+          }
+
           toolExecutionState.consecutiveSuppressedRounds = (toolExecutionState.consecutiveSuppressedRounds || 0) + 1;
 
           conversationHistory.push({
@@ -4270,7 +4277,7 @@ class ChatManager {
             content: responseText || JSON.stringify(pendingExecution.suppressedTools),
           });
           this.appendToolExecutionStateMessage(conversationHistory, toolExecutionState, {
-            reason: 'duplicate tool call suppressed',
+            reason: policyBlockedToolCount ? 'tool execution blocked by policy' : 'duplicate tool call suppressed',
             includeAllRecords: false,
           });
 

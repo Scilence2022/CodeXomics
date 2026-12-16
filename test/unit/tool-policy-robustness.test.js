@@ -69,6 +69,46 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
     }
   });
 
+  it('blocks approval before repeat limits and records the reason without dispatch', () => {
+    const manager = createManager();
+    manager.benchmarkAutomationActive = true;
+    manager.services = { execution: new ToolExecutionService({}, manager) };
+    manager.shouldAllowToolExecution = () => {
+      throw new Error('Repeat settings cannot authorize approval');
+    };
+    const state = manager.createToolExecutionState('submit edits for review');
+    const tools = [{ tool_name: 'execute_actions', parameters: { auto_save: true } }];
+    const queue = manager.createPendingToolExecutionQueue(tools, new Map(), state.originalMessage, [], 1, state);
+    expect(queue.pendingTools).toEqual([]);
+    expect(queue.policyBlockedTools).toEqual(tools);
+    expect(queue.approvalBlocks).toEqual([expect.stringContaining('interactive approval')]);
+    expect(state.records[0]).toMatchObject({
+      status: 'blocked',
+      reason: expect.stringContaining('interactive approval'),
+    });
+    manager.benchmarkAutomationActive = false;
+    expect(manager.services.execution.getApprovalBlockReason('execute_actions')).toBeNull();
+  });
+
+  it('keeps external requests out of call-only recording and checks approval before workspace routing', async () => {
+    const chat = {
+      benchmarkAutomationActive: true,
+      callOnlyTools: new Set(['execute_actions']),
+      benchmarkWorkspace: {
+        execute: () => {
+          throw new Error('Unexpected workspace dispatch');
+        },
+      },
+    };
+    const service = new ToolExecutionService({}, chat);
+    expect(service.getApprovalBlockReason('execute_actions')).toBeNull();
+    await expect(service.execute('execute_actions', {}, { executionContext: { source: 'cli' } })).rejects.toThrow(
+      'interactive approval'
+    );
+    chat.callOnlyTools.clear();
+    await expect(service.execute('action_execute_actions', {})).rejects.toThrow('interactive approval');
+  });
+
   it('records unexpected model calls without side effects in a call-only case', async () => {
     const service = new ToolExecutionService(
       {},
@@ -146,7 +186,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
     );
   });
 
-  it('should allow all tool executions when the explicit AI security bypass is enabled', () => {
+  it('skips repeat limits when the local preference is enabled', () => {
     const ToolExecutionPolicy = globalThis.ToolExecutionPolicy;
     const policy = new ToolExecutionPolicy({
       chatManager: {

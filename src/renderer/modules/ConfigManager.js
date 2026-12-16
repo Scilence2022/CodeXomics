@@ -33,6 +33,27 @@ class ConfigManager {
     'blastTools',
   ]);
 
+  // These permissions are decisions made on this installation. A settings
+  // backup must not change them, including through legacy import formats.
+  static LOCAL_SECURITY_FIELDS = Object.freeze([
+    'disableAiSecurityRestrictions',
+    'enablePluginSecurityValidation',
+    'enablePluginSandboxMode',
+    'blockUntrustedPluginSources',
+  ]);
+
+  static stripLocalPermissions(sections) {
+    delete sections.enablePluginSandbox;
+    if (sections.marketplace?.settings) delete sections.marketplace.settings.enableSecurityValidation;
+    if (Object.hasOwn(sections, 'generalSettings')) {
+      const settings = sections.generalSettings;
+      if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+        throw new Error('Invalid general settings');
+      }
+      for (const key of ConfigManager.LOCAL_SECURITY_FIELDS) delete settings[key];
+    }
+  }
+
   constructor() {
     // Detect Electron environment first
     this.isElectron = this.detectElectron();
@@ -1271,7 +1292,7 @@ class ConfigManager {
       let value = this.config;
 
       for (const key of keys) {
-        if (value && typeof value === 'object' && key in value) {
+        if (value && typeof value === 'object' && Object.hasOwn(value, key)) {
           value = value[key];
         } else {
           return defaultValue;
@@ -1300,11 +1321,12 @@ class ConfigManager {
       await this.waitForInitialization();
 
       const keys = path.split('.');
+      if (!keys.every(ConfigManager.isSafeKey)) throw new Error('Invalid configuration path');
       let obj = this.config;
 
       for (let i = 0; i < keys.length - 1; i++) {
         const key = keys[i];
-        if (!(key in obj) || typeof obj[key] !== 'object') {
+        if (!Object.hasOwn(obj, key) || !obj[key] || typeof obj[key] !== 'object') {
           obj[key] = {};
         }
         obj = obj[key];
@@ -1332,11 +1354,12 @@ class ConfigManager {
       await this.waitForInitialization();
 
       const keys = path.split('.');
+      if (!keys.every(ConfigManager.isSafeKey)) throw new Error('Invalid configuration path');
       let obj = this.config;
 
       for (let i = 0; i < keys.length - 1; i++) {
         const key = keys[i];
-        if (!(key in obj) || typeof obj[key] !== 'object') {
+        if (!Object.hasOwn(obj, key) || !obj[key] || typeof obj[key] !== 'object') {
           obj[key] = {};
         }
         obj = obj[key];
@@ -1481,6 +1504,7 @@ class ConfigManager {
       sections[section] = structuredClone(this.validateAndCleanData(value));
     }
 
+    ConfigManager.stripLocalPermissions(sections);
     if (sections.app) delete sections.app.recentFiles;
     if (sections.ui) delete sections.ui.lastSessionViews;
 
@@ -1520,11 +1544,13 @@ class ConfigManager {
 
     await this.waitForInitialization();
 
+    sections = structuredClone(sections);
+    ConfigManager.stripLocalPermissions(sections);
     const isPlainObject = value => value && typeof value === 'object' && !Array.isArray(value);
     const imported = [];
     for (const section of ConfigManager.SETTINGS_EXPORT_SECTIONS) {
       if (!Object.hasOwn(sections, section)) continue;
-      const incoming = structuredClone(sections[section]);
+      const incoming = sections[section];
       const current = this.config[section];
 
       if (isPlainObject(incoming)) {
@@ -1599,6 +1625,8 @@ class ConfigManager {
         ),
       };
 
+      ConfigManager.stripLocalPermissions(exportData.config);
+
       if (filePath) {
         if (typeof window !== 'undefined' && window.electronAPI?.writeFile) {
           const result = await window.electronAPI.writeFile(filePath, JSON.stringify(exportData, null, 2));
@@ -1636,7 +1664,22 @@ class ConfigManager {
       }
 
       if (data.config) {
-        this.config = this.mergeConfig(this.getDefaultConfig(), data.config);
+        await this.waitForInitialization();
+        const incoming = structuredClone(data.config);
+        ConfigManager.stripLocalPermissions(incoming);
+        const next = this.mergeConfig(this.getDefaultConfig(), incoming);
+        for (const key of ConfigManager.LOCAL_SECURITY_FIELDS) {
+          const value = this.config.generalSettings?.[key];
+          if (typeof value === 'boolean') next.generalSettings[key] = value;
+        }
+        if (typeof this.config.enablePluginSandbox === 'boolean') {
+          next.enablePluginSandbox = this.config.enablePluginSandbox;
+        }
+        if (next.marketplace?.settings && typeof next.marketplace.settings === 'object') {
+          next.marketplace.settings.enableSecurityValidation =
+            this.config.marketplace?.settings?.enableSecurityValidation === true;
+        }
+        this.config = next;
         await this.saveConfig();
         await this.applyImportedInterfaceLanguage(data.config.app?.language ?? data.config.general?.language);
         console.log('Configuration imported successfully');
@@ -1704,11 +1747,15 @@ class ConfigManager {
     return false;
   }
 
+  static isSafeKey(key) {
+    return key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
+  }
+
   mergeConfig(target, source) {
     const result = { ...target };
 
     for (const key in source) {
-      if (source.hasOwnProperty(key)) {
+      if (Object.hasOwn(source, key) && ConfigManager.isSafeKey(key)) {
         if (source[key] && typeof source[key] === 'object' && !Array.isArray(source[key])) {
           result[key] = this.mergeConfig(result[key] || {}, source[key]);
         } else {

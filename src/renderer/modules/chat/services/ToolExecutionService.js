@@ -90,11 +90,7 @@ class ToolExecutionService {
       // a test about model behaviour depend on NCBI latency or a local subprocess.
       // A wrong tool in a call-only case must be scored without dispatching
       // it either. External requests carry their own execution context.
-      const recordingOnly =
-        this.chatManager?.benchmarkAutomationActive &&
-        this.chatManager.callOnlyTools?.size &&
-        !options.executionContext;
-      if (recordingOnly || this.chatManager?.callOnlyTools?.has(toolName)) {
+      if (this.isRecordingOnly(toolName, options)) {
         console.log(`[ToolExecutionService] Call-only mode: recording '${toolName}' without executing it`);
         const tracker = this.chatManager.toolExecutionTracker;
         const callOnlyId = tracker?.recordExecutionStart?.(toolName, parameters, { callOnly: true });
@@ -171,17 +167,36 @@ class ToolExecutionService {
     ])
   );
 
+  isRecordingOnly(toolName, options = {}) {
+    const tools = this.chatManager?.callOnlyTools;
+    return (
+      !options.executionContext &&
+      Boolean(tools?.has(toolName) || (this.chatManager?.benchmarkAutomationActive === true && tools?.size))
+    );
+  }
+
+  // The queue reports expected denials without running the executor. Direct
+  // callers still hit the same check at dispatch, independent of repeat limits.
+  getApprovalBlockReason(toolName, options = {}) {
+    if (this.chatManager?.benchmarkAutomationActive !== true || this.isRecordingOnly(toolName, options)) return null;
+    if (['request_annotation_approval', 'reject_annotation_changeset'].includes(toolName)) {
+      return 'Curator confirmation requires an interactive session. Leave the ChangeSet for human review.';
+    }
+    if (['execute_actions', 'action_execute_actions'].includes(toolName)) {
+      return 'Sequence-edit execution requires interactive approval even with auto_save enabled.';
+    }
+    return null;
+  }
+
   async _dispatch(toolName, parameters, options = {}) {
-    if (this.chatManager?.benchmarkAutomationActive === true) {
-      if (this.chatManager.benchmarkWorkspace && !options.executionContext) {
-        return this.chatManager.benchmarkWorkspace.execute(toolName, parameters);
-      }
-      if (['request_annotation_approval', 'reject_annotation_changeset'].includes(toolName)) {
-        throw new Error('Curator confirmation requires an interactive session. Leave the ChangeSet for human review.');
-      }
-      if (['execute_actions', 'action_execute_actions'].includes(toolName)) {
-        throw new Error('Sequence-edit execution requires interactive approval even with auto_save enabled.');
-      }
+    const reason = this.getApprovalBlockReason(toolName, options);
+    if (reason) throw new Error(reason);
+    if (
+      this.chatManager?.benchmarkAutomationActive === true &&
+      this.chatManager.benchmarkWorkspace &&
+      !options.executionContext
+    ) {
+      return this.chatManager.benchmarkWorkspace.execute(toolName, parameters);
     }
 
     // Workspace Chat Mode & explicit cross-window targeting:

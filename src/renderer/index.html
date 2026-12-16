@@ -6887,50 +6887,12 @@ Supported formats:
               <div class="settings-section">
                 <h4 data-i18n="settings:system.fileAiSafety"><i class="fas fa-folder-shield"></i> File & AI Safety</h4>
                 <div class="form-group">
-                  <label for="securityProfile" data-i18n="settings:system.securityProfile">Security Profile:</label>
-                  <select id="securityProfile" class="input-full">
-                    <option value="balanced" selected data-i18n="settings:system.balanced">Balanced</option>
-                    <option value="strict" data-i18n="settings:system.strict">Strict</option>
-                    <option value="research" data-i18n="settings:system.researchWorkflow">Research Workflow</option>
-                  </select>
-                  <small class="help-text" data-i18n="settings:system.profileHelp"
-                    >Sets the default posture for AI-assisted file and network actions</small
-                  >
-                </div>
-                <div class="form-group">
                   <label data-i18n="settings:system.disableAiSecurity">
                     <input type="checkbox" id="disableAiSecurityRestrictions" />
-                    Disable all AI security restrictions
+                    Skip AI tool repeat limits
                   </label>
                   <small class="help-text" data-i18n="settings:system.disableAiSecurityHelp"
-                    >Allows AI tools to bypass execution limits and approved-directory file checks</small
-                  >
-                </div>
-                <div class="form-group">
-                  <label data-i18n="settings:system.warnOnWrite">
-                    <input type="checkbox" id="warnBeforeAiFileWrites" checked />
-                    Warn before AI-initiated file writes
-                  </label>
-                  <small class="help-text" data-i18n="settings:system.warnOnWriteHelp"
-                    >Show an explicit warning before AI tools create or overwrite files</small
-                  >
-                </div>
-                <div class="form-group">
-                  <label data-i18n="settings:system.warnOnDownload">
-                    <input type="checkbox" id="warnBeforeInternetDownloads" checked />
-                    Warn before internet downloads
-                  </label>
-                  <small class="help-text" data-i18n="settings:system.warnOnDownloadHelp"
-                    >Require extra visibility before tools download files from URLs</small
-                  >
-                </div>
-                <div class="form-group">
-                  <label data-i18n="settings:system.securityNotifications">
-                    <input type="checkbox" id="showSecurityNotifications" checked />
-                    Show security notifications
-                  </label>
-                  <small class="help-text" data-i18n="settings:system.securityNotificationsHelp"
-                    >Display notifications when CodeXomics blocks or reroutes unsafe access</small
+                    >Repeated calls can increase costs. File permissions and required human approvals still apply. Unattended benchmarks cannot approve changes.</small
                   >
                 </div>
               </div>
