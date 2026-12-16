@@ -541,7 +541,14 @@ class StrictAutomaticEvaluator {
         return sizes !== undefined && this.valuesMatch(sizes, value);
       }
       if (typeof value === 'string' && /(?:sequence|dna|protein)$/i.test(context.parameterKey || '')) {
-        return typeof actual === 'string' && actual.replace(/\s/g, '').toUpperCase() === value.toUpperCase();
+        if (typeof actual !== 'string') return false;
+        const observed = actual.replace(/\s/g, '').toUpperCase();
+        const expected = value.toUpperCase();
+        if (context.toolName === 'calculate_molecular_weight' && context.sequenceType === 'protein') {
+          // A terminal stop is not a residue and contributes zero mass.
+          return observed.replace(/\*$/, '') === expected.replace(/\*$/, '');
+        }
+        return observed === expected;
       }
       return Object.is(actual, value);
     }
@@ -889,6 +896,7 @@ class StrictAutomaticEvaluator {
       const valueMatches = this.valuesMatch(actualCandidate.value, expectedValue, {
         toolName,
         parameterKey: expectedKey,
+        sequenceType: actual.type,
         resolveReference,
       });
       if (!valueMatches) {

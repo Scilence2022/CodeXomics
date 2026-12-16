@@ -891,6 +891,20 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
     ).toEqual(['AAATTT', 0, { geneticCode: 'vertebrate_mitochondrial', includeStops: false }]);
   });
 
+  it('passes the actual protein and type to the molecular weight calculator', () => {
+    const Service = loadToolExecutionServiceClass();
+    const service = new Service({}, {});
+    const { calculateMolecularWeight } = createRequire(import.meta.url)(
+      '../../src/renderer/modules/UnifiedSequenceProcessing'
+    );
+    const args = service._extractMGFArgs('calculate_molecular_weight', { protein: 'MTM', type: 'protein' });
+    expect(calculateMolecularWeight(...args)).toBeCloseTo(381.53);
+    expect(service._extractMGFArgs('calculate_molecular_weight', { sequence: 'ATGC', dna: 'AAAA' })).toEqual([
+      'ATGC',
+      'auto',
+    ]);
+  });
+
   it('should consume pending tool calls as each item is dispatched', async () => {
     const manager = createManager();
     const queue = [

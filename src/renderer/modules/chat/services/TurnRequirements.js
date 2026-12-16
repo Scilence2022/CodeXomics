@@ -253,21 +253,28 @@ class TurnRequirements {
   }
   static getSequentialRequestClauses(chat, ChatRequestLanguage, originalMessage) {
     const actionVerb = chat.getActionVerbPattern();
+    // An export bundle introduces the numbered exports that produce it.
+    const request = String(originalMessage || '').replace(
+      /^(?:please\s+)?create\s+(?:an?\s+)?[^:\n;]*\bexport\s+bundle\b[^:\n;]*:\s*(?=1[.)]\s+export\b)/i,
+      ''
+    );
     const steps = ChatRequestLanguage.splitOutsideQuotes(
-      originalMessage,
+      request,
       new RegExp(
         `[ \\t]*(?:${ChatRequestLanguage.localizedSequence.source}|[,;，；]\\s*(?:(?:and\\s+)?then\\s+)?|\\b(?:and\\s+then|then|after\\s+that|followed\\s+by|next|finally)\\b|\\band(?=\\s+(?:please\\s+)?${actionVerb}\\b)|[。\\n])[ \\t]*`,
         'giu'
       )
-    ).reduce((clauses, clause, index, all) => {
-      // “Select and highlight gene X” is one effect, with the target in its second part.
-      if (index > 0 && /\bselect$/i.test(all[index - 1]) && /^highlight\s+(?:the\s+)?gene\b/i.test(clause)) {
-        clauses[clauses.length - 1] = `${clauses.at(-1)} and ${clause}`;
-      } else {
-        clauses.push(clause);
-      }
-      return clauses;
-    }, []);
+    )
+      .map(clause => clause.replace(new RegExp(`^\\d+[.)]\\s+(?=${actionVerb}\\b)`, 'i'), ''))
+      .reduce((clauses, clause, index, all) => {
+        // “Select and highlight gene X” is one effect, with the target in its second part.
+        if (index > 0 && /\bselect$/i.test(all[index - 1]) && /^highlight\s+(?:the\s+)?gene\b/i.test(clause)) {
+          clauses[clauses.length - 1] = `${clauses.at(-1)} and ${clause}`;
+        } else {
+          clauses.push(clause);
+        }
+        return clauses;
+      }, []);
     return ChatRequestLanguage.joinNewTabLoad(steps);
   }
 
@@ -641,6 +648,9 @@ class TurnRequirements {
       );
     }
     if (/\b(?:search|find|locate)\b|(?:搜索|查找|定位)/.test(message)) {
+      if (/\bactions\s+reference\b/.test(message)) {
+        return requirement('find_action_topic', toolName => toolName === 'list_action_topics');
+      }
       return requirement('search', verbTool('search', 'find', 'locate', 'get'), 'search_features');
     }
     if (/\b(?:detect|identify)\b|(?:检测|识别|鉴定)/.test(message)) {

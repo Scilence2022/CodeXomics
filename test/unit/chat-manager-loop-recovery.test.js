@@ -735,6 +735,31 @@ describe('ChatManager bounded model-turn recovery', () => {
     return state;
   }
 
+  it('treats a numbered export bundle as exports without asking for an additional create', () => {
+    const manager = Object.create(ChatManager.prototype);
+    const message =
+      'Create a reproducible export bundle for the loaded genome: 1) Export sequences in FASTA format to genome.fasta; ' +
+      '2) Export data in GenBank format to genome.gbk;';
+    expect(manager.getSequentialActionRequirements(message).actionableClauseCount).toBe(2);
+    expect(manager.hasSuccessfulExecutionForRequest(stateFor(manager, message, []))).toBe(false);
+    expect(
+      manager.hasSuccessfulExecutionForRequest(
+        stateFor(manager, message, ['export_fasta_sequence', 'export_genbank_format'])
+      )
+    ).toBe(true);
+  });
+
+  it('counts a topic lookup as the search in an Actions reference workflow', () => {
+    const manager = Object.create(ChatManager.prototype);
+    const message =
+      'Find "PCR and Mutagenesis Tutorial Video" in the Actions reference, open its Reports pane, and list only the Markdown reports for that topic.';
+    const followUps = ['open_action_topic', 'list_action_reports'];
+    expect(manager.hasSuccessfulExecutionForRequest(stateFor(manager, message, followUps))).toBe(false);
+    expect(
+      manager.hasSuccessfulExecutionForRequest(stateFor(manager, message, ['list_action_topics', ...followUps]))
+    ).toBe(true);
+  });
+
   it('completes a workflow whose closing step only lists or gets data', () => {
     const manager = Object.create(ChatManager.prototype);
 

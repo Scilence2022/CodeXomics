@@ -637,6 +637,11 @@ class ToolExecutionService {
   // Extract positional arguments for MicrobeGenomicsFunctions static methods
   // These methods expect individual args, not a params object
   _extractMGFArgs(toolName, parameters) {
+    if (toolName === 'calculate_molecular_weight') {
+      const { sequence, dna, dna_sequence, protein, protein_sequence, type } = parameters || {};
+      return [sequence || dna || dna_sequence || protein || protein_sequence, type || 'auto'];
+    }
+
     if (toolName === 'translate_dna' && parameters) {
       const seq = parameters.dna || parameters.sequence || parameters.dna_sequence;
       if (typeof seq === 'string') {
@@ -679,7 +684,6 @@ class ToolExecutionService {
       calculate_entropy: ['sequence', 'dna', 'dna_sequence'],
       calc_region_gc: ['chromosome', 'start', 'end'],
       calculate_melting_temp: ['dna', 'sequence', 'dna_sequence'],
-      calculate_molecular_weight: ['dna', 'sequence', 'dna_sequence', 'type'],
       analyze_codon_usage: ['dna', 'sequence', 'dna_sequence'],
       predict_promoter: ['seq', 'sequence'],
       predict_rbs: ['seq', 'sequence'],

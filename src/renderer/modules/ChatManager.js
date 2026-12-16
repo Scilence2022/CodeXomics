@@ -3876,6 +3876,7 @@ class ChatManager {
 
     // Initialize execution tracking for benchmark integration
     const executionData = {
+      requestId: this.conversationState.currentRequestId,
       functionCalls: [],
       toolResults: [],
       rounds: 0,
