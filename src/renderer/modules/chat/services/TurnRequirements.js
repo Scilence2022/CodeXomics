@@ -131,7 +131,12 @@ class TurnRequirements {
       ) ||
       /\b(?:please|could you)\s+(?:specify|provide|choose|clarify)\b/i.test(responseText) ||
       /(?:哪一个|哪个|什么|哪里|是否|请提供|请指定|请选择|需要您|需要你).*[？?]\s*$/.test(responseText);
-    if (!clarification && chat.getRequestedGelOperation(message)) return true;
+    if (
+      !clarification &&
+      (chat.getRequestedGelOperation(message) || ChatRequestLanguage.isRestrictionDisplayAction(originalMessage))
+    ) {
+      return true;
+    }
     return (
       actionRequest &&
       (!contextRequiredAction || genomicsOrAppContext) &&

@@ -59,6 +59,7 @@ class LLMContextService {
 
       case 'toggle_track':
       case 'toggle_annotation_track':
+        if (result.track === 'restriction_sites') return result.message;
         if (result.noChangeNeeded) {
           return `👁️ Track "${parameters.trackName || parameters.track_name}" is already ${result.visible ? 'visible' : 'hidden'}`;
         }
@@ -108,9 +109,12 @@ class LLMContextService {
         return `📋 Available chromosomes (${result.count}): ${result.chromosomes.map(chr => `${chr.name} (${(chr.length / 1000000).toFixed(1)}Mbp)${chr.isSelected ? ' *' : ''}`).join(', ')}. Current: ${result.currentChromosome}`;
 
       case 'get_track_status':
-        return `Track Status:\n${Object.entries(result)
-          .map(([track, status]) => `• ${track}: ${status ? 'visible' : 'hidden'}`)
-          .join('\n')}`;
+        return [
+          ...(result.tracks || []).map(({ name, visible }) => `• ${name}: ${visible ? 'visible' : 'hidden'}`),
+          ...Object.entries(result.restrictionSiteOverlays || {}).map(
+            ([surface, enabled]) => `• Restriction sites on ${surface}: ${enabled ? 'enabled' : 'hidden'}`
+          ),
+        ].join('\n');
 
       case 'search_motif':
         return (

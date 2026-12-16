@@ -222,11 +222,11 @@ class NavigationTools {
 
       get_current_state: {
         name: 'get_current_state',
-        description: 'Get current state of the CodeXomics',
+        description: 'Get the current genome tab state, including active view, display mode, position, and track and overlay settings.',
         parameters: {
           type: 'object',
           properties: {
-            include_tracks: { type: 'boolean', description: 'Include visible tracks', default: true },
+            include_tracks: { type: 'boolean', description: 'Include visible tracks and restriction-site overlay settings', default: true },
             include_data_summary: { type: 'boolean', description: 'Include the loaded file list', default: true },
             clientId: { type: 'string', description: 'Browser client ID' },
           },
@@ -412,20 +412,24 @@ class NavigationTools {
 
       toggle_track: {
         name: 'toggle_track',
-        description: 'Show or hide a specific track',
+        description: 'Show or hide a track or the restriction_sites overlay in the current genome tab.',
         parameters: {
           type: 'object',
           properties: {
             trackName: {
               type: 'string',
-              description: 'Track name (genes, gc, variants, reads, proteins, primers, sequence, actions)',
+              description: 'Track name. Use restriction_sites for restriction enzyme markers and labels.',
             },
             track_name: {
               type: 'string',
-              description:
-                'Track name (alternative to trackName) (genes, gc, variants, reads, proteins, primers, sequence, actions)',
+              description: 'Alternate spelling of trackName.',
             },
-            visible: { type: 'boolean', description: 'Whether to show or hide the track' },
+            surface: {
+              type: 'string',
+              enum: ['plasmid_map', 'genes', 'sequence'],
+              description: 'Optional surface for restriction_sites. Omit to control all applicable surfaces in the current view.',
+            },
+            visible: { type: 'boolean', description: 'Whether to show or hide the track or overlay' },
             action: {
               type: 'string',
               description: 'Action to perform (show, hide, toggle, or common synonyms like on/off)',

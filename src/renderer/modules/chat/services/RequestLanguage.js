@@ -222,6 +222,15 @@ const RequestLanguage = (() => {
     return steps;
   }
 
+  function isRestrictionDisplayAction(value) {
+    if (isInstructional(value) || isNegative(value)) return false;
+    const text = normalizeChinese(maskQuoted(value)).normalize('NFKC').trim().replace(chineseLead, '');
+    return (
+      /^(?:please\s+)?(?:hide|hidden|show|toggle|disable|enable|turn\s+(?:on|off))\s+(?:(?:all|the)\s+)*(?:restriction\s+(?:sites?|enzymes?)|enzymes?)\b(?!\s+(?:browser|lists?|database|preferences|filters?|for)\b)/i.test(text) ||
+      /^(?:隐藏|显示|关闭|开启|切换)\s*(?:所有|全部|当前|的|\s)*(?:酶切位点|限制性(?:内切)?酶)(?!浏览器|列表)/.test(text)
+    );
+  }
+
   function workspaceAction(value) {
     const text = maskQuoted(value)
       .normalize('NFKC')
@@ -230,6 +239,19 @@ const RequestLanguage = (() => {
     if (isInstructional(value) || isNegative(value)) return null;
     const chineseText = normalizeChinese(text).replace(chineseLead, '');
     const command = chineseText.replace(/^please\s+/i, '');
+    if (isRestrictionDisplayAction(value)) return 'toggle_track';
+    if (
+      /^(?:are\s+(?:the\s+)?(?:restriction\s+sites?|restriction\s+enzymes?|enzymes?)\s+(?:currently\s+)?(?:visible|shown|hidden|displayed)|(?:check|show|get)\s+(?:the\s+)?restriction[-\s]+site\s+(?:overlay\s+)?visibility)\b/i.test(command) ||
+      /^(?:查看|检查)(?:当前)?酶切位点(?:是否显示|的?显示状态)/.test(command)
+    ) {
+      return 'get_track_status';
+    }
+    if (
+      /^(?:(?:get|show|check)\s+(?:me\s+)?(?:the\s+)?|what(?:'s|\s+is)\s+the\s+)?(?:(?:current|active)\s+)?(?:genome\s+)?tab\s+(?:status|state)\b/i.test(command) ||
+      /^(?:查看|获取|显示)?(?:当前|活动)(?:基因组)?(?:标签页|页签)(?:的)?状态/.test(command)
+    ) {
+      return 'get_current_state';
+    }
     if (/\btabs?\b|标签页|页签/i.test(command) && !/(?:analysis|settings|分析|设置)\s*(?:tabs?|标签页)/i.test(command)) {
       if (/^(?:close\b|关闭)|^(?:把|将).*?关闭/i.test(command)) return 'close_genome_tab';
       if (/^(?:detach\b|separate\b|分离|拆出)|^(?:把|将|移动|move\b).*?(?:独立窗口|分离|新窗口|(?:own|new|separate) window)/i.test(command)) {
@@ -301,6 +323,7 @@ const RequestLanguage = (() => {
     stripChineseLead: text => text.replace(chineseLead, ''),
     splitOutsideQuotes,
     workspaceAction,
+    isRestrictionDisplayAction,
     mentionsGenomeFile,
     joinNewTabLoad,
     isInstructional,

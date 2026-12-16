@@ -697,7 +697,19 @@ class ChatSelectionService {
     }
 
     const visibleTracks = chat.getVisibleTracks();
-    const allTracks = ['genes', 'primers', 'sequence', 'gc', 'variants', 'reads', 'proteins'];
+    const allTracks = [
+      'genes',
+      'primers',
+      'sequence',
+      'gc',
+      'variants',
+      'reads',
+      'proteins',
+      'wigTracks',
+      'sequenceLine',
+      'actions',
+      'blast',
+    ];
 
     const trackStatus = allTracks.map(track => ({
       name: track,
@@ -707,6 +719,7 @@ class ChatSelectionService {
 
     return {
       visibleTracks: visibleTracks,
+      restrictionSiteOverlays: chat.getRestrictionSiteOverlays(),
       totalTracks: allTracks.length,
       tracks: trackStatus,
     };

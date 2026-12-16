@@ -639,11 +639,18 @@ class SystemIntegration {
     let genomeStateInfo = '';
     if (context.genomeBrowser) {
       const gb = context.genomeBrowser;
+      const overlays = gb.restrictionSiteOverlays || {};
+      const displayContext = [
+        gb.displayMode && `- **Display mode**: ${gb.displayMode}`,
+        gb.activeViewId && `- **Active view ID**: ${gb.activeViewId}`,
+        Object.keys(overlays).length > 0 &&
+          `- **Restriction-site overlays (enabled by surface)**: ${JSON.stringify(overlays)}. These overlays are separate from the track list.`,
+      ].filter(Boolean).join('\n');
       genomeStateInfo = `
 - **Chromosome at request start**: ${gb.currentChromosome || 'None'}
 - **Position at request start**: ${gb.currentPosition ? `${gb.currentPosition.start}-${gb.currentPosition.end}` : 'None'}
 - After navigation, use the latest successful navigation result for the current viewport.
-- **Visible Tracks**: ${gb.visibleTracks ? gb.visibleTracks.join(', ') : 'None'}
+- **Visible Tracks**: ${gb.visibleTracks ? gb.visibleTracks.join(', ') : 'None'}${displayContext ? `\n${displayContext}` : ''}
 - **Loaded Files**: ${gb.loadedFiles ? gb.loadedFiles.length : 0} files
 - **Sequence Length**: ${gb.sequenceLength ? gb.sequenceLength.toLocaleString() + ' bp' : 'Unknown'}
 - **Annotations**: ${gb.annotationsCount || 0} annotations

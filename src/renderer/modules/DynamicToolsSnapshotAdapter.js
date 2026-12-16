@@ -821,6 +821,16 @@ class DynamicToolsSnapshotAdapter {
       scoredTools = scoredTools.filter(entry => !['open_new_view', 'load_genome_file', 'load_annotation_file'].includes(entry.tool.name));
     }
 
+    if (retrieval.clauses.length === 1 && ToolRetrievalLanguage.isRestrictionDisplayAction(query)) {
+      const analysisTools = [
+        'list_restriction_enzymes',
+        'find_restriction_sites',
+        'virtual_digest',
+        'toggle_restriction_enzyme_browser',
+      ];
+      scoredTools = scoredTools.filter(entry => !analysisTools.includes(entry.tool.name));
+    }
+
     const originalQueryText = String(query || '');
     const queryText = originalQueryText.toLowerCase();
     const fallbackGeneSelectionIntent = (() => {
@@ -1345,6 +1355,13 @@ class DynamicToolsSnapshotAdapter {
     const genomeContext = context.genomeBrowser || {};
     const visibleTracks = Array.isArray(genomeContext.visibleTracks) ? genomeContext.visibleTracks.join(', ') : 'None';
     const loadedFiles = Array.isArray(genomeContext.loadedFiles) ? genomeContext.loadedFiles.length : 0;
+    const overlays = genomeContext.restrictionSiteOverlays || {};
+    const displayContext = [
+      genomeContext.displayMode && `- Display mode: ${genomeContext.displayMode}`,
+      genomeContext.activeViewId && `- Active view ID: ${genomeContext.activeViewId}`,
+      Object.keys(overlays).length > 0 &&
+        `- Restriction-site overlays (enabled by surface): ${JSON.stringify(overlays)}. These overlays are separate from the track list.`,
+    ].filter(Boolean).join('\n');
 
     const nativeNames = new Set(nativeTools.map(tool => tool.function.name));
     const textTools = tools.filter(tool => !nativeNames.has(tool.name));
@@ -1435,7 +1452,7 @@ ${introLine}
 - Loaded Chromosome/Contig Names: ${availableChromosomes}
 - Position at request start: ${currentPosition}
 - After navigation, use the latest successful navigation result for the current viewport.
-- Visible Tracks: ${visibleTracks}
+- Visible Tracks: ${visibleTracks}${displayContext ? `\n${displayContext}` : ''}
 - Loaded Files: ${loadedFiles} files
 - Sequence Length: ${genomeContext.sequenceLength || 'Unknown'}
 - Network Status: ${context.hasNetwork ? 'Connected' : 'Offline'}

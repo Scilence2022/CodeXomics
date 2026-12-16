@@ -511,6 +511,8 @@ class ToolExecutionPolicy {
 
       if (
         normalizedCurrentTrack === this.normalizeTrackName(recentTrack) &&
+        tool.parameters?.surface === matchingTool.parameters?.surface &&
+        tool.parameters?.windowId === matchingTool.parameters?.windowId &&
         currentVisibleState === recentVisibleState &&
         currentVisibleState !== undefined
       ) {
