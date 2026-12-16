@@ -1,4 +1,47 @@
 class ChatTrackSettings {
+  static getRestrictionSiteOverlays(chat) {
+    const { app } = chat;
+    if (!app?.currentChromosome) return {};
+    const overlays = {};
+    const { plasmidView, trackRenderer } = app;
+    const tracks = app.visibleTracks ?? new Set(chat.getVisibleTracks());
+    if (plasmidView?.active && plasmidView.circular) overlays.plasmid_map = plasmidView.showEnzymes === true;
+    if (!plasmidView?.active && tracks.has('genes') && trackRenderer) {
+      overlays.genes = trackRenderer.getTrackSettings('genes').showRestrictionSites === true;
+    }
+    if ((plasmidView?.active || tracks.has('sequence')) && trackRenderer) {
+      overlays.sequence = trackRenderer.getTrackSettings('sequence').showRestrictionSites === true;
+    }
+    return overlays;
+  }
+
+  static async setRestrictionSiteVisibility(chat, visible, surface) {
+    const overlays = this.getRestrictionSiteOverlays(chat);
+    const surfaces = surface === undefined ? Object.keys(overlays) : [surface];
+    if (!surfaces.length || surfaces.some(name => !Object.hasOwn(overlays, name))) {
+      throw new Error('The requested restriction-site overlay is unavailable in the current view');
+    }
+
+    const desired = visible ?? !surfaces.some(name => overlays[name]);
+    const changed = surfaces.filter(name => overlays[name] !== desired);
+    for (const name of changed) {
+      if (name === 'plasmid_map') {
+        const view = chat.app.plasmidView;
+        view.applyDisplaySettings({ ...view.displaySettings, showEnzymes: desired }, { save: true });
+      } else {
+        await this.setTrackSettings(chat, { track_type: name, settings: { showRestrictionSites: desired } });
+      }
+    }
+    return {
+      success: true,
+      track: 'restriction_sites',
+      visible: desired,
+      noChangeNeeded: changed.length === 0,
+      restrictionSiteOverlays: this.getRestrictionSiteOverlays(chat),
+      message: `Restriction sites ${changed.length ? 'are now' : 'were already'} ${desired ? 'enabled' : 'hidden'} on ${surfaces.join(', ')}`,
+    };
+  }
+
   // ==================== Track Settings Tools ====================
 
   /**

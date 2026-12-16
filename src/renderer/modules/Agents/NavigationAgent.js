@@ -436,7 +436,8 @@ class NavigationAgent extends AgentBase {
    * Execute get current state
    */
   async executeGetCurrentState(app, { include_tracks = true, include_data_summary = true } = {}) {
-    return app.genomeBrowser.getCurrentState({ include_tracks, include_data_summary });
+    const browser = this.multiAgentSystem?.chatManager || app.genomeBrowser;
+    return browser.getCurrentState({ include_tracks, include_data_summary });
   }
 
   /**
@@ -553,6 +554,8 @@ class NavigationAgent extends AgentBase {
    * Execute toggle track
    */
   async executeToggleTrack(parameters, app) {
+    const chat = this.multiAgentSystem?.chatManager;
+    if (chat?.toggleTrack) return chat.toggleTrack(parameters);
     const trackName = parameters.trackName || parameters.track_name;
     let visible = parameters.visible;
     const action =
@@ -590,6 +593,8 @@ class NavigationAgent extends AgentBase {
    * Execute get track status
    */
   async executeGetTrackStatus(app) {
+    const chat = this.multiAgentSystem?.chatManager;
+    if (chat?.getTrackStatus) return chat.getTrackStatus();
     try {
       return await app.genomeBrowser.getTrackStatus();
     } catch (error) {

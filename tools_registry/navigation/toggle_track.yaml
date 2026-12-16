@@ -1,6 +1,6 @@
 name: toggle_track
 version: 1.0.0
-description: 'Show or hide specific tracks in the genome browser (genes, GC content, sequence, etc.). Use this to control which genomic data layers are visible.'
+description: 'Show or hide tracks or restriction-site overlays in the current genome tab. For display requests like hide the enzymes, use track_name=restriction_sites and visible=false. Applies to the active display surfaces unless surface is specified.'
 category: navigation
 keywords:
   - toggle
@@ -10,6 +10,11 @@ keywords:
   - visible
   - display
   - layer
+  - restriction sites
+  - hide enzymes
+  - hide the enzymes
+  - hidden the enzymes
+  - 隐藏酶切位点
 priority: 2
 execution:
   type: client
@@ -23,7 +28,7 @@ parameters:
   properties:
     track_name:
       type: string
-      description: 'Canonical track identifier. Use gc_content for the GC-content track.'
+      description: 'Canonical track identifier. Use restriction_sites for restriction enzyme markers and labels, and gc_content for the GC-content track.'
       examples:
         - 'genes'
         - 'gc_content'
@@ -33,7 +38,11 @@ parameters:
         - 'proteins'
         - 'primers'
       enum:
-        ['genes', 'gc_content', 'sequence', 'variants', 'reads', 'proteins', 'primers', 'actions', 'wigTracks', 'blast']
+        ['genes', 'gc_content', 'sequence', 'variants', 'reads', 'proteins', 'primers', 'actions', 'wigTracks', 'blast', 'restriction_sites']
+    surface:
+      type: string
+      description: 'Optional for restriction_sites. Limit the change to this surface in the current view. Omit to control all applicable surfaces.'
+      enum: ['plasmid_map', 'genes', 'sequence']
     visible:
       type: boolean
       description: 'Canonical show/hide control. true shows the track; false hides it.'
@@ -47,7 +56,7 @@ parameters:
       default: default
     trackName:
       type: string
-      description: Track name (genes, gc, variants, reads, proteins, primers, sequence, actions)
+      description: Alternate spelling of track_name
   required: []
   anyOf:
     - required: [track_name, visible]
@@ -59,6 +68,11 @@ sample_usages:
     tool_call: "toggle_track(track_name='genes', visible=false)"
     thought: 'User wants to hide the genes track from the browser view'
     expected_result: 'Genes track becomes invisible in the browser'
+
+  - user_query: 'Hide the enzymes'
+    tool_call: "toggle_track(track_name='restriction_sites', visible=false)"
+    thought: 'User refers to the restriction-site overlays in the current view'
+    expected_result: 'Restriction-site markers and labels are hidden in the current view'
 
   - user_query: 'Show GC content'
     tool_call: "toggle_track(track_name='gc_content', visible=true)"
@@ -94,6 +108,6 @@ error_handling:
   client_error: 'Returns error if browser client is not available'
 returns:
   success: boolean - Whether operation was successful
-  track_name: string - Name of the affected track
-  new_state: string - New visibility state (shown/hidden)
-  visible_tracks: array - List of currently visible tracks
+  track: string - Name of the affected track or overlay
+  visible: boolean - Whether the requested visibility is enabled
+  restrictionSiteOverlays: object - Resulting overlay settings by available display surface

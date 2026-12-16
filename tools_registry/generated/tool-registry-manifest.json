@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-16T14:37:20.200Z",
-  "registryHash": "2767c1b22566e4dfb8a7027379f672f125fe347f468f819437eaad2327d628fb",
+  "generatedAt": "2026-12-16T15:04:20.407Z",
+  "registryHash": "2c286fa41b97a27b019be9e3f0919448380a78c70dbfe30db24e96079bfafe6e",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -15033,7 +15033,7 @@
     {
       "name": "get_current_state",
       "version": "1.0.0",
-      "description": "Get the current state of the genome browser including position, visible tracks, loaded data, and session information. Use this to understand the current context before making other operations.",
+      "description": "Get the current state of the genome browser including active view, display mode, position, visible tracks, restriction-site overlays, loaded data, and session information. Use this to understand the current context before making other operations.",
       "category": "navigation",
       "keywords": [
         "current",
@@ -15064,7 +15064,7 @@
           },
           "include_tracks": {
             "type": "boolean",
-            "description": "Whether to include detailed track information",
+            "description": "Include visible tracks and restriction-site overlay settings",
             "default": true
           },
           "include_data_summary": {
@@ -15131,6 +15131,7 @@
       "returns": {
         "success": "boolean - Whether operation was successful",
         "current_position": "object - Current chromosome and position range",
+        "restrictionSiteOverlays": "object - Whether the restriction-site overlay is enabled by available display surface",
         "visible_tracks": "array - List of currently visible tracks",
         "loaded_files": "array - Summary of loaded data files",
         "session_info": "object - Current session information",
@@ -15471,12 +15472,14 @@
     {
       "name": "get_track_status",
       "version": "1.0.0",
-      "description": "Get the current visibility status of all tracks in the genome browser. Returns which tracks (genes, sequence, gc, variants, reads, proteins) are currently visible and their descriptions. Use this when the user asks about track visibility, which tracks are shown/hidden, or current track status. NOT the same as get_all_track_settings which returns detailed configuration/settings for each track.",
+      "description": "Get track visibility and restriction-site overlay settings for the current genome tab. Restriction-site overlays report whether the markers are enabled on each available surface in the current view.",
       "category": "navigation",
       "keywords": [
         "track",
         "status",
         "visibility",
+        "restriction-site visibility",
+        "enzymes visible",
         "visible",
         "hidden",
         "shown",
@@ -15556,6 +15559,7 @@
         "no_genome_loaded": "Returns error if genome browser is not initialized"
       },
       "returns": {
+        "restrictionSiteOverlays": "object - Whether the restriction-site overlay is enabled by available display surface",
         "visibleTracks": "array - List of currently visible track names",
         "totalTracks": "integer - Total number of tracks",
         "tracks": "array - Array of track objects with name, visible, and description"
@@ -18350,7 +18354,7 @@
     {
       "name": "toggle_track",
       "version": "1.0.0",
-      "description": "Show or hide specific tracks in the genome browser (genes, GC content, sequence, etc.). Use this to control which genomic data layers are visible.",
+      "description": "Show or hide tracks or restriction-site overlays in the current genome tab. For display requests like hide the enzymes, use track_name=restriction_sites and visible=false. Applies to the active display surfaces unless surface is specified.",
       "category": "navigation",
       "keywords": [
         "toggle",
@@ -18359,7 +18363,12 @@
         "hide",
         "visible",
         "display",
-        "layer"
+        "layer",
+        "restriction sites",
+        "hide enzymes",
+        "hide the enzymes",
+        "hidden the enzymes",
+        "隐藏酶切位点"
       ],
       "priority": 2,
       "execution": {
@@ -18375,7 +18384,7 @@
         "properties": {
           "track_name": {
             "type": "string",
-            "description": "Canonical track identifier. Use gc_content for the GC-content track.",
+            "description": "Canonical track identifier. Use restriction_sites for restriction enzyme markers and labels, and gc_content for the GC-content track.",
             "examples": [
               "genes",
               "gc_content",
@@ -18395,7 +18404,17 @@
               "primers",
               "actions",
               "wigTracks",
-              "blast"
+              "blast",
+              "restriction_sites"
+            ]
+          },
+          "surface": {
+            "type": "string",
+            "description": "Optional for restriction_sites. Limit the change to this surface in the current view. Omit to control all applicable surfaces.",
+            "enum": [
+              "plasmid_map",
+              "genes",
+              "sequence"
             ]
           },
           "visible": {
@@ -18416,7 +18435,7 @@
           },
           "trackName": {
             "type": "string",
-            "description": "Track name (genes, gc, variants, reads, proteins, primers, sequence, actions)"
+            "description": "Alternate spelling of track_name"
           }
         },
         "required": [],
@@ -18453,6 +18472,12 @@
           "tool_call": "toggle_track(track_name='genes', visible=false)",
           "thought": "User wants to hide the genes track from the browser view",
           "expected_result": "Genes track becomes invisible in the browser"
+        },
+        {
+          "user_query": "Hide the enzymes",
+          "tool_call": "toggle_track(track_name='restriction_sites', visible=false)",
+          "thought": "User refers to the restriction-site overlays in the current view",
+          "expected_result": "Restriction-site markers and labels are hidden in the current view"
         },
         {
           "user_query": "Show GC content",
@@ -18500,9 +18525,9 @@
       },
       "returns": {
         "success": "boolean - Whether operation was successful",
-        "track_name": "string - Name of the affected track",
-        "new_state": "string - New visibility state (shown/hidden)",
-        "visible_tracks": "array - List of currently visible tracks"
+        "track": "string - Name of the affected track or overlay",
+        "visible": "boolean - Whether the requested visibility is enabled",
+        "restrictionSiteOverlays": "object - Resulting overlay settings by available display surface"
       },
       "source": "app_registry",
       "sourceFile": "navigation/toggle_track.yaml",
@@ -44016,7 +44041,7 @@
     "get_current_state": {
       "name": "get_current_state",
       "version": "1.0.0",
-      "description": "Get the current state of the genome browser including position, visible tracks, loaded data, and session information. Use this to understand the current context before making other operations.",
+      "description": "Get the current state of the genome browser including active view, display mode, position, visible tracks, restriction-site overlays, loaded data, and session information. Use this to understand the current context before making other operations.",
       "category": "navigation",
       "keywords": [
         "current",
@@ -44047,7 +44072,7 @@
           },
           "include_tracks": {
             "type": "boolean",
-            "description": "Whether to include detailed track information",
+            "description": "Include visible tracks and restriction-site overlay settings",
             "default": true
           },
           "include_data_summary": {
@@ -44114,6 +44139,7 @@
       "returns": {
         "success": "boolean - Whether operation was successful",
         "current_position": "object - Current chromosome and position range",
+        "restrictionSiteOverlays": "object - Whether the restriction-site overlay is enabled by available display surface",
         "visible_tracks": "array - List of currently visible tracks",
         "loaded_files": "array - Summary of loaded data files",
         "session_info": "object - Current session information",
@@ -44454,12 +44480,14 @@
     "get_track_status": {
       "name": "get_track_status",
       "version": "1.0.0",
-      "description": "Get the current visibility status of all tracks in the genome browser. Returns which tracks (genes, sequence, gc, variants, reads, proteins) are currently visible and their descriptions. Use this when the user asks about track visibility, which tracks are shown/hidden, or current track status. NOT the same as get_all_track_settings which returns detailed configuration/settings for each track.",
+      "description": "Get track visibility and restriction-site overlay settings for the current genome tab. Restriction-site overlays report whether the markers are enabled on each available surface in the current view.",
       "category": "navigation",
       "keywords": [
         "track",
         "status",
         "visibility",
+        "restriction-site visibility",
+        "enzymes visible",
         "visible",
         "hidden",
         "shown",
@@ -44539,6 +44567,7 @@
         "no_genome_loaded": "Returns error if genome browser is not initialized"
       },
       "returns": {
+        "restrictionSiteOverlays": "object - Whether the restriction-site overlay is enabled by available display surface",
         "visibleTracks": "array - List of currently visible track names",
         "totalTracks": "integer - Total number of tracks",
         "tracks": "array - Array of track objects with name, visible, and description"
@@ -47333,7 +47362,7 @@
     "toggle_track": {
       "name": "toggle_track",
       "version": "1.0.0",
-      "description": "Show or hide specific tracks in the genome browser (genes, GC content, sequence, etc.). Use this to control which genomic data layers are visible.",
+      "description": "Show or hide tracks or restriction-site overlays in the current genome tab. For display requests like hide the enzymes, use track_name=restriction_sites and visible=false. Applies to the active display surfaces unless surface is specified.",
       "category": "navigation",
       "keywords": [
         "toggle",
@@ -47342,7 +47371,12 @@
         "hide",
         "visible",
         "display",
-        "layer"
+        "layer",
+        "restriction sites",
+        "hide enzymes",
+        "hide the enzymes",
+        "hidden the enzymes",
+        "隐藏酶切位点"
       ],
       "priority": 2,
       "execution": {
@@ -47358,7 +47392,7 @@
         "properties": {
           "track_name": {
             "type": "string",
-            "description": "Canonical track identifier. Use gc_content for the GC-content track.",
+            "description": "Canonical track identifier. Use restriction_sites for restriction enzyme markers and labels, and gc_content for the GC-content track.",
             "examples": [
               "genes",
               "gc_content",
@@ -47378,7 +47412,17 @@
               "primers",
               "actions",
               "wigTracks",
-              "blast"
+              "blast",
+              "restriction_sites"
+            ]
+          },
+          "surface": {
+            "type": "string",
+            "description": "Optional for restriction_sites. Limit the change to this surface in the current view. Omit to control all applicable surfaces.",
+            "enum": [
+              "plasmid_map",
+              "genes",
+              "sequence"
             ]
           },
           "visible": {
@@ -47399,7 +47443,7 @@
           },
           "trackName": {
             "type": "string",
-            "description": "Track name (genes, gc, variants, reads, proteins, primers, sequence, actions)"
+            "description": "Alternate spelling of track_name"
           }
         },
         "required": [],
@@ -47436,6 +47480,12 @@
           "tool_call": "toggle_track(track_name='genes', visible=false)",
           "thought": "User wants to hide the genes track from the browser view",
           "expected_result": "Genes track becomes invisible in the browser"
+        },
+        {
+          "user_query": "Hide the enzymes",
+          "tool_call": "toggle_track(track_name='restriction_sites', visible=false)",
+          "thought": "User refers to the restriction-site overlays in the current view",
+          "expected_result": "Restriction-site markers and labels are hidden in the current view"
         },
         {
           "user_query": "Show GC content",
@@ -47483,9 +47533,9 @@
       },
       "returns": {
         "success": "boolean - Whether operation was successful",
-        "track_name": "string - Name of the affected track",
-        "new_state": "string - New visibility state (shown/hidden)",
-        "visible_tracks": "array - List of currently visible tracks"
+        "track": "string - Name of the affected track or overlay",
+        "visible": "boolean - Whether the requested visibility is enabled",
+        "restrictionSiteOverlays": "object - Resulting overlay settings by available display surface"
       },
       "source": "app_registry",
       "sourceFile": "navigation/toggle_track.yaml",

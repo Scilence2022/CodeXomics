@@ -1364,6 +1364,9 @@ class ChatManager {
         availableChromosomes: genomeState.availableChromosomes || [],
         currentPosition: externalCurrentPosition,
         visibleTracks: genomeState.visibleTracks || [],
+        displayMode: genomeState.displayMode,
+        activeViewId: genomeState.activeViewId,
+        restrictionSiteOverlays: genomeState.restrictionSiteOverlays,
         loadedFiles: genomeState.loadedFiles,
         sequenceLength: genomeState.sequenceLength,
         annotationsCount: genomeState.annotationsCount,
@@ -1545,9 +1548,11 @@ class ChatManager {
     };
 
     let primaryWindowId = target.activeWindowId;
-    if (target.mode === 'selected' && target.scope?.windowIds?.length === 1) {
-      primaryWindowId = target.scope.windowIds[0];
+    if (target.mode === 'selected' && target.scope?.windowIds?.length) {
+      const selected = target.scope.windowIds;
+      if (!selected.includes(primaryWindowId)) primaryWindowId = selected[0];
     }
+    this.app._cachedGenomeState = null;
     if (!primaryWindowId) return null;
 
     try {
@@ -1559,12 +1564,15 @@ class ChatManager {
         executionContext: { source: 'workspace-chat', internalContextFetch: true },
       });
       signal?.throwIfAborted?.();
-      if (response?.success && response.result && typeof response.result === 'object') {
+      // The gateway wraps the renderer reply, which can itself wrap the tool result.
+      const reply = response?.result;
+      const state = reply?.result ?? reply;
+      if (response?.success && reply?.success !== false && state && typeof state === 'object' && state.success !== false) {
         const winMeta = (target.windows || []).find(w => w.windowId === primaryWindowId);
         this.app._cachedGenomeState = {
-          ...response.result,
+          ...state,
           windowId: primaryWindowId,
-          genomeName: response.result._meta?.genomeName || winMeta?.genomeName || null,
+          genomeName: reply._meta?.genomeName || state.genomeName || winMeta?.genomeName || null,
         };
         return this.app._cachedGenomeState;
       }
@@ -2510,6 +2518,8 @@ class ChatManager {
       const state = {
         windowId: cached.windowId || this.workspaceActiveWindowId || null,
         displayMode: cached.displayMode || null,
+        activeViewId: cached.activeViewId || null,
+        ...(include_tracks && { restrictionSiteOverlays: cached.restrictionSiteOverlays || {} }),
         genomeName: cached.genomeName || null,
         currentChromosome: cached.currentChromosome || null,
         availableChromosomes: Array.isArray(cached.availableChromosomes) ? cached.availableChromosomes : [],
@@ -2546,6 +2556,7 @@ class ChatManager {
 
     const state = {
       displayMode: this.app.plasmidView?.active ? 'plasmid' : 'genome',
+      activeViewId: this.app.viewManager?.activeViewId ?? null,
       plasmidAnalysisPanel:
         this.app.plasmidView?.active && this.app.plasmidView.elements?.plasmidAnalysisSection?.style.display === 'block'
           ? this.app.plasmidView.activeTab
@@ -2558,7 +2569,10 @@ class ChatManager {
       availableChromosomes: chromosomeNames.slice(0, 50),
       availableChromosomeCount: chromosomeNames.length,
       currentPosition: this.app.currentPosition,
-      ...(include_tracks && { visibleTracks: this.getVisibleTracks() }),
+      ...(include_tracks && {
+        visibleTracks: this.getVisibleTracks(),
+        restrictionSiteOverlays: this.getRestrictionSiteOverlays(),
+      }),
       ...(include_data_summary && { loadedFiles: this.app.loadedFiles || [] }),
       sequenceLength: this.app.sequenceLength || 0,
       annotationsCount,
@@ -2695,6 +2709,7 @@ class ChatManager {
       wigtracks: 'trackWIG',
       wigTracks: 'trackWIG',
       sequence: 'trackSequence',
+      sequenceline: 'trackSequenceLine',
       actions: 'trackActions',
       action: 'trackActions',
       blast: 'trackBlast',
@@ -2727,8 +2742,13 @@ class ChatManager {
       action_track: 'actions',
       blast_track: 'blast',
       blast_results_track: 'blast_results',
+      enzymes: 'restriction_sites',
+      restriction_enzymes: 'restriction_sites',
     };
     const trackKey = trackAliases[normalizedTrackName] || normalizedTrackName;
+    if (trackKey === 'restriction_sites') {
+      return chatModules.ChatTrackSettings.setRestrictionSiteVisibility(this, visible, params.surface);
+    }
     const checkboxId = trackMapping[trackKey] || trackMapping[trackName];
     if (!checkboxId) {
       throw new Error(`Unknown track: ${trackName}. Available tracks: ${Object.keys(trackMapping).join(', ')}`);
@@ -3091,6 +3111,7 @@ class ChatManager {
       { name: 'primers', id: 'trackPrimers' },
       { name: 'wigTracks', id: 'trackWIG' },
       { name: 'sequence', id: 'trackSequence' },
+      { name: 'sequenceLine', id: 'trackSequenceLine' },
       { name: 'actions', id: 'trackActions' },
       { name: 'blast', id: 'trackBlast' },
       { name: 'blast_results', id: 'trackBlast' },
@@ -7553,9 +7574,13 @@ Okay, the user wants to search for the gene lacZ. Let me check the available too
   getDetailedCurrentState(context) {
     const state = context.genomeBrowser.currentState;
     const currentPosition = this.toExternalGenomePosition(state.currentPosition);
-    const tracks = this.getVisibleTracks();
+    const tracks = state.visibleTracks || [];
     const mcpServers = this.mcpServerManager.getServerStatus();
     const connectedServers = mcpServers.filter(s => s.connected);
+    const overlays = state.restrictionSiteOverlays || {};
+    const overlayContext = Object.keys(overlays).length
+      ? `\n- Restriction-site overlays (enabled by surface): ${JSON.stringify(overlays)}`
+      : '';
 
     const detailedState = `GENOME BROWSER CURRENT STATE:
 
@@ -7571,6 +7596,7 @@ DATA STATUS:
 - Annotations Count: ${state.annotationsCount || 0}
 - User-defined Features: ${state.userDefinedFeaturesCount || 0}
 - Visible Tracks: ${tracks.length > 0 ? tracks.join(', ') : 'None'}
+- Display mode: ${state.displayMode || 'Unknown'}${overlayContext}
 
 SYSTEM STATUS:
 - MCP Servers Connected: ${connectedServers.length}${connectedServers.length > 0 ? ` (${connectedServers.map(s => s.name).join(', ')})` : ''}
@@ -9496,6 +9522,10 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     return chatModules.ChatSelectionService.getChromosomeList(this);
   }
 
+  getRestrictionSiteOverlays() {
+    return chatModules.ChatTrackSettings.getRestrictionSiteOverlays(this);
+  }
+
   getTrackStatus() {
     return chatModules.ChatSelectionService.getTrackStatus(this);
   }
@@ -9509,6 +9539,10 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       variants: 'VCF variant data',
       reads: 'Aligned sequencing reads',
       proteins: 'Protein coding sequences',
+      wigTracks: 'Signal and coverage tracks',
+      sequenceLine: 'Single-line sequence track',
+      actions: 'Sequence edits',
+      blast: 'BLAST results',
     };
     return descriptions[trackName] || 'Unknown track';
   }

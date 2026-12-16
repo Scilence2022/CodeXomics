@@ -1509,7 +1509,8 @@ class BuiltInToolsIntegration {
     const queryLower = query.toLowerCase();
     const patterns = this.getFileLoadingIntentPatterns();
     const relevantTools = [];
-    const workspaceTool = require('../src/renderer/modules/chat/services/RequestLanguage').workspaceAction(query);
+    const requestLanguage = require('../src/renderer/modules/chat/services/RequestLanguage');
+    const workspaceTool = requestLanguage.workspaceAction(query);
     if (['close_genome_tab', 'detach_genome_tab', 'reorder_genome_tabs', 'open_plasmid_analysis', 'export_plasmid_map'].includes(workspaceTool)) {
       relevantTools.push({ name: workspaceTool, confidence: 0.99, reason: 'Explicit workspace action' });
     }
@@ -2189,6 +2190,15 @@ class BuiltInToolsIntegration {
       relevantTools.push({ name: 'get_bookmarks', confidence: 0.85, reason: 'List bookmarks keywords detected' });
     }
 
+    const restrictionDisplayAction = requestLanguage.isRestrictionDisplayAction(query);
+    if (restrictionDisplayAction) {
+      relevantTools.push({
+        name: 'toggle_track',
+        confidence: 0.99,
+        reason: 'Restriction-site overlay visibility requested',
+      });
+    }
+
     // Check for track toggle patterns
     // Supports: "toggle the coverage track", "show the gc track", "hide annotation track"
     if (
@@ -2208,7 +2218,9 @@ class BuiltInToolsIntegration {
     if (
       /\b(get|show|display|check|what|which)\s+.*?\btrack\s*(status|visibility|state)\b/i.test(query) ||
       /\btrack\s*(status|visibility|state)\b/i.test(query) ||
-      /\b(which|what)\s+.*?\btracks?\s+.*?\b(visible|shown|hidden|active)\b/i.test(query)
+      /\b(which|what)\s+.*?\btracks?\s+.*?\b(visible|shown|hidden|active)\b/i.test(query) ||
+      /\b(?:restriction\s+(?:sites?|enzymes?)|enzymes?)\s+(?:currently\s+)?(?:visible|shown|hidden|displayed|visibility)\b/i.test(query) ||
+      /(?:酶切位点|限制性(?:内切)?酶).*?(?:可见|显示状态|已隐藏)/.test(query)
     ) {
       relevantTools.push({
         name: 'get_track_status',
@@ -3212,8 +3224,8 @@ class BuiltInToolsIntegration {
     }
 
     // Check for restriction analysis / pattern search patterns
-    if (/\b(restriction|enzyme|digest|cut|recognition\s+site|cleave)\b/i.test(query)) {
-      if (/\b(list|show|browse|available|what\s+enzymes)\b/i.test(query)) {
+    if (!restrictionDisplayAction && /\b(restriction|enzymes?|digest|cut|recognition\s+site|cleave)\b/i.test(query)) {
+      if (/\b(list|show|browse|available|what\s+enzymes?)\b/i.test(query)) {
         relevantTools.push({
           name: 'list_restriction_enzymes',
           confidence: 0.95,

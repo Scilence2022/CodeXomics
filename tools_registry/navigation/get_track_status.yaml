@@ -1,11 +1,13 @@
 name: get_track_status
 version: 1.0.0
-description: 'Get the current visibility status of all tracks in the genome browser. Returns which tracks (genes, sequence, gc, variants, reads, proteins) are currently visible and their descriptions. Use this when the user asks about track visibility, which tracks are shown/hidden, or current track status. NOT the same as get_all_track_settings which returns detailed configuration/settings for each track.'
+description: 'Get track visibility and restriction-site overlay settings for the current genome tab. Restriction-site overlays report whether the markers are enabled on each available surface in the current view.'
 category: navigation
 keywords:
   - track
   - status
   - visibility
+  - restriction-site visibility
+  - enzymes visible
   - visible
   - hidden
   - shown
@@ -66,6 +68,7 @@ metadata:
 error_handling:
   no_genome_loaded: 'Returns error if genome browser is not initialized'
 returns:
+  restrictionSiteOverlays: object - Whether the restriction-site overlay is enabled by available display surface
   visibleTracks: array - List of currently visible track names
   totalTracks: integer - Total number of tracks
   tracks: array - Array of track objects with name, visible, and description
