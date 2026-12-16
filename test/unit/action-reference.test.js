@@ -480,6 +480,30 @@ describe('Actions workspace', () => {
     expect(dialog.querySelectorAll('[data-topic]:not([hidden])')).toHaveLength(17);
   });
 
+  it('navigates every topic by keyboard and skips filtered entries', () => {
+    const dialog = openWorkspace();
+    const search = dialog.querySelector('.topic-search');
+    const press = key =>
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    search.focus();
+    for (const topic of topics) {
+      press('ArrowDown');
+      expect(document.activeElement.dataset.topic).toBe(topic.id);
+    }
+    search.focus();
+    search.value = 'pcr';
+    search.oninput();
+    const matches = dialog.querySelectorAll('[data-topic]:not([hidden])');
+    press('ArrowDown');
+    press('End');
+    expect(document.activeElement).toBe(matches[matches.length - 1]);
+    press('Home');
+    expect(document.activeElement).toBe(matches[0]);
+    press('ArrowUp');
+    expect(document.activeElement).toBe(search);
+    press('Escape');
+  });
+
   it('retains the notebook pane across topic switches and session notes across dialog close', () => {
     const dialog = openWorkspace();
     dialog.querySelector('[data-pane=notes]').click();

@@ -742,6 +742,35 @@ function createActionReference() {
     topicButtons.get(activeId).classList.toggle('has-note', Boolean(field.value.trim()));
   }
 
+  function bindSearchNavigation(search, results) {
+    const selector = 'button:not([hidden])';
+    search.onkeydown = event => {
+      if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key === 'Escape' && search.value) {
+        event.preventDefault();
+        search.value = '';
+        search.oninput();
+      } else if (event.key === 'Enter' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        const first = results.querySelector(selector);
+        first?.focus();
+        if (event.key === 'Enter') first?.click();
+      }
+    };
+    results.onkeydown = event => {
+      if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      const items = [...results.querySelectorAll(selector)];
+      const index = items.indexOf(event.target);
+      if (index < 0) return;
+      event.preventDefault();
+      if (event.key === 'Home') items[0].focus();
+      else if (event.key === 'End') items.at(-1).focus();
+      else if (event.key === 'ArrowUp') (items[index - 1] || search).focus();
+      else items[index + 1]?.focus();
+    };
+  }
+
   function bindNavigation(reference) {
     const search = dialog.querySelector('.topic-search');
     const nav = dialog.querySelector('.topic-list');
@@ -773,26 +802,13 @@ function createActionReference() {
       for (const section of nav.children) section.hidden = !section.querySelector('button:not([hidden])');
       dialog.querySelector('.topic-empty').hidden = matches.size > 0;
     };
-    search.onkeydown = event => {
-      if (event.isComposing) return;
-      if (event.key === 'Escape' && search.value) {
-        event.preventDefault();
-        search.value = '';
-        search.oninput();
-      } else if (event.key === 'Enter' || event.key === 'ArrowDown') {
-        event.preventDefault();
-        const first = nav.querySelector('button:not([hidden])');
-        first?.focus();
-        if (event.key === 'Enter') first?.click();
-      }
-    };
-    nav.onkeydown = event => {
-      if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
-      event.preventDefault();
-      const items = [...nav.querySelectorAll('button:not([hidden])')];
-      const next = items.indexOf(event.target) + (event.key === 'ArrowUp' ? -1 : 1);
-      if (next < 0) search.focus();
-      else items[next]?.focus();
+    bindSearchNavigation(search, nav);
+    const reportSearch = dialog.querySelector('.aw-find');
+    bindSearchNavigation(reportSearch, dialog.querySelector('.aw-files'));
+    dialog.querySelector('.browse-project-reports').onclick = () => {
+      reportSearch.value = '';
+      showPane('library');
+      reportSearch.focus();
     };
     for (const button of dialog.querySelectorAll('[data-pane]')) {
       button.onclick = () => showPane(button.dataset.pane);
@@ -1116,6 +1132,7 @@ function createActionReference() {
 
   function refreshReports(preferred) {
     const list = dialog.querySelector('.report-list');
+    dialog.querySelector('.browse-project-reports').hidden = !reports.size;
     list.replaceChildren();
     for (const [key, report] of reports) {
       if (report.id === activeId) list.add(new Option(key + ' · ' + report.file.name, key));
@@ -1365,6 +1382,7 @@ function createActionReference() {
                     <pre class="test-output" role="status"></pre>
                   </section>
                   <section data-panel="reports" hidden>
+                    <button type="button" class="btn btn-secondary browse-project-reports" data-i18n-copy>Browse project reports</button>
                     <div class="video-hint" data-i18n-copy>Import your own MP4 or WebM. No tutorial video is bundled.</div>
                     <p id="reportFormats" data-i18n-copy>Import local reports (TXT, MD, CSV, TSV or JSON, up to 2 MiB each)</p>
                     <input type="file" multiple hidden>
