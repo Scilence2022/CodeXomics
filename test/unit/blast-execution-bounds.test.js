@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { readIpcSource } from '../helpers/ipc-source.js';
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
@@ -139,12 +140,15 @@ describe('online BLAST honours one overall deadline', () => {
 describe('call-only benchmark mode', () => {
   const source = readSource('src/renderer/modules/chat/services/ToolExecutionService.js');
 
-  it('short-circuits before dispatch for tools in the call-only set', () => {
-    expect(source).toMatch(/if \(recordingOnly \|\| this\.chatManager\?\.callOnlyTools\?\.has\(toolName\)\) \{/);
-    expect(source).toMatch(/callOnly: true/);
-    expect(source).toMatch(/executed: false/);
-    // Must be decided before the tool is dispatched.
-    expect(source.indexOf('callOnlyTools?.has(toolName)')).toBeLessThan(source.indexOf('async _dispatch('));
+  it('short-circuits before dispatch for tools in the call-only set', async () => {
+    const ToolExecutionService = createRequire(import.meta.url)(
+      '../../src/renderer/modules/chat/services/ToolExecutionService.js'
+    );
+    const service = new ToolExecutionService({}, { callOnlyTools: new Set(['blast_search']) });
+    service._dispatch = () => {
+      throw new Error('Call-only tool reached dispatch');
+    };
+    await expect(service.execute('blast_search', {})).resolves.toMatchObject({ callOnly: true, executed: false });
   });
 
   it('records in-flight executions so a running status exists at all', () => {

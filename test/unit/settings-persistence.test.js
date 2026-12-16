@@ -141,6 +141,42 @@ describe('settings export and import', () => {
     expect(manager.saveConfig).toHaveBeenCalled();
   });
 
+  it('keeps AI and plugin permissions local across backup formats', async () => {
+    const { manager } = loadConfigManager();
+    const local = {
+      disableAiSecurityRestrictions: false,
+      enablePluginSandboxMode: true,
+      enablePluginSecurityValidation: true,
+      blockUntrustedPluginSources: true,
+    };
+    Object.assign(manager.config.generalSettings, local);
+    manager.config.enablePluginSandbox = true;
+    const backup = manager.buildSettingsExport();
+    expect(backup.sections).not.toHaveProperty('enablePluginSandbox');
+    for (const key of Object.keys(local)) expect(backup.sections.generalSettings).not.toHaveProperty(key);
+    const settings = Object.fromEntries(Object.entries(local).map(([key, value]) => [key, !value]));
+    const config = { generalSettings: { ...settings, compactMode: true }, enablePluginSandbox: false };
+    for (const file of [{ format: 'codexomics-settings', sections: config }, { config }, { settings }]) {
+      await manager.importSettingsExport(file);
+      expect(manager.config.generalSettings).toMatchObject(local);
+      expect(manager.config.enablePluginSandbox).toBe(true);
+    }
+    await manager.importConfig({ config });
+    expect(manager.config.generalSettings).toMatchObject({ ...local, compactMode: true });
+    expect(manager.config.enablePluginSandbox).toBe(true);
+    await expect(manager.importSettingsExport({ settings: [] })).rejects.toThrow('Invalid general settings');
+  });
+
+  it('only reads and writes own configuration keys', async () => {
+    const { manager } = loadConfigManager();
+    await manager.set('generalSettings.__proto__.unexpectedFlag', true);
+    expect(await manager.setAndSaveImmediate('constructor.prototype.unexpectedFlag', true)).toBe(false);
+    expect(manager.config.generalSettings.unexpectedFlag).toBeUndefined();
+    expect(manager.get('generalSettings.toString', null)).toBeNull();
+    const merged = manager.mergeConfig({}, JSON.parse('{"__proto__":{"unexpectedFlag":true},"hasOwnProperty":1}'));
+    expect(merged.unexpectedFlag).toBeUndefined();
+  });
+
   it('accepts the older General Settings export format', async () => {
     const { manager } = loadConfigManager();
     await manager.importSettingsExport({ version: '1.0', settings: { compactMode: true } });

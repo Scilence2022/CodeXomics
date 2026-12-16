@@ -163,9 +163,6 @@ function registerScreenshotsIpcHandlers({
         : resolveRelativeScreenshotPath(requestedPath);
       const safeFilePath = resolveIpcFileAccess(candidatePath, {
         operation: 'write screenshot',
-        aiInitiated: options.aiInitiated,
-        ai_initiated: options.ai_initiated,
-        source: options.source,
       });
       return withScreenshotExtension(safeFilePath, format);
     }
@@ -267,9 +264,6 @@ function registerScreenshotsIpcHandlers({
       if (savePath) {
         const safeFilePath = resolveIpcFileAccess(savePath, {
           operation: 'write screenshot',
-          aiInitiated: options.aiInitiated,
-          ai_initiated: options.ai_initiated,
-          source: options.source,
         });
         const directory = path.dirname(safeFilePath);
         await fs.promises.mkdir(directory, { recursive: true });
@@ -329,9 +323,6 @@ function registerScreenshotsIpcHandlers({
       const safeFilePath = resolveIpcFileAccess(String(requestedPath), {
         operation: 'open image',
         mustExist: true,
-        aiInitiated: options.aiInitiated,
-        ai_initiated: options.ai_initiated,
-        source: options.source,
       });
       assertSupportedImagePath(safeFilePath);
 

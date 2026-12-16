@@ -2049,8 +2049,8 @@ CRITICAL: Choose the correct protein structure function based on user intent:
 SEQUENCE EDITING WORKFLOW:
 1. Find gene location: find_gene_by_name
 2. Use appropriate editing function (delete_sequence, insert_sequence, etc.)
-3. Execute all pending actions: execute_actions （ALWAYS auto_save=true）
-4. IMPORTANT: Actions are queued until execute_actions is called
+3. Only when requested, submit pending edits for human approval with execute_actions. Never retry a blocked approval.
+4. Actions remain pending until approved and successfully executed. Report blocked edits as pending.
 5. IMPORTANT: Actions are queued genome sequence edits. Tasks are checklist/progress items. Never use execute_actions for checklist Tasks, and never use task tools to edit sequence.
 
 EDITING FUNCTIONS WITH PARAMETERS:
@@ -2082,7 +2082,7 @@ EDITING FUNCTIONS WITH PARAMETERS:
   Reverse-complement example: {"tool_name": "paste_sequence", "parameters": {"chromosome": "COLI-K12", "position": 2000, "reverse_complement": true}}
 
 • execute_actions - Execute all queued sequence editing actions
-  Parameters: auto_save (boolean, default: false - MUST be true to avoid blocking dialog), filename (optional: output path)
+  Parameters: auto_save (boolean, default: false - controls file saving only, never approval), filename (optional: output path)
   Applies queued paste_sequence/insert_sequence reverse_complement mode before modifying the genome.
   Example: {"tool_name": "execute_actions", "parameters": {"auto_save": true}}
   Example: {"tool_name": "execute_actions", "parameters": {"auto_save": true, "filename": "/tmp/output.gbk"}}

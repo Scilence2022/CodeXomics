@@ -155,6 +155,27 @@ function registerHandlers(directory, deps = {}) {
   return { handlers, ipcMain };
 }
 
+it('enforces image file permissions even with AI hints and repeat limits disabled', async () => {
+  const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'image-permissions-'));
+  try {
+    const profile = path.join(root, 'profile');
+    await fs.promises.mkdir(path.join(profile, 'config'), { recursive: true });
+    await fs.promises.writeFile(
+      path.join(profile, 'config', 'general-settings.json'),
+      JSON.stringify({ disableAiSecurityRestrictions: true })
+    );
+    const filePath = path.join(root, 'outside.png');
+    await fs.promises.writeFile(filePath, '');
+    const { handlers } = registerHandlers(profile);
+    for (const hint of [{ aiInitiated: true }, { ai_initiated: true }, { source: 'ai' }]) {
+      const result = await handlers.get('open-image-file')({}, { filePath, ...hint });
+      expect(result).toMatchObject({ success: false, error: expect.stringContaining('outside approved') });
+    }
+  } finally {
+    await fs.promises.rm(root, { recursive: true, force: true });
+  }
+});
+
 it('registers each IPC endpoint once when window management and handlers load together', () => {
   const createDeepGeneResearchWindow = vi.fn();
   const send = vi.fn();

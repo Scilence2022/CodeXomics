@@ -802,7 +802,9 @@ class GeneralSettingsManager {
 
     securityCheckboxes.forEach(id => {
       const checkbox = document.getElementById(id);
-      if (checkbox) checkbox.checked = !!this.settings[id];
+      if (checkbox) {
+        checkbox.checked = typeof this.settings[id] === 'boolean' ? this.settings[id] : this.defaultSettings[id];
+      }
     });
   }
 
@@ -1166,13 +1168,13 @@ class GeneralSettingsManager {
   applySecuritySettings() {
     const securitySettings = {
       securityProfile: this.settings.securityProfile || 'balanced',
-      disableAiSecurityRestrictions: !!this.settings.disableAiSecurityRestrictions,
-      warnBeforeAiFileWrites: !!this.settings.warnBeforeAiFileWrites,
-      warnBeforeInternetDownloads: !!this.settings.warnBeforeInternetDownloads,
-      showSecurityNotifications: !!this.settings.showSecurityNotifications,
-      enablePluginSecurityValidation: !!this.settings.enablePluginSecurityValidation,
-      enablePluginSandboxMode: !!this.settings.enablePluginSandboxMode,
-      blockUntrustedPluginSources: !!this.settings.blockUntrustedPluginSources,
+      disableAiSecurityRestrictions: this.settings.disableAiSecurityRestrictions === true,
+      warnBeforeAiFileWrites: this.settings.warnBeforeAiFileWrites === true,
+      warnBeforeInternetDownloads: this.settings.warnBeforeInternetDownloads === true,
+      showSecurityNotifications: this.settings.showSecurityNotifications === true,
+      enablePluginSecurityValidation: this.settings.enablePluginSecurityValidation === true,
+      enablePluginSandboxMode: this.settings.enablePluginSandboxMode !== false,
+      blockUntrustedPluginSources: this.settings.blockUntrustedPluginSources !== false,
     };
 
     if (typeof document !== 'undefined' && document.body) {

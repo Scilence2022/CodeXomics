@@ -265,36 +265,12 @@ function readInterfaceLanguage() {
   return getConfigStore().readInterfaceLanguage();
 }
 
-function readGeneralSettingsIfPresent() {
-  try {
-    return getConfigStore().readGeneralSettings();
-  } catch (error) {
-    return {};
-  }
-}
-
-function areAiSecurityRestrictionsDisabled() {
-  return readGeneralSettingsIfPresent().disableAiSecurityRestrictions === true;
-}
-
 function isAiInitiatedRequest(options = {}) {
   return options.aiInitiated === true || options.ai_initiated === true || options.source === 'ai';
 }
 
 function resolveIpcFileAccess(targetPath, options = {}) {
-  if (isAiInitiatedRequest(options) && areAiSecurityRestrictionsDisabled()) {
-    if (!targetPath || typeof targetPath !== 'string') {
-      throw new Error(`File ${options.operation || 'access'} requires a valid path`);
-    }
-
-    const resolvedPath = path.resolve(targetPath);
-    if (options.mustExist && !fs.existsSync(resolvedPath)) {
-      throw new Error(`File does not exist: ${resolvedPath}`);
-    }
-
-    return resolvedPath;
-  }
-
+  // Renderer-supplied AI flags are routing hints, never file grants.
   return assertAllowedFileAccess(app, targetPath, options);
 }
 
