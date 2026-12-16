@@ -343,6 +343,18 @@ class TurnRequirements {
     });
 
     const workspaceTool = ChatRequestLanguage.workspaceAction(actionText);
+    if (workspaceTool === 'toggle_track' && ChatRequestLanguage.isRestrictionDisplayAction(actionText)) {
+      return requirement('restriction_site_visibility', (name, record) => {
+        const params = record?.normalizedParameters || record?.parameters || {};
+        const track = String(params.track_name ?? params.trackName ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+        if (name !== 'toggle_track' || !['restriction_sites', 'enzymes', 'restriction_enzymes'].includes(track)) {
+          return false;
+        }
+        if (/\btoggle\b|切换/.test(message)) return params.action === 'toggle' && params.visible === undefined;
+        const visible = /\b(?:show|enable|turn\s+on)\b|显示|开启/.test(message);
+        return params.visible === visible || (params.visible === undefined && params.action === (visible ? 'show' : 'hide'));
+      }, 'toggle_track');
+    }
     if (workspaceTool === 'create_genome_tab' && ChatRequestLanguage.mentionsGenomeFile(text)) {
       return requirement(workspaceTool, (name, record) => {
         const params = record?.normalizedParameters || record?.parameters;

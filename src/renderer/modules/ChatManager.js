@@ -1548,8 +1548,9 @@ class ChatManager {
     };
 
     let primaryWindowId = target.activeWindowId;
-    if (target.mode === 'selected' && target.scope?.windowIds?.length === 1) {
-      primaryWindowId = target.scope.windowIds[0];
+    if (target.mode === 'selected' && target.scope?.windowIds?.length) {
+      const selected = target.scope.windowIds;
+      if (!selected.includes(primaryWindowId)) primaryWindowId = selected[0];
     }
     this.app._cachedGenomeState = null;
     if (!primaryWindowId) return null;
@@ -1563,12 +1564,15 @@ class ChatManager {
         executionContext: { source: 'workspace-chat', internalContextFetch: true },
       });
       signal?.throwIfAborted?.();
-      if (response?.success && response.result && typeof response.result === 'object') {
+      // The gateway wraps the renderer reply, which can itself wrap the tool result.
+      const reply = response?.result;
+      const state = reply?.result ?? reply;
+      if (response?.success && reply?.success !== false && state && typeof state === 'object' && state.success !== false) {
         const winMeta = (target.windows || []).find(w => w.windowId === primaryWindowId);
         this.app._cachedGenomeState = {
-          ...response.result,
+          ...state,
           windowId: primaryWindowId,
-          genomeName: response.result._meta?.genomeName || winMeta?.genomeName || null,
+          genomeName: reply._meta?.genomeName || state.genomeName || winMeta?.genomeName || null,
         };
         return this.app._cachedGenomeState;
       }
@@ -2705,6 +2709,7 @@ class ChatManager {
       wigtracks: 'trackWIG',
       wigTracks: 'trackWIG',
       sequence: 'trackSequence',
+      sequenceline: 'trackSequenceLine',
       actions: 'trackActions',
       action: 'trackActions',
       blast: 'trackBlast',

@@ -78,6 +78,29 @@ describe('restriction-site overlay tools', () => {
     );
   });
 
+  it.each(['show restriction site visibility', '显示酶切位点的显示状态'])(
+    'prioritizes read-only status for %s',
+    query => {
+      expect(adapter.selectRelevantTools(query, {}, 1)[0].name).toBe('get_track_status');
+    }
+  );
+
+  it('keeps lookup tools for qualified or compound requests', () => {
+    for (const query of ['show enzymes available in the catalog', 'hide the enzymes and list available enzymes']) {
+      expect(adapter.selectRelevantTools(query, {}, 5).map(tool => tool.name)).toContain('list_restriction_enzymes');
+    }
+  });
+
+  it('requires a successful change to the requested overlay in the requested direction', () => {
+    const { chat } = createChat();
+    const [requirement] = chat.getSequentialActionRequirements('hidden the enzymes').requirements;
+    const matches = (track_name, visible) =>
+      requirement.matcher('toggle_track', { parameters: { track_name, visible } });
+    expect(matches('genes', false)).toBe(false);
+    expect(matches('restriction_sites', true)).toBe(false);
+    expect(matches('restriction_sites', false)).toBe(true);
+  });
+
   it('hides both plasmid view overlays and reports the resulting settings', async () => {
     const { chat, plasmidView, trackRenderer } = createChat();
     expect(await chat.executeLocalTool('get_track_status', {})).toMatchObject({
@@ -132,29 +155,50 @@ describe('restriction-site overlay tools', () => {
     });
   });
 
-  it('uses the workspace target snapshot for current state and retrieval context', () => {
-    const chat = Object.assign(Object.create(ChatManager.prototype), {
-      app: {
-        __isWorkspaceChat: true,
-        _cachedGenomeState: {
-          windowId: 'plasmid-tab',
-          displayMode: 'plasmid',
-          activeViewId: 'view1',
-          restrictionSiteOverlays: { plasmid_map: true, sequence: false },
-        },
-      },
-      getCurrentWorkingDirectory: () => null,
-    });
-    expect(chat.getCurrentState()).toMatchObject({
-      windowId: 'plasmid-tab',
-      activeViewId: 'view1',
-      restrictionSiteOverlays: { plasmid_map: true, sequence: false },
-    });
-    expect(chat.getCurrentState({ include_tracks: false })).not.toHaveProperty('restrictionSiteOverlays');
-    expect(chat.getCurrentContextForDynamicTools().genomeBrowser).toMatchObject({
+  it.each([true, false])('propagates workspace state into the prompt (wrapped=%s)', async wrapped => {
+    const state = {
+      currentChromosome: 'pUC19',
       displayMode: 'plasmid',
       activeViewId: 'view1',
       restrictionSiteOverlays: { plasmid_map: true, sequence: false },
+    };
+    const chat = Object.assign(Object.create(ChatManager.prototype), {
+      app: { __isWorkspaceChat: true },
+      activeTurnTarget: {
+        activeWindowId: 'other',
+        mode: 'selected',
+        scope: { windowIds: ['plasmid-tab', 'another-tab'] },
+      },
+      getCurrentWorkingDirectory: () => null,
     });
+    const invoke = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: true,
+        result: wrapped ? { success: true, result: state, executedVia: 'ChatManager' } : state,
+      })
+      .mockResolvedValueOnce({ success: true, result: { success: false, error: 'Unavailable' } });
+    const previous = window.ipcRenderer;
+    window.ipcRenderer = { invoke };
+    try {
+      await chat.refreshWorkspaceGenomeContext();
+      expect(invoke).toHaveBeenCalledWith(
+        'workspace-chat:execute-tool',
+        expect.objectContaining({
+          windowId: 'plasmid-tab',
+          toolName: 'get_current_state',
+        })
+      );
+      expect(chat.getCurrentState()).toMatchObject({ ...state, windowId: 'plasmid-tab' });
+      expect(chat.getCurrentState({ include_tracks: false })).not.toHaveProperty('restrictionSiteOverlays');
+      const context = chat.getCurrentContextForDynamicTools();
+      const prompt = await adapter.generateDynamicSystemPrompt('hidden the enzymes', context);
+      expect(prompt.systemPrompt).toContain('Display mode: plasmid');
+      expect(prompt.systemPrompt).toContain('{"plasmid_map":true,"sequence":false}');
+      await chat.refreshWorkspaceGenomeContext();
+      expect(chat.app._cachedGenomeState).toBeNull();
+    } finally {
+      window.ipcRenderer = previous;
+    }
   });
 });

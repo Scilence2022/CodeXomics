@@ -269,6 +269,7 @@ class SavedViewService {
       wig: 'wigTracks',
       wig_tracks: 'wigTracks',
       wigtracks: 'wigTracks',
+      sequenceline: 'sequenceLine',
       blast_results: 'blast',
       primer: 'primers',
       protein: 'proteins',

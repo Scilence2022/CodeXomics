@@ -225,10 +225,18 @@ const RequestLanguage = (() => {
   function isRestrictionDisplayAction(value) {
     if (isInstructional(value) || isNegative(value)) return false;
     const text = normalizeChinese(maskQuoted(value)).normalize('NFKC').trim().replace(chineseLead, '');
-    return (
-      /^(?:please\s+)?(?:hide|hidden|show|toggle|disable|enable|turn\s+(?:on|off))\s+(?:(?:all|the)\s+)*(?:restriction\s+(?:sites?|enzymes?)|enzymes?)\b(?!\s+(?:browser|lists?|database|preferences|filters?|for)\b)/i.test(text) ||
-      /^(?:隐藏|显示|关闭|开启|切换)\s*(?:所有|全部|当前|的|\s)*(?:酶切位点|限制性(?:内切)?酶)(?!浏览器|列表)/.test(text)
+    // Only a display command may narrow retrieval. A trailing lookup or second
+    // request still needs the full catalog, even if it starts with "show enzymes".
+    const command = text.replace(/^(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?/i, '');
+    const english = command.match(
+      /^(?:hide|hidden|show|toggle|disable|enable|turn\s+(?:on|off))\s+(?:(?:all|the)\s+)*(?:restriction\s+(?:sites?|enzymes?)|enzymes?)(?:\s+(?:markers?|labels?|overlays?))?\b(.*)$/i
     );
+    if (english) {
+      return /^(?:\s+(?:on|in|from)\s+(?:the\s+)?(?:plasmid map|map|sequence(?: panel)?|genes? track|current (?:view|tab)))?[.!?\s]*$/i.test(
+        english[1]
+      );
+    }
+    return /^(?:隐藏|显示|关闭|开启|切换)\s*(?:所有|全部|当前)?(?:质粒图谱?|序列面板|基因轨道)?(?:上|中)?的?(?:酶切位点|限制性(?:内切)?酶)(?:标记|标签)?[。！？\s]*$/.test(text);
   }
 
   function workspaceAction(value) {
@@ -242,7 +250,7 @@ const RequestLanguage = (() => {
     if (isRestrictionDisplayAction(value)) return 'toggle_track';
     if (
       /^(?:are\s+(?:the\s+)?(?:restriction\s+sites?|restriction\s+enzymes?|enzymes?)\s+(?:currently\s+)?(?:visible|shown|hidden|displayed)|(?:check|show|get)\s+(?:the\s+)?restriction[-\s]+site\s+(?:overlay\s+)?visibility)\b/i.test(command) ||
-      /^(?:查看|检查)(?:当前)?酶切位点(?:是否显示|的?显示状态)/.test(command)
+      /^(?:查看|检查|显示)(?:当前)?酶切位点(?:是否显示|的?显示状态)/.test(command)
     ) {
       return 'get_track_status';
     }
