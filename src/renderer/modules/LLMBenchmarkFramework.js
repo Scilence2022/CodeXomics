@@ -1305,7 +1305,9 @@ class LLMBenchmarkFramework {
       result.llmInteractionData = testResult.llmInteractionData || null;
 
       // Evaluate the test result
-      const evaluation = await this.evaluateTestResult(test, testResult);
+      const scoringTest = execution.workspaceTest || test;
+      result.expectedResult = scoringTest.expectedResult;
+      const evaluation = await this.evaluateTestResult(scoringTest, testResult);
       result.success = evaluation.success;
       result.score = evaluation.score;
       result.status = evaluation.status || (evaluation.success ? 'passed' : 'failed');
@@ -1641,6 +1643,15 @@ class LLMBenchmarkFramework {
         );
         await workspace?.fixture?.verify();
         return result;
+      }
+      if (workspace?.fixture && workspace.filePath && test.expectedResult?.parameters?.[0]?.filePath) {
+        const [first, ...rest] = test.expectedResult.parameters;
+        test = {
+          ...test,
+          instruction: workspace.instruction,
+          expectedResult: { ...test.expectedResult, parameters: [{ ...first, filePath: workspace.filePath }, ...rest] },
+        };
+        if (execution) execution.workspaceTest = test;
       }
       restoreUnattended =
         typeof window !== 'undefined' && window.BlastManager?.setUnattended

@@ -49,6 +49,15 @@ class TurnRequirements {
     );
     if (!namesGel && !followsGel) return null;
 
+    // A sample or digest supplies a new gel, even when a ladder is specified.
+    if (
+      /\b(?:open|show|display|plot)\b.*?\b(?:fragments?|samples?|\d+\s*bp)\b/.test(message) &&
+      /\bgels?\b/.test(message) &&
+      !handles.size &&
+      !followsGel
+    ) {
+      return { tool: 'simulate_gel_electrophoresis', update: false };
+    }
     if (/\bsimulate(?:_gel_electrophoresis)?\b|模拟|\b(?:create|run|visuali[sz]e)\b.*?\bgels?\b/.test(message)) {
       return { tool: 'simulate_gel_electrophoresis', update: handles.size > 0, gelWindowId };
     }
@@ -337,6 +346,21 @@ class TurnRequirements {
     }
     if (workspaceTool) return requirement(workspaceTool, name => name === workspaceTool);
 
+    if (/\b(?:save|capture|take)\b.*?\b(?:png|jpe?g|screenshots?|snapshots?)\b/.test(message)) {
+      return requirement('capture_snapshot', name => name === 'capture_snapshot');
+    }
+    if (/\bget\b.*?\bproject state\b/.test(message)) {
+      return requirement(
+        'project_state',
+        (name, record) => name === 'manage_project' && record?.parameters?.action === 'state'
+      );
+    }
+    if (/\b(?:find|discover|describe)\b.*?\bfile[- ]list filters?\b/.test(message)) {
+      return requirement(
+        'describe_filters',
+        (name, record) => name === 'manage_project' && record?.parameters?.action === 'describe_actions'
+      );
+    }
     const gel = chat.getRequestedGelOperation(contextMessage);
     if (gel) {
       return requirement(gel.tool, (toolName, record) => {
@@ -919,6 +943,12 @@ class TurnRequirements {
       nine: 9,
       ten: 10,
     };
+    if (
+      toolName === 'open_new_view' &&
+      /\b(?:one|a)\s+view\b.*?\band\s+another\s+(?:view\b|named\b|at\b)/.test(message)
+    ) {
+      return 2;
+    }
     const repeatNoun = toolName === 'open_new_view' ? '(?:(?:new|additional|analysis|browser)\\s+)*views?' : null;
     const genericRepeatTarget = '(?:times?|rounds?|steps?)';
     const repeatTarget = repeatNoun ? `(?:${repeatNoun}|${genericRepeatTarget})` : genericRepeatTarget;

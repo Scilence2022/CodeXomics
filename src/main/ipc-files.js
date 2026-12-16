@@ -336,6 +336,14 @@ function registerFilesIpcHandlers({
     }
   });
 
+  // Fixed, read-only bundled fixture. The renderer cannot choose a source path.
+  ipcMain.handle('benchmark:circle-path', () => {
+    const root = app.isPackaged ? process.resourcesPath : app.getAppPath();
+    return grantReadOnlyFileLoadPath(path.join(root, 'test_data', 'benchmark-circle.gbk'), {
+      source: 'benchmark-fixture',
+    });
+  });
+
   ipcMain.handle('get-app-paths', async () => {
     const safeGetPath = name => {
       try {

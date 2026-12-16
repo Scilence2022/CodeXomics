@@ -40,6 +40,7 @@ const allowedInvokeChannels = [
   'authorize-file-drop',
   'getFileInfo',
   'get-app-paths',
+  'benchmark:circle-path',
   'checkFileExists',
   'check-file-exists',
   'check-gene-research-report',
