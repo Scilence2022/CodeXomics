@@ -15,7 +15,8 @@ class AnnotationChangeSetService {
   /** Error code for a proposal whose values the annotation already carries. */
   static NO_EFFECTIVE_CHANGES = 'NO_EFFECTIVE_ANNOTATION_CHANGES';
 
-  constructor(app, chatManager, annotationService) {
+  constructor(app, chatManager, annotationService, { memoryOnly = false } = {}) {
+    this.memoryOnly = memoryOnly;
     this.app = app;
     this.chatManager = chatManager;
     this.annotationService = annotationService;
@@ -452,6 +453,7 @@ class AnnotationChangeSetService {
 
   _assertDurableLedger(workspace) {
     if (
+      this.memoryOnly ||
       !workspace.genomePath ||
       !this.app?.sidecarManager ||
       typeof this.app.sidecarManager.get !== 'function' ||
@@ -1237,7 +1239,7 @@ class AnnotationChangeSetService {
   async _loadLedger(workspace) {
     this._assertWorkspace(workspace);
     const genomePath = workspace.genomePath;
-    const sidecar = this.app?.sidecarManager;
+    const sidecar = this.memoryOnly ? null : this.app?.sidecarManager;
     if (genomePath && sidecar && typeof sidecar.get === 'function') {
       const rawLedger = this._clone(await sidecar.get(genomePath, 'annotationCuration', { strict: true }));
       let ledger = this._normaliseLedger(rawLedger);
@@ -1506,7 +1508,7 @@ class AnnotationChangeSetService {
     ledger.updatedAt = new Date().toISOString();
     this._assertLedgerCapacity(ledger);
     const genomePath = workspace.genomePath;
-    const sidecar = this.app?.sidecarManager;
+    const sidecar = this.memoryOnly ? null : this.app?.sidecarManager;
     const snapshot = this._clone(ledger);
     if (genomePath && sidecar && typeof sidecar.setAndForceSave === 'function') {
       await sidecar.setAndForceSave(genomePath, 'annotationCuration', snapshot, ...(beforeWrite ? [beforeWrite] : []));
@@ -1526,6 +1528,7 @@ class AnnotationChangeSetService {
    * opens the Annotation Review modal, so an agent-created ChangeSet stayed invisible.
    */
   _broadcastLedgerState(ledger, genomePath, reason) {
+    if (this.memoryOnly) return;
     if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
     if (typeof CustomEvent !== 'function') return;
     try {

@@ -298,8 +298,14 @@ class ToolExecutionService {
       }
 
       // 2. Annotation Services
+      // Only the local benchmark turn uses the disposable proposal ledger.
+      // Review UI and external callers retain the genome's real service.
+      const fixture =
+        this.chatManager.benchmarkAutomationActive === true && !options.executionContext
+          ? this.chatManager.benchmarkAnnotationService
+          : null;
       const annotationService =
-        this.chatManager.services?.annotation || new window.AnnotationService(this.app, this.chatManager);
+        fixture || this.chatManager.services?.annotation || new window.AnnotationService(this.app, this.chatManager);
       if (typeof annotationService[this._toCamelCase(toolName)] === 'function') {
         return await annotationService[this._toCamelCase(toolName)](parameters);
       }

@@ -220,50 +220,41 @@ class BenchmarkEvaluatorBase {
 
   // Isolate annotation mutations and ChangeSet proposals so individual tests do
   // not depend on earlier create_annotation cases or pollute the loaded genome.
-  async prepareAnnotations({ chatManager, deferCleanup }, { seed = null } = {}) {
+  async prepareAnnotations({ chatManager, deferCleanup, signal }, { seed = null } = {}) {
     const app = chatManager?.app;
     if (!app) throw new Error('Application context is unavailable for annotation setup.');
-    const hadAnnotations = app.currentAnnotations !== undefined;
-    const originalEntries = app.currentAnnotations
-      ? Object.entries(app.currentAnnotations).map(([chr, list]) => [chr, Array.isArray(list) ? [...list] : list])
-      : [];
-    const annotationService = chatManager.services?.annotation;
-    deferCleanup(async () => {
-      if (hadAnnotations && app.currentAnnotations) {
-        const snapshotMap = new Map(originalEntries);
-        for (const chr of Object.keys(app.currentAnnotations)) {
-          if (!snapshotMap.has(chr)) delete app.currentAnnotations[chr];
-        }
-        for (const [chr, list] of originalEntries) {
-          app.currentAnnotations[chr] = Array.isArray(list) ? [...list] : list;
-        }
-      } else if (!hadAnnotations) {
-        delete app.currentAnnotations;
-      }
-      if (typeof annotationService?.deleteAnnotationChangeset === 'function') {
-        const createdIds = new Set();
-        for (const record of chatManager.getLastExecutionData?.()?.toolResults || []) {
-          const singleId = record?.result?.changeSet?.id;
-          if (singleId) createdIds.add(singleId);
-          for (const entry of record?.result?.changeSets || []) {
-            const bulkId = entry?.changeSet?.id;
-            if (bulkId) createdIds.add(bulkId);
-          }
-        }
-        for (const changeSetId of createdIds) {
-          try {
-            await annotationService.deleteAnnotationChangeset({ changeSetId });
-          } catch (_) {
-            /* ignore cleanup errors for already-removed changesets */
-          }
-        }
+    signal?.throwIfAborted();
+    if (chatManager.benchmarkAnnotationService) throw new Error('Annotation fixture already active.');
+
+    // Never persist test proposals or delete records by IDs taken from tool
+    // output. Permanent deletion belongs to the interactive curator UI.
+    const fixture = new window.AnnotationService(app, chatManager, { memoryOnly: true });
+    const collections = ['currentAnnotations', 'userDefinedFeatures'].map(key => {
+      const original = app[key];
+      const temporary = Object.fromEntries(
+        Object.entries(original || {}).map(([chr, list]) => [chr, Array.isArray(list) ? [...list] : list])
+      );
+      return { key, original, temporary };
+    });
+    const cleanup = () => {
+      signal?.removeEventListener('abort', cleanup);
+      if (chatManager.benchmarkAnnotationService !== fixture) return;
+      delete chatManager.benchmarkAnnotationService;
+      for (const { key, original, temporary } of collections) {
+        if (app[key] !== temporary) continue;
+        if (original === undefined) delete app[key];
+        else app[key] = original;
       }
       try {
         app.renderTracks?.();
       } catch (_) {
         /* ignore UI refresh errors */
       }
-    });
+    };
+    deferCleanup(cleanup);
+    signal?.addEventListener('abort', cleanup, { once: true });
+    chatManager.benchmarkAnnotationService = fixture;
+    for (const { key, temporary } of collections) app[key] = temporary;
     if (seed) {
       const chr = seed.chromosome || app.currentChromosome;
       if (!chr) throw new Error('No active chromosome available to seed benchmark annotation.');
