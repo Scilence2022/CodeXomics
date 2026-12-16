@@ -54,6 +54,8 @@ const BUILTIN_TOOL_EXEMPTIONS = {
   run_action_safety_test: 'Window-local test simulator covered by action-safety-simulator tests.',
   list_skills: 'Agent Skill discovery tool; skills are suppressed during benchmark runs by design.',
   get_skill: 'Agent Skill loader; skills are suppressed during benchmark runs by design.',
+  list_ui_actions: 'Unified workspace UI action catalog discovery tool covered by workspace-actions unit tests.',
+  run_ui_action: 'Unified workspace UI action executor covered by workspace-actions unit tests.',
 };
 
 function loadSuites() {

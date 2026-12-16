@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-15T15:27:10.648Z",
-  "registryHash": "540a8be6b5dc57d8ccc05f84dc0c091e8dda4ca1be298bd4b3697190c1e7f745",
+  "generatedAt": "2026-12-16T04:22:43.551Z",
+  "registryHash": "4f4838c0d214d150fc4d3d5d02f162a3a7f930b606232c8083845dad13f3bfb1",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 237,
-    "appTools": 237,
+    "tools": 239,
+    "appTools": 239,
     "userTools": 0,
-    "uniqueTools": 237,
+    "uniqueTools": 239,
     "categories": 18,
-    "builtInTools": 202,
+    "builtInTools": 204,
     "diagnostics": 0
   },
   "categories": {
@@ -26023,6 +26023,148 @@
       }
     },
     {
+      "name": "list_ui_actions",
+      "version": "1.0.0",
+      "description": "List trusted workspace UI actions available in the active genome window together with their live state, availability, and whether they require a boolean value. Covers all 22 Settings window panes, toolbar layout/presets/spacing/icons-only, feature type filters, track visibility toggles, page/zoom navigation controls, and workspace dialogs/panels. Read-only; call before run_ui_action to discover valid action IDs.",
+      "category": "system",
+      "subcategory": "interface_controls",
+      "keywords": [
+        "ui actions",
+        "workspace actions",
+        "command palette",
+        "interface actions",
+        "list ui actions",
+        "toolbar layout",
+        "toolbar preset",
+        "toolbar spacing",
+        "icons only",
+        "feature filter",
+        "feature filters",
+        "settings pane",
+        "settings panes",
+        "reset zoom",
+        "jump to start",
+        "jump to end",
+        "命令面板",
+        "界面操作",
+        "工作区命令",
+        "工具栏布局",
+        "工具栏预设",
+        "工具栏间距",
+        "仅图标",
+        "特征筛选",
+        "筛选特征",
+        "设置页",
+        "设置面板",
+        "活动日志",
+        "重置缩放"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string",
+            "description": "Optional action group filter: workspace, navigation, filter, track, toolbar, or settings.",
+            "enum": [
+              "workspace",
+              "navigation",
+              "filter",
+              "track",
+              "toolbar",
+              "settings"
+            ]
+          },
+          "query": {
+            "type": "string",
+            "description": "Optional search text matched against action IDs, labels, and keywords (English or Chinese)."
+          },
+          "availableOnly": {
+            "type": "boolean",
+            "description": "When true, return only actions that can currently run in this window.",
+            "default": false
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "What toolbar layout presets and controls can I change?",
+          "tool_call": "list_ui_actions(group='toolbar')",
+          "thought": "Inspect available toolbar controls, presets, spacing, and icons-only state before changing them.",
+          "expected_result": "Returns toolbar.* action IDs with live boolean state and requiresValue metadata"
+        },
+        {
+          "user_query": "Show which feature type filters are currently enabled",
+          "tool_call": "list_ui_actions(group='filter')",
+          "thought": "Inspect the live checked state of all feature type filters.",
+          "expected_result": "Returns filter.genes, filter.CDS, filter.mRNA, etc. with current boolean states"
+        },
+        {
+          "user_query": "List all Settings window panes",
+          "tool_call": "list_ui_actions(group='settings')",
+          "thought": "Discover exact SettingsCenter pane action IDs.",
+          "expected_result": "Returns settings.<pane.id> entries and settings.close with active state"
+        }
+      ],
+      "relationships": {
+        "depends_on": [],
+        "conflicts_with": [],
+        "enhances": [
+          "run_ui_action"
+        ],
+        "alternatives": [],
+        "prerequisites": [],
+        "follow_up": [
+          "run_ui_action"
+        ]
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "system",
+          "ui",
+          "actions",
+          "palette",
+          "toolbar",
+          "settings",
+          "filters"
+        ],
+        "complexity": "simple",
+        "usage_pattern": "moderate"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/list_ui_actions.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listUiActions"
+      },
+      "builtin": {
+        "name": "list_ui_actions",
+        "method": "listUiActions",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
       "name": "open_action_topic",
       "version": "1.0.0",
       "description": "Display a topic or an imported report in the local Actions dialog. Use list_action_reports for the topic id and report_key. Returns the topic description and capabilities. In-silico cloning/PCR/assembly simulations and read-only genome views are operated from the Actions dialog.",
@@ -26197,6 +26339,138 @@
       "builtin": {
         "name": "run_action_safety_test",
         "method": "runActionSafetyTest",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "run_ui_action",
+      "version": "1.0.0",
+      "description": "Execute a trusted workspace UI action from list_ui_actions in the active genome window and verify its resulting state. Boolean toggle actions (requiresValue: true, such as filter.*, track.*, toolbar.<control>, toolbar.iconsOnly, workspace.sidebar, workspace.banner, workspace.plasmidView) require a boolean value. Trigger actions (requiresValue: false, such as settings.<pane>, toolbar.preset.*, toolbar.spacing.*, navigation.*, workspace dialogs) must omit value.",
+      "category": "system",
+      "subcategory": "interface_controls",
+      "keywords": [
+        "run ui action",
+        "workspace action",
+        "command palette",
+        "toolbar layout",
+        "toolbar preset",
+        "toolbar spacing",
+        "icons only",
+        "feature filter",
+        "feature filters",
+        "settings pane",
+        "reset zoom",
+        "jump to start",
+        "jump to end",
+        "activity log",
+        "annotation review",
+        "primer library",
+        "checkpoints",
+        "执行界面操作",
+        "工作区命令",
+        "工具栏布局",
+        "工具栏预设",
+        "工具栏间距",
+        "仅图标",
+        "特征筛选",
+        "筛选特征",
+        "设置页",
+        "活动日志",
+        "重置缩放",
+        "跳转到开头",
+        "跳转到结尾"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Trusted action ID returned by list_ui_actions (for example settings.general.toolbar, filter.CDS, toolbar.preset.edit, toolbar.iconsOnly, navigation.reset, workspace.activityLog)."
+          },
+          "value": {
+            "type": "boolean",
+            "description": "Required boolean target state for toggle actions (where requiresValue is true). Omit for trigger actions."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Switch the genome toolbar to the edit preset",
+          "tool_call": "run_ui_action(id='toolbar.preset.edit')",
+          "thought": "Apply the built-in edit toolbar layout preset.",
+          "expected_result": "Toolbar switches to the edit preset and returns updated state"
+        },
+        {
+          "user_query": "Hide promoter features in the gene track",
+          "tool_call": "run_ui_action(id='filter.promoter', value=false)",
+          "thought": "Toggle the promoter feature filter off via the shared WorkspaceActions catalog.",
+          "expected_result": "Both toolbar and sidebar promoter filter checkboxes update to false and gene display refreshes"
+        },
+        {
+          "user_query": "Open the BLAST+ pane in Settings",
+          "tool_call": "run_ui_action(id='settings.tools.blast')",
+          "thought": "Open the Settings window directly at the BLAST+ pane.",
+          "expected_result": "Settings window opens to tools.blast"
+        }
+      ],
+      "relationships": {
+        "depends_on": [],
+        "conflicts_with": [],
+        "enhances": [
+          "list_ui_actions"
+        ],
+        "alternatives": [],
+        "prerequisites": [
+          "list_ui_actions"
+        ],
+        "follow_up": []
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "system",
+          "ui",
+          "actions",
+          "palette",
+          "toolbar",
+          "settings",
+          "filters"
+        ],
+        "complexity": "simple",
+        "usage_pattern": "moderate"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/run_ui_action.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "runUiAction"
+      },
+      "builtin": {
+        "name": "run_ui_action",
+        "method": "runUiAction",
         "category": "system",
         "type": "built-in",
         "priority": 1,
@@ -54729,6 +55003,148 @@
         "source": "builtin_tools_map"
       }
     },
+    "list_ui_actions": {
+      "name": "list_ui_actions",
+      "version": "1.0.0",
+      "description": "List trusted workspace UI actions available in the active genome window together with their live state, availability, and whether they require a boolean value. Covers all 22 Settings window panes, toolbar layout/presets/spacing/icons-only, feature type filters, track visibility toggles, page/zoom navigation controls, and workspace dialogs/panels. Read-only; call before run_ui_action to discover valid action IDs.",
+      "category": "system",
+      "subcategory": "interface_controls",
+      "keywords": [
+        "ui actions",
+        "workspace actions",
+        "command palette",
+        "interface actions",
+        "list ui actions",
+        "toolbar layout",
+        "toolbar preset",
+        "toolbar spacing",
+        "icons only",
+        "feature filter",
+        "feature filters",
+        "settings pane",
+        "settings panes",
+        "reset zoom",
+        "jump to start",
+        "jump to end",
+        "命令面板",
+        "界面操作",
+        "工作区命令",
+        "工具栏布局",
+        "工具栏预设",
+        "工具栏间距",
+        "仅图标",
+        "特征筛选",
+        "筛选特征",
+        "设置页",
+        "设置面板",
+        "活动日志",
+        "重置缩放"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 10000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string",
+            "description": "Optional action group filter: workspace, navigation, filter, track, toolbar, or settings.",
+            "enum": [
+              "workspace",
+              "navigation",
+              "filter",
+              "track",
+              "toolbar",
+              "settings"
+            ]
+          },
+          "query": {
+            "type": "string",
+            "description": "Optional search text matched against action IDs, labels, and keywords (English or Chinese)."
+          },
+          "availableOnly": {
+            "type": "boolean",
+            "description": "When true, return only actions that can currently run in this window.",
+            "default": false
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "What toolbar layout presets and controls can I change?",
+          "tool_call": "list_ui_actions(group='toolbar')",
+          "thought": "Inspect available toolbar controls, presets, spacing, and icons-only state before changing them.",
+          "expected_result": "Returns toolbar.* action IDs with live boolean state and requiresValue metadata"
+        },
+        {
+          "user_query": "Show which feature type filters are currently enabled",
+          "tool_call": "list_ui_actions(group='filter')",
+          "thought": "Inspect the live checked state of all feature type filters.",
+          "expected_result": "Returns filter.genes, filter.CDS, filter.mRNA, etc. with current boolean states"
+        },
+        {
+          "user_query": "List all Settings window panes",
+          "tool_call": "list_ui_actions(group='settings')",
+          "thought": "Discover exact SettingsCenter pane action IDs.",
+          "expected_result": "Returns settings.<pane.id> entries and settings.close with active state"
+        }
+      ],
+      "relationships": {
+        "depends_on": [],
+        "conflicts_with": [],
+        "enhances": [
+          "run_ui_action"
+        ],
+        "alternatives": [],
+        "prerequisites": [],
+        "follow_up": [
+          "run_ui_action"
+        ]
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "system",
+          "ui",
+          "actions",
+          "palette",
+          "toolbar",
+          "settings",
+          "filters"
+        ],
+        "complexity": "simple",
+        "usage_pattern": "moderate"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/list_ui_actions.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listUiActions"
+      },
+      "builtin": {
+        "name": "list_ui_actions",
+        "method": "listUiActions",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "open_action_topic": {
       "name": "open_action_topic",
       "version": "1.0.0",
@@ -54904,6 +55320,138 @@
       "builtin": {
         "name": "run_action_safety_test",
         "method": "runActionSafetyTest",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "run_ui_action": {
+      "name": "run_ui_action",
+      "version": "1.0.0",
+      "description": "Execute a trusted workspace UI action from list_ui_actions in the active genome window and verify its resulting state. Boolean toggle actions (requiresValue: true, such as filter.*, track.*, toolbar.<control>, toolbar.iconsOnly, workspace.sidebar, workspace.banner, workspace.plasmidView) require a boolean value. Trigger actions (requiresValue: false, such as settings.<pane>, toolbar.preset.*, toolbar.spacing.*, navigation.*, workspace dialogs) must omit value.",
+      "category": "system",
+      "subcategory": "interface_controls",
+      "keywords": [
+        "run ui action",
+        "workspace action",
+        "command palette",
+        "toolbar layout",
+        "toolbar preset",
+        "toolbar spacing",
+        "icons only",
+        "feature filter",
+        "feature filters",
+        "settings pane",
+        "reset zoom",
+        "jump to start",
+        "jump to end",
+        "activity log",
+        "annotation review",
+        "primer library",
+        "checkpoints",
+        "执行界面操作",
+        "工作区命令",
+        "工具栏布局",
+        "工具栏预设",
+        "工具栏间距",
+        "仅图标",
+        "特征筛选",
+        "筛选特征",
+        "设置页",
+        "活动日志",
+        "重置缩放",
+        "跳转到开头",
+        "跳转到结尾"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Trusted action ID returned by list_ui_actions (for example settings.general.toolbar, filter.CDS, toolbar.preset.edit, toolbar.iconsOnly, navigation.reset, workspace.activityLog)."
+          },
+          "value": {
+            "type": "boolean",
+            "description": "Required boolean target state for toggle actions (where requiresValue is true). Omit for trigger actions."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Switch the genome toolbar to the edit preset",
+          "tool_call": "run_ui_action(id='toolbar.preset.edit')",
+          "thought": "Apply the built-in edit toolbar layout preset.",
+          "expected_result": "Toolbar switches to the edit preset and returns updated state"
+        },
+        {
+          "user_query": "Hide promoter features in the gene track",
+          "tool_call": "run_ui_action(id='filter.promoter', value=false)",
+          "thought": "Toggle the promoter feature filter off via the shared WorkspaceActions catalog.",
+          "expected_result": "Both toolbar and sidebar promoter filter checkboxes update to false and gene display refreshes"
+        },
+        {
+          "user_query": "Open the BLAST+ pane in Settings",
+          "tool_call": "run_ui_action(id='settings.tools.blast')",
+          "thought": "Open the Settings window directly at the BLAST+ pane.",
+          "expected_result": "Settings window opens to tools.blast"
+        }
+      ],
+      "relationships": {
+        "depends_on": [],
+        "conflicts_with": [],
+        "enhances": [
+          "list_ui_actions"
+        ],
+        "alternatives": [],
+        "prerequisites": [
+          "list_ui_actions"
+        ],
+        "follow_up": []
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "system",
+          "ui",
+          "actions",
+          "palette",
+          "toolbar",
+          "settings",
+          "filters"
+        ],
+        "complexity": "simple",
+        "usage_pattern": "moderate"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/run_ui_action.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "runUiAction"
+      },
+      "builtin": {
+        "name": "run_ui_action",
+        "method": "runUiAction",
         "category": "system",
         "type": "built-in",
         "priority": 1,
@@ -59561,6 +60109,26 @@
       "source": "builtin_tools_map"
     },
     {
+      "name": "list_ui_actions",
+      "method": "listUiActions",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "run_ui_action",
+      "method": "runUiAction",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
       "name": "toggle_chatbox",
       "method": "toggleChatBox",
       "category": "system",
@@ -61576,6 +62144,26 @@
     "toggle_circular_genome_plotter": {
       "name": "toggle_circular_genome_plotter",
       "method": "toggleCircosGenomePlotter",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "list_ui_actions": {
+      "name": "list_ui_actions",
+      "method": "listUiActions",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "run_ui_action": {
+      "name": "run_ui_action",
+      "method": "runUiAction",
       "category": "system",
       "type": "built-in",
       "priority": 1,

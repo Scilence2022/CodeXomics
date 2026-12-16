@@ -63,6 +63,8 @@ class FunctionCallsOrganizer {
           'toggle_sidebar',
           'toggle_sidebar_panel',
           'toggle_top_banner',
+          'list_ui_actions',
+          'run_ui_action',
           'switch_ui_style',
           'get_track_settings',
           'set_track_settings',

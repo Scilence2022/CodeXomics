@@ -270,6 +270,8 @@ class ToolExecutionService {
           'toggle_circular_genome_plotter',
           'get_circular_genome_settings',
           'set_circular_genome_settings',
+          'list_ui_actions',
+          'run_ui_action',
         ].includes(toolName)
       ) {
         return await this.chatManager.executeLocalTool(toolName, parameters);

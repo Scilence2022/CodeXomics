@@ -1920,6 +1920,10 @@ Circular genome plots:
   - set_circular_genome_settings: Change only requested plot fields, e.g. {"theme":"ocean","showTicks":true,"legendPosition":"bottom-left"}. Use {"reset":true} for defaults. Returns the applied settings.
   - toggle_circular_genome_plotter: Open, close or toggle the circular genome plot window
 
+Workspace UI Actions (shared with the Command Palette):
+  - list_ui_actions: Inspect trusted UI actions, live states, and availability across settings panes, toolbar layout/presets/spacing, feature filters, tracks, navigation controls, and workspace dialogs
+  - run_ui_action: Execute a trusted action ID from list_ui_actions (pass boolean value when requiresValue is true)
+
 Track Settings:
   - get_track_settings: Get current settings for a specific track type
   - set_track_settings: Update settings for a specific track type

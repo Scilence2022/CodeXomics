@@ -7748,6 +7748,8 @@ TOOL AVAILABILITY:
         'toggle_circular_genome_plotter',
         'get_circular_genome_settings',
         'set_circular_genome_settings',
+        'list_ui_actions',
+        'run_ui_action',
       ],
     };
 
@@ -8082,6 +8084,8 @@ ${coreTools}
       toggle_sidebar: () => this.toggleSidebar(parameters),
       toggle_sidebar_panel: () => this.toggleSidebarPanel(parameters),
       toggle_top_banner: () => this.toggleTopBanner(parameters),
+      list_ui_actions: () => this.listUiActions(parameters),
+      run_ui_action: () => this.runUiAction(parameters),
       toggle_gel_electrophoresis: () => this.services.ui.toggleGelElectrophoresis(parameters),
       toggle_dna_marker_browser: () => this.services.ui.toggleDnaMarkerBrowser(parameters),
       toggle_restriction_enzyme_browser: () => this.services.ui.toggleRestrictionEnzymeBrowser(parameters),
@@ -8225,6 +8229,14 @@ ${coreTools}
 
   toggleTopBanner(parameters) {
     return chatModules.ChatWindowCommands.toggleTopBanner(this, parameters);
+  }
+
+  listUiActions(parameters) {
+    return chatModules.ChatWindowCommands.listUiActions(this, parameters);
+  }
+
+  runUiAction(parameters) {
+    return chatModules.ChatWindowCommands.runUiAction(this, parameters);
   }
 
   switchUiStyle(parameters) {
@@ -8806,6 +8818,8 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       'toggle_circular_genome_plotter',
       'get_circular_genome_settings',
       'set_circular_genome_settings',
+      'list_ui_actions',
+      'run_ui_action',
     ];
 
     // Add plugin functions if available

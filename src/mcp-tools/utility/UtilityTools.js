@@ -15,6 +15,7 @@ const analysisWindowDescriptions = {
 // Reuse the shipped YAML snapshot so nested plot settings match ChatBox and CLI.
 const { toolsByName } = require('../../../tools_registry/generated/tool-registry-manifest.json');
 const plotSettingsTools = ['get_circular_genome_settings', 'set_circular_genome_settings'];
+const manifestUtilityTools = [...plotSettingsTools, 'list_ui_actions', 'run_ui_action'];
 
 class UtilityTools {
   constructor(server) {
@@ -249,7 +250,7 @@ class UtilityTools {
         },
       },
     };
-    for (const name of plotSettingsTools) {
+    for (const name of manifestUtilityTools) {
       const { description, parameters } = toolsByName[name];
       tools[name] = { name, description, parameters: structuredClone(parameters) };
     }
@@ -280,7 +281,7 @@ class UtilityTools {
       const clientToolName =
         toolName === 'manage_project' ||
         Object.hasOwn(analysisWindowDescriptions, toolName) ||
-        plotSettingsTools.includes(toolName)
+        manifestUtilityTools.includes(toolName)
           ? toolName
           : `utility_${toolName}`;
       const response = await this.server.executeToolOnClient(clientToolName, parameters, clientId);

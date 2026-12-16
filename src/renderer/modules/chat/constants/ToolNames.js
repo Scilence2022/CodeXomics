@@ -265,6 +265,8 @@ const TOOL_NAMES = {
     TOGGLE_SIDEBAR: 'toggle_sidebar',
     TOGGLE_SIDEBAR_PANEL: 'toggle_sidebar_panel',
     TOGGLE_TOP_BANNER: 'toggle_top_banner',
+    LIST_UI_ACTIONS: 'list_ui_actions',
+    RUN_UI_ACTION: 'run_ui_action',
   },
 
   // === Track Settings Tools ===

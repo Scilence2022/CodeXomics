@@ -57,17 +57,24 @@ class GenomeToolbar {
     document.getElementById('toolbarSearch').onclick = () => document.getElementById('advancedSearchBtn').click();
     this.spacing.onchange = () => this.save({ spacing: this.spacing.value });
     document.querySelectorAll('#toolbar-tab [data-layout]').forEach(button => {
-      button.onclick = () => {
-        const preset = button.dataset.layout;
-        if (preset === 'reset') {
-          this.manager.setGenomeToolbarIconsOnly(false);
-          this.save({}, true);
-          return;
-        }
-        const visible = GenomeToolbar.presets[preset];
-        this.save({ hidden: visible ? this.layout.order.filter(key => !visible.includes(key)) : [] });
-      };
+      button.onclick = () => this.applyPreset(button.dataset.layout);
     });
+  }
+
+  applyPreset(preset) {
+    if (preset === 'reset') {
+      this.manager.setGenomeToolbarIconsOnly(false);
+      this.save({}, true);
+      return true;
+    }
+    if (preset === 'all') {
+      this.save({ hidden: [] });
+      return true;
+    }
+    const visible = GenomeToolbar.presets[preset];
+    if (!visible) return false;
+    this.save({ hidden: this.layout.order.filter(key => !visible.includes(key)) });
+    return true;
   }
 
   // Imported settings may predate a control or include obsolete or duplicated names.
