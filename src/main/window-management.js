@@ -1438,13 +1438,6 @@ function createProjectManagerWindow() {
     projectManagerWindow.once('ready-to-show', () => {
       projectManagerWindow.show();
       refreshProjectMenu(projectManagerWindow.isFocused());
-
-      // Request current theme from main window and forward to PM
-      setTimeout(() => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('request-theme-for-pm');
-        }
-      }, 300);
     });
 
     // Handle window closed - revert to main menu

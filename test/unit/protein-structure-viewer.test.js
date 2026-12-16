@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
+import ThemeManager from '../../src/renderer/modules/ThemeManager.js';
 
 const VIEWER_PATH = path.join(process.cwd(), 'src/renderer/modules/ProteinStructureViewer.js');
 
@@ -12,23 +13,7 @@ function loadProteinStructureViewer() {
   const mockWindow = {
     addEventListener: vi.fn(),
     open: vi.fn(),
-    themeManager: {
-      getCurrentStyle: () => 'professional',
-      stylePresets: {
-        professional: {
-          variables: {
-            '--primary-color': '#0d7377',
-            '--bg-primary': '#ffffff',
-          },
-        },
-        midnight: {
-          variables: {
-            '--primary-color': '#0891b2',
-            '--bg-primary': '#0f172a',
-          },
-        },
-      },
-    },
+    themeManager: { appearance: { uiStyle: 'professional' } },
     document: {
       createElement: () => ({
         getContext: () => ({
@@ -45,13 +30,21 @@ function loadProteinStructureViewer() {
   const mockModule = { exports: {} };
 
   // Run the module in clean scope
-  const runModule = new Function('window', 'document', 'navigator', 'module', `${code}; return module.exports;`);
+  const runModule = new Function(
+    'window',
+    'document',
+    'navigator',
+    'module',
+    'ThemeManager',
+    `${code}; return module.exports;`
+  );
 
   const ProteinStructureViewerClass = runModule(
     mockWindow,
     mockWindow.document,
     { userAgent: 'mock-agent', platform: 'mock-platform' },
-    mockModule
+    mockModule,
+    ThemeManager
   );
 
   return { ProteinStructureViewerClass, mockWindow };
@@ -95,23 +88,10 @@ describe('ProteinStructureViewer Theme Propagation', () => {
   });
 
   it('should apply current theme immediately on window creation', () => {
-    const mockDoc = {
-      getElementById: vi.fn(() => ({ textContent: '' })),
-      write: vi.fn(),
-      close: vi.fn(),
-      body: {
-        classList: {
-          remove: vi.fn(),
-          add: vi.fn(),
-        },
-      },
-      documentElement: {
-        setAttribute: vi.fn(),
-        style: {
-          setProperty: vi.fn(),
-        },
-      },
-    };
+    const mockDoc = document.implementation.createHTMLDocument();
+    mockDoc.body.innerHTML = '<h1 id="structure-name"></h1><span id="structure-id"></span>';
+    vi.spyOn(mockDoc, 'write').mockImplementation(() => {});
+    vi.spyOn(mockDoc, 'close').mockImplementation(() => {});
 
     const mockOpenWindow = {
       document: mockDoc,
@@ -128,66 +108,30 @@ describe('ProteinStructureViewer Theme Propagation', () => {
     expect(mockDoc.write).toHaveBeenCalled();
     expect(mockDoc.close).toHaveBeenCalled();
 
-    // Verify theme was applied immediately
-    expect(mockDoc.body.classList.remove).toHaveBeenCalledWith(
-      'style-default',
-      'style-professional',
-      'style-minimal',
-      'style-pastel',
-      'style-amy',
-      'style-red',
-      'style-elegant',
-      'style-midnight'
-    );
-    expect(mockDoc.body.classList.add).toHaveBeenCalledWith('style-professional');
-    expect(mockDoc.documentElement.setAttribute).toHaveBeenCalledWith('data-ui-style', 'professional');
-    expect(mockDoc.documentElement.style.setProperty).toHaveBeenCalledWith('--primary-color', '#0d7377');
-    expect(mockDoc.documentElement.style.setProperty).toHaveBeenCalledWith('--bg-primary', '#ffffff');
+    expect(mockDoc.body.classList.contains('style-professional')).toBe(true);
+    expect(mockDoc.documentElement.dataset.uiStyle).toBe('professional');
+    expect(mockDoc.documentElement.style.getPropertyValue('--primary-color')).toBe('#0d7377');
   });
 
   it('should propagate new theme styles to all open windows when style changes', () => {
-    // Set up mock window in the tracking map
-    const mockDoc = {
-      body: {
-        classList: {
-          remove: vi.fn(),
-          add: vi.fn(),
-        },
-      },
-      documentElement: {
-        setAttribute: vi.fn(),
-        style: {
-          setProperty: vi.fn(),
-        },
-      },
-    };
+    const mockDoc = document.implementation.createHTMLDocument();
+    const updateProteinViewerBackground = vi.fn();
+    viewer.structureWindows.set('test-window-1', { document: mockDoc, closed: false, updateProteinViewerBackground });
 
-    const mockOpenWindow = {
-      document: mockDoc,
-      closed: false,
-    };
+    const onTheme = mockWindow.addEventListener.mock.calls.findLast(([name]) => name === 'uiStyleChanged')[1];
+    onTheme({ detail: { uiStyle: 'macos' } });
 
-    viewer.structureWindows.set('test-window-1', mockOpenWindow);
-
-    // Call applyThemeToAllWindows
-    const preset = mockWindow.themeManager.stylePresets.midnight;
-    viewer.applyThemeToAllWindows('midnight', preset);
-
-    // Verify theme update propagates to the mock window
-    expect(mockDoc.body.classList.remove).toHaveBeenCalled();
-    expect(mockDoc.body.classList.add).toHaveBeenCalledWith('style-midnight');
-    expect(mockDoc.documentElement.setAttribute).toHaveBeenCalledWith('data-ui-style', 'midnight');
-    expect(mockDoc.documentElement.style.setProperty).toHaveBeenCalledWith('--primary-color', '#0891b2');
-    expect(mockDoc.documentElement.style.setProperty).toHaveBeenCalledWith('--bg-primary', '#0f172a');
+    expect(mockDoc.body.classList.contains('style-macos')).toBe(true);
+    expect(mockDoc.documentElement.dataset.uiStyle).toBe('macos');
+    expect(mockDoc.documentElement.style.getPropertyValue('--primary-color')).toBe('#0067d9');
+    expect(mockDoc.documentElement.style.getPropertyValue('--bg-primary')).toBe('#ffffff');
+    expect(updateProteinViewerBackground).toHaveBeenCalledOnce();
   });
 
   it('should clean up closed windows from the tracking map during propagation', () => {
     const mockOpenWindow = {
       closed: false,
-      document: {
-        body: { classList: { remove: vi.fn(), add: vi.fn() } },
-        documentElement: { setAttribute: vi.fn(), style: { setProperty: vi.fn() } },
-      },
+      document: document.implementation.createHTMLDocument(),
     };
 
     const mockClosedWindow = {
@@ -199,8 +143,7 @@ describe('ProteinStructureViewer Theme Propagation', () => {
 
     expect(viewer.structureWindows.size).toBe(2);
 
-    const preset = mockWindow.themeManager.stylePresets.midnight;
-    viewer.applyThemeToAllWindows('midnight', preset);
+    viewer.applyThemeToAllWindows({ uiStyle: 'midnight' });
 
     // Closed window should be removed, active window should remain
     expect(viewer.structureWindows.has('closed-window')).toBe(false);

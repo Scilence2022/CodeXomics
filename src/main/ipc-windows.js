@@ -2,7 +2,8 @@
 const path = require('path');
 const fs = require('fs');
 const workspaceHostManager = require('./workspace-host-manager');
-const { createSecureWebPreferences, isWindowAtFile } = require('./security-utils');
+const { createSecureWebPreferences, isMainFrameAtFile } = require('./security-utils');
+const ThemeManager = require('../renderer/modules/ThemeManager');
 
 function registerWindowsIpcHandlers({
   ipcMain,
@@ -13,6 +14,7 @@ function registerWindowsIpcHandlers({
   notifyWindowGenomeNameChanged,
   BrowserWindow,
   getMainGenomeTarget,
+  getConfigStore,
 }) {
   // Multi-window genome support: IPC handlers for window registry
   ipcMain.handle('list-genome-windows', async () => {
@@ -150,92 +152,42 @@ function registerWindowsIpcHandlers({
     return null;
   });
 
-  // Theme sync: forward theme data from main renderer to Project Manager window
-  ipcMain.handle('broadcast-theme-to-pm', async (event, themeData) => {
-    try {
-      let sent = false;
+  const themeSubscribers = new Set();
+  const genomePage = path.join(__dirname, '../renderer/index.html');
+  let currentTheme = null;
 
-      // Forward to Project Manager window
-      const pmWindow = BrowserWindow.getAllWindows().find(win => isWindowAtFile(win, 'project-manager.html'));
-      if (pmWindow) {
-        pmWindow.webContents.send('sync-theme', themeData);
-        sent = true;
+  function publishTheme(appearance) {
+    currentTheme = appearance;
+    for (const contents of themeSubscribers) {
+      if (!contents.isDestroyed() && contents.mainFrame?.url.startsWith('file:')) {
+        contents.send('sync-theme', currentTheme);
       }
-
-      // Also forward to MCP Server Manager window
-      const mcpWindow = BrowserWindow.getAllWindows().find(win => isWindowAtFile(win, 'mcp-server-manager.html'));
-      if (mcpWindow) {
-        mcpWindow.webContents.send('sync-theme', themeData);
-        sent = true;
-      }
-
-      // Also forward to the Circular Genome Plotter window
-      const circosWindows = BrowserWindow.getAllWindows().filter(win => isWindowAtFile(win, 'circos-plotter.html'));
-      for (const circosWindow of circosWindows) {
-        circosWindow.webContents.send('sync-theme', themeData);
-        sent = true;
-      }
-
-      // Forward to BLAST+ Downloader window
-      const blastDownloaderWindow = BrowserWindow.getAllWindows().find(win =>
-        isWindowAtFile(win, 'blast-downloader.html')
-      );
-      if (blastDownloaderWindow) {
-        blastDownloaderWindow.webContents.send('sync-theme', themeData);
-        sent = true;
-      }
-
-      // Forward to BLAST Configuration window
-      const blastConfigWindow = BrowserWindow.getAllWindows().find(win => isWindowAtFile(win, 'blast-config.html'));
-      if (blastConfigWindow) {
-        blastConfigWindow.webContents.send('sync-theme', themeData);
-        sent = true;
-      }
-
-      // Forward to BLAST Installer window
-      const blastInstallerWindow = BrowserWindow.getAllWindows().find(win =>
-        isWindowAtFile(win, 'blast-installer.html')
-      );
-      if (blastInstallerWindow) {
-        blastInstallerWindow.webContents.send('sync-theme', themeData);
-        sent = true;
-      }
-
-      // Forward to workspace host windows that render the window-level tab strip.
-      for (const workspaceWindow of BrowserWindow.getAllWindows()) {
-        if (workspaceWindow.__codexomicsWorkspaceId && !workspaceWindow.isDestroyed()) {
-          workspaceWindow.webContents.send('sync-theme', themeData);
-          sent = true;
-        }
-      }
-
-      // Forward to Workspace ChatBox docked sidebar views.
-      for (const chatWebContents of workspaceHostManager.getAllChatWebContents?.() || []) {
-        if (chatWebContents && !chatWebContents.isDestroyed()) {
-          chatWebContents.send('sync-theme', themeData);
-          sent = true;
-        }
-      }
-
-      return { success: sent };
-    } catch (error) {
-      return { success: false, error: error.message };
     }
+  }
+
+  ipcMain.handle('request-current-theme', (event, initialAppearance) => {
+    const { sender, senderFrame } = event;
+    if (!senderFrame || senderFrame !== sender.mainFrame || !senderFrame.url.startsWith('file:')) return null;
+
+    if (!currentTheme) {
+      const saved = getConfigStore().readGeneralSettings();
+      if (saved.uiStyle || (initialAppearance && isMainFrameAtFile(event, genomePage))) {
+        publishTheme(ThemeManager.normalize(saved.uiStyle ? saved : initialAppearance));
+      }
+    }
+    if (!themeSubscribers.has(sender)) {
+      themeSubscribers.add(sender);
+      sender.once('destroyed', () => themeSubscribers.delete(sender));
+    }
+    return currentTheme;
   });
 
-  // Theme sync: PM window requests current theme on load
-  ipcMain.handle('request-current-theme', async () => {
-    try {
-      // Forward the request to main window, which has ThemeManager
-      const targetWindow = getMainGenomeTarget();
-      if (targetWindow && !targetWindow.isDestroyed()) {
-        targetWindow.webContents.send('request-theme-for-pm');
-        return { success: true };
-      }
-      return { success: false, error: 'Main window not found' };
-    } catch (error) {
-      return { success: false, error: error.message };
-    }
+  ipcMain.handle('publish-ui-theme', (event, appearance) => {
+    if (!isMainFrameAtFile(event, genomePage)) throw new Error('Untrusted appearance settings sender');
+    const next = ThemeManager.normalize(appearance);
+    getConfigStore().persistAppearance(next);
+    publishTheme(next);
+    return next;
   });
 
   // Handle opening debug tools

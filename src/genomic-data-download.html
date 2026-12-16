@@ -7,6 +7,7 @@
       http-equiv="Content-Security-Policy"
       content="script-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'"
     />
+    <script src="renderer/modules/ThemeManager.js" data-theme-window></script>
     <title data-i18n-copy>Genomic Data Download</title>
     <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <style>
@@ -14,7 +15,7 @@
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
         margin: 0;
         padding: 0;
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        background: var(--bg-secondary);
         min-height: 100vh;
       }
 
@@ -25,7 +26,7 @@
       }
 
       .header {
-        background: rgba(255, 255, 255, 0.95);
+        background: var(--bg-primary);
         border-radius: 12px;
         padding: 30px;
         margin-bottom: 20px;
@@ -36,14 +37,14 @@
 
       .header h1 {
         margin: 0;
-        color: #2c3e50;
+        color: var(--text-primary);
         font-size: 2.5em;
         font-weight: 300;
       }
 
       .header p {
         margin: 10px 0 0 0;
-        color: #7f8c8d;
+        color: var(--text-secondary);
         font-size: 1.1em;
       }
 
@@ -55,7 +56,7 @@
       }
 
       .panel {
-        background: rgba(255, 255, 255, 0.95);
+        background: var(--bg-primary);
         border-radius: 12px;
         padding: 25px;
         box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
@@ -64,10 +65,10 @@
 
       .panel h2 {
         margin-top: 0;
-        color: #2c3e50;
+        color: var(--text-primary);
         font-size: 1.5em;
         font-weight: 500;
-        border-bottom: 2px solid #ecf0f1;
+        border-bottom: 2px solid var(--border-color);
         padding-bottom: 10px;
       }
 
@@ -78,7 +79,7 @@
       .form-label {
         display: block;
         margin-bottom: 8px;
-        color: #34495e;
+        color: var(--text-primary);
         font-weight: 500;
       }
 
@@ -87,7 +88,7 @@
       .form-textarea {
         width: 100%;
         padding: 12px;
-        border: 2px solid #ecf0f1;
+        border: 2px solid var(--border-color);
         border-radius: 8px;
         font-size: 14px;
         transition: border-color 0.3s ease;
@@ -138,7 +139,7 @@
       }
 
       .btn-secondary {
-        background: linear-gradient(135deg, #95a5a6 0%, #7f8c8d 100%);
+        background: linear-gradient(135deg, #95a5a6 0%, var(--text-secondary) 100%);
       }
 
       .btn-warning {
@@ -153,10 +154,10 @@
       .search-results {
         max-height: 400px;
         overflow-y: auto;
-        border: 1px solid #ecf0f1;
+        border: 1px solid var(--border-color);
         border-radius: 8px;
         padding: 15px;
-        background: #f8f9fa;
+        background: var(--bg-secondary);
       }
 
       .result-item {
@@ -164,7 +165,7 @@
         border: 1px solid #dee2e6;
         border-radius: 8px;
         margin-bottom: 10px;
-        background: white;
+        background: var(--bg-primary);
         transition: all 0.3s ease;
       }
 
@@ -175,7 +176,7 @@
 
       .result-title {
         font-weight: bold;
-        color: #2c3e50;
+        color: var(--text-primary);
         margin-bottom: 5px;
       }
 
@@ -192,7 +193,7 @@
       .download-progress {
         width: 100%;
         height: 20px;
-        background: #ecf0f1;
+        background: var(--border-color);
         border-radius: 10px;
         overflow: hidden;
         margin: 10px 0;
@@ -271,7 +272,7 @@
       }
 
       .download-category-summary {
-        background: #f8f9fa;
+        background: var(--bg-secondary);
         border-radius: 8px;
         padding: 15px;
         margin-bottom: 20px;
@@ -340,7 +341,7 @@
       }
 
       .modal-content {
-        background: white;
+        background: var(--bg-primary);
         border-radius: 12px;
         width: min(800px, 90%);
         max-height: 90%;
@@ -349,7 +350,7 @@
 
       .modal-header {
         padding: 20px;
-        border-bottom: 1px solid #ecf0f1;
+        border-bottom: 1px solid var(--border-color);
         display: flex;
         justify-content: space-between;
         align-items: center;
@@ -376,7 +377,7 @@
 
       .modal-footer {
         padding: 20px;
-        border-top: 1px solid #ecf0f1;
+        border-top: 1px solid var(--border-color);
         text-align: right;
       }
     </style>

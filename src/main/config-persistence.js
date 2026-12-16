@@ -107,11 +107,17 @@ class ConfigStore {
   }
 
   readGeneralSettings() {
-    return readConfigFileIfPresent(this.paths.generalSettings) || {};
+    return (
+      readConfigFileIfPresent(this.paths.generalSettings) ??
+      readConfigFileIfPresent(this.paths.main)?.generalSettings ??
+      {}
+    );
   }
 
-  readWorkspaceStyle() {
-    return this.readGeneralSettings().uiStyle || readConfigFileIfPresent(this.paths.main)?.generalSettings?.uiStyle;
+  persistAppearance(appearance) {
+    const current = this.readGeneralSettings();
+    fs.mkdirSync(this.dir, { recursive: true });
+    writeJsonFile(this.paths.generalSettings, { ...current, ...appearance, themeMode: 'light' });
   }
 
   persistLanguage(language) {

@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script src="renderer/modules/ThemeManager.js" data-theme-window></script>
     <title data-i18n-copy>Resource Manager - CodeXomics</title>
     <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <style>
@@ -10,13 +11,13 @@
         font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
         margin: 0;
         padding: 0;
-        background-color: #f5f6fa;
-        color: #2c3e50;
+        background-color: var(--bg-secondary);
+        color: var(--text-primary);
       }
 
       .header {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        color: white;
+        background: var(--header-gradient);
+        color: var(--chrome-text);
         padding: 20px 30px;
         box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
       }
@@ -40,20 +41,20 @@
 
       .sidebar {
         width: 250px;
-        background: white;
-        border-right: 1px solid #e1e8ed;
+        background: var(--bg-primary);
+        border-right: 1px solid var(--border-color);
         overflow-y: auto;
       }
 
       .sidebar-section {
-        border-bottom: 1px solid #e1e8ed;
+        border-bottom: 1px solid var(--border-color);
       }
 
       .sidebar-header {
         padding: 15px 20px;
-        background: #f8f9fa;
+        background: var(--bg-secondary);
         font-weight: 600;
-        border-bottom: 1px solid #e1e8ed;
+        border-bottom: 1px solid var(--border-color);
         cursor: pointer;
         display: flex;
         justify-content: space-between;
@@ -61,7 +62,7 @@
       }
 
       .sidebar-header:hover {
-        background: #e9ecef;
+        background: var(--bg-tertiary);
       }
 
       .sidebar-content {
@@ -83,14 +84,14 @@
       }
 
       .sidebar-item:hover {
-        background: #f8f9fa;
-        border-left-color: #007bff;
+        background: var(--bg-secondary);
+        border-left-color: var(--primary-color);
       }
 
       .sidebar-item.active {
         background: #e3f2fd;
-        border-left-color: #007bff;
-        color: #007bff;
+        border-left-color: var(--primary-color);
+        color: var(--primary-color);
       }
 
       .content-area {
@@ -104,7 +105,7 @@
         justify-content: space-between;
         align-items: center;
         margin-bottom: 20px;
-        background: white;
+        background: var(--bg-primary);
         padding: 15px 20px;
         border-radius: 8px;
         box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
@@ -134,12 +135,12 @@
       }
 
       .btn-primary {
-        background: #007bff;
+        background: var(--primary-color);
         color: white;
       }
 
       .btn-primary:hover {
-        background: #0056b3;
+        background: var(--primary-hover);
       }
 
       .btn-secondary {
@@ -175,7 +176,7 @@
       }
 
       .resource-card {
-        background: white;
+        background: var(--bg-primary);
         border-radius: 8px;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
         overflow: hidden;
@@ -191,14 +192,14 @@
 
       .resource-header {
         padding: 15px 20px;
-        border-bottom: 1px solid #e1e8ed;
+        border-bottom: 1px solid var(--border-color);
         display: flex;
         justify-content: space-between;
         align-items: center;
       }
 
       .resource-type {
-        background: #007bff;
+        background: var(--primary-color);
         color: white;
         padding: 4px 8px;
         border-radius: 12px;
@@ -230,8 +231,8 @@
         display: flex;
         gap: 8px;
         padding: 15px 20px;
-        background: #f8f9fa;
-        border-top: 1px solid #e1e8ed;
+        background: var(--bg-secondary);
+        border-top: 1px solid var(--border-color);
       }
 
       .resource-actions .btn {
@@ -286,14 +287,14 @@
       }
 
       .resource-list {
-        background: white;
+        background: var(--bg-primary);
         border-radius: 8px;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
       }
 
       .resource-list-item {
         padding: 15px 20px;
-        border-bottom: 1px solid #e1e8ed;
+        border-bottom: 1px solid var(--border-color);
         display: flex;
         align-items: center;
         gap: 15px;
@@ -304,7 +305,7 @@
       }
 
       .resource-list-item:hover {
-        background: #f8f9fa;
+        background: var(--bg-secondary);
       }
 
       .resource-icon {
@@ -322,7 +323,7 @@
         background: #28a745;
       }
       .icon-gff {
-        background: #007bff;
+        background: var(--primary-color);
       }
       .icon-vcf {
         background: #dc3545;
@@ -343,7 +344,7 @@
 
       .resource-name {
         font-weight: 600;
-        color: #2c3e50;
+        color: var(--text-primary);
         margin-bottom: 5px;
       }
 
@@ -376,7 +377,7 @@
       }
 
       .modal-content {
-        background: white;
+        background: var(--bg-primary);
         margin: 5% auto;
         padding: 0;
         border-radius: 8px;
@@ -388,7 +389,7 @@
 
       .modal-header {
         padding: 20px;
-        border-bottom: 1px solid #e1e8ed;
+        border-bottom: 1px solid var(--border-color);
         display: flex;
         justify-content: space-between;
         align-items: center;
@@ -400,7 +401,7 @@
 
       .modal-footer {
         padding: 20px;
-        border-top: 1px solid #e1e8ed;
+        border-top: 1px solid var(--border-color);
         display: flex;
         justify-content: flex-end;
         gap: 10px;
@@ -415,7 +416,7 @@
       }
 
       .close:hover {
-        color: #2c3e50;
+        color: var(--text-primary);
       }
     </style>
     <link rel="stylesheet" href="renderer/css/text-selection.css" />

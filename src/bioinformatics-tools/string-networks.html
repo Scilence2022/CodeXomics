@@ -14,10 +14,11 @@
         this.src = 'https://cdn.jsdelivr.net/npm/cytoscape@3.23.0/dist/cytoscape.min.js';
       "
     ></script>
+    <script src="../renderer/modules/ThemeManager.js" data-theme-window></script>
     <style>
       :root {
         --primary-color: #ff6b35;
-        --secondary-color: #f7931e;
+        --tool-secondary: var(--primary-hover, #f7931e);
         --success-color: #4caf50;
         --warning-color: #ff9800;
         --danger-color: #f44336;
@@ -44,8 +45,8 @@
       }
 
       .app-header {
-        background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-        color: white;
+        background: var(--header-gradient);
+        color: var(--chrome-text);
         padding: 20px;
         box-shadow: var(--shadow);
       }
@@ -66,7 +67,7 @@
 
       .app-title i {
         font-size: 2rem;
-        background: rgba(255, 255, 255, 0.2);
+        background: var(--chrome-control);
         padding: 10px;
         border-radius: var(--radius);
       }
@@ -83,9 +84,9 @@
       }
 
       .header-btn {
-        background: rgba(255, 255, 255, 0.2);
-        border: 1px solid rgba(255, 255, 255, 0.3);
-        color: white;
+        background: var(--chrome-control);
+        border: 1px solid var(--chrome-border);
+        color: var(--chrome-text);
         padding: 8px 16px;
         border-radius: var(--radius);
         cursor: pointer;
@@ -97,7 +98,7 @@
       }
 
       .header-btn:hover {
-        background: rgba(255, 255, 255, 0.3);
+        background: var(--chrome-control-hover);
         transform: translateY(-2px);
       }
 
@@ -171,7 +172,7 @@
 
       .form-control:focus {
         outline: none;
-        border-color: var(--secondary-color);
+        border-color: var(--tool-secondary);
         box-shadow: 0 0 0 2px rgba(247, 147, 30, 0.2);
       }
 
@@ -189,7 +190,7 @@
       }
 
       .btn-primary {
-        background: var(--secondary-color);
+        background: var(--tool-secondary);
         color: white;
       }
 

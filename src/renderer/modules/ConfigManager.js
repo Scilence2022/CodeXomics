@@ -370,7 +370,7 @@ class ConfigManager {
       generalSettings: {
         themeMode: 'light',
         uiStyle: 'midnight',
-        accentColor: '#0891b2',
+        accentColor: null,
         fontSize: 'medium',
         fontFamily: 'system',
         sequenceFont: 'monaco',
@@ -1303,6 +1303,15 @@ class ConfigManager {
     } catch (error) {
       console.error('Error getting config value:', error);
       return defaultValue;
+    }
+  }
+
+  /** Update the cached appearance after a change in any genome window. */
+  rememberAppearance(appearance, persisted) {
+    const settings = { ...appearance, themeMode: 'light' };
+    Object.assign(this.config.generalSettings, settings);
+    if (persisted && this.persistedView?.generalSettings) {
+      Object.assign(this.persistedView.generalSettings, settings);
     }
   }
 

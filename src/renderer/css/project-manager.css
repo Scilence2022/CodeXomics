@@ -1,13 +1,13 @@
 /* Standalone Project Manager. ThemeManager supplies the palette through sync-theme. */
 :root {
-  --pm-surface: #fff;
-  --pm-bg-light: #f6f8fb;
-  --pm-bg-hover: #eaf0f6;
-  --pm-text: #1b293d;
-  --pm-text-secondary: #58697e;
-  --pm-border: #dfe5ed;
-  --pm-border-strong: #c8d2de;
-  --pm-active: #2464d6;
+  --pm-surface: var(--bg-primary, #fff);
+  --pm-bg-light: var(--bg-secondary, #f6f8fb);
+  --pm-bg-hover: var(--bg-tertiary, #eaf0f6);
+  --pm-text: var(--text-primary, #1b293d);
+  --pm-text-secondary: var(--text-secondary, #58697e);
+  --pm-border: var(--border-color, #dfe5ed);
+  --pm-border-strong: var(--border-hover, #c8d2de);
+  --pm-active: var(--primary-color, #2464d6);
   --pm-accent: color-mix(in srgb, var(--pm-active) 83%, var(--pm-text));
   --pm-tint: color-mix(in srgb, var(--pm-active) 11%, var(--pm-surface));
   --pm-success: light-dark(#17845d, #50d4a7);

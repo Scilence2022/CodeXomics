@@ -536,7 +536,7 @@ class GenomeBrowser {
 
       // Initialize ThemeManager then GeneralSettingsManager sequentially.
       // Both await ConfigManager.waitForInit() internally, ensuring config is loaded.
-      // GeneralSettingsManager.applySettings() calls applyUIStyle() which needs ThemeManager ready.
+      // The settings controls must reflect the shared appearance before they are initialized.
       const initSequence = async () => {
         // 1. ThemeManager must be ready before GeneralSettingsManager applies UI style
         if (this.themeManager) {
@@ -2349,50 +2349,6 @@ class GenomeBrowser {
         // Use the existing notification system
         this.showNotification(`${title}: ${message}`, type);
       }
-    });
-
-    // Theme sync: respond to PM window requesting current theme
-    ipcRenderer.on('request-theme-for-pm', () => {
-      const themeManager = window.themeManager;
-      if (themeManager) {
-        const style = themeManager.getCurrentStyle();
-        const preset = themeManager.stylePresets[style];
-        const themeData = {
-          style: style,
-          variables: preset.variables,
-          darkVariables: {},
-          isDark: false,
-        };
-        try {
-          localStorage.setItem('_globalThemeData', JSON.stringify(themeData));
-        } catch (e) {
-          console.warn('Failed to save global theme data to localStorage');
-        }
-        // Send to PM window via IPC (use ipcRenderer directly - main window has nodeIntegration:true)
-        ipcRenderer.invoke('broadcast-theme-to-pm', themeData).catch(err => {
-          console.warn('[ThemeSync] Failed to broadcast theme to PM:', err.message);
-        });
-      }
-    });
-
-    // Listen for style changes and broadcast to PM window
-    window.addEventListener('uiStyleChanged', event => {
-      const { style, preset } = event.detail;
-      const themeData = {
-        style: style,
-        variables: preset.variables,
-        darkVariables: {},
-        isDark: false,
-      };
-      try {
-        localStorage.setItem('_globalThemeData', JSON.stringify(themeData));
-      } catch (e) {
-        console.warn('Failed to save global theme data to localStorage');
-      }
-      // Use ipcRenderer directly - main window has nodeIntegration:true, no preload.js
-      ipcRenderer.invoke('broadcast-theme-to-pm', themeData).catch(err => {
-        console.warn('[ThemeSync] Failed to broadcast theme to PM:', err.message);
-      });
     });
   }
 

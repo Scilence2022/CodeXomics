@@ -327,7 +327,7 @@ function createMCPServerManagerWindow() {
     }
   });
 
-  // Send initial status and request theme
+  // Send initial status
   mcpServerManagerWindow.webContents.on('did-finish-load', () => {
     const settings = loadMCPServerSettings();
     mcpServerManagerWindow.webContents.send('mcp-server-status-update', {
@@ -337,12 +337,6 @@ function createMCPServerManagerWindow() {
       wsPort: getUnifiedServerStatus() === 'running' ? settings.wsPort : null,
       connectedClients: getUnifiedMCPServer() ? getUnifiedMCPServer().getConnectedClientsCount() : 0,
     });
-
-    // Request current theme from main renderer
-    const targetWindow = getMainGenomeTarget();
-    if (targetWindow && !targetWindow.isDestroyed()) {
-      targetWindow.webContents.send('request-theme-for-pm');
-    }
   });
 }
 
