@@ -2788,7 +2788,7 @@ class PlasmidView {
       this.engine.arcPath(start0, span, length, r, cx, cy, this.rotationDeg)
     );
     const arcPath = arcs.join(' ');
-    const boundHalfLength = this.selectionStyle === 'minimal' ? 6 : 9;
+    const boundHalfLength = this.selectionStyle === 'minimal' ? 7.5 : 9;
     const bounds = ranges.flatMap(({ start0, span }) =>
       span >= length
         ? []

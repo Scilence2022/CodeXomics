@@ -1228,13 +1228,13 @@ describe('Plasmid view', () => {
   it('switches between solid and minimal selection styles and saves the preference', async () => {
     const css = readFileSync(require.resolve('../../src/renderer/css/plasmid-view.css'), 'utf8');
     expect(css).toMatch(
-      /\.plasmid-selection-overlay\[data-selection-style='minimal'\] \.plasmid-selection-halo\s*\{[^}]*stroke:\s*#bfdbfe;[^}]*stroke-width:\s*12;/
+      /\.plasmid-selection-overlay\[data-selection-style='minimal'\] \.plasmid-selection-halo\s*\{[^}]*stroke:\s*#3b82f6;[^}]*stroke-width:\s*12;[^}]*stroke-opacity:\s*0\.32;/
     );
     expect(css).toMatch(
       /\.plasmid-selection-overlay\[data-selection-style='minimal'\] \.plasmid-selection\s*\{[^}]*display:\s*none;/
     );
     expect(css).toMatch(
-      /\.plasmid-selection-overlay\[data-selection-style='minimal'\] \.plasmid-selection-bounds\s*\{[^}]*stroke:\s*#1e3a8a;[^}]*stroke-width:\s*0\.9;/
+      /\.plasmid-selection-overlay\[data-selection-style='minimal'\] \.plasmid-selection-bounds\s*\{[^}]*stroke:\s*#1e3a8a;[^}]*stroke-width:\s*1\.5;/
     );
 
     const browser = await parse(fixture);
@@ -1263,7 +1263,7 @@ describe('Plasmid view', () => {
     expect(styleSelect.value).toBe('minimal');
     expect(overlay.getAttribute('data-selection-style')).toBe('minimal');
     expect(bounds.getAttribute('d')).not.toBe(solidBounds);
-    expect(bounds.getAttribute('d').match(/M /g)).toHaveLength(2);
+    expect(bounds.getAttribute('d')).toBe([view._backboneTick(3, 7.5), view._backboneTick(10, 7.5)].join(' '));
     expect(el('plasmidSelectionHalo').getAttribute('d')).toBe(el('plasmidSelectionArc').getAttribute('d'));
     expect(browser.configManager.set).toHaveBeenLastCalledWith(
       'plasmidDisplay',
