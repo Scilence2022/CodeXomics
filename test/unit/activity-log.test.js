@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 describe('Activity Log', () => {
-  it('keeps only the latest 500 summaries per renderer and strips directory names', () => {
+  it('limits in-memory fallback to 500 summaries and strips directory names', () => {
     const log = new ActivityLog();
     for (let i = 0; i < 501; i++) log.file('/private/' + i, 'success');
     log.file('C:\\private\\test.gbk', 'warning');
@@ -63,6 +63,7 @@ describe('Activity Log', () => {
     const log = new ActivityLog();
     document.getElementById('activityLogBtn').click();
     expect(log.list.textContent).toContain('暂无活动');
+    expect(dialog.querySelector('[role="alert"]').hidden).toBe(false);
     log.file('/private/<img>.gbk', 'failed');
     log.file('another.gbk', 'success');
     log.record('edit', 'success', { total: 2 });

@@ -1,4 +1,4 @@
-// One instance per genome renderer. Keep only summaries, never raw requests or results.
+// One local history shared by all genome renderers. Keep only summaries, never raw requests or results.
 class ActivityLog {
   static limit = 500;
   entries = [];
@@ -6,6 +6,18 @@ class ActivityLog {
   constructor() {
     this.dialog = document.getElementById('activityLogDialog');
     if (!this.dialog) return;
+    try {
+      if (!window.indexedDB) throw new Error('IndexedDB unavailable');
+      this.channel = new BroadcastChannel('codexomics-activity');
+      this.database = this.openDatabase();
+      this.channel.onmessage = event => {
+        if (this.dialog.open || event.data === 'clear') this.sync('read');
+        else this.stale = true;
+      };
+      this.ready = this.sync('read');
+    } catch {
+      this.storageFailed = true;
+    }
     const find = selector => this.dialog.querySelector(selector);
     this.search = find('input');
     this.category = find('#activityCategory');
@@ -14,15 +26,23 @@ class ActivityLog {
     this.exportButton = find('#activityExport');
     this.clearButton = find('#activityClear');
     document.getElementById('activityLogBtn').addEventListener('click', () => {
+      if (this.stale) {
+        this.stale = false;
+        this.sync('read');
+      }
       this.render();
       this.dialog.showModal();
       this.search.focus();
     });
     this.dialog.addEventListener('input', () => this.render());
     find('#activityClose').addEventListener('click', () => this.dialog.close());
-    this.clearButton.addEventListener('click', () => {
+    this.clearButton.addEventListener('click', async () => {
       if (!window.confirm(this.t('confirm'))) return;
-      this.entries = [];
+      if (this.database) {
+        if (!(await this.sync('clear'))) return;
+      } else {
+        this.entries = [];
+      }
       this.search.value = this.category.value = this.status.value = '';
       this.render();
     });
@@ -36,9 +56,68 @@ class ActivityLog {
     return window.i18nManager.t('common:activity.' + key, values);
   }
 
-  record(category, status, detail) {
-    this.entries.unshift({ time: new Date().toISOString(), category, status, detail });
+  openDatabase() {
+    return new Promise((resolve, reject) => {
+      const request = window.indexedDB.open('codexomics-activity', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('events', { autoIncrement: true });
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  // IndexedDB serializes writes across tabs. Read the updated snapshot inside
+  // the same transaction so a stale renderer never writes back its own list.
+  async sync(operation, entry) {
+    try {
+      const db = await this.database;
+      const entries = await new Promise((resolve, reject) => {
+        const tx = db.transaction('events', operation === 'read' ? 'readonly' : 'readwrite');
+        const store = tx.objectStore('events');
+        let snapshot;
+        const read = () => {
+          snapshot = store.getAll();
+        };
+        tx.oncomplete = () => resolve(snapshot.result.reverse());
+        tx.onabort = () => reject(tx.error);
+        if (operation === 'append') {
+          const added = store.add(entry);
+          added.onsuccess = () => {
+            const cutoff = added.result - ActivityLog.limit;
+            if (cutoff > 0) store.delete(IDBKeyRange.upperBound(cutoff));
+            read();
+          };
+        } else {
+          if (operation === 'clear') store.clear();
+          read();
+        }
+      });
+      this.entries = entries;
+      this.storageFailed = false;
+      if (operation !== 'read') this.channel.postMessage(operation);
+      return true;
+    } catch (error) {
+      console.warn('Activity log storage unavailable', error);
+      this.storageFailed = true;
+      if (entry) this.addInMemory(entry);
+      return false;
+    } finally {
+      this.scheduleRender();
+    }
+  }
+
+  addInMemory(entry) {
+    this.entries.unshift(entry);
     if (this.entries.length > ActivityLog.limit) this.entries.pop();
+  }
+
+  record(category, status, detail) {
+    const entry = { time: new Date().toISOString(), category, status, detail };
+    if (this.database) return this.sync('append', entry);
+    this.addInMemory(entry);
+    this.scheduleRender();
+  }
+
+  scheduleRender() {
     // Rendering must never affect the outcome of a file or tool operation.
     if (this.dialog?.open && !this.pendingRender) {
       this.pendingRender = requestAnimationFrame(() => {
@@ -73,6 +152,7 @@ class ActivityLog {
   }
 
   render() {
+    this.dialog.querySelector('[role="alert"]').hidden = !this.storageFailed;
     const visible = this.visibleEntries();
     this.exportButton.disabled = !visible.length;
     this.clearButton.disabled = !this.entries.length;

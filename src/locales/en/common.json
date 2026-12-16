@@ -1,8 +1,9 @@
 {
   "activity": {
     "title": "Activity Log",
-    "hint": "Latest 500 events in this tab. History resets on reload or close.",
+    "hint": "The latest 500 events across all tabs are saved locally, including after restart.",
     "search": "Search details",
+    "storageError": "Local storage unavailable. Changes may not be saved.",
     "categories": "All activities",
     "statuses": "All outcomes",
     "import": "Import",
@@ -16,11 +17,11 @@
     "requested": "Requested",
     "summary": "Batch of {{total}} edits",
     "count": "{{shown}} of {{total}}",
-    "empty": "No activity in this tab yet.",
+    "empty": "No activity yet.",
     "noMatch": "No matching activity.",
     "download": "Export filtered JSON",
     "clear": "Clear all",
-    "confirm": "Clear all activity in this tab, including hidden entries? This cannot be undone.",
+    "confirm": "Delete all saved activity across all tabs, including hidden entries? This cannot be undone.",
     "close": "Close"
   },
   "app": {

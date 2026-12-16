@@ -3091,7 +3091,8 @@
         <h3 id="activityTitle" data-i18n="common:activity.title">Activity Log</h3>
         <button id="activityClose" class="btn" aria-label="Close" data-i18n-aria-label="common:activity.close">&times;</button>
       </header>
-      <p data-i18n="common:activity.hint">Latest 500 events in this tab. History resets on reload or close.</p>
+      <p data-i18n="common:activity.hint">The latest 500 events across all tabs are saved locally, including after restart.</p>
+      <p role="alert" hidden data-i18n="common:activity.storageError">Local storage unavailable. Changes may not be saved.</p>
       <div>
         <input type="search" placeholder="Search details" aria-label="Search details" data-i18n-placeholder="common:activity.search" data-i18n-aria-label="common:activity.search" />
         <select id="activityCategory" aria-label="All activities" data-i18n-aria-label="common:activity.categories">
