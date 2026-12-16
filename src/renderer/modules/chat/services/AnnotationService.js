@@ -46,12 +46,13 @@ const GENE_ANNOTATION_TYPE_PRIORITY = Object.freeze({
  * AnnotationService - Handles annotation-related operations extracted from ChatManager
  */
 class AnnotationService {
-  constructor(app, chatManager) {
+  constructor(app, chatManager, { memoryOnly = false } = {}) {
+    this.memoryOnly = memoryOnly;
     this.app = app;
     this.chatManager = chatManager;
     this.changeSetService =
       typeof window.AnnotationChangeSetService === 'function'
-        ? new window.AnnotationChangeSetService(app, chatManager, this)
+        ? new window.AnnotationChangeSetService(app, chatManager, this, { memoryOnly })
         : null;
   }
 
@@ -62,7 +63,9 @@ class AnnotationService {
 
   _getChangeSetService() {
     if (!this.changeSetService && typeof window.AnnotationChangeSetService === 'function') {
-      this.changeSetService = new window.AnnotationChangeSetService(this.app, this.chatManager, this);
+      this.changeSetService = new window.AnnotationChangeSetService(this.app, this.chatManager, this, {
+        memoryOnly: this.memoryOnly,
+      });
     }
     if (!this.changeSetService) {
       throw new Error('Annotation ChangeSet service is unavailable');

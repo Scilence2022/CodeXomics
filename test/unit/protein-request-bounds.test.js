@@ -94,6 +94,17 @@ describe('ProteinService.fetchBounded', () => {
       body: { a: 1 },
     });
   });
+
+  it('queries all InterPro entry types without a type filter and handles an empty response', async () => {
+    const service = new ProteinService({}, {});
+    globalThis.fetch = vi.fn(async () => ({ ...text(''), status: 204 }));
+    await expect(
+      service.searchInterproEntry({ search_term: 'beta-galactosidase', entry_type: 'all' })
+    ).resolves.toMatchObject({ success: true, count: 0, results: [] });
+    const query = new URL(globalThis.fetch.mock.calls[0][0]).searchParams;
+    expect(query.get('search')).toBe('beta-galactosidase');
+    expect(query.has('type')).toBe(false);
+  });
 });
 
 describe('analyze_interpro_domains finishes within its declared timeout', () => {

@@ -37,7 +37,7 @@ class ToolCallReview {
       const permitted = mixedWithProhibition ? chat.getSequentialActionRequirements(originalMessage).requirements : [];
       const suppressedToolCalls = [];
       toolCalls = toolCalls.filter(toolCall => {
-        if (chat.isReadOnlyToolForInformationalRequest(toolCall.tool_name)) return true;
+        if (chat.isReadOnlyToolForInformationalRequest(toolCall.tool_name, toolCall.parameters)) return true;
         if (
           actionRequested &&
           (!mixedWithProhibition ||
@@ -251,7 +251,9 @@ class ToolCallReview {
       (responseAnalysis?.invalidToolCalls || []).length > 0
     );
   }
-  static isReadOnlyToolForInformationalRequest(chat, toolName) {
+  static isReadOnlyToolForInformationalRequest(chat, toolName, parameters) {
+    if (toolName === 'manage_project') return parameters?.action === 'describe_actions';
+
     const readOnlyPolicyNames = new Set(['search', 'analysis', 'state', 'external_api']);
     const readOnlyTools = new Set([
       'find_gene_by_name',

@@ -14,6 +14,34 @@ function loadBenchmarkStatistics() {
 }
 
 describe('BenchmarkStatistics dynamic tools analysis', () => {
+  it('excludes mode-dependent skips from failures and the pass-rate denominator', () => {
+    const BenchmarkStatistics = loadBenchmarkStatistics();
+    const statistics = new BenchmarkStatistics();
+    const testResults = [
+      {
+        testId: 'fixture_passed',
+        status: 'passed',
+        success: true,
+        score: 5,
+        maxScore: 5,
+        duration: 10,
+        errors: [],
+        warnings: [],
+        metrics: {},
+      },
+      { status: 'skipped', success: false, score: 0, maxScore: 5, duration: 0 },
+    ];
+    const stats = statistics.calculateSuiteStatistics(testResults);
+    expect(stats).toMatchObject({ totalTests: 1, passedTests: 1, failedTests: 0, skippedTests: 1, successRate: 100 });
+    expect(statistics.calculateOverallStatistics([{ testResults, stats }])).toMatchObject({
+      totalTests: 1,
+      passedTests: 1,
+      failedTests: 0,
+      skippedTests: 1,
+      overallSuccessRate: 100,
+    });
+  });
+
   it('summarizes dynamic tool counts and estimated token savings per prompt', () => {
     const BenchmarkStatistics = loadBenchmarkStatistics();
     const statistics = new BenchmarkStatistics();

@@ -984,7 +984,7 @@ class BenchmarkReportGenerator {
   }
 
   generateScoreDistributionChart(benchmarkResults) {
-    const allTests = this.extractAllTestResults(benchmarkResults);
+    const allTests = this.getScoredTests(benchmarkResults);
     const buckets = [
       { label: '0-20%', min: 0, max: 20, count: 0 },
       { label: '21-40%', min: 20.0001, max: 40, count: 0 },
@@ -1010,7 +1010,7 @@ class BenchmarkReportGenerator {
   }
 
   generatePerformanceChart(benchmarkResults) {
-    const allTests = this.extractAllTestResults(benchmarkResults);
+    const allTests = this.getScoredTests(benchmarkResults);
     const labels = allTests.map(t => t.testId || t.testName || 'test');
     const durations = allTests.map(t => Number(t.duration) || 0);
     return {
@@ -1040,7 +1040,7 @@ class BenchmarkReportGenerator {
   }
 
   generateTrendChart(benchmarkResults) {
-    const allTests = this.extractAllTestResults(benchmarkResults);
+    const allTests = this.getScoredTests(benchmarkResults);
     const labels = allTests.map((_, idx) => `#${idx + 1}`);
     const scores = allTests.map(t => {
       const maxScore = Number(t.maxScore) || 0;
@@ -1070,7 +1070,7 @@ class BenchmarkReportGenerator {
   }
 
   generateComplexityAnalysisChart(benchmarkResults) {
-    const allTests = this.extractAllTestResults(benchmarkResults);
+    const allTests = this.getScoredTests(benchmarkResults);
     const points = allTests.map(t => {
       const maxScore = Number(t.maxScore) || 0;
       return {
@@ -1123,6 +1123,10 @@ class BenchmarkReportGenerator {
     };
   }
 
+  getScoredTests(benchmarkResults) {
+    return this.extractAllTestResults(benchmarkResults).filter(test => test.status !== 'skipped');
+  }
+
   extractAllTestResults(benchmarkResults) {
     const allResults = [];
     for (const suite of benchmarkResults?.testSuiteResults || []) {
@@ -1132,7 +1136,7 @@ class BenchmarkReportGenerator {
   }
 
   calculateResponseTimePercentiles(benchmarkResults) {
-    const times = this.extractAllTestResults(benchmarkResults)
+    const times = this.getScoredTests(benchmarkResults)
       .map(t => Number(t.metrics?.responseTime || t.duration || 0))
       .filter(v => Number.isFinite(v) && v > 0)
       .sort((a, b) => a - b);
@@ -1156,7 +1160,7 @@ class BenchmarkReportGenerator {
   }
 
   identifyPerformanceOutliers(benchmarkResults) {
-    const tests = this.extractAllTestResults(benchmarkResults);
+    const tests = this.getScoredTests(benchmarkResults);
     const durations = tests.map(t => Number(t.duration) || 0).filter(v => v > 0);
     if (durations.length < 3) return [];
     const mean = durations.reduce((sum, v) => sum + v, 0) / durations.length;
@@ -1187,7 +1191,7 @@ class BenchmarkReportGenerator {
   }
 
   analyzeScalability(benchmarkResults) {
-    const tests = this.extractAllTestResults(benchmarkResults);
+    const tests = this.getScoredTests(benchmarkResults);
     const totalDurationSec = (benchmarkResults?.duration || 0) / 1000;
     return {
       totalTests: tests.length,
@@ -1240,7 +1244,7 @@ class BenchmarkReportGenerator {
   }
 
   analyzeErrorRecovery(benchmarkResults) {
-    const tests = this.extractAllTestResults(benchmarkResults);
+    const tests = this.getScoredTests(benchmarkResults);
     const failedWithPartial = tests.filter(
       t => !t.success && (t.llmInteractionDataSummary?.functionCallCount > 0 || t.actualResult?.tool_name)
     ).length;
@@ -1597,6 +1601,7 @@ class BenchmarkReportGenerator {
       benchmarkResults.testSuiteResults.forEach(suiteResult => {
         if (suiteResult.testResults) {
           suiteResult.testResults.forEach(testResult => {
+            if (testResult.status === 'skipped') return;
             if (testResult.llmInteractionData) {
               const interaction = {
                 ...testResult.llmInteractionData,

@@ -1,5 +1,5 @@
 /* eslint-disable no-new-func */
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 
@@ -367,32 +367,63 @@ describe('AutomaticSimpleSuite', () => {
       }
     });
 
-    it('isolates annotations and cleans up benchmark ChangeSets', async () => {
-      const deletedChangeSets = [];
+    it.each(['finish', 'abort'])('discards annotation proposals without a curator dialog on %s', async mode => {
+      for (const name of ['AnnotationChangeSetService', 'AnnotationService', 'ToolExecutionService']) {
+        const source = fs.readFileSync(
+          path.join(process.cwd(), 'src/renderer/modules/chat/services', name + '.js'),
+          'utf8'
+        );
+        new Function('window', source)(window);
+      }
       const existing = { id: 'lacZ', type: 'gene', qualifiers: { gene: 'lacZ' } };
-      const app = { currentChromosome: 'U00096', currentAnnotations: { U00096: [existing] }, renderTracks() {} };
-      const chatManager = {
-        app,
-        services: {
-          annotation: {
-            async deleteAnnotationChangeset({ changeSetId }) {
-              deletedChangeSets.push(changeSetId);
-            },
-          },
-        },
-        getLastExecutionData: () => ({
-          toolResults: [{ result: { changeSet: { id: 'cs-bench-1' } } }],
-        }),
+      const original = { U00096: [existing] };
+      const app = {
+        loadedGenomePath: '/tmp/test.gbk',
+        currentChromosome: 'U00096',
+        currentAnnotations: original,
+        userDefinedFeatures: { U00096: [] },
+        sidecarManager: { get: vi.fn(async () => ({})), setAndForceSave: vi.fn() },
+        confirmAnnotationChangeSet: vi.fn(),
       };
+      const chatManager = { app, benchmarkAutomationActive: true, services: { file: {} } };
+      const live = new window.AnnotationService(app, chatManager);
+      chatManager.services.annotation = live;
+      const executor = new window.ToolExecutionService(app, chatManager);
+      const controller = new AbortController();
       const cleanups = [];
       await suite.prepareAnnotations(
-        { chatManager, deferCleanup: fn => cleanups.push(fn) },
+        { chatManager, deferCleanup: fn => cleanups.push(fn), signal: controller.signal },
         { seed: { name: 'fakG', type: 'gene', start: 500000, end: 501500 } }
       );
-      expect(app.currentAnnotations.U00096.some(a => a.qualifiers?.gene === 'fakG')).toBe(true);
+      app.userDefinedFeatures.U00096.push({ id: 'temporary' });
+      const proposal = await executor.execute('update_annotation', { identifier: 'fakG', updates: { note: 'test' } });
+      expect(proposal).toMatchObject({ success: true, applied: false, changeSet: { status: 'awaiting_approval' } });
+      const bulk = await executor.execute('bulk_update_annotations', {
+        updates: [{ identifier: 'fakG', updates: { note: 'bulk test' } }],
+      });
+      expect(bulk).toMatchObject({
+        success: true,
+        applied: false,
+        changeSets: [{ changeSet: { status: 'awaiting_approval' } }],
+      });
+      const changeSetId = proposal.changeSet.id;
+      expect((await executor.execute('get_annotation_changeset', { changeSetId })).changeSet.id).toBe(changeSetId);
+      await expect(chatManager.benchmarkAnnotationService.deleteAnnotationChangeset({ changeSetId })).rejects.toThrow(
+        'durable'
+      );
+      chatManager.getLastExecutionData = () => ({ toolResults: [{ result: proposal }, { result: bulk }] });
+      if (mode === 'abort') controller.abort();
+      else await cleanups[0]();
+      expect(chatManager.benchmarkAnnotationService).toBeUndefined();
+      expect(app.currentAnnotations).toBe(original);
+      expect(original.U00096).toEqual([existing]);
+      expect(app.userDefinedFeatures.U00096).toEqual([]);
       await cleanups[0]();
-      expect(app.currentAnnotations.U00096).toEqual([existing]);
-      expect(deletedChangeSets).toEqual(['cs-bench-1']);
+      expect(app.confirmAnnotationChangeSet).not.toHaveBeenCalled();
+      expect(app.sidecarManager.get).not.toHaveBeenCalled();
+      expect(app.sidecarManager.setAndForceSave).not.toHaveBeenCalled();
+      expect(chatManager.services.annotation).toBe(live);
+      await expect(live.getAnnotationChangeset({ changeSetId })).rejects.toThrow('not found');
     });
 
     it('isolates saved view states and bookmarks and seeds restore targets', async () => {

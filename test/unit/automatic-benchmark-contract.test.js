@@ -408,11 +408,12 @@ describe('benchmark contracts against the current tool registry', () => {
   it('accepts the note or description field for an annotation update draft', () => {
     const test = suites.simple.getTests().find(test => test.id === 'annot_auto_05');
     const { identifier, updates } = test.expectedResult.parameters;
+    const operations = [{ op: 'addQualifier', field: 'note', value: updates.note }];
+    const result = { applied: false, changeSet: { status: 'awaiting_approval', operations } };
     for (const args of [
       { identifier, updates },
       { identifier, updates: { description: updates.note } },
     ]) {
-      const result = { applied: false, changeSet: { status: 'awaiting_approval' } };
       expect(evaluateRecordedCall(test, 'update_annotation', args, true, 'completion', result).success).toBe(true);
       expect(evaluateRecordedCall(test, 'update_annotation', args).success).toBe(false);
       expect(evaluateRecordedCall(test, 'update_annotation', args, false).success).toBe(false);
@@ -420,10 +421,33 @@ describe('benchmark contracts against the current tool registry', () => {
     expect(
       evaluateRecordedCall(test, 'update_annotation', { identifier, updates: { product: updates.note } }).success
     ).toBe(false);
-    const alreadyApplied = { applied: true, changeSet: { status: 'awaiting_approval' } };
+    const alreadyApplied = { ...result, applied: true };
     expect(
       evaluateRecordedCall(test, 'update_annotation', { identifier, updates }, true, 'completion', alreadyApplied)
         .success
+    ).toBe(false);
+    for (const args of [
+      { identifier, annotationProposal: { updates } },
+      { identifier, annotationProposal: { operations } },
+      { identifier, operations },
+    ]) {
+      expect(evaluateRecordedCall(test, 'create_annotation_changeset', args, true, 'completion', result).success).toBe(
+        true
+      );
+    }
+    const wrongNote = {
+      ...result,
+      changeSet: { ...result.changeSet, operations: [{ ...operations[0], value: 'Other note' }] },
+    };
+    expect(
+      evaluateRecordedCall(
+        test,
+        'create_annotation_changeset',
+        { identifier, operations },
+        true,
+        'completion',
+        wrongNote
+      ).success
     ).toBe(false);
   });
 
@@ -468,6 +492,21 @@ describe('benchmark contracts against the current tool registry', () => {
       expect(evaluateRecordedCall(test, 'advanced_uniprot_search', args, true, 'contract').success).toBe(true);
     }
     expect(score(test, { ...flat, reviewedOnly: false }).success).toBe(false);
+
+    const basic = {
+      search_query: flat.proteinName,
+      search_type: 'protein_name',
+      organism: flat.organism,
+      reviewed_only: true,
+    };
+    expect(evaluateRecordedCall(test, 'search_uniprot_database', basic).success).toBe(true);
+    expect(evaluateRecordedCall(test, 'search_uniprot_database', { ...basic, reviewed_only: false }).success).toBe(
+      false
+    );
+    expect(evaluateRecordedCall(test, 'search_uniprot_database', { ...basic, search_type: 'gene_name' }).success).toBe(
+      false
+    );
+    expect(evaluateRecordedCall(test, 'search_uniprot_database', basic, true, 'contract').success).toBe(false);
 
     const limited = {
       ...test,
@@ -578,6 +617,21 @@ describe('benchmark contracts against the current tool registry', () => {
     }).evaluate(test, { actualResult: { nativeFunctionCalls: calls } });
   }
 
+  it.each([
+    ['util_auto_01', 'download_internet_file'],
+    ['blast_auto_04', 'blast_search'],
+    ['edit_auto_07', 'execute_actions'],
+  ])('rejects missing arguments and redundant submissions for %s', (id, tool_name) => {
+    const test = suites.simple.getTests().find(item => item.id === id);
+    expect(test.assertCallOnly).toBe(true);
+    const args = test.expectedResult.parameters;
+    const parameters = Array.isArray(args) ? { ...args[0], blastType: 'blastn' } : args;
+    const call = { tool_name, parameters };
+    expect(score(test, [call], 'completion').success).toBe(true);
+    expect(score(test, [{ tool_name, parameters: {} }], 'completion').success).toBe(false);
+    expect(score(test, [call, call], 'completion').success).toBe(false);
+  });
+
   it('accepts the dedicated online tool and the equivalent singleton search argument', () => {
     const online = suites.simple.getTests().find(test => test.id === 'blast_auto_04');
     const { sequence } = online.expectedResult.parameters[0];
@@ -588,9 +642,11 @@ describe('benchmark contracts against the current tool registry', () => {
     );
 
     const interpro = suites.simple.getTests().find(test => test.id === 'db_auto_02');
-    const terms = [interpro.expectedResult.parameters.search_term];
+    expect(interpro.instruction).toContain('beta-galactosidase domains');
+    const terms = ['beta-galactosidase'];
     const match = parameters => score(interpro, [{ tool_name: 'search_interpro_entry', parameters }]).success;
     expect(match({ search_terms: terms })).toBe(true);
+    expect(match({ search_term: 'glycoside hydrolase' })).toBe(false);
     expect(match({ search_terms: terms, search_term: 'other' })).toBe(false);
   });
 

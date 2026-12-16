@@ -199,9 +199,22 @@ async function executeBenchmarkFixture(toolName, parameters, state) {
       return { ...result, featureId };
     }
     case 'update_annotation':
-      return { success: true, applied: false, changeSet: { status: 'awaiting_approval' } };
+    case 'create_annotation_changeset': {
+      const proposal = parameters.annotationProposal || {};
+      const operations =
+        parameters.operations ||
+        proposal.operations ||
+        Object.entries(proposal.updates || parameters.updates || {}).map(([field, value]) => ({
+          op: 'addQualifier',
+          field: field === 'description' ? 'note' : field,
+          value,
+        }));
+      return { success: true, applied: false, changeSet: { status: 'awaiting_approval', operations } };
+    }
     case 'bulk_update_annotations':
       return { success: true, applied: false, changeSets: [{ changeSet: { status: 'awaiting_approval' } }] };
+    case 'set_chatbox_layout':
+      return { success: true, new_state: parameters.mode };
     case 'add_task': {
       const result = buildContractToolResult(toolName, parameters);
       const id = result.id ?? result.task_id;

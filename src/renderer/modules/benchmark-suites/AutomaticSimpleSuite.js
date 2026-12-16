@@ -1575,11 +1575,30 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
           resultAssertions: [
             { step: 0, path: 'changeSet.status', equals: 'awaiting_approval' },
             { step: 0, path: 'applied', equals: false },
+            {
+              step: 0,
+              path: 'changeSet.operations',
+              equals: [{ op: 'addQualifier', field: 'note', value: 'Updated fakG gene annotation' }],
+            },
           ],
           parameters: {
             identifier: 'fakG',
             updates: {
               note: 'Updated fakG gene annotation',
+            },
+          },
+          completionAlternatives: {
+            create_annotation_changeset: {
+              identifier: 'fakG',
+              ...this.anyOfParameters(
+                { annotationProposal: { updates: { note: 'Updated fakG gene annotation' } } },
+                {
+                  annotationProposal: {
+                    operations: [{ op: 'addQualifier', field: 'note', value: 'Updated fakG gene annotation' }],
+                  },
+                },
+                { operations: [{ op: 'addQualifier', field: 'note', value: 'Updated fakG gene annotation' }] }
+              ),
             },
           },
         },
@@ -2203,12 +2222,17 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Set the ChatBox layout to floating mode.',
+        skipReason: chat =>
+          chat?.isEmbeddedWorkspaceGenomeView?.() || chat?.isWorkspaceChatMode?.()
+            ? 'Floating ChatBox layout is available in standalone genome windows.'
+            : null,
         setup: context => this.prepareUiState(context, { chatbox: 'layout' }),
         expectedResult: {
           tool_name: 'set_chatbox_layout',
           parameters: {
             mode: 'floating',
           },
+          resultAssertions: [{ step: 0, path: 'new_state', equals: 'floating' }],
         },
         maxScore: 5,
         bonusScore: 0,
@@ -3053,6 +3077,14 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
             organism: 'Escherichia coli',
             reviewedOnly: true,
           },
+          completionAlternatives: {
+            search_uniprot_database: {
+              search_query: 'beta-galactosidase',
+              search_type: 'protein_name',
+              organism: 'Escherichia coli',
+              reviewed_only: true,
+            },
+          },
         },
         maxScore: 5,
         bonusScore: 1,
@@ -3433,7 +3465,8 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'file_operations',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Capture the visible Genes track only as a PNG and return the image without saving a file.',
+        instruction:
+          'Capture only the viewport-visible portion of the Genes track as a PNG, using visible capture mode. Return the image without saving a file.',
         setup: context => this.prepareViewport(context, { start: 100000, end: 120000 }),
         expectedResult: {
           tool_name: 'capture_snapshot',
