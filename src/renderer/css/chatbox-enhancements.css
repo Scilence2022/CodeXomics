@@ -1229,6 +1229,7 @@
 /* "More" actions dropdown: icon-only trigger, menu opens upwards because the
    actions row sits at the bottom edge of the ChatBox. */
 #llmChatPanel .chat-more-menu-container {
+  margin-left: auto;
   position: relative;
 }
 
@@ -1237,14 +1238,18 @@
 }
 
 #llmChatPanel .chat-more-menu {
+  /* Override the fixed viewport positioning and mobile insets in components.css. */
+  position: absolute;
   top: auto;
   bottom: calc(100% + 4px);
-  left: auto;
-  right: 0;
-  min-width: 150px;
+  left: auto !important;
+  right: 0 !important;
+  min-width: 150px !important;
 }
 
 #llmChatPanel .chat-more-menu .dropdown-item {
+  width: 100%;
+  white-space: nowrap;
   color: var(--text-primary);
 }
 
