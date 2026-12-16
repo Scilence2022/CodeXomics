@@ -236,6 +236,7 @@ class GenomeBrowser {
       console.log('✅ SidecarManager initialized');
     }
 
+    this.activityLog = new window.ActivityLog();
     this.fileManager = new FileManager(this);
     this.trackRenderer = new TrackRenderer(this);
     this.navigationManager = new NavigationManager(this);

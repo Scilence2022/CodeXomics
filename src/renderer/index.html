@@ -3066,6 +3066,10 @@
           <span id="cursorStatus" style="display: none"></span>
         </div>
         <div class="status-right">
+          <button type="button" id="activityLogBtn" aria-haspopup="dialog" aria-controls="activityLogDialog">
+            <i class="fas fa-clock-rotate-left" aria-hidden="true"></i>
+            <span data-i18n="common:activity.title">Activity Log</span>
+          </button>
           <div
             class="mcp-server-toggle-container"
             title="CodeXomics MCP Server Connection"
@@ -3081,6 +3085,38 @@
         </div>
       </footer>
     </div>
+
+    <dialog id="activityLogDialog" aria-labelledby="activityTitle">
+      <header>
+        <h3 id="activityTitle" data-i18n="common:activity.title">Activity Log</h3>
+        <button id="activityClose" class="btn" aria-label="Close" data-i18n-aria-label="common:activity.close">&times;</button>
+      </header>
+      <p data-i18n="common:activity.hint">Latest 500 events in this tab. History resets on reload or close.</p>
+      <div>
+        <input type="search" placeholder="Search details" aria-label="Search details" data-i18n-placeholder="common:activity.search" data-i18n-aria-label="common:activity.search" />
+        <select id="activityCategory" aria-label="All activities" data-i18n-aria-label="common:activity.categories">
+          <option value="" data-i18n="common:activity.categories">All activities</option>
+          <option value="import" data-i18n="common:activity.import">Import</option>
+          <option value="export" data-i18n="common:activity.export">Export</option>
+          <option value="edit" data-i18n="common:activity.edit">Edits</option>
+          <option value="tool" data-i18n="common:activity.tool">Tool</option>
+        </select>
+        <select id="activityStatus" aria-label="All outcomes" data-i18n-aria-label="common:activity.statuses">
+          <option value="" data-i18n="common:activity.statuses">All outcomes</option>
+          <option value="success" data-i18n="common:activity.success">Succeeded</option>
+          <option value="warning" data-i18n="common:activity.warning">Warning</option>
+          <option value="failed" data-i18n="common:activity.failed">Failed</option>
+          <option value="cancelled" data-i18n="common:activity.cancelled">Cancelled</option>
+          <option value="requested" data-i18n="common:activity.requested">Requested</option>
+        </select>
+      </div>
+      <ol></ol>
+      <footer>
+        <output></output>
+        <button id="activityClear" class="btn" data-i18n="common:activity.clear">Clear all</button>
+        <button id="activityExport" class="btn btn-primary" data-i18n="common:activity.download">Export filtered JSON</button>
+      </footer>
+    </dialog>
 
     <!-- Modals -->
     <div id="searchModal" class="modal">
@@ -8925,6 +8961,7 @@ skills/
     <script defer src="modules/browser/SelectionControls.js"></script>
     <script defer src="modules/browser/McpStatusPanel.js"></script>
     <script defer src="modules/browser/TrackStateManager.js"></script>
+    <script defer src="modules/ActivityLog.js"></script>
     <script defer src="renderer-modular.js"></script>
   </body>
 </html>

@@ -113,24 +113,29 @@ class ToolExecutionService {
         ? this.chatManager.toolExecutionTracker
         : null;
       const executionId = tracker?.recordExecutionStart?.(toolName, parameters);
+      const log = this.chatManager?.benchmarkAutomationActive ? null : this.app?.activityLog;
+      let result;
+      try {
+        result = await this._dispatch(toolName, parameters, options);
+      } catch (error) {
+        const cancelled = error?.name === 'AbortError' || options.signal?.aborted;
+        log?.tool(toolName, options.executionContext, cancelled ? 'cancelled' : 'failed');
+        if (executionId) tracker.recordExecutionFailure?.(executionId, error);
+        throw error;
+      }
+      // Many tools report failure as a result instead of throwing.
+      const failed = result && typeof result === 'object' && result.success === false;
+      const cancelled = result?.status === 'cancelled' || result?.cancelled || result?.canceled;
+      const outcome = cancelled ? 'cancelled' : failed || result?.isError ? 'failed' : 'success';
+      log?.tool(toolName, options.executionContext, outcome);
       if (executionId) {
-        try {
-          const result = await this._dispatch(toolName, parameters, options);
-          // Most tools report failure by returning { success: false } rather than by
-          // throwing. Recording those as succeeded would erase the failure signal that
-          // consumers previously derived from the tool result itself.
-          if (result && typeof result === 'object' && result.success === false) {
-            tracker.recordExecutionFailure?.(executionId, new Error(result.error || `${toolName} reported failure`));
-          } else {
-            tracker.recordExecutionSuccess?.(executionId, result);
-          }
-          return result;
-        } catch (error) {
-          tracker.recordExecutionFailure?.(executionId, error);
-          throw error;
+        if (failed) {
+          tracker.recordExecutionFailure?.(executionId, new Error(result.error || `${toolName} reported failure`));
+        } else {
+          tracker.recordExecutionSuccess?.(executionId, result);
         }
       }
-      return await this._dispatch(toolName, parameters, options);
+      return result;
     } catch (error) {
       console.error(`[ToolExecutionService] Error executing tool: ${toolName}`, error);
       throw error;

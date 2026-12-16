@@ -647,6 +647,7 @@ class ExportManager {
     a.download = filename;
     document.body.appendChild(a);
     a.click();
+    this.genomeBrowser?.activityLog?.file(filename, 'requested', 'export');
     document.body.removeChild(a);
 
     URL.revokeObjectURL(url);

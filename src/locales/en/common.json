@@ -1,4 +1,28 @@
 {
+  "activity": {
+    "title": "Activity Log",
+    "hint": "Latest 500 events in this tab. History resets on reload or close.",
+    "search": "Search details",
+    "categories": "All activities",
+    "statuses": "All outcomes",
+    "import": "Import",
+    "export": "Export",
+    "edit": "Edits",
+    "tool": "Tool",
+    "success": "Succeeded",
+    "failed": "Failed",
+    "cancelled": "Cancelled",
+    "warning": "Warning",
+    "requested": "Requested",
+    "summary": "Batch of {{total}} edits",
+    "count": "{{shown}} of {{total}}",
+    "empty": "No activity in this tab yet.",
+    "noMatch": "No matching activity.",
+    "download": "Export filtered JSON",
+    "clear": "Clear all",
+    "confirm": "Clear all activity in this tab, including hidden entries? This cannot be undone.",
+    "close": "Close"
+  },
   "app": {
     "name": "CodeXomics",
     "welcome": "Welcome to CodeXomics",

@@ -858,3 +858,99 @@
 .overflow-y-auto {
   overflow-y: auto;
 }
+
+#activityLogBtn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+#activityLogBtn:hover {
+  color: var(--text-primary);
+}
+
+#activityLogDialog {
+  margin: auto;
+  width: min(800px, 92vw);
+  padding: 20px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+#activityLogDialog::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+
+#activityLogDialog :is(header, footer, div) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+#activityLogDialog :is(h3, output) {
+  margin: 0 auto 0 0;
+}
+
+#activityLogDialog :is(input, select) {
+  min-width: 0;
+  padding: 8px;
+  background: var(--bg-secondary);
+  color: inherit;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
+
+#activityLogDialog input {
+  flex: 1 1 160px;
+}
+
+#activityLogDialog ol {
+  height: min(45vh, 440px);
+  overflow: auto;
+  padding: 0;
+  border-block: 1px solid var(--border-color);
+  line-height: 2;
+}
+
+#activityLogDialog li {
+  display: grid;
+  grid-template-columns: 12em 5em 1fr auto;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 4px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+#activityLogDialog li + li {
+  border-top: 1px solid var(--border-color);
+}
+
+#activityLogDialog :is(time, p, output, b) {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+#activityLogDialog [data-status='failed'] b {
+  color: var(--error-color, #cf4545);
+}
+
+#activityLogDialog [data-status='success'] b {
+  color: var(--success-color, #21845c);
+}
+
+@media (max-width: 680px) {
+  #activityLogDialog li {
+    grid-template-columns: 1fr auto;
+  }
+}

@@ -239,8 +239,10 @@ class FileManager {
 
       // Load the results into BlastManager
       this.genomeBrowser.blastManager.loadBlastResults(blastResults);
+      this.genomeBrowser.activityLog?.file(filePath, 'success');
       this.genomeBrowser.updateStatus(`✅ Blast results loaded successfully: ${blastResults.hits.length} hits found`);
     } catch (error) {
+      this.genomeBrowser.activityLog?.file(filePath, 'failed');
       console.error('❌ Error loading Blast results file:', error);
       this.genomeBrowser.updateStatus('❌ Failed to load Blast results: ' + error.message, 'error');
     } finally {
@@ -352,17 +354,20 @@ class FileManager {
         console.log('📋 No genome loaded - operons will be shown when genome is loaded');
         this.updateOperonPanel();
       }
+      this.genomeBrowser.activityLog?.file(filePath, 'success');
       return { success: true, status: 'loaded', filePath, count: operonData.length };
     } catch (error) {
       Object.assign(browser, previous);
       const message = error?.message || String(error);
       if (signal?.aborted || error?.name === 'AbortError') {
         this.genomeBrowser.updateStatus('Operon import cancelled');
+        this.genomeBrowser.activityLog?.file(filePath, 'cancelled');
         return { success: false, status: 'cancelled', error: message, filePath };
       }
       console.error('Error loading operon file:', error);
       this.genomeBrowser.updateStatus('Error loading operon file');
       if (reportErrors) this.genomeBrowser.showNotification(`Error loading operon file: ${message}`, 'error');
+      this.genomeBrowser.activityLog?.file(filePath, 'failed');
       return { success: false, status: 'failed', error: message, filePath };
     } finally {
       this.isLoadingFile = false;
@@ -714,6 +719,7 @@ class FileManager {
         );
         if (!proceed) {
           this.genomeBrowser.updateStatus('File loading cancelled');
+          this.genomeBrowser.activityLog?.file(filePath, 'cancelled');
           return { success: false, status: 'cancelled', error: 'File loading cancelled', filePath };
         }
       }
@@ -790,6 +796,7 @@ class FileManager {
       // Research runs belong to the genome they were started on: pause the
       // previous genome's and resume this one's (it runs after the import).
       if (isGenome) browser.chatManager?.scheduleResearchTaskResume?.();
+      this.genomeBrowser.activityLog?.file(filePath, warnings.length ? 'warning' : 'success');
       return { success: true, status: 'loaded', filePath, warnings };
     } catch (error) {
       this.currentFile = previousFile;
@@ -798,11 +805,13 @@ class FileManager {
       const message = error?.message || String(error);
       if (options.signal?.aborted || error?.name === 'AbortError') {
         browser.updateStatus('File loading cancelled');
+        this.genomeBrowser.activityLog?.file(filePath, 'cancelled');
         return { success: false, status: 'cancelled', error: message, filePath };
       }
       console.error('Error loading file:', error);
       browser.updateStatus(`Error: ${message}`);
       if (options.reportErrors !== false) alert(`Failed to load file: ${message}`);
+      this.genomeBrowser.activityLog?.file(filePath, 'failed');
       return { success: false, status: 'failed', error: message, filePath };
     } finally {
       this.isLoadingFile = false;
@@ -2626,12 +2635,15 @@ Original error: ${error.message}`;
             tracks: newTracksFromThisFile,
           });
           successCount++;
+          this.genomeBrowser.activityLog?.file(filePath, 'success');
         } catch (error) {
           this.currentFile = previousFile;
           if (options.signal?.aborted || error?.name === 'AbortError') {
+            this.genomeBrowser.activityLog?.file(filePath, 'cancelled');
             cancellationError = error?.message || String(error);
             break;
           }
+          this.genomeBrowser.activityLog?.file(filePath, 'failed');
           console.error(`Error loading track file ${fileName}:`, error);
           results.push({
             file: fileName,
