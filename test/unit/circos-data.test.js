@@ -116,6 +116,59 @@ describe('Circos dataset boundaries', () => {
 });
 
 describe('Circos shared layout', () => {
+  function renderTracks(chromosomes, tracks) {
+    const source = fs.readFileSync(path.join(__dirname, '../../src/circos-scene.js'), 'utf8');
+    const scope = {};
+    // Inspect the unrounded radii passed to d3.arc by both renderers.
+    require('node:vm').runInNewContext(source, { window: scope, d3: { arc: () => params => params } });
+    const data = CircosData.normalize({ chromosomes, tracks });
+    return scope.CircosScene.layout({
+      data,
+      multiTrackManager: { groupGenesByType: () => new Map() },
+      trackData: data.tracks,
+      getCurrentTheme: () => ({ chromosomes: ['blue'], ticks: 'gray', tracks: { baseline: 'silver' } }),
+      getTrackColor: key => key,
+      radius: 200,
+      innerRadiusRatio: 0.5,
+      chromosomeWidth: 15,
+      chromosomeGap: 2,
+      startAngle: -90,
+      wigTrackHeight: 30,
+      showGCContent: true,
+      showGCSkew: true,
+    });
+  }
+
+  it('centers GC on called bases across ambiguous and partial windows after export and import', async () => {
+    const tracks = await CircosData.sequenceTracks({ a: 'GGNNAAAAG' }, 4);
+    const scene = renderTracks([{ name: 'a', length: 9 }], JSON.parse(JSON.stringify(tracks)));
+    expect(scene.legend[0].label).toBe('GC mean 42.86% ± 57.1 pp');
+    expect(scene.paths[1]).toMatchObject({ fill: 'gc_content', d: { innerRadius: 135, outerRadius: 150 } });
+    expect(scene.paths[2]).toMatchObject({ fill: 'gray', d: { innerRadius: 123.75, outerRadius: 135 } });
+    expect(scene.hitBands[1].regions[1].tooltip.at(-1)).toBe('0%');
+  });
+
+  it('uses the same linear scale on both sides of zero and skips missing windows', () => {
+    const gc_skew = [0.04, -0.02, 0, null].map((value, start) => ({ chromosome: 'a', start, end: start + 1, value }));
+    const scene = renderTracks([{ name: 'a', length: 4 }], { gc_skew });
+    expect(scene.legend[0].label).toBe('GC skew 0 ± 0.04');
+    expect(scene.paths).toHaveLength(4);
+    expect(scene.paths[1]).toMatchObject({ fill: 'gc_skew', d: { innerRadius: 135, outerRadius: 150 } });
+    expect(scene.paths[2]).toMatchObject({ fill: 'gray', d: { innerRadius: 127.5, outerRadius: 135 } });
+    expect(scene.paths[3]).toMatchObject({ fill: 'silver', d: { innerRadius: 134.65, outerRadius: 135.35 } });
+    expect(scene.hitBands[1].regions).toHaveLength(3);
+    expect(scene.hitBands[1].regions[1].tooltip.at(-1)).toBe('-0.02');
+  });
+
+  it('keeps constant GC neutral and omits undefined skew', async () => {
+    const tracks = await CircosData.sequenceTracks({ a: 'ATATNN' }, 2);
+    const scene = renderTracks([{ name: 'a', length: 6 }], tracks);
+    expect(scene.legend).toHaveLength(1);
+    expect(scene.legend[0]).toMatchObject({ label: 'GC mean 0%', color: 'silver' });
+    expect(scene.paths).toHaveLength(3);
+    expect(scene.paths[1].d.innerRadius).toBeCloseTo(134.65);
+  });
+
   it('keeps fragmented assemblies ordered, drawable and aligned with their features', async () => {
     const d3 = await import('d3');
     const source = fs.readFileSync(path.join(__dirname, '../../src/circos-scene.js'), 'utf8');
