@@ -71,12 +71,35 @@ describe('Local action projects', () => {
     });
     q('.remove-report').click();
     expect(api.listReports().count).toBe(0);
+    expect(q('.browse-project-reports').hidden).toBe(true);
     q('[data-pane=library]').click();
     q('.aw-trash button').click();
     expect(api.listReports({ format: 'txt' }).count).toBe(1);
     expect(api.listReports({ format: 'csv' }).count).toBe(0);
     expect(JSON.stringify(api.listReports())).not.toContain('private');
-    q('.aw-files button').click();
+    api.open({ id: 'rna', pane: 'reports' });
+    expect(q('.browse-project-reports').hidden).toBe(false);
+    q('.browse-project-reports').click();
+    const search = q('.aw-find');
+    const press = key =>
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(search);
+    search.value = 'missing';
+    search.oninput();
+    expect(q('.aw-files button')).toBeNull();
+    press('Escape');
+    expect(search.value).toBe('');
+    expect(q('[data-panel=library]').hidden).toBe(false);
+    search.value = '  TXT 蛋白质   PRIVATE ';
+    search.oninput();
+    press('ArrowDown');
+    expect(document.activeElement).toBe(q('.aw-files button'));
+    press('ArrowUp');
+    expect(document.activeElement).toBe(search);
+    press('Enter');
+    expect(q('.action-topic').value).toBe('protein');
+    expect(document.activeElement).toBe(q('.report-list'));
+    expect(q('.report-list').selectedOptions[0].text).toContain('private.txt');
     expect(q('[data-panel=reports]').hidden).toBe(false);
   });
 

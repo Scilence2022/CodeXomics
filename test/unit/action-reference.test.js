@@ -114,6 +114,37 @@ describe('Actions read-only genome views', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('lets users pick matching features directly inside local views without prior track selection', () => {
+    const rnaFeat = { type: 'mRNA', name: 'transcriptA', start: 1, end: 6, strand: 1 };
+    const cdsFeat = { type: 'CDS', name: 'orf1', start: 1, end: 9, strand: 1, qualifiers: {} };
+    const browser = {
+      currentChromosome: 'chr1',
+      currentSequence: Object.freeze({ chr1: 'ATGTTTTAA' }),
+      currentAnnotations: { chr1: [rnaFeat, cdsFeat] },
+      selectedGene: null,
+      getQualifierValue: (qualifiers, key) => qualifiers[key],
+      getTranslationOptions: () => ({ geneticCode: 11 }),
+    };
+    browser.exportManager = Object.assign(Object.create(ExportManager.prototype), { genomeBrowser: browser });
+    vi.stubGlobal('genomeBrowser', browser);
+    try {
+      const rna = openView('rna');
+      const select = rna.dialog.querySelector('.action-local-feature');
+      expect(select.hidden).toBe(false);
+      expect(select.options).toHaveLength(1);
+      expect(select.options[0].text).toContain('transcriptA');
+      expect(rna.output.textContent).toBe('AUGUUU');
+
+      const protein = openView('protein');
+      expect(select.hidden).toBe(false);
+      expect(select.options).toHaveLength(1);
+      expect(select.options[0].text).toContain('orf1');
+      expect(protein.output.textContent).toBe('MF');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('Actions reference', () => {
@@ -354,6 +385,135 @@ describe('Actions in-silico cloning simulations UI', () => {
     expect(annealed.success).toBe(true);
     expect(annealed.product.sequence).toBe('ACGTACGTACGTACGT');
   });
+
+  it('selects primers and primer pairs from PrimerManager across pcr, mutagenesis and anneal', () => {
+    const template = 'ACGTTGCATGCAATGCTAGCTAGCTAGGCTAATGCTAGCTAGGCTAATGCTAGCTAGCTAGGCTAATGCTAGCTAGGCTA';
+    const fwdSeq = 'GGGG' + template.slice(5, 21);
+    const revSeq =
+      'AAAA' +
+      template
+        .slice(55, 71)
+        .split('')
+        .reverse()
+        .map(b => ({ A: 'T', T: 'A', G: 'C', C: 'G' })[b])
+        .join('');
+    const openLibrary = vi.fn();
+    const primers = [
+      { id: 'p1', name: 'amp_F', sequence: fwdSeq },
+      { id: 'p2', name: 'amp_R', sequence: revSeq },
+    ];
+    const pairs = [{ id: 'pair1', name: 'AmpPair', forwardId: 'p1', reverseId: 'p2' }];
+    const browser = {
+      currentChromosome: 'plasmid',
+      currentSequence: { plasmid: template },
+      currentAnnotations: { plasmid: [] },
+      sourceFeatures: { plasmid: { topology: 'linear' } },
+      primerManager: {
+        listPrimers: () => primers,
+        listPairs: () => pairs,
+      },
+      primerLibraryUI: { open: openLibrary },
+    };
+    vi.stubGlobal('genomeBrowser', browser);
+    try {
+      const ref = window.actionReference;
+      ref.open({ id: 'pcr' });
+      const dialog = document.querySelector('.action-reference');
+      const pairSelect = dialog.querySelector('[data-picker="primer-pair"]');
+      expect(pairSelect).not.toBeNull();
+      pairSelect.value = 'pair1';
+      pairSelect.onchange();
+      expect(dialog.querySelector('[data-field="forward"]').value).toBe(fwdSeq);
+      expect(dialog.querySelector('[data-field="reverse"]').value).toBe(revSeq);
+      dialog.querySelector('.action-sim-run').click();
+      expect(dialog.querySelector('.action-sim-status').classList.contains('error')).toBe(false);
+      expect(dialog.querySelector('.action-sim-status').textContent).toContain('Amplicon');
+
+      dialog.querySelector('[data-action="open-primer-library"]').click();
+      expect(openLibrary).toHaveBeenCalledTimes(1);
+
+      // Mutagenesis primers mode hides pickers in edit mode and exposes them in primers mode.
+      ref.open({ id: 'mutagenesis' });
+      expect(dialog.querySelector('[data-picker="primer-pair"]').closest('.action-sim-picker').hidden).toBe(true);
+      const mode = dialog.querySelector('[data-field="mode"]');
+      mode.value = 'primers';
+      mode.dispatchEvent(new Event('change'));
+      expect(dialog.querySelector('[data-picker="primer-pair"]').closest('.action-sim-picker').hidden).toBe(false);
+      const fwdPicker = dialog.querySelector('[data-picker="primer"][data-target-field="forward"]');
+      fwdPicker.value = 'p1';
+      fwdPicker.onchange();
+      expect(dialog.querySelector('[data-field="forward"]').value).toBe(fwdSeq);
+
+      // Anneal Oligos also supports picking saved primer pairs and individual oligos.
+      ref.open({ id: 'anneal' });
+      const annealPair = dialog.querySelector('[data-picker="primer-pair"]');
+      annealPair.value = 'pair1';
+      annealPair.onchange();
+      expect(dialog.querySelector('[data-field="oligo1"]').value).toBe(fwdSeq);
+      expect(dialog.querySelector('[data-field="oligo2"]').value).toBe(revSeq);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('picks restriction enzymes, workspace sequences, fragments and mutagenesis feature coordinates', () => {
+    const seq = 'AAAAAGAATTCGGGGGGCTCGAGTTTTTT';
+    const feat = { type: 'gene', name: 'gfp', start: 6, end: 23, strand: 1, qualifiers: { gene: 'gfp' } };
+    const browser = {
+      currentChromosome: 'pTest',
+      currentSequence: { pTest: seq },
+      currentAnnotations: { pTest: [feat] },
+      sourceFeatures: { pTest: { topology: 'circular' } },
+      selectedGene: { gene: feat },
+    };
+    browser.exportManager = Object.assign(Object.create(ExportManager.prototype), { genomeBrowser: browser });
+    vi.stubGlobal('genomeBrowser', browser);
+    try {
+      const ref = window.actionReference;
+      ref.open({ id: 'restriction_insertion' });
+      const dialog = document.querySelector('.action-reference');
+      const enzymePicker = dialog.querySelector('[data-picker="enzyme"][data-target-field="enzymes"]');
+      expect(enzymePicker).not.toBeNull();
+      // EcoRI and XhoI are single cutters on pTest.
+      enzymePicker.value = 'EcoRI';
+      enzymePicker.onchange();
+      enzymePicker.value = 'XhoI';
+      enzymePicker.onchange();
+      enzymePicker.value = 'EcoRI';
+      enzymePicker.onchange();
+      expect(dialog.querySelector('[data-field="enzymes"]').value).toBe('EcoRI, XhoI');
+
+      // Single-sequence picker fills FASTA from annotated features.
+      const seqPicker = dialog.querySelector('[data-picker="sequence"][data-target-field="insertSequence"]');
+      expect(seqPicker).not.toBeNull();
+      seqPicker.value = 'feat:0';
+      seqPicker.onchange();
+      expect(dialog.querySelector('[data-field="insertSequence"]').value).toContain('>gfp\nGAATTCGGGGGGCTCGAG');
+
+      // Multi-fragment picker appends multiple fragments in assembly actions (e.g., Gibson).
+      ref.open({ id: 'gibson' });
+      const fragPicker = dialog.querySelector('[data-picker="fragment"][data-target-field="fragments"]');
+      expect(fragPicker).not.toBeNull();
+      fragPicker.value = 'rec:pTest';
+      fragPicker.onchange();
+      fragPicker.value = 'feat:0';
+      fragPicker.onchange();
+      const fragText = dialog.querySelector('[data-field="fragments"]').value;
+      expect(fragText).toContain('>pTest\n' + seq);
+      expect(fragText).toContain('>gfp\nGAATTCGGGGGGCTCGAG');
+
+      // Feature coordinate picker fills position and length in mutagenesis edit mode.
+      ref.open({ id: 'mutagenesis' });
+      const regionPicker = dialog.querySelector('[data-picker="feature-region"]');
+      expect(regionPicker).not.toBeNull();
+      regionPicker.value = '0';
+      regionPicker.onchange();
+      expect(dialog.querySelector('[data-field="position"]').value).toBe('6');
+      expect(dialog.querySelector('[data-field="length"]').value).toBe('18');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('Actions interface language adherence', () => {
@@ -478,6 +638,30 @@ describe('Actions workspace', () => {
     window.actionReference.open({ id: 'rna' });
     expect(search.value).toBe('');
     expect(dialog.querySelectorAll('[data-topic]:not([hidden])')).toHaveLength(17);
+  });
+
+  it('navigates every topic by keyboard and skips filtered entries', () => {
+    const dialog = openWorkspace();
+    const search = dialog.querySelector('.topic-search');
+    const press = key =>
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    search.focus();
+    for (const topic of topics) {
+      press('ArrowDown');
+      expect(document.activeElement.dataset.topic).toBe(topic.id);
+    }
+    search.focus();
+    search.value = 'pcr';
+    search.oninput();
+    const matches = dialog.querySelectorAll('[data-topic]:not([hidden])');
+    press('ArrowDown');
+    press('End');
+    expect(document.activeElement).toBe(matches[matches.length - 1]);
+    press('Home');
+    expect(document.activeElement).toBe(matches[0]);
+    press('ArrowUp');
+    expect(document.activeElement).toBe(search);
+    press('Escape');
   });
 
   it('retains the notebook pane across topic switches and session notes across dialog close', () => {

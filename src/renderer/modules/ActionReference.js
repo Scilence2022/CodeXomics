@@ -38,12 +38,13 @@ const actionSimulations = new Map([
       label: 'Simulate restriction cloning',
       help: 'Digests the current record and insert with the specified enzymes, verifies sticky/blunt end compatibility, and builds a new derived construct.',
       fields: [
-        { name: 'enzymes', type: 'text', label: 'Vector enzymes', placeholder: 'EcoRI, XhoI' },
+        { name: 'enzymes', type: 'text', label: 'Vector enzymes', placeholder: 'EcoRI, XhoI', picker: 'enzyme' },
         {
           name: 'insertEnzymes',
           type: 'text',
           label: 'Insert enzymes (optional)',
           placeholder: 'Same as vector',
+          picker: 'enzyme',
         },
         {
           name: 'insertSequence',
@@ -51,6 +52,7 @@ const actionSimulations = new Map([
           rows: 3,
           label: 'Insert DNA / FASTA (blank to use the selected feature)',
           placeholder: 'GAATTC...CTCGAG',
+          picker: 'sequence',
         },
       ],
     },
@@ -67,6 +69,7 @@ const actionSimulations = new Map([
           rows: 4,
           label: 'Fragments (multi-FASTA or one sequence per line)',
           placeholder: '>frag1\nATGC...\n>frag2\nGCTA...',
+          picker: 'fragment',
         },
         {
           name: 'topology',
@@ -86,9 +89,10 @@ const actionSimulations = new Map([
     {
       label: 'Simulate PCR',
       help: 'Finds 3′-anchored binding sites on the current record, carries 5′ primer tails, and produces a linear amplicon.',
+      pairPicker: { fields: ['forward', 'reverse'] },
       fields: [
-        { name: 'forward', type: 'text', label: 'Forward primer (5′→3′)', placeholder: 'At least 12 nt' },
-        { name: 'reverse', type: 'text', label: 'Reverse primer (5′→3′)', placeholder: 'At least 12 nt' },
+        { name: 'forward', type: 'text', label: 'Forward primer (5′→3′)', placeholder: 'At least 12 nt', picker: 'primer' },
+        { name: 'reverse', type: 'text', label: 'Reverse primer (5′→3′)', placeholder: 'At least 12 nt', picker: 'primer' },
       ],
     },
   ],
@@ -104,6 +108,7 @@ const actionSimulations = new Map([
           rows: 4,
           label: 'Fragments (multi-FASTA or one sequence per line)',
           placeholder: '>part1\n...\n>part2\n...',
+          picker: 'fragment',
         },
         { name: 'minOverlap', type: 'number', label: 'Minimum overlap (bp)', defaultValue: '15', min: '8', max: '80' },
         {
@@ -124,6 +129,8 @@ const actionSimulations = new Map([
     {
       label: 'Simulate mutagenesis',
       help: 'Introduces a site-directed edit (substitution, insertion, or deletion) or circularizes a whole-plasmid mutagenic PCR amplicon.',
+      featureRegionPicker: { positionField: 'position', lengthField: 'length', when: { mode: 'edit' } },
+      pairPicker: { fields: ['forward', 'reverse'], when: { mode: 'primers' } },
       fields: [
         {
           name: 'mode',
@@ -163,6 +170,7 @@ const actionSimulations = new Map([
           type: 'text',
           label: 'Forward primer (5′→3′)',
           placeholder: 'At least 12 nt',
+          picker: 'primer',
           when: { mode: 'primers' },
         },
         {
@@ -170,6 +178,7 @@ const actionSimulations = new Map([
           type: 'text',
           label: 'Reverse primer (5′→3′)',
           placeholder: 'At least 12 nt',
+          picker: 'primer',
           when: { mode: 'primers' },
         },
         {
@@ -208,6 +217,7 @@ const actionSimulations = new Map([
           rows: 3,
           label: 'attB insert / Entry clone (blank to use the selected feature)',
           placeholder: 'ACAAGTTTGTACAAAAAAGCAGGCT...',
+          picker: 'sequence',
         },
         {
           name: 'vectorSequence',
@@ -215,6 +225,7 @@ const actionSimulations = new Map([
           rows: 3,
           label: 'Donor / Destination vector (blank to use the current record)',
           placeholder: 'Leave blank to use the current genome tab',
+          picker: 'sequence',
         },
       ],
     },
@@ -231,6 +242,7 @@ const actionSimulations = new Map([
           rows: 4,
           label: 'Fragments (multi-FASTA or one sequence per line)',
           placeholder: '>vector\n...\n>insert\n...',
+          picker: 'fragment',
         },
         { name: 'minOverlap', type: 'number', label: 'Minimum overlap (bp)', defaultValue: '20', min: '8', max: '80' },
         {
@@ -258,6 +270,7 @@ const actionSimulations = new Map([
           rows: 4,
           label: 'Fragments (multi-FASTA or one sequence per line)',
           placeholder: '>vector\n...\n>insert\n...',
+          picker: 'fragment',
         },
         { name: 'minOverlap', type: 'number', label: 'Minimum overlap (bp)', defaultValue: '20', min: '8', max: '80' },
         {
@@ -285,6 +298,7 @@ const actionSimulations = new Map([
           rows: 4,
           label: 'Fragments (multi-FASTA or one sequence per line)',
           placeholder: '>vector\n...\n>insert\n...',
+          picker: 'fragment',
         },
         { name: 'minOverlap', type: 'number', label: 'Minimum overlap (bp)', defaultValue: '15', min: '8', max: '80' },
         {
@@ -312,6 +326,7 @@ const actionSimulations = new Map([
           rows: 3,
           label: 'Linear vector sequence',
           placeholder: 'Paste linear vector DNA/FASTA',
+          picker: 'sequence',
         },
         {
           name: 'insertSequence',
@@ -319,6 +334,7 @@ const actionSimulations = new Map([
           rows: 3,
           label: 'Insert sequence (blank to use the current record or selected feature)',
           placeholder: 'Leave blank to use the current record or selected feature',
+          picker: 'sequence',
         },
         {
           name: 'vectorEnd',
@@ -359,6 +375,7 @@ const actionSimulations = new Map([
           rows: 3,
           label: 'Linear TOPO vector sequence',
           placeholder: 'Paste linear TOPO vector DNA/FASTA',
+          picker: 'sequence',
         },
         {
           name: 'insertSequence',
@@ -366,6 +383,7 @@ const actionSimulations = new Map([
           rows: 3,
           label: 'Insert sequence (blank to use the current record or selected feature)',
           placeholder: 'Leave blank to use the current record or selected feature',
+          picker: 'sequence',
         },
         {
           name: 'vectorEnd',
@@ -395,9 +413,10 @@ const actionSimulations = new Map([
     {
       label: 'Simulate oligo annealing',
       help: 'Checks complementarity between two single-stranded oligos and constructs the annealed duplex.',
+      pairPicker: { fields: ['oligo1', 'oligo2'] },
       fields: [
-        { name: 'oligo1', type: 'text', label: 'Oligo 1 (5′→3′, top strand)', placeholder: 'At least 12 nt' },
-        { name: 'oligo2', type: 'text', label: 'Oligo 2 (5′→3′, bottom strand)', placeholder: 'At least 12 nt' },
+        { name: 'oligo1', type: 'text', label: 'Oligo 1 (5′→3′, top strand)', placeholder: 'At least 12 nt', picker: 'primer' },
+        { name: 'oligo2', type: 'text', label: 'Oligo 2 (5′→3′, bottom strand)', placeholder: 'At least 12 nt', picker: 'primer' },
         {
           name: 'maxMismatches',
           type: 'number',
@@ -577,6 +596,17 @@ function translateCopy(text, values) {
   return manager?.copy && typeof text === 'string' ? manager.copy(text, values) : text;
 }
 
+function isRnaFeature(feature) {
+  return /^(?:RNA|mRNA|tRNA|rRNA|ncRNA|tmRNA|misc_RNA|precursor_RNA|miRNA|lnc_RNA|scRNA|snRNA|snoRNA|transcript)$/i.test(
+    feature?.type || ''
+  );
+}
+
+function isCodingCdsFeature(feature) {
+  const qualifiers = feature?.qualifiers || {};
+  return feature?.type?.toUpperCase() === 'CDS' && !qualifiers.pseudo && !qualifiers.pseudogene;
+}
+
 function readSelectedAnnotation(id, browser, chromosome, sequence, feature) {
   if (id === 'single_stranded') {
     if (!feature) throw new Error('Select a feature in the current genome tab first.');
@@ -586,11 +616,7 @@ function readSelectedAnnotation(id, browser, chromosome, sequence, feature) {
     };
   }
   if (id === 'rna') {
-    if (
-      !/^(?:RNA|mRNA|tRNA|rRNA|ncRNA|tmRNA|misc_RNA|precursor_RNA|miRNA|lnc_RNA|scRNA|snRNA|snoRNA|transcript)$/i.test(
-        feature?.type || ''
-      )
-    ) {
+    if (!isRnaFeature(feature)) {
       throw new Error('Select an RNA annotation in the current genome tab first.');
     }
     return {
@@ -599,7 +625,7 @@ function readSelectedAnnotation(id, browser, chromosome, sequence, feature) {
     };
   }
   const qualifiers = feature?.qualifiers || {};
-  if (feature?.type?.toUpperCase() !== 'CDS' || qualifiers.pseudo || qualifiers.pseudogene) {
+  if (!isCodingCdsFeature(feature)) {
     throw new Error('Select a protein-coding CDS in the current genome tab first.');
   }
   const annotation = String(browser.getQualifierValue(qualifiers, 'translation') || '').replace(/\s+/g, '');
@@ -631,6 +657,8 @@ function createActionReference() {
   const simulator = new Simulator(actionReferenceTopics.map(topic => topic.id));
   let uiController;
   let lastProduct = null;
+  const simulatedProducts = [];
+  let localViewFeatures = [];
 
   function showRun(entry) {
     const output = dialog.querySelector('.test-output');
@@ -742,6 +770,35 @@ function createActionReference() {
     topicButtons.get(activeId).classList.toggle('has-note', Boolean(field.value.trim()));
   }
 
+  function bindSearchNavigation(search, results) {
+    const selector = 'button:not([hidden])';
+    search.onkeydown = event => {
+      if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key === 'Escape' && search.value) {
+        event.preventDefault();
+        search.value = '';
+        search.oninput();
+      } else if (event.key === 'Enter' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        const first = results.querySelector(selector);
+        first?.focus();
+        if (event.key === 'Enter') first?.click();
+      }
+    };
+    results.onkeydown = event => {
+      if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      const items = [...results.querySelectorAll(selector)];
+      const index = items.indexOf(event.target);
+      if (index < 0) return;
+      event.preventDefault();
+      if (event.key === 'Home') items[0].focus();
+      else if (event.key === 'End') items.at(-1).focus();
+      else if (event.key === 'ArrowUp') (items[index - 1] || search).focus();
+      else items[index + 1]?.focus();
+    };
+  }
+
   function bindNavigation(reference) {
     const search = dialog.querySelector('.topic-search');
     const nav = dialog.querySelector('.topic-list');
@@ -773,26 +830,13 @@ function createActionReference() {
       for (const section of nav.children) section.hidden = !section.querySelector('button:not([hidden])');
       dialog.querySelector('.topic-empty').hidden = matches.size > 0;
     };
-    search.onkeydown = event => {
-      if (event.isComposing) return;
-      if (event.key === 'Escape' && search.value) {
-        event.preventDefault();
-        search.value = '';
-        search.oninput();
-      } else if (event.key === 'Enter' || event.key === 'ArrowDown') {
-        event.preventDefault();
-        const first = nav.querySelector('button:not([hidden])');
-        first?.focus();
-        if (event.key === 'Enter') first?.click();
-      }
-    };
-    nav.onkeydown = event => {
-      if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
-      event.preventDefault();
-      const items = [...nav.querySelectorAll('button:not([hidden])')];
-      const next = items.indexOf(event.target) + (event.key === 'ArrowUp' ? -1 : 1);
-      if (next < 0) search.focus();
-      else items[next]?.focus();
+    bindSearchNavigation(search, nav);
+    const reportSearch = dialog.querySelector('.aw-find');
+    bindSearchNavigation(reportSearch, dialog.querySelector('.aw-files'));
+    dialog.querySelector('.browse-project-reports').onclick = () => {
+      reportSearch.value = '';
+      showPane('library');
+      reportSearch.focus();
     };
     for (const button of dialog.querySelectorAll('[data-pane]')) {
       button.onclick = () => showPane(button.dataset.pane);
@@ -871,18 +915,349 @@ function createActionReference() {
     }
   }
 
+  function readPrimerLibrary() {
+    const browser = typeof window !== 'undefined' ? window.genomeBrowser : null;
+    const manager = browser?.primerManager || null;
+    const primers =
+      typeof manager?.listPrimers === 'function'
+        ? manager.listPrimers().filter(item => item && typeof item.sequence === 'string' && item.sequence.trim())
+        : [];
+    const pairs = typeof manager?.listPairs === 'function' ? manager.listPairs() : [];
+    const canOpenLibrary = typeof browser?.primerLibraryUI?.open === 'function';
+    return { manager, primers, pairs, canOpenLibrary };
+  }
+
+  function formatFeatureLabel(feature, index) {
+    const q = feature?.qualifiers || {};
+    const name = feature?.name || q.gene || q.label || q.locus_tag || q.product || feature?.type || `Feature ${index + 1}`;
+    const type = feature?.type && feature.type !== name ? feature.type : '';
+    const start = Number(feature?.start);
+    const end = Number(feature?.end);
+    const coords = Number.isFinite(start) && Number.isFinite(end) ? `${start.toLocaleString()}–${end.toLocaleString()}` : '';
+    const strand = feature?.strand === -1 || feature?.strand === '-' ? '−' : '+';
+    return [name, type, coords ? `${coords} (${strand})` : ''].filter(Boolean).join(' · ');
+  }
+
+  function applyWhenAttributes(element, when) {
+    if (!when) return;
+    const [whenKey, whenVal] = Object.entries(when)[0];
+    element.dataset.whenField = whenKey;
+    element.dataset.whenValue = whenVal;
+  }
+
+  function createPrimerPairPicker(pairConfig, controlsByField, primerSelectsByField, library) {
+    const validPairs = library.pairs
+      .map(pair => {
+        const fwd = library.primers.find(item => item.id === pair.forwardId);
+        const rev = library.primers.find(item => item.id === pair.reverseId);
+        return fwd && rev ? { pair, fwd, rev } : null;
+      })
+      .filter(Boolean);
+    if (!validPairs.length) return null;
+    const row = document.createElement('div');
+    row.className = 'action-sim-picker';
+    applyWhenAttributes(row, pairConfig.when);
+    const select = document.createElement('select');
+    select.className = 'action-sim-picker-select';
+    select.dataset.picker = 'primer-pair';
+    select.setAttribute('aria-label', translateCopy('Select primer pair from library'));
+    select.add(new Option(translateCopy('Select primer pair from library…'), ''));
+    for (const { pair, fwd, rev } of validPairs) {
+      const label = `${pair.name || `${fwd.name} / ${rev.name}`} (${fwd.name} · ${rev.name})`;
+      select.add(new Option(label, pair.id));
+    }
+    const [firstField, secondField] = pairConfig.fields;
+    select.onchange = () => {
+      const match = validPairs.find(item => item.pair.id === select.value);
+      if (!match) return;
+      const firstControl = controlsByField.get(firstField);
+      const secondControl = controlsByField.get(secondField);
+      if (firstControl) {
+        firstControl.value = match.fwd.sequence;
+        firstControl.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      if (secondControl) {
+        secondControl.value = match.rev.sequence;
+        secondControl.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      const firstSelect = primerSelectsByField.get(firstField);
+      const secondSelect = primerSelectsByField.get(secondField);
+      if (firstSelect) firstSelect.value = match.fwd.id;
+      if (secondSelect) secondSelect.value = match.rev.id;
+    };
+    row.append(select);
+    return row;
+  }
+
+  function createPrimerPicker(field, control, library, includeOpenButton) {
+    const row = document.createElement('div');
+    row.className = 'action-sim-picker';
+    applyWhenAttributes(row, field.when);
+    const select = document.createElement('select');
+    select.className = 'action-sim-picker-select';
+    select.dataset.picker = 'primer';
+    select.dataset.targetField = field.name;
+    select.setAttribute('aria-label', translateCopy('Select from primer library'));
+    if (library.primers.length) {
+      select.add(new Option(translateCopy('Select from primer library…'), ''));
+      for (const primer of library.primers) {
+        const seq = primer.sequence.trim();
+        const preview = seq.length > 18 ? seq.slice(0, 18) + '…' : seq;
+        select.add(new Option(`${primer.name} (${seq.length} nt) · ${preview}`, primer.id));
+      }
+      select.onchange = () => {
+        const chosen = library.primers.find(item => item.id === select.value);
+        if (!chosen) return;
+        control.value = chosen.sequence;
+        control.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      control.addEventListener('input', () => {
+        if (!select.value) return;
+        const chosen = library.primers.find(item => item.id === select.value);
+        if (!chosen || control.value.trim().toUpperCase() !== chosen.sequence.trim().toUpperCase()) {
+          select.value = '';
+        }
+      });
+    } else {
+      select.add(new Option(translateCopy('No primers in library'), ''));
+      select.disabled = true;
+    }
+    row.append(select);
+    if (includeOpenButton && library.canOpenLibrary) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-secondary action-sim-picker-btn';
+      btn.dataset.action = 'open-primer-library';
+      btn.textContent = translateCopy('Primer library');
+      btn.onclick = () => window.genomeBrowser?.primerLibraryUI?.open?.();
+      row.append(btn);
+    }
+    return { row, select };
+  }
+
+  function createEnzymePicker(field, control, ctx) {
+    let db;
+    try {
+      db = Cloning.enzymeDatabase();
+    } catch {
+      return null;
+    }
+    if (!db || typeof db.getAll !== 'function') return null;
+    const allCutters = db.getAll().filter(enzyme => !enzyme.nicking);
+    const commercial = allCutters.filter(enzyme => enzyme.commercial);
+    const pool = (commercial.length ? commercial : allCutters).sort((a, b) => a.name.localeCompare(b.name));
+    if (!pool.length) return null;
+
+    const row = document.createElement('div');
+    row.className = 'action-sim-picker';
+    applyWhenAttributes(row, field.when);
+    const select = document.createElement('select');
+    select.className = 'action-sim-picker-select';
+    select.dataset.picker = 'enzyme';
+    select.dataset.targetField = field.name;
+    select.setAttribute('aria-label', translateCopy('Add restriction enzyme'));
+    select.add(new Option(translateCopy('Add restriction enzyme…'), ''));
+
+    const upperSeq = field.name === 'enzymes' && ctx.sequence && ctx.sequence.length <= 200000 ? ctx.sequence.toUpperCase() : null;
+    if (upperSeq) {
+      const single = [];
+      const multi = [];
+      const other = [];
+      for (const enzyme of pool) {
+        const count = Cloning.findMotif(upperSeq, enzyme.recognition, db).length;
+        if (count === 1) single.push({ enzyme, count });
+        else if (count > 1) multi.push({ enzyme, count });
+        else other.push({ enzyme, count });
+      }
+      const addGroup = (label, items, showCount) => {
+        if (!items.length) return;
+        const group = document.createElement('optgroup');
+        group.label = translateCopy(label);
+        for (const { enzyme, count } of items) {
+          const text = showCount
+            ? `${enzyme.name} (${enzyme.recognition}) · ${count}`
+            : `${enzyme.name} (${enzyme.recognition})`;
+          group.append(new Option(text, enzyme.name));
+        }
+        select.append(group);
+      };
+      addGroup('Single cutters on current record', single, false);
+      addGroup('Multi-cutters on current record', multi, true);
+      addGroup('Other restriction enzymes', other, false);
+    } else {
+      for (const enzyme of pool) {
+        select.add(new Option(`${enzyme.name} (${enzyme.recognition})`, enzyme.name));
+      }
+    }
+
+    select.onchange = () => {
+      const chosen = select.value;
+      if (!chosen) return;
+      const existing = control.value
+        .split(/[,\s]+/)
+        .map(item => item.trim())
+        .filter(Boolean);
+      if (!existing.some(item => item.toLowerCase() === chosen.toLowerCase())) {
+        existing.push(chosen);
+        control.value = existing.join(', ');
+        control.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      select.value = '';
+    };
+    row.append(select);
+    return row;
+  }
+
+  function createSequencePicker(field, control, ctx) {
+    const appendMode = field.picker === 'fragment';
+    const recordEntries = Object.entries(ctx.browser?.currentSequence || {}).filter(
+      ([, seq]) => typeof seq === 'string' && seq.length > 0
+    );
+    const canExtractFeature = Boolean(ctx.sequence && typeof ctx.browser?.exportManager?.extractFeatureSequence === 'function');
+    const orderedFeatures = [];
+    if (canExtractFeature && ctx.features.length) {
+      if (ctx.feature) orderedFeatures.push(ctx.feature);
+      for (const feat of ctx.features) {
+        if (orderedFeatures.length >= 200) break;
+        if (ctx.feature && feat === (ctx.browser?.selectedGene?.gene?._genbankSourceFeature || ctx.browser?.selectedGene?.gene)) {
+          continue;
+        }
+        orderedFeatures.push(feat);
+      }
+    }
+    if (!simulatedProducts.length && !recordEntries.length && !orderedFeatures.length) return null;
+
+    const row = document.createElement('div');
+    row.className = 'action-sim-picker';
+    applyWhenAttributes(row, field.when);
+    const select = document.createElement('select');
+    select.className = 'action-sim-picker-select';
+    select.dataset.picker = field.picker;
+    select.dataset.targetField = field.name;
+    const placeholder = appendMode ? 'Add fragment from workspace…' : 'Fill sequence from workspace…';
+    select.setAttribute('aria-label', translateCopy(appendMode ? 'Add fragment from workspace' : 'Fill sequence from workspace'));
+    select.add(new Option(translateCopy(placeholder), ''));
+
+    if (simulatedProducts.length) {
+      const group = document.createElement('optgroup');
+      group.label = translateCopy('Recent simulations');
+      simulatedProducts.forEach((item, index) => {
+        group.append(new Option(`${item.name} (${item.sequence.length.toLocaleString()} bp)`, `sim:${index}`));
+      });
+      select.append(group);
+    }
+    if (recordEntries.length) {
+      const group = document.createElement('optgroup');
+      group.label = translateCopy('Loaded records');
+      for (const [name, seq] of recordEntries) {
+        group.append(new Option(`${name} (${seq.length.toLocaleString()} bp)`, `rec:${name}`));
+      }
+      select.append(group);
+    }
+    if (orderedFeatures.length) {
+      const group = document.createElement('optgroup');
+      group.label = translateCopy('Annotated features');
+      orderedFeatures.forEach((feat, index) => {
+        group.append(new Option(formatFeatureLabel(feat, index), `feat:${index}`));
+      });
+      select.append(group);
+    }
+
+    select.onchange = () => {
+      const token = select.value;
+      if (!token) return;
+      let header = '';
+      let sequence = '';
+      if (token.startsWith('sim:')) {
+        const item = simulatedProducts[Number(token.slice(4))];
+        if (item) {
+          header = item.name;
+          sequence = item.sequence;
+        }
+      } else if (token.startsWith('rec:')) {
+        const name = token.slice(4);
+        header = name;
+        sequence = ctx.browser?.currentSequence?.[name] || '';
+      } else if (token.startsWith('feat:')) {
+        const feat = orderedFeatures[Number(token.slice(5))];
+        if (feat) {
+          const q = feat.qualifiers || {};
+          header = feat.name || q.gene || q.label || q.locus_tag || feat.type || 'feature';
+          sequence = feat.sequence || ctx.browser.exportManager.extractFeatureSequence(ctx.sequence, feat) || '';
+        }
+      }
+      if (sequence) {
+        const safeHeader = String(header || 'sequence').replace(/[\r\n]+/g, ' ').trim();
+        const fasta = `>${safeHeader}\n${sequence.toUpperCase()}`;
+        if (appendMode && control.value.trim()) {
+          control.value = `${control.value.trimEnd()}\n${fasta}`;
+        } else {
+          control.value = fasta;
+        }
+        control.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      select.value = '';
+    };
+    row.append(select);
+    return row;
+  }
+
+  function createFeatureRegionPicker(config, controlsByField, ctx) {
+    if (!ctx.features.length) return null;
+    const ordered = [];
+    const selectedRaw = ctx.browser?.selectedGene?.gene?._genbankSourceFeature || ctx.browser?.selectedGene?.gene;
+    if (selectedRaw && ctx.features.includes(selectedRaw)) ordered.push(selectedRaw);
+    for (const feat of ctx.features) {
+      if (ordered.length >= 200) break;
+      if (feat !== selectedRaw) ordered.push(feat);
+    }
+    const row = document.createElement('div');
+    row.className = 'action-sim-picker';
+    applyWhenAttributes(row, config.when);
+    const select = document.createElement('select');
+    select.className = 'action-sim-picker-select';
+    select.dataset.picker = 'feature-region';
+    select.setAttribute('aria-label', translateCopy('Fill coordinates from feature'));
+    select.add(new Option(translateCopy('Fill coordinates from feature…'), ''));
+    ordered.forEach((feat, index) => {
+      select.add(new Option(formatFeatureLabel(feat, index), String(index)));
+    });
+    select.onchange = () => {
+      const feat = ordered[Number(select.value)];
+      if (!feat) return;
+      const start = Math.max(1, Number(feat.start) || 1);
+      const end = Math.max(start, Number(feat.end) || start);
+      const posControl = controlsByField.get(config.positionField);
+      const lenControl = controlsByField.get(config.lengthField);
+      if (posControl) {
+        posControl.value = String(start);
+        posControl.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      if (lenControl) {
+        lenControl.value = String(end - start + 1);
+        lenControl.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      select.value = '';
+    };
+    row.append(select);
+    return row;
+  }
+
   function renderSimulationForm(spec) {
     const container = dialog.querySelector('.action-sim-fields');
     container.replaceChildren();
     if (!spec) return;
+    const ctx = readBrowserContext();
+    const hasPrimerFields = spec.fields.some(field => field.picker === 'primer');
+    const library = hasPrimerFields ? readPrimerLibrary() : null;
+    const controlsByField = new Map();
+    const primerSelectsByField = new Map();
+    let addedOpenLibraryBtn = false;
+
     for (const field of spec.fields) {
       const label = document.createElement('label');
       label.textContent = translateCopy(field.label);
-      if (field.when) {
-        const [whenKey, whenVal] = Object.entries(field.when)[0];
-        label.dataset.whenField = whenKey;
-        label.dataset.whenValue = whenVal;
-      }
+      applyWhenAttributes(label, field.when);
       let control;
       if (field.type === 'textarea') {
         control = document.createElement('textarea');
@@ -898,16 +1273,49 @@ function createActionReference() {
       } else {
         control = document.createElement('input');
         control.type = field.type || 'text';
-        if (field.placeholder) control.placeholder = field.placeholder;
+        if (field.placeholder) control.placeholder = translateCopy(field.placeholder);
         if (field.defaultValue !== undefined) control.value = field.defaultValue;
         if (field.min !== undefined) control.min = field.min;
         if (field.max !== undefined) control.max = field.max;
         control.spellcheck = false;
       }
       control.dataset.field = field.name;
+      controlsByField.set(field.name, control);
       label.append(control);
       container.append(label);
+
+      if (field.picker === 'primer' && library) {
+        const { row, select } = createPrimerPicker(field, control, library, !addedOpenLibraryBtn);
+        addedOpenLibraryBtn = true;
+        primerSelectsByField.set(field.name, select);
+        container.append(row);
+      } else if (field.picker === 'enzyme') {
+        const row = createEnzymePicker(field, control, ctx);
+        if (row) container.append(row);
+      } else if (field.picker === 'sequence' || field.picker === 'fragment') {
+        const row = createSequencePicker(field, control, ctx);
+        if (row) container.append(row);
+      }
     }
+
+    if (spec.pairPicker && library) {
+      const pairRow = createPrimerPairPicker(spec.pairPicker, controlsByField, primerSelectsByField, library);
+      if (pairRow) {
+        const anchor = controlsByField.get(spec.pairPicker.fields[0])?.closest('label');
+        if (anchor) container.insertBefore(pairRow, anchor);
+        else container.prepend(pairRow);
+      }
+    }
+
+    if (spec.featureRegionPicker) {
+      const regionRow = createFeatureRegionPicker(spec.featureRegionPicker, controlsByField, ctx);
+      if (regionRow) {
+        const anchor = controlsByField.get(spec.featureRegionPicker.positionField)?.closest('label');
+        if (anchor) container.insertBefore(regionRow, anchor);
+        else container.prepend(regionRow);
+      }
+    }
+
     updateConditionalFields();
   }
 
@@ -981,6 +1389,15 @@ function createActionReference() {
       const ctx = readBrowserContext();
       const product = Cloning.run(activeId, inputs, ctx);
       lastProduct = product;
+      if (product?.sequence) {
+        simulatedProducts.unshift({
+          name: product.name || `${activeId}-product`,
+          sequence: product.sequence,
+          topology: product.topology,
+          topicId: activeId,
+        });
+        if (simulatedProducts.length > 20) simulatedProducts.length = 20;
+      }
       const preview = buildProductPreview(product);
       status.before(preview);
       map?.showProductPreview?.(preview);
@@ -1031,6 +1448,37 @@ function createActionReference() {
     dialog.close();
   }
 
+  function renderLocalFeaturePicker(id) {
+    const select = dialog.querySelector('.action-local-feature');
+    localViewFeatures = [];
+    select.replaceChildren();
+    if (!id || id === 'linearize') {
+      select.hidden = true;
+      return;
+    }
+    const ctx = readBrowserContext();
+    const candidates = ctx.features.filter(feat => {
+      if (id === 'rna') return isRnaFeature(feat);
+      if (id === 'protein') return isCodingCdsFeature(feat);
+      return true;
+    });
+    if (!candidates.length) {
+      select.hidden = true;
+      return;
+    }
+    localViewFeatures = candidates.slice(0, 200);
+    const selectedRaw = ctx.browser?.selectedGene?.gene?._genbankSourceFeature || ctx.browser?.selectedGene?.gene;
+    if (selectedRaw && candidates.includes(selectedRaw) && !localViewFeatures.includes(selectedRaw)) {
+      localViewFeatures.unshift(selectedRaw);
+    }
+    localViewFeatures.forEach((feat, index) => {
+      select.add(new Option(formatFeatureLabel(feat, index), String(index)));
+    });
+    const selectedIndex = selectedRaw ? localViewFeatures.indexOf(selectedRaw) : -1;
+    select.value = String(selectedIndex >= 0 ? selectedIndex : 0);
+    select.hidden = false;
+  }
+
   function showLocalView() {
     clearLocalView();
     const status = dialog.querySelector('.action-local-status');
@@ -1047,9 +1495,12 @@ function createActionReference() {
         dialog.close();
         return;
       }
+      const featureSelect = dialog.querySelector('.action-local-feature');
+      const pickedFeature = !featureSelect.hidden ? localViewFeatures[Number(featureSelect.value)] || null : null;
       const selected = browser.selectedGene?.gene;
       const source = selected?._genbankSourceFeature || selected;
-      const feature = source && browser.currentAnnotations?.[chromosome]?.includes(source) ? source : null;
+      const browserFeature = source && browser.currentAnnotations?.[chromosome]?.includes(source) ? source : null;
+      const feature = pickedFeature || browserFeature;
       const result = readSelectedAnnotation(activeId, browser, chromosome, sequence, feature);
       if (!result.sequence) throw new Error('No sequence is available for this selection.');
       const previewLimit = 1200;
@@ -1116,6 +1567,7 @@ function createActionReference() {
 
   function refreshReports(preferred) {
     const list = dialog.querySelector('.report-list');
+    dialog.querySelector('.browse-project-reports').hidden = !reports.size;
     list.replaceChildren();
     for (const [key, report] of reports) {
       if (report.id === activeId) list.add(new Option(key + ' · ' + report.file.name, key));
@@ -1321,6 +1773,7 @@ function createActionReference() {
                     </div>
                     <section class="action-local-view" hidden>
                       <div class="action-local-help"></div>
+                      <select class="action-local-feature" aria-label="Select feature" data-i18n-copy-attrs="aria-label" hidden></select>
                       <button type="button" class="btn btn-primary action-local-button"></button>
                       <div class="action-local-status" role="status"></div>
                       <pre class="action-local-sequence" data-selectable-text hidden></pre>
@@ -1365,6 +1818,7 @@ function createActionReference() {
                     <pre class="test-output" role="status"></pre>
                   </section>
                   <section data-panel="reports" hidden>
+                    <button type="button" class="btn btn-secondary browse-project-reports" data-i18n-copy>Browse project reports</button>
                     <div class="video-hint" data-i18n-copy>Import your own MP4 or WebM. No tutorial video is bundled.</div>
                     <p id="reportFormats" data-i18n-copy>Import local reports (TXT, MD, CSV, TSV or JSON, up to 2 MiB each)</p>
                     <input type="file" multiple hidden>
@@ -1501,6 +1955,7 @@ function createActionReference() {
     dialog.querySelector('.action-local-view').hidden = !localView;
     dialog.querySelector('.action-local-button').textContent = localView ? translateCopy(localView.label) : '';
     dialog.querySelector('.action-local-help').textContent = localView ? translateCopy(localView.help) : '';
+    renderLocalFeaturePicker(localView ? id : null);
     dialog.querySelector('.action-simulation').hidden = !simSpec;
     dialog.querySelector('.action-sim-run').textContent = simSpec ? translateCopy(simSpec.label) : '';
     dialog.querySelector('.action-sim-help').textContent = simSpec ? translateCopy(simSpec.help) : '';

@@ -302,6 +302,12 @@
   border: 1px solid var(--border-color, #ccc);
   border-radius: 8px;
 }
+.action-reference .action-local-feature {
+  display: block;
+  width: 100%;
+  margin: 8px 0 4px;
+  font-size: 13px;
+}
 .action-reference .action-local-button {
   margin: 8px 0;
 }
@@ -339,6 +345,24 @@
 .action-reference .action-sim-fields select,
 .action-reference .action-sim-fields textarea {
   margin-top: 6px;
+}
+.action-reference .action-sim-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.action-reference .action-sim-picker-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-top: 0;
+  font-size: 13px;
+}
+.action-reference .action-sim-picker-btn {
+  flex: none;
+  padding: 5px 10px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 .action-reference .action-sim-controls {
   display: flex;

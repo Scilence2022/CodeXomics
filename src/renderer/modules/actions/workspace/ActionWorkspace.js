@@ -335,12 +335,18 @@ class ActionWorkspace {
 
   files() {
     const q = this.q;
-    const query = q('.aw-find').value.toLowerCase();
+    const terms = q('.aw-find').value.trim().toLowerCase().split(/\s+/);
     const host = q('.aw-files');
     host.replaceChildren();
     for (const [key, item] of this.reports) {
       const label = [this.title(item.id), key, item.file.name, item.format].join(' · ');
-      if (label.toLowerCase().includes(query)) this.button(host, label, () => this.jump(item.id, 'reports', key));
+      const topic = this.topics.find(topic => topic.id === item.id);
+      const metadata = [label, item.id, topic?.title, topic?.zh].join(' ').toLowerCase();
+      if (!terms.every(term => metadata.includes(term))) continue;
+      this.button(host, label, () => {
+        this.jump(item.id, 'reports', key);
+        q('.report-list').focus();
+      });
     }
     if (!host.childElementCount) host.textContent = this.t('No matching reports');
     const trash = q('.aw-trash');
