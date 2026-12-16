@@ -4016,7 +4016,9 @@ class ChatManager {
         const provider = this.llmConfigManager.providers?.[modelSelection?.providerKey];
         const requestOverrides = this.getBenchmarkRequestOverrides();
         const reasoningEffort = this.chatBoxSettingsManager?.getSetting('chatboxReasoningEffort', 'default');
+        const contextTokenBudget = this.getConversationTokenBudget(modelSelection);
         const budgetReport = this.enforceConversationTokenBudget(conversationHistory, {
+          contextTokenBudget,
           originalMessage: message,
           tools: nativeFunctionCalling ? this.currentNativeTools : [],
           // Thinking raises the output limit; reserve what will actually be asked for.
@@ -4057,7 +4059,8 @@ class ChatManager {
               if (ownsStream()) this.resetStreamingResponse();
             },
             signal: requestAbortController.signal,
-            contextTokenBudget: this.getConversationTokenBudget(),
+            contextTokenBudget,
+            resolveContextBudget: selection => this.getConversationTokenBudget(selection),
             onProviderRequest: options.onProviderRequest
               ? request => options.onProviderRequest({ round: currentRound, ...request })
               : undefined,
@@ -5183,8 +5186,8 @@ class ChatManager {
    * @returns {number} budget in tokens, or 0 to disable enforcement
    */
   /** @see ConversationTranscriptService */
-  getConversationTokenBudget() {
-    return this.getTranscriptService().getConversationTokenBudget();
+  getConversationTokenBudget(selection) {
+    return this.getTranscriptService().getConversationTokenBudget(selection);
   }
 
   /** A tool result whose body can be replaced with a stub without losing structure. */

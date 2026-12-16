@@ -12,6 +12,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
+const LLMConfigManager = require('../../src/renderer/modules/LLMConfigManager.js');
 const ChatManager = require('../../src/renderer/modules/ChatManager.js');
 const { createAgentLoopHarness, openAiToolCall } = require('../helpers/agent-loop-harness.js');
 
@@ -31,6 +32,55 @@ const toolRound = (id, resultSize) => [
 ];
 
 describe('conversation token budget', () => {
+  it.each([
+    ['zhongkeyu', 'deepseek-v4.1-flash', 1000000],
+    ['zhongkeyu', 'deepseek-v4.1-flash-1214', 1000000],
+    ['zhongkeyu', 'deepseek-v4.1-flash-dsh', 1000000],
+    ['zhongkeyu', 'deepseek-v4.1-flash-web', 1000000],
+    ['deepseek', 'deepseek-flash', 1000000],
+    ['openrouter', 'deepseek/deepseek-v4-pro', 1000000],
+    ['openai', 'gpt-5.5', 1050000],
+    ['anthropic', 'claude-haiku-4-5', 200000],
+    ['google', 'gemini-3.5-flash', 1048576],
+    ['minimax', 'MiniMax-M2.7', 204800],
+    ['minimax_cn', 'MiniMax-M2.5-highspeed', 196608],
+    ['local', 'deepseek-v4.1-flash', 120000],
+    ['zhongkeyu', 'deepseek-v4.1-flash-custom', 120000],
+  ])('resolves %s / %s without a fresh model list', (providerKey, model, expected) => {
+    const manager = createManager();
+    manager.llmConfigManager = new LLMConfigManager(null, null);
+    expect(manager.getConversationTokenBudget({ providerKey, model })).toBe(expected);
+  });
+
+  it('passes a 125403-token request on Zhongkeyu and rechecks a smaller fallback before dispatch', async () => {
+    const harness = createAgentLoopHarness({ responses: ['ok'] });
+    const llm = new LLMConfigManager(null, null);
+    const selection = { providerKey: 'zhongkeyu', model: 'deepseek-v4.1-flash' };
+    Object.assign(harness.chatManager.llmConfigManager, {
+      getRequestModelSelection: () => selection,
+      getModelContextWindow: llm.getModelContextWindow.bind(llm),
+    });
+    await harness.send('check context');
+    const options = harness.lastOptions;
+    expect(options.contextTokenBudget).toBe(1000000);
+    const history = [...toolRound('previous', 490000), { role: 'user', content: 'continue' }];
+    expect(harness.chatManager.enforceConversationTokenBudget(history, options)).toBeNull();
+    expect(history[1].content.length).toBe(490000);
+    const payload = { max_tokens: 4000, messages: [{ role: 'user', content: '' }] };
+    payload.messages[0].content = 'x'.repeat(121403 * 4 - JSON.stringify(payload).length);
+    let dispatched = 0;
+    llm.fetchWithGuards = async () => ++dispatched;
+    const send = (key, model) => llm.requestHistoryPayload('', {}, key, model, payload, options, true);
+    await expect(send(selection.providerKey, selection.model)).resolves.toBe(1);
+    await expect(send('local', 'unknown')).rejects.toThrow(/125403.*120000/);
+    expect(dispatched).toBe(1);
+    for (const limit of [0, 120000]) {
+      const manager = createManager(limit);
+      manager.llmConfigManager = llm;
+      expect(manager.getConversationTokenBudget(selection)).toBe(limit);
+    }
+  });
+
   it('leaves a transcript inside the budget untouched', () => {
     const manager = createManager(100000);
     const history = [

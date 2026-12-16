@@ -1,4 +1,78 @@
 class ProviderModelCatalog {
+  // Prefer the deployment's advertised limit. Gateways can serve a smaller
+  // window than the upstream model, even under exactly the same model id.
+  static contextWindow(manager, providerKey, model, config = manager.providers[providerKey]) {
+    const provider = manager.providers[providerKey];
+    if (!provider || typeof model !== 'string' || !model) return null;
+    const reported = provider.modelContextWindows?.[model];
+    if (
+      Number.isSafeInteger(reported) &&
+      reported > 0 &&
+      provider.modelsFingerprint === manager.getProviderCredentialFingerprint(config)
+    ) {
+      return { tokens: reported, source: 'provider' };
+    }
+    if (providerKey === 'local') return null;
+    const id = model
+      .toLowerCase()
+      .replace(/^(deepseek(-ai)?|openai|anthropic|google)\//, '')
+      .replace(/:free$/, '');
+    // https://api-docs.deepseek.com/quick_start/pricing
+    // https://platform.claude.com/docs/en/models/overview
+    // https://developers.openai.com/api/docs/models/gpt-5.5
+    // https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash
+    // MiniMaxAI/MiniMax-M2.7 and M2.5 config.json (max_position_embeddings)
+    let tokens;
+    if (/^deepseek-(flash|v4(-pro|-flash)|v4\.1-flash)(-\d{4})?(-dsh|-web)?$/.test(id)) tokens = 1000000;
+    if (/^claude-(opus-4[.-][67]|sonnet-4[.-]6)(-\d{8})?$/.test(id)) tokens = 1000000;
+    if (/^claude-haiku-4[.-]5(-\d{8})?$/.test(id)) tokens = 200000;
+    if (/^gpt-5\.5(-pro)?(-\d{4}-\d{2}-\d{2})?$/.test(id)) tokens = 1050000;
+    if (/^gemini-(3\.5-flash|3\.1-(pro|flash-lite))(-preview)?$/.test(id)) tokens = 1048576;
+    if (/^minimax-m2\.7(-highspeed)?$/.test(id)) tokens = 204800;
+    if (/^minimax-m2\.5(-highspeed)?$/.test(id)) tokens = 196608;
+    return tokens ? { tokens, source: 'model specification' } : null;
+  }
+
+  static extractContextWindows(providerKey, data) {
+    const entries = providerKey === 'google' ? data?.models : (data?.data ?? data);
+    const windows = new Map();
+    if (!Array.isArray(entries)) return windows;
+    for (const entry of entries) {
+      const id =
+        providerKey === 'google' ? String(entry?.name || '').replace(/^models\//, '') : entry?.id || entry?.name;
+      if (typeof id !== 'string' || !id.trim()) continue;
+      // Input-only limits are conservative ceilings since we also reserve output.
+      const value =
+        entry.context_length ??
+        entry.context_window ??
+        entry.max_model_len ??
+        entry.inputTokenLimit ??
+        entry.max_input_tokens;
+      const tokens = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+      if (Number.isSafeInteger(tokens) && tokens > 0) windows.set(id.trim(), tokens);
+    }
+    return windows;
+  }
+
+  static updateContextHint(manager, providerKey) {
+    const status = document.getElementById(providerKey + 'ModelsStatus');
+    const select = document.getElementById(providerKey + 'Model');
+    if (!select || !status) return;
+    const model =
+      select.value === 'other' ? document.getElementById(providerKey + 'ModelOther')?.value.trim() : select.value;
+    const info = this.contextWindow(manager, providerKey, model, manager.getProviderFormConfig(providerKey));
+    const hint = document.getElementById(providerKey + 'ContextHint') || document.createElement('small');
+    hint.id = providerKey + 'ContextHint';
+    hint.className = 'help-text model-refresh-status';
+    hint.textContent = info
+      ? 'Context window · ' + info.tokens.toLocaleString('en-US') + ' tokens (' + info.source + ')'
+      : 'Context window unknown · default budget 120,000 tokens';
+    if (manager.configManager?.get('llm.maxContextTokens', null) != null) {
+      hint.textContent += ' · ChatBox uses the llm.maxContextTokens override';
+    }
+    status.after(hint);
+  }
+
   // ==========================================
   // Provider Model List Auto-Refresh
   // ==========================================
@@ -75,7 +149,7 @@ class ProviderModelCatalog {
    * @throws {Error} with code 'MODEL_LIST_UNSUPPORTED' when the provider has
    *         no listing endpoint, so callers can keep the built-in list quietly.
    */
-  static async fetchProviderModels(manager, providerKey, config = {}) {
+  static async fetchProviderModels(manager, providerKey, config = {}, includeLimits = false) {
     const request = manager.buildModelListRequest(providerKey, config);
     if (!request) {
       throw new Error('An API key and endpoint are required before models can be listed');
@@ -118,7 +192,7 @@ class ProviderModelCatalog {
     if (models.length === 0) {
       throw new Error('The provider returned an empty model list');
     }
-    return models;
+    return includeLimits ? { models, windows: this.extractContextWindows(providerKey, data) } : models;
   }
 
   /**
@@ -203,13 +277,16 @@ class ProviderModelCatalog {
       manager.setModelRefreshBusy(providerKey, true);
 
       try {
-        const models = await manager.fetchProviderModels(providerKey, config);
+        const { models, windows } = await manager.fetchProviderModels(providerKey, config, true);
         // Order before truncating so the curated models the provider reported
         // survive the cap even when the listing endpoint is huge.
         const ordered = manager.orderFetchedModels(providerKey, models);
         const truncated = ordered.length > manager.maxAvailableModels;
 
         provider.remoteModels = ordered.slice(0, manager.maxAvailableModels);
+        provider.modelContextWindows = Object.fromEntries(
+          provider.remoteModels.filter(id => windows.has(id)).map(id => [id, windows.get(id)])
+        );
         provider.availableModels = [...provider.remoteModels];
         provider.modelsSource = 'remote';
         provider.modelsUpdatedAt = new Date().toISOString();
@@ -416,6 +493,7 @@ class ProviderModelCatalog {
     }
 
     manager.restoreModelSelection(providerKey, select, previousValue);
+    this.updateContextHint(manager, providerKey);
     manager.updateModelRefreshStatus(providerKey);
     manager.renderModelEnabledList(providerKey);
   }

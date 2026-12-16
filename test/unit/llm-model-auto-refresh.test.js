@@ -140,6 +140,24 @@ describe('LLMConfigManager model list auto-refresh', () => {
     });
   });
 
+  it.each([
+    ['google', { models: [{ name: 'models/test', inputTokenLimit: 32768, outputTokenLimit: 1024 }] }],
+    ['anthropic', { data: [{ id: 'test', max_input_tokens: 32768, max_tokens: 1024 }] }],
+    ['local', { data: [{ id: 'test', max_model_len: '32768' }] }],
+    ['siliconflow', { data: [{ id: 'test', context_window: 32768 }] }],
+    ['openrouter', { data: [{ id: 'test', context_length: 32768 }] }],
+  ])('keeps the %s context limit separate from output limits', async (key, data) => {
+    const manager = createManager();
+    await manager.waitForInitialization();
+    manager.providers[key].apiKey = 'test';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => mockJsonResponse(data))
+    );
+    await manager.refreshProviderModels(key, { silent: true, persist: false });
+    expect(manager.getModelContextWindow(key, 'test')).toEqual({ tokens: 32768, source: 'provider' });
+  });
+
   describe('fetchProviderModels', () => {
     it('returns the ids reported by the provider', async () => {
       const manager = createManager();
@@ -495,6 +513,36 @@ describe('LLMConfigManager model list auto-refresh', () => {
         expect(document.getElementById(buttonId), buttonId).not.toBeNull();
         expect(document.getElementById(`${providerKey}ModelsStatus`), `${providerKey}ModelsStatus`).not.toBeNull();
       });
+    });
+
+    it('shows the selected deployment window and invalidates it when the endpoint changes', async () => {
+      mountConfigModal();
+      const manager = createManager();
+      await manager.waitForInitialization();
+      const provider = manager.providers.zhongkeyu;
+      provider.apiKey = 'test';
+      document.getElementById('zhongkeyuApiKey').value = provider.apiKey;
+      const model = 'deepseek-v4.1-flash';
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          mockJsonResponse({
+            data: [{ id: model, context_length: 65536 }, { id: model + '-1214' }],
+          })
+        )
+      );
+      await manager.refreshProviderModels('zhongkeyu', { silent: true, persist: false });
+      const select = document.getElementById('zhongkeyuModel');
+      select.value = model;
+      select.dispatchEvent(new Event('change'));
+      const hint = document.getElementById('zhongkeyuContextHint');
+      expect(hint.textContent).toContain('65,536 tokens (provider)');
+      expect(manager.getModelContextWindow('zhongkeyu', model).tokens).toBe(65536);
+      select.value = model + '-1214';
+      select.dispatchEvent(new Event('change'));
+      expect(hint.textContent).toContain('1,000,000 tokens (model specification)');
+      provider.baseUrl = 'https://example.org/v1';
+      expect(manager.getModelContextWindow('zhongkeyu', model).tokens).toBe(1000000);
     });
 
     it('refreshes a provider when its button is clicked', async () => {
