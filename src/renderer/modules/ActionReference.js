@@ -847,6 +847,7 @@ function createActionReference() {
 
   function clearSimulationOutput() {
     lastProduct = null;
+    dialog.querySelector('.action-product-preview')?.remove();
     const status = dialog.querySelector('.action-sim-status');
     status.textContent = '';
     status.classList.remove('error');
@@ -924,14 +925,65 @@ function createActionReference() {
     return inputs;
   }
 
+  // Use product coordinates only. A simulated record need not share a coordinate system with the open map.
+  function buildProductPreview(product) {
+    const length = product.sequence.length;
+    const circular = product.topology === 'circular';
+    const preview = document.createElement('div');
+    preview.className = 'action-product-preview';
+    const caption = document.createElement('span');
+    const title = dialog.querySelector('.topic-heading').textContent;
+    caption.textContent = [translateCopy('Simulation result'), title, translateCopy(circular ? 'Circular' : 'Linear'),
+      `${length.toLocaleString()} bp`].join(' · ');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', circular ? '0 0 64 64' : '0 0 220 32');
+    svg.setAttribute('aria-label', caption.textContent);
+    svg.setAttribute('role', 'img');
+    const track = document.createElementNS(svg.namespaceURI, circular ? 'circle' : 'path');
+    if (circular) {
+      track.setAttribute('cx', 32);
+      track.setAttribute('cy', 32);
+      track.setAttribute('r', 24);
+      track.setAttribute('transform', 'rotate(-90 32 32)');
+    } else {
+      track.setAttribute('d', 'M 4 16 H 216');
+    }
+    track.setAttribute('pathLength', length);
+    track.setAttribute('fill', 'none');
+    track.setAttribute('stroke', 'currentColor');
+    track.setAttribute('stroke-width', 2);
+    svg.append(track);
+    const colors = ['#0d9488', '#6366f1', '#d97706', '#db2777'];
+    for (const [index, feature] of (product.features || []).entries()) {
+      const { start, end } = feature;
+      if (!(start >= 1 && end >= start && end <= length) || feature.type === 'source') continue;
+      const segment = track.cloneNode(false);
+      segment.setAttribute('stroke', colors[index % colors.length]);
+      segment.setAttribute('stroke-width', 7);
+      segment.setAttribute('stroke-dasharray', `${end - start + 1} ${length}`);
+      segment.setAttribute('stroke-dashoffset', 1 - start);
+      const hint = document.createElementNS(svg.namespaceURI, 'title');
+      hint.textContent = `${feature.name || feature.type || ''} · ${start}–${end}`;
+      segment.append(hint);
+      svg.append(segment);
+    }
+    preview.append(svg, caption);
+    return preview;
+  }
+
   function runSimulationUI() {
     clearSimulationOutput();
     const status = dialog.querySelector('.action-sim-status');
+    const map = window.genomeBrowser?.plasmidView;
+    map?.showProductPreview?.(null);
     try {
       const inputs = collectSimulationInputs();
       const ctx = readBrowserContext();
       const product = Cloning.run(activeId, inputs, ctx);
       lastProduct = product;
+      const preview = buildProductPreview(product);
+      status.before(preview);
+      map?.showProductPreview?.(preview);
       status.textContent = (product.summary || []).join('\n');
       const detail = dialog.querySelector('.action-sim-detail');
       if (product.detail?.length) {

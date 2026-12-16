@@ -1337,6 +1337,7 @@ describe('Plasmid view', () => {
     // Queued edits appear on the circular map and open Edit Queue when clicked
     const queued = el('plasmidMapActions').querySelectorAll('[data-queued-action]');
     expect(queued).toHaveLength(2);
+    expect([...queued].map(g => g.querySelector('.plasmid-edit-step text').textContent)).toEqual(['1', '2']);
     expect(queued[0].classList.contains('is-cut')).toBe(true);
     expect(queued[1].classList.contains('is-insert')).toBe(true);
     queued[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -1346,6 +1347,18 @@ describe('Plasmid view', () => {
     const options = view.figure.exportOptions();
     const standalone = view.engine.buildStandaloneSvg(el('plasmidMap'), options.theme, options);
     expect(standalone).not.toContain('id="plasmidMapActions"');
+    el('plasmidLegendEdits').click();
+    expect(el('plasmidLegendEdits').getAttribute('aria-pressed')).toBe('false');
+    expect(el('plasmidMapActions').children).toHaveLength(0);
+    expect(browser.actionManager.actions).toHaveLength(2);
+    el('plasmidToggleEdits').click();
+    expect(el('plasmidMapActions').querySelectorAll('.plasmid-edit-step')).toHaveLength(2);
+    const preview = document.createElement('div');
+    preview.textContent = 'Simulation result';
+    view.showProductPreview(preview);
+    expect(el('plasmidProductPreview').hidden).toBe(false);
+    el('plasmidProductPreview').querySelector('button').click();
+    expect(el('plasmidProductPreview').hidden).toBe(true);
 
     // Clicking the backbone without dragging clears existing selection and places the insertion cursor
     browser.currentSequenceSelection = {
@@ -1504,6 +1517,10 @@ describe('Plasmid view', () => {
 
     // Insertion cursor is suppressed when a queued point insertion sits at the exact same base
     expect(el('plasmidInsertionCursor').getAttribute('d')).toBe('');
+    el('plasmidLegendEdits').click();
+    expect(browser.configManager.set).toHaveBeenLastCalledWith('plasmidDisplay', expect.objectContaining({ showEdits: false }));
+    expect(el('plasmidInsertionCursor').getAttribute('d')).toContain(' L ');
+    el('plasmidLegendEdits').click();
     cursorPos = 9;
     view.updateSelectionOverlay();
     expect(el('plasmidInsertionCursor').getAttribute('d')).toContain(' L ');

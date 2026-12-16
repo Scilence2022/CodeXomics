@@ -2542,10 +2542,15 @@
                     <div id="plasmidTooltip" class="plasmid-tooltip" role="tooltip" hidden></div>
                     <div id="plasmidHoverCoord" class="plasmid-hover-coord" aria-live="polite" hidden></div>
                   </div>
+                  <div id="plasmidProductPreview" aria-live="polite" hidden></div>
                   <div id="plasmidMapFooter" class="plasmid-map-footer">
                     <div id="plasmidMapLegendControls" class="plasmid-map-legend-controls">
                       <ul id="plasmidMapLegend" class="plasmid-map-legend"></ul>
                       <div class="plasmid-map-legend-layers">
+                        <button id="plasmidLegendEdits" type="button" class="plasmid-legend-toggle" aria-pressed="true">
+                          <i class="fas fa-pen plasmid-legend-icon" aria-hidden="true"></i>
+                          <span data-i18n-copy>Sequence Edits</span>
+                        </button>
                         <button
                           id="plasmidLegendPrimers"
                           type="button"
@@ -6245,6 +6250,7 @@ Supported formats:
                 ><input id="plasmidToggleEnzymes" type="checkbox" checked />
                 <span data-i18n-copy>Restriction sites</span></label
               >
+              <label><input id="plasmidToggleEdits" type="checkbox" checked /> <span data-i18n-copy>Sequence Edits</span></label>
               <label><input id="plasmidToggleGC" type="checkbox" /> <span data-i18n-copy>GC content ring</span></label>
               <label
                 ><input id="plasmidTogglePrimers" type="checkbox" checked />

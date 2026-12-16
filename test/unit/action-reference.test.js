@@ -295,6 +295,8 @@ describe('Actions in-silico cloning simulations UI', () => {
       dialog.querySelector('.action-sim-run').click();
       expect(dialog.querySelector('.action-sim-status').classList.contains('error')).toBe(false);
       expect(dialog.querySelector('.action-sim-status').textContent).toContain('Amplicon');
+      expect(dialog.querySelector('.action-product-preview svg path')).toBeTruthy();
+      expect(dialog.querySelector('.action-product-preview').textContent).toContain('Linear');
       expect(dialog.querySelector('.action-sim-sequence').hidden).toBe(false);
       expect(dialog.querySelector('.action-sim-export').hidden).toBe(false);
       dialog.querySelector('.sim-load-browser').click();
