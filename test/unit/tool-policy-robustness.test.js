@@ -256,6 +256,19 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
     expect(manager.getToolExecutionKey('design_primers', { targetSequence })).toContain(targetSequence);
   });
 
+  it('protects a single requested view export from a second generic write to the same file', () => {
+    const manager = createManager();
+    const state = manager.createToolExecutionState('Export the view as FASTA. Write the file once only.');
+    state.records.push({ tool: 'export_current_view_fasta', parameters: { filename: 'view.fa' }, status: 'success' });
+    const tools = ['view.fa', 'other.fa'].map(filename => ({
+      tool_name: 'export_data',
+      parameters: { filename, format: 'fasta' },
+    }));
+    const result = manager.filterExecutableToolInstances(tools, new Map(), state.originalMessage, state);
+    expect(result.suppressedTools).toEqual([tools[0]]);
+    expect(result.executableTools).toEqual([tools[1]]);
+  });
+
   it('should suppress an identical repeat from a later model round when nothing happened in between', () => {
     const manager = createManager();
     const tool = { tool_name: 'zoom_out', parameters: { factor: 2 } };

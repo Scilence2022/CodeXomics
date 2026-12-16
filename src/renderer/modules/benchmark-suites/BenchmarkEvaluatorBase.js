@@ -54,6 +54,10 @@ class BenchmarkEvaluatorBase {
       framework.getDefaultWorkingDirectory() || window.benchmarkUI?.getDefaultDirectory?.() || './test_data';
     filePath ||=
       this.buildFilePath?.('benchmark-circle.gbk') || directory.replace(/[\\/]$/, '') + '/benchmark-circle.gbk';
+    const requestedPath = filePath;
+    if (start !== 'blank' && window.electronAPI?.checkFileExists && !(await this.checkFileExists(filePath))) {
+      filePath = await window.ipcRenderer.invoke('benchmark:circle-path');
+    }
     const before = await chat.listGenomeTabs();
     const original = before.activeWindowId || before.currentWindowId;
     if (!before.success || !original) throw new Error('An active genome tab is required.');
@@ -167,7 +171,14 @@ class BenchmarkEvaluatorBase {
     }
     signal?.throwIfAborted();
     chat.benchmarkWorkspace = fixture;
-    return { fixture, instruction: test.instruction.replace('{fixtureId}', target).replace('{fixturePath}', filePath) };
+    return {
+      fixture,
+      filePath,
+      instruction: test.instruction
+        .replace(requestedPath, () => filePath)
+        .replace('{fixtureId}', target)
+        .replace('{fixturePath}', () => filePath),
+    };
   }
 
   prepareViews({ chatManager, deferCleanup }, { seed = false, startOnFirst = false } = {}) {

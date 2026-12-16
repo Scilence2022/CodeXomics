@@ -268,7 +268,25 @@ class ToolExecutionQueue {
       successfulToolNameCounts.set(toolName, (successfulToolNameCounts.get(toolName) || 0) + count);
     });
 
+    // A generic FASTA export to an already written view path would overwrite
+    // the requested artifact. Honour an explicit single-write instruction.
+    const singleWrite = /\b(?:write|export|save)\b.*?\bonce only\b/i.test(originalMessage);
+    const viewFiles = new Set(
+      (toolExecutionState?.records || [])
+        .filter(record => record.status === 'success' && record.tool === 'export_current_view_fasta')
+        .map(record => record.parameters?.filename)
+        .filter(Boolean)
+    );
     for (const tool of toolsToExecute) {
+      if (
+        singleWrite &&
+        tool.tool_name === 'export_data' &&
+        tool.parameters?.format === 'fasta' &&
+        viewFiles.has(tool.parameters.filename)
+      ) {
+        suppressedTools.push(tool);
+        continue;
+      }
       const toolKey = chat.getToolExecutionKey(tool.tool_name, tool.parameters);
       const policyEntry = chat.services?.context
         ?.getToolExecutionPolicy?.()

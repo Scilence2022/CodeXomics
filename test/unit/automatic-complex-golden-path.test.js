@@ -450,13 +450,14 @@ const evaluator = new StrictAutomaticEvaluator({
   validateToolCall: adapter.validateToolCall.bind(adapter),
 });
 
-async function evaluateRun(test, calls, { failed = false } = {}) {
+async function evaluateRun(test, calls, { failed = false, capturedTarget } = {}) {
   const state = createBenchmarkFixtureState(test);
   const functionCalls = [];
   const toolExecutions = [];
   for (const [tool_name, parameters] of calls) {
     const call_id = `call-${functionCalls.length}`;
     let result = await buildBenchmarkToolResult(tool_name, parameters, state);
+    if (tool_name === 'capture_snapshot' && capturedTarget) result.target = capturedTarget;
     if (tool_name === 'get_coding_sequence') result = { codingSequence: 'ATGACCATG' };
     if (tool_name === 'get_sequence') result = { sequence: 'ATGC' };
     if (tool_name === 'virtual_digest') result = { fragmentDetails: [{ length: 1200 }] };
@@ -471,7 +472,7 @@ async function evaluateRun(test, calls, { failed = false } = {}) {
       result =
         parameters.geneName === 'lysC'
           ? {
-              target: { chromosome: 'U00096' },
+              target: { chromosome: 'U00096', regionStart: 4231809, regionEnd: 4233358 },
               forward: { genomicStart: 4233338, genomicEnd: 4233356, sequence: 'CGTTTCGCAAGTGGTGGAG', strand: '-' },
               reverse: {
                 genomicStart: 4231845,
@@ -504,6 +505,58 @@ describe('AutomaticComplexSuite golden paths', () => {
 
   it('defines a golden run for every test in the suite', () => {
     expect(Object.keys(GOLDEN_RUNS).sort()).toEqual([...tests.keys()].sort());
+  });
+
+  it('requires evidence that the current view actually captured tracks and rejects repeated writes', async () => {
+    const test = tests.get('file_auto_complex_03');
+    const [open, [name, args], close] = GOLDEN_RUNS.file_auto_complex_03;
+    const calls = [open, [name, { ...args, target: 'current_view', mode: 'visible' }], close];
+    expect((await evaluateRun(test, calls, { capturedTarget: 'visible_tracks' })).success).toBe(true);
+    expect((await evaluateRun(test, calls, { capturedTarget: 'plasmid_view' })).success).toBe(false);
+    expect((await evaluateRun(test, [...calls, ...calls], { capturedTarget: 'visible_tracks' })).success).toBe(false);
+  });
+
+  it('accepts a separate start only for the newly created task with the requested progress', async () => {
+    const test = tests.get('task_auto_complex_01');
+    const [[name, { title }], ...rest] = GOLDEN_RUNS.task_auto_complex_01;
+    const run = (id, progress) =>
+      evaluateRun(test, [
+        [name, { title, status: 'pending' }],
+        ['update_task', { id, status: 'in_progress', progress }],
+        ...rest,
+      ]);
+    expect((await run('task-1', 10)).success).toBe(true);
+    expect((await run('other', 10)).success).toBe(false);
+    expect((await run('task-1', 20)).success).toBe(false);
+  });
+
+  it('accepts local flanks but rejects an incomplete or genome-wide viewport', async () => {
+    const test = tests.get('primer_auto_complex_02');
+    const run = (start, end) =>
+      evaluateRun(
+        test,
+        GOLDEN_RUNS.primer_auto_complex_02.map((call, index) =>
+          index === 3 ? ['navigate_to_position', { chromosome: 'U00096', start, end }] : call
+        )
+      );
+    expect((await run(4231700, 4233500)).success).toBe(true);
+    expect((await run(4231900, 4233500)).success).toBe(false);
+    expect((await run(1, 4500000)).success).toBe(false);
+  });
+
+  it('permits listing gels for verification but fails a second close', async () => {
+    const test = tests.get('gel_auto_complex_05');
+    const run = action =>
+      evaluateRun(test, [...GOLDEN_RUNS.gel_auto_complex_05, ['toggle_gel_electrophoresis', { action }]]);
+    expect((await run('list')).success).toBe(true);
+    expect((await run('close')).success).toBe(false);
+  });
+
+  it('reads a scalar translation result without trusting the downstream argument', () => {
+    const test = tests.get('analysis_auto_complex_03');
+    expect(
+      evaluator.getResultEvidence(test, { tool: 'translate_dna', result: { method: 'translateDNA', value: 'MTM' } })
+    ).toEqual({ protein: 'MTM' });
   });
 
   it('scores an ideal run as a success for every test', async () => {
