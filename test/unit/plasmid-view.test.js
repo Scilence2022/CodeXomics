@@ -634,7 +634,12 @@ describe('Plasmid view', () => {
     const browser = await parse(fixture);
     browser.configManager = {
       waitForInit: vi.fn().mockResolvedValue(),
-      get: vi.fn().mockReturnValue({ showCenter: false, showViewport: false, colorMode: 'strand' }),
+      get: vi.fn().mockReturnValue({
+        showCenter: false,
+        showViewport: false,
+        colorMode: 'strand',
+        selectionStyle: 'minimal',
+      }),
       set: vi.fn(),
     };
     attachView(browser);
@@ -642,6 +647,8 @@ describe('Plasmid view', () => {
     el('plasmidModeBtn').click();
 
     expect(el('plasmidColorMode').value).toBe('strand');
+    expect(el('plasmidSelectionStyle').value).toBe('minimal');
+    expect(el('plasmidSelectionOverlay').getAttribute('data-selection-style')).toBe('minimal');
     expect(el('plasmidInsertionStyle').value).toBe('loop');
     expect(el('plasmidMapName').textContent).toBe('');
     expect(el('plasmidViewportArc')).toBeNull();
@@ -657,10 +664,12 @@ describe('Plasmid view', () => {
 
     el('plasmidResetDisplaySettings').click();
     expect(el('plasmidColorMode').value).toBe('type');
+    expect(el('plasmidSelectionStyle').value).toBe('solid');
+    expect(el('plasmidSelectionOverlay').getAttribute('data-selection-style')).toBe('solid');
     expect(el('plasmidInsertionStyle').value).toBe('loop');
     expect(browser.configManager.set).toHaveBeenLastCalledWith(
       'plasmidDisplay',
-      expect.objectContaining({ showCenter: true, colorMode: 'type', insertionStyle: 'loop' })
+      expect.objectContaining({ showCenter: true, colorMode: 'type', selectionStyle: 'solid', insertionStyle: 'loop' })
     );
   });
 
@@ -1214,6 +1223,61 @@ describe('Plasmid view', () => {
     view.updateSelectionOverlay({ start0: 2, span: 6 });
     expect(el('plasmidSelectionArc').getAttribute('d')).toContain('A 138,138');
     expect(el('plasmidSelectionHalo').getAttribute('d')).toBe(el('plasmidSelectionArc').getAttribute('d'));
+  });
+
+  it('switches between solid and minimal selection styles and saves the preference', async () => {
+    const css = readFileSync(require.resolve('../../src/renderer/css/plasmid-view.css'), 'utf8');
+    expect(css).toMatch(
+      /\.plasmid-selection-overlay\[data-selection-style='minimal'\] \.plasmid-selection-halo\s*\{[^}]*stroke:\s*#bfdbfe;[^}]*stroke-width:\s*12;/
+    );
+    expect(css).toMatch(
+      /\.plasmid-selection-overlay\[data-selection-style='minimal'\] \.plasmid-selection\s*\{[^}]*display:\s*none;/
+    );
+    expect(css).toMatch(
+      /\.plasmid-selection-overlay\[data-selection-style='minimal'\] \.plasmid-selection-bounds\s*\{[^}]*stroke:\s*#1e3a8a;[^}]*stroke-width:\s*0\.9;/
+    );
+
+    const browser = await parse(fixture);
+    const { view } = attachView(browser);
+    browser.configManager = { set: vi.fn() };
+    el('plasmidModeBtn').click();
+    browser.currentSequenceSelection = {
+      chromosome: 'CIRCLE',
+      start: 4,
+      end: 10,
+      active: true,
+      coordinateSystem: 'one-based-inclusive',
+    };
+    view.updateSelectionOverlay();
+
+    const overlay = el('plasmidSelectionOverlay');
+    const styleSelect = el('plasmidSelectionStyle');
+    const bounds = el('plasmidSelectionBounds');
+    const solidBounds = bounds.getAttribute('d');
+    expect([...styleSelect.options].map(option => option.value)).toEqual(['solid', 'minimal']);
+    expect(styleSelect.value).toBe('solid');
+    expect(overlay.getAttribute('data-selection-style')).toBe('solid');
+
+    styleSelect.value = 'minimal';
+    styleSelect.dispatchEvent(new Event('change'));
+    expect(styleSelect.value).toBe('minimal');
+    expect(overlay.getAttribute('data-selection-style')).toBe('minimal');
+    expect(bounds.getAttribute('d')).not.toBe(solidBounds);
+    expect(bounds.getAttribute('d').match(/M /g)).toHaveLength(2);
+    expect(el('plasmidSelectionHalo').getAttribute('d')).toBe(el('plasmidSelectionArc').getAttribute('d'));
+    expect(browser.configManager.set).toHaveBeenLastCalledWith(
+      'plasmidDisplay',
+      expect.objectContaining({ selectionStyle: 'minimal' })
+    );
+
+    styleSelect.value = 'solid';
+    styleSelect.dispatchEvent(new Event('change'));
+    expect(overlay.getAttribute('data-selection-style')).toBe('solid');
+    expect(bounds.getAttribute('d')).toBe(solidBounds);
+    expect(browser.configManager.set).toHaveBeenLastCalledWith(
+      'plasmidDisplay',
+      expect.objectContaining({ selectionStyle: 'solid' })
+    );
   });
 
   it('places an insertion cursor on backbone click, clears selection on Escape, and renders queued edits on the map', async () => {
