@@ -119,7 +119,13 @@ const CircosData = (() => {
             (key !== 'gc_content' || (value >= 0 && value <= 100)) &&
             (key !== 'gc_skew' || Math.abs(value) <= 1));
         if (!bounds || !validValue) throw new Error(`Invalid ${key} window at row ${index + 1}.`);
-        return { chromosome: chromosome.name, ...bounds, value };
+        const normalizedPoint = { chromosome: chromosome.name, ...bounds, value };
+        // Older tracks omit this count. Their interval length is the best available weight.
+        const count = point.calledBases;
+        if (key === 'gc_content' && Number.isSafeInteger(count) && count > 0 && count <= bounds.end - bounds.start) {
+          normalizedPoint.calledBases = count;
+        }
+        return normalizedPoint;
       });
     }
 
@@ -285,7 +291,13 @@ const CircosData = (() => {
         }
         const gc = g + c;
         const called = gc + at;
-        content.push({ chromosome, start, end, value: called ? (100 * gc) / called : null });
+        content.push({
+          chromosome,
+          start,
+          end,
+          value: called ? (100 * gc) / called : null,
+          ...(called && called < end - start ? { calledBases: called } : {}),
+        });
         skew.push({ chromosome, start, end, value: gc ? (g - c) / gc : null });
         basesSinceYield += end - start;
         if (basesSinceYield >= 2_000_000) {

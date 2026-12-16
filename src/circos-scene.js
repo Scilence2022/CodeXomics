@@ -21,6 +21,54 @@ window.CircosScene = (() => {
     return `${value} bp`;
   }
 
+  function trackScale(key, label, points) {
+    let minimum = Infinity;
+    let maximum = -Infinity;
+    let weightedSum = 0;
+    let weight = 0;
+    for (const point of points) {
+      if (point.value === null) continue;
+      minimum = Math.min(minimum, point.value);
+      maximum = Math.max(maximum, point.value);
+      if (key === 'gc_content') {
+        const count = point.calledBases ?? point.end - point.start;
+        weightedSum += point.value * count;
+        weight += count;
+      }
+    }
+    if (minimum === Infinity) return null;
+
+    if (key === 'wig') {
+      minimum = Math.min(0, minimum);
+      maximum = Math.max(0, maximum);
+      const magnitude = Math.max(-minimum, maximum) || 1;
+      const low = minimum / magnitude;
+      const span = maximum / magnitude - low || 1;
+      return {
+        center: 0,
+        fraction: value => (value / magnitude - low) / span,
+        label: `${label} (${minimum} to ${+maximum.toPrecision(4)})`,
+        signed: minimum < 0,
+      };
+    }
+
+    // Share one symmetric linear scale across chromosomes. A constant GC
+    // track sits on the mean even if summation introduces rounding error.
+    const content = key === 'gc_content';
+    const center = content ? (minimum === maximum ? minimum : weightedSum / weight) : 0;
+    const limit = Math.max(maximum - center, center - minimum);
+    const unit = content ? ' pp' : '';
+    const reference = content ? `GC mean ${+center.toPrecision(4)}%` : `${label} 0`;
+    const range = limit ? ` ± ${+limit.toPrecision(3)}${unit}` : '';
+    return {
+      center,
+      fraction: value => 0.5 + (limit ? (value - center) / limit / 2 : 0),
+      label: reference + range,
+      flat: limit === 0,
+      signed: minimum < center,
+    };
+  }
+
   function layout(plotter) {
     const { data, multiTrackManager, trackData } = plotter;
     const theme = plotter.getCurrentTheme();
@@ -179,36 +227,28 @@ window.CircosScene = (() => {
         key === 'wig' && plotter.source === 'genome' && plotter.wigName !== plotter.renderedWigName
           ? null
           : trackData[key];
-      if (!points?.some(point => point.value !== null)) continue;
-      let minimum = key === 'gc_skew' ? -1 : 0;
-      let maximum = key === 'gc_content' ? 100 : 1;
-      if (key === 'wig') {
-        minimum = 0;
-        maximum = 0;
-        for (const { value } of points) {
-          if (value === null) continue;
-          minimum = Math.min(minimum, value);
-          maximum = Math.max(maximum, value);
-        }
-      }
+      const scale = points && trackScale(key, label, points);
+      if (!scale) continue;
       const height = plotter.wigTrackHeight;
-      const magnitude = Math.max(Math.abs(minimum), maximum) || 1;
-      const low = minimum / magnitude;
-      const span = maximum / magnitude - low || 1;
-      const radialValue = value => radius + (height * (value / magnitude - low)) / span;
-      const baseline = radialValue(0);
+      const radialValue = value => radius + height * scale.fraction(value);
+      const baseline = radialValue(scale.center);
       const positive = plotter.getTrackColor(key, theme);
-      const negative = theme.tracks.baseline;
+      const negative = key === 'wig' ? theme.tracks.baseline : theme.ticks;
       for (const { chromosome, start, end, value } of points) {
         if (value === null) continue;
         const chr = chromosomes.get(chromosome);
         const at = radialValue(value);
         const unit = key === 'gc_content' ? '%' : '';
-        const upper = Math.max(baseline, at);
-        addRing(chr, start, end, value === 0 ? upper - 0.7 : Math.min(baseline, at), upper, {
-          fill: value <= 0 ? negative : positive,
-          opacity: 0.85,
-        });
+        if (at === baseline) {
+          // A neutral hairline distinguishes a measured zero from a missing window.
+          const lower = key === 'wig' ? baseline - 0.7 : baseline - 0.35;
+          addRing(chr, start, end, lower, lower + 0.7, { fill: theme.tracks.baseline, opacity: 0.85 });
+        } else {
+          addRing(chr, start, end, Math.min(baseline, at), Math.max(baseline, at), {
+            fill: at < baseline ? negative : positive,
+            opacity: 0.85,
+          });
+        }
         addHit(radius, radius + height, {
           startAngle: angleAt(chr, start),
           endAngle: angleAt(chr, end),
@@ -220,9 +260,9 @@ window.CircosScene = (() => {
         });
       }
       legend.push({
-        label: `${label} (${minimum} to ${+maximum.toPrecision(4)}${key === 'gc_content' ? '%' : ''})`,
-        color: positive,
-        negative: minimum < 0 ? negative : null,
+        label: scale.label,
+        color: scale.flat ? theme.tracks.baseline : positive,
+        negative: scale.signed ? negative : null,
       });
       radius += height + 7;
       extent = Math.max(extent, radius);
