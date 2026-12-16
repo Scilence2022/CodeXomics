@@ -498,9 +498,9 @@
 }
 
 .plasmid-selection-overlay[data-selection-style='minimal'] .plasmid-selection-halo {
-  stroke: #bfdbfe;
+  stroke: #3b82f6;
   stroke-width: 12;
-  stroke-opacity: 1;
+  stroke-opacity: 0.32;
 }
 
 .plasmid-selection-overlay[data-selection-style='minimal'] .plasmid-selection {
@@ -509,7 +509,7 @@
 
 .plasmid-selection-overlay[data-selection-style='minimal'] .plasmid-selection-bounds {
   stroke: #1e3a8a;
-  stroke-width: 0.9;
+  stroke-width: 1.5;
   stroke-linecap: butt;
   vector-effect: non-scaling-stroke;
 }
