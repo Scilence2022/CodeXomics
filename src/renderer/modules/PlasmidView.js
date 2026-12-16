@@ -241,6 +241,7 @@ class PlasmidView {
       'plasmidUniqueSitesStat',
       'plasmidMapControls',
       'plasmidColorMode',
+      'plasmidSelectionStyle',
       'plasmidInsertionStyle',
       'plasmidRotateCCW',
       'plasmidRotateReset',
@@ -258,6 +259,7 @@ class PlasmidView {
       'plasmidMapLength',
       'plasmidMapStats',
       'plasmidMapActions',
+      'plasmidSelectionOverlay',
       'plasmidSelectionHalo',
       'plasmidSelectionArc',
       'plasmidSelectionBounds',
@@ -356,6 +358,10 @@ class PlasmidView {
     }
     display.colorMode = settings?.colorMode === 'strand' ? 'strand' : 'type';
     this.colorMode = display.colorMode;
+    display.selectionStyle = settings?.selectionStyle === 'minimal' ? 'minimal' : 'solid';
+    this.selectionStyle = display.selectionStyle;
+    if (el.plasmidSelectionStyle) el.plasmidSelectionStyle.value = this.selectionStyle;
+    el.plasmidSelectionOverlay?.setAttribute('data-selection-style', this.selectionStyle);
     display.labelStyle = ['track', 'callout'].includes(settings?.labelStyle) ? settings.labelStyle : 'inline';
     this.labelStyle = display.labelStyle;
     display.trackOrder = PlasmidView.normalizeTrackOrder(settings?.trackOrder);
@@ -413,6 +419,9 @@ class PlasmidView {
     }
     el.plasmidColorMode?.addEventListener('change', event => {
       this.applyDisplaySettings({ ...this.displaySettings, colorMode: event.target.value }, { save: true });
+    });
+    el.plasmidSelectionStyle?.addEventListener('change', event => {
+      this.applyDisplaySettings({ ...this.displaySettings, selectionStyle: event.target.value }, { save: true });
     });
     el.plasmidInsertionStyle?.addEventListener('change', event => {
       this.applyDisplaySettings({ ...this.displaySettings, insertionStyle: event.target.value }, { save: true });
@@ -2771,8 +2780,11 @@ class PlasmidView {
       this.engine.arcPath(start0, span, length, r, cx, cy, this.rotationDeg)
     );
     const arcPath = arcs.join(' ');
+    const boundHalfLength = this.selectionStyle === 'minimal' ? 6 : 9;
     const bounds = ranges.flatMap(({ start0, span }) =>
-      span >= length ? [] : [this._backboneTick(start0, 9), this._backboneTick(start0 + span, 9)]
+      span >= length
+        ? []
+        : [this._backboneTick(start0, boundHalfLength), this._backboneTick(start0 + span, boundHalfLength)]
     );
     this.elements.plasmidSelectionHalo?.setAttribute('d', arcPath);
     this.elements.plasmidSelectionArc?.setAttribute('d', arcPath);
