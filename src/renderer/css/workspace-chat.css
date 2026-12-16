@@ -44,6 +44,11 @@ body.workspace-chat-body {
   background: var(--bg-primary);
 }
 
+/* Benchmark snapshots can arrive faster than the message entrance animation. */
+.workspace-benchmark-display .message {
+  animation: none;
+}
+
 /* Force #llmChatPanel to fill the entire Workspace ChatBox WebContentsView cleanly */
 body.workspace-chat-body #llmChatPanel {
   position: static !important;
