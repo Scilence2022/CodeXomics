@@ -534,6 +534,49 @@
   cursor: pointer;
 }
 
+.plasmid-paste-link {
+  color: var(--plasmid-action-paste);
+}
+
+.plasmid-paste-route {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.plasmid-paste-link.is-rc .plasmid-paste-route {
+  stroke-dasharray: 4 3;
+}
+
+.plasmid-paste-source {
+  fill: #16a34a;
+  stroke: var(--plasmid-surface, #fff);
+  stroke-width: 1.2;
+}
+
+.plasmid-paste-link.is-cut .plasmid-paste-source {
+  fill: #dc2626;
+}
+
+.plasmid-paste-arrow {
+  fill: currentColor;
+}
+
+#plasmidMap .plasmid-paste-direction {
+  font-size: 8px;
+  font-weight: 700;
+  fill: currentColor;
+  stroke: var(--plasmid-surface, #fff);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.plasmid-queued-action:hover .plasmid-paste-route {
+  stroke-width: 2.6;
+}
+
 .plasmid-queued-action-arc {
   fill: none;
   stroke-width: 6;

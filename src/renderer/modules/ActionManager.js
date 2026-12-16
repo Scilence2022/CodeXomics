@@ -857,6 +857,7 @@ class ActionManager {
         );
 
         this.clipboard = {
+          genomeSource: this.getCurrentGenomeSource(),
           type: 'copy',
           sequence: sequence,
           source: `${selectionInfo.chromosome}:${selectionInfo.start}-${selectionInfo.end}`,
@@ -930,6 +931,7 @@ class ActionManager {
         );
 
         this.clipboard = {
+          genomeSource: this.getCurrentGenomeSource(),
           type: 'cut',
           sequence: sequence,
           source: `${selectionInfo.chromosome}:${selectionInfo.start}-${selectionInfo.end}`,
@@ -1462,6 +1464,7 @@ class ActionManager {
 
     const comprehensiveData = await this.collectComprehensiveData(chromosome, start, end, strand);
     this.clipboard = {
+      genomeSource: this.getCurrentGenomeSource(),
       type,
       sequence,
       source: target,

@@ -1048,6 +1048,7 @@ describe('Queue workspace controls', () => {
 describe('Plasmid View sequence editing safeguards', () => {
   it('cuts a selected plasmid region, syncs Plasmid View queued overlay, clears selection, and copies to clipboard', async () => {
     const { genomeBrowser, manager } = createManager('AACCGGTTAACCGGTT');
+    genomeBrowser.loadedGenomeSourceSha256 = 'source-file';
     delete manager.notifyActionsTrackUpdate;
     genomeBrowser.currentChromosome = 'chr1';
     const renderQueuedActions = vi.fn();
@@ -1079,6 +1080,7 @@ describe('Plasmid View sequence editing safeguards', () => {
     });
     expect(manager.clipboard).toMatchObject({
       type: 'cut',
+      genomeSource: 'source-file',
       chromosome: 'chr1',
       start: 3,
       end: 6,

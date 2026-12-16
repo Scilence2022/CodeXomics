@@ -2975,6 +2975,71 @@ class PlasmidView {
     g.append(loop, anchor, labelEl);
   }
 
+  // Bind each link to the queued snapshot. The live clipboard may already describe another fragment.
+  _appendPasteLink(group, clip, target, isPoint, isRC, genomeSource, lane) {
+    if (!clip || !['copy', 'cut'].includes(clip.type)) return false;
+    if ((clip.genomeSource ?? null) !== (genomeSource ?? null)) return false;
+    const { chromosome, start, end, strand } = clip;
+    const length = this.sequenceLength;
+    if (
+      chromosome !== this.chromosome ||
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < 1 ||
+      end < start ||
+      end > length
+    )
+      {return false;}
+
+    const { CENTER_X: cx, CENTER_Y: cy, BACKBONE_R: r, SVG_NS: ns } = PlasmidView;
+    const angle = offset => this.engine.baseToAngle(offset, length, this.rotationDeg);
+    const from = angle((start - 1 + end) / 2);
+    const to = angle(isPoint ? target.start - 1 : (target.start - 1 + target.end) / 2);
+    const delta = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+    const mid = from + delta / 2;
+    const radius = r - 38 - (lane % 4) * 10;
+    const point = (a, distance, tangent = 0) => {
+      const x = cx + Math.cos(a) * distance - Math.sin(a) * tangent;
+      const y = cy + Math.sin(a) * distance + Math.cos(a) * tangent;
+      return [this.engine.formatCoord(x), this.engine.formatCoord(y)];
+    };
+    const link = this.root.createElementNS(ns, 'g');
+    link.setAttribute('class', `plasmid-paste-link is-${clip.type}${isRC ? ' is-rc' : ''}`);
+    const add = (tag, name, attrs) => {
+      const element = this.root.createElementNS(ns, tag);
+      element.setAttribute('class', `plasmid-paste-${name}`);
+      for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value);
+      link.append(element);
+      return element;
+    };
+
+    // Follow the shorter inner arc, keeping the map title clear even for opposite sites.
+    // For nearby endpoints use a hairpin so the two legs remain distinguishable.
+    const source = point(from, r - 6);
+    const dest = point(to, r - 11);
+    const sign = Math.sign(delta) || 1;
+    const path =
+      Math.abs(delta) < 0.48
+        ? `M ${source} C ${point(from, radius, -14 * sign)} ${point(mid, radius, -16 * sign)} ${point(mid, radius)}
+         S ${point(to, radius, 14 * sign)} ${dest}`
+        : `M ${source} Q ${point(from, radius)} ${point(from + sign * 0.12, radius)}
+         A ${radius} ${radius} 0 0 ${delta > 0 ? 1 : 0} ${point(to - sign * 0.12, radius)}
+         Q ${point(to, radius)} ${dest}`;
+    add('path', 'route', { d: path });
+    add('circle', 'source', { cx: source[0], cy: source[1], r: 3 });
+    add('path', 'arrow', { d: `M ${point(to, r - 4)} L ${point(to, r - 13, 4)} L ${point(to, r - 13, -4)} Z` });
+    const [x, y] = point(mid, radius);
+    add('text', 'direction', { x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central' }).textContent = isRC
+      ? 'RC'
+      : 'FWD';
+    group.prepend(link);
+    const operation = this._t(clip.type === 'cut' ? 'Cut' : 'Copy');
+    const direction = this._t(isRC ? 'Reverse-complement paste' : 'Forward paste');
+    const sourceRange = `${start.toLocaleString()}–${end.toLocaleString()} (${strand === '-' ? '−' : '+'})`;
+    group.dataset.actionRange = `${operation} ${sourceRange} → ${direction} · ${group.dataset.actionRange}`;
+    return true;
+  }
+
   renderQueuedActions() {
     const container = this.elements.plasmidMapActions;
     if (!container) return;
@@ -2993,6 +3058,7 @@ class PlasmidView {
     const { CENTER_X: cx, CENTER_Y: cy, BACKBONE_R: r, SVG_NS: ns } = PlasmidView;
     const style = this.insertionStyle === 'pill' ? 'pill' : 'loop';
     const pointSlots = new Map();
+    let pasteLane = 0;
     const kindMap = {
       cut_sequence: 'cut',
       delete_sequence: 'delete',
@@ -3027,9 +3093,13 @@ class PlasmidView {
       g.dataset.actionOrder = String(index + 1);
       g.dataset.actionLabel = label;
 
+      const flags = action.metadata ?? {};
+      const isRC =
+        kind === 'paste' &&
+        (actionManager.isReverseComplementRequested?.(flags) ??
+          Boolean(flags.reverseComplement ?? flags.reverse_complement ?? action.parameters?.reverseComplement));
       if (isPoint) {
         const insertLength = this._getPointActionInsertLength(actionManager, action);
-        const isRC = action.type === 'paste_sequence' && Boolean(action.parameters?.reverseComplement);
         g.dataset.insertLength = String(insertLength);
         g.dataset.insertionStyle = style;
         g.dataset.actionRange =
@@ -3049,12 +3119,18 @@ class PlasmidView {
         const span = endPos - startPos + 1;
         g.dataset.actionRange = `${coords.start.toLocaleString()}–${coords.end.toLocaleString()} (${(coords.end - coords.start + 1).toLocaleString()} bp)`;
         const minVisualSpan = Math.min(length, Math.max(span, length * 0.008));
-        const visualStart0 = ((startPos - 1 - (minVisualSpan - span) / 2) % length + length) % length;
+        const visualStart0 = (((startPos - 1 - (minVisualSpan - span) / 2) % length) + length) % length;
         const arc = this.root.createElementNS(ns, 'path');
         arc.setAttribute('class', `plasmid-queued-action-arc is-${kind}`);
         arc.setAttribute('d', this.engine.arcPath(visualStart0, minVisualSpan, length, r, cx, cy, this.rotationDeg));
         g.append(arc);
       }
+
+      if (
+        kind === 'paste' &&
+        this._appendPasteLink(g, action.metadata?.clipboardData, coords, isPoint, isRC, genomeSource, pasteLane)
+      )
+        {pasteLane++;}
 
       const title = this.root.createElementNS(ns, 'title');
       title.textContent = `#${index + 1} ${label} · ${g.dataset.actionRange}`;
