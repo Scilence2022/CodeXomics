@@ -45,7 +45,7 @@ function harness() {
       evaluation: manual ? 'manual' : 'automatic',
       setup: context => suite.prepareWorkspace(context, { start }),
     });
-  return { chat, states, framework, invoke, service, run };
+  return { chat, states, framework, invoke, service, run, window, suite };
 }
 
 describe('workspace benchmark isolation', () => {
@@ -85,6 +85,35 @@ describe('workspace benchmark isolation', () => {
       ['window-tabs:switch', 'user'],
     ]);
     expect(chat.benchmarkWorkspace).toBeUndefined();
+  });
+
+  it('binds the bundled fallback to the instruction, tab guard and scoring copy only', async () => {
+    const { chat, framework, invoke, service, window, suite } = harness();
+    window.electronAPI = { checkFileExists: async () => ({ exists: false }) };
+    const original = '/fixtures/benchmark-circle.gbk';
+    const bundled = '/bundle/test_data/benchmark-circle.gbk';
+    invoke.mockResolvedValueOnce(bundled);
+    const test = {
+      id: 'workspace',
+      evaluation: 'automatic',
+      instruction: 'Open ' + original,
+      expectedResult: { tool_sequence: ['create_genome_tab'], parameters: [{ filePath: original }] },
+      setup: context => suite.prepareWorkspace(context, { start: 'original', filePath: original }),
+    };
+    const execution = { controller: new AbortController() };
+    framework.sendTestInstruction = async (instruction, options) => {
+      expect(instruction).toBe('Open ' + bundled);
+      expect(options.testInfo.expectedResult.parameters[0].filePath).toBe(bundled);
+      await expect(service.execute('create_genome_tab', { filePath: original })).rejects.toThrow('fixture');
+      await service.execute('create_genome_tab', { filePath: bundled });
+      return 'Done';
+    };
+    framework.parseTestResponse = async () => ({});
+    framework.estimateTokenCount = framework.countFunctionCalls = framework.calculateInstructionComplexity = () => 1;
+    await framework.executeTest(test, execution);
+    expect(chat.createGenomeTab).toHaveBeenCalledWith({ filePath: bundled });
+    expect(execution.workspaceTest.expectedResult.parameters[0].filePath).toBe(bundled);
+    expect(test.expectedResult.parameters[0].filePath).toBe(original);
   });
 
   it('detects changes to the original genome before cleanup', async () => {

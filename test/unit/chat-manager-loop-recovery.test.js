@@ -878,6 +878,30 @@ describe('ChatManager bounded model-turn recovery', () => {
     expect(manager.verbToolMatcher('export')('exported_helper')).toBe(false);
   });
 
+  it('recognizes two named views and a complete capture with a floating window', () => {
+    const manager = Object.create(ChatManager.prototype);
+    expect(
+      manager.getRequestedToolExecutionLimit('Open one view named A and another named B.', {
+        tool_name: 'open_new_view',
+      })
+    ).toBe(2);
+    const message =
+      'Open a 1% gel with a 900 bp sample, then save one PNG of the visible tracks while the gel stays open, then close just that gel window.';
+    const plan = manager.getSequentialActionRequirements(message);
+    expect(plan.requirements.map(item => item.capability)).toEqual([
+      'simulate_gel_electrophoresis',
+      'capture_snapshot',
+      'toggle_gel_electrophoresis',
+    ]);
+    expect(
+      manager.requestRequiresToolExecutionAnywhere(
+        'Find "A Tutorial Video" in the Actions reference, open its Reports pane.',
+        ''
+      )
+    ).toBe(true);
+    expect(manager.isInstructionalRequest('Show me a tutorial on opening reports')).toBe(true);
+  });
+
   it('reads a zoom multiplier as magnification rather than repetition', () => {
     const manager = Object.create(ChatManager.prototype);
 

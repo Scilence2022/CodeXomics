@@ -198,6 +198,7 @@ class StrictAutomaticEvaluator {
 
   isReadOnlyTool(toolName, parameters = {}) {
     const name = this.normalizeToolName(toolName);
+    if (name === 'toggle_gel_electrophoresis') return parameters.action === 'list';
     if (name === 'manage_project') return ['describe_actions', 'state', 'list_files'].includes(parameters.action);
     if (name === 'find_gene_by_name' && this.normalizeParameters(parameters).navigateToGene === true) return false;
     return this.readOnlyToolNames.has(name);
@@ -403,6 +404,7 @@ class StrictAutomaticEvaluator {
     if (!tool || !execution?.result) return null;
 
     const paths = new Set(tool === 'toggle_track' ? ['visible'] : []);
+    if (tool === 'capture_snapshot') paths.add('target');
     if (expected.verifyResultReferences) {
       for (const reference of this.resultReferences([expected.parameters, expected.resultAssertions])) {
         if (this.toolMatches(tool, reference.tool)) paths.add(reference.path);
@@ -415,7 +417,11 @@ class StrictAutomaticEvaluator {
     if (!paths.size) return null;
     const fields = {};
     for (const path of paths) {
-      const value = this.resultValue(execution.result, path);
+      // The local scalar wrapper predates the named field returned by agents.
+      const value =
+        tool === 'translate_dna' && path === 'protein' && execution.result.method === 'translateDNA'
+          ? (execution.result.protein ?? execution.result.value)
+          : this.resultValue(execution.result, path);
       if (value !== undefined) fields[path] = value;
     }
     return fields;
@@ -726,6 +732,33 @@ class StrictAutomaticEvaluator {
         this.getActualParameter(actual, key, toolName).found
       );
     });
+    if (
+      supplied &&
+      this.completionMode &&
+      toolName === 'navigate_to_position' &&
+      resolveReference &&
+      alternative.start === '{design_primers.target.regionStart}' &&
+      alternative.end === '{design_primers.target.regionEnd}'
+    ) {
+      // "Around" permits flanking context, but the viewport must contain
+      // the entire target on the right chromosome and stay local to it.
+      const start = resolveReference(this.parseResultReference(alternative.start));
+      const end = resolveReference(this.parseResultReference(alternative.end));
+      const span = end - start + 1;
+      if (
+        Number.isSafeInteger(start) &&
+        Number.isSafeInteger(end) &&
+        span > 0 &&
+        Number.isSafeInteger(actual.start) &&
+        Number.isSafeInteger(actual.end) &&
+        actual.start > 0 &&
+        actual.start <= start &&
+        actual.end >= end &&
+        actual.end - actual.start + 1 <= 2 * span
+      ) {
+        return this.compareParameters({ ...actual, start, end }, alternative, toolName, resolveReference).match;
+      }
+    }
     return supplied && this.compareParameters(actual, alternative, toolName, resolveReference).match;
   }
 
@@ -1316,6 +1349,14 @@ class StrictAutomaticEvaluator {
         ? completionAlternatives[name]
         : expectedParameters[expectedIndex] || {};
       let parameters = call.parameters;
+      if (
+        useExecutionEvidence &&
+        name === 'capture_snapshot' &&
+        parameters?.target === 'current_view' &&
+        call.resultEvidence?.target === 'visible_tracks'
+      ) {
+        parameters = { ...parameters, target: 'visible_tracks' };
+      }
       if (verifyViewLifecycle && name === 'switch_to_view' && call.viewEffect?.viewId) {
         parameters = { ...parameters, view_id: call.viewEffect.viewId };
       }
@@ -1513,6 +1554,28 @@ class StrictAutomaticEvaluator {
     const executionRequired =
       assessmentMode === 'execution' || (assessmentMode === 'completion' && this.requireExecutionForCompletion);
     const calls = this.extractCurrentCalls(testResult, test);
+    // A pending task can enter progress in a separate update. Score both
+    // operations, bind the id and shift all subsequent result assertions.
+    const plan = test.expectedResult;
+    if (
+      assessmentMode === 'completion' &&
+      plan?.allowSeparateTaskStart &&
+      calls[0]?.tool_name === 'add_task' &&
+      calls[1]?.tool_name === 'update_task' &&
+      (calls[0].parameters.status ?? 'pending') === 'pending' &&
+      (calls[0].parameters.progress ?? 0) === 0
+    ) {
+      const [{ title, status, progress }, ...remaining] = plan.parameters;
+      test = {
+        ...test,
+        expectedResult: {
+          ...plan,
+          tool_sequence: ['add_task', 'update_task', ...plan.tool_sequence.slice(1)],
+          parameters: [{ title }, { id: '{add_task.id}', status, progress }, ...remaining],
+          resultAssertions: plan.resultAssertions.map(check => ({ ...check, step: check.step + 1 })),
+        },
+      };
+    }
     if (test.assertCallOnly) {
       for (const call of calls) {
         call.executionObserved = false;
@@ -1551,6 +1614,9 @@ class StrictAutomaticEvaluator {
             if (matchedIndexes.has(index)) return false;
             const toolName = calls[index]?.tool_name;
             if (expectedTools.some(expected => this.callMatchesTool(calls[index], expected))) {
+              if (toolName === 'toggle_gel_electrophoresis' && this.isReadOnlyTool(toolName, calls[index].parameters)) {
+                return false;
+              }
               if (test.expectedResult?.allowRepeatedCalls === false) return true;
               if (test.expectedResult?.allowRepeatedCalls === true) return false;
               return calls[index].executionSuccess !== false && !this.isReadOnlyTool(toolName, calls[index].parameters);

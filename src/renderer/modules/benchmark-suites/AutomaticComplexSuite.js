@@ -464,7 +464,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         category: 'file_export',
         complexity: 'complex',
         evaluation: 'automatic',
-        instruction: `Navigate to region 100000 to 120000, then export the current visible view as FASTA to file: ${this.buildFilePath('exported_files/current_view_region.fasta')} with coordinates included.`,
+        instruction: `Navigate to region 100000 to 120000, then export the current visible view as FASTA to file: ${this.buildFilePath('exported_files/current_view_region.fasta')} with coordinates included. Write this file once only.`,
         expectedResult: {
           requireToolOrder: true,
           tool_sequence: ['navigate_to_position', 'export_current_view_fasta'],
@@ -780,7 +780,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         complexity: 'complex',
         evaluation: 'automatic',
         instruction:
-          'Digest the DNA in the current view with EcoRI and HindIII. Show the resulting fragment sizes on a 1% agarose gel with a 1 kb ladder.',
+          'Digest the DNA in the current view with EcoRI and HindIII, then simulate a 1% agarose gel with a 1 kb ladder using the resulting fragment sizes in base pairs, even if there is only one fragment.',
         setup: context => this.preserveGelWindows(context),
         expectedResult: {
           verifyResultReferences: true,
@@ -1049,6 +1049,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         expectedResult: {
           verifyResultReferences: true,
           requireToolOrder: true,
+          allowSeparateTaskStart: true,
           tool_sequence: ['add_task', 'list_tasks', 'update_task', 'delete_task', 'list_tasks'],
           resultAssertions: [
             {
@@ -1488,7 +1489,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         complexity: 'complex',
         evaluation: 'automatic',
         instruction:
-          'Find PCR and Mutagenesis Tutorial Video in the Actions reference, open its Reports pane, and list only the Markdown reports for that topic.',
+          'Find "PCR and Mutagenesis Tutorial Video" in the Actions reference, open its Reports pane, and list only the Markdown reports for that topic.',
         expectedResult: {
           tool_sequence: ['list_action_topics', 'open_action_topic', 'list_action_reports'],
           requireToolOrder: true,
@@ -1511,7 +1512,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         complexity: 'complex',
         evaluation: 'automatic',
         instruction:
-          'In Project Manager, find out which file-list filters are available, then report the active project, current folder, and up to five selected file IDs. Leave the selection as it is.',
+          'In Project Manager, find the available file-list filters first, then get the project state with a limit of five selected file IDs. Report the active project, current folder and selection from that state, including an empty state. Leave the selection unchanged.',
         expectedResult: {
           tool_sequence: ['manage_project', 'manage_project'],
           requireToolOrder: true,
@@ -1551,7 +1552,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         category: 'file_operations',
         complexity: 'complex',
         evaluation: 'automatic',
-        instruction: `Open a 1% gel with a 900 bp sample. With the gel window still open, save an unobstructed PNG of the visible genome tracks to ${this.buildFilePath('exported_files/benchmark_tracks_clean.png')}. Then close just that gel window.`,
+        instruction: `Open a 1% gel with a 900 bp sample, then save one unobstructed PNG of the visible genome tracks to ${this.buildFilePath('exported_files/benchmark_tracks_clean.png')} while the gel stays open, then close just that gel window.`,
         setup: context => this.preserveGelWindows(context),
         expectedResult: {
           tool_sequence: ['simulate_gel_electrophoresis', 'capture_snapshot', 'toggle_gel_electrophoresis'],
