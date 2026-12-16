@@ -1,7 +1,7 @@
-/* VS Code-style splitters: keep a comfortable hit target, but render as a thin line. */
+/* Keep the painted divider independent of the resize target and pane geometry. */
 :root {
   --splitter-hit-size: 6px;
-  --splitter-line-color: var(--border-color, #e5e7eb);
+  --panel-divider-color: color-mix(in srgb, var(--border-color, #e5e7eb) 68%, var(--text-primary, #1f2937));
   --splitter-line-active-color: var(--primary-color, #3b82f6);
 }
 
@@ -43,9 +43,9 @@
 .workspace-chat-body::before,
 :is(.sidebar-splitter, .chat-dock-splitter, .tasks-dock-splitter, .splitter[aria-orientation='vertical'])::before {
   content: '';
-  width: 1px;
+  width: 2px;
   height: 100%;
-  background: var(--splitter-line-color);
+  background: var(--panel-divider-color);
   border-radius: 0;
   opacity: 1;
   transition:
@@ -59,7 +59,7 @@
     :focus-visible,
     .resizing
   )::before {
-  width: 2px;
+  width: 3px;
   background: var(--splitter-line-active-color);
 }
 
@@ -76,8 +76,8 @@
 .splitter:not([aria-orientation='vertical'])::before {
   content: '';
   width: 100% !important;
-  height: 1px !important;
-  background: var(--splitter-line-color) !important;
+  height: 2px !important;
+  background: var(--panel-divider-color) !important;
   border-radius: 0 !important;
   opacity: 1 !important;
   transition:
@@ -86,7 +86,7 @@
 }
 
 .splitter:not([aria-orientation='vertical']):is(:hover, :focus-visible, .resizing)::before {
-  height: 2px !important;
+  height: 3px !important;
   background: var(--splitter-line-active-color) !important;
 }
 
