@@ -165,6 +165,8 @@ class ToolCapabilityPolicy {
           'toggle_sidebar',
           'toggle_sidebar_panel',
           'toggle_top_banner',
+          'list_ui_actions',
+          'run_ui_action',
           'utility_toggle_chatbox',
           'utility_set_chatbox_layout',
           'utility_set_chatbox_minimized',

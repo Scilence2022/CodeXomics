@@ -957,6 +957,34 @@ class ChatWindowCommands {
   }
 
   /**
+   * List trusted workspace UI actions and their current availability/state.
+   */
+  static async listUiActions(chat, parameters = {}) {
+    const actions =
+      chat.app?.workspaceActions ||
+      window.genomeBrowser?.workspaceActions ||
+      (typeof window !== 'undefined' && window.WorkspaceActions ? new window.WorkspaceActions(chat.app || window.genomeBrowser) : null);
+    if (!actions || typeof actions.list !== 'function') {
+      return { success: false, error: 'WorkspaceActions is not available in this window.' };
+    }
+    return actions.list(parameters);
+  }
+
+  /**
+   * Execute a trusted workspace UI action from the WorkspaceActions catalog.
+   */
+  static async runUiAction(chat, parameters = {}) {
+    const actions =
+      chat.app?.workspaceActions ||
+      window.genomeBrowser?.workspaceActions ||
+      (typeof window !== 'undefined' && window.WorkspaceActions ? new window.WorkspaceActions(chat.app || window.genomeBrowser) : null);
+    if (!actions || typeof actions.run !== 'function') {
+      return { success: false, error: 'WorkspaceActions is not available in this window.' };
+    }
+    return await actions.run(parameters);
+  }
+
+  /**
    * Switch UI style / theme
    * Changes the application's visual style preset. Color scheme is always light.
    */

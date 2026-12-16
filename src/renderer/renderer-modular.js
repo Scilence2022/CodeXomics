@@ -237,6 +237,10 @@ class GenomeBrowser {
     }
 
     this.activityLog = new window.ActivityLog();
+    if (window.WorkspaceActions) {
+      this.workspaceActions = new window.WorkspaceActions(this);
+      this.workspaceActions.bindDialog();
+    }
     this.fileManager = new FileManager(this);
     this.trackRenderer = new TrackRenderer(this);
     this.navigationManager = new NavigationManager(this);
@@ -1696,8 +1700,45 @@ class GenomeBrowser {
     }
   }
 
+  setFeatureFilter(filterIdOrKey, checked) {
+    const filterMap = {
+      showGenes: 'genes',
+      showCDS: 'CDS',
+      showMRNA: 'mRNA',
+      showTRNA: 'tRNA',
+      showRRNA: 'rRNA',
+      showPromoter: 'promoter',
+      showTerminator: 'terminator',
+      showRegulatory: 'regulatory',
+      showSource: 'source',
+      showMiscFeature: 'misc_feature',
+      showRepeatRegion: 'repeat_region',
+      showBedFeature: 'bed_feature',
+      showOther: 'other',
+    };
+    const keyToToolbarId = Object.fromEntries(Object.entries(filterMap).map(([id, key]) => [key, id]));
+    const normalizedId =
+      typeof filterIdOrKey === 'string' && filterIdOrKey.startsWith('sidebarShow')
+        ? filterIdOrKey.replace(/^sidebarShow/, 'show')
+        : filterIdOrKey;
+    const toolbarId = filterMap[normalizedId] ? normalizedId : keyToToolbarId[filterIdOrKey];
+    if (!toolbarId) return false;
+
+    const filterKey = filterMap[toolbarId];
+    const value = Boolean(checked);
+    this.geneFilters[filterKey] = value;
+    this.featureVisibility[filterKey] = value; // Keep in sync
+    this.syncToolbarFeatureFilter(toolbarId, value);
+    this.syncSidebarFeatureFilter(toolbarId.replace(/^show/, 'sidebarShow'), value);
+    this.updateGeneDisplay();
+    // Notify GenomeViewManager of filter change
+    if (this.viewManager) {
+      this.viewManager.onTrackSettingsChanged();
+    }
+    return true;
+  }
+
   setupFeatureFilterListeners() {
-    // Toolbar feature filter controls
     const toolbarFilters = [
       'showGenes',
       'showCDS',
@@ -1714,66 +1755,17 @@ class GenomeBrowser {
       'showOther',
     ];
 
-    const sidebarFilters = [
-      'sidebarShowGenes',
-      'sidebarShowCDS',
-      'sidebarShowMRNA',
-      'sidebarShowTRNA',
-      'sidebarShowRRNA',
-      'sidebarShowPromoter',
-      'sidebarShowTerminator',
-      'sidebarShowRegulatory',
-      'sidebarShowSource',
-      'sidebarShowMiscFeature',
-      'sidebarShowRepeatRegion',
-      'sidebarShowBedFeature',
-      'sidebarShowOther',
-    ];
+    const sidebarFilters = toolbarFilters.map(id => id.replace(/^show/, 'sidebarShow'));
 
-    // Map filter IDs to gene filter keys
-    const filterMap = {
-      showGenes: 'genes',
-      showCDS: 'CDS',
-      showMRNA: 'mRNA',
-      showTRNA: 'tRNA',
-      showRRNA: 'rRNA',
-      showPromoter: 'promoter',
-      showTerminator: 'terminator',
-      showRegulatory: 'regulatory',
-      showSource: 'source',
-      showMiscFeature: 'misc_feature',
-      showRepeatRegion: 'repeat_region',
-      showBedFeature: 'bed_feature',
-      showOther: 'other',
-    };
-
-    // Setup toolbar listeners
     toolbarFilters.forEach(filterId => {
-      document.getElementById(filterId).addEventListener('change', e => {
-        const filterKey = filterMap[filterId.replace('sidebar', '')];
-        this.geneFilters[filterKey] = e.target.checked;
-        this.featureVisibility[filterKey] = e.target.checked; // Keep in sync
-        this.syncSidebarFeatureFilter(filterId.replace('show', 'sidebarShow'), e.target.checked);
-        this.updateGeneDisplay();
-        // Notify GenomeViewManager of filter change
-        if (this.viewManager) {
-          this.viewManager.onTrackSettingsChanged();
-        }
+      document.getElementById(filterId)?.addEventListener('change', e => {
+        this.setFeatureFilter(filterId, e.target.checked);
       });
     });
 
-    // Setup sidebar listeners
     sidebarFilters.forEach(filterId => {
-      document.getElementById(filterId).addEventListener('change', e => {
-        const filterKey = filterMap[filterId.replace('sidebar', '').replace('Show', 'show')];
-        this.geneFilters[filterKey] = e.target.checked;
-        this.featureVisibility[filterKey] = e.target.checked; // Keep in sync
-        this.syncToolbarFeatureFilter(filterId.replace('sidebar', ''), e.target.checked);
-        this.updateGeneDisplay();
-        // Notify GenomeViewManager of filter change
-        if (this.viewManager) {
-          this.viewManager.onTrackSettingsChanged();
-        }
+      document.getElementById(filterId)?.addEventListener('change', e => {
+        this.setFeatureFilter(filterId, e.target.checked);
       });
     });
   }

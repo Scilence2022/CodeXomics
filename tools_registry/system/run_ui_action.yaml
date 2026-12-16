@@ -1,0 +1,83 @@
+name: run_ui_action
+version: '1.0.0'
+description: 'Execute a trusted workspace UI action from list_ui_actions in the active genome window and verify its resulting state. Boolean toggle actions (requiresValue: true, such as filter.*, track.*, toolbar.<control>, toolbar.iconsOnly, workspace.sidebar, workspace.banner, workspace.plasmidView) require a boolean value. Trigger actions (requiresValue: false, such as settings.<pane>, toolbar.preset.*, toolbar.spacing.*, navigation.*, workspace dialogs) must omit value.'
+category: system
+subcategory: interface_controls
+keywords:
+  - run ui action
+  - workspace action
+  - command palette
+  - toolbar layout
+  - toolbar preset
+  - toolbar spacing
+  - icons only
+  - feature filter
+  - feature filters
+  - settings pane
+  - reset zoom
+  - jump to start
+  - jump to end
+  - activity log
+  - annotation review
+  - primer library
+  - checkpoints
+  - 执行界面操作
+  - 工作区命令
+  - 工具栏布局
+  - 工具栏预设
+  - 工具栏间距
+  - 仅图标
+  - 特征筛选
+  - 筛选特征
+  - 设置页
+  - 活动日志
+  - 重置缩放
+  - 跳转到开头
+  - 跳转到结尾
+priority: 1
+execution:
+  type: client
+  timeout: 15000
+  retries: 0
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    id:
+      type: string
+      description: 'Trusted action ID returned by list_ui_actions (for example settings.general.toolbar, filter.CDS, toolbar.preset.edit, toolbar.iconsOnly, navigation.reset, workspace.activityLog).'
+    value:
+      type: boolean
+      description: 'Required boolean target state for toggle actions (where requiresValue is true). Omit for trigger actions.'
+  required:
+    - id
+sample_usages:
+  - user_query: 'Switch the genome toolbar to the edit preset'
+    tool_call: "run_ui_action(id='toolbar.preset.edit')"
+    thought: 'Apply the built-in edit toolbar layout preset.'
+    expected_result: 'Toolbar switches to the edit preset and returns updated state'
+  - user_query: 'Hide promoter features in the gene track'
+    tool_call: "run_ui_action(id='filter.promoter', value=false)"
+    thought: 'Toggle the promoter feature filter off via the shared WorkspaceActions catalog.'
+    expected_result: 'Both toolbar and sidebar promoter filter checkboxes update to false and gene display refreshes'
+  - user_query: 'Open the BLAST+ pane in Settings'
+    tool_call: "run_ui_action(id='settings.tools.blast')"
+    thought: 'Open the Settings window directly at the BLAST+ pane.'
+    expected_result: 'Settings window opens to tools.blast'
+relationships:
+  depends_on: []
+  conflicts_with: []
+  enhances: ['list_ui_actions']
+  alternatives: []
+  prerequisites: ['list_ui_actions']
+  follow_up: []
+metadata:
+  usage_count: 0
+  success_rate: 0.0
+  avg_execution_time: 0
+  last_used: null
+  tags: ['system', 'ui', 'actions', 'palette', 'toolbar', 'settings', 'filters']
+  complexity: 'simple'
+  usage_pattern: 'moderate'

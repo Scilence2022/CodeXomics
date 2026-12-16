@@ -25,15 +25,7 @@ class ActivityLog {
     this.list = find('ol');
     this.exportButton = find('#activityExport');
     this.clearButton = find('#activityClear');
-    document.getElementById('activityLogBtn').addEventListener('click', () => {
-      if (this.stale) {
-        this.stale = false;
-        this.sync('read');
-      }
-      this.render();
-      this.dialog.showModal();
-      this.search.focus();
-    });
+    document.getElementById('activityLogBtn').addEventListener('click', () => this.open());
     this.dialog.addEventListener('input', () => this.render());
     find('#activityClose').addEventListener('click', () => this.dialog.close());
     this.clearButton.addEventListener('click', async () => {
@@ -54,6 +46,18 @@ class ActivityLog {
 
   t(key, values = {}) {
     return window.i18nManager.t('common:activity.' + key, values);
+  }
+
+  open() {
+    if (!this.dialog) return false;
+    if (this.stale) {
+      this.stale = false;
+      this.sync('read');
+    }
+    this.render();
+    if (!this.dialog.open) this.dialog.showModal();
+    this.search?.focus();
+    return true;
   }
 
   openDatabase() {

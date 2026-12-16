@@ -697,6 +697,18 @@
             </div>
           </div>
           <button
+            id="openWorkspaceActions"
+            class="btn btn-secondary"
+            type="button"
+            title="Command Palette (Cmd/Ctrl+K)"
+            aria-haspopup="dialog"
+            aria-controls="workspaceActions"
+            data-i18n-title="common:workspace.actionsTitle"
+          >
+            <i class="fas fa-bolt" aria-hidden="true"></i>
+            <span data-i18n="common:workspace.actions">Actions</span>
+          </button>
+          <button
             id="openSettingsCenterBtn"
             class="btn btn-secondary"
             type="button"
@@ -3121,6 +3133,38 @@
         <output></output>
         <button id="activityClear" class="btn" data-i18n="common:activity.clear">Clear all</button>
         <button id="activityExport" class="btn btn-primary" data-i18n="common:activity.download">Export filtered JSON</button>
+      </footer>
+    </dialog>
+
+    <dialog id="workspaceActions" aria-labelledby="workspaceActionsTitle">
+      <header>
+        <h3 id="workspaceActionsTitle" data-i18n="common:workspace.actionsPalette">Workspace Actions</h3>
+        <button
+          type="button"
+          class="btn workspace-actions-close"
+          aria-label="Close"
+          data-i18n-aria-label="common:activity.close"
+        >
+          &times;
+        </button>
+      </header>
+      <p class="workspace-actions-hint" data-i18n="common:workspace.actionsHint">
+        Search and run interface commands shared with AI tools and CLI.
+      </p>
+      <input
+        type="search"
+        placeholder="Filter actions, settings, tracks, filters, toolbar..."
+        aria-label="Filter workspace actions"
+        autocomplete="off"
+        spellcheck="false"
+        data-i18n-placeholder="common:workspace.actionsSearch"
+        data-i18n-aria-label="common:workspace.actionsSearch"
+      />
+      <div class="workspace-action-groups" role="group" aria-label="Action groups"></div>
+      <div class="workspace-action-list" role="list"></div>
+      <footer>
+        <output role="status" aria-live="polite"></output>
+        <kbd>⌘K / Ctrl+K</kbd>
       </footer>
     </dialog>
 
@@ -8983,6 +9027,7 @@ skills/
     <script defer src="modules/browser/McpStatusPanel.js"></script>
     <script defer src="modules/browser/TrackStateManager.js"></script>
     <script defer src="modules/ActivityLog.js"></script>
+    <script defer src="modules/WorkspaceActions.js"></script>
     <script defer src="renderer-modular.js"></script>
   </body>
 </html>

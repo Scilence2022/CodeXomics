@@ -1281,6 +1281,20 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
+    this.builtInToolsMap.set('list_ui_actions', {
+      method: 'listUiActions',
+      category: 'system',
+      type: 'built-in',
+      priority: 1,
+    });
+
+    this.builtInToolsMap.set('run_ui_action', {
+      method: 'runUiAction',
+      category: 'system',
+      type: 'built-in',
+      priority: 1,
+    });
+
     this.builtInToolsMap.set('toggle_chatbox', {
       method: 'toggleChatBox',
       category: 'system',
@@ -2510,6 +2524,26 @@ class BuiltInToolsIntegration {
         analysisWindowRequests.push(name);
         relevantTools.push({ name, confidence: 0.98, reason: 'Analysis window visibility requested' });
       }
+    }
+
+    // Check for unified workspace UI actions (command palette, toolbar layout, feature filters, settings panes, workspace dialogs)
+    if (
+      /\b(?:(?:ui|interface|workspace)\s+.*?\b(?:actions?|commands?)|command\s+palette|toolbar\s+.*?\b(?:layout|presets?|spacing|density|icons?\s*only|controls?|compact|roomy)|icons?\s*only\s+.*?\btoolbar|feature\s+.*?\bfilters?|settings?\s+panes?|activity\s+log|primer\s+library|annotation\s+review|session\s+checkpoints?|edit\s+queue|reset\s+zoom|jump\s+to\s+(?:the\s+)?(?:start|beginning|end))\b|命令面板|工作区命令|界面操作|工具栏.*?(?:布局|预设|间距|密度|仅图标|紧凑|宽松)|特征筛选|筛选特征|设置页|活动日志|引物库|注释审查|重置缩放|跳转到(?:开头|起点|结尾|末尾)/i.test(
+        query
+      )
+    ) {
+      relevantTools.push(
+        {
+          name: 'list_ui_actions',
+          confidence: 0.95,
+          reason: 'Discover workspace UI actions and their live state',
+        },
+        {
+          name: 'run_ui_action',
+          confidence: 0.95,
+          reason: 'Execute a trusted workspace UI action',
+        }
+      );
     }
 
     // Check for primary interface visibility and collapse/expand controls
