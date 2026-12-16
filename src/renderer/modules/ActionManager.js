@@ -1928,6 +1928,9 @@ class ActionManager {
         executionId,
       };
     } finally {
+      const outcome = gbkResult?.success === true ? 'success' : run.cancelled ? 'cancelled' : 'failed';
+      this.genomeBrowser.activityLog?.record('edit', outcome, { total: executionActionsCopy.length });
+
       // Step 6: Cleanup - IMPORTANT: Original genome data remains UNCHANGED
       // All modifications were applied to the proxy/copy, which was exported to GBK file.
       // The original genomeBrowser data is never modified during action execution.
