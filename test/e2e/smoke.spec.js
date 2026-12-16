@@ -1015,8 +1015,14 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
       const report = document.querySelector('#variantDetailsContent');
       const symbolicAnalysis = await analyzer.analyzeVariant(symbolic);
       renderer.displayVariantAnalysis(symbolicAnalysis);
-      const symbolicText = report.textContent;
+      const symbolicAlt = report.querySelector('[data-field="alt"]').textContent;
       const symbolicMarkup = Boolean(report.querySelector('del'));
+      const longAlt = 'ACGT'.repeat(16);
+      renderer.displayVariantAnalysis(await analyzer.analyzeVariant({ ...symbolic, alt: longAlt, quality: 0 }));
+      const quality = report.querySelector('[data-field="qual"]').textContent;
+      const allele = report.querySelector('[data-field="alt"] details');
+      allele.querySelector('summary').click();
+      const expanded = allele.open && allele.textContent.includes(longAlt);
       renderer.displayVariantAnalysis(await analyzer.analyzeVariant(explicit));
       const explicitText = report.textContent;
       const explicitMarkup = Boolean(report.querySelector('#codexomics-gene-probe'));
@@ -1035,7 +1041,9 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
       const cached = document.querySelector('#codexomics-cached-variant');
       return {
         imported: imported.success,
-        symbolicText,
+        symbolicAlt,
+        quality,
+        expanded,
         symbolicMarkup,
         severity: symbolicAnalysis.impact.severity,
         affectedGenes: symbolicAnalysis.affectedGenes.length,
@@ -1050,6 +1058,8 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
     expect(variantDetails).toMatchObject({
       imported: true,
       symbolicMarkup: false,
+      quality: '0',
+      expanded: true,
       severity: 'Unknown',
       affectedGenes: 0,
       explicitMarkup: false,
@@ -1058,7 +1068,7 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
       cached: 'Saved report',
       cachedHandler: false,
     });
-    expect(variantDetails.symbolicText).toContain('Alternative: <DEL>');
+    expect(variantDetails.symbolicAlt).toBe('<DEL>');
     expect(variantDetails.explicitText).toContain(geneName);
 
     const searchMarkup = `"<em id=codexomics-search-probe>query</em>&`;
