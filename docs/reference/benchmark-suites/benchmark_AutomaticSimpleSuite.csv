@@ -31,7 +31,7 @@ data_loading,7,load_auto_05,Load WIG Track File,Load WIG track file ${this.build
 data_loading,8,load_auto_06,Load Operon File,Load operon file ${this.buildFilePath('OperonSet.tsv')}
 data_management,85,data_auto_01,Export Generic Data,Export the loaded genome in GenBank format to ${this.buildFilePath('exported_files/benchmark_generic.gbk')}.
 database,74,db_auto_01,Advanced UniProt Search,Search UniProt for reviewed Escherichia coli beta-galactosidase entries.
-database,75,db_auto_02,Search InterPro Entry,"Search the InterPro entry index for ""glycoside hydrolase"" and report the results from that search, including an empty result if there are no matches."
+database,75,db_auto_02,Search InterPro Entry,Search InterPro entries for beta-galactosidase domains.
 database,76,db_auto_03,Get InterPro Entry Details,Get minimal details for InterPro entry IPR000322.
 external_database,70,ext_auto_01,Search PDB Structure for talB,Search PDB experimental structures for gene talB from Escherichia coli.
 external_database,71,ext_auto_02,Search AlphaFold Structure for talB,Search AlphaFold structure prediction for gene talB from Escherichia coli.

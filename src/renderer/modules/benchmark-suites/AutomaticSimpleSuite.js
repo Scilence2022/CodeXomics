@@ -3098,12 +3098,11 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'database',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction:
-          'Search the InterPro entry index for "glycoside hydrolase" and report the results from that search, including an empty result if there are no matches.',
+        instruction: 'Search InterPro entries for beta-galactosidase domains.',
         expectedResult: {
           tool_name: 'search_interpro_entry',
           parameters: {
-            search_term: 'glycoside hydrolase',
+            search_term: 'beta-galactosidase',
           },
         },
         maxScore: 5,

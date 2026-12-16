@@ -14,6 +14,22 @@ function loadBenchmarkReportGenerator() {
 }
 
 describe('BenchmarkReportGenerator', () => {
+  it('excludes skipped layouts from failure and partial-progress counts', () => {
+    const generator = new (loadBenchmarkReportGenerator())();
+    const testResults = [
+      { status: 'skipped', success: false, actualResult: { tool_name: 'set_chatbox_layout' } },
+      { status: 'failed', success: false },
+    ];
+    const results = { testSuiteResults: [{ testResults }] };
+    expect(generator.generateScoreDistributionChart(results).data.values).toEqual([1, 0, 0, 0, 0]);
+    expect(generator.generateTrendChart(results).data.values).toEqual([0]);
+    expect(generator.assessErrorSeverity(results)).toMatchObject({ skipped: 1, failures: 1 });
+    expect(generator.analyzeErrorRecovery(results)).toEqual({
+      totalFailed: 1,
+      failedWithPartialProgress: 0,
+    });
+  });
+
   it('retains the harness and model in CSV exports', () => {
     const generator = new (loadBenchmarkReportGenerator())();
     const results = {

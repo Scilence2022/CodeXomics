@@ -3188,6 +3188,7 @@ class BenchmarkUI {
       results.testSuiteResults.forEach(suite => {
         if (suite.testResults) {
           suite.testResults.forEach(test => {
+            if (test.status === 'skipped') return;
             let interaction = null;
 
             // Primary source: dedicated llmInteractionData field
@@ -4392,7 +4393,7 @@ class BenchmarkUI {
     if (testResult && testResult.status !== 'running') {
       this.updateIndividualTestCount(testResult);
       console.log(
-        `✅ [UI Test Complete] Test ${testLabel} completed with status: ${testResult.status} (${testResult.success ? 'PASS' : 'FAIL'})`
+        `✅ [UI Test Complete] Test ${testLabel} completed with status: ${testResult.status} (${testResult.status === 'skipped' ? 'SKIP' : testResult.success ? 'PASS' : 'FAIL'})`
       );
     } else if (testResult === null) {
       // Test is starting - this is when we update the current test name
@@ -4408,7 +4409,8 @@ class BenchmarkUI {
   updateIndividualTestCount(testResult) {
     if (this.runStats) {
       this.runStats.completed += 1;
-      if (testResult.success) this.runStats.passed += 1;
+      if (testResult.status === 'skipped') this.runStats.skipped += 1;
+      else if (testResult.success) this.runStats.passed += 1;
       else this.runStats.failed += 1;
       this.runStats.total = this.getRunTestTotal() || this.runStats.total;
     }
@@ -4433,7 +4435,7 @@ class BenchmarkUI {
     if (failedElement) {
       const failed = this.runStats
         ? this.runStats.failed
-        : parseInt(failedElement.textContent || '0', 10) + (testResult.success ? 0 : 1);
+        : parseInt(failedElement.textContent || '0', 10) + (testResult.success || testResult.status === 'skipped' ? 0 : 1);
       failedElement.textContent = String(failed);
     }
   }
@@ -4472,6 +4474,7 @@ class BenchmarkUI {
       completed: 0,
       passed: 0,
       failed: 0,
+      skipped: 0,
       total: 0,
       currentSuite: '',
       currentTest: '',
@@ -4549,7 +4552,7 @@ class BenchmarkUI {
     if (footer) {
       footer.hidden = state === 'idle' || document.getElementById('benchmarkInterface')?.style.display !== 'none';
       if (!footer.hidden) {
-        const summary = `Benchmark · ${this.message(chips[state].label)} · ${progress} · ✓ ${stats.passed} · ✗ ${stats.failed}`;
+        const summary = `Benchmark · ${this.message(chips[state].label)} · ${progress} · ✓ ${stats.passed} · ✗ ${stats.failed}${stats.skipped ? ` · ↷ ${stats.skipped}` : ''}`;
         // The header ticks every second. Only announce changes to the run.
         if (footer.textContent !== summary) footer.textContent = summary;
       }
@@ -4562,6 +4565,7 @@ class BenchmarkUI {
       parts.push(progress);
       parts.push(`<span class="status-pass">✅ ${stats.passed}</span>`);
       parts.push(`<span class="status-fail">❌ ${stats.failed}</span>`);
+      if (stats.skipped) parts.push(`<span class="status-skipped">↷ ${stats.skipped}</span>`);
       if (this.startTime) parts.push(`⏱ ${this.formatElapsed(Date.now() - this.startTime)}`);
       if (state === 'running' && stats.currentTest) {
         // escapeHtml() covers the text node; the title attribute needs the
@@ -5537,6 +5541,7 @@ class BenchmarkUI {
                     results.testSuiteResults.forEach(suite => {
                         if (suite.testResults) {
                             suite.testResults.forEach(test => {
+                                if (test.status === 'skipped') return;
                                 let interaction = null;
 
                                 // Primary source: dedicated llmInteractionData field
@@ -6286,7 +6291,7 @@ class BenchmarkUI {
                     if (testResult.success && passedElement) {
                         const current = parseInt(passedElement.textContent || '0');
                         passedElement.textContent = current + 1;
-                    } else if (!testResult.success && failedElement) {
+                    } else if (testResult.status !== 'skipped' && !testResult.success && failedElement) {
                         const current = parseInt(failedElement.textContent || '0');
                         failedElement.textContent = current + 1;
                     }
@@ -6481,9 +6486,9 @@ class BenchmarkUI {
                                     </div>
                                     <div style="padding: 15px; display: none;">
                                         \${filteredTests.map(test => \`
-                                            <div style="padding: 8px; margin: 5px 0; border-radius: 4px; background: \${test.success ? '#d4edda' : '#f8d7da'}; border-left: 4px solid \${test.success ? '#28a745' : '#dc3545'};">
+                                            <div style="padding: 8px; margin: 5px 0; border-radius: 4px; background: \${test.status === 'skipped' ? '#eee' : test.success ? '#d4edda' : '#f8d7da'}; border-left: 4px solid \${test.status === 'skipped' ? '#888' : test.success ? '#28a745' : '#dc3545'};">
                                                 <strong>\${this.formatTestLabel(test, test.testName)}</strong><br>
-                                                <small>\${test.testId} | Score: \${test.score}/\${test.maxScore} | Duration: \${test.duration}ms</small>
+                                                <small>\${test.testId} | \${test.status} | Score: \${test.score}/\${test.maxScore} | Duration: \${test.duration}ms</small>
                                                 \${test.errors.length > 0 ? \`<br><small style="color: #dc3545;">Errors: \${test.errors.join(', ')}</small>\` : ''}
                                             </div>
                                         \`).join('')}

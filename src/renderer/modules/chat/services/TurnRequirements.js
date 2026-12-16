@@ -251,11 +251,11 @@ class TurnRequirements {
     return target || null;
   }
   static matchesGeneNavigationTarget(record, target) {
-    const result = record?.resultSummary;
+    const result = record?.resultSummary ?? record?.result;
     if (result?.executed === false) return false;
     const gene = result?.gene;
     const qualifiers = gene?.feature?.qualifiers;
-    const identifiers = [gene?.name, gene?.locusTag, qualifiers?.gene, qualifiers?.locus_tag]
+    const identifiers = [result?.geneName, gene?.name, gene?.locusTag, qualifiers?.gene, qualifiers?.locus_tag]
       .flat()
       .filter(value => typeof value === 'string' && value.length > 0);
     if (identifiers.length === 0) {
@@ -671,8 +671,24 @@ class TurnRequirements {
       );
     }
     if (/\bzoom\b|缩放/.test(message)) {
-      if (/\bzoom\s+to\s+(?:fit\s+)?(?:the\s+)?(?:[\w.-]+\s+)?gene\b/.test(message)) {
-        return requirement('zoom_to_gene', name => name === 'zoom_to_gene');
+      if (/\bzoom\s+to\s+(?:fit\s+)?(?:the\s+)?(?:["'“‘]?[\w.-]+["'”’]?\s+)?gene\b/i.test(actionText)) {
+        const zoom = actionText.match(/\bzoom\s+to\s+(?:fit\s+)?(?:the\s+)?(.+)/i)?.[1];
+        const target = (
+          zoom?.match(/^["'“‘]?([\w.-]+)["'”’]?\s+gene\b/i)?.[1] ||
+          zoom?.match(/^gene\s+(?:(?:named|called)\s+)?["'“‘]?([\w.-]+)/i)?.[1]
+        )
+          ?.replace(/[.]+$/, '')
+          .toLowerCase();
+        if (target && !/^(?:selected|current|active|this|that|in|on|region|track)$/.test(target)) {
+          return {
+            ...requirement(
+              'zoom_to_gene',
+              (name, record) => name === 'zoom_to_gene' && chat.matchesGeneNavigationTarget(record, target)
+            ),
+            target,
+          };
+        }
+        return requirement('zoom', name => name === 'zoom_to_gene');
       }
       const direction = /\b(?:out|away)\b|缩小/.test(message) ? 'out' : /\bin\b|放大/.test(message) ? 'in' : null;
       return requirement(
@@ -985,20 +1001,6 @@ class TurnRequirements {
     return Boolean(successfulResults.length > 0 && chat.hasSuccessfulExecutionForRequest(toolExecutionState));
   }
 
-  static hasRecordedRequestedCalls(chat, state, results) {
-    if (results.length === 0 || !results.every(result => result.success && result.result?.callOnly === true)) {
-      return false;
-    }
-    const { actionableClauseCount, requirements } = chat.getSequentialActionRequirements(state.originalMessage);
-    return (
-      requirements.length > 0 &&
-      actionableClauseCount === requirements.length &&
-      chat.doSuccessfulRecordsSatisfyRequirements(
-        state.records.filter(record => record.status === 'success'),
-        requirements
-      )
-    );
-  }
   static getRequestedExecutionCountFallback(originalMessage, toolName) {
     const message = String(originalMessage || '').toLowerCase();
     const numberWords = {

@@ -889,7 +889,6 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         category: 'annotations',
         complexity: 'complex',
         evaluation: 'automatic',
-        scoreCompletedWorkflowOnTimeout: true,
         instruction:
           "Create a new custom regulatory annotation named 'regulatory_region_A' on chromosome 'U00096' spanning start position 150000 to end position 150500, then propose an annotation update for review setting its GenBank note to 'Highly conserved regulatory region', and list all annotations in that region to verify.",
         setup: context => this.prepareAnnotations(context),

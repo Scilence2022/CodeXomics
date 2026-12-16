@@ -25,6 +25,16 @@ describe('collapsed benchmark header status', () => {
 
   const status = () => document.getElementById('benchmarkHeaderStatus');
 
+  it('counts a skip as completed without increasing failures', () => {
+    ui.setRunState('running');
+    ui.updateIndividualTestCount({ status: 'skipped', success: false });
+    ui.updateHeaderStatus();
+    expect(ui.runStats).toMatchObject({ completed: 1, skipped: 1, passed: 0, failed: 0 });
+    expect(status().textContent).toContain('↷ 1');
+    const testResults = [{ status: 'skipped', success: false, metrics: {} }];
+    expect(ui.extractAllLLMInteractionData({ testSuiteResults: [{ testResults }] }, { failedOnly: true })).toEqual([]);
+  });
+
   it('reports what is loaded before a run starts', () => {
     ui.updateHeaderStatus();
 

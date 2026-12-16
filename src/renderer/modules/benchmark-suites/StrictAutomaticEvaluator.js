@@ -161,7 +161,6 @@ class StrictAutomaticEvaluator {
         'search_features',
         'search_annotations',
         'search_uniprot_database',
-        'search_interpro_entry',
         'search_pdb_structures',
         'search_alphafold_structures',
         'search_sequence_motif',
@@ -1558,6 +1557,15 @@ class StrictAutomaticEvaluator {
   }
 
   evaluate(test, testResult) {
+    // Matching helpers use the evaluator's mode too. A local mode override
+    // alone still permits completion-only aliases and extra read-only calls.
+    if (test.assertCallOnly === true && this.completionMode) {
+      return new StrictAutomaticEvaluator({
+        assessmentMode: 'contract',
+        validateToolCall: this.validateToolCall,
+        parameterAliases: this.parameterAliases,
+      }).evaluate(test, testResult);
+    }
     const maxScore = test.maxScore || (test.complexity === 'complex' ? 10 : 5);
     const assessmentMode = test.assertCallOnly === true ? 'contract' : this.assessmentMode;
     const executionRequired =

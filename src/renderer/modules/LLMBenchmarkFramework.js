@@ -1273,6 +1273,11 @@ class LLMBenchmarkFramework {
         testResult = await executeTestWithProgress();
       } else {
         // Automated tests have timeout and honour user stop abort
+        // A suspended renderer can resume with time still left on its
+        // monotonic timer. Recheck wall time on wake and before scoring.
+        const deadline = startTime + Number(timeoutMs);
+        const timeoutError = () => new Error(`Test timeout after ${timeoutMs}ms`);
+        let wakeCheck;
         let timer;
         let onAbort;
         try {
@@ -1291,11 +1296,16 @@ class LLMBenchmarkFramework {
           testResult = await Promise.race([
             executeTestWithProgress(),
             new Promise((_, reject) => {
-              timer = setTimeout(() => reject(new Error(`Test timeout after ${timeoutMs}ms`)), timeoutMs);
+              timer = setTimeout(() => reject(timeoutError()), Math.max(0, deadline - Date.now()));
+              wakeCheck = setInterval(() => {
+                if (Date.now() >= deadline) reject(timeoutError());
+              }, 1000);
             }),
             abortPromise,
           ]);
+          if (Date.now() >= deadline) throw timeoutError();
         } finally {
+          clearInterval(wakeCheck);
           clearTimeout(timer);
           if (onAbort) {
             execution.controller.signal.removeEventListener('abort', onAbort);
@@ -1389,11 +1399,7 @@ class LLMBenchmarkFramework {
       // Check if we have any LLM interaction data from ChatManager or other sources
       try {
         const captured = error.interactionData || execution.interactionData;
-        const scoringTest = execution.workspaceTest || test;
-        const completed = this.evaluateCompletedWorkflowOnTimeout(scoringTest, error, execution);
-        const recovered =
-          completed?.interactionData ||
-          (execution.conversation ? await this.attemptToRecoverLLMInteractionData(test, error) : null);
+        const recovered = execution.conversation ? await this.attemptToRecoverLLMInteractionData(test, error) : null;
         const partialInteractionData =
           captured && recovered
             ? { ...recovered, request: { ...recovered.request, ...captured.request } }
@@ -1410,18 +1416,6 @@ class LLMBenchmarkFramework {
             };
           }
           console.log(`🔄 Recovered partial LLM interaction data for test ${test.id}`);
-        }
-        if (completed?.evaluation.success) {
-          result.actualResult = completed.interactionData.response.functionCalls;
-          result.expectedResult = scoringTest.expectedResult;
-          result.status = 'passed';
-          result.success = true;
-          result.score = completed.evaluation.score;
-          result.errors = [];
-          result.warnings.push(
-            ...completed.evaluation.warnings,
-            `${error.message} while waiting for the final reply. All workflow steps and results were verified.`
-          );
         }
       } catch (recoveryError) {
         console.warn(`Failed to recover LLM interaction data for test ${test.id}:`, recoveryError);
@@ -1559,34 +1553,6 @@ class LLMBenchmarkFramework {
 
   isTestTimeoutError(error) {
     return /^Test timeout after \d+ms$/.test(String(error?.message || ''));
-  }
-
-  evaluateCompletedWorkflowOnTimeout(test, error, execution) {
-    // Opt-in workflows measure the effects of the tools. A final reply can
-    // time out after those effects were already captured in the same turn.
-    if (!test.scoreCompletedWorkflowOnTimeout || !this.isTestTimeoutError(error)) return null;
-
-    const requestId = execution.conversation?.requestId;
-    const data = this.chatManager?.getLastExecutionData?.();
-    if (!requestId || data?.requestId !== requestId || !data.functionCalls?.length) return null;
-
-    const tracked = this.chatManager.toolExecutionTracker?.getTestExecutions?.(test.id) || [];
-    const interactionData = this.reconstructInteractionDataFromPartialExecution(
-      test,
-      data.functionCalls,
-      data.toolResults,
-      tracked,
-      error,
-      data
-    );
-    const { functionCalls, toolExecutions, pendingTools } = interactionData.response;
-    const evaluation =
-      pendingTools.length === 0 &&
-      functionCalls.length === toolExecutions.length &&
-      toolExecutions.every(result => result.success === true)
-        ? this.strictAutomaticEvaluator.evaluate(test, { llmInteractionData: interactionData })
-        : { success: false };
-    return { interactionData, evaluation };
   }
 
   /**

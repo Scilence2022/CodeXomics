@@ -332,6 +332,46 @@ describe('each test runs inside a ChatBox conversation', () => {
     expect(() => makeFramework(cm).beginBenchmarkConversation('auto_02')).toThrow(/busy/);
   });
 
+  it.each(['stalled', 'late reply'])('rejects annotation work after a wall-clock jump (%s)', async mode => {
+    vi.useFakeTimers();
+    try {
+      const { loadAutomaticTests } = require('../../scripts/lib/automatic-benchmark');
+      const test = loadAutomaticTests().find(item => item.id === 'annotation_auto_complex_01');
+      const cm = makeChatManager();
+      const framework = makeFramework(cm);
+      framework.isRunning = true;
+      framework.testTimeout = 300000;
+      framework.evaluateTestResult = vi.fn();
+      const response = { functionCalls: test.expectedResult.tool_sequence.map(tool_name => ({ tool_name })) };
+      framework.attemptToRecoverLLMInteractionData = async () => ({ response });
+      let finish;
+      framework.executeTest = (_, execution) => {
+        execution.conversation = framework.beginBenchmarkConversation(test.id);
+        return new Promise(resolve => {
+          finish = resolve;
+        });
+      };
+      const pending = framework.runSingleTest(test, 'automatic_complex');
+      const controller = cm.conversationState.abortController;
+      vi.setSystemTime(Date.now() + 5 * 3600000);
+      if (mode === 'late reply') finish({ llmInteractionData: { response } });
+      else await vi.advanceTimersByTimeAsync(1000);
+      const result = await pending;
+      expect(result).toMatchObject({
+        status: 'error',
+        success: false,
+        score: 0,
+        errors: ['Test timeout after 300000ms'],
+        llmInteractionData: { response, analysis: { timeoutOccurred: true } },
+      });
+      expect(controller.signal.aborted).toBe(true);
+      expect(framework.evaluateTestResult).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('lets the timeout path abort the test it is racing', () => {
     const cm = makeChatManager();
     cm.showNotification = vi.fn();

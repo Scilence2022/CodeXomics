@@ -617,6 +617,21 @@ describe('benchmark contracts against the current tool registry', () => {
     }).evaluate(test, { actualResult: { nativeFunctionCalls: calls } });
   }
 
+  it.each([
+    ['util_auto_01', 'download_internet_file'],
+    ['blast_auto_04', 'blast_search'],
+    ['edit_auto_07', 'execute_actions'],
+  ])('rejects missing arguments and redundant submissions for %s', (id, tool_name) => {
+    const test = suites.simple.getTests().find(item => item.id === id);
+    expect(test.assertCallOnly).toBe(true);
+    const args = test.expectedResult.parameters;
+    const parameters = Array.isArray(args) ? { ...args[0], blastType: 'blastn' } : args;
+    const call = { tool_name, parameters };
+    expect(score(test, [call], 'completion').success).toBe(true);
+    expect(score(test, [{ tool_name, parameters: {} }], 'completion').success).toBe(false);
+    expect(score(test, [call, call], 'completion').success).toBe(false);
+  });
+
   it('accepts the dedicated online tool and the equivalent singleton search argument', () => {
     const online = suites.simple.getTests().find(test => test.id === 'blast_auto_04');
     const { sequence } = online.expectedResult.parameters[0];
@@ -627,9 +642,11 @@ describe('benchmark contracts against the current tool registry', () => {
     );
 
     const interpro = suites.simple.getTests().find(test => test.id === 'db_auto_02');
-    const terms = [interpro.expectedResult.parameters.search_term];
+    expect(interpro.instruction).toContain('beta-galactosidase domains');
+    const terms = ['beta-galactosidase'];
     const match = parameters => score(interpro, [{ tool_name: 'search_interpro_entry', parameters }]).success;
     expect(match({ search_terms: terms })).toBe(true);
+    expect(match({ search_term: 'glycoside hydrolase' })).toBe(false);
     expect(match({ search_terms: terms, search_term: 'other' })).toBe(false);
   });
 

@@ -29,26 +29,52 @@ describe('agent loop', () => {
       'execute_actions',
       { auto_save: true, filename: '/tmp/edited.gbk' },
     ],
-  ])('finishes a call-only request after recording the requested %s step', async (request, name, parameters) => {
+  ])('allows a correction after a call-only receipt for %s', async (request, name, parameters) => {
     const harness = createAgentLoopHarness({
-      responses: [openAiToolCall(name, parameters), openAiToolCall(name, parameters)],
+      responses: [openAiToolCall(name, {}), openAiToolCall(name, parameters), 'Submission recorded.'],
       tools: { [name]: () => ({ success: true, callOnly: true, executed: false }) },
     });
-    expect(await harness.send(request)).toContain('Recorded the requested tool calls');
-    expect(harness.rounds).toBe(1);
-    expect(harness.toolCalls).toEqual([{ tool_name: name, parameters }]);
+    harness.chatManager.benchmarkAutomationActive = true;
+    harness.chatManager.callOnlyTools = new Set([name]);
+    await harness.send(request);
+    expect(harness.toolCalls).toEqual([
+      { tool_name: name, parameters: {} },
+      { tool_name: name, parameters },
+    ]);
+    expect(harness.rounds).toBe(3);
+  });
+
+  it('does not let tool output trigger a benchmark response in normal chat', async () => {
+    const harness = createAgentLoopHarness({
+      responses: [openAiToolCall('download_internet_file'), 'The download was not executed.'],
+      tools: { download_internet_file: () => ({ success: true, callOnly: true, executed: false }) },
+    });
+    expect(await harness.send('Download a file.')).toBe('The download was not executed.');
+  });
+
+  it('keeps the turn open when zoom resolves to a different gene', async () => {
+    const harness = createAgentLoopHarness({
+      responses: [
+        openAiToolCall('zoom_to_gene', { geneName: 'lacY' }),
+        openAiToolCall('zoom_to_gene', { geneName: 'lacZ' }),
+      ],
+      tools: { zoom_to_gene: ({ geneName }) => ({ success: true, gene: { name: geneName } }) },
+    });
+    await harness.send('Zoom to fit the lacZ gene in the genome browser view.');
+    expect(harness.toolCalls.map(call => call.parameters.geneName)).toEqual(['lacY', 'lacZ']);
+    expect(harness.rounds).toBe(2);
   });
 
   it('continues a call-only workflow after recording its first step', async () => {
     const harness = createAgentLoopHarness({
-      responses: [openAiToolCall('download_internet_file'), openAiToolCall('blast_search')],
+      responses: [openAiToolCall('download_internet_file'), openAiToolCall('blast_search'), 'Submission recorded.'],
       tools: {
         download_internet_file: () => ({ success: true, callOnly: true, executed: false }),
         blast_search: () => ({ success: true, callOnly: true, executed: false }),
       },
     });
     await harness.send('Download a file, then run a BLAST search.');
-    expect(harness.rounds).toBe(2);
+    expect(harness.rounds).toBe(3);
     expect(harness.toolCalls.map(call => call.tool_name)).toEqual(['download_internet_file', 'blast_search']);
   });
 
