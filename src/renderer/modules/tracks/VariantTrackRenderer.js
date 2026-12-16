@@ -356,21 +356,12 @@ class VariantTrackRenderer {
       header.classList.remove('read-mutation-title');
     }
 
-    // Show loading content
     variantContent.innerHTML = `
-            <div class="variant-loading">
-                <div class="loading-spinner">
-                    <i class="fas fa-spinner fa-spin"></i>
-                </div>
-                <p data-i18n-copy>Analyzing variant impact...</p>
-                <div class="loading-steps">
-                    <div class="step active" data-i18n-copy>📍 Identifying genomic location</div>
-                    <div class="step" data-i18n-copy>🧬 Finding affected genes</div>
-                    <div class="step" data-i18n-copy>⚡ Predicting functional impact</div>
-                    <div class="step" data-i18n-copy>🔬 Analyzing amino acid changes</div>
-                </div>
-            </div>
-        `;
+      <div class="variant-loading" role="status">
+        <i class="fas fa-spinner fa-spin" aria-hidden="true"></i>
+        <span data-i18n-copy>Analyzing variant impact...</span>
+      </div>
+    `;
 
     // Show variant details panel and scroll sidebar to it
     trackRenderer.genomeBrowser.showVariantDetailsPanel();
@@ -400,27 +391,7 @@ class VariantTrackRenderer {
       }
     }
 
-    // Add analysis timestamp and summary stats
-    const summaryHTML = `
-            <div class="analysis-summary">
-                <div class="analysis-timestamp">
-                    <i class="fas fa-clock"></i>
-                    Analysis completed: ${new Date().toLocaleTimeString()}
-                </div>
-                <div class="analysis-stats">
-                    <span class="stat-item">
-                        <i class="fas fa-dna"></i>
-                        ${analysis.affectedGenes.length} features affected
-                    </span>
-                    <span class="stat-item">
-                        <i class="fas fa-exclamation-triangle"></i>
-                        ${trackRenderer.genomeBrowser.escapeHtml(String(analysis.impact.severity))} impact
-                    </span>
-                </div>
-            </div>
-        `;
-
-    variantContent.innerHTML = summaryHTML + reportHTML;
+    variantContent.innerHTML = reportHTML;
 
     // Scroll to top of analysis
     variantContent.scrollTop = 0;
@@ -442,12 +413,8 @@ class VariantTrackRenderer {
     }
 
     variantContent.innerHTML = `
-            <div class="variant-analysis-error">
-                <div class="error-icon">
-                    <i class="fas fa-exclamation-triangle"></i>
-                </div>
+            <div class="variant-analysis-error" role="alert">
                 <h4 data-i18n-copy>Analysis Failed</h4>
-                <p data-i18n-copy>Unable to complete variant analysis:</p>
                 <div class="error-details"></div>
                 <button class="btn btn-sm retry-analysis" data-i18n-copy>
                     <i class="fas fa-redo"></i> Retry

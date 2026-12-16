@@ -127,7 +127,7 @@ class VariantAnalyzer {
       position: `${variant.chromosome}:${variant.start + 1}`, // Convert to 1-based
       reference: variant.ref,
       alternative: variant.alt,
-      quality: variant.quality || 'Not specified',
+      quality: variant.quality ?? 'Not specified',
       filter: variant.filter || 'Not specified',
       id: variant.id || 'Not specified',
     };
@@ -368,23 +368,24 @@ class VariantAnalyzer {
       const originalProtein = this.translateDNA(originalSeq, geneticCode);
       const mutatedProtein = this.translateDNA(mutatedSeq, geneticCode);
 
-      details.push(`Original sequence length: ${originalSeq.length} bp`);
-      details.push(`Mutated sequence length: ${mutatedSeq.length} bp`);
-      details.push(`Variant at codon ${codonPosition + 1}, position ${codonOffset + 1} in codon`);
+      const lengths =
+        originalSeq.length === mutatedSeq.length ? originalSeq.length : `${originalSeq.length} → ${mutatedSeq.length}`;
+      details.push(`CDS length: ${lengths} bp`);
+      details.push(`Codon: ${codonPosition + 1} (base ${codonOffset + 1} of 3)`);
 
       // Analyze impact type
       if (lengthChange % 3 !== 0) {
         // Frameshift mutation
         severity = 'High';
         description = 'Frameshift mutation';
-        details.push('⚠️ FRAMESHIFT: Length change not divisible by 3');
+        details.push('Frameshift: Length change not divisible by 3');
 
         // Check for premature stop
         const stopIndex = mutatedProtein.indexOf('*');
         const originalStopIndex = originalProtein.indexOf('*');
 
         if (stopIndex !== -1 && stopIndex < originalStopIndex) {
-          details.push(`⚠️ PREMATURE STOP: Stop codon introduced at position ${stopIndex + 1}`);
+          details.push(`Premature stop: Stop codon introduced at position ${stopIndex + 1}`);
           severity = 'High';
         }
       } else if (lengthChange === 0) {
@@ -397,22 +398,22 @@ class VariantAnalyzer {
             if (mutatedAA === '*') {
               severity = 'High';
               description = 'Nonsense mutation (creates stop codon)';
-              details.push(`⚠️ NONSENSE: ${originalAA} → ${mutatedAA} (${this.getAminoAcidName(originalAA)} → Stop)`);
+              details.push(`Amino acid: ${originalAA} → ${mutatedAA} (${this.getAminoAcidName(originalAA)} → Stop)`);
             } else if (originalAA === '*') {
               severity = 'High';
               description = 'Stop codon loss';
-              details.push(`⚠️ STOP LOSS: ${originalAA} → ${mutatedAA} (Stop → ${this.getAminoAcidName(mutatedAA)})`);
+              details.push(`Amino acid: ${originalAA} → ${mutatedAA} (Stop → ${this.getAminoAcidName(mutatedAA)})`);
             } else {
               severity = 'Moderate';
               description = 'Missense mutation';
               details.push(
-                `🔄 MISSENSE: ${originalAA} → ${mutatedAA} (${this.getAminoAcidName(originalAA)} → ${this.getAminoAcidName(mutatedAA)})`
+                `Amino acid: ${originalAA} → ${mutatedAA} (${this.getAminoAcidName(originalAA)} → ${this.getAminoAcidName(mutatedAA)})`
               );
             }
           } else {
             severity = 'Low';
             description = 'Synonymous mutation';
-            details.push(`✅ SYNONYMOUS: ${originalAA} (${this.getAminoAcidName(originalAA)}) unchanged`);
+            details.push(`Amino acid: ${originalAA} (${this.getAminoAcidName(originalAA)}) unchanged`);
           }
         }
       } else {
@@ -420,10 +421,10 @@ class VariantAnalyzer {
         severity = 'Moderate';
         if (lengthChange > 0) {
           description = 'In-frame insertion';
-          details.push(`📈 IN-FRAME INSERTION: ${lengthChange} nucleotides added`);
+          details.push(`Insertion: ${lengthChange} nucleotides added`);
         } else {
           description = 'In-frame deletion';
-          details.push(`📉 IN-FRAME DELETION: ${Math.abs(lengthChange)} nucleotides removed`);
+          details.push(`Deletion: ${Math.abs(lengthChange)} nucleotides removed`);
         }
       }
 
@@ -574,89 +575,67 @@ class VariantAnalyzer {
   generateVariantReport(analysis) {
     const { basicInfo, location, type, impact, affectedGenes } = analysis;
     const text = value => this.genomeBrowser.escapeHtml(String(value ?? ''));
-    const severityClass = value =>
-      String(value)
-        .toLowerCase()
-        .replace(/[^a-z-]/g, '');
+    const field = value => (value == null || value === '.' || value === 'Not specified' ? '—' : text(value));
+    const allele = value => {
+      if (typeof value !== 'string' || value.length <= 24) return field(value);
+      const preview = `${value.slice(0, 6)}…${value.slice(-4)}`;
+      return `<details><summary>${text(preview)}</summary>${text(value)}</details>`;
+    };
+    const severity = value => {
+      const level = String(value).toLowerCase();
+      const tone = ['high', 'moderate', 'low'].includes(level) ? level : 'unknown';
+      return `<span class="vr-severity vr-${tone}">${text(value)}</span>`;
+    };
+    const details = impact.details.map(detail => {
+      const separator = detail.indexOf(': ');
+      if (separator < 0) return `<div class="vr-note">${text(detail)}</div>`;
+      const label = detail.slice(0, separator);
+      const value = detail.slice(separator + 2);
+      const useMono = ['CDS length', 'Codon', 'Codon change', 'Amino acid'].includes(label);
+      return `<div class="vr-row"><span>${text(label)}</span>
+        <span class="${useMono ? 'vr-mono' : ''}">${text(value)}</span></div>`;
+    });
 
-    let html = `
-            <div class="variant-analysis-report">
-                <div class="variant-basic-info">
-                    <h4>📍 Basic Information</h4>
-                    <div class="info-grid">
-                        <div><strong>Position:</strong> ${text(basicInfo.position)}</div>
-                        <div><strong>Reference:</strong> ${text(basicInfo.reference)}</div>
-                        <div><strong>Alternative:</strong> ${text(basicInfo.alternative)}</div>
-                        <div><strong>Quality:</strong> ${text(basicInfo.quality)}</div>
-                        <div><strong>Type:</strong> ${text(type.description)}</div>
-                    </div>
-                </div>
+    const features = affectedGenes.map(gene => {
+      const qualifier = key => this.genomeBrowser.getQualifierValue(gene.qualifiers, key);
+      const name = qualifier('gene') || qualifier('locus_tag');
+      const product = qualifier('product');
+      return `<li>
+        <div class="vr-line">
+          <span><strong>${text(name || gene.type)}</strong> ${name ? text(gene.type) : ''}</span>
+          <span class="vr-mono">${text(gene.start)}–${text(gene.end)}${gene.strand ? ` (${text(gene.strand)})` : ''}</span>
+        </div>
+        ${product ? `<div>${text(product)}</div>` : ''}
+        ${gene.impact ? `<div class="vr-effect">${severity(gene.impact.severity)} ${text(gene.impact.description)}</div>` : ''}
+      </li>`;
+    });
 
-                <div class="variant-location">
-                    <h4>🎯 Genomic Location</h4>
-                    <p><strong>Region:</strong> ${text(location.region)}</p>
-                    <p>${text(location.description)}</p>
-                </div>
-
-                <div class="variant-impact">
-                    <h4>⚡ Predicted Impact</h4>
-                    <div class="impact-summary ${severityClass(impact.severity)}">
-                        <div class="impact-severity">
-                            <span class="severity-badge ${severityClass(impact.severity)}">${text(impact.severity)}</span>
-                            <span class="impact-description">${text(impact.description)}</span>
-                        </div>
-                    </div>
-                    <div class="impact-details">
-                        ${impact.details.map(detail => `<div class="impact-detail">${text(detail)}</div>`).join('')}
-                    </div>
-                </div>
-        `;
-
-    if (affectedGenes.length > 0) {
-      html += `
-                <div class="affected-genes">
-                    <h4>🧬 Affected Genes/Features (${affectedGenes.length})</h4>
-                    <div class="genes-list">
-            `;
-
-      for (const gene of affectedGenes) {
-        const geneName =
-          this.genomeBrowser.getQualifierValue(gene.qualifiers, 'gene') ||
-          this.genomeBrowser.getQualifierValue(gene.qualifiers, 'locus_tag') ||
-          'Unknown';
-        const product = this.genomeBrowser.getQualifierValue(gene.qualifiers, 'product') || '';
-
-        html += `
-                    <div class="gene-item">
-                        <div class="gene-header">
-                            <strong>${text(geneName)}</strong>
-                            <span class="gene-type">${text(gene.type)}</span>
-                        </div>
-                        ${product ? `<div class="gene-product">${text(product)}</div>` : ''}
-                        <div class="gene-position">${text(gene.start)}-${text(gene.end)} (${text(gene.strand || '+')})</div>
-                `;
-
-        if (gene.impact) {
-          html += `
-                        <div class="gene-impact">
-                            <span class="severity-badge ${severityClass(gene.impact.severity)}">${text(gene.impact.severity)}</span>
-                            <span>${text(gene.impact.description)}</span>
-                        </div>
-                    `;
-        }
-
-        html += `</div>`;
+    const id = field(basicInfo.id);
+    return `<div class="variant-analysis-report">
+      <div class="vr-line">
+        <strong class="vr-locus vr-mono">${text(basicInfo.position)}</strong>
+        <span>${text(type.description)}</span>
+      </div>
+      <dl class="vr-fields">
+        <div><dt>REF</dt><dd data-field="ref">${allele(basicInfo.reference)}</dd></div>
+        <div><dt>ALT</dt><dd data-field="alt">${allele(basicInfo.alternative)}</dd></div>
+        <div><dt>QUAL</dt><dd data-field="qual">${field(basicInfo.quality)}</dd></div>
+        <div><dt>FILTER</dt><dd data-field="filter">${field(basicInfo.filter)}</dd></div>
+      </dl>
+      ${id !== '—' ? `<div class="vr-row"><span>ID</span><span class="vr-mono">${id}</span></div>` : ''}
+      <h4>Predicted impact</h4>
+      <div class="vr-effect">${severity(impact.severity)} <strong>${text(impact.description)}</strong></div>
+      ${details.join('')}
+      <h4>Genomic context</h4>
+      <div class="vr-row"><span>Region</span><span>${text(location.region)}</span></div>
+      ${!location.features ? `<div class="vr-note">${text(location.description)}</div>` : ''}
+      ${
+        features.length
+          ? `<h4>Overlapping features (${features.length})</h4>
+        <ul class="vr-features">${features.join('')}</ul>`
+          : ''
       }
-
-      html += `
-                    </div>
-                </div>
-            `;
-    }
-
-    html += `</div>`;
-
-    return html;
+    </div>`;
   }
 }
 

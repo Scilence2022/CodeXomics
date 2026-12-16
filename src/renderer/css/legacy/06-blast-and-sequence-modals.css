@@ -82,44 +82,187 @@
   color: #9ca3af;
 }
 
+.variant-details-content:has(> .variant-analysis-report) {
+  padding: 12px 14px;
+  container-type: inline-size;
+}
+
+.variant-analysis-report,
+.variant-loading,
+.variant-analysis-error {
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .variant-analysis-report {
+  --vr-muted: color-mix(in srgb, var(--text-secondary) 75%, var(--text-primary));
+  --vr-rule: color-mix(in srgb, var(--border-color) 88%, var(--text-primary));
+  --vr-font: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+}
+
+.variant-analysis-report :is(.vr-mono, dd) {
+  font-family: var(--vr-font);
+  font-variant-numeric: tabular-nums;
+}
+
+.variant-analysis-report .vr-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 12px;
+  color: var(--vr-muted);
+  font-size: 12px;
+}
+
+.variant-analysis-report .vr-line strong {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.variant-analysis-report .vr-line .vr-locus {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+
+.variant-analysis-report .vr-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 10px 0 4px;
+  padding: 7px 0;
+  background: var(--bg-primary);
+  border-block: 1px solid var(--border-color);
+}
+
+.variant-analysis-report .vr-fields > div {
+  padding-inline: 10px;
+}
+
+.variant-analysis-report .vr-fields > div + div {
+  border-inline-start: 1px solid var(--border-color);
+}
+
+.variant-analysis-report dt {
+  color: var(--vr-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+
+.variant-analysis-report dd {
+  margin: 1px 0 0;
   font-size: 14px;
-  line-height: 1.4;
+  font-weight: 600;
+}
+
+.variant-analysis-report summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--vr-muted);
 }
 
 .variant-analysis-report h4 {
-  margin: 0 0 12px 0;
-  font-size: 16px;
-  color: #374151;
-  border-bottom: 1px solid #e5e7eb;
+  margin: 16px 0 7px;
   padding-bottom: 4px;
+  border-bottom: 1px solid var(--vr-rule);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.variant-basic-info,
-.variant-location,
-.variant-impact,
-.affected-genes {
-  margin-bottom: 20px;
-  padding: 16px;
-  background: #f9fafb;
-  border-radius: 6px;
-  border-left: 4px solid #e5e7eb;
+.variant-analysis-report .vr-row {
+  display: grid;
+  grid-template-columns: min(36%, 116px) 1fr;
+  gap: 10px;
+  padding: 2px 0;
 }
 
-.variant-basic-info {
-  border-left-color: #3b82f6;
+.variant-analysis-report .vr-row > :first-child,
+.variant-analysis-report .vr-note {
+  color: var(--vr-muted);
 }
 
-.variant-location {
-  border-left-color: #10b981;
+.variant-analysis-report .vr-effect,
+.variant-loading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 5px;
 }
 
-.variant-impact {
-  border-left-color: #f59e0b;
+.variant-analysis-report .vr-severity {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
-.affected-genes {
-  border-left-color: #8b5cf6;
+.variant-analysis-report .vr-severity::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: var(--vr-tone, var(--text-secondary));
+  border-radius: 50%;
+}
+
+.variant-analysis-report .vr-high {
+  --vr-tone: var(--error-color);
+}
+
+.variant-analysis-report .vr-moderate {
+  --vr-tone: var(--warning-color);
+}
+
+.variant-analysis-report .vr-low {
+  --vr-tone: var(--success-color);
+}
+
+.variant-analysis-report .vr-features {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.variant-analysis-report .vr-features li {
+  padding: 6px 0;
+}
+
+.variant-analysis-report .vr-features li + li {
+  border-top: 1px solid var(--vr-rule);
+}
+
+.variant-analysis-report .vr-features .vr-effect {
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+
+@container (max-width: 300px) {
+  .variant-analysis-report .vr-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 8px;
+  }
+
+  .variant-analysis-report .vr-fields > div:nth-child(3) {
+    border-inline-start: none;
+  }
+
+  .variant-analysis-report .vr-effect {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+}
+
+.variant-analysis-error h4 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.variant-analysis-error .error-details {
+  margin-bottom: 10px;
+  color: var(--text-secondary);
 }
 
 .info-grid {
@@ -132,93 +275,6 @@
   padding: 4px 0;
 }
 
-.impact-summary {
-  margin-bottom: 12px;
-}
-
-.impact-severity {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.severity-badge {
-  padding: 4px 8px;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: bold;
-  text-transform: uppercase;
-}
-
-.severity-badge.high {
-  background-color: #fee2e2;
-  color: #991b1b;
-  border: 1px solid #fca5a5;
-}
-
-.severity-badge.moderate {
-  background-color: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fcd34d;
-}
-
-.severity-badge.low {
-  background-color: #d1fae5;
-  color: #065f46;
-  border: 1px solid #6ee7b7;
-}
-
-.severity-badge.unknown {
-  background-color: #f3f4f6;
-  color: #4b5563;
-  border: 1px solid #d1d5db;
-}
-
-.impact-description {
-  font-weight: 600;
-  color: #374151;
-}
-
-.impact-details {
-  font-family: 'Courier New', monospace;
-  font-size: 13px;
-}
-
-.impact-detail {
-  padding: 4px 0;
-  color: #4b5563;
-}
-
-.gene-item {
-  background: var(--bg-primary);
-  padding: 12px;
-  border-radius: 4px;
-  border: 1px solid #e5e7eb;
-  margin-bottom: 8px;
-}
-
-.gene-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 4px;
-}
-
-.gene-type {
-  background: #e5e7eb;
-  color: #6b7280;
-  padding: 2px 6px;
-  border-radius: 3px;
-  font-size: 11px;
-  text-transform: uppercase;
-}
-
-.gene-product {
-  color: #6b7280;
-  font-style: italic;
-  margin-bottom: 4px;
-}
-
 .gene-position {
   color: #9ca3af;
   font-size: 12px;
@@ -226,116 +282,10 @@
   font-family: 'Courier New', monospace;
 }
 
-.gene-impact {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-[data-theme='dark'] .variant-analysis-report h4 {
-  color: #e5e7eb;
-  border-bottom-color: #374151;
-}
-
-[data-theme='dark'] .variant-basic-info,
-[data-theme='dark'] .variant-location,
-[data-theme='dark'] .variant-impact,
-[data-theme='dark'] .affected-genes {
-  background: #1f2937;
-}
-
-[data-theme='dark'] .gene-item {
-  background: #111827;
-  border-color: #374151;
-}
-
-[data-theme='dark'] .impact-description {
-  color: #e5e7eb;
-}
-
-[data-theme='dark'] .impact-detail {
-  color: #9ca3af;
-}
-
-.variant-loading {
-  text-align: center;
-  padding: 40px 20px;
-}
-
 .loading-spinner {
   font-size: 32px;
   color: #3b82f6;
   margin-bottom: 16px;
-}
-
-.loading-steps {
-  margin-top: 20px;
-  text-align: left;
-  max-width: 300px;
-  margin-left: auto;
-  margin-right: auto;
-}
-
-.step {
-  padding: 8px 0;
-  color: #9ca3af;
-  font-size: 14px;
-}
-
-.step.active {
-  color: #3b82f6;
-  font-weight: 600;
-}
-
-.variant-analysis-error {
-  text-align: center;
-  padding: 40px 20px;
-}
-
-.error-icon {
-  font-size: 48px;
-  color: #ef4444;
-  margin-bottom: 16px;
-}
-
-.variant-analysis-error h4 {
-  color: #374151;
-  margin-bottom: 12px;
-}
-
-.error-details {
-  background: #fee2e2;
-  color: #991b1b;
-  padding: 12px;
-  border-radius: 4px;
-  font-family: 'Courier New', monospace;
-  font-size: 13px;
-  margin: 16px 0;
-  word-break: break-word;
-}
-
-.retry-analysis {
-  margin-top: 16px;
-}
-
-.analysis-summary {
-  background: #f0f9ff;
-  border: 1px solid #bae6fd;
-  border-radius: 6px;
-  padding: 16px;
-  margin-bottom: 20px;
-}
-
-.analysis-timestamp {
-  color: #0369a1;
-  font-size: 13px;
-  margin-bottom: 8px;
-}
-
-.analysis-stats {
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
 }
 
 .stat-item {
@@ -351,38 +301,11 @@
   color: #0369a1;
 }
 
-[data-theme='dark'] .variant-analysis-error h4 {
-  color: #e5e7eb;
-}
-
-[data-theme='dark'] .error-details {
-  background: #1f2937;
-  color: #fca5a5;
-  border: 1px solid #374151;
-}
-
-[data-theme='dark'] .analysis-summary {
-  background: #1e293b;
-  border-color: #475569;
-}
-
-[data-theme='dark'] .analysis-timestamp {
-  color: #60a5fa;
-}
-
 [data-theme='dark'] .stat-item {
   color: #e2e8f0;
 }
 
 [data-theme='dark'] .stat-item i {
-  color: #60a5fa;
-}
-
-[data-theme='dark'] .step {
-  color: #64748b;
-}
-
-[data-theme='dark'] .step.active {
   color: #60a5fa;
 }
 
