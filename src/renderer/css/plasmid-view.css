@@ -28,6 +28,8 @@
   --plasmid-enzyme: #0369a1;
   --plasmid-enzyme-unique: #be123c;
   --plasmid-primer: #7c3aed;
+  --plasmid-action-insert: #7c3aed;
+  --plasmid-action-paste: #0891b2;
   --plasmid-danger: #dc2626;
   --plasmid-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
 }
@@ -52,6 +54,8 @@
     --plasmid-primer: #a78bfa;
     --plasmid-selection: #60a5fa;
     --plasmid-digest: #22d3ee;
+    --plasmid-action-insert: #a78bfa;
+    --plasmid-action-paste: #22d3ee;
   }
 }
 
@@ -66,6 +70,8 @@
   --plasmid-primer: #a78bfa;
   --plasmid-selection: #60a5fa;
   --plasmid-digest: #22d3ee;
+  --plasmid-action-insert: #a78bfa;
+  --plasmid-action-paste: #22d3ee;
 }
 
 .plasmid-view .sr-only {
@@ -549,30 +555,118 @@
 
 .plasmid-queued-action-pin {
   fill: none;
-  stroke-width: 2.2;
+  stroke-width: 2;
   stroke-linecap: round;
 }
 
 .plasmid-queued-action-pin.is-insert {
-  stroke: #7c3aed;
+  stroke: var(--plasmid-action-insert);
 }
 
 .plasmid-queued-action-pin.is-paste {
-  stroke: #0891b2;
+  stroke: var(--plasmid-action-paste);
 }
 
-.plasmid-queued-action-dot.is-insert {
-  fill: #7c3aed;
+.plasmid-queued-action-anchor.is-insert {
+  fill: var(--plasmid-action-insert);
+  stroke: var(--plasmid-surface, #ffffff);
+  stroke-width: 1;
 }
 
-.plasmid-queued-action-dot.is-paste {
-  fill: #0891b2;
+.plasmid-queued-action-anchor.is-paste {
+  fill: var(--plasmid-action-paste);
+  stroke: var(--plasmid-surface, #ffffff);
+  stroke-width: 1;
+}
+
+.plasmid-queued-action-loop {
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  transition:
+    fill-opacity 0.14s ease,
+    filter 0.14s ease;
+}
+
+.plasmid-queued-action-loop.is-insert {
+  stroke: var(--plasmid-action-insert);
+  fill: var(--plasmid-action-insert);
+  fill-opacity: 0.16;
+}
+
+.plasmid-queued-action-loop.is-paste {
+  stroke: var(--plasmid-action-paste);
+  fill: var(--plasmid-action-paste);
+  fill-opacity: 0.16;
+}
+
+.plasmid-queued-action-label {
+  font-size: 8.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: var(--plasmid-surface, #ffffff);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.plasmid-queued-action-label.is-insert {
+  fill: var(--plasmid-action-insert);
+}
+
+.plasmid-queued-action-label.is-paste {
+  fill: var(--plasmid-action-paste);
+}
+
+.plasmid-queued-action-pill {
+  fill: var(--plasmid-surface, #ffffff);
+  stroke-width: 1.5;
+  transition: filter 0.14s ease;
+}
+
+.plasmid-queued-action-pill.is-insert {
+  stroke: var(--plasmid-action-insert);
+}
+
+.plasmid-queued-action-pill.is-paste {
+  stroke: var(--plasmid-action-paste);
+}
+
+.plasmid-queued-action-pill-meter {
+  opacity: 0.85;
+}
+
+.plasmid-queued-action-pill-meter.is-insert {
+  fill: var(--plasmid-action-insert);
+}
+
+.plasmid-queued-action-pill-meter.is-paste {
+  fill: var(--plasmid-action-paste);
+}
+
+.plasmid-queued-action-pill-text {
+  font-size: 8px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.plasmid-queued-action-pill-text.is-insert {
+  fill: var(--plasmid-action-insert);
+}
+
+.plasmid-queued-action-pill-text.is-paste {
+  fill: var(--plasmid-action-paste);
 }
 
 .plasmid-queued-action:hover .plasmid-queued-action-arc,
-.plasmid-queued-action:hover .plasmid-queued-action-pin {
+.plasmid-queued-action:hover .plasmid-queued-action-pin,
+.plasmid-queued-action:hover .plasmid-queued-action-loop,
+.plasmid-queued-action:hover .plasmid-queued-action-pill {
   opacity: 1;
   filter: drop-shadow(0 0 3px rgba(15, 23, 42, 0.35));
+}
+
+.plasmid-queued-action:hover .plasmid-queued-action-loop {
+  fill-opacity: 0.28;
 }
 
 .plasmid-digest-arc {

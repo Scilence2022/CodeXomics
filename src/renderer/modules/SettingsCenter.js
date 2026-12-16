@@ -105,7 +105,7 @@ class SettingsCenter {
       label: 'Plasmid View',
       icon: 'fa-circle-notch',
       description: 'Map layers, labels, colors, and navigation cues.',
-      keywords: ['plasmid', 'circular', 'map', 'labels', '质粒', '环形', '图谱', '标签'],
+      keywords: ['plasmid', 'circular', 'map', 'labels', 'insertion', 'insert', 'paste', '质粒', '环形', '图谱', '标签', '插入', '粘贴'],
     },
     {
       id: 'view.visualization',

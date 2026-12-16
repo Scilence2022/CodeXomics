@@ -241,6 +241,7 @@ class PlasmidView {
       'plasmidUniqueSitesStat',
       'plasmidMapControls',
       'plasmidColorMode',
+      'plasmidInsertionStyle',
       'plasmidRotateCCW',
       'plasmidRotateReset',
       'plasmidRotateCW',
@@ -360,6 +361,9 @@ class PlasmidView {
     display.trackOrder = PlasmidView.normalizeTrackOrder(settings?.trackOrder);
     if (el.plasmidLabelStyle) el.plasmidLabelStyle.value = this.labelStyle;
     if (el.plasmidColorMode) el.plasmidColorMode.value = this.colorMode;
+    display.insertionStyle = settings?.insertionStyle === 'pill' ? 'pill' : 'loop';
+    this.insertionStyle = display.insertionStyle;
+    if (el.plasmidInsertionStyle) el.plasmidInsertionStyle.value = this.insertionStyle;
     if (el.plasmidMapLegendControls) el.plasmidMapLegendControls.hidden = !this.showLegend;
     if (!this.showLegend) el.plasmidEnzymeFilterPopover?.hidePopover?.();
     el.plasmidLegendPrimers?.setAttribute('aria-pressed', String(this.showPrimers));
@@ -409,6 +413,9 @@ class PlasmidView {
     }
     el.plasmidColorMode?.addEventListener('change', event => {
       this.applyDisplaySettings({ ...this.displaySettings, colorMode: event.target.value }, { save: true });
+    });
+    el.plasmidInsertionStyle?.addEventListener('change', event => {
+      this.applyDisplaySettings({ ...this.displaySettings, insertionStyle: event.target.value }, { save: true });
     });
     el.plasmidLabelStyle?.addEventListener('change', event => {
       this.applyDisplaySettings({ ...this.displaySettings, labelStyle: event.target.value }, { save: true });
@@ -2773,10 +2780,165 @@ class PlasmidView {
 
     const cursorPos = !this._dragState?.moved ? (this.browser.sequenceUtils?.getCursorPosition?.() ?? -1) : -1;
     const cursorPath =
-      Number.isInteger(cursorPos) && cursorPos >= 0 && cursorPos <= length && !ranges.length
+      Number.isInteger(cursorPos) &&
+      cursorPos >= 0 &&
+      cursorPos <= length &&
+      !ranges.length &&
+      !this._hasQueuedPointActionAt(cursorPos)
         ? this._backboneTick(cursorPos === length ? 0 : cursorPos, 10)
         : '';
     this.elements.plasmidInsertionCursor?.setAttribute('d', cursorPath);
+  }
+
+  _hasQueuedPointActionAt(offset) {
+    const actionManager = this.browser.actionManager;
+    const actions = actionManager?.actions;
+    if (!Array.isArray(actions) || !actions.length || !this.sequenceLength) return false;
+    const genomeSource = actionManager.getCurrentGenomeSource?.();
+    const normalized = offset === this.sequenceLength ? 0 : offset;
+    return actions.some(action => {
+      if (action.genomeSource && genomeSource && action.genomeSource !== genomeSource) return false;
+      if (!actionManager.isInsertionPointAction?.(action)) return false;
+      const coords = actionManager.getActionCoordinates?.(action);
+      if (!coords || coords.chromosome !== this.chromosome) return false;
+      const actionOffset = Math.max(0, Math.min(this.sequenceLength, coords.start - 1));
+      return (actionOffset === this.sequenceLength ? 0 : actionOffset) === normalized;
+    });
+  }
+
+  _getPointActionInsertLength(actionManager, action) {
+    const rawDelta = actionManager?.getActionLengthDelta?.(action);
+    if (Number.isFinite(rawDelta) && rawDelta > 0) return Math.round(rawDelta);
+    if (action.type === 'insert_sequence') {
+      const seq = actionManager?.getActionInsertSequence?.(action) ?? action.metadata?.insertSequence ?? action.parameters?.sequence ?? '';
+      return typeof seq === 'string' ? seq.length : 0;
+    }
+    if (action.type === 'paste_sequence') {
+      const clipboard = actionManager?.getClipboardForAction?.(action);
+      const seq = clipboard?.sequence ?? action.metadata?.insertSequence ?? action.parameters?.sequence ?? '';
+      return typeof seq === 'string' ? seq.length : 0;
+    }
+    return 0;
+  }
+
+  _computeInsertionLengthScale(insertLength, sequenceLength) {
+    if (!insertLength || insertLength <= 0) return 0;
+    const ratio = insertLength / Math.max(1, sequenceLength || 1);
+    return Math.min(1, Math.log10(1 + ratio * 40) / Math.log10(41));
+  }
+
+  _appendPointInsertionMarker(g, { kind, angle, insertLength, isRC, style, slot }) {
+    const { CENTER_X: cx, CENTER_Y: cy, BACKBONE_R: r, SVG_NS: ns } = PlasmidView;
+    const fmt = v => this.engine.formatCoord(v);
+    const scale = this._computeInsertionLengthScale(insertLength, this.sequenceLength);
+    const badgeText = insertLength > 0 ? `+${insertLength.toLocaleString()} bp${isRC ? ' RC' : ''}` : '+';
+    const ux = Math.cos(angle);
+    const uy = Math.sin(angle);
+    const tx = -uy;
+    const ty = ux;
+
+    if (style === 'pill') {
+      const stemLen = 10 + scale * 10 + slot * 20;
+      const inner = this.engine.polarToCartesian(cx, cy, r - 4, angle);
+      const tip = this.engine.polarToCartesian(cx, cy, r + stemLen, angle);
+      const base = this.engine.polarToCartesian(cx, cy, r, angle);
+
+      const pin = this.root.createElementNS(ns, 'line');
+      pin.setAttribute('class', `plasmid-queued-action-pin is-${kind}`);
+      pin.setAttribute('x1', fmt(inner.x));
+      pin.setAttribute('y1', fmt(inner.y));
+      pin.setAttribute('x2', fmt(tip.x));
+      pin.setAttribute('y2', fmt(tip.y));
+
+      const anchor = this.root.createElementNS(ns, 'circle');
+      anchor.setAttribute('class', `plasmid-queued-action-anchor is-${kind}`);
+      anchor.setAttribute('cx', fmt(base.x));
+      anchor.setAttribute('cy', fmt(base.y));
+      anchor.setAttribute('r', '2.4');
+
+      const pillHeight = 14 + scale * 3;
+      const textWidth = badgeText.length * 5.2 + 12;
+      const pillWidth = Math.max(textWidth, 34 + scale * 32);
+      const pillCx = tip.x + ux * (pillWidth / 2 + 2);
+      const pillCy = tip.y + uy * (pillHeight / 2 + 2);
+      const pillX = pillCx - pillWidth / 2;
+      const pillY = pillCy - pillHeight / 2;
+
+      const pill = this.root.createElementNS(ns, 'rect');
+      pill.setAttribute('class', `plasmid-queued-action-pill is-${kind}`);
+      pill.setAttribute('x', fmt(pillX));
+      pill.setAttribute('y', fmt(pillY));
+      pill.setAttribute('width', fmt(pillWidth));
+      pill.setAttribute('height', fmt(pillHeight));
+      pill.setAttribute('rx', fmt(pillHeight / 2));
+      pill.setAttribute('ry', fmt(pillHeight / 2));
+
+      const meterPad = 6;
+      const meterMaxW = Math.max(4, pillWidth - meterPad * 2);
+      const meterW = Math.max(4, meterMaxW * Math.max(0.12, scale));
+      const meter = this.root.createElementNS(ns, 'rect');
+      meter.setAttribute('class', `plasmid-queued-action-pill-meter is-${kind}`);
+      meter.setAttribute('x', fmt(pillX + meterPad));
+      meter.setAttribute('y', fmt(pillY + pillHeight - 3.2));
+      meter.setAttribute('width', fmt(meterW));
+      meter.setAttribute('height', '1.8');
+      meter.setAttribute('rx', '0.9');
+
+      const text = this.root.createElementNS(ns, 'text');
+      text.setAttribute('class', `plasmid-queued-action-pill-text is-${kind}`);
+      text.setAttribute('x', fmt(pillCx));
+      text.setAttribute('y', fmt(pillCy - 0.5));
+      text.setAttribute('text-anchor', 'middle');
+      text.setAttribute('dominant-baseline', 'central');
+      text.textContent = badgeText;
+
+      g.append(pin, anchor, pill, meter, text);
+      return;
+    }
+
+    // Default: outward insertion loop / bulge scaled by inserted fragment length
+    const baseR = r + slot * 14;
+    const inner = this.engine.polarToCartesian(cx, cy, r - 4, angle);
+    const base = this.engine.polarToCartesian(cx, cy, baseR, angle);
+    const loopHeight = 14 + scale * 24;
+    const loopHalfW = 6 + scale * 16;
+
+    const pt = (dr, dt) => `${fmt(base.x + ux * dr + tx * dt)},${fmt(base.y + uy * dr + ty * dt)}`;
+    const loopD =
+      `M ${fmt(base.x)},${fmt(base.y)} ` +
+      `C ${pt(loopHeight * 0.35, -loopHalfW * 1.15)} ${pt(loopHeight, -loopHalfW * 0.85)} ${pt(loopHeight, 0)} ` +
+      `C ${pt(loopHeight, loopHalfW * 0.85)} ${pt(loopHeight * 0.35, loopHalfW * 1.15)} ${fmt(base.x)},${fmt(base.y)} Z`;
+
+    const tick = this.root.createElementNS(ns, 'line');
+    tick.setAttribute('class', `plasmid-queued-action-pin is-${kind}`);
+    tick.setAttribute('x1', fmt(inner.x));
+    tick.setAttribute('y1', fmt(inner.y));
+    tick.setAttribute('x2', fmt(base.x));
+    tick.setAttribute('y2', fmt(base.y));
+
+    const loop = this.root.createElementNS(ns, 'path');
+    loop.setAttribute('class', `plasmid-queued-action-loop is-${kind}`);
+    loop.setAttribute('d', loopD);
+    loop.dataset.loopHeight = fmt(loopHeight);
+    loop.dataset.loopWidth = fmt(loopHalfW * 2);
+
+    const anchor = this.root.createElementNS(ns, 'circle');
+    anchor.setAttribute('class', `plasmid-queued-action-anchor is-${kind}`);
+    anchor.setAttribute('cx', fmt(base.x));
+    anchor.setAttribute('cy', fmt(base.y));
+    anchor.setAttribute('r', '2.2');
+
+    const labelPos = this.engine.polarToCartesian(cx, cy, baseR + loopHeight + 8, angle);
+    const labelEl = this.root.createElementNS(ns, 'text');
+    labelEl.setAttribute('class', `plasmid-queued-action-label is-${kind}`);
+    labelEl.setAttribute('x', fmt(labelPos.x));
+    labelEl.setAttribute('y', fmt(labelPos.y));
+    const anchorMode = Math.abs(ux) < 0.28 ? 'middle' : ux > 0 ? 'start' : 'end';
+    labelEl.setAttribute('text-anchor', anchorMode);
+    labelEl.setAttribute('dominant-baseline', 'central');
+    labelEl.textContent = badgeText;
+
+    g.append(tick, loop, anchor, labelEl);
   }
 
   renderQueuedActions() {
@@ -2787,11 +2949,16 @@ class PlasmidView {
 
     const actionManager = this.browser.actionManager;
     const actions = actionManager?.actions;
-    if (!Array.isArray(actions) || !actions.length) return;
+    if (!Array.isArray(actions) || !actions.length) {
+      this.updateSelectionOverlay();
+      return;
+    }
 
     const genomeSource = actionManager.getCurrentGenomeSource?.();
     const length = this.sequenceLength;
     const { CENTER_X: cx, CENTER_Y: cy, BACKBONE_R: r, SVG_NS: ns } = PlasmidView;
+    const style = this.insertionStyle === 'pill' ? 'pill' : 'loop';
+    const pointSlots = new Map();
     const kindMap = {
       cut_sequence: 'cut',
       delete_sequence: 'delete',
@@ -2825,31 +2992,28 @@ class PlasmidView {
       g.dataset.queuedAction = String(action.id ?? index + 1);
       g.dataset.actionOrder = String(index + 1);
       g.dataset.actionLabel = label;
-      g.dataset.actionRange = isPoint
-        ? `${coords.start.toLocaleString()} bp`
-        : `${coords.start.toLocaleString()}–${coords.end.toLocaleString()} (${(coords.end - coords.start + 1).toLocaleString()} bp)`;
 
       if (isPoint) {
+        const insertLength = this._getPointActionInsertLength(actionManager, action);
+        const isRC = action.type === 'paste_sequence' && Boolean(action.parameters?.reverseComplement);
+        g.dataset.insertLength = String(insertLength);
+        g.dataset.insertionStyle = style;
+        g.dataset.actionRange =
+          insertLength > 0
+            ? `+${insertLength.toLocaleString()} bp${isRC ? ' (RC)' : ''} @ ${coords.start.toLocaleString()} bp`
+            : `${coords.start.toLocaleString()} bp`;
+
         const offset = Math.max(0, Math.min(length, coords.start - 1));
-        const angle = this.engine.baseToAngle(offset === length ? 0 : offset, length, this.rotationDeg);
-        const inner = this.engine.polarToCartesian(cx, cy, r - 6, angle);
-        const outer = this.engine.polarToCartesian(cx, cy, r + 9, angle);
-        const pin = this.root.createElementNS(ns, 'line');
-        pin.setAttribute('class', `plasmid-queued-action-pin is-${kind}`);
-        pin.setAttribute('x1', this.engine.formatCoord(inner.x));
-        pin.setAttribute('y1', this.engine.formatCoord(inner.y));
-        pin.setAttribute('x2', this.engine.formatCoord(outer.x));
-        pin.setAttribute('y2', this.engine.formatCoord(outer.y));
-        const dot = this.root.createElementNS(ns, 'circle');
-        dot.setAttribute('class', `plasmid-queued-action-dot is-${kind}`);
-        dot.setAttribute('cx', this.engine.formatCoord(outer.x));
-        dot.setAttribute('cy', this.engine.formatCoord(outer.y));
-        dot.setAttribute('r', '3.2');
-        g.append(pin, dot);
+        const slotKey = offset === length ? 0 : offset;
+        const slot = pointSlots.get(slotKey) || 0;
+        pointSlots.set(slotKey, slot + 1);
+        const angle = this.engine.baseToAngle(slotKey, length, this.rotationDeg);
+        this._appendPointInsertionMarker(g, { kind, angle, insertLength, isRC, style, slot });
       } else {
         const startPos = Math.max(1, Math.min(length, coords.start));
         const endPos = Math.max(startPos, Math.min(length, coords.end));
         const span = endPos - startPos + 1;
+        g.dataset.actionRange = `${coords.start.toLocaleString()}–${coords.end.toLocaleString()} (${(coords.end - coords.start + 1).toLocaleString()} bp)`;
         const minVisualSpan = Math.min(length, Math.max(span, length * 0.008));
         const visualStart0 = ((startPos - 1 - (minVisualSpan - span) / 2) % length + length) % length;
         const arc = this.root.createElementNS(ns, 'path');
@@ -2865,6 +3029,7 @@ class PlasmidView {
     });
 
     container.append(frag);
+    this.updateSelectionOverlay();
   }
 
   _backboneTick(offset, halfLength) {
