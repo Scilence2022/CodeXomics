@@ -469,6 +469,21 @@ describe('benchmark contracts against the current tool registry', () => {
     }
     expect(score(test, { ...flat, reviewedOnly: false }).success).toBe(false);
 
+    const basic = {
+      search_query: flat.proteinName,
+      search_type: 'protein_name',
+      organism: flat.organism,
+      reviewed_only: true,
+    };
+    expect(evaluateRecordedCall(test, 'search_uniprot_database', basic).success).toBe(true);
+    expect(evaluateRecordedCall(test, 'search_uniprot_database', { ...basic, reviewed_only: false }).success).toBe(
+      false
+    );
+    expect(evaluateRecordedCall(test, 'search_uniprot_database', { ...basic, search_type: 'gene_name' }).success).toBe(
+      false
+    );
+    expect(evaluateRecordedCall(test, 'search_uniprot_database', basic, true, 'contract').success).toBe(false);
+
     const limited = {
       ...test,
       expectedResult: { ...test.expectedResult, parameters: { ...test.expectedResult.parameters, limit: 25 } },

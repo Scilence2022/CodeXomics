@@ -271,6 +271,23 @@ describe('ChatManager bounded model-turn recovery', () => {
     expect(decision.action).toBe('complete');
   });
 
+  it('allows Project Manager parameter discovery when the request forbids opening a file', () => {
+    const manager = Object.create(ChatManager.prototype);
+    const describe = {
+      tool_name: 'manage_project',
+      parameters: { action: 'describe_actions', operation: 'preview_file' },
+    };
+    const preview = { tool_name: 'manage_project', parameters: { action: 'preview_file', fileId: 'file-1' } };
+    manager.services = { intent: { analyzeResponse: () => ({ toolCalls: [describe, preview] }) } };
+
+    const analysis = manager.analyzeLLMResponse(
+      'response',
+      'In Project Manager, explain the available parameters for previewing one file. Do not open a file.'
+    );
+    expect(analysis.toolCalls).toEqual([describe]);
+    expect(analysis.suppressedToolCalls).toMatchObject([preview]);
+  });
+
   it('treats "take a screenshot of all tracks" as an action and keeps its capture call', () => {
     const manager = Object.create(ChatManager.prototype);
     manager.services = {

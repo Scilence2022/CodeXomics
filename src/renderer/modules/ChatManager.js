@@ -5718,8 +5718,8 @@ class ChatManager {
     return chatModules.ToolCallReview.shouldRecoverBeforeToolExecution(responseAnalysis);
   }
 
-  isReadOnlyToolForInformationalRequest(toolName) {
-    return chatModules.ToolCallReview.isReadOnlyToolForInformationalRequest(this, toolName);
+  isReadOnlyToolForInformationalRequest(toolName, parameters) {
+    return chatModules.ToolCallReview.isReadOnlyToolForInformationalRequest(this, toolName, parameters);
   }
 
   isRetrievalOnlyToolName(toolName) {

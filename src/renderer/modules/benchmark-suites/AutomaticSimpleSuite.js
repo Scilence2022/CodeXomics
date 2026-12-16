@@ -3053,6 +3053,14 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
             organism: 'Escherichia coli',
             reviewedOnly: true,
           },
+          completionAlternatives: {
+            search_uniprot_database: {
+              search_query: 'beta-galactosidase',
+              search_type: 'protein_name',
+              organism: 'Escherichia coli',
+              reviewed_only: true,
+            },
+          },
         },
         maxScore: 5,
         bonusScore: 1,
@@ -3433,7 +3441,8 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'file_operations',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Capture the visible Genes track only as a PNG and return the image without saving a file.',
+        instruction:
+          'Capture only the viewport-visible portion of the Genes track as a PNG, using visible capture mode. Return the image without saving a file.',
         setup: context => this.prepareViewport(context, { start: 100000, end: 120000 }),
         expectedResult: {
           tool_name: 'capture_snapshot',
