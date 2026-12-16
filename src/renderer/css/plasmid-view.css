@@ -518,6 +518,25 @@
   stroke: var(--plasmid-selection);
   stroke-width: 2.4;
   stroke-linecap: round;
+  animation: plasmid-insertion-cursor-blink 1s step-end infinite;
+}
+
+@keyframes plasmid-insertion-cursor-blink {
+  0%,
+  50% {
+    opacity: 1;
+  }
+
+  51%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plasmid-insertion-cursor {
+    animation: none;
+  }
 }
 
 .plasmid-backbone-cursor {
