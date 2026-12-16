@@ -12,6 +12,30 @@
   margin: 0;
 }
 
+/* Marked emits <br> for intentional breaks. Collapse the newlines it also
+ * inserts between HTML blocks, leaving raw streaming text and <pre> alone. */
+.assistant-message .rendered-markdown {
+  white-space: normal;
+}
+
+.assistant-message .rendered-markdown > :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0.85em 0 0.35em;
+  line-height: 1.3;
+}
+
+.assistant-message .rendered-markdown > :is(ul, ol) {
+  margin: 0.45em 0;
+  padding-left: 1.5em;
+}
+
+.assistant-message .rendered-markdown > :first-child {
+  margin-top: 0;
+}
+
+.assistant-message .rendered-markdown > :last-child {
+  margin-bottom: 0;
+}
+
 /* Headers */
 .message-text h1 {
   font-size: 1.5em;
