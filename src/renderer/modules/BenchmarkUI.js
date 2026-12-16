@@ -99,6 +99,7 @@ class BenchmarkUI {
         const hide = toggle && existingInterface.style.display !== 'none';
         existingInterface.style.setProperty('display', hide ? 'none' : 'block', 'important');
         button?.setAttribute('aria-expanded', String(!hide));
+        this.updateHeaderStatus();
         if (toggle) return;
 
         // If collapsed, expand it
@@ -1162,6 +1163,8 @@ class BenchmarkUI {
     const benchmarkInterface = document.getElementById('benchmarkInterface');
     if (benchmarkInterface) {
       benchmarkInterface.remove();
+      const footer = document.getElementById('benchmarkRunStatus');
+      if (footer) footer.hidden = true;
       document.getElementById('benchmarkBtn')?.setAttribute('aria-expanded', 'false');
     }
 
@@ -4537,14 +4540,26 @@ class BenchmarkUI {
     ];
 
     const total = this.getRunTestTotal() || stats.total;
+    const progress = total
+      ? `${stats.completed}/${total} (${Math.round((stats.completed / total) * 100)}%)`
+      : String(stats.completed);
     const loaded = state === 'idle' && stats.completed === 0 ? this.getLoadedTestTotal() : 0;
+
+    const footer = document.getElementById('benchmarkRunStatus');
+    if (footer) {
+      footer.hidden = state === 'idle' || document.getElementById('benchmarkInterface')?.style.display !== 'none';
+      if (!footer.hidden) {
+        const summary = `Benchmark · ${this.message(chips[state].label)} · ${progress} · ✓ ${stats.passed} · ✗ ${stats.failed}`;
+        // The header ticks every second. Only announce changes to the run.
+        if (footer.textContent !== summary) footer.textContent = summary;
+      }
+    }
 
     if (state === 'idle' && stats.completed === 0) {
       // Nothing has run yet, so report what is loaded instead of a 0/0 tally.
       parts.push('<span class="status-loaded"></span>');
     } else {
-      const percent = total ? Math.round((stats.completed / total) * 100) : null;
-      parts.push(`${stats.completed}${total ? `/${total}` : ''}${percent === null ? '' : ` (${percent}%)`}`);
+      parts.push(progress);
       parts.push(`<span class="status-pass">✅ ${stats.passed}</span>`);
       parts.push(`<span class="status-fail">❌ ${stats.failed}</span>`);
       if (this.startTime) parts.push(`⏱ ${this.formatElapsed(Date.now() - this.startTime)}`);

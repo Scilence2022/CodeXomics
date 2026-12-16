@@ -83,7 +83,7 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
 
   it('keeps a running panel live while the toolbar hides and restores it', () => {
     const panel = document.getElementById('benchmarkInterface');
-    document.body.insertAdjacentHTML('afterbegin', '<button id="benchmarkBtn"></button>');
+    document.body.insertAdjacentHTML('afterbegin', '<button id="benchmarkBtn"></button><span id="benchmarkRunStatus" hidden></span>');
     const button = document.getElementById('benchmarkBtn');
     const stop = vi.spyOn(ui, 'stopMainWindowBenchmark');
     ui.setRunState('running');
@@ -91,12 +91,17 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
     framework.totalTestCount = 3;
 
     ui.showBenchmarkInterface({ toggle: true });
+    const footer = document.getElementById('benchmarkRunStatus');
+    expect(footer.hidden).toBe(false);
+    expect(footer.textContent).toContain('Running');
     expect(panel.style.display).toBe('none');
     expect(button.getAttribute('aria-expanded')).toBe('false');
     ui.updateIndividualTestCount({ success: true });
     ui.updateHeaderStatus();
+    expect(footer.textContent).toContain('1/3 (33%) · ✓ 1 · ✗ 0');
 
     ui.showBenchmarkInterface({ toggle: true });
+    expect(footer.hidden).toBe(true);
     expect(document.getElementById('benchmarkInterface')).toBe(panel);
     expect(panel.style.display).toBe('block');
     expect(button.getAttribute('aria-expanded')).toBe('true');
