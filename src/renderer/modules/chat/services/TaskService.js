@@ -256,7 +256,10 @@ class TaskService {
    */
   updateUI() {
     if (typeof document === 'undefined') return;
-    // Ensure container exists
+    // Embedded genome tabs execute tools (including benchmark fixtures) headlessly.
+    // Only the workspace ChatBox owns a visible checklist in this layout.
+    if (this.chatManager?.isEmbeddedWorkspaceGenomeView?.()) return;
+
     this.ensureUIContainer();
 
     const tasksDock = document.getElementById('tasksDockContainer');
