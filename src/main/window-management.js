@@ -61,6 +61,33 @@ function setWindowMgmtDependencies(deps) {
   if (deps.processFileQueue !== undefined) processFileQueue = deps.processFileQueue;
 }
 
+// Keep citation pages out of the default session, which replaces the site's
+// CSP with the bundled renderer policy and blocks resources such as NCBI's CDN.
+const citationHosts = new Set([
+  'pubmed.ncbi.nlm.nih.gov',
+  'pmc.ncbi.nlm.nih.gov',
+  'doi.org',
+  'arxiv.org',
+  'www.biorxiv.org',
+  'www.worldcat.org',
+]);
+
+function handleGenomePopup({ url }) {
+  const target = parseExternalToolURL(url);
+  if (!target || !citationHosts.has(target.hostname)) return { action: 'allow' };
+
+  const reader = new BrowserWindow({
+    width: 1200,
+    height: 850,
+    webPreferences: createExternalToolWebPreferences(),
+  });
+  loadExternalToolPage(reader, target.href).catch(error => {
+    console.error('Failed to open citation:', error);
+    showSettingsWarning('Unable to open citation', error.message);
+  });
+  return { action: 'deny' };
+}
+
 function createWindow(options = {}) {
   const { workspaceTabGroupId = null, workspaceSourceWindow = null } = options || {};
 
@@ -79,6 +106,7 @@ function createWindow(options = {}) {
     sourceHandle,
     activate: false,
   });
+  newWindow.webContents.setWindowOpenHandler(handleGenomePopup);
   const initialHost = newWindow.getNativeWindow();
 
   // Update the module-level mainWindow to point to the newest genome view.
