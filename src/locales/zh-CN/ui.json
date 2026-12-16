@@ -2208,6 +2208,8 @@
     "Passed": "通过",
     "Passed:": "已通过：",
     "Paste": "粘贴",
+    "Forward paste": "正向粘贴",
+    "Reverse-complement paste": "反向互补粘贴",
     "Paste API Key": "粘贴 API 密钥",
     "Paste linear TOPO vector DNA/FASTA": "粘贴线性 TOPO 载体 DNA/FASTA",
     "Paste linear vector DNA/FASTA": "粘贴线性载体 DNA/FASTA",

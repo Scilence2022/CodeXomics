@@ -1526,4 +1526,48 @@ describe('Plasmid view', () => {
     expect(Number(largeMeter.getAttribute('width'))).toBeGreaterThan(Number(smallMeter.getAttribute('width')));
     expect(pillGroups[1].querySelector('.plasmid-queued-action-pill-text').textContent).toBe('+24 bp RC');
   });
+
+  it('links each paste to its own local snapshot and distinguishes forward and reverse-complement routes', async () => {
+    const browser = await parse(fixture);
+    const { view } = attachView(browser);
+    const copy = { type: 'copy', chromosome: 'CIRCLE', genomeSource: 'file1', start: 2, end: 5, strand: '+' };
+    const cut = { ...copy, type: 'cut', start: 12, end: 15, strand: '-' };
+    const paste = (clip, start, end, rc) => ({
+      type: 'paste_sequence',
+      metadata: { chromosome: 'CIRCLE', start, end, clipboardData: clip, reverse_complement: rc },
+    });
+    browser.actionManager = {
+      clipboard: cut,
+      actions: [
+        paste(copy, 16, 16, false),
+        paste(cut, 2, 6, true),
+        paste(copy, 5, 5, true),
+        paste({ ...copy, genomeSource: 'file2' }, 7, 7, false),
+        paste({ ...copy, chromosome: 'LINE' }, 8, 8, true),
+      ],
+      getCurrentGenomeSource: () => 'file1',
+      getActionCoordinates: action => action.metadata,
+      isInsertionPointAction: ({ metadata }) => metadata.start === metadata.end,
+      getActionLengthDelta: () => 4,
+    };
+    el('plasmidModeBtn').click();
+    const overlay = el('plasmidMapActions');
+    const routes = overlay.querySelectorAll('.plasmid-paste-link');
+    expect(routes).toHaveLength(3);
+    expect(routes[0].matches('.is-copy:not(.is-rc)')).toBe(true);
+    expect(routes[0].textContent).toBe('FWD');
+    expect(routes[0].parentNode.dataset.actionRange).toContain('Copy 2–5 (+) → Forward paste');
+    expect(routes[1].matches('.is-cut.is-rc')).toBe(true);
+    expect(routes[1].textContent).toBe('RC');
+    expect(routes[1].parentNode.querySelector('title').textContent).toContain('Cut 12–15 (−) → Reverse-complement paste');
+    expect(routes[2].parentNode.querySelector('.plasmid-queued-action-label').textContent).toBe('+4 bp RC');
+    expect(routes[2].querySelector('.plasmid-paste-route').getAttribute('d')).toContain(' C ');
+    const arrow = routes[0].querySelector('.plasmid-paste-arrow').getAttribute('d');
+    view.rotationDeg += 90;
+    view.renderQueuedActions();
+    expect(overlay.querySelector('.plasmid-paste-arrow').getAttribute('d')).not.toBe(arrow);
+    browser.actionManager.actions = [];
+    view.renderQueuedActions();
+    expect(overlay.children).toHaveLength(0);
+  });
 });

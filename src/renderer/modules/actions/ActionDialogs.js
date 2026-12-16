@@ -441,6 +441,8 @@ class ActionDialogs {
             const copyComprehensiveData = await manager.collectComprehensiveData(chromosome, start, end, strand);
 
             manager.clipboard = {
+              ...metadata,
+              genomeSource: manager.getCurrentGenomeSource(),
               type: 'copy',
               sequence: copySequence,
               source: target,
@@ -470,6 +472,8 @@ class ActionDialogs {
             const cutComprehensiveData = await manager.collectComprehensiveData(chromosome, start, end, strand);
 
             manager.clipboard = {
+              ...metadata,
+              genomeSource: manager.getCurrentGenomeSource(),
               type: 'cut',
               sequence: cutSequence,
               source: target,
