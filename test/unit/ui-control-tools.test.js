@@ -23,6 +23,36 @@ describe('UI control tools', () => {
     vi.useRealTimers();
   });
 
+  it('minimizes and restores the workspace sidebar from a headless genome tab', async () => {
+    const manager = Object.create(ChatManager.prototype);
+    manager.isEmbeddedWorkspaceGenomeView = () => true;
+    const invoke = vi
+      .fn()
+      .mockResolvedValueOnce({ success: true, chatVisible: false })
+      .mockResolvedValueOnce({ success: true, chatVisible: true })
+      .mockResolvedValueOnce({ success: true, chatVisible: false });
+    vi.stubGlobal('ipcRenderer', { invoke });
+    try {
+      for (const [action, state] of [
+        ['minimize', 'minimized'],
+        ['restore', 'restored'],
+        ['toggle', 'minimized'],
+      ]) {
+        await expect(manager.setChatBoxMinimized({ action })).resolves.toMatchObject({
+          success: true,
+          new_state: state,
+        });
+      }
+      expect(invoke.mock.calls).toEqual([
+        ['workspace-chat:set-visible', { visible: false }],
+        ['workspace-chat:set-visible', { visible: true }],
+        ['workspace-chat:toggle'],
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('shows, hides, and toggles the ChatBox idempotently', async () => {
     document.body.innerHTML = '<section id="llmChatPanel" style="display: flex"></section>';
     const manager = Object.create(ChatManager.prototype);

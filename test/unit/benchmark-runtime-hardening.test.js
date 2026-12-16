@@ -11,6 +11,33 @@ function readSource(relativePath) {
 }
 
 describe('benchmark runtime hardening', () => {
+  it('extracts tool rounds without feeding diagnostics back into captured logs', () => {
+    const logs = [
+      '=== FUNCTION CALL ROUND 1/3 ===',
+      'Tools to execute: ["search_annotations","search_annotations","get_annotation"]',
+      '  [80] Tools to execute: ["preview"]',
+      '🎯 [extractToolCallHistoryFromLogs] Found "Tools to execute" at index 137: Tools to execute: ["echo"]',
+      'Tools to execute: ["search_annotations"...[TRUNCATED]',
+      'Tools to execute: [invalid]',
+      '🚫 [Policy] Blocking execution of: toggle_track',
+      '=== FUNCTION CALL ROUND 2/3 ===',
+      "Tools to execute: ['get_track_status']",
+    ].map((message, timestamp) => ({ message, timestamp }));
+    const capture = vi.fn(message => logs.push({ message }));
+    const { sandbox } = loadScript('src/renderer/modules/LLMBenchmarkFramework.js', {
+      console: { log: capture, warn: capture, error: capture },
+    });
+    const framework = Object.create(sandbox.window.LLMBenchmarkFramework.prototype);
+    capture.mockClear();
+    const history = framework.extractToolCallHistoryFromLogs(logs);
+    expect(capture).not.toHaveBeenCalled();
+    expect(history.toolCallRounds).toEqual([
+      { current: 1, total: 3, timestamp: 0, tools: ['search_annotations', 'get_annotation'] },
+      { current: 2, total: 3, timestamp: 7, tools: ['get_track_status'] },
+    ]);
+    expect(history.skippedTools).toEqual(['toggle_track']);
+  });
+
   it('reports a failed provider request before evaluating missing tool calls', async () => {
     const { sandbox } = loadScript('src/renderer/modules/LLMBenchmarkFramework.js');
     const framework = Object.create(sandbox.window.LLMBenchmarkFramework.prototype);
