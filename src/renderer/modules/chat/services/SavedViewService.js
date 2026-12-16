@@ -27,6 +27,7 @@ class SavedViewService {
     bookmarks.push(bookmark);
     await chat.configManager.set('bookmarks', bookmarks);
     await chat.configManager.save();
+    chat.app?.activityLog?.record('bookmark', 'success', { action: 'added' });
     chat.app?.bookmarkPanelUI?.refreshIfOpen?.();
 
     return {
@@ -107,6 +108,7 @@ class SavedViewService {
     await chat.configManager.save();
 
     chat.setStoredViewStates(savedStates);
+    chat.app?.activityLog?.record('view', 'success', { action: 'savedView' });
     chat.app?.bookmarkPanelUI?.refreshIfOpen?.();
 
     return {

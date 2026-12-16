@@ -1394,6 +1394,7 @@ class AnnotationReviewManager {
       const archiveFilter = document.getElementById('annotationReviewArchiveFilter');
       if (archiveFilter) archiveFilter.value = proposal.archivedAt ? 'all' : 'visible';
       await this.refreshQueue({ focusChangeSetId: proposal.id });
+      this.app?.activityLog?.record('review', 'success', { action: 'rollback' });
       this._notify(`Rollback proposal ${proposal.id} is ready for review.`, 'success');
     });
   }
@@ -1581,6 +1582,9 @@ class AnnotationReviewManager {
   _reportBatchResults(results, action) {
     const succeeded = results.filter(result => result.success).length;
     const failed = results.length - succeeded;
+    this.app?.activityLog?.record('review', failed ? (succeeded ? 'warning' : 'failed') : 'success', {
+      action, done: succeeded, total: results.length,
+    });
     const firstFailure = results.find(result => !result.success);
     const message = `${succeeded}/${results.length} ChangeSets ${action}${failed ? `; ${failed} failed (${firstFailure.error})` : ''}.`;
     this._notify(message, failed ? 'warning' : 'success');

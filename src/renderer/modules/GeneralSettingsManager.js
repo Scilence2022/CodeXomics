@@ -845,10 +845,12 @@ class GeneralSettingsManager {
       }
 
       // Show success notification
+      window.genomeBrowser?.activityLog?.record('settings', 'success', { action: 'general' });
       this.showNotification(window.i18nManager?.t('settings:saveSuccess') || 'Settings saved successfully!', 'success');
 
       console.log('✅ [GeneralSettings] All settings saved successfully');
     } catch (error) {
+      window.genomeBrowser?.activityLog?.record('settings', 'failed', { action: 'general' });
       console.error('❌ [GeneralSettings] Failed to save settings:', error);
       this.showNotification(
         window.i18nManager?.t('settings:saveFailed') || 'Failed to save settings. Please try again.',

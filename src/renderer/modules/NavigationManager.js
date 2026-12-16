@@ -1338,6 +1338,7 @@ class NavigationManager {
 
     // Populate search results panel
     this.populateSearchResults(results, searchQuery);
+    this.genomeBrowser.activityLog?.record('searchRun', 'success', { action: 'matches', total: results.length });
 
     if (results.length > 0) {
       // Navigate to first result automatically

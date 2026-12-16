@@ -3845,6 +3845,8 @@ class ChatManager {
   }
 
   async sendToLLM(message, options = {}) {
+    const activity = this.benchmarkAutomationActive ? null : this.app?.activityLog;
+    const turn = { action: 'turn' };
     // Set up the AbortController. The loop keeps its own reference so its
     // abort checkpoints stay bound to this request even after the shared
     // conversation state has moved on to a newer one.
@@ -3868,6 +3870,7 @@ class ChatManager {
 
     // Check if LLM is configured
     if (!this.llmConfigManager.isConfigured()) {
+      activity?.record('chat', 'warning', turn);
       return 'I need to be configured first. Please go to Settings → Model Providers to set up your preferred AI provider (OpenAI, Anthropic, Google, or Custom Endpoint).';
     }
 
@@ -4752,8 +4755,10 @@ class ChatManager {
       }
 
       console.log('=== ChatManager.sendToLLM DEBUG END (SUCCESS) ===');
+      activity?.record('chat', 'success', turn);
       return finalResponse || 'I completed the requested actions. Please let me know if you need anything else.';
     } catch (error) {
+      activity?.record('chat', this.isAbortError(error) ? 'cancelled' : 'failed', turn);
       // A user-requested stop is not a failure to report as one. Every caller
       // (sendMessage, sendMessageProgrammatically, processAgentPrompt) already
       // branches on error.name === 'AbortError'; swallowing it here is what made

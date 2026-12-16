@@ -41,6 +41,24 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
     await fs.writeFile(fixture, '>test\nACGT\n');
     let page = await launch();
     const list = '#activityLogDialog ol';
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('llmConfigurationChanged', { detail: { key: 'private-value' } }));
+    });
+    await page.selectOption('#activityCategory', 'settings');
+    await expect(page.locator(list + ' li')).toHaveCount(1);
+    await expect(page.locator(list)).not.toContainText('private-value');
+    expect(await page.evaluate(() => JSON.stringify(window.genomeBrowser.activityLog.entries))).not.toContain(
+      'private-value'
+    );
+    await page.evaluate(() => {
+      window.confirm = () => true;
+      window.genomeBrowser.activityLog.position('drag', 'pending-region', 10, 90);
+    });
+    await page.locator('#activityClear').click();
+    await expect(page.locator(list + ' li')).toHaveCount(0);
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 500)));
+    await expect(page.locator(list)).not.toContainText('pending-region');
+
     await page.evaluate(async () => {
       const log = window.genomeBrowser.activityLog;
       // Exercise eviction with a small limit in this isolated renderer.

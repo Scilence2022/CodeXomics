@@ -801,6 +801,7 @@ class ActionManager {
     // Notify actions track to update
     this.notifyActionsTrackUpdate();
 
+    this.genomeBrowser.activityLog?.record('edit', 'success', { action: 'queued', total: this.actions.length });
     console.log('Action added:', action);
     return action.id;
   }

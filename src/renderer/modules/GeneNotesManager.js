@@ -72,10 +72,12 @@ class GeneNotesManager {
       }
 
       await this.persistNotes();
+      this.genomeBrowser?.activityLog?.record('notes', 'success', { action: content.trim() ? 'noteSave' : 'noteDelete' });
       this.showNotification('User note saved', 'success');
       return true;
     } catch (error) {
       console.error('Error saving note:', error);
+      this.genomeBrowser?.activityLog?.record('notes', 'failed', { action: 'noteSave' });
       this.showNotification(`Could not save user note: ${error.message}`, 'error');
       return false;
     }
@@ -91,11 +93,13 @@ class GeneNotesManager {
     try {
       this.notes.delete(geneId);
       await this.persistNotes();
+      this.genomeBrowser?.activityLog?.record('notes', 'success', { action: 'noteDelete' });
       this.showNotification('User note deleted', 'success');
       return true;
     } catch (error) {
       this.notes.set(geneId, previousNote);
       console.error('Error deleting note:', error);
+      this.genomeBrowser?.activityLog?.record('notes', 'failed', { action: 'noteDelete' });
       this.showNotification(`Could not delete user note: ${error.message}`, 'error');
       return false;
     }
