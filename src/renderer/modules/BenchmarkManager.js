@@ -178,7 +178,7 @@ class BenchmarkManager {
   /**
    * Show benchmark interface in main window
    */
-  async showBenchmarkInterface() {
+  async showBenchmarkInterface(options) {
     // Wait for initialization to complete
     if (!this.isInitialized) {
       console.log('⏳ Waiting for benchmark system initialization...');
@@ -197,7 +197,7 @@ class BenchmarkManager {
       return;
     }
 
-    await this.ui.showBenchmarkInterface();
+    await this.ui.showBenchmarkInterface(options);
   }
 
   /**

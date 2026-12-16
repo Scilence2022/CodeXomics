@@ -88,18 +88,18 @@ class BenchmarkUI {
   /**
    * Show benchmark interface in main window
    */
-  showBenchmarkInterface() {
+  showBenchmarkInterface({ toggle = false } = {}) {
     try {
       console.log('🎯 Starting benchmark interface display...');
 
-      // CRITICAL FIX: Check if interface already exists
+      const button = document.getElementById('benchmarkBtn');
       const existingInterface = document.getElementById('benchmarkInterface');
       if (existingInterface) {
-        console.log('⚠️ Benchmark interface already exists, focusing existing one');
-        // Focus existing interface and ensure it's visible
-        existingInterface.style.display = 'block';
-        existingInterface.style.visibility = 'visible';
-        existingInterface.style.opacity = '1';
+        // Keep the live panel and its progress listeners attached throughout a run.
+        const hide = toggle && existingInterface.style.display !== 'none';
+        existingInterface.style.setProperty('display', hide ? 'none' : 'block', 'important');
+        button?.setAttribute('aria-expanded', String(!hide));
+        if (toggle) return;
 
         // If collapsed, expand it
         if (existingInterface.classList.contains('collapsed')) {
@@ -115,6 +115,9 @@ class BenchmarkUI {
 
       // Add benchmark interface to body as an overlay
       document.body.appendChild(benchmarkInterface);
+      button?.setAttribute('aria-expanded', 'true');
+      const panelTop = Math.max(20, (button?.getBoundingClientRect().bottom || 0) + 8);
+      benchmarkInterface.style.setProperty('--benchmark-top', panelTop + 'px');
       window.i18nManager?.observeDOM(benchmarkInterface);
       console.log('✅ Benchmark interface added to body');
 
@@ -165,6 +168,7 @@ class BenchmarkUI {
       if (!isVisible) {
         console.warn('⚠️ Interface may not be visible, forcing display');
         benchmarkInterface.style.cssText = `
+                    --benchmark-top: ${panelTop}px;
                     display: block !important;
                     visibility: visible !important;
                     opacity: 1 !important;
@@ -249,7 +253,7 @@ class BenchmarkUI {
                     bottom: 0;
                     background: transparent;
                     z-index: 9999999 !important; /* MAXIMUM z-index to stay above all interface elements */
-                    padding: 20px;
+                    padding: var(--benchmark-top) 20px 20px;
                     display: block !important;
                     visibility: visible !important;
                     pointer-events: none;
@@ -268,7 +272,7 @@ class BenchmarkUI {
                     border: 2px solid rgba(var(--primary-rgb), 0.3);
                     pointer-events: auto;
                     z-index: inherit; /* Inherit high z-index from parent */
-                    max-height: calc(100vh - 40px);
+                    max-height: calc(100vh - var(--benchmark-top) - 20px);
                     display: flex;
                     flex-direction: column;
                 }
@@ -1158,6 +1162,7 @@ class BenchmarkUI {
     const benchmarkInterface = document.getElementById('benchmarkInterface');
     if (benchmarkInterface) {
       benchmarkInterface.remove();
+      document.getElementById('benchmarkBtn')?.setAttribute('aria-expanded', 'false');
     }
 
     // Clean up drag styles

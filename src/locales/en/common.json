@@ -123,6 +123,7 @@
     "go": "Go",
     "annotationReview": "Open Annotation Review",
     "review": "Review",
+    "toggleBenchmark": "Toggle LLM Benchmark",
     "openBenchmark": "Open LLM Benchmark",
     "benchmark": "Benchmark",
     "load": "Load File",
