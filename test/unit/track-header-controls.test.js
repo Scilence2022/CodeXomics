@@ -43,6 +43,30 @@ describe('Track header controls', () => {
     });
   });
 
+  it('redraws restriction sites and the scissors button on each click without navigation', () => {
+    document.body.innerHTML = '<select id="chromosomeSelect"><option>chr1</option></select><main></main>';
+    const browser = createGenomeBrowser();
+    browser.currentSequence.chr1 = 'AAAAAGAATTCAAAAA';
+    browser.currentAnnotations = {};
+    browser.makeDraggable = vi.fn();
+    browser.detectOperons = () => [];
+    const renderer = new TrackRenderer(browser);
+    renderer.getCurrentViewport = () => ({ start: 0, end: browser.currentSequence.chr1.length });
+    const container = document.querySelector('main');
+    browser.displayGenomeView = chromosome => container.replaceChildren(renderer.createGeneTrack(chromosome));
+    browser.displayGenomeView('chr1');
+
+    const scissors = () => container.querySelector('.track-restriction-btn');
+    expect(scissors().getAttribute('aria-pressed')).toBe('false');
+    for (const visible of [true, false]) {
+      scissors().click();
+      expect(scissors().classList.contains('active')).toBe(visible);
+      expect(scissors().getAttribute('aria-pressed')).toBe(String(visible));
+      const marker = container.querySelector('.genes-restriction-site[data-enzyme="EcoRI"]');
+      expect(Boolean(marker)).toBe(visible);
+    }
+  });
+
   it('labels the third reads control clearly and persists its per-track visibility', () => {
     const genomeBrowser = createGenomeBrowser();
     const renderer = new TrackRenderer(genomeBrowser);

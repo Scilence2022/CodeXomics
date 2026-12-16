@@ -385,7 +385,7 @@ class GeneRestrictionOverlay {
         if (changed) {
           trackRenderer.saveTrackSettings('genes', nextGenes);
           if (nextGenes.showRestrictionSites) {
-            trackRenderer.updateGenesTrackDisplay?.();
+            trackRenderer.applySettingsToTrack('genes', nextGenes);
           }
         }
       }
@@ -591,7 +591,7 @@ class GeneRestrictionOverlay {
         browser?.sequenceUtils?.displayDetailedSequence?.(browser.currentChromosome);
       }
     } else {
-      trackRenderer.updateGenesTrackDisplay?.();
+      trackRenderer.applySettingsToTrack('genes', next);
     }
 
     // Sync shared enzyme preferences across Plasmid View, Gene Track, and Sequence Track
