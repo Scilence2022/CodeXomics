@@ -253,6 +253,16 @@ class ToolExecutionService {
           : this.chatManager.listActionTestRuns(input);
       }
 
+      // Task handlers also live in the docked ChatBox, which loads no genome services.
+      const taskService = this.chatManager.services?.task;
+      if (taskService && typeof taskService[this._toCamelCase(toolName)] === 'function') {
+        return await taskService[this._toCamelCase(toolName)](parameters);
+      }
+
+      if (ToolExecutionService.chatboxLocalTools.has(toolName) && this.chatManager.isWorkspaceChatMode?.()) {
+        return this.chatManager.executeLocalTool(toolName, parameters);
+      }
+
       // Window controls always run against this renderer, including calls delegated by MCP.
       if (
         [
@@ -331,12 +341,6 @@ class ToolExecutionService {
         if (typeof primerService[this._toCamelCase(toolName)] === 'function') {
           return await primerService[this._toCamelCase(toolName)](parameters);
         }
-      }
-
-      // 7. Task Services
-      const taskService = this.chatManager.services?.task;
-      if (taskService && typeof taskService[this._toCamelCase(toolName)] === 'function') {
-        return await taskService[this._toCamelCase(toolName)](parameters);
       }
 
       // --- PRIORITY 3: MULTI-AGENT ROUTING (when enabled) ---

@@ -675,6 +675,23 @@ describe('workspace-chat.html end-to-end renderer boot', () => {
     expect(benchmark.querySelector('.message')).toBeNull();
     expect(benchmark.textContent).toContain('Test complete');
 
+    // Workspace Chat has no genome-window services. Exercise the full dispatcher.
+    expect(win.FileOperationService).toBeUndefined();
+    for (const format of ['summary', 'detailed']) {
+      await expect(
+        win.chatManager.executeToolByName('list_available_tools', { format, include_details: format === 'detailed' })
+      ).resolves.toMatchObject({ success: true });
+    }
+    await expect(win.chatManager.executeToolByName('list_genome_tabs', {})).resolves.toMatchObject({
+      success: true,
+      tabCount: 2,
+      activeWindowId: 'win_1',
+    });
+    await expect(win.chatManager.executeToolByName('list_tasks', {})).resolves.toMatchObject({
+      success: true,
+      tasks: [],
+    });
+
     // Verify session persistence hooks addMessageToChat cleanly without throwing.
     win.chatManager.addMessageToChat('Compare lacZ across genomes', 'user');
     await host.saveCurrentSession();
