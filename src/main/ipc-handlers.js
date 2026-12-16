@@ -781,6 +781,7 @@ function registerIpcHandlers(deps) {
     notifyWindowGenomeNameChanged,
     BrowserWindow,
     getMainGenomeTarget,
+    getConfigStore,
   });
   registerResourcesIpcHandlers({ ipcMain, BrowserWindow, getMainGenomeTarget });
   registerCircosIpcHandlers({

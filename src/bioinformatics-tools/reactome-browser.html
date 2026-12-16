@@ -5,14 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title data-i18n-copy>Reactome Pathway Browser</title>
     <script defer src="../renderer/modules/I18nManager.js" data-i18n-standalone></script>
+    <script src="../renderer/modules/ThemeManager.js" data-theme-window></script>
     <style>
       :root {
         --primary-color: #2196f3;
-        --secondary-color: #ffc107;
+        --tool-secondary: #ffc107;
         --success-color: #4caf50;
         --danger-color: #f44336;
-        --dark-color: #333;
-        --light-color: #f5f5f5;
+        --dark-color: var(--text-primary);
+        --light-color: var(--bg-secondary, #f5f5f5);
         --border-color: #ddd;
       }
 
@@ -24,7 +25,7 @@
 
       body {
         font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        background: var(--bg-secondary);
         min-height: 100vh;
         padding: 20px;
       }
@@ -32,15 +33,15 @@
       .container {
         max-width: 1400px;
         margin: 0 auto;
-        background: white;
+        background: var(--bg-primary);
         border-radius: 15px;
         box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);
         overflow: hidden;
       }
 
       .header {
-        background: linear-gradient(135deg, var(--primary-color), #1976d2);
-        color: white;
+        background: var(--header-gradient);
+        color: var(--chrome-text);
         padding: 30px;
         text-align: center;
       }
@@ -72,7 +73,7 @@
       }
 
       .results-panel {
-        background: white;
+        background: var(--bg-primary);
         border-radius: 10px;
         border: 1px solid var(--border-color);
         overflow: hidden;
@@ -123,7 +124,7 @@
       }
 
       .btn-secondary {
-        background: var(--secondary-color);
+        background: var(--tool-secondary);
         color: var(--dark-color);
       }
 
@@ -189,7 +190,7 @@
 
       .pathway-details {
         padding: 15px;
-        background: white;
+        background: var(--bg-primary);
         border-top: 1px solid var(--border-color);
       }
 
@@ -279,7 +280,7 @@
       }
 
       .stat-card {
-        background: white;
+        background: var(--bg-primary);
         border: 1px solid var(--border-color);
         border-radius: 8px;
         padding: 15px;

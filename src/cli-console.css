@@ -1,12 +1,12 @@
 :root {
-  --bg: #f5f7fb;
-  --surface: #ffffff;
-  --border: #d9e0ea;
-  --text: #172033;
+  --bg: var(--bg-secondary, #f5f7fb);
+  --surface: var(--bg-primary, #ffffff);
+  --border: var(--border-color, #d9e0ea);
+  --text: var(--text-primary, #172033);
   --text-secondary: #5d687a;
-  --accent: #126e75;
-  --accent-strong: #0c555b;
-  --accent-soft: #e5f4f4;
+  --accent: var(--primary-color, #126e75);
+  --accent-strong: var(--primary-hover, #0c555b);
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--surface));
   --danger: #b42318;
 
   --term-bg: #0f1720;
@@ -57,7 +57,7 @@ input {
 
 button:focus-visible,
 input:focus-visible {
-  outline: 3px solid rgba(18, 110, 117, 0.35);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 

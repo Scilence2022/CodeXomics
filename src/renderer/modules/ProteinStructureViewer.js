@@ -1,3 +1,4 @@
+/* global ThemeManager */
 /**
  * Protein Structure Viewer Module
  * Manages 3D protein structure visualization using NGL Viewer
@@ -104,8 +105,7 @@ class ProteinStructureViewer {
 
     // Listen for theme style changes and propagate to open windows
     window.addEventListener('uiStyleChanged', event => {
-      const { style, preset } = event.detail;
-      this.applyThemeToAllWindows(style, preset);
+      this.applyThemeToAllWindows(event.detail);
     });
     window.addEventListener('app-language-changed', () => {
       for (const viewerWindow of this.structureWindows.values()) {
@@ -402,12 +402,7 @@ class ProteinStructureViewer {
 
     this.structureWindows.set(windowId, viewerWindow);
     viewerWindow.addEventListener('pagehide', () => this.structureWindows.delete(windowId), { once: true });
-    const themeManager = window.themeManager;
-    if (themeManager) {
-      const style = themeManager.getCurrentStyle();
-      const preset = themeManager.stylePresets[style];
-      if (preset) this.applyThemeToWindow(viewerWindow, style, preset);
-    }
+    this.applyThemeToWindow(viewerWindow, window.themeManager?.appearance || ThemeManager.readHint());
 
     this.loadViewerLibrary(viewerWindow)
       .then(() => {
@@ -825,11 +820,10 @@ class ProteinStructureViewer {
   /**
    * Apply theme style to all open protein structure viewer windows
    */
-  applyThemeToAllWindows(styleName, preset) {
-    console.log(`Applying theme ${styleName} to all structure windows`);
+  applyThemeToAllWindows(appearance) {
     for (const [windowId, viewerWindow] of this.structureWindows.entries()) {
       if (viewerWindow && !viewerWindow.closed) {
-        this.applyThemeToWindow(viewerWindow, styleName, preset);
+        this.applyThemeToWindow(viewerWindow, appearance);
       } else {
         this.structureWindows.delete(windowId);
       }
@@ -839,32 +833,12 @@ class ProteinStructureViewer {
   /**
    * Apply theme style to a single protein structure viewer window
    */
-  applyThemeToWindow(viewerWindow, styleName, preset) {
+  applyThemeToWindow(viewerWindow, appearance) {
     try {
       const doc = viewerWindow.document;
       if (!doc) return;
 
-      // Remove any previous style class from body
-      doc.body.classList.remove(
-        'style-default',
-        'style-professional',
-        'style-minimal',
-        'style-pastel',
-        'style-amy',
-        'style-red',
-        'style-elegant',
-        'style-midnight'
-      );
-      doc.body.classList.add(`style-${styleName}`);
-
-      // Set data attribute for CSS selectors
-      doc.documentElement.setAttribute('data-ui-style', styleName);
-
-      // Apply style variables
-      const root = doc.documentElement;
-      Object.entries(preset.variables).forEach(([key, value]) => {
-        root.style.setProperty(key, value);
-      });
+      ThemeManager.applyToDocument(doc, appearance);
 
       viewerWindow.updateProteinViewerBackground?.();
     } catch (error) {

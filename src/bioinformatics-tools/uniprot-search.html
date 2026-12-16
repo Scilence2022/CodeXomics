@@ -6,10 +6,11 @@
     <title data-i18n-copy>Search UniProt Database - CodeXomics</title>
     <script defer src="../renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="../renderer/vendor/fontawesome/css/all.min.css" />
+    <script src="../renderer/modules/ThemeManager.js" data-theme-window></script>
     <style>
       :root {
         --primary-color: #1e88e5;
-        --secondary-color: #42a5f5;
+        --tool-secondary: var(--primary-hover, #42a5f5);
         --success-color: #4caf50;
         --warning-color: #ff9800;
         --danger-color: #f44336;
@@ -36,8 +37,8 @@
       }
 
       .app-header {
-        background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-        color: white;
+        background: var(--header-gradient);
+        color: var(--chrome-text);
         padding: 20px;
         box-shadow: var(--shadow);
       }
@@ -58,7 +59,7 @@
 
       .app-title i {
         font-size: 2rem;
-        background: rgba(255, 255, 255, 0.2);
+        background: var(--chrome-control);
         padding: 10px;
         border-radius: var(--radius);
       }
@@ -75,9 +76,9 @@
       }
 
       .header-btn {
-        background: rgba(255, 255, 255, 0.2);
-        border: 1px solid rgba(255, 255, 255, 0.3);
-        color: white;
+        background: var(--chrome-control);
+        border: 1px solid var(--chrome-border);
+        color: var(--chrome-text);
         padding: 8px 16px;
         border-radius: var(--radius);
         cursor: pointer;
@@ -89,7 +90,7 @@
       }
 
       .header-btn:hover {
-        background: rgba(255, 255, 255, 0.3);
+        background: var(--chrome-control-hover);
         transform: translateY(-2px);
       }
 
@@ -162,7 +163,7 @@
 
       .form-control:focus {
         outline: none;
-        border-color: var(--secondary-color);
+        border-color: var(--tool-secondary);
         box-shadow: 0 0 0 2px rgba(66, 165, 245, 0.2);
       }
 
@@ -180,7 +181,7 @@
       }
 
       .btn-primary {
-        background: var(--secondary-color);
+        background: var(--tool-secondary);
         color: white;
       }
 

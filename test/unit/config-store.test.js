@@ -28,14 +28,31 @@ describe('ConfigStore with two genome windows', () => {
     const legacy = { chat: { history: ['primary'] }, app: { language: 'en' }, generalSettings: { uiStyle: 'pastel' } };
     await fs.mkdir(store.dir);
     await fs.writeFile(store.paths.main, JSON.stringify(legacy));
-    expect(store.readWorkspaceStyle()).toBe('pastel');
+    expect(store.readGeneralSettings().uiStyle).toBe('pastel');
     expect(store.load(registry, second).config.main.chat).toBeUndefined();
     store.save(registry, second, { chat: { history: ['secondary'] } });
     expect(JSON.parse(await fs.readFile(store.paths.main, 'utf8'))).toEqual(legacy);
     store.save(registry, second, { version: '1.0', app: legacy.app, generalSettings: legacy.generalSettings });
     expect(store.load(registry, first).config.chat.history).toEqual(['primary']);
     expect(store.load(registry, second).config.chat.history).toEqual(['secondary']);
-    expect(store.readWorkspaceStyle()).toBe('pastel');
+    expect(store.readGeneralSettings().uiStyle).toBe('pastel');
+  });
+
+  it('persists shared appearance without replacing other general settings', async () => {
+    const legacy = { generalSettings: { uiStyle: 'pastel', fontSize: 'large', themeMode: 'dark' } };
+    await fs.mkdir(store.dir);
+    await fs.writeFile(store.paths.main, JSON.stringify(legacy));
+    store.persistAppearance({ uiStyle: 'macos', accentColor: null });
+    store.save(registry, second, {
+      generalSettings: { uiStyle: 'pastel', fontSize: 'small', themeMode: 'dark' },
+      editedFields: { generalSettings: { fontSize: true } },
+    });
+    expect(store.readGeneralSettings()).toEqual({
+      uiStyle: 'macos',
+      fontSize: 'small',
+      themeMode: 'light',
+      accentColor: null,
+    });
   });
 
   it('merges independently edited preferences and preserves an explicit language choice', () => {

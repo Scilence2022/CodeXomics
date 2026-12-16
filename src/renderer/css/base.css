@@ -10,6 +10,7 @@ html {
 }
 
 :root {
+  color-scheme: light;
   --primary-color: #3b82f6;
   --primary-hover: #2563eb;
   --primary-rgb: 59, 130, 246;
@@ -73,22 +74,6 @@ body {
   height: 100%; /* Add explicit height for proper height chain */
   margin: 0; /* Ensure no default margins */
   padding: 0; /* Ensure no default padding */
-}
-
-/* Dark Theme Support */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg-primary: #1f2937;
-    --bg-secondary: #111827;
-    --bg-tertiary: #374151;
-
-    --text-primary: #f9fafb;
-    --text-secondary: #d1d5db;
-    --text-muted: #9ca3af;
-
-    --border-color: #374151;
-    --border-hover: #4b5563;
-  }
 }
 
 /* Scrollbar Styles */

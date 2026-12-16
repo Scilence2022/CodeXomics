@@ -3,48 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script src="renderer/modules/ThemeManager.js" data-theme-window></script>
     <title data-i18n-copy>Circular Genome Plotter - CodeXomics</title>
     <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
-
-    <!-- Synchronous Theme Loading -->
-    <script>
-      function applyThemeVariables(themeData) {
-        const root = document.documentElement;
-        const vars =
-          themeData.isDark && themeData.darkVariables
-            ? { ...themeData.variables, ...themeData.darkVariables }
-            : themeData.variables;
-        const isDark = !!themeData.isDark;
-
-        for (const name of [
-          'bg-primary',
-          'bg-secondary',
-          'text-primary',
-          'text-secondary',
-          'border-color',
-          'primary-color',
-          'primary-hover',
-        ]) {
-          const value = vars[`--${name}`];
-          if (value) root.style.setProperty(`--${name}`, value);
-          else root.style.removeProperty(`--${name}`);
-        }
-
-        // Apply dark/light theme attributes to root
-        root.setAttribute('data-theme', isDark ? 'dark' : 'light');
-        root.setAttribute('data-ui-style', themeData.style);
-      }
-
-      // Try applying synchronously to prevent theme flash
-      try {
-        const themeDataStr = localStorage.getItem('_globalThemeData');
-        if (themeDataStr) {
-          applyThemeVariables(JSON.parse(themeDataStr));
-        }
-      } catch (e) {
-        console.warn('Failed to load initial theme from localStorage', e);
-      }
-    </script>
 
     <script defer src="../node_modules/d3/dist/d3.min.js"></script>
     <script defer src="../node_modules/papaparse/papaparse.min.js"></script>
@@ -456,10 +417,5 @@
       <form method="dialog"><button class="primary" data-i18n-copy>Close</button></form>
     </dialog>
 
-    <script>
-      // Share the application chrome theme while retaining the plot palette.
-      window.ipcRenderer?.on('sync-theme', (_event, themeData) => applyThemeVariables(themeData));
-      window.ipcRenderer?.invoke('request-current-theme').catch(error => console.warn(error.message));
-    </script>
   </body>
 </html>

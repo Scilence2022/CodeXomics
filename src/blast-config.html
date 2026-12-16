@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script src="renderer/modules/ThemeManager.js" data-theme-window></script>
     <title data-i18n-copy>Configure BLAST Tools - CodeXomics</title>
     <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <style>
@@ -120,7 +121,7 @@
       .status-head {
         padding: 16px 18px;
         background: var(--header-gradient);
-        color: white;
+        color: var(--chrome-text);
       }
 
       .status-head h2 {
@@ -574,69 +575,11 @@
       </footer>
     </div>
 
-    <script>
-      (() => {
-        function applyBlastThemeVariables(themeData) {
-          if (!themeData || !themeData.variables) return;
-
-          const root = document.documentElement;
-          const vars =
-            themeData.isDark && themeData.darkVariables
-              ? { ...themeData.variables, ...themeData.darkVariables }
-              : themeData.variables;
-
-          [
-            '--primary-color',
-            '--primary-hover',
-            '--primary-rgb',
-            '--secondary-color',
-            '--success-color',
-            '--warning-color',
-            '--error-color',
-            '--bg-primary',
-            '--bg-secondary',
-            '--bg-tertiary',
-            '--text-primary',
-            '--text-secondary',
-            '--text-muted',
-            '--border-color',
-            '--border-hover',
-            '--header-gradient',
-            '--btn-gradient',
-            '--btn-gradient-hover',
-            '--focus-ring',
-          ].forEach(varName => {
-            if (vars[varName]) {
-              root.style.setProperty(varName, vars[varName]);
-            }
-          });
-
-          root.dataset.uiStyle = themeData.style || '';
-        }
-
-        const electronBridge = window.require && window.require('electron');
-        const blastConfigIpc = electronBridge?.ipcRenderer || window.ipcRenderer;
-        window.blastConfigIpc = blastConfigIpc;
-
-        if (blastConfigIpc) {
-          blastConfigIpc.on('sync-theme', (event, themeData) => {
-            console.log('Theme sync received in BLAST Config:', themeData);
-            applyBlastThemeVariables(themeData);
-          });
-
-          document.addEventListener('DOMContentLoaded', () => {
-            blastConfigIpc.invoke('request-current-theme').catch(err => {
-              console.warn('Failed to request initial theme:', err.message);
-            });
-          });
-        }
-      })();
-    </script>
     <script src="renderer/modules/BlastConfigManager.js"></script>
     <script>
       (() => {
         new BlastConfigManager();
-        const configIpc = window.blastConfigIpc;
+        const configIpc = window.ipcRenderer;
 
         document.getElementById('closeBtnFooter')?.addEventListener('click', () => {
           window.close();

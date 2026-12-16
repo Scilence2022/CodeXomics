@@ -1,4 +1,5 @@
 // @ts-check
+const ThemeManager = require('../renderer/modules/ThemeManager');
 const path = require('path');
 const fs = require('fs');
 const { isMainFrameAtFile } = require('./security-utils');
@@ -66,7 +67,7 @@ function registerPreferencesIpcHandlers({
     try {
       const store = getConfigStore();
       if (isWorkspaceHost) {
-        return { success: true, config: { generalSettings: { uiStyle: store.readWorkspaceStyle() } } };
+        return { success: true, config: { generalSettings: ThemeManager.normalize(store.readGeneralSettings()) } };
       }
       return { success: true, ...store.load(windowRegistry, event.sender) };
     } catch (error) {

@@ -6,10 +6,11 @@
     <title data-i18n-copy>Gene Ontology Analyzer - CodeXomics</title>
     <script defer src="../renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="../renderer/vendor/fontawesome/css/all.min.css" />
+    <script src="../renderer/modules/ThemeManager.js" data-theme-window></script>
     <style>
       :root {
         --primary-color: #8e44ad;
-        --secondary-color: #9b59b6;
+        --tool-secondary: var(--primary-hover, #9b59b6);
         --success-color: #27ae60;
         --warning-color: #f39c12;
         --danger-color: #e74c3c;
@@ -38,14 +39,14 @@
           system-ui,
           -apple-system,
           sans-serif;
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        background: var(--bg-secondary);
         color: var(--text-primary);
         line-height: 1.6;
         min-height: 100vh;
       }
 
       .app-header {
-        background: rgba(255, 255, 255, 0.98);
+        background: var(--bg-primary);
         backdrop-filter: blur(20px);
         color: var(--text-primary);
         padding: 20px 30px;
@@ -71,7 +72,7 @@
 
       .app-title i {
         font-size: 2.5rem;
-        background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+        background: linear-gradient(135deg, var(--primary-color), var(--tool-secondary));
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
       }
@@ -96,7 +97,7 @@
       }
 
       .header-btn {
-        background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+        background: var(--btn-gradient);
         color: white;
         border: none;
         padding: 10px 20px;
@@ -125,7 +126,7 @@
       }
 
       .sidebar {
-        background: rgba(255, 255, 255, 0.98);
+        background: var(--bg-primary);
         backdrop-filter: blur(20px);
         border-radius: 12px;
         box-shadow: var(--shadow);
@@ -137,7 +138,7 @@
       }
 
       .content-area {
-        background: rgba(255, 255, 255, 0.98);
+        background: var(--bg-primary);
         backdrop-filter: blur(20px);
         border-radius: 12px;
         box-shadow: var(--shadow);
@@ -168,7 +169,7 @@
       .section-title i {
         font-size: 1.3rem;
         padding: 8px;
-        background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+        background: linear-gradient(135deg, var(--primary-color), var(--tool-secondary));
         color: white;
         border-radius: 8px;
       }
@@ -186,7 +187,7 @@
 
       .form-control:focus {
         outline: none;
-        border-color: var(--secondary-color);
+        border-color: var(--tool-secondary);
         box-shadow: 0 0 0 3px rgba(155, 89, 182, 0.1);
       }
 
@@ -237,7 +238,7 @@
       }
 
       .btn-primary {
-        background: linear-gradient(135deg, var(--secondary-color), #8e44ad);
+        background: var(--btn-gradient);
         color: white;
         width: 100%;
         justify-content: center;
@@ -309,7 +310,7 @@
 
       .loading-spinner {
         font-size: 3rem;
-        color: var(--secondary-color);
+        color: var(--tool-secondary);
         margin-bottom: 20px;
       }
 
@@ -377,7 +378,7 @@
 
       .go-term-id {
         font-weight: 700;
-        color: var(--secondary-color);
+        color: var(--tool-secondary);
         font-size: 1.1rem;
       }
 
@@ -425,7 +426,7 @@
       }
 
       .stat-item i {
-        color: var(--secondary-color);
+        color: var(--tool-secondary);
       }
 
       .go-term-actions {
@@ -442,7 +443,7 @@
       #llmInterpretationPanel {
         display: none;
         background: linear-gradient(135deg, #e3f2fd, #f3e5f5);
-        border: 2px solid var(--secondary-color);
+        border: 2px solid var(--tool-secondary);
         border-radius: 12px;
         padding: 24px;
         margin-bottom: 24px;
@@ -465,7 +466,7 @@
       }
 
       .llm-interpretation-header i {
-        color: var(--secondary-color);
+        color: var(--tool-secondary);
         font-size: 1.5rem;
       }
 

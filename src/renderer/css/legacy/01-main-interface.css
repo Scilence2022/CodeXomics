@@ -23,7 +23,7 @@
 }
 
 .sequence-header {
-  background: rgba(248, 250, 252, 0.98);
+  background: var(--bg-secondary);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   position: relative;
@@ -37,7 +37,7 @@
 }
 
 .sequence-header:hover {
-  background-color: rgba(233, 236, 239, 0.98);
+  background-color: var(--bg-tertiary);
 }
 
 .sequence-controls {
@@ -733,7 +733,7 @@
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  background: rgba(59, 130, 246, 0.9);
+  background: rgba(var(--primary-rgb), 0.9);
   color: white;
   border: none;
   border-radius: 50%;
@@ -750,7 +750,7 @@
 }
 
 .nav-btn:hover {
-  background: rgba(37, 99, 235, 1);
+  background: var(--primary-hover);
   transform: translateY(-50%) scale(1.1);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }

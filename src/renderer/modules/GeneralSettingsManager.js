@@ -21,7 +21,7 @@ class GeneralSettingsManager {
     'genomeBrowser_literatureSettings',
     'bannerCollapsed',
     '_uiStyleHint',
-    '_themeHint',
+    '_uiAccentHint',
   ]);
 
   static PROTECTED_STORAGE_PREFIXES = Object.freeze(['chatHistory', 'trackSettings_']);
@@ -36,7 +36,7 @@ class GeneralSettingsManager {
       // Appearance
       themeMode: 'light',
       uiStyle: 'midnight',
-      accentColor: '#0891b2',
+      accentColor: null,
       fontSize: 'medium',
       fontFamily: 'system',
       sequenceFont: 'monaco',
@@ -182,15 +182,6 @@ class GeneralSettingsManager {
       this.toolbar = new window.GenomeToolbar(this);
     }
 
-    // Theme mode change
-    const themeSelect = document.getElementById('themeMode');
-    if (themeSelect) {
-      themeSelect.addEventListener('change', e => {
-        this.updateSetting('themeMode', 'light');
-        this.applyTheme('light');
-      });
-    }
-
     // Language change handler
     const languageSelect = document.getElementById('languageSelect');
     if (languageSelect) {
@@ -224,34 +215,28 @@ class GeneralSettingsManager {
       });
     }
 
-    // Accent color change
-    const accentColorInput = document.getElementById('accentColor');
-    if (accentColorInput) {
-      accentColorInput.addEventListener('change', e => {
-        this.updateSetting('accentColor', e.target.value);
-        this.applyAccentColor(e.target.value);
-      });
-    }
+    window.addEventListener('uiStyleChanged', event => {
+      Object.assign(this.settings, event.detail);
+      this.updateAppearanceControls();
+    });
 
-    // Reset accent color
-    const resetAccentBtn = document.getElementById('resetAccentColor');
-    if (resetAccentBtn) {
-      resetAccentBtn.addEventListener('click', () => {
-        const defaultColor = this.defaultSettings.accentColor;
-        document.getElementById('accentColor').value = defaultColor;
-        this.updateSetting('accentColor', defaultColor);
-        this.applyAccentColor(defaultColor);
+    const saveAppearance = promise =>
+      promise?.catch(error => {
+        console.error('[GeneralSettings] Could not save appearance:', error);
+        this.showNotification(window.i18nManager?.t('settings:saveFailed') || 'Failed to save settings.', 'error');
       });
-    }
-
-    // UI Style preset cards
-    const stylePresetCards = document.querySelectorAll('.style-preset-card[data-style]');
-    stylePresetCards.forEach(card => {
-      card.addEventListener('click', () => {
-        const styleName = card.dataset.style;
-        this.updateSetting('uiStyle', styleName);
-        this.applyUIStyle(styleName);
-      });
+    document.getElementById('accentColor')?.addEventListener('change', event => {
+      if (this.settings.uiStyle === 'default') {
+        saveAppearance(window.themeManager?.setAppearance({ uiStyle: 'default', accentColor: event.target.value }));
+      }
+    });
+    document.getElementById('resetAccentColor')?.addEventListener('click', () => {
+      if (this.settings.uiStyle === 'default') {
+        saveAppearance(window.themeManager?.setAppearance({ uiStyle: 'default' }));
+      }
+    });
+    document.querySelectorAll('.style-preset-card[data-style]').forEach(card => {
+      card.addEventListener('click', () => saveAppearance(window.themeManager?.switchStyle(card.dataset.style)));
     });
 
     // Font settings
@@ -670,11 +655,7 @@ class GeneralSettingsManager {
 
       // Merge with defaults
       this.settings = { ...this.defaultSettings, ...settings };
-      if (this.settings.themeMode !== 'light') {
-        this.settings.themeMode = 'light';
-        await this.configManager.set('generalSettings.themeMode', 'light');
-        await this.configManager.saveConfig();
-      }
+      this.settings.themeMode = 'light';
 
       // Update UI elements
       this.updateUIFromSettings();
@@ -688,15 +669,7 @@ class GeneralSettingsManager {
    * Update UI elements based on current settings
    */
   updateUIFromSettings() {
-    // Theme mode
-    const themeSelect = document.getElementById('themeMode');
-    if (themeSelect) themeSelect.value = this.settings.themeMode;
-
-    this.updateStylePresetSelection(this.settings.uiStyle || 'midnight');
-
-    // Accent color
-    const accentColorInput = document.getElementById('accentColor');
-    if (accentColorInput) accentColorInput.value = this.settings.accentColor;
+    this.updateAppearanceControls();
 
     // Font settings
     const fontSizeSelect = document.getElementById('fontSize');
@@ -863,9 +836,6 @@ class GeneralSettingsManager {
    * Apply all settings to the application
    */
   applySettings() {
-    this.applyTheme('light');
-    this.applyAccentColor(this.settings.accentColor);
-    this.applyUIStyle(this.settings.uiStyle || 'midnight');
     this.applyFontSize(this.settings.fontSize);
     this.applyFontFamily(this.settings.fontFamily);
     this.applySequenceFont(this.settings.sequenceFont);
@@ -883,67 +853,21 @@ class GeneralSettingsManager {
     this.applyFeatureSetting('dragRealtimeSequenceUpdate', this.settings.dragRealtimeSequenceUpdate);
   }
 
-  /**
-   * Apply theme setting
-   */
-  applyTheme(theme) {
-    const body = document.body;
-    body.classList.remove('theme-light', 'theme-dark');
-    body.classList.add('theme-light');
-    this.settings.themeMode = 'light';
-
-    // Persist theme mode hint for the inline early-style script in index.html
-    try {
-      localStorage.setItem('_themeHint', 'light');
-    } catch (_) {
-      // Ignore unavailable localStorage in restricted renderer contexts.
-    }
-
-    // Also notify ThemeManager about color scheme changes
-    if (window.themeManager) {
-      window.themeManager.applyDarkModeOverrides(false);
-    }
-  }
-
-  /**
-   * Apply UI style preset
-   */
-  applyUIStyle(styleName) {
-    if (window.themeManager) {
-      window.themeManager.applyStyle(styleName);
-
-      // Sync accentColor with the preset's primary color to prevent
-      // applyAccentColor from overriding the preset colors on save
-      const preset = window.themeManager.stylePresets[styleName];
-      if (preset) {
-        this.settings.accentColor = preset.variables['--primary-color'];
-      }
-    }
-
-    this.updateStylePresetSelection(styleName);
-  }
-
-  updateStylePresetSelection(styleName) {
+  updateAppearanceControls() {
+    const styleName = this.settings.uiStyle;
     document.querySelectorAll('.style-preset-card[data-style]').forEach(card => {
       const selected = card.dataset.style === styleName;
       card.classList.toggle('active', selected);
       card.setAttribute('aria-pressed', String(selected));
     });
-  }
 
-  /**
-   * Apply accent color
-   * Note: When a non-default UI Style preset is active, accent color is controlled
-   * by the preset and should not be overridden by the color picker value.
-   */
-  applyAccentColor(color) {
-    const currentStyle = this.settings.uiStyle || 'midnight';
-    if (currentStyle !== 'default') {
-      // Let the UI Style preset control primary colors; skip accent override
-      return;
+    const accentColorInput = document.getElementById('accentColor');
+    if (accentColorInput) {
+      accentColorInput.value = window.themeManager?.getAccentColor() || this.settings.accentColor || '#0891b2';
+      accentColorInput.disabled = styleName !== 'default';
     }
-    document.documentElement.style.setProperty('--primary-color', color);
-    document.documentElement.style.setProperty('--primary-hover', this.adjustBrightness(color, -10));
+    const reset = document.getElementById('resetAccentColor');
+    if (reset) reset.disabled = styleName !== 'default';
   }
 
   /**
@@ -1344,6 +1268,7 @@ class GeneralSettingsManager {
 
     if (imported.includes('generalSettings')) {
       await this.loadSettings();
+      await window.themeManager?.setAppearance(this.settings);
       this.applySettings();
     }
     window.chatBoxSettingsManager?.loadSettings?.();
@@ -1382,6 +1307,7 @@ class GeneralSettingsManager {
         await window.i18nManager.changeLanguage('en');
       }
       this.settings = { ...this.defaultSettings };
+      await window.themeManager?.setAppearance(this.settings);
 
       if (this.configManager) {
         await this.configManager.set('generalSettings', this.settings);
@@ -1407,9 +1333,12 @@ class GeneralSettingsManager {
     for (const [key, defaultValue] of Object.entries(this.defaultSettings)) {
       if (key in settings) {
         const value = settings[key];
-        const defaultType = typeof defaultValue;
+        const valid =
+          key === 'accentColor'
+            ? value === null || (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value))
+            : typeof value === typeof defaultValue;
 
-        if (typeof value === defaultType) {
+        if (valid) {
           validated[key] = value;
         } else {
           console.warn(`Invalid type for setting ${key}, using default`);
@@ -1467,29 +1396,6 @@ class GeneralSettingsManager {
       console.warn('Could not read the application language:', error);
       setText('languageInfo', unavailable);
     }
-  }
-
-  /**
-   * Adjust color brightness
-   */
-  adjustBrightness(color, percent) {
-    const num = parseInt(color.replace('#', ''), 16);
-    const amt = Math.round(2.55 * percent);
-    const R = (num >> 16) + amt;
-    const G = ((num >> 8) & 0x00ff) + amt;
-    const B = (num & 0x0000ff) + amt;
-
-    return (
-      '#' +
-      (
-        0x1000000 +
-        (R < 255 ? (R < 1 ? 0 : R) : 255) * 0x10000 +
-        (G < 255 ? (G < 1 ? 0 : G) : 255) * 0x100 +
-        (B < 255 ? (B < 1 ? 0 : B) : 255)
-      )
-        .toString(16)
-        .slice(1)
-    );
   }
 
   /**
