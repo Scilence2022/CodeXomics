@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script src="modules/ThemeManager.js" data-theme-window></script>
     <title data-i18n-copy>CodeXomics Workspace</title>
     <script defer src="modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css" />
@@ -282,101 +283,6 @@
 
     <script>
       (() => {
-        const STYLE_PRESETS = {
-          default: {
-            '--primary-color': '#3b82f6',
-            '--bg-primary': '#ffffff',
-            '--bg-secondary': '#f8fafc',
-            '--bg-tertiary': '#f1f5f9',
-            '--text-primary': '#1f2937',
-            '--text-secondary': '#6b7280',
-            '--border-color': '#e5e7eb',
-          },
-          professional: {
-            '--primary-color': '#0d7377',
-            '--bg-primary': '#ffffff',
-            '--bg-secondary': '#f7f8fa',
-            '--bg-tertiary': '#eceef2',
-            '--text-primary': '#1a2332',
-            '--text-secondary': '#4a5568',
-            '--border-color': '#d4d9e0',
-          },
-          minimal: {
-            '--primary-color': '#c87d2f',
-            '--bg-primary': '#fafaf9',
-            '--bg-secondary': '#f5f4f1',
-            '--bg-tertiary': '#eceae5',
-            '--text-primary': '#2c2c2c',
-            '--text-secondary': '#666666',
-            '--border-color': '#e0ddd8',
-          },
-          elegant: {
-            '--primary-color': '#6b6b6b',
-            '--bg-primary': '#ffffff',
-            '--bg-secondary': '#f7f7f8',
-            '--bg-tertiary': '#ededee',
-            '--text-primary': '#1a1a1a',
-            '--text-secondary': '#555555',
-            '--border-color': '#dcdcdc',
-          },
-          midnight: {
-            '--primary-color': '#0891b2',
-            '--bg-primary': '#f8fafc',
-            '--bg-secondary': '#f1f5f9',
-            '--bg-tertiary': '#e2e8f0',
-            '--text-primary': '#0f172a',
-            '--text-secondary': '#475569',
-            '--border-color': '#cbd5e1',
-          },
-          pastel: {
-            '--primary-color': '#b07fb0',
-            '--bg-primary': '#faf8fc',
-            '--bg-secondary': '#f5f0f8',
-            '--bg-tertiary': '#ede6f2',
-            '--text-primary': '#3d3245',
-            '--text-secondary': '#6b5f75',
-            '--border-color': '#e2d9ea',
-          },
-        };
-
-        function applyWorkspaceTheme(themeData = {}) {
-          const style = themeData.style || themeData.uiStyle || 'midnight';
-          const fallbackVariables = STYLE_PRESETS[style] || STYLE_PRESETS.default;
-          const variables = { ...fallbackVariables, ...(themeData.variables || {}) };
-          const root = document.documentElement;
-
-          root.setAttribute('data-ui-style', style);
-          for (const [key, value] of Object.entries(variables)) {
-            root.style.setProperty(key, value);
-          }
-        }
-
-        async function initializeWorkspaceTheme() {
-          try {
-            const storedThemeData = localStorage.getItem('_globalThemeData');
-            if (storedThemeData) {
-              applyWorkspaceTheme(JSON.parse(storedThemeData));
-            }
-          } catch (_) {}
-
-          try {
-            const result = await window.electronAPI?.loadConfigData?.();
-            const config = result?.config || {};
-            const uiStyle = config.generalSettings?.uiStyle || config.main?.generalSettings?.uiStyle;
-            if (uiStyle) {
-              applyWorkspaceTheme({ style: uiStyle });
-            }
-          } catch (error) {
-            console.warn('[WorkspaceHost] Failed to load UI style:', error.message);
-          }
-
-          try {
-            await window.electronAPI?.ipcRenderer?.invoke?.('request-current-theme');
-          } catch (error) {
-            console.warn('[WorkspaceHost] Failed to request current theme:', error.message);
-          }
-        }
-
         const tabsElement = document.getElementById('workspaceTabs');
         const workspaceChatToggleButton = document.getElementById('workspaceChatToggleButton');
         const newGenomeTabButton = document.getElementById('newGenomeTabButton');
@@ -426,12 +332,6 @@
         if (navigator.windowControlsOverlay?.visible) {
           document.body.classList.add('platform-titlebar-overlay');
         }
-        initializeWorkspaceTheme();
-
-        window.electronAPI?.ipcRenderer?.on?.('sync-theme', (event, themeData) => {
-          applyWorkspaceTheme(themeData || {});
-        });
-
         function getDroppedTab(dataTransfer) {
           const typedData = dataTransfer.getData(TAB_DRAG_TYPE);
           const plainText = dataTransfer.getData('text/plain');

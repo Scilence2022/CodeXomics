@@ -68,7 +68,7 @@ describe('Renderer startup loading', () => {
     }
   });
 
-  it('defers every application script so file:// fetches run in parallel', () => {
+  it('defers application scripts after logging and first-paint appearance are ready', () => {
     // Chromium's preload scanner does not prefetch file:// resources, so a
     // parser-blocking <script src> is only requested once the previous one has
     // run. With ~135 modules that serial chain cost ~250 ms before
@@ -79,9 +79,8 @@ describe('Renderer startup loading', () => {
     const blocking = scriptTags.filter(tag => !/\sdefer\b/.test(tag));
 
     expect(scriptTags.length).toBeGreaterThan(100);
-    // DebugLogger stays parser-blocking in <head> so it gates console output
-    // before any other script runs.
-    expect(blocking).toEqual(['<script src="modules/DebugLogger.js">']);
+    // Logging must be ready before modules run, and the saved palette before first paint.
+    expect(blocking).toEqual(['<script src="modules/DebugLogger.js">', '<script src="modules/ThemeManager.js">']);
     expect(index).not.toMatch(/<script\b[^>]*\basync\b[^>]*\bsrc=/);
   });
 

@@ -7,16 +7,17 @@
     <script defer src="../renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="../renderer/styles.css" />
     <link rel="stylesheet" href="../renderer/vendor/fontawesome/css/all.min.css" />
+    <script src="../renderer/modules/ThemeManager.js" data-theme-window></script>
     <style>
       :root {
         --primary-color: #2c3e50;
-        --secondary-color: #3498db;
+        --tool-secondary: var(--primary-hover, #3498db);
         --accent-color: #e74c3c;
         --success-color: #27ae60;
         --warning-color: #f39c12;
-        --background-color: #f8f9fa;
-        --card-background: #ffffff;
-        --text-color: #2c3e50;
+        --background-color: var(--bg-secondary, #f8f9fa);
+        --card-background: var(--bg-primary, #ffffff);
+        --text-color: var(--text-primary, #2c3e50);
         --border-color: #dee2e6;
         --shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
       }
@@ -53,8 +54,8 @@
       }
 
       .header {
-        background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-        color: white;
+        background: var(--header-gradient);
+        color: var(--chrome-text);
         padding: 1rem 2rem;
         box-shadow: var(--shadow);
         width: 100%;
@@ -88,13 +89,13 @@
       }
 
       .header-actions .btn {
-        background: rgba(255, 255, 255, 0.2);
-        border: 1px solid rgba(255, 255, 255, 0.3);
-        color: white;
+        background: var(--chrome-control);
+        border: 1px solid var(--chrome-border);
+        color: var(--chrome-text);
       }
 
       .header-actions .btn:hover {
-        background: rgba(255, 255, 255, 0.3);
+        background: var(--chrome-control-hover);
         border-color: rgba(255, 255, 255, 0.5);
       }
 
@@ -223,7 +224,7 @@
       .form-group textarea:focus,
       .form-group select:focus {
         outline: none;
-        border-color: var(--secondary-color);
+        border-color: var(--tool-secondary);
         box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.1);
       }
 
@@ -233,7 +234,7 @@
       }
 
       .btn {
-        background: var(--secondary-color);
+        background: var(--tool-secondary);
         color: white;
         border: none;
         padding: 0.75rem 1.5rem;
@@ -305,7 +306,7 @@
 
       .progress-fill {
         height: 100%;
-        background: linear-gradient(90deg, var(--secondary-color), var(--success-color));
+        background: linear-gradient(90deg, var(--tool-secondary), var(--success-color));
         width: 0%;
         transition: width 0.3s ease;
       }
@@ -320,7 +321,7 @@
       .status-info {
         background: #e3f2fd;
         color: #1565c0;
-        border-left: 4px solid var(--secondary-color);
+        border-left: 4px solid var(--tool-secondary);
       }
 
       .status-success {
@@ -409,7 +410,7 @@
         width: 20px;
         height: 20px;
         border: 3px solid #f3f3f3;
-        border-top: 3px solid var(--secondary-color);
+        border-top: 3px solid var(--tool-secondary);
         border-radius: 50%;
         animation: spin 1s linear infinite;
       }
@@ -437,18 +438,18 @@
       }
 
       .file-upload-area:hover {
-        border-color: var(--secondary-color);
+        border-color: var(--tool-secondary);
         background: #f8f9fa;
       }
 
       .file-upload-area.dragover {
-        border-color: var(--secondary-color);
+        border-color: var(--tool-secondary);
         background: #e3f2fd;
       }
 
       .file-upload-area i {
         font-size: 2rem;
-        color: var(--secondary-color);
+        color: var(--tool-secondary);
         margin-bottom: 1rem;
       }
 
@@ -469,7 +470,7 @@
         padding: 0.5rem;
         background: white;
         border-radius: 4px;
-        border-left: 3px solid var(--secondary-color);
+        border-left: 3px solid var(--tool-secondary);
       }
 
       .action-buttons {
@@ -501,7 +502,7 @@
         background: white;
         padding: 0.75rem;
         border-radius: 6px;
-        border-left: 3px solid var(--secondary-color);
+        border-left: 3px solid var(--tool-secondary);
       }
 
       .gene-info-item label {
@@ -549,7 +550,7 @@
       }
 
       .radio-option:hover {
-        border-color: var(--secondary-color);
+        border-color: var(--tool-secondary);
         background: #f8f9fa;
       }
 
@@ -559,12 +560,12 @@
       }
 
       .radio-option input[type='radio']:checked + .radio-label {
-        color: var(--secondary-color);
+        color: var(--tool-secondary);
         font-weight: 600;
       }
 
       .radio-option:has(input[type='radio']:checked) {
-        border-color: var(--secondary-color);
+        border-color: var(--tool-secondary);
         background: #e3f2fd;
       }
 
@@ -603,7 +604,7 @@
       }
 
       .checkbox-option:hover span {
-        color: var(--secondary-color);
+        color: var(--tool-secondary);
       }
 
       @media (max-width: 768px) {

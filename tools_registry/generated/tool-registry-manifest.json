@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-16T04:22:43.551Z",
-  "registryHash": "4f4838c0d214d150fc4d3d5d02f162a3a7f930b606232c8083845dad13f3bfb1",
+  "generatedAt": "2026-12-16T14:37:20.200Z",
+  "registryHash": "2767c1b22566e4dfb8a7027379f672f125fe347f468f819437eaad2327d628fb",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -27214,7 +27214,7 @@
     {
       "name": "switch_ui_style",
       "version": "1.0.0",
-      "description": "Switch the application's UI visual style/theme. Use this when users ask to change the appearance, color scheme, theme, or visual style of the application. Supports 8 light-mode preset styles.",
+      "description": "Switch the application's UI visual style/theme. Use this when users ask to change the appearance, color scheme, theme, or visual style of the application. Supports 9 light-mode preset styles.",
       "category": "system",
       "keywords": [
         "ui style",
@@ -27222,6 +27222,7 @@
         "style",
         "appearance",
         "light mode",
+        "macos light",
         "color scheme",
         "visual style",
         "switch style",
@@ -27245,7 +27246,7 @@
         "properties": {
           "style_name": {
             "type": "string",
-            "description": "The light-mode UI style preset to apply. Available styles: 'default' (AI Dynamic - vibrant blue-purple), 'professional' (deep teal, scientific), 'minimal' (warm gray with amber), 'elegant' (monochrome gray), 'midnight' (navy/cyan accents), 'pastel' (soft pastel colors), 'amy' (bright pink-blue tones), 'red' (focused crimson/rose-red).",
+            "description": "The light-mode UI style preset to apply. Available styles: 'default' (AI Dynamic - vibrant blue-purple), 'professional' (deep teal, scientific), 'minimal' (warm gray with amber), 'elegant' (monochrome gray), 'midnight' (navy/cyan accents), 'pastel' (soft pastel colors), 'amy' (bright pink-blue tones), 'red' (focused crimson/rose-red), 'macos' (macOS Light - white with a blue accent).",
             "enum": [
               "default",
               "professional",
@@ -27254,7 +27255,8 @@
               "midnight",
               "pastel",
               "amy",
-              "red"
+              "red",
+              "macos"
             ],
             "examples": [
               "default",
@@ -56195,7 +56197,7 @@
     "switch_ui_style": {
       "name": "switch_ui_style",
       "version": "1.0.0",
-      "description": "Switch the application's UI visual style/theme. Use this when users ask to change the appearance, color scheme, theme, or visual style of the application. Supports 8 light-mode preset styles.",
+      "description": "Switch the application's UI visual style/theme. Use this when users ask to change the appearance, color scheme, theme, or visual style of the application. Supports 9 light-mode preset styles.",
       "category": "system",
       "keywords": [
         "ui style",
@@ -56203,6 +56205,7 @@
         "style",
         "appearance",
         "light mode",
+        "macos light",
         "color scheme",
         "visual style",
         "switch style",
@@ -56226,7 +56229,7 @@
         "properties": {
           "style_name": {
             "type": "string",
-            "description": "The light-mode UI style preset to apply. Available styles: 'default' (AI Dynamic - vibrant blue-purple), 'professional' (deep teal, scientific), 'minimal' (warm gray with amber), 'elegant' (monochrome gray), 'midnight' (navy/cyan accents), 'pastel' (soft pastel colors), 'amy' (bright pink-blue tones), 'red' (focused crimson/rose-red).",
+            "description": "The light-mode UI style preset to apply. Available styles: 'default' (AI Dynamic - vibrant blue-purple), 'professional' (deep teal, scientific), 'minimal' (warm gray with amber), 'elegant' (monochrome gray), 'midnight' (navy/cyan accents), 'pastel' (soft pastel colors), 'amy' (bright pink-blue tones), 'red' (focused crimson/rose-red), 'macos' (macOS Light - white with a blue accent).",
             "enum": [
               "default",
               "professional",
@@ -56235,7 +56238,8 @@
               "midnight",
               "pastel",
               "amy",
-              "red"
+              "red",
+              "macos"
             ],
             "examples": [
               "default",

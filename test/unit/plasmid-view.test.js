@@ -116,7 +116,10 @@ describe('Plasmid view', () => {
     expect(view.activeTab).toBe('digest');
     expect(browser.uiManager.showPanel).toHaveBeenCalledWith('plasmidAnalysisSection');
     const showSaveDialog = vi.fn().mockResolvedValueOnce({ canceled: true }).mockResolvedValue({ filePath: 'map.svg' });
-    const writeFile = vi.fn().mockResolvedValueOnce({ success: false, error: 'Write failed' }).mockResolvedValue({ success: true });
+    const writeFile = vi
+      .fn()
+      .mockResolvedValueOnce({ success: false, error: 'Write failed' })
+      .mockResolvedValue({ success: true });
     vi.stubGlobal('electronAPI', { showSaveDialog, writeFile });
     try {
       const save = () => manager.executeLocalTool('export_plasmid_map', { format: 'svg' });
@@ -133,7 +136,11 @@ describe('Plasmid view', () => {
     const browser = await parse(fixture);
     browser.currentSequence.CIRCLE = 'GAATTC' + 'A'.repeat(994);
     browser.currentAnnotations.CIRCLE.push({
-      type: 'CDS', start: 400, end: 402, strand: 1, qualifiers: { label: 'Tiny' },
+      type: 'CDS',
+      start: 400,
+      end: 402,
+      strand: 1,
+      qualifiers: { label: 'Tiny' },
     });
     const { view } = attachView(browser);
     browser.configManager = { set: vi.fn() };
@@ -142,7 +149,13 @@ describe('Plasmid view', () => {
     const inline = el('plasmidMapInlineLabels');
     expect(el('plasmidLabelStyle').value).toBe('inline');
     expect(names.textContent).toContain('Tiny');
-    const radius = () => Number(names.querySelector('path').getAttribute('d').match(/A ([\d.]+)/)[1]);
+    const radius = () =>
+      Number(
+        names
+          .querySelector('path')
+          .getAttribute('d')
+          .match(/A ([\d.]+)/)[1]
+      );
     const enzymeRadius = () => {
       const tick = el('plasmidMapEnzymes').querySelector('line');
       return Math.hypot(tick.getAttribute('x1') - PlasmidView.CENTER_X, tick.getAttribute('y1') - PlasmidView.CENTER_Y);
@@ -709,8 +722,9 @@ describe('Plasmid view', () => {
       }),
     };
     const { view } = attachView(browser);
-    const mockFind = vi.spyOn(view.engine, 'findCircularRestrictionSites').mockImplementation(
-      (_seq, { preset, maxCuts, includeZeroCuts, specificEnzymes }) => {
+    const mockFind = vi
+      .spyOn(view.engine, 'findCircularRestrictionSites')
+      .mockImplementation((_seq, { preset, maxCuts, includeZeroCuts, specificEnzymes }) => {
         const all = [
           {
             name: 'EcoRI',
@@ -771,8 +785,7 @@ describe('Plasmid view', () => {
           if (maxCuts && e.cuts > maxCuts) return false;
           return true;
         });
-      }
-    );
+      });
     try {
       el('plasmidModeBtn').click();
       const layer = el('plasmidLegendEnzymes');
@@ -812,7 +825,9 @@ describe('Plasmid view', () => {
       expect(visibleCuts()).toEqual(['BsaI', 'BsaI', 'BsaI', 'BsaI']);
 
       // Keyboard shortcut switches to Type IIS Enzymes (Ctrl+Alt+8 on non-Mac)
-      document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit8', ctrlKey: true, altKey: true, bubbles: true }));
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { code: 'Digit8', ctrlKey: true, altKey: true, bubbles: true })
+      );
       expect(view.enzymeSet).toBe('type-iis');
       expect(setBtn('type-iis')?.getAttribute('aria-checked')).toBe('true');
 
@@ -1280,7 +1295,7 @@ describe('Plasmid view', () => {
     );
   });
 
-  it('places an insertion cursor on backbone click, clears selection on Escape, and renders queued edits on the map', async () => {
+  it('places a blinking insertion cursor on backbone click, clears selection on Escape, and renders queued edits on the map', async () => {
     const browser = await parse(fixture);
     const { view } = attachView(browser);
     let cursorPos = -1;
@@ -1371,7 +1386,12 @@ describe('Plasmid view', () => {
     view.updateSelectionOverlay();
     const ring = el('plasmidBackboneHit');
     const angle = view.engine.baseToAngle(12 - 0.5, 24, 0);
-    const { x, y } = view.engine.polarToCartesian(PlasmidView.CENTER_X, PlasmidView.CENTER_Y, PlasmidView.BACKBONE_R, angle);
+    const { x, y } = view.engine.polarToCartesian(
+      PlasmidView.CENTER_X,
+      PlasmidView.CENTER_Y,
+      PlasmidView.BACKBONE_R,
+      angle
+    );
     pointer(ring, 'pointerdown', x, y);
     pointer(ring, 'pointerup', x, y);
 
@@ -1379,6 +1399,25 @@ describe('Plasmid view', () => {
     expect(browser.sequenceUtils.setCursorPosition).toHaveBeenCalledWith(11);
     expect(el('plasmidSelectionArc').getAttribute('d')).toBe('');
     expect(el('plasmidInsertionCursor').getAttribute('d')).toContain(' L ');
+    expect(el('plasmidBackboneCursor').getAttribute('d')).toBe('');
+    pointer(ring, 'pointermove', x, y);
+    expect(el('plasmidBackboneCursor').getAttribute('d')).toBe('');
+
+    const nextAngle = view.engine.baseToAngle(13 - 0.5, 24, 0);
+    const nextPoint = view.engine.polarToCartesian(
+      PlasmidView.CENTER_X,
+      PlasmidView.CENTER_Y,
+      PlasmidView.BACKBONE_R,
+      nextAngle
+    );
+    pointer(ring, 'pointermove', nextPoint.x, nextPoint.y);
+    expect(el('plasmidBackboneCursor').getAttribute('d')).toContain(' L ');
+
+    const css = readFileSync(require.resolve('../../src/renderer/css/plasmid-view.css'), 'utf8');
+    expect(css).toMatch(
+      /\.plasmid-insertion-cursor\s*\{[^}]*animation:\s*plasmid-insertion-cursor-blink\s+1s\s+step-end\s+infinite;/
+    );
+    expect(css).toMatch(/@keyframes\s+plasmid-insertion-cursor-blink\s*\{/);
 
     // Pressing Escape on the plasmid map clears the insertion cursor
     el('plasmidMap').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
@@ -1518,7 +1557,10 @@ describe('Plasmid view', () => {
     // Insertion cursor is suppressed when a queued point insertion sits at the exact same base
     expect(el('plasmidInsertionCursor').getAttribute('d')).toBe('');
     el('plasmidLegendEdits').click();
-    expect(browser.configManager.set).toHaveBeenLastCalledWith('plasmidDisplay', expect.objectContaining({ showEdits: false }));
+    expect(browser.configManager.set).toHaveBeenLastCalledWith(
+      'plasmidDisplay',
+      expect.objectContaining({ showEdits: false })
+    );
     expect(el('plasmidInsertionCursor').getAttribute('d')).toContain(' L ');
     el('plasmidLegendEdits').click();
     cursorPos = 9;
@@ -1576,7 +1618,9 @@ describe('Plasmid view', () => {
     expect(routes[0].parentNode.dataset.actionRange).toContain('Copy 2–5 (+) → Forward paste');
     expect(routes[1].matches('.is-cut.is-rc')).toBe(true);
     expect(routes[1].textContent).toBe('RC');
-    expect(routes[1].parentNode.querySelector('title').textContent).toContain('Cut 12–15 (−) → Reverse-complement paste');
+    expect(routes[1].parentNode.querySelector('title').textContent).toContain(
+      'Cut 12–15 (−) → Reverse-complement paste'
+    );
     expect(routes[2].parentNode.querySelector('.plasmid-queued-action-label').textContent).toBe('+4 bp RC');
     expect(routes[2].querySelector('.plasmid-paste-route').getAttribute('d')).toContain(' C ');
     const arrow = routes[0].querySelector('.plasmid-paste-arrow').getAttribute('d');

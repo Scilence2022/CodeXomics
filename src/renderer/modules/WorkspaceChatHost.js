@@ -27,63 +27,6 @@ class WorkspaceChatHost {
     };
   }
 
-  static STYLE_PRESETS = {
-    default: {
-      '--primary-color': '#3b82f6',
-      '--bg-primary': '#ffffff',
-      '--bg-secondary': '#f8fafc',
-      '--bg-tertiary': '#f1f5f9',
-      '--text-primary': '#1f2937',
-      '--text-secondary': '#6b7280',
-      '--border-color': '#e5e7eb',
-    },
-    professional: {
-      '--primary-color': '#0d7377',
-      '--bg-primary': '#ffffff',
-      '--bg-secondary': '#f7f8fa',
-      '--bg-tertiary': '#eceef2',
-      '--text-primary': '#1a2332',
-      '--text-secondary': '#4a5568',
-      '--border-color': '#d4d9e0',
-    },
-    minimal: {
-      '--primary-color': '#c87d2f',
-      '--bg-primary': '#fafaf9',
-      '--bg-secondary': '#f5f4f1',
-      '--bg-tertiary': '#eceae5',
-      '--text-primary': '#2c2c2c',
-      '--text-secondary': '#666666',
-      '--border-color': '#e0ddd8',
-    },
-    elegant: {
-      '--primary-color': '#6b6b6b',
-      '--bg-primary': '#ffffff',
-      '--bg-secondary': '#f7f7f8',
-      '--bg-tertiary': '#ededee',
-      '--text-primary': '#1a1a1a',
-      '--text-secondary': '#555555',
-      '--border-color': '#dcdcdc',
-    },
-    midnight: {
-      '--primary-color': '#0891b2',
-      '--bg-primary': '#f8fafc',
-      '--bg-secondary': '#f1f5f9',
-      '--bg-tertiary': '#e2e8f0',
-      '--text-primary': '#0f172a',
-      '--text-secondary': '#475569',
-      '--border-color': '#cbd5e1',
-    },
-    pastel: {
-      '--primary-color': '#b07fb0',
-      '--bg-primary': '#faf8fc',
-      '--bg-secondary': '#f5f0f8',
-      '--bg-tertiary': '#ede6f2',
-      '--text-primary': '#3d3245',
-      '--text-secondary': '#6b5f75',
-      '--border-color': '#e2d9ea',
-    },
-  };
-
   createWorkspaceAppShim() {
     const host = this;
     return {
@@ -124,38 +67,6 @@ class WorkspaceChatHost {
     };
   }
 
-  applyTheme(themeData = {}) {
-    const style = themeData.style || themeData.uiStyle || 'midnight';
-    const fallbackVars = WorkspaceChatHost.STYLE_PRESETS[style] || WorkspaceChatHost.STYLE_PRESETS.default;
-    const variables = { ...fallbackVars, ...(themeData.variables || {}) };
-    const root = document.documentElement;
-    root.setAttribute('data-ui-style', style);
-    for (const [key, value] of Object.entries(variables)) {
-      root.style.setProperty(key, value);
-    }
-  }
-
-  async initializeTheme() {
-    try {
-      const stored = localStorage.getItem('_globalThemeData');
-      if (stored) {
-        this.applyTheme(JSON.parse(stored));
-      }
-    } catch (_) {}
-
-    try {
-      const uiStyle =
-        this.configManager?.get('generalSettings.uiStyle') || this.configManager?.get('main.generalSettings.uiStyle');
-      if (uiStyle) {
-        this.applyTheme({ style: uiStyle });
-      }
-    } catch (_) {}
-
-    try {
-      await this.ipc?.invoke?.('request-current-theme');
-    } catch (_) {}
-  }
-
   showToast(message, type = 'info') {
     const container = document.getElementById('workspaceChatToastHost');
     if (!container) return;
@@ -179,7 +90,6 @@ class WorkspaceChatHost {
     }
 
     window.configManager = this.configManager;
-    await this.initializeTheme();
 
     if (typeof I18nManager !== 'undefined' && !window.i18nManager) {
       try {
@@ -901,10 +811,6 @@ class WorkspaceChatHost {
 
   wireIpcListeners() {
     if (!this.ipc?.on) return;
-
-    this.ipc.on('sync-theme', (_event, themeData) => {
-      this.applyTheme(themeData || {});
-    });
 
     this.ipc.on('language-changed', async (_event, language) => {
       try {

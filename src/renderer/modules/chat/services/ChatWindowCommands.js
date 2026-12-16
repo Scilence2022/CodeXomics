@@ -991,7 +991,6 @@ class ChatWindowCommands {
   static async switchUiStyle(parameters = {}) {
     const { style_name: styleName, dark_mode: darkMode } = parameters;
     const themeManager = window.themeManager;
-    const generalSettingsManager = window.generalSettingsManager;
 
     if (!themeManager) {
       return {
@@ -1016,25 +1015,9 @@ class ChatWindowCommands {
         }
         await themeManager.switchStyle(styleName);
         results.push(`Style switched to '${styleName}'`);
-
-        // Also sync GeneralSettingsManager
-        if (generalSettingsManager) {
-          generalSettingsManager.settings.uiStyle = styleName;
-          const preset = themeManager.stylePresets[styleName];
-          if (preset) {
-            generalSettingsManager.settings.accentColor = preset.variables['--primary-color'];
-          }
-        }
       }
 
-      // Dark mode has been removed from the UI style system; keep light mode.
       if (darkMode) {
-        if (generalSettingsManager) {
-          generalSettingsManager.settings.themeMode = 'light';
-          generalSettingsManager.applyTheme('light');
-        } else {
-          themeManager.applyDarkModeOverrides(false);
-        }
         results.push('Color scheme kept in light mode');
       }
 

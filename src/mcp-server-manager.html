@@ -3,24 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script src="renderer/modules/ThemeManager.js" data-theme-window></script>
     <title data-i18n-copy>CodeXomics MCP Server Manager</title>
     <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <style>
       /* ===== CSS Custom Properties (Theme-aware) ===== */
       :root {
-        /* Default dark values (fallback) */
-        --mcp-bg: #0d1117;
-        --mcp-bg-surface: #161b22;
-        --mcp-bg-elevated: #21262d;
-        --mcp-bg-hover: #30363d;
-        --mcp-text: #c9d1d9;
-        --mcp-text-bright: #f0f6fc;
-        --mcp-text-muted: #8b949e;
-        --mcp-text-dim: #6e7681;
-        --mcp-border: #30363d;
-        --mcp-border-light: #21262d;
-        --mcp-accent: #58a6ff;
-        --mcp-accent-rgb: 88, 166, 255;
+        --mcp-bg: var(--bg-primary, #0d1117);
+        --mcp-bg-surface: var(--bg-secondary, #161b22);
+        --mcp-bg-elevated: var(--bg-tertiary, #21262d);
+        --mcp-bg-hover: var(--bg-tertiary, #30363d);
+        --mcp-text: var(--text-secondary, #c9d1d9);
+        --mcp-text-bright: var(--text-primary, #f0f6fc);
+        --mcp-text-muted: var(--text-muted, #8b949e);
+        --mcp-text-dim: var(--text-muted, #6e7681);
+        --mcp-border: var(--border-color, #30363d);
+        --mcp-border-light: var(--border-color, #21262d);
+        --mcp-accent: var(--primary-color, #58a6ff);
+        --mcp-accent-rgb: var(--primary-rgb, 88, 166, 255);
         --mcp-success: #238636;
         --mcp-success-bright: #3fb950;
         --mcp-success-rgb: 35, 134, 54;
@@ -30,8 +30,8 @@
         --mcp-warning: #9e6a03;
         --mcp-warning-bright: #d29922;
         --mcp-warning-rgb: 210, 153, 34;
-        --mcp-scrollbar-bg: #0d1117;
-        --mcp-scrollbar-thumb: #30363d;
+        --mcp-scrollbar-bg: var(--bg-primary, #0d1117);
+        --mcp-scrollbar-thumb: var(--border-color, #30363d);
       }
 
       * {
@@ -1130,73 +1130,6 @@
       });
 
       // ===== Theme Integration =====
-      function applyThemeVariables(themeData) {
-        const root = document.documentElement;
-        const vars =
-          themeData.isDark && themeData.darkVariables
-            ? { ...themeData.variables, ...themeData.darkVariables }
-            : themeData.variables;
-        const isDark = !!themeData.isDark;
-
-        const directMap = {
-          '--bg-primary': '--mcp-bg',
-          '--bg-secondary': '--mcp-bg-surface',
-          '--bg-tertiary': '--mcp-bg-elevated',
-          '--text-primary': '--mcp-text-bright',
-          '--text-secondary': '--mcp-text',
-          '--text-muted': '--mcp-text-muted',
-          '--border-color': '--mcp-border',
-          '--accent-indigo': '--mcp-accent',
-        };
-
-        Object.entries(directMap).forEach(([themeVar, mcpVar]) => {
-          if (vars[themeVar]) {
-            root.style.setProperty(mcpVar, vars[themeVar]);
-          }
-        });
-
-        // Derive colors that don't have direct mappings
-        if (vars['--accent-indigo']) {
-          const accent = vars['--accent-indigo'];
-          root.style.setProperty('--mcp-accent', accent);
-          // Parse hex to rgb for rgba() usage
-          const hex = accent.replace('#', '');
-          if (hex.length === 6) {
-            const r = parseInt(hex.substring(0, 2), 16);
-            const g = parseInt(hex.substring(2, 4), 16);
-            const b = parseInt(hex.substring(4, 6), 16);
-            root.style.setProperty('--mcp-accent-rgb', `${r}, ${g}, ${b}`);
-          }
-        }
-
-        // Adjust surface colors for light/dark
-        if (!isDark) {
-          if (vars['--bg-tertiary']) root.style.setProperty('--mcp-bg-hover', vars['--bg-tertiary']);
-          if (vars['--text-muted']) root.style.setProperty('--mcp-text-dim', vars['--text-muted']);
-          if (vars['--border-color']) {
-            root.style.setProperty('--mcp-border-light', vars['--border-color']);
-          }
-        }
-
-        // Success/danger colors from theme if available
-        if (vars['--success-color']) root.style.setProperty('--mcp-success-bright', vars['--success-color']);
-        if (vars['--danger-color']) root.style.setProperty('--mcp-danger-bright', vars['--danger-color']);
-
-        // Update scrollbar
-        root.style.setProperty('--mcp-scrollbar-bg', vars['--bg-primary'] || '#0d1117');
-        root.style.setProperty('--mcp-scrollbar-thumb', vars['--border-color'] || '#30363d');
-
-        document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
-        document.documentElement.setAttribute('data-ui-style', themeData.style);
-      }
-
-      // Listen for theme sync from main process
-      if (window.electronAPI && window.electronAPI.ipcRenderer) {
-        window.electronAPI.ipcRenderer.on('sync-theme', (event, themeData) => {
-          applyThemeVariables(themeData);
-        });
-      }
-
       // ===== Uptime Counter =====
       setInterval(updateUptime, 1000);
 
@@ -1211,10 +1144,6 @@
         }
         loadSettings();
 
-        // Request initial theme
-        if (window.electronAPI && window.electronAPI.invoke) {
-          window.electronAPI.invoke('request-current-theme').catch(() => {});
-        }
       });
 
       // ===== Menu Actions (Copy/Paste/Cut/Select All) =====

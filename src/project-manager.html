@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script src="renderer/modules/ThemeManager.js" data-theme-window></script>
     <title data-i18n-copy>Project Manager - CodeXomics</title>
     <script defer src="renderer/modules/I18nManager.js" data-i18n-standalone></script>
     <link rel="stylesheet" href="renderer/vendor/fontawesome/css/all.min.css" />
@@ -952,47 +953,6 @@
         }
       });
 
-      // Keep surfaces and controls in sync with the main window's style preset.
-      function applyThemeVariables(themeData) {
-        const root = document.documentElement;
-        const vars = { ...themeData.variables, ...(themeData.isDark ? themeData.darkVariables : {}) };
-        const mapping = {
-          '--primary-color': '--pm-active',
-          '--bg-primary': '--pm-surface',
-          '--bg-secondary': '--pm-bg-light',
-          '--bg-tertiary': '--pm-bg-hover',
-          '--text-primary': '--pm-text',
-          '--text-secondary': '--pm-text-secondary',
-          '--border-color': '--pm-border',
-          '--border-hover': '--pm-border-strong',
-        };
-        for (const [source, target] of Object.entries(mapping)) {
-          if (vars[source]) root.style.setProperty(target, vars[source]);
-          else root.style.removeProperty(target);
-        }
-        root.style.colorScheme = themeData.isDark ? 'dark' : 'light';
-        root.dataset.uiStyle = themeData.style;
-      }
-
-      // Listen for theme updates from main process
-      if (window.electronAPI && window.electronAPI.ipcRenderer) {
-        window.electronAPI.ipcRenderer.on('sync-theme', (event, themeData) => {
-          console.log('🎨 Received theme sync:', themeData.style);
-          applyThemeVariables(themeData);
-        });
-      }
-
-      // Request initial theme from main app
-      if (window.electronAPI && window.electronAPI.invoke) {
-        window.electronAPI
-          .invoke('request-current-theme')
-          .then(result => {
-            console.log('🎨 Requested current theme from main app');
-          })
-          .catch(err => {
-            console.log('Could not request theme:', err);
-          });
-      }
     </script>
 
     <!-- Dependency scripts -->
