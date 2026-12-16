@@ -218,7 +218,347 @@ class BenchmarkEvaluatorBase {
     else app.highlightManager.renderHighlights();
   }
 
-  // ─── Test Numbering ──────────────────────────────────────────────────────
+  // Isolate annotation mutations and ChangeSet proposals so individual tests do
+  // not depend on earlier create_annotation cases or pollute the loaded genome.
+  async prepareAnnotations({ chatManager, deferCleanup }, { seed = null } = {}) {
+    const app = chatManager?.app;
+    if (!app) throw new Error('Application context is unavailable for annotation setup.');
+    const hadAnnotations = app.currentAnnotations !== undefined;
+    const originalEntries = app.currentAnnotations
+      ? Object.entries(app.currentAnnotations).map(([chr, list]) => [chr, Array.isArray(list) ? [...list] : list])
+      : [];
+    const annotationService = chatManager.services?.annotation;
+    deferCleanup(async () => {
+      if (hadAnnotations && app.currentAnnotations) {
+        const snapshotMap = new Map(originalEntries);
+        for (const chr of Object.keys(app.currentAnnotations)) {
+          if (!snapshotMap.has(chr)) delete app.currentAnnotations[chr];
+        }
+        for (const [chr, list] of originalEntries) {
+          app.currentAnnotations[chr] = Array.isArray(list) ? [...list] : list;
+        }
+      } else if (!hadAnnotations) {
+        delete app.currentAnnotations;
+      }
+      if (typeof annotationService?.deleteAnnotationChangeset === 'function') {
+        const createdIds = new Set();
+        for (const record of chatManager.getLastExecutionData?.()?.toolResults || []) {
+          const singleId = record?.result?.changeSet?.id;
+          if (singleId) createdIds.add(singleId);
+          for (const entry of record?.result?.changeSets || []) {
+            const bulkId = entry?.changeSet?.id;
+            if (bulkId) createdIds.add(bulkId);
+          }
+        }
+        for (const changeSetId of createdIds) {
+          try {
+            await annotationService.deleteAnnotationChangeset({ changeSetId });
+          } catch (_) {
+            /* ignore cleanup errors for already-removed changesets */
+          }
+        }
+      }
+      try {
+        app.renderTracks?.();
+      } catch (_) {
+        /* ignore UI refresh errors */
+      }
+    });
+    if (seed) {
+      const chr = seed.chromosome || app.currentChromosome;
+      if (!chr) throw new Error('No active chromosome available to seed benchmark annotation.');
+      if (!app.currentAnnotations) app.currentAnnotations = {};
+      if (!Array.isArray(app.currentAnnotations[chr])) app.currentAnnotations[chr] = [];
+      const exists = app.currentAnnotations[chr].some(
+        a => a && (a.id === seed.name || a.qualifiers?.gene === seed.name || a.qualifiers?.locus_tag === seed.name)
+      );
+      if (!exists) {
+        app.currentAnnotations[chr].push({
+          id: seed.id || `benchmark_seed_${seed.name}`,
+          type: seed.type || 'gene',
+          start: seed.start,
+          end: seed.end,
+          strand: seed.strand || 1,
+          qualifiers: { gene: seed.name, label: seed.name, ...(seed.qualifiers || {}) },
+        });
+      }
+    }
+  }
+
+  // Isolate saved view states and bookmarks so restore_view_state works in
+  // filtered runs and benchmark entries do not accumulate in user config.
+  async prepareSavedViewsAndBookmarks({ chatManager, deferCleanup }, { seedViewState = null } = {}) {
+    const config = chatManager?.configManager;
+    const originalBookmarks = config ? JSON.parse(JSON.stringify(config.get('bookmarks', []) || [])) : null;
+    const originalViewStates = config ? JSON.parse(JSON.stringify(config.get('viewStates', []) || [])) : null;
+    const originalStored =
+      typeof chatManager?.getAllStoredViewStates === 'function'
+        ? JSON.parse(JSON.stringify(chatManager.getAllStoredViewStates() || []))
+        : null;
+    deferCleanup(async () => {
+      if (config) {
+        await config.set('bookmarks', originalBookmarks);
+        await config.set('viewStates', originalViewStates);
+        await config.save?.();
+      }
+      if (originalStored && typeof chatManager?.setStoredViewStates === 'function') {
+        chatManager.setStoredViewStates(originalStored);
+      }
+      chatManager?.app?.bookmarkPanelUI?.refreshIfOpen?.();
+    });
+    if (seedViewState && typeof chatManager?.saveViewState === 'function') {
+      const existing = chatManager.findSavedViewState?.({ name: seedViewState });
+      if (!existing?.viewState) {
+        await chatManager.saveViewState({ name: seedViewState });
+      }
+    }
+  }
+
+  // Snapshot track visibility before a test and restore any changes afterwards,
+  // preventing a failed or filtered toggle test from hiding tracks needed by
+  // downstream snapshot or export cases.
+  async prepareTrackVisibility({ chatManager, deferCleanup, signal }, initialStates = null) {
+    const readVisible = () => new Set(chatManager?.getTrackStatus?.().visibleTracks || []);
+    const previous = readVisible();
+    deferCleanup(async () => {
+      const current = readVisible();
+      for (const track of new Set([...previous, ...current])) {
+        if (current.has(track) !== previous.has(track)) {
+          await chatManager.toggleTrack({ track_name: track, visible: previous.has(track) });
+        }
+      }
+    });
+    for (const [track_name, visible] of initialStates || []) {
+      signal?.throwIfAborted();
+      const result = await chatManager.toggleTrack({ track_name, visible });
+      if (result?.success === false || result?.error) throw new Error(result.error || 'Could not prepare track state.');
+    }
+  }
+
+  // Snapshot and restore track rendering settings mutated by settings tests.
+  prepareTrackSettings({ chatManager, deferCleanup }, trackTypes = []) {
+    const renderer = chatManager?.app?.genomeBrowser?.trackRenderer || chatManager?.app?.trackRenderer;
+    if (!renderer || typeof renderer.getTrackSettings !== 'function') return;
+    const snapshots = new Map();
+    for (const type of trackTypes) {
+      try {
+        const current = renderer.getTrackSettings(type);
+        if (current && typeof current === 'object') {
+          snapshots.set(type, JSON.parse(JSON.stringify(current)));
+        }
+      } catch (_) {
+        /* ignore unsupported track types */
+      }
+    }
+    deferCleanup(async () => {
+      for (const [type, settings] of snapshots.entries()) {
+        try {
+          if (typeof chatManager?.setTrackSettings === 'function') {
+            await chatManager.setTrackSettings({ track_type: type, settings });
+          } else if (typeof renderer.setTrackSettings === 'function') {
+            renderer.setTrackSettings(type, settings);
+          }
+        } catch (_) {
+          /* ignore restore errors */
+        }
+      }
+    });
+  }
+
+  // Position the viewport deterministically for "current view" tests so they do
+  // not depend on whichever region an earlier test happened to leave open.
+  async prepareViewport({ chatManager, deferCleanup }, { start, end, geneName, restore = true } = {}) {
+    const app = chatManager?.app;
+    const previousPosition = app?.currentPosition ? { ...app.currentPosition } : null;
+    const previousChromosome = app?.currentChromosome || null;
+    if (restore && previousPosition && previousChromosome) {
+      deferCleanup(async () => {
+        if (app.currentChromosome !== previousChromosome) return;
+        const external =
+          typeof chatManager.toExternalGenomePosition === 'function'
+            ? chatManager.toExternalGenomePosition(previousPosition)
+            : previousPosition;
+        if (external?.start !== undefined && external?.end !== undefined) {
+          await chatManager.navigateToPosition({ start: external.start, end: external.end });
+        }
+      });
+    }
+    if (geneName) {
+      const result = await chatManager.zoomToGene({ geneName });
+      if (result?.success === false || result?.error) throw new Error(result.error || `Could not zoom to ${geneName}.`);
+    } else if (start !== undefined && end !== undefined) {
+      const result = await chatManager.navigateToPosition({ start, end });
+      if (result?.success === false || result?.error) {
+        throw new Error(result.error || `Could not navigate to ${start}-${end}.`);
+      }
+    }
+  }
+
+  // Restore modals, themes, sidebar, banner, and ChatBox chrome mutated by UI
+  // tests so overlays never cover subsequent track captures or pollute state.
+  async prepareUiState({ chatManager, deferCleanup }, options = {}) {
+    const doc = typeof document !== 'undefined' ? document : null;
+    const win = typeof window !== 'undefined' ? window : null;
+
+    if (options.modal === 'general_settings') {
+      const el = doc?.getElementById('generalSettingsModal');
+      const wasOpen = Boolean(el && el.style.display !== 'none' && el.classList?.contains('show'));
+      deferCleanup(async () => {
+        if (!wasOpen) await chatManager?.toggleSettingsModal?.({ modal_name: 'general_settings', action: 'close' });
+      });
+    }
+    if (options.modal === 'action_list') {
+      const el = doc?.getElementById('actionListModal');
+      const wasOpen = Boolean(el && el.style.display !== 'none' && el.classList?.contains('show'));
+      deferCleanup(() => {
+        if (!wasOpen) win?.actionManager?.closeActionList?.();
+      });
+    }
+    if (options.modal === 'export_settings') {
+      const wasOpen = Boolean(doc?.getElementById('exportConfigDialog'));
+      deferCleanup(() => {
+        if (!wasOpen) doc?.getElementById('exportConfigDialog')?.remove();
+      });
+    }
+    if (options.modal === 'action_reference') {
+      const dialog = doc?.getElementById('actionReferenceModal');
+      const wasOpen = Boolean(dialog?.open);
+      deferCleanup(() => {
+        if (!wasOpen) {
+          const current = doc?.getElementById('actionReferenceModal');
+          if (current?.open) current.close?.();
+        }
+      });
+    }
+    if (options.modal === 'protein_viewer') {
+      const modal = doc?.getElementById('proteinViewerModal');
+      const wasOpen = Boolean(modal && modal.style.display !== 'none');
+      deferCleanup(() => {
+        if (!wasOpen) {
+          chatManager?.app?.proteinViewer?.close?.();
+          const current = doc?.getElementById('proteinViewerModal');
+          if (current) current.style.display = 'none';
+        }
+      });
+    }
+    if (options.theme) {
+      const previousStyle = win?.themeManager?.getCurrentStyle?.() || null;
+      deferCleanup(async () => {
+        if (previousStyle && win?.themeManager?.getCurrentStyle?.() !== previousStyle) {
+          await chatManager?.switchUiStyle?.({ style_name: previousStyle });
+        }
+      });
+    }
+    if (options.chatbox === 'visibility') {
+      const panel = doc?.getElementById('llmChatPanel');
+      const wasVisible = panel ? panel.style.display !== 'none' : true;
+      deferCleanup(async () => {
+        await chatManager?.toggleChatBox?.({ action: wasVisible ? 'show' : 'hide' });
+      });
+    }
+    if (options.chatbox === 'layout') {
+      const panel = doc?.getElementById('llmChatPanel');
+      const wasDocked = Boolean(chatManager?.isDocked || panel?.classList?.contains('docked'));
+      deferCleanup(async () => {
+        await chatManager?.setChatBoxLayout?.({ mode: wasDocked ? 'docked' : 'floating' });
+      });
+    }
+    if (options.chatbox === 'minimized') {
+      deferCleanup(async () => {
+        await chatManager?.setChatBoxMinimized?.({ action: 'restore' });
+      });
+      const state = await chatManager?.setChatBoxMinimized?.({ action: 'minimize' });
+      if (state && !state.success) throw new Error(state.error || 'Could not minimize ChatBox.');
+    }
+    if (options.sidebar) {
+      const sidebar = doc?.getElementById('sidebar');
+      const wasCollapsed = Boolean(sidebar?.classList?.contains('collapsed'));
+      deferCleanup(async () => {
+        await chatManager?.toggleSidebar?.({ action: wasCollapsed ? 'collapse' : 'expand' });
+      });
+    }
+    if (options.sidebarPanel) {
+      const panel = doc?.querySelector?.(`[data-panel="${options.sidebarPanel}"]`);
+      const wasHidden = Boolean(panel && panel.style.display === 'none');
+      deferCleanup(async () => {
+        if (wasHidden) {
+          await chatManager?.toggleSidebarPanel?.({ panel_name: options.sidebarPanel, action: 'hide' });
+        }
+      });
+    }
+    if (options.topBanner) {
+      const banner = doc?.getElementById('topBanner') || doc?.querySelector?.('.top-banner');
+      const wasCollapsed = Boolean(banner?.classList?.contains('collapsed'));
+      deferCleanup(async () => {
+        await chatManager?.toggleTopBanner?.({ action: wasCollapsed ? 'collapse' : 'expand' });
+      });
+    }
+  }
+
+  // Snapshot and restore saved primers and primer-track visibility.
+  async preparePrimers({ chatManager, deferCleanup, signal }) {
+    const manager =
+      chatManager?.app?.primerManager || (typeof window !== 'undefined' ? window.primerManager : null);
+    const snapshot = Array.isArray(manager?.primers) ? JSON.parse(JSON.stringify(manager.primers)) : null;
+    await this.prepareTrackVisibility({ chatManager, deferCleanup, signal });
+    deferCleanup(() => {
+      if (manager && snapshot) {
+        manager.primers = snapshot;
+        manager.savePrimers?.();
+        manager.updateUI?.();
+      }
+    });
+  }
+
+  // Delete benchmark-created local BLAST databases after the test finishes.
+  async prepareBlastDatabases({ chatManager, deferCleanup }, dbNames = []) {
+    const blast = chatManager?.services?.blast;
+    if (!blast) return;
+    const existing = new Set();
+    try {
+      const listed = await blast.blastListDatabases?.({});
+      for (const db of listed?.databases || []) {
+        if (db?.name) existing.add(db.name);
+      }
+    } catch (_) {
+      /* ignore listing errors */
+    }
+    deferCleanup(async () => {
+      const candidates = new Set(dbNames);
+      for (const record of chatManager.getLastExecutionData?.()?.toolResults || []) {
+        const res = record?.result;
+        if (res?.database?.name) candidates.add(res.database.name);
+        if (res?.databases?.nucleotide?.name) candidates.add(res.databases.nucleotide.name);
+        if (res?.databases?.protein?.name) candidates.add(res.databases.protein.name);
+      }
+      for (const dbName of candidates) {
+        if (!dbName || existing.has(dbName)) continue;
+        try {
+          await blast.blastDeleteDatabase?.({ dbName, confirm: true });
+        } catch (_) {
+          /* ignore cleanup errors */
+        }
+      }
+    });
+  }
+
+  // ─── Test Ordering & Numbering ───────────────────────────────────────────
+
+  /**
+   * Order tests according to a suite's `getPreferredTestOrder()` list so that
+   * setup/read-only cases run first and state-mutating / UI / workspace cases
+   * run late. Any unlisted tests keep their declaration order at the end.
+   */
+  orderTestsForStableExecution(tests) {
+    const preferred = typeof this.getPreferredTestOrder === 'function' ? this.getPreferredTestOrder() : [];
+    if (!Array.isArray(preferred) || preferred.length === 0) return [...tests];
+    const preferredOrder = new Map(preferred.map((id, index) => [id, index]));
+    return [...tests].sort((a, b) => {
+      const aOrder = preferredOrder.has(a.id) ? preferredOrder.get(a.id) : Number.MAX_SAFE_INTEGER;
+      const bOrder = preferredOrder.has(b.id) ? preferredOrder.get(b.id) : Number.MAX_SAFE_INTEGER;
+      return aOrder - bOrder;
+    });
+  }
 
   /**
    * Stamp a 1-based number onto every test, following the order the suite runs

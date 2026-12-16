@@ -183,48 +183,55 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
   }
 
   /**
-   * Keep state-sensitive tests late and data/context setup early.
+   * Keep data setup and read-only/export workflows first, isolated UI/view/gel
+   * workflows next, isolated annotation/primer mutations after clean exports,
+   * heavy network/BLAST workflows late, and multi-tab workspace tests last.
    */
   getPreferredTestOrder() {
     return [
+      // Phase 1: Data loading
       'file_auto_01',
+      // Phase 2: Read-only navigation, analysis, restriction, primer, clean exports & project read
       'nav_auto_01',
-      'nav_auto_complex_02',
+      'nav_auto_complex_03',
       'analysis_auto_01',
       'analysis_auto_02',
       'analysis_auto_complex_03',
       'analysis_auto_complex_05',
       'restrict_auto_01',
+      'primer_auto_01',
+      'export_auto_complex_01',
+      'export_auto_complex_02',
+      'project_auto_complex_01',
+      // Phase 3: Isolated state, view, track, task, gel, snapshot & modal workflows
+      'nav_auto_complex_02',
+      'track_auto_complex_01',
+      'task_auto_complex_01',
+      'ui_auto_01',
+      'ui_auto_complex_02',
       'gel_auto_01',
       'gel_auto_03',
       'gel_auto_workflow_02',
+      'gel_auto_complex_05',
+      'file_auto_complex_03',
+      'file_auto_complex_02',
+      'circular_auto_complex_01',
+      'actions_auto_complex_01',
+      // Phase 4: Isolated annotation & primer mutations (after clean-state exports)
       'annotation_auto_complex_01',
       'annotation_auto_complex_02',
-      'track_auto_complex_01',
-      'task_auto_complex_01',
-      'primer_auto_01',
       'primer_auto_complex_01',
       'primer_auto_complex_02',
-      'export_auto_complex_01',
-      'export_auto_complex_02',
-      'file_auto_complex_02',
-      'ui_auto_01',
-      'ui_auto_complex_02',
+      // Phase 5: External network & local BLAST subprocess workflows
       'protein_auto_complex_01',
       'blast_auto_complex_01',
       'blast_auto_complex_02',
       'blast_auto_complex_03',
       'blast_auto_complex_04',
+      // Phase 6: Disposable multi-tab workspace workflows
+      'workspace_auto_complex_01',
+      'workspace_auto_complex_02',
     ];
-  }
-
-  orderTestsForStableExecution(tests) {
-    const preferredOrder = new Map(this.getPreferredTestOrder().map((id, index) => [id, index]));
-    return [...tests].sort((a, b) => {
-      const aOrder = preferredOrder.has(a.id) ? preferredOrder.get(a.id) : Number.MAX_SAFE_INTEGER;
-      const bOrder = preferredOrder.has(b.id) ? preferredOrder.get(b.id) : Number.MAX_SAFE_INTEGER;
-      return aOrder - bOrder;
-    });
   }
 
   preserveGelWindows({ chatManager, deferCleanup }) {
@@ -338,7 +345,10 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Navigate to 110000-112000, highlight that region with label benchmark_focus, list highlights, remove that highlight, clear all remaining highlights, save the current view as "benchmark smoke view", navigate away to 130000-131000, restore the saved view named "benchmark smoke view", and bookmark 120000-121000 as "Test bookmark".',
-        setup: context => this.prepareHighlights(context),
+        setup: async context => {
+          this.prepareHighlights(context);
+          await this.prepareSavedViewsAndBookmarks(context);
+        },
         expectedResult: {
           requireToolOrder: true,
           verifyResultReferences: true,
@@ -639,6 +649,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Retrieve the current genome information, perform genome-wide codon usage analysis, and calculate the GC content of the region currently being viewed.',
+        setup: context => this.prepareViewport(context, { start: 100000, end: 110000 }),
         expectedResult: {
           tool_sequence: ['get_genome_info', 'genome_codon_usage_analysis', 'calc_region_gc'],
           // Three independent read-only queries; the task does not constrain their order.
@@ -760,6 +771,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Perform a virtual restriction digest with EcoRI and HindIII enzymes of genome sequence in current view.',
+        setup: context => this.prepareViewport(context, { start: 100000, end: 120000 }),
         expectedResult: {
           tool_name: 'virtual_digest',
           parameters: {
@@ -781,7 +793,10 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Digest the DNA in the current view with EcoRI and HindIII, then simulate a 1% agarose gel with a 1 kb ladder using the resulting fragment sizes in base pairs, even if there is only one fragment.',
-        setup: context => this.preserveGelWindows(context),
+        setup: async context => {
+          this.preserveGelWindows(context);
+          await this.prepareViewport(context, { start: 100000, end: 120000 });
+        },
         expectedResult: {
           verifyResultReferences: true,
           requireToolOrder: true,
@@ -812,7 +827,10 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Perform a virtual digest of current viewing region with NotI and SalI, then run gel electrophoresis on a 0.8% agarose gel with lambda HindIII ladder and ethidium bromide stain.',
-        setup: context => this.preserveGelWindows(context),
+        setup: async context => {
+          this.preserveGelWindows(context);
+          await this.prepareViewport(context, { start: 100000, end: 120000 });
+        },
         expectedResult: {
           verifyResultReferences: true,
           requireToolOrder: true,
@@ -844,7 +862,10 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Find EcoRI restriction sites in the current region, perform a virtual digest with EcoRI and HindIII, then run gel electrophoresis to visualize the fragments with methylene blue stain.',
-        setup: context => this.preserveGelWindows(context),
+        setup: async context => {
+          this.preserveGelWindows(context);
+          await this.prepareViewport(context, { start: 100000, end: 120000 });
+        },
         expectedResult: {
           verifyResultReferences: true,
           requireToolOrder: true,
@@ -870,6 +891,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           "Create a new custom regulatory annotation named 'regulatory_region_A' on chromosome 'U00096' spanning start position 150000 to end position 150500, then propose an annotation update for review setting its GenBank note to 'Highly conserved regulatory region', and list all annotations in that region to verify.",
+        setup: context => this.prepareAnnotations(context),
         expectedResult: {
           verifyResultReferences: true,
           requireToolOrder: true,
@@ -927,6 +949,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           "Create a temporary CDS annotation named 'benchmark_bulk_gene' at 160000-160900, submit a bulk annotation update for review setting its note to 'Bulk benchmark annotation', get its annotation history, and then list annotations in that region.",
+        setup: context => this.prepareAnnotations(context),
         expectedResult: {
           verifyResultReferences: true,
           requireToolOrder: true,
@@ -1095,6 +1118,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           "Retrieve the UniProt entry details for human protein p53 using accession ID 'P04637', download its AlphaFold 3D structure, and then open the returned AlphaFold structure in the interactive 3D protein viewer using cartoon representation.",
+        setup: context => this.prepareUiState(context, { modal: 'protein_viewer' }),
         expectedResult: {
           verifyResultReferences: true,
           requireToolOrder: true,
@@ -1133,6 +1157,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         complexity: 'complex',
         evaluation: 'automatic',
         instruction: `Create a new nucleotide BLAST database of currently loaded E. coli genome using name 'ecoli_nucl', then list the available BLAST databases to verify, and run a local blastn search against the database for the query sequence 'TTAGTTGGCGTCATCAAAGCTGAAGACATCTTCGCAGGCTTGCTGCAATGCGCTGTCACTTTGGATATTGCAGTTGCGCGTCCAGCCGGTGACGCCGTTGCGTTATCCCAACCCGGTGTCATGACGACGCTTAGCCCATTAGACTTTCTTGCCCGGTCAGCGACACC'.`,
+        setup: context => this.prepareBlastDatabases(context, ['ecoli_nucl']),
         expectedResult: {
           tool_sequence: [
             ['blast_create_db_from_genome', 'blast_create_quick_db_for_current_genome'],
@@ -1170,6 +1195,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         complexity: 'complex',
         evaluation: 'automatic',
         instruction: `Create a protein-only quick BLAST database for the currently loaded E. coli genome using genome label 'Ecoli_protein' when the tool supports it, then list the available BLAST databases to verify, and run a local blastp search against the created or listed local protein database for the query sequence 'MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ'.`,
+        setup: context => this.prepareBlastDatabases(context, ['Ecoli_protein']),
         expectedResult: {
           requireToolOrder: true,
           verifyResultReferences: true,
@@ -1217,6 +1243,10 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         complexity: 'complex',
         evaluation: 'automatic',
         instruction: `Export the current visible genomic region to ${this.buildFilePath('exported_files/benchmark_blast_input.fasta')}, create a nucleotide BLAST database named benchmark_view_nucl from that FASTA file, validate the database, list databases, and then delete benchmark_view_nucl with confirmation.`,
+        setup: async context => {
+          await this.prepareViewport(context, { start: 100000, end: 105000 });
+          await this.prepareBlastDatabases(context, ['benchmark_view_nucl']);
+        },
         expectedResult: {
           requireToolOrder: true,
           resultAssertions: [{ step: 2, path: 'valid', equals: true }],
@@ -1345,6 +1375,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Design primers to amplify the lysC gene, including 50bp of upstream sequence to capture the RBS. Then save both designed primers once each to the Primer library with their returned oligo sequences, binding coordinates and strands. Then navigate to a region around lysC and toggle on the primer track.',
+        setup: context => this.preparePrimers(context),
         expectedResult: {
           verifyResultReferences: true,
           requireToolOrder: true,
@@ -1490,6 +1521,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Find "PCR and Mutagenesis Tutorial Video" in the Actions reference, open its Reports pane, and list only the Markdown reports for that topic.',
+        setup: context => this.prepareUiState(context, { modal: 'action_reference' }),
         expectedResult: {
           tool_sequence: ['list_action_topics', 'open_action_topic', 'list_action_reports'],
           requireToolOrder: true,

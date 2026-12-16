@@ -306,4 +306,148 @@ describe('AutomaticSimpleSuite', () => {
       expect(evalResult.score).toBe(0);
     });
   });
+
+  describe('Isolation helpers and execution ordering', () => {
+    it('lists every test explicitly in getPreferredTestOrder and places exports/snapshots before mutations', () => {
+      const tests = suite.getTests();
+      const order = suite.getPreferredTestOrder();
+      expect(new Set(order).size).toBe(tests.length);
+      expect(tests.map(t => t.id)).toEqual(order);
+
+      const indexOf = id => order.indexOf(id);
+      // Clean-state exports and track snapshots must precede track toggles, annotations, edits, and UI overlays.
+      expect(indexOf('export_auto_01')).toBeLessThan(indexOf('track_auto_02'));
+      expect(indexOf('fileop_auto_01')).toBeLessThan(indexOf('settings_auto_04'));
+      expect(indexOf('fileop_auto_03')).toBeLessThan(indexOf('edit_auto_11'));
+      expect(indexOf('fileop_auto_03')).toBeLessThan(indexOf('annot_auto_01'));
+      // Sequence edits stay late, with call-only execute_actions last among them.
+      expect(indexOf('edit_auto_01')).toBeGreaterThan(indexOf('annot_auto_06'));
+      expect(indexOf('edit_auto_07')).toBeGreaterThan(indexOf('edit_auto_09'));
+      expect(indexOf('edit_auto_07')).toBeGreaterThan(indexOf('edit_auto_11'));
+      // Queue-only edit instructions must not mention "execute" (which could trigger TurnRequirements execute_actions).
+      for (const id of ['edit_auto_02', 'edit_auto_03', 'edit_auto_04', 'edit_auto_05', 'edit_auto_06']) {
+        const test = tests.find(item => item.id === id);
+        expect(test.instruction).not.toMatch(/\bexecute\b/i);
+        expect(test.instruction).not.toMatch(/without user confirmation/i);
+      }
+    });
+
+    it('suspends draftKey persistence in prepareEditQueue and restores audit/history state', async () => {
+      const originalHistory = [{ id: 'hist-1' }];
+      const originalAudit = [{ outcome: 'Saved' }];
+      const manager = {
+        actions: [{ id: 'orig' }],
+        actionHistory: originalHistory,
+        queueAudit: originalAudit,
+        clipboard: null,
+        nextActionId: 7,
+        draftKey: 'editQueue.v2.test',
+        draftName: 'user-draft',
+        draftRevision: 3,
+        genomeBrowser: { currentChromosome: 'U00096' },
+        updateActionListUI() {},
+        updateStats() {},
+        notifyActionsTrackUpdate() {},
+      };
+      window.actionManager = manager;
+      try {
+        const cleanups = [];
+        await suite.prepareEditQueue({ deferCleanup: fn => cleanups.push(fn) });
+        expect(manager.draftKey).toBeNull();
+        manager.actionHistory.push({ id: 'temp' });
+        manager.queueAudit.push({ outcome: 'Cancelled' });
+        cleanups[0]();
+        expect(manager.draftKey).toBe('editQueue.v2.test');
+        expect(manager.actionHistory).toBe(originalHistory);
+        expect(manager.queueAudit).toBe(originalAudit);
+        expect(originalHistory).toEqual([{ id: 'hist-1' }]);
+        expect(originalAudit).toEqual([{ outcome: 'Saved' }]);
+      } finally {
+        delete window.actionManager;
+      }
+    });
+
+    it('isolates annotations and cleans up benchmark ChangeSets', async () => {
+      const deletedChangeSets = [];
+      const existing = { id: 'lacZ', type: 'gene', qualifiers: { gene: 'lacZ' } };
+      const app = { currentChromosome: 'U00096', currentAnnotations: { U00096: [existing] }, renderTracks() {} };
+      const chatManager = {
+        app,
+        services: {
+          annotation: {
+            async deleteAnnotationChangeset({ changeSetId }) {
+              deletedChangeSets.push(changeSetId);
+            },
+          },
+        },
+        getLastExecutionData: () => ({
+          toolResults: [{ result: { changeSet: { id: 'cs-bench-1' } } }],
+        }),
+      };
+      const cleanups = [];
+      await suite.prepareAnnotations(
+        { chatManager, deferCleanup: fn => cleanups.push(fn) },
+        { seed: { name: 'fakG', type: 'gene', start: 500000, end: 501500 } }
+      );
+      expect(app.currentAnnotations.U00096.some(a => a.qualifiers?.gene === 'fakG')).toBe(true);
+      await cleanups[0]();
+      expect(app.currentAnnotations.U00096).toEqual([existing]);
+      expect(deletedChangeSets).toEqual(['cs-bench-1']);
+    });
+
+    it('isolates saved view states and bookmarks and seeds restore targets', async () => {
+      const store = { bookmarks: [{ name: 'user-bm' }], viewStates: [{ name: 'user-vs' }] };
+      let savedCalls = 0;
+      const chatManager = {
+        app: {},
+        configManager: {
+          get: (k, d) => store[k] ?? d,
+          set: async (k, v) => {
+            store[k] = v;
+          },
+          save: async () => {},
+        },
+        getAllStoredViewStates: () => store.viewStates,
+        setStoredViewStates: v => {
+          store.viewStates = v;
+        },
+        findSavedViewState: ({ name }) => ({ viewState: store.viewStates.find(s => s.name === name) || null }),
+        saveViewState: async ({ name }) => {
+          savedCalls += 1;
+          store.viewStates = [...store.viewStates, { name }];
+          return { success: true };
+        },
+      };
+      const cleanups = [];
+      await suite.prepareSavedViewsAndBookmarks(
+        { chatManager, deferCleanup: fn => cleanups.push(fn) },
+        { seedViewState: 'benchmark smoke view' }
+      );
+      expect(savedCalls).toBe(1);
+      expect(store.viewStates.some(s => s.name === 'benchmark smoke view')).toBe(true);
+      store.bookmarks.push({ name: 'Test bookmark' });
+      await cleanups[0]();
+      expect(store.bookmarks).toEqual([{ name: 'user-bm' }]);
+      expect(store.viewStates).toEqual([{ name: 'user-vs' }]);
+    });
+
+    it('restores modified track visibility after a toggle test', async () => {
+      const visible = new Set(['genes', 'gc']);
+      const chatManager = {
+        getTrackStatus: () => ({ visibleTracks: [...visible] }),
+        toggleTrack: async ({ track_name, visible: v }) => {
+          if (v) visible.add(track_name);
+          else visible.delete(track_name);
+          return { success: true };
+        },
+      };
+      const cleanups = [];
+      await suite.prepareTrackVisibility({ chatManager, deferCleanup: fn => cleanups.push(fn) });
+      await chatManager.toggleTrack({ track_name: 'genes', visible: false });
+      expect(visible.has('genes')).toBe(false);
+      await cleanups[0]();
+      expect(visible.has('genes')).toBe(true);
+      expect(visible.has('gc')).toBe(true);
+    });
+  });
 });
