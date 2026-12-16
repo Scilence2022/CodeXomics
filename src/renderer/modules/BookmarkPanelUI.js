@@ -178,6 +178,7 @@ class BookmarkPanelUI {
       });
       await this.gb?.configManager?.set?.('bookmarks', bookmarks);
       await this.gb?.configManager?.save?.();
+      this.gb.activityLog?.record('bookmark', 'success', { action: 'added' });
     }
 
     this.refresh();
@@ -250,8 +251,10 @@ class BookmarkPanelUI {
 
     if (entry.kind === 'bookmark') {
       await this._deleteBookmark(entry);
+      this.gb.activityLog?.record('bookmark', 'success', { action: 'removed' });
     } else {
       await this._deleteViewState(entry);
+      this.gb.activityLog?.record('view', 'success', { action: 'removedView' });
     }
 
     this.refresh();

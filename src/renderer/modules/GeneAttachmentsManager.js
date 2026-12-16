@@ -433,6 +433,7 @@ class GeneAttachmentsManager {
 
         if (addedAttachments.length > 0) {
           await this.saveAttachmentMetadata({ throwOnError: true });
+          this.genomeBrowser?.activityLog?.record('notes', 'success', { action: 'attach' });
           this.showNotification(`Added ${addedAttachments.length} attachment(s)`, 'success');
           return addedAttachments;
         }
@@ -443,6 +444,7 @@ class GeneAttachmentsManager {
         const attachment = await this.processAndStoreFile(geneId, fileInfo.path);
         if (attachment) {
           await this.saveAttachmentMetadata({ throwOnError: true });
+          this.genomeBrowser?.activityLog?.record('notes', 'success', { action: 'attach' });
           this.showNotification('Attachment added', 'success');
           return attachment;
         }
@@ -450,6 +452,7 @@ class GeneAttachmentsManager {
       }
     } catch (error) {
       console.error('Error adding attachment:', error);
+      this.genomeBrowser?.activityLog?.record('notes', 'failed', { action: 'attach' });
       this.showNotification(`Failed to add attachment: ${error.message}`, 'error');
       return null;
     }
@@ -651,11 +654,13 @@ class GeneAttachmentsManager {
         console.warn('Could not delete attachment file:', e);
       }
 
+      this.genomeBrowser?.activityLog?.record('notes', 'success', { action: 'detachFile' });
       this.showNotification('Attachment removed', 'success');
 
       return true;
     } catch (error) {
       console.error('Error removing attachment:', error);
+      this.genomeBrowser?.activityLog?.record('notes', 'failed', { action: 'detachFile' });
       this.showNotification(`Failed to remove attachment: ${error.message}`, 'error');
       return false;
     }

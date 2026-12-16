@@ -3,7 +3,8 @@ class ActivityLog {
   static limit = 500;
   entries = [];
 
-  constructor() {
+  constructor(browser) {
+    this.browser = browser;
     this.dialog = document.getElementById('activityLogDialog');
     if (!this.dialog) return;
     try {
@@ -11,6 +12,7 @@ class ActivityLog {
       this.channel = new BroadcastChannel('codexomics-activity');
       this.database = this.openDatabase();
       this.channel.onmessage = event => {
+        if (event.data === 'clear') clearTimeout(this.positionTimer);
         if (this.dialog.open || event.data === 'clear') this.sync('read');
         else this.stale = true;
       };
@@ -30,6 +32,7 @@ class ActivityLog {
     find('#activityClose').addEventListener('click', () => this.dialog.close());
     this.clearButton.addEventListener('click', async () => {
       if (!window.confirm(this.t('confirm'))) return;
+      clearTimeout(this.positionTimer);
       if (this.database) {
         if (!(await this.sync('clear'))) return;
       } else {
@@ -39,6 +42,13 @@ class ActivityLog {
       this.render();
     });
     this.exportButton.addEventListener('click', () => this.exportVisible());
+    for (const [event, action] of Object.entries({
+      llmConfigurationChanged: 'provider',
+      'chatbox-settingsChanged': 'chatPrefs',
+      multiAgentSettingsChanged: 'agents',
+    })) {
+      window.addEventListener(event, () => this.record('settings', 'success', { action }));
+    }
     window.addEventListener('app-language-changed', () => {
       if (this.dialog.open) this.render();
     });
@@ -115,7 +125,9 @@ class ActivityLog {
   }
 
   record(category, status, detail) {
+    if (this.browser?.chatManager?.isBenchmarkMode?.()) return;
     const entry = { time: new Date().toISOString(), category, status, detail };
+    if (this.browser?.windowId != null) entry.windowId = this.browser.windowId;
     if (this.database) return this.sync('append', entry);
     this.addInMemory(entry);
     this.scheduleRender();
@@ -141,8 +153,34 @@ class ActivityLog {
     this.record('tool', status, source + ' · ' + name);
   }
 
+  // A continuous gesture can emit a position update on every frame.
+  position(source, chromosome, start, end) {
+    if (this.browser?.chatManager?.isBenchmarkMode?.()) return;
+    if (!['navigation', 'zoom', 'drag', 'ruler'].includes(source) || !chromosome) return;
+    const action = source === 'navigation' ? 'navigate' : source;
+    const detail = { action, region: String(chromosome).split(/[\\/]/).pop().slice(0, 80) + ':' + start + '-' + end };
+    clearTimeout(this.positionTimer);
+    this.positionTimer = setTimeout(() => this.record('navigation', 'success', detail), 400);
+  }
+
+  tracks(before, after) {
+    const shown = [...after].filter(id => !before.has(id)).length;
+    const hidden = [...before].filter(id => !after.has(id)).length;
+    if (shown || hidden) this.record('tracks', 'success', { action: 'visibility', shown, hidden });
+  }
+
   describe(entry) {
-    return entry.category === 'edit' ? this.t('summary', entry.detail) : entry.detail;
+    const { detail } = entry;
+    const parts = [];
+    const tabNumber = id => String(id).replace(/^win_(\d+)_\d+$/, '$1');
+    if (entry.windowId != null) parts.push(this.t('windowLabel', { id: tabNumber(entry.windowId) }));
+    if (entry.category === 'edit' && !detail.action) parts.push(this.t('summary', detail));
+    else if (detail?.action) {
+      const values = entry.category === 'tab' ? { id: tabNumber(detail.id) } : detail;
+      parts.push(this.t(detail.action, values));
+      if (detail.region) parts.push(detail.region);
+    } else parts.push(detail);
+    return parts.join(' · ');
   }
 
   visibleEntries() {

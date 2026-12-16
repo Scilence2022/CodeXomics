@@ -93,3 +93,53 @@ describe('Activity Log', () => {
     expect(log.exportButton.disabled).toBe(true);
   });
 });
+
+describe('Activity sources', () => {
+  it('coalesces navigation and skips unchanged tracks and benchmark events', () => {
+    vi.useFakeTimers();
+    try {
+      const browser = { windowId: 'win_2_123', chatManager: { isBenchmarkMode: () => false } };
+      const log = new ActivityLog(browser);
+      log.position('zoom', 'chr1', 1, 100);
+      log.position('zoom', 'C:\\private\\chr1', 20, 80);
+      log.tracks(new Set(['genes']), new Set(['genes']));
+      vi.advanceTimersByTime(400);
+      expect(log.entries).toHaveLength(1);
+      expect(log.entries[0]).toMatchObject({
+        windowId: browser.windowId,
+        category: 'navigation',
+        detail: { action: 'zoom', region: 'chr1:20-80' },
+      });
+      log.tracks(new Set(['genes']), new Set(['reads', 'variants']));
+      expect(log.entries[0].detail).toEqual({ action: 'visibility', shown: 2, hidden: 1 });
+      browser.chatManager.isBenchmarkMode = () => true;
+      log.record('chat', 'success', { action: 'turn' });
+      log.position('drag', 'chr1', 2, 50);
+      vi.advanceTimersByTime(500);
+      expect(log.entries).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reports tab failures without storing IPC errors and translates source and destination', async () => {
+    require('../../src/renderer/modules/GenomeTabManager');
+    const log = new ActivityLog({ windowId: 'win_2_123' });
+    const tabs = Object.create(window.GenomeTabManager.prototype);
+    tabs.genomeBrowser = { activityLog: log };
+    tabs.showError = vi.fn();
+    vi.stubGlobal('electronAPI', {
+      switchWindowTab: vi.fn().mockRejectedValueOnce(new Error('private')).mockResolvedValue({ success: true }),
+    });
+    await tabs.switchToGenomeTab('win_3_456');
+    await tabs.switchToGenomeTab('win_4_789');
+    expect(log.entries.map(entry => entry.status)).toEqual(['success', 'failed']);
+    expect(JSON.stringify(log.entries)).not.toContain('private');
+    const manager = new I18n();
+    vi.stubGlobal('i18nManager', manager);
+    manager.catalog = { common: require('../../src/locales/en/common.json') };
+    expect(log.describe(log.entries[0])).toBe('Tab 2 · Switch to tab 4');
+    manager.catalog = { common: require('../../src/locales/zh-CN/common.json') };
+    expect(log.describe(log.entries[1])).toBe('标签页 2 · 切换至标签页 3');
+  });
+});

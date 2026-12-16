@@ -169,73 +169,88 @@ class GenomeTabManager {
   }
 
   async switchToGenomeTab(windowId) {
+    const detail = { action: 'switchTab', id: windowId };
     try {
       const result = window.electronAPI?.switchWindowTab
         ? await window.electronAPI.switchWindowTab(windowId)
         : await window.ipcRenderer.invoke('window-tabs:switch', windowId);
 
+      this.genomeBrowser?.activityLog?.record('tab', result?.success === false ? 'failed' : 'success', detail);
       if (result && result.success === false) {
         this.showError(result.error || 'Unable to switch genome tab');
       }
     } catch (error) {
+      this.genomeBrowser?.activityLog?.record('tab', 'failed', detail);
       this.showError(error.message);
     }
   }
 
   async detachGenomeTab(windowId) {
+    const detail = { action: 'detach', id: windowId };
     try {
       const result = window.electronAPI?.detachWindowTab
         ? await window.electronAPI.detachWindowTab(windowId)
         : await window.ipcRenderer.invoke('window-tabs:detach', windowId);
 
+      this.genomeBrowser?.activityLog?.record('tab', result?.success === false ? 'failed' : 'success', detail);
       if (result && result.success === false) {
         this.showError(result.error || 'Unable to detach genome tab');
       }
     } catch (error) {
+      this.genomeBrowser?.activityLog?.record('tab', 'failed', detail);
       this.showError(error.message);
     }
   }
 
   async attachAllWindows() {
+    const detail = { action: 'group' };
     try {
       const result = window.electronAPI?.attachAllGenomeWindows
         ? await window.electronAPI.attachAllGenomeWindows()
         : await window.ipcRenderer.invoke('window-tabs:attach-all');
 
+      this.genomeBrowser?.activityLog?.record('tab', result?.success === false ? 'failed' : 'success', detail);
       if (result && result.success === false) {
         this.showError(result.error || 'Unable to group genome windows');
       }
     } catch (error) {
+      this.genomeBrowser?.activityLog?.record('tab', 'failed', detail);
       this.showError(error.message);
     }
   }
 
   async createGenomeTab() {
+    const detail = { action: 'newTab' };
     try {
       const result = window.electronAPI?.createWindowLevelTab
         ? await window.electronAPI.createWindowLevelTab()
         : await window.ipcRenderer.invoke('window-tabs:new-tab');
 
+      this.genomeBrowser?.activityLog?.record('tab', result?.success === false ? 'failed' : 'success', detail);
       if (result && result.success === false) {
         this.showError(result.error || 'Unable to create genome tab');
       }
     } catch (error) {
+      this.genomeBrowser?.activityLog?.record('tab', 'failed', detail);
       this.showError(error.message);
     }
   }
 
   async toggleFullScreen() {
+    const detail = { action: 'fullScreen' };
     try {
       const result = window.electronAPI?.toggleWindowTabFullScreen
         ? await window.electronAPI.toggleWindowTabFullScreen()
         : await window.ipcRenderer.invoke('window-tabs:toggle-fullscreen');
 
+      this.genomeBrowser?.activityLog?.record('tab', result?.success === false ? 'failed' : 'success', detail);
       if (result && result.success === false) {
         this.showError(result.error || 'Unable to toggle full screen');
       } else {
         this.updateFullScreenButton(!!result?.isFullScreen);
       }
     } catch (error) {
+      this.genomeBrowser?.activityLog?.record('tab', 'failed', detail);
       this.showError(error.message);
     }
   }

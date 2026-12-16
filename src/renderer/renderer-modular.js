@@ -236,7 +236,7 @@ class GenomeBrowser {
       console.log('✅ SidecarManager initialized');
     }
 
-    this.activityLog = new window.ActivityLog();
+    this.activityLog = new window.ActivityLog(this);
     if (window.WorkspaceActions) {
       this.workspaceActions = new window.WorkspaceActions(this);
       this.workspaceActions.bindDialog();

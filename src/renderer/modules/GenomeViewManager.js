@@ -377,7 +377,7 @@ class GenomeViewManager {
     }
 
     // Switch to new view
-    this.switchToView(viewId);
+    this.switchToView(viewId, true);
 
     console.log(`Created new view: ${viewId} - ${title} (same genome, different position)`);
     return viewId;
@@ -573,7 +573,7 @@ class GenomeViewManager {
   /**
    * Switch to a specific view
    */
-  switchToView(viewId) {
+  switchToView(viewId, creating = false) {
     if (!this.views.has(viewId) || this.activeViewId === viewId) return;
 
     // Save current view state if there's an active view
@@ -601,6 +601,13 @@ class GenomeViewManager {
     }
 
     this.genomeBrowser.plasmidView?.refresh();
+
+    if (!creating || this.views.size > 1) {
+      this.genomeBrowser.activityLog?.record('view', 'success', {
+        action: creating ? 'created' : 'switched',
+        id: viewId,
+      });
+    }
 
     // Update last accessed time and position visualization
     const viewState = this.viewStates.get(viewId);
@@ -669,6 +676,7 @@ class GenomeViewManager {
     // Clean up state and cache
     this.views.delete(viewId);
     this.viewStates.delete(viewId);
+    this.genomeBrowser.activityLog?.record('view', 'success', { action: 'closed', id: viewId });
     this.clearViewCache(viewId);
     this.refreshViewIndexBadges();
 
@@ -923,6 +931,7 @@ class GenomeViewManager {
     if (!this.activeViewId) return;
 
     const { source = 'unknown' } = options;
+    this.genomeBrowser.activityLog?.position(source, chromosome, start, end);
     const viewState = this.viewStates.get(this.activeViewId);
 
     // Check if current title is in gene name mode (mode 2)
@@ -1119,6 +1128,7 @@ class GenomeViewManager {
    * Handle track settings change (called from settings modals)
    */
   onTrackSettingsChanged() {
+    this.genomeBrowser.activityLog?.record('tracks', 'success', { action: 'trackSettings' });
     this.updateCurrentViewTrackState();
     // Clear cache since track settings changed
     if (this.cacheSettings.enabled && this.activeViewId) {

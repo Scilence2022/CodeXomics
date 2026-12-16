@@ -599,6 +599,7 @@ class AdvancedSearchManager {
       this.searchResults = results;
       this.showLoading(false);
       this.displayResults(results, searchType);
+      this.genomeBrowser.activityLog?.record('searchRun', 'success', { action: 'advanced', total: results.length });
 
       // Also populate NavigationManager results for sidebar display
       if (results.length > 0 && this.genomeBrowser.navigationManager) {

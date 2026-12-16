@@ -118,6 +118,7 @@ class SidebarControls {
       }
     });
 
+    browser.activityLog?.tracks(browser.visibleTracks, tracks);
     browser.visibleTracks = tracks;
 
     // Use unified sync to ensure consistency
@@ -157,6 +158,7 @@ class SidebarControls {
       });
     }
 
+    browser.activityLog?.tracks(browser.visibleTracks, tracks);
     browser.visibleTracks = tracks;
 
     // Use unified sync to ensure consistency across toolbar and sidebar
