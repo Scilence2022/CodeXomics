@@ -898,6 +898,12 @@ svg {
   border-bottom-right-radius: 0;
 }
 
+.track-restriction-group .track-restriction-btn.active {
+  color: var(--plasmid-enzyme, #0369a1);
+  background: color-mix(in srgb, currentColor 15%, var(--bg-primary, white));
+  border-color: currentColor;
+}
+
 .track-restriction-group .track-restriction-menu-btn {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;

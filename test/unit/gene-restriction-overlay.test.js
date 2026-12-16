@@ -153,7 +153,7 @@ describe('Gene Track Restriction Enzyme Overlay', () => {
       saveTrackSettings: vi.fn((_type, next) => {
         settings = next;
       }),
-      updateGenesTrackDisplay: vi.fn(),
+      applySettingsToTrack: vi.fn(),
       normalizeLayoutMode: m => m || 'packed',
     };
 
@@ -169,7 +169,7 @@ describe('Gene Track Restriction Enzyme Overlay', () => {
     menu.querySelector('[data-enzyme-set="eight-plus"]').click();
     expect(settings.showRestrictionSites).toBe(true);
     expect(settings.restrictionEnzymeSet).toBe('eight-plus');
-    expect(trackRenderer.updateGenesTrackDisplay).toHaveBeenCalledOnce();
+    expect(trackRenderer.applySettingsToTrack).toHaveBeenCalledWith('genes', settings);
 
     // Verify Gene Track Settings template & dialog form collection
     const modal = document.createElement('div');
@@ -244,7 +244,7 @@ describe('Gene Track Restriction Enzyme Overlay', () => {
       saveTrackSettings: vi.fn((type, next) => {
         store[type] = next;
       }),
-      updateGenesTrackDisplay: vi.fn(),
+      applySettingsToTrack: vi.fn(),
     };
     browser.trackRenderer = trackRenderer;
 
@@ -264,7 +264,7 @@ describe('Gene Track Restriction Enzyme Overlay', () => {
       'type-iis',
       expect.objectContaining({ reveal: false, skipSharedSync: true })
     );
-    expect(trackRenderer.updateGenesTrackDisplay).toHaveBeenCalled();
+    expect(trackRenderer.applySettingsToTrack).toHaveBeenCalledWith('genes', store.genes);
 
     // 2. Verify Sequence Track settings template & collection
     const modal = document.createElement('div');
