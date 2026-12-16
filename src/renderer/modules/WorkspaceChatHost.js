@@ -222,6 +222,34 @@ class WorkspaceChatHost {
     }
   }
 
+  // Frames contain a full sanitized transcript. Keep matching nodes mounted so
+  // streaming text doesn't restart animations or discard focus on every update.
+  syncBenchmarkContent(output, incoming) {
+    const nodes = Array.from(incoming.childNodes);
+    for (const [index, next] of nodes.entries()) {
+      const current = output.childNodes[index];
+      if (!current) {
+        output.appendChild(next);
+        continue;
+      }
+      if (current.nodeName !== next.nodeName || current.className !== next.className) {
+        current.replaceWith(next);
+      } else if (current.nodeType === Node.TEXT_NODE) {
+        if (current.data !== next.data) current.data = next.data;
+      } else if (current.nodeType === Node.ELEMENT_NODE && !current.isEqualNode(next)) {
+        for (const name of current.getAttributeNames()) {
+          // Local listener state is absent from sanitized frames.
+          if (name !== 'data-activity-toggle-bound' && !next.hasAttribute(name)) current.removeAttribute(name);
+        }
+        for (const { name, value } of next.attributes) {
+          if (current.getAttribute(name) !== value) current.setAttribute(name, value);
+        }
+        this.syncBenchmarkContent(current, next);
+      }
+    }
+    while (output.childNodes.length > nodes.length) output.lastChild.remove();
+  }
+
   mountBenchmarkDisplay() {
     const messages = document.getElementById('chatMessages');
     if (!messages || !this.ipc?.on) return;
@@ -262,7 +290,8 @@ class WorkspaceChatHost {
           details.open = previous.open;
         }
       });
-      output.replaceChildren(template.content);
+      if (newRun) output.replaceChildren(template.content);
+      else this.syncBenchmarkContent(output, template.content);
       output
         .querySelectorAll('.thinking-process')
         .forEach(activity => this.chatManager.bindActivityHeaderToggle(activity));

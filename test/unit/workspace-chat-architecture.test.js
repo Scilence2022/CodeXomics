@@ -657,7 +657,22 @@ describe('workspace-chat.html end-to-end renderer boot', () => {
     expect(benchmark.textContent).toContain('Test running');
     expect(benchmark.querySelector('img')).toBeNull();
     expect(win.document.getElementById('chatMessages').textContent).not.toContain('Test running');
-    renderBenchmark({}, { run: 1, active: false, html: '<div>Test complete</div>' });
+    const streamFrame = token =>
+      `<div class="message">Prompt</div><div class="message"><details><summary>Round</summary>${token}</details></div>`;
+    renderBenchmark({}, { run: 1, active: true, html: streamFrame('First') });
+    const prompt = benchmark.querySelector('.message');
+    const round = benchmark.querySelector('details');
+    round.open = true;
+    renderBenchmark({}, { run: 1, active: true, html: streamFrame('First token') });
+    expect(benchmark.querySelector('.message')).toBe(prompt);
+    expect(benchmark.querySelector('details')).toBe(round);
+    expect(round.open).toBe(true);
+    expect(round.textContent).toContain('First token');
+    renderBenchmark({}, { run: 2, active: true, html: streamFrame('Next run') });
+    expect(benchmark.querySelector('details').open).toBe(false);
+
+    renderBenchmark({}, { run: 2, active: false, html: '<div>Test complete</div>' });
+    expect(benchmark.querySelector('.message')).toBeNull();
     expect(benchmark.textContent).toContain('Test complete');
 
     // Verify session persistence hooks addMessageToChat cleanly without throwing.
