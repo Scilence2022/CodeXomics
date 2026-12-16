@@ -21,10 +21,12 @@ class BenchmarkStatistics {
   calculateOverallStatistics(testSuiteResults) {
     const allTestResults = [];
     const suiteStats = [];
+    let skippedTests = 0;
 
     // Flatten all test results
     for (const suiteResult of testSuiteResults) {
-      allTestResults.push(...suiteResult.testResults);
+      allTestResults.push(...suiteResult.testResults.filter(test => test.status !== 'skipped'));
+      skippedTests += suiteResult.testResults.filter(test => test.status === 'skipped').length;
       suiteStats.push({
         suiteId: suiteResult.suiteId,
         suiteName: suiteResult.suiteName,
@@ -38,6 +40,7 @@ class BenchmarkStatistics {
       passedTests: allTestResults.filter(t => t.success).length,
       failedTests: allTestResults.filter(t => !t.success && t.status !== 'error').length,
       errorTests: allTestResults.filter(t => t.status === 'error').length,
+      skippedTests,
 
       // Success rates
       overallSuccessRate: this.calculateSuccessRate(allTestResults),
@@ -86,11 +89,16 @@ class BenchmarkStatistics {
       return this.getEmptyStats();
     }
 
+    const skippedTests = testResults.filter(test => test.status === 'skipped').length;
+    testResults = testResults.filter(test => test.status !== 'skipped');
+    if (testResults.length === 0) return { ...this.getEmptyStats(), skippedTests };
+
     const stats = {
       totalTests: testResults.length,
       passedTests: testResults.filter(t => t.success).length,
       failedTests: testResults.filter(t => !t.success && t.status !== 'error').length,
       errorTests: testResults.filter(t => t.status === 'error').length,
+      skippedTests,
 
       successRate: this.calculateSuccessRate(testResults),
       scoreStats: this.calculateScoreStatistics(testResults),
@@ -445,7 +453,8 @@ class BenchmarkStatistics {
    * Calculate quality metrics
    */
   calculateQualityMetrics(testResults) {
-    testResults.filter(t => t.success);
+    if (testResults.length === 0)
+      return { excellence: 0, reliability: 0, consistency: 0, robustness: 0, efficiency: 0 };
     const highScoreTests = testResults.filter(t => t.score / t.maxScore >= 0.8);
     const lowErrorTests = testResults.filter(t => t.errors.length === 0);
 
@@ -462,6 +471,9 @@ class BenchmarkStatistics {
    * Calculate reliability metrics
    */
   calculateReliabilityMetrics(testResults) {
+    if (testResults.length === 0) {
+      return { scoreReliability: 0, performanceReliability: 0, errorFrequency: 0, repeatability: 0, predictability: 0 };
+    }
     const scores = testResults.map(t => (t.score / t.maxScore) * 100);
     const durations = testResults.map(t => t.duration);
 
@@ -863,6 +875,7 @@ class BenchmarkStatistics {
       passedTests: 0,
       failedTests: 0,
       errorTests: 0,
+      skippedTests: 0,
       successRate: 0,
       scoreStats: { raw: {}, percentage: {}, percentiles: {} },
       performanceStats: { duration: {}, responseTime: null, tokenUsage: null },

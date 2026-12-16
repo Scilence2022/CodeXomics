@@ -131,13 +131,27 @@ class TurnRequirements {
       ) ||
       /\b(?:please|could you)\s+(?:specify|provide|choose|clarify)\b/i.test(responseText) ||
       /(?:哪一个|哪个|什么|哪里|是否|请提供|请指定|请选择|需要您|需要你).*[？?]\s*$/.test(responseText);
-    if (!clarification && chat.getRequestedGelOperation(message)) return true;
+    if (!clarification && (chat.getRequestedGelOperation(message) || this.reviewSubmissionEffect(message))) return true;
     return (
       actionRequest &&
       (!contextRequiredAction || genomicsOrAppContext) &&
       (!knowledgeAction || (genomicsOrAppContext && !conceptualKnowledgeRequest)) &&
       !clarification
     );
+  }
+
+  static reviewSubmissionEffect(message) {
+    if (/^(?:please\s+)?propose\s+(?:an?\s+)?annotation\s+(?:update|change)\b/.test(message)) {
+      return 'propose_annotation_update';
+    }
+    if (
+      /^(?:please\s+)?submit\s+(?:the\s+)?(?:pending|queued)\s+sequence\s+edits\b.*?\b(?:review|approval)\b/.test(
+        message
+      )
+    ) {
+      return 'execute_actions';
+    }
+    return null;
   }
 
   /**
@@ -270,6 +284,13 @@ class TurnRequirements {
         // “Select and highlight gene X” is one effect, with the target in its second part.
         if (index > 0 && /\bselect$/i.test(all[index - 1]) && /^highlight\s+(?:the\s+)?gene\b/i.test(clause)) {
           clauses[clauses.length - 1] = `${clauses.at(-1)} and ${clause}`;
+        } else if (
+          ChatRequestLanguage.workspaceAction(clauses.at(-1) || '') === 'open_plasmid_analysis' &&
+          /^(?:显示|选择|切换到)\s*(?:酶切分析|digest)\s*(?:[（(]digest[）)])?\s*$/i.test(
+            ChatRequestLanguage.normalizeChinese(clause)
+          )
+        ) {
+          clauses[clauses.length - 1] = `${clauses.at(-1)}，${clause}`;
         } else {
           clauses.push(clause);
         }
@@ -288,7 +309,7 @@ class TurnRequirements {
    * for whole BLAST workflows that had in fact run start to finish.
    */
   static verbToolMatcher(...verbs) {
-    const pattern = new RegExp(`(?:^|_)(?:${verbs.join('|')})_`);
+    const pattern = new RegExp(`(?:^|_)(?:${verbs.join('|')})(?:_|$)`);
     return toolName => pattern.test(String(toolName || ''));
   }
 
@@ -351,7 +372,31 @@ class TurnRequirements {
         return name === workspaceTool && Boolean(params?.filePath || params?.showFileDialog);
       });
     }
+    if (workspaceTool === 'open_plasmid_analysis' && /\bdigest\b|酶切/.test(message)) {
+      return requirement(
+        workspaceTool,
+        (name, record) => name === workspaceTool && record?.parameters?.panel === 'digest'
+      );
+    }
     if (workspaceTool) return requirement(workspaceTool, name => name === workspaceTool);
+
+    const reviewEffect = this.reviewSubmissionEffect(message);
+    if (reviewEffect === 'propose_annotation_update') {
+      return requirement(reviewEffect, name => ['update_annotation', 'create_annotation_changeset'].includes(name));
+    }
+    if (reviewEffect === 'execute_actions') {
+      return requirement(reviewEffect, name => /^(?:action_)?execute_actions$/.test(name));
+    }
+    if (/^(?:please\s+)?open\s+(?:the\s+)?general\s+settings\b/.test(message)) {
+      return requirement(
+        'open_general_settings',
+        (name, record) =>
+          /^(?:utility_)?toggle_settings_modal$/.test(name) &&
+          record?.parameters?.modal_name === 'general_settings' &&
+          record.parameters.action === 'open',
+        'toggle_settings_modal'
+      );
+    }
 
     if (/\b(?:save|capture|take)\b.*?\b(?:png|jpe?g|screenshots?|snapshots?)\b/.test(message)) {
       return requirement('capture_snapshot', name => name === 'capture_snapshot');
@@ -626,6 +671,9 @@ class TurnRequirements {
       );
     }
     if (/\bzoom\b|缩放/.test(message)) {
+      if (/\bzoom\s+to\s+(?:fit\s+)?(?:the\s+)?(?:[\w.-]+\s+)?gene\b/.test(message)) {
+        return requirement('zoom_to_gene', name => name === 'zoom_to_gene');
+      }
       const direction = /\b(?:out|away)\b|缩小/.test(message) ? 'out' : /\bin\b|放大/.test(message) ? 'in' : null;
       return requirement(
         direction ? `zoom_${direction}` : 'zoom',
@@ -935,6 +983,21 @@ class TurnRequirements {
    */
   static canFinalizeFromSuccessfulToolResults(chat, toolExecutionState, successfulResults) {
     return Boolean(successfulResults.length > 0 && chat.hasSuccessfulExecutionForRequest(toolExecutionState));
+  }
+
+  static hasRecordedRequestedCalls(chat, state, results) {
+    if (results.length === 0 || !results.every(result => result.success && result.result?.callOnly === true)) {
+      return false;
+    }
+    const { actionableClauseCount, requirements } = chat.getSequentialActionRequirements(state.originalMessage);
+    return (
+      requirements.length > 0 &&
+      actionableClauseCount === requirements.length &&
+      chat.doSuccessfulRecordsSatisfyRequirements(
+        state.records.filter(record => record.status === 'success'),
+        requirements
+      )
+    );
   }
   static getRequestedExecutionCountFallback(originalMessage, toolName) {
     const message = String(originalMessage || '').toLowerCase();

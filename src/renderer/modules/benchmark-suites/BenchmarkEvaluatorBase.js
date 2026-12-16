@@ -462,6 +462,10 @@ class BenchmarkEvaluatorBase {
       deferCleanup(async () => {
         await chatManager?.setChatBoxLayout?.({ mode: wasDocked ? 'docked' : 'floating' });
       });
+      if (!wasDocked) {
+        const state = await chatManager?.setChatBoxLayout?.({ mode: 'docked' });
+        if (state && !state.success) throw new Error(state.error || 'Could not dock ChatBox.');
+      }
     }
     if (options.chatbox === 'minimized') {
       deferCleanup(async () => {

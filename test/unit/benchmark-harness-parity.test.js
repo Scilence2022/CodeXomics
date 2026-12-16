@@ -55,6 +55,22 @@ function makeFramework(chatManager) {
 }
 
 describe('in-app benchmark mode', () => {
+  it('skips floating layout in embedded tabs before sending a provider request', async () => {
+    const { loadAutomaticTests } = require('../../scripts/lib/automatic-benchmark');
+    const test = loadAutomaticTests().find(test => test.id === 'ui_control_auto_02');
+    const cm = makeChatManager();
+    cm.isEmbeddedWorkspaceGenomeView = () => true;
+    const framework = makeFramework(cm);
+    framework.isRunning = true;
+    framework.executeTest = vi.fn();
+    expect(await framework.runSingleTest(test, 'automatic_simple')).toMatchObject({
+      status: 'skipped',
+      warnings: [expect.stringContaining('standalone genome windows')],
+    });
+    expect(framework.executeTest).not.toHaveBeenCalled();
+    expect(test.skipReason({ isEmbeddedWorkspaceGenomeView: () => false })).toBeNull();
+  });
+
   it('records production parity and the configured request settings', () => {
     const cm = makeChatManager({ settings: { 'chatboxSettings.dynamicToolsSelectionLimit': 17 } });
     cm.llmConfigManager = { getTemperature: () => 0.6 };

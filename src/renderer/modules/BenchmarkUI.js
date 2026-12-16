@@ -4906,7 +4906,7 @@ class BenchmarkUI {
         const filteredTests = suiteTests.filter(test => {
           if (filter === 'all') return true;
           if (filter === 'passed') return test.success;
-          if (filter === 'failed') return !test.success;
+          if (filter === 'failed') return !test.success && test.status !== 'skipped';
           return true;
         });
 
@@ -4915,7 +4915,7 @@ class BenchmarkUI {
 
         const totalTests = suite.stats?.totalTests || suiteTests.length || 0;
         const passedTests = suite.stats?.passedTests || 0;
-        const passRate = totalTests > 0 ? ((passedTests / totalTests) * 100).toFixed(1) : '0.0';
+        const passRate = (suite.stats?.successRate ?? (totalTests ? (passedTests / totalTests) * 100 : 0)).toFixed(1);
         const actualSec = Math.max(0, Math.round(((suite.duration || 0) - (suite.delayTime || 0)) / 1000));
         const suiteName = String(suite.suiteName || suite.suiteId || '');
         const baseName = Object.hasOwn(BenchmarkUI.SUITE_NAMES, suite.suiteId)
@@ -4933,6 +4933,7 @@ class BenchmarkUI {
                                 <span>${suiteLabel} (${filteredTests.length})</span>
                                 <span style="font-size: 14px; color: var(--text-secondary);">
                                     ${passRate}% <span data-i18n-copy>pass rate</span> |
+                                    ${suite.stats?.skippedTests ? `${suite.stats.skippedTests} <span data-i18n-copy>skipped</span> |` : ''}
                                     ${actualSec}s <span data-i18n-copy>actual</span>
                                     ${suite.delayTime > 0 ? ` (+${Math.round(suite.delayTime / 1000)}s <span data-i18n-copy>delays</span>)` : ''}
                                 </span>
@@ -4947,8 +4948,9 @@ class BenchmarkUI {
                                     ? 'is-skipped'
                                     : 'is-failed';
                                 const showInteraction =
-                                  includeLLMInteractions && (!failedOnlyInteractions || !test.success);
+                                  test.status !== 'skipped' && includeLLMInteractions && (!failedOnlyInteractions || !test.success);
                                 const errorsList = Array.isArray(test.errors) ? test.errors : [];
+                                const skipReason = test.status === 'skipped' ? test.warnings?.[0] : null;
                                 return `
                                 <div class="result-test-card ${cardClass}">
                                     <div style="font-weight: bold; margin-bottom: 5px;">${this.escapeHtml(this.formatTestLabel(test, test.testName))}</div>
@@ -4959,6 +4961,7 @@ class BenchmarkUI {
                                         <span data-i18n-copy>Status:</span> <span data-i18n-copy>${this.escapeHtml(test.status)}</span>
                                     </div>
                                     ${errorsList.length > 0 ? `<div style="font-size: 12px; color: #dc3545; margin-top: 5px;"><span data-i18n-copy>Errors:</span> ${this.escapeHtml(errorsList.join(', '))}</div>` : ''}
+                                    ${skipReason ? `<div style="font-size: 12px; margin-top: 5px;">${this.escapeHtml(skipReason)}</div>` : ''}
                                     
                                     ${showInteraction ? this.generateLLMInteractionDisplay(test) : ''}
                                 </div>
@@ -6461,7 +6464,7 @@ class BenchmarkUI {
                             const filteredTests = suite.testResults.filter(test => {
                                 if (filter === 'all') return true;
                                 if (filter === 'passed') return test.success;
-                                if (filter === 'failed') return !test.success;
+                                if (filter === 'failed') return !test.success && test.status !== 'skipped';
                                 return true;
                             });
 

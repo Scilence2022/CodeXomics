@@ -650,7 +650,7 @@ class LLMContextService {
     const requestedEffects = this.chatManager?.getSequentialActionRequirements?.(originalMessage);
     if (requestedEffects?.actionableClauseCount === 1 && requestedEffects.requirements.length === 1) {
       const [effect] = requestedEffects.requirements;
-      if (['view_markdown', 'restore_chatbox'].includes(effect.capability)) {
+      if (['view_markdown', 'restore_chatbox', 'open_general_settings', 'zoom_to_gene'].includes(effect.capability)) {
         return successfulResults.some(result => result.result?.success === true && effect.matcher(result.tool, result));
       }
       if (effect.capability === 'list_available_tools') {

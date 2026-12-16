@@ -931,6 +931,7 @@ class LLMBenchmarkFramework {
       if (
         options.stopOnError === true &&
         testResult.status !== 'cancelled' &&
+        testResult.status !== 'skipped' &&
         (!testResult.success || testResult.status === 'error')
       ) {
         this._stoppedOnError = true;
@@ -1200,9 +1201,6 @@ class LLMBenchmarkFramework {
     }
 
     const startTime = Date.now();
-    this.currentTest = test;
-    const execution = { controller: new AbortController(), conversation: null };
-    this._currentExecution = execution;
 
     const result = {
       testId: test.id,
@@ -1224,6 +1222,15 @@ class LLMBenchmarkFramework {
       actualResult: null,
       metrics: {},
     };
+
+    const skipReason = test.skipReason?.(this.chatManager);
+    if (skipReason) {
+      return { ...result, status: 'skipped', endTime: startTime, duration: 0, warnings: [skipReason] };
+    }
+
+    this.currentTest = test;
+    const execution = { controller: new AbortController(), conversation: null };
+    this._currentExecution = execution;
 
     try {
       // Determine timeout based on configuration

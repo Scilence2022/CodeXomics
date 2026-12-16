@@ -408,11 +408,12 @@ describe('benchmark contracts against the current tool registry', () => {
   it('accepts the note or description field for an annotation update draft', () => {
     const test = suites.simple.getTests().find(test => test.id === 'annot_auto_05');
     const { identifier, updates } = test.expectedResult.parameters;
+    const operations = [{ op: 'addQualifier', field: 'note', value: updates.note }];
+    const result = { applied: false, changeSet: { status: 'awaiting_approval', operations } };
     for (const args of [
       { identifier, updates },
       { identifier, updates: { description: updates.note } },
     ]) {
-      const result = { applied: false, changeSet: { status: 'awaiting_approval' } };
       expect(evaluateRecordedCall(test, 'update_annotation', args, true, 'completion', result).success).toBe(true);
       expect(evaluateRecordedCall(test, 'update_annotation', args).success).toBe(false);
       expect(evaluateRecordedCall(test, 'update_annotation', args, false).success).toBe(false);
@@ -420,10 +421,33 @@ describe('benchmark contracts against the current tool registry', () => {
     expect(
       evaluateRecordedCall(test, 'update_annotation', { identifier, updates: { product: updates.note } }).success
     ).toBe(false);
-    const alreadyApplied = { applied: true, changeSet: { status: 'awaiting_approval' } };
+    const alreadyApplied = { ...result, applied: true };
     expect(
       evaluateRecordedCall(test, 'update_annotation', { identifier, updates }, true, 'completion', alreadyApplied)
         .success
+    ).toBe(false);
+    for (const args of [
+      { identifier, annotationProposal: { updates } },
+      { identifier, annotationProposal: { operations } },
+      { identifier, operations },
+    ]) {
+      expect(evaluateRecordedCall(test, 'create_annotation_changeset', args, true, 'completion', result).success).toBe(
+        true
+      );
+    }
+    const wrongNote = {
+      ...result,
+      changeSet: { ...result.changeSet, operations: [{ ...operations[0], value: 'Other note' }] },
+    };
+    expect(
+      evaluateRecordedCall(
+        test,
+        'create_annotation_changeset',
+        { identifier, operations },
+        true,
+        'completion',
+        wrongNote
+      ).success
     ).toBe(false);
   });
 

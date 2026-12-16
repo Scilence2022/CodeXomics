@@ -13,6 +13,90 @@ const require = createRequire(import.meta.url);
 const { createAgentLoopHarness, openAiToolCall, openAiToolCalls } = require('../helpers/agent-loop-harness.js');
 
 describe('agent loop', () => {
+  it.each([
+    [
+      'Download a file from the URL https://example.com/readme.txt to the working directory.',
+      'download_internet_file',
+      { url: 'https://example.com/readme.txt' },
+    ],
+    [
+      'Run a BLAST nucleotide search against the nt database with max 5 targets.',
+      'blast_search',
+      { blastType: 'blastn', database: 'nt', maxTargets: 5 },
+    ],
+    [
+      'Submit the pending sequence edits for human approval with automatic GenBank output to /tmp/edited.gbk.',
+      'execute_actions',
+      { auto_save: true, filename: '/tmp/edited.gbk' },
+    ],
+  ])('finishes a call-only request after recording the requested %s step', async (request, name, parameters) => {
+    const harness = createAgentLoopHarness({
+      responses: [openAiToolCall(name, parameters), openAiToolCall(name, parameters)],
+      tools: { [name]: () => ({ success: true, callOnly: true, executed: false }) },
+    });
+    expect(await harness.send(request)).toContain('Recorded the requested tool calls');
+    expect(harness.rounds).toBe(1);
+    expect(harness.toolCalls).toEqual([{ tool_name: name, parameters }]);
+  });
+
+  it('continues a call-only workflow after recording its first step', async () => {
+    const harness = createAgentLoopHarness({
+      responses: [openAiToolCall('download_internet_file'), openAiToolCall('blast_search')],
+      tools: {
+        download_internet_file: () => ({ success: true, callOnly: true, executed: false }),
+        blast_search: () => ({ success: true, callOnly: true, executed: false }),
+      },
+    });
+    await harness.send('Download a file, then run a BLAST search.');
+    expect(harness.rounds).toBe(2);
+    expect(harness.toolCalls.map(call => call.tool_name)).toEqual(['download_internet_file', 'blast_search']);
+  });
+
+  it.each([
+    ['Zoom to fit the lacZ gene in the genome browser view.', 'zoom_to_gene', { geneName: 'lacZ' }],
+    ['Open General Settings.', 'toggle_settings_modal', { modal_name: 'general_settings', action: 'open' }],
+  ])('finishes a successful %s without a repair round', async (request, name, parameters) => {
+    const harness = createAgentLoopHarness({
+      responses: [openAiToolCall(name, parameters), openAiToolCall(name, parameters)],
+      tools: { [name]: () => ({ success: true }) },
+    });
+    await harness.send(request);
+    expect(harness.rounds).toBe(1);
+    expect(harness.toolCalls).toHaveLength(1);
+  });
+
+  it('recognizes a curator proposal as an action and executes the review-only tool', async () => {
+    const parameters = { identifier: 'fakG', annotationProposal: { updates: { note: 'Test note' } } };
+    const harness = createAgentLoopHarness({
+      responses: [openAiToolCall('create_annotation_changeset', parameters), 'The draft is ready for human review.'],
+      tools: {
+        create_annotation_changeset: () => ({
+          success: true,
+          applied: false,
+          changeSet: { status: 'awaiting_approval' },
+        }),
+      },
+    });
+    await harness.send(
+      'Propose an annotation update for "fakG": set its GenBank note to "Test note" for human review.'
+    );
+    expect(harness.toolCalls).toEqual([{ tool_name: 'create_annotation_changeset', parameters }]);
+  });
+
+  it('opens the requested plasmid digest panel once across a duplicated Chinese request round', async () => {
+    const parameters = { panel: 'digest' };
+    const harness = createAgentLoopHarness({
+      responses: [
+        openAiToolCall('open_plasmid_analysis', parameters),
+        openAiToolCall('open_plasmid_analysis', parameters),
+        '已打开质粒酶切分析面板。',
+      ],
+      tools: { open_plasmid_analysis: () => ({ success: true, panel: 'digest' }) },
+    });
+    await harness.send('打开质粒分析面板，显示酶切分析（digest）');
+    expect(harness.toolCalls).toEqual([{ tool_name: 'open_plasmid_analysis', parameters }]);
+  });
+
   describe('tool inventory', () => {
     const catalog = Array.from({ length: 214 }, (_, index) => ({
       name: 'fixture_tool_' + index,

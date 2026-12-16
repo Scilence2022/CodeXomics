@@ -4572,6 +4572,13 @@ class ChatManager {
             this.saveChatTurn();
             console.log(`Tool round replayed into history using the ${replayProtocol} protocol`);
 
+            if (chatModules.TurnRequirements.hasRecordedRequestedCalls(this, toolExecutionState, toolResults)) {
+              taskCompleted = true;
+              finalResponse = 'Recorded the requested tool calls for the benchmark.';
+              toolExecutionState.terminationReason = 'call-only request recorded';
+              break;
+            }
+
             if (successfulResults.length > 0) {
               toolExecutionState.consecutiveFailureRounds = 0;
               // Clears the consecutive streak only. The cumulative count in
