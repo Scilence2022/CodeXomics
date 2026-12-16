@@ -764,6 +764,16 @@ class ChatWindowCommands {
       return { success: false, error: `Invalid action: '${action}'. Use 'minimize', 'restore', or 'toggle'.` };
     }
 
+    // The workspace owns a collapsible sidebar. Embedded genome tabs have
+    // no local panel, and the workspace hides the floating minimize button.
+    if (chat.isEmbeddedWorkspaceGenomeView?.() || chat.isWorkspaceChatMode?.()) {
+      const action = { minimize: 'hide', restore: 'show', toggle: 'toggle' }[effectiveAction];
+      const result = await this.toggleChatBox(chat, { action });
+      if (!result.success) return result;
+      const newState = result.new_state === 'hidden' ? 'minimized' : 'restored';
+      return { success: true, message: `ChatBox ${newState}`, new_state: newState };
+    }
+
     const chatPanel = document.getElementById('llmChatPanel');
     if (!chatPanel) {
       return { success: false, error: 'ChatBox panel is not available' };

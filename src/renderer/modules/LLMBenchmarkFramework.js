@@ -1351,27 +1351,29 @@ class LLMBenchmarkFramework {
         console.error(`Test ${test.id} failed with error:`, error);
       }
 
-      // Timeout diagnostics: correlate the framework-side stall with whether
-      // the request ever reached the provider. `lastExecutionData` is
-      // request-scoped and may be null when the request never started; the
-      // tracker keeps session-wide executions keyed by test id.
-      try {
-        const lastExecutionData = this.chatManager?.getLastExecutionData?.();
-        const tracker = this.chatManager?.toolExecutionTracker;
-        let trackedExecutions = [];
-        if (tracker && typeof tracker.getTestExecutions === 'function') {
-          trackedExecutions = tracker.getTestExecutions(test.id) || [];
+      if (this.isTestTimeoutError(error)) {
+        // Timeout diagnostics: correlate the framework-side stall with whether
+        // the request ever reached the provider. `lastExecutionData` is
+        // request-scoped and may be null when the request never started; the
+        // tracker keeps session-wide executions keyed by test id.
+        try {
+          const lastExecutionData = this.chatManager?.getLastExecutionData?.();
+          const tracker = this.chatManager?.toolExecutionTracker;
+          let trackedExecutions = [];
+          if (tracker && typeof tracker.getTestExecutions === 'function') {
+            trackedExecutions = tracker.getTestExecutions(test.id) || [];
+          }
+          console.warn(
+            `[Benchmark][timeout] ${test.id}: ` +
+              `lastExecutionData.calls=${lastExecutionData?.functionCalls?.length ?? 0}, ` +
+              `lastExecutionData.results=${lastExecutionData?.toolResults?.length ?? 0}, ` +
+              `tracker.executions=${trackedExecutions.length}, ` +
+              `history.messages=${this.chatManager?.conversationHistory?.length ?? 0}, ` +
+              `lastResponse=${Boolean(this.chatManager?.lastResponse)}`
+          );
+        } catch (diagnosticsError) {
+          console.warn(`[Benchmark][timeout] diagnostics failed for ${test.id}:`, diagnosticsError);
         }
-        console.warn(
-          `[Benchmark][timeout] ${test.id}: ` +
-            `lastExecutionData.calls=${lastExecutionData?.functionCalls?.length ?? 0}, ` +
-            `lastExecutionData.results=${lastExecutionData?.toolResults?.length ?? 0}, ` +
-            `tracker.executions=${trackedExecutions.length}, ` +
-            `history.messages=${this.chatManager?.conversationHistory?.length ?? 0}, ` +
-            `lastResponse=${Boolean(this.chatManager?.lastResponse)}`
-        );
-      } catch (diagnosticsError) {
-        console.warn(`[Benchmark][timeout] diagnostics failed for ${test.id}:`, diagnosticsError);
       }
 
       // CRITICAL FIX: Try to capture LLM interaction data even on timeout/error
@@ -2349,6 +2351,9 @@ class LLMBenchmarkFramework {
               `&nbsp;&nbsp;&nbsp;• Detection Reliability: ${detectedCalls.length > 0 ? 'Medium' : 'Low'}`
           );
         }
+
+        // Stop capture before any extractor can write diagnostics back into the FIFO.
+        if (console.log === captureConsoleLog) console.log = originalConsoleLog;
 
         // MEMORY OPTIMIZATION: Extract structured data from logs, then DISCARD raw logs.
         // Previously, `logs: capturedLogs` stored the full array AND all 6 extracted sub-objects
@@ -4663,13 +4668,9 @@ class LLMBenchmarkFramework {
     return thinkingInfo;
   }
 
-  /**
-   * Extract tool call history from captured logs
-   * CRITICAL FIX: Use actual execution data and tool detection logs
-   */
+  // Only consume original ChatManager records. Older captures may contain
+  // indexed previews and extractor diagnostics quoting the same markers.
   extractToolCallHistoryFromLogs(logs) {
-    console.log(`🔍🔍🔍 [extractToolCallHistoryFromLogs] Starting extraction from ${logs.length} logs`);
-
     const toolCallInfo = {
       executedTools: [],
       skippedTools: [],
@@ -4678,105 +4679,40 @@ class LLMBenchmarkFramework {
     };
 
     let currentRound = null;
-    let currentRoundNumber = 0;
+    for (const { message, timestamp } of logs) {
+      const msg = message.trim();
+      if (msg.includes('[extractToolCallHistoryFromLogs]') || /^\[\d+\]/.test(msg)) continue;
 
-    // DEBUGGING: Log all messages to see what we're working with
-    console.log('🔍 [extractToolCallHistoryFromLogs] Scanning through all log messages:');
-    logs.forEach((log, index) => {
-      const msg = log.message;
-      // Log key messages for debugging
-      if (msg.includes('ROUND') || msg.includes('tool') || msg.includes('Tool') || msg.includes('execute')) {
-        console.log(`  [${index}] ${msg.substring(0, 100)}...`);
+      const round = msg.match(/^=== FUNCTION CALL ROUND (\d+)\/(\d+) ===$/);
+      if (round) {
+        currentRound = { current: Number(round[1]), total: Number(round[2]), timestamp, tools: [] };
+        toolCallInfo.toolCallRounds.push(currentRound);
+        continue;
       }
-    });
 
-    logs.forEach((log, index) => {
-      const msg = log.message;
-
-      // Track round markers
-      if (msg.includes('=== FUNCTION CALL ROUND')) {
-        const roundMatch = msg.match(/ROUND (\d+)\/(\d+)/);
-        if (roundMatch) {
-          currentRoundNumber = parseInt(roundMatch[1]);
-          currentRound = {
-            current: currentRoundNumber,
-            total: parseInt(roundMatch[2]),
-            timestamp: log.timestamp,
-            tools: [], // SONG'S REQUEST: Track tools called in this round
-          };
-          toolCallInfo.toolCallRounds.push(currentRound);
-          console.log(`🎯 [extractToolCallHistoryFromLogs] Created round ${currentRoundNumber}`);
-        }
-      }
-      // CRITICAL: Extract tool names from tool execution detection
-      else if (msg.includes('=== ') && msg.includes('TOOL CALL(S) DETECTED ===')) {
-        // Extract count
-        const countMatch = msg.match(/=== (\d+) TOOL CALL/);
-        if (countMatch) {
-          console.log(`🎯 [extractToolCallHistoryFromLogs] Found ${countMatch[1]} tool calls marker at index ${index}`);
-        }
-      }
-      // Extract tool names from the "Tools to execute" log
-      else if (msg.includes('Tools to execute:')) {
-        console.log(`🎯 [extractToolCallHistoryFromLogs] Found "Tools to execute" at index ${index}: ${msg}`);
+      if (msg.startsWith('Tools to execute:')) {
+        const list = msg.slice('Tools to execute:'.length).trim();
+        if (!currentRound || !list.startsWith('[') || !list.endsWith(']')) continue;
         try {
-          // Extract array from log message: "Tools to execute: ['tool1', 'tool2']"
-          const toolsMatch = msg.match(/Tools to execute:\s*\[(.*)\]/);
-          if (toolsMatch) {
-            console.log(`🎯 [extractToolCallHistoryFromLogs] Matched tools string: ${toolsMatch[1]}`);
-            // Parse the tools array (handling both single-quoted and double-quoted strings)
-            const toolsStr = toolsMatch[1].replace(/'/g, '"');
-            const tools = JSON.parse(`[${toolsStr}]`);
-
-            console.log(`🎯 [extractToolCallHistoryFromLogs] Parsed tools:`, tools);
-
-            if (currentRound && tools.length > 0) {
-              tools.forEach(tool => {
-                if (!currentRound.tools.includes(tool)) {
-                  currentRound.tools.push(tool);
-                  console.log(
-                    `✅ [extractToolCallHistoryFromLogs] Added tool '${tool}' to round ${currentRound.current}`
-                  );
-                }
-              });
-            } else if (!currentRound) {
-              console.warn(`⚠️ [extractToolCallHistoryFromLogs] No current round to add tools to!`);
+          const tools = JSON.parse(list.replace(/'/g, '"'));
+          for (const tool of tools) {
+            if (typeof tool === 'string' && tool && !currentRound.tools.includes(tool)) {
+              currentRound.tools.push(tool);
             }
-          } else {
-            console.warn(`⚠️ [extractToolCallHistoryFromLogs] Could not match tools array pattern in: ${msg}`);
           }
-        } catch (e) {
-          console.error('[extractToolCallHistoryFromLogs] Failed to parse tools from:', msg, e);
+        } catch {
+          // A malformed or truncated record must not invalidate later rounds.
         }
+        continue;
       }
-      // Also check for individual tool execution logs
-      else if (msg.includes('tool(s) executed successfully')) {
-        const countMatch = msg.match(/(\d+) tool\(s\) executed successfully/);
-        if (countMatch) {
-          console.log(
-            `✅ [extractToolCallHistoryFromLogs] ${countMatch[1]} tools executed successfully in round ${currentRoundNumber}`
-          );
-        }
-      }
-      // Track skipped tools
-      else if (msg.includes('Skipping already executed tool:') || msg.includes('Blocking execution of:')) {
-        const toolMatch = msg.match(/(?:Skipping already executed tool:|Blocking execution of:)\s*([^\s,]+)/);
-        if (toolMatch) {
-          toolCallInfo.skippedTools.push(toolMatch[1]);
-          console.log(`🚫 [extractToolCallHistoryFromLogs] Skipped tool: ${toolMatch[1]}`);
-        }
-      }
-      // Track parse results for debugging
-      else if (msg.includes('Parsed tool call result:') || msg.includes('Valid tool call found')) {
+
+      const skipped = msg.match(/(?:Skipping already executed tool:|Blocking execution of:)\s*([^\s,]+)/);
+      if (skipped) {
+        toolCallInfo.skippedTools.push(skipped[1]);
+      } else if (msg.includes('Parsed tool call result:') || msg.includes('Valid tool call found')) {
         toolCallInfo.parseResults.push(msg);
       }
-    });
-
-    console.log('🔍 [extractToolCallHistoryFromLogs] Final extracted rounds:', toolCallInfo.toolCallRounds);
-    console.log(
-      '🔍 [extractToolCallHistoryFromLogs] Tools per round:',
-      toolCallInfo.toolCallRounds.map(r => `Round ${r.current}: [${r.tools.join(', ')}]`)
-    );
+    }
 
     return toolCallInfo;
   }
