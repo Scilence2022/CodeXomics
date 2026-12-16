@@ -1413,7 +1413,7 @@ class GenomeBrowser {
     });
 
     document.getElementById('openSettingsCenterBtn')?.addEventListener('click', () => window.settingsCenter?.open());
-    document.getElementById('benchmarkBtn')?.addEventListener('click', () => this.openBenchmarkInterface());
+    document.getElementById('benchmarkBtn')?.addEventListener('click', () => this.openBenchmarkInterface({ toggle: true }));
   }
 
   showMCPSettingsModal() {
@@ -1497,7 +1497,7 @@ class GenomeBrowser {
     this.dnaMarkerBrowser.open(this.chatManager?.services?.gel?.markerDb);
   }
 
-  async openBenchmarkInterface() {
+  async openBenchmarkInterface(options) {
     try {
       console.log('🧪 Opening Benchmark Interface...');
 
@@ -1505,7 +1505,7 @@ class GenomeBrowser {
       const benchmarkManager = await this.initializeBenchmarkSystemOnDemand();
 
       // Show the benchmark interface
-      await benchmarkManager.showBenchmarkInterface();
+      await benchmarkManager.showBenchmarkInterface(options);
     } catch (error) {
       console.error('❌ Failed to open benchmark interface:', error);
       notify('Failed to open benchmark interface. Please check the console for details.', 'error');

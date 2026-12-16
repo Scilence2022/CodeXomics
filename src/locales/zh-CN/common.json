@@ -123,6 +123,7 @@
     "go": "跳转",
     "annotationReview": "打开注释审核",
     "review": "审核",
+    "toggleBenchmark": "显示或隐藏大语言模型基准测试",
     "openBenchmark": "打开大语言模型基准测试",
     "benchmark": "基准测试",
     "load": "加载文件",

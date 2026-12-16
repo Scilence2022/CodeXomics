@@ -88,18 +88,19 @@ class BenchmarkUI {
   /**
    * Show benchmark interface in main window
    */
-  showBenchmarkInterface() {
+  showBenchmarkInterface({ toggle = false } = {}) {
     try {
       console.log('🎯 Starting benchmark interface display...');
 
-      // CRITICAL FIX: Check if interface already exists
+      const button = document.getElementById('benchmarkBtn');
       const existingInterface = document.getElementById('benchmarkInterface');
       if (existingInterface) {
-        console.log('⚠️ Benchmark interface already exists, focusing existing one');
-        // Focus existing interface and ensure it's visible
-        existingInterface.style.display = 'block';
-        existingInterface.style.visibility = 'visible';
-        existingInterface.style.opacity = '1';
+        // Keep the live panel and its progress listeners attached throughout a run.
+        const hide = toggle && existingInterface.style.display !== 'none';
+        existingInterface.style.setProperty('display', hide ? 'none' : 'block', 'important');
+        button?.setAttribute('aria-expanded', String(!hide));
+        this.updateHeaderStatus();
+        if (toggle) return;
 
         // If collapsed, expand it
         if (existingInterface.classList.contains('collapsed')) {
@@ -115,6 +116,9 @@ class BenchmarkUI {
 
       // Add benchmark interface to body as an overlay
       document.body.appendChild(benchmarkInterface);
+      button?.setAttribute('aria-expanded', 'true');
+      const panelTop = Math.max(20, (button?.getBoundingClientRect().bottom || 0) + 8);
+      benchmarkInterface.style.setProperty('--benchmark-top', panelTop + 'px');
       window.i18nManager?.observeDOM(benchmarkInterface);
       console.log('✅ Benchmark interface added to body');
 
@@ -165,6 +169,7 @@ class BenchmarkUI {
       if (!isVisible) {
         console.warn('⚠️ Interface may not be visible, forcing display');
         benchmarkInterface.style.cssText = `
+                    --benchmark-top: ${panelTop}px;
                     display: block !important;
                     visibility: visible !important;
                     opacity: 1 !important;
@@ -249,7 +254,7 @@ class BenchmarkUI {
                     bottom: 0;
                     background: transparent;
                     z-index: 9999999 !important; /* MAXIMUM z-index to stay above all interface elements */
-                    padding: 20px;
+                    padding: var(--benchmark-top) 20px 20px;
                     display: block !important;
                     visibility: visible !important;
                     pointer-events: none;
@@ -268,7 +273,7 @@ class BenchmarkUI {
                     border: 2px solid rgba(var(--primary-rgb), 0.3);
                     pointer-events: auto;
                     z-index: inherit; /* Inherit high z-index from parent */
-                    max-height: calc(100vh - 40px);
+                    max-height: calc(100vh - var(--benchmark-top) - 20px);
                     display: flex;
                     flex-direction: column;
                 }
@@ -1158,6 +1163,9 @@ class BenchmarkUI {
     const benchmarkInterface = document.getElementById('benchmarkInterface');
     if (benchmarkInterface) {
       benchmarkInterface.remove();
+      const footer = document.getElementById('benchmarkRunStatus');
+      if (footer) footer.hidden = true;
+      document.getElementById('benchmarkBtn')?.setAttribute('aria-expanded', 'false');
     }
 
     // Clean up drag styles
@@ -4532,14 +4540,26 @@ class BenchmarkUI {
     ];
 
     const total = this.getRunTestTotal() || stats.total;
+    const progress = total
+      ? `${stats.completed}/${total} (${Math.round((stats.completed / total) * 100)}%)`
+      : String(stats.completed);
     const loaded = state === 'idle' && stats.completed === 0 ? this.getLoadedTestTotal() : 0;
+
+    const footer = document.getElementById('benchmarkRunStatus');
+    if (footer) {
+      footer.hidden = state === 'idle' || document.getElementById('benchmarkInterface')?.style.display !== 'none';
+      if (!footer.hidden) {
+        const summary = `Benchmark · ${this.message(chips[state].label)} · ${progress} · ✓ ${stats.passed} · ✗ ${stats.failed}`;
+        // The header ticks every second. Only announce changes to the run.
+        if (footer.textContent !== summary) footer.textContent = summary;
+      }
+    }
 
     if (state === 'idle' && stats.completed === 0) {
       // Nothing has run yet, so report what is loaded instead of a 0/0 tally.
       parts.push('<span class="status-loaded"></span>');
     } else {
-      const percent = total ? Math.round((stats.completed / total) * 100) : null;
-      parts.push(`${stats.completed}${total ? `/${total}` : ''}${percent === null ? '' : ` (${percent}%)`}`);
+      parts.push(progress);
       parts.push(`<span class="status-pass">✅ ${stats.passed}</span>`);
       parts.push(`<span class="status-fail">❌ ${stats.failed}</span>`);
       if (this.startTime) parts.push(`⏱ ${this.formatElapsed(Date.now() - this.startTime)}`);

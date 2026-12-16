@@ -558,10 +558,12 @@
 
           <button
             id="benchmarkBtn"
+            aria-controls="benchmarkInterface"
+            aria-expanded="false"
             class="btn btn-secondary"
             type="button"
-            title="Open LLM Benchmark"
-            data-i18n-title="common:workspace.openBenchmark"
+            title="Toggle LLM Benchmark"
+            data-i18n-title="common:workspace.toggleBenchmark"
             data-i18n="common:workspace.benchmark"
           >
             <i class="fas fa-vial" aria-hidden="true"></i>
@@ -3079,6 +3081,7 @@
           <span id="statusText" data-i18n-copy>Ready</span>
         </div>
         <div class="status-center">
+          <span id="benchmarkRunStatus" role="status" hidden></span>
           <!-- Cursor system removed: placeholder retained for layout stability -->
           <span id="cursorStatus" style="display: none"></span>
         </div>
