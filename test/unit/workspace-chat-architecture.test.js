@@ -381,25 +381,30 @@ describe('ipc-workspace-chat handlers', () => {
     }
   });
 
-  it('relays benchmark frames to the originating workspace only and retains the final frame', () => {
+  it('relays benchmark frames to the originating workspace only and retains the final frame', async () => {
     const handlers = new Map();
     const origin = fakeWindow().webContents;
     const unrelated = fakeWindow().webContents;
     const chat = fakeWindow().webContents;
     const workspace = { chatView: { webContents: chat } };
-    vi.spyOn(workspaceHostManager, 'getAllViewHandles').mockReturnValue([{ windowId: 'bench', webContents: origin }]);
+    vi.spyOn(workspaceHostManager, 'getAllViewHandles').mockReturnValue([
+      { windowId: 'bench', webContents: origin, genomeName: 'ECOLI.gbk' },
+    ]);
     vi.spyOn(workspaceHostManager, 'getWorkspaceForWindowId').mockReturnValue(workspace);
     vi.spyOn(workspaceHostManager, 'getWorkspaceForChatWebContents').mockImplementation(sender => {
       return sender === chat ? workspace : null;
     });
     const show = vi.spyOn(workspaceHostManager, 'setWorkspaceChatVisible').mockImplementation(() => {});
+    const toolGateway = { execute: vi.fn().mockResolvedValue({ ok: true }) };
     registerWorkspaceChatIpcHandlers({
       ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
       sessionStore: {},
+      toolGateway,
     });
 
     const publish = handlers.get('workspace-chat:benchmark-display');
     const read = handlers.get('workspace-chat:get-benchmark-display');
+    const executeTool = handlers.get('workspace-chat:execute-tool');
     publish({ sender: unrelated }, { phase: 'start', html: '' });
     expect(chat.send).not.toHaveBeenCalled();
     publish({ sender: origin }, { phase: 'start', html: '' });
@@ -409,13 +414,54 @@ describe('ipc-workspace-chat handlers', () => {
       run: 1,
       active: true,
       html: '<div>Running a test</div>',
+      windowId: 'bench',
+      genomeName: 'ECOLI.gbk',
     });
     expect(read({ sender: unrelated })).toBeUndefined();
 
+    // Mutating tool on the tab running an active benchmark is blocked.
+    const blockedOnBenchmarkTab = await executeTool(
+      { sender: chat },
+      { toolName: 'create_annotation', parameters: { name: 'x' }, windowId: 'bench' }
+    );
+    expect(blockedOnBenchmarkTab.success).toBe(false);
+    expect(blockedOnBenchmarkTab.error).toMatch(/Benchmark safety guard/);
+    expect(toolGateway.execute).not.toHaveBeenCalled();
+
+    // Read-only tools, benchmark control tools, and mutating tools on other tabs remain allowed.
+    const readOnBenchmarkTab = await executeTool(
+      { sender: chat },
+      { toolName: 'get_genome_info', parameters: {}, windowId: 'bench' }
+    );
+    expect(readOnBenchmarkTab.success).toBe(true);
+    const stopBenchmarkCall = await executeTool(
+      { sender: chat },
+      { toolName: 'stop_benchmark', parameters: {}, windowId: 'bench' }
+    );
+    expect(stopBenchmarkCall.success).toBe(true);
+    const mutateOtherTab = await executeTool(
+      { sender: chat },
+      { toolName: 'create_annotation', parameters: { name: 'x' }, windowId: 'other_tab' }
+    );
+    expect(mutateOtherTab.success).toBe(true);
+
     publish({ sender: origin }, { phase: 'finish', html: '<div>Test complete</div>' });
     publish({ sender: origin }, { phase: 'update', html: 'Late update' });
-    expect(read({ sender: chat })).toEqual({ run: 1, active: false, html: '<div>Test complete</div>' });
+    expect(read({ sender: chat })).toEqual({
+      run: 1,
+      active: false,
+      html: '<div>Test complete</div>',
+      windowId: 'bench',
+      genomeName: 'ECOLI.gbk',
+    });
     expect(origin.listenerCount('destroyed')).toBe(0);
+
+    // Once benchmark finishes, mutating tools on that tab are allowed again.
+    const mutateAfterFinish = await executeTool(
+      { sender: chat },
+      { toolName: 'create_annotation', parameters: { name: 'y' }, windowId: 'bench' }
+    );
+    expect(mutateAfterFinish.success).toBe(true);
   });
 
   it('enforces cross-genome mutation safety while allowing read-only tools and fan-out', async () => {
@@ -651,29 +697,81 @@ describe('workspace-chat.html end-to-end renderer boot', () => {
     const [, renderBenchmark] = win.ipcRenderer.on.mock.calls.find(
       ([channel]) => channel === 'workspace-chat:benchmark-display'
     );
-    renderBenchmark({}, { run: 1, active: true, html: '<div>Test running<img src=x onerror="alert(1)"></div>' });
+    const chatPanel = win.document.getElementById('llmChatPanel');
+    const switcher = win.document.getElementById('workspaceViewSwitcher');
     const benchmark = win.document.querySelector('.workspace-benchmark-display');
-    expect(benchmark.open).toBe(true);
+    const chatTab = switcher.querySelector('[data-workspace-view-tab="chat"]');
+    const benchmarkTab = switcher.querySelector('[data-workspace-view-tab="benchmark"]');
+    const notice = win.document.querySelector('.workspace-benchmark-chat-notice');
+    const analyzeBtn = benchmark.querySelector('[data-action="analyze-in-chat"]');
+    const dismissBtn = switcher.querySelector('.workspace-benchmark-dismiss-btn');
+
+    // View switcher stays hidden until a benchmark frame arrives.
+    expect(switcher.hidden).toBe(true);
+    expect(chatPanel.dataset.workspaceView).toBe('chat');
+
+    renderBenchmark(
+      {},
+      {
+        run: 1,
+        active: true,
+        windowId: 'win_2',
+        genomeName: 'E_coli_K12.gbk',
+        html: '<div>Test running<img src=x onerror="alert(1)"></div>',
+      }
+    );
+    expect(switcher.hidden).toBe(false);
+    expect(chatPanel.dataset.workspaceView).toBe('benchmark');
+    expect(benchmark.hidden).toBe(false);
+    expect(benchmark.textContent).toContain('Isolated context · E_coli_K12.gbk');
     expect(benchmark.textContent).toContain('Test running');
     expect(benchmark.querySelector('img')).toBeNull();
     expect(win.document.getElementById('chatMessages').textContent).not.toContain('Test running');
+    expect(analyzeBtn.hidden).toBe(true);
+    expect(dismissBtn.hidden).toBe(true);
+
+    // Switching back to Chat during an active benchmark shows the isolation notice and stays in Chat on updates.
+    chatTab.click();
+    expect(chatPanel.dataset.workspaceView).toBe('chat');
+    expect(benchmark.hidden).toBe(true);
+    expect(notice.hidden).toBe(false);
+    expect(notice.textContent).toContain('E_coli_K12.gbk');
+
     const streamFrame = token =>
       `<div class="message">Prompt</div><div class="message"><details><summary>Round</summary>${token}</details></div>`;
-    renderBenchmark({}, { run: 1, active: true, html: streamFrame('First') });
+    renderBenchmark({}, { run: 1, active: true, genomeName: 'E_coli_K12.gbk', html: streamFrame('First') });
+    expect(chatPanel.dataset.workspaceView).toBe('chat');
+    benchmarkTab.click();
+    expect(chatPanel.dataset.workspaceView).toBe('benchmark');
+    expect(notice.hidden).toBe(true);
+
     const prompt = benchmark.querySelector('.message');
     const round = benchmark.querySelector('details');
     round.open = true;
-    renderBenchmark({}, { run: 1, active: true, html: streamFrame('First token') });
+    renderBenchmark({}, { run: 1, active: true, genomeName: 'E_coli_K12.gbk', html: streamFrame('First token') });
     expect(benchmark.querySelector('.message')).toBe(prompt);
     expect(benchmark.querySelector('details')).toBe(round);
     expect(round.open).toBe(true);
     expect(round.textContent).toContain('First token');
-    renderBenchmark({}, { run: 2, active: true, html: streamFrame('Next run') });
+    renderBenchmark({}, { run: 2, active: true, genomeName: 'E_coli_K12.gbk', html: streamFrame('Next run') });
     expect(benchmark.querySelector('details').open).toBe(false);
 
-    renderBenchmark({}, { run: 2, active: false, html: '<div>Test complete</div>' });
+    renderBenchmark({}, { run: 2, active: false, genomeName: 'E_coli_K12.gbk', html: '<div>Test complete</div>' });
     expect(benchmark.querySelector('.message')).toBeNull();
     expect(benchmark.textContent).toContain('Test complete');
+    expect(analyzeBtn.hidden).toBe(false);
+    expect(dismissBtn.hidden).toBe(false);
+
+    // Clicking "Analyze in Chat" switches back to Chat and pre-fills the prompt.
+    analyzeBtn.click();
+    expect(chatPanel.dataset.workspaceView).toBe('chat');
+    expect(win.document.getElementById('chatInput').value).toContain('benchmark results');
+    win.document.getElementById('chatInput').value = '';
+
+    // Dismissing a completed benchmark hides the switcher and returns to normal Chat.
+    dismissBtn.click();
+    expect(switcher.hidden).toBe(true);
+    expect(chatPanel.dataset.workspaceView).toBe('chat');
 
     // Workspace Chat has no genome-window services. Exercise the full dispatcher.
     expect(win.FileOperationService).toBeUndefined();
