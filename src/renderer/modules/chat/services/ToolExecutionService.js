@@ -99,7 +99,9 @@ class ToolExecutionService {
           tool: toolName,
           callOnly: true,
           executed: false,
-          message: `Recorded call to '${toolName}' without executing it (call-only mode).`,
+          message:
+            `Recorded call to '${toolName}' without executing it (call-only mode). ` +
+            'Recording is the expected outcome. Continue only with steps you have yet to submit.',
         };
         if (callOnlyId) tracker?.recordExecutionSuccess?.(callOnlyId, callOnlyResult);
         return callOnlyResult;
@@ -296,8 +298,14 @@ class ToolExecutionService {
       }
 
       // 2. Annotation Services
+      // Only the local benchmark turn uses the disposable proposal ledger.
+      // Review UI and external callers retain the genome's real service.
+      const fixture =
+        this.chatManager.benchmarkAutomationActive === true && !options.executionContext
+          ? this.chatManager.benchmarkAnnotationService
+          : null;
       const annotationService =
-        this.chatManager.services?.annotation || new window.AnnotationService(this.app, this.chatManager);
+        fixture || this.chatManager.services?.annotation || new window.AnnotationService(this.app, this.chatManager);
       if (typeof annotationService[this._toCamelCase(toolName)] === 'function') {
         return await annotationService[this._toCamelCase(toolName)](parameters);
       }
@@ -637,6 +645,11 @@ class ToolExecutionService {
   // Extract positional arguments for MicrobeGenomicsFunctions static methods
   // These methods expect individual args, not a params object
   _extractMGFArgs(toolName, parameters) {
+    if (toolName === 'calculate_molecular_weight') {
+      const { sequence, dna, dna_sequence, protein, protein_sequence, type } = parameters || {};
+      return [sequence || dna || dna_sequence || protein || protein_sequence, type || 'auto'];
+    }
+
     if (toolName === 'translate_dna' && parameters) {
       const seq = parameters.dna || parameters.sequence || parameters.dna_sequence;
       if (typeof seq === 'string') {
@@ -679,7 +692,6 @@ class ToolExecutionService {
       calculate_entropy: ['sequence', 'dna', 'dna_sequence'],
       calc_region_gc: ['chromosome', 'start', 'end'],
       calculate_melting_temp: ['dna', 'sequence', 'dna_sequence'],
-      calculate_molecular_weight: ['dna', 'sequence', 'dna_sequence', 'type'],
       analyze_codon_usage: ['dna', 'sequence', 'dna_sequence'],
       predict_promoter: ['seq', 'sequence'],
       predict_rbs: ['seq', 'sequence'],

@@ -1584,7 +1584,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         category: 'file_operations',
         complexity: 'complex',
         evaluation: 'automatic',
-        instruction: `Open a 1% gel with a 900 bp sample, then save one unobstructed PNG of the visible genome tracks to ${this.buildFilePath('exported_files/benchmark_tracks_clean.png')} while the gel stays open, then close just that gel window.`,
+        instruction: `Open a 1% gel with a 900 bp sample, then save one unobstructed PNG of the visible genome-track viewport only (visible capture mode) to ${this.buildFilePath('exported_files/benchmark_tracks_clean.png')} while the gel stays open, then close just that gel window.`,
         setup: context => this.preserveGelWindows(context),
         expectedResult: {
           tool_sequence: ['simulate_gel_electrophoresis', 'capture_snapshot', 'toggle_gel_electrophoresis'],

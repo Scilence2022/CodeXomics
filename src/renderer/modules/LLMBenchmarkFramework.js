@@ -931,6 +931,7 @@ class LLMBenchmarkFramework {
       if (
         options.stopOnError === true &&
         testResult.status !== 'cancelled' &&
+        testResult.status !== 'skipped' &&
         (!testResult.success || testResult.status === 'error')
       ) {
         this._stoppedOnError = true;
@@ -1200,9 +1201,6 @@ class LLMBenchmarkFramework {
     }
 
     const startTime = Date.now();
-    this.currentTest = test;
-    const execution = { controller: new AbortController(), conversation: null };
-    this._currentExecution = execution;
 
     const result = {
       testId: test.id,
@@ -1224,6 +1222,15 @@ class LLMBenchmarkFramework {
       actualResult: null,
       metrics: {},
     };
+
+    const skipReason = test.skipReason?.(this.chatManager);
+    if (skipReason) {
+      return { ...result, status: 'skipped', endTime: startTime, duration: 0, warnings: [skipReason] };
+    }
+
+    this.currentTest = test;
+    const execution = { controller: new AbortController(), conversation: null };
+    this._currentExecution = execution;
 
     try {
       // Determine timeout based on configuration
@@ -1266,6 +1273,11 @@ class LLMBenchmarkFramework {
         testResult = await executeTestWithProgress();
       } else {
         // Automated tests have timeout and honour user stop abort
+        // A suspended renderer can resume with time still left on its
+        // monotonic timer. Recheck wall time on wake and before scoring.
+        const deadline = startTime + Number(timeoutMs);
+        const timeoutError = () => new Error(`Test timeout after ${timeoutMs}ms`);
+        let wakeCheck;
         let timer;
         let onAbort;
         try {
@@ -1284,11 +1296,16 @@ class LLMBenchmarkFramework {
           testResult = await Promise.race([
             executeTestWithProgress(),
             new Promise((_, reject) => {
-              timer = setTimeout(() => reject(new Error(`Test timeout after ${timeoutMs}ms`)), timeoutMs);
+              timer = setTimeout(() => reject(timeoutError()), Math.max(0, deadline - Date.now()));
+              wakeCheck = setInterval(() => {
+                if (Date.now() >= deadline) reject(timeoutError());
+              }, 1000);
             }),
             abortPromise,
           ]);
+          if (Date.now() >= deadline) throw timeoutError();
         } finally {
+          clearInterval(wakeCheck);
           clearTimeout(timer);
           if (onAbort) {
             execution.controller.signal.removeEventListener('abort', onAbort);
@@ -6389,6 +6406,7 @@ class LLMBenchmarkFramework {
     const elapsedMs = Number.isFinite(executionData?.startTime) ? now - executionData.startTime : null;
     const executions = (toolResults || []).map(execution => {
       const exec = execution.execution || execution;
+      const resultEvidence = this.strictAutomaticEvaluator?.getResultEvidence(test, exec);
       const preview =
         typeof exec.result === 'string'
           ? exec.result.substring(0, 200)
@@ -6405,6 +6423,8 @@ class LLMBenchmarkFramework {
         id: exec.id ?? exec.executionId ?? null,
         call_id: exec.call_id ?? exec.tool_call_id ?? null,
         tool_call_id: exec.tool_call_id ?? exec.call_id ?? null,
+        ...(resultEvidence && { resultEvidence }),
+        ...(exec.resolvedParameters && { resolvedParameters: exec.resolvedParameters }),
         resultPreview: preview,
       };
     });
@@ -6415,7 +6435,7 @@ class LLMBenchmarkFramework {
       testName: test.name,
       request: {
         instruction: test.instruction,
-        requestId: `partial_${test.id}_${Date.now()}`,
+        requestId: executionData?.requestId || `partial_${test.id}_${Date.now()}`,
         recovered: true,
         recoveryReason: 'timeout_partial_execution',
       },

@@ -559,6 +559,19 @@ describe('AutomaticComplexSuite golden paths', () => {
     ).toEqual({ protein: 'MTM' });
   });
 
+  it('binds the molecular weight input to the translated protein with an optional terminal stop', () => {
+    const compare = sequence =>
+      evaluator.compareParameters(
+        { protein: sequence, type: 'protein' },
+        { sequence: '{translate_dna.protein}', type: 'protein' },
+        'calculate_molecular_weight',
+        () => 'MTM*'
+      );
+    expect(compare('MTM').match).toBe(true);
+    expect(compare('M*TM').match).toBe(false);
+    expect(compare('MT').match).toBe(false);
+  });
+
   it('scores an ideal run as a success for every test', async () => {
     const failures = [];
 

@@ -1808,17 +1808,18 @@ class ProteinService {
       if (!term) throw new Error('search_term is required');
 
       let searchUrl = `https://www.ebi.ac.uk/interpro/api/entry/interpro/?search=${encodeURIComponent(term)}`;
-      if (entry_type) searchUrl += `&type=${encodeURIComponent(entry_type.toLowerCase())}`;
+      const entryType = entry_type?.toLowerCase();
+      if (entryType && entryType !== 'all') searchUrl += `&type=${encodeURIComponent(entryType)}`;
       searchUrl += `&page_size=${max_results}`;
 
       console.log(`[ProteinService] searchInterproEntry: ${searchUrl}`);
-      const response = await fetch(searchUrl);
+      const response = await this.fetchBounded(searchUrl, { label: 'InterPro entry search' });
 
       if (!response.ok) {
         throw new Error(`InterPro API error: ${response.status} ${response.statusText}`);
       }
 
-      const data = await response.json();
+      const data = response.status === 204 ? {} : JSON.parse(response.body);
 
       const results = (data.results || []).map(entry => ({
         interproId: entry.metadata?.accession || entry.accession,
@@ -1836,6 +1837,7 @@ class ProteinService {
         results: results,
       };
     } catch (error) {
+      if (error.name === 'AbortError') throw error;
       console.error('searchInterproEntry error:', error);
       return { success: false, tool: 'search_interpro_entry', error: error.message };
     }

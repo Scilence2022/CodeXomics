@@ -3897,6 +3897,7 @@ class ChatManager {
 
     // Initialize execution tracking for benchmark integration
     const executionData = {
+      requestId: this.conversationState.currentRequestId,
       functionCalls: [],
       toolResults: [],
       rounds: 0,
@@ -4609,7 +4610,10 @@ class ChatManager {
               }));
 
               // ENHANCED: Check for simple task completion after successful tool execution
+              // A recording receipt proves submission only. Let the provider
+              // inspect its arguments and finish the turn through normal replay.
               const shouldTerminateEarly =
+                (this.benchmarkAutomationActive !== true || !this.callOnlyTools?.size) &&
                 (!needsLocalizedReply || currentRound === maxRounds) &&
                 this.hasSuccessfulExecutionForRequest(toolExecutionState) &&
                 this.shouldTerminateAfterToolExecution(toolsToExecute, successfulResults, message);
@@ -5738,8 +5742,8 @@ class ChatManager {
     return chatModules.ToolCallReview.shouldRecoverBeforeToolExecution(responseAnalysis);
   }
 
-  isReadOnlyToolForInformationalRequest(toolName) {
-    return chatModules.ToolCallReview.isReadOnlyToolForInformationalRequest(this, toolName);
+  isReadOnlyToolForInformationalRequest(toolName, parameters) {
+    return chatModules.ToolCallReview.isReadOnlyToolForInformationalRequest(this, toolName, parameters);
   }
 
   isRetrievalOnlyToolName(toolName) {

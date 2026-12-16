@@ -541,7 +541,14 @@ class StrictAutomaticEvaluator {
         return sizes !== undefined && this.valuesMatch(sizes, value);
       }
       if (typeof value === 'string' && /(?:sequence|dna|protein)$/i.test(context.parameterKey || '')) {
-        return typeof actual === 'string' && actual.replace(/\s/g, '').toUpperCase() === value.toUpperCase();
+        if (typeof actual !== 'string') return false;
+        const observed = actual.replace(/\s/g, '').toUpperCase();
+        const expected = value.toUpperCase();
+        if (context.toolName === 'calculate_molecular_weight' && context.sequenceType === 'protein') {
+          // A terminal stop is not a residue and contributes zero mass.
+          return observed.replace(/\*$/, '') === expected.replace(/\*$/, '');
+        }
+        return observed === expected;
       }
       return Object.is(actual, value);
     }
@@ -889,6 +896,7 @@ class StrictAutomaticEvaluator {
       const valueMatches = this.valuesMatch(actualCandidate.value, expectedValue, {
         toolName,
         parameterKey: expectedKey,
+        sequenceType: actual.type,
         resolveReference,
       });
       if (!valueMatches) {
@@ -1549,6 +1557,15 @@ class StrictAutomaticEvaluator {
   }
 
   evaluate(test, testResult) {
+    // Matching helpers use the evaluator's mode too. A local mode override
+    // alone still permits completion-only aliases and extra read-only calls.
+    if (test.assertCallOnly === true && this.completionMode) {
+      return new StrictAutomaticEvaluator({
+        assessmentMode: 'contract',
+        validateToolCall: this.validateToolCall,
+        parameterAliases: this.parameterAliases,
+      }).evaluate(test, testResult);
+    }
     const maxScore = test.maxScore || (test.complexity === 'complex' ? 10 : 5);
     const assessmentMode = test.assertCallOnly === true ? 'contract' : this.assessmentMode;
     const executionRequired =
