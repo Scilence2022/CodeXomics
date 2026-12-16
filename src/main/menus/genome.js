@@ -555,7 +555,7 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
         },
       ],
     },
-    { label: 'Actions', submenu: buildActionReferenceMenu(deps) },
+    { label: 'Molecular Actions', submenu: buildActionReferenceMenu(deps) },
     {
       label: 'Tools',
       submenu: [

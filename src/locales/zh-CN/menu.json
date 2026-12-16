@@ -151,7 +151,6 @@
   },
   "genomeLabels": {
     "About CodeXomics": "关于 CodeXomics",
-    "Actions": "操作",
     "Actual Size": "实际大小",
     "Agent Settings": "智能体设置",
     "Anneal Oligos…": "寡核苷酸退火…",
@@ -223,6 +222,7 @@
     "Make RNA…": "生成 RNA…",
     "Manage Session Checkpoints": "管理会话检查点",
     "Minimize": "最小化",
+    "Molecular Actions": "分子操作",
     "Mutagenesis…": "诱变…",
     "NEBuilder® HiFi DNA Assembly…": "NEBuilder 高保真 DNA 组装…",
     "New Project": "新建项目",

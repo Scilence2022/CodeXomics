@@ -1748,7 +1748,7 @@ function createActionReference() {
         dialog.innerHTML = `
           <div class="modal-content resizable">
             <header class="modal-header">
-              <h3 id="actionReferenceTitle" data-i18n-copy><i class="fas fa-flask" aria-hidden="true"></i> Actions</h3>
+              <h3 id="actionReferenceTitle" data-i18n-copy><i class="fas fa-flask" aria-hidden="true"></i> Molecular Actions</h3>
               <button type="button" class="modal-close" aria-label="Close Actions" data-i18n-copy-attrs="aria-label">&times;</button>
             </header>
             <div class="action-reference-layout">

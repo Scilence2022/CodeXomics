@@ -151,7 +151,7 @@ describe('Actions reference', () => {
   it('routes every native menu entry to its own topic', () => {
     const sendToCurrentMainWindow = vi.fn();
     const menu = buildMenu([], { sendToCurrentMainWindow }, { buildRecentProjectsSubmenu: () => [] });
-    const items = menu.find(item => item.label === 'Actions').submenu.filter(item => item.click);
+    const items = menu.find(item => item.label === 'Molecular Actions').submenu.filter(item => item.click);
     expect(items).toHaveLength(17);
     expect(new Set(topics.map(topic => topic.id)).size).toBe(17);
     items.forEach(item => item.click());
@@ -541,8 +541,8 @@ describe('Actions interface language adherence', () => {
   it('keeps every authored Actions string translatable through the ui catalog', () => {
     const missing = collectAuthoredCopy().filter(text => !Object.hasOwn(zhUi, text));
     expect(missing).toEqual([]);
-    expect(zhUi['Actions']).toBeTruthy();
-    expect(zhMenu['Actions']).toBeTruthy();
+    expect(zhUi['Molecular Actions']).toBeTruthy();
+    expect(zhMenu['Molecular Actions']).toBeTruthy();
     expect(zhMenu['Read-only views, reference and reports']).toBeTruthy();
     for (const topic of topics) {
       expect(zhMenu[topic.title + '…']).toBe(topic.zh + '…');
