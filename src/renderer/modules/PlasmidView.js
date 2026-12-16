@@ -2838,31 +2838,61 @@ class PlasmidView {
     const ty = ux;
 
     if (style === 'pill') {
-      const stemLen = 10 + scale * 10 + slot * 20;
-      const inner = this.engine.polarToCartesian(cx, cy, r - 4, angle);
-      const tip = this.engine.polarToCartesian(cx, cy, r + stemLen, angle);
+      const stemLen = 9 + scale * 7 + slot * 18;
       const base = this.engine.polarToCartesian(cx, cy, r, angle);
+      const tip = this.engine.polarToCartesian(cx, cy, r + stemLen, angle);
+
+      const pillHeight = 13.5 + scale * 2;
+      const textWidth = badgeText.length * 4.7 + 12;
+      const pillWidth = Math.max(textWidth, 34 + scale * 28);
+      const pillCx = tip.x + ux * (pillWidth / 2);
+      const pillCy = tip.y + uy * (pillHeight / 2);
+      const pillX = pillCx - pillWidth / 2;
+      const pillY = pillCy - pillHeight / 2;
+      const pillR = pillHeight / 2;
 
       const pin = this.root.createElementNS(ns, 'line');
       pin.setAttribute('class', `plasmid-queued-action-pin is-${kind}`);
-      pin.setAttribute('x1', fmt(inner.x));
-      pin.setAttribute('y1', fmt(inner.y));
-      pin.setAttribute('x2', fmt(tip.x));
-      pin.setAttribute('y2', fmt(tip.y));
+      pin.setAttribute('x1', fmt(base.x));
+      pin.setAttribute('y1', fmt(base.y));
+      pin.setAttribute('x2', fmt(pillCx));
+      pin.setAttribute('y2', fmt(pillCy));
 
       const anchor = this.root.createElementNS(ns, 'circle');
       anchor.setAttribute('class', `plasmid-queued-action-anchor is-${kind}`);
       anchor.setAttribute('cx', fmt(base.x));
       anchor.setAttribute('cy', fmt(base.y));
-      anchor.setAttribute('r', '2.4');
+      anchor.setAttribute('r', '2.1');
 
-      const pillHeight = 14 + scale * 3;
-      const textWidth = badgeText.length * 5.2 + 12;
-      const pillWidth = Math.max(textWidth, 34 + scale * 32);
-      const pillCx = tip.x + ux * (pillWidth / 2 + 2);
-      const pillCy = tip.y + uy * (pillHeight / 2 + 2);
-      const pillX = pillCx - pillWidth / 2;
-      const pillY = pillCy - pillHeight / 2;
+      const clipId = `plasmidPillClip-${g.dataset.actionOrder || slot}`;
+      const clipPath = this.root.createElementNS(ns, 'clipPath');
+      clipPath.setAttribute('id', clipId);
+      const clipRect = this.root.createElementNS(ns, 'rect');
+      clipRect.setAttribute('x', fmt(pillX));
+      clipRect.setAttribute('y', fmt(pillY));
+      clipRect.setAttribute('width', fmt(pillWidth));
+      clipRect.setAttribute('height', fmt(pillHeight));
+      clipRect.setAttribute('rx', fmt(pillR));
+      clipRect.setAttribute('ry', fmt(pillR));
+      clipPath.append(clipRect);
+
+      const pillBg = this.root.createElementNS(ns, 'rect');
+      pillBg.setAttribute('class', `plasmid-queued-action-pill-bg is-${kind}`);
+      pillBg.setAttribute('x', fmt(pillX));
+      pillBg.setAttribute('y', fmt(pillY));
+      pillBg.setAttribute('width', fmt(pillWidth));
+      pillBg.setAttribute('height', fmt(pillHeight));
+      pillBg.setAttribute('rx', fmt(pillR));
+      pillBg.setAttribute('ry', fmt(pillR));
+
+      const meterW = Math.max(4, pillWidth * (0.14 + 0.86 * scale));
+      const meter = this.root.createElementNS(ns, 'rect');
+      meter.setAttribute('class', `plasmid-queued-action-pill-meter is-${kind}`);
+      meter.setAttribute('clip-path', `url(#${clipId})`);
+      meter.setAttribute('x', fmt(pillX));
+      meter.setAttribute('y', fmt(pillY));
+      meter.setAttribute('width', fmt(meterW));
+      meter.setAttribute('height', fmt(pillHeight));
 
       const pill = this.root.createElementNS(ns, 'rect');
       pill.setAttribute('class', `plasmid-queued-action-pill is-${kind}`);
@@ -2870,51 +2900,43 @@ class PlasmidView {
       pill.setAttribute('y', fmt(pillY));
       pill.setAttribute('width', fmt(pillWidth));
       pill.setAttribute('height', fmt(pillHeight));
-      pill.setAttribute('rx', fmt(pillHeight / 2));
-      pill.setAttribute('ry', fmt(pillHeight / 2));
-
-      const meterPad = 6;
-      const meterMaxW = Math.max(4, pillWidth - meterPad * 2);
-      const meterW = Math.max(4, meterMaxW * Math.max(0.12, scale));
-      const meter = this.root.createElementNS(ns, 'rect');
-      meter.setAttribute('class', `plasmid-queued-action-pill-meter is-${kind}`);
-      meter.setAttribute('x', fmt(pillX + meterPad));
-      meter.setAttribute('y', fmt(pillY + pillHeight - 3.2));
-      meter.setAttribute('width', fmt(meterW));
-      meter.setAttribute('height', '1.8');
-      meter.setAttribute('rx', '0.9');
+      pill.setAttribute('rx', fmt(pillR));
+      pill.setAttribute('ry', fmt(pillR));
 
       const text = this.root.createElementNS(ns, 'text');
       text.setAttribute('class', `plasmid-queued-action-pill-text is-${kind}`);
       text.setAttribute('x', fmt(pillCx));
-      text.setAttribute('y', fmt(pillCy - 0.5));
+      text.setAttribute('y', fmt(pillCy));
       text.setAttribute('text-anchor', 'middle');
       text.setAttribute('dominant-baseline', 'central');
       text.textContent = badgeText;
 
-      g.append(pin, anchor, pill, meter, text);
+      g.append(clipPath, pin, anchor, pillBg, meter, pill, text);
       return;
     }
 
-    // Default: outward insertion loop / bulge scaled by inserted fragment length
-    const baseR = r + slot * 14;
-    const inner = this.engine.polarToCartesian(cx, cy, r - 4, angle);
+    // Default: refined outward omega insertion loop scaled by inserted fragment length
+    const baseR = r + slot * 12;
+    const backbonePt = this.engine.polarToCartesian(cx, cy, r, angle);
     const base = this.engine.polarToCartesian(cx, cy, baseR, angle);
-    const loopHeight = 14 + scale * 24;
-    const loopHalfW = 6 + scale * 16;
+    const loopHeight = 11 + scale * 17;
+    const loopHalfW = 5 + scale * 10;
 
     const pt = (dr, dt) => `${fmt(base.x + ux * dr + tx * dt)},${fmt(base.y + uy * dr + ty * dt)}`;
     const loopD =
       `M ${fmt(base.x)},${fmt(base.y)} ` +
-      `C ${pt(loopHeight * 0.35, -loopHalfW * 1.15)} ${pt(loopHeight, -loopHalfW * 0.85)} ${pt(loopHeight, 0)} ` +
-      `C ${pt(loopHeight, loopHalfW * 0.85)} ${pt(loopHeight * 0.35, loopHalfW * 1.15)} ${fmt(base.x)},${fmt(base.y)} Z`;
+      `C ${pt(loopHeight * 0.18, -loopHalfW * 0.55)} ${pt(loopHeight * 0.92, -loopHalfW * 1.12)} ${pt(loopHeight, 0)} ` +
+      `C ${pt(loopHeight * 0.92, loopHalfW * 1.12)} ${pt(loopHeight * 0.18, loopHalfW * 0.55)} ${fmt(base.x)},${fmt(base.y)} Z`;
 
-    const tick = this.root.createElementNS(ns, 'line');
-    tick.setAttribute('class', `plasmid-queued-action-pin is-${kind}`);
-    tick.setAttribute('x1', fmt(inner.x));
-    tick.setAttribute('y1', fmt(inner.y));
-    tick.setAttribute('x2', fmt(base.x));
-    tick.setAttribute('y2', fmt(base.y));
+    if (slot > 0) {
+      const stem = this.root.createElementNS(ns, 'line');
+      stem.setAttribute('class', `plasmid-queued-action-pin is-${kind}`);
+      stem.setAttribute('x1', fmt(backbonePt.x));
+      stem.setAttribute('y1', fmt(backbonePt.y));
+      stem.setAttribute('x2', fmt(base.x));
+      stem.setAttribute('y2', fmt(base.y));
+      g.append(stem);
+    }
 
     const loop = this.root.createElementNS(ns, 'path');
     loop.setAttribute('class', `plasmid-queued-action-loop is-${kind}`);
@@ -2924,11 +2946,11 @@ class PlasmidView {
 
     const anchor = this.root.createElementNS(ns, 'circle');
     anchor.setAttribute('class', `plasmid-queued-action-anchor is-${kind}`);
-    anchor.setAttribute('cx', fmt(base.x));
-    anchor.setAttribute('cy', fmt(base.y));
-    anchor.setAttribute('r', '2.2');
+    anchor.setAttribute('cx', fmt(backbonePt.x));
+    anchor.setAttribute('cy', fmt(backbonePt.y));
+    anchor.setAttribute('r', '2.1');
 
-    const labelPos = this.engine.polarToCartesian(cx, cy, baseR + loopHeight + 8, angle);
+    const labelPos = this.engine.polarToCartesian(cx, cy, baseR + loopHeight + 6, angle);
     const labelEl = this.root.createElementNS(ns, 'text');
     labelEl.setAttribute('class', `plasmid-queued-action-label is-${kind}`);
     labelEl.setAttribute('x', fmt(labelPos.x));
@@ -2938,7 +2960,7 @@ class PlasmidView {
     labelEl.setAttribute('dominant-baseline', 'central');
     labelEl.textContent = badgeText;
 
-    g.append(tick, loop, anchor, labelEl);
+    g.append(loop, anchor, labelEl);
   }
 
   renderQueuedActions() {
