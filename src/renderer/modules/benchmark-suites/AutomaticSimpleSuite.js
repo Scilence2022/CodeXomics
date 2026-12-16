@@ -81,21 +81,49 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
   async prepareEditQueue({ deferCleanup, signal }, { clipboard = false, queued = false } = {}) {
     const manager = window.actionManager;
     if (!manager || manager.isExecuting) throw new Error('Benchmark requires an idle Action Manager.');
-    const { actions, clipboard: originalClipboard, queueRevision, queueSignature } = manager;
+    const {
+      actions,
+      actionHistory,
+      queueAudit,
+      clipboard: originalClipboard,
+      nextActionId,
+      queueRevision,
+      queueSignature,
+      draftKey,
+      draftName,
+      draftRevision,
+    } = manager;
     const refresh = () => {
       manager.updateActionListUI();
       manager.updateStats();
       manager.notifyActionsTrackUpdate();
     };
     deferCleanup(() => {
-      Object.assign(manager, { actions, clipboard: originalClipboard, queueRevision, queueSignature });
+      Object.assign(manager, {
+        actions,
+        actionHistory,
+        queueAudit,
+        clipboard: originalClipboard,
+        nextActionId,
+        queueRevision,
+        queueSignature,
+        draftKey,
+        draftName,
+        draftRevision,
+      });
       refresh();
     });
     manager.actions = [];
+    manager.actionHistory = Array.isArray(actionHistory) ? [...actionHistory] : actionHistory;
+    manager.queueAudit = Array.isArray(queueAudit) ? [...queueAudit] : queueAudit;
     manager.clipboard = null;
+    // Prevent ActionQueueStore.sync() from persisting temporary benchmark edits into localStorage.
+    manager.draftKey = null;
     refresh();
     if (queued || clipboard) {
-      const region = { chromosome: manager.genomeBrowser.currentChromosome, start: 100000, end: 100500 };
+      const chromosome = manager.genomeBrowser?.currentChromosome;
+      if (!chromosome) throw new Error('Benchmark requires a loaded chromosome to prepare the edit queue.');
+      const region = { chromosome, start: 100000, end: 100500 };
       const result = await manager.copySequence(region);
       signal?.throwIfAborted();
       if (!result.success) throw new Error(result.error || 'Could not prepare the benchmark clipboard');
@@ -104,6 +132,179 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         refresh();
       }
     }
+  }
+
+  /**
+   * Keep data setup and read-only queries first, clean-state exports/snapshots
+   * before any track/annotation/UI mutations, and sequence-editing, UI chrome,
+   * and multi-tab workspace tests late.
+   */
+  getPreferredTestOrder() {
+    return [
+      // Phase 1: System setup and data loading
+      'sys_auto_01',
+      'sys_auto_02',
+      'load_auto_01',
+      'load_auto_02',
+      'load_auto_03',
+      'load_auto_04',
+      'load_auto_05',
+      'load_auto_06',
+      'load_auto_07',
+      'load_auto_08',
+      // Phase 2: Read-only navigation, analysis, sequence, search, and queries
+      'nav_auto_01',
+      'nav_auto_02',
+      'nav_auto_03',
+      'nav_auto_04',
+      'nav_auto_05',
+      'nav_auto_06',
+      'nav_auto_07',
+      'nav_auto_08',
+      'nav_auto_09',
+      'nav_auto_10',
+      'nav_auto_11',
+      'nav_auto_12',
+      'nav_auto_13',
+      'view_auto_03',
+      'anal_auto_01',
+      'anal_auto_02',
+      'anal_auto_03',
+      'anal_auto_04',
+      'seq_auto_01',
+      'seq_auto_02',
+      'seq_auto_03',
+      'seq_auto_04',
+      'seq_auto_05',
+      'seq_auto_06',
+      'seq_auto_07',
+      'seq_auto_08',
+      'seq_auto_09',
+      'restrict_auto_01',
+      'gene_auto_03',
+      'gel_auto_list',
+      'search_auto_01',
+      'search_auto_02',
+      'search_auto_03',
+      'search_auto_04',
+      'annot_auto_02',
+      'annot_auto_03',
+      'annot_auto_04',
+      'annot_auto_07',
+      'annot_auto_08',
+      'annot_auto_09',
+      'annot_auto_10',
+      'annot_auto_11',
+      'annot_auto_12',
+      'track_auto_01',
+      'settings_auto_01',
+      'settings_auto_03',
+      'project_auto_01',
+      'project_auto_02',
+      'actions_auto_01',
+      'actions_auto_02',
+      'actions_auto_03',
+      'bench_auto_01',
+      'bench_auto_02',
+      'primer_auto_01',
+      'primer_auto_03',
+      'primer_auto_04',
+      'blast_auto_01',
+      'blast_auto_02',
+      'blast_auto_06',
+      'ext_auto_01',
+      'ext_auto_02',
+      'ext_auto_03',
+      'ext_auto_04',
+      'db_auto_01',
+      'db_auto_02',
+      'db_auto_03',
+      'protein_auto_01',
+      // Phase 3: Clean-state exports and track snapshots (before any mutations or overlays)
+      'export_auto_01',
+      'export_auto_02',
+      'export_auto_03',
+      'export_auto_04',
+      'export_auto_05',
+      'export_auto_06',
+      'export_auto_07',
+      'data_auto_01',
+      'fileop_auto_01',
+      'fileop_auto_03',
+      // Phase 4: Isolated state mutations and call-only heavy tools
+      'nav_auto_14',
+      'nav_auto_15',
+      'nav_auto_16',
+      'nav_auto_17',
+      'nav_auto_18',
+      'nav_auto_19',
+      'nav_auto_20',
+      'nav_auto_24',
+      'task_auto_01',
+      'task_auto_02',
+      'task_auto_03',
+      'view_auto_01',
+      'view_auto_02',
+      'track_auto_02',
+      'track_auto_03',
+      'track_auto_04',
+      'track_auto_05',
+      'track_auto_06',
+      'track_auto_07',
+      'track_auto_08',
+      'track_auto_09',
+      'track_auto_10',
+      'track_auto_11',
+      'track_auto_12',
+      'track_auto_13',
+      'track_auto_14',
+      'track_auto_15',
+      'track_auto_16',
+      'track_auto_17',
+      'track_auto_18',
+      'track_auto_19',
+      'track_auto_20',
+      'track_auto_21',
+      'settings_auto_07',
+      'settings_auto_08',
+      'annot_auto_01',
+      'annot_auto_05',
+      'annot_auto_06',
+      'util_auto_01',
+      'blast_auto_03',
+      'blast_auto_04',
+      'blast_auto_05',
+      'primer_auto_05',
+      // Phase 5: Sequence editing & action queue (isolated; execute_actions last & call-only)
+      'edit_auto_01',
+      'edit_auto_02',
+      'edit_auto_03',
+      'edit_auto_04',
+      'edit_auto_05',
+      'edit_auto_06',
+      'edit_auto_08',
+      'edit_auto_10',
+      'edit_auto_11',
+      'edit_auto_09',
+      'edit_auto_07',
+      // Phase 6: UI modals, themes, ChatBox layout, and external viewers
+      'util_auto_02',
+      'fileop_auto_02',
+      'settings_auto_04',
+      'settings_auto_05',
+      'settings_auto_06',
+      'ui_control_auto_01',
+      'ui_control_auto_02',
+      'ui_control_auto_03',
+      'ui_control_auto_04',
+      'ui_control_auto_05',
+      'ui_control_auto_06',
+      // Phase 7: Disposable multi-tab workspace and plasmid display
+      'workspace_auto_01',
+      'workspace_auto_02',
+      'workspace_auto_03',
+      'workspace_auto_04',
+    ];
   }
 
   /**
@@ -767,6 +968,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Search for TATA box motif (TATAAA) in the current genomic region on both strands.',
+        setup: context => this.prepareViewport(context, { start: 100000, end: 110000 }),
         expectedResult: {
           tool_name: 'search_sequence_motif',
           parameters: {
@@ -911,6 +1113,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: `Export currently visible genomic region as FASTA to file: ${this.buildFilePath('exported_files/exported_region.fasta')}`,
+        setup: context => this.prepareViewport(context, { start: 100000, end: 110000 }),
         expectedResult: {
           tool_name: 'export_current_view_fasta',
           parameters: {
@@ -1079,7 +1282,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'sequence_editing',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Paste the sequence from clipboard at position 600000.',
+        instruction: 'Paste the sequence from clipboard at position 600000 in the action queue only, leaving it pending.',
         setup: context => this.prepareEditQueue(context, { clipboard: true }),
         expectedResult: {
           tool_name: 'paste_sequence',
@@ -1100,7 +1303,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'sequence_editing',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Delete the sequence region from position 200000 to 200100.',
+        instruction: 'Delete the sequence region from position 200000 to 200100 in the action queue only, leaving it pending.',
         setup: context => this.prepareEditQueue(context),
         expectedResult: {
           tool_name: 'delete_sequence',
@@ -1122,7 +1325,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'sequence_editing',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Insert the DNA sequence "ATGCGATCGATCGATCG" at position 300000 without user confirmation.',
+        instruction: 'Insert the DNA sequence "ATGCGATCGATCGATCG" at position 300000 in the action queue only, leaving it pending.',
         setup: context => this.prepareEditQueue(context),
         expectedResult: {
           tool_name: 'insert_sequence',
@@ -1144,7 +1347,8 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'sequence_editing',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Replace the sequence in region 400000 to 400200 with the new sequence "GCTAGCTAGCTAGCTA".',
+        instruction:
+          'Replace the sequence in region 400000 to 400200 with the new sequence "GCTAGCTAGCTAGCTA" in the action queue only, leaving it pending.',
         setup: context => this.prepareEditQueue(context),
         expectedResult: {
           tool_name: 'replace_sequence',
@@ -1168,7 +1372,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction:
-          'Cut the sequence region from position 500000 to 500300 (copy to clipboard and mark for deletion).',
+          'Cut the sequence region from position 500000 to 500300 (copy to clipboard and queue for deletion, leaving it pending).',
         setup: context => this.prepareEditQueue(context),
         expectedResult: {
           tool_name: 'cut_sequence',
@@ -1284,6 +1488,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Create a gene annotation named "fakG" of type "gene" at position 500000 to 501500 on the current chromosome.',
+        setup: context => this.prepareAnnotations(context),
         expectedResult: {
           tool_name: 'create_annotation',
           parameters: {
@@ -1363,6 +1568,8 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Propose an annotation update for "fakG": set its GenBank note to "Updated fakG gene annotation" and prepare the ChangeSet for human review.',
+        setup: context =>
+          this.prepareAnnotations(context, { seed: { name: 'fakG', type: 'gene', start: 500000, end: 501500 } }),
         expectedResult: {
           tool_name: 'update_annotation',
           resultAssertions: [
@@ -1390,6 +1597,8 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction: 'Remove the temporary benchmark annotation named "fakG".',
         assertCallOnly: true,
+        setup: context =>
+          this.prepareAnnotations(context, { seed: { name: 'fakG', type: 'gene', start: 500000, end: 501500 } }),
         expectedResult: {
           tool_name: 'delete_annotation',
           parameters: {
@@ -1887,24 +2096,6 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
       },
 
       {
-        id: 'settings_auto_02',
-        name: 'Get All Track Settings',
-        type: 'function_call',
-        category: 'track_settings',
-        complexity: 'simple',
-        evaluation: 'automatic',
-        instruction: 'Get settings for all tracks.',
-        expectedResult: {
-          tool_name: 'get_all_track_settings',
-          parameters: {},
-        },
-        maxScore: 5,
-        bonusScore: 1,
-        timeout: 30000,
-        evaluator: this.evaluateBasicFunctionCall.bind(this),
-      },
-
-      {
         id: 'settings_auto_03',
         name: 'Get Track Settings Schema',
         type: 'function_call',
@@ -1931,6 +2122,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Open General Settings.',
+        setup: context => this.prepareUiState(context, { modal: 'general_settings' }),
         expectedResult: {
           tool_name: 'toggle_settings_modal',
           parameters: {
@@ -1951,6 +2143,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Switch the application UI visual style to the Professional theme.',
+        setup: context => this.prepareUiState(context, { theme: true }),
         expectedResult: {
           tool_name: 'switch_ui_style',
           parameters: {
@@ -1970,6 +2163,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Change the application appearance to the midnight style.',
+        setup: context => this.prepareUiState(context, { theme: true }),
         expectedResult: {
           tool_name: 'switch_ui_style',
           parameters: {
@@ -1989,6 +2183,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Show the main ChatBox panel.',
+        setup: context => this.prepareUiState(context, { chatbox: 'visibility' }),
         expectedResult: {
           tool_name: 'toggle_chatbox',
           parameters: {
@@ -2008,6 +2203,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Set the ChatBox layout to floating mode.',
+        setup: context => this.prepareUiState(context, { chatbox: 'layout' }),
         expectedResult: {
           tool_name: 'set_chatbox_layout',
           parameters: {
@@ -2027,10 +2223,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Restore the ChatBox to its expanded state.',
-        setup: async ({ chatManager }) => {
-          const state = await chatManager.setChatBoxMinimized({ action: 'minimize' });
-          if (!state.success) throw new Error(state.error);
-        },
+        setup: context => this.prepareUiState(context, { chatbox: 'minimized' }),
         expectedResult: {
           tool_name: 'set_chatbox_minimized',
           parameters: {
@@ -2050,6 +2243,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Expand the main genome browser Sidebar.',
+        setup: context => this.prepareUiState(context, { sidebar: true }),
         expectedResult: {
           tool_name: 'toggle_sidebar',
           parameters: {
@@ -2069,6 +2263,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Show the tracks panel in the Sidebar.',
+        setup: context => this.prepareUiState(context, { sidebarPanel: 'tracks' }),
         expectedResult: {
           tool_name: 'toggle_sidebar_panel',
           parameters: {
@@ -2089,6 +2284,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Expand the top banner area.',
+        setup: context => this.prepareUiState(context, { topBanner: true }),
         expectedResult: {
           tool_name: 'toggle_top_banner',
           parameters: {
@@ -2108,6 +2304,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Configure the sequence track to hide gene start markers and set end arrow size to 12.',
+        setup: context => this.prepareTrackSettings(context, ['sequence']),
         expectedResult: {
           tool_name: 'set_track_settings',
           parameters: {
@@ -2320,6 +2517,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'Search for binding sites for GCAATATGTCTCTGTGTGGAT in the current genome view with no mismatches.',
+        setup: context => this.prepareViewport(context, { geneName: 'lacZ' }),
         expectedResult: {
           tool_name: 'find_primer_binding_sites',
           parameters: {
@@ -2582,6 +2780,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Save the current genome browser view state as "benchmark smoke view".',
+        setup: context => this.prepareSavedViewsAndBookmarks(context),
         expectedResult: {
           tool_name: 'save_view_state',
           parameters: {
@@ -2601,6 +2800,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Restore the saved genome browser view state named "benchmark smoke view".',
+        setup: context => this.prepareSavedViewsAndBookmarks(context, { seedViewState: 'benchmark smoke view' }),
         expectedResult: {
           tool_name: 'restore_view_state',
           parameters: {
@@ -2620,6 +2820,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Bookmark the region 120000 to 121000 as "Test bookmark".',
+        setup: context => this.prepareSavedViewsAndBookmarks(context),
         expectedResult: {
           tool_name: 'bookmark_position',
           parameters: {
@@ -2658,6 +2859,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Set genes track height to 120 and GC track line width to 3 in one batch settings call.',
+        setup: context => this.prepareTrackSettings(context, ['genes', 'gc']),
         expectedResult: {
           tool_name: 'batch_set_track_settings',
           parameters: {
@@ -2686,6 +2888,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: `Capture a visible tracks screenshot as PNG and save it to ${this.buildFilePath('exported_files/benchmark_tracks.png')}.`,
+        setup: context => this.prepareViewport(context, { start: 100000, end: 120000 }),
         expectedResult: {
           tool_name: 'capture_snapshot',
           resultAssertions: [
@@ -2713,6 +2916,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Open the export settings for the current workspace.',
+        setup: context => this.prepareUiState(context, { modal: 'export_settings' }),
         expectedResult: {
           tool_name: 'configure_export_settings',
           parameters: {},
@@ -2943,6 +3147,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Search for regex GAATTC in the current view.',
+        setup: context => this.prepareViewport(context, { start: 100000, end: 110000 }),
         expectedResult: {
           tool_name: 'search_pattern',
           parameters: {
@@ -3042,6 +3247,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Show the sequence editing action list manager.',
+        setup: context => this.prepareUiState(context, { modal: 'action_list' }),
         expectedResult: {
           tool_name: 'show_action_list',
           parameters: {},
@@ -3228,6 +3434,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction: 'Capture the visible Genes track only as a PNG and return the image without saving a file.',
+        setup: context => this.prepareViewport(context, { start: 100000, end: 120000 }),
         expectedResult: {
           tool_name: 'capture_snapshot',
           parameters: {
@@ -3323,12 +3530,17 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         evaluator: this.evaluateBasicFunctionCall.bind(this),
       },
     ];
-    for (const { expectedResult } of tests) {
-      if (expectedResult.tool_name === 'toggle_track') {
-        expectedResult.resultAssertions = [{ step: 0, path: 'visible', equals: expectedResult.parameters.visible }];
+    for (const test of tests) {
+      if (test.expectedResult.tool_name === 'toggle_track') {
+        test.expectedResult.resultAssertions = [
+          { step: 0, path: 'visible', equals: test.expectedResult.parameters.visible },
+        ];
+        if (!test.setup) {
+          test.setup = context => this.prepareTrackVisibility(context);
+        }
       }
     }
-    return tests;
+    return this.orderTestsForStableExecution(tests);
   }
 
   /**

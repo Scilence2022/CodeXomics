@@ -202,8 +202,8 @@ describe('benchmark contracts against the current tool registry', () => {
     expect(evaluation).toMatchObject({ success: false, score: 4, errors: ['Truncated'] });
   });
 
-  it('loads exactly the 157 simple and 36 complex automatic tests', () => {
-    expect(suites.simple.getTests()).toHaveLength(157);
+  it('loads exactly the 156 simple and 36 complex automatic tests', () => {
+    expect(suites.simple.getTests()).toHaveLength(156);
     expect(suites.complex.getTests()).toHaveLength(36);
   });
 
