@@ -347,7 +347,9 @@ class PlasmidView {
     config?.waitForInit().then(() => {
       this.figure.load(config.get('plasmidFigures', {}));
       this.applyDisplaySettings(config.get('plasmidDisplay', {}));
-      this.applyEnzymePreferences(config.get('plasmidEnzymePrefs', {}), { applyDefaultSet: !this._userSelectedEnzymeSet });
+      this.applyEnzymePreferences(config.get('plasmidEnzymePrefs', {}), {
+        applyDefaultSet: !this._userSelectedEnzymeSet,
+      });
     });
   }
 
@@ -439,7 +441,9 @@ class PlasmidView {
       const { track, trackMove } = button.dataset;
       this.moveTrack(track, Number(trackMove));
       const row = el.plasmidTrackOrderList.querySelector(`li[data-track="${track}"]`);
-      (row?.querySelector(`button[data-track-move="${trackMove}"]:enabled`) || row?.querySelector('button:enabled'))?.focus();
+      (
+        row?.querySelector(`button[data-track-move="${trackMove}"]:enabled`) || row?.querySelector('button:enabled')
+      )?.focus();
     });
     el.plasmidResetDisplaySettings?.addEventListener('click', () => this.applyDisplaySettings({}, { save: true }));
 
@@ -569,7 +573,14 @@ class PlasmidView {
       this._userSelectedEnzymeSet = true;
       this.enzymePreset = value;
       this.enzymeSet = value === 'custom' ? 'custom' : null;
-      const filter = { unique: '1', common: 'up-to-3', typeIIs: 'up-to-3', blunt: 'up-to-2', all: 'up-to-2', custom: '0' };
+      const filter = {
+        unique: '1',
+        common: 'up-to-3',
+        typeIIs: 'up-to-3',
+        blunt: 'up-to-2',
+        all: 'up-to-2',
+        custom: '0',
+      };
       this.setEnzymeCutFilter(filter[this.enzymePreset] || 'up-to-3');
     });
 
@@ -714,8 +725,8 @@ class PlasmidView {
     if (event.key === 'Escape') {
       const hasSelection = Boolean(
         this.browser.currentSequenceSelection ||
-          this.browser.sequenceSelection?.active ||
-          (this.browser.sequenceUtils?.getCursorPosition?.() ?? -1) >= 0
+        this.browser.sequenceSelection?.active ||
+        (this.browser.sequenceUtils?.getCursorPosition?.() ?? -1) >= 0
       );
       if (!hasSelection) return;
       event.preventDefault();
@@ -1600,10 +1611,7 @@ class PlasmidView {
   _handleEnzymeMenuShortcut(event) {
     if (!this.active || !this.circular || event.defaultPrevented || event.isComposing) return;
     const target = event.target;
-    if (
-      target?.isContentEditable ||
-      /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName || '')
-    ) {
+    if (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName || '')) {
       return;
     }
     const isMac = this._isMacPlatform();
@@ -2531,7 +2539,12 @@ class PlasmidView {
       const lane = anchorLane(item);
       const outside = item.radius > lane.outerR;
       const origin = this.engine.polarToCartesian(cx, cy, outside ? lane.outerR : lane.innerR, item.angle);
-      const end = this.engine.polarToCartesian(cx, cy, item.radius + (outside ? -1 : 1) * (nameFont / 2 + 1), item.angle);
+      const end = this.engine.polarToCartesian(
+        cx,
+        cy,
+        item.radius + (outside ? -1 : 1) * (nameFont / 2 + 1),
+        item.angle
+      );
       const line = this.root.createElementNS(ns, 'line');
       line.setAttribute('class', 'plasmid-leader-line');
       line.style.setProperty('--plasmid-callout-color', item.color);
@@ -2757,15 +2770,18 @@ class PlasmidView {
       ranges.push(this._getBackboneDragRange(this._dragState));
     } else if (previewRange && previewRange.span > 0) {
       ranges.push(previewRange);
-    } else if (selection && selection.active !== false && (!selection.chromosome || selection.chromosome === this.chromosome)) {
+    } else if (
+      selection &&
+      selection.active !== false &&
+      (!selection.chromosome || selection.chromosome === this.chromosome)
+    ) {
       const rawSegments =
         Array.isArray(selection.segments) && selection.segments.length
           ? selection.segments
           : Number.isFinite(Number(selection.start)) && Number.isFinite(Number(selection.end))
             ? [
                 {
-                  start:
-                    Number(selection.start) + (selection.coordinateSystem === 'zero-based-inclusive' ? 1 : 0),
+                  start: Number(selection.start) + (selection.coordinateSystem === 'zero-based-inclusive' ? 1 : 0),
                   end: Number(selection.end) + (selection.coordinateSystem === 'zero-based-inclusive' ? 1 : 0),
                 },
               ]
@@ -2816,21 +2832,28 @@ class PlasmidView {
     if (!Array.isArray(actions) || !actions.length || !this.sequenceLength) return false;
     const genomeSource = actionManager.getCurrentGenomeSource?.();
     const normalized = offset === this.sequenceLength ? 0 : offset;
-    return this.showEdits && actions.some(action => {
-      if (action.genomeSource && genomeSource && action.genomeSource !== genomeSource) return false;
-      if (!actionManager.isInsertionPointAction?.(action)) return false;
-      const coords = actionManager.getActionCoordinates?.(action);
-      if (!coords || coords.chromosome !== this.chromosome) return false;
-      const actionOffset = Math.max(0, Math.min(this.sequenceLength, coords.start - 1));
-      return (actionOffset === this.sequenceLength ? 0 : actionOffset) === normalized;
-    });
+    return (
+      this.showEdits &&
+      actions.some(action => {
+        if (action.genomeSource && genomeSource && action.genomeSource !== genomeSource) return false;
+        if (!actionManager.isInsertionPointAction?.(action)) return false;
+        const coords = actionManager.getActionCoordinates?.(action);
+        if (!coords || coords.chromosome !== this.chromosome) return false;
+        const actionOffset = Math.max(0, Math.min(this.sequenceLength, coords.start - 1));
+        return (actionOffset === this.sequenceLength ? 0 : actionOffset) === normalized;
+      })
+    );
   }
 
   _getPointActionInsertLength(actionManager, action) {
     const rawDelta = actionManager?.getActionLengthDelta?.(action);
     if (Number.isFinite(rawDelta) && rawDelta > 0) return Math.round(rawDelta);
     if (action.type === 'insert_sequence') {
-      const seq = actionManager?.getActionInsertSequence?.(action) ?? action.metadata?.insertSequence ?? action.parameters?.sequence ?? '';
+      const seq =
+        actionManager?.getActionInsertSequence?.(action) ??
+        action.metadata?.insertSequence ??
+        action.parameters?.sequence ??
+        '';
       return typeof seq === 'string' ? seq.length : 0;
     }
     if (action.type === 'paste_sequence') {
@@ -2996,8 +3019,9 @@ class PlasmidView {
       start < 1 ||
       end < start ||
       end > length
-    )
-      {return false;}
+    ) {
+      return false;
+    }
 
     const { CENTER_X: cx, CENTER_Y: cy, BACKBONE_R: r, SVG_NS: ns } = PlasmidView;
     const angle = offset => this.engine.baseToAngle(offset, length, this.rotationDeg);
@@ -3185,8 +3209,9 @@ class PlasmidView {
       if (
         kind === 'paste' &&
         this._appendPasteLink(g, action.metadata?.clipboardData, coords, isPoint, isRC, genomeSource, pasteLane)
-      )
-        {pasteLane++;}
+      ) {
+        pasteLane++;
+      }
 
       this._appendEditStep(g, index + 1, isPoint ? coords.start - 1 : (coords.start - 1 + coords.end) / 2, occupied);
       const title = this.root.createElementNS(ns, 'title');
@@ -3801,7 +3826,9 @@ class PlasmidView {
       this._hideTooltip();
       return;
     }
-    if (event.target.closest('#plasmidBackboneHit, [data-feature], [data-enzyme], [data-primer], [data-queued-action]')) {
+    if (
+      event.target.closest('#plasmidBackboneHit, [data-feature], [data-enzyme], [data-primer], [data-queued-action]')
+    ) {
       return;
     }
     const point = this._clientToViewBoxPoint(event.clientX, event.clientY);
@@ -3926,6 +3953,7 @@ class PlasmidView {
       this.browser.sequenceUtils?.setCursorPosition?.(base0);
       this.scrollToBase(base0 + 1);
       this.updateSelectionOverlay();
+      this.elements.plasmidBackboneCursor?.setAttribute('d', '');
       return;
     }
 
@@ -3967,7 +3995,11 @@ class PlasmidView {
     if (offset !== null) {
       const base0 = Math.floor(offset);
       this._showBackboneCoordinate(base0 + 1);
-      this.elements.plasmidBackboneCursor?.setAttribute('d', this._backboneTick(base0, 7));
+      const cursorPos = this.browser.sequenceUtils?.getCursorPosition?.() ?? -1;
+      const normalizedCursorPos = cursorPos === this.sequenceLength ? 0 : cursorPos;
+      const insertionCursorVisible = Boolean(this.elements.plasmidInsertionCursor?.getAttribute('d'));
+      const hoverPath = insertionCursorVisible && normalizedCursorPos === base0 ? '' : this._backboneTick(base0, 7);
+      this.elements.plasmidBackboneCursor?.setAttribute('d', hoverPath);
     } else {
       if (coordEl) coordEl.hidden = true;
       this.elements.plasmidBackboneCursor?.setAttribute('d', '');
