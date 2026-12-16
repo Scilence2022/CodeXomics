@@ -1872,3 +1872,42 @@
 #plasmidMap .plasmid-callout.is-match text {
   font-weight: 700;
 }
+
+.plasmid-edit-step line {
+  stroke: var(--text-secondary, #64748b);
+  stroke-width: 1;
+}
+
+.plasmid-edit-step rect {
+  fill: #334155;
+  stroke: var(--plasmid-surface, white);
+  stroke-width: 1.2;
+}
+
+.plasmid-queued-action.is-cut .plasmid-edit-step rect { fill: #b91c1c; }
+.plasmid-queued-action.is-copy .plasmid-edit-step rect { fill: #15803d; }
+.plasmid-queued-action.is-paste .plasmid-edit-step rect { fill: #0e7490; }
+
+#plasmidMap .plasmid-edit-step text {
+  fill: white;
+  font-size: 8px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+#plasmidProductPreview:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px;
+  border-top: 1px solid var(--plasmid-border);
+}
+
+#plasmidProductPreview button {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}

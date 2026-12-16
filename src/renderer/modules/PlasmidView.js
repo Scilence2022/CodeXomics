@@ -150,6 +150,7 @@ class PlasmidView {
     showLabels: ['plasmidToggleLabels', true],
     showEnzymeLabels: ['plasmidToggleEnzymeLabels', true],
     showEnzymes: ['plasmidToggleEnzymes', true],
+    showEdits: ['plasmidToggleEdits', true],
     showGC: ['plasmidToggleGC', false],
     showPrimers: ['plasmidTogglePrimers', true],
     showScale: ['plasmidToggleScale', true],
@@ -279,6 +280,8 @@ class PlasmidView {
       'plasmidHoverCoord',
       'plasmidMapLegend',
       'plasmidMapLegendControls',
+      'plasmidLegendEdits',
+      'plasmidProductPreview',
       'plasmidLegendPrimers',
       'plasmidLegendEnzymes',
       'plasmidEnzymeFilterButton',
@@ -372,6 +375,7 @@ class PlasmidView {
     if (el.plasmidInsertionStyle) el.plasmidInsertionStyle.value = this.insertionStyle;
     if (el.plasmidMapLegendControls) el.plasmidMapLegendControls.hidden = !this.showLegend;
     if (!this.showLegend) el.plasmidEnzymeFilterPopover?.hidePopover?.();
+    el.plasmidLegendEdits?.setAttribute('aria-pressed', String(this.showEdits));
     el.plasmidLegendPrimers?.setAttribute('aria-pressed', String(this.showPrimers));
     el.plasmidLegendEnzymes?.setAttribute('aria-pressed', String(this.showEnzymes));
     if (el.plasmidMapHint) el.plasmidMapHint.hidden = !this.showHints;
@@ -521,6 +525,9 @@ class PlasmidView {
       }
       this._hideTooltip();
       this.renderMapLayers();
+    });
+    el.plasmidLegendEdits?.addEventListener('click', () => {
+      this.applyDisplaySettings({ ...this.displaySettings, showEdits: !this.showEdits }, { save: true });
     });
     el.plasmidLegendPrimers?.addEventListener('click', () => {
       this.applyDisplaySettings({ ...this.displaySettings, showPrimers: !this.showPrimers }, { save: true });
@@ -1005,6 +1012,7 @@ class PlasmidView {
       this.viewState !== viewState ||
       this.sequenceLength !== length;
     if (contextChanged) {
+      this.showProductPreview(null);
       this._clearMapGestures();
       this.selectedFeature = null;
       this.selectedEnzymeName = null;
@@ -2808,7 +2816,7 @@ class PlasmidView {
     if (!Array.isArray(actions) || !actions.length || !this.sequenceLength) return false;
     const genomeSource = actionManager.getCurrentGenomeSource?.();
     const normalized = offset === this.sequenceLength ? 0 : offset;
-    return actions.some(action => {
+    return this.showEdits && actions.some(action => {
       if (action.genomeSource && genomeSource && action.genomeSource !== genomeSource) return false;
       if (!actionManager.isInsertionPointAction?.(action)) return false;
       const coords = actionManager.getActionCoordinates?.(action);
@@ -3040,6 +3048,53 @@ class PlasmidView {
     return true;
   }
 
+  showProductPreview(preview) {
+    const host = this.elements.plasmidProductPreview;
+    if (!host) return;
+    host.replaceChildren();
+    host.hidden = !preview || !this.active || !this.circular;
+    if (host.hidden) return;
+    const close = this.root.createElement('button');
+    close.type = 'button';
+    close.textContent = '×';
+    close.setAttribute('aria-label', this._t('Dismiss'));
+    close.onclick = () => this.showProductPreview(null);
+    host.append(preview.cloneNode(true), close);
+  }
+
+  _appendEditStep(group, order, offset, occupied) {
+    const { CENTER_X: cx, CENTER_Y: cy, BACKBONE_R: r, SVG_NS: ns } = PlasmidView;
+    const angle = this.engine.baseToAngle(offset, this.sequenceLength, this.rotationDeg);
+    const width = Math.max(13, String(order).length * 5 + 5);
+    let point;
+    // Keep the insertion stem and paste arrow clear, staggering nearby steps along the rim.
+    for (let slot = 0; slot <= occupied.length; slot++) {
+      const shift = (slot % 2 ? -1 : 1) * (11 + Math.floor(slot / 2) * 17);
+      point = this.engine.polarToCartesian(cx, cy, r, angle + shift / r);
+      if (occupied.every(p => Math.hypot(p.x - point.x, p.y - point.y) > (p.width + width) / 2 + 1)) break;
+    }
+    occupied.push({ ...point, width });
+    const badge = this.root.createElementNS(ns, 'g');
+    badge.setAttribute('class', 'plasmid-edit-step');
+    badge.setAttribute('transform', `translate(${point.x} ${point.y})`);
+    const anchor = this.engine.polarToCartesian(cx, cy, r, angle);
+    const leader = this.root.createElementNS(ns, 'line');
+    leader.setAttribute('x2', anchor.x - point.x);
+    leader.setAttribute('y2', anchor.y - point.y);
+    const rect = this.root.createElementNS(ns, 'rect');
+    rect.setAttribute('x', -width / 2);
+    rect.setAttribute('y', -6.5);
+    rect.setAttribute('width', width);
+    rect.setAttribute('height', 13);
+    rect.setAttribute('rx', 6.5);
+    const text = this.root.createElementNS(ns, 'text');
+    text.setAttribute('text-anchor', 'middle');
+    text.setAttribute('dominant-baseline', 'central');
+    text.textContent = String(order);
+    badge.append(leader, rect, text);
+    group.append(badge);
+  }
+
   renderQueuedActions() {
     const container = this.elements.plasmidMapActions;
     if (!container) return;
@@ -3048,7 +3103,7 @@ class PlasmidView {
 
     const actionManager = this.browser.actionManager;
     const actions = actionManager?.actions;
-    if (!Array.isArray(actions) || !actions.length) {
+    if (!this.showEdits || !Array.isArray(actions) || !actions.length) {
       this.updateSelectionOverlay();
       return;
     }
@@ -3058,6 +3113,7 @@ class PlasmidView {
     const { CENTER_X: cx, CENTER_Y: cy, BACKBONE_R: r, SVG_NS: ns } = PlasmidView;
     const style = this.insertionStyle === 'pill' ? 'pill' : 'loop';
     const pointSlots = new Map();
+    const occupied = [];
     let pasteLane = 0;
     const kindMap = {
       cut_sequence: 'cut',
@@ -3132,6 +3188,7 @@ class PlasmidView {
       )
         {pasteLane++;}
 
+      this._appendEditStep(g, index + 1, isPoint ? coords.start - 1 : (coords.start - 1 + coords.end) / 2, occupied);
       const title = this.root.createElementNS(ns, 'title');
       title.textContent = `#${index + 1} ${label} · ${g.dataset.actionRange}`;
       g.append(title);

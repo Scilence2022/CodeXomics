@@ -681,3 +681,19 @@
   overflow: auto;
   max-height: 280px;
 }
+
+.action-product-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 0;
+  color: var(--text-primary);
+}
+
+.action-product-preview svg {
+  height: 56px;
+  max-width: 40%;
+  flex-shrink: 0;
+}
