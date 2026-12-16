@@ -642,6 +642,7 @@ describe('Plasmid view', () => {
     el('plasmidModeBtn').click();
 
     expect(el('plasmidColorMode').value).toBe('strand');
+    expect(el('plasmidInsertionStyle').value).toBe('loop');
     expect(el('plasmidMapName').textContent).toBe('');
     expect(el('plasmidViewportArc')).toBeNull();
     expect(browser.configManager.set).not.toHaveBeenCalled();
@@ -656,9 +657,10 @@ describe('Plasmid view', () => {
 
     el('plasmidResetDisplaySettings').click();
     expect(el('plasmidColorMode').value).toBe('type');
+    expect(el('plasmidInsertionStyle').value).toBe('loop');
     expect(browser.configManager.set).toHaveBeenLastCalledWith(
       'plasmidDisplay',
-      expect.objectContaining({ showCenter: true, colorMode: 'type' })
+      expect.objectContaining({ showCenter: true, colorMode: 'type', insertionStyle: 'loop' })
     );
   });
 
@@ -1365,5 +1367,99 @@ describe('Plasmid view', () => {
     expect(dialog.style.left).toBe('');
     expect(dialog.style.top).toBe('');
     expect(dialog.style.position).toBe('');
+  });
+
+  it('scales queued insertion markers by fragment length in both loop and pill styles and avoids cursor overlap', async () => {
+    const browser = await parse(fixture);
+    let cursorPos = 13; // same 0-based offset as 1-based position 14
+    browser.configManager = {
+      waitForInit: vi.fn().mockResolvedValue(),
+      get: vi.fn().mockReturnValue({}),
+      set: vi.fn(),
+    };
+    const { view } = attachView(browser);
+    await browser.configManager.waitForInit();
+    browser.sequenceUtils = {
+      scrollToPosition: vi.fn(),
+      restoreSequenceHighlight: vi.fn(),
+      getCursorPosition: () => cursorPos,
+    };
+    browser.actionManager = {
+      actions: [
+        {
+          id: 10,
+          type: 'paste_sequence',
+          target: 'CIRCLE:6',
+          parameters: { pasteMode: 'insert', position: 6, reverseComplement: false },
+          metadata: { chromosome: 'CIRCLE', position: 6, start: 6, end: 6, insertSequence: 'AT' },
+        },
+        {
+          id: 11,
+          type: 'paste_sequence',
+          target: 'CIRCLE:14',
+          parameters: { pasteMode: 'insert', position: 14, reverseComplement: true },
+          metadata: {
+            chromosome: 'CIRCLE',
+            position: 14,
+            start: 14,
+            end: 14,
+            insertSequence: 'ATGC'.repeat(6),
+          },
+        },
+      ],
+      getCurrentGenomeSource: () => null,
+      getActionCoordinates: action => ({
+        chromosome: action.metadata.chromosome,
+        start: action.metadata.start,
+        end: action.metadata.end,
+        strand: '+',
+      }),
+      isInsertionPointAction: action => action.type === 'paste_sequence' && action.parameters?.pasteMode === 'insert',
+      getActionLengthDelta: action => action.metadata.insertSequence.length,
+      showActionList: vi.fn(),
+    };
+
+    el('plasmidModeBtn').click();
+
+    // Default style is outward loop scaled by inserted fragment length
+    expect(el('plasmidInsertionStyle').value).toBe('loop');
+    const loopGroups = [...el('plasmidMapActions').querySelectorAll('[data-queued-action]')];
+    expect(loopGroups).toHaveLength(2);
+    expect(loopGroups[0].dataset.insertionStyle).toBe('loop');
+    expect(loopGroups[0].dataset.insertLength).toBe('2');
+    expect(loopGroups[0].dataset.actionRange).toBe('+2 bp @ 6 bp');
+    expect(loopGroups[0].querySelector('.plasmid-queued-action-label').textContent).toBe('+2 bp');
+    expect(loopGroups[1].dataset.insertLength).toBe('24');
+    expect(loopGroups[1].dataset.actionRange).toBe('+24 bp (RC) @ 14 bp');
+    expect(loopGroups[1].querySelector('.plasmid-queued-action-label').textContent).toBe('+24 bp RC');
+
+    const smallLoop = loopGroups[0].querySelector('.plasmid-queued-action-loop');
+    const largeLoop = loopGroups[1].querySelector('.plasmid-queued-action-loop');
+    expect(Number(largeLoop.dataset.loopHeight)).toBeGreaterThan(Number(smallLoop.dataset.loopHeight));
+    expect(Number(largeLoop.dataset.loopWidth)).toBeGreaterThan(Number(smallLoop.dataset.loopWidth));
+
+    // Insertion cursor is suppressed when a queued point insertion sits at the exact same base
+    expect(el('plasmidInsertionCursor').getAttribute('d')).toBe('');
+    cursorPos = 9;
+    view.updateSelectionOverlay();
+    expect(el('plasmidInsertionCursor').getAttribute('d')).toContain(' L ');
+
+    // Switching the setting to capsule badge ('pill') persists and scales capsule + meter width by length
+    el('plasmidInsertionStyle').value = 'pill';
+    el('plasmidInsertionStyle').dispatchEvent(new Event('change'));
+    expect(browser.configManager.set).toHaveBeenLastCalledWith(
+      'plasmidDisplay',
+      expect.objectContaining({ insertionStyle: 'pill' })
+    );
+    const pillGroups = [...el('plasmidMapActions').querySelectorAll('[data-queued-action]')];
+    expect(pillGroups[0].dataset.insertionStyle).toBe('pill');
+    expect(pillGroups[0].querySelector('.plasmid-queued-action-loop')).toBeNull();
+    const smallPill = pillGroups[0].querySelector('.plasmid-queued-action-pill');
+    const largePill = pillGroups[1].querySelector('.plasmid-queued-action-pill');
+    const smallMeter = pillGroups[0].querySelector('.plasmid-queued-action-pill-meter');
+    const largeMeter = pillGroups[1].querySelector('.plasmid-queued-action-pill-meter');
+    expect(Number(largePill.getAttribute('width'))).toBeGreaterThan(Number(smallPill.getAttribute('width')));
+    expect(Number(largeMeter.getAttribute('width'))).toBeGreaterThan(Number(smallMeter.getAttribute('width')));
+    expect(pillGroups[1].querySelector('.plasmid-queued-action-pill-text').textContent).toBe('+24 bp RC');
   });
 });
