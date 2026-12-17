@@ -18,7 +18,7 @@ function normalizeScope(scope) {
     ? [...new Set(scope.windowIds.filter(id => typeof id === 'string' && id.trim()))]
     : [];
   const genomeNames = Array.isArray(scope.genomeNames)
-    ? [...new Set(scope.genomeNames.filter(name => typeof name === 'string' && name.trim()))]
+    ? scope.genomeNames.filter(name => typeof name === 'string' && name.trim())
     : [];
   return { mode, windowIds, genomeNames };
 }
@@ -29,6 +29,10 @@ function normalizeMessages(messages) {
   return bounded
     .filter(msg => msg && typeof msg === 'object')
     .map(msg => ({
+      id: typeof msg.id === 'string' && msg.id ? msg.id : randomUUID(),
+      ...(msg.sender === 'user' && Array.isArray(msg.toolRounds) ? { toolRounds: msg.toolRounds } : {}),
+      ...(msg.sender === 'user' && typeof msg.activityHtml === 'string' ? { activityHtml: msg.activityHtml } : {}),
+      ...(msg.scope ? { scope: normalizeScope(msg.scope) } : {}),
       sender: typeof msg.sender === 'string' ? msg.sender : 'assistant',
       message: typeof msg.message === 'string' ? msg.message : String(msg.message ?? ''),
       timestamp: msg.timestamp || new Date().toISOString(),
@@ -65,6 +69,15 @@ class WorkspaceChatSessionStore {
 
   async _ensureLoaded() {
     if (this._cache) return this._cache;
+    // Two ChatBoxes can checkpoint concurrently on a cold start. Both must
+    // mutate the same list, even when the file does not exist yet.
+    this._loading ??= this._readSessions().finally(() => {
+      this._loading = null;
+    });
+    return this._loading;
+  }
+
+  async _readSessions() {
     try {
       const raw = await fs.promises.readFile(this.storageFilePath, 'utf8');
       const parsed = JSON.parse(raw);
@@ -92,12 +105,14 @@ class WorkspaceChatSessionStore {
     const dir = path.dirname(this.storageFilePath);
     const tmpPath = `${this.storageFilePath}.${process.pid}.${Date.now()}.tmp`;
 
-    this._writeQueue = this._writeQueue.then(async () => {
+    const write = this._writeQueue.then(async () => {
       await fs.promises.mkdir(dir, { recursive: true });
       await fs.promises.writeFile(tmpPath, snapshot, 'utf8');
       await fs.promises.rename(tmpPath, this.storageFilePath);
     });
-    return this._writeQueue;
+    // Report a failed write to its caller without poisoning later checkpoints.
+    this._writeQueue = write.catch(() => {});
+    return write;
   }
 
   async listSessions() {
@@ -170,6 +185,7 @@ class WorkspaceChatSessionStore {
   }
 
   async clearSessions() {
+    await this._ensureLoaded();
     this._cache = [];
     await this._persist();
     return { cleared: true };

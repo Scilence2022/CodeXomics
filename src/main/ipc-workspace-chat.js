@@ -4,7 +4,7 @@
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const workspaceHostManager = require('./workspace-host-manager');
-const { isReadOnlyToolName } = require('../shared/tool-side-effects');
+const { isReadOnlyToolCall } = require('../shared/tool-side-effects');
 const { WorkspaceChatSessionStore } = require('./workspace-chat-session-store');
 
 const ALLOWED_SETTINGS_CHANNELS = new Set([
@@ -144,6 +144,47 @@ function registerWorkspaceChatIpcHandlers({
     return buildWorkspaceState(event);
   });
 
+  // Pin targets to the sending ChatBox. A focus change or a newly opened tab
+  // must not change the meaning of an already submitted question.
+  const turns = new WeakMap();
+  ipcMain.handle('workspace-chat:begin-turn', (event, scope = {}) => {
+    if (!workspaceHostManager.getWorkspaceForChatWebContents(event.sender)) {
+      return { success: false, error: 'Workspace ChatBox is unavailable.' };
+    }
+    const state = buildWorkspaceState(event);
+    const live = new Set(state.windows.map(win => win.windowId));
+    let ids;
+    if (scope?.mode === 'active') ids = [state.activeWindowId];
+    else if (scope?.mode === 'all') ids = [...live];
+    else if (scope?.mode === 'selected' && Array.isArray(scope.windowIds)) ids = scope.windowIds;
+    if (!ids?.length || ids.some(id => !live.has(id))) {
+      return { success: false, error: 'Genome scope unavailable. Select open genome tabs and try again.' };
+    }
+    const turn = { id: randomUUID(), targets: new Set(ids) };
+    turns.set(event.sender, turn);
+    return { ...state, turnId: turn.id, targetIds: [...turn.targets] };
+  });
+
+  ipcMain.handle('workspace-chat:end-turn', (event, turnId) => {
+    if (turns.get(event.sender)?.id === turnId) turns.delete(event.sender);
+  });
+
+  function validateTurn(event, turnId, ids) {
+    const turn = turns.get(event.sender);
+    // Genome renderers also use the gateway, e.g. to load a newly created tab.
+    if (!turn && !turnId) {
+      for (const entry of windowRegistry.values()) {
+        const win = entry.window || entry;
+        if (!win.isDestroyed() && win.webContents === event.sender) return null;
+      }
+    }
+    if (!turn || turn.id !== turnId) return 'Workspace Chat turn expired. Submit the request again.';
+    if (!Array.isArray(ids) || !ids.length || ids.some(id => !turn.targets.has(id))) {
+      return 'Target outside this turn’s genome scope. Change the scope and try again.';
+    }
+    return null;
+  }
+
   // Benchmark UI updates only travel from a registered genome view to its own
   // workspace ChatBox. Keep the last frame for a ChatBox that is still loading.
   ipcMain.handle('workspace-chat:benchmark-display', (event, payload = {}) => {
@@ -270,8 +311,8 @@ function registerWorkspaceChatIpcHandlers({
       return { success: false, error: 'toolName is required' };
     }
 
-    const readOnly = isReadOnlyToolName(toolName);
-    if (!readOnly && requireExplicitTarget && !windowId) {
+    const readOnly = isReadOnlyToolCall(toolName, parameters);
+    if (!readOnly && (requireExplicitTarget || turns.get(event.sender)?.targets.size > 1) && !windowId) {
       return {
         success: false,
         error:
@@ -282,7 +323,10 @@ function registerWorkspaceChatIpcHandlers({
 
     const workspace = resolveWorkspaceForEvent(event);
     const activeWindowId = workspace?.activeViewId || null;
-    const targetWindowId = windowId || fallbackWindowId || activeWindowId || null;
+    const targetWindowId = windowId || fallbackWindowId || (turns.has(event.sender) ? null : activeWindowId);
+
+    const scopeError = validateTurn(event, request.turnId, [targetWindowId]);
+    if (scopeError) return { success: false, error: scopeError };
 
     const activeBenchmark = workspace ? benchmarkDisplays.get(workspace) : null;
     if (
@@ -367,6 +411,8 @@ function registerWorkspaceChatIpcHandlers({
       executionContext = {},
     } = request || {};
 
+    const scopeError = validateTurn(event, request.turnId, windowIds);
+    if (scopeError) return { success: false, error: scopeError };
     const resolvedTool = tool || toolName;
     const boundedTimeout = Math.max(
       1000,

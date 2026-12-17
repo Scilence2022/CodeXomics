@@ -1440,6 +1440,7 @@ class DynamicToolsSnapshotAdapter {
         `- Open Genome Tabs (${workspaceWindows.length}):\n${windowLines.join('\n')}\n` +
         `- Multi-Genome Rules: Pass \`windowId\` (and optional \`expected_genome\`) on genome tools to target a specific genome tab, ` +
         `or use \`run_on_tabs\` to run any read-only tool across multiple genome tabs in parallel. ` +
+        `Only access genome data on tabs marked IN SCOPE. To include another tab, ask the user to change scope. ` +
         `When multiple genomes are in scope, never run a mutating or navigation tool without an explicit \`windowId\`.`;
     }
 

@@ -1437,13 +1437,9 @@ class ChatManager {
   setWorkspaceScope(nextScope = {}) {
     const validModes = new Set(['active', 'selected', 'all']);
     const mode = validModes.has(nextScope.mode) ? nextScope.mode : this.workspaceScope?.mode || 'active';
-    const liveIds = new Set((this.workspaceWindows || []).map(w => w.windowId));
-    let windowIds = Array.isArray(nextScope.windowIds)
+    const windowIds = Array.isArray(nextScope.windowIds)
       ? [...new Set(nextScope.windowIds.filter(id => typeof id === 'string' && id.trim()))]
       : [...(this.workspaceScope?.windowIds || [])];
-    if (liveIds.size > 0) {
-      windowIds = windowIds.filter(id => liveIds.has(id));
-    }
     this.workspaceScope = { mode, windowIds };
     this.emit('workspaceScopeChanged', this.getWorkspaceScope());
     return this.getWorkspaceScope();
@@ -1459,10 +1455,7 @@ class ChatManager {
     if (snapshot.activeWindowId !== undefined) {
       this.workspaceActiveWindowId = snapshot.activeWindowId || null;
     }
-    const liveIds = new Set(this.workspaceWindows.map(w => w.windowId));
-    if (Array.isArray(this.workspaceScope?.windowIds) && liveIds.size > 0) {
-      this.workspaceScope.windowIds = this.workspaceScope.windowIds.filter(id => liveIds.has(id));
-    }
+    // Keep missing selections visible until the user explicitly revises them.
     this.emit('workspaceWindowsUpdated', this.getWorkspaceScope());
   }
 
@@ -1470,24 +1463,21 @@ class ChatManager {
    * Resolve which windowIds `run_on_tabs` should target when the model omits `windowIds`.
    */
   resolveScopedWindowIds(explicitWindowIds = null) {
-    if (Array.isArray(explicitWindowIds) && explicitWindowIds.length > 0) {
-      return [...new Set(explicitWindowIds.filter(id => typeof id === 'string' && id.trim()))];
-    }
-    const source = this.activeTurnTarget || {
-      scope: this.workspaceScope,
-      windows: this.workspaceWindows,
-      activeWindowId: this.workspaceActiveWindowId,
-    };
-    const mode = source.scope?.mode || 'active';
-    const liveIds = (source.windows || []).map(w => w.windowId);
-    if (mode === 'selected') {
-      const selected = (source.scope?.windowIds || []).filter(id => !liveIds.length || liveIds.includes(id));
-      return selected.length > 0 ? selected : null;
-    }
-    if (mode === 'all') {
-      return liveIds.length > 0 ? liveIds : null;
-    }
-    return null;
+    const turn = this.activeTurnTarget;
+    const scope = turn?.scope || this.workspaceScope;
+    const windows = turn?.windows || this.workspaceWindows || [];
+    const liveIds = windows.map(win => win.windowId);
+    const allowed =
+      turn?.targetIds ??
+      (scope?.mode === 'all'
+        ? liveIds
+        : scope?.mode === 'selected'
+          ? scope.windowIds
+          : [turn?.activeWindowId || this.workspaceActiveWindowId || this.app?.windowId].filter(Boolean));
+    if (!allowed?.length || allowed.some(id => !liveIds.includes(id))) return [];
+    if (explicitWindowIds == null) return [...allowed];
+    if (!Array.isArray(explicitWindowIds) || explicitWindowIds.some(id => !allowed.includes(id))) return [];
+    return [...new Set(explicitWindowIds)];
   }
 
   /**
@@ -1499,7 +1489,26 @@ class ChatManager {
       (typeof window !== 'undefined' && window.ipcRenderer) ||
       (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
 
-    if (ipc?.invoke && (this.isWorkspaceChatMode() || this.isEmbeddedWorkspaceGenomeView())) {
+    if (this.isWorkspaceChatMode()) {
+      const { mode, windowIds } = this.getWorkspaceScope();
+      const state = await ipc.invoke('workspace-chat:begin-turn', { mode, windowIds });
+      if (!state?.turnId || !state.targetIds?.length) {
+        const error = new Error(state?.error || 'Could not pin genome scope for this turn.');
+        error.name = 'GenomeScopeError';
+        throw error;
+      }
+      this.updateWorkspaceWindowsSnapshot(state);
+      return {
+        mode,
+        scope: { mode, windowIds },
+        activeWindowId: state.activeWindowId,
+        windows: state.windows,
+        turnId: state.turnId,
+        targetIds: state.targetIds,
+      };
+    }
+
+    if (ipc?.invoke && this.isEmbeddedWorkspaceGenomeView()) {
       try {
         const state = await ipc.invoke('workspace-chat:get-state');
         if (state && state.success !== false) {
@@ -1557,6 +1566,7 @@ class ChatManager {
 
     try {
       const response = await ipc.invoke('workspace-chat:execute-tool', {
+        turnId: target.turnId,
         toolName: 'get_current_state',
         parameters: { include_tracks: true, include_data_summary: true },
         windowId: primaryWindowId,
@@ -1617,11 +1627,12 @@ class ChatManager {
     };
 
     const scopedWindowIds =
-      turn.mode === 'all'
+      turn.targetIds ??
+      (turn.mode === 'all'
         ? (turn.windows || []).map(w => w.windowId)
         : turn.mode === 'selected'
           ? turn.scope?.windowIds || []
-          : [turn.activeWindowId].filter(Boolean);
+          : [turn.activeWindowId].filter(Boolean));
 
     const multiGenomeScope = scopedWindowIds.length >= 2;
     let resolvedWindowId = explicitWindowId;
@@ -1652,6 +1663,7 @@ class ChatManager {
       const response = await ipc.invoke('workspace-chat:execute-tool', {
         toolName,
         parameters: paramsCopy,
+        turnId: turn.turnId,
         windowId: multiGenomeScope && !explicitWindowId ? null : resolvedWindowId,
         fallbackWindowId: resolvedWindowId,
         expectedGenome,
@@ -3912,11 +3924,24 @@ class ChatManager {
     console.log('=== ChatManager.sendToLLM DEBUG START ===');
     console.log('User message:', message);
 
+    let turnTarget;
     try {
       // Lock the workspace scope + active window for the entire turn so mid-turn
       // tab switches never redirect tools to a different genome.
-      this.activeTurnTarget = await this.captureTurnWorkspaceTarget();
+      turnTarget = await this.captureTurnWorkspaceTarget();
+      this.throwIfConversationAborted(requestAbortController);
+      this.activeTurnTarget = turnTarget;
       if (this.isWorkspaceChatMode()) {
+        const messageRecord = this.getActiveHistoryMessage();
+        if (messageRecord) {
+          messageRecord.scope = {
+            mode: turnTarget.mode,
+            windowIds: turnTarget.targetIds,
+            genomeNames: turnTarget.targetIds.map(
+              id => turnTarget.windows.find(w => w.windowId === id)?.genomeName || id
+            ),
+          };
+        }
         await this.refreshWorkspaceGenomeContext(requestAbortController.signal);
       }
 
@@ -4793,6 +4818,7 @@ class ChatManager {
         throw this.createAbortError();
       }
 
+      if (error.name === 'GenomeScopeError') return error.message;
       console.error('=== LLM COMMUNICATION ERROR ===');
       console.error('Error:', error);
       console.error('Stack:', error.stack);
@@ -4863,7 +4889,14 @@ class ChatManager {
       console.log('=== ChatManager.sendToLLM DEBUG END (LLM ERROR) ===');
       return errorMessage;
     } finally {
-      this.activeTurnTarget = null;
+      if (this.activeTurnTarget === turnTarget) this.activeTurnTarget = null;
+      if (turnTarget?.turnId) {
+        try {
+          await window.ipcRenderer.invoke('workspace-chat:end-turn', turnTarget.turnId);
+        } catch (error) {
+          console.warn('[ChatManager] Could not release workspace turn:', error.message);
+        }
+      }
     }
   }
 
@@ -8905,7 +8938,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     const timestamp = new Date().toISOString();
 
     // Add to configuration manager for persistence (existing ChatBox feature)
-    const messageId = this.configManager.addChatMessage(message, sender, timestamp);
+    const messageId = this.configManager.addChatMessage(message, sender, timestamp, isError);
 
     if (sender === 'user' && this.conversationState?.currentRequestId) {
       this.conversationState.historyMessageId = messageId;
@@ -9036,11 +9069,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       const toggle = document.getElementById('contextModeToggle');
       if (toggle) toggle.checked = this.contextModeEnabled;
       console.log('Loading chat history...');
-      const saved = this.configManager.getChatHistory();
-      const separator = saved.findLastIndex(
-        msg => msg.sender === 'system' && msg.message === '--- CONVERSATION_SEPARATOR ---'
-      );
-      const history = saved.slice(separator + 1);
+      const history = this.getTranscriptService().currentSessionMessages();
       console.log(`Found ${history.length} chat messages in history`);
 
       if (history.length > 0) {
@@ -11608,6 +11637,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     // Convert the current thinking process into a history record
     this.finalizeCurrentThinkingProcess(currentRequestId);
     this.saveChatTurn();
+    this.app?.onChatTurnComplete?.();
     this.conversationState.historyMessageId = null;
 
     this.conversationState.isProcessing = false;
@@ -12322,6 +12352,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
   }
 
   startNewChat() {
+    if (this.app?.beforeNewChat?.() === false) return;
     console.log('Starting new chat...');
 
     this.resetChatDisplay();

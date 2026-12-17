@@ -12,16 +12,14 @@
  */
 
 const { randomUUID } = require('node:crypto');
-const { isReadOnlyToolName } = require('../shared/tool-side-effects');
+const { isReadOnlyToolCall } = require('../shared/tool-side-effects');
 
 const WINDOW_AGNOSTIC_TOOLS = new Set(['ping', 'list_genome_tabs', 'switch_genome_tab', 'run_on_tabs']);
 
 function isFanoutSafeTool(name, parameters = null) {
-  if (parameters?.targetViewId !== undefined) return false;
   if (!name || typeof name !== 'string') return false;
   if (WINDOW_AGNOSTIC_TOOLS.has(name) || name === 'codexomics_chat') return false;
-  if (name === 'find_gene_by_name' && parameters?.navigate_to_gene === true) return false;
-  return isReadOnlyToolName(name);
+  return isReadOnlyToolCall(name, parameters);
 }
 
 async function mapWithConcurrency(items, limit, fn) {

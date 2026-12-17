@@ -154,6 +154,54 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     expect(saved.chat.history.map(message => message.message)).toEqual(['Other window']);
     const primary = await view.evaluate(async () => (await window.electronAPI.loadConfigData()).config.chat);
     expect(primary.history.at(-1).message).toBe('Second conversation');
+
+    // The sessions drawer must replace the model's history as well as the DOM.
+    await view.evaluate(() => window.workspaceChatHost.openSessionsDrawer());
+    await view
+      .locator('.workspace-session-card')
+      .filter({ hasText: 'Check the current state' })
+      .evaluate(card => card.click());
+    await expect(view.locator('#workspaceSessionsDrawer')).not.toHaveClass(/open/);
+    const restored = await view.evaluate(async () => {
+      const host = window.workspaceChatHost;
+      const cm = host.chatManager;
+      cm.buildSystemMessage = async () => 'System';
+      const messages = await cm.buildConversationHistory('Follow up on the original session');
+      return {
+        messages,
+        scope: cm.configManager.getChatHistory()[0].scope,
+        sessionId: host.currentSessionId,
+      };
+    });
+    expect(restored.sessionId).not.toBe(primary.workspaceSessionId);
+    expect(restored.scope.mode).toBe('active');
+    expect(restored.scope.windowIds).toHaveLength(1);
+    expect(restored.messages.filter(msg => msg.role === 'tool').map(msg => msg.tool_call_id)).toEqual([
+      'call_1',
+      'call_2',
+    ]);
+    expect(JSON.stringify(restored.messages)).not.toContain('Second conversation');
+    await expect(view.locator('#chatMessages')).toContainText('Both checks are complete.');
+    await expect(view.locator('#chatMessages')).not.toContainText('Second conversation');
+    // Three rounds in the first turn and one in the follow-up.
+    await expect(view.locator('#chatMessages .activity-round')).toHaveCount(4);
+
+    // Dispatch through real IPC with another genome window open.
+    const scoped = await view.evaluate(async () => {
+      const cm = window.workspaceChatHost.chatManager;
+      const target = await cm.captureTurnWorkspaceTarget();
+      cm.activeTurnTarget = target;
+      try {
+        const result = await cm.runOnTabs({ tool: 'get_current_state' });
+        const otherId = target.windows.find(tab => tab.windowId !== target.activeWindowId).windowId;
+        const denied = await cm.runOnTabs({ tool: 'get_current_state', windowIds: [otherId] });
+        return { count: result.tabCount, succeeded: result.succeeded, denied: denied.success };
+      } finally {
+        await window.ipcRenderer.invoke('workspace-chat:end-turn', target.turnId);
+        cm.activeTurnTarget = null;
+      }
+    });
+    expect(scoped).toEqual({ count: 1, succeeded: 1, denied: false });
   } finally {
     await app?.close();
     await fs.rm(profile, { recursive: true, force: true });

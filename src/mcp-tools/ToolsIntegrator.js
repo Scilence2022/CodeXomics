@@ -18,7 +18,7 @@ const PrimerTools = require('./primer/PrimerTools');
 const AnnotationTools = require('./annotation/AnnotationTools');
 const AgentChatTools = require('./utility/AgentChatTools');
 
-const { isReadOnlyToolName } = require('../shared/tool-side-effects.js');
+const { isFanoutSafeTool } = require('../main/tool-gateway.js');
 
 class ToolsIntegrator {
   constructor(server) {
@@ -964,11 +964,8 @@ class ToolsIntegrator {
    * read-only tools qualify; mutating/navigation/export tools are rejected so a
    * single fan-out call can never change several genomes at once.
    */
-  isFanoutSafeTool(name) {
-    if (!name) return false;
-    const EXCLUDE = new Set(['list_genome_tabs', 'switch_genome_tab', 'run_on_tabs', 'codexomics_chat']);
-    if (EXCLUDE.has(name)) return false;
-    return isReadOnlyToolName(name);
+  isFanoutSafeTool(name, parameters) {
+    return isFanoutSafeTool(name, parameters);
   }
 
   /**
@@ -1000,11 +997,7 @@ class ToolsIntegrator {
     if (!innerTool) {
       return { success: false, error: 'Parameter "tool" is required (the read-only tool to run in each window).' };
     }
-    if (
-      !this.isFanoutSafeTool(innerTool) ||
-      parameters.parameters?.targetViewId !== undefined ||
-      (innerTool === 'find_gene_by_name' && parameters.parameters?.navigate_to_gene === true)
-    ) {
+    if (!this.isFanoutSafeTool(innerTool, parameters.parameters)) {
       return {
         success: false,
         error:

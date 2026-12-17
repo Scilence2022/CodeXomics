@@ -18,7 +18,7 @@ class WorkspaceChatHost {
     this.chatModelSelector = null;
     this.workspaceApp = null;
     this.currentSessionId = null;
-    this.sessionMessages = [];
+    this._sessionRevision = 0;
     this._saveSessionTimer = null;
     this.isDetached = false;
     this._state = {
@@ -400,7 +400,7 @@ class WorkspaceChatHost {
         }
         this.chatManager.setWorkspaceScope({ mode, windowIds: nextWindowIds });
         this.renderScopeBar();
-        this.scheduleSessionSave();
+        this.configManager.saveChatCheckpoint();
       });
     });
 
@@ -470,7 +470,9 @@ class WorkspaceChatHost {
 
       pill.addEventListener('click', async () => {
         if (scope.mode === 'selected') {
-          const next = new Set(this.chatManager.getWorkspaceScope().windowIds);
+          // An explicit selection change discards unresolved IDs from a restored session.
+          const live = new Set(windows.map(tab => tab.windowId));
+          const next = new Set(this.chatManager.getWorkspaceScope().windowIds.filter(id => live.has(id)));
           if (next.has(win.windowId)) {
             if (next.size > 1) next.delete(win.windowId);
           } else {
@@ -478,7 +480,7 @@ class WorkspaceChatHost {
           }
           this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [...next] });
           this.renderScopeBar();
-          this.scheduleSessionSave();
+          this.configManager.saveChatCheckpoint();
         } else {
           try {
             await this.ipc?.invoke?.('focus-genome-window', win.windowId);
@@ -502,6 +504,10 @@ class WorkspaceChatHost {
     } else if (scope.mode === 'all') {
       hintEl.innerHTML = `<span><strong>${windows.length} genome(s)</strong> in scope · cross-genome fan-out active</span>`;
     } else {
+      if (!inScopeCount || inScopeCount !== selectedSet.size) {
+        hintEl.textContent = 'Selection unavailable. Choose open genome tabs to continue.';
+        return;
+      }
       hintEl.innerHTML = `<span><strong>${inScopeCount} of ${windows.length}</strong> genome(s) selected</span>`;
     }
   }
@@ -658,16 +664,7 @@ class WorkspaceChatHost {
       const cloned = historyBtn.cloneNode(true);
       historyBtn.replaceWith(cloned);
       cloned.addEventListener('click', () => {
-        this.openSessionsDrawer();
-      });
-    }
-
-    // Intercept New Chat to start a fresh workspace session
-    const newChatBtn = document.getElementById('newChatBtn');
-    if (newChatBtn) {
-      newChatBtn.addEventListener('click', () => {
-        this.currentSessionId = null;
-        this.sessionMessages = [];
+        this.openSessionsDrawer().catch(error => this.reportSaveError(error));
       });
     }
 
@@ -676,62 +673,89 @@ class WorkspaceChatHost {
       this.closeSessionsDrawer();
     });
     document.getElementById('newSessionFromDrawerBtn')?.addEventListener('click', () => {
-      this.currentSessionId = null;
-      this.sessionMessages = [];
+      if (!this.canChangeSession()) return;
       this.chatManager?.startNewChat?.();
       this.closeSessionsDrawer();
     });
     document.getElementById('clearAllSessionsBtn')?.addEventListener('click', async () => {
+      if (!this.canChangeSession()) return;
+      this.resetSession();
       await this.ipc?.invoke?.('workspace-chat:sessions:clear');
-      this.currentSessionId = null;
       await this.renderSessionsList();
     });
   }
 
   wireSessionPersistence() {
-    if (!this.chatManager) return;
-    if (typeof this.chatManager.addMessageToChat === 'function') {
-      const originalAddMessageToChat = this.chatManager.addMessageToChat.bind(this.chatManager);
-      this.chatManager.addMessageToChat = (message, sender, isError = false) => {
-        const result = originalAddMessageToChat(message, sender, isError);
-        if (typeof message === 'string' && message !== '--- CONVERSATION_SEPARATOR ---') {
-          this.sessionMessages.push({
-            sender: sender || 'assistant',
-            message,
-            timestamp: new Date().toISOString(),
-            ...(isError ? { type: 'error' } : {}),
-          });
-          this.scheduleSessionSave();
-        }
-        return result;
-      };
-    }
-    if (typeof this.chatManager.startNewChat === 'function') {
-      const originalStartNewChat = this.chatManager.startNewChat.bind(this.chatManager);
-      this.chatManager.startNewChat = (...args) => {
-        this.currentSessionId = null;
-        this.sessionMessages = [];
-        return originalStartNewChat(...args);
-      };
-    }
+    const checkpoint = this.configManager.config.chat;
+    this.currentSessionId = checkpoint.workspaceSessionId || null;
+    if (checkpoint.workspaceScope) this.chatManager.setWorkspaceScope(checkpoint.workspaceScope);
+    // Use the same records that ConversationTranscriptService replays, including
+    // tool rounds and activity added after the original user message.
+    this.configManager.onChatCheckpoint = () => this.scheduleSessionSave();
+    this.workspaceApp.onChatTurnComplete = () => {
+      this.flushSessionSave().catch(error => this.reportSaveError(error));
+    };
+    this.workspaceApp.beforeNewChat = () => {
+      if (!this.canChangeSession()) return false;
+      this.workspaceApp.onChatTurnComplete();
+      this._sessionRevision++;
+      this.currentSessionId = null;
+      delete this.configManager.config.chat.workspaceSessionId;
+      delete this.configManager.config.chat.workspaceScope;
+      return true;
+    };
+  }
+
+  canChangeSession() {
+    if (!this.chatManager.conversationState.isProcessing && !this.chatManager.activeTurnTarget) return true;
+    this.showToast('Finish or cancel the current response before switching chats.', 'warning');
+    return false;
+  }
+
+  resetSession() {
+    this._sessionRevision++;
+    clearTimeout(this._saveSessionTimer);
+    this._saveSessionTimer = null;
+    this.currentSessionId = null;
+    delete this.configManager.config.chat.workspaceSessionId;
+    delete this.configManager.config.chat.workspaceScope;
+    this.chatManager.resetChatDisplay();
+    this.configManager.clearChatHistory();
+    this.configManager.saveChatCheckpoint();
+  }
+
+  reportSaveError(error) {
+    console.warn('[WorkspaceChatHost] Failed to persist workspace session:', error);
+    this.showToast('Could not save this chat session.', 'warning');
   }
 
   scheduleSessionSave() {
-    if (this._saveSessionTimer) {
-      clearTimeout(this._saveSessionTimer);
-    }
+    this._sessionRevision++;
+    clearTimeout(this._saveSessionTimer);
+    this._saveSessionTimer = null;
+    if (!this.chatManager.getTranscriptService().currentSessionMessages().length) return;
+    // Allocate before the first IPC call so overlapping saves cannot fork a session.
+    this.currentSessionId ??= 'ws_chat_' + crypto.randomUUID();
+    const checkpoint = this.configManager.config.chat;
+    checkpoint.workspaceSessionId = this.currentSessionId;
+    const { mode, windowIds } = this.chatManager.getWorkspaceScope();
+    checkpoint.workspaceScope = { mode, windowIds };
     this._saveSessionTimer = setTimeout(() => {
-      this._saveSessionTimer = null;
-      this.saveCurrentSession().catch(err => {
-        console.warn('[WorkspaceChatHost] Failed to persist workspace session:', err.message);
-      });
+      this.saveCurrentSession().catch(error => this.reportSaveError(error));
     }, 400);
   }
 
+  async flushSessionSave() {
+    if (this._saveSessionTimer) await this.saveCurrentSession();
+    else await this._pendingSessionSave;
+  }
+
   async saveCurrentSession() {
+    clearTimeout(this._saveSessionTimer);
+    this._saveSessionTimer = null;
     if (!this.ipc?.invoke || !this.chatManager) return;
-    const messages = Array.isArray(this.sessionMessages) ? this.sessionMessages : [];
-    if (messages.length === 0) return;
+    const messages = this.chatManager.getTranscriptService().currentSessionMessages();
+    if (!messages.length) return;
 
     const scope = this.chatManager.getWorkspaceScope();
     const scopedIds =
@@ -745,7 +769,7 @@ class WorkspaceChatHost {
       .map(w => w.genomeName || w.title)
       .filter(Boolean);
 
-    const response = await this.ipc.invoke('workspace-chat:sessions:save', {
+    const pending = this.ipc.invoke('workspace-chat:sessions:save', {
       id: this.currentSessionId || undefined,
       scope: {
         mode: scope.mode,
@@ -754,8 +778,12 @@ class WorkspaceChatHost {
       },
       messages,
     });
-    if (response?.success && response.session?.id) {
-      this.currentSessionId = response.session.id;
+    this._pendingSessionSave = pending;
+    try {
+      const response = await pending;
+      if (!response?.success) throw new Error(response?.error || 'Session save failed.');
+    } finally {
+      if (this._pendingSessionSave === pending) this._pendingSessionSave = null;
     }
   }
 
@@ -763,6 +791,7 @@ class WorkspaceChatHost {
     const drawer = document.getElementById('workspaceSessionsDrawer');
     if (!drawer) return;
     drawer.classList.add('open');
+    await this.flushSessionSave();
     await this.renderSessionsList();
   }
 
@@ -813,15 +842,16 @@ class WorkspaceChatHost {
 
       card.querySelector('.workspace-session-delete')?.addEventListener('click', async event => {
         event.stopPropagation();
-        await this.ipc.invoke('workspace-chat:sessions:delete', session.id);
         if (this.currentSessionId === session.id) {
-          this.currentSessionId = null;
+          if (!this.canChangeSession()) return;
+          this.resetSession();
         }
+        await this.ipc.invoke('workspace-chat:sessions:delete', session.id);
         await this.renderSessionsList();
       });
 
       card.addEventListener('click', async () => {
-        await this.loadSession(session.id);
+        await this.loadSession(session.id).catch(error => this.reportSaveError(error));
       });
 
       listEl.appendChild(card);
@@ -829,28 +859,26 @@ class WorkspaceChatHost {
   }
 
   async loadSession(sessionId) {
-    if (!this.ipc?.invoke || !this.chatManager) return;
+    if (!this.ipc?.invoke || !this.chatManager || !this.canChangeSession()) return;
+    const revision = ++this._sessionRevision;
+    await this.flushSessionSave();
     const response = await this.ipc.invoke('workspace-chat:sessions:get', sessionId);
     const session = response?.session;
-    if (!session) return;
+    if (!session || revision !== this._sessionRevision || !this.canChangeSession()) return;
 
+    // Older sessions stored text only. Give their messages stable IDs on the
+    // next checkpoint so a follow-up can attach native tool rounds correctly.
+    const messages = (session.messages || []).map(msg => ({ ...msg, id: msg.id || crypto.randomUUID() }));
     this.currentSessionId = session.id;
-    this.sessionMessages = Array.isArray(session.messages) ? session.messages.map(m => ({ ...m })) : [];
-    if (session.scope) {
-      this.chatManager.setWorkspaceScope(session.scope);
-      this.renderScopeBar();
-    }
-
-    // Restore messages cleanly into the ChatBox UI
-    const messagesEl = document.getElementById('chatMessages');
-    if (messagesEl) {
-      messagesEl.innerHTML = '';
-    }
-    for (const msg of this.sessionMessages) {
-      if (typeof this.chatManager.displayChatMessage === 'function') {
-        this.chatManager.displayChatMessage(msg.message, msg.sender, msg.timestamp);
-      }
-    }
+    this.chatManager.setWorkspaceScope(session.scope || { mode: 'active', windowIds: [] });
+    this.renderScopeBar();
+    this.chatManager.resetChatDisplay();
+    this.configManager.setChatHistory(messages);
+    // Opening a session should not rewrite its archived scope or update time.
+    this.configManager.config.chat.workspaceSessionId = session.id;
+    this.configManager.config.chat.workspaceScope = session.scope;
+    this.configManager.saveChatCheckpoint({ restoringSession: true });
+    this.chatManager.displayChatHistory(messages);
     this.closeSessionsDrawer();
   }
 
