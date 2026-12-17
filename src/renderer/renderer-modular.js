@@ -3773,6 +3773,10 @@ class GenomeBrowser {
     return window.UserFeaturesPanel.showAddFeatureModal(this, featureType);
   }
 
+  syncAddFeaturePanel() {
+    return window.UserFeaturesPanel.syncAddFeaturePanel(this);
+  }
+
   updatePrimerSequenceFieldVisibility(featureType) {
     return window.UserFeaturesPanel.updatePrimerSequenceFieldVisibility(featureType);
   }

@@ -444,6 +444,10 @@ class UIManager {
       if (view === 'explore') this.genomeBrowser.navigationManager?.restoreSearchResultsScroll?.();
     }
 
+    if (view === 'addFeature') {
+      this.genomeBrowser?.syncAddFeaturePanel?.();
+    }
+
     this.refreshSidebarViews();
     return true;
   }
@@ -483,6 +487,17 @@ class UIManager {
     } else {
       this.setActiveSidebarView(view);
     }
+  }
+
+  closeAddFeaturePanel() {
+    if (this.getActiveSidebarView() !== 'addFeature') return;
+    const previous = this._previousSidebarView;
+    const previousElement = previous ? this.getSidebarViewElement(previous) : null;
+    const fallback =
+      previous && previous !== 'addFeature' && previousElement && previousElement.dataset.transient !== 'true'
+        ? previous
+        : 'display';
+    this.setActiveSidebarView(fallback);
   }
 
   refreshSidebarViews(options = {}) {

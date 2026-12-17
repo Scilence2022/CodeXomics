@@ -82,9 +82,21 @@ class UserFeaturesPanel {
       });
     });
 
-    // Add feature modal
-    document.getElementById('addFeatureBtn')?.addEventListener('click', () => browser.addUserFeature());
+    // Add feature sidebar panel form
+    const addFeatureForm = document.getElementById('addFeatureForm');
+    if (addFeatureForm) {
+      addFeatureForm.addEventListener('submit', e => {
+        e.preventDefault();
+        browser.addUserFeature();
+      });
+    } else {
+      document.getElementById('addFeatureBtn')?.addEventListener('click', () => browser.addUserFeature());
+    }
+    document.getElementById('cancelAddFeatureBtn')?.addEventListener('click', () => {
+      UserFeaturesPanel.cancelAddFeature(browser);
+    });
     document.getElementById('featureType')?.addEventListener('change', e => {
+      UserFeaturesPanel.updateAddFeatureTitle(e.target.value);
       browser.updatePrimerSequenceFieldVisibility(e.target.value);
     });
 
@@ -172,20 +184,30 @@ class UserFeaturesPanel {
       button.classList.remove('active');
     }
   }
-  static showAddFeatureModal(browser, featureType = 'gene') {
-    const modal = document.getElementById('addFeatureModal');
-    const titleElement = document.getElementById('addFeatureModalTitle');
-    const typeSelect = document.getElementById('featureType');
-    const chromosomeSelect = document.getElementById('featureChromosome');
-    const selectionInfo = document.getElementById('sequenceSelectionInfo');
-
-    if (!modal) return;
-
-    // Set modal title and feature type
+  static updateAddFeatureTitle(featureType = 'gene') {
+    const titleElement =
+      document.getElementById('addFeaturePanelTitle') || document.getElementById('addFeatureModalTitle');
+    if (!titleElement) return;
     const displayFeatureType = featureType || 'gene';
     titleElement.textContent = `Add ${displayFeatureType.charAt(0).toUpperCase() + displayFeatureType.slice(1)}`;
-    typeSelect.value = displayFeatureType;
-    browser.updatePrimerSequenceFieldVisibility(displayFeatureType);
+  }
+  static resetAddFeatureForm() {
+    const nameInput = document.getElementById('featureName');
+    if (nameInput) nameInput.value = '';
+    const descInput = document.getElementById('featureDescription');
+    if (descInput) descInput.value = '';
+    const primerSequenceInput = document.getElementById('primerOligoSequence');
+    if (primerSequenceInput) primerSequenceInput.value = '';
+  }
+  static prefillAddFeatureCoordinates(browser, { preserveManualInputs = false } = {}) {
+    const chromosomeSelect = document.getElementById('featureChromosome');
+    const startInput = document.getElementById('featureStart');
+    const endInput = document.getElementById('featureEnd');
+    const selectionInfo = document.getElementById('sequenceSelectionInfo');
+    const selectionText = document.getElementById('selectionText');
+
+    const previousChromosome = preserveManualInputs ? chromosomeSelect?.value : '';
+    const hadCoordinates = Boolean(preserveManualInputs && startInput?.value && endInput?.value);
 
     // Populate chromosome dropdown
     browser.populateChromosomeSelectForFeature(chromosomeSelect);
@@ -196,19 +218,26 @@ class UserFeaturesPanel {
       const offset = browser.currentSequenceSelection.coordinateSystem === 'zero-based-inclusive' ? 1 : 0;
       const start = Math.min(browser.currentSequenceSelection.start, browser.currentSequenceSelection.end) + offset;
       const end = Math.max(browser.currentSequenceSelection.start, browser.currentSequenceSelection.end) + offset;
-      document.getElementById('featureChromosome').value = chromosome;
-      document.getElementById('featureStart').value = start;
-      document.getElementById('featureEnd').value = end;
-      document.getElementById('selectionText').textContent =
-        `Using selected region: ${chromosome}:${start}-${end} (${end - start + 1} bp)`;
-      selectionInfo.style.display = 'block';
+      if (chromosomeSelect) chromosomeSelect.value = chromosome;
+      if (startInput) startInput.value = start;
+      if (endInput) endInput.value = end;
+      if (selectionText) {
+        selectionText.textContent = `Using selected region: ${chromosome}:${start}-${end} (${end - start + 1} bp)`;
+      }
+      if (selectionInfo) selectionInfo.style.display = 'block';
     } else if (browser.currentSequenceSelection?.wrapsOrigin) {
-      document.getElementById('featureChromosome').value = browser.currentSequenceSelection.chromosome;
-      document.getElementById('featureStart').value = '';
-      document.getElementById('featureEnd').value = '';
-      document.getElementById('selectionText').textContent =
-        'Cross-origin selections cannot be used to prefill a single feature interval.';
-      selectionInfo.style.display = 'block';
+      if (chromosomeSelect) chromosomeSelect.value = browser.currentSequenceSelection.chromosome;
+      if (startInput) startInput.value = '';
+      if (endInput) endInput.value = '';
+      if (selectionText) {
+        selectionText.textContent = 'Cross-origin selections cannot be used to prefill a single feature interval.';
+      }
+      if (selectionInfo) selectionInfo.style.display = 'block';
+    } else if (hadCoordinates) {
+      if (previousChromosome && browser.currentSequence?.[previousChromosome] && chromosomeSelect) {
+        chromosomeSelect.value = previousChromosome;
+      }
+      if (selectionInfo) selectionInfo.style.display = 'none';
     } else {
       // Use current view if no selection
       const currentChr = document.getElementById('chromosomeSelect')?.value;
@@ -216,33 +245,69 @@ class UserFeaturesPanel {
         const sequenceLength = browser.currentSequence?.[currentChr]?.length || 0;
         const wrapsOrigin =
           sequenceLength > 0 &&
-          (Number(browser.currentPosition.start) >= sequenceLength ||
-            Number(browser.currentPosition.end) > sequenceLength);
-        document.getElementById('featureChromosome').value = currentChr;
-        document.getElementById('featureStart').value = wrapsOrigin ? '' : browser.currentPosition.start + 1;
-        document.getElementById('featureEnd').value = wrapsOrigin ? '' : browser.currentPosition.end;
+          (Number(browser.currentPosition?.start) >= sequenceLength ||
+            Number(browser.currentPosition?.end) > sequenceLength);
+        if (chromosomeSelect) chromosomeSelect.value = currentChr;
+        if (startInput) startInput.value = wrapsOrigin ? '' : (browser.currentPosition?.start ?? 0) + 1;
+        if (endInput) endInput.value = wrapsOrigin ? '' : (browser.currentPosition?.end ?? '');
         if (wrapsOrigin) {
-          document.getElementById('selectionText').textContent =
-            'A cross-origin circular view cannot prefill one feature interval.';
-          selectionInfo.style.display = 'block';
-        } else {
+          if (selectionText) {
+            selectionText.textContent = 'A cross-origin circular view cannot prefill one feature interval.';
+          }
+          if (selectionInfo) selectionInfo.style.display = 'block';
+        } else if (selectionInfo) {
           selectionInfo.style.display = 'none';
         }
-      } else {
+      } else if (selectionInfo) {
         selectionInfo.style.display = 'none';
       }
     }
+  }
+  static syncAddFeaturePanel(browser) {
+    const panel = document.getElementById('addFeatureSection');
+    if (!panel) return;
+    panel.style.display = 'block';
+    const typeSelect = document.getElementById('featureType');
+    const currentType = typeSelect?.value || 'gene';
+    UserFeaturesPanel.updateAddFeatureTitle(currentType);
+    browser.updatePrimerSequenceFieldVisibility(currentType);
+    UserFeaturesPanel.prefillAddFeatureCoordinates(browser, { preserveManualInputs: true });
+  }
+  static cancelAddFeature(browser) {
+    UserFeaturesPanel.resetAddFeatureForm();
+    browser.uiManager?.closeAddFeaturePanel?.();
+  }
+  static showAddFeatureModal(browser, featureType = 'gene') {
+    const panel = document.getElementById('addFeatureSection') || document.getElementById('addFeatureModal');
+    const typeSelect = document.getElementById('featureType');
+
+    if (!panel) return;
+
+    // Set panel title and feature type
+    const displayFeatureType = featureType || 'gene';
+    UserFeaturesPanel.updateAddFeatureTitle(displayFeatureType);
+    if (typeSelect) typeSelect.value = displayFeatureType;
+    browser.updatePrimerSequenceFieldVisibility(displayFeatureType);
+
+    // Populate chromosome dropdown and coordinates
+    UserFeaturesPanel.prefillAddFeatureCoordinates(browser, { preserveManualInputs: false });
 
     // Clear previous values
-    document.getElementById('featureName').value = '';
-    document.getElementById('featureDescription').value = '';
-    const primerSequenceInput = document.getElementById('primerOligoSequence');
-    if (primerSequenceInput) {
-      primerSequenceInput.value = '';
-    }
+    UserFeaturesPanel.resetAddFeatureForm();
 
-    // Show modal
-    modal.classList.add('show');
+    // Open left sidebar panel (or legacy modal fallback)
+    if (panel.id === 'addFeatureSection') {
+      panel.style.display = 'block';
+      if (browser.uiManager?.showPanel) {
+        browser.uiManager.showPanel('addFeatureSection');
+      } else if (browser.uiManager?.setActiveSidebarView) {
+        browser.uiManager.setActiveSidebarView('addFeature');
+        browser.uiManager.showSidebarIfHidden?.();
+      }
+      document.getElementById('featureName')?.focus();
+    } else {
+      panel.classList.add('show');
+    }
   }
   static updatePrimerSequenceFieldVisibility(featureType) {
     const primerSequenceGroup = document.getElementById('primerSequenceGroup');
@@ -357,7 +422,8 @@ class UserFeaturesPanel {
       if (checkbox) checkbox.checked = true;
       browser.updatePrimerTrackButtonState(true);
 
-      document.getElementById('addFeatureModal').classList.remove('show');
+      UserFeaturesPanel.resetAddFeatureForm();
+      document.getElementById('addFeatureModal')?.classList.remove('show');
       browser.clearSequenceSelection();
 
       if (chromosome === document.getElementById('chromosomeSelect')?.value) {
@@ -392,8 +458,9 @@ class UserFeaturesPanel {
     }
     browser.currentAnnotations[chromosome].push(feature);
 
-    // Close modal
-    document.getElementById('addFeatureModal').classList.remove('show');
+    // Reset form (and close legacy modal if present)
+    UserFeaturesPanel.resetAddFeatureForm();
+    document.getElementById('addFeatureModal')?.classList.remove('show');
 
     // Clear selection
     browser.clearSequenceSelection();
