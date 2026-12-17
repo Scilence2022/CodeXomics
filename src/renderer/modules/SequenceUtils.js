@@ -2422,6 +2422,8 @@ class SequenceUtils {
         primer.color,
         primer.fivePrimePhosphate,
         primer.mismatches?.map(m => m.primerIndex),
+        primer.indelCount || 0,
+        primer.cigar || '',
       ])
     );
   }
@@ -2628,12 +2630,63 @@ class SequenceUtils {
     basesElement.appendChild(labelElement);
 
     const sequence = primer.primerSequence || this.getPrimerSequence(primer);
+    const hasGappedAlignment =
+      typeof primer.alignedPrimer === 'string' &&
+      typeof primer.alignedTemplate === 'string' &&
+      primer.alignedPrimer.length === primer.alignedTemplate.length &&
+      (primer.alignedPrimer.includes('-') || primer.alignedTemplate.includes('-'));
+
+    // Build per-template-column alignment cells when indels are present so every
+    // primer base stays anchored above/below its true aligned genome column.
+    let templateColumns = null;
+    if (hasGappedAlignment) {
+      templateColumns = [];
+      let pIdx = 0;
+      let pendingIns = '';
+      for (let col = 0; col < primer.alignedPrimer.length; col++) {
+        const pb = primer.alignedPrimer[col];
+        const tb = primer.alignedTemplate[col];
+        if (tb === '-') {
+          pendingIns += pb;
+          pIdx++;
+        } else if (pb === '-') {
+          templateColumns.push({
+            base: '-',
+            isMismatch: true,
+            isDeletion: true,
+            deletedBase: tb,
+            primerIndex: pIdx,
+            insertedBefore: pendingIns,
+          });
+          pendingIns = '';
+        } else {
+          templateColumns.push({
+            base: pb,
+            isMismatch: pb !== tb,
+            isDeletion: false,
+            primerIndex: pIdx,
+            insertedBefore: pendingIns,
+          });
+          pendingIns = '';
+          pIdx++;
+        }
+      }
+      if (pendingIns && templateColumns.length > 0) {
+        templateColumns[templateColumns.length - 1].insertedAfter = pendingIns;
+      }
+    }
+
     const mismatchIndexes = new Set((primer.mismatches || []).map(mismatch => mismatch.primerIndex));
     const mismatchFlags = [];
     for (let i = 0; i < visibleLength; i++) {
       const position = visibleStart + i;
       const index = isReverse ? end - position : position - start;
-      mismatchFlags.push(mismatchIndexes.has(index));
+      if (templateColumns) {
+        const col = templateColumns[index];
+        mismatchFlags.push(Boolean(col && col.isMismatch));
+      } else {
+        mismatchFlags.push(mismatchIndexes.has(index));
+      }
     }
     const useSteppedOutline = mismatchStyle !== 'offset' && mismatchFlags.some(Boolean);
     const boxWidth = Math.max(charWidth, visibleLength * charWidth);
@@ -2686,19 +2739,37 @@ class SequenceUtils {
     for (let i = 0; i < visibleLength; i++) {
       const position = visibleStart + i;
       const index = isReverse ? end - position : position - start;
-      const base = sequence[index];
+      const col = templateColumns ? templateColumns[index] : null;
+      const base = col ? col.base : sequence[index];
       const mismatch = mismatchFlags[i];
+      const isDeletion = Boolean(col && col.isDeletion);
       const cell = document.createElement('span');
-      cell.className = `sequence-primer-binding-base${mismatch ? ' mismatch' : ''}`;
-      if (mismatch) {
-        cell.title = `${name} · Mismatch at primer base ${index + 1} (genome position ${position})`;
+      cell.className = `sequence-primer-binding-base${mismatch ? ' mismatch' : ''}${isDeletion ? ' deletion' : ''}`;
+      if (isDeletion) {
+        cell.title = `${name} · Deletion in primer (genome base ${col.deletedBase} at position ${position})`;
+        markSelectable(cell);
+      } else if (mismatch) {
+        const primerPos = col ? col.primerIndex + 1 : index + 1;
+        cell.title = `${name} · Mismatch at primer base ${primerPos} (genome position ${position})`;
         markSelectable(cell);
       }
       cell.textContent = base || (isReverse ? '<' : '>');
       cell.style.left = `${(startIndex + i) * charWidth}px`;
       cell.style.width = `${charWidth}px`;
-      cell.style.color = base ? this.getBaseColor(base) : accentTextColor;
+      cell.style.color = isDeletion ? '#dc2626' : base ? this.getBaseColor(base) : accentTextColor;
       basesElement.appendChild(cell);
+
+      // Render primer insertion marker at the exact boundary between genome columns.
+      if (col && col.insertedBefore) {
+        const insBadge = document.createElement('span');
+        insBadge.className = 'sequence-primer-insertion-badge';
+        insBadge.textContent = `+${col.insertedBefore}`;
+        insBadge.title = `${name} · Insertion in primer (+${col.insertedBefore}) before genome position ${position}`;
+        const boundaryCol = isReverse ? startIndex + i + 1 : startIndex + i;
+        insBadge.style.left = `${boundaryCol * charWidth}px`;
+        markSelectable(insBadge);
+        basesElement.appendChild(insBadge);
+      }
     }
 
     // Solid arrowhead flush with the bar at the 3' terminus, drawn as a CSS

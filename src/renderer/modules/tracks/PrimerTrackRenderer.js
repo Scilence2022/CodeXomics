@@ -306,10 +306,25 @@ class PrimerTrackRenderer {
       );
     }
 
-    const positions = primer.mismatches
+    const mismatchPositions = primer.mismatches
       .map(mismatch => (Number.isFinite(mismatch?.primerIndex) ? mismatch.primerIndex : mismatch?.index))
       .filter(index => Number.isFinite(index));
-    return { count: primer.mismatches.length, positions, comparable: true };
+    const indels = Array.isArray(primer?.indels) ? primer.indels : [];
+    const indelPositions = indels
+      .map(ind => (Number.isFinite(ind?.primerIndex) ? ind.primerIndex : null))
+      .filter(index => Number.isFinite(index));
+    const indelCount = Number.isFinite(primer?.indelCount)
+      ? primer.indelCount
+      : indels.reduce((sum, ind) => sum + (ind.length || 0), 0);
+    const positions = Array.from(new Set([...mismatchPositions, ...indelPositions])).sort((a, b) => a - b);
+    return {
+      count: primer.mismatches.length + indelCount,
+      mismatchCount: primer.mismatches.length,
+      indelCount,
+      indels,
+      positions,
+      comparable: true,
+    };
   }
 
   /**
@@ -699,7 +714,17 @@ class PrimerTrackRenderer {
   static createPrimerTooltip(trackRenderer, placement) {
     const { primer } = placement;
     const genomeSequence = trackRenderer.getPrimerGenomeBindingSequence(primer);
+    const mmCount = Number.isFinite(placement.mismatches.mismatchCount)
+      ? placement.mismatches.mismatchCount
+      : placement.mismatches.count;
+    const indelCount = placement.mismatches.indelCount || 0;
     const mismatchPositions = placement.mismatches.positions.map(position => position + 1).join(', ');
+    const indelSummary =
+      indelCount > 0 && Array.isArray(placement.mismatches.indels)
+        ? placement.mismatches.indels
+            .map(ind => `${ind.type === 'insertion' ? '+' : '-'}${ind.bases || ind.length}`)
+            .join(', ')
+        : '';
 
     const title = trackRenderer.createPrimerSVGNode('title');
     title.textContent = [
@@ -710,8 +735,13 @@ class PrimerTrackRenderer {
       placement.oligoSequence ? `Oligo 5'→3': ${placement.oligoSequence}` : "Oligo 5'→3': not stored",
       genomeSequence ? `Genome window: ${genomeSequence}` : 'Genome window: unavailable',
       placement.isPhosphorylated ? "5' modification: phosphorylated" : '',
-      placement.mismatches.count > 0
-        ? `Mismatches vs genome: ${placement.mismatches.count}${mismatchPositions ? ` at ${mismatchPositions}` : ''}`
+      mmCount > 0 || indelCount > 0
+        ? [
+            mmCount > 0 ? `Mismatches vs genome: ${mmCount}${!indelCount && mismatchPositions ? ` at ${mismatchPositions}` : ''}` : '',
+            indelCount > 0 ? `Indels vs genome: ${indelCount}${indelSummary ? ` (${indelSummary})` : ''}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')
         : 'Mismatches vs genome: none detected',
       Number.isFinite(primer.tm) ? `Tm ${primer.tm}°C` : '',
       Number.isFinite(primer.bindingScore) ? `Binding score ${primer.bindingScore}` : '',

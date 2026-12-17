@@ -156,6 +156,7 @@ class PrimerLibraryUI {
     container.innerHTML = `
       <span class="primer-lib-stringency-label">Prediction stringency:</span>
       <label>max mismatches <input type="number" min="0" max="10" value="${s.maxMismatches}" data-role="str-maxmm" style="width:48px"></label>
+      <label>max indels <input type="number" min="0" max="5" value="${Number.isFinite(s.maxIndels) ? s.maxIndels : 2}" data-role="str-maxindel" style="width:48px"></label>
       <label>max 3' mismatches <input type="number" min="0" max="5" value="${s.max3PrimeMismatches}" data-role="str-max3" style="width:48px"></label>
       <label>mode
         <select data-role="str-mode">
@@ -388,10 +389,12 @@ class PrimerLibraryUI {
   _applyStringency() {
     const modal = document.getElementById(this.modalId);
     const maxmm = parseInt(modal.querySelector('[data-role="str-maxmm"]')?.value, 10);
+    const maxIndels = parseInt(modal.querySelector('[data-role="str-maxindel"]')?.value, 10);
     const max3 = parseInt(modal.querySelector('[data-role="str-max3"]')?.value, 10);
     const mode = modal.querySelector('[data-role="str-mode"]')?.value;
     const profile = {};
     if (Number.isFinite(maxmm)) profile.maxMismatches = maxmm;
+    if (Number.isFinite(maxIndels)) profile.maxIndels = maxIndels;
     if (Number.isFinite(max3)) profile.max3PrimeMismatches = max3;
     if (mode) profile.scoringMode = mode;
     this.manager.setStringency(profile);
@@ -752,11 +755,19 @@ class PrimerLibraryUI {
     const sites = this.manager
       .getSitesForPrimer(primer, chr)
       .filter(binding => binding.chromosome === chr)
-      .map(binding => ({
-        ...binding,
-        mismatches: binding.mismatches?.length || 0,
-        annealed: binding.end - binding.start + 1 - (binding.mismatches?.length || 0),
-      }));
+      .map(binding => {
+        const mmCount = binding.mismatches?.length || 0;
+        const indelCount = Number.isFinite(binding.indelCount)
+          ? binding.indelCount
+          : (binding.indels || []).reduce((sum, ind) => sum + (ind.length || 0), 0);
+        const deletions = binding.deletions || 0;
+        return {
+          ...binding,
+          mismatches: mmCount,
+          indels: indelCount,
+          annealed: Math.max(0, binding.end - binding.start + 1 - mmCount - deletions),
+        };
+      });
     this._renderSiteList(host, chr, { sites, total: sites.length });
     this._bindSiteNavigation(host);
   }
@@ -782,12 +793,16 @@ class PrimerLibraryUI {
     const rows = shown
       .map(s => {
         const arrow = s.strand === '-' ? '◀' : '▶';
-        const mm = s.mismatches === 0 ? 'perfect' : `${s.mismatches} mm`;
+        const indelCount = s.indels || 0;
+        const editParts = [];
+        if (s.mismatches > 0) editParts.push(`${s.mismatches} mm`);
+        if (indelCount > 0) editParts.push(`${indelCount} indel`);
+        const editLabel = editParts.length ? editParts.join(', ') : 'perfect';
         const tm = Number.isFinite(s.tm) ? `${s.tm}°C` : '—';
         return `<li><button type="button" class="primer-binding-site" data-site-chr="${this._esc(chr)}" data-site-start="${s.start}" data-site-end="${s.end}" title="Go to ${this._esc(chr)}:${s.start}-${s.end}">
           <span class="primer-binding-arrow">${arrow}</span>
           <span class="primer-binding-pos">${s.start.toLocaleString()}–${s.end.toLocaleString()}</span>
-          <span class="primer-binding-meta">${s.annealed} annealed · ${mm} · Tm ${tm}</span>
+          <span class="primer-binding-meta">${s.annealed} annealed · ${editLabel} · Tm ${tm}</span>
         </button></li>`;
       })
       .join('');
@@ -815,6 +830,7 @@ class PrimerLibraryUI {
     let raw;
     try {
       raw = Designer.findBindingSites(anneal, template, Number.isFinite(s.maxMismatches) ? s.maxMismatches : 3, {
+        maxIndels: Number.isFinite(s.maxIndels) ? s.maxIndels : undefined,
         max3PrimeMismatches: Number.isFinite(s.max3PrimeMismatches) ? s.max3PrimeMismatches : 1,
         scoringMode: 'thermodynamic',
         naConcentration: s.naConcentration,
@@ -832,7 +848,8 @@ class PrimerLibraryUI {
       end: site.end, // half-open end == 1-based inclusive end
       strand: site.strand,
       mismatches: site.mismatches || 0,
-      annealed: anneal.length - (site.mismatches || 0),
+      indels: site.indels || 0,
+      annealed: Math.max(0, anneal.length - (site.mismatches || 0) - (site.insertions || 0)),
       tm: site.bindingTm,
     }));
     return { sites, total: raw.length, tooLarge: false };

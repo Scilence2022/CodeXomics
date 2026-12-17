@@ -110,16 +110,63 @@ class PrimerDetailsPanel {
 
     const fullOligo = oligo || genomeWindow;
     const annealing = oligo ? oligo.slice(tailLength) : genomeWindow;
+    const designer = this._getDesigner();
 
-    const comparable = Boolean(annealing && genomeWindow && annealing.length === genomeWindow.length);
+    let comparable = Boolean(annealing && genomeWindow && annealing.length === genomeWindow.length);
+    let alignedPrimer = annealing;
+    let alignedTemplate = genomeWindow;
+    let cigar = primer.cigar || '';
     const mismatchPositions = [];
-    if (comparable) {
+    let indels = [];
+    let indelCount = 0;
+    let insertions = 0;
+    let deletions = 0;
+    let threePrimeIndels = 0;
+
+    const hasPrecomputedGapped =
+      typeof primer.alignedPrimer === 'string' &&
+      typeof primer.alignedTemplate === 'string' &&
+      primer.alignedPrimer.length === primer.alignedTemplate.length &&
+      (primer.alignedPrimer.includes('-') || primer.alignedTemplate.includes('-')) &&
+      primer.alignedPrimer.replace(/-/g, '') === annealing &&
+      primer.alignedTemplate.replace(/-/g, '') === genomeWindow;
+
+    if (hasPrecomputedGapped && designer?._summarizeAlignment) {
+      const summary = designer._summarizeAlignment(primer.alignedPrimer, primer.alignedTemplate, {
+        primerLength: annealing.length,
+      });
+      comparable = true;
+      alignedPrimer = summary.alignedPrimer;
+      alignedTemplate = summary.alignedTemplate;
+      cigar = summary.cigar;
+      mismatchPositions.push(...summary.mismatchPositions);
+      indels = summary.indelDetails;
+      indelCount = summary.indels;
+      insertions = summary.insertions;
+      deletions = summary.deletions;
+      threePrimeIndels = summary.threePrimeIndels;
+    } else if (comparable) {
       for (let i = 0; i < annealing.length; i++) {
         if (annealing[i] !== genomeWindow[i]) mismatchPositions.push(i);
       }
+    } else if (annealing && genomeWindow && designer?.alignPrimerToTemplate) {
+      const aln = designer.alignPrimerToTemplate(annealing, genomeWindow, { semiGlobal: false });
+      if (aln) {
+        comparable = true;
+        alignedPrimer = aln.alignedPrimer;
+        alignedTemplate = aln.alignedTemplate;
+        cigar = aln.cigar;
+        mismatchPositions.push(...aln.mismatchPositions);
+        indels = aln.indelDetails;
+        indelCount = aln.indels;
+        insertions = aln.insertions;
+        deletions = aln.deletions;
+        threePrimeIndels = aln.threePrimeIndels;
+      }
     }
 
-    const designer = this._getDesigner();
+    const hasIndels = indelCount > 0;
+
     let quality = null;
     if (fullOligo && designer?.assessPrimerQuality) {
       try {
@@ -129,12 +176,19 @@ class PrimerDetailsPanel {
       }
     }
 
-    // A mismatched site anneals more weakly than the oligo's own (perfect-match) Tm.
+    // A mismatched or gapped site anneals more weakly than the oligo's own (perfect-match) Tm.
     let siteBinding = null;
-    if (comparable && mismatchPositions.length > 0 && designer?._calculateBindingTm) {
+    if (comparable && (mismatchPositions.length > 0 || hasIndels)) {
       try {
-        const thermo = designer._calculateBindingTm(annealing, genomeWindow, quality?.conditions);
-        siteBinding = { tm: thermo.tm, deltaG: thermo.deltaG };
+        const thermo =
+          hasIndels && designer?._calculateGappedBindingTm
+            ? designer._calculateGappedBindingTm(alignedPrimer, alignedTemplate, quality?.conditions)
+            : designer?._calculateBindingTm
+              ? designer._calculateBindingTm(annealing, genomeWindow, quality?.conditions)
+              : null;
+        if (thermo) {
+          siteBinding = { tm: thermo.tm, deltaG: thermo.deltaG };
+        }
       } catch (e) {
         siteBinding = null;
       }
@@ -181,9 +235,18 @@ class PrimerDetailsPanel {
       tailLength,
       annealing,
       genomeWindow,
+      alignedPrimer,
+      alignedTemplate,
+      cigar,
       comparable,
+      hasIndels,
+      indels,
+      indelCount,
+      insertions,
+      deletions,
       mismatchPositions,
       threePrimeMismatches: mismatchPositions.filter(index => annealing.length - 1 - index < 5).length,
+      threePrimeIndels,
       siteBinding,
       quality,
       fallback,
@@ -325,10 +388,31 @@ class PrimerDetailsPanel {
       </div>`;
   }
 
+  _alignedBaseSpans(sequence, counterpart, role = 'primer') {
+    const esc = PrimerDetailsPanel.escapeHtml;
+    return String(sequence)
+      .split('')
+      .map((base, index) => {
+        const other = counterpart[index];
+        const classes = ['primer-base', base === '-' ? 'primer-base-gap' : `primer-base-${base}`];
+        if (base === '-') {
+          classes.push(role === 'primer' ? 'primer-base-deletion' : 'primer-base-insertion');
+        } else if (other === '-') {
+          classes.push(role === 'primer' ? 'primer-base-insertion' : 'primer-base-deletion');
+        } else if (base !== other) {
+          classes.push('primer-base-mismatch');
+        }
+        return `<span class="${classes.join(' ')}">${esc(base)}</span>`;
+      })
+      .join('');
+  }
+
   _sequenceHtml(model) {
     if (!model.oligo) return '';
     const tailHtml = model.tailLength ? this._baseSpans(model.tail, [], 'primer-base-tail') : '';
-    const annealHtml = this._baseSpans(model.annealing, model.mismatchPositions);
+    const annealHtml = model.hasIndels
+      ? this._alignedBaseSpans(model.alignedPrimer, model.alignedTemplate, 'primer')
+      : this._baseSpans(model.annealing, model.mismatchPositions);
     const phosphate = model.fivePrimePhosphate
       ? '<span class="primer-phosphate-badge primer-phosphate-badge-seq" title="5&#39; phosphorylated">P</span>'
       : '';
@@ -352,11 +436,14 @@ class PrimerDetailsPanel {
       const pad = model.tailLength
         ? `<span class="primer-sequence-pad" aria-hidden="true">${'·'.repeat(model.tailLength)}</span>`
         : '';
-      const open = !model.comparable || model.mismatchPositions.length > 0;
+      const genomeHtml = model.hasIndels
+        ? this._alignedBaseSpans(model.alignedTemplate, model.alignedPrimer, 'genome')
+        : this._baseSpans(model.genomeWindow, model.mismatchPositions);
+      const open = !model.comparable || model.mismatchPositions.length > 0 || model.hasIndels;
       html += `
         <details class="primer-genome-binding-window"${open ? ' open' : ''}>
           <summary class="primer-section-title primer-genome-binding-title">Genomic Binding Window (${strandNote})</summary>
-          <div class="primer-sequence-display primer-genome-sequence">${pad}${this._baseSpans(model.genomeWindow, model.mismatchPositions)}</div>
+          <div class="primer-sequence-display primer-genome-sequence">${pad}${genomeHtml}</div>
           <div class="primer-mismatch-summary">${this._mismatchSummary(model)}</div>
         </details>`;
     }
@@ -370,18 +457,51 @@ class PrimerDetailsPanel {
       return 'Annealing region and genome window lengths differ, so base-by-base comparison was skipped.';
     }
     const region = model.tailLength ? 'The annealing region' : 'The primer';
-    if (model.mismatchPositions.length === 0) {
+    if (model.mismatchPositions.length === 0 && !model.hasIndels) {
       return `${region} matches the loaded genome at this binding window.`;
     }
-    const count = model.mismatchPositions.length;
-    const positions = model.mismatchPositions.map(index => index + model.tailLength + 1).join(', ');
-    let text = `${count} base difference${count === 1 ? '' : 's'} versus the loaded genome at oligo position${
-      count === 1 ? '' : 's'
-    } ${positions}`;
-    if (model.threePrimeMismatches) {
-      text += ` (${model.threePrimeMismatches} within 5 nt of the 3' end)`;
+
+    const parts = [];
+    if (model.mismatchPositions.length > 0) {
+      const count = model.mismatchPositions.length;
+      const positions = model.mismatchPositions.map(index => index + model.tailLength + 1).join(', ');
+      let mmText = `${count} base difference${count === 1 ? '' : 's'} versus the loaded genome at oligo position${
+        count === 1 ? '' : 's'
+      } ${positions}`;
+      if (model.threePrimeMismatches) {
+        mmText += ` (${model.threePrimeMismatches} within 5 nt of the 3' end)`;
+      }
+      parts.push(mmText);
     }
-    text += '.';
+
+    if (model.hasIndels) {
+      const indelParts = [];
+      if (model.insertions > 0) {
+        const insBases = model.indels
+          .filter(ind => ind.type === 'insertion')
+          .map(ind => `+${ind.bases}`)
+          .join(', ');
+        indelParts.push(
+          `${model.insertions} insertion${model.insertions === 1 ? '' : 's'}${insBases ? ` (${insBases})` : ''}`
+        );
+      }
+      if (model.deletions > 0) {
+        const delBases = model.indels
+          .filter(ind => ind.type === 'deletion')
+          .map(ind => `-${ind.bases}`)
+          .join(', ');
+        indelParts.push(
+          `${model.deletions} deletion${model.deletions === 1 ? '' : 's'}${delBases ? ` (${delBases})` : ''}`
+        );
+      }
+      let indelText = indelParts.join(' and ');
+      if (model.threePrimeIndels) {
+        indelText += ` (${model.threePrimeIndels} within 5 nt of the 3' end)`;
+      }
+      parts.push(indelText);
+    }
+
+    let text = `${parts.join('; ')}.`;
     if (model.siteBinding) {
       text += ` Predicted binding at this site: Tm ${model.siteBinding.tm.toFixed(1)} °C, ΔG ${model.siteBinding.deltaG.toFixed(
         1

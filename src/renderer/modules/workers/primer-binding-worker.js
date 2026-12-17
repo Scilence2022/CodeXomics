@@ -21,6 +21,7 @@ self.onmessage = function (e) {
       throw new Error('PrimerDesigner engine unavailable in worker');
     }
     const sites = PrimerDesigner.findBindingSites(primerSequence, template, stringency.maxMismatches, {
+      maxIndels: stringency.maxIndels,
       max3PrimeMismatches: stringency.max3PrimeMismatches,
       minBindingTm: stringency.minBindingTm,
       scoringMode: stringency.scoringMode,

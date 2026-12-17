@@ -55,6 +55,7 @@ class PrimerService {
         params.templateSequence,
         params.maxMismatches !== undefined ? params.maxMismatches : 3,
         {
+          maxIndels: params.maxIndels,
           max3PrimeMismatches: params.max3PrimeMismatches,
           minBindingTm: params.minBindingTm,
           scoringMode: params.scoringMode || 'fast',
@@ -73,8 +74,9 @@ class PrimerService {
             : site.genomicSequence || site.sequence;
         const mismatches = (site.mismatchDetails || []).map(mismatch => ({
           primerIndex: mismatch.position,
+          templateIndex: mismatch.templateIndex,
           primerBase: mismatch.primer,
-          genomeBase: bindingSequence[mismatch.position],
+          genomeBase: mismatch.template ?? bindingSequence[mismatch.position],
           posFrom3Prime: mismatch.posFrom3Prime,
           type: mismatch.type,
         }));
