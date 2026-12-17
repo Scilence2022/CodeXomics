@@ -1,6 +1,7 @@
 'use strict';
 // @ts-check
 
+const GenomeRegistry = require('../shared/genome-registry');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const workspaceHostManager = require('./workspace-host-manager');
@@ -99,6 +100,8 @@ function registerWorkspaceChatIpcHandlers({
       } catch (_) {}
       windows.push({
         windowId,
+        genomeId: entry.genomeId || null,
+        sourceSha256: entry.sourceSha256 || null,
         genomeName: entry.genomeName || null,
         title: title || windowId,
         status: entry.status || 'registered',
@@ -156,11 +159,15 @@ function registerWorkspaceChatIpcHandlers({
     let ids;
     if (scope?.mode === 'active') ids = [state.activeWindowId];
     else if (scope?.mode === 'all') ids = [...live];
-    else if (scope?.mode === 'selected' && Array.isArray(scope.windowIds)) ids = scope.windowIds;
+    else if (scope?.mode === 'selected' && Array.isArray(scope.bindings)) {
+      const resolved = new GenomeRegistry(state.windows).resolve(scope.bindings);
+      if (!resolved.unresolvedCount) ids = resolved.windowIds;
+    } else if (scope?.mode === 'selected' && Array.isArray(scope.windowIds)) ids = scope.windowIds;
     if (!ids?.length || ids.some(id => !live.has(id))) {
       return { success: false, error: 'Genome scope unavailable. Select open genome tabs and try again.' };
     }
-    const turn = { id: randomUUID(), targets: new Set(ids) };
+    const loads = new Map(ids.map(id => [id, windowRegistry.get(id)?.loadId || null]));
+    const turn = { id: randomUUID(), targets: new Set(ids), loads };
     turns.set(event.sender, turn);
     return { ...state, turnId: turn.id, targetIds: [...turn.targets] };
   });
@@ -181,6 +188,9 @@ function registerWorkspaceChatIpcHandlers({
     if (!turn || turn.id !== turnId) return 'Workspace Chat turn expired. Submit the request again.';
     if (!Array.isArray(ids) || !ids.length || ids.some(id => !turn.targets.has(id))) {
       return 'Target outside this turn’s genome scope. Change the scope and try again.';
+    }
+    if (ids.some(id => !windowRegistry.has(id) || turn.loads.get(id) !== (windowRegistry.get(id).loadId || null))) {
+      return 'Genome changed during this turn. Check the selection and submit again.';
     }
     return null;
   }
@@ -371,6 +381,7 @@ function registerWorkspaceChatIpcHandlers({
           mutating: !readOnly,
           workspaceId: workspace?.workspaceId || null,
           ...(executionContext && typeof executionContext === 'object' ? executionContext : {}),
+          expectedGenomeLoadId: turns.get(event.sender)?.loads.get(targetWindowId),
         },
       });
       return { success: true, requestId, result };
@@ -425,6 +436,7 @@ function registerWorkspaceChatIpcHandlers({
 
     try {
       return await toolGateway.executeOnWindows({
+        expectedLoads: turns.get(event.sender)?.loads,
         toolName: resolvedTool,
         parameters,
         windowIds,

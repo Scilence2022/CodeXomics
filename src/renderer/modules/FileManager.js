@@ -665,6 +665,9 @@ class FileManager {
     const previousWorkingDirectory = this.autoWorkingDirectory;
     const browser = this.genomeBrowser;
     const previousGenome = {
+      currentGenomeName: browser.currentGenomeName,
+      loadedGenomeId: browser.loadedGenomeId,
+      genomeLoadId: browser.genomeLoadId,
       loadedGenomePath: browser.loadedGenomePath,
       loadedGenomeSourceSha256: browser.loadedGenomeSourceSha256,
       currentSequence: browser.currentSequence,
@@ -797,6 +800,18 @@ class FileManager {
       // previous genome's and resume this one's (it runs after the import).
       if (isGenome) browser.chatManager?.scheduleResearchTaskResume?.();
       this.genomeBrowser.activityLog?.file(filePath, warnings.length ? 'warning' : 'success');
+      if (isGenome) {
+        // Publish only committed imports. Companion tracks and failed loads keep the old binding.
+        browser.loadedGenomeId = this.currentFile.genomeId || null;
+        browser.genomeLoadId = crypto.randomUUID();
+        browser.currentGenomeName = this.currentFile.info.name || this.getPathModule().basename(filePath);
+        ipcRenderer.send?.('update-window-genome-name', {
+          genomeName: browser.currentGenomeName,
+          genomeId: browser.loadedGenomeId,
+          sourceSha256: browser.loadedGenomeSourceSha256,
+          loadId: browser.genomeLoadId,
+        });
+      }
       return { success: true, status: 'loaded', filePath, warnings };
     } catch (error) {
       this.currentFile = previousFile;
@@ -880,6 +895,7 @@ class FileManager {
 
     this.currentFile.data = fileData.data;
     this.currentFile.sourceSha256 = fileData.sourceSha256;
+    this.currentFile.genomeId = fileData.genomeId;
 
     // Parse file based on extension
     await this.parseFile(options);

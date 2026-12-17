@@ -20,7 +20,16 @@ function normalizeScope(scope) {
   const genomeNames = Array.isArray(scope.genomeNames)
     ? scope.genomeNames.filter(name => typeof name === 'string' && name.trim())
     : [];
-  return { mode, windowIds, genomeNames };
+  const normalized = { mode, windowIds, genomeNames };
+  if (Array.isArray(scope.bindings)) {
+    // Preserve invalid slots as unavailable so a partial restore cannot narrow the scope.
+    normalized.bindings = scope.bindings.map(binding => ({
+      windowId: typeof binding?.windowId === 'string' ? binding.windowId : null,
+      genomeId: typeof binding?.genomeId === 'string' ? binding.genomeId : null,
+      sourceSha256: typeof binding?.sourceSha256 === 'string' ? binding.sourceSha256 : null,
+    }));
+  }
+  return normalized;
 }
 
 function normalizeMessages(messages) {

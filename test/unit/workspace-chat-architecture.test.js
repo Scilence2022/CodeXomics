@@ -392,6 +392,34 @@ describe('ipc-workspace-chat handlers', () => {
     }
   });
 
+  it('resolves a saved selection by file and revision without guessing or losing missing members', () => {
+    const chat = Object.assign(Object.create(ChatManager.prototype), { emit: vi.fn() });
+    const tab = (windowId, genomeId, sourceSha256 = 'v1') => ({
+      windowId,
+      genomeId,
+      sourceSha256,
+      genomeName: 'fixture.fa',
+    });
+    const update = (...windows) => chat.updateWorkspaceWindowsSnapshot({ windows });
+    update(tab('A', 'one'), tab('B', 'two'));
+    const { bindings } = chat.setWorkspaceScope({ mode: 'selected', windowIds: ['B', 'A'] });
+    update();
+    chat.setWorkspaceScope({ mode: 'selected', bindings, windowIds: [] });
+    update(tab('C', 'one'), tab('D', 'two', 'v2'));
+    expect(chat.getWorkspaceScope()).toMatchObject({ windowIds: ['C'], unresolvedCount: 1, bindings });
+    expect(chat.resolveScopedWindowIds()).toEqual([]);
+    update(tab('C', 'one'), tab('D', 'two'), tab('E', 'two'));
+    expect(chat.resolveScopedWindowIds()).toEqual([]);
+    update(tab('C', 'one'), tab('D', 'two'));
+    expect(chat.resolveScopedWindowIds()).toEqual(['D', 'C']);
+    update(tab('A', 'another'), tab('C', 'one'), tab('D', 'two'));
+    expect(chat.resolveScopedWindowIds()).toEqual([]);
+    update(tab('F', 'one'), tab('G', 'one'));
+    chat.setWorkspaceScope({ mode: 'selected', windowIds: ['F', 'G'] });
+    update(tab('G', 'one'));
+    expect(chat.resolveScopedWindowIds()).toEqual([]);
+  });
+
   it('pins active, selected and all targets across focus changes and rejects stale or widened calls', async () => {
     const handlers = new Map();
     const sender = fakeWindow().webContents;
@@ -456,12 +484,33 @@ describe('ipc-workspace-chat handlers', () => {
       expect(gateway.sendToWindow).not.toHaveBeenCalled();
       chat.setWorkspaceScope({ mode: 'all' });
       chat.activeTurnTarget = await chat.captureTurnWorkspaceTarget();
+      registry.get('A').loadId = 'replacement';
+      expect((await query()).success).toBe(false);
+      await expect(chat.executeToolViaWorkspaceGateway('get_current_state', { windowId: 'A' })).rejects.toThrow(
+        /Genome changed/
+      );
+      chat.activeTurnTarget = await chat.captureTurnWorkspaceTarget();
       registry.set('D', { window: fakeWindow() });
+      gateway.sendToWindow.mockClear();
       expect((await query()).tabCount).toBe(3);
+      expect(
+        gateway.sendToWindow.mock.calls.find(([win]) => win === registry.get('A').window)[1].executionContext
+      ).toMatchObject({ expectedGenomeLoadId: 'replacement' });
       registry.delete('B');
       expect((await query()).success).toBe(false);
       await invoke('workspace-chat:end-turn', chat.activeTurnTarget.turnId);
       expect((await query()).success).toBe(false);
+      // The IPC boundary must reject stale selections even if the renderer sends only live IDs.
+      expect(
+        await invoke('workspace-chat:begin-turn', {
+          mode: 'selected',
+          windowIds: ['A'],
+          bindings: [
+            { windowId: 'A', genomeId: null, sourceSha256: null },
+            { windowId: 'B', genomeId: 'missing', sourceSha256: 'v1' },
+          ],
+        })
+      ).toMatchObject({ success: false });
       for (const windowIds of [[], ['B'], ['A', 'B']]) {
         chat.setWorkspaceScope({ mode: 'selected', windowIds });
         await expect(chat.captureTurnWorkspaceTarget()).rejects.toThrow(/scope unavailable/);

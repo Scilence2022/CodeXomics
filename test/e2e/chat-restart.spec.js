@@ -40,6 +40,12 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     );
     await fs.writeFile(fixture, '>fixture\nACGT\n');
     let view = await launch();
+    await view.waitForFunction(() => window.genomeBrowser.chatManager.workspaceWindows?.some(tab => tab.genomeId));
+    const original = await view.evaluate(() => {
+      const cm = window.genomeBrowser.chatManager;
+      return cm.setWorkspaceScope({ mode: 'selected', windowIds: [cm.workspaceActiveWindowId] }).bindings[0];
+    });
+    expect(original.sourceSha256).toMatch(/^[a-f0-9]{64}$/);
     await view.evaluate(async () => {
       const cm = window.genomeBrowser.chatManager;
       document.querySelector('#contextModeToggle').click();
@@ -73,6 +79,11 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     app = null;
 
     view = await launch();
+    await view.waitForFunction(() => window.genomeBrowser.chatManager.getWorkspaceScope().unresolvedCount === 0);
+    const rebound = await view.evaluate(() => window.genomeBrowser.chatManager.getWorkspaceScope());
+    expect(rebound.windowIds).toEqual([rebound.activeWindowId]);
+    expect(rebound.activeWindowId).not.toBe(original.windowId);
+    expect(rebound.windows[0].genomeId).toBe(original.genomeId);
     const panel = view.locator('#chatMessages .thinking-process');
     await expect(panel).toHaveCount(1);
     await expect(panel.locator('.activity-round')).toHaveCount(3);
@@ -126,6 +137,7 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     expect(conversations).toHaveLength(2);
     expect(conversations.flat()).toContain('Both checks are complete.');
 
+    const originalView = app.windows().find(page => new URL(page.url()).pathname.endsWith('/renderer/index.html'));
     const otherOpened = app.waitForEvent('window', page =>
       new URL(page.url()).pathname.endsWith('/renderer/workspace-chat.html')
     );
@@ -174,7 +186,8 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
       };
     });
     expect(restored.sessionId).not.toBe(primary.workspaceSessionId);
-    expect(restored.scope.mode).toBe('active');
+    expect(restored.scope.mode).toBe('selected');
+    expect(restored.scope.bindings).toEqual([original]);
     expect(restored.scope.windowIds).toHaveLength(1);
     expect(restored.messages.filter(msg => msg.role === 'tool').map(msg => msg.tool_call_id)).toEqual([
       'call_1',
@@ -202,6 +215,26 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
       }
     });
     expect(scoped).toEqual({ count: 1, succeeded: 1, denied: false });
+
+    // A new revision at the same path invalidates both a pinned turn and the saved selection.
+    const pin = await view.evaluate(() => window.workspaceChatHost.chatManager.captureTurnWorkspaceTarget());
+    await fs.writeFile(fixture, '>fixture\nTGCA\n');
+    const reloaded = await originalView.evaluate(file => window.genomeBrowser.fileManager.loadFile(file), fixture);
+    expect(reloaded.success).toBe(true);
+    await expect(view.locator('#workspaceScopeHint')).toContainText('Selection unavailable');
+    const stale = await view.evaluate(
+      target =>
+        window.ipcRenderer.invoke('workspace-chat:execute-tool', {
+          toolName: 'get_current_state',
+          windowId: target.targetIds[0],
+          turnId: target.turnId,
+        }),
+      pin
+    );
+    expect(stale.error).toMatch(/Genome changed/);
+    await expect(
+      view.evaluate(() => window.workspaceChatHost.chatManager.captureTurnWorkspaceTarget())
+    ).rejects.toThrow(/scope unavailable/);
   } finally {
     await app?.close();
     await fs.rm(profile, { recursive: true, force: true });

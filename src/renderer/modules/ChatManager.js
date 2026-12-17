@@ -1,6 +1,7 @@
 const chatModules =
   typeof module !== 'undefined' && module.exports
     ? {
+        GenomeRegistry: require('../../shared/genome-registry'),
         ToolCallReview: require('./chat/services/ToolCallReview'),
         TurnRequirements: require('./chat/services/TurnRequirements'),
         TurnRecovery: require('./chat/services/TurnRecovery'),
@@ -1423,9 +1424,13 @@ class ChatManager {
    * Return the current workspace scope and open genome window inventory.
    */
   getWorkspaceScope() {
+    const bindings = this.workspaceScope?.bindings?.map(binding => ({ ...binding }));
+    const selection = bindings
+      ? { bindings, ...new chatModules.GenomeRegistry(this.workspaceWindows).resolve(bindings) }
+      : { windowIds: [...(this.workspaceScope?.windowIds || [])] };
     return {
       mode: this.workspaceScope?.mode || 'active',
-      windowIds: Array.isArray(this.workspaceScope?.windowIds) ? [...this.workspaceScope.windowIds] : [],
+      ...selection,
       activeWindowId: this.workspaceActiveWindowId || this.app?.windowId || null,
       windows: Array.isArray(this.workspaceWindows) ? [...this.workspaceWindows] : [],
     };
@@ -1441,8 +1446,14 @@ class ChatManager {
       ? [...new Set(nextScope.windowIds.filter(id => typeof id === 'string' && id.trim()))]
       : [...(this.workspaceScope?.windowIds || [])];
     this.workspaceScope = { mode, windowIds };
-    this.emit('workspaceScopeChanged', this.getWorkspaceScope());
-    return this.getWorkspaceScope();
+    if (mode === 'selected') {
+      this.workspaceScope.bindings = Array.isArray(nextScope.bindings)
+        ? nextScope.bindings.map(binding => ({ ...binding }))
+        : new chatModules.GenomeRegistry(this.workspaceWindows).bind(windowIds);
+    }
+    const scope = this.getWorkspaceScope();
+    this.emit('workspaceScopeChanged', scope);
+    return scope;
   }
 
   /**
@@ -1464,7 +1475,8 @@ class ChatManager {
    */
   resolveScopedWindowIds(explicitWindowIds = null) {
     const turn = this.activeTurnTarget;
-    const scope = turn?.scope || this.workspaceScope;
+    const scope = turn?.scope || this.getWorkspaceScope();
+    if (scope.unresolvedCount) return [];
     const windows = turn?.windows || this.workspaceWindows || [];
     const liveIds = windows.map(win => win.windowId);
     const allowed =
@@ -1490,8 +1502,8 @@ class ChatManager {
       (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
 
     if (this.isWorkspaceChatMode()) {
-      const { mode, windowIds } = this.getWorkspaceScope();
-      const state = await ipc.invoke('workspace-chat:begin-turn', { mode, windowIds });
+      const { mode, windowIds, bindings } = this.getWorkspaceScope();
+      const state = await ipc.invoke('workspace-chat:begin-turn', { mode, windowIds, bindings });
       if (!state?.turnId || !state.targetIds?.length) {
         const error = new Error(state?.error || 'Could not pin genome scope for this turn.');
         error.name = 'GenomeScopeError';
@@ -1500,7 +1512,7 @@ class ChatManager {
       this.updateWorkspaceWindowsSnapshot(state);
       return {
         mode,
-        scope: { mode, windowIds },
+        scope: { mode, windowIds: state.targetIds },
         activeWindowId: state.activeWindowId,
         windows: state.windows,
         turnId: state.turnId,
@@ -3937,6 +3949,7 @@ class ChatManager {
           messageRecord.scope = {
             mode: turnTarget.mode,
             windowIds: turnTarget.targetIds,
+            bindings: new chatModules.GenomeRegistry(turnTarget.windows).bind(turnTarget.targetIds),
             genomeNames: turnTarget.targetIds.map(
               id => turnTarget.windows.find(w => w.windowId === id)?.genomeName || id
             ),

@@ -199,7 +199,7 @@ class ToolGateway {
    *
    * @param {{ toolName: string, parameters?: object, windowIds?: string[]|null,
    *   clientId?: string|null, executionContext?: object|null, timeoutMs?: number,
-   *   signal?: AbortSignal, concurrency?: number }} request
+   *   expectedLoads?: Map<string, string|null>, signal?: AbortSignal, concurrency?: number }} request
    */
   async executeOnWindows(request) {
     const {
@@ -270,7 +270,9 @@ class ToolGateway {
           toolName,
           parameters: innerParams,
           clientId,
-          executionContext,
+          executionContext: request.expectedLoads
+            ? { ...executionContext, expectedGenomeLoadId: request.expectedLoads.get(target.windowId) }
+            : executionContext,
           timeoutMs,
           timeoutMessage: `Tool execution timeout for ${toolName} (window: ${target.windowId})`,
           signal,

@@ -67,7 +67,7 @@ function registerFilesIpcHandlers({
 
       if (isGenomeSource(safeFilePath)) {
         const source = await readGenomeSource(safeFilePath, { includeText: true });
-        return { success: true, data: source.text, sourceSha256: source.sha256, isGzipped };
+        return { success: true, data: source.text, genomeId: source.genomeId, sourceSha256: source.sha256, isGzipped };
       }
 
       if (isGzipped) {

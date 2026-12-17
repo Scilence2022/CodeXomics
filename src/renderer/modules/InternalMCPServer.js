@@ -104,6 +104,15 @@ class InternalMCPServer {
       throw new Error('Genome Studio instance not available');
     }
 
+    // A queued fan-out may arrive after a reload, even when main validated the turn.
+    if (
+      executionContext?.expectedGenomeLoadId !== undefined &&
+      (this.genomeStudio.fileManager?.isLoadingGenome ||
+        (this.genomeStudio.genomeLoadId || null) !== executionContext.expectedGenomeLoadId)
+    ) {
+      throw new Error('Genome changed during this turn. Check the selection and submit again.');
+    }
+
     if (Number.isFinite(executionContext?.requestDeadline) && Date.now() >= executionContext.requestDeadline) {
       throw new Error('The MCP request deadline elapsed before renderer execution began');
     }

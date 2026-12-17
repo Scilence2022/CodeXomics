@@ -392,6 +392,7 @@ class WorkspaceChatHost {
       btn.addEventListener('click', () => {
         const mode = btn.dataset.scopeMode;
         const currentScope = this.chatManager.getWorkspaceScope();
+        if (mode === currentScope.mode) return;
         let nextWindowIds = currentScope.windowIds;
         if (mode === 'selected' && (!nextWindowIds || nextWindowIds.length === 0)) {
           // Pre-select the currently active genome (or all if 2+) for immediate clarity.
@@ -430,7 +431,7 @@ class WorkspaceChatHost {
       empty.className = 'workspace-scope-empty';
       empty.textContent = 'No open genome tabs';
       pillsContainer.appendChild(empty);
-      hintEl.textContent = '';
+      hintEl.textContent = scope.unresolvedCount ? 'Selection unavailable. Reopen the selected files.' : '';
       return;
     }
 
@@ -465,7 +466,8 @@ class WorkspaceChatHost {
 
       const nameSpan = document.createElement('span');
       nameSpan.className = 'workspace-genome-pill-name';
-      nameSpan.textContent = displayName;
+      const duplicate = windows.some(other => other !== win && other.genomeName === displayName);
+      nameSpan.textContent = duplicate ? `${displayName} (${win.windowId})` : displayName;
       pill.appendChild(nameSpan);
 
       pill.addEventListener('click', async () => {
@@ -504,8 +506,10 @@ class WorkspaceChatHost {
     } else if (scope.mode === 'all') {
       hintEl.innerHTML = `<span><strong>${windows.length} genome(s)</strong> in scope · cross-genome fan-out active</span>`;
     } else {
-      if (!inScopeCount || inScopeCount !== selectedSet.size) {
-        hintEl.textContent = 'Selection unavailable. Choose open genome tabs to continue.';
+      if (scope.unresolvedCount || !inScopeCount || inScopeCount !== selectedSet.size) {
+        hintEl.textContent = scope.unresolvedCount
+          ? `Selection unavailable. ${scope.unresolvedCount} missing, changed or ambiguous. Reselect tabs to continue.`
+          : 'Selection unavailable. Choose open genome tabs to continue.';
         return;
       }
       hintEl.innerHTML = `<span><strong>${inScopeCount} of ${windows.length}</strong> genome(s) selected</span>`;
@@ -738,8 +742,8 @@ class WorkspaceChatHost {
     this.currentSessionId ??= 'ws_chat_' + crypto.randomUUID();
     const checkpoint = this.configManager.config.chat;
     checkpoint.workspaceSessionId = this.currentSessionId;
-    const { mode, windowIds } = this.chatManager.getWorkspaceScope();
-    checkpoint.workspaceScope = { mode, windowIds };
+    const { mode, windowIds, bindings } = this.chatManager.getWorkspaceScope();
+    checkpoint.workspaceScope = { mode, windowIds, bindings };
     this._saveSessionTimer = setTimeout(() => {
       this.saveCurrentSession().catch(error => this.reportSaveError(error));
     }, 400);
@@ -774,6 +778,7 @@ class WorkspaceChatHost {
       scope: {
         mode: scope.mode,
         windowIds: scopedIds,
+        bindings: scope.bindings,
         genomeNames,
       },
       messages,

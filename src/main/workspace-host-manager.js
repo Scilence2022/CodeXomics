@@ -446,6 +446,14 @@ function sendHostSnapshot(handle, snapshot) {
 }
 
 function notifyWorkspaceChatViewsChanged(workspace) {
+  // Each ChatBox lists all workspaces. Keep focus and layout local to the recipient.
+  for (const other of workspaces.values()) {
+    if (other !== workspace) notifyChatInventory(other);
+  }
+  notifyChatInventory(workspace);
+}
+
+function notifyChatInventory(workspace) {
   if (!workspace || !workspace.chatView || workspace.chatView.webContents.isDestroyed()) return;
   try {
     workspace.chatView.webContents.send('workspace-chat:windows-updated', {
