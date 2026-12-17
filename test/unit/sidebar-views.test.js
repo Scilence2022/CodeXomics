@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRequire } from 'module';
+import { readFileSync } from 'fs';
 
 const require = createRequire(import.meta.url);
 const UIManager = require('../../src/renderer/modules/UIManager.js');
@@ -79,6 +80,19 @@ describe('UIManager sidebar views', () => {
   afterEach(() => {
     localStorage.clear();
     vi.restoreAllMocks();
+  });
+
+  it('keeps Info in a separate tab group at the bottom of the rail', () => {
+    const html = readFileSync('src/renderer/index.html', 'utf8');
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    const infoButton = page.querySelector('#sidebarRail .sidebar-rail-btn[data-view="info"]');
+    const infoGroup = infoButton?.parentElement;
+
+    expect(infoButton?.getAttribute('role')).toBe('tab');
+    expect(infoButton?.closest('.sidebar-rail-tabs')).toBeNull();
+    expect(infoGroup?.classList.contains('sidebar-rail-info')).toBe(true);
+    expect(infoGroup?.getAttribute('role')).toBe('tablist');
+    expect(infoGroup?.nextElementSibling).toBeNull();
   });
 
   it('moves the collapsed sidebar, restores its side on reload, and mirrors the toggle arrows', () => {
