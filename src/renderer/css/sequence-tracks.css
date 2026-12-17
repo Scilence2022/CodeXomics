@@ -946,6 +946,26 @@
   filter: brightness(1.04);
 }
 
+.sequence-primer-binding-box.stepped {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.sequence-primer-binding-box.stepped:hover {
+  box-shadow: none;
+  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.22)) brightness(1.04);
+}
+
+.sequence-primer-stepped-svg {
+  position: absolute;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgba(15, 23, 42, 0.14));
+}
+
 /* Leave room for the 16px badge and its 4px connector at the end of a line. */
 #sequenceContent .detailed-sequence-view.has-reverse-phosphate {
   padding-inline-end: 20px;
@@ -963,6 +983,14 @@
 
 .sequence-primer-row.reverse .sequence-primer-phosphate {
   transform: translateX(var(--phosphate-connector-width));
+}
+
+.sequence-primer-phosphate.lifted {
+  transform: translate(calc(-100% - var(--phosphate-connector-width)), calc(-1 * var(--primer-lift)));
+}
+
+.sequence-primer-row.reverse .sequence-primer-phosphate.lifted {
+  transform: translate(var(--phosphate-connector-width), var(--primer-lift));
 }
 
 .sequence-primer-phosphate::after {
@@ -998,13 +1026,16 @@
 
 .sequence-primer-binding-base.mismatch {
   transform: translateY(calc(-1 * var(--primer-lift)));
-  background: #fff1ed;
-  border-radius: 3px;
-  box-shadow: inset 0 0 0 1px #e66b48;
 }
 
 .sequence-primer-row.reverse .sequence-primer-binding-base.mismatch {
   transform: translateY(var(--primer-lift));
+}
+
+.sequence-primer-row.mismatch-style-offset .sequence-primer-binding-base.mismatch {
+  background: #fff1ed;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px #e66b48;
 }
 
 /* 3' arrowhead drawn as a solid CSS triangle, flush against the bar. Width equals
@@ -1028,6 +1059,14 @@
 .sequence-primer-direction.reverse {
   border-right-width: 9px;
   border-right-style: solid;
+}
+
+.sequence-primer-direction.forward.lifted {
+  transform: translateY(calc(-1 * var(--primer-lift)));
+}
+
+.sequence-primer-direction.reverse.lifted {
+  transform: translateY(var(--primer-lift));
 }
 
 /* Keep each caption on the side of the arrow facing away from the DNA. */

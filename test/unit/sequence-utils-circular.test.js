@@ -784,4 +784,89 @@ describe('SequenceUtils circular bottom sequence track', () => {
     expect(rows[1].getAttribute('aria-hidden')).toBe('true');
     expect(rows[1].querySelector('.base-pair-bonds').textContent).toBe('||| ||');
   });
+
+  it('defaults to stepped bulge outline for primer mismatches and supports switching back to offset badge style', () => {
+    const genomeSequence = 'ATGCGCTATCGATCGATCGATC';
+    utils.genomeBrowser.currentSequence.chr1 = genomeSequence;
+    const primers = [
+      {
+        id: 'p_fwd',
+        type: 'primer_binding',
+        name: 'F-bulge',
+        sequence: 'ATGGAATATC',
+        primerSequence: 'ATGGAATATC',
+        chromosome: 'chr1',
+        start: 1,
+        end: 10,
+        strand: '+',
+        mismatches: [{ primerIndex: 3 }, { primerIndex: 4 }],
+      },
+      {
+        id: 'p_rev',
+        type: 'primer_binding',
+        name: 'R-bulge',
+        sequence: 'ATCGATCGAT',
+        primerSequence: 'ATCGATCGAT',
+        chromosome: 'chr1',
+        start: 11,
+        end: 20,
+        strand: '-',
+        mismatches: [{ primerIndex: 2 }],
+      },
+    ];
+
+    // Default (stepped bulge outline)
+    const steppedLine = utils.renderSequenceLine(
+      genomeSequence,
+      0,
+      'chr1',
+      [],
+      [],
+      10,
+      { showPrimers: true },
+      new Map(),
+      { indicators: [], cds: [], primers }
+    );
+    const steppedFwdRow = steppedLine.querySelector('.sequence-primer-row.forward');
+    const steppedRevRow = steppedLine.querySelector('.sequence-primer-row.reverse');
+    expect(steppedFwdRow.classList.contains('mismatch-style-stepped')).toBe(true);
+    expect(steppedRevRow.classList.contains('mismatch-style-stepped')).toBe(true);
+
+    const fwdBox = steppedFwdRow.querySelector('.sequence-primer-binding-box');
+    const revBox = steppedRevRow.querySelector('.sequence-primer-binding-box');
+    expect(fwdBox.classList.contains('stepped')).toBe(true);
+    expect(revBox.classList.contains('stepped')).toBe(true);
+
+    const fwdPath = fwdBox.querySelector('.sequence-primer-stepped-svg .sequence-primer-stepped-path');
+    const revPath = revBox.querySelector('.sequence-primer-stepped-svg .sequence-primer-stepped-path');
+    expect(fwdPath).toBeTruthy();
+    expect(revPath).toBeTruthy();
+    // Forward stepped path bulges upward (y=0.75) across columns 3..5 (x=30..50)
+    expect(fwdPath.getAttribute('d')).toContain('L 30 0.75 L 50 0.75');
+    // Reverse stepped path bulges downward (botY=23.25) across the mismatched column
+    expect(revPath.getAttribute('d')).toContain('23.25');
+
+    // Explicit offset badge style (legacy)
+    const offsetLine = utils.renderSequenceLine(
+      genomeSequence,
+      0,
+      'chr1',
+      [],
+      [],
+      10,
+      { showPrimers: true, primerMismatchStyle: 'offset' },
+      new Map(),
+      { indicators: [], cds: [], primers }
+    );
+    const offsetFwdRow = offsetLine.querySelector('.sequence-primer-row.forward');
+    expect(offsetFwdRow.classList.contains('mismatch-style-offset')).toBe(true);
+    expect(offsetFwdRow.querySelector('.sequence-primer-binding-box').classList.contains('stepped')).toBe(false);
+    expect(offsetFwdRow.querySelector('.sequence-primer-stepped-svg')).toBeNull();
+    expect(offsetFwdRow.querySelectorAll('.sequence-primer-binding-base.mismatch')).toHaveLength(2);
+
+    // Settings hash reflects primerMismatchStyle changes
+    expect(utils.getSettingsHash({ showPrimers: true, primerMismatchStyle: 'stepped' })).not.toBe(
+      utils.getSettingsHash({ showPrimers: true, primerMismatchStyle: 'offset' })
+    );
+  });
 });

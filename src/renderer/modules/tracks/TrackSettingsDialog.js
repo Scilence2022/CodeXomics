@@ -428,6 +428,11 @@ class TrackSettingsDialog {
         const showPrimersEl = modal.querySelector('#sequenceShowPrimers');
         if (showPrimersEl) settings.showPrimers = showPrimersEl.checked;
 
+        const primerMismatchStyleEl = modal.querySelector('#sequencePrimerMismatchStyle');
+        if (primerMismatchStyleEl) {
+          settings.primerMismatchStyle = primerMismatchStyleEl.value === 'offset' ? 'offset' : 'stepped';
+        }
+
         const showRestrictionEl = modal.querySelector('#sequenceShowRestrictionSites');
         if (showRestrictionEl) settings.showRestrictionSites = showRestrictionEl.checked;
 

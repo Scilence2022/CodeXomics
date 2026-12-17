@@ -1166,6 +1166,14 @@ class TrackSettingsTemplates {
                                 <div class="help-text" data-i18n-copy>Display primer binding footprints aligned with the DNA sequence.</div>
                             </div>
                             <div class="form-group">
+                                <label for="sequencePrimerMismatchStyle" data-i18n-copy>Primer Mismatch Style:</label>
+                                <select id="sequencePrimerMismatchStyle" class="form-select">
+                                    <option value="stepped" ${(settings.primerMismatchStyle || 'stepped') === 'stepped' ? 'selected' : ''} data-i18n-copy>Stepped bulge outline (Default)</option>
+                                    <option value="offset" ${settings.primerMismatchStyle === 'offset' ? 'selected' : ''} data-i18n-copy>Offset base badge</option>
+                                </select>
+                                <div class="help-text" data-i18n-copy>Choose how mismatched bases are shown on primer footprints in Sequence view.</div>
+                            </div>
+                            <div class="form-group">
                                 <label data-i18n-copy>
                                     <input type="checkbox" id="sequenceShowRestrictionSites" ${settings.showRestrictionSites ? 'checked' : ''}>
                                     Show restriction enzyme cut sites above sequence lines
