@@ -62,7 +62,11 @@ describe('restriction digest and cloning', () => {
     const { fragments } = CloningOperations.digest(linear, ['PstI'], { topology: 'linear' });
     expect(fragments).toHaveLength(2);
     expect(fragments[0].rightEnd).toEqual({ len: 4, strand: 'top', seq: linear.slice(11, 15) });
-    expect(fragments[1].leftEnd).toEqual({ len: 4, strand: 'bottom', seq: CloningOperations.reverseComplement(linear.slice(11, 15)) });
+    expect(fragments[1].leftEnd).toEqual({
+      len: 4,
+      strand: 'bottom',
+      seq: CloningOperations.reverseComplement(linear.slice(11, 15)),
+    });
     expect(CloningOperations.endsPair(fragments[0].rightEnd, fragments[1].leftEnd).compatible).toBe(true);
   });
 
@@ -84,7 +88,10 @@ describe('restriction digest and cloning', () => {
 
   it('rejects incompatible ends and wrong cut counts', () => {
     expect(() =>
-      CloningOperations.restrictionCloning({ enzymes: 'EcoRI', insertSequence: 'GAATTCTTTT' }, { sequence: vector, topology: 'circular' })
+      CloningOperations.restrictionCloning(
+        { enzymes: 'EcoRI', insertSequence: 'GAATTCTTTT' },
+        { sequence: vector, topology: 'circular' }
+      )
     ).toThrow(/exactly 2/);
     expect(() =>
       CloningOperations.restrictionCloning(
@@ -111,7 +118,10 @@ describe('PCR simulation', () => {
   it('amplifies between two primers and carries 5-prime tails', () => {
     const forward = 'GGGG' + template.slice(10, 30);
     const reverse = 'AAAA' + CloningOperations.reverseComplement(template.slice(150, 170));
-    const product = CloningOperations.pcr({ forward, reverse }, { sequence: template, topology: 'linear', chromosome: 'chr', features: [] });
+    const product = CloningOperations.pcr(
+      { forward, reverse },
+      { sequence: template, topology: 'linear', chromosome: 'chr', features: [] }
+    );
     expect(product.sequence).toBe('GGGG' + template.slice(10, 170) + 'TTTT');
     expect(product.summary.join(' ')).toMatch(/anneal 20 nt/);
   });
@@ -119,18 +129,75 @@ describe('PCR simulation', () => {
   it('amplifies across the origin of a circular record', () => {
     const forward = template.slice(180, 200);
     const reverse = CloningOperations.reverseComplement(template.slice(10, 30));
-    const product = CloningOperations.pcr({ forward, reverse }, { sequence: template, topology: 'circular', chromosome: 'chr', features: [] });
+    const product = CloningOperations.pcr(
+      { forward, reverse },
+      { sequence: template, topology: 'circular', chromosome: 'chr', features: [] }
+    );
     expect(product.sequence).toBe(template.slice(180) + template.slice(0, 30));
     expect(product.summary.join(' ')).toMatch(/181\.\.200,1\.\.30/);
+  });
+
+  it('amplifies when a primer has an internal mismatch allowed by the system binding predictor', () => {
+    const forward = template.slice(10, 30);
+    const exactReverse = CloningOperations.reverseComplement(template.slice(150, 170));
+    const mutate = base => (base === 'A' ? 'G' : 'A');
+    // Mismatch at 1-based oligo position 13 (index 12), inside the old 11-nt exact 3' anchor.
+    const reverse = exactReverse.slice(0, 12) + mutate(exactReverse[12]) + exactReverse.slice(13);
+
+    const product = CloningOperations.pcr(
+      { forward, reverse },
+      { sequence: template, topology: 'linear', chromosome: 'chr', features: [] }
+    );
+    expect(product.sequence).toBe(template.slice(10, 150) + CloningOperations.reverseComplement(reverse));
+    expect(product.summary.join(' ')).toMatch(/Reverse binds the bottom strand at 151 \(anneal 20 nt, 1 mismatch\)/);
+
+    // Honors PrimerBindingService stringency from the browser context.
+    expect(() =>
+      CloningOperations.pcr(
+        { forward, reverse },
+        {
+          sequence: template,
+          topology: 'linear',
+          chromosome: 'chr',
+          features: [],
+          browser: { primerBindingService: { getStringency: () => ({ maxMismatches: 0, max3PrimeMismatches: 0 }) } },
+        }
+      )
+    ).toThrow(/No binding site was found on this record for the reverse primer/);
+  });
+
+  it('uses library fivePrimeTail metadata alongside mismatch-tolerant binding', () => {
+    const forward = template.slice(10, 30);
+    const exactReverse = CloningOperations.reverseComplement(template.slice(150, 170));
+    const mutate = base => (base === 'A' ? 'G' : 'A');
+    const tail = 'GAATTC';
+    const reverse = tail + exactReverse.slice(0, 12) + mutate(exactReverse[12]) + exactReverse.slice(13);
+
+    const product = CloningOperations.pcr(
+      { forward, reverse },
+      {
+        sequence: template,
+        topology: 'linear',
+        chromosome: 'chr',
+        features: [],
+        browser: {
+          primerManager: {
+            listPrimers: () => [{ id: 'p_rev', name: 'Rev', sequence: reverse, fivePrimeTail: tail }],
+          },
+        },
+      }
+    );
+    expect(product.sequence).toBe(template.slice(10, 150) + CloningOperations.reverseComplement(reverse));
+    expect(product.summary.join(' ')).toMatch(/anneal 20 nt, 1 mismatch, 5′ tail 6 nt/);
   });
 
   it.each([
     ['the forward primer', 'ACGTACGTACGT', template.slice(20, 40)],
     ['the reverse primer', template.slice(20, 40), 'ACGTACGTACGT'],
     ['either primer', 'ACGTACGTACGT', 'ACGTACGTACGT'],
-  ])('distinguishes a failed exact match for %s from a binding prediction', (label, forward, reverse) => {
+  ])('reports missing binding sites for %s', (label, forward, reverse) => {
     expect(() => CloningOperations.pcr({ forward, reverse }, { sequence: template, topology: 'linear' })).toThrow(
-      `PCR simulation found no exact 3′ match for ${label}. Primer Details can show predicted binding even when this check fails.`
+      `No binding site was found on this record for ${label} under the current binding stringency.`
     );
   });
 });
@@ -156,9 +223,9 @@ describe('overlap assembly', () => {
     const product = CloningOperations.overlapAssembly([a, b].join('\n'), { minOverlap: 20, topology: 'linear' });
     expect(product.sequence).toBe(a + tail);
     expect(product.detail.join(';')).toMatch(/reverse complement/);
-    expect(() => CloningOperations.overlapAssembly([a, random(40, 25)].join('\n'), { minOverlap: 20, topology: 'linear' })).toThrow(
-      /No unique terminal overlap/
-    );
+    expect(() =>
+      CloningOperations.overlapAssembly([a, random(40, 25)].join('\n'), { minOverlap: 20, topology: 'linear' })
+    ).toThrow(/No unique terminal overlap/);
   });
 });
 
@@ -212,7 +279,10 @@ describe('TA/GC and TOPO insertion', () => {
     expect(product.sequence.length).toBe(82);
     expect(product.summary.join(' ')).toMatch(/TA cloning/);
     expect(() =>
-      CloningOperations.overhangInsertion({ vector: random(50, 31), insertSequence: random(30, 32), insertEnd: 'A', vectorEnd: 'C' }, {})
+      CloningOperations.overhangInsertion(
+        { vector: random(50, 31), insertSequence: random(30, 32), insertEnd: 'A', vectorEnd: 'C' },
+        {}
+      )
     ).toThrow(/does not pair/);
   });
 
@@ -228,10 +298,15 @@ describe('TA/GC and TOPO insertion', () => {
 describe('oligo annealing', () => {
   it('builds a duplex from complementary oligos', () => {
     const oligo = random(40, 37);
-    const product = CloningOperations.annealOligos({ oligo1: oligo, oligo2: CloningOperations.reverseComplement(oligo) });
+    const product = CloningOperations.annealOligos({
+      oligo1: oligo,
+      oligo2: CloningOperations.reverseComplement(oligo),
+    });
     expect(product.sequence).toBe(oligo);
     expect(product.summary.join(' ')).toMatch(/40 nt annealed, 0 mismatch/);
-    expect(() => CloningOperations.annealOligos({ oligo1: oligo, oligo2: random(40, 38) })).toThrow(/not complementary/);
+    expect(() => CloningOperations.annealOligos({ oligo1: oligo, oligo2: random(40, 38) })).toThrow(
+      /not complementary/
+    );
   });
 });
 
@@ -248,11 +323,13 @@ describe('Gateway BP and LR reactions', () => {
     p2lRc +
     random(70, 44);
   const cargo = random(60, 45);
-  const insert =
-    CloningOperations.ATT_B1 + cargo + CloningOperations.reverseComplement(CloningOperations.ATT_B2);
+  const insert = CloningOperations.ATT_B1 + cargo + CloningOperations.reverseComplement(CloningOperations.ATT_B2);
 
   it('simulates BP into an entry clone with attL junctions', () => {
-    const product = CloningOperations.gatewayBP({ sequence: insert, label: 'pasted sequence' }, { sequence: donor, label: 'donor' });
+    const product = CloningOperations.gatewayBP(
+      { sequence: insert, label: 'pasted sequence' },
+      { sequence: donor, label: 'donor' }
+    );
     const entry = product.sequence;
     expect(product.topology).toBe('circular');
     expect(entry).toContain(cargo);
@@ -279,7 +356,10 @@ describe('Gateway BP and LR reactions', () => {
       CloningOperations.reverseComplement(CloningOperations.CORE2) +
       'AGTGGT' +
       random(65, 52);
-    const product = CloningOperations.gatewayLR({ sequence: bp.sequence, label: 'entry' }, { sequence: destination, label: 'destination' });
+    const product = CloningOperations.gatewayLR(
+      { sequence: bp.sequence, label: 'entry' },
+      { sequence: destination, label: 'destination' }
+    );
     const expression = product.sequence;
     const core1At = expression.indexOf(CloningOperations.CORE1);
     const rcCore2At = expression.indexOf(CloningOperations.reverseComplement(CloningOperations.CORE2));
@@ -302,7 +382,10 @@ describe('GenBank export', () => {
   it('writes GenBank that the application importer parses back', async () => {
     const template = random(200, 57);
     const product = CloningOperations.pcr(
-      { forward: 'GGGG' + template.slice(30, 50), reverse: 'AAAA' + CloningOperations.reverseComplement(template.slice(120, 140)) },
+      {
+        forward: 'GGGG' + template.slice(30, 50),
+        reverse: 'AAAA' + CloningOperations.reverseComplement(template.slice(120, 140)),
+      },
       { sequence: template, topology: 'linear', chromosome: 'chr', features: [] }
     );
     product.features = [{ type: 'CDS', name: 'orf', start: 5, end: 60, strand: -1 }];
