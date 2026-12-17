@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-16T15:04:20.407Z",
-  "registryHash": "2c286fa41b97a27b019be9e3f0919448380a78c70dbfe30db24e96079bfafe6e",
+  "generatedAt": "2026-12-17T01:23:08.855Z",
+  "registryHash": "471aad8ad994445df13e01c4e9d7db87f846613b5b0bb2787203cdc60af00067",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -790,8 +790,46 @@
           },
           "operations": {
             "type": "array",
+            "description": "For a simple note update use update_annotation with updates.note or supply {\"op\":\"addQualifier\",\"field\":\"note\",\"value\":\"...\"} here. Use replaceQualifier only for explicit replacement.",
             "items": {
-              "type": "object"
+              "type": "object",
+              "additionalProperties": true,
+              "required": [
+                "op"
+              ],
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "enum": [
+                    "addQualifier",
+                    "replaceQualifier",
+                    "removeQualifier",
+                    "addDbxref",
+                    "addEvidenceLink"
+                  ]
+                },
+                "field": {
+                  "type": "string",
+                  "description": "GenBank qualifier name, required for qualifier operations."
+                },
+                "value": {
+                  "description": "Non-empty value required except for removeQualifier.",
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                }
+              }
             }
           },
           "evidence": {
@@ -1913,8 +1951,16 @@
         "properties": {
           "statuses": {
             "type": "array",
+            "description": "Use only awaiting_approval for pending human review or approval. An empty result is valid.",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "awaiting_approval",
+                "approved",
+                "committed",
+                "rejected",
+                "stale"
+              ]
             }
           },
           "riskLevels": {
@@ -23471,7 +23517,7 @@
                 }
               ]
             },
-            "description": "Positive integer sizes in bp or fragment objects with a length field (e.g. virtual_digest.fragmentDetails). Required for a new gel."
+            "description": "For a new gel supply positive integer sizes in bp or fragment objects with a length field. Copy all virtual_digest.fragmentSizesBp entries when available, including duplicates. Check the count against totalFragments."
           },
           "gelPercentage": {
             "type": "number",
@@ -29798,8 +29844,46 @@
           },
           "operations": {
             "type": "array",
+            "description": "For a simple note update use update_annotation with updates.note or supply {\"op\":\"addQualifier\",\"field\":\"note\",\"value\":\"...\"} here. Use replaceQualifier only for explicit replacement.",
             "items": {
-              "type": "object"
+              "type": "object",
+              "additionalProperties": true,
+              "required": [
+                "op"
+              ],
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "enum": [
+                    "addQualifier",
+                    "replaceQualifier",
+                    "removeQualifier",
+                    "addDbxref",
+                    "addEvidenceLink"
+                  ]
+                },
+                "field": {
+                  "type": "string",
+                  "description": "GenBank qualifier name, required for qualifier operations."
+                },
+                "value": {
+                  "description": "Non-empty value required except for removeQualifier.",
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                }
+              }
             }
           },
           "evidence": {
@@ -30921,8 +31005,16 @@
         "properties": {
           "statuses": {
             "type": "array",
+            "description": "Use only awaiting_approval for pending human review or approval. An empty result is valid.",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "awaiting_approval",
+                "approved",
+                "committed",
+                "rejected",
+                "stale"
+              ]
             }
           },
           "riskLevels": {
@@ -52479,7 +52571,7 @@
                 }
               ]
             },
-            "description": "Positive integer sizes in bp or fragment objects with a length field (e.g. virtual_digest.fragmentDetails). Required for a new gel."
+            "description": "For a new gel supply positive integer sizes in bp or fragment objects with a length field. Copy all virtual_digest.fragmentSizesBp entries when available, including duplicates. Check the count against totalFragments."
           },
           "gelPercentage": {
             "type": "number",

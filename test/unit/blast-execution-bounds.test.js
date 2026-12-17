@@ -151,6 +151,17 @@ describe('call-only benchmark mode', () => {
     await expect(service.execute('blast_search', {})).resolves.toMatchObject({ callOnly: true, executed: false });
   });
 
+  it('tells the model to finish a recorded download without resubmitting optional defaults', async () => {
+    const ToolExecutionService = createRequire(import.meta.url)(
+      '../../src/renderer/modules/chat/services/ToolExecutionService.js'
+    );
+    const service = new ToolExecutionService({}, { callOnlyTools: new Set(['download_internet_file']) });
+    const receipt = await service.execute('download_internet_file', { url: 'https://example.com/file' });
+    expect(receipt.executed).toBe(false);
+    expect(receipt.message).toContain('Do not retry');
+    expect(receipt.message).toContain('optional defaults');
+  });
+
   it('records in-flight executions so a running status exists at all', () => {
     // recordExecutionStart previously had no callers, which made every 'running'-based
     // check (benchmark earlyReturn) permanently unmatchable.

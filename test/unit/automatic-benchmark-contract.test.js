@@ -610,6 +610,18 @@ describe('benchmark contracts against the current tool registry', () => {
     ).toBe(false);
   });
 
+  it('publishes the review status and qualifier operation vocabulary to the model', () => {
+    const properties = name =>
+      adapter.sanitizeNativeSchema(adapter.normalizeToolSchema(adapter.toolsByName.get(name)), true).properties;
+    const statuses = properties('list_annotation_changesets').statuses.items.enum;
+    expect(statuses).toContain('awaiting_approval');
+    expect(statuses).not.toContain('awaiting_review');
+    const operation = properties('create_annotation_changeset').operations.items;
+    expect(operation.properties.op.enum).toContain('addQualifier');
+    expect(operation.properties.op.enum).not.toContain('update');
+    expect(operation.properties.field.type).toBe('string');
+  });
+
   function score(test, calls, mode = 'contract') {
     return new StrictAutomaticEvaluator({
       assessmentMode: mode,

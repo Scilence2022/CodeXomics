@@ -861,7 +861,7 @@ class FileOperationService {
       // If no explicit destination was given, use the user-configured working directory
       // so the file lands where set_working_directory points, not the system Downloads folder.
       let usingWorkingDirectoryDestination = false;
-      if (!destinationPath) {
+      if (!destinationPath || destinationPath === '.' || destinationPath === './') {
         destinationPath = this.getCurrentWorkingDirectory();
         usingWorkingDirectoryDestination = true;
         console.log(`📥 [FileOperationService] No destinationPath given; using working directory: ${destinationPath}`);

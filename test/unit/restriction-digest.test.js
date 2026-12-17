@@ -358,6 +358,7 @@ describe('RestrictionDigestService Integration', () => {
     expect(result.chromosome).toBe('chr1');
     expect(result.totalSites).toBe(2);
     expect(result.totalFragments).toBe(3);
+    expect(result.fragmentSizesBp).toEqual(result.fragmentDetails.map(fragment => fragment.length));
     // Fragment 1: 0 to 3 (EcoRI cut topStrandCut is site position + 1)
     expect(result.fragmentDetails[0].length).toBe(3);
   });

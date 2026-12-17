@@ -200,6 +200,9 @@ class RestrictionDigestService {
       largestFragment: stats.max,
       smallestFragment: stats.min,
       sizeRange: `${stats.min.toLocaleString()} - ${stats.max.toLocaleString()} bp`,
+      // Keep sizes together so callers can pass the full list to a gel
+      // without transcribing lengths from individual fragment records.
+      fragmentSizesBp: fragments.map(fragment => fragment.length),
       fragmentDetails: fragments,
       digestMap: this._generateDigestMap(fragments, deduplicatedCuts),
     };

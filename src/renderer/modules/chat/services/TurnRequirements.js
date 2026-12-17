@@ -545,6 +545,9 @@ class TurnRequirements {
       const capability = /\bagain\b/.test(message) ? 'track_status_recheck' : 'track_status';
       return requirement(capability, toolName => toolName === 'get_track_status');
     }
+    if (/\brestore\b.*?\bviews?\b|恢复.*?视图/.test(message)) {
+      return requirement('restore_view_state', name => name === 'restore_view_state', 'restore_view_state');
+    }
     if (/\b(?:restore|expand)\s+(?:the\s+)?(?:minimized\s+)?chat\s*box\b/.test(message)) {
       return requirement(
         'restore_chatbox',

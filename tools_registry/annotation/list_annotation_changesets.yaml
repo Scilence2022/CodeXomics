@@ -11,8 +11,10 @@ parameters:
   properties:
     statuses:
       type: array
+      description: Use only awaiting_approval for pending human review or approval. An empty result is valid.
       items:
         type: string
+        enum: [awaiting_approval, approved, committed, rejected, stale]
     riskLevels:
       type: array
       items:
