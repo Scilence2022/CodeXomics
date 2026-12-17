@@ -841,9 +841,9 @@ describe('SequenceUtils circular bottom sequence track', () => {
     const revPath = revBox.querySelector('.sequence-primer-stepped-svg .sequence-primer-stepped-path');
     expect(fwdPath).toBeTruthy();
     expect(revPath).toBeTruthy();
-    // Forward stepped path bulges upward (y=0.75) slightly wider on top (28.5..51.5) and slightly narrower on the bottom notch (48.5..31.5)
-    expect(fwdPath.getAttribute('d')).toContain('L 28.5 0.75 L 51.5 0.75');
-    expect(fwdPath.getAttribute('d')).toContain('L 48.5 17.25 L 31.5 17.25');
+    // Forward stepped path uses strictly vertical 90° walls: wider top bulge (28.5..51.5) and narrower bottom notch (31.5..48.5)
+    expect(fwdPath.getAttribute('d')).toContain('L 28.5 6.75 L 28.5 0.75 L 51.5 0.75 L 51.5 6.75');
+    expect(fwdPath.getAttribute('d')).toContain('L 48.5 23.25 L 48.5 17.25 L 31.5 17.25 L 31.5 23.25');
     // Reverse stepped path bulges downward (botY=23.25) across the mismatched column
     expect(revPath.getAttribute('d')).toContain('23.25');
 

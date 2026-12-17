@@ -2521,14 +2521,27 @@ class SequenceUtils {
     }
 
     const taper = Math.min(1.5, charWidth * 0.18);
-    const segments = runs.map(run => {
-      const x0 = run.startCol === 0 ? (isReverse && is3PrimeEnd ? 0 : pad) : run.startCol * charWidth;
+    const segments = runs.map((run, idx) => {
+      const x0 = idx === 0 ? (isReverse && is3PrimeEnd ? 0 : pad) : run.startCol * charWidth;
       const x1 =
-        run.endCol === visibleLength ? (!isReverse && is3PrimeEnd ? boxWidth : boxWidth - pad) : run.endCol * charWidth;
-      const outerX0 = run.mismatched && run.startCol > 0 ? Math.max(pad, x0 - taper) : x0;
-      const outerX1 = run.mismatched && run.endCol < visibleLength ? Math.min(boxWidth - pad, x1 + taper) : x1;
-      const innerX0 = run.mismatched && run.startCol > 0 ? x0 + taper : x0;
-      const innerX1 = run.mismatched && run.endCol < visibleLength ? x1 - taper : x1;
+        idx === runs.length - 1 ? (!isReverse && is3PrimeEnd ? boxWidth : boxWidth - pad) : run.endCol * charWidth;
+      // Shift both sides of each matched/mismatched boundary together so step walls stay strictly vertical (90°).
+      const outerX0 =
+        idx === 0 ? x0 : run.mismatched ? Math.max(pad, x0 - taper) : Math.min(boxWidth - pad, x0 + taper);
+      const outerX1 =
+        idx === runs.length - 1
+          ? x1
+          : run.mismatched
+            ? Math.min(boxWidth - pad, x1 + taper)
+            : Math.max(pad, x1 - taper);
+      const innerX0 =
+        idx === 0 ? x0 : run.mismatched ? Math.min(boxWidth - pad, x0 + taper) : Math.max(pad, x0 - taper);
+      const innerX1 =
+        idx === runs.length - 1
+          ? x1
+          : run.mismatched
+            ? Math.max(pad, x1 - taper)
+            : Math.min(boxWidth - pad, x1 + taper);
       const shiftedUp = !isReverse && run.mismatched;
       const shiftedDown = isReverse && run.mismatched;
       const topY = shiftedUp ? pad : shiftedDown ? lift + pad : isReverse ? pad : lift + pad;
