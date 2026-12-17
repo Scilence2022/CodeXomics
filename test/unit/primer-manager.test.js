@@ -94,6 +94,33 @@ describe('PrimerManager', () => {
     expect(primer.pinnedSites[0].mismatches).toEqual([]);
   });
 
+  it('recomputes pinned site mismatches after editing primer sequence or loading stale mismatches', async () => {
+    const genomeBrowser = createGenomeBrowser();
+    const sidecar = createSidecar();
+    const manager = new PrimerManager(genomeBrowser, null, sidecar);
+    await manager.loadPrimers();
+
+    const primer = await manager.addPrimer({
+      name: 'bla_Rev',
+      sequence: 'ATGCGCTATC',
+      bindingSites: [{ chromosome: 'chr1', start: 3, end: 12, strand: '+', mismatches: [] }],
+    });
+    expect(primer.pinnedSites[0].mismatches).toEqual([]);
+
+    // Edit primer sequence to introduce 2 mismatches at indices 1 and 5
+    await manager.updatePrimer(primer.id, { sequence: 'AGGCGTTATC' });
+    expect(primer.pinnedSites[0].mismatches.map(m => m.primerIndex)).toEqual([1, 5]);
+
+    const sites = manager.getRenderableBindingSites('chr1');
+    expect(sites).toHaveLength(1);
+    expect(sites[0].mismatches.map(m => m.primerIndex)).toEqual([1, 5]);
+
+    // Stale persisted mismatches: [] on a mismatched pinned site are also recomputed on render/load
+    primer.pinnedSites[0].mismatches = [];
+    const refreshed = manager.getRenderableBindingSites('chr1');
+    expect(refreshed[0].mismatches.map(m => m.primerIndex)).toEqual([1, 5]);
+  });
+
   it('imports and exports oligos via CSV (round-trip)', async () => {
     const genomeBrowser = createGenomeBrowser();
     const sidecar = createSidecar();

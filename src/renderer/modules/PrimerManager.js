@@ -237,15 +237,18 @@ class PrimerManager {
     const normalizedStart = Math.min(start, end);
     const normalizedEnd = Math.max(start, end);
     const strand = this.normalizeStrand(rawSite.strand);
+    const liveBindingSequence = this.getGenomeBindingSequence(chromosome, normalizedStart, normalizedEnd, strand);
     const bindingSequence =
-      this.normalizeSequence(rawSite.bindingSequence || rawSite.genomeBindingSequence || '') ||
-      this.getGenomeBindingSequence(chromosome, normalizedStart, normalizedEnd, strand);
+      liveBindingSequence || this.normalizeSequence(rawSite.bindingSequence || rawSite.genomeBindingSequence || '');
     const tailLength = this.getTailLength(primer);
     const primerSequence =
       this.getAnnealingSequence(primer) || this.normalizeSequence(rawSite.primerSequence || '') || bindingSequence;
-    const mismatches = Array.isArray(rawSite.mismatches)
-      ? rawSite.mismatches
-      : this.calculateMismatches(primerSequence, bindingSequence);
+    const mismatches =
+      primerSequence && bindingSequence && primerSequence.length === bindingSequence.length
+        ? this.calculateMismatches(primerSequence, bindingSequence)
+        : Array.isArray(rawSite.mismatches)
+          ? rawSite.mismatches
+          : [];
 
     return {
       id: rawSite.id || this.generateBindingSiteId(),
@@ -350,6 +353,11 @@ class PrimerManager {
     if (Array.isArray(updates.tags)) primer.tags = updates.tags.slice();
     if (updates.fivePrimeTail !== undefined) primer.fivePrimeTail = this.normalizeSequence(updates.fivePrimeTail);
     if (updates.fivePrimePhosphate !== undefined) primer.fivePrimePhosphate = updates.fivePrimePhosphate === true;
+    if ((updates.sequence !== undefined || updates.fivePrimeTail !== undefined) && Array.isArray(primer.pinnedSites)) {
+      primer.pinnedSites = primer.pinnedSites
+        .map(site => this.normalizePinnedSite({ ...site, mismatches: undefined }, primer))
+        .filter(Boolean);
+    }
     primer.updatedAt = new Date().toISOString();
     await this.savePrimers();
     this.invalidateBindingCache(primerId);
@@ -552,7 +560,16 @@ class PrimerManager {
   }
 
   getSitesForPrimer(primer, chromosome, viewport = null) {
-    const pinned = (primer.pinnedSites || []).map(site => ({ ...site, origin: 'pinned' }));
+    const annealingSequence = this.getAnnealingSequence(primer);
+    const pinned = (primer.pinnedSites || []).map(site => {
+      const liveBinding = this.getGenomeBindingSequence(site.chromosome, site.start, site.end, site.strand);
+      const bindingSequence = liveBinding || site.bindingSequence || '';
+      const mismatches =
+        annealingSequence && bindingSequence && annealingSequence.length === bindingSequence.length
+          ? this.calculateMismatches(annealingSequence, bindingSequence)
+          : site.mismatches || [];
+      return { ...site, bindingSequence, mismatches, origin: 'pinned' };
+    });
 
     let predicted = [];
     const service = this._getBindingService();
