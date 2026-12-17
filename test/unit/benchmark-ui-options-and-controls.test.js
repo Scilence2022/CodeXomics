@@ -94,11 +94,16 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
     const footer = document.getElementById('benchmarkRunStatus');
     expect(footer.hidden).toBe(false);
     expect(footer.textContent).toContain('Running');
+    expect(footer.dataset.state).toBe('running');
     expect(panel.style.display).toBe('none');
     expect(button.getAttribute('aria-expanded')).toBe('false');
     ui.updateIndividualTestCount({ success: true });
     ui.updateHeaderStatus();
     expect(footer.textContent).toContain('1/3 (33%) · ✓ 1 · ✗ 0');
+    ui.setRunState('paused');
+    expect(footer.dataset.state).toBe('paused');
+    ui.setRunState('running');
+    expect(footer.dataset.state).toBe('running');
 
     ui.showBenchmarkInterface({ toggle: true });
     expect(footer.hidden).toBe(true);

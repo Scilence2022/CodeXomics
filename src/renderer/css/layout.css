@@ -580,6 +580,65 @@
   color: var(--text-secondary);
 }
 
+/* Keep the benchmark digest visible alongside long workspace messages. */
+.status-bar:has(#benchmarkRunStatus:not([hidden])) .status-left {
+  min-width: 0;
+  max-width: clamp(0px, 100% - 680px, 32%);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.status-bar .status-center {
+  min-width: 0;
+}
+
+#benchmarkRunStatus:not([hidden]) {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: calc(100% - 16px);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: 600 14px/20px system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#benchmarkRunStatus[data-state='running'] {
+  background: #1555b5;
+  color: #fff;
+}
+
+#benchmarkRunStatus[data-state='running']::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  vertical-align: -2px;
+  border: 2px solid rgb(255 255 255 / 40%);
+  border-top-color: currentColor;
+  border-right-color: currentColor;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #benchmarkRunStatus[data-state='running']::before {
+    animation: benchmark-status-spin 0.85s linear infinite;
+  }
+}
+
+@keyframes benchmark-status-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
 /* MCP Server Toggle in Status Right */
 .status-right {
   display: flex;
