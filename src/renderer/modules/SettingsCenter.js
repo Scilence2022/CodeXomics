@@ -56,7 +56,7 @@ class SettingsCenter {
       tab: 'appearance',
       label: 'Appearance',
       icon: 'fa-palette',
-      description: 'Language, interface style, accent color, fonts and animations.',
+      description: 'Language, interface style, fonts and animations.',
       keywords: ['theme', 'style', 'color', 'font', 'language', 'dark', '外观', '主题', '语言', '字体', '颜色'],
     },
     {

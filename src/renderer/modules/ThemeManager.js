@@ -631,12 +631,6 @@ class ThemeManager {
     }
     await this.setAppearance(uiStyle === this.getCurrentStyle() ? this.appearance : { uiStyle });
   }
-
-  getAccentColor() {
-    return (
-      this.appearance.accentColor || ThemeManager.stylePresets[this.getCurrentStyle()].variables['--primary-color']
-    );
-  }
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = ThemeManager;

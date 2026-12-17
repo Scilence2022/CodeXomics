@@ -73,8 +73,6 @@
     "midnight": "Midnight",
     "midnightDescription": "Deep navy with icy cyan-blue accents",
     "chooseStyle": "Choose the overall interface style preset",
-    "accentColor": "Accent Color:",
-    "accentHelp": "Available with AI Dynamic. Other presets supply their own accent color.",
     "typography": "Typography",
     "baseFontSize": "Base Font Size:",
     "smallFont": "Small (13px)",
@@ -273,7 +271,7 @@
       },
       "appearance": {
         "title": "Appearance",
-        "description": "Language, interface style, accent color, fonts and animations."
+        "description": "Language, interface style, fonts and animations."
       },
       "navigation": {
         "title": "Navigation",

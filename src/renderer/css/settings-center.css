@@ -1070,8 +1070,7 @@ body.settings-center-open > :is(.notification, .success-message, .error-message)
     .mcp-connection-controls,
     .plugin-actions,
     .model-field-header,
-    .llm-config-status,
-    .color-picker-group
+    .llm-config-status
   ) {
   flex-wrap: wrap;
   gap: 8px;

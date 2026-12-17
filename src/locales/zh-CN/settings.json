@@ -73,8 +73,6 @@
     "midnight": "午夜",
     "midnightDescription": "深海军蓝搭配冰青色强调",
     "chooseStyle": "选择整体界面风格",
-    "accentColor": "强调色",
-    "accentHelp": "仅 AI Dynamic 支持自定义强调色。其他预设使用各自的强调色。",
     "typography": "字体",
     "baseFontSize": "基础字号",
     "smallFont": "小（13 px）",
@@ -273,7 +271,7 @@
       },
       "appearance": {
         "title": "外观",
-        "description": "语言、界面风格、强调色、字体与动画。"
+        "description": "语言、界面风格、字体与动画。"
       },
       "navigation": {
         "title": "导航",
