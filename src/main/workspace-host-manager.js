@@ -690,6 +690,7 @@ function createWorkspaceChatWindow(workspace) {
     minWidth: CHAT_MIN_WIDTH,
     minHeight: CHAT_DETACHED_MIN_HEIGHT,
     title: 'CodeXomics Workspace AI',
+    ...getGenomeWindowTitleBarOptions(),
     icon: path.join(__dirname, '../assets/icon.png'),
     webPreferences: createSecureWebPreferences(),
     show: false,

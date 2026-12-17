@@ -290,6 +290,26 @@ body.workspace-chat-body #llmChatPanel .chat-header {
   flex-shrink: 0;
 }
 
+body.workspace-chat-body[data-detached='true'] #llmChatPanel .chat-header {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 10px;
+  background: color-mix(in srgb, var(--primary-color, #3b82f6) 8%, var(--bg-secondary, #f8fafc)) !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--primary-color, #3b82f6) 20%, var(--border-color, #e5e7eb));
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+body.workspace-chat-body.platform-darwin[data-detached='true'] #llmChatPanel .chat-header {
+  padding-left: 82px;
+  padding-right: 10px;
+}
+
+body.workspace-chat-body[data-detached='true'] #llmChatPanel .chat-header .chat-controls,
+body.workspace-chat-body[data-detached='true'] #llmChatPanel .chat-header button {
+  -webkit-app-region: no-drag;
+}
+
 body.workspace-chat-body #llmChatPanel .chat-title {
   display: flex;
   align-items: center;

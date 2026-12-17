@@ -186,6 +186,10 @@ describe('Workspace ChatBox pop-out and dock-back (main process)', () => {
     expect(workspace.chatSplitterView.visible).toBe(false);
     expect(genomeHandle.view.getBounds().width).toBe(1400);
     expect(workspace.chatWindow.show).toHaveBeenCalled();
+    if (process.platform === 'darwin') {
+      expect(workspace.chatWindow.options.titleBarStyle).toBe('hiddenInset');
+      expect(workspace.chatWindow.options.trafficLightPosition).toEqual({ x: 12, y: 11 });
+    }
 
     const detachedWin = workspace.chatWindow;
 
