@@ -613,7 +613,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
           const position = await chatManager.navigateToPosition({ start: 110000, end: 112000 });
           if (!position.success) throw new Error(position.error);
         },
-        instruction: `Calculate the GC content for the current view region and then export the region features to a BED file named '${this.buildFilePath('exported_files/region_features.bed')}'.`,
+        instruction: `Calculate the GC content for the current view region and then export all feature types in that view to a BED file named '${this.buildFilePath('exported_files/region_features.bed')}'.`,
         expectedResult: {
           tool_sequence: ['calc_region_gc', 'export_bed_format'],
           requireToolOrder: true,
@@ -1544,7 +1544,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         complexity: 'complex',
         evaluation: 'automatic',
         instruction:
-          'In Project Manager, find the available file-list filters first, then get the project state with a limit of five selected file IDs. Report the active project, current folder and selection from that state, including an empty state. Leave the selection unchanged.',
+          'In Project Manager, find the available file-list filters first, then read the project state without applying any file-list filters. Limit the selection in the state response to five file IDs. Report the active project, current folder and selection from that state, including an empty state. Leave the selection unchanged.',
         expectedResult: {
           tool_sequence: ['manage_project', 'manage_project'],
           requireToolOrder: true,

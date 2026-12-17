@@ -508,6 +508,36 @@ describe('AutomaticComplexSuite golden paths', () => {
     expect(Object.keys(GOLDEN_RUNS).sort()).toEqual([...tests.keys()].sort());
   });
 
+  it('requires all feature types because the BED default exports only genes', async () => {
+    const test = tests.get('analysis_auto_01');
+    const [gc, [name, { filename, export_range }]] = GOLDEN_RUNS.analysis_auto_01;
+    expect(test.instruction).toContain('all feature types');
+    expect((await evaluateRun(test, [gc, [name, { filename, export_range }]])).success).toBe(false);
+  });
+
+  it('binds gel fragments to the corrected digest before the gel', () => {
+    const test = tests.get('gel_auto_workflow_02');
+    const [sites, digest, [name, args]] = GOLDEN_RUNS.gel_auto_workflow_02;
+    const scoped = ['virtual_digest', { ...digest[1], chromosome: 'U00096', start: 100000, end: 120000 }];
+    const run = fragments => {
+      const calls = [sites, digest, scoped, [name, { ...args, fragments }]];
+      const nativeFunctionCalls = calls.map(([tool_name, parameters], i) => ({ tool_name, parameters, id: String(i) }));
+      const toolExecutions = nativeFunctionCalls.map(({ tool_name, id }, i) => ({
+        tool_name,
+        call_id: id,
+        success: true,
+        resultEvidence: { fragmentDetails: i === 1 ? [1200] : [36, 527, 1722] },
+      }));
+      return evaluator.evaluate(test, {
+        actualResult: { nativeFunctionCalls },
+        llmInteractionData: { response: { toolExecutions } },
+      });
+    };
+    expect(run([1722, 36, 527]).success).toBe(true);
+    expect(run([1200]).success).toBe(false);
+    expect(run([1722, 36]).success).toBe(false);
+  });
+
   it('requires evidence that the current view actually captured tracks and rejects repeated writes', async () => {
     const test = tests.get('file_auto_complex_03');
     const [open, [name, args], close] = GOLDEN_RUNS.file_auto_complex_03;

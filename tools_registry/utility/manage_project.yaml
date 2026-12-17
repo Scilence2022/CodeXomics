@@ -3,6 +3,7 @@ version: '1.1.0'
 category: utility
 description: >-
   Operate the shared CodeXomics Project Manager. Start with state or list_projects, then select_project and list_files.
+  The state action already returns selected file IDs. Paginate them with limit and offset. Omit scope for state.
   Use describe_actions to discover required and optional inputs for each operation. Run one action at a time. Use returned projectId and fileIds. File and folder moves and renames change project records only.
   remove_files keeps files on disk. delete_file can also delete one physical file. Destructive operations require
   a user decision in the application. Use open_project for importing a project, restore for a detached backup.
@@ -116,7 +117,7 @@ parameters:
     operation:
       { type: string, description: 'For describe_actions, name one action to get its field descriptions. Omit to list actions.' }
     scope:
-      { type: string, enum: [all, visible, selected], description: 'list_files or find_files. Visible applies the current folder, hidden-file and search filters. Selected includes selected records across folders. Default all.' }
+      { type: string, enum: [all, visible, selected], description: 'Only for list_files or find_files. Never pass scope to state. Visible applies the current folder, hidden-file and search filters. Selected includes selected records across folders. Default all.' }
     includeText:
       { type: boolean, description: 'preview_file only. Ask the user in the app before returning up to 4096 bytes of UTF-8 text to the caller. Default false.' }
     projectId:

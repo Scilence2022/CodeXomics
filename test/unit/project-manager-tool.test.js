@@ -88,6 +88,7 @@ describe('Project Manager tool routing', () => {
     for (const input of [
       {},
       { action: 'eval' },
+      { action: 'state', limit: 5, scope: 'selected' },
       { action: 'state', limit: 101 },
       { action: 'add_files', filePaths: ['../relative'] },
       { action: 'window', windowAction: 'quit' },
