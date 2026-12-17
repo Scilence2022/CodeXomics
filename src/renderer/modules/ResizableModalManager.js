@@ -11,6 +11,7 @@ class ResizableModalManager {
     this.startHeight = 0;
     this.startLeft = 0;
     this.startTop = 0;
+    this.constraints = null;
     this.viewportPadding = 16;
 
     this.initializeEventListeners();
@@ -47,29 +48,14 @@ class ResizableModalManager {
       return;
     }
 
-    // Save the original CSS constraints before overriding them
-    const currentStyle = window.getComputedStyle(modalContent);
-    const originalMaxWidth = currentStyle.maxWidth;
-    if (originalMaxWidth && originalMaxWidth !== 'none' && !modalContent.hasAttribute('data-max-width')) {
-      const parsedMax = this.parseCssDimension(originalMaxWidth, null, 'width', modalContent);
-      if (Number.isFinite(parsedMax) && parsedMax > 0) {
-        modalContent.setAttribute('data-max-width', parsedMax.toString());
-      }
-    }
-    const originalMinWidth = currentStyle.minWidth;
-    if (originalMinWidth && originalMinWidth !== '0px' && !modalContent.hasAttribute('data-min-width')) {
-      const parsedMin = this.parseCssDimension(originalMinWidth, null, 'width', modalContent);
-      if (Number.isFinite(parsedMin) && parsedMin > 0) {
-        modalContent.setAttribute('data-min-width', parsedMin.toString());
-      }
-    }
-
     // Remember the authored inline width so resetSize() can return to it.
     if (!modalContent.hasAttribute('data-initial-inline-width')) {
       modalContent.setAttribute('data-initial-inline-width', modalContent.style.width || '');
     }
 
-    // Allow the JS constraint logic to be the single source of truth.
+    // Let the JS constraint logic be the single source of truth. The stylesheet's
+    // cap is not cached here: getResizeConstraints() reads it for every drag, so a
+    // cap in vw units follows the viewport instead of the size at registration.
     modalContent.style.setProperty('max-width', 'none', 'important');
     this.syncInitialWidth(modalContent);
 
@@ -99,6 +85,7 @@ class ResizableModalManager {
     this.startHeight = rect.height;
     this.startLeft = rect.left;
     this.startTop = rect.top;
+    this.constraints = this.getResizeConstraints(modalContent);
 
     // Pin the element to its current visual position using fixed positioning.
     // This takes it out of flex-centered flow so one side can resize independently.
@@ -138,7 +125,7 @@ class ResizableModalManager {
     let newLeft = this.startLeft;
     let newTop = this.startTop;
 
-    const constraints = this.getResizeConstraints(modalContent);
+    const constraints = this.constraints;
     const minWidth = constraints.minWidth;
     const minHeight = constraints.minHeight;
     const maxWidth = constraints.maxWidth;
@@ -277,9 +264,25 @@ class ResizableModalManager {
     const baseWidth = currentWidth && currentWidth > 100 ? currentWidth : constraints.minWidth;
     const nextWidth = this.clamp(baseWidth, constraints.minWidth, constraints.maxWidth);
 
-    if (!modalContent.style.width || Math.round(currentWidth) !== Math.round(nextWidth)) {
+    // Pin the width only when it must be clamped. Otherwise the stylesheet keeps
+    // sizing the modal, so a width in vw units grows with the viewport.
+    if (Math.round(currentWidth) !== Math.round(nextWidth)) {
       modalContent.style.width = `${Math.round(nextWidth)}px`;
     }
+  }
+
+  /**
+   * The stylesheet's max-width, read with the inline `max-width: none` from
+   * makeResizable() lifted, so a cap in vw units resolves against the current
+   * viewport. Caching it at registration froze it at the startup window size.
+   */
+  readStylesheetMaxWidth(modalContent) {
+    const inlineValue = modalContent.style.getPropertyValue('max-width');
+    const inlinePriority = modalContent.style.getPropertyPriority('max-width');
+    modalContent.style.removeProperty('max-width');
+    const maxWidth = window.getComputedStyle(modalContent).maxWidth;
+    modalContent.style.setProperty('max-width', inlineValue, inlinePriority);
+    return maxWidth;
   }
 
   getResizeConstraints(modalContent) {
@@ -287,9 +290,10 @@ class ResizableModalManager {
 
     const defaultMaxWidth = Math.max(window.innerWidth * 3, 2000);
     const defaultMaxHeight = Math.max(window.innerHeight * 2, 1200);
+    const stylesheetMaxWidth = this.readStylesheetMaxWidth(modalContent);
     const cssMaxWidth =
-      style.maxWidth && style.maxWidth !== 'none'
-        ? this.parseCssDimension(style.maxWidth, defaultMaxWidth, 'width', modalContent)
+      stylesheetMaxWidth && stylesheetMaxWidth !== 'none'
+        ? this.parseCssDimension(stylesheetMaxWidth, defaultMaxWidth, 'width', modalContent)
         : defaultMaxWidth;
     const cssMaxHeight =
       style.maxHeight && style.maxHeight !== 'none'
@@ -336,6 +340,7 @@ class ResizableModalManager {
 
     this.resizing = false;
     this.currentHandle = null;
+    this.constraints = null;
   }
 
   /**
