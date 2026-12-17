@@ -1,4 +1,4 @@
-/* global WorkspaceConversation, ConfigManager, I18nManager, ChatManager, ChatModelSelector */
+/* global WorkspaceProjectPicker, WorkspaceConversation, ConfigManager, I18nManager, ChatManager, ChatModelSelector */
 /**
  * WorkspaceChatHost - Bootstraps the Workspace-level docked ChatBox sidebar.
  *
@@ -122,6 +122,7 @@ class WorkspaceChatHost {
 
     this.mountScopeBar();
     this.mountBenchmarkDisplay();
+    this.projectPicker = new WorkspaceProjectPicker(this);
     this.wireWorkspaceControls();
     this.wireEditCommandScoping();
     this.wireSessionPersistence();
@@ -373,6 +374,7 @@ class WorkspaceChatHost {
     scopeBar.id = 'workspaceScopeBar';
     scopeBar.className = 'workspace-scope-bar';
     scopeBar.innerHTML = `
+      <div id="workspaceChatProjects" hidden></div>
       <div class="workspace-scope-header">
         <span class="workspace-scope-label">
           <i class="fas fa-dna" aria-hidden="true"></i>
@@ -421,6 +423,11 @@ class WorkspaceChatHost {
     const hintEl = document.getElementById('workspaceScopeHint');
     if (!scopeBar || !pillsContainer || !hintEl || !this.chatManager) return;
 
+    const badge = document.getElementById('workspaceChatProjects');
+    const names = this.projectPicker?.names(this.conversation?.projects);
+    badge.hidden = !names;
+    badge.textContent = names ? `${this.projectPicker.copy('Projects')} · ${names}` : '';
+    badge.title = badge.textContent;
     const scope = this.chatManager.getWorkspaceScope();
     const windows = Array.isArray(scope.windows) ? scope.windows : [];
     const activeWindowId = scope.activeWindowId || null;
@@ -682,12 +689,10 @@ class WorkspaceChatHost {
       this.closeSessionsDrawer();
     });
     document.getElementById('newSessionFromDrawerBtn')?.addEventListener('click', () => {
-      if (!this.canChangeSession()) return;
-      this.chatManager?.startNewChat?.();
-      this.closeSessionsDrawer();
+      this.projectPicker.startChat();
     });
     document.getElementById('clearAllSessionsBtn')?.addEventListener('click', async () => {
-      if (!this.canChangeSession()) return;
+      if (this.projectPicker.projectId || !this.canChangeSession()) return;
       try {
         await this.flushSessionSave();
         const revision = this._sessionRevision;
@@ -714,7 +719,11 @@ class WorkspaceChatHost {
   wireSessionPersistence() {
     const checkpoint = this.configManager.config.chat;
     if (checkpoint.workspaceSessionId) {
-      this.conversation = new WorkspaceConversation(checkpoint.workspaceSessionId, checkpoint.sessionRevision);
+      this.conversation = new WorkspaceConversation(
+        checkpoint.workspaceSessionId,
+        checkpoint.sessionRevision,
+        checkpoint.workspaceProjects
+      );
     }
     if (checkpoint.workspaceScope) this.chatManager.setWorkspaceScope(checkpoint.workspaceScope);
     // Use the same records that ConversationTranscriptService replays, including
@@ -795,6 +804,7 @@ class WorkspaceChatHost {
     if (!conversation) return;
     const checkpointId = this.configManager.config.chat.pendingCheckpointId;
     const snapshot = {
+      projects: conversation.projects,
       scope: { mode: scope.mode, windowIds: scopedIds, bindings: scope.bindings, genomeNames },
       messages,
       checkpointId,
@@ -806,7 +816,9 @@ class WorkspaceChatHost {
     this.configManager.saveChatCheckpoint({ restoringSession: true });
   }
 
-  async openSessionsDrawer() {
+  async openSessionsDrawer(projectId = '') {
+    this.projectPicker.projectId = projectId;
+    document.getElementById('clearAllSessionsBtn').hidden = Boolean(projectId);
     const drawer = document.getElementById('workspaceSessionsDrawer');
     if (!drawer) return;
     drawer.classList.add('open');
@@ -822,11 +834,20 @@ class WorkspaceChatHost {
     const listEl = document.getElementById('workspaceSessionsList');
     if (!listEl || !this.ipc?.invoke) return;
 
+    const request = Symbol();
+    this._sessionListRequest = request;
     const response = await this.ipc.invoke('workspace-chat:sessions:list');
-    const sessions = Array.isArray(response?.sessions) ? response.sessions : [];
+    if (this._sessionListRequest !== request) return;
+    const sessions = this.projectPicker.render(response, Array.isArray(response?.sessions) ? response.sessions : []);
+    this.renderScopeBar();
 
     if (sessions.length === 0) {
-      listEl.innerHTML = `<div class="workspace-sessions-empty">No saved workspace sessions yet.</div>`;
+      const empty = document.createElement('div');
+      empty.className = 'workspace-sessions-empty';
+      empty.textContent = this.projectPicker.copy(
+        this.projectPicker.projectId ? 'No chats linked to this project yet.' : 'No saved workspace sessions yet.'
+      );
+      listEl.replaceChildren(empty);
       return;
     }
 
@@ -853,6 +874,7 @@ class WorkspaceChatHost {
           </button>
         </div>
         <div class="workspace-session-meta">
+          ${session.projects?.length ? `<span class="workspace-project-names">${this.escapeHtml(this.projectPicker.names(session.projects))}</span>` : ''}
           <span class="workspace-session-scope-badge">${this.escapeHtml(scopeBadgeText)}</span>
           <span>${Number(session.messageCount || 0)} msgs</span>
           <span>${this.escapeHtml(updatedDate)}</span>
@@ -893,7 +915,8 @@ class WorkspaceChatHost {
     // Older sessions stored text only. Give their messages stable IDs on the
     // next checkpoint so a follow-up can attach native tool rounds correctly.
     const messages = (session.messages || []).map(msg => ({ ...msg, id: msg.id || crypto.randomUUID() }));
-    this.conversation = new WorkspaceConversation(session.id, session.revision || 1);
+    this.conversation = new WorkspaceConversation(session.id, session.revision || 1, session.projects);
+    this.configManager.config.chat.workspaceProjects = this.conversation.projects;
     this.configManager.config.chat.sessionRevision = this.conversation.revision;
     delete this.configManager.config.chat.pendingCheckpointId;
     this.chatManager.setWorkspaceScope(session.scope || { mode: 'active', windowIds: [] });
@@ -980,6 +1003,10 @@ class WorkspaceChatHost {
         }
         this.chatManager.updateWorkspaceWindowsSnapshot(state);
         this.renderScopeBar();
+        if (state.projectId) await this.openSessionsDrawer(state.projectId);
+        else if (document.getElementById('workspaceSessionsDrawer')?.classList.contains('open')) {
+          await this.renderSessionsList();
+        }
       }
     } catch (err) {
       console.warn('[WorkspaceChatHost] Failed to refresh workspace state:', err.message);

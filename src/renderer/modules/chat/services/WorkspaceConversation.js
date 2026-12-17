@@ -2,7 +2,8 @@
 // A handle to one persisted conversation. Queued saves stay with this handle
 // when the ChatBox switches to another conversation or starts a new one.
 class WorkspaceConversation {
-  constructor(id = 'ws_chat_' + crypto.randomUUID(), revision = 0) {
+  constructor(id = 'ws_chat_' + crypto.randomUUID(), revision = 0, projects = []) {
+    this.projects = projects;
     this.id = id;
     this.revision = revision;
     this.pending = null;
@@ -14,6 +15,7 @@ class WorkspaceConversation {
     delete checkpoint.sessionRevision;
     delete checkpoint.pendingCheckpointId;
     delete checkpoint.workspaceScope;
+    delete checkpoint.workspaceProjects;
   }
 
   static async restore(config, ipc) {
@@ -40,6 +42,7 @@ class WorkspaceConversation {
       checkpoint.workspaceSessionId = session.id;
       checkpoint.sessionRevision = session.revision;
       checkpoint.workspaceScope = session.scope;
+      checkpoint.workspaceProjects = session.projects || [];
       delete checkpoint.pendingCheckpointId;
     } else {
       WorkspaceConversation.detach(checkpoint);
@@ -52,6 +55,7 @@ class WorkspaceConversation {
     checkpoint.sessionRevision = this.revision;
     checkpoint.pendingCheckpointId = crypto.randomUUID();
     checkpoint.workspaceScope = { mode, windowIds, bindings };
+    checkpoint.workspaceProjects = this.projects;
   }
 
   async save(ipc, snapshot) {

@@ -1,6 +1,7 @@
 'use strict';
 // @ts-check
 
+const { listWorkspaceProjects } = require('./workspace-projects');
 const GenomeRegistry = require('../shared/genome-registry');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -51,6 +52,7 @@ function registerWorkspaceChatIpcHandlers({
   /** @type {Map<string, AbortController>} */
   const activeToolControllers = new Map();
   const benchmarkDisplays = new WeakMap();
+  const pendingProjects = new WeakMap();
 
   function resolveWorkspaceForEvent(event) {
     const sender = event?.sender;
@@ -144,7 +146,11 @@ function registerWorkspaceChatIpcHandlers({
   }
 
   ipcMain.handle('workspace-chat:get-state', async event => {
-    return buildWorkspaceState(event);
+    const state = buildWorkspaceState(event);
+    // Queue drawer requests until a newly created chat has installed its listeners.
+    const projectId = pendingProjects.get(event.sender);
+    pendingProjects.delete(event.sender);
+    return projectId ? { ...state, projectId } : state;
   });
 
   // Pin targets to the sending ChatBox. A focus change or a newly opened tab
@@ -267,7 +273,17 @@ function registerWorkspaceChatIpcHandlers({
     }
     const visible = typeof payload === 'boolean' ? payload : Boolean(payload?.visible);
     const options = typeof payload === 'object' && payload ? payload : {};
-    return workspaceHostManager.setWorkspaceChatVisible(workspace, visible, options);
+    const result = workspaceHostManager.setWorkspaceChatVisible(workspace, visible, options);
+    if (result.success && visible && typeof options.projectId === 'string' && options.projectId) {
+      const chat = workspace.chatView.webContents;
+      pendingProjects.set(chat, options.projectId);
+      if (!chat.isLoading()) chat.send('workspace-chat:windows-updated');
+      if (!workspace.chatDetached) {
+        workspace.window.show();
+        workspace.window.focus();
+      }
+    }
+    return result;
   });
 
   ipcMain.handle('workspace-chat:set-side', (event, side) => {
@@ -503,7 +519,14 @@ function registerWorkspaceChatIpcHandlers({
   });
 
   ipcMain.handle('workspace-chat:sessions:list', async () => {
-    return { success: true, sessions: await store.listSessions() };
+    const sessions = await store.listSessions();
+    try {
+      const projects = await listWorkspaceProjects(app.getPath('userData'));
+      return { success: true, sessions, projects };
+    } catch (error) {
+      console.warn('[WorkspaceChat] Could not read project list:', error.message);
+      return { success: true, sessions, projects: [], projectListUnavailable: true };
+    }
   });
 
   ipcMain.handle('workspace-chat:sessions:get', async (_event, sessionId, checkpointId) => {

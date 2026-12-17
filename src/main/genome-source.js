@@ -14,6 +14,10 @@ function isGenomeSource(filePath) {
   return getGenomeFileFormat(filePath) !== null;
 }
 
+function genomeSourceId(canonicalPath) {
+  return 'source_' + createHash('sha256').update(canonicalPath).digest('hex');
+}
+
 function statVersion(stats) {
   return [stats.dev, stats.ino, stats.size, stats.mtimeNs, stats.ctimeNs].join(':');
 }
@@ -67,7 +71,7 @@ async function readGenomeSource(filePath, { includeText = false, gzip = /\.gz$/i
       throw genomeSourceChanged();
     }
     // Keep file identity independent of revision and avoid persisting absolute paths in chat.
-    const genomeId = 'source_' + createHash('sha256').update(canonicalPath).digest('hex');
+    const genomeId = genomeSourceId(canonicalPath);
     const identity = { genomeId, version, sha256: hash.digest('hex'), changedAtMs: Number(stats.ctimeNs) / 1e6 };
     fingerprints.delete(key);
     fingerprints.set(key, identity);
@@ -81,4 +85,4 @@ async function readGenomeSource(filePath, { includeText = false, gzip = /\.gz$/i
   }
 }
 
-module.exports = { isGenomeSource, readGenomeSource, genomeSourceChanged };
+module.exports = { genomeSourceId, isGenomeSource, readGenomeSource, genomeSourceChanged };

@@ -705,3 +705,41 @@ body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-list-
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
   pointer-events: auto;
 }
+
+.workspace-project-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px 0;
+  font-size: 12px;
+}
+
+#workspaceProjectFilter {
+  flex: 1 1 150px;
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 5px;
+  background: var(--bg-primary, #fff);
+  color: var(--text-primary, #1f2937);
+}
+
+#workspaceProjectSummary,
+.workspace-project-names,
+#workspaceChatProjects {
+  flex-basis: 100%;
+  font-size: 11px;
+  color: var(--text-secondary, #6b7280);
+  overflow-wrap: anywhere;
+}
+
+#workspaceChatProjects {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.workspace-sessions-drawer button[hidden] {
+  display: none;
+}

@@ -32,6 +32,16 @@ function normalizeScope(scope) {
   return normalized;
 }
 
+function normalizeProjects(projects) {
+  const refs = new Map();
+  for (const project of Array.isArray(projects) ? projects : []) {
+    if (typeof project?.id !== 'string' || !project.id.trim()) continue;
+    if (typeof project.name !== 'string' || !project.name.trim()) continue;
+    refs.set(project.id, { id: project.id, name: project.name.trim() });
+  }
+  return [...refs.values()];
+}
+
 function normalizeMessages(messages) {
   if (!Array.isArray(messages)) return [];
   const bounded = messages.slice(-MAX_MESSAGES_PER_SESSION);
@@ -138,6 +148,7 @@ class WorkspaceChatSessionStore {
         title: s.title,
         createdAt: s.createdAt,
         updatedAt: s.updatedAt,
+        projects: normalizeProjects(s.projects),
         scope: normalizeScope(s.scope),
         messageCount: Array.isArray(s.messages) ? s.messages.length : 0,
         preview:
@@ -176,6 +187,7 @@ class WorkspaceChatSessionStore {
         title: conflict ? `Copy of ${title}` : title,
         createdAt: existing?.createdAt || input.createdAt || now,
         updatedAt: now,
+        projects: normalizeProjects(input.projects ?? existing?.projects),
         scope: normalizeScope(input.scope || existing?.scope),
         messages,
       };
