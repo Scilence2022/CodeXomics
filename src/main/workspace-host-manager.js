@@ -728,7 +728,7 @@ function createWorkspaceChatWindow(workspace) {
   });
 
   chatWindow.on('close', event => {
-    if (isAppQuitting || workspace._closingHostWindow || workspace._closingChatWindowForDock) {
+    if (isAppQuitting || workspace._closingHostWindow || chatWindow.__codexomicsClosingForDock) {
       return;
     }
     event.preventDefault();
@@ -739,7 +739,7 @@ function createWorkspaceChatWindow(workspace) {
     if (workspace.chatWindow === chatWindow) {
       workspace.chatWindow = null;
     }
-    if (!workspace._closingChatWindowForDock && !workspace._closingHostWindow && !isAppQuitting) {
+    if (!chatWindow.__codexomicsClosingForDock && !workspace._closingHostWindow && !isAppQuitting) {
       workspace.chatDetached = false;
       workspace.chatVisible = false;
       if (workspace.chatView && !workspace.chatView.webContents.isDestroyed() && isUsableWindow(workspace.window)) {
@@ -848,12 +848,8 @@ function setWorkspaceChatDetached(target, detached, options = {}) {
   workspace.chatWindow = null;
 
   if (isUsableWindow(existingChatWindow)) {
-    workspace._closingChatWindowForDock = true;
-    try {
-      existingChatWindow.close();
-    } finally {
-      workspace._closingChatWindowForDock = false;
-    }
+    existingChatWindow.__codexomicsClosingForDock = true;
+    existingChatWindow.close();
   }
 
   const nextVisible = options.visible !== undefined ? Boolean(options.visible) : true;
@@ -866,10 +862,14 @@ function setWorkspaceChatDetached(target, detached, options = {}) {
     workspace.window.contentView.addChildView(workspace.chatView);
   }
 
-  layoutWorkspace(workspace);
+  scheduleLayoutWorkspace(workspace);
   notifyWorkspaceChatVisibilityChanged(workspace);
 
   if (nextVisible && options.focus !== false) {
+    if (typeof workspace.window.isMinimized === 'function' && workspace.window.isMinimized()) {
+      workspace.window.restore?.();
+    }
+    workspace.window.show?.();
     workspace.window.focus?.();
     if (workspace.chatView && !workspace.chatView.webContents.isDestroyed()) {
       workspace.chatView.webContents.focus();
