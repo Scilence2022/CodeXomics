@@ -4551,6 +4551,7 @@ class BenchmarkUI {
     const footer = document.getElementById('benchmarkRunStatus');
     if (footer) {
       footer.hidden = state === 'idle' || document.getElementById('benchmarkInterface')?.style.display !== 'none';
+      if (footer.dataset.state !== state) footer.dataset.state = state;
       if (!footer.hidden) {
         const summary = `Benchmark · ${this.message(chips[state].label)} · ${progress} · ✓ ${stats.passed} · ✗ ${stats.failed}${stats.skipped ? ` · ↷ ${stats.skipped}` : ''}`;
         // The header ticks every second. Only announce changes to the run.
