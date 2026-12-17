@@ -27,8 +27,28 @@ parameters:
         research proposal into this field - a paraphrase is rejected.
     operations:
       type: array
+      description: >-
+        For a simple note update use update_annotation with updates.note or supply
+        {"op":"addQualifier","field":"note","value":"..."} here. Use replaceQualifier only for explicit replacement.
       items:
         type: object
+        additionalProperties: true
+        required: [op]
+        properties:
+          op:
+            type: string
+            enum: [addQualifier, replaceQualifier, removeQualifier, addDbxref, addEvidenceLink]
+          field:
+            type: string
+            description: GenBank qualifier name, required for qualifier operations.
+          value:
+            description: Non-empty value required except for removeQualifier.
+            anyOf:
+              - type: string
+              - type: number
+              - type: array
+                items:
+                  type: string
     evidence:
       type: array
       items:

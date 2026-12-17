@@ -318,8 +318,23 @@ class AnnotationTools {
             operations: {
               type: 'array',
               description:
-                'Explicit ChangeSet operations: addQualifier, replaceQualifier, removeQualifier, addDbxref, or addEvidenceLink.',
-              items: { type: 'object' },
+                'For a simple note update use update_annotation with updates.note or supply {"op":"addQualifier","field":"note","value":"..."} here. Use replaceQualifier only for explicit replacement.',
+              items: {
+                type: 'object',
+                additionalProperties: true,
+                required: ['op'],
+                properties: {
+                  op: {
+                    type: 'string',
+                    enum: ['addQualifier', 'replaceQualifier', 'removeQualifier', 'addDbxref', 'addEvidenceLink'],
+                  },
+                  field: { type: 'string', description: 'GenBank qualifier name, required for qualifier operations.' },
+                  value: {
+                    description: 'Non-empty value required except for removeQualifier.',
+                    anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'array', items: { type: 'string' } }],
+                  },
+                },
+              },
             },
             evidence: {
               type: 'array',
@@ -357,8 +372,8 @@ class AnnotationTools {
           properties: {
             statuses: {
               type: 'array',
-              items: { type: 'string' },
-              description: 'Optional statuses such as awaiting_approval, approved, committed, rejected, or stale.',
+              items: { type: 'string', enum: ['awaiting_approval', 'approved', 'committed', 'rejected', 'stale'] },
+              description: 'Use only awaiting_approval for pending human review or approval. An empty result is valid.',
             },
             riskLevels: {
               type: 'array',

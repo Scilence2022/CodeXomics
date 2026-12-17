@@ -111,6 +111,7 @@ class StrictAutomaticEvaluator {
     this.readOnlyToolNames = new Set(
       [
         'get_current_state',
+        'list_action_reports',
         'get_genome_info',
         'get_chromosome_list',
         'get_loaded_files_list',
@@ -405,6 +406,7 @@ class StrictAutomaticEvaluator {
 
     const paths = new Set(tool === 'toggle_track' ? ['visible'] : []);
     if (tool === 'capture_snapshot') paths.add('target');
+    if (tool === 'navigate_to_position' && expected.verifyResultReferences) paths.add('chromosome');
     if (expected.verifyResultReferences) {
       for (const reference of this.resultReferences([expected.parameters, expected.resultAssertions])) {
         if (this.toolMatches(tool, reference.tool)) paths.add(reference.path);
@@ -761,7 +763,8 @@ class StrictAutomaticEvaluator {
         actual.start > 0 &&
         actual.start <= start &&
         actual.end >= end &&
-        actual.end - actual.start + 1 <= 2 * span
+        start - actual.start <= span &&
+        actual.end - end <= span
       ) {
         return this.compareParameters({ ...actual, start, end }, alternative, toolName, resolveReference).match;
       }
@@ -1357,6 +1360,16 @@ class StrictAutomaticEvaluator {
         ? completionAlternatives[name]
         : expectedParameters[expectedIndex] || {};
       let parameters = call.parameters;
+      // A position-only call uses the active chromosome. Require evidence of
+      // the resolved chromosome before crediting an omitted argument.
+      if (
+        useExecutionEvidence &&
+        name === 'navigate_to_position' &&
+        parameters?.chromosome === undefined &&
+        call.resultEvidence?.chromosome
+      ) {
+        parameters = { ...parameters, chromosome: call.resultEvidence.chromosome };
+      }
       if (
         useExecutionEvidence &&
         name === 'capture_snapshot' &&

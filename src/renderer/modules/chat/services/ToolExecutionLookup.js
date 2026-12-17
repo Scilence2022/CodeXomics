@@ -17,6 +17,18 @@ class ToolExecutionLookup {
       if (normalized.include_details === false) delete normalized.include_details;
     }
 
+    if (toolName === 'download_internet_file') {
+      // Explicit defaults identify the same download. Preserve other paths
+      // and names so a correction or a second destination can still run.
+      if (normalized.destinationPath === '.' || normalized.destinationPath === './') {
+        delete normalized.destinationPath;
+      }
+      if (normalized.filename && URL.canParse(normalized.url)) {
+        const basename = new URL(normalized.url).pathname.split('/').filter(Boolean).pop();
+        if (normalized.filename === basename) delete normalized.filename;
+      }
+    }
+
     if (toolName === 'view_markdown_file') {
       // A different caption does not open a different document.
       delete normalized.title;

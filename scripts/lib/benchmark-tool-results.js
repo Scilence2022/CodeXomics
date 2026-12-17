@@ -279,9 +279,11 @@ async function executeBenchmarkFixture(toolName, parameters, state) {
         : { success: true, state: 'closed' };
     case 'list_genome_tabs':
       return { success: true, tabCount: 1, tabs: [{ windowId: 'genome-fixture' }], currentWindowId: 'genome-fixture' };
-    case 'virtual_digest':
+    case 'virtual_digest': {
       if (parameters.sequence) return new RestrictionDigestService(null, null).virtualDigest(parameters);
-      return buildContractToolResult(toolName, parameters);
+      const digest = await buildContractToolResult(toolName, parameters);
+      return { ...digest, fragmentSizesBp: digest.fragmentDetails.map(fragment => fragment.length) };
+    }
     case 'simulate_gel_electrophoresis': {
       const gelWindowId = parameters.gelWindowId ?? `gel-fixture-${state.gels.size + 1}`;
       const prior = state.gels.get(gelWindowId);

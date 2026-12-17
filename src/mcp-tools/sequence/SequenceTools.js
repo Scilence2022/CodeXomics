@@ -308,7 +308,7 @@ class SequenceTools {
                 ],
               },
               description:
-                'Positive integer sizes in bp or fragment objects with a length field (e.g. virtual_digest.fragmentDetails). Required for a new gel.',
+                'For a new gel supply positive integer sizes in bp or fragment objects with a length field. Copy all virtual_digest.fragmentSizesBp entries when available, including duplicates. Check the count against totalFragments.',
             },
             gelPercentage: {
               type: 'number',

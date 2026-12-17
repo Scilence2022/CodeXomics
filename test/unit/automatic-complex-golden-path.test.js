@@ -450,7 +450,7 @@ const evaluator = new StrictAutomaticEvaluator({
   validateToolCall: adapter.validateToolCall.bind(adapter),
 });
 
-async function evaluateRun(test, calls, { failed = false, capturedTarget } = {}) {
+async function evaluateRun(test, calls, { failed = false, capturedTarget, resolvedChromosome, sizes = [1200] } = {}) {
   const state = createBenchmarkFixtureState(test);
   const functionCalls = [];
   const toolExecutions = [];
@@ -460,7 +460,8 @@ async function evaluateRun(test, calls, { failed = false, capturedTarget } = {})
     if (tool_name === 'capture_snapshot' && capturedTarget) result.target = capturedTarget;
     if (tool_name === 'get_coding_sequence') result = { codingSequence: 'ATGACCATG' };
     if (tool_name === 'get_sequence') result = { sequence: 'ATGC' };
-    if (tool_name === 'virtual_digest') result = { fragmentDetails: [{ length: 1200 }] };
+    if (tool_name === 'virtual_digest') result = { fragmentDetails: sizes.map(length => ({ length })) };
+    if (tool_name === 'navigate_to_position' && resolvedChromosome) result.chromosome = resolvedChromosome;
     if (tool_name === 'add_task') {
       const task = result.task;
       state.tasks.delete(task.id);
@@ -528,6 +529,51 @@ describe('AutomaticComplexSuite golden paths', () => {
     expect((await run('task-1', 10)).success).toBe(true);
     expect((await run('other', 10)).success).toBe(false);
     expect((await run('task-1', 20)).success).toBe(false);
+  });
+
+  it('requires the full digest including repeated sizes', async () => {
+    const sizes = [1722, 36, 1791, 36, 6760];
+    const run = fragments =>
+      evaluateRun(
+        tests.get('gel_auto_01'),
+        [
+          ['virtual_digest', { enzymes: ['EcoRI', 'HindIII'] }],
+          ['simulate_gel_electrophoresis', { fragments }],
+        ],
+        { sizes }
+      );
+    expect((await run(sizes)).success).toBe(true);
+    expect((await run(sizes.filter(size => size !== 1791))).success).toBe(false);
+    expect((await run([...new Set(sizes)])).success).toBe(false);
+  });
+
+  it('allows extra project discovery but rejects changing the view', async () => {
+    const [filters, state] = GOLDEN_RUNS.project_auto_complex_01;
+    const run = action =>
+      evaluateRun(tests.get('project_auto_complex_01'), [
+        filters,
+        ['manage_project', { action, operation: 'set_view' }],
+        state,
+      ]);
+    expect((await run('describe_actions')).success).toBe(true);
+    expect((await run('set_view')).success).toBe(false);
+  });
+
+  it('allows checking all reports only when the requested Markdown query was made', async () => {
+    const test = tests.get('actions_auto_complex_01');
+    const calls = GOLDEN_RUNS.actions_auto_complex_01;
+    const check = ['list_action_reports', { id: 'pcr_overview' }];
+    expect((await evaluateRun(test, [...calls, check])).success).toBe(true);
+    expect((await evaluateRun(test, [...calls.slice(0, 2), check])).success).toBe(false);
+  });
+
+  it('checks the resolved chromosome when navigating around the target without naming it', async () => {
+    const calls = GOLDEN_RUNS.primer_auto_complex_02.map((call, index) =>
+      index === 3 ? ['navigate_to_position', { start: 4231000, end: 4234300 }] : call
+    );
+    const run = resolvedChromosome => evaluateRun(tests.get('primer_auto_complex_02'), calls, { resolvedChromosome });
+    expect((await run('U00096')).success).toBe(true);
+    expect((await run('other')).success).toBe(false);
   });
 
   it('accepts local flanks but rejects an incomplete or genome-wide viewport', async () => {

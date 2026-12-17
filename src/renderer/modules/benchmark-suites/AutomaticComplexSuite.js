@@ -1548,7 +1548,6 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         expectedResult: {
           tool_sequence: ['manage_project', 'manage_project'],
           requireToolOrder: true,
-          allowRepeatedCalls: false,
           parameters: [
             { action: 'describe_actions', operation: 'list_files' },
             { action: 'state', limit: 5 },

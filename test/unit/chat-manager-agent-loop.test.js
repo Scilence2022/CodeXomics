@@ -44,6 +44,38 @@ describe('agent loop', () => {
     expect(harness.rounds).toBe(3);
   });
 
+  it('suppresses download retries that only spell out the default filename and directory', async () => {
+    const name = 'download_internet_file';
+    const url = 'https://example.com/readme.txt';
+    const filename = 'readme.txt';
+    const harness = createAgentLoopHarness({
+      responses: [
+        openAiToolCall(name, { url }),
+        openAiToolCall(name, { url, filename }),
+        openAiToolCall(name, { url, filename, destinationPath: '.' }),
+      ],
+      tools: { [name]: () => ({ success: true, callOnly: true, executed: false }) },
+    });
+    const chat = harness.chatManager;
+    chat.benchmarkAutomationActive = true;
+    chat.callOnlyTools = new Set([name]);
+    await harness.send('Download a file from the URL https://example.com/readme.txt to the working directory.');
+    expect(harness.toolCalls).toEqual([{ tool_name: name, parameters: { url } }]);
+    const key = parameters => chat.getToolExecutionKey(name, { url, ...parameters });
+    expect(key({ filename: 'copy.txt' })).not.toBe(key({}));
+    expect(key({ destinationPath: '/different' })).not.toBe(key({}));
+  });
+
+  it('finishes after a saved view is restored without demanding another lookup', async () => {
+    const harness = createAgentLoopHarness({
+      responses: [openAiToolCall('restore_view_state', { name: 'benchmark smoke view' }), 'Restored.'],
+      tools: { restore_view_state: () => ({ success: true }) },
+    });
+    await harness.send('Restore the saved genome browser view state named "benchmark smoke view".');
+    expect(harness.toolCalls).toHaveLength(1);
+    expect(harness.rounds).toBeLessThanOrEqual(2);
+  });
+
   it('does not let tool output trigger a benchmark response in normal chat', async () => {
     const harness = createAgentLoopHarness({
       responses: [openAiToolCall('download_internet_file'), 'The download was not executed.'],

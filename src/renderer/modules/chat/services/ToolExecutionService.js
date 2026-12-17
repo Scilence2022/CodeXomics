@@ -101,7 +101,8 @@ class ToolExecutionService {
           executed: false,
           message:
             `Recorded call to '${toolName}' without executing it (call-only mode). ` +
-            'Recording is the expected outcome. Continue only with steps you have yet to submit.',
+            'Recording completes this step. Do not retry to obtain an execution result or add optional defaults. ' +
+            'Correct missing or wrong arguments if needed. Otherwise submit only remaining steps, or finish by reporting the recording.',
         };
         if (callOnlyId) tracker?.recordExecutionSuccess?.(callOnlyId, callOnlyResult);
         return callOnlyResult;
