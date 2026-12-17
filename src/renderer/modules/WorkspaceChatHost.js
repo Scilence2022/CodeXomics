@@ -600,7 +600,26 @@ class WorkspaceChatHost {
     }
   }
 
+  applyPlatformClass() {
+    const runtimePlatform =
+      (typeof window.electronAPI?.platform === 'function'
+        ? window.electronAPI.platform()
+        : window.electronAPI?.platform) ||
+      window.nodeAPI?.platform ||
+      navigator.platform ||
+      '';
+    const platformClass =
+      runtimePlatform === 'darwin' || /mac/i.test(runtimePlatform)
+        ? 'platform-darwin'
+        : runtimePlatform === 'win32' || /win/i.test(runtimePlatform)
+          ? 'platform-win32'
+          : 'platform-other';
+    document.body.classList.add(platformClass);
+  }
+
   wireWorkspaceControls() {
+    this.applyPlatformClass();
+
     const sideBtn = document.getElementById('switchChatSideBtn');
     sideBtn?.addEventListener('click', () => {
       this.setChatSide(document.body.dataset.side === 'left' ? 'right' : 'left');
@@ -614,16 +633,6 @@ class WorkspaceChatHost {
         this.setChatDetached(!this.isDetached);
       });
       this.updateDetachButton(this.isDetached);
-    }
-
-    // Intercept Hide button to close the docked Workspace ChatBox view
-    const closeBtn = document.getElementById('closeChatBtn');
-    if (closeBtn) {
-      const cloned = closeBtn.cloneNode(true);
-      closeBtn.replaceWith(cloned);
-      cloned.addEventListener('click', () => {
-        this.ipc?.invoke?.('workspace-chat:set-visible', { visible: false });
-      });
     }
 
     // Forward settings modals to the active genome window so Settings Center has full viewport space

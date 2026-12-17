@@ -3242,9 +3242,6 @@ class ChatManager {
                         <button id="minimizeChatBtn" class="btn btn-sm chat-btn" title="Minimize window" data-i18n-copy-attrs="title">
                             <i class="fas fa-minus"></i>
                         </button>
-                        <button id="closeChatBtn" class="btn btn-sm chat-btn" title="Hide ChatBox" data-i18n-copy-attrs="title">
-                            <i class="fas fa-eye-slash"></i>
-                        </button>
                     </div>
                 </div>
                 <div class="chat-messages" id="chatMessages">
