@@ -16,6 +16,10 @@ body.workspace-chat-body {
   inset: 0 0 0 auto;
 }
 
+.workspace-chat-body[data-detached='true']::before {
+  display: none;
+}
+
 .workspace-chat-root {
   /* Keep floating ChatBox layers below the divider painted by body::before. */
   isolation: isolate;
@@ -272,7 +276,8 @@ body.workspace-chat-body #llmChatPanel {
 body.workspace-chat-body #llmChatPanel .resize-handle,
 body.workspace-chat-body #dockChatBtn,
 body.workspace-chat-body #resetChatPositionBtn,
-body.workspace-chat-body #minimizeChatBtn {
+body.workspace-chat-body #minimizeChatBtn,
+body.workspace-chat-body[data-detached='true'] #switchChatSideBtn {
   display: none !important;
 }
 

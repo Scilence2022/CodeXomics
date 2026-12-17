@@ -134,6 +134,7 @@ function registerWorkspaceChatIpcHandlers({
       workspaceId: state?.workspaceId || null,
       activeWindowId: state?.activeWindowId || null,
       chatVisible: Boolean(state?.chatVisible),
+      chatDetached: Boolean(state?.chatDetached),
       chatWidth: state?.chatWidth || workspaceHostManager.CHAT_DEFAULT_WIDTH,
       windows: listEnrichedWindows(workspace),
     };
@@ -220,6 +221,24 @@ function registerWorkspaceChatIpcHandlers({
 
   ipcMain.handle('workspace-chat:set-side', (event, side) => {
     return workspaceHostManager.setWorkspaceChatSide(resolveWorkspaceForEvent(event), side);
+  });
+
+  ipcMain.handle('workspace-chat:set-detached', (event, payload = {}) => {
+    const workspace = resolveWorkspaceForEvent(event);
+    if (!workspace) {
+      return { success: false, error: 'Workspace host is not available' };
+    }
+    const detached = typeof payload === 'boolean' ? payload : Boolean(payload?.detached);
+    const options = typeof payload === 'object' && payload ? payload : {};
+    return workspaceHostManager.setWorkspaceChatDetached(workspace, detached, options);
+  });
+
+  ipcMain.handle('workspace-chat:toggle-detached', (event, options = {}) => {
+    const workspace = resolveWorkspaceForEvent(event);
+    if (!workspace) {
+      return { success: false, error: 'Workspace host is not available' };
+    }
+    return workspaceHostManager.toggleWorkspaceChatDetached(workspace, options || {});
   });
 
   ipcMain.handle('workspace-chat:set-width', async (event, width) => {
