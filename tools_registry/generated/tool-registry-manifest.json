@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-17T01:23:08.855Z",
-  "registryHash": "471aad8ad994445df13e01c4e9d7db87f846613b5b0bb2787203cdc60af00067",
+  "generatedAt": "2026-12-17T06:42:57.399Z",
+  "registryHash": "5099918e207eedae36f81f15268a93d119a387031341e73d4e2c3c5be3eb0b7a",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -20740,6 +20740,11 @@
           "maxMismatches": {
             "type": "number",
             "description": "Maximum number of mismatched bases allowed (default: 3)"
+          },
+          "maxIndels": {
+            "type": "number",
+            "description": "Maximum number of inserted or deleted bases (indels) allowed in gapped primer alignment (default: 0 when maxMismatches is 0, otherwise up to 2).",
+            "minimum": 0
           },
           "max3PrimeMismatches": {
             "type": "number",
@@ -49794,6 +49799,11 @@
           "maxMismatches": {
             "type": "number",
             "description": "Maximum number of mismatched bases allowed (default: 3)"
+          },
+          "maxIndels": {
+            "type": "number",
+            "description": "Maximum number of inserted or deleted bases (indels) allowed in gapped primer alignment (default: 0 when maxMismatches is 0, otherwise up to 2).",
+            "minimum": 0
           },
           "max3PrimeMismatches": {
             "type": "number",
