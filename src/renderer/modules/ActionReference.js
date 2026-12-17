@@ -88,11 +88,23 @@ const actionSimulations = new Map([
     'pcr',
     {
       label: 'Simulate PCR',
-      help: 'Finds 3′-anchored binding sites on the current record, carries 5′ primer tails, and produces a linear amplicon.',
+      help: 'Finds primer binding sites using the system binding predictor, carries 5′ primer tails, and produces a linear amplicon.',
       pairPicker: { fields: ['forward', 'reverse'] },
       fields: [
-        { name: 'forward', type: 'text', label: 'Forward primer (5′→3′)', placeholder: 'At least 12 nt', picker: 'primer' },
-        { name: 'reverse', type: 'text', label: 'Reverse primer (5′→3′)', placeholder: 'At least 12 nt', picker: 'primer' },
+        {
+          name: 'forward',
+          type: 'text',
+          label: 'Forward primer (5′→3′)',
+          placeholder: 'At least 12 nt',
+          picker: 'primer',
+        },
+        {
+          name: 'reverse',
+          type: 'text',
+          label: 'Reverse primer (5′→3′)',
+          placeholder: 'At least 12 nt',
+          picker: 'primer',
+        },
       ],
     },
   ],
@@ -415,8 +427,20 @@ const actionSimulations = new Map([
       help: 'Checks complementarity between two single-stranded oligos and constructs the annealed duplex.',
       pairPicker: { fields: ['oligo1', 'oligo2'] },
       fields: [
-        { name: 'oligo1', type: 'text', label: 'Oligo 1 (5′→3′, top strand)', placeholder: 'At least 12 nt', picker: 'primer' },
-        { name: 'oligo2', type: 'text', label: 'Oligo 2 (5′→3′, bottom strand)', placeholder: 'At least 12 nt', picker: 'primer' },
+        {
+          name: 'oligo1',
+          type: 'text',
+          label: 'Oligo 1 (5′→3′, top strand)',
+          placeholder: 'At least 12 nt',
+          picker: 'primer',
+        },
+        {
+          name: 'oligo2',
+          type: 'text',
+          label: 'Oligo 2 (5′→3′, bottom strand)',
+          placeholder: 'At least 12 nt',
+          picker: 'primer',
+        },
         {
           name: 'maxMismatches',
           type: 'number',
@@ -929,11 +953,13 @@ function createActionReference() {
 
   function formatFeatureLabel(feature, index) {
     const q = feature?.qualifiers || {};
-    const name = feature?.name || q.gene || q.label || q.locus_tag || q.product || feature?.type || `Feature ${index + 1}`;
+    const name =
+      feature?.name || q.gene || q.label || q.locus_tag || q.product || feature?.type || `Feature ${index + 1}`;
     const type = feature?.type && feature.type !== name ? feature.type : '';
     const start = Number(feature?.start);
     const end = Number(feature?.end);
-    const coords = Number.isFinite(start) && Number.isFinite(end) ? `${start.toLocaleString()}–${end.toLocaleString()}` : '';
+    const coords =
+      Number.isFinite(start) && Number.isFinite(end) ? `${start.toLocaleString()}–${end.toLocaleString()}` : '';
     const strand = feature?.strand === -1 || feature?.strand === '-' ? '−' : '+';
     return [name, type, coords ? `${coords} (${strand})` : ''].filter(Boolean).join(' · ');
   }
@@ -1058,7 +1084,8 @@ function createActionReference() {
     select.setAttribute('aria-label', translateCopy('Add restriction enzyme'));
     select.add(new Option(translateCopy('Add restriction enzyme…'), ''));
 
-    const upperSeq = field.name === 'enzymes' && ctx.sequence && ctx.sequence.length <= 200000 ? ctx.sequence.toUpperCase() : null;
+    const upperSeq =
+      field.name === 'enzymes' && ctx.sequence && ctx.sequence.length <= 200000 ? ctx.sequence.toUpperCase() : null;
     if (upperSeq) {
       const single = [];
       const multi = [];
@@ -1113,13 +1140,18 @@ function createActionReference() {
     const recordEntries = Object.entries(ctx.browser?.currentSequence || {}).filter(
       ([, seq]) => typeof seq === 'string' && seq.length > 0
     );
-    const canExtractFeature = Boolean(ctx.sequence && typeof ctx.browser?.exportManager?.extractFeatureSequence === 'function');
+    const canExtractFeature = Boolean(
+      ctx.sequence && typeof ctx.browser?.exportManager?.extractFeatureSequence === 'function'
+    );
     const orderedFeatures = [];
     if (canExtractFeature && ctx.features.length) {
       if (ctx.feature) orderedFeatures.push(ctx.feature);
       for (const feat of ctx.features) {
         if (orderedFeatures.length >= 200) break;
-        if (ctx.feature && feat === (ctx.browser?.selectedGene?.gene?._genbankSourceFeature || ctx.browser?.selectedGene?.gene)) {
+        if (
+          ctx.feature &&
+          feat === (ctx.browser?.selectedGene?.gene?._genbankSourceFeature || ctx.browser?.selectedGene?.gene)
+        ) {
           continue;
         }
         orderedFeatures.push(feat);
@@ -1135,7 +1167,10 @@ function createActionReference() {
     select.dataset.picker = field.picker;
     select.dataset.targetField = field.name;
     const placeholder = appendMode ? 'Add fragment from workspace…' : 'Fill sequence from workspace…';
-    select.setAttribute('aria-label', translateCopy(appendMode ? 'Add fragment from workspace' : 'Fill sequence from workspace'));
+    select.setAttribute(
+      'aria-label',
+      translateCopy(appendMode ? 'Add fragment from workspace' : 'Fill sequence from workspace')
+    );
     select.add(new Option(translateCopy(placeholder), ''));
 
     if (simulatedProducts.length) {
@@ -1187,7 +1222,9 @@ function createActionReference() {
         }
       }
       if (sequence) {
-        const safeHeader = String(header || 'sequence').replace(/[\r\n]+/g, ' ').trim();
+        const safeHeader = String(header || 'sequence')
+          .replace(/[\r\n]+/g, ' ')
+          .trim();
         const fasta = `>${safeHeader}\n${sequence.toUpperCase()}`;
         if (appendMode && control.value.trim()) {
           control.value = `${control.value.trimEnd()}\n${fasta}`;
@@ -1341,8 +1378,12 @@ function createActionReference() {
     preview.className = 'action-product-preview';
     const caption = document.createElement('span');
     const title = dialog.querySelector('.topic-heading').textContent;
-    caption.textContent = [translateCopy('Simulation result'), title, translateCopy(circular ? 'Circular' : 'Linear'),
-      `${length.toLocaleString()} bp`].join(' · ');
+    caption.textContent = [
+      translateCopy('Simulation result'),
+      title,
+      translateCopy(circular ? 'Circular' : 'Linear'),
+      `${length.toLocaleString()} bp`,
+    ].join(' · ');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', circular ? '0 0 64 64' : '0 0 220 32');
     svg.setAttribute('aria-label', caption.textContent);

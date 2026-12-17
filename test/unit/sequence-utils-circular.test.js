@@ -561,7 +561,7 @@ describe('SequenceUtils circular bottom sequence track', () => {
           end: 6,
           strand: '+',
           fivePrimePhosphate: true,
-          mismatches: [],
+          mismatches: [{ primerIndex: 1 }],
         },
         {
           type: 'primer_binding',
@@ -619,7 +619,10 @@ describe('SequenceUtils circular bottom sequence track', () => {
     // The 3' terminus carries a solid CSS-triangle arrowhead oriented along the strand.
     expect(forwardRow.querySelector('.sequence-primer-direction.forward')).toBeTruthy();
     expect(reverseRow.querySelector('.sequence-primer-direction.reverse')).toBeTruthy();
-    expect(reverseRow.querySelectorAll('.sequence-primer-binding-base.mismatch')).toHaveLength(1);
+    expect(forwardRow.querySelector('.sequence-primer-binding-base.mismatch')).toBe(forwardCells[1]);
+    expect(reverseRow.querySelector('.sequence-primer-binding-base.mismatch')).toBe(reverseCells[3]);
+    expect(reverseCells[3].title).toContain('primer base 3 (genome position 13)');
+    expect(reverseCells[3].classList.contains('primer-select-target')).toBe(true);
 
     // Both markers use the actual 5' boundary; CSS places the circle outside the bar.
     const forwardPhosphate = forwardRow.querySelector('.sequence-primer-phosphate');
@@ -771,16 +774,7 @@ describe('SequenceUtils circular bottom sequence track', () => {
     );
     expect(withoutComp.querySelector('.base-pair-bond-row')).toBeNull();
 
-    const withComp = utils.renderSequenceLine(
-      'ATGNCC',
-      0,
-      'chr1',
-      [],
-      [],
-      10,
-      { showComplementary: true },
-      new Map()
-    );
+    const withComp = utils.renderSequenceLine('ATGNCC', 0, 'chr1', [], [], 10, { showComplementary: true }, new Map());
     const rows = [...withComp.querySelectorAll('.strand-container > .strand-row')];
     expect(rows.map(r => r.className)).toEqual([
       'strand-row main-strand-row',

@@ -904,7 +904,8 @@
 }
 
 .sequence-primer-binding-row {
-  min-height: 34px;
+  --primer-lift: 6px;
+  min-height: calc(34px + var(--primer-lift));
 }
 
 .sequence-primer-binding-row .sequence-position {
@@ -996,10 +997,14 @@
 }
 
 .sequence-primer-binding-base.mismatch {
-  background: rgba(220, 38, 38, 0.14);
-  border-radius: 2px;
-  text-decoration: underline #dc2626;
-  text-decoration-thickness: 2px;
+  transform: translateY(calc(-1 * var(--primer-lift)));
+  background: #fff1ed;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px #e66b48;
+}
+
+.sequence-primer-row.reverse .sequence-primer-binding-base.mismatch {
+  transform: translateY(var(--primer-lift));
 }
 
 /* 3' arrowhead drawn as a solid CSS triangle, flush against the bar. Width equals
@@ -1028,7 +1033,7 @@
 /* Keep each caption on the side of the arrow facing away from the DNA. */
 .sequence-primer-label {
   position: absolute;
-  bottom: 100%;
+  bottom: calc(100% + var(--primer-lift));
   text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1040,7 +1045,7 @@
 }
 
 .sequence-primer-row.reverse .sequence-primer-label {
-  top: 100%;
+  top: calc(100% + var(--primer-lift));
   bottom: auto;
 }
 

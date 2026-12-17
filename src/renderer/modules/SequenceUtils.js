@@ -1561,7 +1561,11 @@ class SequenceUtils {
       event.stopPropagation();
       const start = Number(marker.dataset.start);
       const end = Number(marker.dataset.end);
-      if (Number.isFinite(start) && Number.isFinite(end) && typeof this.genomeBrowser?.selectSequenceRegion === 'function') {
+      if (
+        Number.isFinite(start) &&
+        Number.isFinite(end) &&
+        typeof this.genomeBrowser?.selectSequenceRegion === 'function'
+      ) {
         this.genomeBrowser.selectSequenceRegion(start, end, { source: 'sequence-restriction-site' });
       }
     });
@@ -1645,7 +1649,10 @@ class SequenceUtils {
 
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('class', `sequence-cleavage-overlay${data.isUnique ? ' is-unique' : ''}${data.nicking ? ' is-nick' : ''}`);
+    svg.setAttribute(
+      'class',
+      `sequence-cleavage-overlay${data.isUnique ? ' is-unique' : ''}${data.nicking ? ' is-nick' : ''}`
+    );
     svg.setAttribute('width', String(svgWidth));
     svg.setAttribute('height', String(svgHeight));
     svg.setAttribute('viewBox', `0 0 ${svgWidth} ${svgHeight}`);
@@ -1779,9 +1786,7 @@ class SequenceUtils {
     const hasOverhang = data.topCut0 !== null && data.bottomCut0 !== null && data.topCut0 !== data.bottomCut0;
     const ovLocalStart = hasOverhang ? Math.min(topCutLocal, botCutLocal) : -1;
     const ovLocalEnd = hasOverhang ? Math.max(topCutLocal, botCutLocal) : -1;
-    const overhangSeq = hasOverhang
-      ? topSeq.slice(Math.max(0, ovLocalStart), Math.min(topSeq.length, ovLocalEnd))
-      : '';
+    const overhangSeq = hasOverhang ? topSeq.slice(Math.max(0, ovLocalStart), Math.min(topSeq.length, ovLocalEnd)) : '';
 
     const popover = document.createElement('div');
     popover.className = `sequence-cleavage-popover${data.isUnique ? ' is-unique' : ''}${data.nicking ? ' is-nick' : ''}`;
@@ -1887,9 +1892,7 @@ class SequenceUtils {
     } else if (data.topCut0 !== null && data.bottomCut0 !== null) {
       parts.push(`${(data.topCut0 + 1).toLocaleString()} / ${(data.bottomCut0 + 1).toLocaleString()} bp`);
     }
-    parts.push(
-      data.cutsInView === 1 ? t('1 cut in view') : t('{{count}} cuts in view', { count: data.cutsInView })
-    );
+    parts.push(data.cutsInView === 1 ? t('1 cut in view') : t('{{count}} cuts in view', { count: data.cutsInView }));
     meta.textContent = parts.join(' · ');
     popover.append(meta);
 
@@ -1908,7 +1911,9 @@ class SequenceUtils {
 
   getRestrictionRenderKey(sites) {
     return sites
-      .map(site => [site.enzyme, site.start, site.end, site.topCut0, site.bottomCut0, site.strand, site.cutsInView].join('/'))
+      .map(site =>
+        [site.enzyme, site.start, site.end, site.topCut0, site.bottomCut0, site.strand, site.cutsInView].join('/')
+      )
       .join(';');
   }
 
@@ -2169,7 +2174,8 @@ class SequenceUtils {
     // Create a container for both strands so they stack vertically
     const strandContainer = document.createElement('div');
     strandContainer.className = 'strand-container';
-    strandContainer.style.cssText = 'position: relative; flex: 1; display: flex; flex-direction: column; overflow: hidden;';
+    strandContainer.style.cssText =
+      'position: relative; flex: 1; display: flex; flex-direction: column; overflow: hidden;';
 
     // Restriction enzyme cut-site row above the forward strand
     if (lineRestrictionSites.length > 0) {
@@ -2571,6 +2577,10 @@ class SequenceUtils {
       const mismatch = mismatchIndexes.has(index);
       const cell = document.createElement('span');
       cell.className = `sequence-primer-binding-base${mismatch ? ' mismatch' : ''}`;
+      if (mismatch) {
+        cell.title = `${name} · Mismatch at primer base ${index + 1} (genome position ${position})`;
+        markSelectable(cell);
+      }
       cell.textContent = base || (isReverse ? '<' : '>');
       cell.style.left = `${(startIndex + i) * charWidth}px`;
       cell.style.width = `${charWidth}px`;
@@ -3133,10 +3143,19 @@ class SequenceUtils {
     let out = '';
     for (let i = 0; i < sequence.length; i++) {
       const ch = sequence[i];
-      out += ch === 'A' || ch === 'T' || ch === 'G' || ch === 'C' || ch === 'U' ||
-        ch === 'a' || ch === 't' || ch === 'g' || ch === 'c' || ch === 'u'
-        ? '|'
-        : ' ';
+      out +=
+        ch === 'A' ||
+        ch === 'T' ||
+        ch === 'G' ||
+        ch === 'C' ||
+        ch === 'U' ||
+        ch === 'a' ||
+        ch === 't' ||
+        ch === 'g' ||
+        ch === 'c' ||
+        ch === 'u'
+          ? '|'
+          : ' ';
     }
     return out;
   }

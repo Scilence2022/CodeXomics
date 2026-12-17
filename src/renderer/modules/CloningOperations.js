@@ -132,7 +132,8 @@ class CloningOperations {
     const events = CloningOperations.findCuts(sequence, enzymeNames, db);
     if (events.length === 0) throw new Error(`No ${enzymeNames.join('/')} site found in this sequence.`);
     const n = sequence.length;
-    const boundaries = topology === 'circular' ? events : [{ t: 0, b: 0, terminal: true }, ...events, { t: n, b: n, terminal: true }];
+    const boundaries =
+      topology === 'circular' ? events : [{ t: 0, b: 0, terminal: true }, ...events, { t: n, b: n, terminal: true }];
     const pairs = topology === 'circular' ? boundaries.length : boundaries.length - 1;
     const fragments = [];
     for (let i = 0; i < pairs; i++) {
@@ -147,9 +148,16 @@ class CloningOperations {
         start,
         end: circularWrap ? end + n : end,
         circularWrap,
-        leftEnd: startCut.terminal ? { len: 0, strand: null, seq: '' } : CloningOperations.endFromCut(sequence, startCut, 'left'),
-        rightEnd: endCut.terminal ? { len: 0, strand: null, seq: '' } : CloningOperations.endFromCut(sequence, endCut, 'right'),
-        cutEnzymes: [startCut.terminal ? 'record end' : startCut.enzyme, endCut.terminal ? 'record end' : endCut.enzyme],
+        leftEnd: startCut.terminal
+          ? { len: 0, strand: null, seq: '' }
+          : CloningOperations.endFromCut(sequence, startCut, 'left'),
+        rightEnd: endCut.terminal
+          ? { len: 0, strand: null, seq: '' }
+          : CloningOperations.endFromCut(sequence, endCut, 'right'),
+        cutEnzymes: [
+          startCut.terminal ? 'record end' : startCut.enzyme,
+          endCut.terminal ? 'record end' : endCut.enzyme,
+        ],
       });
     }
     return { events, fragments };
@@ -169,15 +177,24 @@ class CloningOperations {
   static flipFragment(fragment) {
     return {
       top: CloningOperations.reverseComplement(fragment.top),
-      leftEnd: { len: fragment.rightEnd.len, strand: fragment.rightEnd.strand === 'top' ? 'bottom' : 'top', seq: CloningOperations.reverseComplement(fragment.rightEnd.seq) },
-      rightEnd: { len: fragment.leftEnd.len, strand: fragment.leftEnd.strand === 'top' ? 'bottom' : 'top', seq: CloningOperations.reverseComplement(fragment.leftEnd.seq) },
+      leftEnd: {
+        len: fragment.rightEnd.len,
+        strand: fragment.rightEnd.strand === 'top' ? 'bottom' : 'top',
+        seq: CloningOperations.reverseComplement(fragment.rightEnd.seq),
+      },
+      rightEnd: {
+        len: fragment.leftEnd.len,
+        strand: fragment.leftEnd.strand === 'top' ? 'bottom' : 'top',
+        seq: CloningOperations.reverseComplement(fragment.leftEnd.seq),
+      },
     };
   }
 
   /** Parse multi-FASTA or bare newline-separated fragments. */
   /** Parse multi-FASTA or one-sequence-per-line fragments. Wrapped FASTA lines are joined. */
   static parseFragments(text, minCount, name) {
-    if (typeof text !== 'string' || !text.trim()) throw new Error(`${name || 'Fragments'}: paste at least ${minCount} sequence(s).`);
+    if (typeof text !== 'string' || !text.trim())
+      throw new Error(`${name || 'Fragments'}: paste at least ${minCount} sequence(s).`);
     const blocks = [];
     let current = null;
     let headerJustOpened = false;
@@ -264,9 +281,58 @@ class CloningOperations {
     };
   }
 
-  /** 3'-anchored primer binding sites. Coordinates are on the template top strand. */
-  static findPrimerSites(primer, template, { circular = false, minAnneal = 8, anchorLength = 11 } = {}) {
-    if (primer.length > template.length) throw new Error('The primer is longer than the template.');
+  static _getPrimerDesigner(ctx = null) {
+    if (ctx?.primerDesigner) return ctx.primerDesigner;
+    const fromService = ctx?.browser?.primerBindingService?._getDesigner?.();
+    if (fromService) return fromService;
+    if (typeof window !== 'undefined' && window.PrimerDesigner) return window.PrimerDesigner;
+    if (typeof require === 'function') {
+      try {
+        return require('./PrimerDesigner');
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  static _getBindingStringency(ctx = null) {
+    const defaults = {
+      maxMismatches: 3,
+      max3PrimeMismatches: 1,
+      minBindingTm: undefined,
+      scoringMode: 'fast',
+      naConcentration: 0.05,
+      mgConcentration: 0.0015,
+      dntpConcentration: 0.0006,
+      primerConcentration: 250e-9,
+    };
+    const configured =
+      ctx?.bindingStringency ||
+      ctx?.browser?.primerBindingService?.getStringency?.() ||
+      (typeof window !== 'undefined' ? window.primerBindingService?.getStringency?.() : null);
+    return configured ? { ...defaults, ...configured } : defaults;
+  }
+
+  static _resolveLibraryPrimerTail(primer, ctx = null) {
+    const manager =
+      ctx?.browser?.primerManager || (typeof window !== 'undefined' ? window.genomeBrowser?.primerManager : null);
+    if (typeof manager?.listPrimers !== 'function') return '';
+    const clean = value =>
+      String(value || '')
+        .toUpperCase()
+        .replace(/[^ACGTN]/g, '');
+    for (const item of manager.listPrimers()) {
+      if (!item?.fivePrimeTail) continue;
+      if (clean(item.sequence) !== primer) continue;
+      const tail = clean(item.fivePrimeTail);
+      if (tail && primer.startsWith(tail) && tail.length < primer.length) return tail;
+    }
+    return '';
+  }
+
+  /** 3'-anchored exact matcher for unannotated 5' cloning overhangs. */
+  static _findAnchoredPrimerSites(primer, template, { circular = false, minAnneal = 8, anchorLength = 11 } = {}) {
     const anchorLen = Math.min(anchorLength, primer.length);
     const anchor = primer.slice(primer.length - anchorLen);
     const rcTemplate = CloningOperations.reverseComplement(template);
@@ -289,24 +355,136 @@ class CloningOperations {
           anneal++;
         }
         const windowStart = anchorEnd - anneal;
-        if (anneal >= minAnneal && windowStart >= 0 && windowEnd(windowStart, anneal) <= template.length * (circular ? 2 : 1)) {
+        const windowEnd = windowStart + anneal;
+        if (anneal >= minAnneal && windowStart >= 0 && windowEnd <= template.length * (circular ? 2 : 1)) {
           const topStart =
             strand === 'top'
               ? windowStart % template.length
-              : ((template.length - windowEnd(windowStart, anneal)) % template.length + template.length) % template.length;
+              : (((template.length - windowEnd) % template.length) + template.length) % template.length;
           const key = `${strand}:${topStart}`;
           if (!seen.has(key)) {
             seen.add(key);
-            hits.push({ strand, start: topStart, anneal, tail: primer.slice(0, primer.length - anneal) });
+            hits.push({
+              strand,
+              start: topStart,
+              anneal,
+              tail: primer.slice(0, primer.length - anneal),
+              mismatches: 0,
+              bindingScore: 100,
+              mismatchIndices: [],
+            });
           }
         }
         index = space.indexOf(anchor, index + 1);
       }
     }
-    return hits.sort((a, b) => a.start - b.start);
-    function windowEnd(start, length) {
-      return start + length;
+    return hits;
+  }
+
+  /**
+   * Primer binding sites via the system's PrimerDesigner.findBindingSites
+   * (using PrimerBindingService stringency), plus 3'-anchored matching for
+   * unannotated 5' tails. Coordinates are 0-based on the template top strand.
+   */
+  static findPrimerSites(
+    primer,
+    template,
+    { circular = false, minAnneal = 8, anchorLength = 11, fivePrimeTail = '', ctx = null } = {}
+  ) {
+    if (primer.length > template.length) throw new Error('The primer is longer than the template.');
+    const Designer = CloningOperations._getPrimerDesigner(ctx);
+    const stringency = CloningOperations._getBindingStringency(ctx);
+    const explicitTail =
+      typeof fivePrimeTail === 'string' && fivePrimeTail
+        ? fivePrimeTail.toUpperCase().replace(/[^ACGTN]/g, '')
+        : CloningOperations._resolveLibraryPrimerTail(primer, ctx);
+    const tail =
+      explicitTail && primer.startsWith(explicitTail) && explicitTail.length < primer.length ? explicitTail : '';
+    const annealSeq = tail ? primer.slice(tail.length) : primer;
+
+    const anchorKey = hit => {
+      const threePrime = hit.strand === 'top' ? (hit.start + hit.anneal) % template.length : hit.start;
+      return `${hit.strand}:${threePrime}`;
+    };
+
+    const byAnchor = new Map();
+
+    if (
+      Designer &&
+      typeof Designer.findBindingSites === 'function' &&
+      annealSeq.length > 0 &&
+      !/[^ACGT]/.test(annealSeq)
+    ) {
+      const upperTemplate = template.toUpperCase();
+      const searchTemplate = circular
+        ? upperTemplate + upperTemplate.slice(0, Math.min(upperTemplate.length, annealSeq.length - 1))
+        : upperTemplate;
+      const predicted = Designer.findBindingSites(annealSeq, searchTemplate, stringency.maxMismatches, {
+        max3PrimeMismatches: stringency.max3PrimeMismatches,
+        minBindingTm: stringency.minBindingTm,
+        scoringMode: stringency.scoringMode,
+        naConcentration: stringency.naConcentration,
+        mgConcentration: stringency.mgConcentration,
+        dntpConcentration: stringency.dntpConcentration,
+        primerConcentration: stringency.primerConcentration,
+      });
+      for (const site of predicted) {
+        if (site.start >= template.length) continue;
+        const strand = site.strand === '-' ? 'bottom' : 'top';
+        const genomic = site.genomicSequence || site.sequence || '';
+        const oriented = site.strand === '-' ? CloningOperations.reverseComplement(genomic) : genomic;
+        const mismatchIndices = [];
+        for (let i = 0; i < Math.min(annealSeq.length, oriented.length); i++) {
+          if (annealSeq[i] !== oriented[i]) mismatchIndices.push(i);
+        }
+        const hit = {
+          strand,
+          start: site.start,
+          anneal: annealSeq.length,
+          tail,
+          mismatches: Number.isFinite(site.mismatches) ? site.mismatches : mismatchIndices.length,
+          bindingScore: Number.isFinite(site.bindingScore) ? site.bindingScore : 100,
+          tm: site.bindingTm,
+          deltaG: site.bindingDeltaG,
+          mismatchIndices,
+        };
+        const key = anchorKey(hit);
+        const existing = byAnchor.get(key);
+        if (!existing || hit.bindingScore > existing.bindingScore) {
+          byAnchor.set(key, hit);
+        }
+      }
     }
+
+    if (!tail) {
+      const anchored = CloningOperations._findAnchoredPrimerSites(primer, template, {
+        circular,
+        minAnneal,
+        anchorLength,
+      });
+      for (const hit of anchored) {
+        const key = anchorKey(hit);
+        const existing = byAnchor.get(key);
+        if (!existing) {
+          byAnchor.set(key, hit);
+        } else if (
+          hit.tail.length >= 2 &&
+          existing.mismatches >= 2 &&
+          existing.mismatchIndices.length > 0 &&
+          existing.mismatchIndices.every(idx => idx < hit.tail.length)
+        ) {
+          byAnchor.set(key, hit);
+        }
+      }
+    }
+
+    return Array.from(byAnchor.values()).sort(
+      (a, b) =>
+        (b.bindingScore ?? 0) - (a.bindingScore ?? 0) ||
+        (a.mismatches ?? 0) - (b.mismatches ?? 0) ||
+        b.anneal - a.anneal ||
+        a.start - b.start
+    );
   }
 
   static pcr(inputs, ctx) {
@@ -314,25 +492,53 @@ class CloningOperations {
     const reverse = CloningOperations.cleanPrimer(inputs.reverse, 'Reverse');
     const circular = ctx.topology === 'circular';
     const template = ctx.sequence;
-    const fHits = CloningOperations.findPrimerSites(forward, template, { circular });
-    const rHits = CloningOperations.findPrimerSites(reverse, template, { circular });
-    if (!fHits.length) throw new Error('The forward primer does not bind this record (its exact 3′ end was not found).');
-    if (!rHits.length) throw new Error('The reverse primer does not bind this record (its exact 3′ end was not found).');
-    const f = fHits[0];
-    const candidates = rHits
-      .map(site => ({ site, gap: (site.start - f.start + template.length) % template.length }))
-      .filter(entry => entry.gap > 0 && (circular || entry.site.start > f.start))
-      .sort((a, b) => a.gap - b.gap);
+    const fHits = CloningOperations.findPrimerSites(forward, template, { circular, ctx });
+    const rHits = CloningOperations.findPrimerSites(reverse, template, { circular, ctx });
+    if (!fHits.length || !rHits.length) {
+      const missing =
+        !fHits.length && !rHits.length ? 'either primer' : !fHits.length ? 'the forward primer' : 'the reverse primer';
+      throw new Error(`No binding site was found on this record for ${missing} under the current binding stringency.`);
+    }
+
+    const buildPairs = (fwdList, revList) => {
+      const pairs = [];
+      for (const fSite of fwdList) {
+        for (const rSite of revList) {
+          const gap = (rSite.start - fSite.start + template.length) % template.length;
+          if (gap > 0 && (circular || rSite.start > fSite.start)) {
+            pairs.push({
+              f: fSite,
+              r: rSite,
+              gap,
+              score: (fSite.bindingScore ?? 0) + (rSite.bindingScore ?? 0),
+              mismatches: (fSite.mismatches ?? 0) + (rSite.mismatches ?? 0),
+            });
+          }
+        }
+      }
+      return pairs.sort((a, b) => b.score - a.score || a.mismatches - b.mismatches || a.gap - b.gap);
+    };
+
+    const canonicalPairs = buildPairs(
+      fHits.filter(site => site.strand === 'top'),
+      rHits.filter(site => site.strand === 'bottom')
+    );
+    const candidates = canonicalPairs.length ? canonicalPairs : buildPairs(fHits, rHits);
     if (!candidates.length) throw new Error('The reverse primer has no binding site downstream of the forward primer.');
-    const r = candidates[0].site;
+    const { f, r } = candidates[0];
     const bodyEnd = r.start + r.anneal;
     const wrapsOrigin = circular && r.start < f.start;
     const body = wrapsOrigin
-      ? template.slice(f.start) + template.slice(0, bodyEnd)
+      ? bodyEnd <= template.length
+        ? template.slice(f.start) + template.slice(0, bodyEnd)
+        : template.slice(f.start) + template + template.slice(0, bodyEnd - template.length)
       : bodyEnd <= template.length
         ? template.slice(f.start, bodyEnd)
         : template.slice(f.start) + template.slice(0, bodyEnd - template.length);
-    const sequence = f.tail + body + CloningOperations.reverseComplement(r.tail);
+    const sequence =
+      f.strand === 'top' && r.strand === 'bottom' && body.length >= f.anneal + r.anneal
+        ? forward + body.slice(f.anneal, body.length - r.anneal) + CloningOperations.reverseComplement(reverse)
+        : f.tail + body + CloningOperations.reverseComplement(r.tail);
     const features = (ctx.features || [])
       .filter(feature => feature.start - 1 >= f.start && feature.end <= bodyEnd)
       .map(feature => ({
@@ -341,11 +547,15 @@ class CloningOperations {
         end: feature.end - f.start + f.tail.length,
       }));
     const location =
-      circular && bodyEnd < f.start
-        ? `${f.start + 1}..${template.length},1..${bodyEnd}`
+      circular && (wrapsOrigin || bodyEnd > template.length)
+        ? `${f.start + 1}..${template.length},1..${bodyEnd > template.length ? bodyEnd - template.length : bodyEnd}`
         : `${f.start + 1}..${bodyEnd}`;
-    const describe = (site, label) =>
-      `${label} binds the ${site.strand} strand at ${site.start + 1} (anneal ${site.anneal} nt${site.tail ? `, 5′ tail ${site.tail.length} nt` : ''})`;
+    const describe = (site, label) => {
+      const parts = [`anneal ${site.anneal} nt`];
+      if (site.mismatches > 0) parts.push(`${site.mismatches} mismatch${site.mismatches === 1 ? '' : 'es'}`);
+      if (site.tail) parts.push(`5′ tail ${site.tail.length} nt`);
+      return `${label} binds the ${site.strand} strand at ${site.start + 1} (${parts.join(', ')})`;
+    };
     return {
       sequence,
       topology: 'linear',
@@ -372,7 +582,9 @@ class CloningOperations {
     if (!Number.isSafeInteger(length) || length < 1 || position + length - 1 > sequence.length) {
       throw new Error('Length must be at least 1 and stay within the record.');
     }
-    const replacement = (inputs.replacement || '').trim() ? CloningOperations.cleanSequence(inputs.replacement, 'Replacement bases') : '';
+    const replacement = (inputs.replacement || '').trim()
+      ? CloningOperations.cleanSequence(inputs.replacement, 'Replacement bases')
+      : '';
     const start = position - 1;
     const product = sequence.slice(0, start) + replacement + sequence.slice(start + length);
     const offset = replacement.length - length;
@@ -406,8 +618,8 @@ class CloningOperations {
     }
     const forward = CloningOperations.cleanPrimer(inputs.forward, 'Forward');
     const reverse = CloningOperations.cleanPrimer(inputs.reverse, 'Reverse');
-    const f = CloningOperations.findPrimerSites(forward, ctx.sequence, { circular: true })[0];
-    const r = CloningOperations.findPrimerSites(reverse, ctx.sequence, { circular: true })[0];
+    const f = CloningOperations.findPrimerSites(forward, ctx.sequence, { circular: true, ctx })[0];
+    const r = CloningOperations.findPrimerSites(reverse, ctx.sequence, { circular: true, ctx })[0];
     if (!f || !r) throw new Error('One of the primers does not bind this record.');
     const leftward = f.strand === 'bottom' ? f : r.strand === 'bottom' ? r : null;
     const rightward = f.strand === 'top' ? f : r.strand === 'top' ? r : null;
@@ -430,7 +642,9 @@ class CloningOperations {
       summary: [
         `Whole-plasmid amplicon ${sequence.length.toLocaleString()} bp; ${excluded} bp between the primers are replaced by the primer tails`,
         `Leftward primer tail ${left.tail || 'none'} · rightward primer tail ${right.tail || 'none'}`,
-        inputs.circularize === false ? 'Linear product; ligate the ends to regenerate a circle.' : 'Product is a closed circle through the primer junction.',
+        inputs.circularize === false
+          ? 'Linear product; ligate the ends to regenerate a circle.'
+          : 'Product is a closed circle through the primer junction.',
       ],
       detail: [],
     };
@@ -447,7 +661,9 @@ class CloningOperations {
     const circular = ctx.topology === 'circular';
     const { events, fragments } = CloningOperations.digest(ctx.sequence, enzymes, { topology: ctx.topology });
     if (events.length !== 2) {
-      throw new Error(`Vector digestion produced ${events.length} cut(s); restriction/insertion cloning needs exactly 2.`);
+      throw new Error(
+        `Vector digestion produced ${events.length} cut(s); restriction/insertion cloning needs exactly 2.`
+      );
     }
     let vectorPieces;
     let pieceOrigin;
@@ -465,7 +681,8 @@ class CloningOperations {
       : ctx.feature
         ? ctx.feature.sequence
         : null;
-    if (!insertSource) throw new Error('Paste an insert sequence (with the enzyme sites) or select a feature in the current tab.');
+    if (!insertSource)
+      throw new Error('Paste an insert sequence (with the enzyme sites) or select a feature in the current tab.');
     const insertDigest = CloningOperations.digest(insertSource, insertEnzymes, { topology: 'linear' });
     if (insertDigest.events.length !== 2) {
       throw new Error(`Insert digestion produced ${insertDigest.events.length} cut(s); exactly 2 are required.`);
@@ -484,12 +701,16 @@ class CloningOperations {
       }
     }
     if (!first.compatible) {
-      throw new Error('Insert and vector ends are incompatible at the first junction: no matching overhang or blunt pair.');
+      throw new Error(
+        'Insert and vector ends are incompatible at the first junction: no matching overhang or blunt pair.'
+      );
     }
     const vectorRightPiece = vectorPieces[vectorPieces.length - 1];
     const second = CloningOperations.endsPair(insert.rightEnd, vectorRightPiece.leftEnd);
     if (!second.compatible) {
-      throw new Error('Insert and vector ends are incompatible at the second junction: no matching overhang or blunt pair.');
+      throw new Error(
+        'Insert and vector ends are incompatible at the second junction: no matching overhang or blunt pair.'
+      );
     }
     const pieces = [...vectorPieces.slice(0, -1), insert, vectorRightPiece];
     const sequence = pieces.map(piece => piece.top).join('');
@@ -537,15 +758,17 @@ class CloningOperations {
         `Insert ${insert.top.length.toLocaleString()} bp${reversed ? ' (reverse orientation)' : ''}, ${first.kind} ligation`,
         `Product ${sequence.length.toLocaleString()} bp · ${features.length + insertFeature.length} annotation(s) kept, ${dropped} dropped`,
       ],
-      detail: [
-        `Cut positions (top strand): ${events.map(event => event.t).join(', ')}`,
-      ],
+      detail: [`Cut positions (top strand): ${events.map(event => event.t).join(', ')}`],
     };
   }
 
   static ligate(inputs) {
     const topology = inputs.topology === 'circular' ? 'circular' : 'linear';
-    const blocks = CloningOperations.parseFragments(inputs.fragments, topology === 'circular' ? 1 : 2, 'Ligation fragments');
+    const blocks = CloningOperations.parseFragments(
+      inputs.fragments,
+      topology === 'circular' ? 1 : 2,
+      'Ligation fragments'
+    );
     const sequence = blocks.map(block => block.seq).join('');
     if (sequence.length < 2) throw new Error('The ligation product is too short.');
     return {
@@ -578,7 +801,11 @@ class CloningOperations {
     const insertOverhang = insertEnd === 'blunt' ? '' : insertEnd;
     const sequence = vector + vectorOverhang + insert + insertOverhang;
     const label =
-      insertEnd === 'blunt' ? 'TOPO blunt' : insertEnd === 'A' && vectorEnd === 'T' ? 'TA' : `${vectorEnd}/${insertEnd}`;
+      insertEnd === 'blunt'
+        ? 'TOPO blunt'
+        : insertEnd === 'A' && vectorEnd === 'T'
+          ? 'TA'
+          : `${vectorEnd}/${insertEnd}`;
     return {
       sequence,
       topology: 'circular',
@@ -664,19 +891,31 @@ class CloningOperations {
     const reaction = inputs.reaction === 'LR' ? 'LR' : 'BP';
     const partnerText = (inputs.vectorSequence || '').trim();
     const partner = partnerText
-      ? { sequence: CloningOperations.cleanSequence(partnerText, reaction === 'BP' ? 'Donor vector' : 'Destination vector'), label: 'pasted vector' }
+      ? {
+          sequence: CloningOperations.cleanSequence(
+            partnerText,
+            reaction === 'BP' ? 'Donor vector' : 'Destination vector'
+          ),
+          label: 'pasted vector',
+        }
       : ctx.sequence
         ? { sequence: ctx.sequence, label: ctx.chromosome || 'current record' }
         : null;
     if (!partner) throw new Error('Paste a donor/destination vector sequence or load it as the current record.');
     const insertText = (inputs.insertSequence || '').trim();
     const insert = insertText
-      ? { sequence: CloningOperations.cleanSequence(insertText, reaction === 'BP' ? 'attB insert' : 'Entry clone'), label: 'pasted sequence' }
+      ? {
+          sequence: CloningOperations.cleanSequence(insertText, reaction === 'BP' ? 'attB insert' : 'Entry clone'),
+          label: 'pasted sequence',
+        }
       : ctx.feature
         ? { sequence: ctx.feature.sequence, label: 'selected feature' }
         : null;
-    if (!insert) throw new Error('Paste the attB insert / entry clone sequence or select a feature in the current tab.');
-    return reaction === 'BP' ? CloningOperations.gatewayBP(insert, partner) : CloningOperations.gatewayLR(insert, partner);
+    if (!insert)
+      throw new Error('Paste the attB insert / entry clone sequence or select a feature in the current tab.');
+    return reaction === 'BP'
+      ? CloningOperations.gatewayBP(insert, partner)
+      : CloningOperations.gatewayLR(insert, partner);
   }
 
   static anchorProduct(product, anchors) {
@@ -696,7 +935,9 @@ class CloningOperations {
     const a1 = insert.indexOf(CloningOperations.ATT_B1);
     const a2 = insert.indexOf(CloningOperations.reverseComplement(CloningOperations.ATT_B2));
     if (a1 === -1 || a2 === -1 || a2 < a1) {
-      throw new Error('The insert must read attB1 … attB2 in one orientation; the original Invitrogen adapters were not found.');
+      throw new Error(
+        'The insert must read attB1 … attB2 in one orientation; the original Invitrogen adapters were not found.'
+      );
     }
     const donor = CloningOperations.normalizeGateway(donorSource.sequence, 'Donor vector');
     const d = donor.core2Start;
@@ -715,7 +956,13 @@ class CloningOperations {
     const features = [
       { type: 'misc_recomb', name: 'attL1', start: Math.max(1, core1At - 80 + 1), end: core1At + 20, strand: 1 },
       { type: 'misc_feature', name: 'insert', start: core1At + 21, end: rcCore2At - 5, strand: 1 },
-      { type: 'misc_recomb', name: 'attL2', start: rcCore2At - 5 + 1, end: Math.min(entry.length, rcCore2At + 95), strand: -1 },
+      {
+        type: 'misc_recomb',
+        name: 'attL2',
+        start: rcCore2At - 5 + 1,
+        end: Math.min(entry.length, rcCore2At + 95),
+        strand: -1,
+      },
     ];
     return {
       sequence: entry,
@@ -737,7 +984,9 @@ class CloningOperations {
     const entrySeq = entry.sequence;
     const cargo = entrySeq.slice(15, l2);
     if (!cargo.startsWith('AGGCT') || !cargo.endsWith('ACCCA')) {
-      throw new Error('This record does not look like an entry clone: the cargo is not flanked by attL1…attL2 junctions.');
+      throw new Error(
+        'This record does not look like an entry clone: the cargo is not flanked by attL1…attL2 junctions.'
+      );
     }
     const destination = CloningOperations.normalizeGateway(destinationSource.sequence, 'Destination vector');
     const v2 = destination.core2Start;
@@ -752,7 +1001,13 @@ class CloningOperations {
     const features = [
       { type: 'misc_recomb', name: 'attB1', start: Math.max(1, core1At - 5 + 1), end: core1At + 20, strand: 1 },
       { type: 'misc_feature', name: 'cargo', start: core1At + 21, end: rcCore2At - 5, strand: 1 },
-      { type: 'misc_recomb', name: 'attB2', start: rcCore2At - 5 + 1, end: Math.min(expression.length, rcCore2At + 21), strand: -1 },
+      {
+        type: 'misc_recomb',
+        name: 'attB2',
+        start: rcCore2At - 5 + 1,
+        end: Math.min(expression.length, rcCore2At + 21),
+        strand: -1,
+      },
     ];
     return {
       sequence: expression,
