@@ -1,8 +1,383 @@
 /* global notify, EnhancedCitationDisplay */
+const GENE_FEATURE_TYPES = [
+  'gene',
+  'CDS',
+  'mRNA',
+  'tRNA',
+  'rRNA',
+  'ncRNA',
+  'regulatory',
+  'promoter',
+  'terminator',
+  'misc_feature',
+  'repeat_region',
+  'mobile_element',
+];
+
 class GeneDetailsPanel {
+  static _getState(browser) {
+    if (!browser._geneDetailsEditState) {
+      browser._geneDetailsEditState = {
+        isEditing: false,
+        saving: false,
+        gene: null,
+        operonInfo: null,
+        snapshot: null,
+        preservedQualifiers: null,
+        hasCompoundLocation: false,
+        cleanup: null,
+      };
+    }
+    return browser._geneDetailsEditState;
+  }
+
+  static _getHeaderButtons() {
+    if (typeof document === 'undefined') return { editBtn: null, saveBtn: null };
+    return {
+      editBtn: document.getElementById('geneDetailsEditBtn'),
+      saveBtn: document.getElementById('geneDetailsSaveBtn'),
+    };
+  }
+
+  static _bindHeaderButtons(browser) {
+    const { editBtn, saveBtn } = GeneDetailsPanel._getHeaderButtons();
+    if (editBtn) {
+      if (editBtn._genePanelHandler) {
+        editBtn.removeEventListener('click', editBtn._genePanelHandler);
+      }
+      const onEdit = () => GeneDetailsPanel.toggleInlineEdit(browser);
+      editBtn.addEventListener('click', onEdit);
+      editBtn._genePanelHandler = onEdit;
+    }
+    if (saveBtn) {
+      if (saveBtn._genePanelHandler) {
+        saveBtn.removeEventListener('click', saveBtn._genePanelHandler);
+      }
+      const onSave = () => {
+        void GeneDetailsPanel.saveInlineEdit(browser);
+      };
+      saveBtn.addEventListener('click', onSave);
+      saveBtn._genePanelHandler = onSave;
+    }
+  }
+
+  static _syncHeaderButtons(browser) {
+    const state = GeneDetailsPanel._getState(browser);
+    const { editBtn, saveBtn } = GeneDetailsPanel._getHeaderButtons();
+    const hasGene = Boolean(state.gene);
+    if (editBtn) {
+      editBtn.disabled = !hasGene;
+      editBtn.classList.toggle('active', state.isEditing);
+      editBtn.setAttribute('aria-pressed', state.isEditing ? 'true' : 'false');
+      editBtn.title = state.isEditing ? 'Exit Edit Mode (Esc)' : 'Edit Annotation';
+    }
+    if (saveBtn) {
+      const canSave = state.isEditing && !state.saving && GeneDetailsPanel._isDirty(browser);
+      saveBtn.disabled = !canSave;
+    }
+  }
+
+  static _isOtherTabQualifier(key, val) {
+    const lowerKey = key.toLowerCase();
+    const normalizedKey = lowerKey.replace(/[\s-]+/g, '_');
+    if (normalizedKey === 'translation' || normalizedKey === 'codon_start') return true;
+    const looksLikeEcValue = /\b(?:EC[:\s]*)?\d{1,2}\.\d{1,3}\.\d{1,3}\.(?:\d{1,3}|-)\b/i.test(String(val));
+    const isEcQualifier =
+      normalizedKey === 'ec' ||
+      normalizedKey === 'ec_number' ||
+      normalizedKey === 'ec_numbers' ||
+      normalizedKey.includes('enzyme_commission') ||
+      (normalizedKey.includes('ec') && looksLikeEcValue);
+    if (
+      lowerKey.startsWith('go_') ||
+      lowerKey.startsWith('go ') ||
+      lowerKey === 'ontology_term' ||
+      lowerKey.includes('go process') ||
+      key === 'GO Process'
+    ) {
+      return true;
+    }
+    if (isEcQualifier) return true;
+    if (lowerKey === 'ko' || lowerKey === 'kegg' || lowerKey === 'pathway') return true;
+    if (lowerKey === 'db_xref') return true;
+    return false;
+  }
+
+  static _firstQualifierString(qualifiers, key) {
+    const value = qualifiers?.[key];
+    if (Array.isArray(value)) return value[0] != null ? String(value[0]) : '';
+    return value != null ? String(value) : '';
+  }
+
+  static _buildEditDraft(gene) {
+    const qualifiers = gene.qualifiers || {};
+    const strandNum = { '+': 1, '-': -1 }[gene.strand] ?? Number(gene.strand ?? 1);
+    const customQualifiers = [];
+    const preservedQualifiers = {};
+
+    Object.entries(qualifiers).forEach(([key, value]) => {
+      if (key === 'gene' || key === 'product' || key === 'locus_tag' || key === 'note') return;
+      const items = Array.isArray(value) ? value : [value];
+      const preservedItems = [];
+      items.forEach(item => {
+        if (item == null || item === false) return;
+        const strVal = String(item);
+        if (GeneDetailsPanel._isOtherTabQualifier(key, strVal)) {
+          preservedItems.push(item);
+        } else if (strVal.trim() !== '' && strVal !== 'Unknown') {
+          customQualifiers.push({ key, value: strVal });
+        }
+      });
+      if (preservedItems.length) {
+        preservedQualifiers[key] =
+          preservedItems.length === 1 && !Array.isArray(value) ? preservedItems[0] : preservedItems;
+      }
+    });
+
+    const featureLocation = gene.genbankLocation || gene.location;
+    const hasCompoundLocation =
+      typeof featureLocation === 'string' && /(join|order|complement\(|:)/i.test(featureLocation);
+
+    const draft = {
+      gene: GeneDetailsPanel._firstQualifierString(qualifiers, 'gene'),
+      type: gene.type || 'gene',
+      strand: strandNum === -1 ? -1 : 1,
+      start: String(gene.start ?? ''),
+      end: String(gene.end ?? ''),
+      product: GeneDetailsPanel._firstQualifierString(qualifiers, 'product'),
+      locus_tag: GeneDetailsPanel._firstQualifierString(qualifiers, 'locus_tag'),
+      note: GeneDetailsPanel._firstQualifierString(qualifiers, 'note'),
+      customQualifiers,
+    };
+
+    return { draft, preservedQualifiers, hasCompoundLocation };
+  }
+
+  static _readDraftFromDom(container) {
+    if (!container) return null;
+    const geneEl = container.querySelector('[data-field="gene"]');
+    if (!geneEl) return null;
+    const customQualifiers = [];
+    container.querySelectorAll('.gene-inline-qualifier-row').forEach(row => {
+      const key = row.querySelector('[data-field="qualifier-key"]')?.value.trim() || '';
+      const value = row.querySelector('[data-field="qualifier-value"]')?.value ?? '';
+      if (key || value.trim()) {
+        customQualifiers.push({ key, value: value.trim() });
+      }
+    });
+
+    return {
+      gene: geneEl.value.trim(),
+      type: container.querySelector('[data-field="type"]')?.value || '',
+      strand: Number(container.querySelector('[data-field="strand"]')?.value ?? 1),
+      start: container.querySelector('[data-field="start"]')?.value.trim() ?? null,
+      end: container.querySelector('[data-field="end"]')?.value.trim() ?? null,
+      product: container.querySelector('[data-field="product"]')?.value.trim() ?? '',
+      locus_tag: container.querySelector('[data-field="locus_tag"]')?.value.trim() ?? '',
+      note: container.querySelector('[data-field="note"]')?.value.trim() ?? '',
+      customQualifiers,
+    };
+  }
+
+  static _isDirty(browser) {
+    const state = GeneDetailsPanel._getState(browser);
+    if (!state.isEditing || !state.snapshot) return false;
+    const container = document.getElementById('geneDetailsContent');
+    const current = GeneDetailsPanel._readDraftFromDom(container);
+    if (!current) return false;
+    const snap = state.snapshot;
+    if (
+      current.gene !== snap.gene.trim() ||
+      current.type !== snap.type ||
+      current.strand !== snap.strand ||
+      current.product !== snap.product.trim() ||
+      current.locus_tag !== snap.locus_tag.trim() ||
+      current.note !== snap.note.trim()
+    ) {
+      return true;
+    }
+    if (!state.hasCompoundLocation && (current.start !== snap.start || current.end !== snap.end)) {
+      return true;
+    }
+    const snapCustom = snap.customQualifiers.map(item => ({ key: item.key.trim(), value: item.value.trim() }));
+    if (current.customQualifiers.length !== snapCustom.length) return true;
+    return current.customQualifiers.some(
+      (item, idx) => item.key !== snapCustom[idx].key || item.value !== snapCustom[idx].value
+    );
+  }
+
+  static toggleInlineEdit(browser) {
+    const state = GeneDetailsPanel._getState(browser);
+    if (!state.gene) return false;
+    if (state.isEditing) {
+      GeneDetailsPanel.closeInlineEdit(browser);
+      return false;
+    }
+    return GeneDetailsPanel.openInlineEdit(browser);
+  }
+
+  static openInlineEdit(browser) {
+    const state = GeneDetailsPanel._getState(browser);
+    if (!state.gene) return false;
+    const { draft, preservedQualifiers, hasCompoundLocation } = GeneDetailsPanel._buildEditDraft(state.gene);
+    state.isEditing = true;
+    state.saving = false;
+    state.snapshot = draft;
+    state.preservedQualifiers = preservedQualifiers;
+    state.hasCompoundLocation = hasCompoundLocation;
+
+    GeneDetailsPanel._render(browser, state.gene, state.operonInfo, draft);
+    GeneDetailsPanel._syncHeaderButtons(browser);
+
+    const container = document.getElementById('geneDetailsContent');
+    container?.querySelector('[data-field="gene"]')?.focus();
+    return true;
+  }
+
+  static closeInlineEdit(browser) {
+    const state = GeneDetailsPanel._getState(browser);
+    state.cleanup?.();
+    state.cleanup = null;
+    if (!state.isEditing) {
+      GeneDetailsPanel._syncHeaderButtons(browser);
+      return;
+    }
+    state.isEditing = false;
+    state.saving = false;
+    state.snapshot = null;
+    state.preservedQualifiers = null;
+    if (state.gene) {
+      GeneDetailsPanel._render(browser, state.gene, state.operonInfo, null);
+    }
+    GeneDetailsPanel._syncHeaderButtons(browser);
+  }
+
+  static async saveInlineEdit(browser) {
+    const state = GeneDetailsPanel._getState(browser);
+    if (!state.isEditing || state.saving || !state.gene || !GeneDetailsPanel._isDirty(browser)) return false;
+
+    const container = document.getElementById('geneDetailsContent');
+    const draft = GeneDetailsPanel._readDraftFromDom(container);
+    if (!draft) return false;
+
+    const gene = state.gene;
+    const start = state.hasCompoundLocation ? gene.start : Number(draft.start);
+    const end = state.hasCompoundLocation ? gene.end : Number(draft.end);
+    if (
+      !state.hasCompoundLocation &&
+      (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start)
+    ) {
+      const message = 'Enter positive whole-number positions with start at or before end.';
+      const text = window.i18nManager?.copy(message) ?? message;
+      if (typeof notify === 'function') notify(text, 'error');
+      else browser.showNotification?.(text, 'error');
+      return false;
+    }
+
+    const qualifiers = { ...(state.preservedQualifiers || {}) };
+    const reservedKeys = new Set(['gene', 'product', 'locus_tag', 'note']);
+
+    const customMap = new Map();
+    draft.customQualifiers.forEach(({ key, value }) => {
+      if (!key || !value || reservedKeys.has(key)) return;
+      if (!customMap.has(key)) customMap.set(key, []);
+      customMap.get(key).push(value);
+    });
+    customMap.forEach((values, key) => {
+      qualifiers[key] = values.length === 1 ? values[0] : values;
+    });
+
+    const mergePrimaryQualifier = (key, newVal) => {
+      const original = gene.qualifiers?.[key];
+      if (Array.isArray(original)) {
+        const rest = original.slice(1);
+        if (newVal) {
+          rest.unshift(newVal === String(original[0] ?? '') ? original[0] : newVal);
+        }
+        if (rest.length) qualifiers[key] = rest.length === 1 ? rest[0] : rest;
+      } else if (newVal) {
+        qualifiers[key] = newVal === String(original ?? '') ? original : newVal;
+      }
+    };
+
+    mergePrimaryQualifier('gene', draft.gene);
+    mergePrimaryQualifier('product', draft.product);
+    mergePrimaryQualifier('locus_tag', draft.locus_tag);
+    mergePrimaryQualifier('note', draft.note);
+
+    const formData = {
+      type: draft.type || gene.type || 'gene',
+      start,
+      end,
+      strand: draft.strand === -1 ? -1 : 1,
+      qualifiers,
+    };
+
+    state.saving = true;
+    GeneDetailsPanel._syncHeaderButtons(browser);
+
+    try {
+      if (typeof browser.updateGeneData === 'function') {
+        browser.updateGeneData(gene, formData);
+      } else {
+        Object.assign(gene, formData);
+      }
+
+      const operonInfo = state.operonInfo;
+      state.isEditing = false;
+      state.saving = false;
+      state.snapshot = null;
+      state.preservedQualifiers = null;
+
+      GeneDetailsPanel.populateGeneDetails(browser, gene, operonInfo);
+      browser.viewManager?.clearAllCache?.();
+      browser.plasmidView?.refresh?.(true);
+      await browser.refreshTrackDisplay?.();
+
+      const name =
+        browser.getQualifierValue?.(gene.qualifiers, 'gene') ||
+        browser.getQualifierValue?.(gene.qualifiers, 'locus_tag') ||
+        gene.type;
+      browser.uiManager?.updateStatus?.(
+        'Updated annotation for {{gene}}. Export as GenBank to save the changes to a file.',
+        { values: { gene: name } }
+      );
+      return true;
+    } catch (error) {
+      state.saving = false;
+      GeneDetailsPanel._syncHeaderButtons(browser);
+      console.error('Error saving inline gene annotation edit:', error);
+      const message = 'Annotation updated. The genome view could not refresh.';
+      const text = window.i18nManager?.copy(message) ?? message;
+      if (typeof notify === 'function') notify(text, 'error');
+      else browser.showNotification?.(text, 'error');
+      return false;
+    }
+  }
+
   static populateGeneDetails(browser, gene, operonInfo = null) {
+    const state = GeneDetailsPanel._getState(browser);
+    state.cleanup?.();
+    state.cleanup = null;
+    state.isEditing = false;
+    state.saving = false;
+    state.gene = gene;
+    state.operonInfo = operonInfo;
+    state.snapshot = null;
+    state.preservedQualifiers = null;
+
+    GeneDetailsPanel._bindHeaderButtons(browser);
+    GeneDetailsPanel._render(browser, gene, operonInfo, null);
+    GeneDetailsPanel._syncHeaderButtons(browser);
+  }
+
+  static _render(browser, gene, operonInfo = null, editDraft = null) {
     const geneDetailsContent = document.getElementById('geneDetailsContent');
     if (!geneDetailsContent) return;
+
+    const state = GeneDetailsPanel._getState(browser);
+    state.cleanup?.();
+    state.cleanup = null;
 
     // Get basic gene information
     const geneNameQualifier = ['gene', 'label', 'locus_tag', 'product'].find(key => gene.qualifiers?.[key]);
@@ -16,22 +391,21 @@ class GeneDetailsPanel {
         : `${gene.start.toLocaleString()}-${gene.end.toLocaleString()}`
     );
     const length = (plasmidEntry?.totalLength ?? gene.end - gene.start + 1).toLocaleString();
-    const strand = gene.strand === -1 || gene.strand === '-' ? 'Reverse (-)' : 'Forward (+)';
+    const isReverse = gene.strand === -1 || gene.strand === '-';
+    const strand = isReverse ? 'Reverse (-)' : 'Forward (+)';
+    const strandIcon = isReverse ? 'fa-long-arrow-alt-left' : 'fa-long-arrow-alt-right';
 
     const currentChr = browser.currentChromosome || document.getElementById('chromosomeSelect')?.value;
 
     // Initialize unified citation system
-    browser.citationCollector = new Map(); // Will store all citations with their unified numbers
+    browser.citationCollector = new Map();
     browser.citationCounter = 0;
 
-    // Ensure enhanced citation display is available
     if (!browser.enhancedCitationDisplay && window.EnhancedCitationDisplay && window.LiteratureAPIService) {
-      console.log('Initializing enhanced citation display on demand...');
       try {
         browser.enhancedCitationDisplay = new EnhancedCitationDisplay(browser);
         browser.enhancedCitationDisplay.init();
         window.enhancedCitationDisplay = browser.enhancedCitationDisplay;
-        console.log('Enhanced citation display initialized on demand');
       } catch (error) {
         console.error('Error initializing enhanced citation display on demand:', error);
       }
@@ -63,7 +437,6 @@ class GeneDetailsPanel {
           const lowerKey = key.toLowerCase();
           const normalizedKey = lowerKey.replace(/[\s-]+/g, '_');
 
-          // GenBank notes and sequence qualifiers have dedicated sections.
           if (normalizedKey === 'note') return;
           if (key === geneNameQualifier || normalizedKey === 'translation' || normalizedKey === 'codon_start') return;
 
@@ -102,9 +475,39 @@ class GeneDetailsPanel {
       });
     }
 
-    if (generalAttributesHtml) {
+    if (editDraft) {
+      const customRowsHtml = editDraft.customQualifiers
+        .map(
+          item => `
+            <div class="gene-inline-qualifier-row">
+              <input type="text" class="inline-edit-input inline-edit-field-input" data-field="qualifier-key" value="${browser.escapeHtml(item.key)}" placeholder="Key" />
+              <input type="text" class="inline-edit-input inline-edit-field-input" data-field="qualifier-value" value="${browser.escapeHtml(item.value)}" placeholder="Value" />
+              <button type="button" class="gene-inline-remove-btn" data-action="remove-qualifier" title="Remove qualifier" aria-label="Remove qualifier">
+                <i class="fas fa-times" aria-hidden="true"></i>
+              </button>
+            </div>`
+        )
+        .join('');
+
+      generalAttributesHtml = `
+        <div class="gene-attributes gene-general-attributes">
+          <div class="gene-attribute">
+            <div class="gene-attribute-label">Product</div>
+            <input type="text" class="inline-edit-input inline-edit-field-input" data-field="product" value="${browser.escapeHtml(editDraft.product)}" placeholder="Product description" />
+          </div>
+          <div class="gene-attribute">
+            <div class="gene-attribute-label">Locus tag</div>
+            <input type="text" class="inline-edit-input inline-edit-field-input" data-field="locus_tag" value="${browser.escapeHtml(editDraft.locus_tag)}" placeholder="Locus tag" />
+          </div>
+          <div class="gene-inline-qualifiers-list" data-role="custom-qualifiers">${customRowsHtml}</div>
+          <button type="button" class="gene-inline-add-qualifier-btn" data-action="add-qualifier">
+            <i class="fas fa-plus" aria-hidden="true"></i> Add Qualifier
+          </button>
+        </div>`;
+    } else if (generalAttributesHtml) {
       generalAttributesHtml = `<div class="gene-attributes gene-general-attributes">${generalAttributesHtml}</div>`;
     }
+
     if (functionAttributesHtml) {
       functionAttributesHtml = `<div class="gene-attributes"><h4>GO Annotations</h4>${functionAttributesHtml}</div>`;
     }
@@ -118,13 +521,56 @@ class GeneDetailsPanel {
       resourceAttributesHtml = `<div class="gene-attributes"><h4>Database Cross-References</h4>${resourceAttributesHtml}</div>`;
     }
 
-    // Create the gene details HTML container
+    // Build identity card HTML
+    const typeOptions = GENE_FEATURE_TYPES.includes(editDraft?.type)
+      ? GENE_FEATURE_TYPES
+      : [...GENE_FEATURE_TYPES, editDraft?.type].filter(Boolean);
+
+    const nameBlock = editDraft
+      ? `<input
+          type="text"
+          class="inline-edit-input inline-edit-name-input"
+          data-field="gene"
+          value="${browser.escapeHtml(editDraft.gene)}"
+          aria-label="Gene name"
+          placeholder="Gene name"
+        />`
+      : browser.escapeHtml(geneName);
+
+    const badgesBlock = editDraft
+      ? `
+        <select class="inline-edit-select" data-field="type" aria-label="Feature type">
+          ${typeOptions
+            .map(
+              t =>
+                `<option value="${browser.escapeHtml(t)}"${t === editDraft.type ? ' selected' : ''}>${browser.escapeHtml(t)}</option>`
+            )
+            .join('')}
+        </select>
+        <select class="inline-edit-select" data-field="strand" aria-label="Strand">
+          <option value="1"${editDraft.strand === 1 ? ' selected' : ''}>Forward (+)</option>
+          <option value="-1"${editDraft.strand === -1 ? ' selected' : ''}>Reverse (-)</option>
+        </select>`
+      : `
+        <span class="gene-type-badge">${browser.escapeHtml(geneType)}</span>
+        <span class="primer-strand-badge ${isReverse ? 'reverse' : 'forward'}">
+          <i class="fas ${strandIcon}"></i> ${strand}
+        </span>`;
+
+    const positionBlock =
+      editDraft && !state.hasCompoundLocation
+        ? `
+          <input type="number" min="1" step="1" class="inline-edit-input inline-edit-coord-input" data-field="start" value="${browser.escapeHtml(editDraft.start)}" aria-label="Start position" />
+          <span>–</span>
+          <input type="number" min="1" step="1" class="inline-edit-input inline-edit-coord-input" data-field="end" value="${browser.escapeHtml(editDraft.end)}" aria-label="End position" />`
+        : `<span class="gene-position">${position}</span><span class="primer-length-badge">${length} bp</span>`;
+
     let html = `
             <div class="gene-details-info">
-                <div class="gene-basic-info">
-                    <div class="gene-name" data-selectable-text tabindex="0">${browser.escapeHtml(geneName)}</div>
-                    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
-                        <span class="gene-type-badge" style="margin-bottom: 0;">${browser.escapeHtml(geneType)}</span>
+                <div class="gene-basic-info${editDraft ? ' is-editing' : ''}">
+                    <div class="gene-name" data-selectable-text tabindex="0">${nameBlock}</div>
+                    <div class="gene-badges-row">
+                        ${badgesBlock}
                         ${
                           operonInfo
                             ? `
@@ -136,22 +582,19 @@ class GeneDetailsPanel {
                             : ''
                         }
                     </div>
-                    <div class="gene-position">Position: ${position}</div>
-                    <div class="gene-strand">Strand: ${strand} | Length: ${length} bp</div>
+                    <div class="gene-position-row">
+                        <i class="fas fa-map-marker-alt"></i>
+                        ${positionBlock}
+                        <button type="button" class="details-zoom-inline-btn gene-zoom-btn" title="Zoom to feature">
+                            <i class="fas fa-search-plus" aria-hidden="true"></i> Zoom
+                        </button>
+                    </div>
                 </div>
-    `;
+            </div>`;
 
-    html += `</div>`; // Close gene-details-info
-
-    // Add Edit Annotation button above tabs
+    // Compact action pills bar (Edit moved to header, Zoom moved to identity card)
     html += `
-            <div class="gene-actions" style="margin-bottom: 12px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 8px;">
-                <button class="btn gene-edit-btn gene-action-btn">
-                    <i class="fas fa-edit"></i> Edit Annotation
-                </button>
-                <button class="btn gene-zoom-btn gene-action-btn">
-                    <i class="fas fa-search-plus"></i> Zoom to
-                </button>
+            <div class="gene-actions gene-actions-compact">
                 ${
                   plasmidEntry?.segments.length > 1
                     ? plasmidEntry.segments
@@ -164,31 +607,29 @@ class GeneDetailsPanel {
                         .join('')
                     : ''
                 }
-                ${
-                  plasmidEntry
-                    ? `<button class="btn gene-delete-btn gene-action-btn" title="Delete this annotation from the current record">
-                    <i class="fas fa-trash"></i> Delete Annotation
-                </button>`
-                    : ''
-                }
                 <div id="deep-research-report-container" style="display: contents;"></div>
                 <button class="btn gene-deep-research-btn gene-action-btn" title="Open Deep Research for this gene">
                     <i class="fas fa-search-plus"></i> Deep Research
-                </button>
-    `;
+                </button>`;
 
     if (geneType === 'CDS' || geneType === 'gene') {
       html += `
                 <button class="btn gene-search-pdb-btn gene-action-btn" title="Search experimental structures in PDB">
-                    <i class="fas fa-microscope"></i> Search PDB
+                    <i class="fas fa-microscope"></i> PDB
                 </button>
                 <button class="btn gene-search-alphafold-btn gene-action-btn" title="Search AI-predicted structures in AlphaFold">
-                    <i class="fas fa-brain"></i> Search AlphaFold
-                </button>
-            `;
+                    <i class="fas fa-brain"></i> AlphaFold
+                </button>`;
     }
 
-    html += `</div>`; // Close gene-actions
+    if (plasmidEntry) {
+      html += `
+                <button class="btn gene-delete-btn gene-action-btn" title="Delete this annotation from the current record">
+                    <i class="fas fa-trash"></i> Delete
+                </button>`;
+    }
+
+    html += `</div>`;
 
     // Calculate geneId for notes and attachments
     const geneId = browser.geneAttachmentsManager
@@ -200,37 +641,33 @@ class GeneDetailsPanel {
     const annotationNoteValues = browser
       .getAllQualifierValues(gene.qualifiers, 'note')
       .filter(value => value != null && String(value).trim());
-    // Deep Gene Research appends its curated note as an additional /note value.
-    // Tag those values so the AI-curated addition is visually distinct from the
-    // original GenBank annotation instead of blending into a single text block.
     const hasResearchNote = annotationNoteValues.some(value => browser.getAnnotationNoteResearchDate(value));
+    const annotationNoteBody = editDraft
+      ? `<textarea class="inline-edit-textarea" data-field="note" rows="3" aria-label="Annotation note" placeholder="GenBank /note">${browser.escapeHtml(editDraft.note)}</textarea>`
+      : annotationNoteValues.length > 0
+        ? annotationNoteValues
+            .map(value => {
+              const researchDate = browser.getAnnotationNoteResearchDate(value);
+              const sourceBadge = researchDate
+                ? `<span class="gene-annotation-note-source-badge research" title="Added by Deep Gene Research"><i class="fas fa-robot"></i> Deep Gene Research &middot; ${researchDate}</span>`
+                : hasResearchNote
+                  ? '<span class="gene-annotation-note-source-badge original">Original annotation</span>'
+                  : '';
+              const valueClass = researchDate
+                ? 'gene-annotation-note-value research-note'
+                : 'gene-annotation-note-value';
+              return `<div class="${valueClass}">${sourceBadge}${browser.renderAnnotationNoteBody(String(value))}</div>`;
+            })
+            .join('')
+        : '<div class="gene-tab-empty">No annotation note.</div>';
+
     const annotationNoteHtml = `
       <div class="gene-annotation-note-section">
         <div class="gene-annotation-note-header">
           <h4><i class="fas fa-file-signature"></i> Annotation Note</h4>
           <span class="gene-annotation-note-badge">GenBank /note</span>
         </div>
-        <p class="gene-annotation-note-help">Part of the genome annotation and included in GenBank exports. Use <strong>Edit Annotation</strong> to change it.</p>
-        <div class="gene-annotation-note-content">
-          ${
-            annotationNoteValues.length > 0
-              ? annotationNoteValues
-                  .map(value => {
-                    const researchDate = browser.getAnnotationNoteResearchDate(value);
-                    const sourceBadge = researchDate
-                      ? `<span class="gene-annotation-note-source-badge research" title="Added by Deep Gene Research"><i class="fas fa-robot"></i> Deep Gene Research &middot; ${researchDate}</span>`
-                      : hasResearchNote
-                        ? '<span class="gene-annotation-note-source-badge original">Original annotation</span>'
-                        : '';
-                    const valueClass = researchDate
-                      ? 'gene-annotation-note-value research-note'
-                      : 'gene-annotation-note-value';
-                    return `<div class="${valueClass}">${sourceBadge}${browser.renderAnnotationNoteBody(String(value))}</div>`;
-                  })
-                  .join('')
-              : '<div class="gene-tab-empty">No annotation note has been applied.</div>'
-          }
-        </div>
+        <div class="gene-annotation-note-content">${annotationNoteBody}</div>
       </div>`;
 
     // ---------------- General Tab ----------------
@@ -308,7 +745,6 @@ class GeneDetailsPanel {
       { id: 'review', label: 'Review', content: reviewTabHtml },
     ];
 
-    // Begin Tabs implementation
     html += `
         <div class="gene-tabs-container">
             <div class="gene-tabs-header">
@@ -325,15 +761,12 @@ class GeneDetailsPanel {
                   `<div class="gene-tab-content${index === 0 ? ' active' : ''}" id="tab-${tab.id}">${tab.content}</div>`
               )
               .join('')}
-        `;
-
-    html += `</div>`; // Close gene-tabs-container
+        </div>`;
 
     geneDetailsContent.innerHTML = html;
     const operonColor = geneDetailsContent.querySelector('.gene-operon-color');
     if (operonColor) operonColor.style.backgroundColor = operonInfo.color;
     const actions = [
-      ['.gene-edit-btn', () => browser.editGeneAnnotation()],
       ['.gene-zoom-btn', () => browser.zoomToGene()],
       ['.gene-deep-research-btn', () => browser.openDeepGeneResearch(geneName)],
       ['.gene-search-pdb-btn', () => browser.searchPDBStructures(geneName)],
@@ -361,6 +794,60 @@ class GeneDetailsPanel {
       if (button.classList.contains('open-btn')) browser.openGeneAttachment(attachmentId, geneId);
       if (button.classList.contains('delete-btn')) browser.removeGeneAttachment(attachmentId, geneId);
     });
+
+    if (editDraft) {
+      const onFieldChange = event => {
+        if (event.target?.dataset?.field) {
+          GeneDetailsPanel._syncHeaderButtons(browser);
+        }
+      };
+      const onClick = event => {
+        const removeBtn = event.target.closest('[data-action="remove-qualifier"]');
+        if (removeBtn) {
+          removeBtn.closest('.gene-inline-qualifier-row')?.remove();
+          GeneDetailsPanel._syncHeaderButtons(browser);
+          return;
+        }
+        const addBtn = event.target.closest('[data-action="add-qualifier"]');
+        if (addBtn) {
+          const list = geneDetailsContent.querySelector('[data-role="custom-qualifiers"]');
+          if (!list) return;
+          const row = document.createElement('div');
+          row.className = 'gene-inline-qualifier-row';
+          row.innerHTML = `
+            <input type="text" class="inline-edit-input inline-edit-field-input" data-field="qualifier-key" placeholder="Key" />
+            <input type="text" class="inline-edit-input inline-edit-field-input" data-field="qualifier-value" placeholder="Value" />
+            <button type="button" class="gene-inline-remove-btn" data-action="remove-qualifier" title="Remove qualifier" aria-label="Remove qualifier">
+              <i class="fas fa-times" aria-hidden="true"></i>
+            </button>`;
+          list.appendChild(row);
+          row.querySelector('[data-field="qualifier-key"]')?.focus();
+          GeneDetailsPanel._syncHeaderButtons(browser);
+        }
+      };
+      const onKeyDown = event => {
+        if (!state.isEditing) return;
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          GeneDetailsPanel.closeInlineEdit(browser);
+        } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+          event.preventDefault();
+          void GeneDetailsPanel.saveInlineEdit(browser);
+        }
+      };
+
+      geneDetailsContent.addEventListener('input', onFieldChange);
+      geneDetailsContent.addEventListener('change', onFieldChange);
+      geneDetailsContent.addEventListener('click', onClick);
+      geneDetailsContent.addEventListener('keydown', onKeyDown);
+      state.cleanup = () => {
+        geneDetailsContent.removeEventListener('input', onFieldChange);
+        geneDetailsContent.removeEventListener('change', onFieldChange);
+        geneDetailsContent.removeEventListener('click', onClick);
+        geneDetailsContent.removeEventListener('keydown', onKeyDown);
+      };
+    }
+
     const reportContainer = geneDetailsContent.querySelector('#deep-research-report-container');
     browser.annotationReviewManager?.addGeneResearchReportButtons(reportContainer, gene.qualifiers);
     void browser.addGeneResearchReportButton(geneName, reportContainer);
@@ -386,17 +873,10 @@ class GeneDetailsPanel {
       void browser.annotationReviewManager.renderGeneReview(geneId);
     }
 
-    // Load literature data if enhanced citation display is available
     if (browser.enhancedCitationDisplay && browser.citationCollector.size > 0) {
-      console.log('Loading literature data for citations...');
       browser.enhancedCitationDisplay.loadLiteratureDataIfNeeded();
-    } else {
-      console.log('Enhanced citation display not available or no citations');
-      console.log('Enhanced citation display available:', !!browser.enhancedCitationDisplay);
-      console.log('Citation count:', browser.citationCollector.size);
     }
 
-    // Update view manager about gene details content change
     if (browser.viewManager) {
       const geneDetailsSection = document.getElementById('geneDetailsSection');
       if (geneDetailsSection && geneDetailsSection.style.display !== 'none') {
@@ -404,6 +884,7 @@ class GeneDetailsPanel {
       }
     }
   }
+
   static showAnnotationReviewCenter(browser, changeSetId = null) {
     if (!browser.annotationReviewManager) {
       browser.showNotification('Annotation Review is not available.', 'error');
@@ -411,6 +892,7 @@ class GeneDetailsPanel {
     }
     browser.annotationReviewManager.showReviewCenter({ changeSetId });
   }
+
   static async addGeneResearchReportButton(browser, geneName, container) {
     if (!container) return;
     try {
@@ -437,11 +919,9 @@ class GeneDetailsPanel {
 
       const btn = document.createElement('button');
       btn.className = 'btn gene-action-btn gene-research-report-btn';
-      btn.style.backgroundColor = '#e3f2fd'; // Light blue background
-      btn.style.color = '#1565C0'; // Darker blue text
+      btn.style.backgroundColor = '#e3f2fd';
+      btn.style.color = '#1565C0';
       btn.style.borderColor = '#90CAF9';
-      btn.style.marginBottom = '8px';
-      btn.style.width = '100%';
       btn.style.fontWeight = '600';
       const label = container.childElementCount ? 'View Local Research Report' : 'View Research Report';
       btn.innerHTML = `<i class="fas fa-file-alt"></i> ${label}`;
@@ -468,8 +948,6 @@ class GeneDetailsPanel {
       mergeBtn.style.backgroundColor = '#e8f5e9';
       mergeBtn.style.color = '#1b5e20';
       mergeBtn.style.borderColor = '#a5d6a7';
-      mergeBtn.style.marginBottom = '8px';
-      mergeBtn.style.width = '100%';
       mergeBtn.style.fontWeight = '600';
       mergeBtn.innerHTML = '<i class="fas fa-code-merge"></i> Merge Research Report';
       mergeBtn.title = `Merge report evidence into ${geneName || 'selected gene'} annotation`;
@@ -483,6 +961,7 @@ class GeneDetailsPanel {
       console.warn('Unable to check gene research report:', error.message || error);
     }
   }
+
   static async mergeDeepGeneResearchReport(browser, geneName) {
     try {
       const api = window.electronAPI;
@@ -565,14 +1044,11 @@ class GeneDetailsPanel {
 
     tabBtns.forEach(btn => {
       btn.addEventListener('click', () => {
-        // Remove active class from all buttons and contents
         tabBtns.forEach(b => b.classList.remove('active'));
         tabContents.forEach(c => c.classList.remove('active'));
 
-        // Add active class to clicked button
         btn.classList.add('active');
 
-        // Show corresponding content
         const tabId = `tab-${btn.dataset.tab}`;
         const targetContent = document.getElementById(tabId);
         if (targetContent) {
@@ -604,7 +1080,6 @@ class GeneDetailsPanel {
     const result = await browser.geneAttachmentsManager.addAttachment(geneId);
 
     if (result) {
-      // Refresh the gene details to show new attachments
       browser.refreshGeneAttachments(geneId);
     }
   }
@@ -618,14 +1093,12 @@ class GeneDetailsPanel {
       return;
     }
 
-    // Confirm deletion
     const confirmed = confirm('Are you sure you want to remove this attachment?');
     if (!confirmed) return;
 
     const success = await browser.geneAttachmentsManager.removeAttachment(geneId, attachmentId);
 
     if (success) {
-      // Refresh the attachments list
       browser.refreshGeneAttachments(geneId);
     }
   }
@@ -683,7 +1156,6 @@ class GeneDetailsPanel {
     const content = textarea.value;
     if (!(await browser.geneNotesManager.saveNote(geneId, content))) return;
 
-    // Update the "updated" timestamp display
     const updatedSpan = document.querySelector('.gene-notes-updated');
     if (updatedSpan) {
       updatedSpan.textContent = 'Updated just now';

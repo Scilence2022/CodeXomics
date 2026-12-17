@@ -332,12 +332,7 @@
         <div class="view-container" id="viewContainer">
           <!-- Views will be dynamically added here -->
         </div>
-        <button
-          class="new-view-button"
-          id="newViewButton"
-          title="New View"
-          data-i18n-title="common:workspace.newView"
-        >
+        <button class="new-view-button" id="newViewButton" title="New View" data-i18n-title="common:workspace.newView">
           <i class="fas fa-plus"></i>
         </button>
         <button
@@ -1471,6 +1466,29 @@
                 <h3 data-i18n="common:workspace.geneDetails">Gene Details</h3>
                 <div class="section-header-buttons">
                   <button
+                    type="button"
+                    class="panel-header-action-btn gene-header-edit-btn"
+                    id="geneDetailsEditBtn"
+                    title="Edit Annotation"
+                    aria-label="Edit Annotation"
+                    aria-pressed="false"
+                    data-i18n-copy-attrs="title,aria-label"
+                    disabled
+                  >
+                    <i class="fas fa-pen" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="panel-header-action-btn panel-header-save-btn gene-header-save-btn"
+                    id="geneDetailsSaveBtn"
+                    title="Save Annotation"
+                    aria-label="Save Annotation"
+                    data-i18n-copy-attrs="title,aria-label"
+                    disabled
+                  >
+                    <i class="fas fa-save" aria-hidden="true"></i>
+                  </button>
+                  <button
                     class="annotation-review-panel-btn"
                     onclick="window.genomeBrowser.showAnnotationReviewCenter()"
                     title="Annotation ChangeSet Review"
@@ -1520,6 +1538,29 @@
               <div class="section-header">
                 <h3 data-i18n="common:workspace.primerDetails">Primer Details</h3>
                 <div class="section-header-buttons">
+                  <button
+                    type="button"
+                    class="panel-header-action-btn primer-header-edit-btn"
+                    id="primerDetailsEditBtn"
+                    title="Edit Primer"
+                    aria-label="Edit Primer"
+                    aria-pressed="false"
+                    data-i18n-copy-attrs="title,aria-label"
+                    disabled
+                  >
+                    <i class="fas fa-pen" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="panel-header-action-btn panel-header-save-btn primer-header-save-btn"
+                    id="primerDetailsSaveBtn"
+                    title="Save Primer"
+                    aria-label="Save Primer"
+                    data-i18n-copy-attrs="title,aria-label"
+                    disabled
+                  >
+                    <i class="fas fa-save" aria-hidden="true"></i>
+                  </button>
                   <button
                     class="close-panel-btn"
                     aria-label="Close panel"
@@ -2283,7 +2324,12 @@
                             <div id="plasmidChooseEnzymeList" class="plasmid-enzyme-dialog-list"></div>
                             <footer class="plasmid-enzyme-dialog-footer">
                               <button type="button" class="btn btn-sm" data-close-dialog data-i18n-copy>Cancel</button>
-                              <button id="plasmidChooseApplyBtn" type="button" class="btn btn-sm btn-primary" data-i18n-copy>
+                              <button
+                                id="plasmidChooseApplyBtn"
+                                type="button"
+                                class="btn btn-sm btn-primary"
+                                data-i18n-copy
+                              >
                                 Apply Selection
                               </button>
                             </footer>
@@ -2370,7 +2416,9 @@
                                   <option value="unique-dual" data-i18n-copy>Unique &amp; Dual Cutters</option>
                                   <option value="unique-six-plus" data-i18n-copy>Unique 6+ Cutters</option>
                                   <option value="six-plus" data-i18n-copy>6+ Cutters</option>
-                                  <option value="nonredundant-commercial" data-i18n-copy>Nonredundant Commercial</option>
+                                  <option value="nonredundant-commercial" data-i18n-copy>
+                                    Nonredundant Commercial
+                                  </option>
                                   <option value="all-commercial" data-i18n-copy>All Commercial</option>
                                   <option value="neb" data-i18n-copy>New England Biolabs</option>
                                   <option value="thermo-fisher" data-i18n-copy>Thermo Fisher (Fermentas)</option>
@@ -2418,8 +2466,15 @@
                                 Plasmid Settings…
                               </button>
                               <div class="plasmid-view-actions">
-                                <button type="button" class="btn btn-sm" data-close-dialog data-i18n-copy>Cancel</button>
-                                <button id="plasmidPrefSaveBtn" type="button" class="btn btn-sm btn-primary" data-i18n-copy>
+                                <button type="button" class="btn btn-sm" data-close-dialog data-i18n-copy>
+                                  Cancel
+                                </button>
+                                <button
+                                  id="plasmidPrefSaveBtn"
+                                  type="button"
+                                  class="btn btn-sm btn-primary"
+                                  data-i18n-copy
+                                >
                                   Save
                                 </button>
                               </div>
@@ -2429,7 +2484,8 @@
                       </div>
                     </div>
                     <p id="plasmidMapHint" class="plasmid-map-hint" data-i18n-copy>
-                      Scroll or +/− to zoom · Drag or arrows to pan · Shift+drag or [ ] to rotate · Drag backbone to select · Home to reset
+                      Scroll or +/− to zoom · Drag or arrows to pan · Shift+drag or [ ] to rotate · Drag backbone to
+                      select · Home to reset
                     </p>
                   </div>
                 </div>
@@ -2710,12 +2766,24 @@
     <dialog id="activityLogDialog" aria-labelledby="activityTitle">
       <header>
         <h3 id="activityTitle" data-i18n="common:activity.title">Activity Log</h3>
-        <button id="activityClose" class="btn" aria-label="Close" data-i18n-aria-label="common:activity.close">&times;</button>
+        <button id="activityClose" class="btn" aria-label="Close" data-i18n-aria-label="common:activity.close">
+          &times;
+        </button>
       </header>
-      <p data-i18n="common:activity.hint">The latest 500 events across all tabs are saved locally, including after restart.</p>
-      <p role="alert" hidden data-i18n="common:activity.storageError">Local storage unavailable. Changes may not be saved.</p>
+      <p data-i18n="common:activity.hint">
+        The latest 500 events across all tabs are saved locally, including after restart.
+      </p>
+      <p role="alert" hidden data-i18n="common:activity.storageError">
+        Local storage unavailable. Changes may not be saved.
+      </p>
       <div>
-        <input type="search" placeholder="Search details" aria-label="Search details" data-i18n-placeholder="common:activity.search" data-i18n-aria-label="common:activity.search" />
+        <input
+          type="search"
+          placeholder="Search details"
+          aria-label="Search details"
+          data-i18n-placeholder="common:activity.search"
+          data-i18n-aria-label="common:activity.search"
+        />
         <select id="activityCategory" aria-label="All activities" data-i18n-aria-label="common:activity.categories">
           <option value="" data-i18n="common:activity.categories">All activities</option>
           <option value="import" data-i18n="common:activity.import">Import</option>
@@ -2746,7 +2814,9 @@
       <footer>
         <output></output>
         <button id="activityClear" class="btn" data-i18n="common:activity.clear">Clear all</button>
-        <button id="activityExport" class="btn btn-primary" data-i18n="common:activity.download">Export filtered JSON</button>
+        <button id="activityExport" class="btn btn-primary" data-i18n="common:activity.download">
+          Export filtered JSON
+        </button>
       </footer>
     </dialog>
 
@@ -3138,9 +3208,7 @@
               <i class="fas fa-search"></i> Basic
             </button>
             <button class="tab-button" data-tab="scope" data-i18n-copy><i class="fas fa-globe"></i> Scope</button>
-            <button class="tab-button" data-tab="advanced" data-i18n-copy>
-              <i class="fas fa-cogs"></i> Advanced
-            </button>
+            <button class="tab-button" data-tab="advanced" data-i18n-copy><i class="fas fa-cogs"></i> Advanced</button>
             <button class="tab-button" data-tab="display" data-i18n="common:workspace.display">
               <i class="fas fa-eye"></i> Display
             </button>
@@ -5908,7 +5976,10 @@ Supported formats:
                 ><input id="plasmidToggleEnzymes" type="checkbox" checked />
                 <span data-i18n-copy>Restriction sites</span></label
               >
-              <label><input id="plasmidToggleEdits" type="checkbox" checked /> <span data-i18n-copy>Sequence Edits</span></label>
+              <label
+                ><input id="plasmidToggleEdits" type="checkbox" checked />
+                <span data-i18n-copy>Sequence Edits</span></label
+              >
               <label><input id="plasmidToggleGC" type="checkbox" /> <span data-i18n-copy>GC content ring</span></label>
               <label
                 ><input id="plasmidTogglePrimers" type="checkbox" checked />
@@ -5955,7 +6026,9 @@ Supported formats:
             <div class="form-group">
               <label id="plasmidTrackOrderTitle" data-i18n-copy>Track order</label>
               <ol id="plasmidTrackOrderList" class="plasmid-track-order" aria-labelledby="plasmidTrackOrderTitle"></ol>
-              <div class="help-text" data-i18n-copy>Listed from the backbone outward. Use the arrows to move a track inward or outward.</div>
+              <div class="help-text" data-i18n-copy>
+                Listed from the backbone outward. Use the arrows to move a track inward or outward.
+              </div>
             </div>
             <div class="form-group">
               <label for="plasmidColorMode" data-i18n-copy>Feature colors</label>
@@ -6608,7 +6681,8 @@ Supported formats:
                     Skip AI tool repeat limits
                   </label>
                   <small class="help-text" data-i18n="settings:system.disableAiSecurityHelp"
-                    >Repeated calls can increase costs. File permissions and required human approvals still apply. Unattended benchmarks cannot approve changes.</small
+                    >Repeated calls can increase costs. File permissions and required human approvals still apply.
+                    Unattended benchmarks cannot approve changes.</small
                   >
                 </div>
               </div>
@@ -6990,7 +7064,13 @@ Supported formats:
               <option value="plans" data-i18n-copy>Saved plans</option>
               <option value="history" data-i18n-copy>History and audit</option>
             </select>
-            <input id="queueSearch" type="search" placeholder="Search operations" aria-label="Search operations" data-i18n-copy-attrs="placeholder aria-label">
+            <input
+              id="queueSearch"
+              type="search"
+              placeholder="Search operations"
+              aria-label="Search operations"
+              data-i18n-copy-attrs="placeholder aria-label"
+            />
             <select id="queueOrigin" aria-label="Origin" data-i18n-copy-attrs="aria-label">
               <option value="" data-i18n-copy>All origins</option>
               <option value="User" data-i18n-copy>User</option>
@@ -7923,7 +8003,8 @@ Supported formats:
                   <label for="maxRepeatedOpenNewViewCalls" data-i18n-copy>Maximum Views per Explicit Request:</label>
                   <input type="number" id="maxRepeatedOpenNewViewCalls" class="input-full" min="1" max="20" step="1" />
                   <small class="help-text" data-i18n-copy
-                    >Maximum open_new_view calls allowed in both one model round and the full user request (1-20).</small
+                    >Maximum open_new_view calls allowed in both one model round and the full user request
+                    (1-20).</small
                   >
                 </div>
                 <div class="form-group">

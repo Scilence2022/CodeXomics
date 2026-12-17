@@ -658,20 +658,49 @@
 }
 
 /* Settings panel button */
-.settings-panel-btn {
+.settings-panel-btn,
+.panel-header-action-btn {
   background: none;
-  border: none;
+  border: 1px solid transparent;
   color: var(--text-secondary);
   cursor: pointer;
   padding: 4px 6px;
   border-radius: var(--radius-sm);
-  transition: all 0.2s;
+  transition: all 0.16s ease;
   font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 
-.settings-panel-btn:hover {
+.settings-panel-btn:hover,
+.panel-header-action-btn:hover:not(:disabled) {
   background: var(--bg-tertiary);
   color: var(--primary-color);
+}
+
+.panel-header-action-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.panel-header-action-btn.active {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(59, 130, 246, 0.35);
+  color: var(--primary-color, #2563eb);
+}
+
+.panel-header-save-btn:not(:disabled) {
+  background: var(--primary-color, #2563eb);
+  border-color: var(--primary-color, #2563eb);
+  color: #ffffff;
+}
+
+.panel-header-save-btn:hover:not(:disabled) {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
 }
 
 /* Gene Details Settings Modal */
