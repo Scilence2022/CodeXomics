@@ -225,16 +225,6 @@ class GeneralSettingsManager {
         console.error('[GeneralSettings] Could not save appearance:', error);
         this.showNotification(window.i18nManager?.t('settings:saveFailed') || 'Failed to save settings.', 'error');
       });
-    document.getElementById('accentColor')?.addEventListener('change', event => {
-      if (this.settings.uiStyle === 'default') {
-        saveAppearance(window.themeManager?.setAppearance({ uiStyle: 'default', accentColor: event.target.value }));
-      }
-    });
-    document.getElementById('resetAccentColor')?.addEventListener('click', () => {
-      if (this.settings.uiStyle === 'default') {
-        saveAppearance(window.themeManager?.setAppearance({ uiStyle: 'default' }));
-      }
-    });
     document.querySelectorAll('.style-preset-card[data-style]').forEach(card => {
       card.addEventListener('click', () => saveAppearance(window.themeManager?.switchStyle(card.dataset.style)));
     });
@@ -860,14 +850,6 @@ class GeneralSettingsManager {
       card.classList.toggle('active', selected);
       card.setAttribute('aria-pressed', String(selected));
     });
-
-    const accentColorInput = document.getElementById('accentColor');
-    if (accentColorInput) {
-      accentColorInput.value = window.themeManager?.getAccentColor() || this.settings.accentColor || '#0891b2';
-      accentColorInput.disabled = styleName !== 'default';
-    }
-    const reset = document.getElementById('resetAccentColor');
-    if (reset) reset.disabled = styleName !== 'default';
   }
 
   /**

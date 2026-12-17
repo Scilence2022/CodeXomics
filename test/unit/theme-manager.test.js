@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ThemeManager from '../../src/renderer/modules/ThemeManager.js';
 import GeneralSettingsManager from '../../src/renderer/modules/GeneralSettingsManager.js';
@@ -76,29 +77,20 @@ describe('ThemeManager', () => {
     expect(apply.mock.calls).toEqual([[{ uiStyle: 'macos' }]]);
   });
 
-  it('keeps accent controls consistent with the currently applied preset', async () => {
-    document.body.innerHTML = `
-      <button class="style-preset-card" data-style="macos"></button>
-      <button class="style-preset-card" data-style="default"></button>
-      <input id="accentColor" type="color">
-      <button id="resetAccentColor"></button>
-    `;
-    window.themeManager = new ThemeManager(null, null);
+  it('marks the selected preset without offering a custom accent', () => {
+    const page = new DOMParser().parseFromString(readFileSync('src/renderer/index.html', 'utf8'), 'text/html');
+    expect(page.querySelector('#accentColor, #resetAccentColor')).toBeNull();
+    const macos = page.querySelector('.style-preset-card[data-style="macos"]');
+    const dynamic = page.querySelector('.style-preset-card[data-style="default"]');
+    document.body.replaceChildren(macos, dynamic);
     const manager = new GeneralSettingsManager(null);
-    await window.themeManager.switchStyle('macos');
     manager.settings.uiStyle = 'macos';
     manager.updateAppearanceControls();
+    expect(macos.getAttribute('aria-pressed')).toBe('true');
 
-    expect(document.querySelector('[data-style="macos"]').getAttribute('aria-pressed')).toBe('true');
-    expect(document.getElementById('accentColor').value).toBe('#0067d9');
-    expect(document.getElementById('accentColor').disabled).toBe(true);
-    expect(document.getElementById('resetAccentColor').disabled).toBe(true);
-
-    await window.themeManager.switchStyle('default');
     manager.settings.uiStyle = 'default';
     manager.updateAppearanceControls();
-    expect(document.getElementById('accentColor').value).toBe('#3b82f6');
-    expect(document.getElementById('accentColor').disabled).toBe(false);
-    delete window.themeManager;
+    expect(macos.getAttribute('aria-pressed')).toBe('false');
+    expect(dynamic.getAttribute('aria-pressed')).toBe('true');
   });
 });

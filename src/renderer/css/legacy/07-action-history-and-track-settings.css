@@ -972,17 +972,6 @@
     min-height: 44px !important;
   }
 
-  .color-picker-group {
-    flex-direction: column !important;
-    align-items: stretch !important;
-    gap: 10px !important;
-  }
-
-  .color-picker-group input[type='color'] {
-    width: 100% !important;
-    height: 44px !important;
-  }
-
   .system-info .info-row {
     flex-direction: column !important;
     align-items: flex-start !important;
