@@ -1400,6 +1400,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         setup: context => this.prepareEditQueue(context, { queued: true }),
         expectedResult: {
           tool_name: 'execute_actions',
+          optionalPreflight: { tool_name: 'get_action_list', parameters: { status: 'pending' } },
           parameters: {
             filename: this.buildFilePath('exported_files/edited_genome_sequence.gbk'),
             auto_save: true,

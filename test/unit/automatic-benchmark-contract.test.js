@@ -361,6 +361,18 @@ describe('benchmark contracts against the current tool registry', () => {
     expect(accepts({ position: 100000, start: 123, end: 456 })).toBe(false);
   });
 
+  it('allows one pending queue check before submitting edits for review', () => {
+    const test = suites.simple.getTests().find(item => item.id === 'edit_auto_07');
+    const check = { tool_name: 'get_action_list', parameters: { status: 'pending' } };
+    const submit = { tool_name: 'execute_actions', parameters: test.expectedResult.parameters };
+    const passes = calls => score(test, calls, 'completion').success;
+    expect(passes([check, submit])).toBe(true);
+    expect(passes([check])).toBe(false);
+    expect(passes([submit, check])).toBe(false);
+    expect(passes([check, submit, submit])).toBe(false);
+    expect(passes([check, { ...submit, parameters: {} }])).toBe(false);
+  });
+
   it('does not turn an unexpected write into a passing call-only contract', () => {
     const test = suites.simple.getTests().find(item => item.id === 'annot_auto_06');
     const remove = { tool_name: 'delete_annotation', parameters: { identifier: 'fakG' } };

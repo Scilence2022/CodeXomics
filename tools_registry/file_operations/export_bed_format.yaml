@@ -45,7 +45,8 @@ parameters:
       default: 'bed6'
     feature_types:
       type: array
-      description: Types of features to include
+      description: >-
+        Defaults to genes only. For all feature types, set feature_types to ["all"] even when exporting the current view.
       items:
         type: string
         enum: ['gene', 'CDS', 'exon', 'tRNA', 'rRNA', 'misc_feature', 'regulatory', 'repeat_region', 'all']

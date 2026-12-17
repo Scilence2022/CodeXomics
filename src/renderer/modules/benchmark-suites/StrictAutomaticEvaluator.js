@@ -1460,9 +1460,15 @@ class StrictAutomaticEvaluator {
           ? eligible.filter(({ call, index: callIndex }) => compare(call, sequenceMatch.expectedIndex, callIndex).match)
           : [];
       const chosenExact = exactCandidates.length > 0 ? exactCandidates : fallbackExactCandidates;
+      // A scoped digest can supersede an initial whole-genome digest. Bind the
+      // gel to the latest successful matching digest before the next ordered step.
+      const useLatestDigest =
+        verifyResultReferences && requireToolOrder && sequenceMatch.expectedTool === 'virtual_digest';
       const successfulCandidate =
         this.completionMode && this.requireExecutionForCompletion
-          ? chosenExact.find(({ call }) => call.executionSuccess === true)
+          ? useLatestDigest
+            ? chosenExact.findLast(({ call }) => call.executionSuccess === true)
+            : chosenExact.find(({ call }) => call.executionSuccess === true)
           : null;
       const actualIndex = (successfulCandidate || chosenExact[0] || pool[0] || candidates[0]).index;
       lastMatched = Math.max(lastMatched, actualIndex);
@@ -1603,6 +1609,19 @@ class StrictAutomaticEvaluator {
           tool_sequence: ['add_task', 'update_task', ...plan.tool_sequence.slice(1)],
           parameters: [{ title }, { id: '{add_task.id}', status, progress }, ...remaining],
           resultAssertions: plan.resultAssertions.map(check => ({ ...check, step: check.step + 1 })),
+        },
+      };
+    }
+    // Keep the preflight in the contract so its schema, arguments and order are checked.
+    const preflight = plan?.optionalPreflight;
+    if (test.assertCallOnly && preflight && calls[0]?.tool_name === preflight.tool_name) {
+      test = {
+        ...test,
+        expectedResult: {
+          ...plan,
+          tool_sequence: [preflight.tool_name, plan.tool_name],
+          parameters: [preflight.parameters, plan.parameters],
+          requireToolOrder: true,
         },
       };
     }
