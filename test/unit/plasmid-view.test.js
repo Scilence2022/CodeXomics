@@ -433,9 +433,11 @@ describe('Plasmid view', () => {
     const beforeZoom = view._clientToSvgPoint(100, 80);
     map.dispatchEvent(wheel);
     expect(wheel.defaultPrevented).toBe(true);
-    expect(el('plasmidZoomReset').textContent).toBe('115%');
+    expect(el('plasmidZoomReset').textContent).toBe('110%');
     expect(view._clientToSvgPoint(100, 80)).toEqual(beforeZoom);
 
+    map.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 20, clientX: 100, clientY: 80 }));
+    expect(view.zoom).toBe(1.08);
     const beforePan = { ...view.pan };
     pointer(el('plasmidMapFeatures').querySelector('path'), 'pointerdown', 100, 80);
     pointer(surface, 'pointermove', 140, 105);
@@ -450,7 +452,7 @@ describe('Plasmid view', () => {
     el('plasmidMapRotateCW').click();
     el('plasmidMapZoomOut').click();
     expect(el('plasmidRotateReset').textContent).toBe('45°');
-    expect(el('plasmidZoomReset').textContent).toBe('90%');
+    expect(el('plasmidZoomReset').textContent).toBe('83%');
     el('plasmidMapReset').click();
     expect(el('plasmidRotateReset').textContent).toBe('0°');
     expect(el('plasmidMapStage').hasAttribute('transform')).toBe(false);

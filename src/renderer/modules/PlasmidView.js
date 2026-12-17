@@ -489,7 +489,11 @@ class PlasmidView {
         event.preventDefault();
         if (this._dragState || this._mapRotate || this._mapPan) return;
         const anchor = this._clientToViewBoxPoint(event.clientX, event.clientY);
-        this.setZoom(this.zoom + (event.deltaY < 0 ? 0.15 : -0.15), anchor);
+        // Scale fine trackpad input and cap a wheel notch at ten percentage points.
+        const unit =
+          event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 32 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 100 : 1;
+        const step = Math.min(0.1, Math.max(0.01, (Math.abs(event.deltaY) * unit) / 1000));
+        this.setZoom(this.zoom - Math.sign(event.deltaY) * step, anchor);
       },
       { passive: false }
     );
