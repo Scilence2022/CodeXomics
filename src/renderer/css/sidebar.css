@@ -1189,3 +1189,83 @@ body.no-genome-loaded .sidebar-rail {
 #sidebar .sidebar-section.section-collapsed > :not(.section-header) {
   display: none !important;
 }
+
+/* Add Feature Sidebar Panel */
+.add-feature-panel-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.add-feature-panel-form .form-group {
+  margin-bottom: 0;
+}
+
+.add-feature-panel-form .form-group label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+
+.add-feature-panel-form .select,
+.add-feature-panel-form .input-full,
+.add-feature-panel-form textarea.input-full {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font-size: 13px;
+}
+
+.add-feature-panel-form textarea.input-full {
+  resize: vertical;
+  min-height: 68px;
+}
+
+.add-feature-coords-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.add-feature-panel-form .selection-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid color-mix(in srgb, var(--primary-color, #3b82f6) 35%, var(--border-color));
+  background: color-mix(in srgb, var(--primary-color, #3b82f6) 10%, var(--bg-primary));
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.add-feature-panel-form .selection-info i {
+  color: var(--primary-color, #3b82f6);
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.add-feature-panel-form .help-text {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--text-muted, var(--text-secondary));
+  line-height: 1.4;
+}
+
+.add-feature-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--panel-divider-color, var(--border-color));
+}
+
+.add-feature-panel-actions .btn {
+  flex: 1 1 0;
+  justify-content: center;
+}

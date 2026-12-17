@@ -208,7 +208,6 @@ class ModalDragManager {
       '#blastResultsModal',
       '#searchModal',
       '#gotoModal',
-      '#addFeatureModal',
       '#generalSettingsModal',
       '#externalToolsModal',
       '#actionListModal',

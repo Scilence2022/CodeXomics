@@ -1020,6 +1020,17 @@
             >
               <i class="fas fa-circle-info"></i>
             </button>
+            <button
+              class="sidebar-rail-btn"
+              data-view="addFeature"
+              role="tab"
+              data-tooltip="Add Feature: create a new annotation feature"
+              data-i18n-tooltip="common:workspace.addFeatureHelp"
+              aria-label="Add Feature"
+              data-i18n-aria-label="common:workspace.addFeature"
+            >
+              <i class="fas fa-plus-circle"></i>
+            </button>
           </nav>
           <button
             type="button"
@@ -2001,6 +2012,106 @@
               <p data-i18n-copy>All info panels are hidden.</p>
             </div>
             <div class="sidebar-view-restore" hidden></div>
+          </div>
+
+          <div
+            class="sidebar-view"
+            data-view="addFeature"
+            id="sidebarViewAddFeature"
+            role="tabpanel"
+            aria-label="Add Feature"
+            data-i18n-aria-label="common:workspace.addFeature"
+          >
+            <div class="sidebar-view-title" data-i18n="common:workspace.addFeature">Add Feature</div>
+            <div class="sidebar-section" id="addFeatureSection" data-window-scoped="true">
+              <div class="section-header">
+                <h3 id="addFeaturePanelTitle" data-i18n-copy>Add Feature</h3>
+              </div>
+              <form id="addFeatureForm" class="add-feature-panel-form">
+                <div class="form-group" id="sequenceSelectionInfo" style="display: none">
+                  <div class="selection-info">
+                    <i class="fas fa-info-circle"></i>
+                    <span id="selectionText" data-i18n-copy>Using selected sequence region</span>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="featureType" data-i18n-copy>Feature Type:</label>
+                  <select id="featureType" class="select">
+                    <option value="gene" data-i18n-copy>Gene</option>
+                    <option value="CDS" data-i18n-copy>CDS (Coding Sequence)</option>
+                    <option value="mRNA">mRNA</option>
+                    <option value="rRNA" data-i18n-copy>rRNA (Ribosomal RNA)</option>
+                    <option value="tRNA" data-i18n-copy>tRNA (Transfer RNA)</option>
+                    <option value="promoter" data-i18n-copy>Promoter</option>
+                    <option value="terminator" data-i18n-copy>Terminator</option>
+                    <option value="regulatory" data-i18n-copy>Regulatory Element</option>
+                    <option value="misc_feature" data-i18n-copy>Miscellaneous Feature</option>
+                    <option value="repeat_region" data-i18n="common:workspace.repeatRegion">Repeat Region</option>
+                    <option value="comment" data-i18n-copy>Comment/Note</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="featureName" data-i18n-copy>Name/Label:</label>
+                  <input
+                    type="text"
+                    id="featureName"
+                    placeholder="Enter feature name..."
+                    class="input-full"
+                    data-i18n-copy-attrs="placeholder"
+                  />
+                </div>
+                <div class="form-group">
+                  <label for="featureChromosome" data-i18n-copy>Chromosome:</label>
+                  <select id="featureChromosome" class="select"></select>
+                </div>
+                <div class="add-feature-coords-row">
+                  <div class="form-group">
+                    <label for="featureStart" data-i18n-copy>Start Position:</label>
+                    <input type="number" id="featureStart" min="1" class="input-full" />
+                  </div>
+                  <div class="form-group">
+                    <label for="featureEnd" data-i18n-copy>End Position:</label>
+                    <input type="number" id="featureEnd" min="1" class="input-full" />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="featureStrand" data-i18n-copy>Strand:</label>
+                  <select id="featureStrand" class="select">
+                    <option value="1" data-i18n-copy>Forward (+)</option>
+                    <option value="-1" data-i18n-copy>Reverse (-)</option>
+                    <option value="0" data-i18n-copy>Both/Unknown</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="featureDescription" data-i18n-copy>Description (optional):</label>
+                  <textarea
+                    id="featureDescription"
+                    placeholder="Enter feature description..."
+                    class="input-full"
+                    rows="3"
+                    data-i18n-copy-attrs="placeholder"
+                  ></textarea>
+                </div>
+                <div class="form-group" id="primerSequenceGroup" style="display: none">
+                  <label for="primerOligoSequence" data-i18n-copy>Primer Sequence (optional):</label>
+                  <input
+                    type="text"
+                    id="primerOligoSequence"
+                    placeholder="Enter primer oligo sequence..."
+                    class="input-full"
+                    data-i18n-copy-attrs="placeholder"
+                  />
+                  <div class="help-text" data-i18n-copy>
+                    Leave blank to use the genomic binding window. Enter a sequence here when the primer contains
+                    intentional base differences.
+                  </div>
+                </div>
+                <div class="add-feature-panel-actions">
+                  <button type="submit" id="addFeatureBtn" class="btn btn-primary" data-i18n-copy>Add Feature</button>
+                  <button type="button" id="cancelAddFeatureBtn" class="btn btn-secondary" data-i18n-copy>Cancel</button>
+                </div>
+              </form>
+            </div>
           </div>
         </aside>
 
@@ -3391,98 +3502,6 @@
         </div>
         <div class="modal-footer">
           <button id="modalGotoBtn" class="btn btn-primary" data-i18n="common:workspace.go">Go</button>
-          <button class="btn modal-close" data-i18n-copy>Cancel</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Add Feature Modal -->
-    <div id="addFeatureModal" class="modal">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h3 id="addFeatureModalTitle" data-i18n-copy>Add Feature</h3>
-          <button class="modal-close">&times;</button>
-        </div>
-        <div class="modal-body">
-          <div class="form-group">
-            <label for="featureType" data-i18n-copy>Feature Type:</label>
-            <select id="featureType" class="select">
-              <option value="gene" data-i18n-copy>Gene</option>
-              <option value="CDS" data-i18n-copy>CDS (Coding Sequence)</option>
-              <option value="mRNA">mRNA</option>
-              <option value="rRNA" data-i18n-copy>rRNA (Ribosomal RNA)</option>
-              <option value="tRNA" data-i18n-copy>tRNA (Transfer RNA)</option>
-              <option value="promoter" data-i18n-copy>Promoter</option>
-              <option value="terminator" data-i18n-copy>Terminator</option>
-              <option value="regulatory" data-i18n-copy>Regulatory Element</option>
-              <option value="misc_feature" data-i18n-copy>Miscellaneous Feature</option>
-              <option value="repeat_region" data-i18n="common:workspace.repeatRegion">Repeat Region</option>
-              <option value="comment" data-i18n-copy>Comment/Note</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="featureName" data-i18n-copy>Name/Label:</label>
-            <input
-              type="text"
-              id="featureName"
-              placeholder="Enter feature name..."
-              class="input-full"
-              data-i18n-copy-attrs="placeholder"
-            />
-          </div>
-          <div class="form-group">
-            <label for="featureChromosome" data-i18n-copy>Chromosome:</label>
-            <select id="featureChromosome" class="select"></select>
-          </div>
-          <div class="form-group">
-            <label for="featureStart" data-i18n-copy>Start Position:</label>
-            <input type="number" id="featureStart" min="1" class="input-full" />
-          </div>
-          <div class="form-group">
-            <label for="featureEnd" data-i18n-copy>End Position:</label>
-            <input type="number" id="featureEnd" min="1" class="input-full" />
-          </div>
-          <div class="form-group">
-            <label for="featureStrand" data-i18n-copy>Strand:</label>
-            <select id="featureStrand" class="select">
-              <option value="1" data-i18n-copy>Forward (+)</option>
-              <option value="-1" data-i18n-copy>Reverse (-)</option>
-              <option value="0" data-i18n-copy>Both/Unknown</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="featureDescription" data-i18n-copy>Description (optional):</label>
-            <textarea
-              id="featureDescription"
-              placeholder="Enter feature description..."
-              class="input-full"
-              rows="3"
-              data-i18n-copy-attrs="placeholder"
-            ></textarea>
-          </div>
-          <div class="form-group" id="primerSequenceGroup" style="display: none">
-            <label for="primerOligoSequence" data-i18n-copy>Primer Sequence (optional):</label>
-            <input
-              type="text"
-              id="primerOligoSequence"
-              placeholder="Enter primer oligo sequence..."
-              class="input-full"
-              data-i18n-copy-attrs="placeholder"
-            />
-            <div class="help-text" data-i18n-copy>
-              Leave blank to use the genomic binding window. Enter a sequence here when the primer contains intentional
-              base differences.
-            </div>
-          </div>
-          <div class="form-group" id="sequenceSelectionInfo" style="display: none">
-            <div class="selection-info">
-              <i class="fas fa-info-circle"></i>
-              <span id="selectionText" data-i18n-copy>Using selected sequence region</span>
-            </div>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button id="addFeatureBtn" class="btn btn-primary" data-i18n-copy>Add Feature</button>
           <button class="btn modal-close" data-i18n-copy>Cancel</button>
         </div>
       </div>
