@@ -316,8 +316,13 @@ class CloningOperations {
     const template = ctx.sequence;
     const fHits = CloningOperations.findPrimerSites(forward, template, { circular });
     const rHits = CloningOperations.findPrimerSites(reverse, template, { circular });
-    if (!fHits.length) throw new Error('The forward primer does not bind this record (its exact 3′ end was not found).');
-    if (!rHits.length) throw new Error('The reverse primer does not bind this record (its exact 3′ end was not found).');
+    if (!fHits.length || !rHits.length) {
+      const missing =
+        !fHits.length && !rHits.length ? 'either primer' : !fHits.length ? 'the forward primer' : 'the reverse primer';
+      throw new Error(
+        `PCR simulation found no exact 3′ match for ${missing}. Primer Details can show predicted binding even when this check fails.`
+      );
+    }
     const f = fHits[0];
     const candidates = rHits
       .map(site => ({ site, gap: (site.start - f.start + template.length) % template.length }))

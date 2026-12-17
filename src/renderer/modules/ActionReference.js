@@ -88,7 +88,7 @@ const actionSimulations = new Map([
     'pcr',
     {
       label: 'Simulate PCR',
-      help: 'Finds 3′-anchored binding sites on the current record, carries 5′ primer tails, and produces a linear amplicon.',
+      help: 'PCR simulation requires an exact 3′ match and does not use the binding estimates in Primer Details. The linear product includes 5′ primer tails.',
       pairPicker: { fields: ['forward', 'reverse'] },
       fields: [
         { name: 'forward', type: 'text', label: 'Forward primer (5′→3′)', placeholder: 'At least 12 nt', picker: 'primer' },

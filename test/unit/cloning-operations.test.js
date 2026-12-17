@@ -124,10 +124,14 @@ describe('PCR simulation', () => {
     expect(product.summary.join(' ')).toMatch(/181\.\.200,1\.\.30/);
   });
 
-  it('reports missing binding sites', () => {
-    expect(() =>
-      CloningOperations.pcr({ forward: 'ACGTACGTACGT', reverse: template.slice(20, 40) }, { sequence: template, topology: 'linear' })
-    ).toThrow(/does not bind/);
+  it.each([
+    ['the forward primer', 'ACGTACGTACGT', template.slice(20, 40)],
+    ['the reverse primer', template.slice(20, 40), 'ACGTACGTACGT'],
+    ['either primer', 'ACGTACGTACGT', 'ACGTACGTACGT'],
+  ])('distinguishes a failed exact match for %s from a binding prediction', (label, forward, reverse) => {
+    expect(() => CloningOperations.pcr({ forward, reverse }, { sequence: template, topology: 'linear' })).toThrow(
+      `PCR simulation found no exact 3′ match for ${label}. Primer Details can show predicted binding even when this check fails.`
+    );
   });
 });
 
