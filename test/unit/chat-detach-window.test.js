@@ -127,7 +127,11 @@ function createWorkspaceHostHarness() {
       if (prevented) return;
       this.destroyed = true;
       this.webContents.close();
-      this.emit('closed');
+      if (this.options?.asyncClosed) {
+        queueMicrotask(() => this.emit('closed'));
+      } else {
+        this.emit('closed');
+      }
     }
   }
 
@@ -159,7 +163,7 @@ function createWorkspaceHostHarness() {
 }
 
 describe('Workspace ChatBox pop-out and dock-back (main process)', () => {
-  it('pops out ChatBox into an independent BrowserWindow without recreating chatView, then docks it back', () => {
+  it('pops out ChatBox into an independent BrowserWindow without recreating chatView, then docks it back', async () => {
     const { hosts } = createWorkspaceHostHarness();
     const genomeHandle = hosts.createGenomeView({ windowId: 'win_1' });
     const workspace = hosts.getWorkspaceForWindowId('win_1');
@@ -186,12 +190,16 @@ describe('Workspace ChatBox pop-out and dock-back (main process)', () => {
     const detachedWin = workspace.chatWindow;
 
     // Dock back into workspace
+    detachedWin.options.asyncClosed = true;
     const dockRes = hosts.toggleWorkspaceChatDetached(workspace);
     expect(dockRes).toMatchObject({ success: true, chatVisible: true, chatDetached: false });
+    await Promise.resolve();
     expect(workspace.chatDetached).toBe(false);
+    expect(workspace.chatVisible).toBe(true);
     expect(workspace.chatWindow).toBeNull();
     expect(detachedWin.isDestroyed()).toBe(true);
     expect(workspace.chatView).toBe(originalChatView);
+    expect(originalChatView.visible).toBe(true);
     expect(originalChatView.webContents.isDestroyed()).toBe(false);
     expect(workspace.window.contentView.children.has(originalChatView)).toBe(true);
     expect(genomeHandle.view.getBounds().width).toBeLessThan(1400);
