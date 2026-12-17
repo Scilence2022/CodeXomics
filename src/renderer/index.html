@@ -1011,17 +1011,6 @@
             </button>
             <button
               class="sidebar-rail-btn"
-              data-view="info"
-              role="tab"
-              data-tooltip="Info: file information and statistics"
-              data-i18n-tooltip="common:workspace.infoHelp"
-              aria-label="Info"
-              data-i18n-aria-label="common:workspace.info"
-            >
-              <i class="fas fa-circle-info"></i>
-            </button>
-            <button
-              class="sidebar-rail-btn"
               data-view="addFeature"
               role="tab"
               data-tooltip="Add Feature: create a new annotation feature"
@@ -1056,6 +1045,20 @@
           >
             <i class="fas fa-arrow-right" aria-hidden="true"></i>
           </button>
+          <div class="sidebar-rail-info" role="tablist" aria-label="Info" data-i18n-aria-label="common:workspace.info">
+            <button
+              type="button"
+              class="sidebar-rail-btn"
+              data-view="info"
+              role="tab"
+              aria-label="Info"
+              data-i18n-aria-label="common:workspace.info"
+              data-tooltip="Info: file information and statistics"
+              data-i18n-tooltip="common:workspace.infoHelp"
+            >
+              <i class="fas fa-circle-info" aria-hidden="true"></i>
+            </button>
+          </div>
         </div>
 
         <aside class="sidebar collapsed" id="sidebar">

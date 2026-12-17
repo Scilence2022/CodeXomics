@@ -926,6 +926,10 @@ body.no-genome-loaded .sidebar-rail {
   gap: 4px;
 }
 
+.sidebar-rail-info {
+  margin-top: auto;
+}
+
 .sidebar-rail-btn {
   position: relative;
   width: 32px;
