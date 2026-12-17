@@ -503,7 +503,7 @@ class PrimerLibraryUI {
       titleEl.textContent = `${primer ? 'Edit' : 'Add'} primer${chrLabel ? ` in ${chrLabel}` : ''}`;
     }
     root.querySelector('[data-role="f-id"]').value = primer?.id || '';
-    root.querySelector('[data-role="f-name"]').value = primer?.name || '';
+    root.querySelector('[data-role="f-name"]').value = primer?.name || (primer ? '' : this._defaultPrimerName());
     root.querySelector('[data-role="f-seq"]').value = seq;
     root.querySelector('[data-role="f-tail"]').value = primer?.fivePrimeTail || '';
     root.querySelector('[data-role="f-tags"]').value = (primer?.tags || []).join(', ');
@@ -862,6 +862,19 @@ class PrimerLibraryUI {
 
   _genomeLabel() {
     return this.gb?.currentFile?.name || this.gb?.fileManager?.currentFileInfo?.name || this.currentChromosome || '';
+  }
+
+  _defaultPrimerName() {
+    const taken = new Set(
+      (this.manager?.listPrimers?.() || []).map(primer =>
+        String(primer?.name || '')
+          .trim()
+          .toLowerCase()
+      )
+    );
+    let n = 1;
+    while (taken.has(`primer_${n}`)) n += 1;
+    return `primer_${n}`;
   }
 
   async _saveEdit(root = document.getElementById(this.editId), { onSaved } = {}) {
