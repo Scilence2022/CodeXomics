@@ -162,28 +162,103 @@ describe('PrimerDetailsPanel.render', () => {
     expect(genomeBrowser.showNotification).toHaveBeenCalledWith('Could not copy sequence: denied', 'error');
   });
 
-  it('opens the stored primer for the rendered binding site', () => {
+  it('opens the inline editor inside Primer Details for the rendered binding site', () => {
     vi.useFakeTimers();
     const site = renderableSite({ primerId: 'primer_1', fivePrimePhosphate: true });
     const storedPrimer = {
       id: 'primer_1',
       name: 'Saved primer',
       sequence: site.sequence,
+      fivePrimeTail: TAIL,
+      tags: ['cloning', 'qPCR'],
+      notes: 'original note',
+      color: '#1d4ed8',
       fivePrimePhosphate: true,
     };
-    genomeBrowser.primerManager = { getPrimer: vi.fn(() => storedPrimer), normalizeSequence: value => value };
+    genomeBrowser.primerManager = {
+      getPrimer: vi.fn(() => storedPrimer),
+      normalizeSequence: value => String(value || '').toUpperCase().replace(/[^ATCGN]/g, ''),
+    };
+    genomeBrowser.primerLibraryUI = new PrimerLibraryUI(genomeBrowser);
+    new PrimerDetailsPanel(genomeBrowser).render(container, site);
+
+    const editBtn = container.querySelector('.primer-edit-btn');
+    editBtn.click();
+
+    expect(genomeBrowser.primerManager.getPrimer).toHaveBeenCalledWith('primer_1');
+    expect(document.getElementById('primerEditModal')).toBeNull();
+    const host = container.querySelector('[data-role="inline-editor"]');
+    expect(host.hidden).toBe(false);
+    expect(editBtn.getAttribute('aria-expanded')).toBe('true');
+    const editor = host.querySelector('.primer-inline-editor');
+    expect(editor).toBeTruthy();
+    expect(editor.querySelector('[data-role="f-id"]').value).toBe('primer_1');
+    expect(editor.querySelector('[data-role="f-name"]').value).toBe('Saved primer');
+    expect(editor.querySelector('[data-role="f-tail"]').value).toBe(TAIL);
+    expect(editor.querySelector('[data-role="f-tags"]').value).toBe('cloning, qPCR');
+    expect(editor.querySelector('[data-role="f-notes"]').value).toBe('original note');
+    expect(editor.querySelector('[data-role="f-color"]').value).toBe('#1d4ed8');
+    expect(editor.querySelector('[data-role="f-phos"]').checked).toBe(true);
+    expect(container.querySelector('.primer-phosphate-badge').textContent).toBe('P');
+    expect(editor.querySelector('.primer-phosphate-badge').textContent).toBe('P');
+
+    // Clicking Cancel closes the inline editor
+    editor.querySelector('[data-action="edit-cancel"]').click();
+    expect(host.hidden).toBe(true);
+    expect(editBtn.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('supports reverse complement and saving changes directly from the inline editor', async () => {
+    const site = renderableSite({ primerId: 'primer_1' });
+    const storedPrimer = {
+      id: 'primer_1',
+      name: 'bla_Rev',
+      sequence: ANNEAL,
+      fivePrimeTail: '',
+      tags: ['pcr'],
+      notes: 'initial',
+      color: '#1d4ed8',
+      fivePrimePhosphate: false,
+    };
+    const updatedPrimer = { ...storedPrimer, name: 'bla_Rev_v2' };
+    genomeBrowser.primerManager = {
+      getPrimer: vi.fn(() => storedPrimer),
+      updatePrimer: vi.fn(async () => updatedPrimer),
+      normalizeSequence: value => String(value || '').toUpperCase().replace(/[^ATCGN]/g, ''),
+      reverseComplement: seq => PrimerDetailsPanel.reverseComplement(seq),
+    };
+    genomeBrowser.refreshSelectedPrimer = vi.fn();
     genomeBrowser.primerLibraryUI = new PrimerLibraryUI(genomeBrowser);
     new PrimerDetailsPanel(genomeBrowser).render(container, site);
 
     container.querySelector('.primer-edit-btn').click();
+    const editor = container.querySelector('.primer-inline-editor');
 
-    expect(genomeBrowser.primerManager.getPrimer).toHaveBeenCalledWith('primer_1');
-    const modal = document.getElementById('primerEditModal');
-    expect(modal.classList.contains('show')).toBe(true);
-    expect(modal.querySelector('[data-role="f-id"]').value).toBe('primer_1');
-    expect(modal.querySelector('[data-role="f-name"]').value).toBe('Saved primer');
-    expect(container.querySelector('.primer-phosphate-badge').textContent).toBe('P');
-    expect(modal.querySelector('.primer-phosphate-badge').textContent).toBe('P');
+    // Reverse complement updates sequence input
+    editor.querySelector('[data-action="edit-revcomp"]').click();
+    const rcSeq = PrimerDetailsPanel.reverseComplement(ANNEAL);
+    expect(editor.querySelector('[data-role="f-seq"]').value).toBe(rcSeq);
+
+    // Edit fields and save
+    editor.querySelector('[data-role="f-name"]').value = 'bla_Rev_v2';
+    editor.querySelector('[data-role="f-tags"]').value = 'cloning, seq';
+    editor.querySelector('[data-role="f-notes"]').value = 'updated note';
+    editor.querySelector('[data-role="f-phos"]').checked = true;
+    editor.querySelector('[data-action="edit-save"]').click();
+
+    await vi.waitFor(() => {
+      expect(genomeBrowser.primerManager.updatePrimer).toHaveBeenCalledWith('primer_1', {
+        name: 'bla_Rev_v2',
+        sequence: rcSeq,
+        fivePrimeTail: '',
+        color: '#1d4ed8',
+        fivePrimePhosphate: true,
+        tags: ['cloning', 'seq'],
+        notes: 'updated note',
+      });
+    });
+    expect(genomeBrowser.refreshSelectedPrimer).toHaveBeenCalledWith(updatedPrimer);
+    expect(container.querySelector('[data-role="inline-editor"]').hidden).toBe(true);
   });
 
   it('lists saved binding sites on the inspected chromosome and navigates to them', () => {
@@ -206,13 +281,14 @@ describe('PrimerDetailsPanel.render', () => {
     );
   });
 
-  it('reports a missing primer without opening the add dialog', () => {
+  it('reports a missing primer without opening the inline editor or add dialog', () => {
     genomeBrowser.primerManager = { getPrimer: vi.fn(() => null) };
     genomeBrowser.primerLibraryUI = new PrimerLibraryUI(genomeBrowser);
     new PrimerDetailsPanel(genomeBrowser).render(container, renderableSite({ primerId: 'missing' }));
 
     container.querySelector('.primer-edit-btn').click();
 
+    expect(container.querySelector('[data-role="inline-editor"]').hidden).toBe(true);
     expect(document.getElementById('primerEditModal')).toBeNull();
     expect(genomeBrowser.showNotification).toHaveBeenCalledWith('This primer is unavailable in the library', 'error');
   });

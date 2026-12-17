@@ -428,11 +428,197 @@ class PrimerLibraryUI {
     this.refresh();
   }
 
-  // --- Add / edit dialog ---------------------------------------------------
+  // --- Add / edit dialog & inline editor -----------------------------------
 
   openEditForSite(site) {
     const primerId = site?.primerId || site?.sourcePrimer?.id || site?.id;
     return Boolean(primerId && this.openEdit(primerId));
+  }
+
+  _editorFormHtml() {
+    return `
+      <input type="hidden" data-role="f-id" />
+
+      <div class="primer-edit-top">
+        <div class="form-group primer-edit-name">
+          <label>Name</label>
+          <input type="text" class="input-full" data-role="f-name" placeholder="e.g. lacZ_F" />
+        </div>
+        <div class="primer-edit-stats" data-role="edit-stats">—</div>
+        <div class="form-group primer-edit-color">
+          <label>Color</label>
+          <input type="color" data-role="f-color" value="#a21caf" />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Sequence (5'→3')</label>
+        <div class="primer-seq-view" data-role="seq-view">
+          <span class="primer-seq-end">5'</span>
+          <span class="primer-seq-bases" data-role="seq-bases"></span>
+          <span class="primer-seq-end">3'</span>
+        </div>
+        <input type="text" class="input-full primer-seq-input" data-role="f-seq" spellcheck="false"
+          placeholder="ATGC… (the oligo as ordered, 5'→3')" />
+      </div>
+
+      <div class="primer-edit-actions-row">
+        <label class="primer-edit-check"><input type="checkbox" data-role="f-phos" /> 5' Phosphorylated</label>
+        <button type="button" class="btn btn-secondary btn-sm" data-action="edit-revcomp" title="Reverse complement the sequence">
+          <i class="fas fa-exchange-alt"></i> Reverse complement
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" data-action="edit-use-selection" title="Fill from the current genome selection">
+          <i class="fas fa-i-cursor"></i> Use selection
+        </button>
+      </div>
+
+      <div class="primer-edit-grid">
+        <div class="form-group">
+          <label>5' tail (optional)</label>
+          <input type="text" class="input-full" data-role="f-tail" spellcheck="false"
+            placeholder="non-templated 5' extension (shown red), e.g. a restriction site" />
+        </div>
+        <div class="form-group">
+          <label>Tags (comma-separated)</label>
+          <input type="text" class="input-full" data-role="f-tags" placeholder="cloning, qPCR" />
+        </div>
+      </div>
+
+      <div class="form-group"><label>Description / notes</label><textarea class="input-full" rows="2" data-role="f-notes"></textarea></div>
+
+      <div class="primer-binding-preview" data-role="binding-preview"></div>
+
+      <div class="help-text">Binding sites are predicted in real time on the current chromosome. Saving stores only the oligo — the genome file is never modified.</div>`;
+  }
+
+  _populateEditorFields(root, primer) {
+    // When adding a new primer, auto-fill the sequence from an active genome
+    // selection (a dragged sequence range or a clicked gene) so the user does not
+    // have to retype it. Existing primers always show their stored sequence.
+    const seq = primer?.sequence || (primer ? '' : this._selectionSequence()) || '';
+
+    const chrLabel = this._genomeLabel();
+    const titleEl = root.querySelector('[data-role="edit-title"]');
+    if (titleEl) {
+      titleEl.textContent = `${primer ? 'Edit' : 'Add'} primer${chrLabel ? ` in ${chrLabel}` : ''}`;
+    }
+    root.querySelector('[data-role="f-id"]').value = primer?.id || '';
+    root.querySelector('[data-role="f-name"]').value = primer?.name || '';
+    root.querySelector('[data-role="f-seq"]').value = seq;
+    root.querySelector('[data-role="f-tail"]').value = primer?.fivePrimeTail || '';
+    root.querySelector('[data-role="f-tags"]').value = (primer?.tags || []).join(', ');
+    root.querySelector('[data-role="f-notes"]').value = primer?.notes || '';
+    root.querySelector('[data-role="f-color"]').value = primer?.color || '#a21caf';
+    root.querySelector('[data-role="f-phos"]').checked = Boolean(primer?.fivePrimePhosphate);
+
+    root._editGenome = this.gb.currentSequence;
+    root._editFilePath = this.manager.getCurrentFilePath?.();
+
+    this._refreshEditPreview(root);
+    return seq;
+  }
+
+  _bindEditorEvents(root, { onCancel, onSaved } = {}) {
+    this._bindSiteNavigation(root.querySelector('[data-role="binding-preview"]'));
+
+    root.addEventListener('click', e => {
+      const action = e.target.closest('[data-action]')?.getAttribute('data-action');
+      if (action === 'edit-cancel') {
+        clearTimeout(root._previewTimer);
+        onCancel?.();
+      } else if (action === 'edit-save') {
+        if (this.savingEdit) return;
+        this.savingEdit = true;
+        this._saveEdit(root, { onSaved })
+          .catch(error => this.gb.showNotification?.(error.message, 'error'))
+          .finally(() => {
+            this.savingEdit = false;
+          });
+      } else if (action === 'edit-revcomp') {
+        this._reverseComplementField(root);
+      } else if (action === 'edit-use-selection') {
+        this._fillFromSelection(root);
+      }
+    });
+
+    // Live updates as the sequence or tail changes.
+    const onSeqInput = () => this._refreshEditPreview(root);
+    root.querySelector('[data-role="f-seq"]').addEventListener('input', onSeqInput);
+    root.querySelector('[data-role="f-tail"]').addEventListener('input', onSeqInput);
+    root.querySelector('[data-role="f-phos"]').addEventListener('change', onSeqInput);
+  }
+
+  /**
+   * Mount an inline Edit Primer form inside `host` (used by PrimerDetailsPanel).
+   * Returns a cleanup handle `{ close }` or `null` if the primer is not in the library.
+   */
+  mountInlineEditor(host, siteOrPrimerId, { onClose, onSaved } = {}) {
+    if (!host || !this.manager) return null;
+    const primerId =
+      typeof siteOrPrimerId === 'string'
+        ? siteOrPrimerId
+        : siteOrPrimerId?.primerId || siteOrPrimerId?.sourcePrimer?.id || siteOrPrimerId?.id;
+    const primer = primerId ? this.manager.getPrimer(primerId) : null;
+    if (!primer) return null;
+
+    if (host._primerEditorCleanup) {
+      host._primerEditorCleanup();
+    }
+
+    const editor = document.createElement('div');
+    editor.className = 'primer-inline-editor';
+    editor.setAttribute('role', 'region');
+    editor.setAttribute('aria-label', 'Edit primer');
+    editor.innerHTML = `
+      <div class="primer-inline-editor-header">
+        <span class="primer-inline-editor-title" data-role="edit-title">Edit primer</span>
+        <button type="button" class="primer-inline-editor-close" data-action="edit-cancel" title="Close editor" aria-label="Close editor">&times;</button>
+      </div>
+      <div class="primer-inline-editor-body">
+        ${this._editorFormHtml()}
+      </div>
+      <div class="primer-inline-editor-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-action="edit-cancel">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" data-action="edit-save">Save</button>
+      </div>`;
+
+    host.innerHTML = '';
+    host.appendChild(editor);
+
+    const close = () => {
+      clearTimeout(editor._previewTimer);
+      if (host._primerEditorCleanup === cleanup) {
+        host._primerEditorCleanup = null;
+      }
+      onClose?.();
+    };
+    const cleanup = () => {
+      clearTimeout(editor._previewTimer);
+    };
+    host._primerEditorCleanup = cleanup;
+
+    this._bindEditorEvents(editor, {
+      onCancel: close,
+      onSaved: updated => {
+        clearTimeout(editor._previewTimer);
+        if (host._primerEditorCleanup === cleanup) {
+          host._primerEditorCleanup = null;
+        }
+        onSaved?.(updated);
+      },
+    });
+
+    editor.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        close();
+      }
+    });
+
+    const seq = this._populateEditorFields(editor, primer);
+    const focusEl = seq ? editor.querySelector('[data-role="f-name"]') : editor.querySelector('[data-role="f-seq"]');
+    setTimeout(() => focusEl?.focus(), 0);
+    return { close, element: editor };
   }
 
   openEdit(primerId) {
@@ -445,24 +631,7 @@ class PrimerLibraryUI {
     this._ensureEditModal();
     const modal = document.getElementById(this.editId);
 
-    // When adding a new primer, auto-fill the sequence from an active genome
-    // selection (a dragged sequence range or a clicked gene) so the user does not
-    // have to retype it. Existing primers always show their stored sequence.
-    const seq = primer?.sequence || (primer ? '' : this._selectionSequence()) || '';
-
-    const chrLabel = this._genomeLabel();
-    modal.querySelector('[data-role="edit-title"]').textContent =
-      `${primer ? 'Edit' : 'Add'} primer${chrLabel ? ` in ${chrLabel}` : ''}`;
-    modal.querySelector('[data-role="f-id"]').value = primer?.id || '';
-    modal.querySelector('[data-role="f-name"]').value = primer?.name || '';
-    modal.querySelector('[data-role="f-seq"]').value = seq;
-    modal.querySelector('[data-role="f-tail"]').value = primer?.fivePrimeTail || '';
-    modal.querySelector('[data-role="f-tags"]').value = (primer?.tags || []).join(', ');
-    modal.querySelector('[data-role="f-notes"]').value = primer?.notes || '';
-    modal.querySelector('[data-role="f-color"]').value = primer?.color || '#a21caf';
-    modal.querySelector('[data-role="f-phos"]').checked = Boolean(primer?.fivePrimePhosphate);
-
-    this._refreshEditPreview();
+    const seq = this._populateEditorFields(modal, primer);
     modal.classList.add('show');
     window.modalDragManager?.raiseFloatingWindow(modal);
     // Focus the name when a sequence is already present, otherwise the sequence.
@@ -485,58 +654,7 @@ class PrimerLibraryUI {
           <div class="modal-controls"><button class="modal-close" data-action="edit-cancel">&times;</button></div>
         </div>
         <div class="modal-body">
-          <input type="hidden" data-role="f-id" />
-
-          <div class="primer-edit-top">
-            <div class="form-group primer-edit-name">
-              <label>Name</label>
-              <input type="text" class="input-full" data-role="f-name" placeholder="e.g. lacZ_F" />
-            </div>
-            <div class="primer-edit-stats" data-role="edit-stats">—</div>
-            <div class="form-group primer-edit-color">
-              <label>Color</label>
-              <input type="color" data-role="f-color" value="#a21caf" />
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label>Sequence (5'→3')</label>
-            <div class="primer-seq-view" data-role="seq-view">
-              <span class="primer-seq-end">5'</span>
-              <span class="primer-seq-bases" data-role="seq-bases"></span>
-              <span class="primer-seq-end">3'</span>
-            </div>
-            <input type="text" class="input-full primer-seq-input" data-role="f-seq" spellcheck="false"
-              placeholder="ATGC… (the oligo as ordered, 5'→3')" />
-          </div>
-
-          <div class="primer-edit-actions-row">
-            <label class="primer-edit-check"><input type="checkbox" data-role="f-phos" /> 5' Phosphorylated</label>
-            <button type="button" class="btn btn-secondary btn-sm" data-action="edit-revcomp" title="Reverse complement the sequence">
-              <i class="fas fa-exchange-alt"></i> Reverse complement
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" data-action="edit-use-selection" title="Fill from the current genome selection">
-              <i class="fas fa-i-cursor"></i> Use selection
-            </button>
-          </div>
-
-          <div class="primer-edit-grid">
-            <div class="form-group">
-              <label>5' tail (optional)</label>
-              <input type="text" class="input-full" data-role="f-tail" spellcheck="false"
-                placeholder="non-templated 5' extension (shown red), e.g. a restriction site" />
-            </div>
-            <div class="form-group">
-              <label>Tags (comma-separated)</label>
-              <input type="text" class="input-full" data-role="f-tags" placeholder="cloning, qPCR" />
-            </div>
-          </div>
-
-          <div class="form-group"><label>Description / notes</label><textarea class="input-full" rows="2" data-role="f-notes"></textarea></div>
-
-          <div class="primer-binding-preview" data-role="binding-preview"></div>
-
-          <div class="help-text">Binding sites are predicted in real time on the current chromosome. Saving stores only the oligo — the genome file is never modified.</div>
+          ${this._editorFormHtml()}
         </div>
         <div class="modal-footer">
           <button class="btn btn-secondary" data-action="edit-cancel">Cancel</button>
@@ -545,48 +663,25 @@ class PrimerLibraryUI {
         ${this._resizeHandles()}
       </div>`;
     document.body.appendChild(modal);
-    this._bindSiteNavigation(modal.querySelector('[data-role="binding-preview"]'));
-
-    modal.addEventListener('click', e => {
-      const action = e.target.closest('[data-action]')?.getAttribute('data-action');
-      if (action === 'edit-cancel') {
-        modal.classList.remove('show');
-      } else if (action === 'edit-save') {
-        if (this.savingEdit) return;
-        this.savingEdit = true;
-        this._saveEdit()
-          .catch(error => this.gb.showNotification?.(error.message, 'error'))
-          .finally(() => {
-            this.savingEdit = false;
-          });
-      } else if (action === 'edit-revcomp') {
-        this._reverseComplementField();
-      } else if (action === 'edit-use-selection') {
-        this._fillFromSelection();
-      }
+    this._bindEditorEvents(modal, {
+      onCancel: () => modal.classList.remove('show'),
+      onSaved: () => modal.classList.remove('show'),
     });
-
-    // Live updates as the sequence or tail changes.
-    const onSeqInput = () => this._refreshEditPreview();
-    modal.querySelector('[data-role="f-seq"]').addEventListener('input', onSeqInput);
-    modal.querySelector('[data-role="f-tail"]').addEventListener('input', onSeqInput);
-    modal.querySelector('[data-role="f-phos"]').addEventListener('change', onSeqInput);
   }
 
   /** Recompute the live stats badge, sequence rendering, and binding preview. */
-  _refreshEditPreview() {
-    const modal = document.getElementById(this.editId);
-    if (!modal) return;
-    const sequence = this.manager.normalizeSequence(modal.querySelector('[data-role="f-seq"]').value);
-    const tail = this.manager.normalizeSequence(modal.querySelector('[data-role="f-tail"]').value);
-    const fivePrimePhosphate = modal.querySelector('[data-role="f-phos"]')?.checked === true;
+  _refreshEditPreview(root = document.getElementById(this.editId)) {
+    if (!root) return;
+    const sequence = this.manager.normalizeSequence(root.querySelector('[data-role="f-seq"]').value);
+    const tail = this.manager.normalizeSequence(root.querySelector('[data-role="f-tail"]').value);
+    const fivePrimePhosphate = root.querySelector('[data-role="f-phos"]')?.checked === true;
 
-    this._renderSeqView(modal.querySelector('[data-role="seq-bases"]'), sequence, tail, fivePrimePhosphate);
-    this._renderEditStats(modal.querySelector('[data-role="edit-stats"]'), sequence);
+    this._renderSeqView(root.querySelector('[data-role="seq-bases"]'), sequence, tail, fivePrimePhosphate);
+    this._renderEditStats(root.querySelector('[data-role="edit-stats"]'), sequence);
 
     // Debounce the (potentially heavier) binding scan.
-    clearTimeout(this._previewTimer);
-    this._previewTimer = setTimeout(() => this._renderBindingPreview(sequence, tail), 180);
+    clearTimeout(root._previewTimer);
+    root._previewTimer = setTimeout(() => this._renderBindingPreview(sequence, tail, root), 180);
   }
 
   _renderSeqView(host, sequence, tail, fivePrimePhosphate = false) {
@@ -620,10 +715,9 @@ class PrimerLibraryUI {
     host.textContent = [mer, gc, tm].filter(Boolean).join('  /  ');
   }
 
-  _renderBindingPreview(sequence, tail) {
-    const modal = document.getElementById(this.editId);
-    if (!modal) return;
-    const host = modal.querySelector('[data-role="binding-preview"]');
+  _renderBindingPreview(sequence, tail, root = document.getElementById(this.editId)) {
+    if (!root || !root.isConnected) return;
+    const host = root.querySelector('[data-role="binding-preview"]');
     if (!host) return;
 
     const chr = this.currentChromosome;
@@ -744,27 +838,25 @@ class PrimerLibraryUI {
     return { sites, total: raw.length, tooLarge: false };
   }
 
-  _reverseComplementField() {
-    const modal = document.getElementById(this.editId);
-    const input = modal?.querySelector('[data-role="f-seq"]');
+  _reverseComplementField(root = document.getElementById(this.editId)) {
+    const input = root?.querySelector('[data-role="f-seq"]');
     if (!input) return;
     const seq = this.manager.normalizeSequence(input.value);
     if (!seq) return;
     input.value = this.manager.reverseComplement(seq);
-    this._refreshEditPreview();
+    this._refreshEditPreview(root);
   }
 
-  _fillFromSelection() {
+  _fillFromSelection(root = document.getElementById(this.editId)) {
     const seq = this._selectionSequence();
     if (!seq) {
       this.gb.updateStatus?.('No genome sequence is selected', { duration: 2500 });
       return;
     }
-    const modal = document.getElementById(this.editId);
-    const input = modal?.querySelector('[data-role="f-seq"]');
+    const input = root?.querySelector('[data-role="f-seq"]');
     if (input) {
       input.value = seq;
-      this._refreshEditPreview();
+      this._refreshEditPreview(root);
     }
   }
 
@@ -772,30 +864,35 @@ class PrimerLibraryUI {
     return this.gb?.currentFile?.name || this.gb?.fileManager?.currentFileInfo?.name || this.currentChromosome || '';
   }
 
-  async _saveEdit() {
-    const modal = document.getElementById(this.editId);
-    if (this.editGenome !== this.gb.currentSequence || this.editFilePath !== this.manager.getCurrentFilePath?.()) {
+  async _saveEdit(root = document.getElementById(this.editId), { onSaved } = {}) {
+    if (!root) return;
+    if (root._editGenome !== this.gb.currentSequence || root._editFilePath !== this.manager.getCurrentFilePath?.()) {
       throw new Error('The active genome changed. Reopen the primer editor to continue.');
     }
-    const id = modal.querySelector('[data-role="f-id"]').value;
-    const name = modal.querySelector('[data-role="f-name"]').value.trim();
-    const sequence = modal.querySelector('[data-role="f-seq"]').value.trim();
-    const fivePrimeTail = modal.querySelector('[data-role="f-tail"]').value.trim();
-    const color = modal.querySelector('[data-role="f-color"]').value;
-    const fivePrimePhosphate = modal.querySelector('[data-role="f-phos"]').checked;
-    const tags = modal
+    const id = root.querySelector('[data-role="f-id"]').value;
+    const name = root.querySelector('[data-role="f-name"]').value.trim();
+    const sequence = root.querySelector('[data-role="f-seq"]').value.trim();
+    const fivePrimeTail = root.querySelector('[data-role="f-tail"]').value.trim();
+    const color = root.querySelector('[data-role="f-color"]').value;
+    const fivePrimePhosphate = root.querySelector('[data-role="f-phos"]').checked;
+    const tags = root
       .querySelector('[data-role="f-tags"]')
       .value.split(',')
       .map(t => t.trim())
       .filter(Boolean);
-    const notes = modal.querySelector('[data-role="f-notes"]').value.trim();
+    const notes = root.querySelector('[data-role="f-notes"]').value.trim();
 
     if (!sequence) {
-      alert('A primer sequence is required');
+      if (this.gb?.showNotification) {
+        this.gb.showNotification('A primer sequence is required', 'error');
+      } else {
+        alert('A primer sequence is required');
+      }
       return;
     }
+    let savedPrimer = null;
     if (id) {
-      const primer = await this.manager.updatePrimer(id, {
+      savedPrimer = await this.manager.updatePrimer(id, {
         name,
         sequence,
         fivePrimeTail,
@@ -804,9 +901,9 @@ class PrimerLibraryUI {
         tags,
         notes,
       });
-      this.gb.refreshSelectedPrimer?.(primer);
+      this.gb.refreshSelectedPrimer?.(savedPrimer);
     } else {
-      await this.manager.addPrimer({
+      savedPrimer = await this.manager.addPrimer({
         name: name || undefined,
         sequence,
         fivePrimeTail,
@@ -817,7 +914,7 @@ class PrimerLibraryUI {
         source: 'library',
       });
     }
-    modal.classList.remove('show');
+    onSaved?.(savedPrimer);
     this.refresh();
   }
 

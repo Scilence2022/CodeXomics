@@ -415,13 +415,14 @@ class PrimerDetailsPanel {
         </div>
       </div>
       <div class="primer-actions">
-        <button type="button" class="primer-action-btn primer-edit-btn">
+        <button type="button" class="primer-action-btn primer-edit-btn" aria-expanded="false">
           <i class="fas fa-pen" aria-hidden="true"></i> Edit Primer
         </button>
         <button type="button" class="primer-action-btn primer-zoom-btn" title="Zoom to primer region">
           <i class="fas fa-search-plus" aria-hidden="true"></i> Zoom to
         </button>
-      </div>`;
+      </div>
+      <div class="primer-inline-editor-host" data-role="inline-editor" hidden></div>`;
 
     html += this._qualityHtml(model);
     html += this._sequenceHtml(model);
@@ -447,6 +448,10 @@ class PrimerDetailsPanel {
   /** Render the panel for `primer` into `container` and wire its buttons. */
   render(container, primer, context = {}) {
     if (!container || !primer) return null;
+    const prevHost = container.querySelector('[data-role="inline-editor"]');
+    prevHost?._primerEditorCleanup?.();
+    this._container = container;
+    this._primer = primer;
     const model = this.buildModel(primer, context);
     container.innerHTML = this.renderHtml(model);
     this._bindActions(container, model, primer);
@@ -455,6 +460,43 @@ class PrimerDetailsPanel {
       host.textContent = 'Binding sites could not be loaded.';
     });
     return model;
+  }
+
+  openInlineEditor(container = this._container, primer = this._primer) {
+    if (!container || !primer) return false;
+    const host = container.querySelector('[data-role="inline-editor"]');
+    if (!host) return false;
+    const handle = this.genomeBrowser?.primerLibraryUI?.mountInlineEditor?.(host, primer, {
+      onClose: () => this.closeInlineEditor(container),
+      onSaved: () => this.closeInlineEditor(container),
+    });
+    if (!handle) {
+      this._notify('This primer is unavailable in the library', 'error');
+      return false;
+    }
+    host.hidden = false;
+    const editBtn = container.querySelector('.primer-edit-btn');
+    if (editBtn) {
+      editBtn.classList.add('active');
+      editBtn.setAttribute('aria-expanded', 'true');
+    }
+    return true;
+  }
+
+  closeInlineEditor(container = this._container) {
+    if (!container) return;
+    const host = container.querySelector('[data-role="inline-editor"]');
+    if (host) {
+      host._primerEditorCleanup?.();
+      host._primerEditorCleanup = null;
+      host.innerHTML = '';
+      host.hidden = true;
+    }
+    const editBtn = container.querySelector('.primer-edit-btn');
+    if (editBtn) {
+      editBtn.classList.remove('active');
+      editBtn.setAttribute('aria-expanded', 'false');
+    }
   }
 
   _notify(message, type) {
@@ -486,8 +528,11 @@ class PrimerDetailsPanel {
     });
 
     container.querySelector('.primer-edit-btn')?.addEventListener('click', () => {
-      if (!this.genomeBrowser?.primerLibraryUI?.openEditForSite(primer)) {
-        this._notify('This primer is unavailable in the library', 'error');
+      const host = container.querySelector('[data-role="inline-editor"]');
+      if (host && !host.hidden) {
+        this.closeInlineEditor(container);
+      } else {
+        this.openInlineEditor(container, primer);
       }
     });
   }

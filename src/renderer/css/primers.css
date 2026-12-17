@@ -478,3 +478,134 @@
 .primer-binding-element.pinned {
   opacity: 1;
 }
+
+/* --- Inline primer editor inside Primer Details sidebar ------------------ */
+
+.primer-inline-editor-host {
+  margin-bottom: 12px;
+}
+
+.primer-inline-editor-host[hidden] {
+  display: none;
+}
+
+.primer-inline-editor {
+  background: var(--bg-primary, #ffffff);
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: var(--radius-md, 8px);
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+.primer-inline-editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-secondary, #f1f5f9);
+  border-bottom: 1px solid var(--border-color, #e2e8f0);
+}
+
+.primer-inline-editor-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary, #1e293b);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.primer-inline-editor-close {
+  background: none;
+  border: none;
+  color: var(--text-secondary, #64748b);
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 5px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.primer-inline-editor-close:hover {
+  background: var(--bg-tertiary, #e2e8f0);
+  color: var(--text-primary, #0f172a);
+}
+
+.primer-inline-editor-body {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.primer-inline-editor-body .form-group {
+  margin-bottom: 0;
+}
+
+.primer-inline-editor-body .form-group label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary, #475569);
+  margin-bottom: 4px;
+}
+
+.primer-inline-editor-body .primer-edit-top {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.primer-inline-editor-body .primer-edit-top .primer-edit-name {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.primer-inline-editor-body .primer-edit-stats {
+  flex: 1 0 100%;
+  order: 3;
+  padding-bottom: 0;
+  font-size: 11px;
+}
+
+.primer-inline-editor-body .primer-edit-grid {
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.primer-inline-editor-body .primer-edit-actions-row {
+  margin: 2px 0;
+  gap: 6px 8px;
+}
+
+.primer-inline-editor-body .primer-edit-check {
+  font-size: 12px;
+}
+
+.primer-inline-editor-body .primer-seq-view {
+  font-size: 12px;
+  padding: 6px 8px;
+}
+
+.primer-inline-editor-body .primer-seq-input {
+  font-size: 12px;
+}
+
+.primer-inline-editor-body .primer-binding-pos {
+  min-width: 0;
+}
+
+.primer-inline-editor-body .help-text {
+  font-size: 11px;
+  color: var(--text-secondary, #64748b);
+  line-height: 1.4;
+}
+
+.primer-inline-editor-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border-color, #e2e8f0);
+  background: var(--bg-secondary, #f8fafc);
+}

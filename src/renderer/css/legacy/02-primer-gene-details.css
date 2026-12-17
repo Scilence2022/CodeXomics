@@ -132,6 +132,12 @@
   transform: translateY(-1px);
 }
 
+.primer-action-btn.primer-edit-btn.active {
+  background: rgba(59, 130, 246, 0.12);
+  color: #2563eb;
+  border-color: rgba(59, 130, 246, 0.4);
+}
+
 .primer-sequence-heading {
   display: flex;
   align-items: center;
