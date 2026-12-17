@@ -348,6 +348,58 @@ describe('WorkspaceChatSessionStore', () => {
     expect((await reopened.listSessions()).map(session => session.id).sort()).toEqual(['A', 'B']);
   });
 
+  it('keeps competing edits separate and rejects stale deletes across restarts', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-revisions-'));
+    tempDirs.push(dir);
+    const storageFilePath = path.join(dir, 'sessions.json');
+    const store = new WorkspaceChatSessionStore({ storageFilePath });
+    const first = await store.saveSession({ id: 'shared', messages: [{ sender: 'user', message: 'Start' }] });
+    const edit = message =>
+      store.saveSession({
+        id: first.id,
+        expectedRevision: first.revision,
+        checkpointId: 'checkpoint-' + message,
+        scope: { mode: 'selected', windowIds: [message] },
+        messages: [...first.messages, { sender: 'user', message }],
+      });
+    const [original, copy] = await Promise.all([edit('A'), edit('B')]);
+    expect(original).toMatchObject({ id: 'shared', revision: 2 });
+    expect(copy).toMatchObject({ copiedFrom: 'shared', revision: 1, title: 'Copy of Start' });
+    expect(copy.id).not.toBe(original.id);
+    expect((await store.deleteSession('shared', 1)).deleted).toBe(false);
+    const reopened = new WorkspaceChatSessionStore({ storageFilePath });
+    expect((await reopened.getSession('shared', 'checkpoint-B')).id).toBe(copy.id);
+    for (const [id, message] of [
+      ['shared', 'A'],
+      [copy.id, 'B'],
+    ]) {
+      const session = await reopened.getSession(id);
+      expect(session.scope.windowIds).toEqual([message]);
+      expect(session.messages.map(m => m.message)).toEqual(['Start', message]);
+    }
+    await store.deleteSession('shared', 2);
+    expect((await edit('C')).id).not.toBe('shared');
+    expect(await store.getSession('shared')).toBeNull();
+  });
+
+  it('migrates unversioned sessions and never publishes a failed write', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-rollback-'));
+    tempDirs.push(dir);
+    const storageFilePath = path.join(dir, 'sessions.json');
+    fs.writeFileSync(storageFilePath, JSON.stringify({ version: 1, sessions: [{ id: 'old', messages: [] }] }));
+    const store = new WorkspaceChatSessionStore({ storageFilePath });
+    expect((await store.getSession('old')).revision).toBe(1);
+    const rename = vi.spyOn(fs.promises, 'rename').mockRejectedValueOnce(new Error('write failed'));
+    try {
+      await expect(store.saveSession({ id: 'old', expectedRevision: 1 })).rejects.toThrow('write failed');
+      expect((await store.getSession('old')).revision).toBe(1);
+      expect(fs.readdirSync(dir)).toEqual(['sessions.json']);
+      expect(await store.saveSession({ id: 'old', expectedRevision: 1 })).toMatchObject({ id: 'old', revision: 2 });
+    } finally {
+      rename.mockRestore();
+    }
+  });
+
   it('persists, reloads, updates, and deletes workspace sessions with multi-genome scope metadata', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-wschat-'));
     tempDirs.push(dir);
@@ -968,6 +1020,30 @@ describe('workspace-chat.html end-to-end renderer boot', () => {
     await host.flushSessionSave();
     expect(savedSessions.at(-1).id).toBe('legacy');
     expect(savedSessions.at(-1).messages).toHaveLength(1);
+
+    // Recovery must preserve an uncommitted local edit, recognize a copy
+    // committed just before a crash, and respect a remote deletion.
+    const checkpoint = {
+      workspaceSessionId: 'original',
+      sessionRevision: 1,
+      pendingCheckpointId: 'dirty',
+    };
+    const config = {
+      config: { chat: checkpoint },
+      getChatHistory: () => [{ sender: 'user', message: 'unsaved' }],
+      setChatHistory: vi.fn(),
+      saveChatCheckpoint: vi.fn(),
+    };
+    const restore = session => win.WorkspaceConversation.restore(config, { invoke: async () => ({ session }) });
+    await restore({ id: 'original', revision: 2, messages: [] });
+    expect(config.setChatHistory).not.toHaveBeenCalled();
+    await restore({ id: 'copy', revision: 1, checkpointId: 'dirty', messages: config.getChatHistory() });
+    expect(checkpoint.workspaceSessionId).toBe('copy');
+    expect(checkpoint.pendingCheckpointId).toBeUndefined();
+    expect(config.setChatHistory).toHaveBeenCalledWith(config.getChatHistory());
+    await restore(null);
+    expect(checkpoint.workspaceSessionId).toBeUndefined();
+    expect(config.setChatHistory).toHaveBeenLastCalledWith([]);
 
     // Verify ChatModelSelector binds to #chatModelSelect and lists configured provider models.
     expect(win.chatModelSelector).toBeDefined();

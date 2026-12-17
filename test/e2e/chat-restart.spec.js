@@ -235,6 +235,41 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     await expect(
       view.evaluate(() => window.workspaceChatHost.chatManager.captureTurnWorkspaceTarget())
     ).rejects.toThrow(/scope unavailable/);
+
+    // Two live ChatBoxes can resume one conversation. Concurrent continuations
+    // retain both transcripts, and queued saves follow the ID of the copy.
+    const resume = (page, id) => page.evaluate(id => window.workspaceChatHost.loadSession(id), id);
+    await resume(other, restored.sessionId);
+    await expect(other.locator('#chatMessages')).toContainText('Both checks are complete.');
+    const append = (page, text) =>
+      page.evaluate(async text => {
+        const host = window.workspaceChatHost;
+        host.configManager.addChatMessage(text, 'user');
+        const first = host.flushSessionSave();
+        host.configManager.addChatMessage(text + ' reply', 'assistant');
+        await Promise.all([first, host.flushSessionSave()]);
+        await host.configManager.writeChatCheckpoint();
+        return host.currentSessionId;
+      }, text);
+    expect(await append(view, 'Primary edit')).toBe(restored.sessionId);
+    await expect(other.locator('#workspaceChatToastHost')).toContainText('Chat changed elsewhere');
+    const copyId = await append(other, 'Independent edit');
+    expect(copyId).not.toBe(restored.sessionId);
+    await resume(view, copyId);
+    await expect(view.locator('#chatMessages')).toContainText('Independent edit reply');
+    await expect(view.locator('#chatMessages')).not.toContainText('Primary edit');
+    await resume(view, restored.sessionId);
+    await expect(view.locator('#chatMessages')).toContainText('Primary edit reply');
+    await expect(view.locator('#chatMessages')).not.toContainText('Independent edit');
+    await view.evaluate(() => window.workspaceChatHost.configManager.writeChatCheckpoint());
+    await resume(other, restored.sessionId);
+    expect(await append(other, 'Remote follow-up')).toBe(restored.sessionId);
+    await app.close();
+    app = null;
+    view = await launch();
+    await expect(view.locator('#chatMessages')).toContainText('Remote follow-up reply');
+    await expect(view.locator('#chatMessages')).not.toContainText('Independent edit');
+    await expect(view.locator('#workspaceScopeHint')).toContainText('Selection unavailable');
   } finally {
     await app?.close();
     await fs.rm(profile, { recursive: true, force: true });

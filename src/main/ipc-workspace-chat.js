@@ -506,23 +506,37 @@ function registerWorkspaceChatIpcHandlers({
     return { success: true, sessions: await store.listSessions() };
   });
 
-  ipcMain.handle('workspace-chat:sessions:get', async (_event, sessionId) => {
-    const session = await store.getSession(sessionId);
+  ipcMain.handle('workspace-chat:sessions:get', async (_event, sessionId, checkpointId) => {
+    const session = await store.getSession(sessionId, checkpointId);
     return { success: Boolean(session), session };
   });
 
-  ipcMain.handle('workspace-chat:sessions:save', async (_event, session) => {
+  function notifySessionChange(sender, id) {
+    for (const chat of workspaceHostManager.getAllChatWebContents()) {
+      if (chat === sender) continue;
+      try {
+        chat.send('workspace-chat:sessions:changed', id);
+      } catch (error) {
+        console.warn('[WorkspaceChat] Could not notify session change:', error.message);
+      }
+    }
+  }
+
+  ipcMain.handle('workspace-chat:sessions:save', async (event, session) => {
     const saved = await store.saveSession(session);
+    notifySessionChange(event.sender, saved.id);
     return { success: true, session: saved };
   });
 
-  ipcMain.handle('workspace-chat:sessions:delete', async (_event, sessionId) => {
-    const result = await store.deleteSession(sessionId);
+  ipcMain.handle('workspace-chat:sessions:delete', async (event, sessionId, revision) => {
+    const result = await store.deleteSession(sessionId, revision);
+    if (result.deleted) notifySessionChange(event.sender, sessionId);
     return { success: true, ...result };
   });
 
-  ipcMain.handle('workspace-chat:sessions:clear', async () => {
+  ipcMain.handle('workspace-chat:sessions:clear', async event => {
     const result = await store.clearSessions();
+    notifySessionChange(event.sender, null);
     return { success: true, ...result };
   });
 

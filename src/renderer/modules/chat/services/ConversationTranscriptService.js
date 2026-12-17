@@ -205,12 +205,15 @@ class ConversationTranscriptService {
     );
   }
 
-  currentSessionMessages() {
-    const messages = this.chatManager.configManager.getChatHistory();
-    const separator = messages.findLastIndex(
+  static sessionStart(messages) {
+    return 1 + messages.findLastIndex(
       msg => msg.sender === 'system' && msg.message === '--- CONVERSATION_SEPARATOR ---'
     );
-    return messages.slice(separator + 1);
+  }
+
+  currentSessionMessages() {
+    const messages = this.chatManager.configManager.getChatHistory();
+    return messages.slice(ConversationTranscriptService.sessionStart(messages));
   }
 
   appendSavedHistory(history, currentMessageId) {

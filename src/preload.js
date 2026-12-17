@@ -286,6 +286,7 @@ const allowedListenChannels = [
   'workspace-chat:benchmark-display',
   'workspace-chat:state-updated',
   'workspace-chat:windows-updated',
+  'workspace-chat:sessions:changed',
   'workspace-chat:config-changed',
   'language-changed',
 ];
