@@ -2520,10 +2520,15 @@ class SequenceUtils {
       }
     }
 
+    const taper = Math.min(1.5, charWidth * 0.18);
     const segments = runs.map(run => {
       const x0 = run.startCol === 0 ? (isReverse && is3PrimeEnd ? 0 : pad) : run.startCol * charWidth;
       const x1 =
         run.endCol === visibleLength ? (!isReverse && is3PrimeEnd ? boxWidth : boxWidth - pad) : run.endCol * charWidth;
+      const outerX0 = run.mismatched && run.startCol > 0 ? Math.max(pad, x0 - taper) : x0;
+      const outerX1 = run.mismatched && run.endCol < visibleLength ? Math.min(boxWidth - pad, x1 + taper) : x1;
+      const innerX0 = run.mismatched && run.startCol > 0 ? x0 + taper : x0;
+      const innerX1 = run.mismatched && run.endCol < visibleLength ? x1 - taper : x1;
       const shiftedUp = !isReverse && run.mismatched;
       const shiftedDown = isReverse && run.mismatched;
       const topY = shiftedUp ? pad : shiftedDown ? lift + pad : isReverse ? pad : lift + pad;
@@ -2534,16 +2539,23 @@ class SequenceUtils {
           : isReverse
             ? barHeight - pad
             : lift + barHeight - pad;
-      return { x0, x1, topY, botY };
+      return {
+        topX0: isReverse ? innerX0 : outerX0,
+        topX1: isReverse ? innerX1 : outerX1,
+        botX0: isReverse ? outerX0 : innerX0,
+        botX1: isReverse ? outerX1 : innerX1,
+        topY,
+        botY,
+      };
     });
 
-    const parts = [`M ${segments[0].x0} ${segments[0].topY}`];
+    const parts = [`M ${segments[0].topX0} ${segments[0].topY}`];
     for (const seg of segments) {
-      parts.push(`L ${seg.x0} ${seg.topY}`, `L ${seg.x1} ${seg.topY}`);
+      parts.push(`L ${seg.topX0} ${seg.topY}`, `L ${seg.topX1} ${seg.topY}`);
     }
     for (let i = segments.length - 1; i >= 0; i--) {
       const seg = segments[i];
-      parts.push(`L ${seg.x1} ${seg.botY}`, `L ${seg.x0} ${seg.botY}`);
+      parts.push(`L ${seg.botX1} ${seg.botY}`, `L ${seg.botX0} ${seg.botY}`);
     }
     parts.push('Z');
 
