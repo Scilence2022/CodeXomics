@@ -1,9 +1,16 @@
 'use strict';
 
-const { BrowserWindow, Menu, View, WebContentsView, webContents: electronWebContents } = require('electron');
+const { app, BrowserWindow, Menu, View, WebContentsView, webContents: electronWebContents } = require('electron');
 const { EventEmitter } = require('events');
 const path = require('path');
 const { createSecureWebPreferences } = require('./security-utils');
+
+let isAppQuitting = false;
+if (app && typeof app.on === 'function') {
+  app.on('before-quit', () => {
+    isAppQuitting = true;
+  });
+}
 
 const HOST_BAR_HEIGHT = 38;
 const DEVTOOLS_RIGHT_WIDTH_RATIO = 0.42;
@@ -18,6 +25,9 @@ const DEVTOOLS_SPLITTER_SIZE = 7;
 const CHAT_DEFAULT_WIDTH = 420;
 const CHAT_MIN_WIDTH = 320;
 const CHAT_MAX_WIDTH = 760;
+const CHAT_DETACHED_DEFAULT_WIDTH = 460;
+const CHAT_DETACHED_DEFAULT_HEIGHT = 760;
+const CHAT_DETACHED_MIN_HEIGHT = 420;
 const CHAT_MIN_GENOME_WIDTH = 440;
 const CHAT_SPLITTER_HIT_WIDTH = 6;
 const WINDOW_LAYOUT_RETRY_DELAYS_MS = [0, 50, 150];
@@ -221,9 +231,34 @@ function shouldShowWorkspaceChat(workspace) {
     workspace &&
     isUsableWindow(workspace.window) &&
     workspace.chatVisible &&
+    !workspace.chatDetached &&
     workspace.chatView &&
     !workspace.chatView.webContents.isDestroyed()
   );
+}
+
+function layoutDetachedChatWindow(workspace) {
+  if (
+    !workspace ||
+    !workspace.chatDetached ||
+    !isUsableWindow(workspace.chatWindow) ||
+    !workspace.chatView ||
+    workspace.chatView.webContents.isDestroyed()
+  ) {
+    return;
+  }
+
+  const bounds =
+    typeof workspace.chatWindow.getContentBounds === 'function'
+      ? workspace.chatWindow.getContentBounds()
+      : workspace.chatWindow.getBounds();
+  workspace.chatView.setBounds({
+    x: 0,
+    y: 0,
+    width: Math.max(0, bounds.width),
+    height: Math.max(0, bounds.height),
+  });
+  workspace.chatView.setVisible(true);
 }
 
 function getWorkspaceChatSplitBounds(contentBounds, workspace) {
@@ -314,7 +349,9 @@ function layoutWorkspace(workspaceOrId) {
   }
 
   if (workspace.chatView && !workspace.chatView.webContents.isDestroyed()) {
-    if (chatSplit) {
+    if (workspace.chatDetached) {
+      layoutDetachedChatWindow(workspace);
+    } else if (chatSplit) {
       workspace.chatView.setBounds(chatSplit.chatBounds);
       workspace.chatView.setVisible(true);
       workspace.window.contentView.addChildView(workspace.chatView);
@@ -400,6 +437,7 @@ function sendHostSnapshot(handle, snapshot) {
     ? {
         ...snapshot,
         chatVisible: !!workspace.chatVisible,
+        chatDetached: !!workspace.chatDetached,
         chatWidth: workspace.chatWidth || CHAT_DEFAULT_WIDTH,
       }
     : snapshot;
@@ -415,6 +453,7 @@ function notifyWorkspaceChatViewsChanged(workspace) {
       activeWindowId: workspace.activeViewId || null,
       viewIds: [...workspace.viewIds],
       chatVisible: !!workspace.chatVisible,
+      chatDetached: !!workspace.chatDetached,
       chatWidth: workspace.chatWidth || CHAT_DEFAULT_WIDTH,
     });
   } catch (error) {
@@ -427,6 +466,7 @@ function notifyWorkspaceChatVisibilityChanged(workspace) {
   const payload = {
     workspaceId: workspace.workspaceId,
     chatVisible: !!workspace.chatVisible,
+    chatDetached: !!workspace.chatDetached,
     chatWidth: workspace.chatWidth || CHAT_DEFAULT_WIDTH,
   };
   try {
@@ -604,7 +644,9 @@ function ensureWorkspaceChatView(workspace) {
       template.push({ label: 'Copy', click: () => chatView.webContents.copy?.() });
     }
     if (template.length > 0) {
-      Menu.buildFromTemplate(template).popup({ window: workspace.window });
+      const popupWindow =
+        workspace.chatDetached && isUsableWindow(workspace.chatWindow) ? workspace.chatWindow : workspace.window;
+      Menu.buildFromTemplate(template).popup({ window: popupWindow });
     }
   });
 
@@ -634,6 +676,224 @@ function resolveWorkspaceTarget(workspaceOrHostOrWindowId) {
   return getWorkspaceForHost(getNativeWindow(workspaceOrHostOrWindowId));
 }
 
+function createWorkspaceChatWindow(workspace) {
+  const hostBounds = isUsableWindow(workspace.window) ? workspace.window.getBounds() : null;
+  const savedBounds = workspace.chatWindowBounds;
+  const defaultWidth = Math.max(CHAT_DETACHED_DEFAULT_WIDTH, workspace.chatWidth || CHAT_DEFAULT_WIDTH);
+  const defaultHeight = hostBounds
+    ? clamp(Math.round(hostBounds.height * 0.92), CHAT_DETACHED_MIN_HEIGHT, 900)
+    : CHAT_DETACHED_DEFAULT_HEIGHT;
+
+  const windowOptions = {
+    width: savedBounds?.width || defaultWidth,
+    height: savedBounds?.height || defaultHeight,
+    minWidth: CHAT_MIN_WIDTH,
+    minHeight: CHAT_DETACHED_MIN_HEIGHT,
+    title: 'CodeXomics Workspace AI',
+    ...getGenomeWindowTitleBarOptions(),
+    icon: path.join(__dirname, '../assets/icon.png'),
+    webPreferences: createSecureWebPreferences(),
+    show: false,
+  };
+
+  if (Number.isFinite(savedBounds?.x) && Number.isFinite(savedBounds?.y)) {
+    windowOptions.x = Math.round(savedBounds.x);
+    windowOptions.y = Math.round(savedBounds.y);
+  } else if (hostBounds) {
+    windowOptions.x = Math.round(hostBounds.x + Math.max(40, hostBounds.width - defaultWidth + 24));
+    windowOptions.y = Math.round(hostBounds.y + 32);
+  }
+
+  const chatWindow = new BrowserWindow(windowOptions);
+  const updateBounds = () => {
+    if (!isUsableWindow(chatWindow)) return;
+    workspace.chatWindowBounds = chatWindow.getBounds();
+    layoutDetachedChatWindow(workspace);
+  };
+
+  chatWindow.on('resize', updateBounds);
+  chatWindow.on('move', () => {
+    if (isUsableWindow(chatWindow)) {
+      workspace.chatWindowBounds = chatWindow.getBounds();
+    }
+  });
+  chatWindow.on('maximize', () => layoutDetachedChatWindow(workspace));
+  chatWindow.on('unmaximize', () => layoutDetachedChatWindow(workspace));
+  chatWindow.on('restore', () => layoutDetachedChatWindow(workspace));
+  chatWindow.on('enter-full-screen', () => layoutDetachedChatWindow(workspace));
+  chatWindow.on('leave-full-screen', () => layoutDetachedChatWindow(workspace));
+  chatWindow.on('focus', () => {
+    if (workspace.chatView && !workspace.chatView.webContents.isDestroyed()) {
+      workspace.chatView.webContents.focus();
+    }
+  });
+
+  chatWindow.on('close', event => {
+    if (isAppQuitting || workspace._closingHostWindow || chatWindow.__codexomicsClosingForDock) {
+      return;
+    }
+    event.preventDefault();
+    setWorkspaceChatVisible(workspace, false);
+  });
+
+  chatWindow.on('closed', () => {
+    if (workspace.chatWindow === chatWindow) {
+      workspace.chatWindow = null;
+    }
+    if (!chatWindow.__codexomicsClosingForDock && !workspace._closingHostWindow && !isAppQuitting) {
+      workspace.chatDetached = false;
+      workspace.chatVisible = false;
+      if (workspace.chatView && !workspace.chatView.webContents.isDestroyed() && isUsableWindow(workspace.window)) {
+        try {
+          workspace.window.contentView.addChildView(workspace.chatView);
+          workspace.chatView.setVisible(false);
+        } catch (_) {}
+      }
+      layoutWorkspace(workspace);
+      notifyWorkspaceChatVisibilityChanged(workspace);
+    }
+  });
+
+  return chatWindow;
+}
+
+function attachChatViewToDetachedWindow(workspace, options = {}) {
+  const chatView = ensureWorkspaceChatView(workspace);
+  if (!chatView) return null;
+
+  try {
+    workspace.window.contentView.removeChildView(chatView);
+  } catch (_) {}
+
+  workspace.chatDragState = null;
+  setChatSplitterActive(workspace, false);
+
+  const chatWindow = isUsableWindow(workspace.chatWindow) ? workspace.chatWindow : createWorkspaceChatWindow(workspace);
+  workspace.chatWindow = chatWindow;
+  workspace.chatDetached = true;
+  workspace.chatVisible = true;
+
+  chatWindow.contentView.addChildView(chatView);
+  layoutDetachedChatWindow(workspace);
+  layoutWorkspace(workspace);
+
+  if (typeof chatWindow.isMinimized === 'function' && chatWindow.isMinimized()) {
+    chatWindow.restore?.();
+  }
+  chatWindow.show();
+  if (options.focus !== false) {
+    chatWindow.focus?.();
+    if (!chatView.webContents.isDestroyed()) {
+      chatView.webContents.focus();
+    }
+  }
+
+  return chatWindow;
+}
+
+function setWorkspaceChatDetached(target, detached, options = {}) {
+  const workspace = resolveWorkspaceTarget(target);
+  if (!workspace || !isUsableWindow(workspace.window)) {
+    return { success: false, error: 'Workspace host is not available' };
+  }
+
+  const nextDetached = Boolean(detached);
+
+  if (nextDetached) {
+    if (workspace.chatDetached && isUsableWindow(workspace.chatWindow)) {
+      workspace.chatVisible = true;
+      layoutDetachedChatWindow(workspace);
+      if (typeof workspace.chatWindow.isMinimized === 'function' && workspace.chatWindow.isMinimized()) {
+        workspace.chatWindow.restore?.();
+      }
+      workspace.chatWindow.show();
+      if (options.focus !== false) {
+        workspace.chatWindow.focus?.();
+        if (workspace.chatView && !workspace.chatView.webContents.isDestroyed()) {
+          workspace.chatView.webContents.focus();
+        }
+      }
+      notifyWorkspaceChatVisibilityChanged(workspace);
+      return {
+        success: true,
+        workspaceId: workspace.workspaceId,
+        chatVisible: workspace.chatVisible,
+        chatDetached: true,
+        chatWidth: workspace.chatWidth || CHAT_DEFAULT_WIDTH,
+      };
+    }
+
+    attachChatViewToDetachedWindow(workspace, options);
+    notifyWorkspaceChatVisibilityChanged(workspace);
+    return {
+      success: true,
+      workspaceId: workspace.workspaceId,
+      chatVisible: workspace.chatVisible,
+      chatDetached: true,
+      chatWidth: workspace.chatWidth || CHAT_DEFAULT_WIDTH,
+    };
+  }
+
+  // Dock back into the workspace host window
+  const existingChatWindow = workspace.chatWindow;
+  if (isUsableWindow(existingChatWindow)) {
+    workspace.chatWindowBounds = existingChatWindow.getBounds();
+    if (workspace.chatView && !workspace.chatView.webContents.isDestroyed()) {
+      try {
+        existingChatWindow.contentView.removeChildView(workspace.chatView);
+      } catch (_) {}
+    }
+  }
+
+  workspace.chatDetached = false;
+  workspace.chatWindow = null;
+
+  if (isUsableWindow(existingChatWindow)) {
+    existingChatWindow.__codexomicsClosingForDock = true;
+    existingChatWindow.close();
+  }
+
+  const nextVisible = options.visible !== undefined ? Boolean(options.visible) : true;
+  if (nextVisible) {
+    ensureWorkspaceChatView(workspace);
+  }
+  workspace.chatVisible = nextVisible;
+
+  if (workspace.chatView && !workspace.chatView.webContents.isDestroyed()) {
+    workspace.window.contentView.addChildView(workspace.chatView);
+  }
+
+  scheduleLayoutWorkspace(workspace);
+  notifyWorkspaceChatVisibilityChanged(workspace);
+
+  if (nextVisible && options.focus !== false) {
+    if (typeof workspace.window.isMinimized === 'function' && workspace.window.isMinimized()) {
+      workspace.window.restore?.();
+    }
+    workspace.window.show?.();
+    workspace.window.focus?.();
+    if (workspace.chatView && !workspace.chatView.webContents.isDestroyed()) {
+      workspace.chatView.webContents.focus();
+    }
+  }
+
+  return {
+    success: true,
+    workspaceId: workspace.workspaceId,
+    chatVisible: workspace.chatVisible,
+    chatDetached: false,
+    chatWidth: workspace.chatWidth || CHAT_DEFAULT_WIDTH,
+  };
+}
+
+function toggleWorkspaceChatDetached(target, options = {}) {
+  const workspace = resolveWorkspaceTarget(target);
+  if (!workspace || !isUsableWindow(workspace.window)) {
+    return { success: false, error: 'Workspace host is not available' };
+  }
+  return setWorkspaceChatDetached(workspace, !workspace.chatDetached, options);
+}
+
 function setWorkspaceChatVisible(target, visible, options = {}) {
   const workspace = resolveWorkspaceTarget(target);
   if (!workspace || !isUsableWindow(workspace.window)) {
@@ -649,6 +909,38 @@ function setWorkspaceChatVisible(target, visible, options = {}) {
     ensureWorkspaceChatView(workspace);
   }
   workspace.chatVisible = nextVisible;
+
+  if (workspace.chatDetached) {
+    if (nextVisible) {
+      if (!isUsableWindow(workspace.chatWindow)) {
+        attachChatViewToDetachedWindow(workspace, options);
+      } else {
+        layoutDetachedChatWindow(workspace);
+        if (typeof workspace.chatWindow.isMinimized === 'function' && workspace.chatWindow.isMinimized()) {
+          workspace.chatWindow.restore?.();
+        }
+        workspace.chatWindow.show();
+        if (options.focus !== false) {
+          workspace.chatWindow.focus?.();
+          if (workspace.chatView && !workspace.chatView.webContents.isDestroyed()) {
+            workspace.chatView.webContents.focus();
+          }
+        }
+      }
+    } else if (isUsableWindow(workspace.chatWindow)) {
+      workspace.chatWindowBounds = workspace.chatWindow.getBounds();
+      workspace.chatWindow.hide();
+    }
+    notifyWorkspaceChatVisibilityChanged(workspace);
+    return {
+      success: true,
+      workspaceId: workspace.workspaceId,
+      chatVisible: workspace.chatVisible,
+      chatDetached: true,
+      chatWidth: workspace.chatWidth || CHAT_DEFAULT_WIDTH,
+    };
+  }
+
   layoutWorkspace(workspace);
   notifyWorkspaceChatVisibilityChanged(workspace);
 
@@ -660,6 +952,7 @@ function setWorkspaceChatVisible(target, visible, options = {}) {
     success: true,
     workspaceId: workspace.workspaceId,
     chatVisible: workspace.chatVisible,
+    chatDetached: false,
     chatWidth: workspace.chatWidth || CHAT_DEFAULT_WIDTH,
   };
 }
@@ -711,6 +1004,7 @@ function getWorkspaceChatState(target) {
     activeWindowId: workspace.activeViewId || null,
     viewIds: [...workspace.viewIds],
     chatVisible: !!workspace.chatVisible,
+    chatDetached: !!workspace.chatDetached,
     chatWidth: workspace.chatWidth || CHAT_DEFAULT_WIDTH,
   };
 }
@@ -1178,6 +1472,9 @@ function createHostWindow(options = {}) {
     devToolsSplitterLineView: null,
     devToolsSplitterView: null,
     chatVisible: false,
+    chatDetached: false,
+    chatWindow: null,
+    chatWindowBounds: null,
     chatSide: 'right',
     chatWidth: CHAT_DEFAULT_WIDTH,
     chatView: null,
@@ -1233,6 +1530,7 @@ function createHostWindow(options = {}) {
     }
   });
   hostWindow.on('closed', () => {
+    workspace._closingHostWindow = true;
     clearScheduledLayout(workspace);
     for (const windowId of [...workspace.viewIds]) {
       removeGenomeView(windowId, { destroyWebContents: true });
@@ -1242,6 +1540,16 @@ function createHostWindow(options = {}) {
     }
     if (workspace.devToolsSplitterLineView) {
       workspace.devToolsSplitterLineView.setVisible(false);
+    }
+    if (isUsableWindow(workspace.chatWindow)) {
+      if (workspace.chatView && !workspace.chatView.webContents.isDestroyed()) {
+        try {
+          workspace.chatWindow.contentView.removeChildView(workspace.chatView);
+        } catch (_) {}
+      }
+      workspace.chatWindow.close();
+      workspace.chatWindow = null;
+      workspace.chatDetached = false;
     }
     if (workspace.chatView && !workspace.chatView.webContents.isDestroyed()) {
       workspace.chatView.webContents.close({ waitForBeforeUnload: false });
@@ -1508,6 +1816,8 @@ module.exports = {
   ensureWorkspaceChatView,
   setWorkspaceChatVisible,
   toggleWorkspaceChat,
+  setWorkspaceChatDetached,
+  toggleWorkspaceChatDetached,
   setWorkspaceChatSide,
   setWorkspaceChatWidth,
   getWorkspaceChatState,

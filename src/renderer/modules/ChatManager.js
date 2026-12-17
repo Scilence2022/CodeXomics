@@ -3227,6 +3227,9 @@ class ChatManager {
                         <button id="switchChatSideBtn" class="btn btn-sm chat-btn" title="Dock to left side" data-i18n-copy-attrs="title">
                             <i class="fas fa-arrow-left"></i>
                         </button>
+                        <button id="detachChatWindowBtn" class="btn btn-sm chat-btn" title="Pop out ChatBox to independent window" data-i18n-copy-attrs="title" aria-pressed="false" hidden>
+                            <i class="fas fa-up-right-from-square" aria-hidden="true"></i>
+                        </button>
                         <button id="dockChatBtn" class="btn btn-sm chat-btn" title="Dock to right side" data-i18n-copy-attrs="title">
                             <i class="fas fa-columns"></i>
                         </button>
@@ -3238,9 +3241,6 @@ class ChatManager {
                         </button>
                         <button id="minimizeChatBtn" class="btn btn-sm chat-btn" title="Minimize window" data-i18n-copy-attrs="title">
                             <i class="fas fa-minus"></i>
-                        </button>
-                        <button id="closeChatBtn" class="btn btn-sm chat-btn" title="Hide ChatBox" data-i18n-copy-attrs="title">
-                            <i class="fas fa-eye-slash"></i>
                         </button>
                     </div>
                 </div>

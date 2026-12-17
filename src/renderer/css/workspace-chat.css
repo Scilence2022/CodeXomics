@@ -16,6 +16,10 @@ body.workspace-chat-body {
   inset: 0 0 0 auto;
 }
 
+.workspace-chat-body[data-detached='true']::before {
+  display: none;
+}
+
 .workspace-chat-root {
   /* Keep floating ChatBox layers below the divider painted by body::before. */
   isolation: isolate;
@@ -272,7 +276,8 @@ body.workspace-chat-body #llmChatPanel {
 body.workspace-chat-body #llmChatPanel .resize-handle,
 body.workspace-chat-body #dockChatBtn,
 body.workspace-chat-body #resetChatPositionBtn,
-body.workspace-chat-body #minimizeChatBtn {
+body.workspace-chat-body #minimizeChatBtn,
+body.workspace-chat-body[data-detached='true'] #switchChatSideBtn {
   display: none !important;
 }
 
@@ -283,6 +288,26 @@ body.workspace-chat-body #llmChatPanel .chat-header {
   border-radius: 0 !important;
   cursor: default !important;
   flex-shrink: 0;
+}
+
+body.workspace-chat-body[data-detached='true'] #llmChatPanel .chat-header {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 10px;
+  background: color-mix(in srgb, var(--primary-color, #3b82f6) 8%, var(--bg-secondary, #f8fafc)) !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--primary-color, #3b82f6) 20%, var(--border-color, #e5e7eb));
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+body.workspace-chat-body.platform-darwin[data-detached='true'] #llmChatPanel .chat-header {
+  padding-left: 82px;
+  padding-right: 10px;
+}
+
+body.workspace-chat-body[data-detached='true'] #llmChatPanel .chat-header .chat-controls,
+body.workspace-chat-body[data-detached='true'] #llmChatPanel .chat-header button {
+  -webkit-app-region: no-drag;
 }
 
 body.workspace-chat-body #llmChatPanel .chat-title {

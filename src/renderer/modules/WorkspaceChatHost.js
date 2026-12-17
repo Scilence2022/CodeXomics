@@ -20,6 +20,7 @@ class WorkspaceChatHost {
     this.currentSessionId = null;
     this.sessionMessages = [];
     this._saveSessionTimer = null;
+    this.isDetached = false;
     this._state = {
       workspaceId: null,
       activeWindowId: null,
@@ -573,21 +574,65 @@ class WorkspaceChatHost {
     }
   }
 
+  updateDetachButton(detached) {
+    const isDetached = Boolean(detached);
+    this.isDetached = isDetached;
+    document.body.dataset.detached = isDetached ? 'true' : 'false';
+    const btn = document.getElementById('detachChatWindowBtn');
+    if (!btn) return;
+    btn.classList.toggle('active', isDetached);
+    btn.setAttribute('aria-pressed', String(isDetached));
+    btn.title = isDetached ? 'Dock ChatBox back to workspace' : 'Pop out ChatBox to independent window';
+    const icon = btn.querySelector('i');
+    if (icon) {
+      icon.className = isDetached ? 'fas fa-down-left-and-up-right-to-center' : 'fas fa-up-right-from-square';
+    }
+    window.i18nManager?.updateDOM?.(btn);
+  }
+
+  async setChatDetached(detached) {
+    try {
+      const result = await this.ipc.invoke('workspace-chat:set-detached', { detached: Boolean(detached) });
+      if (!result?.success) throw new Error(result?.error || 'Could not toggle ChatBox window');
+      this.updateDetachButton(Boolean(result.chatDetached));
+    } catch (err) {
+      this.showToast(err.message, 'error');
+    }
+  }
+
+  applyPlatformClass() {
+    const runtimePlatform =
+      (typeof window.electronAPI?.platform === 'function'
+        ? window.electronAPI.platform()
+        : window.electronAPI?.platform) ||
+      window.nodeAPI?.platform ||
+      navigator.platform ||
+      '';
+    const platformClass =
+      runtimePlatform === 'darwin' || /mac/i.test(runtimePlatform)
+        ? 'platform-darwin'
+        : runtimePlatform === 'win32' || /win/i.test(runtimePlatform)
+          ? 'platform-win32'
+          : 'platform-other';
+    document.body.classList.add(platformClass);
+  }
+
   wireWorkspaceControls() {
+    this.applyPlatformClass();
+
     const sideBtn = document.getElementById('switchChatSideBtn');
     sideBtn?.addEventListener('click', () => {
       this.setChatSide(document.body.dataset.side === 'left' ? 'right' : 'left');
     });
     if (this.configManager.get('chat.dockSide') === 'left') this.setChatSide('left', false);
 
-    // Intercept Hide button to close the docked Workspace ChatBox view
-    const closeBtn = document.getElementById('closeChatBtn');
-    if (closeBtn) {
-      const cloned = closeBtn.cloneNode(true);
-      closeBtn.replaceWith(cloned);
-      cloned.addEventListener('click', () => {
-        this.ipc?.invoke?.('workspace-chat:set-visible', { visible: false });
+    const detachBtn = document.getElementById('detachChatWindowBtn');
+    if (detachBtn) {
+      detachBtn.hidden = false;
+      detachBtn.addEventListener('click', () => {
+        this.setChatDetached(!this.isDetached);
       });
+      this.updateDetachButton(this.isDetached);
     }
 
     // Forward settings modals to the active genome window so Settings Center has full viewport space
@@ -823,6 +868,12 @@ class WorkspaceChatHost {
       document.body.classList.toggle('workspace-splitter-active', active);
     });
 
+    this.ipc.on('workspace-chat:state-updated', (_event, state) => {
+      if (state && typeof state.chatDetached === 'boolean') {
+        this.updateDetachButton(state.chatDetached);
+      }
+    });
+
     this.ipc.on('workspace-chat:windows-updated', () => {
       this.refreshWorkspaceState();
     });
@@ -860,6 +911,9 @@ class WorkspaceChatHost {
       const state = await this.ipc.invoke('workspace-chat:get-state');
       if (state && state.success !== false) {
         this._state = state;
+        if (typeof state.chatDetached === 'boolean') {
+          this.updateDetachButton(state.chatDetached);
+        }
         this.chatManager.updateWorkspaceWindowsSnapshot(state);
         this.renderScopeBar();
       }
