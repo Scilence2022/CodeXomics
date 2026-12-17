@@ -17,6 +17,7 @@
 
 const DEFAULT_STRINGENCY = {
   maxMismatches: 3,
+  maxIndels: 2,
   max3PrimeMismatches: 1,
   minBindingTm: undefined,
   scoringMode: 'fast',
@@ -29,7 +30,14 @@ const DEFAULT_STRINGENCY = {
 class PrimerBindingService {
   constructor(genomeBrowser, options = {}) {
     this.genomeBrowser = genomeBrowser;
-    this.stringency = { ...DEFAULT_STRINGENCY, ...(options.stringency || {}) };
+    const incoming = options.stringency || {};
+    const merged = { ...DEFAULT_STRINGENCY, ...incoming };
+    // Preserve strict exact-match mode when caller sets maxMismatches: 0 without
+    // explicitly requesting indels.
+    if (incoming.maxMismatches === 0 && !Number.isFinite(incoming.maxIndels)) {
+      merged.maxIndels = 0;
+    }
+    this.stringency = merged;
 
     // Viewport spans up to this size get an immediate synchronous preview scan
     // while the full-chromosome scan runs in the background.
@@ -120,7 +128,7 @@ class PrimerBindingService {
 
   _stringencyKey() {
     const s = this.stringency;
-    return `${s.maxMismatches}|${s.max3PrimeMismatches}|${s.minBindingTm}|${s.scoringMode}`;
+    return `${s.maxMismatches}|${s.maxIndels}|${s.max3PrimeMismatches}|${s.minBindingTm}|${s.scoringMode}`;
   }
 
   _cacheKey(primerId, chromosome) {
@@ -232,7 +240,7 @@ class PrimerBindingService {
   getOffTargetSummary(primer, chromosome) {
     const sites = this.getCachedSites(primer.id, chromosome);
     if (!sites) return null;
-    const perfect = sites.filter(s => (s.mismatches?.length || 0) === 0).length;
+    const perfect = sites.filter(s => (s.mismatches?.length || 0) === 0 && (s.indelCount || 0) === 0).length;
     return {
       total: sites.length,
       perfect,
@@ -266,6 +274,7 @@ class PrimerBindingService {
     const Designer = this._getDesigner();
     if (!Designer || !templateSeq) return [];
     const raw = Designer.findBindingSites(primer.sequence, templateSeq, this.stringency.maxMismatches, {
+      maxIndels: this.stringency.maxIndels,
       max3PrimeMismatches: this.stringency.max3PrimeMismatches,
       minBindingTm: this.stringency.minBindingTm,
       scoringMode: this.stringency.scoringMode,
@@ -286,41 +295,71 @@ class PrimerBindingService {
     const genomic = site.genomicSequence || site.sequence || '';
     // `oriented` is the binding sequence in the primer's 5'->3' frame, so that a
     // perfect match equals the primer character-for-character (the convention used
-    // by pinned sites and PrimerManager.calculateMismatches). Derive mismatches by
-    // comparing the primer against `oriented` directly — this is strand-agnostic and
-    // avoids the frame mismatch of re-indexing the designer's query-frame details.
+    // by pinned sites and PrimerManager.calculateMismatches).
     const oriented = site.strand === '-' && Designer ? Designer.reverseComplement(genomic) : genomic;
     const primerSeq = String(primer.sequence || '')
       .toUpperCase()
       .replace(/[^ATCG]/g, '');
-    const mismatches = [];
-    const n = Math.min(primerSeq.length, oriented.length);
-    for (let i = 0; i < n; i++) {
-      if (primerSeq[i] !== oriented[i]) {
-        mismatches.push({
-          primerIndex: i,
-          primerBase: primerSeq[i],
-          genomeBase: oriented[i],
-          posFrom3Prime: primerSeq.length - 1 - i,
-          type:
-            Designer && typeof Designer._classifyMismatch === 'function'
-              ? Designer._classifyMismatch(primerSeq[i], oriented[i])
-              : undefined,
-        });
+
+    const hasGappedAlignment =
+      typeof site.alignedPrimer === 'string' &&
+      typeof site.alignedTemplate === 'string' &&
+      (site.hasIndels || site.alignedPrimer.includes('-') || site.alignedTemplate.includes('-'));
+
+    let mismatches = [];
+    if (hasGappedAlignment && Array.isArray(site.mismatchDetails)) {
+      mismatches = site.mismatchDetails.map(mm => ({
+        primerIndex: mm.position,
+        templateIndex: mm.templateIndex,
+        alignmentIndex: mm.alignmentIndex,
+        primerBase: mm.primer,
+        genomeBase: mm.template,
+        posFrom3Prime: mm.posFrom3Prime,
+        type: mm.type,
+      }));
+    } else {
+      const n = Math.min(primerSeq.length, oriented.length);
+      for (let i = 0; i < n; i++) {
+        if (primerSeq[i] !== oriented[i]) {
+          mismatches.push({
+            primerIndex: i,
+            primerBase: primerSeq[i],
+            genomeBase: oriented[i],
+            posFrom3Prime: primerSeq.length - 1 - i,
+            type:
+              Designer && typeof Designer._classifyMismatch === 'function'
+                ? Designer._classifyMismatch(primerSeq[i], oriented[i])
+                : undefined,
+          });
+        }
       }
     }
+
+    const indels = Array.isArray(site.indelDetails) ? site.indelDetails.map(ind => ({ ...ind })) : [];
+    const indelCount = Number.isFinite(site.indels)
+      ? site.indels
+      : indels.reduce((sum, ind) => sum + (ind.length || 0), 0);
     const tailLength = primer.tailLength || 0;
+    const start = offset + site.start;
+    const end = offset + site.end - 1;
     return {
-      id: `pred_${primer.id}_${chromosome}_${offset + site.start}_${site.strand === '-' ? 'r' : 'f'}`,
+      id: `pred_${primer.id}_${chromosome}_${start}_${end}_${site.strand === '-' ? 'r' : 'f'}`,
       chromosome,
-      start: offset + site.start,
-      end: offset + site.end - 1,
+      start,
+      end,
       strand: site.strand,
       // 1-based span of the oligo that anneals here (the 5' tail precedes it).
       primerStart: tailLength + 1,
       primerEnd: tailLength + primerSeq.length,
       bindingSequence: oriented,
       mismatches,
+      indels,
+      indelCount,
+      insertions: Number.isFinite(site.insertions) ? site.insertions : 0,
+      deletions: Number.isFinite(site.deletions) ? site.deletions : 0,
+      alignedPrimer: site.alignedPrimer || primerSeq,
+      alignedTemplate: site.alignedTemplate || oriented,
+      cigar: site.cigar || '',
       bindingScore: site.bindingScore,
       tm: site.bindingTm,
       deltaG: Number.isFinite(site.bindingDeltaG) ? site.bindingDeltaG : undefined,

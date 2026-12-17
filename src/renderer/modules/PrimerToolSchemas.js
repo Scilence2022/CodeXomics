@@ -196,6 +196,12 @@ const PRIMER_TOOL_SCHEMAS = {
           type: 'number',
           description: 'Maximum number of mismatched bases allowed (default: 3)',
         },
+        maxIndels: {
+          type: 'number',
+          description:
+            'Maximum number of inserted or deleted bases (indels) allowed in gapped primer alignment (default: 0 when maxMismatches is 0, otherwise up to 2).',
+          minimum: 0,
+        },
         max3PrimeMismatches: {
           type: 'number',
           description: 'Maximum mismatches allowed in the last 5 bases at the 3-prime end of the primer (default: 1).',

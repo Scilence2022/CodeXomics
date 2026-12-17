@@ -620,26 +620,605 @@ class PrimerDesigner {
 
   static _DEFAULT_POSITION_WEIGHT = 1.0; // positions 6+ (5' region)
 
+  /**
+   * DNA bulge loop initiation ΔG°37 (kcal/mol) — SantaLucia & Hicks (2004) Table 4.
+   * For 1-nt bulges, the flanking Watson–Crick stack is preserved (coaxial stacking);
+   * for ≥2-nt bulges, the intervening stack is broken.
+   */
+  static _BULGE_LOOP_DG = {
+    1: 3.8,
+    2: 2.9,
+    3: 3.1,
+    4: 3.2,
+    5: 3.3,
+    6: 3.5,
+  };
+
+  /** Bulge loop ΔG°37 (kcal/mol), extrapolated beyond 6 nt via Jacobson–Stockmayer. */
+  static _bulgeLoopDeltaG(bulgeLength) {
+    if (bulgeLength <= 0) return 0;
+    const table = this._BULGE_LOOP_DG;
+    if (table[bulgeLength] !== undefined) return table[bulgeLength];
+    return table[6] + 2.44 * 0.0019872 * 310.15 * Math.log(bulgeLength / 6);
+  }
+
   // ---------------------------------------------------------------------------
-  // Binding Site Detection (Mismatch-Tolerant)
+  // Gapped Primer–Template Alignment (Affine-Gap Gotoh DP)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Align a primer sequence (5'→3') against a template sequence (also in the
+   * primer's 5'→3' orientation) using affine-gap Gotoh dynamic programming.
+   *
+   * Supports both:
+   * - `semiGlobal: true` (default): free leading/trailing template gaps so the
+   *   entire primer aligns to the optimal substring of `templateSeq`.
+   * - `semiGlobal: false`: end-to-end global alignment (used when comparing a
+   *   primer annealing region against a fixed genomic binding window).
+   *
+   * @param {string} primerSeq - Primer sequence (5'→3'), uppercased ATCG/IUPAC
+   * @param {string} templateSeq - Template sequence (5'→3' in primer frame)
+   * @param {Object} [options]
+   * @param {boolean} [options.semiGlobal=true]
+   * @returns {Object|null} Alignment result with aligned strings, CIGAR, mismatch & indel details
+   */
+  /** Reusable scratch buffers for Gotoh DP to avoid per-candidate GC churn. */
+  static _gotohScratch = { size: 0, M: null, I: null, D: null, tbM: null, tbI: null, tbD: null };
+
+  static _getGotohBuffers(size) {
+    const buf = this._gotohScratch;
+    if (buf.size < size) {
+      const alloc = Math.max(size, 1024);
+      buf.size = alloc;
+      buf.M = new Int32Array(alloc);
+      buf.I = new Int32Array(alloc);
+      buf.D = new Int32Array(alloc);
+      buf.tbM = new Uint8Array(alloc);
+      buf.tbI = new Uint8Array(alloc);
+      buf.tbD = new Uint8Array(alloc);
+    }
+    return buf;
+  }
+
+  static alignPrimerToTemplate(primerSeq, templateSeq, options = {}) {
+    const pSeq = String(primerSeq || '')
+      .toUpperCase()
+      .replace(/[^ATCGN]/g, '');
+    const tSeq = String(templateSeq || '')
+      .toUpperCase()
+      .replace(/[^ATCGN]/g, '');
+    const m = pSeq.length;
+    const n = tSeq.length;
+    if (m === 0 || n === 0) return null;
+
+    const semiGlobal = options.semiGlobal !== false;
+
+    // Integer-scaled Gotoh affine-gap scores (×2):
+    // Match +2.0 (+4), Mismatch -2.0 (-4), Gap open -3.5 (-7), Gap extend -1.5 (-3)
+    // → 1-bp gap = -10, 2-bp gap = -13, 3-bp gap = -16.
+    // Guarantees: 1 substitution (-4) always beats 1 ins + 1 del (-20),
+    // contiguous multi-base indels beat split gaps, and terminal mismatches beat terminal gaps.
+    const MATCH = 4;
+    const MISMATCH = -4;
+    const GAP_OPEN = -7;
+    const GAP_EXTEND = -3;
+    const NEG_INF = -1000000000;
+
+    const cols = n + 1;
+    const size = (m + 1) * cols;
+    const { M, I, D, tbM, tbI, tbD } = this._getGotohBuffers(size);
+
+    M[0] = 0;
+    I[0] = NEG_INF;
+    D[0] = NEG_INF;
+
+    for (let j = 1; j <= n; j++) {
+      if (semiGlobal) {
+        M[j] = 0;
+        I[j] = NEG_INF;
+        D[j] = NEG_INF;
+      } else {
+        M[j] = NEG_INF;
+        I[j] = NEG_INF;
+        D[j] = GAP_OPEN + j * GAP_EXTEND;
+        tbD[j] = j === 1 ? 0 : 2;
+      }
+    }
+
+    for (let i = 1; i <= m; i++) {
+      const idx = i * cols;
+      M[idx] = NEG_INF;
+      D[idx] = NEG_INF;
+      I[idx] = GAP_OPEN + i * GAP_EXTEND;
+      tbI[idx] = i === 1 ? 0 : 1;
+    }
+
+    for (let i = 1; i <= m; i++) {
+      const pChar = pSeq[i - 1];
+      const row = i * cols;
+      const prevRow = (i - 1) * cols;
+      for (let j = 1; j <= n; j++) {
+        const idx = row + j;
+        const diag = prevRow + (j - 1);
+        const up = prevRow + j;
+        const left = row + (j - 1);
+
+        const sub = pChar === tSeq[j - 1] ? MATCH : MISMATCH;
+
+        // M[i][j]
+        let bestM = M[diag];
+        let fromM = 0;
+        if (I[diag] > bestM) {
+          bestM = I[diag];
+          fromM = 1;
+        }
+        if (D[diag] > bestM) {
+          bestM = D[diag];
+          fromM = 2;
+        }
+        M[idx] = bestM + sub;
+        tbM[idx] = fromM;
+
+        // I[i][j]: primer[i-1] aligned to '-' (insertion in primer)
+        const iFromI = I[up] + GAP_EXTEND;
+        const iFromM = M[up] + GAP_OPEN + GAP_EXTEND;
+        const iFromD = D[up] + GAP_OPEN + GAP_EXTEND;
+        let bestI = iFromI;
+        let fromI = 1;
+        if (iFromM > bestI) {
+          bestI = iFromM;
+          fromI = 0;
+        }
+        if (iFromD > bestI) {
+          bestI = iFromD;
+          fromI = 2;
+        }
+        I[idx] = bestI;
+        tbI[idx] = fromI;
+
+        // D[i][j]: '-' aligned to template[j-1] (deletion in primer)
+        const dFromD = D[left] + GAP_EXTEND;
+        const dFromM = M[left] + GAP_OPEN + GAP_EXTEND;
+        const dFromI = I[left] + GAP_OPEN + GAP_EXTEND;
+        let bestD = dFromD;
+        let fromD = 2;
+        if (dFromM > bestD) {
+          bestD = dFromM;
+          fromD = 0;
+        }
+        if (dFromI > bestD) {
+          bestD = dFromI;
+          fromD = 1;
+        }
+        D[idx] = bestD;
+        tbD[idx] = fromD;
+      }
+    }
+
+    // Termination
+    let endJ = n;
+    let state = 0;
+    let bestScore = NEG_INF;
+    const lastRow = m * cols;
+
+    if (semiGlobal) {
+      for (let j = 1; j <= n; j++) {
+        const idx = lastRow + j;
+        if (M[idx] > bestScore) {
+          bestScore = M[idx];
+          endJ = j;
+          state = 0;
+        }
+        if (I[idx] > bestScore) {
+          bestScore = I[idx];
+          endJ = j;
+          state = 1;
+        }
+      }
+    } else {
+      const idx = lastRow + n;
+      bestScore = M[idx];
+      state = 0;
+      if (I[idx] > bestScore) {
+        bestScore = I[idx];
+        state = 1;
+      }
+      if (D[idx] > bestScore) {
+        bestScore = D[idx];
+        state = 2;
+      }
+    }
+
+    if (bestScore <= NEG_INF / 2) return null;
+
+    // Traceback
+    const alignedP = [];
+    const alignedT = [];
+    let i = m;
+    let j = endJ;
+
+    while (i > 0 || (!semiGlobal && j > 0)) {
+      const idx = i * cols + j;
+      if (state === 0) {
+        const prev = tbM[idx];
+        alignedP.push(pSeq[i - 1]);
+        alignedT.push(tSeq[j - 1]);
+        i--;
+        j--;
+        state = prev;
+      } else if (state === 1) {
+        const prev = tbI[idx];
+        alignedP.push(pSeq[i - 1]);
+        alignedT.push('-');
+        i--;
+        state = prev;
+      } else {
+        const prev = tbD[idx];
+        alignedP.push('-');
+        alignedT.push(tSeq[j - 1]);
+        j--;
+        state = prev;
+      }
+      if (semiGlobal && i === 0) break;
+    }
+
+    alignedP.reverse();
+    alignedT.reverse();
+
+    const alignedPrimer = alignedP.join('');
+    const alignedTemplate = alignedT.join('');
+    return this._summarizeAlignment(alignedPrimer, alignedTemplate, {
+      templateStart: j,
+      templateEnd: endJ,
+      dpScore: bestScore / 2,
+      primerLength: m,
+    });
+  }
+
+  /**
+   * Parse an aligned primer/template pair (both in primer 5'→3' orientation)
+   * into mismatch details, indel details, CIGAR, and 3'-end metrics.
+   */
+  static _summarizeAlignment(alignedPrimer, alignedTemplate, meta = {}) {
+    const len = alignedPrimer.length;
+    const pLen = Number.isFinite(meta.primerLength)
+      ? meta.primerLength
+      : alignedPrimer.replace(/-/g, '').length;
+
+    const mismatchDetails = [];
+    const mismatchPositions = [];
+    const indelDetails = [];
+    let threePrimeMismatches = 0;
+    let threePrimeIndels = 0;
+    let terminalMismatch = false;
+    let insertions = 0;
+    let deletions = 0;
+    let matches = 0;
+
+    // CIGAR assembly
+    const cigarOps = [];
+    const pushOp = op => {
+      const last = cigarOps[cigarOps.length - 1];
+      if (last && last.op === op) last.count++;
+      else cigarOps.push({ op, count: 1 });
+    };
+
+    let pIdx = 0; // 0-based index in ungapped primer (5'→3')
+    let tIdx = 0; // 0-based index in ungapped aligned template window (5'→3' in primer frame)
+    let activeIndel = null;
+
+    const flushIndel = () => {
+      if (!activeIndel) return;
+      indelDetails.push(activeIndel);
+      activeIndel = null;
+    };
+
+    for (let col = 0; col < len; col++) {
+      const pb = alignedPrimer[col];
+      const tb = alignedTemplate[col];
+
+      if (pb !== '-' && tb !== '-') {
+        flushIndel();
+        if (pb === tb) {
+          matches++;
+          pushOp('=');
+        } else {
+          pushOp('X');
+          const posFrom3Prime = pLen - 1 - pIdx;
+          if (posFrom3Prime < 5) threePrimeMismatches++;
+          if (posFrom3Prime === 0) terminalMismatch = true;
+          mismatchPositions.push(pIdx);
+          mismatchDetails.push({
+            position: pIdx,
+            templateIndex: tIdx,
+            alignmentIndex: col,
+            posFrom3Prime,
+            primer: pb,
+            template: tb,
+            type: this._classifyMismatch(pb, tb),
+          });
+        }
+        pIdx++;
+        tIdx++;
+      } else if (tb === '-') {
+        // Insertion in primer (extra base in primer, gap in template)
+        pushOp('I');
+        insertions++;
+        const posFrom3Prime = pLen - 1 - pIdx;
+        if (posFrom3Prime < 5) threePrimeIndels++;
+        if (posFrom3Prime === 0) terminalMismatch = true;
+        if (activeIndel && activeIndel.type === 'insertion') {
+          activeIndel.length++;
+          activeIndel.bases += pb;
+          activeIndel.posFrom3Prime = Math.min(activeIndel.posFrom3Prime, posFrom3Prime);
+        } else {
+          flushIndel();
+          activeIndel = {
+            type: 'insertion',
+            primerIndex: pIdx,
+            templateIndex: tIdx,
+            alignmentIndex: col,
+            length: 1,
+            bases: pb,
+            posFrom3Prime,
+          };
+        }
+        pIdx++;
+      } else {
+        // Deletion in primer (gap in primer, extra base in template)
+        pushOp('D');
+        deletions++;
+        // Deletion sits immediately before primer base `pIdx`; distance from 3' end is `pLen - pIdx`.
+        const posFrom3Prime = Math.max(0, pLen - pIdx);
+        if (posFrom3Prime < 5) threePrimeIndels++;
+        if (posFrom3Prime === 0) terminalMismatch = true;
+        if (activeIndel && activeIndel.type === 'deletion') {
+          activeIndel.length++;
+          activeIndel.bases += tb;
+        } else {
+          flushIndel();
+          activeIndel = {
+            type: 'deletion',
+            primerIndex: pIdx,
+            templateIndex: tIdx,
+            alignmentIndex: col,
+            length: 1,
+            bases: tb,
+            posFrom3Prime,
+          };
+        }
+        tIdx++;
+      }
+    }
+    flushIndel();
+
+    const indels = insertions + deletions;
+    const totalMismatches = mismatchDetails.length;
+    const totalEdits = totalMismatches + indels;
+    const hasTerminalGap =
+      alignedPrimer[0] === '-' ||
+      alignedPrimer[len - 1] === '-' ||
+      alignedTemplate[0] === '-' ||
+      alignedTemplate[len - 1] === '-';
+    const cigar = cigarOps.map(entry => `${entry.count}${entry.op}`).join('');
+    const bindingScore = this._calculateGappedBindingScore(pLen, mismatchDetails, mismatchPositions, indelDetails);
+
+    return {
+      alignedPrimer,
+      alignedTemplate,
+      cigar,
+      templateStart: meta.templateStart ?? 0,
+      templateEnd: meta.templateEnd ?? tIdx,
+      dpScore: meta.dpScore,
+      matches,
+      totalMismatches,
+      indels,
+      insertions,
+      deletions,
+      totalEdits,
+      hasIndels: indels > 0,
+      hasTerminalGap,
+      threePrimeMismatches,
+      threePrimeIndels,
+      threePrimeEdits: threePrimeMismatches + threePrimeIndels,
+      terminalMismatch,
+      consecutiveRuns: this._maxConsecutiveRun(mismatchPositions),
+      mismatchPositions,
+      mismatchDetails,
+      indelDetails,
+      bindingScore,
+    };
+  }
+
+  /**
+   * Composite binding score (0–100) extending `_calculateBindingScore` to account
+   * for insertions and deletions (bulge loops). When no indels are present, this
+   * returns the exact same score as `_calculateBindingScore`.
+   */
+  static _calculateGappedBindingScore(primerLength, mismatchDetails, mismatchPositions, indelDetails = []) {
+    if (!indelDetails || indelDetails.length === 0) {
+      return this._calculateBindingScore(primerLength, mismatchDetails, mismatchPositions);
+    }
+
+    const totalIndelBases = indelDetails.reduce((sum, ind) => sum + ind.length, 0);
+    // Each indel base costs 1.4× a substitution in the overall edit budget.
+    const effectiveEdits = mismatchDetails.length + totalIndelBases * 1.4;
+    const totalEditPenalty = Math.min(1.0, effectiveEdits / (primerLength * 0.4));
+
+    // Position-dependent 3' penalty (indels near 3' end distort the polymerase active site).
+    let positionPenaltySum = 0;
+    const maxPositionPenalty = this._POSITION_WEIGHTS[0];
+    for (const mm of mismatchDetails) {
+      const idx = mm.posFrom3Prime;
+      const weight = idx < this._POSITION_WEIGHTS.length ? this._POSITION_WEIGHTS[idx] : this._DEFAULT_POSITION_WEIGHT;
+      positionPenaltySum += weight;
+    }
+    for (const ind of indelDetails) {
+      const idx = Math.max(0, ind.posFrom3Prime);
+      const baseWeight =
+        idx < this._POSITION_WEIGHTS.length ? this._POSITION_WEIGHTS[idx] : this._DEFAULT_POSITION_WEIGHT;
+      positionPenaltySum += baseWeight * (1.2 + 0.35 * (ind.length - 1));
+    }
+    const positionPenalty = Math.min(1.0, positionPenaltySum / (maxPositionPenalty * 2));
+
+    // Consecutive disruption penalty (bulges + consecutive mismatches).
+    const maxRun = this._maxConsecutiveRun(mismatchPositions);
+    const maxIndelLen = indelDetails.reduce((max, ind) => Math.max(max, ind.length), 0);
+    const consecutivePenalty =
+      maxRun >= 3 || maxIndelLen >= 3 ? 1.0 : maxRun >= 2 || maxIndelLen >= 2 ? 0.65 : 0.35;
+
+    // Type / bulge penalty (indels penalize more heavily than transversions).
+    let typePenaltySum = 0;
+    for (const mm of mismatchDetails) {
+      typePenaltySum += mm.type === 'transversion' ? 1.0 : 0.6;
+    }
+    for (const ind of indelDetails) {
+      typePenaltySum += 1.3 + 0.5 * (ind.length - 1);
+    }
+    const typePenalty = Math.min(1.0, typePenaltySum / (primerLength * 0.3));
+
+    const totalPenalty =
+      totalEditPenalty * 0.3 + positionPenalty * 0.35 + consecutivePenalty * 0.1 + typePenalty * 0.25;
+
+    const score = Math.max(0, (1.0 - totalPenalty) * 100);
+    return Number(score.toFixed(1));
+  }
+
+  /**
+   * Nearest-neighbor binding Tm and ΔG°37 for a gapped primer–template duplex.
+   * Delegates to `_calculateBindingTm` when no gaps are present so ungapped
+   * thermodynamics remain bit-for-bit identical.
+   *
+   * Models bulge loops using SantaLucia & Hicks (2004) Table 4:
+   * - 1-nt bulge: retains the flanking Watson–Crick stack across the bulge and
+   *   adds the 1-nt bulge initiation penalty (+4.0 kcal/mol).
+   * - ≥2-nt bulge: breaks the intervening stack and adds the bulge loop
+   *   initiation penalty (+2.9..+3.5 kcal/mol, Jacobson–Stockmayer above 6 nt).
+   */
+  static _calculateGappedBindingTm(alignedPrimer, alignedTemplate, conditions = null) {
+    if (!alignedPrimer.includes('-') && !alignedTemplate.includes('-')) {
+      return this._calculateBindingTm(alignedPrimer, alignedTemplate, conditions);
+    }
+
+    const reaction = this.resolveConditions(conditions || {});
+    const primerConc = reaction.primerConcentration;
+    const R = 1.987;
+    const T = 310.15;
+    const complement = { A: 'T', T: 'A', G: 'C', C: 'G' };
+
+    // Extract paired columns and track bulge gaps between consecutive paired columns.
+    const pairedCols = [];
+    for (let i = 0; i < alignedPrimer.length; i++) {
+      if (alignedPrimer[i] !== '-' && alignedTemplate[i] !== '-') {
+        pairedCols.push(i);
+      }
+    }
+    if (pairedCols.length < 2) {
+      return { tm: 0, deltaG: 0, deltaH: 0, deltaS: 0 };
+    }
+
+    let totalDH = 0.2;
+    let totalDS = -5.6;
+
+    const firstP = alignedPrimer[pairedCols[0]];
+    const lastP = alignedPrimer[pairedCols[pairedCols.length - 1]];
+    if (firstP === 'A' || firstP === 'T') {
+      totalDH += 2.2;
+      totalDS += 6.9;
+    }
+    if (lastP === 'A' || lastP === 'T') {
+      totalDH += 2.2;
+      totalDS += 6.9;
+    }
+
+    const addStack = (colA, colB) => {
+      const p0 = alignedPrimer[colA];
+      const p1 = alignedPrimer[colB];
+      const t0 = alignedTemplate[colA];
+      const t1 = alignedTemplate[colB];
+      const primerDinuc = p0 + p1;
+      if (p0 === t0 && p1 === t1) {
+        const params = this._NN_MATCH_PARAMS[primerDinuc];
+        if (params) {
+          totalDH += params.dH;
+          totalDS += params.dS;
+        }
+      } else {
+        const actualT0 = complement[t0] || t0;
+        const actualT1 = complement[t1] || t1;
+        const mmParams = this._mismatchParams(`${primerDinuc}/${actualT0}${actualT1}`);
+        if (mmParams) {
+          totalDH += mmParams.dH;
+          totalDS += mmParams.dS;
+        } else {
+          totalDH += 1.0;
+          totalDS += 1.0;
+        }
+      }
+    };
+
+    let stackCount = 0;
+    for (let k = 0; k < pairedCols.length - 1; k++) {
+      const colA = pairedCols[k];
+      const colB = pairedCols[k + 1];
+      const gapLen = colB - colA - 1;
+      if (gapLen === 0) {
+        addStack(colA, colB);
+        stackCount++;
+      } else if (gapLen === 1) {
+        // 1-nt bulge: coaxial stacking keeps the flanking NN stack + enthalpic bulge penalty.
+        addStack(colA, colB);
+        stackCount++;
+        const bulgeDG = this._bulgeLoopDeltaG(1);
+        totalDH += bulgeDG;
+      } else {
+        // ≥2-nt bulge: intervening stack is broken; apply bulge loop initiation
+        // plus SantaLucia & Hicks (2004) A·T closing-pair penalty (+0.5 kcal/mol per A/T).
+        let bulgeDG = this._bulgeLoopDeltaG(gapLen);
+        const leftP = alignedPrimer[colA];
+        const rightP = alignedPrimer[colB];
+        if (leftP === 'A' || leftP === 'T') bulgeDG += 0.5;
+        if (rightP === 'A' || rightP === 'T') bulgeDG += 0.5;
+        totalDS -= (bulgeDG * 1000) / T;
+      }
+    }
+
+    const saltCorrection = 0.368 * Math.max(1, stackCount) * Math.log(this._sodiumEquivalent(reaction));
+    const correctedDS = totalDS + saltCorrection;
+    const tm = (totalDH * 1000) / (correctedDS + R * Math.log(primerConc / 4)) - 273.15;
+    const deltaG = totalDH - T * (correctedDS / 1000);
+
+    return {
+      tm: Number.isFinite(tm) ? tm : 0,
+      deltaG: Number.isFinite(deltaG) ? deltaG : 0,
+      deltaH: totalDH,
+      deltaS: correctedDS,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Binding Site Detection (Mismatch- & Indel-Tolerant)
   // ---------------------------------------------------------------------------
 
   /**
    * Find binding sites for a primer in a template sequence with scientifically
-   * rigorous mismatch tolerance.
+   * rigorous mismatch and insertion/deletion (indel) tolerance.
    *
-   * Uses position-dependent scoring (3' end weighted), optional nearest-neighbor
-   * thermodynamic Tm estimation, and configurable filtering for 3' end specificity.
+   * Uses pigeonhole seed-and-extend with affine-gap Gotoh alignment when indels
+   * are enabled, position-dependent scoring (3' end weighted), optional
+   * nearest-neighbor thermodynamic Tm estimation (including bulge loops), and
+   * configurable filtering for 3' end specificity.
    *
    * @param {string} primer - The primer sequence (5'→3')
    * @param {string} template - The template sequence (e.g., a chromosome)
-   * @param {number} maxMismatches - Maximum allowed total mismatches (default: 0)
+   * @param {number} maxMismatches - Maximum allowed base substitutions (default: 3)
    * @param {Object} options - Advanced options:
    *   @param {number} [options.maxSites=10000] - Maximum sites to return
-   *   @param {number} [options.max3PrimeMismatches] - Max mismatches in last 5 bp at 3' end
+   *   @param {number} [options.maxIndels] - Max inserted/deleted bases allowed
+   *                   (default: 0 when maxMismatches is 0, else min(2, maxMismatches))
+   *   @param {number} [options.max3PrimeMismatches] - Max edits in last 5 bp at 3' end (default: 1)
    *   @param {number} [options.minBindingTm] - Minimum predicted binding Tm (°C) for inclusion
-   *   @param {string} [options.scoringMode='fast'] - 'fast' (position-weighted Hamming) or
-   *                   'thermodynamic' (includes nearest-neighbor Tm calculation)
+   *   @param {string} [options.scoringMode='fast'] - 'fast' or 'thermodynamic'
    *   @param {number} [options.naConcentration=0.05] - Na⁺ concentration in M (default 50 mM)
    *   @param {number} [options.mgConcentration=0.0015] - Mg²⁺ concentration in M (default 1.5 mM)
    *   @param {number} [options.dntpConcentration=0.0006] - total dNTP concentration in M (default 0.6 mM)
@@ -661,11 +1240,52 @@ class PrimerDesigner {
     const pRevComp = this.reverseComplement(pSeq);
     const pLen = pSeq.length;
 
+    const hasExplicitMaxIndels = Number.isFinite(options.maxIndels);
+    const requestedMaxIndels = hasExplicitMaxIndels
+      ? Math.max(0, Math.floor(options.maxIndels))
+      : maxMM === 0
+        ? 0
+        : Math.min(2, maxMM);
+    const maxIndels = Math.min(requestedMaxIndels, Math.max(0, Math.floor((pLen - 4) / 2)));
+    const maxTotalEdits = Math.max(maxMM, maxIndels);
+
     const sites = [];
 
-    if (pLen === 0 || tSeq.length < pLen) return sites;
+    if (pLen === 0 || tSeq.length < Math.max(1, pLen - maxIndels)) return sites;
 
-    // Scan both strands
+    // Fast ungapped path when indels are disabled (e.g. exact-match or maxIndels = 0).
+    if (maxIndels === 0) {
+      if (tSeq.length < pLen) return sites;
+      return this._findUngappedBindingSites(pSeq, pRevComp, tSeq, {
+        maxMM,
+        maxSites,
+        max3PrimeMM,
+        minBindingTm,
+        scoringMode,
+        conditions,
+      });
+    }
+
+    // Gapped + ungapped seed-and-extend path.
+    return this._findGappedBindingSites(pSeq, pRevComp, tSeq, {
+      maxMM,
+      maxIndels,
+      maxTotalEdits,
+      maxSites,
+      max3PrimeMM,
+      minBindingTm,
+      scoringMode,
+      conditions,
+    });
+  }
+
+  /**
+   * Ungapped binding-site scan (used when maxIndels === 0).
+   */
+  static _findUngappedBindingSites(pSeq, pRevComp, tSeq, cfg) {
+    const { maxMM, maxSites, max3PrimeMM, minBindingTm, scoringMode, conditions } = cfg;
+    const pLen = pSeq.length;
+    const sites = [];
     const strands = [
       { query: pSeq, label: '+' },
       { query: pRevComp, label: '-' },
@@ -674,21 +1294,25 @@ class PrimerDesigner {
     const exact = maxMM === 0;
     const lastStart = tSeq.length - pLen;
     const threePrimeStart = Math.max(0, pLen - 5);
+
     for (const { query, label } of strands) {
+      const isReverse = label === '-';
       let start = -1;
       while (sites.length < maxSites) {
         start = exact ? tSeq.indexOf(query, start + 1) : start + 1;
         if (start < 0 || start > lastStart) break;
 
-        // Approximate matches can be ruled out sooner by checking the last
-        // five positions first, where the mismatch limit is usually tighter.
         let mismatches = 0;
+        let threePrimeMM = 0;
         let pass = true;
         if (!exact) {
-          for (let j = pLen - 1; j >= 0; j--) {
-            if (tSeq[start + j] === query[j]) continue;
+          for (let j = 0; j < pLen; j++) {
+            const qIdx = isReverse ? j : pLen - 1 - j;
+            if (tSeq[start + qIdx] === query[qIdx]) continue;
             mismatches++;
-            if (mismatches > maxMM || (j >= threePrimeStart && mismatches > max3PrimeMM)) {
+            const primerIdx = isReverse ? pLen - 1 - qIdx : qIdx;
+            if (primerIdx >= threePrimeStart) threePrimeMM++;
+            if (mismatches > maxMM || threePrimeMM > max3PrimeMM) {
               pass = false;
               break;
             }
@@ -697,41 +1321,46 @@ class PrimerDesigner {
         if (!pass) continue;
 
         const templateWindow = tSeq.substring(start, start + pLen);
-        const quality = this._scoreMismatchQuality(query, templateWindow);
+        const orientedTemplate = isReverse ? this.reverseComplement(templateWindow) : templateWindow;
+        const quality = this._scoreMismatchQuality(pSeq, orientedTemplate);
 
         // A negative 3' limit also excludes perfect matches.
         if (quality.threePrimeMismatches > max3PrimeMM) continue;
 
-        // --- Phase 3: Thermodynamic analysis (optional) ---
         let bindingTm = null;
         let bindingDeltaG = null;
 
         if (scoringMode === 'thermodynamic' || minBindingTm !== undefined) {
-          const thermo = this._calculateBindingTm(query, templateWindow, conditions);
+          const thermo = this._calculateBindingTm(pSeq, orientedTemplate, conditions);
           bindingTm = thermo.tm;
           bindingDeltaG = thermo.deltaG;
-
-          // Filter by minimum Tm
-          if (minBindingTm !== undefined && bindingTm < minBindingTm) {
-            continue;
-          }
+          if (minBindingTm !== undefined && bindingTm < minBindingTm) continue;
         }
 
-        // Assemble enriched result
+        const cigar = this._buildUngappedCigar(pSeq, orientedTemplate);
         const site = {
           start,
           end: start + pLen,
           strand: label,
-          mismatches: mismatches,
+          mismatches,
+          indels: 0,
+          insertions: 0,
+          deletions: 0,
+          totalEdits: mismatches,
+          hasIndels: false,
           sequence: templateWindow,
           primerSequence: pSeq,
           primerAlignedSequence: query,
           genomicSequence: templateWindow,
-          // Enriched fields
+          alignedPrimer: pSeq,
+          alignedTemplate: orientedTemplate,
+          cigar,
           threePrimeMismatches: quality.threePrimeMismatches,
+          threePrimeIndels: 0,
           terminalMismatch: quality.terminalMismatch,
           bindingScore: quality.bindingScore,
           mismatchDetails: quality.mismatchDetails,
+          indelDetails: [],
         };
 
         if (bindingTm !== null) {
@@ -748,10 +1377,259 @@ class PrimerDesigner {
       sites.totalMatchedAtLeast = maxSites;
     }
 
-    // Sort by binding score (best matches first)
     sites.sort((a, b) => b.bindingScore - a.bindingScore);
-
     return sites;
+  }
+
+  /**
+   * Build a CIGAR string for an ungapped equal-length alignment.
+   */
+  static _buildUngappedCigar(primerSeq, templateSeq) {
+    let cigar = '';
+    let runOp = '';
+    let runLen = 0;
+    for (let i = 0; i < primerSeq.length; i++) {
+      const op = primerSeq[i] === templateSeq[i] ? '=' : 'X';
+      if (op === runOp) {
+        runLen++;
+      } else {
+        if (runLen > 0) cigar += `${runLen}${runOp}`;
+        runOp = op;
+        runLen = 1;
+      }
+    }
+    if (runLen > 0) cigar += `${runLen}${runOp}`;
+    return cigar;
+  }
+
+  /**
+   * Pigeonhole seed-and-extend gapped binding-site scan.
+   * Partitions the query into (maxTotalEdits + 1) seeds so any binding site within
+   * the edit budget has at least one exact seed match, then verifies each candidate
+   * window with affine-gap Gotoh semi-global alignment in the primer's 5'→3' frame.
+   */
+  static _findGappedBindingSites(pSeq, pRevComp, tSeq, cfg) {
+    const { maxMM, maxIndels, maxTotalEdits, maxSites, max3PrimeMM, minBindingTm, scoringMode, conditions } = cfg;
+    const pLen = pSeq.length;
+    const tLen = tSeq.length;
+    const strands = [
+      { query: pSeq, label: '+' },
+      { query: pRevComp, label: '-' },
+    ];
+
+    // Choose non-overlapping pigeonhole seeds. For very short primers on large
+    // templates where exact pigeonhole seed length drops below 4, use overlapping
+    // 4-mer seeds to keep whole-chromosome scans fast.
+    const numSeeds = maxTotalEdits + 1;
+    const rawSeedLen = Math.floor(pLen / numSeeds);
+    const buildSeeds = query => {
+      const seeds = [];
+      if (rawSeedLen >= 4 || tLen <= 50000) {
+        const sLen = Math.max(2, rawSeedLen);
+        const count = Math.min(numSeeds, Math.floor(pLen / sLen));
+        for (let k = 0; k < count; k++) {
+          const offset = Math.floor((k * pLen) / count);
+          const len = Math.min(sLen, pLen - offset);
+          if (len >= 2) seeds.push({ str: query.substring(offset, offset + len), offset });
+        }
+      } else {
+        const sLen = Math.min(pLen, 4);
+        const step = Math.max(1, Math.floor((pLen - sLen) / Math.max(1, numSeeds)));
+        for (let offset = 0; offset + sLen <= pLen; offset += step) {
+          seeds.push({ str: query.substring(offset, offset + sLen), offset });
+        }
+        const lastOffset = pLen - sLen;
+        if (seeds.length === 0 || seeds[seeds.length - 1].offset !== lastOffset) {
+          seeds.push({ str: query.substring(lastOffset, lastOffset + sLen), offset: lastOffset });
+        }
+      }
+      return seeds;
+    };
+
+    const byKey = new Map(); // `${strand}:${start}:${end}` -> best site
+    const maxCandidatesBeforeTrim = maxSites * 4;
+
+    for (const { query, label } of strands) {
+      const isReverse = label === '-';
+      const seeds = buildSeeds(query);
+      const visitedStarts = new Set();
+
+      for (const seed of seeds) {
+        let pos = -1;
+        while ((pos = tSeq.indexOf(seed.str, pos + 1)) !== -1) {
+          const approxStart = pos - seed.offset;
+          if (visitedStarts.has(approxStart)) continue;
+          visitedStarts.add(approxStart);
+
+          // Fast exact-match check before invoking DP.
+          if (
+            approxStart >= 0 &&
+            approxStart + pLen <= tLen &&
+            tSeq.startsWith(query, approxStart)
+          ) {
+            if (0 <= max3PrimeMM) {
+              const site = this._buildExactSite(pSeq, query, label, approxStart, {
+                minBindingTm,
+                scoringMode,
+                conditions,
+              });
+              if (site) {
+                const key = `${label}:${site.start}:${site.end}`;
+                const existing = byKey.get(key);
+                if (!existing || site.bindingScore > existing.bindingScore) {
+                  byKey.set(key, site);
+                }
+              }
+            }
+            continue;
+          }
+
+          const winStart = Math.max(0, approxStart - maxIndels - 1);
+          const winEnd = Math.min(tLen, approxStart + pLen + maxIndels + 1);
+          if (winEnd - winStart < Math.max(1, pLen - maxIndels)) continue;
+
+          const genomicWindow = tSeq.substring(winStart, winEnd);
+          const orientedWindow = isReverse ? this.reverseComplement(genomicWindow) : genomicWindow;
+          const aln = this.alignPrimerToTemplate(pSeq, orientedWindow, { semiGlobal: true });
+          if (!aln) continue;
+
+          // Reject alignments with terminal gaps (overhangs/truncations are not internal bulges).
+          if (aln.hasTerminalGap) continue;
+          if (aln.totalMismatches > maxMM) continue;
+          if (aln.indels > maxIndels) continue;
+          if (aln.totalEdits > maxTotalEdits) continue;
+          if (aln.threePrimeEdits > max3PrimeMM) continue;
+
+          // Map aligned coordinates back to 0-based half-open genomic coordinates.
+          const siteStart = isReverse ? winEnd - aln.templateEnd : winStart + aln.templateStart;
+          const siteEnd = isReverse ? winEnd - aln.templateStart : winStart + aln.templateEnd;
+          if (siteStart < 0 || siteEnd > tLen || siteEnd <= siteStart) continue;
+
+          let bindingTm = null;
+          let bindingDeltaG = null;
+          if (scoringMode === 'thermodynamic' || minBindingTm !== undefined) {
+            const thermo = this._calculateGappedBindingTm(aln.alignedPrimer, aln.alignedTemplate, conditions);
+            bindingTm = thermo.tm;
+            bindingDeltaG = thermo.deltaG;
+            if (minBindingTm !== undefined && bindingTm < minBindingTm) continue;
+          }
+
+          const templateWindow = tSeq.substring(siteStart, siteEnd);
+          const site = {
+            start: siteStart,
+            end: siteEnd,
+            strand: label,
+            mismatches: aln.totalMismatches,
+            indels: aln.indels,
+            insertions: aln.insertions,
+            deletions: aln.deletions,
+            totalEdits: aln.totalEdits,
+            hasIndels: aln.hasIndels,
+            sequence: templateWindow,
+            primerSequence: pSeq,
+            primerAlignedSequence: query,
+            genomicSequence: templateWindow,
+            alignedPrimer: aln.alignedPrimer,
+            alignedTemplate: aln.alignedTemplate,
+            cigar: aln.cigar,
+            threePrimeMismatches: aln.threePrimeEdits,
+            threePrimeIndels: aln.threePrimeIndels,
+            terminalMismatch: aln.terminalMismatch,
+            bindingScore: aln.bindingScore,
+            mismatchDetails: aln.mismatchDetails,
+            indelDetails: aln.indelDetails,
+          };
+
+          if (bindingTm !== null) {
+            site.bindingTm = Number(bindingTm.toFixed(1));
+            site.bindingDeltaG = Number(bindingDeltaG.toFixed(2));
+          }
+
+          const key = `${label}:${siteStart}:${siteEnd}`;
+          const existing = byKey.get(key);
+          if (
+            !existing ||
+            site.bindingScore > existing.bindingScore ||
+            (site.bindingScore === existing.bindingScore && site.indels < existing.indels)
+          ) {
+            byKey.set(key, site);
+          }
+
+          if (byKey.size >= maxCandidatesBeforeTrim) break;
+        }
+        if (byKey.size >= maxCandidatesBeforeTrim) break;
+      }
+    }
+
+    // Sort best-first and suppress strictly worse gapped echoes at the same locus
+    // (e.g. gap-shifted duplicates within ±maxIndels of a higher-scoring hit).
+    const sorted = Array.from(byKey.values()).sort(
+      (a, b) => b.bindingScore - a.bindingScore || a.totalEdits - b.totalEdits || a.indels - b.indels
+    );
+
+    const accepted = [];
+    for (const candidate of sorted) {
+      if (candidate.hasIndels) {
+        const shadowed = accepted.some(
+          kept =>
+            kept.strand === candidate.strand &&
+            Math.abs(kept.start - candidate.start) <= maxIndels &&
+            Math.abs(kept.end - candidate.end) <= maxIndels
+        );
+        if (shadowed) continue;
+      }
+      accepted.push(candidate);
+      if (accepted.length >= maxSites) break;
+    }
+
+    if (accepted.length >= maxSites && sorted.length >= maxSites) {
+      accepted.truncated = true;
+      accepted.totalMatchedAtLeast = maxSites;
+    }
+
+    return accepted;
+  }
+
+  /** Fast constructor for a 0-mismatch, 0-indel exact site. */
+  static _buildExactSite(pSeq, query, label, start, { minBindingTm, scoringMode, conditions }) {
+    const pLen = pSeq.length;
+    let bindingTm = null;
+    let bindingDeltaG = null;
+    if (scoringMode === 'thermodynamic' || minBindingTm !== undefined) {
+      const thermo = this._calculateBindingTm(pSeq, pSeq, conditions);
+      bindingTm = thermo.tm;
+      bindingDeltaG = thermo.deltaG;
+      if (minBindingTm !== undefined && bindingTm < minBindingTm) return null;
+    }
+    const site = {
+      start,
+      end: start + pLen,
+      strand: label,
+      mismatches: 0,
+      indels: 0,
+      insertions: 0,
+      deletions: 0,
+      totalEdits: 0,
+      hasIndels: false,
+      sequence: query,
+      primerSequence: pSeq,
+      primerAlignedSequence: query,
+      genomicSequence: query,
+      alignedPrimer: pSeq,
+      alignedTemplate: pSeq,
+      cigar: `${pLen}=`,
+      threePrimeMismatches: 0,
+      threePrimeIndels: 0,
+      terminalMismatch: false,
+      bindingScore: 100.0,
+      mismatchDetails: [],
+      indelDetails: [],
+    };
+    if (bindingTm !== null) {
+      site.bindingTm = Number(bindingTm.toFixed(1));
+      site.bindingDeltaG = Number(bindingDeltaG.toFixed(2));
+    }
+    return site;
   }
 
   /**

@@ -84,6 +84,7 @@ class PrimerFunctionTools {
             params.templateSequence,
             params.maxMismatches !== undefined ? params.maxMismatches : 3,
             {
+              maxIndels: params.maxIndels,
               max3PrimeMismatches: params.max3PrimeMismatches,
               minBindingTm: params.minBindingTm,
               scoringMode: params.scoringMode || 'fast',

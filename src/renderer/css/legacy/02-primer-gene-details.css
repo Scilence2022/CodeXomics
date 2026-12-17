@@ -398,6 +398,23 @@
   border-radius: 2px;
 }
 
+.primer-base-insertion {
+  background: rgba(245, 158, 11, 0.2);
+  border-bottom: 2px solid #d97706;
+  border-radius: 2px;
+}
+
+.primer-base-deletion {
+  background: rgba(14, 165, 233, 0.18);
+  border-bottom: 2px solid #0284c7;
+  border-radius: 2px;
+}
+
+.primer-base-gap {
+  color: #64748b;
+  font-weight: 700;
+}
+
 .primer-mismatch-summary {
   margin-top: 6px;
   color: var(--text-secondary, #64748b);

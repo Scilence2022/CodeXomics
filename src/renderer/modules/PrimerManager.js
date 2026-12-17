@@ -243,12 +243,22 @@ class PrimerManager {
     const tailLength = this.getTailLength(primer);
     const primerSequence =
       this.getAnnealingSequence(primer) || this.normalizeSequence(rawSite.primerSequence || '') || bindingSequence;
-    const mismatches =
-      primerSequence && bindingSequence && primerSequence.length === bindingSequence.length
-        ? this.calculateMismatches(primerSequence, bindingSequence)
-        : Array.isArray(rawSite.mismatches)
-          ? rawSite.mismatches
-          : [];
+    const comparison = this.compareSequences(primerSequence, bindingSequence);
+    const mismatches = comparison
+      ? comparison.mismatches
+      : Array.isArray(rawSite.mismatches)
+        ? rawSite.mismatches
+        : [];
+    const indels = comparison
+      ? comparison.indels
+      : Array.isArray(rawSite.indels)
+        ? rawSite.indels
+        : [];
+    const indelCount = comparison
+      ? comparison.indelCount
+      : Number.isFinite(rawSite.indelCount)
+        ? rawSite.indelCount
+        : indels.reduce((sum, ind) => sum + (ind.length || 0), 0);
 
     return {
       id: rawSite.id || this.generateBindingSiteId(),
@@ -262,6 +272,13 @@ class PrimerManager {
         : tailLength + (primerSequence.length || bindingSequence.length),
       bindingSequence,
       mismatches,
+      indels,
+      indelCount,
+      insertions: comparison ? comparison.insertions : rawSite.insertions || 0,
+      deletions: comparison ? comparison.deletions : rawSite.deletions || 0,
+      alignedPrimer: comparison ? comparison.alignedPrimer : rawSite.alignedPrimer || primerSequence,
+      alignedTemplate: comparison ? comparison.alignedTemplate : rawSite.alignedTemplate || bindingSequence,
+      cigar: comparison ? comparison.cigar : rawSite.cigar || '',
       tm: Number.isFinite(rawSite.tm) ? rawSite.tm : rawSite.bindingTm,
       gcContent: Number.isFinite(rawSite.gcContent) ? rawSite.gcContent : undefined,
       bindingScore: Number.isFinite(rawSite.bindingScore) ? rawSite.bindingScore : undefined,
@@ -564,11 +581,23 @@ class PrimerManager {
     const pinned = (primer.pinnedSites || []).map(site => {
       const liveBinding = this.getGenomeBindingSequence(site.chromosome, site.start, site.end, site.strand);
       const bindingSequence = liveBinding || site.bindingSequence || '';
-      const mismatches =
-        annealingSequence && bindingSequence && annealingSequence.length === bindingSequence.length
-          ? this.calculateMismatches(annealingSequence, bindingSequence)
-          : site.mismatches || [];
-      return { ...site, bindingSequence, mismatches, origin: 'pinned' };
+      const comparison = this.compareSequences(annealingSequence, bindingSequence);
+      if (comparison) {
+        return {
+          ...site,
+          bindingSequence,
+          mismatches: comparison.mismatches,
+          indels: comparison.indels,
+          indelCount: comparison.indelCount,
+          insertions: comparison.insertions,
+          deletions: comparison.deletions,
+          alignedPrimer: comparison.alignedPrimer,
+          alignedTemplate: comparison.alignedTemplate,
+          cigar: comparison.cigar,
+          origin: 'pinned',
+        };
+      }
+      return { ...site, bindingSequence, mismatches: site.mismatches || [], origin: 'pinned' };
     });
 
     let predicted = [];
@@ -639,6 +668,15 @@ class PrimerManager {
       description: primer.description || primer.notes,
       fivePrimePhosphate: primer.fivePrimePhosphate || false,
       mismatches: site.mismatches || [],
+      indels: site.indels || [],
+      indelCount: Number.isFinite(site.indelCount)
+        ? site.indelCount
+        : (site.indels || []).reduce((sum, ind) => sum + (ind.length || 0), 0),
+      insertions: site.insertions || 0,
+      deletions: site.deletions || 0,
+      alignedPrimer: site.alignedPrimer || annealingSequence,
+      alignedTemplate: site.alignedTemplate || site.bindingSequence || '',
+      cigar: site.cigar || '',
       bindingScore: site.bindingScore,
       tm: site.tm,
       gcContent: site.gcContent,
@@ -791,6 +829,67 @@ class PrimerManager {
     const sliceEnd = Math.min(sequence.length, Math.max(start, end));
     const genomeSequence = sequence.substring(sliceStart, sliceEnd).toUpperCase();
     return strand === '-' ? this.reverseComplement(genomeSequence) : this.normalizeSequence(genomeSequence);
+  }
+
+  _getDesigner() {
+    if (typeof window !== 'undefined' && window.PrimerDesigner) return window.PrimerDesigner;
+    try {
+      return require('./PrimerDesigner');
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /**
+   * Compare a primer annealing sequence against its oriented genomic binding
+   * sequence. Uses fast direct comparison when lengths match and no indels are
+   * needed; uses affine-gap global alignment via PrimerDesigner when lengths
+   * differ (base insertions or deletions).
+   */
+  compareSequences(primerSequence, bindingSequence) {
+    const primer = this.normalizeSequence(primerSequence);
+    const binding = this.normalizeSequence(bindingSequence);
+    if (!primer || !binding) return null;
+
+    if (primer.length === binding.length) {
+      const mismatches = this.calculateMismatches(primer, binding);
+      return {
+        mismatches,
+        indels: [],
+        indelCount: 0,
+        insertions: 0,
+        deletions: 0,
+        alignedPrimer: primer,
+        alignedTemplate: binding,
+        cigar: '',
+      };
+    }
+
+    const Designer = this._getDesigner();
+    if (Designer && typeof Designer.alignPrimerToTemplate === 'function') {
+      const aln = Designer.alignPrimerToTemplate(primer, binding, { semiGlobal: false });
+      if (aln) {
+        return {
+          mismatches: aln.mismatchDetails.map(mm => ({
+            primerIndex: mm.position,
+            templateIndex: mm.templateIndex,
+            alignmentIndex: mm.alignmentIndex,
+            primerBase: mm.primer,
+            genomeBase: mm.template,
+            posFrom3Prime: mm.posFrom3Prime,
+            type: mm.type,
+          })),
+          indels: aln.indelDetails.map(ind => ({ ...ind })),
+          indelCount: aln.indels,
+          insertions: aln.insertions,
+          deletions: aln.deletions,
+          alignedPrimer: aln.alignedPrimer,
+          alignedTemplate: aln.alignedTemplate,
+          cigar: aln.cigar,
+        };
+      }
+    }
+    return null;
   }
 
   calculateMismatches(primerSequence, bindingSequence) {

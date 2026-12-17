@@ -861,6 +861,7 @@ class AnalysisAgent extends AgentBase {
           template,
           parameters.maxMismatches !== undefined ? parameters.maxMismatches : 3,
           {
+            maxIndels: parameters.maxIndels,
             max3PrimeMismatches: parameters.max3PrimeMismatches,
             minBindingTm: parameters.minBindingTm,
             scoringMode: parameters.scoringMode || 'fast',

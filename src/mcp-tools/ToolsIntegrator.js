@@ -471,10 +471,11 @@ class ToolsIntegrator {
           }
           case 'find_primer_binding_sites':
             return this.primerTools.findBindingSites(
-              parameters.primerSequence,
+              parameters.primerSequence || parameters.sequence,
               parameters.templateSequence,
               parameters.maxMismatches,
               {
+                maxIndels: parameters.maxIndels,
                 max3PrimeMismatches: parameters.max3PrimeMismatches,
                 minBindingTm: parameters.minBindingTm,
                 scoringMode: parameters.scoringMode,

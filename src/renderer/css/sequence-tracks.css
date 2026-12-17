@@ -1038,6 +1038,33 @@
   box-shadow: inset 0 0 0 1px #e66b48;
 }
 
+.sequence-primer-binding-base.deletion {
+  font-weight: 800;
+  opacity: 0.9;
+}
+
+.sequence-primer-insertion-badge {
+  position: absolute;
+  top: -8px;
+  transform: translateX(-50%);
+  padding: 0 3px;
+  border-radius: 3px;
+  background: #f59e0b;
+  color: #ffffff;
+  font-family: 'Courier New', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 12px;
+  white-space: nowrap;
+  z-index: 3;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
+}
+
+.sequence-primer-row.reverse .sequence-primer-insertion-badge {
+  top: auto;
+  bottom: -8px;
+}
+
 /* 3' arrowhead drawn as a solid CSS triangle, flush against the bar. Width equals
    the bar height (top/bottom borders); the pointing border colour is set inline. */
 .sequence-primer-direction {
