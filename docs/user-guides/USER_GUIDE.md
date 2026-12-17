@@ -297,7 +297,7 @@ The header remains static, providing immediate access to core identifiers:
 
 These buttons are always accessible above the tabs:
 
-- **Edit Annotation:** Modify gene metadata or structure.
+- **Edit Annotation:** Opens an inline editor in the panel to modify gene metadata (name, type, position, strand, product, locus tag, `/note`, and extra qualifiers) or structure; choose **Save Changes** or **Cancel** to return to the tabs.
 - **Zoom to:** Center the genome viewer on the selected feature.
 - **Deep Research:** Launch advanced AI analysis for functional discovery.
 - **Search PDB / AlphaFold:** Search for 3D protein structures (experimental or AI-predicted).

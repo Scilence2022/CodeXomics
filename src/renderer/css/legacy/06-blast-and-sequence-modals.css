@@ -2204,11 +2204,6 @@
   margin-top: 4px;
 }
 
-.gene-edit-form {
-  max-height: 70vh;
-  overflow-y: auto;
-}
-
 .form-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
