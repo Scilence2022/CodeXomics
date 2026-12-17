@@ -911,6 +911,7 @@ class SequenceUtils {
     toggleButton(
       'togglePrimerSequenceBtn',
       settings.showPrimers,
+      settings.primerMismatchStyle || 'stepped',
       'Hide primer binding footprints beneath the sequence',
       'Show primer binding footprints aligned with the DNA sequence'
     );
@@ -2260,12 +2261,17 @@ class SequenceUtils {
     const primerLanes = primers.length
       ? lineFeatureSet?.primerLanes || this.layoutPrimerLanes(primers, lineStartPos, lineSubsequence.length, charWidth)
       : null;
+    const primerMismatchStyle = sequenceSettings.primerMismatchStyle === 'offset' ? 'offset' : 'stepped';
     for (const lane of primerLanes?.forward || []) {
-      lineGroup.appendChild(this.createPrimerLaneRow(lane, chromosome, charWidth, lineSubsequence.length));
+      lineGroup.appendChild(
+        this.createPrimerLaneRow(lane, chromosome, charWidth, lineSubsequence.length, primerMismatchStyle)
+      );
     }
     lineGroup.appendChild(sequenceLine);
     for (const lane of primerLanes?.reverse || []) {
-      lineGroup.appendChild(this.createPrimerLaneRow(lane, chromosome, charWidth, lineSubsequence.length));
+      lineGroup.appendChild(
+        this.createPrimerLaneRow(lane, chromosome, charWidth, lineSubsequence.length, primerMismatchStyle)
+      );
     }
 
     if (sequenceSettings.showProteinSequence) {
@@ -2480,9 +2486,10 @@ class SequenceUtils {
     return lanes;
   }
 
-  createPrimerLaneRow(lane, chromosome, charWidth, lineLength) {
+  createPrimerLaneRow(lane, chromosome, charWidth, lineLength, mismatchStyle = 'stepped') {
+    const resolvedStyle = mismatchStyle === 'offset' ? 'offset' : 'stepped';
     const row = this.createAlignedSequenceRow({
-      className: `sequence-primer-binding-row sequence-primer-row ${lane[0].isReverse ? 'reverse' : 'forward'}`,
+      className: `sequence-primer-binding-row sequence-primer-row ${lane[0].isReverse ? 'reverse' : 'forward'} mismatch-style-${resolvedStyle}`,
       label: '',
       marks: [],
       charWidth,
@@ -2491,11 +2498,77 @@ class SequenceUtils {
     });
     const bases = row.lastElementChild;
     bases.classList.add('sequence-primer-binding-bases');
-    for (const segment of lane) this.appendPrimerBinding(bases, segment, chromosome, charWidth);
+    for (const segment of lane) this.appendPrimerBinding(bases, segment, chromosome, charWidth, resolvedStyle);
     return row;
   }
 
-  appendPrimerBinding(basesElement, segment, chromosome, charWidth) {
+  createSteppedPrimerSvg(mismatchFlags, charWidth, boxWidth, accentColor, { isReverse, is3PrimeEnd }) {
+    const barHeight = 18;
+    const lift = 6;
+    const pad = 0.75;
+    const svgHeight = barHeight + lift;
+    const visibleLength = mismatchFlags.length;
+
+    const runs = [];
+    for (let i = 0; i < visibleLength; i++) {
+      const mismatched = Boolean(mismatchFlags[i]);
+      const prev = runs[runs.length - 1];
+      if (prev && prev.mismatched === mismatched) {
+        prev.endCol = i + 1;
+      } else {
+        runs.push({ startCol: i, endCol: i + 1, mismatched });
+      }
+    }
+
+    const segments = runs.map(run => {
+      const x0 = run.startCol === 0 ? (isReverse && is3PrimeEnd ? 0 : pad) : run.startCol * charWidth;
+      const x1 =
+        run.endCol === visibleLength ? (!isReverse && is3PrimeEnd ? boxWidth : boxWidth - pad) : run.endCol * charWidth;
+      const shiftedUp = !isReverse && run.mismatched;
+      const shiftedDown = isReverse && run.mismatched;
+      const topY = shiftedUp ? pad : shiftedDown ? lift + pad : isReverse ? pad : lift + pad;
+      const botY = shiftedUp
+        ? barHeight - pad
+        : shiftedDown
+          ? lift + barHeight - pad
+          : isReverse
+            ? barHeight - pad
+            : lift + barHeight - pad;
+      return { x0, x1, topY, botY };
+    });
+
+    const parts = [`M ${segments[0].x0} ${segments[0].topY}`];
+    for (const seg of segments) {
+      parts.push(`L ${seg.x0} ${seg.topY}`, `L ${seg.x1} ${seg.topY}`);
+    }
+    for (let i = segments.length - 1; i >= 0; i--) {
+      const seg = segments[i];
+      parts.push(`L ${seg.x1} ${seg.botY}`, `L ${seg.x0} ${seg.botY}`);
+    }
+    parts.push('Z');
+
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'sequence-primer-stepped-svg');
+    svg.setAttribute('width', String(boxWidth));
+    svg.setAttribute('height', String(svgHeight));
+    svg.setAttribute('viewBox', `0 0 ${boxWidth} ${svgHeight}`);
+    svg.setAttribute('aria-hidden', 'true');
+    svg.style.left = '0px';
+    svg.style.top = `${isReverse ? 0 : -lift}px`;
+
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('class', 'sequence-primer-stepped-path');
+    path.setAttribute('d', parts.join(' '));
+    path.setAttribute('fill', `color-mix(in srgb, ${accentColor} 8%, transparent)`);
+    path.setAttribute('stroke', accentColor);
+    path.setAttribute('stroke-width', '1.5');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+    return svg;
+  }
+
+  appendPrimerBinding(basesElement, segment, chromosome, charWidth, mismatchStyle = 'stepped') {
     const { primer, name, start, end, visibleStart, startIndex, visibleLength, isReverse, is5PrimeEnd, is3PrimeEnd } =
       segment;
     const accentColor = primer.color || (isReverse ? '#0d9488' : '#7c3aed');
@@ -2529,34 +2602,51 @@ class SequenceUtils {
     markSelectable(labelElement);
     basesElement.appendChild(labelElement);
 
-    // The primer body: a filled, bordered bar drawn as a directional shape. It is
-    // rounded at the true 5' terminus and runs flat into the arrowhead at the 3'
-    // terminus; edges that continue onto another line stay flat. Per-base letters
-    // are layered on top in their own genome-aligned columns.
+    const sequence = primer.primerSequence || this.getPrimerSequence(primer);
+    const mismatchIndexes = new Set((primer.mismatches || []).map(mismatch => mismatch.primerIndex));
+    const mismatchFlags = [];
+    for (let i = 0; i < visibleLength; i++) {
+      const position = visibleStart + i;
+      const index = isReverse ? end - position : position - start;
+      mismatchFlags.push(mismatchIndexes.has(index));
+    }
+    const useSteppedOutline = mismatchStyle !== 'offset' && mismatchFlags.some(Boolean);
+    const boxWidth = Math.max(charWidth, visibleLength * charWidth);
+
+    // The primer body: a filled, bordered bar drawn as a directional shape. When
+    // mismatchStyle is 'stepped' (default) and mismatches are present, draw a single
+    // continuous stepped SVG outline that bulges away from the DNA across mismatches.
     const box = document.createElement('div');
-    box.className = `sequence-primer-binding-box ${isReverse ? 'reverse' : 'forward'}`;
+    box.className = `sequence-primer-binding-box ${isReverse ? 'reverse' : 'forward'}${useSteppedOutline ? ' stepped' : ''}`;
     box.title = title;
     box.style.left = `${startIndex * charWidth}px`;
-    box.style.width = `${Math.max(charWidth, visibleLength * charWidth)}px`;
-    box.style.borderColor = accentColor;
-    box.style.background =
-      `linear-gradient(180deg, color-mix(in srgb, ${accentColor} 10%, transparent), ` +
-      `color-mix(in srgb, ${accentColor} 4%, transparent))`;
-    if (isReverse) {
-      // 5' end (rounded cap) is on the right; 3' end (arrowhead) on the left.
-      box.style.borderRadius = is5PrimeEnd ? `0 ${RADIUS} ${RADIUS} 0` : '0';
-      if (is3PrimeEnd) box.style.borderLeftWidth = '0';
+    box.style.width = `${boxWidth}px`;
+    if (useSteppedOutline) {
+      box.appendChild(
+        this.createSteppedPrimerSvg(mismatchFlags, charWidth, boxWidth, accentColor, { isReverse, is3PrimeEnd })
+      );
     } else {
-      box.style.borderRadius = is5PrimeEnd ? `${RADIUS} 0 0 ${RADIUS}` : '0';
-      if (is3PrimeEnd) box.style.borderRightWidth = '0';
+      box.style.borderColor = accentColor;
+      box.style.background =
+        `linear-gradient(180deg, color-mix(in srgb, ${accentColor} 10%, transparent), ` +
+        `color-mix(in srgb, ${accentColor} 4%, transparent))`;
+      if (isReverse) {
+        // 5' end (rounded cap) is on the right; 3' end (arrowhead) on the left.
+        box.style.borderRadius = is5PrimeEnd ? `0 ${RADIUS} ${RADIUS} 0` : '0';
+        if (is3PrimeEnd) box.style.borderLeftWidth = '0';
+      } else {
+        box.style.borderRadius = is5PrimeEnd ? `${RADIUS} 0 0 ${RADIUS}` : '0';
+        if (is3PrimeEnd) box.style.borderRightWidth = '0';
+      }
     }
     box.setAttribute('role', 'button');
     markSelectable(box);
     basesElement.appendChild(box);
 
     if (isFivePrimePhosphate && is5PrimeEnd) {
+      const fivePrimeLifted = useSteppedOutline && (isReverse ? mismatchFlags[visibleLength - 1] : mismatchFlags[0]);
       const phosphate = document.createElement('span');
-      phosphate.className = 'primer-phosphate-badge sequence-primer-phosphate';
+      phosphate.className = `primer-phosphate-badge sequence-primer-phosphate${fivePrimeLifted ? ' lifted' : ''}`;
       phosphate.textContent = 'P';
       phosphate.title = "5' phosphorylated";
       const terminus = startIndex + (isReverse ? visibleLength : 0);
@@ -2568,13 +2658,11 @@ class SequenceUtils {
     // One absolutely-positioned cell per base, each exactly charWidth wide and
     // anchored at its genome column so primer letters sit directly above/below the
     // matching genome bases (charWidth === the genome row's monospace pitch).
-    const sequence = primer.primerSequence || this.getPrimerSequence(primer);
-    const mismatchIndexes = new Set((primer.mismatches || []).map(mismatch => mismatch.primerIndex));
     for (let i = 0; i < visibleLength; i++) {
       const position = visibleStart + i;
       const index = isReverse ? end - position : position - start;
       const base = sequence[index];
-      const mismatch = mismatchIndexes.has(index);
+      const mismatch = mismatchFlags[i];
       const cell = document.createElement('span');
       cell.className = `sequence-primer-binding-base${mismatch ? ' mismatch' : ''}`;
       if (mismatch) {
@@ -2591,8 +2679,9 @@ class SequenceUtils {
     // Solid arrowhead flush with the bar at the 3' terminus, drawn as a CSS
     // triangle so it crisply tracks the bar height and points along the strand.
     if (is3PrimeEnd) {
+      const threePrimeLifted = useSteppedOutline && (isReverse ? mismatchFlags[0] : mismatchFlags[visibleLength - 1]);
       const direction = document.createElement('span');
-      direction.className = `sequence-primer-direction ${isReverse ? 'reverse' : 'forward'}`;
+      direction.className = `sequence-primer-direction ${isReverse ? 'reverse' : 'forward'}${threePrimeLifted ? ' lifted' : ''}`;
       if (isReverse) {
         direction.style.left = `${startIndex * charWidth - SequenceUtils.primerArrowWidth}px`;
         direction.style.borderRightColor = accentColor;
@@ -3547,6 +3636,7 @@ class SequenceUtils {
       showIndicators: true,
       showProteinSequence: false,
       showPrimers: false,
+      primerMismatchStyle: 'stepped',
       showRestrictionSites: false,
       restrictionEnzymeSet: 'unique-six-plus',
       restrictionMaxWindowBp: 50000,
@@ -3651,6 +3741,7 @@ class SequenceUtils {
       settings.showIndicators,
       settings.showProteinSequence,
       settings.showPrimers,
+      settings.primerMismatchStyle || 'stepped',
       settings.showRestrictionSites,
       settings.restrictionEnzymeSet,
       settings.restrictionMaxWindowBp,
