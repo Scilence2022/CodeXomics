@@ -178,9 +178,11 @@ async function verifyAnalysisWindowControls(app, genomeView) {
   await expect(plotSettings('get_circular_genome_settings')).resolves.toMatchObject({
     settings: { theme: 'ocean', radius: 310 },
   });
-  await expect(plotSettings('set_circular_genome_settings', { reset: true, showLegend: false })).resolves.toMatchObject({
-    settings: { theme: 'scientific', radius: 250, zoom: 1, showLegend: false, renderingMode: 'canvas' },
-  });
+  await expect(plotSettings('set_circular_genome_settings', { reset: true, showLegend: false })).resolves.toMatchObject(
+    {
+      settings: { theme: 'scientific', radius: 250, zoom: 1, showLegend: false, renderingMode: 'canvas' },
+    }
+  );
   await expect(plot.locator('canvas.circos-view')).toBeVisible();
   expect(await action('toggle_circular_genome_plotter', 'open')).toMatchObject({ new_state: 'open' });
   expect(await action('toggle_circular_genome_plotter', 'open')).toMatchObject({ new_state: 'open' });
@@ -419,23 +421,28 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
       genome.trackRenderer.showGeneDetails(gene);
       return genome.genomeViewRenderSeq;
     });
-    await genomeView.locator('.gene-edit-btn').click();
-    const editGene = genomeView.locator('#editGeneModal');
-    await editGene.locator('#editGeneName').fill('edited_fixture');
-    await editGene.locator('#editGeneNote').clear();
-    await editGene.locator('.qualifier-row:has(input[value="old_qualifier"]) .remove-qualifier-btn').click();
-    await editGene.locator('#saveGeneEditBtn').click();
-    await expect(editGene).toBeHidden();
+    await genomeView.locator('#geneDetailsEditBtn').click();
+    const geneDetailsContent = genomeView.locator('#geneDetailsContent');
+    await expect(genomeView.locator('#geneDetailsSaveBtn')).toBeDisabled();
+    await geneDetailsContent.locator('[data-field="gene"]').fill('edited_fixture');
+    await geneDetailsContent.locator('[data-field="note"]').clear();
+    await geneDetailsContent
+      .locator('.gene-inline-qualifier-row:has(input[value="old_qualifier"]) [data-action="remove-qualifier"]')
+      .click();
+    await expect(genomeView.locator('#geneDetailsSaveBtn')).toBeEnabled();
+    await genomeView.locator('#geneDetailsSaveBtn').click();
     await expect(genomeView.locator('#geneDetailsContent .gene-name')).toHaveText('edited_fixture');
     await expect
       .poll(() => genomeView.evaluate(() => window.genomeBrowser.genomeViewRenderSeq))
       .toBeGreaterThan(previousRender);
     await expect(genomeView.locator('#statusText')).toContainText('Updated annotation for edited_fixture');
-    await genomeView.locator('.gene-edit-btn').click();
-    await expect(editGene.locator('#editGeneName')).toHaveValue('edited_fixture');
-    await expect(editGene.locator('#editGeneNote')).toHaveValue('');
-    await expect(editGene.locator('.qualifier-row:has(input[value="old_qualifier"])')).toHaveCount(0);
-    await editGene.locator('.modal-footer .modal-close').click();
+    await genomeView.locator('#geneDetailsEditBtn').click();
+    await expect(geneDetailsContent.locator('[data-field="gene"]')).toHaveValue('edited_fixture');
+    await expect(geneDetailsContent.locator('[data-field="note"]')).toHaveValue('');
+    await expect(
+      geneDetailsContent.locator('.gene-inline-qualifier-row:has(input[value="old_qualifier"])')
+    ).toHaveCount(0);
+    await genomeView.locator('#geneDetailsEditBtn').click();
 
     const editedGenBank = await genomeView.evaluate(
       () => window.genomeBrowser.exportManager.buildGenBankExport().content
