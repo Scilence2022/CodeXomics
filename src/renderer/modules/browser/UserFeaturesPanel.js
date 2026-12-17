@@ -46,6 +46,12 @@ class UserFeaturesPanel {
 
     document.getElementById('manualEditPrimerBtn')?.addEventListener('click', () => {
       browser.hidePrimersDropdown();
+      if (browser.selectedPrimer) {
+        browser.showPrimerDetailsPanel?.();
+        if (browser.primerDetailsPanel?.openInlineEditor?.()) {
+          return;
+        }
+      }
       if (!browser.primerLibraryUI?.openEditForSite(browser.selectedPrimer)) {
         browser.primerLibraryUI?.open();
       }
