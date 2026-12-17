@@ -420,12 +420,14 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
       return genome.genomeViewRenderSeq;
     });
     await genomeView.locator('.gene-edit-btn').click();
-    const editGene = genomeView.locator('#editGeneModal');
+    const editGene = genomeView.locator('#geneDetailsContent .gene-details-edit');
+    await expect(editGene).toBeVisible();
+    await expect(genomeView.locator('#geneDetailsContent .gene-basic-info')).toHaveCount(0);
     await editGene.locator('#editGeneName').fill('edited_fixture');
     await editGene.locator('#editGeneNote').clear();
     await editGene.locator('.qualifier-row:has(input[value="old_qualifier"]) .remove-qualifier-btn').click();
     await editGene.locator('#saveGeneEditBtn').click();
-    await expect(editGene).toBeHidden();
+    await expect(editGene).toHaveCount(0);
     await expect(genomeView.locator('#geneDetailsContent .gene-name')).toHaveText('edited_fixture');
     await expect
       .poll(() => genomeView.evaluate(() => window.genomeBrowser.genomeViewRenderSeq))
@@ -435,7 +437,10 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
     await expect(editGene.locator('#editGeneName')).toHaveValue('edited_fixture');
     await expect(editGene.locator('#editGeneNote')).toHaveValue('');
     await expect(editGene.locator('.qualifier-row:has(input[value="old_qualifier"])')).toHaveCount(0);
-    await editGene.locator('.modal-footer .modal-close').click();
+    await editGene.locator('#editGeneName').fill('discarded_fixture');
+    await editGene.locator('.gene-edit-cancel-btn').click();
+    await expect(editGene).toHaveCount(0);
+    await expect(genomeView.locator('#geneDetailsContent .gene-name')).toHaveText('edited_fixture');
 
     const editedGenBank = await genomeView.evaluate(
       () => window.genomeBrowser.exportManager.buildGenBankExport().content

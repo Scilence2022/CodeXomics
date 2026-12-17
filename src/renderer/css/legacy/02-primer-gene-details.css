@@ -1802,6 +1802,85 @@ sup {
   text-overflow: ellipsis;
 }
 
+/* Inline annotation editor: replaces the panel content while a gene is edited */
+.gene-details-edit {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 12px;
+}
+
+.gene-edit-header {
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.gene-edit-header h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.gene-edit-header h4 i {
+  color: var(--primary-color);
+}
+
+.gene-edit-form .form-group,
+.gene-edit-form .form-row {
+  margin-bottom: 12px;
+}
+
+.gene-edit-form .form-row .form-group {
+  margin-bottom: 0;
+}
+
+.gene-edit-form .form-row {
+  gap: 10px;
+}
+
+.gene-edit-form .qualifiers-list {
+  max-height: none;
+  overflow-y: visible;
+  margin-bottom: 8px;
+}
+
+.gene-edit-form .qualifier-inputs {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+
+.gene-edit-form .qualifier-key,
+.gene-edit-form .qualifier-value {
+  min-width: 0;
+}
+
+.gene-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
+}
+
+.gene-edit-actions .btn {
+  min-width: 80px;
+}
+
+.gene-edit-cancel-btn {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+}
+
+.gene-edit-cancel-btn:hover {
+  background: var(--bg-tertiary);
+  border-color: var(--border-hover);
+}
+
 .primer-prop-unit {
   margin-left: 3px;
   font-size: 10px;

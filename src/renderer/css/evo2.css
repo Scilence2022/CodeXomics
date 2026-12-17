@@ -1,7 +1,7 @@
 .evo2-modal .modal-content {
   width: min(860px, 94vw);
   max-height: 90vh;
-  /* Flex column so a resized height is taken up by the body (see #editGeneModal). */
+  /* Flex column so a resized height is taken up by the body. */
   display: flex;
   flex-direction: column;
 }

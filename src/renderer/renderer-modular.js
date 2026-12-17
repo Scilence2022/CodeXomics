@@ -3641,12 +3641,8 @@ class GenomeBrowser {
     return window.GeneEditDialog.editGeneAnnotation(this, annotation);
   }
 
-  initializeEditModalBehavior() {
-    return window.GeneEditDialog.initializeEditModalBehavior();
-  }
-
-  populateEditModal(gene, qualifiersOnly) {
-    return window.GeneEditDialog.populateEditModal(this, gene, qualifiersOnly);
+  populateEditForm(gene, qualifiersOnly) {
+    return window.GeneEditDialog.populateEditForm(this, gene, qualifiersOnly);
   }
 
   populateAdditionalQualifiers(qualifiers) {
@@ -3657,16 +3653,16 @@ class GenomeBrowser {
     return window.GeneEditDialog.addQualifierRow(this, key, value);
   }
 
-  setupEditModalEventListeners() {
-    return window.GeneEditDialog.setupEditModalEventListeners(this);
+  setupEditFormEventListeners() {
+    return window.GeneEditDialog.setupEditFormEventListeners(this);
   }
 
   handleAddQualifier() {
     return window.GeneEditDialog.handleAddQualifier(this);
   }
 
-  handleCloseEditModal() {
-    return window.GeneEditDialog.handleCloseEditModal(this);
+  handleCloseEditForm() {
+    return window.GeneEditDialog.handleCloseEditForm(this);
   }
 
   handleSaveGeneEdit() {

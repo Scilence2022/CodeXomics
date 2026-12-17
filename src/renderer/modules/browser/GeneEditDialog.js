@@ -7,7 +7,7 @@ const EDIT_GENE_QUALIFIER_FIELDS = {
 };
 
 class GeneEditDialog {
-  // Edit gene annotation functionality
+  // Replaces the Gene Details panel content with the inline annotation editor.
   static editGeneAnnotation(browser, annotation = null) {
     const gene = annotation || browser.selectedGene?.gene;
     if (!gene) {
@@ -15,10 +15,10 @@ class GeneEditDialog {
       return;
     }
 
-    const modal = document.getElementById('editGeneModal');
-
-    if (!modal) {
-      console.error('Edit gene modal not found');
+    const panel = document.getElementById('geneDetailsContent');
+    const template = document.getElementById('geneEditFormTemplate');
+    if (!panel || !template) {
+      console.error('Gene Details panel or gene edit form template not found');
       return;
     }
 
@@ -26,6 +26,12 @@ class GeneEditDialog {
       browser.plasmidView?.refresh(true);
       return;
     }
+
+    const isSelectedGene = browser.selectedGene?.gene === gene;
+    browser.geneDetailsEditSession = {
+      gene,
+      operonInfo: isSelectedGene ? (browser.selectedGene.operonInfo ?? null) : null,
+    };
     browser.plasmidAnnotationEdit = annotation
       ? {
           gene,
@@ -35,27 +41,13 @@ class GeneEditDialog {
         }
       : null;
 
-    browser.populateEditModal(gene, Boolean(annotation));
-
-    // Show the modal
-    modal.classList.add('show');
-
-    // Enable movement and resizing after the modal becomes visible so the
-    // resize manager can preserve its current dimensions.
-    browser.initializeEditModalBehavior();
-
-    // Set up event listeners for the modal
-    browser.setupEditModalEventListeners();
+    panel.replaceChildren(template.content.firstElementChild.cloneNode(true));
+    browser.populateEditForm(gene, Boolean(annotation));
+    browser.setupEditFormEventListeners();
+    window.i18nManager?.updateDOM(panel);
+    panel.querySelector('#editGeneName')?.focus();
   }
-  static initializeEditModalBehavior() {
-    if (window.modalDragManager) {
-      window.modalDragManager.makeDraggable('#editGeneModal');
-    }
-    if (window.resizableModalManager) {
-      window.resizableModalManager.makeResizable('#editGeneModal');
-    }
-  }
-  static populateEditModal(browser, gene, qualifiersOnly = false) {
+  static populateEditForm(browser, gene, qualifiersOnly = false) {
     const geneType = document.getElementById('editGeneType');
     const geneStart = document.getElementById('editGeneStart');
     const geneEnd = document.getElementById('editGeneEnd');
@@ -122,54 +114,31 @@ class GeneEditDialog {
 
     qualifiersList.appendChild(qualifierDiv);
   }
-  static setupEditModalEventListeners(browser) {
-    if (!browser.editModalEventHandlers) {
-      browser.editModalEventHandlers = {
-        addQualifier: browser.handleAddQualifier.bind(browser),
-        save: browser.handleSaveGeneEdit.bind(browser),
-        close: browser.handleCloseEditModal.bind(browser),
-      };
-    }
+  static setupEditFormEventListeners(browser) {
+    const form = document.querySelector('#geneDetailsContent .gene-details-edit');
+    if (!form) return;
 
-    // Add qualifier button
-    const addQualifierBtn = document.getElementById('addQualifierBtn');
-    if (addQualifierBtn) {
-      addQualifierBtn.removeEventListener('click', browser.editModalEventHandlers.addQualifier);
-      addQualifierBtn.addEventListener('click', browser.editModalEventHandlers.addQualifier);
-    }
-
-    // Save button
-    const saveBtn = document.getElementById('saveGeneEditBtn');
-    if (saveBtn) {
-      saveBtn.removeEventListener('click', browser.editModalEventHandlers.save);
-      saveBtn.addEventListener('click', browser.editModalEventHandlers.save);
-    }
-
-    // Modal close buttons
-    const modal = document.getElementById('editGeneModal');
-    const closeButtons = modal.querySelectorAll('.modal-close');
-    closeButtons.forEach(btn => {
-      btn.removeEventListener('click', browser.editModalEventHandlers.close);
-      btn.addEventListener('click', browser.editModalEventHandlers.close);
-    });
+    form.querySelector('#addQualifierBtn')?.addEventListener('click', browser.handleAddQualifier.bind(browser));
+    form.querySelector('#saveGeneEditBtn')?.addEventListener('click', browser.handleSaveGeneEdit.bind(browser));
+    form.querySelector('.gene-edit-cancel-btn')?.addEventListener('click', browser.handleCloseEditForm.bind(browser));
   }
   static handleAddQualifier(browser) {
     browser.addQualifierRow();
   }
-  static handleCloseEditModal(browser) {
+  static handleCloseEditForm(browser) {
+    const { gene, operonInfo } = browser.geneDetailsEditSession || {};
+    browser.geneDetailsEditSession = null;
     browser.plasmidAnnotationEdit = null;
-    const modal = document.getElementById('editGeneModal');
-    if (modal) {
-      modal.classList.remove('show');
-    }
+    if (gene) browser.populateGeneDetails(gene, operonInfo);
   }
   static async handleSaveGeneEdit(browser) {
+    const session = browser.geneDetailsEditSession;
     const pinned = browser.plasmidAnnotationEdit;
-    const { gene, operonInfo } = pinned || browser.selectedGene || {};
-    if (!gene) {
-      console.warn('No gene selected for saving');
+    if (!session) {
+      console.warn('No gene is being edited');
       return;
     }
+    const { gene, operonInfo } = session;
 
     if (
       pinned &&
@@ -178,7 +147,7 @@ class GeneEditDialog {
         !browser.currentAnnotations?.[pinned.chromosome]?.includes(gene) ||
         pinned.qualifiers !== JSON.stringify(gene.qualifiers))
     ) {
-      browser.handleCloseEditModal();
+      browser.handleCloseEditForm();
       browser.plasmidView?.refresh(true);
       const message = 'This annotation changed while the editor was open. Reopen it to edit the current version.';
       notify(window.i18nManager?.copy(message) ?? message);
@@ -189,12 +158,11 @@ class GeneEditDialog {
     if (!formData) return;
 
     browser.updateGeneData(gene, formData);
-    browser.handleCloseEditModal();
+    browser.geneDetailsEditSession = null;
+    browser.plasmidAnnotationEdit = null;
 
     try {
-      if (!pinned || browser.selectedGene?.gene === gene) {
-        browser.populateGeneDetails(gene, pinned ? browser.selectedGene.operonInfo : operonInfo);
-      }
+      browser.populateGeneDetails(gene, operonInfo);
       browser.viewManager?.clearAllCache();
       browser.plasmidView?.refresh(true);
       await browser.refreshTrackDisplay();
