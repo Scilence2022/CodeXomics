@@ -293,6 +293,24 @@ describe('SequenceUtils circular bottom sequence track', () => {
     expect(glyph.querySelector('path').getAttribute('d')).toContain('L 30 4');
   });
 
+  it.each([1, -1])('draws one half-arrow at the true promoter end across lines on strand %s', strand => {
+    const gene = { type: 'promoter', start: 1, end: 12, strand };
+    const render = start => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.innerHTML = utils.createGeneIndicator(gene, start, start + 6, 10, 10, [], { showStartMarkers: true });
+      expect(svg.querySelector('.gene-promoter line')).toBeNull();
+      return svg.querySelectorAll('.gene-promoter path');
+    };
+    const first = render(strand === 1 ? 0 : 6);
+    const last = render(strand === 1 ? 6 : 0);
+    expect(first).toHaveLength(1);
+    expect(first[0].getAttribute('stroke-width')).toBe('1');
+    expect(last).toHaveLength(2);
+    const [base, shaft, , vane, tip] = last[1].getAttribute('d').match(/[\d.]+/g).map(Number);
+    expect((tip - base) * strand).toBeGreaterThan(0);
+    expect((shaft - vane) * strand).toBeGreaterThan(0);
+  });
+
   it('scales arrowheads with bar height and keeps the tip within the feature', () => {
     const render = (height, strand, start = 2, end = 5) => {
       const gene = { type: 'CDS', start, end, strand, qualifiers: { gene: 'edge' } };

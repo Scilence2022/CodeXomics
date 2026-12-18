@@ -218,28 +218,22 @@ class GeneShapeCreators {
 
     switch (shape) {
       case 'promoter': {
-        if (clipped) {
-          add(band(w, h * 0.22, h * 0.56, h * 0.2, clipLeft, clipRight));
-          break;
+        // Rotate the whole elbow on the reverse strand, including the single vane.
+        const reverse = direction === -1;
+        const startVisible = !(reverse ? clipRight : clipLeft);
+        const endVisible = !(reverse ? clipLeft : clipRight) && options.headCap !== false;
+        const x = value => (reverse ? w - value : value);
+        const y = fraction => h * (reverse ? 1 - fraction : fraction);
+        const stem = x(startVisible ? Math.min(0.5, w / 4) : 0);
+        const shaft = y(0.38);
+        const path = [['M', stem, startVisible ? y(0.9) : shaft]];
+        if (startVisible) path.push(['L', stem, shaft]);
+        path.push(['L', x(w), shaft]);
+        add(path, 'promoterLine');
+        if (endVisible) {
+          const base = x(w - Math.min(w * 0.45, h * 0.55, 8));
+          add(polygon([[base, shaft], [base, y(0.04)], [x(w), shaft]]), 'promoterHead');
         }
-        const x = value => (direction === -1 ? w - value : value);
-        const r = Math.min(h * 0.18, w * 0.18);
-        const stem = Math.min(h * 0.13, w * 0.12);
-        const tip = Math.min(w * 0.34, h * 0.38);
-        add(
-          polygon([
-            [x(r), h * 0.8],
-            [x(r), h * 0.2],
-            [x(w - tip), h * 0.2],
-            [x(w - tip), 0],
-            [x(w), h * 0.28],
-            [x(w - tip), h * 0.56],
-            [x(w - tip), h * 0.2 + stem],
-            [x(r + stem), h * 0.2 + stem],
-            [x(r + stem), h * 0.8],
-          ])
-        );
-        add(circle(x(r + stem / 2), h * 0.8, r), 'accent');
         break;
       }
       case 'terminator': {
@@ -366,6 +360,8 @@ class GeneShapeCreators {
   }
 
   static partPaint(role, paint, strokeWidth, fill = paint.fill) {
+    if (role === 'promoterLine') return { fill: 'none', stroke: paint.fill, width: 1, opacity: 1 };
+    if (role === 'promoterHead') return { fill: paint.fill, stroke: 'none', width: 0, opacity: 1 };
     if (role === 'detail') return { fill: 'none', stroke: paint.accent, width: strokeWidth || 0.6, opacity: 0.6 };
     if (role === 'accent') return { fill: paint.accent, stroke: 'none', width: 0, opacity: 1 };
     return { fill, stroke: paint.stroke, width: strokeWidth, opacity: 1 };
@@ -400,6 +396,7 @@ class GeneShapeCreators {
     }
     const group = document.createElementNS(SVG_NS, 'g');
     group.setAttribute('class', glyph.className);
+    if (GeneShapeCreators.type(gene) === 'promoter') group.setAttribute('pointer-events', 'bounding-box');
     group.innerHTML = GeneShapeCreators.svgPaths(glyph, paint, strokeWidth, `url(#${id})`);
     return group;
   }

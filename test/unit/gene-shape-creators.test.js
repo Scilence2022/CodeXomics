@@ -64,9 +64,14 @@ describe('Shared feature glyphs', () => {
 
     GeneShapeCreators.drawCanvas(ctx, glyph, paint, 1, 10);
     expect(traced).toEqual(glyph.parts.flatMap(part => part.path));
-    expect(ctx.fill).toHaveBeenCalledTimes(2);
+    expect(ctx.fill).toHaveBeenCalledTimes(1);
     expect(ctx.stroke).toHaveBeenCalledTimes(1);
     expect(gradient.addColorStop).toHaveBeenCalledWith(0, paint.fill);
-    expect(GeneShapeCreators.svgPaths(glyph, paint, 1)).toContain(`fill="${paint.accent}"`);
+    expect(ctx.lineWidth).toBe(1);
+    expect(ctx.strokeStyle).toBe(paint.fill);
+    expect(ctx.fillStyle).toBe(paint.fill);
+    const svg = GeneShapeCreators.svgPaths(glyph, paint, 0);
+    expect(svg).toContain(`fill="none" stroke="${paint.fill}" stroke-width="1"`);
+    expect(svg).toContain(`fill="${paint.fill}" stroke="none"`);
   });
 });

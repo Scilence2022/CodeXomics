@@ -357,6 +357,46 @@ describe('Plasmid view', () => {
     expect(view.figure.exportOptions().height).toBe(482);
   });
 
+  it.each(['promoter', 'terminator'])('orients %s stems toward the backbone on both strands in exports', async type => {
+    const browser = await parse(fixture);
+    browser.currentSequence.CIRCLE = 'A'.repeat(4361);
+    browser.currentAnnotations.CIRCLE = [1, -1].map(strand => ({ type, strand, start: 1, end: 1 }));
+    const { view } = attachView(browser);
+    el('plasmidModeBtn').click();
+    const options = view.figure.exportOptions();
+    const svg = view.engine.buildStandaloneSvg(el('plasmidMap'), options.theme, options);
+    const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    const backbone = doc.querySelector('#plasmidBackbone');
+    const cx = Number(backbone.getAttribute('cx'));
+    const cy = Number(backbone.getAttribute('cy'));
+    for (const entry of view.features) {
+      const lane = view._laneLayout.laneMap.get(entry.index);
+      const path = doc.querySelector(`.plasmid-${entry.direction}.gene-${type} path`).getAttribute('d');
+      const [, x, y] = path.match(/^M ([\d.-]+),([\d.-]+)/);
+      const radius = Math.hypot(x - cx, y - cy);
+      // The promoter starts at its foot, the terminator at its cap.
+      const side = type === 'promoter' ? -1 : 1;
+      expect((radius - lane.midR) * entry.strand * side).toBeGreaterThan(1);
+      if (type === 'promoter') {
+        const head = doc.querySelector(`.plasmid-${entry.direction}.gene-promoter path:nth-child(2)`);
+        expect(head.getAttribute('stroke')).toBe('none');
+        const [, tx, ty] = [...head.getAttribute('d').matchAll(/L ([\d.-]+),([\d.-]+)/g)].at(-1);
+        expect((tx - cx) * entry.strand).toBeGreaterThan(6);
+        expect((Math.hypot(tx - cx, ty - cy) - lane.midR) * entry.strand).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it('separates nearby short reverse promoters across the origin', async () => {
+    const browser = await parse(fixture);
+    browser.currentSequence.CIRCLE = 'A'.repeat(4361);
+    browser.currentAnnotations.CIRCLE = [15, 4346].map(start => ({ type: 'promoter', strand: -1, start, end: start }));
+    const { view } = attachView(browser);
+    el('plasmidModeBtn').click();
+    const { laneMap } = view._laneLayout;
+    expect(laneMap.get(0).lane).not.toBe(laneMap.get(1).lane);
+  });
+
   it('maps both sides of a reverse cross-origin feature to the matching linear intervals', async () => {
     const browser = await parse(fixture);
     browser.currentPosition = { start: 7, end: 12 };

@@ -462,9 +462,10 @@ class PlasmidMapEngine {
 
   // Project a local glyph onto its lane. Horizontal edges become concentric
   // arcs so long features continue to follow the backbone at any rotation.
-  static projectFeaturePath(path, { angle, radius, outerR, cx, cy }) {
+  static projectFeaturePath(path, { angle, radius, outerR, inward = false, cx, cy }) {
+    const radial = y => (inward ? 2 * radius - outerR + y : outerR - y);
     const project = (x, y) => {
-      const point = PlasmidMapEngine.polarToCartesian(cx, cy, outerR - y, angle + x / radius);
+      const point = PlasmidMapEngine.polarToCartesian(cx, cy, radial(y), angle + x / radius);
       return `${PlasmidMapEngine.formatCoord(point.x)},${PlasmidMapEngine.formatCoord(point.y)}`;
     };
     const result = [];
@@ -477,7 +478,7 @@ class PlasmidMapEngine {
       const sweep = (endX - x) / radius;
       if (endY === y && sweep !== 0) {
         const steps = Math.ceil(Math.abs(sweep) / Math.PI);
-        const r = PlasmidMapEngine.formatCoord(outerR - y);
+        const r = PlasmidMapEngine.formatCoord(radial(y));
         for (let i = 1; i <= steps; i++) {
           result.push(`A ${r},${r} 0 0 ${sweep > 0 ? 1 : 0} ${project(x + ((endX - x) * i) / steps, y)}`);
         }
@@ -978,10 +979,16 @@ class PlasmidMapEngine {
     const microPad = padBases ?? Math.max(1, Math.round(length * 0.002));
     const microThreshold = Math.max(2, length * 0.008);
 
-    const toLinearIntervals = (segments, totalSpan) => {
-      const pad = totalSpan <= microThreshold ? microPad : regularPad;
+    const toLinearIntervals = (entry, totalSpan) => {
+      const basePad = totalSpan <= microThreshold ? microPad : regularPad;
+      // Reserve the displayed width even for point features crossing the seam.
+      const minRadius = entry.direction === 'reverse'
+        ? Math.max(46, backboneR - 4 - (maxInwardLanes - 1) * (bandThickness + laneGap) - bandThickness / 2)
+        : backboneR;
+      const minBases = ((entry.minGlyphWidth || 0) * length) / (2 * Math.PI * minRadius);
       const intervals = [];
-      for (const seg of segments) {
+      for (const seg of entry.segments) {
+        const pad = Math.max(basePad, (minBases - (seg.end - seg.start + 1)) / 2);
         const s = Math.max(0, seg.start - 1 - pad);
         const e = Math.min(length, seg.end + pad);
         intervals.push([s, e]);
@@ -1052,7 +1059,7 @@ class PlasmidMapEngine {
         index,
         start: entry.segments[0]?.start ?? 1,
         totalSpan,
-        intervals: toLinearIntervals(entry.segments, totalSpan),
+        intervals: toLinearIntervals(entry, totalSpan),
       };
       if (entry.direction === 'forward') forwardItems.push(item);
       else if (entry.direction === 'reverse') reverseItems.push(item);
