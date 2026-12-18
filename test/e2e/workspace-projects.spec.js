@@ -161,3 +161,70 @@ test('a saved genome summary remains queryable after the original tab and file a
     expect(saved.session.summaries).toEqual([]);
   });
 });
+
+test('headless background genomes support sequence, annotation, and mixed fan-out queries without a live tab', async () => {
+  await withWorkspace(async ({ launch, profile, getApp }) => {
+    const bgPath = path.join(profile, 'background.gbk');
+    await fs.writeFile(
+      bgPath,
+      [
+        'LOCUS       BG_CHR                    24 bp    DNA     circular BCT 01-JAN-2026',
+        'FEATURES             Location/Qualifiers',
+        '     CDS             1..18',
+        '                     /gene="dnaA"',
+        '                     /locus_tag="BG_0001"',
+        '                     /product="replication initiator DnaA"',
+        'ORIGIN',
+        '        1 atggccattg taatgggccg ctga',
+        '//',
+        '',
+      ].join('\n')
+    );
+
+    const chat = await launch();
+    await getApp().evaluate(({ dialog }, filePath) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
+    }, bgPath);
+
+    await chat.locator('#loadHeadlessGenomeBtn').evaluate(button => button.click());
+    await expect(chat.locator('.headless-genome.in-scope')).toHaveCount(1);
+
+    const outcome = await chat.evaluate(async () => {
+      const cm = window.workspaceChatHost.chatManager;
+      const scope = cm.getWorkspaceScope();
+      const headless = scope.windows.find(w => w.headlessGenome);
+      cm.activeTurnTarget = await cm.captureTurnWorkspaceTarget();
+      const seq = await cm.executeToolViaWorkspaceGateway('get_sequence', {
+        start: 1,
+        end: 6,
+        strand: '-',
+        windowId: headless.windowId,
+      });
+      const gene = await cm.executeToolViaWorkspaceGateway('find_gene_by_name', {
+        name: 'dnaA',
+        windowId: headless.windowId,
+      });
+      const fanout = await cm.runOnTabs({ tool: 'get_genome_info' });
+      const blocked = await cm
+        .executeToolViaWorkspaceGateway('navigate_to_position', {
+          chromosome: 'BG_CHR',
+          position: 1,
+          windowId: headless.windowId,
+        })
+        .catch(error => error.message);
+      await window.ipcRenderer.invoke('workspace-chat:end-turn', cm.activeTurnTarget.turnId);
+      cm.activeTurnTarget = null;
+      return { seq, gene, fanout, blocked };
+    });
+
+    expect(outcome.seq.result).toMatchObject({ headlessGenome: true, sequence: 'GGCCAT', length: 6 });
+    expect(outcome.gene.result).toMatchObject({ headlessGenome: true, found: true, genes_found: 1 });
+    expect(outcome.gene.result.genes[0]).toMatchObject({ name: 'dnaA', locus_tag: 'BG_0001' });
+    expect(outcome.fanout.succeeded).toBe(2);
+    expect(outcome.fanout.results.map(r => r.result.result.genomeInfo.length).sort((a, b) => a - b)).toEqual([4, 24]);
+    expect(outcome.blocked).toMatch(/read-only/i);
+
+    await chat.locator('.workspace-headless-group > button:last-child').evaluate(button => button.click());
+    await expect(chat.locator('.headless-genome')).toHaveCount(0);
+  });
+});

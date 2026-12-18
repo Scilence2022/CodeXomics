@@ -6,11 +6,13 @@ class GenomeRegistry {
   constructor(windows = []) {
     this.byWindow = new Map();
     this.byGenome = new Map();
+    this.byHeadlessGenome = new Map();
     for (const tab of windows) {
       this.byWindow.set(tab.windowId, tab);
       if (!tab.genomeId || tab.savedSummary) continue;
-      if (!this.byGenome.has(tab.genomeId)) this.byGenome.set(tab.genomeId, []);
-      this.byGenome.get(tab.genomeId).push(tab);
+      const bucket = tab.headlessGenome ? this.byHeadlessGenome : this.byGenome;
+      if (!bucket.has(tab.genomeId)) bucket.set(tab.genomeId, []);
+      bucket.get(tab.genomeId).push(tab);
     }
   }
 
@@ -32,7 +34,8 @@ class GenomeRegistry {
           windowIds.add(windowId);
         }
       } else if (genomeId && sourceSha256 && !windowId.startsWith('summary_')) {
-        const matches = this.byGenome.get(genomeId)?.filter(tab => tab.sourceSha256 === sourceSha256);
+        const bucket = windowId.startsWith('headless_') ? this.byHeadlessGenome : this.byGenome;
+        const matches = bucket.get(genomeId)?.filter(tab => tab.sourceSha256 === sourceSha256);
         if (matches?.length === 1) windowIds.add(matches[0].windowId);
       }
     }

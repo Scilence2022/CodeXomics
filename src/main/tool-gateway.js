@@ -120,11 +120,12 @@ function attachRoutingMeta(result, windowId, genomeName) {
 class ToolGateway {
   /**
    * @param {{ getWindowRegistry: () => Map<string, any>, getFallbackWindow?: () => any,
-   *   logger?: { warn: Function, info?: Function } }} options
+   *   headlessGenomeService?: any, logger?: { warn: Function, info?: Function } }} options
    */
-  constructor({ getWindowRegistry, getFallbackWindow = () => null, logger = console }) {
+  constructor({ getWindowRegistry, getFallbackWindow = () => null, headlessGenomeService = null, logger = console }) {
     this.getWindowRegistry = getWindowRegistry;
     this.getFallbackWindow = getFallbackWindow;
+    this.headlessGenomeService = headlessGenomeService;
     this.logger = logger;
     /** @type {Map<string, any>} */
     this.pending = new Map();
@@ -187,6 +188,20 @@ class ToolGateway {
         querySummary(summary, request.toolName, request.parameters),
         summary.windowId,
         summary.genomeName
+      );
+    }
+    const headlessService = request.headlessGenomeService || this.headlessGenomeService;
+    const headlessDataset = request.windowId ? headlessService?.get(request.windowId) : null;
+    if (headlessDataset) {
+      request.signal?.throwIfAborted();
+      const expectedLoadId = request.executionContext?.expectedGenomeLoadId;
+      if (expectedLoadId && headlessDataset.loadId !== expectedLoadId) {
+        throw new Error('Genome changed during this turn. Check the selection and submit again.');
+      }
+      return attachRoutingMeta(
+        headlessService.query(headlessDataset.windowId, request.toolName, request.parameters),
+        headlessDataset.windowId,
+        headlessDataset.genomeName
       );
     }
     const target = this.resolveTarget(request.toolName, request.windowId || null, {
@@ -254,6 +269,15 @@ class ToolGateway {
     for (const summary of request.summaries?.values() || []) {
       liveWindows.push({ windowId: summary.windowId, genomeName: summary.genomeName, window: null, summary });
     }
+    const headlessService = request.headlessGenomeService || this.headlessGenomeService;
+    for (const descriptor of headlessService?.list?.() || []) {
+      liveWindows.push({
+        windowId: descriptor.windowId,
+        genomeName: descriptor.genomeName,
+        window: null,
+        headlessDataset: descriptor,
+      });
+    }
     let targets = liveWindows;
     if (Array.isArray(windowIds) && windowIds.length > 0) {
       const wanted = new Set(windowIds);
@@ -279,19 +303,29 @@ class ToolGateway {
     const results = await mapWithConcurrency(targets, concurrency, async target => {
       try {
         signal?.throwIfAborted();
-        const result = target.summary
-          ? querySummary(target.summary, toolName, innerParams)
-          : await this.sendToWindow(target.window, {
-              toolName,
-              parameters: innerParams,
-              clientId,
-              executionContext: request.expectedLoads
-                ? { ...executionContext, expectedGenomeLoadId: request.expectedLoads.get(target.windowId) }
-                : executionContext,
-              timeoutMs,
-              timeoutMessage: `Tool execution timeout for ${toolName} (window: ${target.windowId})`,
-              signal,
-            });
+        let result;
+        if (target.summary) {
+          result = querySummary(target.summary, toolName, innerParams);
+        } else if (target.headlessDataset) {
+          const expectedLoadId = request.expectedLoads?.get(target.windowId);
+          const current = headlessService?.get(target.windowId);
+          if (!current || (expectedLoadId && current.loadId !== expectedLoadId)) {
+            throw new Error('Genome changed during this turn. Check the selection and submit again.');
+          }
+          result = headlessService.query(target.windowId, toolName, innerParams);
+        } else {
+          result = await this.sendToWindow(target.window, {
+            toolName,
+            parameters: innerParams,
+            clientId,
+            executionContext: request.expectedLoads
+              ? { ...executionContext, expectedGenomeLoadId: request.expectedLoads.get(target.windowId) }
+              : executionContext,
+            timeoutMs,
+            timeoutMessage: `Tool execution timeout for ${toolName} (window: ${target.windowId})`,
+            signal,
+          });
+        }
         return {
           windowId: target.windowId,
           genomeName: target.genomeName || null,

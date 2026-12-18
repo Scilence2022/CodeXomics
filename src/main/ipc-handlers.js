@@ -526,6 +526,7 @@ function registerIpcHandlers(deps) {
     mainWindow,
     windowRegistry,
     toolGateway,
+    headlessGenomeService,
 
     getUnifiedMCPServer,
     getUnifiedServerStatus,
@@ -824,9 +825,11 @@ function registerIpcHandlers(deps) {
   registerWorkspaceChatIpcHandlers({
     ipcMain,
     app,
+    dialog,
     BrowserWindow,
     windowRegistry,
     toolGateway,
+    headlessGenomeService,
     getCurrentMainWindow,
   });
   registerSettingsIpcHandlers({ ipcMain, getCurrentMainWindow });

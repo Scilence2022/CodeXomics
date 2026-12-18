@@ -390,7 +390,10 @@ class WorkspaceChatHost {
         </button>
       </div>
       <div class="workspace-scope-pills" id="workspaceScopePills"></div>
-      <button type="button" id="saveGenomeSummary" hidden></button>
+      <div class="workspace-scope-actions">
+        <button type="button" id="loadHeadlessGenomeBtn"></button>
+        <button type="button" id="saveGenomeSummary" hidden></button>
+      </div>
       <div class="workspace-scope-hint" id="workspaceScopeHint"></div>
     `;
 
@@ -413,10 +416,72 @@ class WorkspaceChatHost {
       });
     });
 
+    document.getElementById('loadHeadlessGenomeBtn')?.addEventListener('click', () => this.loadHeadlessGenomes());
     document.getElementById('saveGenomeSummary').addEventListener('click', () => this.captureGenomeSummary());
     document.getElementById('workspaceScopeRefreshBtn')?.addEventListener('click', () => {
       this.refreshWorkspaceState();
     });
+  }
+
+  async loadHeadlessGenomes() {
+    if (this._loadingHeadless || !this.ipc?.invoke) return;
+    this._loadingHeadless = true;
+    this.renderScopeBar();
+    try {
+      const response = await this.ipc.invoke('workspace-chat:load-headless-genomes');
+      if (response?.canceled) return;
+      if (response?.errors?.length) {
+        const msg = response.errors.map(e => `${e.file}: ${e.error}`).join('; ');
+        this.showToast(msg, 'warning');
+      }
+      if (response?.datasets?.length) {
+        await this.refreshWorkspaceState();
+        const scope = this.chatManager.getWorkspaceScope();
+        const addedIds = response.datasets.map(d => d.windowId);
+        if (scope.mode === 'selected') {
+          const next = new Set([...(scope.windowIds || []), ...addedIds]);
+          this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [...next] });
+          this.configManager.saveChatCheckpoint();
+        } else if (scope.mode === 'active') {
+          const baseIds = scope.activeWindowId ? [scope.activeWindowId] : [];
+          this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [...new Set([...baseIds, ...addedIds])] });
+          this.configManager.saveChatCheckpoint();
+        }
+        this.renderScopeBar();
+      } else if (!response?.success && response?.error) {
+        this.showToast(response.error, 'warning');
+      }
+    } catch (error) {
+      this.showToast(error.message, 'warning');
+    } finally {
+      this._loadingHeadless = false;
+      this.renderScopeBar();
+    }
+  }
+
+  async unloadHeadlessGenome(id) {
+    if (!this.canChangeSession() || !this.ipc?.invoke) return;
+    try {
+      const response = await this.ipc.invoke('workspace-chat:unload-headless-genome', id);
+      if (!response?.success) return;
+      const scope = this.chatManager.getWorkspaceScope();
+      if (scope.mode === 'selected' && scope.windowIds?.includes(id)) {
+        const remaining = scope.windowIds.filter(wid => wid !== id);
+        if (remaining.length > 0) {
+          this.chatManager.setWorkspaceScope({
+            mode: 'selected',
+            windowIds: remaining,
+            bindings: scope.bindings?.filter(b => b.windowId !== id),
+          });
+        } else {
+          this.chatManager.setWorkspaceScope({ mode: 'active', windowIds: [] });
+        }
+        this.configManager.saveChatCheckpoint();
+      }
+      await this.refreshWorkspaceState();
+    } catch (error) {
+      this.showToast(error.message, 'warning');
+    }
   }
 
   async captureGenomeSummary() {
@@ -481,6 +546,16 @@ class WorkspaceChatHost {
     const scope = this.chatManager.getWorkspaceScope();
     const windows = Array.isArray(scope.windows) ? scope.windows : [];
     const activeWindowId = scope.activeWindowId || null;
+    const loadHeadless = document.getElementById('loadHeadlessGenomeBtn');
+    if (loadHeadless) {
+      const headlessCount = windows.filter(tab => tab.headlessGenome).length;
+      loadHeadless.disabled = Boolean(this._loadingHeadless);
+      loadHeadless.textContent =
+        this.projectPicker.copy('+ Load background genome') + (headlessCount ? ` (${headlessCount})` : '');
+      loadHeadless.title = this.projectPicker.copy(
+        'Load FASTA or GenBank files for read-only sequence and annotation queries without opening a tab.'
+      );
+    }
     const save = document.getElementById('saveGenomeSummary');
     const count = this.configManager.config.chat.genomeSummaries?.length || 0;
     save.hidden = scope.mode !== 'active' || !windows.some(tab => tab.windowId === activeWindowId && tab.genomeId);
@@ -534,13 +609,20 @@ class WorkspaceChatHost {
 
       const nameSpan = document.createElement('span');
       nameSpan.className = 'workspace-genome-pill-name';
-      const duplicate = windows.some(other => other !== win && !other.savedSummary && other.genomeName === displayName);
+      const duplicate = windows.some(
+        other => other !== win && !other.savedSummary && !other.headlessGenome && other.genomeName === displayName
+      );
       nameSpan.textContent = duplicate ? `${displayName} (${win.windowId})` : displayName;
       if (win.savedSummary) {
         const label = `${this.projectPicker.copy('Summary')} · ${displayName} · ${new Date(win.capturedAt).toLocaleString()}`;
         nameSpan.textContent = label;
         pill.title = label;
         pill.classList.add('saved-summary');
+      } else if (win.headlessGenome) {
+        const label = `${this.projectPicker.copy('Background')} · ${displayName}`;
+        nameSpan.textContent = label;
+        pill.title = `${label} (${win.format || 'genome'}, ${win.chromosomeCount || 0} chr, ${win.totalFeatures || 0} features)`;
+        pill.classList.add('headless-genome');
       }
       pill.appendChild(nameSpan);
 
@@ -557,6 +639,10 @@ class WorkspaceChatHost {
           this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [...next] });
           this.renderScopeBar();
           this.configManager.saveChatCheckpoint();
+        } else if (win.headlessGenome) {
+          this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [win.windowId] });
+          this.renderScopeBar();
+          this.configManager.saveChatCheckpoint();
         } else {
           try {
             await this.ipc?.invoke?.('focus-genome-window', win.windowId);
@@ -567,15 +653,20 @@ class WorkspaceChatHost {
         }
       });
 
-      if (win.savedSummary) {
+      if (win.savedSummary || win.headlessGenome) {
         const group = document.createElement('span');
-        group.className = 'workspace-summary-group';
+        group.className = win.savedSummary ? 'workspace-summary-group' : 'workspace-headless-group';
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.textContent = '×';
-        remove.title = this.projectPicker.copy('Remove saved summary') + ' · ' + displayName;
+        remove.title =
+          this.projectPicker.copy(win.savedSummary ? 'Remove saved summary' : 'Unload background genome') +
+          ' · ' +
+          displayName;
         remove.setAttribute('aria-label', remove.title);
-        remove.addEventListener('click', () => this.removeGenomeSummary(win.windowId));
+        remove.addEventListener('click', () =>
+          win.savedSummary ? this.removeGenomeSummary(win.windowId) : this.unloadHeadlessGenome(win.windowId)
+        );
         group.append(pill, remove);
         pillsContainer.appendChild(group);
       } else pillsContainer.appendChild(pill);
@@ -600,6 +691,8 @@ class WorkspaceChatHost {
       hintEl.innerHTML = `<span><strong>${inScopeCount} of ${windows.length}</strong> genome(s) selected</span>`;
       if (windows.some(tab => tab.savedSummary && selectedSet.has(tab.windowId))) {
         hintEl.append(this.projectPicker.copy('Saved summaries are read-only. No sequence or live view.'));
+      } else if (windows.some(tab => tab.headlessGenome && selectedSet.has(tab.windowId))) {
+        hintEl.append(this.projectPicker.copy('Background genomes are read-only without a live tab.'));
       }
     }
   }

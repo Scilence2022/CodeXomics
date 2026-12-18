@@ -9,6 +9,11 @@ const { randomUUID } = require('node:crypto');
 const workspaceHostManager = require('./workspace-host-manager');
 const { isReadOnlyToolCall } = require('../shared/tool-side-effects');
 const { WorkspaceChatSessionStore } = require('./workspace-chat-session-store');
+const {
+  FILE_CAPABILITIES,
+  rememberApprovedDialogPaths,
+  assertAllowedFileAccess,
+} = require('./security-utils');
 
 const ALLOWED_SETTINGS_CHANNELS = new Set([
   'chatbox-settings',
@@ -38,9 +43,11 @@ const BENCHMARK_CONTROL_TOOLS = new Set([
 function registerWorkspaceChatIpcHandlers({
   ipcMain,
   app,
+  dialog = null,
   BrowserWindow,
   windowRegistry,
   toolGateway,
+  headlessGenomeService = null,
   getCurrentMainWindow,
   sessionStore = null,
 }) {
@@ -129,6 +136,30 @@ function registerWorkspaceChatIpcHandlers({
       });
     }
 
+    if (headlessGenomeService) {
+      for (const ds of headlessGenomeService.list()) {
+        windows.push({
+          windowId: ds.windowId,
+          genomeId: ds.genomeId,
+          sourceSha256: ds.sourceSha256,
+          genomeName: ds.genomeName,
+          title: ds.genomeName,
+          status: 'headless',
+          isFocused: false,
+          isVisible: false,
+          isActiveInWorkspace: false,
+          inCurrentWorkspace: true,
+          workspaceId: null,
+          headlessGenome: true,
+          loadedAt: ds.loadedAt,
+          format: ds.format,
+          chromosomeCount: ds.chromosomeCount,
+          totalLength: ds.totalLength,
+          totalFeatures: ds.totalFeatures,
+        });
+      }
+    }
+
     return windows;
   }
 
@@ -152,6 +183,97 @@ function registerWorkspaceChatIpcHandlers({
     const projectId = pendingProjects.get(event.sender);
     pendingProjects.delete(event.sender);
     return projectId ? { ...state, projectId } : state;
+  });
+
+  function notifyWindowsUpdated() {
+    for (const chat of workspaceHostManager.getAllChatWebContents?.() || []) {
+      if (chat && !chat.isDestroyed?.()) {
+        try {
+          chat.send('workspace-chat:windows-updated');
+        } catch (_) {}
+      }
+    }
+  }
+
+  ipcMain.handle('workspace-chat:list-headless-genomes', () => {
+    if (!headlessGenomeService) return { success: true, datasets: [], stats: null };
+    return {
+      success: true,
+      datasets: headlessGenomeService.list(),
+      stats: headlessGenomeService.getStats(),
+    };
+  });
+
+  ipcMain.handle('workspace-chat:load-headless-genomes', async event => {
+    if (!headlessGenomeService) {
+      return { success: false, error: 'Headless genome service is not available.' };
+    }
+    if (!dialog?.showOpenDialog) {
+      return { success: false, error: 'File dialog is not available.' };
+    }
+    const workspace = resolveWorkspaceForEvent(event);
+    const parentWindow = workspace?.window && !workspace.window.isDestroyed?.() ? workspace.window : null;
+    const dialogOptions = {
+      title: 'Load Background Genomes (Read-Only)',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: 'Genome Files (FASTA / GenBank)', extensions: ['fa', 'fasta', 'fas', 'fna', 'gb', 'gbk', 'gbff', 'genbank', 'gz'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    };
+    const result = parentWindow
+      ? await dialog.showOpenDialog(parentWindow, dialogOptions)
+      : await dialog.showOpenDialog(dialogOptions);
+    if (result.canceled || !Array.isArray(result.filePaths) || result.filePaths.length === 0) {
+      return { success: true, canceled: true, datasets: [], errors: [] };
+    }
+    rememberApprovedDialogPaths(result, {
+      source: 'workspace-chat-headless-dialog',
+      capabilities: [FILE_CAPABILITIES.READ],
+      operation: 'workspace-chat:load-headless-genomes',
+    });
+
+    const datasets = [];
+    const errors = [];
+    for (const filePath of result.filePaths) {
+      try {
+        const safePath = assertAllowedFileAccess(app, filePath, {
+          operation: 'read headless genome',
+          mustExist: true,
+        });
+        datasets.push(await headlessGenomeService.loadFromFile(safePath));
+      } catch (error) {
+        errors.push({ file: path.basename(filePath), error: error.message });
+      }
+    }
+    if (datasets.length > 0) notifyWindowsUpdated();
+    return { success: datasets.length > 0 || errors.length === 0, canceled: false, datasets, errors };
+  });
+
+  ipcMain.handle('workspace-chat:load-headless-genome-path', async (_event, filePath) => {
+    if (!headlessGenomeService) {
+      return { success: false, error: 'Headless genome service is not available.' };
+    }
+    try {
+      const safePath = assertAllowedFileAccess(app, filePath, {
+        operation: 'read headless genome',
+        mustExist: true,
+      });
+      const dataset = await headlessGenomeService.loadFromFile(safePath);
+      notifyWindowsUpdated();
+      return { success: true, dataset };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('workspace-chat:unload-headless-genome', async (_event, datasetId) => {
+    if (!headlessGenomeService || typeof datasetId !== 'string') {
+      return { success: false, unloaded: false };
+    }
+    const unloaded = headlessGenomeService.unload(datasetId);
+    if (unloaded) notifyWindowsUpdated();
+    return { success: true, unloaded };
   });
 
   ipcMain.handle('workspace-chat:capture-summary', async (event, target) => {
@@ -189,7 +311,9 @@ function registerWorkspaceChatIpcHandlers({
     if (!ids?.length || ids.some(id => !live.has(id))) {
       return { success: false, error: 'Genome scope unavailable. Select open genome tabs and try again.' };
     }
-    const loads = new Map(ids.map(id => [id, windowRegistry.get(id)?.loadId || null]));
+    const loads = new Map(
+      ids.map(id => [id, windowRegistry.get(id)?.loadId || headlessGenomeService?.get(id)?.loadId || null])
+    );
     const turn = { id: randomUUID(), targets: new Set(ids), loads, summaries };
     turns.set(event.sender, turn);
     return { ...state, turnId: turn.id, targetIds: [...turn.targets] };
@@ -213,11 +337,12 @@ function registerWorkspaceChatIpcHandlers({
       return 'Target outside this turn’s genome scope. Change the scope and try again.';
     }
     if (
-      ids.some(
-        id =>
-          !turn.summaries.has(id) &&
-          (!windowRegistry.has(id) || turn.loads.get(id) !== (windowRegistry.get(id).loadId || null))
-      )
+      ids.some(id => {
+        if (turn.summaries.has(id)) return false;
+        const headless = headlessGenomeService?.get(id);
+        if (headless) return turn.loads.get(id) !== (headless.loadId || null);
+        return !windowRegistry.has(id) || turn.loads.get(id) !== (windowRegistry.get(id).loadId || null);
+      })
     ) {
       return 'Genome changed during this turn. Check the selection and submit again.';
     }
@@ -376,6 +501,13 @@ function registerWorkspaceChatIpcHandlers({
 
     const scopeError = validateTurn(event, request.turnId, [targetWindowId]);
     if (scopeError) return { success: false, error: scopeError };
+
+    if (!readOnly && headlessGenomeService?.has(targetWindowId)) {
+      return {
+        success: false,
+        error: `Headless genome datasets are read-only and do not support mutating or navigation tool '${toolName}'. Open the genome file in a tab first.`,
+      };
+    }
 
     const activeBenchmark = workspace ? benchmarkDisplays.get(workspace) : null;
     if (

@@ -744,8 +744,17 @@ body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-list-
   display: none;
 }
 
+.workspace-scope-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+#loadHeadlessGenomeBtn,
 #saveGenomeSummary:not([hidden]),
-.workspace-summary-group > button:last-child {
+.workspace-summary-group > button:last-child,
+.workspace-headless-group > button:last-child {
   border: 0;
   background: transparent;
   color: var(--primary-color, #3b82f6);
@@ -753,17 +762,20 @@ body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-list-
   cursor: pointer;
 }
 
+#loadHeadlessGenomeBtn,
 #saveGenomeSummary {
   align-self: flex-start;
   padding: 2px 0;
 }
 
+#loadHeadlessGenomeBtn:disabled,
 #saveGenomeSummary:disabled {
   opacity: 0.6;
   cursor: default;
 }
 
-.workspace-summary-group {
+.workspace-summary-group,
+.workspace-headless-group {
   display: inline-flex;
   min-width: 0;
   max-width: 100%;
@@ -772,4 +784,9 @@ body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-list-
 .workspace-genome-pill.saved-summary {
   min-width: 0;
   border-style: dashed;
+}
+
+.workspace-genome-pill.headless-genome {
+  min-width: 0;
+  border-style: dotted;
 }
