@@ -5915,7 +5915,7 @@ class ChatManager {
   }
 
   getSequentialActionRequirements(originalMessage) {
-    return chatModules.TurnRequirements.getSequentialActionRequirements(this, originalMessage);
+    return chatModules.TurnRequirements.getSequentialActionRequirements(this, ChatRequestLanguage, originalMessage);
   }
 
   getRegisteredToolNames() {

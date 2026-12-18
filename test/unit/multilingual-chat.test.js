@@ -74,6 +74,7 @@ describe('multilingual chat tool requests', () => {
     ['Show the plasmid analysis panel', 'open_plasmid_analysis'],
     ['导出质粒图谱为SVG', 'export_plasmid_map'],
     ['Export the plasmid map as PNG', 'export_plasmid_map'],
+    ['export_plasmid_map', 'export_plasmid_map'],
     ['切换为Plasmid视图', 'set_display_mode'],
     ['退出质粒视图', 'set_display_mode'],
     ['Switch back to genome view', 'set_display_mode'],
@@ -91,6 +92,48 @@ describe('multilingual chat tool requests', () => {
     const adapter = new Adapter(manifest, manager);
     expect(adapter.selectRelevantTools(query, {}, 1)[0]?.name).toBe(name);
     expect(manager.getSequentialActionRequirements(query).requirements[0]?.capability).toBe(name);
+  });
+
+  it('executes the bare export_plasmid_map command once without a repair turn', async () => {
+    const harness = withRealPrompt({
+      responses: [openAiToolCall('export_plasmid_map', { format: 'svg' }), 'Exported.'],
+      tools: { export_plasmid_map: () => ({ success: true }) },
+    });
+    await harness.send('export_plasmid_map');
+    expect(harness.toolCalls).toEqual([{ tool_name: 'export_plasmid_map', parameters: { format: 'svg' } }]);
+    expect(harness.requests).toHaveLength(2);
+  });
+
+  it('limits the bare command to the named export when the model proposes another action', async () => {
+    const harness = createAgentLoopHarness({
+      advertisedTools: ['export_plasmid_map', 'close_view'],
+      responses: [
+        openAiToolCalls([
+          { name: 'export_plasmid_map', parameters: { format: 'png' } },
+          { name: 'close_view', parameters: {} },
+        ]),
+        'Exported.',
+      ],
+      tools: { export_plasmid_map: () => ({ success: true }) },
+    });
+    await harness.send('export_plasmid_map');
+    expect(harness.toolCalls.map(call => call.tool_name)).toEqual(['export_plasmid_map']);
+  });
+
+  it.each([
+    'export_plasmid_map?',
+    'export_plasmid_map, what is it?',
+    'What does export_plasmid_map do?',
+    'Do not run export_plasmid_map',
+    'Never run these tools:\nexport_plasmid_map',
+    '`export_plasmid_map`',
+    'export_plasmid_map_help',
+  ])('withholds a proposed export for %s', async query => {
+    const harness = withRealPrompt({
+      responses: [openAiToolCall('export_plasmid_map', { format: 'png' }), 'Instructions.'],
+    });
+    await harness.send(query);
+    expect(harness.toolCalls).toEqual([]);
   });
 
   it.each(['新建新的tab，然后在新的tab中打开新的gbk文件', 'Create a new tab and load "/tmp/example.gbk"'])(

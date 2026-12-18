@@ -239,12 +239,21 @@ const RequestLanguage = (() => {
     return /^(?:隐藏|显示|关闭|开启|切换)\s*(?:所有|全部|当前)?(?:质粒图谱?|序列面板|基因轨道)?(?:上|中)?的?(?:酶切位点|限制性(?:内切)?酶)(?:标记|标签)?[。！？\s]*$/.test(text);
   }
 
+  // Underscores prevent the natural-language verb boundary from matching.
+  // Only accept the standalone command, never a mention in prose or quotes.
+  function bareWorkspaceCommand(value) {
+    const name = String(value || '').trim().toLowerCase();
+    return name === 'export_plasmid_map' ? name : null;
+  }
+
   function workspaceAction(value) {
     const text = maskQuoted(value)
       .normalize('NFKC')
       .trim()
       .replace(/^(?:(?:por favor|s['’]il vous plaît|пожалуйста|من فضلك)[\s,،]+)+/iu, '');
     if (isInstructional(value) || isNegative(value)) return null;
+    const bareCommand = bareWorkspaceCommand(value);
+    if (bareCommand) return bareCommand;
     const chineseText = normalizeChinese(text).replace(chineseLead, '');
     const command = chineseText.replace(/^please\s+/i, '');
     if (isRestrictionDisplayAction(value)) return 'toggle_track';
@@ -330,6 +339,7 @@ const RequestLanguage = (() => {
     normalizeChinese,
     stripChineseLead: text => text.replace(chineseLead, ''),
     splitOutsideQuotes,
+    bareWorkspaceCommand,
     workspaceAction,
     isRestrictionDisplayAction,
     mentionsGenomeFile,

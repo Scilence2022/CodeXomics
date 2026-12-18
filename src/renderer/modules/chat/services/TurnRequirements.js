@@ -846,13 +846,16 @@ class TurnRequirements {
     if (/\bgenes?\b|基因/.test(message)) return 'gene';
     return '';
   }
-  static getSequentialActionRequirements(chat, originalMessage) {
+  static getSequentialActionRequirements(chat, ChatRequestLanguage, originalMessage) {
     const clauses = chat.getSequentialRequestClauses(originalMessage);
+    const wholeRequest = String(originalMessage || '').trim();
     const actionableClauses = [];
     const requirementsByKey = new Map();
     let inheritedDomain = '';
 
     for (const clause of clauses) {
+      // Splitting a question or a list at a comma or newline can isolate a tool mention.
+      if (clause !== wholeRequest && ChatRequestLanguage.bareWorkspaceCommand(clause)) continue;
       inheritedDomain = chat.getRequestObjectDomain(clause) || inheritedDomain;
       const clauseWithDomain = inheritedDomain ? `${clause} ${inheritedDomain}` : clause;
       if (!chat.requestRequiresToolExecution(clauseWithDomain)) continue;
