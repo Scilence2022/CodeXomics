@@ -450,13 +450,21 @@ const evaluator = new StrictAutomaticEvaluator({
   validateToolCall: adapter.validateToolCall.bind(adapter),
 });
 
-async function evaluateRun(test, calls, { failed = false, capturedTarget, resolvedChromosome, sizes = [1200] } = {}) {
+async function evaluateRun(
+  test,
+  calls,
+  { failed = false, proposalState, capturedTarget, resolvedChromosome, sizes = [1200] } = {}
+) {
   const state = createBenchmarkFixtureState(test);
   const functionCalls = [];
   const toolExecutions = [];
   for (const [tool_name, parameters] of calls) {
     const call_id = `call-${functionCalls.length}`;
     let result = await buildBenchmarkToolResult(tool_name, parameters, state);
+    if (tool_name === 'create_annotation_changeset' && proposalState) {
+      result.applied = proposalState.applied;
+      result.changeSet.status = proposalState.status;
+    }
     if (tool_name === 'capture_snapshot' && capturedTarget) result.target = capturedTarget;
     if (tool_name === 'get_coding_sequence') result = { codingSequence: 'ATGACCATG' };
     if (tool_name === 'get_sequence') result = { sequence: 'ATGC' };
@@ -506,6 +514,31 @@ describe('AutomaticComplexSuite golden paths', () => {
 
   it('defines a golden run for every test in the suite', () => {
     expect(Object.keys(GOLDEN_RUNS).sort()).toEqual([...tests.keys()].sort());
+  });
+
+  it.each(['replaceQualifier', 'addQualifier'])('accepts a review-only note proposal via %s', async op => {
+    const test = tests.get('annotation_auto_complex_01');
+    const [create, , list] = GOLDEN_RUNS.annotation_auto_complex_01;
+    const operation = { op, field: 'note', value: 'Highly conserved regulatory region' };
+    const run = (operations, identifier = 'regulatory_region_A', proposalState) =>
+      evaluateRun(
+        test,
+        [create, ['create_annotation_changeset', { chromosome: 'U00096', identifier, operations }], list],
+        {
+          proposalState,
+        }
+      );
+    const result = await run([operation]);
+    expect(result).toMatchObject({ success: true, score: 15 });
+    for (const state of [
+      { applied: true, status: 'awaiting_approval' },
+      { applied: false, status: 'rejected' },
+    ]) {
+      expect((await run([operation], undefined, state)).success).toBe(false);
+    }
+    expect((await run([operation], 'another_feature')).success).toBe(false);
+    expect((await run([{ ...operation, value: 'wrong note' }])).success).toBe(false);
+    expect((await run([{ ...operation, op: 'removeQualifier' }])).success).toBe(false);
   });
 
   it('requires all feature types because the BED default exports only genes', async () => {

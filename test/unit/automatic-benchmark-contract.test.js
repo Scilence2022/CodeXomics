@@ -214,9 +214,12 @@ describe('benchmark contracts against the current tool registry', () => {
 
     for (const suite of Object.values(suites)) {
       for (const test of suite.getTests()) {
-        const completionSteps = Object.entries(test.expectedResult?.completionAlternatives || {}).map(
-          ([toolName, parameters]) => ({ toolNames: [toolName], parameters })
-        );
+        const alternatives = test.expectedResult?.completionAlternatives;
+        const completionSteps = [alternatives]
+          .flat()
+          .flatMap(step =>
+            Object.entries(step || {}).map(([toolName, parameters]) => ({ toolNames: [toolName], parameters }))
+          );
         for (const step of [...expectedSteps(test), ...completionSteps]) {
           stepCount += 1;
           const candidates = expandExpectedValue(step.parameters);
