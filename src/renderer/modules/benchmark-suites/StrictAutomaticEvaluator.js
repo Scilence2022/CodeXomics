@@ -1664,6 +1664,61 @@ class StrictAutomaticEvaluator {
         },
       };
     }
+    // Multiple partial set_track_settings calls on the same track merge into the
+    // same track state as one combined call. Expand into one step per call when
+    // they partition the expected settings keys without overlap or extra keys.
+    if (
+      assessmentMode === 'completion' &&
+      plan?.tool_name === 'set_track_settings' &&
+      !plan.tool_sequence &&
+      !plan.resultAssertions?.length &&
+      plan.parameters?.settings &&
+      typeof plan.parameters.settings === 'object' &&
+      !Array.isArray(plan.parameters.settings)
+    ) {
+      const expectedKeys = Object.keys(plan.parameters.settings);
+      const trackCalls = calls.filter(call => call.tool_name === 'set_track_settings');
+      if (expectedKeys.length > 1 && trackCalls.length > 1) {
+        const expectedKeySet = new Set(expectedKeys);
+        const seenKeys = new Set();
+        const callKeyGroups = [];
+        let validPartition = true;
+        for (const call of trackCalls) {
+          const callSettings = call.parameters?.settings;
+          if (
+            call.parameters?.track_type !== plan.parameters.track_type ||
+            !callSettings ||
+            typeof callSettings !== 'object' ||
+            Array.isArray(callSettings)
+          ) {
+            validPartition = false;
+            break;
+          }
+          const keys = Object.keys(callSettings);
+          if (keys.length === 0 || keys.some(key => !expectedKeySet.has(key) || seenKeys.has(key))) {
+            validPartition = false;
+            break;
+          }
+          keys.forEach(key => seenKeys.add(key));
+          callKeyGroups.push(keys);
+        }
+        if (validPartition && seenKeys.size === expectedKeys.length) {
+          const { settings, ...baseParams } = plan.parameters;
+          test = {
+            ...test,
+            expectedResult: {
+              ...plan,
+              tool_sequence: callKeyGroups.map(() => 'set_track_settings'),
+              orderInsensitiveTools: ['set_track_settings'],
+              parameters: callKeyGroups.map(keys => ({
+                ...baseParams,
+                settings: Object.fromEntries(keys.map(key => [key, settings[key]])),
+              })),
+            },
+          };
+        }
+      }
+    }
     // Keep the preflight in the contract so its schema, arguments and order are checked.
     const preflight = plan?.optionalPreflight;
     if (test.assertCallOnly && preflight && calls[0]?.tool_name === preflight.tool_name) {

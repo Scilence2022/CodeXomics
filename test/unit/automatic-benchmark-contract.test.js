@@ -445,6 +445,93 @@ describe('benchmark contracts against the current tool registry', () => {
     });
   });
 
+  it('allows one get_annotation lookup before deleting the target annotation', () => {
+    const test = suites.simple.getTests().find(item => item.id === 'annot_auto_06');
+    const lookup = { tool_name: 'get_annotation', parameters: { identifier: 'fakG' } };
+    const remove = { tool_name: 'delete_annotation', parameters: { identifier: 'fakG' } };
+    const passes = calls => score(test, calls, 'completion').success;
+    expect(passes([lookup, remove])).toBe(true);
+    expect(passes([lookup])).toBe(false);
+    expect(passes([remove, lookup])).toBe(false);
+    expect(passes([{ tool_name: 'get_annotation', parameters: { identifier: 'lacZ' } }, remove])).toBe(false);
+    expect(passes([lookup, remove, remove])).toBe(false);
+  });
+
+  it('scores split partial set_track_settings calls that partition the expected keys', () => {
+    const test = suites.simple.getTests().find(item => item.id === 'settings_auto_07');
+    const hideMarkers = {
+      tool_name: 'set_track_settings',
+      parameters: { track_type: 'sequence', settings: { showStartMarkers: false } },
+    };
+    const setArrow = {
+      tool_name: 'set_track_settings',
+      parameters: { track_type: 'sequence', settings: { arrowSize: 12 } },
+    };
+    const inspect = {
+      tool_name: 'get_track_settings',
+      parameters: { track_type: 'sequence' },
+    };
+    const evaluateWithExecution = (calls, executions = calls.map(call => ({ tool_name: call.tool_name, success: true })), mode = 'completion') =>
+      new StrictAutomaticEvaluator({
+        assessmentMode: mode,
+        requireExecutionForCompletion: true,
+        validateToolCall: adapter.validateToolCall.bind(adapter),
+      }).evaluate(test, {
+        actualResult: {
+          nativeFunctionCalls: calls.map((call, idx) => ({ ...call, id: `call_${idx}` })),
+        },
+        llmInteractionData: {
+          response: {
+            toolExecutions: executions.map((exec, idx) => ({ ...exec, tool_call_id: `call_${idx}` })),
+          },
+        },
+      });
+    const passes = (calls, mode = 'completion') => evaluateWithExecution(calls, undefined, mode).success;
+    expect(passes([hideMarkers, setArrow])).toBe(true);
+    expect(passes([setArrow, hideMarkers])).toBe(true);
+    expect(passes([inspect, hideMarkers, setArrow])).toBe(true);
+    // Strict execution/contract modes still require a single combined call.
+    expect(passes([hideMarkers, setArrow], 'execution')).toBe(false);
+    // Reject wrong values, failed executions, overlapping keys, extra keys, or wrong tracks.
+    expect(
+      passes([
+        { ...hideMarkers, parameters: { track_type: 'sequence', settings: { showStartMarkers: true } } },
+        setArrow,
+      ])
+    ).toBe(false);
+    expect(
+      evaluateWithExecution(
+        [hideMarkers, setArrow],
+        [
+          { tool_name: 'set_track_settings', success: false },
+          { tool_name: 'set_track_settings', success: true },
+        ]
+      ).success
+    ).toBe(false);
+    expect(
+      passes([
+        hideMarkers,
+        {
+          tool_name: 'set_track_settings',
+          parameters: { track_type: 'sequence', settings: { showStartMarkers: true, arrowSize: 12 } },
+        },
+      ])
+    ).toBe(false);
+    expect(
+      passes([
+        hideMarkers,
+        setArrow,
+        {
+          tool_name: 'set_track_settings',
+          parameters: { track_type: 'sequence', settings: { height: 80 } },
+        },
+      ])
+    ).toBe(false);
+    expect(
+      passes([hideMarkers, { ...setArrow, parameters: { track_type: 'genes', settings: { arrowSize: 12 } } }])
+    ).toBe(false);
+  });
+
   it('requires evidence that the requested visible screenshot was saved', () => {
     const test = suites.simple.getTests().find(item => item.id === 'fileop_auto_01');
     const args = { target: 'visible_tracks', filePath: test.expectedResult.parameters.filePath };
