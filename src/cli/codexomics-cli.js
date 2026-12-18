@@ -15,6 +15,7 @@
  * failure, and a documented exit code. Diagnostics go to stderr.
  */
 
+const ToolResult = require('../shared/tool-result');
 const fs = require('node:fs');
 const net = require('node:net');
 const { parseArgs } = require('node:util');
@@ -718,7 +719,7 @@ function decodeToolResult(result) {
   if (items.length === 1 && items[0].type === 'json') data = items[0].value;
   else if (items.length === 1 && items[0].type === 'text') data = items[0].text;
   else data = { content: items };
-  const isError = result?.isError === true || (data && typeof data === 'object' && data.success === false);
+  const isError = result?.isError === true || ToolResult.status(data) !== 'success';
   return { data, isError };
 }
 
@@ -799,7 +800,7 @@ function createLocalTransport(client) {
         windowId: windowId || undefined,
         timeoutMs: client.serverTimeoutMs(),
       });
-      return assertToolSucceeded(result, Boolean(result && typeof result === 'object' && result.success === false));
+      return assertToolSucceeded(result, ToolResult.status(result) !== 'success');
     },
     async chat(prompt, { multiAgent, windowId, onProgress }) {
       const { result } = await client.request(
@@ -812,7 +813,7 @@ function createLocalTransport(client) {
         },
         { onNotification: onProgress }
       );
-      return assertToolSucceeded(result, Boolean(result && typeof result === 'object' && result.success === false));
+      return assertToolSucceeded(result, ToolResult.status(result) !== 'success');
     },
     close() {
       client.close();

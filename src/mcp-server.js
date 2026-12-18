@@ -15,6 +15,7 @@
  * Based on the official MCP TypeScript SDK
  */
 
+const ToolResult = require('./shared/tool-result');
 const { EventEmitter } = require('events');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { createHmac, randomBytes, randomUUID, timingSafeEqual } = require('node:crypto');
@@ -206,7 +207,7 @@ class StandardClaudeMCPServer extends EventEmitter {
 
   formatToolCallResult(toolName, result) {
     const reply = { content: this.formatToolResultContent(toolName, result) };
-    if (result?.success === false) reply.isError = true;
+    if (ToolResult.status(result) !== 'success') reply.isError = true;
     return reply;
   }
 

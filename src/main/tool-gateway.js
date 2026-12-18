@@ -13,6 +13,7 @@
 
 const { querySummary } = require('./genome-summaries');
 const { randomUUID } = require('node:crypto');
+const ToolResult = require('../shared/tool-result');
 const { isReadOnlyToolCall } = require('../shared/tool-side-effects');
 
 const WINDOW_AGNOSTIC_TOOLS = new Set(['ping', 'list_genome_tabs', 'switch_genome_tab', 'run_on_tabs']);
@@ -329,7 +330,7 @@ class ToolGateway {
         return {
           windowId: target.windowId,
           genomeName: target.genomeName || null,
-          success: true,
+          success: ToolResult.status(result) === 'success',
           result,
         };
       } catch (error) {
@@ -342,12 +343,16 @@ class ToolGateway {
       }
     });
 
+    const succeeded = results.filter(r => r.success).length;
+    const failed = results.length - succeeded;
     return {
-      success: true,
+      success: failed === 0,
+      executionStatus: failed === 0 ? 'success' : succeeded ? 'partial' : 'failed',
+      ...(failed && { error: `${failed} of ${results.length} tabs failed` }),
       tool: toolName,
       tabCount: results.length,
-      succeeded: results.filter(r => r.success).length,
-      failed: results.filter(r => !r.success).length,
+      succeeded,
+      failed,
       results,
     };
   }

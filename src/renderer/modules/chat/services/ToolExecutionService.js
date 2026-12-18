@@ -97,6 +97,7 @@ class ToolExecutionService {
         const callOnlyResult = {
           success: true,
           tool: toolName,
+          executionStatus: 'success',
           callOnly: true,
           executed: false,
           message:
@@ -119,7 +120,10 @@ class ToolExecutionService {
       const log = this.chatManager?.benchmarkAutomationActive ? null : this.app?.activityLog;
       let result;
       try {
-        result = await this._dispatch(toolName, parameters, options);
+        const raw = await this._dispatch(toolName, parameters, options);
+        const protocol =
+          (typeof window !== 'undefined' && window.ToolResult) || require('../../../../shared/tool-result');
+        result = protocol.normalize(raw);
       } catch (error) {
         const cancelled = error?.name === 'AbortError' || options.signal?.aborted;
         log?.tool(toolName, options.executionContext, cancelled ? 'cancelled' : 'failed');
@@ -127,13 +131,15 @@ class ToolExecutionService {
         throw error;
       }
       // Many tools report failure as a result instead of throwing.
-      const failed = result && typeof result === 'object' && result.success === false;
-      const cancelled = result?.status === 'cancelled' || result?.cancelled || result?.canceled;
-      const outcome = cancelled ? 'cancelled' : failed || result?.isError ? 'failed' : 'success';
+      const failed = result.success === false;
+      const outcome = result.executionStatus === 'cancelled' ? 'cancelled' : failed ? 'failed' : 'success';
       log?.tool(toolName, options.executionContext, outcome);
       if (executionId) {
         if (failed) {
-          tracker.recordExecutionFailure?.(executionId, new Error(result.error || `${toolName} reported failure`));
+          tracker.recordExecutionFailure?.(
+            executionId,
+            new Error(result.error?.message || result.error || `${toolName} reported failure`)
+          );
         } else {
           tracker.recordExecutionSuccess?.(executionId, result);
         }

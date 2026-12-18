@@ -933,6 +933,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
         success: true,
         result: { ok: true, toolName: 'search_uniprot_database' },
         error: null,
+        executionStatus: 'success',
         executionTime: expect.any(Number),
       },
       {
@@ -943,6 +944,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
         success: false,
         result: null,
         error: 'simulated failure',
+        executionStatus: 'failed',
         executionTime: expect.any(Number),
       },
     ]);
@@ -965,6 +967,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
         success: false,
         result: null,
         error: 'Gene lysC was not found',
+        executionStatus: 'failed',
         executionTime: expect.any(Number),
       },
     ]);
@@ -1052,6 +1055,7 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
         success: false,
         result: null,
         error: 'Unresolved tool result reference: {get_sequence.sequence}',
+        executionStatus: 'failed',
         executionTime: 0,
       },
     ]);

@@ -302,7 +302,7 @@ describe('ToolGateway + GenomeRegistry integration with headless datasets', () =
       ]),
       timeoutMs: 5000,
     });
-    expect(fanout.success).toBe(true);
+    expect(fanout).toMatchObject({ success: false, executionStatus: 'partial' });
     expect(fanout.tabCount).toBe(3);
     expect(fanout.succeeded).toBe(2);
     expect(fanout.failed).toBe(1);

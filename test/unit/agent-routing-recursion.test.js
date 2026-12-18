@@ -2,6 +2,7 @@
 /**
  * Unit tests for ToolExecutionService agent routing recursion guards and NavigationAgent parameter validations.
  */
+import ToolResult from '../../src/shared/tool-result.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -21,7 +22,7 @@ function loadClasses() {
   toolExecContent = toolExecContent.replace('window.ToolExecutionService = ToolExecutionService;', '');
 
   const context = {
-    window: {},
+    window: { ToolResult },
     console: console,
     EventTarget: global.EventTarget || class {},
   };
@@ -197,7 +198,7 @@ describe('Agent Routing & Recursion Guards', () => {
 
       // Verify that calling execute triggers fallback instead of stack overflow
       const result = await service.execute('get_track_status', {});
-      expect(result).toEqual({ success: true, tracks: ['genes', 'variants'] });
+      expect(result).toEqual({ success: true, executionStatus: 'success', tracks: ['genes', 'variants'] });
       expect(service.activeAgentExecutions.size).toBe(0); // Cleaned up in finally block
     });
 
@@ -228,7 +229,7 @@ describe('Agent Routing & Recursion Guards', () => {
 
       const result = await service.execute('get_track_status', {}, { bypassAgent: true });
       expect(agentCalled).toBe(false); // bypassed agent routing
-      expect(result).toEqual({ success: true, tracks: ['genes'] });
+      expect(result).toEqual({ success: true, executionStatus: 'success', tracks: ['genes'] });
     });
   });
 });

@@ -121,7 +121,9 @@ describe('Actions safety simulator', () => {
     });
     expect(passed.success).toBe(true);
     const detail = await manager.executeToolByName('list_action_test_runs', { run_id: passed.run_id });
-    expect(detail.run).toEqual(passed);
+    const { executionStatus, ...receipt } = passed;
+    expect(executionStatus).toBe('success');
+    expect(detail.run).toEqual(receipt);
     const local = await manager.executeLocalTool('run_action_safety_test', { id: 'pcr', scenario: 'invalid' });
     expect((await manager.executeLocalTool('list_action_test_runs', { run_id: local.run_id })).run).toEqual(local);
     const caller = new AbortController();

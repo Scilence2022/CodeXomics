@@ -8,6 +8,7 @@
  * - CoordinatorAgent & WorkflowEngine (DAG topological sort, cycle rejection, failure, timeout, abort, nested tool guard)
  * - Coordination YAML manifest schema alignment & ToolCapabilityPolicy categories
  */
+import ToolResult from '../../src/shared/tool-result.js';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -42,7 +43,7 @@ function loadAgentRuntime(windowOverrides = {}) {
     EventTarget,
     CustomEvent,
     structuredClone,
-    window: { ...windowOverrides },
+    window: { ToolResult, ...windowOverrides },
     globalThis: null,
   };
   sandbox.globalThis = sandbox;
@@ -285,7 +286,7 @@ describe('MultiAgentSystem & Agent Runtime Regression Suite', () => {
       await mas.initialize();
 
       const result = await service.execute('calculate_gc_content', { sequence: '' });
-      expect(result).toEqual({ success: false, error: 'Empty sequence' });
+      expect(result).toEqual({ success: false, executionStatus: 'failed', error: 'Empty sequence' });
       expect(gcFailure).toHaveBeenCalledTimes(1);
       expect(mas.executionMetrics.get('AnalysisAgent:calculate_gc_content').failedExecutions).toBe(1);
     });
@@ -309,8 +310,8 @@ describe('MultiAgentSystem & Agent Runtime Regression Suite', () => {
         service.execute('calculate_gc_content', { sequence: 'CCCC' }),
       ]);
 
-      expect(r1).toEqual({ success: true, sequence: 'AAAA' });
-      expect(r2).toEqual({ success: true, sequence: 'CCCC' });
+      expect(r1).toEqual({ success: true, executionStatus: 'success', sequence: 'AAAA' });
+      expect(r2).toEqual({ success: true, executionStatus: 'success', sequence: 'CCCC' });
       expect(gcHandler).toHaveBeenCalledTimes(2);
       expect(service.activeAgentExecutions.size).toBe(0);
     });
