@@ -3389,7 +3389,11 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         expectedResult: {
           tool_name: 'list_action_topics',
           parameters: { query: 'PCR and Mutagenesis Tutorial Video', include_workspace: true },
-          resultAssertions: [{ step: 0, path: 'topics.0.id', equals: 'pcr_overview' }],
+          allowSeparateWorkspaceLookup: true,
+          resultAssertions: [
+            { step: 0, path: 'topics.0.id', equals: 'pcr_overview' },
+            { step: 0, path: 'workspace.open' },
+          ],
         },
         maxScore: 5,
         timeout: 30000,
@@ -3570,7 +3574,10 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
           { step: 0, path: 'visible', equals: test.expectedResult.parameters.visible },
         ];
         if (!test.setup) {
-          test.setup = context => this.prepareTrackVisibility(context);
+          // Cleanup restores the user's tracks after each case, so an earlier OFF case
+          // cannot establish the starting state for the corresponding ON case.
+          const { track_name, visible } = test.expectedResult.parameters;
+          test.setup = context => this.prepareTrackVisibility(context, [[track_name, !visible]]);
         }
       }
     }
