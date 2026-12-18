@@ -1605,7 +1605,13 @@ class ChatManager {
       // The gateway wraps the renderer reply, which can itself wrap the tool result.
       const reply = response?.result;
       const state = reply?.result ?? reply;
-      if (response?.success && reply?.success !== false && state && typeof state === 'object' && state.success !== false) {
+      if (
+        response?.success &&
+        reply?.success !== false &&
+        state &&
+        typeof state === 'object' &&
+        state.success !== false
+      ) {
         const winMeta = (target.windows || []).find(w => w.windowId === primaryWindowId);
         this.app._cachedGenomeState = {
           ...state,
@@ -4388,7 +4394,12 @@ class ChatManager {
               console.log('=======================================');
 
               taskCompleted = true;
-              finalResponse = this.buildEmptyResponseMessage(currentRound, maxRounds);
+              finalResponse = chatModules.TurnRecovery.appendLastSuccessfulResults(
+                this,
+                this.buildEmptyResponseMessage(currentRound, maxRounds),
+                lastSuccessfulResults,
+                lastSuccessfulTools
+              );
               toolExecutionState.terminationReason = 'repeated empty model responses';
               break;
             }
@@ -4402,24 +4413,33 @@ class ChatManager {
             currentRound,
             maxRounds
           );
+          if (recoveryDecision.action === 'report') {
+            taskCompleted = true;
+            toolExecutionState.terminationReason = recoveryDecision.reason;
+            finalResponse = chatModules.TurnRecovery.appendLastSuccessfulResults(
+              this,
+              'The model did not provide a final answer after tool execution.',
+              lastSuccessfulResults,
+              lastSuccessfulTools
+            );
+            break;
+          }
           if (recoveryDecision.action === 'retry') {
             if (responseText.trim()) {
               conversationHistory.push({ role: 'assistant', content: responseText });
             }
             conversationHistory.push({
               role: 'user',
-              content: this.buildToolProtocolRecoveryMessage(
-                recoveryDecision.reason,
-                recoveryDecision.outstandingSteps,
-                {
+              content:
+                recoveryDecision.prompt ||
+                this.buildToolProtocolRecoveryMessage(recoveryDecision.reason, recoveryDecision.outstandingSteps, {
                   nativeToolsAvailable: nativeFunctionCalling && (this.currentNativeTools || []).length > 0,
                   invalidToolCalls: responseAnalysis.invalidToolCalls,
-                }
-              ),
+                }),
             });
             if (this.showThinkingProcess) {
               this.updateThinkingMessage(
-                `🔁 Retrying model turn (${toolExecutionState.protocolRecoveryAttempts}/2): ${recoveryDecision.reason}`
+                `🔁 Retrying model turn (${toolExecutionState.protocolRecoveryAttempts}/${recoveryDecision.maxRepairRounds || 2}): ${recoveryDecision.reason}`
               );
             }
             continue;
@@ -4684,7 +4704,7 @@ class ChatManager {
                 console.log('=========================================================');
 
                 taskCompleted = true;
-                // Generate a simple completion response based on the tool results
+                toolExecutionState.terminationReason = 'verified tool completion';
                 finalResponse = this.generateCompletionResponseFromToolResults(successfulResults, toolsToExecute);
                 break;
               }

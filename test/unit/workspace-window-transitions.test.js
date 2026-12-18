@@ -20,7 +20,15 @@ function createWorkspace() {
     loadURL() {}
     setDevToolsWebContents() {}
     isDevToolsOpened() {
-      return false;
+      return !!this.devToolsOpen;
+    }
+    openDevTools() {
+      this.devToolsOpen = true;
+      this.emit('devtools-opened');
+    }
+    closeDevTools() {
+      this.devToolsOpen = false;
+      this.emit('devtools-closed');
     }
     getTitle() {
       return 'CodeXomics';
@@ -150,6 +158,23 @@ function createWorkspace() {
 
 describe('Genome workspace window transitions', () => {
   afterEach(() => vi.useRealTimers());
+
+  it('reports the active tab’s DevTools state when toggling and switching tabs', () => {
+    const { hosts, add } = createWorkspace();
+    const first = add('first');
+    const second = add('second', first);
+    const host = first.getNativeWindow();
+    const send = host.webContents.send;
+
+    expect(hosts.toggleDevToolsForHost(host)).toMatchObject({ handled: true, windowId: 'second', devToolsOpen: true });
+    expect(send).toHaveBeenLastCalledWith('workspace-devtools:state-updated', { devToolsOpen: true });
+    first.show();
+    expect(send).toHaveBeenLastCalledWith('window-tabs-updated', expect.objectContaining({ devToolsOpen: false }));
+    second.show();
+    expect(send).toHaveBeenLastCalledWith('window-tabs-updated', expect.objectContaining({ devToolsOpen: true }));
+    expect(hosts.toggleDevToolsForHost(host)).toMatchObject({ handled: true, windowId: 'second', devToolsOpen: false });
+    expect(send).toHaveBeenLastCalledWith('workspace-devtools:state-updated', { devToolsOpen: false });
+  });
 
   it('waits only for the new renderer and releases its readiness listener', async () => {
     const { tabs, add, invoke, ipcMain, windowRegistry } = createWorkspace();

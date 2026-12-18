@@ -77,8 +77,7 @@ class TurnRecovery {
   static buildEmptyResponseMessage(currentRound, maxRounds) {
     return (
       `The model returned an empty response for two consecutive rounds ` +
-      `(rounds ${Math.max(1, currentRound - 1)}–${currentRound} of ${maxRounds}), so the request could not be ` +
-      `completed and no action was taken. Please rephrase the request or switch to a different model.`
+      `(rounds ${Math.max(1, currentRound - 1)}–${currentRound} of ${maxRounds}). No final answer was provided.`
     );
   }
 
@@ -97,6 +96,7 @@ class TurnRecovery {
     return (
       text.startsWith('I could not complete the requested action because the model repeatedly returned') ||
       text.startsWith('The requested action was not carried out because the request was read as informational') ||
+      text.startsWith('The model did not provide a final answer after tool execution.') ||
       text.startsWith('The model returned an empty response for two consecutive rounds') ||
       text.startsWith('⚠️ Processing stopped after the configured limit') ||
       text.startsWith('The requested tool call was blocked by the tool execution policy') ||
@@ -124,6 +124,7 @@ class TurnRecovery {
     }
 
     let reason = null;
+    let missingAnswer = false;
     const requiresToolExecution = chat.requestRequiresToolExecution(toolExecutionState?.originalMessage, responseText);
     const hasSuppressedCalls = (responseAnalysis?.suppressedToolCalls || []).length > 0;
     const safeSuppressedInformationalAnswer =
@@ -147,8 +148,10 @@ class TurnRecovery {
           ? 'a state-changing tool call was not authorized for this informational request'
           : 'malformed or unsupported tool call';
     } else if (responseAnalysis?.isEmpty) {
+      missingAnswer = true;
       reason = 'empty model response';
     } else if (requiresToolExecution && chat.isInterimActionResponse(responseText)) {
+      missingAnswer = true;
       reason = 'the response announced an action without issuing a valid tool call';
     } else if (requiresToolExecution && !chat.hasSuccessfulExecutionForRequest(toolExecutionState)) {
       const failedExecutionWasExplained =
@@ -164,7 +167,19 @@ class TurnRecovery {
     }
 
     const outstandingSteps = chat.getOutstandingRequestSteps(toolExecutionState);
-    const maxRepairRounds = 2;
+    // A clean stop after the requested effects is a missing answer, not a
+    // missing call. Give the model one chance to supply the prose (including
+    // requested explanations or a localized reply) without prompting a replay.
+    const answerOnly =
+      missingAnswer &&
+      this.isCleanCompletionStop(responseAnalysis) &&
+      !responseAnalysis.toolCalls?.length &&
+      !hasSuppressedCalls &&
+      outstandingSteps.length === 0 &&
+      toolExecutionState?.records?.some(record => record.status === 'success') &&
+      chat.getSequentialActionRequirements(toolExecutionState.originalMessage).requirements.length > 0 &&
+      !(chat.benchmarkAutomationActive && chat.callOnlyTools?.size);
+    const maxRepairRounds = answerOnly ? 1 : 2;
     // A successful tool execution clears the consecutive streak, so a request the
     // model can never satisfy — one whose requirement no available tool matches —
     // used to alternate repair, re-run, repair forever without either budget
@@ -178,6 +193,9 @@ class TurnRecovery {
       attemptedRepairs >= maxRepairRounds ||
       totalAttemptedRepairs >= maxTotalRepairRounds
     ) {
+      if (answerOnly) {
+        return { action: 'report', reason: 'missing final answer after tool execution' };
+      }
       const unfinished =
         outstandingSteps.length > 0
           ? ` The following requested step(s) were never carried out: ${outstandingSteps
@@ -209,6 +227,17 @@ class TurnRecovery {
       toolExecutionState.protocolRecoveryAttempts = attemptedRepairs + 1;
       toolExecutionState.totalProtocolRecoveryAttempts = totalAttemptedRepairs + 1;
       toolExecutionState.updatedAt = new Date().toISOString();
+    }
+    if (answerOnly) {
+      return {
+        action: 'retry',
+        reason: 'missing final answer after tool execution',
+        maxRepairRounds,
+        prompt:
+          'Use the recorded tool results to answer the original request directly in the user’s language. ' +
+          'Include any requested explanation and distinguish completed actions from pending ones. ' +
+          'Do not repeat successful actions or announce future tool calls.',
+      };
     }
     return { action: 'retry', reason, outstandingSteps };
   }
@@ -256,16 +285,17 @@ class TurnRecovery {
       `Do not announce or describe a tool call without emitting it. If no tool is needed, provide the final answer directly.`
     );
   }
+  static appendLastSuccessfulResults(chat, header, lastSuccessfulResults, lastSuccessfulTools) {
+    if (!lastSuccessfulResults.length) return header;
+    const lastResults = chat.generateCompletionResponseFromToolResults(lastSuccessfulResults, lastSuccessfulTools);
+    return `${header}\n\nLast successful tool result:\n${lastResults}`;
+  }
+
   static buildRoundLimitResponse(chat, maxRounds, lastSuccessfulResults = [], lastSuccessfulTools = []) {
     const header =
       `Processing stopped after the configured limit of ${maxRounds} rounds before the model produced a final answer. ` +
       'The request may be incomplete.';
-    if (lastSuccessfulResults.length === 0) {
-      return `⚠️ ${header}`;
-    }
-
-    const lastResults = chat.generateCompletionResponseFromToolResults(lastSuccessfulResults, lastSuccessfulTools);
-    return `⚠️ ${header}\n\nLast successful tool result:\n${lastResults}`;
+    return this.appendLastSuccessfulResults(chat, `⚠️ ${header}`, lastSuccessfulResults, lastSuccessfulTools);
   }
 }
 

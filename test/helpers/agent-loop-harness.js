@@ -134,6 +134,7 @@ function createAgentLoopHarness(spec = {}) {
   const streamedTokens = [];
 
   cm.app = {};
+  cm.eventHandlers = new Map();
   cm.configManager = createConfigManager(config);
   cm.conversationState = {
     isProcessing: false,
