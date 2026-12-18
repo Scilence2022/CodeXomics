@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-18T00:39:30.964Z",
-  "registryHash": "533e23d4a0cb9320fbaa9e231f0fd676145f4e0a0d6669d1ed81c76090b4dfa1",
+  "generatedAt": "2026-12-18T00:55:02.318Z",
+  "registryHash": "af1dde47dacc08960ea23f717e1f9070435f5906dd2b337103652289ce4ebb6b",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 240,
-    "appTools": 240,
+    "tools": 242,
+    "appTools": 242,
     "userTools": 0,
-    "uniqueTools": 240,
+    "uniqueTools": 242,
     "categories": 18,
-    "builtInTools": 205,
+    "builtInTools": 207,
     "diagnostics": 0
   },
   "categories": {
@@ -14984,6 +14984,106 @@
       }
     },
     {
+      "name": "get_analysis_run",
+      "version": "1.0.0",
+      "description": "Retrieve the full saved comparative genome analysis run by runId, including per-genome metrics, gene presence/absence matrix, motif counts, input provenance (genomeId, sourceSha256), and SHA-256 integrity verification.",
+      "category": "navigation",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "analysis",
+        "run",
+        "report",
+        "provenance",
+        "comparison",
+        "matrix",
+        "recall",
+        "retrieve",
+        "saved"
+      ],
+      "priority": 2,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 1,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "description": "Exact runId returned by compare_genomes or list_analysis_runs (e.g., run_...)."
+          }
+        },
+        "required": [
+          "runId"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Load the full gene matrix from comparison run run_abc123",
+          "tool_call": "get_analysis_run(runId=\"run_abc123\")",
+          "thought": "User wants to inspect the full saved comparative report and verify its provenance",
+          "expected_result": "Complete archived AnalysisRun object with genomes, geneMatrix, motifMatrix, inputs, and integrityValid flag"
+        }
+      ],
+      "relationships": {
+        "depends_on": [
+          "list_analysis_runs"
+        ],
+        "conflicts_with": [],
+        "enhances": [
+          "compare_genomes",
+          "list_analysis_runs"
+        ],
+        "alternatives": [],
+        "prerequisites": [],
+        "follow_up": []
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "navigation",
+          "comparative",
+          "provenance",
+          "history"
+        ],
+        "complexity": "simple",
+        "usage_pattern": "occasional",
+        "recommendation": "Use to retrieve and cite full archived comparative genome analysis runs without re-running them"
+      },
+      "returns": {
+        "success": "boolean - Whether retrieval succeeded",
+        "run": "object - Full archived AnalysisRun record with integrityValid boolean"
+      },
+      "source": "app_registry",
+      "sourceFile": "navigation/get_analysis_run.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "getAnalysisRun"
+      },
+      "builtin": {
+        "name": "get_analysis_run",
+        "method": "getAnalysisRun",
+        "category": "navigation",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
       "name": "get_bookmarks",
       "version": "1.0.0",
       "description": "List saved genomic region bookmarks and saved view states, optionally filtered by chromosome.",
@@ -16050,6 +16150,114 @@
         "category": "navigation",
         "type": "built-in",
         "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "list_analysis_runs",
+      "version": "1.0.0",
+      "description": "List saved multi-genome comparative analysis runs (with runId, timestamp, genome names, summary metrics, and SHA-256 provenance digest). Optionally filter by conversationId or projectId.",
+      "category": "navigation",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "analysis",
+        "runs",
+        "history",
+        "saved",
+        "comparisons",
+        "comparative",
+        "provenance",
+        "previous",
+        "past",
+        "reports"
+      ],
+      "priority": 2,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 1,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": "string",
+            "description": "Optional workspace conversation ID to filter saved runs."
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Optional project ID to filter saved runs."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum number of recent runs to return (default 20, max 100).",
+            "default": 20
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Show my previous comparative genome analyses",
+          "tool_call": "list_analysis_runs()",
+          "thought": "User wants to browse archived comparative analysis runs",
+          "expected_result": "List of saved analysis run summaries with runId, timestamps, genome counts, and SHA-256 digests"
+        }
+      ],
+      "relationships": {
+        "depends_on": [],
+        "conflicts_with": [],
+        "enhances": [
+          "compare_genomes",
+          "get_analysis_run"
+        ],
+        "alternatives": [],
+        "prerequisites": [],
+        "follow_up": [
+          "get_analysis_run"
+        ]
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "navigation",
+          "comparative",
+          "provenance",
+          "history"
+        ],
+        "complexity": "simple",
+        "usage_pattern": "occasional",
+        "recommendation": "Use to discover previously saved comparative genome analysis runs before retrieving full matrices with get_analysis_run"
+      },
+      "returns": {
+        "success": "boolean - Whether listing succeeded",
+        "runs": "array - Saved analysis run summaries"
+      },
+      "source": "app_registry",
+      "sourceFile": "navigation/list_analysis_runs.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listAnalysisRuns"
+      },
+      "builtin": {
+        "name": "list_analysis_runs",
+        "method": "listAnalysisRuns",
+        "category": "navigation",
+        "type": "built-in",
+        "priority": 2,
         "isBuiltIn": true,
         "isExternal": false,
         "source": "builtin_tools_map"
@@ -44183,6 +44391,106 @@
         "source": "builtin_tools_map"
       }
     },
+    "get_analysis_run": {
+      "name": "get_analysis_run",
+      "version": "1.0.0",
+      "description": "Retrieve the full saved comparative genome analysis run by runId, including per-genome metrics, gene presence/absence matrix, motif counts, input provenance (genomeId, sourceSha256), and SHA-256 integrity verification.",
+      "category": "navigation",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "analysis",
+        "run",
+        "report",
+        "provenance",
+        "comparison",
+        "matrix",
+        "recall",
+        "retrieve",
+        "saved"
+      ],
+      "priority": 2,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 1,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "description": "Exact runId returned by compare_genomes or list_analysis_runs (e.g., run_...)."
+          }
+        },
+        "required": [
+          "runId"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Load the full gene matrix from comparison run run_abc123",
+          "tool_call": "get_analysis_run(runId=\"run_abc123\")",
+          "thought": "User wants to inspect the full saved comparative report and verify its provenance",
+          "expected_result": "Complete archived AnalysisRun object with genomes, geneMatrix, motifMatrix, inputs, and integrityValid flag"
+        }
+      ],
+      "relationships": {
+        "depends_on": [
+          "list_analysis_runs"
+        ],
+        "conflicts_with": [],
+        "enhances": [
+          "compare_genomes",
+          "list_analysis_runs"
+        ],
+        "alternatives": [],
+        "prerequisites": [],
+        "follow_up": []
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "navigation",
+          "comparative",
+          "provenance",
+          "history"
+        ],
+        "complexity": "simple",
+        "usage_pattern": "occasional",
+        "recommendation": "Use to retrieve and cite full archived comparative genome analysis runs without re-running them"
+      },
+      "returns": {
+        "success": "boolean - Whether retrieval succeeded",
+        "run": "object - Full archived AnalysisRun record with integrityValid boolean"
+      },
+      "source": "app_registry",
+      "sourceFile": "navigation/get_analysis_run.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "getAnalysisRun"
+      },
+      "builtin": {
+        "name": "get_analysis_run",
+        "method": "getAnalysisRun",
+        "category": "navigation",
+        "type": "built-in",
+        "priority": 2,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "get_bookmarks": {
       "name": "get_bookmarks",
       "version": "1.0.0",
@@ -45250,6 +45558,114 @@
         "category": "navigation",
         "type": "built-in",
         "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    "list_analysis_runs": {
+      "name": "list_analysis_runs",
+      "version": "1.0.0",
+      "description": "List saved multi-genome comparative analysis runs (with runId, timestamp, genome names, summary metrics, and SHA-256 provenance digest). Optionally filter by conversationId or projectId.",
+      "category": "navigation",
+      "surfaces": [
+        "chatbox"
+      ],
+      "keywords": [
+        "analysis",
+        "runs",
+        "history",
+        "saved",
+        "comparisons",
+        "comparative",
+        "provenance",
+        "previous",
+        "past",
+        "reports"
+      ],
+      "priority": 2,
+      "execution": {
+        "type": "client",
+        "timeout": 15000,
+        "retries": 1,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": "string",
+            "description": "Optional workspace conversation ID to filter saved runs."
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Optional project ID to filter saved runs."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum number of recent runs to return (default 20, max 100).",
+            "default": 20
+          }
+        },
+        "required": []
+      },
+      "sample_usages": [
+        {
+          "user_query": "Show my previous comparative genome analyses",
+          "tool_call": "list_analysis_runs()",
+          "thought": "User wants to browse archived comparative analysis runs",
+          "expected_result": "List of saved analysis run summaries with runId, timestamps, genome counts, and SHA-256 digests"
+        }
+      ],
+      "relationships": {
+        "depends_on": [],
+        "conflicts_with": [],
+        "enhances": [
+          "compare_genomes",
+          "get_analysis_run"
+        ],
+        "alternatives": [],
+        "prerequisites": [],
+        "follow_up": [
+          "get_analysis_run"
+        ]
+      },
+      "metadata": {
+        "usage_count": 0,
+        "success_rate": 0,
+        "avg_execution_time": 0,
+        "last_used": null,
+        "tags": [
+          "navigation",
+          "comparative",
+          "provenance",
+          "history"
+        ],
+        "complexity": "simple",
+        "usage_pattern": "occasional",
+        "recommendation": "Use to discover previously saved comparative genome analysis runs before retrieving full matrices with get_analysis_run"
+      },
+      "returns": {
+        "success": "boolean - Whether listing succeeded",
+        "runs": "array - Saved analysis run summaries"
+      },
+      "source": "app_registry",
+      "sourceFile": "navigation/list_analysis_runs.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "listAnalysisRuns"
+      },
+      "builtin": {
+        "name": "list_analysis_runs",
+        "method": "listAnalysisRuns",
+        "category": "navigation",
+        "type": "built-in",
+        "priority": 2,
         "isBuiltIn": true,
         "isExternal": false,
         "source": "builtin_tools_map"
@@ -60467,6 +60883,26 @@
       "source": "builtin_tools_map"
     },
     {
+      "name": "list_analysis_runs",
+      "method": "listAnalysisRuns",
+      "category": "navigation",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
+      "name": "get_analysis_run",
+      "method": "getAnalysisRun",
+      "category": "navigation",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
       "name": "get_chromosome_list",
       "method": "getChromosomeList",
       "category": "system",
@@ -62515,6 +62951,26 @@
       "category": "navigation",
       "type": "built-in",
       "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "list_analysis_runs": {
+      "name": "list_analysis_runs",
+      "method": "listAnalysisRuns",
+      "category": "navigation",
+      "type": "built-in",
+      "priority": 2,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "get_analysis_run": {
+      "name": "get_analysis_run",
+      "method": "getAnalysisRun",
+      "category": "navigation",
+      "type": "built-in",
+      "priority": 2,
       "isBuiltIn": true,
       "isExternal": false,
       "source": "builtin_tools_map"

@@ -1020,6 +1020,8 @@ class DynamicToolsSnapshotAdapter {
       'close_genome_tab',
       'run_on_tabs',
       'compare_genomes',
+      'list_analysis_runs',
+      'get_analysis_run',
       'list_skills',
       'get_skill',
       'list_available_tools',

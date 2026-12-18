@@ -1024,6 +1024,7 @@ class WorkspaceChatHost {
         this.projectPicker.projectId ? 'No chats linked to this project yet.' : 'No saved workspace sessions yet.'
       );
       listEl.replaceChildren(empty);
+      await this.renderAnalysisRunsList();
       return;
     }
 
@@ -1077,6 +1078,94 @@ class WorkspaceChatHost {
       });
 
       listEl.appendChild(card);
+    }
+    await this.renderAnalysisRunsList();
+  }
+
+  async renderAnalysisRunsList() {
+    const section = document.getElementById('workspaceAnalysisRunsSection');
+    const listEl = document.getElementById('workspaceAnalysisRunsList');
+    const heading = document.getElementById('workspaceAnalysisRunsHeading');
+    if (!section || !listEl || !this.ipc?.invoke) return;
+
+    const projectId = this.projectPicker?.projectId || null;
+    const response = await this.ipc.invoke('workspace-chat:analysis-runs:list', {
+      projectId,
+      limit: 15,
+    });
+    const runs = Array.isArray(response?.runs) ? response.runs : [];
+    section.hidden = runs.length === 0;
+    if (heading) {
+      heading.textContent = `${this.projectPicker.copy('Saved Comparisons')} (${runs.length})`;
+    }
+    if (runs.length === 0) {
+      listEl.replaceChildren();
+      return;
+    }
+
+    listEl.replaceChildren();
+    for (const run of runs) {
+      const card = document.createElement('div');
+      card.className = 'workspace-analysis-run-card';
+      card.dataset.runId = run.runId;
+
+      const title = document.createElement('div');
+      title.className = 'workspace-analysis-run-title';
+      title.textContent = (run.genomeNames || []).join(' vs ') || run.runId;
+      title.title = `${run.runId} · SHA-256 ${String(run.sha256 || '').slice(0, 12)}`;
+
+      const meta = document.createElement('div');
+      meta.className = 'workspace-analysis-run-meta';
+      const parts = [
+        `${run.genomeCount} ${this.projectPicker.copy('genomes')}`,
+        ...(run.geneCount ? [`${run.geneCount} ${this.projectPicker.copy('genes')}`] : []),
+        ...(run.motifCount ? [`${run.motifCount} ${this.projectPicker.copy('motifs')}`] : []),
+        run.createdAt ? new Date(run.createdAt).toLocaleString() : '',
+      ].filter(Boolean);
+      meta.textContent = parts.join(' · ');
+
+      const actions = document.createElement('div');
+      actions.className = 'workspace-analysis-run-actions';
+
+      const exportMd = document.createElement('button');
+      exportMd.type = 'button';
+      exportMd.className = 'workspace-analysis-run-btn';
+      exportMd.textContent = 'MD';
+      exportMd.title = this.projectPicker.copy('Export Markdown report');
+      exportMd.addEventListener('click', () => this.exportAnalysisRun(run.runId, 'markdown'));
+
+      const exportJson = document.createElement('button');
+      exportJson.type = 'button';
+      exportJson.className = 'workspace-analysis-run-btn';
+      exportJson.textContent = 'JSON';
+      exportJson.title = this.projectPicker.copy('Export JSON report');
+      exportJson.addEventListener('click', () => this.exportAnalysisRun(run.runId, 'json'));
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'workspace-analysis-run-btn workspace-analysis-run-delete';
+      del.textContent = '×';
+      del.title = this.projectPicker.copy('Delete saved comparison');
+      del.setAttribute('aria-label', del.title);
+      del.addEventListener('click', async () => {
+        await this.ipc.invoke('workspace-chat:analysis-runs:delete', run.runId);
+        await this.renderAnalysisRunsList();
+      });
+
+      actions.append(exportMd, exportJson, del);
+      card.append(title, meta, actions);
+      listEl.appendChild(card);
+    }
+  }
+
+  async exportAnalysisRun(runId, format) {
+    if (!this.ipc?.invoke) return;
+    const response = await this.ipc.invoke('workspace-chat:analysis-runs:export', { runId, format });
+    if (response?.canceled) return;
+    if (response?.success) {
+      this.showToast(this.projectPicker.copy('Comparative report exported.'), 'info');
+    } else {
+      this.showToast(response?.error || this.projectPicker.copy('Could not export report.'), 'warning');
     }
   }
 

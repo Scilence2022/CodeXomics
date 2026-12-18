@@ -71,7 +71,32 @@ class LLMContextService {
         return (
           `🧬 Compared ${result.summary?.comparedCount ?? genomes.length} genome(s)` +
           (extras.length ? ` (${extras.join(', ')})` : '') +
+          (result.runId ? ` · saved as \`${result.runId}\`` : '') +
           `:\n${lines.join('\n')}`
+        );
+      }
+
+      case 'list_analysis_runs': {
+        if (!result || result.success === false) {
+          return `❌ Could not list analysis runs: ${result?.error || 'Unknown error'}`;
+        }
+        const runs = Array.isArray(result.runs) ? result.runs : [];
+        if (runs.length === 0) return '📁 No saved comparative analysis runs found.';
+        const lines = runs.map(
+          r => `• \`${r.runId}\` (${r.createdAt}): ${r.genomeCount} genome(s) [${(r.genomeNames || []).join(', ')}]`
+        );
+        return `📁 Found ${runs.length} saved analysis run(s):\n${lines.join('\n')}`;
+      }
+
+      case 'get_analysis_run': {
+        if (!result || result.success === false || !result.run) {
+          return `❌ Could not retrieve analysis run: ${result?.error || 'Not found'}`;
+        }
+        const r = result.run;
+        return (
+          `📄 Retrieved analysis run \`${r.runId}\` (${r.createdAt}) · ` +
+          `${r.summary?.comparedCount ?? r.genomes?.length ?? 0} genome(s) · ` +
+          `integrity: ${r.integrityValid ? 'verified' : 'MISMATCH'}`
         );
       }
 

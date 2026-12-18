@@ -224,6 +224,8 @@ test('headless background genomes support sequence, annotation, and mixed fan-ou
     expect(outcome.fanout.succeeded).toBe(2);
     expect(outcome.fanout.results.map(r => r.result.result.genomeInfo.length).sort((a, b) => a - b)).toEqual([4, 24]);
     expect(outcome.comparison.success).toBe(true);
+    expect(outcome.comparison.runId).toMatch(/^run_/);
+    expect(outcome.comparison.reportSha256).toMatch(/^[a-f0-9]{64}$/);
     expect(outcome.comparison.summary.comparedCount).toBe(2);
     expect(outcome.comparison.summary.sourceBreakdown).toEqual({ liveTabs: 1, headless: 1, savedSummaries: 0 });
     expect(outcome.comparison.geneMatrix.find(g => g.gene === 'dnaA').presentCount).toBe(1);
@@ -232,5 +234,28 @@ test('headless background genomes support sequence, annotation, and mixed fan-ou
 
     await chat.locator('.workspace-headless-group > button:last-child').evaluate(button => button.click());
     await expect(chat.locator('.headless-genome')).toHaveCount(0);
+
+    // Restart Electron and verify the saved AnalysisRun is still retrievable via tools and UI
+    const savedRunId = outcome.comparison.runId;
+    await getApp().close();
+    const restartedChat = await launch(false);
+    const recalled = await restartedChat.evaluate(async runId => {
+      const cm = window.workspaceChatHost.chatManager;
+      const listed = await cm.listAnalysisRuns();
+      const fetched = await cm.getAnalysisRun({ runId });
+      await window.workspaceChatHost.openSessionsDrawer();
+      return { listed, fetched };
+    }, savedRunId);
+
+    expect(recalled.listed.success).toBe(true);
+    expect(recalled.listed.runs.some(r => r.runId === savedRunId)).toBe(true);
+    expect(recalled.fetched.success).toBe(true);
+    expect(recalled.fetched.run.integrityValid).toBe(true);
+    expect(recalled.fetched.run.summary.comparedCount).toBe(2);
+    await expect(restartedChat.locator(`.workspace-analysis-run-card[data-run-id="${savedRunId}"]`)).toHaveCount(1);
+    await restartedChat
+      .locator(`.workspace-analysis-run-card[data-run-id="${savedRunId}"] .workspace-analysis-run-delete`)
+      .evaluate(button => button.click());
+    await expect(restartedChat.locator('.workspace-analysis-run-card')).toHaveCount(0);
   });
 });

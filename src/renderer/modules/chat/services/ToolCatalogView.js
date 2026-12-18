@@ -141,6 +141,8 @@ class ToolCatalogView {
           'switch_genome_tab',
           'run_on_tabs',
           'compare_genomes',
+          'list_analysis_runs',
+          'get_analysis_run',
           'list_views',
           'open_new_view',
           'close_genome_tab',

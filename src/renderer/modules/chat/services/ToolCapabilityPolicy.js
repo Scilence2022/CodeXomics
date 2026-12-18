@@ -119,12 +119,12 @@ class ToolCapabilityPolicy {
       },
 
       navigation_inventory: {
-        tools: ['list_views', 'list_genome_tabs'],
+        tools: ['list_views', 'list_genome_tabs', 'list_analysis_runs'],
         policy: 'always_allowed',
       },
 
       multi_tab_operations: {
-        tools: ['run_on_tabs', 'compare_genomes'],
+        tools: ['run_on_tabs', 'compare_genomes', 'get_analysis_run'],
         policy: 'parameter_based',
       },
 

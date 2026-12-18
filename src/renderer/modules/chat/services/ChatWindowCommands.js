@@ -321,11 +321,18 @@ class ChatWindowCommands {
     }
 
     try {
+      const chatCfg = chat.configManager?.config?.chat;
+      const conversationId = chatCfg?.workspaceSessionId || null;
+      const projectIds = Array.isArray(chatCfg?.workspaceProjects)
+        ? chatCfg.workspaceProjects.map(p => p?.id).filter(Boolean)
+        : [];
       return await ipc.invoke('workspace-chat:compare-genomes', {
         windowIds: resolvedWindowIds,
         genes: parameters?.genes || [],
         motifs: parameters?.motifs || [],
         exactMatch: Boolean(parameters?.exact_match ?? parameters?.exactMatch ?? false),
+        conversationId,
+        projectIds,
         turnId: chat.activeTurnTarget?.turnId,
         requestId,
         executionContext: {
@@ -336,6 +343,42 @@ class ChatWindowCommands {
       return { success: false, error: error.message || String(error) };
     } finally {
       signal?.removeEventListener('abort', onAbort);
+    }
+  }
+
+  static async listAnalysisRuns(_chat, parameters = {}) {
+    const ipc =
+      (typeof window !== 'undefined' && window.ipcRenderer) ||
+      (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
+    if (!ipc?.invoke) {
+      return { success: false, error: 'IPC bridge unavailable for analysis runs.', runs: [] };
+    }
+    try {
+      return await ipc.invoke('workspace-chat:analysis-runs:list', {
+        conversationId: parameters?.conversationId || null,
+        projectId: parameters?.projectId || null,
+        limit: parameters?.limit || 20,
+      });
+    } catch (error) {
+      return { success: false, error: error.message || String(error), runs: [] };
+    }
+  }
+
+  static async getAnalysisRun(_chat, parameters = {}) {
+    const runId = parameters?.runId || parameters?.run_id;
+    if (!runId || typeof runId !== 'string') {
+      return { success: false, error: 'Parameter "runId" is required.' };
+    }
+    const ipc =
+      (typeof window !== 'undefined' && window.ipcRenderer) ||
+      (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
+    if (!ipc?.invoke) {
+      return { success: false, error: 'IPC bridge unavailable for analysis runs.' };
+    }
+    try {
+      return await ipc.invoke('workspace-chat:analysis-runs:get', runId);
+    } catch (error) {
+      return { success: false, error: error.message || String(error) };
     }
   }
 

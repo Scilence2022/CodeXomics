@@ -41,6 +41,8 @@ const TOOL_NAMES = {
     RESTORE_VIEW_STATE: 'restore_view_state',
     RUN_ON_TABS: 'run_on_tabs',
     COMPARE_GENOMES: 'compare_genomes',
+    LIST_ANALYSIS_RUNS: 'list_analysis_runs',
+    GET_ANALYSIS_RUN: 'get_analysis_run',
   },
 
   // === Search Tools ===

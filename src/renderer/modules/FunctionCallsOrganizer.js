@@ -50,6 +50,8 @@ class FunctionCallsOrganizer {
           'close_view',
           'run_on_tabs',
           'compare_genomes',
+          'list_analysis_runs',
+          'get_analysis_run',
           'set_working_directory',
           'toggle_settings_modal',
           'toggle_gel_electrophoresis',

@@ -1223,6 +1223,20 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
+    this.builtInToolsMap.set('list_analysis_runs', {
+      method: 'listAnalysisRuns',
+      category: 'navigation',
+      type: 'built-in',
+      priority: 2,
+    });
+
+    this.builtInToolsMap.set('get_analysis_run', {
+      method: 'getAnalysisRun',
+      category: 'navigation',
+      type: 'built-in',
+      priority: 2,
+    });
+
     // System Tools
     this.builtInToolsMap.set('get_chromosome_list', {
       method: 'getChromosomeList',
@@ -1623,6 +1637,26 @@ class BuiltInToolsIntegration {
         name: 'list_genome_tabs',
         confidence: 0.88,
         reason: 'Multi-genome window discovery keywords detected',
+      });
+    }
+
+    // Check for saved comparative analysis run / provenance recall patterns
+    if (
+      /\b(saved|previous|past|earlier|archived|list|show|get)\s+.*?\b(analysis\s+runs?|comparisons?|comparative\s+reports?)\b/i.test(
+        query
+      ) ||
+      /\brun_[a-f0-9-]{8,}\b/i.test(query) ||
+      /(之前|历史|已保存|归档).*?(比较|对比|分析记录|分析报告)/.test(query)
+    ) {
+      relevantTools.push({
+        name: 'list_analysis_runs',
+        confidence: 0.9,
+        reason: 'Saved analysis run discovery keywords detected',
+      });
+      relevantTools.push({
+        name: 'get_analysis_run',
+        confidence: 0.9,
+        reason: 'Saved analysis run retrieval keywords detected',
       });
     }
 

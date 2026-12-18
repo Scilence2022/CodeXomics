@@ -112,6 +112,7 @@ async function compareGenomes({
   exactMatch = false,
   summaries,
   expectedLoads,
+  targetMetadata = null,
   timeoutMs = 60000,
   signal,
   executionContext = {},
@@ -157,12 +158,15 @@ async function compareGenomes({
     const info = payload?.genomeInfo || null;
     const sourceType = classifySourceType(row.windowId, payload);
     const genomeName = row.genomeName || info?.name || row.windowId;
+    const meta = targetMetadata?.get?.(row.windowId) || null;
     genomeNameById.set(row.windowId, genomeName);
 
     if (!row.success || !info) {
       genomes.push({
         windowId: row.windowId,
         genomeName,
+        ...(meta?.genomeId ? { genomeId: meta.genomeId } : {}),
+        ...(meta?.sourceSha256 ? { sourceSha256: meta.sourceSha256 } : {}),
         sourceType,
         success: false,
         error: row.error || 'Genome overview unavailable',
@@ -175,6 +179,8 @@ async function compareGenomes({
     genomes.push({
       windowId: row.windowId,
       genomeName,
+      ...(meta?.genomeId ? { genomeId: meta.genomeId } : {}),
+      ...(meta?.sourceSha256 ? { sourceSha256: meta.sourceSha256 } : {}),
       sourceType,
       ...(payload?.capturedAt ? { capturedAt: payload.capturedAt } : {}),
       ...(payload?.loadedAt ? { loadedAt: payload.loadedAt } : {}),

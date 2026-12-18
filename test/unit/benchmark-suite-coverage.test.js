@@ -42,6 +42,10 @@ const BUILTIN_TOOL_EXEMPTIONS = {
     'Multi-window read-only fan-out tool; requires multiple open genome windows and is covered by ToolGateway and workspace-chat unit tests.',
   compare_genomes:
     'Multi-genome comparative analysis tool; requires multiple scoped genomes (tabs/headless/summaries) and is covered by comparative-genome-service unit and Electron E2E tests.',
+  list_analysis_runs:
+    'Lists archived multi-genome comparative analysis runs; covered by analysis-run-store unit and Electron E2E tests.',
+  get_analysis_run:
+    'Retrieves an archived multi-genome comparative analysis run by runId; covered by analysis-run-store unit and Electron E2E tests.',
   // Specialized track toggle dropped from the automatic simple suite.
   toggle_annotation_track:
     'Specialized annotation-track toggle; the generic toggle_track pattern stays covered by the track_auto_* tests.',
