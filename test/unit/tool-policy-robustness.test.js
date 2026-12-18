@@ -1809,3 +1809,55 @@ describe('Tool Policy - Parameter Normalization and Matching', () => {
     }
   });
 });
+
+describe('ChatBox catalogue and export dispatch', () => {
+  function queue(message, calls) {
+    const manager = createManager();
+    manager.shouldAllowToolExecution = () => true;
+    const state = manager.createToolExecutionState(message);
+    return manager.createPendingToolExecutionQueue(calls, new Map(), message, [], 1, state);
+  }
+
+  const catalog = (id, parameters) => ({ tool_name: 'list_available_tools', id, parameters });
+  const detailed = catalog('a', { format: 'detailed' });
+  const summary = catalog('b', { format: 'summary' });
+
+  it('dispatches a single inventory with its original native id and preserves distinct searches', () => {
+    const result = queue('List all available tools in the CodeXomics system.', [
+      detailed,
+      summary,
+      catalog('c', { query: 'navigation' }),
+      catalog('d', { category: 'system' }),
+    ]);
+    expect(result.pendingTools.map(tool => tool.tool_call_id)).toEqual(['a', 'c', 'd']);
+    expect(result.suppressedTools).toEqual([summary]);
+  });
+
+  it('preserves explicitly requested summary and detailed output', () => {
+    expect(queue('List tools in summary and detailed formats', [summary, detailed]).pendingTools).toHaveLength(2);
+  });
+
+  const change = {
+    tool_name: 'set_working_directory',
+    parameters: { directory_path: '/tmp/out', create_if_missing: true },
+  };
+  const write = { tool_name: 'export_current_view_fasta', parameters: { filename: '/tmp/out/input.fasta' } };
+
+  it.each([
+    'Export the current visible genomic region to /tmp/out/input.fasta, then create a database.',
+    'Save the current view to "C:\\my files\\input.fasta".',
+    '导出到/tmp/out/input.fasta',
+    'Export to /tmp/out/input.fasta without changing the working directory.',
+  ])('keeps the workspace unchanged for %s', message => {
+    const result = queue(message, [change, write]);
+    expect(result.policyBlockedTools).toEqual([change]);
+    expect(result.pendingTools.map(tool => tool.tool_name)).toEqual([write.tool_name]);
+    expect(queue(message, [change]).pendingTools).toHaveLength(0);
+  });
+
+  it('allows an explicit directory change alongside an absolute export', () => {
+    expect(
+      queue('Set the working directory to /tmp/out and export to /tmp/out/input.fasta', [change, write]).pendingTools
+    ).toHaveLength(2);
+  });
+});

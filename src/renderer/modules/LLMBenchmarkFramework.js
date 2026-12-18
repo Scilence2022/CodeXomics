@@ -4208,6 +4208,11 @@ class LLMBenchmarkFramework {
   isLLMErrorResponse(response) {
     if (!response || typeof response !== 'string') return false;
 
+    // Tool descriptions mention timeout and network errors as capabilities.
+    // Keep any actual error outside the generated catalogue entries visible.
+    if (response.includes('✅ **Tool Execution Results for list_available_tools**')) {
+      response = response.replace(/^- \*\*[\w.-]+\*\*: .*$/gm, '');
+    }
     const lowerResponse = response.toLowerCase();
 
     // Error patterns that indicate LLM failure
