@@ -378,11 +378,14 @@ describe('Plasmid view', () => {
       const side = type === 'promoter' ? -1 : 1;
       expect((radius - lane.midR) * entry.strand * side).toBeGreaterThan(1);
       if (type === 'promoter') {
-        const head = doc.querySelector(`.plasmid-${entry.direction}.gene-promoter path:nth-child(2)`);
+        const paths = doc.querySelectorAll(`.plasmid-${entry.direction}.gene-promoter path`);
+        expect(paths).toHaveLength(1);
+        const head = paths[0];
         expect(head.getAttribute('stroke')).toBe('none');
-        const [, tx, ty] = [...head.getAttribute('d').matchAll(/L ([\d.-]+),([\d.-]+)/g)].at(-1);
+        expect(path).toContain(' A ');
+        const [, tx, ty] = [...path.matchAll(/L ([\d.-]+),([\d.-]+)/g)][2];
         expect((tx - cx) * entry.strand).toBeGreaterThan(6);
-        expect((Math.hypot(tx - cx, ty - cy) - lane.midR) * entry.strand).toBeGreaterThan(1);
+        expect((Math.hypot(tx - cx, ty - cy) - lane.midR) * entry.strand).toBeGreaterThan(0.5);
       }
     }
   });

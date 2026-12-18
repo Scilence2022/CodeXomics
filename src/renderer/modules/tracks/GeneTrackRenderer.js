@@ -625,7 +625,10 @@ class GeneTrackRenderer {
     const bottomPadding = 0;
 
     // Apply maximal rows setting
-    const maxRows = settings?.maxRows || 6;
+    // Promoter strips flank the configured gene rows, even in single-row mode.
+    const promoterRows = geneRows.filter(row => row.length && row[0].type?.toLowerCase() === 'promoter' &&
+      GeneShapeCreators.strand(row[0].strand)).length;
+    const maxRows = (Number(settings?.maxRows) || 6) + promoterRows;
     const effectiveRows = Math.min(geneRows.length, maxRows);
 
     const topPadding = 2;
@@ -898,14 +901,18 @@ class GeneTrackRenderer {
     const layoutMode = trackRenderer.normalizeLayoutMode(settings?.layoutMode);
     console.log(`Arranging genes with layout mode: ${layoutMode}`);
 
-    if (layoutMode === 'groupByType') {
-      return trackRenderer.arrangeGenesByType(genes, settings);
+    const { forward, reverse, other } = GeneShapeCreators.splitPromoters(genes);
+    let rows = [];
+    if (other.length) {
+      if (layoutMode === 'groupByType') rows = trackRenderer.arrangeGenesByType(other, settings);
+      else if (layoutMode === 'singleRow') rows = trackRenderer.arrangeGenesSingleRow(other);
+      else rows = trackRenderer.arrangeGenesCompactly(other, operons, settings);
     }
-    if (layoutMode === 'singleRow') {
-      return trackRenderer.arrangeGenesSingleRow(genes);
-    }
-    // Default: packed rows (first row as much as possible, overflow on overlap)
-    return trackRenderer.arrangeGenesCompactly(genes, operons, settings);
+    // Apply the gene limit before appending the lower strip so it cannot be clipped.
+    rows = rows.slice(0, settings?.maxRows || 6);
+    if (forward.length) rows.unshift(forward);
+    if (reverse.length) rows.push(reverse);
+    return rows;
   }
 
   // Arranges all genes on a single row, regardless of overlap

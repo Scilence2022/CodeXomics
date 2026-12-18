@@ -1269,7 +1269,7 @@ class PlasmidView {
     const width = (segment.span / length) * 2 * Math.PI * lane.midR;
     const glyphWidth = Math.max(width, entry.minGlyphWidth);
     const angle = this.engine.baseToAngle(segment.start - 1, length, rot) - (glyphWidth - width) / (2 * lane.midR);
-    const glyph = shapes.glyph(feature, glyphWidth, height, { headCap: headCap && segment.span < length });
+    const glyph = shapes.glyph(feature, glyphWidth, height, { circular: true, headCap: headCap && segment.span < length });
     // Promoters already rotate with the strand in the shared track geometry.
     const inward = direction === 'reverse' && shapes.type(feature) === 'terminator';
     const projection = { angle, radius: lane.midR, outerR: lane.outerR, inward, cx, cy };

@@ -268,6 +268,22 @@ describe('SequenceUtils circular bottom sequence track', () => {
     expect(firstMarker.style.left).toBe('10px');
   });
 
+  it('flanks the sequence with promoter strips and reserves their height only where visible', () => {
+    const genes = ['+', '-'].map(strand => ({ type: 'promoter', strand, start: 1, end: 4 }));
+    genes.push({ type: 'CDS', strand: 1, start: 1, end: 10 });
+    const index = utils.buildLineFeatureIndex(genes, 0, 10, 5, 'chr1', {});
+    const line = utils.renderSequenceLine('AAAAA', 0, 'chr1', genes, [], 10, {}, new Map(), index[0]);
+    expect(line.querySelector('.forward-promoters + .sequence-line + .reverse-promoters')).toBeTruthy();
+    expect(line.querySelectorAll('.gene-promoter')).toHaveLength(2);
+    expect(line.querySelector('.gene-indicators .gene-arrow')).toBeTruthy();
+    const offsets = utils.getSequenceLineOffsets(index, {
+      baseHeight: 40, proteinHeight: 12, primerHeight: 12, indicatorHeight: 20,
+    });
+    expect([...offsets]).toEqual([0, 80, 120]);
+    const hidden = utils.renderSequenceLine('AAAAA', 0, 'chr1', genes, [], 10, { showIndicators: false }, new Map(), index[0]);
+    expect(hidden.querySelector('.gene-indicator-line')).toBeNull();
+  });
+
   it('aligns gene indicator start and end to base edges', () => {
     const gene = { type: 'CDS', start: 2, end: 4, strand: 1, qualifiers: { gene: 'edge' } };
     utils.genomeBrowser.currentSequence.chr1 = 'AAAAAA';
