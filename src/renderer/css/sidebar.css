@@ -27,18 +27,100 @@
   color: var(--text-primary);
 }
 
-/* Group titles inside the Show Features panel: muted, smaller sibling of .section-header h3 */
-.feature-group-title {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
-  margin-top: 8px;
+/* Keep mode availability independent of inline display set by panel restoration. */
+#sidebar .sidebar-section[hidden],
+#featuresSection .feature-controls[hidden],
+body:has(#featuresSection[hidden]) .toolbar-section[data-control='filters'],
+body:has(#tracksSection[hidden]) .toolbar-section[data-control='tracks'] {
+  display: none !important;
 }
 
-.feature-group-title:first-child {
-  margin-top: 0;
+#featuresSection .feature-controls,
+#featuresSection .feature-actions {
+  display: flex;
+  flex-flow: row wrap;
+  gap: 5px;
+  font-size: 12px;
+}
+
+#featuresSection .feature-actions {
+  margin: 0 4px 0 auto;
+  flex-wrap: nowrap;
+}
+
+#featuresSection.section-collapsed .feature-actions {
+  display: none;
+}
+
+#featuresSection :is(.feature-control-item, button:not(.close-panel-btn)) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  max-width: 100%;
+  min-height: 25px;
+  margin: 0;
+  padding: 3px 9px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font: inherit;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+#featuresSection :is(.feature-control-item:has(:checked), button[aria-pressed='true']) {
+  background: color-mix(in srgb, var(--primary-color) 9%, var(--bg-primary));
+  border-color: color-mix(in srgb, var(--primary-color) 45%, var(--border-color));
+  color: var(--text-primary);
+}
+
+#featuresSection :is(.feature-control-item, button):hover {
+  border-color: var(--primary-color);
+}
+
+#featuresSection :is(.feature-control-item:focus-within, button:focus-visible) {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 1px;
+}
+
+#featuresSection .feature-control-item input {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  outline: none;
+}
+
+#featuresSection .feature-control-item span {
+  font: inherit;
+  color: inherit;
+}
+
+#plasmidFeatureControls {
+  --plasmid-forward: var(--primary-color);
+  max-height: 30vh;
+  overflow-y: auto;
+  padding: 3px;
+  margin: -3px;
+}
+
+#featuresSection button[aria-pressed='false'] .plasmid-legend-dot {
+  background: transparent !important;
+  border: 1px solid currentColor;
+}
+
+#sidebarTrackControls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 2px 8px;
+}
+
+#sidebarTrackControls .track-control-item {
+  padding: 5px 4px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 /* File Information Section */

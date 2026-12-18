@@ -515,7 +515,7 @@ class UIManager {
       const restore = view.querySelector(':scope > .sidebar-view-restore');
       if (restore) {
         const closedSections = sections.filter(
-          section => section.dataset.restorable === 'true' && !this.isSidebarSectionOpen(section)
+          section => section.dataset.restorable === 'true' && !section.hidden && !this.isSidebarSectionOpen(section)
         );
         this.renderSidebarRestoreChips(restore, closedSections);
       }
@@ -726,7 +726,8 @@ class UIManager {
     panel.style.display = 'block';
     this.revealSidebarPanel(panelId);
     this.showSidebarIfHidden();
-    panel.querySelector('input')?.focus({ preventScroll: true });
+    const target = panel.querySelector('#plasmidFeatureControls:not([hidden]) button') || panel.querySelector('input');
+    target?.focus({ preventScroll: true });
     panel.querySelector('.section-header')?.scrollIntoView?.({ block: 'nearest' });
   }
 
