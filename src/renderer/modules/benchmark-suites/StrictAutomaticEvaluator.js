@@ -151,6 +151,7 @@ class StrictAutomaticEvaluator {
         'list_views',
         'list_available_tools',
         'list_annotations',
+        'resolve_annotation_target',
         'list_annotation_changesets',
         'list_highlights',
         'list_tasks',
@@ -1468,7 +1469,27 @@ class StrictAutomaticEvaluator {
         exactCandidates.length === 0 && pool !== eligible
           ? eligible.filter(({ call, index: callIndex }) => compare(call, sequenceMatch.expectedIndex, callIndex).match)
           : [];
-      const chosenExact = exactCandidates.length > 0 ? exactCandidates : fallbackExactCandidates;
+      let chosenExact = exactCandidates.length > 0 ? exactCandidates : fallbackExactCandidates;
+      if (chosenExact.length === 0 && this.completionMode && requireToolOrder && nextOrdered) {
+        // The name-only match for the next step can point to this step's
+        // actual call when consecutive steps use the same tool. Leave room
+        // for the ordered suffix, then look for an exact argument match.
+        let suffixStart = calls.length;
+        for (const later of sequenceMatches.slice(index + 1).reverse()) {
+          if (later.orderInsensitive) continue;
+          suffixStart = calls.findLastIndex(
+            (call, callIndex) =>
+              callIndex < suffixStart && !used.has(callIndex) && this.callMatchesTool(call, later.expectedTool)
+          );
+          if (suffixStart === -1) break;
+        }
+        chosenExact = candidates.filter(
+          ({ call, index: callIndex }) =>
+            callIndex >= orderFloor &&
+            callIndex < suffixStart &&
+            compare(call, sequenceMatch.expectedIndex, callIndex).match
+        );
+      }
       // A scoped digest can supersede an initial whole-genome digest. Bind the
       // gel to the latest successful matching digest before the next ordered step.
       const useLatestDigest =
