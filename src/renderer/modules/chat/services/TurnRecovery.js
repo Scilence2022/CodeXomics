@@ -125,12 +125,16 @@ class TurnRecovery {
 
     let reason = null;
     let missingAnswer = false;
-    const requiresToolExecution = chat.requestRequiresToolExecution(toolExecutionState?.originalMessage, responseText);
+    const requiresToolExecution =
+      typeof chat.requestRequiresToolExecutionAnywhere === 'function'
+        ? chat.requestRequiresToolExecutionAnywhere(toolExecutionState?.originalMessage, responseText)
+        : chat.requestRequiresToolExecution(toolExecutionState?.originalMessage, responseText);
     const hasSuppressedCalls = (responseAnalysis?.suppressedToolCalls || []).length > 0;
     const safeSuppressedInformationalAnswer =
       hasSuppressedCalls &&
       invalidToolCalls.length === 0 &&
       !requiresToolExecution &&
+      this.isCleanCompletionStop(responseAnalysis) &&
       responseText.trim().length > 0 &&
       !chat.isInterimActionResponse(responseText);
     if (/length|max_tokens|max_output_tokens|model_context_window_exceeded|incomplete/.test(stopReason)) {
@@ -147,6 +151,8 @@ class TurnRecovery {
         responseAnalysis?.suppressedToolCalls?.length > 0
           ? 'a state-changing tool call was not authorized for this informational request'
           : 'malformed or unsupported tool call';
+    } else if (/^(?:tool_calls?|tool_use|function_call)$/.test(stopReason)) {
+      reason = `provider stopped for tool execution (${stopReason}) without returning an executable tool call`;
     } else if (responseAnalysis?.isEmpty) {
       missingAnswer = true;
       reason = 'empty model response';

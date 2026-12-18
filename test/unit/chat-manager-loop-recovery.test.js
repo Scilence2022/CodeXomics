@@ -1529,4 +1529,101 @@ describe('ChatManager distinguishes adjectival "open" and noun forms from action
     expect(requirements.map(requirement => requirement.capability)).toEqual(['reverse_complement']);
     expect(manager.getOutstandingRequestSteps(stateFor(manager, prompt, ['reverse_complement']))).toEqual([]);
   });
+
+  it('recognizes inspect/read Project Manager workflows and keeps read-only state calls', () => {
+    const manager = Object.create(ChatManager.prototype);
+    const prompt =
+      'In Project Manager, inspect the list_files operation to find the available file-list filters first, then read the project state without applying any file-list filters. Limit the selection in the state response to five file IDs. Report the active project, current folder and selection from that state, including an empty state. Leave the selection unchanged.';
+
+    expect(manager.requestRequiresToolExecutionAnywhere(prompt)).toBe(true);
+    const { requirements } = manager.getSequentialActionRequirements(prompt);
+    expect(requirements.map(requirement => requirement.capability)).toEqual(['describe_filters', 'project_state']);
+
+    const stateCall = { tool_name: 'manage_project', parameters: { action: 'state', limit: 5 } };
+    manager.services = {
+      intent: {
+        analyzeResponse: () => ({
+          displayText: '',
+          toolCalls: [stateCall],
+          invalidToolCalls: [],
+          stopReason: 'tool_calls',
+          isEmpty: false,
+        }),
+      },
+    };
+    const analysis = manager.analyzeLLMResponse('response', prompt);
+    expect(analysis.toolCalls).toEqual([stateCall]);
+    expect(analysis.suppressedToolCalls).toEqual([]);
+
+    const partialState = manager.createToolExecutionState(prompt);
+    partialState.records.push({
+      tool: 'manage_project',
+      parameters: { action: 'describe_actions', operation: 'list_files' },
+      status: 'success',
+    });
+    expect(manager.hasSuccessfulExecutionForRequest(partialState)).toBe(false);
+    expect(manager.getOutstandingRequestSteps(partialState)).toMatchObject([{ capability: 'project_state' }]);
+
+    partialState.records.push({
+      tool: 'manage_project',
+      parameters: { action: 'state', limit: 5 },
+      status: 'success',
+    });
+    expect(manager.hasSuccessfulExecutionForRequest(partialState)).toBe(true);
+    expect(manager.getOutstandingRequestSteps(partialState)).toEqual([]);
+  });
+
+  it('allows read-only manage_project queries on informational prompts while suppressing mutations', () => {
+    const manager = Object.create(ChatManager.prototype);
+    const stateCall = { tool_name: 'manage_project', parameters: { action: 'state' } };
+    const listCall = { tool_name: 'manage_project', parameters: { action: 'list_projects' } };
+    const deleteCall = { tool_name: 'manage_project', parameters: { action: 'delete_folder', folder: 'tmp' } };
+    manager.services = {
+      intent: { analyzeResponse: () => ({ toolCalls: [stateCall, listCall, deleteCall] }) },
+    };
+
+    const analysis = manager.analyzeLLMResponse('response', 'What projects exist?');
+    expect(analysis.toolCalls).toEqual([stateCall, listCall]);
+    expect(analysis.suppressedToolCalls).toMatchObject([deleteCall]);
+
+    expect(manager.requestRequiresToolExecution('read a book')).toBe(false);
+    expect(manager.requestRequiresToolExecution('inspect this idea')).toBe(false);
+  });
+
+  it('retries instead of completing when the provider stops with tool_calls but no executable call remains', () => {
+    const manager = Object.create(ChatManager.prototype);
+    const state = manager.createToolExecutionState('What is lysC?');
+    const decisionWithSuppressed = manager.getModelTurnRecoveryDecision(
+      {
+        text: 'Let me check that for you.',
+        toolCalls: [],
+        invalidToolCalls: [],
+        suppressedToolCalls: [{ tool_name: 'select_gene', parameters: { geneName: 'lysC' } }],
+        hasToolCallIntent: true,
+        stopReason: 'tool_calls',
+        isEmpty: false,
+      },
+      state,
+      1,
+      10
+    );
+    expect(decisionWithSuppressed.action).toBe('retry');
+
+    const decisionWithoutCalls = manager.getModelTurnRecoveryDecision(
+      {
+        text: 'Checking the project state.',
+        toolCalls: [],
+        invalidToolCalls: [],
+        suppressedToolCalls: [],
+        hasToolCallIntent: false,
+        stopReason: 'tool_calls',
+        isEmpty: false,
+      },
+      manager.createToolExecutionState('What is lysC?'),
+      1,
+      10
+    );
+    expect(decisionWithoutCalls.action).toBe('retry');
+    expect(decisionWithoutCalls.reason).toContain('tool_calls');
+  });
 });
