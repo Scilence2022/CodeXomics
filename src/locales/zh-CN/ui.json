@@ -1,5 +1,7 @@
 {
   "messages": {
+    "Open Developer Tools": "打开开发者工具",
+    "Close Developer Tools": "关闭开发者工具",
     "- The organism/species information": "- 物种信息",
     "- The selected gene's name or locus tag": "- 所选基因的名称或位点标签",
     "-- Select a saved configuration --": "— 选择已保存的配置 —",
