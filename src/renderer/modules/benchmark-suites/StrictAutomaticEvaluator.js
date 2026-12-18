@@ -1261,7 +1261,15 @@ class StrictAutomaticEvaluator {
 
   getExpectedTools(test) {
     const expected = test?.expectedResult || {};
-    if (Array.isArray(expected.tool_sequence)) return expected.tool_sequence;
+    if (Array.isArray(expected.tool_sequence)) {
+      // Workflow alternatives belong to one step, even when a tool recurs.
+      const byStep = this.getCompletionAlternatives(test);
+      if (!Array.isArray(byStep)) return expected.tool_sequence;
+      return expected.tool_sequence.map((tool, index) => {
+        const names = Object.keys(byStep[index] || {});
+        return names.length ? [tool, ...names].flat() : tool;
+      });
+    }
     if (!expected.tool_name) return [];
     const repeatedCount = Number(expected.expectedCallCount ?? expected.expectedViewsIncrease ?? 1);
     if (Number.isInteger(repeatedCount) && repeatedCount > 1) {
@@ -1356,9 +1364,10 @@ class StrictAutomaticEvaluator {
     const priorMatches = [];
     const compare = (call, expectedIndex, actualIndex) => {
       const name = this.normalizeToolName(call.tool_name);
-      const expected = Object.hasOwn(completionAlternatives, name)
-        ? completionAlternatives[name]
-        : expectedParameters[expectedIndex] || {};
+      const alternatives = Array.isArray(completionAlternatives)
+        ? completionAlternatives[expectedIndex] || {}
+        : completionAlternatives;
+      const expected = Object.hasOwn(alternatives, name) ? alternatives[name] : expectedParameters[expectedIndex] || {};
       let parameters = call.parameters;
       // A position-only call uses the active chromosome. Require evidence of
       // the resolved chromosome before crediting an omitted argument.

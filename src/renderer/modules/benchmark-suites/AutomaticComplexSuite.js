@@ -258,6 +258,10 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
     const readsPath = this.buildFilePath('1655_C10.sorted.bam');
     const variantPath = this.buildFilePath('1655_C10.mutations.vcf');
     const wigPaths = ['sample.wig', 'chipseq_test.wig'].map(filename => this.buildFilePath(filename));
+    const regulatoryNote = 'Highly conserved regulatory region';
+    const noteOperations = ['addQualifier', 'replaceQualifier'].map(op => [
+      { op, field: 'note', value: regulatoryNote },
+    ]);
     const tests = [
       // FILE LOADING WORKFLOW - Automatic + Complex
       {
@@ -896,9 +900,23 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
           verifyResultReferences: true,
           requireToolOrder: true,
           tool_sequence: ['create_annotation', 'update_annotation', 'list_annotations'],
+          // The request specifies the proposed note and leaves the merge policy open.
+          completionAlternatives: [
+            null,
+            {
+              create_annotation_changeset: this.anyOfParameters(
+                ...['regulatory_region_A', '{create_annotation.featureId}'].flatMap(identifier => [
+                  ...noteOperations.map(operations => ({ identifier, operations })),
+                  ...noteOperations.map(operations => ({ identifier, annotationProposal: { operations } })),
+                  { identifier, annotationProposal: { updates: { note: regulatoryNote } } },
+                ])
+              ),
+            },
+          ],
           resultAssertions: [
             { step: 1, path: 'changeSet.status', equals: 'awaiting_approval' },
             { step: 1, path: 'applied', equals: false },
+            { step: 1, path: 'changeSet.operations', equals: [{ field: 'note', value: regulatoryNote }] },
             { step: 2, path: 'annotations.*.id', includes: '{create_annotation.featureId}' },
           ],
           parameters: [
@@ -921,10 +939,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
                 // The app aliases description onto the note qualifier (see the
                 // bulk-update workflow comment), so either field name writes
                 // the same value.
-                ...this.anyOfParameters(
-                  { note: 'Highly conserved regulatory region' },
-                  { description: 'Highly conserved regulatory region' }
-                ),
+                ...this.anyOfParameters({ note: regulatoryNote }, { description: regulatoryNote }),
               },
             },
             {
