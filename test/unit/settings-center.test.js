@@ -509,3 +509,47 @@ describe('Search settings form', () => {
     expect(setSearchSettings).toHaveBeenCalledTimes(1);
   });
 });
+
+it('opens Skills directly, loads previews on demand and updates the enabled count', async () => {
+  await import('../../src/renderer/modules/MultiAgentSettingsManager.js');
+  await import('../../src/renderer/modules/SkillsSettingsManager.js');
+  center = mount();
+  const skill = { id: 'demo', enabled: true, name: 'Demo' };
+  const service = {
+    ensureSnapshot: async () => {},
+    getCachedSnapshot: () => ({}),
+    getAllSkills: () => [skill],
+    getSkill: vi.fn(async () => ({ success: true, guide: '<b>Guide</b>', workflow: { steps: [] } })),
+    setSkillEnabled: async (_, enabled) => {
+      skill.enabled = enabled;
+      return { success: true };
+    },
+  };
+  const manager = Object.create(window.MultiAgentSettingsManager.prototype);
+  manager.loadSettingsToUI = manager.populateChatBoxOwnedControls = manager.syncAgentEnabledState = vi.fn();
+  window.multiAgentSettingsManager = manager;
+  const panel = new window.SkillsSettingsManager({ services: { skill: service } });
+  window.skillsSettingsManager = panel;
+  try {
+    center.open('skills');
+    await flush();
+    expect(center.activePaneId).toBe('ai.agents');
+    expect(document.querySelector('#skills-tab.active')).toBeTruthy();
+    expect(service.getSkill).not.toHaveBeenCalled();
+    const details = document.querySelector('.skill-preview');
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    await flush();
+    expect(details.querySelector('pre').textContent).toContain('<b>Guide</b>');
+    expect(details.querySelector('b')).toBeNull();
+    expect(details.querySelector('pre').textContent).toContain('steps');
+    document.querySelector('.skill-toggle').click();
+    await flush();
+    expect(document.getElementById('skillsSummary').textContent).toContain('0 enabled');
+    expect(document.querySelector('.skill-preview')).toBeNull();
+  } finally {
+    window.removeEventListener('codexomics:skills-updated', panel.handleSkillsUpdated);
+    delete window.skillsSettingsManager;
+    delete window.multiAgentSettingsManager;
+  }
+});

@@ -719,6 +719,11 @@ describe('ipc-workspace-chat handlers', () => {
     );
     expect(okSettings.success).toBe(true);
     expect(w1.webContents.send).toHaveBeenCalledWith('chatbox-settings', undefined);
+    await handlers.get('workspace-chat:open-settings')(
+      { sender: w1.webContents },
+      { channel: 'open-settings', pane: 'skills' }
+    );
+    expect(w1.webContents.send).toHaveBeenCalledWith('open-settings', 'skills');
   });
 });
 

@@ -675,6 +675,9 @@ function registerIpcHandlers(deps) {
 
   const skillRegistryService = deps.skillRegistryService || new SkillRegistryService({ app });
   const broadcastSkillRegistryUpdated = snapshot => {
+    for (const chat of workspaceHostManager.getAllChatWebContents()) {
+      chat.send('skill-registry-updated', snapshot);
+    }
     for (const [, entry] of windowRegistry.entries()) {
       const win = entry.window || entry;
       if (win && !win.isDestroyed()) {

@@ -21,6 +21,16 @@ class SkillService {
     this.bodyCache = new Map();
 
     this.subscribeToRegistryUpdates();
+    if (typeof window !== 'undefined') {
+      window.ipcRenderer?.on?.('workspace-chat:config-changed', async (_event, payload) => {
+        if (payload?.type !== 'skills-changed') return;
+        const ids = payload.detail?.disabledIds;
+        if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string')) return;
+        await this.configManager?.waitForInit?.();
+        this.configManager?.applyPreferencesSection?.({ skills: { disabledIds: ids } });
+        window.dispatchEvent(new CustomEvent('codexomics:skills-updated'));
+      });
+    }
 
     // Warm the inventory so the first system prompt already carries the skill index.
     this.ensureSnapshot().catch(error => {
@@ -125,7 +135,9 @@ class SkillService {
       return { success: false, error: 'Configuration manager is unavailable' };
     }
 
-    const disabled = new Set(this.getDisabledIds());
+    await this.configManager.waitForInit?.();
+    const previous = this.getDisabledIds();
+    const disabled = new Set(previous);
     if (enabled) {
       disabled.delete(skillId);
     } else {
@@ -134,10 +146,21 @@ class SkillService {
 
     try {
       await this.configManager.set('skills.disabledIds', [...disabled]);
-      return { success: true, enabled };
+      const saved = await this.configManager.saveConfig?.();
+      if (saved?.success === false) throw new Error('Could not save skill preferences');
     } catch (error) {
+      this.configManager.applyPreferencesSection?.({ skills: { disabledIds: previous } });
       return { success: false, error: error.message };
     }
+    try {
+      await window.ipcRenderer?.invoke?.('workspace-chat:broadcast-config-changed', {
+        type: 'skills-changed',
+        detail: { disabledIds: [...disabled] },
+      });
+    } catch (error) {
+      console.warn('[SkillService] Could not sync skills across windows:', error);
+    }
+    return { success: true, enabled };
   }
 
   /**

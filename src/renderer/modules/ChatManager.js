@@ -3551,14 +3551,9 @@ class ChatManager {
     // Deep-link to the Skills tab of the Agent Settings modal rather than
     // duplicating the panel, so there is one place where skills are managed.
     document.getElementById('chatSkillsBtn')?.addEventListener('click', () => {
-      const settingsManager = window.multiAgentSettingsManager;
-      if (!settingsManager || typeof settingsManager.showModal !== 'function') {
+      if (!window.settingsCenter?.open('skills')) {
         this.showNotification('Skills settings are unavailable in this window', 'warning');
-        return;
       }
-      settingsManager.currentTab = 'skills';
-      settingsManager.showModal();
-      window.skillsSettingsManager?.render();
     });
 
     // Multi-Agent System event listeners
@@ -5457,6 +5452,9 @@ class ChatManager {
     this.lastSystemPromptMetadata = null;
     this.currentNativeTools = [];
 
+    await this.services?.skill?.ensureSnapshot?.();
+    const skillIndex = this.services?.context?.getSkillsContextString?.() || '';
+
     // [MCP Integration] Check for specific MCP server prompts first
     if (this.mcpServerManager && this.mcpServerManager.serverPrompts) {
       for (const [serverId, prompts] of this.mcpServerManager.serverPrompts) {
@@ -5509,7 +5507,7 @@ class ChatManager {
                 );
                 const toolContext = useOptimizedPrompt ? this.getOptimizedToolContext() : this.getCompleteToolContext();
 
-                return `${promptText}\n\n${toolContext}`;
+                return `${promptText}\n\n${skillIndex}${toolContext}`;
               }
             }
           } catch (error) {
@@ -5552,7 +5550,7 @@ class ChatManager {
         memorySection = memoryContext ? `\n\n[Memory Context]\n${memoryContext}` : '';
       }
 
-      return `${processedPrompt}\n\n${toolContext}${memorySection}`;
+      return `${processedPrompt}\n\n${skillIndex}${toolContext}${memorySection}`;
     }
 
     // Check if Dynamic Tools Registry is enabled in settings
@@ -5573,6 +5571,7 @@ class ChatManager {
         console.log('🔧 [buildSystemMessage] Last user query:', lastUserQuery);
 
         const promptData = await this.dynamicTools.generateDynamicSystemPrompt(lastUserQuery, context, {
+          includeSkills: Boolean(skillIndex),
           selectionLimit: this.getDynamicToolsSelectionLimit(),
           nativeFunctionCalling: this.configManager.get('chatboxSettings.enableNativeFunctionCalling', true),
           translateQuery: signal ? query => this.translateQueryForToolRetrieval(query, options) : undefined,
@@ -5581,11 +5580,12 @@ class ChatManager {
         console.log('🔧 [buildSystemMessage] Generated prompt data:', promptData);
 
         // Apply section configuration filtering to dynamic prompt
-        const filteredPrompt = await this.applySystemPromptSectionConfig(
+        const configuredPrompt = await this.applySystemPromptSectionConfig(
           promptData.systemPrompt,
           sectionConfig,
           currentUserQuery
         );
+        const filteredPrompt = skillIndex ? `${configuredPrompt}\n\n${skillIndex}` : configuredPrompt;
         const metadata = await this.createSystemPromptMetadata({
           mode: 'dynamic',
           prompt: filteredPrompt,

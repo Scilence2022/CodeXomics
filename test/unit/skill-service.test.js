@@ -57,6 +57,9 @@ function makeHarness({ disabledIds = [], skills = SKILLS, bodies = {}, workflows
   const config = { 'skills.disabledIds': [...disabledIds] };
   const chatManager = {
     configManager: {
+      applyPreferencesSection: ({ skills }) => {
+        config['skills.disabledIds'] = skills.disabledIds;
+      },
       get: (key, fallback) => (key in config ? config[key] : fallback),
       set: async (key, value) => {
         config[key] = value;
@@ -64,6 +67,12 @@ function makeHarness({ disabledIds = [], skills = SKILLS, bodies = {}, workflows
     },
   };
 
+  sandbox.window.ipcRenderer = {
+    on(channel, listener) {
+      sandbox.receiveConfig = listener;
+    },
+  };
+  sandbox.window.dispatchEvent = () => {};
   sandbox.window.electronAPI = {
     getSkillRegistrySnapshot: async () => ({
       success: true,
@@ -149,6 +158,31 @@ describe('SkillService', () => {
     await harness.service.setSkillEnabled('primer_design', true);
 
     expect(harness.config['skills.disabledIds']).toEqual([]);
+    expect(harness.service.isEnabled('primer_design')).toBe(true);
+  });
+
+  it('saves before broadcasting and updates another open chat without a reload', async () => {
+    const peer = makeHarness();
+    await peer.service.ensureSnapshot();
+    const calls = [];
+    harness.service.configManager.saveConfig = async () => {
+      calls.push('save');
+      return { success: true };
+    };
+    harness.sandbox.window.ipcRenderer.invoke = async (channel, payload) => {
+      calls.push(channel);
+      await peer.sandbox.receiveConfig(null, payload);
+    };
+    await harness.service.setSkillEnabled('primer_design', false);
+    expect(calls).toEqual(['save', 'workspace-chat:broadcast-config-changed']);
+    expect(peer.service.getSkillIndexForPrompt()).not.toContain('primer_design');
+    await harness.service.setSkillEnabled('primer_design', true);
+    expect(peer.service.isEnabled('primer_design')).toBe(true);
+  });
+
+  it('restores the enabled state when saving fails', async () => {
+    harness.service.configManager.saveConfig = async () => ({ success: false });
+    expect((await harness.service.setSkillEnabled('primer_design', false)).success).toBe(false);
     expect(harness.service.isEnabled('primer_design')).toBe(true);
   });
 

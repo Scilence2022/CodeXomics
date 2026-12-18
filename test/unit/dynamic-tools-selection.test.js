@@ -384,3 +384,21 @@ describe('DynamicToolsSnapshotAdapter relevance selection', () => {
     expect(deepGeneTool.parameters.properties.organism).toBeTruthy();
   });
 });
+
+it('advertises both skill tools once when an index accompanies a narrow selection', async () => {
+  const adapter = new DynamicToolsSnapshotAdapter(
+    require('../../tools_registry/generated/tool-registry-manifest.json')
+  );
+  const result = await adapter.generateDynamicSystemPrompt(
+    'zoom in',
+    {},
+    {
+      selectionLimit: 1,
+      nativeFunctionCalling: true,
+      includeSkills: true,
+    }
+  );
+  for (const name of ['get_skill', 'list_skills']) {
+    expect(result.nativeTools.filter(tool => tool.function.name === name)).toHaveLength(1);
+  }
+});

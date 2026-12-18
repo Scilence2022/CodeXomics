@@ -719,6 +719,10 @@ class SettingsCenter {
     if (!this.initialized) this.init();
     if (!this.modal) return false;
 
+    if (paneId === 'skills') {
+      paneId = 'ai.agents';
+      options = { ...options, tab: 'skills' };
+    }
     const pane =
       this.getPane(paneId) || this.getPane(this.getLastPaneId()) || this.getPane(SettingsCenter.DEFAULT_PANE);
 
