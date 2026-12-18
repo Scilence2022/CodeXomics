@@ -232,9 +232,126 @@ const IUPAC_REGEX_MAP = {
 
 const HEX_COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
+const PLASMID_FEATURE_LAYOUTS = Object.freeze([
+  'strand',
+  'backbone',
+  'outward',
+  'inward',
+  'type',
+  'functional',
+]);
+
+// Canonical biological priority for concentric "by feature type" tracks (inner -> outer).
+const FEATURE_TYPE_TRACK_ORDER = Object.freeze([
+  'cds',
+  'gene',
+  'mrna',
+  'trna',
+  'rrna',
+  'ncrna',
+  'sig_peptide',
+  'mat_peptide',
+  'rep_origin',
+  'ori_t',
+  'promoter',
+  'rbs',
+  'terminator',
+  'enhancer',
+  'regulatory',
+  'protein_bind',
+  'polya_signal',
+  'mobile_element',
+  'repeat_region',
+  'primer_bind',
+  'misc_binding',
+  'misc_recomb',
+  'misc_feature',
+]);
+
+// Semantic biological groups for concentric "by functional group" tracks (inner -> outer).
+const FEATURE_FUNCTIONAL_GROUPS = Object.freeze([
+  {
+    key: 'coding',
+    label: 'Coding & Genes',
+    color: '#10b981',
+    types: new Set([
+      'cds',
+      'gene',
+      'mrna',
+      'trna',
+      'rrna',
+      'ncrna',
+      'sig_peptide',
+      'mat_peptide',
+      'orf',
+      'exon',
+      'intron',
+    ]),
+  },
+  {
+    key: 'replication',
+    label: 'Replication & Structure',
+    color: '#06b6d4',
+    types: new Set([
+      'rep_origin',
+      'ori_t',
+      'mobile_element',
+      'repeat_region',
+      'centromere',
+      'telomere',
+      'misc_recomb',
+    ]),
+  },
+  {
+    key: 'regulatory',
+    label: 'Regulatory',
+    color: '#f59e0b',
+    types: new Set([
+      'promoter',
+      'rbs',
+      'terminator',
+      'enhancer',
+      'regulatory',
+      'polya_signal',
+      'protein_bind',
+      'operator',
+      'attenuator',
+      'misc_binding',
+    ]),
+  },
+  {
+    key: 'other',
+    label: 'Other Features',
+    color: '#6366f1',
+    types: null,
+  },
+]);
+
 class PlasmidMapEngine {
   static get FEATURE_PALETTE() {
     return PLASMID_FEATURE_PALETTE;
+  }
+
+  static get FEATURE_LAYOUTS() {
+    return PLASMID_FEATURE_LAYOUTS;
+  }
+
+  static normalizeFeatureLayout(layout) {
+    return PLASMID_FEATURE_LAYOUTS.includes(layout) ? layout : 'strand';
+  }
+
+  static normalizeFeatureTypeKey(type) {
+    return String(type || 'misc_feature')
+      .toLowerCase()
+      .replace(/[^a-z0-9_]/g, '') || 'misc_feature';
+  }
+
+  static classifyFunctionalGroup(type) {
+    const normalized = PlasmidMapEngine.normalizeFeatureTypeKey(type);
+    for (const group of FEATURE_FUNCTIONAL_GROUPS) {
+      if (!group.types || group.types.has(normalized)) return group;
+    }
+    return FEATURE_FUNCTIONAL_GROUPS[FEATURE_FUNCTIONAL_GROUPS.length - 1];
   }
 
   static get COMMON_CLONING_ENZYMES() {
@@ -959,10 +1076,15 @@ class PlasmidMapEngine {
   }
 
   /**
-   * Assigns non-overlapping concentric lanes to features on a circular sequence.
-   * Forward features pack outward from the backbone; reverse features pack inward
-   * (or outward if only one strand exists), with unknown-strand features on the backbone ring.
-   * Returns `{ laneMap: Map<index, { lane, innerR, outerR, midR }>, maxOuterR, minInnerR }`.
+   * Assigns concentric lanes to features on a circular sequence according to `layout`:
+   * - `strand` (default): forward packs outward, reverse packs inward, unknown shares outward (or backbone).
+   * - `backbone`: compact SnapGene-style single ring straddling the backbone (or `outerBaseR` if shifted).
+   * - `outward`: all strands pack collision-free outward from `outerBaseR` (leaves interior clean for GC/scale).
+   * - `inward`: all strands pack collision-free inward from `backboneR - 4` (leaves exterior clean for enzymes/primers).
+   * - `type`: one dedicated concentric ring per present feature type (biological priority order, capped at `maxTypeTracks`).
+   * - `functional`: concentric rings grouped by biological role (Coding & Genes, Replication & Structure, Regulatory, Other).
+   *
+   * Returns `{ laneMap: Map<index, { lane, innerR, outerR, midR, trackKey? }>, maxOuterR, minInnerR, thickness, trackGuides }`.
    */
   static assignFeatureLanes(entries, length, options = {}) {
     const {
@@ -973,16 +1095,19 @@ class PlasmidMapEngine {
       outerBaseR = backboneR + 4,
       maxOutwardLanes = 4,
       maxInwardLanes = 3,
+      maxTypeTracks = 8,
+      layout = 'strand',
     } = options;
 
+    const mode = PlasmidMapEngine.normalizeFeatureLayout(layout);
     const regularPad = padBases ?? Math.max(1, Math.round(length * 0.003));
     const microPad = padBases ?? Math.max(1, Math.round(length * 0.002));
     const microThreshold = Math.max(2, length * 0.008);
 
-    const toLinearIntervals = (entry, totalSpan) => {
+    const toLinearIntervals = (entry, totalSpan, useInnerFloor = false) => {
       const basePad = totalSpan <= microThreshold ? microPad : regularPad;
       // Reserve the displayed width even for point features crossing the seam.
-      const minRadius = entry.direction === 'reverse'
+      const minRadius = useInnerFloor
         ? Math.max(46, backboneR - 4 - (maxInwardLanes - 1) * (bandThickness + laneGap) - bandThickness / 2)
         : backboneR;
       const minBases = ((entry.minGlyphWidth || 0) * length) / (2 * Math.PI * minRadius);
@@ -1049,6 +1174,199 @@ class PlasmidMapEngine {
       return { assignments, laneCount: lanes.length, lanes };
     };
 
+    const laneMap = new Map();
+    const trackGuides = [];
+    let maxOuterR = backboneR + 8;
+    let minInnerR = backboneR - 8;
+
+    // 1. Single-ring / On-backbone compact layout
+    if (mode === 'backbone') {
+      const thickness = bandThickness;
+      const shiftedOutward = outerBaseR > backboneR + 4;
+      const innerR = shiftedOutward ? outerBaseR : backboneR - thickness / 2;
+      const outerR = innerR + thickness;
+      const midR = (innerR + outerR) / 2;
+      entries.forEach((_, index) => {
+        laneMap.set(index, { lane: 0, innerR, outerR, midR });
+      });
+      if (entries.length) {
+        maxOuterR = Math.max(maxOuterR, outerR);
+        minInnerR = Math.min(minInnerR, innerR);
+      }
+      return { laneMap, maxOuterR, minInnerR, thickness, trackGuides };
+    }
+
+    // 2. All-outward collision-free packing (leaves interior completely clean)
+    if (mode === 'outward') {
+      const allItems = entries.map((entry, index) => {
+        const totalSpan = entry.segments.reduce((acc, s) => acc + (s.end - s.start + 1), 0);
+        return {
+          index,
+          start: entry.segments[0]?.start ?? 1,
+          totalSpan,
+          intervals: toLinearIntervals(entry, totalSpan, false),
+        };
+      });
+      const packed = packGroup(allItems, Math.max(maxOutwardLanes, 5));
+      const maxStack = Math.max(packed.laneCount, 1);
+      const scale = maxStack > 2 ? Math.max(0.68, 2.8 / maxStack) : 1;
+      const thickness = bandThickness * scale;
+      const gap = laneGap * scale;
+      const step = thickness + gap;
+      for (const [index, lane] of packed.assignments.entries()) {
+        const innerR = outerBaseR + lane * step;
+        const outerR = innerR + thickness;
+        laneMap.set(index, { lane, innerR, outerR, midR: (innerR + outerR) / 2 });
+        if (outerR > maxOuterR) maxOuterR = outerR;
+      }
+      return { laneMap, maxOuterR, minInnerR, thickness, trackGuides };
+    }
+
+    // 3. All-inward collision-free packing (leaves exterior completely clean)
+    if (mode === 'inward') {
+      const inwardLimit = Math.max(maxInwardLanes, 4);
+      const allItems = entries.map((entry, index) => {
+        const totalSpan = entry.segments.reduce((acc, s) => acc + (s.end - s.start + 1), 0);
+        return {
+          index,
+          start: entry.segments[0]?.start ?? 1,
+          totalSpan,
+          intervals: toLinearIntervals(entry, totalSpan, true),
+        };
+      });
+      const packed = packGroup(allItems, inwardLimit);
+      const maxStack = Math.max(packed.laneCount, 1);
+      const scale = maxStack > 2 ? Math.max(0.68, 2.8 / maxStack) : 1;
+      const thickness = bandThickness * scale;
+      const gap = laneGap * scale;
+      const step = thickness + gap;
+      for (const [index, lane] of packed.assignments.entries()) {
+        const outerR = backboneR - 4 - lane * step;
+        const innerR = Math.max(46, outerR - thickness);
+        laneMap.set(index, { lane, innerR, outerR, midR: (innerR + outerR) / 2 });
+        if (innerR < minInnerR) minInnerR = innerR;
+      }
+      return { laneMap, maxOuterR, minInnerR, thickness, trackGuides };
+    }
+
+    // 4. Concentric tracks by feature type (one ring per distinct feature type)
+    if (mode === 'type') {
+      const typeOrderIndex = new Map(FEATURE_TYPE_TRACK_ORDER.map((t, i) => [t, i]));
+      const buckets = new Map();
+      entries.forEach((entry, index) => {
+        const key = PlasmidMapEngine.normalizeFeatureTypeKey(entry.type);
+        if (!buckets.has(key)) {
+          const paletteEntry = PLASMID_FEATURE_PALETTE[key];
+          buckets.set(key, {
+            key,
+            label: paletteEntry?.label || String(entry.type || 'misc_feature'),
+            color: paletteEntry?.fill || PLASMID_FEATURE_PALETTE.misc_feature.fill,
+            indices: [],
+          });
+        }
+        buckets.get(key).indices.push(index);
+      });
+
+      const orderedTracks = [...buckets.values()].sort((a, b) => {
+        const rankA = typeOrderIndex.has(a.key) ? typeOrderIndex.get(a.key) : 999;
+        const rankB = typeOrderIndex.has(b.key) ? typeOrderIndex.get(b.key) : 999;
+        if (rankA !== rankB) return rankA - rankB;
+        return a.key.localeCompare(b.key);
+      });
+
+      // Cap total tracks so even heavily-annotated plasmids remain inside the viewBox.
+      const tracks =
+        orderedTracks.length > maxTypeTracks
+          ? [
+              ...orderedTracks.slice(0, maxTypeTracks - 1),
+              {
+                key: 'other',
+                label: 'Other types',
+                color: PLASMID_FEATURE_PALETTE.misc_feature.fill,
+                indices: orderedTracks.slice(maxTypeTracks - 1).flatMap(t => t.indices),
+              },
+            ]
+          : orderedTracks;
+
+      const trackCount = Math.max(tracks.length, 1);
+      const radialBudget = 68;
+      const naturalStep = bandThickness + laneGap;
+      const scale =
+        trackCount * naturalStep > radialBudget
+          ? Math.max(0.5, radialBudget / (trackCount * naturalStep))
+          : trackCount > 2
+            ? Math.max(0.72, 2.8 / trackCount)
+            : 1;
+      const thickness = Math.max(5.5, bandThickness * scale);
+      const gap = Math.max(1.8, laneGap * scale);
+      const step = thickness + gap;
+
+      tracks.forEach((track, lane) => {
+        const innerR = outerBaseR + lane * step;
+        const outerR = innerR + thickness;
+        const midR = (innerR + outerR) / 2;
+        trackGuides.push({
+          key: track.key,
+          label: track.label,
+          color: track.color,
+          lane,
+          radius: midR,
+          innerR,
+          outerR,
+        });
+        for (const index of track.indices) {
+          laneMap.set(index, { lane, innerR, outerR, midR, trackKey: track.key });
+        }
+        if (outerR > maxOuterR) maxOuterR = outerR;
+      });
+      return { laneMap, maxOuterR, minInnerR, thickness, trackGuides };
+    }
+
+    // 5. Concentric tracks by biological functional group (Coding, Replication, Regulatory, Other)
+    if (mode === 'functional') {
+      const grouped = new Map();
+      entries.forEach((entry, index) => {
+        const group = PlasmidMapEngine.classifyFunctionalGroup(entry.type);
+        if (!grouped.has(group.key)) {
+          grouped.set(group.key, {
+            key: group.key,
+            label: group.label,
+            color: group.color,
+            indices: [],
+          });
+        }
+        grouped.get(group.key).indices.push(index);
+      });
+
+      const tracks = FEATURE_FUNCTIONAL_GROUPS.map(g => grouped.get(g.key)).filter(Boolean);
+      const trackCount = Math.max(tracks.length, 1);
+      const scale = trackCount > 2 ? Math.max(0.72, 2.8 / trackCount) : 1;
+      const thickness = bandThickness * scale;
+      const gap = laneGap * scale;
+      const step = thickness + gap;
+
+      tracks.forEach((track, lane) => {
+        const innerR = outerBaseR + lane * step;
+        const outerR = innerR + thickness;
+        const midR = (innerR + outerR) / 2;
+        trackGuides.push({
+          key: track.key,
+          label: track.label,
+          color: track.color,
+          lane,
+          radius: midR,
+          innerR,
+          outerR,
+        });
+        for (const index of track.indices) {
+          laneMap.set(index, { lane, innerR, outerR, midR, trackKey: track.key });
+        }
+        if (outerR > maxOuterR) maxOuterR = outerR;
+      });
+      return { laneMap, maxOuterR, minInnerR, thickness, trackGuides };
+    }
+
+    // 6. Default: Strand-separated (forward outward, reverse inward, unknown shares outward or sits on backbone)
     const forwardItems = [];
     const reverseItems = [];
     const unknownItems = [];
@@ -1059,7 +1377,7 @@ class PlasmidMapEngine {
         index,
         start: entry.segments[0]?.start ?? 1,
         totalSpan,
-        intervals: toLinearIntervals(entry, totalSpan),
+        intervals: toLinearIntervals(entry, totalSpan, entry.direction === 'reverse'),
       };
       if (entry.direction === 'forward') forwardItems.push(item);
       else if (entry.direction === 'reverse') reverseItems.push(item);
@@ -1079,10 +1397,6 @@ class PlasmidMapEngine {
     const thickness = bandThickness * scale;
     const gap = laneGap * scale;
     const step = thickness + gap;
-
-    const laneMap = new Map();
-    let maxOuterR = backboneR + 8;
-    let minInnerR = backboneR - 8;
 
     // Forward lanes stack outward from outerBaseR (backboneR + 4 unless the track is moved outward)
     for (const [index, lane] of fwdPacked.assignments.entries()) {
@@ -1115,7 +1429,7 @@ class PlasmidMapEngine {
       if (innerR < minInnerR) minInnerR = innerR;
     }
 
-    return { laneMap, maxOuterR, minInnerR, thickness };
+    return { laneMap, maxOuterR, minInnerR, thickness, trackGuides };
   }
 
   /**
@@ -2212,6 +2526,7 @@ class PlasmidMapEngine {
     styleEl.textContent = [
       `text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; fill: ${textPrimary}; }`,
       `.plasmid-backbone { fill: none; stroke: ${border}; stroke-width: 1.5; }`,
+      `.plasmid-track-guide { fill: none; stroke: ${border}; stroke-width: 0.75; stroke-dasharray: 2 3; opacity: 0.55; }`,
       `.plasmid-tick-major { stroke: ${textSecondary}; stroke-width: 1.2; }`,
       `.plasmid-tick-minor { stroke: ${border}; stroke-width: 0.8; }`,
       `.plasmid-tick-label { fill: ${textSecondary}; font-size: 9.5px; }`,

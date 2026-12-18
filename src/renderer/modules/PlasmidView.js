@@ -240,6 +240,7 @@ class PlasmidView {
       'plasmidMapRotateCCW',
       'plasmidMapReset',
       'plasmidMapExportSvg',
+      'plasmidMapLayout',
       'plasmidResetDisplaySettings',
       'plasmidStatistics',
       'plasmidRecordStat',
@@ -273,6 +274,7 @@ class PlasmidView {
       'plasmidInsertionCursor',
       'plasmidBackboneCursor',
       'plasmidDigestArc',
+      'plasmidMapTrackGuides',
       'plasmidMapConnectors',
       'plasmidMapFeatures',
       'plasmidMapInlineLabels',
@@ -280,6 +282,7 @@ class PlasmidView {
       'plasmidMapEnzymes',
       'plasmidMapNames',
       'plasmidMapLabels',
+      'plasmidFeatureLayout',
       'plasmidLabelStyle',
       'plasmidTrackOrderList',
       'plasmidTooltip',
@@ -377,7 +380,11 @@ class PlasmidView {
     el.plasmidSelectionOverlay?.setAttribute('data-selection-style', this.selectionStyle);
     display.labelStyle = ['track', 'callout'].includes(settings?.labelStyle) ? settings.labelStyle : 'inline';
     this.labelStyle = display.labelStyle;
+    display.featureLayout = this.engine.normalizeFeatureLayout(settings?.featureLayout);
+    this.featureLayout = display.featureLayout;
     display.trackOrder = PlasmidView.normalizeTrackOrder(settings?.trackOrder);
+    if (el.plasmidFeatureLayout) el.plasmidFeatureLayout.value = this.featureLayout;
+    if (el.plasmidMapLayout) el.plasmidMapLayout.value = this.featureLayout;
     if (el.plasmidLabelStyle) el.plasmidLabelStyle.value = this.labelStyle;
     if (el.plasmidColorMode) el.plasmidColorMode.value = this.colorMode;
     display.insertionStyle = settings?.insertionStyle === 'pill' ? 'pill' : 'loop';
@@ -445,6 +452,11 @@ class PlasmidView {
     el.plasmidLabelStyle?.addEventListener('change', event => {
       this.applyDisplaySettings({ ...this.displaySettings, labelStyle: event.target.value }, { save: true });
     });
+    for (const select of [el.plasmidFeatureLayout, el.plasmidMapLayout]) {
+      select?.addEventListener('change', event => {
+        this.applyDisplaySettings({ ...this.displaySettings, featureLayout: event.target.value }, { save: true });
+      });
+    }
     el.plasmidTrackOrderList?.addEventListener('click', event => {
       const button = event.target.closest?.('button[data-track-move]');
       if (!button || button.disabled) return;
@@ -2264,7 +2276,7 @@ class PlasmidView {
       };
     });
 
-    const laneOptions = { backboneR, bandThickness: 12, laneGap: 3.5 };
+    const laneOptions = { backboneR, bandThickness: 12, laneGap: 3.5, layout: this.featureLayout };
     const defaultOuterBaseR = backboneR + 4;
     const provisionalLanes = this.engine.assignFeatureLanes(visibleFeatures, length, laneOptions);
 
@@ -2603,12 +2615,49 @@ class PlasmidView {
       }
     }
 
-    // 5. Directional feature arrows & splice connectors
+    // 5. Concentric track guide rings (for type / functional layouts), directional feature arrows & splice connectors
+    if (el.plasmidMapTrackGuides) {
+      el.plasmidMapTrackGuides.replaceChildren();
+      const guides = laneLayout.trackGuides || [];
+      if (guides.length > 0) {
+        const guideFrag = this.root.createDocumentFragment();
+        for (const guide of guides) {
+          const ring = this.root.createElementNS(ns, 'circle');
+          ring.setAttribute('class', 'plasmid-track-guide');
+          ring.setAttribute('cx', String(cx));
+          ring.setAttribute('cy', String(cy));
+          ring.setAttribute('r', this.engine.formatCoord(guide.radius));
+          ring.dataset.trackKey = guide.key;
+          const title = this.root.createElementNS(ns, 'title');
+          title.textContent = this._t(guide.label);
+          ring.append(title);
+          guideFrag.append(ring);
+        }
+        el.plasmidMapTrackGuides.append(guideFrag);
+      }
+    }
+
     const featureFrag = this.root.createDocumentFragment();
     const connectorFrag = this.root.createDocumentFragment();
     const inlineFrag = this.root.createDocumentFragment();
     const anchors = new Map();
-    for (const [visibleIndex, info] of featureInfo.entries()) {
+    // In shared-ring layouts (backbone, type, functional), draw longer features beneath
+    // shorter ones (and keep selected features on top) so nested features stay clickable.
+    const sharedRingLayout = ['backbone', 'type', 'functional'].includes(this.featureLayout);
+    const drawOrder = featureInfo.map((info, visibleIndex) => ({
+      info,
+      visibleIndex,
+      selected: this.selectedFeature === info.entry.feature ? 1 : 0,
+    }));
+    if (sharedRingLayout) {
+      drawOrder.sort(
+        (a, b) =>
+          a.selected - b.selected ||
+          b.info.entry.totalLength - a.info.entry.totalLength ||
+          a.visibleIndex - b.visibleIndex
+      );
+    }
+    for (const { visibleIndex, info } of drawOrder) {
       const { entry, color, spans, inline } = info;
       const lane = laneLayout.laneMap.get(visibleIndex);
       if (!lane) continue;

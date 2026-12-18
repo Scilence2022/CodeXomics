@@ -1804,4 +1804,87 @@ describe('Plasmid view', () => {
     expect(enzymeLabels.some(t => /^EcoRI \(\d/.test(t) && !t.endsWith('…'))).toBe(true);
     expect(enzymeLabels.some(t => /^BamHI \(\d/.test(t) && !t.endsWith('…'))).toBe(true);
   });
+
+  it('switches between feature layout modes, syncs toolbar and settings, renders guide rings, and resets to default', async () => {
+    const browser = await parse(fixture);
+    browser.currentSequence.CIRCLE = 'GAATTC' + 'A'.repeat(3994);
+    browser.currentAnnotations.CIRCLE = [
+      { type: 'gene', start: 100, end: 1150, strand: 1, qualifiers: { gene: 'tet' } },
+      { type: 'CDS', start: 120, end: 1100, strand: 1, qualifiers: { gene: 'tet' } },
+      { type: 'CDS', start: 1800, end: 2600, strand: -1, qualifiers: { gene: 'bla' } },
+      { type: 'promoter', start: 60, end: 95, strand: 1, qualifiers: { label: 'Ptet' } },
+      { type: 'rep_origin', start: 3000, end: 3500, strand: -1, qualifiers: { label: 'ori' } },
+    ];
+    const { view } = attachView(browser);
+    browser.configManager = { set: vi.fn() };
+    el('plasmidModeBtn').click();
+
+    const toolbarSelect = el('plasmidMapLayout');
+    const settingsSelect = el('plasmidFeatureLayout');
+    const guides = el('plasmidMapTrackGuides');
+
+    expect(toolbarSelect.value).toBe('strand');
+    expect(settingsSelect.value).toBe('strand');
+    expect(guides.querySelectorAll('.plasmid-track-guide')).toHaveLength(0);
+
+    // Switch via toolbar to "type" -> concentric rings per type + guide circles + persisted setting
+    toolbarSelect.value = 'type';
+    toolbarSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(view.featureLayout).toBe('type');
+    expect(settingsSelect.value).toBe('type');
+    expect(browser.configManager.set).toHaveBeenLastCalledWith(
+      'plasmidDisplay',
+      expect.objectContaining({ featureLayout: 'type' })
+    );
+    const typeGuides = [...guides.querySelectorAll('.plasmid-track-guide')];
+    expect(typeGuides.map(n => n.dataset.trackKey)).toEqual(['cds', 'gene', 'rep_origin', 'promoter']);
+
+    // Standalone SVG export includes track guide styling and guide circles
+    const svgOut = view.engine.buildStandaloneSvg(el('plasmidMap'));
+    expect(svgOut).toContain('.plasmid-track-guide');
+    expect(svgOut).toContain('data-track-key="cds"');
+
+    // Switch via Settings to "functional" -> grouped biological tiers
+    settingsSelect.value = 'functional';
+    settingsSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(toolbarSelect.value).toBe('functional');
+    expect([...guides.querySelectorAll('.plasmid-track-guide')].map(n => n.dataset.trackKey)).toEqual([
+      'coding',
+      'replication',
+      'regulatory',
+    ]);
+
+    // Switch to "backbone" -> no guide rings, all features on backbone, shorter nested features rendered after longer ones
+    toolbarSelect.value = 'backbone';
+    toolbarSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(guides.querySelectorAll('.plasmid-track-guide')).toHaveLength(0);
+    for (const lane of view._laneLayout.laneMap.values()) {
+      expect(lane.midR).toBeCloseTo(PlasmidView.BACKBONE_R, 4);
+    }
+    const renderedIndices = [...el('plasmidMapFeatures').querySelectorAll('.plasmid-feature')].map(n =>
+      Number(n.dataset.feature)
+    );
+    // Longer gene (index 0, 1051 bp) is drawn before shorter nested CDS (index 1, 981 bp)
+    expect(renderedIndices.indexOf(0)).toBeLessThan(renderedIndices.indexOf(1));
+
+    // Switch to "inward" -> all features inside backbone
+    toolbarSelect.value = 'inward';
+    toolbarSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    for (const lane of view._laneLayout.laneMap.values()) {
+      expect(lane.outerR).toBeLessThan(PlasmidView.BACKBONE_R);
+    }
+
+    // Switch to "outward" -> all features outside backbone
+    toolbarSelect.value = 'outward';
+    toolbarSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    for (const lane of view._laneLayout.laneMap.values()) {
+      expect(lane.innerR).toBeGreaterThan(PlasmidView.BACKBONE_R);
+    }
+
+    // Restore Defaults resets featureLayout back to 'strand'
+    el('plasmidResetDisplaySettings').click();
+    expect(view.featureLayout).toBe('strand');
+    expect(toolbarSelect.value).toBe('strand');
+    expect(settingsSelect.value).toBe('strand');
+  });
 });

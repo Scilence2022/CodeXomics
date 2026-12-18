@@ -2157,6 +2157,23 @@
                   data-i18n-copy-attrs="aria-label"
                   hidden
                 >
+                  <div class="plasmid-map-layout-control">
+                    <i class="fas fa-layer-group plasmid-map-layout-icon" aria-hidden="true"></i>
+                    <select
+                      id="plasmidMapLayout"
+                      class="plasmid-map-layout-select"
+                      aria-label="Feature layout"
+                      title="Feature layout"
+                      data-i18n-copy-attrs="aria-label title"
+                    >
+                      <option value="strand" data-i18n-copy>By strand (+ outside, − inside)</option>
+                      <option value="backbone" data-i18n-copy>Single ring (on backbone)</option>
+                      <option value="outward" data-i18n-copy>All outside backbone</option>
+                      <option value="inward" data-i18n-copy>All inside backbone</option>
+                      <option value="type" data-i18n-copy>By feature type (concentric tracks)</option>
+                      <option value="functional" data-i18n-copy>By functional group</option>
+                    </select>
+                  </div>
                   <div class="plasmid-map-stepper">
                     <button
                       id="plasmidMapZoomOut"
@@ -2272,6 +2289,7 @@
                         <circle id="plasmidBackboneHit" class="plasmid-backbone-hit" cx="320" cy="230" r="138"></circle>
                         <g id="plasmidMapScale"></g>
                         <path id="plasmidDigestArc" class="plasmid-digest-arc"></path>
+                        <g id="plasmidMapTrackGuides"></g>
                         <g id="plasmidMapConnectors"></g>
                         <g id="plasmidMapFeatures"></g>
                         <g id="plasmidMapInlineLabels"></g>
@@ -6065,6 +6083,20 @@ Supported formats:
                 ><input id="plasmidToggleHints" type="checkbox" checked />
                 <span data-i18n-copy>Map navigation hints</span></label
               >
+            </div>
+            <div class="form-group">
+              <label for="plasmidFeatureLayout" data-i18n-copy>Feature layout</label>
+              <select id="plasmidFeatureLayout" class="select">
+                <option value="strand" data-i18n-copy>By strand (+ outside, − inside)</option>
+                <option value="backbone" data-i18n-copy>Single ring (on backbone)</option>
+                <option value="outward" data-i18n-copy>All outside backbone</option>
+                <option value="inward" data-i18n-copy>All inside backbone</option>
+                <option value="type" data-i18n-copy>By feature type (concentric tracks)</option>
+                <option value="functional" data-i18n-copy>By functional group</option>
+              </select>
+              <div class="help-text" data-i18n-copy>
+                Arrange annotations by strand polarity, on a single compact ring, all outside/inside, or grouped into dedicated concentric tracks by type or biological role.
+              </div>
             </div>
             <div class="form-group">
               <label for="plasmidLabelStyle" data-i18n-copy>Label layout</label>
