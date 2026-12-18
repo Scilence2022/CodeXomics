@@ -1678,4 +1678,87 @@ describe('Plasmid view', () => {
     view.renderQueuedActions();
     expect(overlay.children).toHaveLength(0);
   });
+
+  it('keeps dense pBR322-like maps clean: inline labels survive, duplicate overlapping names dedupe, GC clears center, and enzyme ticks anchor cleanly', async () => {
+    const browser = await parse(fixture);
+    const length = 4361;
+    // Construct a 4,361 bp circular sequence with EcoRI at 1, BamHI at 375, Acc36I (ACCTGC) at 1089
+    const chars = Array.from({ length }, (_, i) => 'ATGC'[i % 4]);
+    const write = (pos0, motif) => {
+      for (let i = 0; i < motif.length; i++) chars[pos0 + i] = motif[i];
+    };
+    write(0, 'GAATTC');
+    write(374, 'GGATCC');
+    write(1088, 'ACCTGC');
+    browser.currentSequence.CIRCLE = chars.join('');
+    browser.currentAnnotations.CIRCLE = [
+      // Dense 1-bp point cluster near origin (8 forward, 8 reverse)
+      ...Array.from({ length: 8 }, (_, i) => ({
+        type: 'misc_difference',
+        start: 1 + i,
+        end: 1 + i,
+        strand: 1,
+        qualifiers: { label: `diff_f_${i}` },
+      })),
+      ...Array.from({ length: 8 }, (_, i) => ({
+        type: 'old_sequence',
+        start: 1 + i,
+        end: 1 + i,
+        strand: -1,
+        qualifiers: { label: `old_r_${i}` },
+      })),
+      // Large genes + overlapping same-name bla annotations
+      { type: 'CDS', start: 86, end: 1276, strand: 1, qualifiers: { gene: 'tet' } },
+      { type: 'gene', start: 3293, end: 4153, strand: -1, qualifiers: { gene: 'bla' } },
+      { type: 'CDS', start: 3293, end: 4153, strand: -1, qualifiers: { gene: 'bla' } },
+      { type: 'mat_peptide', start: 3296, end: 4084, strand: -1, qualifiers: { gene: 'bla' } },
+      { type: 'sig_peptide', start: 4085, end: 4153, strand: -1, qualifiers: { gene: 'bla' } },
+    ];
+
+    const { view } = attachView(browser);
+    el('plasmidModeBtn').click();
+    view.applyDisplaySettings({ ...view.displaySettings, showGC: true, showGCSkew: true, showEnzymes: true });
+
+    // 1. Inline labels survive dense point clusters for large genes (tet, bla)
+    const inlineTexts = [...el('plasmidMapInlineLabels').querySelectorAll('textPath')].map(n => n.textContent);
+    expect(inlineTexts).toContain('tet');
+    expect(inlineTexts).toContain('bla');
+
+    // 2. Overlapping same-name "bla" annotations are labeled only once across inline + names + callouts
+    const allBlaLabels = [
+      ...el('plasmidMapInlineLabels').querySelectorAll('textPath'),
+      ...el('plasmidMapNames').querySelectorAll('textPath'),
+      ...el('plasmidMapLabels').querySelectorAll('.plasmid-callout-text'),
+    ].filter(n => n.textContent === 'bla');
+    expect(allBlaLabels).toHaveLength(1);
+
+    // 3. Scale labels at clear positions (e.g. 2 kb) stay close to backbone instead of collapsing to center
+    const tick2kb = [...el('plasmidMapScale').querySelectorAll('.plasmid-tick-label')].find(
+      n => n.textContent === '2 kb'
+    );
+    expect(tick2kb).toBeDefined();
+    const tick2kbR = Math.hypot(
+      Number(tick2kb.getAttribute('x')) - PlasmidView.CENTER_X,
+      Number(tick2kb.getAttribute('y')) - PlasmidView.CENTER_Y
+    );
+    expect(tick2kbR).toBeGreaterThanOrEqual(115);
+
+    // 4. Both GC Content and GC Skew rings render and stay outside center medallion
+    const gcMean = el('plasmidMapGC').querySelector('[data-track="gc-content"] .plasmid-gc-mean');
+    const skewMean = el('plasmidMapGC').querySelector('[data-track="gc-skew"] .plasmid-gc-mean');
+    expect(gcMean).not.toBeNull();
+    expect(skewMean).not.toBeNull();
+    const gcR = Number(gcMean.getAttribute('d').match(/A ([\d.]+)/)[1]);
+    const skewR = Number(skewMean.getAttribute('d').match(/A ([\d.]+)/)[1]);
+    expect(gcR).toBeGreaterThan(skewR);
+    expect(skewR).toBeGreaterThanOrEqual(40);
+
+    // 5. Enzyme ticks have anchoring stems and enzyme coordinates are not aggressively truncated
+    expect(el('plasmidMapConnectors').querySelectorAll('.plasmid-enzyme-stem').length).toBeGreaterThan(0);
+    const enzymeLabels = [...el('plasmidMapLabels').querySelectorAll('.plasmid-callout-text.is-enzyme')].map(
+      n => n.textContent
+    );
+    expect(enzymeLabels.some(t => /^EcoRI \(\d/.test(t) && !t.endsWith('…'))).toBe(true);
+    expect(enzymeLabels.some(t => /^BamHI \(\d/.test(t) && !t.endsWith('…'))).toBe(true);
+  });
 });

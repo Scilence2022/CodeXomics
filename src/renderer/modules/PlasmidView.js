@@ -2262,16 +2262,56 @@ class PlasmidView {
     const provisionalLanes = this.engine.assignFeatureLanes(visibleFeatures, length, laneOptions);
 
     // Use the smallest possible feature radius to avoid a circular dependency when
-    // the names track precedes features. Never repeat a full inline name on the ring.
+    // the names track precedes features. Never repeat a full inline name on the ring
+    // or duplicate labels for overlapping annotations that share the same name
+    // (e.g. gene + CDS + mat_peptide + sig_peptide for "bla").
     const nameCandidates = [];
     const labelCandidates = [];
     const inlineFont = Math.min(9.5, nameFont, provisionalLanes.thickness * 0.8);
     if (this.showLabels) {
-      for (const [index, info] of featureInfo.entries()) {
+      const featureTypeRank = type => {
+        const t = String(type || '').toLowerCase();
+        if (t === 'cds') return 400;
+        if (t === 'gene') return 320;
+        if (t === 'rep_origin' || t === 'promoter' || t === 'terminator') return 260;
+        if (t === 'mat_peptide' || t === 'sig_peptide') return 120;
+        return 150;
+      };
+      const segmentsOverlap = (segsA, segsB) =>
+        segsA.some(a => segsB.some(b => a.start <= b.end && b.start <= a.end));
+
+      const rankedFeatures = featureInfo
+        .map((info, index) => {
+          const { entry } = info;
+          const selected = this.selectedFeature === entry.feature;
+          const matched = Boolean(this.matchSet?.has(entry.index));
+          const style = this.figure.style(entry);
+          const manual = Number(style.Dx) || Number(style.Dy);
+          const priority =
+            (selected ? 100000 : 0) +
+            (matched ? 50000 : 0) +
+            (manual ? 20000 : 0) +
+            featureTypeRank(entry.type) +
+            (entry.totalLength / length) * 500;
+          return { info, index, selected, matched, manual, priority };
+        })
+        .sort((a, b) => b.priority - a.priority || a.index - b.index);
+
+      const labeledByName = new Map();
+      for (const { info, index, selected, matched, manual, priority } of rankedFeatures) {
         const { entry, midPos0, color, primary } = info;
-        const selected = this.selectedFeature === entry.feature;
-        const style = this.figure.style(entry);
-        const manual = Number(style.Dx) || Number(style.Dy);
+        const nameKey = String(entry.shortName || '')
+          .trim()
+          .toLowerCase();
+        if (!selected && !matched && !manual && nameKey) {
+          const existing = labeledByName.get(nameKey);
+          if (existing && existing.some(segs => segmentsOverlap(segs, entry.segments))) {
+            continue;
+          }
+          if (existing) existing.push(entry.segments);
+          else labeledByName.set(nameKey, [entry.segments]);
+        }
+
         const lane = provisionalLanes.laneMap.get(index);
         const angle = this.engine.baseToAngle(midPos0, length, rot);
         const width = this.engine.estimateTextWidth(entry.shortName, inlineFont);
@@ -2290,12 +2330,7 @@ class PlasmidView {
           angle,
           color: color.fill,
           selected,
-          priority:
-            (selected ? 100000 : 0) +
-            (this.matchSet?.has(entry.index) ? 50000 : 0) +
-            (manual ? 20000 : 0) +
-            (entry.type === 'CDS' ? 400 : 150) +
-            (entry.totalLength / length) * 500,
+          priority,
         });
       }
       if (this.showPrimers) {
@@ -2388,13 +2423,83 @@ class PlasmidView {
     this._laneLayout = laneLayout;
     this._outerContentR = cursor;
 
-    // 3. GC content and skew rings (placed safely inside scale tick labels)
-    const scaleLabelR = Math.max(48, Math.min(backboneR - 16, laneLayout.minInnerR - 10));
+    // 3. Per-tick local scale clearance & collision-free GC content / skew rings
+    const defaultScaleLabelR = backboneR - 16;
+    const tickMarginBases = Math.max(1, Math.round(length * 0.028));
+    const innerObstacles = [];
+    for (const [visibleIndex, info] of featureInfo.entries()) {
+      const lane = laneLayout.laneMap.get(visibleIndex);
+      if (lane && lane.innerR < backboneR - 2) {
+        innerObstacles.push({ innerR: lane.innerR, segments: info.entry.segments });
+      }
+    }
+    const tickLocalInnerR = pos => {
+      let minR = backboneR;
+      const pos0 = pos - 1;
+      for (const obs of innerObstacles) {
+        for (const seg of obs.segments) {
+          const s0 = seg.start - 1;
+          const e0 = seg.end - 1;
+          const distStart = Math.min(Math.abs(pos0 - s0), length - Math.abs(pos0 - s0));
+          const distEnd = Math.min(Math.abs(pos0 - e0), length - Math.abs(pos0 - e0));
+          const inside = pos0 >= s0 && pos0 <= e0;
+          if (inside || distStart <= tickMarginBases || distEnd <= tickMarginBases) {
+            if (obs.innerR < minR) minR = obs.innerR;
+            break;
+          }
+        }
+      }
+      return minR;
+    };
+
+    const nameText = this.showCenter ? displayName : '';
+    const lengthText = this.showCenter && Center !== 'name' ? `${length.toLocaleString()} bp` : '';
+    const statsText = this.showCenter && Center === 'stats' ? el.plasmidMapStats?.textContent || '' : '';
+    const maxCenterHalfW =
+      Math.max(
+        nameText ? this.engine.estimateTextWidth(nameText, 15.5) : 0,
+        lengthText ? this.engine.estimateTextWidth(lengthText, 12.2) : 0,
+        statsText ? this.engine.estimateTextWidth(statsText, 10) : 0
+      ) / 2;
+    const centerHalfH = statsText ? 26 : lengthText ? 18 : nameText ? 10 : 0;
+    const rawCenterClearR = this.showCenter
+      ? Math.max(22, Math.hypot(maxCenterHalfW + 4, centerHalfH * 0.65) + 4)
+      : 14;
+
+    const scaleData = this.showScale ? this.engine.computeScaleTicks(length) : { major: [], minor: [] };
+    const majorTickRadii = scaleData.major.map(tick => {
+      const localInner = tickLocalInnerR(tick.pos);
+      const r = localInner < backboneR ? Math.min(defaultScaleLabelR, localInner - 10) : defaultScaleLabelR;
+      return Math.max(54, r);
+    });
+    const minScaleLabelR = majorTickRadii.length ? Math.min(...majorTickRadii) : defaultScaleLabelR;
+
+    const centerGroup = el.plasmidMap.querySelector('#plasmidMapCenter');
     if (el.plasmidMapGC) {
       el.plasmidMapGC.replaceChildren();
-      if ((this.showGC || this.showGCSkew) && length >= 12) {
-        const gcBaseR = Math.max(40, scaleLabelR - 18);
-        const gcAmp = Math.min(11, Math.max(6, (gcBaseR - 42) * 0.5));
+      const ringCount = (this.showGC ? 1 : 0) + (this.showGCSkew ? 1 : 0);
+      if (ringCount > 0 && length >= 12) {
+        const gcOuterBound = Math.min(backboneR - 26, laneLayout.minInnerR - 8, minScaleLabelR - 9);
+        const minBandNeeded = ringCount === 2 ? 28 : 16;
+        const maxAllowedCenterR = Math.max(22, gcOuterBound - minBandNeeded);
+        const centerScale =
+          this.showCenter && rawCenterClearR > maxAllowedCenterR
+            ? Math.max(0.68, maxAllowedCenterR / rawCenterClearR)
+            : 1;
+        const effectiveCenterClearR = rawCenterClearR * centerScale;
+        if (centerGroup) {
+          if (centerScale < 0.99) {
+            centerGroup.setAttribute(
+              'transform',
+              `translate(${cx},${cy}) scale(${centerScale.toFixed(3)}) translate(${-cx},${-cy})`
+            );
+          } else {
+            centerGroup.removeAttribute('transform');
+          }
+        }
+
+        const innerFloor = effectiveCenterClearR + 4;
+        const availableBand = Math.max(12, gcOuterBound - innerFloor);
         const profile = this._getGCProfile(this.chromosome, seq);
         const appendRing = (ringProfile, baseR, amplitude, classPrefix, track, scale) => {
           const { abovePath, belowPath, meanPath } = this.engine.buildGCRingPaths(
@@ -2422,25 +2527,35 @@ class PlasmidView {
           group.append(aboveEl, belowEl, meanEl);
           el.plasmidMapGC.append(group);
         };
-        if (this.showGC) appendRing(profile, gcBaseR, gcAmp, 'plasmid-gc', 'gc-content');
-        if (this.showGCSkew) {
-          const skewBaseR = this.showGC ? Math.max(30, gcBaseR - 20) : gcBaseR;
-          const skewAmp = Math.min(gcAmp, Math.max(3, (skewBaseR - 26) * 0.4));
-          appendRing({ bins: profile.skewBins, mean: 0 }, skewBaseR, skewAmp, 'plasmid-gc-skew', 'gc-skew', 1);
+
+        if (ringCount === 1) {
+          const amp = Math.min(11, Math.max(4, availableBand * 0.42));
+          const baseR = innerFloor + availableBand / 2;
+          if (this.showGC) appendRing(profile, baseR, amp, 'plasmid-gc', 'gc-content');
+          else appendRing({ bins: profile.skewBins, mean: 0 }, baseR, amp, 'plasmid-gc-skew', 'gc-skew', 1);
+        } else {
+          const ringGap = 4;
+          const perRing = Math.max(8, (availableBand - ringGap) / 2);
+          const amp = Math.min(9.5, Math.max(3.5, perRing * 0.44));
+          const skewBaseR = innerFloor + perRing / 2;
+          const gcBaseR = innerFloor + perRing + ringGap + perRing / 2;
+          appendRing(profile, gcBaseR, amp, 'plasmid-gc', 'gc-content');
+          appendRing({ bins: profile.skewBins, mean: 0 }, skewBaseR, amp, 'plasmid-gc-skew', 'gc-skew', 1);
         }
+      } else {
+        centerGroup?.removeAttribute('transform');
       }
     }
 
-    // 4. Coordinate scale ticks (placed neatly inside backbone)
+    // 4. Coordinate scale ticks (placed neatly inside backbone with per-tick clearance)
     if (el.plasmidMapScale) {
       el.plasmidMapScale.replaceChildren();
       if (this.showScale) {
-        const { major, minor } = this.engine.computeScaleTicks(length);
+        const { major, minor } = scaleData;
         const tickFrag = this.root.createDocumentFragment();
         const tickOuterR = backboneR;
         const minorInnerR = backboneR - 3.5;
         const majorInnerR = backboneR - 7;
-        const labelR = scaleLabelR;
 
         for (const pos of minor) {
           const angle = this.engine.baseToAngle(pos - 1, length, rot);
@@ -2455,7 +2570,7 @@ class PlasmidView {
           tickFrag.append(line);
         }
 
-        for (const tick of major) {
+        major.forEach((tick, idx) => {
           const angle = this.engine.baseToAngle(tick.pos - 1, length, rot);
           const p1 = this.engine.polarToCartesian(cx, cy, tickOuterR + 1.5, angle);
           const p2 = this.engine.polarToCartesian(cx, cy, majorInnerR, angle);
@@ -2467,7 +2582,7 @@ class PlasmidView {
           line.setAttribute('y2', this.engine.formatCoord(p2.y));
           tickFrag.append(line);
 
-          const lp = this.engine.polarToCartesian(cx, cy, labelR, angle);
+          const lp = this.engine.polarToCartesian(cx, cy, majorTickRadii[idx], angle);
           const text = this.root.createElementNS(ns, 'text');
           text.setAttribute('class', tick.pos === 1 ? 'plasmid-tick-label is-origin' : 'plasmid-tick-label');
           text.setAttribute('x', this.engine.formatCoord(lp.x));
@@ -2476,7 +2591,7 @@ class PlasmidView {
           text.setAttribute('dominant-baseline', 'central');
           text.textContent = tick.label;
           tickFrag.append(text);
-        }
+        });
         el.plasmidMapScale.append(tickFrag);
       }
     }
@@ -2604,12 +2719,15 @@ class PlasmidView {
     el.plasmidMapNames?.replaceChildren(namesFrag);
 
     // 7. Restriction enzyme cut ticks & callout candidates
+    const enzymeTickNodes = new Map();
     if (el.plasmidMapEnzymes) {
       el.plasmidMapEnzymes.replaceChildren();
       if (this.showEnzymes && this.enzymes.length) {
         const enzFrag = this.root.createDocumentFragment();
+        const stemFrag = this.root.createDocumentFragment();
         const tickInnerR = enzymeBand.innerR;
         const tickOuterR = enzymeBand.outerR;
+        const drawStems = tickInnerR > backboneR + 4;
         // Prioritize enzymes selected for digest + unique cutters + top visible enzymes
         const maxMapEnzymes = this.enzymePrefs?.maxMapEnzymes ?? 24;
         const sortedEnzymes = [...this.enzymes].sort((a, b) => {
@@ -2647,6 +2765,23 @@ class PlasmidView {
             line.append(title);
             enzFrag.append(line);
 
+            let stem = null;
+            if (drawStems) {
+              const p0 = this.engine.polarToCartesian(cx, cy, backboneR, angle);
+              stem = this.root.createElementNS(ns, 'line');
+              const stemCls = ['plasmid-enzyme-stem'];
+              if (entry.isUnique) stemCls.push('is-unique');
+              if (isDigest) stemCls.push('is-digest');
+              if (isSelected) stemCls.push('is-selected');
+              stem.setAttribute('class', stemCls.join(' '));
+              stem.setAttribute('x1', this.engine.formatCoord(p0.x));
+              stem.setAttribute('y1', this.engine.formatCoord(p0.y));
+              stem.setAttribute('x2', this.engine.formatCoord(p1.x));
+              stem.setAttribute('y2', this.engine.formatCoord(p1.y));
+              stemFrag.append(stem);
+            }
+            enzymeTickNodes.set(`${entry.name}:${siteIndex}`, { tick: line, stem });
+
             if (this.showEnzymeLabels) {
               labelCandidates.push({
                 kind: 'enzyme',
@@ -2663,6 +2798,7 @@ class PlasmidView {
             }
           });
         }
+        if (drawStems) el.plasmidMapConnectors?.append(stemFrag);
         el.plasmidMapEnzymes.append(enzFrag);
       }
     }
@@ -2672,7 +2808,7 @@ class PlasmidView {
       el.plasmidMapLabels.replaceChildren();
       if (el.plasmidLabelCount) el.plasmidLabelCount.hidden = true;
       if (labelCandidates.length || namesLayout.dropped.length) {
-        const labelRadius = Math.max(cursor + 5, 174);
+        const labelRadius = Math.max(cursor + 4, 170);
         const placed = this.engine.computeRadialLabels(labelCandidates, {
           cx,
           cy,
@@ -2681,10 +2817,21 @@ class PlasmidView {
           maxY: 444,
           minGap: Number(Font) + 3,
           maxPerSide: this.labelLimit(this.zoom),
-          elbowLength: 12,
+          elbowLength: 8,
           leftEdge: 8,
           rightEdge: 632,
         });
+        if (this.showEnzymeLabels && enzymeTickNodes.size) {
+          const labeledEnzymes = new Set(
+            placed.filter(item => item.kind === 'enzyme').map(item => `${item.enzymeName}:${item.siteIndex}`)
+          );
+          for (const [key, nodes] of enzymeTickNodes.entries()) {
+            if (!labeledEnzymes.has(key)) {
+              nodes.tick.classList.add('is-unlabeled');
+              nodes.stem?.classList.add('is-unlabeled');
+            }
+          }
+        }
         if (el.plasmidLabelCount && (placed.length < labelCandidates.length || namesLayout.dropped.length)) {
           el.plasmidLabelCount.hidden = false;
           el.plasmidLabelCount.textContent = this._t(
@@ -2695,6 +2842,17 @@ class PlasmidView {
             }
           );
         }
+        const fitLabelText = (rawText, maxPx, fontSize) => {
+          if (this.engine.estimateTextWidth(rawText, fontSize) <= maxPx) return rawText;
+          let lo = 3;
+          let hi = rawText.length;
+          while (lo < hi) {
+            const mid = Math.ceil((lo + hi) / 2);
+            if (this.engine.estimateTextWidth(rawText.slice(0, mid) + '…', fontSize) <= maxPx) lo = mid;
+            else hi = mid - 1;
+          }
+          return rawText.slice(0, Math.max(3, lo)) + '…';
+        };
         const labelFrag = this.root.createDocumentFragment();
         for (const item of placed) {
           const g = this.root.createElementNS(ns, 'g');
@@ -2742,8 +2900,7 @@ class PlasmidView {
           text.style.fontSize = Font + 'px';
           text.style.fontFamily = this.figure.family;
           const space = item.textAnchor === 'start' ? 634 - item.textX : item.textX - 6;
-          const chars = Math.max(3, Math.floor(space / (Number(Font) * 0.62)));
-          text.textContent = item.text.length > chars ? item.text.slice(0, chars - 1) + '…' : item.text;
+          text.textContent = fitLabelText(item.text, Math.max(24, space), Number(Font));
           g.setAttribute('aria-label', item.fullText || item.text);
 
           g.append(poly, text);

@@ -384,4 +384,45 @@ describe('PlasmidMapEngine', () => {
     expect(digest.cuts).toHaveLength(0);
     expect(digest.fragments[0].circular).toBe(true);
   });
+
+  it('caps radial lane explosion for dense point-feature clusters and shares outward lanes for unknown-strand features', () => {
+    const length = 4361;
+    const entries = [
+      // 8 clustered 1-bp forward features and 8 reverse features near origin
+      ...Array.from({ length: 8 }, (_, i) => ({ segments: [{ start: 1 + i, end: 1 + i }], direction: 'forward' })),
+      ...Array.from({ length: 8 }, (_, i) => ({ segments: [{ start: 1 + i, end: 1 + i }], direction: 'reverse' })),
+      // An unknown-strand repeat far from origin should share lane 0 instead of stacking outside all forward lanes
+      { segments: [{ start: 2200, end: 2230 }], direction: 'unknown' },
+    ];
+    const layout = PlasmidMapEngine.assignFeatureLanes(entries, length, { backboneR: 138, bandThickness: 12 });
+    expect(layout.maxOuterR).toBeLessThan(190);
+    expect(layout.minInnerR).toBeGreaterThan(85);
+    expect(layout.thickness).toBeGreaterThanOrEqual(9);
+    // Unknown-strand feature at 2200 shares lane 0 (closest to backbone)
+    expect(layout.laneMap.get(16).lane).toBe(0);
+  });
+
+  it('keeps mixed inner-feature and outer-enzyme radial callouts in strict angular order with radial stubs', () => {
+    const items = [
+      { text: 'OuterTop', angle: -0.35, anchorR: 185, priority: 300 },
+      { text: 'InnerMid', angle: -0.25, anchorR: 148, priority: 400 },
+      { text: 'OuterBot', angle: -0.15, anchorR: 185, priority: 300 },
+    ];
+    const placed = PlasmidMapEngine.computeRadialLabels(items, {
+      cx: 320,
+      cy: 230,
+      labelRadius: 176,
+      minY: 16,
+      maxY: 444,
+      minGap: 14,
+      elbowLength: 8,
+      leftEdge: 8,
+      rightEdge: 632,
+    });
+    const byName = Object.fromEntries(placed.map(p => [p.text, p]));
+    expect(byName.OuterTop.y).toBeLessThan(byName.InnerMid.y);
+    expect(byName.InnerMid.y).toBeLessThan(byName.OuterBot.y);
+    // Inner anchor routes through 4 points (anchor -> radial stub -> knee -> text)
+    expect(byName.InnerMid.points.split(/\s+/)).toHaveLength(4);
+  });
 });
