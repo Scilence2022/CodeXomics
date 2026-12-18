@@ -177,6 +177,18 @@ class ToolExecutionQueue {
     toolExecutionState.lastInjectedRecordCount = toolExecutionState.records.length;
     return true;
   }
+  // A file destination is local to the export. Changing the workspace default
+  // also affects subsequent requests, even if the export itself fails.
+  static hasStandaloneExportDestination(message) {
+    const exportPath =
+      /(?:\b(?:export|write|save)\b|导出|保存)[^\n]*?(?:[\s"'`“：]|到|至)(?:\/|[a-z]:[\\/]|\\\\)[^\n]+/i;
+    const directoryChange =
+      /\bset_working_directory\b|(?:^|\s)(?:cd|chdir)\s|\b(?:set|change|switch|make|use)\s+(?:(?:my|the|our|your|new|this|as)\s+)*\b(?:working|default|current)\s+(?:directory|folder)\b|(?:设置|切换|更改|设为).{0,16}(?:工作目录|默认目录)/i;
+    const preserveDirectory =
+      /\b(?:do not|don't|without|never)\s+(?:set|chang|switch)\w*\s+(?:the\s+)?working directory\b/i;
+    return exportPath.test(message) && (preserveDirectory.test(message) || !directoryChange.test(message));
+  }
+
   static createPendingToolExecutionQueue(
     chat,
     detectedTools,
@@ -205,6 +217,17 @@ class ToolExecutionQueue {
     }
 
     for (const tool of executionFilter.executableTools) {
+      if (
+        tool.tool_name === 'set_working_directory' &&
+        ToolExecutionQueue.hasStandaloneExportDestination(originalMessage)
+      ) {
+        policyBlockedTools.push(tool);
+        chat.recordToolExecutionState(toolExecutionState, tool, 'blocked', {
+          round: currentRound,
+          reason: 'An absolute export path does not request a working directory change',
+        });
+        continue;
+      }
       const approvalReason = chat.services?.execution?.getApprovalBlockReason?.(tool.tool_name);
       const shouldAllow =
         !approvalReason && chat.shouldAllowToolExecution(tool, conversationHistory, currentRound, plannedToolResults);
@@ -268,6 +291,10 @@ class ToolExecutionQueue {
       successfulToolNameCounts.set(toolName, (successfulToolNameCounts.get(toolName) || 0) + count);
     });
 
+    // A catalogue lookup can render the same inventory in two formats.
+    // Keep the first call and its native id unless both formats were requested.
+    const catalogScopes = new Set();
+    const bothFormats = /\bsummary\b/i.test(originalMessage) && /\bdetail(?:ed|s)?\b/i.test(originalMessage);
     // A generic FASTA export to an already written view path would overwrite
     // the requested artifact. Honour an explicit single-write instruction.
     const singleWrite = /\b(?:write|export|save)\b.*?\bonce only\b/i.test(originalMessage);
@@ -293,6 +320,17 @@ class ToolExecutionQueue {
         ?.capabilityPolicy?.getPolicyForTool(tool.tool_name);
       const isRequestBoundedRepeat = policyEntry?.policy?.policy === 'bounded_repeat';
       const requestedLimit = chat.getRequestedToolExecutionLimit(originalMessage, tool);
+      let scopeKey;
+      if (tool.tool_name === 'list_available_tools' && !bothFormats && requestedLimit === 1) {
+        const scope = { ...tool.parameters };
+        delete scope.format;
+        delete scope.include_details;
+        scopeKey = chat.getToolExecutionKey(tool.tool_name, scope);
+        if (catalogScopes.has(scopeKey)) {
+          suppressedTools.push(tool);
+          continue;
+        }
+      }
       const hasExplicitRepeatBudget = requestedLimit > 1;
       const useToolNameBudget = isRequestBoundedRepeat || hasExplicitRepeatBudget;
       const alreadySucceeded = useToolNameBudget
@@ -342,6 +380,7 @@ class ToolExecutionQueue {
       } else {
         plannedToolExecutionCounts.set(toolKey, alreadyPlanned + 1);
       }
+      if (scopeKey) catalogScopes.add(scopeKey);
       executableTools.push(tool);
     }
 

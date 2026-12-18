@@ -573,3 +573,13 @@ describe('Smart Executor execution records', () => {
     await expect(replacement).resolves.toMatchObject({ success: true });
   });
 });
+
+it('does not treat catalogue descriptions as provider failures', () => {
+  const framework = makeFramework();
+  const response =
+    '✅ **Tool Execution Results for list_available_tools**\n\n📋 **Available Tools (Detailed)**\n' +
+    '- **execute_workflow**: Execute with timeout and cancellation support';
+  expect(framework.isLLMErrorResponse(response)).toBe(false);
+  expect(framework.isLLMErrorResponse(response + '\nProvider failed')).toBe(true);
+  expect(framework.isLLMErrorResponse('Network timeout')).toBe(true);
+});
