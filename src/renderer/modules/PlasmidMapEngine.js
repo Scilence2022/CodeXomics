@@ -283,42 +283,49 @@ class PlasmidMapEngine {
   }
 
   /**
-   * Computes a circular sliding-window GC% profile sampled into `binCount` bins.
+   * Computes circular sliding-window GC% and (G-C)/(G+C) profiles sampled into `binCount` bins.
    */
   static computeGCProfile(sequence, binCount = 180) {
     const seq = typeof sequence === 'string' ? sequence.toUpperCase() : '';
     const length = seq.length;
-    if (!length) return { bins: [], mean: 0.5, min: 0.5, max: 0.5 };
+    if (!length) return { bins: [], skewBins: [], mean: 0.5, min: 0.5, max: 0.5 };
     const count = Math.max(12, Math.min(binCount, length));
     const windowSize = Math.max(4, Math.min(length, Math.round((length / count) * 2)));
     const half = Math.floor(windowSize / 2);
     const bins = new Array(count);
+    const skewBins = new Array(count);
     let sum = 0;
     let min = 1;
     let max = 0;
 
     for (let b = 0; b < count; b++) {
       const center = Math.floor(((b + 0.5) / count) * length);
-      let gc = 0;
+      let g = 0;
+      let c = 0;
       let valid = 0;
       for (let offset = -half; offset < windowSize - half; offset++) {
         const idx = (((center + offset) % length) + length) % length;
         const ch = seq.charCodeAt(idx);
-        if (ch === 71 || ch === 67) {
-          gc++;
+        if (ch === 71) {
+          g++;
+          valid++;
+        } else if (ch === 67) {
+          c++;
           valid++;
         } else if (ch === 65 || ch === 84 || ch === 85) {
           valid++;
         }
       }
+      const gc = g + c;
       const value = valid > 0 ? gc / valid : 0.5;
       bins[b] = value;
+      skewBins[b] = gc ? (g - c) / gc : 0;
       sum += value;
       if (value < min) min = value;
       if (value > max) max = value;
     }
 
-    return { bins, mean: sum / count, min, max };
+    return { bins, skewBins, mean: sum / count, min, max };
   }
 
   /**
@@ -736,8 +743,18 @@ class PlasmidMapEngine {
 
     const wrapInterval = (lo, hi) => {
       if (hi - lo >= length) return [[0, length]];
-      if (lo < 0) return [[0, hi], [length + lo, length]];
-      if (hi > length) return [[lo, length], [0, hi - length]];
+      if (lo < 0) {
+        return [
+          [0, hi],
+          [length + lo, length],
+        ];
+      }
+      if (hi > length) {
+        return [
+          [lo, length],
+          [0, hi - length],
+        ];
+      }
       return [[lo, hi]];
     };
 
@@ -878,7 +895,7 @@ class PlasmidMapEngine {
   static estimateTextWidth(text, fontSize) {
     let units = 0;
     for (const ch of String(text || '')) {
-      if ('iljtfI.,:;\'|!()[] '.includes(ch)) units += 0.34;
+      if ("iljtfI.,:;'|!()[] ".includes(ch)) units += 0.34;
       else if ('mwMW@%'.includes(ch)) units += 0.86;
       else if (/[A-Z0-9]/.test(ch)) units += 0.66;
       else if (ch.charCodeAt(0) > 0x2e80) units += 1;
@@ -1222,14 +1239,14 @@ class PlasmidMapEngine {
   }
 
   /**
-   * Builds inner GC% ring SVG path (above-mean fill and below-mean fill relative to baseR).
+   * Builds a continuous radial profile ring with fills above and below its baseline.
    */
-  static buildGCRingPaths(profile, cx, cy, baseR, amplitude = 16, rotationDeg = 0) {
+  static buildGCRingPaths(profile, cx, cy, baseR, amplitude = 16, rotationDeg = 0, scale = 0.25) {
     const { bins, mean } = profile || {};
     if (!bins || bins.length < 3) return { abovePath: '', belowPath: '', meanPath: '' };
 
     const count = bins.length;
-    const clampDelta = v => Math.max(-1, Math.min(1, (v - mean) / 0.25));
+    const clampDelta = v => Math.max(-1, Math.min(1, (v - mean) / scale));
     const pt = (r, idx) => {
       const angle = PlasmidMapEngine.baseToAngle((idx + 0.5) / count, 1, rotationDeg);
       const p = PlasmidMapEngine.polarToCartesian(cx, cy, r, angle);
@@ -1322,11 +1339,7 @@ class PlasmidMapEngine {
   });
 
   static getSupplierDisplayName(code, enzymeDb = null) {
-    return (
-      PlasmidMapEngine.SUPPLIER_DISPLAY_NAMES[code] ||
-      enzymeDb?.supplierNames?.[code] ||
-      String(code || '')
-    );
+    return PlasmidMapEngine.SUPPLIER_DISPLAY_NAMES[code] || enzymeDb?.supplierNames?.[code] || String(code || '');
   }
 
   /**
@@ -1404,11 +1417,17 @@ class PlasmidMapEngine {
       case 'six-plus':
       case 'unique-six-plus':
         return PlasmidMapEngine._dedupeEnzymes(
-          applyPrefs(catalog.filter(e => e.commercial), { minLenFloor: 6 })
+          applyPrefs(
+            catalog.filter(e => e.commercial),
+            { minLenFloor: 6 }
+          )
         );
       case 'eight-plus':
         return PlasmidMapEngine._dedupeEnzymes(
-          applyPrefs(catalog.filter(e => e.commercial), { minLenFloor: 8 })
+          applyPrefs(
+            catalog.filter(e => e.commercial),
+            { minLenFloor: 8 }
+          )
         );
       case 'type-iis':
       case 'typeIIs': {
@@ -1443,7 +1462,10 @@ class PlasmidMapEngine {
       case 'all':
       default:
         return PlasmidMapEngine._dedupeEnzymes(
-          applyPrefs(catalog.filter(e => e.commercial), { minLenFloor: 6 })
+          applyPrefs(
+            catalog.filter(e => e.commercial),
+            { minLenFloor: 6 }
+          )
         );
     }
   }
@@ -1808,17 +1830,19 @@ class PlasmidMapEngine {
       });
     }
 
-    const pad = Math.min(32, Math.max(16, candidates.reduce((m, e) => Math.max(m, e.recognitionLength + 16), 0)));
+    const pad = Math.min(
+      32,
+      Math.max(
+        16,
+        candidates.reduce((m, e) => Math.max(m, e.recognitionLength + 16), 0)
+      )
+    );
     const padStart = Math.max(0, clampedStart - pad);
     const padEnd = Math.min(seqLen, clampedEnd + pad);
     const windowUpper = sequence.slice(padStart, padEnd).toUpperCase();
 
     const maxCutsInView =
-      preset === 'unique-cutters' || preset === 'unique-six-plus'
-        ? 1
-        : preset === 'unique-dual'
-          ? 2
-          : 0;
+      preset === 'unique-cutters' || preset === 'unique-six-plus' ? 1 : preset === 'unique-dual' ? 2 : 0;
 
     const allSites = [];
     let enzymeCount = 0;
@@ -2155,6 +2179,8 @@ class PlasmidMapEngine {
       `.plasmid-callout-text.is-primer { font-size: 9.5px; fill: ${primerColor}; }`,
       `.plasmid-gc-above { fill: #10b981; fill-opacity: 0.28; stroke: #059669; stroke-width: 0.7; }`,
       `.plasmid-gc-below { fill: #f59e0b; fill-opacity: 0.25; stroke: #d97706; stroke-width: 0.7; }`,
+      `.plasmid-gc-skew-above { fill: #3b82f6; fill-opacity: 0.24; stroke: #2563eb; stroke-width: 0.7; }`,
+      `.plasmid-gc-skew-below { fill: #ef4444; fill-opacity: 0.22; stroke: #dc2626; stroke-width: 0.7; }`,
       `.plasmid-gc-mean { fill: none; stroke: ${border}; stroke-width: 0.7; stroke-dasharray: 2 2; }`,
     ].join('\n');
 

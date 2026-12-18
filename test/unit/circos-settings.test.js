@@ -58,11 +58,12 @@ describe('Circos tool discovery and routing', () => {
 describe('Circos settings validation and live state', () => {
   let plot;
   let settings;
+  let controls;
   beforeEach(() => {
     const doc = new DOMParser().parseFromString(fs.readFileSync('src/circos-plotter.html', 'utf8'), 'text/html');
     const { sandbox } = loadScript('src/circos-settings.js', { document: doc, AbortSignal });
     const { sandbox: plotter } = loadScript('src/circos-plotter.js', { document: { addEventListener() {} } });
-    const controls = vm.runInContext('CIRCOS_CONTROLS', plotter);
+    controls = vm.runInContext('CIRCOS_CONTROLS', plotter);
     plot = {
       data: {
         chromosomes: Array.from({ length: 53 }, (_, i) => ({ name: 'chr' + i })),
@@ -86,6 +87,7 @@ describe('Circos settings validation and live state', () => {
   });
 
   it('keeps the tool schema aligned with every slider, switch and select in the plotter', () => {
+    expect(controls.gcTrackStyleSelect).toEqual(['gcTrackStyle', 'area']);
     const schema = manifest.toolsByName.set_circular_genome_settings.parameters.properties;
     for (const [key, input] of settings.inputs) {
       expect(schema, key).toHaveProperty(key);

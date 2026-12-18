@@ -82,7 +82,7 @@ window.CircosScene = (() => {
     // Keep at least 75% of the circle for sequence when plotting fragmented assemblies.
     const gap = radians(Math.min(plotter.chromosomeGap, 90 / data.chromosomes.length));
     const span = TAU - gap * data.chromosomes.length;
-    let angle = radians(plotter.startAngle);
+    let angle = radians(plotter.startAngle + (plotter.rotationDeg || 0));
     const chromosomes = new Map(
       data.chromosomes.map((chr, index) => {
         const endAngle = angle + span * (chr.length / data.metadata.totalLength);
@@ -108,6 +108,65 @@ window.CircosScene = (() => {
       const key = `${lower}:${upper}`;
       if (!hitBands.has(key)) hitBands.set(key, { lower, upper, regions: [] });
       hitBands.get(key).regions.push(region);
+    }
+
+    function addAreaTrack(points, baseline, radialValue, positive, negative) {
+      const grouped = new Map();
+      for (const point of points) {
+        if (!grouped.has(point.chromosome)) grouped.set(point.chromosome, []);
+        grouped.get(point.chromosome).push(point);
+      }
+      for (const [name, chromosomePoints] of grouped) {
+        const chr = chromosomes.get(name);
+        if (!chr) continue;
+        chromosomePoints.sort((a, b) => a.start - b.start);
+        const runs = [];
+        let run = [];
+        for (const point of chromosomePoints) {
+          if (point.value === null) {
+            if (run.length) runs.push(run);
+            run = [];
+          } else {
+            run.push(point);
+          }
+        }
+        if (run.length) runs.push(run);
+        if (!runs.length) continue;
+
+        for (const samples of runs) {
+          const values = [
+            { angle: angleAt(chr, samples[0].start), value: samples[0].value },
+            ...samples.map(point => ({
+              angle: angleAt(chr, (point.start + point.end) / 2),
+              value: point.value,
+            })),
+            { angle: angleAt(chr, samples.at(-1).end), value: samples.at(-1).value },
+          ];
+          for (const sign of [1, -1]) {
+            const outer = values.map(({ angle, value }, index) => {
+              const at = radialValue(value);
+              const offset = sign > 0 ? Math.max(0, at - baseline) : Math.min(0, at - baseline);
+              const [x, y] = polar(angle, baseline + offset);
+              return `${index ? 'L' : 'M'}${x},${y}`;
+            });
+            const inner = [...values].reverse().map(({ angle }) => {
+              const [x, y] = polar(angle, baseline);
+              return `L${x},${y}`;
+            });
+            paths.push({
+              d: [...outer, ...inner, 'Z'].join(' '),
+              fill: sign > 0 ? positive : negative,
+              stroke: sign > 0 ? positive : negative,
+              width: 0.45,
+              opacity: 0.65,
+            });
+          }
+        }
+        addRing(chr, 0, chr.length, baseline - 0.3, baseline + 0.3, {
+          fill: theme.tracks.baseline,
+          opacity: 0.8,
+        });
+      }
     }
 
     if (plotter.showLinks && data.links.length) {
@@ -234,20 +293,24 @@ window.CircosScene = (() => {
       const baseline = radialValue(scale.center);
       const positive = plotter.getTrackColor(key, theme);
       const negative = key === 'wig' ? theme.tracks.baseline : theme.ticks;
+      const continuous = key !== 'wig' && plotter.gcTrackStyle === 'area';
+      if (continuous) addAreaTrack(points, baseline, radialValue, positive, negative);
       for (const { chromosome, start, end, value } of points) {
         if (value === null) continue;
         const chr = chromosomes.get(chromosome);
         const at = radialValue(value);
         const unit = key === 'gc_content' ? '%' : '';
-        if (at === baseline) {
-          // A neutral hairline distinguishes a measured zero from a missing window.
-          const lower = key === 'wig' ? baseline - 0.7 : baseline - 0.35;
-          addRing(chr, start, end, lower, lower + 0.7, { fill: theme.tracks.baseline, opacity: 0.85 });
-        } else {
-          addRing(chr, start, end, Math.min(baseline, at), Math.max(baseline, at), {
-            fill: at < baseline ? negative : positive,
-            opacity: 0.85,
-          });
+        if (!continuous) {
+          if (at === baseline) {
+            // A neutral hairline distinguishes a measured zero from a missing window.
+            const lower = key === 'wig' ? baseline - 0.7 : baseline - 0.35;
+            addRing(chr, start, end, lower, lower + 0.7, { fill: theme.tracks.baseline, opacity: 0.85 });
+          } else {
+            addRing(chr, start, end, Math.min(baseline, at), Math.max(baseline, at), {
+              fill: at < baseline ? negative : positive,
+              opacity: 0.85,
+            });
+          }
         }
         addHit(radius, radius + height, {
           startAngle: angleAt(chr, start),

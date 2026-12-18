@@ -142,6 +142,7 @@ async function verifyAnalysisWindowControls(app, genomeView) {
     linkOpacity: 0.4,
     showGCContent: true,
     showGCSkew: true,
+    gcTrackStyle: 'area',
     gcWindowSize: 2000,
     wigTrackHeight: 35,
     showWigData: false,
@@ -167,6 +168,31 @@ async function verifyAnalysisWindowControls(app, genomeView) {
   await expect(plot.locator('#trackColorPicker-tRNA')).toHaveValue(gene.color);
   await expect(plot.locator('#zoomValue')).toHaveText('150%');
   await expect(plot.locator('#exportResolutionSelect')).toHaveValue('3');
+  await expect(plot.locator('#gcTrackStyleSelect')).toHaveValue('area');
+
+  const center = await plot.evaluate(() => {
+    const plotter = window.circosPlotter;
+    const rect = plotter.view.getBoundingClientRect();
+    const [x, y] = plotter.sceneTransform(plotter.zoomTransform).apply([0, 0]);
+    return { x: rect.left + (x * rect.width) / plotter.width, y: rect.top + (y * rect.height) / plotter.height };
+  });
+  await plot.mouse.move(center.x + 80, center.y);
+  await plot.keyboard.down('Shift');
+  await plot.mouse.down();
+  await plot.mouse.move(center.x, center.y + 80, { steps: 8 });
+  await plot.mouse.up();
+  await plot.keyboard.up('Shift');
+  await expect.poll(() => plot.evaluate(() => window.circosPlotter.rotationDeg)).toBeCloseTo(90, 0);
+  expect(await plot.evaluate(() => window.circosPlotter.zoomTransform.k)).toBe(1.5);
+  await expect(plot.locator('#startAngleSlider')).toHaveValue('45');
+
+  await plot.locator('#tracksTab').click();
+  await plot.locator('#gcTrackStyleSelect').selectOption('bars');
+  await expect(plotSettings('get_circular_genome_settings')).resolves.toMatchObject({
+    settings: { gcTrackStyle: 'bars' },
+  });
+  await plot.locator('#gcTrackStyleSelect').selectOption('area');
+  await plot.locator('#layoutTab').click();
   await plot.locator('#showTicksCheck').click();
   await expect(plotSettings('get_circular_genome_settings')).resolves.toMatchObject({
     settings: { ...patch, showTicks: false },
@@ -180,9 +206,17 @@ async function verifyAnalysisWindowControls(app, genomeView) {
   });
   await expect(plotSettings('set_circular_genome_settings', { reset: true, showLegend: false })).resolves.toMatchObject(
     {
-      settings: { theme: 'scientific', radius: 250, zoom: 1, showLegend: false, renderingMode: 'canvas' },
+      settings: {
+        theme: 'scientific',
+        radius: 250,
+        zoom: 1,
+        showLegend: false,
+        renderingMode: 'canvas',
+        gcTrackStyle: 'area',
+      },
     }
   );
+  expect(await plot.evaluate(() => window.circosPlotter.rotationDeg)).toBe(0);
   await expect(plot.locator('canvas.circos-view')).toBeVisible();
   expect(await action('toggle_circular_genome_plotter', 'open')).toMatchObject({ new_state: 'open' });
   expect(await action('toggle_circular_genome_plotter', 'open')).toMatchObject({ new_state: 'open' });
