@@ -161,9 +161,10 @@ class ConversationTranscriptService {
   }
 
   buildToolResultMessage(result, trailingGuidance = '') {
-    const payload = result.success
-      ? this.chatManager.sanitizeResultForLLM(result.result, result.tool)
-      : { success: false, error: result.error || 'Unknown error' };
+    const payload =
+      result.success || result.executionStatus === 'partial'
+        ? this.chatManager.sanitizeResultForLLM(result.result, result.tool)
+        : { success: false, executionStatus: result.executionStatus, error: result.error || 'Unknown error' };
     let content = payload;
     if (trailingGuidance) {
       const fields =
@@ -338,7 +339,13 @@ class ConversationTranscriptService {
     }
 
     if (failedResults.length > 0) {
-      const errorMessages = failedResults.map(result => `${result.tool} failed: ${result.error || 'Unknown error'}`);
+      const errorMessages = failedResults.map(result => {
+        if (result.executionStatus === 'partial') {
+          const payload = this.chatManager.sanitizeResultForLLM(result.result, result.tool);
+          return `${result.tool} partially completed: ${JSON.stringify(payload)}`;
+        }
+        return `${result.tool} ${result.executionStatus || 'failed'}: ${result.error || 'Unknown error'}`;
+      });
       conversationHistory.push(
         this.attachToolExecutionRecords(
           this.createToolExecutionFeedbackMessage(`[Tool Execution Error]\n${errorMessages.join('; ')}`),

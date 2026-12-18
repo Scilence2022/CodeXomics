@@ -183,7 +183,8 @@ describe('ToolGateway.executeOnWindows', () => {
 
     const out = await pending;
     expect(out).toMatchObject({
-      success: true,
+      success: false,
+      executionStatus: 'partial',
       tool: 'find_gene_by_name',
       tabCount: 2,
       succeeded: 1,

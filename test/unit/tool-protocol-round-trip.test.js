@@ -93,7 +93,11 @@ describe('native tool-protocol round trip', () => {
 
     const toolMessage = harness.requests[1].find(message => message.role === 'tool');
     expect(toolMessage.tool_call_id).toBe('call_x');
-    expect(JSON.parse(toolMessage.content.split('\n')[0])).toEqual({ success: false, error: 'gene not found' });
+    expect(JSON.parse(toolMessage.content.split('\n')[0])).toEqual({
+      success: false,
+      executionStatus: 'failed',
+      error: 'gene not found',
+    });
     expect(harness.requests[1].some(message => String(message.content).includes('[Tool Execution Error]'))).toBe(false);
   });
 

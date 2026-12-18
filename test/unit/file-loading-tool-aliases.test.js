@@ -1,3 +1,4 @@
+import ToolResult from '../../src/shared/tool-result.js';
 import { describe, expect, it } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -11,7 +12,7 @@ function readSource(relativePath) {
 
 function loadBrowserClass(relativePath, globalName, extraSandbox = {}) {
   const sandbox = {
-    window: {},
+    window: { ToolResult },
     console,
     ...extraSandbox,
   };
@@ -72,8 +73,8 @@ describe('file loading tool aliases', () => {
     const service = new ToolExecutionService({}, {});
     service._dispatch = async name => name;
 
-    await expect(service.execute('add_primer_annotation', {})).resolves.toBe('save_primer');
-    await expect(service.execute('constructor', {})).resolves.toBe('constructor');
+    await expect(service.execute('add_primer_annotation', {})).resolves.toMatchObject({ success: true, data: 'save_primer' });
+    await expect(service.execute('constructor', {})).resolves.toMatchObject({ success: true, data: 'constructor' });
   });
 
   it('registers canonical registry snapshot tools in FunctionCallsOrganizer', () => {

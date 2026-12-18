@@ -175,6 +175,7 @@ class InternalMCPServer {
           console.log(`[InternalMCPServer] Tool '${toolName}' returned via ChatManager`);
           return {
             success: result?.success !== false,
+            executionStatus: result?.executionStatus,
             result,
             executedVia: 'ChatManager',
           };

@@ -528,6 +528,7 @@ describe('ProteinService - PDB & AlphaFold Merging', () => {
   });
 
   it('should reuse persistent ProteinService instance inside ToolExecutionService', async () => {
+    window.ToolResult = (await import('../../src/shared/tool-result.js')).default;
     const execServicePath = path.join(process.cwd(), 'src/renderer/modules/chat/services/ToolExecutionService.js');
     const execCode = fs
       .readFileSync(execServicePath, 'utf-8')

@@ -1,4 +1,5 @@
 /* eslint-disable no-new-func */
+import ToolResult from '../../src/shared/tool-result.js';
 import { describe, it, expect, beforeAll, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -12,6 +13,7 @@ function loadAutomaticSimpleSuite() {
 
   // Define window globally for script execution context
   global.window = {
+    ToolResult,
     songBenchmarkDebug: { detectedTools: [] },
     chatManager: {
       toolExecutionTracker: {

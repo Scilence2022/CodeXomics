@@ -176,7 +176,7 @@ describe('call-only benchmark mode', () => {
 
   it('treats a returned { success: false } as a failure, not a completion', () => {
     expect(source).toMatch(/result\.success === false/);
-    expect(source).toMatch(/recordExecutionFailure\?\.\(executionId, new Error\(result\.error/);
+    expect(source).toMatch(/recordExecutionFailure\?\.\(\s*executionId,\s*new Error\(result\.error/);
   });
 });
 

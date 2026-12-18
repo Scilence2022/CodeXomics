@@ -2273,11 +2273,10 @@ class ChatManager {
       console.log(`📡 [MCP] Executing tool request: ${toolName}`);
       const result = await this.executeToolByName(toolName, parameters);
 
-      // Send success response
       this.sendToMCP({
         type: 'tool-response',
         requestId: requestId,
-        success: true,
+        success: result.success,
         result: result,
       });
     } catch (error) {

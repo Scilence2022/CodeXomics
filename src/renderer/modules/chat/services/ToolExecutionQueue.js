@@ -456,8 +456,11 @@ class ToolExecutionQueue {
           tool_call_id: tool.tool_call_id ?? tool.id ?? null,
           parameters: recordedParameters,
           success: !explicitFailure,
-          result: explicitFailure ? null : result,
-          error: explicitFailure ? result.error || result.message || 'Tool reported an unsuccessful result' : null,
+          executionStatus: result?.executionStatus ?? (explicitFailure ? 'failed' : 'success'),
+          result: explicitFailure && result.executionStatus !== 'partial' ? null : result,
+          error: explicitFailure
+            ? result.error?.message || result.error || result.message || 'Tool reported an unsuccessful result'
+            : null,
           executionTime,
         };
         if (resolvedParameters) {
@@ -478,6 +481,7 @@ class ToolExecutionQueue {
           parameters: recordedParameters,
           success: false,
           result: null,
+          executionStatus: error.name === 'TimeoutError' || error.isTimeout ? 'timeout' : 'failed',
           error: error.message,
           executionTime: 0,
         });
