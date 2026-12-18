@@ -479,6 +479,16 @@ describe('benchmark contracts against the current tool registry', () => {
     ).toBe(false);
   });
 
+  it('advertises only one-based reading frames while preserving zero-based translation calls', () => {
+    const tool = adapter.toolsByName.get('translate_dna');
+    const native = adapter.toNativeFunctionTool(tool).function.parameters;
+    for (const schema of [native, JSON.parse(adapter.formatParameterList(tool))]) {
+      expect(schema.properties.reading_frame.enum).toEqual([1, 2, 3]);
+      expect(schema.properties).not.toHaveProperty('frame');
+    }
+    expect(adapter.validateToolCall('translate_dna', { dna: 'ATG', frame: 1 }).valid).toBe(true);
+  });
+
   it('accepts the standard genetic-code ID from the recorded translation call', () => {
     const test = suites.simple.getTests().find(candidate => candidate.id === 'seq_auto_03');
     const { dna } = test.expectedResult.parameters;
@@ -548,6 +558,7 @@ describe('benchmark contracts against the current tool registry', () => {
         'search_uniprot_database'
       ).match
     ).toBe(true);
+    expect(evaluator.compareParameters({ frame: 1 }, { reading_frame: 1 }, 'translate_dna').match).toBe(false);
     expect(evaluator.compareParameters({ frame: 0 }, { reading_frame: 1 }, 'translate_dna').match).toBe(true);
     expect(
       evaluator.compareParameters({ frame: 1, reading_frame: 1 }, { reading_frame: 1 }, 'translate_dna').match
