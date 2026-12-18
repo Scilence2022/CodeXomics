@@ -150,6 +150,12 @@ class StrictAutomaticEvaluator {
         'list_genome_tabs',
         'list_views',
         'list_available_tools',
+        'list_ui_actions',
+        'list_action_topics',
+        'list_action_test_runs',
+        'list_analysis_runs',
+        'list_plugins',
+        'list_skills',
         'list_annotations',
         'resolve_annotation_target',
         'list_annotation_changesets',
@@ -1103,6 +1109,46 @@ class StrictAutomaticEvaluator {
     return false;
   }
 
+  /**
+   * Completion-mode viewport refinement: a follow-up navigation call (e.g.
+   * widening the viewport with navigate_to_position after jump_to_gene so
+   * designed primers fit in view) is benign when it succeeds and still
+   * satisfies the expected navigation step's target/range contract.
+   */
+  isToleratedNavigationRefinement(callIndex, calls, argumentMatches, expectedTools, expectedParameters, test) {
+    const call = calls[callIndex];
+    const toolName = this.normalizeToolName(call?.tool_name || '');
+    if (!['jump_to_gene', 'zoom_to_gene', 'navigate_to_position'].includes(toolName)) return false;
+    if (call.executionSuccess === false) return false;
+    if (this.requireExecutionForCompletion && call.executionSuccess !== true) return false;
+
+    const completionAlternatives = this.getCompletionAlternatives(test);
+    const verifyResultReferences = test.expectedResult?.verifyResultReferences === true;
+
+    return expectedTools.some((expectedTool, expectedIndex) => {
+      if (!argumentMatches[expectedIndex]?.callObserved) return false;
+      if (!this.callMatchesTool(call, expectedTool)) return false;
+      const alternatives = Array.isArray(completionAlternatives)
+        ? completionAlternatives[expectedIndex] || {}
+        : completionAlternatives;
+      const expected = Object.hasOwn(alternatives, toolName)
+        ? alternatives[toolName]
+        : expectedParameters[expectedIndex] || {};
+      let parameters = call.parameters;
+      if (
+        toolName === 'navigate_to_position' &&
+        parameters?.chromosome === undefined &&
+        call.resultEvidence?.chromosome
+      ) {
+        parameters = { ...parameters, chromosome: call.resultEvidence.chromosome };
+      }
+      const resolveReference = verifyResultReferences
+        ? this.referenceResolver(calls, argumentMatches.slice(0, expectedIndex), callIndex)
+        : undefined;
+      return this.compareParameters(parameters, expected, call.tool_name, resolveReference).match;
+    });
+  }
+
   parametersMatch(actualParameters, expectedParameters, toolName = '') {
     return this.compareParameters(actualParameters, expectedParameters, toolName).match;
   }
@@ -1815,6 +1861,18 @@ class StrictAutomaticEvaluator {
               if (toolName === 'toggle_gel_electrophoresis' && this.isReadOnlyTool(toolName, calls[index].parameters)) {
                 return false;
               }
+              if (
+                this.isToleratedNavigationRefinement(
+                  index,
+                  calls,
+                  argumentMatches,
+                  expectedTools,
+                  expectedParameters,
+                  test
+                )
+              ) {
+                return false;
+              }
               if (test.expectedResult?.allowRepeatedCalls === false) return true;
               if (test.expectedResult?.allowRepeatedCalls === true) return false;
               return calls[index].executionSuccess !== false && !this.isReadOnlyTool(toolName, calls[index].parameters);
@@ -1851,8 +1909,7 @@ class StrictAutomaticEvaluator {
       ({ step, path, equals, includes, excludes }) => {
         const actualIndex = argumentMatches[step]?.actualIndex;
         const actual = calls[actualIndex]?.resultEvidence?.[path];
-        const comparableEquals =
-          equals === undefined ? actual : this.normalizeResultForAssertion(path, actual, equals);
+        const comparableEquals = equals === undefined ? actual : this.normalizeResultForAssertion(path, actual, equals);
         const resolveReference = test.expectedResult.verifyResultReferences
           ? this.referenceResolver(calls, argumentMatches.slice(0, step), actualIndex)
           : undefined;
