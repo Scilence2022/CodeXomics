@@ -902,9 +902,12 @@ class SequenceUtils {
       setButtonHint(button, isActive ? onTitle : offTitle);
     };
 
+    const proteinEnabled = globalThis.generalSettingsManager?.settings?.enableProteinTranslation !== false;
+    const proteinButton = document.getElementById('toggleProteinSequenceBtn');
+    if (proteinButton) proteinButton.disabled = !proteinEnabled;
     toggleButton(
       'toggleProteinSequenceBtn',
-      settings.showProteinSequence,
+      proteinEnabled && settings.showProteinSequence,
       'Hide the protein translation shown beneath each visible CDS',
       'Show the translated protein sequence aligned beneath each visible CDS'
     );
@@ -3724,7 +3727,10 @@ class SequenceUtils {
   getSequenceTrackSettings() {
     // Try to get settings from trackRenderer if available
     if (this.genomeBrowser.trackRenderer && this.genomeBrowser.trackRenderer.getTrackSettings) {
-      return this.genomeBrowser.trackRenderer.getTrackSettings('sequence');
+      const settings = this.genomeBrowser.trackRenderer.getTrackSettings('sequence');
+      return globalThis.generalSettingsManager?.settings?.enableProteinTranslation === false
+        ? { ...settings, showProteinSequence: false }
+        : settings;
     }
 
     // Return default settings if trackRenderer not available

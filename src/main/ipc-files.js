@@ -10,7 +10,7 @@ const {
   assertAllowedFileAccess,
   grantReadOnlyFileLoadPath,
 } = require('./security-utils');
-const { isGenomeSource, readGenomeSource } = require('./genome-source');
+const { isGenomeSource, readGenomeSource, GenomeTextCache } = require('./genome-source');
 
 function registerFilesIpcHandlers({
   ipcMain,
@@ -24,6 +24,15 @@ function registerFilesIpcHandlers({
   writeFileAtomically,
   FILE_LOAD_TOOLS,
 }) {
+  const caches = new WeakMap();
+  ipcMain.handle('configure-genome-cache', (event, megabytes, clear) => {
+    const limit = Number.isInteger(megabytes) && megabytes > 0 && megabytes <= 2000 ? megabytes * 1024 ** 2 : 0;
+    const current = caches.get(event.sender);
+    if (clear || !limit || current?.limit !== limit) {
+      caches.set(event.sender, new GenomeTextCache(limit));
+    }
+  });
+
   // IPC handlers
   ipcMain.handle('read-file', async (event, filePath) => {
     try {
@@ -66,7 +75,7 @@ function registerFilesIpcHandlers({
       const isGzipped = extension === '.gz';
 
       if (isGenomeSource(safeFilePath)) {
-        const source = await readGenomeSource(safeFilePath, { includeText: true });
+        const source = await readGenomeSource(safeFilePath, { includeText: true, textCache: caches.get(event.sender) });
         return { success: true, data: source.text, genomeId: source.genomeId, sourceSha256: source.sha256, isGzipped };
       }
 

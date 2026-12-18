@@ -98,17 +98,19 @@
     "appearance": "外观",
     "visualization": "可视化",
     "navigation": "导航",
-    "features": "功能",
+    "features": "序列功能",
     "caching": "缓存",
     "security": "安全",
     "exportImport": "导出和导入",
     "about": "关于",
-    "save": "保存设置"
+    "save": "保存设置",
+    "assistantAccess": "助手访问",
+    "toolUrls": "服务地址"
   },
   "visualization": {
     "tracks": "轨道",
     "maxGenes": "最多显示的基因数",
-    "maxGenesHelp": "限制显示的基因数以提高性能",
+    "maxGenesHelp": "超出上限时仅抽样显示，不影响搜索结果。",
     "defaultTrackHeight": "默认轨道高度",
     "compactHeight": "紧凑（60 px）",
     "normalHeight": "常规（80 px）",
@@ -123,7 +125,8 @@
     "moveTogetherHelp": "拖动时所有轨道均随鼠标移动。关闭时，仅拖动的轨道随鼠标移动，其余轨道在松开后跳到新位置。",
     "liveMovesAll": "启用实时渲染时，所有轨道都会一起移动。",
     "dragSequence": "拖动时更新序列面板",
-    "dragSequenceHelp": "拖动时重绘底部序列面板。关闭时（默认），只在松开后重绘。适用于上述两种拖动方式。"
+    "dragSequenceHelp": "拖动时重绘底部序列面板。关闭时（默认），只在松开后重绘。适用于上述两种拖动方式。",
+    "sampled": "已显示 {{count}} / {{total}} 个特征，放大可查看更多。"
   },
   "navigation": {
     "wheel": "鼠标滚轮缩放",
@@ -142,19 +145,27 @@
     "fuzzy": "启用模糊搜索",
     "fuzzyHelp": "允许搜索近似匹配",
     "autocomplete": "启用搜索自动补全",
-    "historySize": "搜索历史记录上限"
+    "historySize": "搜索历史记录上限",
+    "invertWheelZoom": "反转滚轮缩放方向",
+    "wheelZoomModifier": "按住 Ctrl 或 ⌘ 才能缩放",
+    "wheelZoomFeedback": "缩放时显示位置和范围",
+    "enableFuzzySearch": "高级基因搜索允许一个字符的误差（至少 4 个字符）",
+    "enableAutoComplete": "提示最近搜索的基因",
+    "disabled": "模型请求已在设置 → 助手访问中关闭。",
+    "invalidRange": "请输入范围内的整数，最小值不能超过最大值。",
+    "partialHelp": "允许匹配基因名称或注释字段的一部分"
   },
   "features": {
     "sequence": "序列功能",
-    "gc": "启用 GC 含量分析",
-    "translation": "启用蛋白质翻译",
+    "gc": "允许显示 GC 含量轨道",
+    "translation": "允许在序列面板显示蛋白质行",
     "operon": "启用操纵子预测",
     "operonHelp": "自动预测操纵子并对基因分组",
     "ai": "AI 功能",
-    "llm": "启用大语言模型集成",
-    "llmHelp": "在基因组分析中启用 AI 辅助",
-    "suggestions": "启用上下文建议",
-    "suggestionsHelp": "根据当前上下文显示相关建议",
+    "llm": "允许 ChatBox 请求模型",
+    "llmHelp": "适用于新的 ChatBox 对话轮次，包括代理请求。",
+    "suggestions": "显示 ChatBox 欢迎示例",
+    "suggestionsHelp": "开始聊天时显示示例提示词。",
     "external": "外部工具",
     "dgr": "Deep Gene Research 网址",
     "dgrHelp": "Deep Gene Research 的网页地址",
@@ -165,7 +176,7 @@
   },
   "system": {
     "cacheEnabled": "启用文件缓存",
-    "cacheHelp": "缓存已处理的文件以加快加载",
+    "cacheHelp": "在此窗口内存中复用未修改的基因组文件文本。",
     "cacheSize": "缓存大小上限（MB）",
     "clearCache": "清除缓存",
     "protection": "运行时保护",
@@ -275,15 +286,19 @@
       },
       "navigation": {
         "title": "导航",
-        "description": "鼠标滚轮缩放与搜索框行为。"
+        "description": "滚轮方向、快捷键、灵敏度和缩放范围。"
       },
       "features": {
-        "title": "功能",
-        "description": "序列分析、AI 集成与外部工具快捷入口。"
+        "title": "序列功能",
+        "description": "GC 轨道、蛋白质序列行与操纵子预测。"
       },
       "tabs": {
         "title": "标签页",
         "description": "基因组标签页外观、位置指示器和标签页缓存。"
+      },
+      "views": {
+        "title": "视图",
+        "description": "视图外观、位置指示器与缓存。"
       }
     },
     "view": {
@@ -328,6 +343,10 @@
       "literature": {
         "title": "文献",
         "description": "文献搜索结果的引文显示方式。"
+      },
+      "access": {
+        "title": "助手访问",
+        "description": "控制 ChatBox 请求和欢迎页建议。"
       }
     },
     "tools": {
@@ -342,6 +361,10 @@
       "plugins": {
         "title": "插件",
         "description": "已安装的插件、插件来源和插件选项。"
+      },
+      "urls": {
+        "title": "服务地址",
+        "description": "配置内置研究工具的网页地址。"
       }
     },
     "system": {

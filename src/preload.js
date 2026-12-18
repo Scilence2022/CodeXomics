@@ -33,6 +33,7 @@ const allowedInvokeChannels = [
   'show-open-file-dialog',
   'write-file',
   'read-file',
+  'configure-genome-cache',
   'sam-reader:get-region',
   'sam-reader:cancel-region',
   'get-file-info',

@@ -3370,7 +3370,19 @@
                   <label class="setting-item">
                     <input type="checkbox" id="searchPartialMatches" class="setting-checkbox" />
                     <span class="setting-label" data-i18n-copy>Allow Partial Matches</span>
-                    <span class="setting-description" data-i18n-copy>Find sequences that contain the search term</span>
+                    <span class="setting-description" data-i18n="settings:navigation.partialHelp">Match part of a gene name or annotation field</span>
+                  </label>
+                </div>
+                <div class="settings-row">
+                  <label class="setting-item">
+                    <input type="checkbox" id="enableFuzzySearch" class="setting-checkbox" />
+                    <span class="setting-label" data-i18n="settings:navigation.enableFuzzySearch">Allow one typo in advanced gene names (4+ characters)</span>
+                  </label>
+                </div>
+                <div class="settings-row">
+                  <label class="setting-item">
+                    <input type="checkbox" id="enableAutoComplete" class="setting-checkbox" checked />
+                    <span class="setting-label" data-i18n="settings:navigation.enableAutoComplete">Suggest recent gene searches</span>
                   </label>
                 </div>
               </div>
@@ -6131,6 +6143,8 @@ Supported formats:
             <button class="tab-button" data-tab="features" data-i18n="settings:general.features">
               <i class="fas fa-toggle-on"></i> Features
             </button>
+            <button class="tab-button" data-tab="assistantAccess" data-i18n="settings:general.assistantAccess">Assistant Access</button>
+            <button class="tab-button" data-tab="toolUrls" data-i18n="settings:general.toolUrls">Service URLs</button>
             <button class="tab-button" data-tab="caching" data-i18n="settings:general.caching">
               <i class="fas fa-database"></i> Caching
             </button>
@@ -6361,7 +6375,7 @@ Supported formats:
                   >
                   <input type="number" id="maxGenesDisplay" value="1000" min="100" max="10000" class="input-full" />
                   <small class="help-text" data-i18n="settings:visualization.maxGenesHelp"
-                    >Limit gene display to improve performance</small
+                    >Dense tracks show a sample above this limit. Searches still use all features.</small
                   >
                 </div>
                 <div class="form-group">
@@ -6531,6 +6545,24 @@ Supported formats:
                     Current: <span id="wheelZoomSensitivityValue">0.1</span>
                   </div>
                 </div>
+                <div class="form-group">
+                  <label data-i18n="settings:navigation.invertWheelZoom">
+                    <input type="checkbox" id="invertWheelZoom" />
+                    Reverse wheel direction
+                  </label>
+                </div>
+                <div class="form-group">
+                  <label data-i18n="settings:navigation.wheelZoomModifier">
+                    <input type="checkbox" id="wheelZoomModifier" />
+                    Require Ctrl or ⌘ to zoom
+                  </label>
+                </div>
+                <div class="form-group">
+                  <label data-i18n="settings:navigation.wheelZoomFeedback">
+                    <input type="checkbox" id="wheelZoomFeedback" checked />
+                    Show zoom position and range
+                  </label>
+                </div>
                 <div class="settings-center-field-grid">
                   <div class="form-group">
                     <label for="wheelZoomMinRange" data-i18n="settings:navigation.minRange"
@@ -6560,30 +6592,6 @@ Supported formats:
                 </div>
               </div>
 
-              <div class="settings-section">
-                <h4 data-i18n="settings:navigation.search"><i class="fas fa-search"></i> Search</h4>
-                <div class="form-group">
-                  <label data-i18n="settings:navigation.fuzzy">
-                    <input type="checkbox" id="enableFuzzySearch" checked />
-                    Enable Fuzzy Search
-                  </label>
-                  <small class="help-text" data-i18n="settings:navigation.fuzzyHelp"
-                    >Allow approximate matches in search</small
-                  >
-                </div>
-                <div class="form-group">
-                  <label data-i18n="settings:navigation.autocomplete">
-                    <input type="checkbox" id="enableAutoComplete" checked />
-                    Enable Search Auto-complete
-                  </label>
-                </div>
-                <div class="form-group">
-                  <label for="searchHistorySize" data-i18n="settings:navigation.historySize"
-                    >Search History Size:</label
-                  >
-                  <input type="number" id="searchHistorySize" value="50" min="10" max="200" class="input-full" />
-                </div>
-              </div>
             </div>
 
             <!-- Features Tab -->
@@ -6593,13 +6601,13 @@ Supported formats:
                 <div class="form-group">
                   <label data-i18n="settings:features.gc">
                     <input type="checkbox" id="enableGCContent" checked />
-                    Enable GC Content Analysis
+                    Allow the GC content track
                   </label>
                 </div>
                 <div class="form-group">
                   <label data-i18n="settings:features.translation">
                     <input type="checkbox" id="enableProteinTranslation" checked />
-                    Enable Protein Translation
+                    Allow protein rows in the sequence panel
                   </label>
                 </div>
                 <div class="form-group">
@@ -6613,28 +6621,32 @@ Supported formats:
                 </div>
               </div>
 
+            </div>
+            <div id="assistantAccess-tab" class="tab-content">
               <div class="settings-section">
                 <h4 data-i18n="settings:features.ai"><i class="fas fa-robot"></i> AI Features</h4>
                 <div class="form-group">
                   <label data-i18n="settings:features.llm">
                     <input type="checkbox" id="enableLLMIntegration" checked />
-                    Enable LLM Integration
+                    Allow ChatBox model requests
                   </label>
                   <small class="help-text" data-i18n="settings:features.llmHelp"
-                    >Allow AI assistance for genomic analysis</small
+                    >Applies to new ChatBox turns, including agent requests.</small
                   >
                 </div>
                 <div class="form-group">
                   <label data-i18n="settings:features.suggestions">
                     <input type="checkbox" id="enableContextualSuggestions" checked />
-                    Enable Contextual Suggestions
+                    Show ChatBox welcome examples
                   </label>
                   <small class="help-text" data-i18n="settings:features.suggestionsHelp"
-                    >Show relevant suggestions based on current context</small
+                    >Display example prompts when starting a chat.</small
                   >
                 </div>
               </div>
 
+            </div>
+            <div id="toolUrls-tab" class="tab-content">
               <div class="settings-section">
                 <h4 data-i18n="settings:features.external"><i class="fas fa-external-link-alt"></i> External Tools</h4>
                 <div class="form-group">
@@ -6676,7 +6688,7 @@ Supported formats:
                     Enable File Caching
                   </label>
                   <small class="help-text" data-i18n="settings:system.cacheHelp"
-                    >Cache processed files for faster loading</small
+                    >Reuse unchanged genome file text in memory in this window.</small
                   >
                 </div>
                 <div class="form-group">

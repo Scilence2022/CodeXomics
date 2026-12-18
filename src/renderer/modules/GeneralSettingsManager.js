@@ -58,6 +58,11 @@ class GeneralSettingsManager {
 
       // Wheel Zoom
       enableWheelZoom: true,
+      invertWheelZoom: false,
+      wheelZoomModifier: false,
+      wheelZoomFeedback: true,
+      enableLLMIntegration: true,
+      enableContextualSuggestions: true,
       wheelZoomSensitivity: 0.1,
       wheelZoomToCursor: true,
       wheelZoomMinRange: 100,
@@ -274,30 +279,31 @@ class GeneralSettingsManager {
     if (showWelcomeCheckbox) {
       showWelcomeCheckbox.addEventListener('change', e => {
         this.updateSetting('showWelcomeScreen', e.target.checked);
-      });
-    }
-
-    // Minimum line spacing setting
-    const minLineSpacingInput = document.getElementById('minLineSpacing');
-    if (minLineSpacingInput) {
-      minLineSpacingInput.addEventListener('change', e => {
-        const value = parseInt(e.target.value);
-        if (value >= 2 && value <= 20) {
-          this.updateSetting('minLineSpacing', value);
-          this.applyMinLineSpacing(value);
-        } else {
-          // Reset to valid range
-          e.target.value = Math.max(2, Math.min(20, value));
-          this.showNotification('Minimum line spacing must be between 2px and 20px', 'warning');
-        }
+        this.syncInterface();
       });
     }
 
     // Performance settings
-    const maxGenesInput = document.getElementById('maxGenesDisplay');
-    if (maxGenesInput) {
-      maxGenesInput.addEventListener('change', e => {
-        this.updateSetting('maxGenesDisplay', parseInt(e.target.value));
+    for (const id of ['maxGenesDisplay', 'cacheSize', 'wheelZoomMinRange', 'wheelZoomMaxRange', 'minLineSpacing']) {
+      const input = document.getElementById(id);
+      input?.addEventListener('change', () => {
+        const value = input.valueAsNumber;
+        if (
+          !Number.isInteger(value) ||
+          !input.validity.valid ||
+          (id === 'wheelZoomMinRange' && value > this.settings.wheelZoomMaxRange) ||
+          (id === 'wheelZoomMaxRange' && value < this.settings.wheelZoomMinRange)
+        ) {
+          input.value = this.settings[id];
+          this.showNotification(
+            window.i18nManager?.t('settings:navigation.invalidRange') || 'Check the allowed range.',
+            'warning'
+          );
+          return;
+        }
+        this.updateSetting(id, value);
+        if (id === 'minLineSpacing') this.applyMinLineSpacing(value);
+        else this.applyFeatureSetting(id, value);
       });
     }
 
@@ -322,24 +328,6 @@ class GeneralSettingsManager {
         if (displayElement) {
           displayElement.textContent = value;
         }
-      });
-    }
-
-    const wheelZoomMinRangeInput = document.getElementById('wheelZoomMinRange');
-    if (wheelZoomMinRangeInput) {
-      wheelZoomMinRangeInput.addEventListener('change', e => {
-        const value = parseInt(e.target.value);
-        this.updateSetting('wheelZoomMinRange', value);
-        this.applyFeatureSetting('wheelZoomMinRange', value);
-      });
-    }
-
-    const wheelZoomMaxRangeInput = document.getElementById('wheelZoomMaxRange');
-    if (wheelZoomMaxRangeInput) {
-      wheelZoomMaxRangeInput.addEventListener('change', e => {
-        const value = parseInt(e.target.value);
-        this.updateSetting('wheelZoomMaxRange', value);
-        this.applyFeatureSetting('wheelZoomMaxRange', value);
       });
     }
 
@@ -412,8 +400,9 @@ class GeneralSettingsManager {
       'wheelZoomToCursor',
       'enableLLMIntegration',
       'enableContextualSuggestions',
-      'enableFuzzySearch',
-      'enableAutoComplete',
+      'invertWheelZoom',
+      'wheelZoomModifier',
+      'wheelZoomFeedback',
     ];
 
     featureCheckboxes.forEach(id => {
@@ -729,8 +718,9 @@ class GeneralSettingsManager {
       'wheelZoomToCursor',
       'enableLLMIntegration',
       'enableContextualSuggestions',
-      'enableFuzzySearch',
-      'enableAutoComplete',
+      'invertWheelZoom',
+      'wheelZoomModifier',
+      'wheelZoomFeedback',
     ];
 
     featureCheckboxes.forEach(id => {
@@ -774,6 +764,11 @@ class GeneralSettingsManager {
   /**
    * Update a specific setting
    */
+  async persistSettings() {
+    const result = await this.configManager.saveConfig();
+    if (result?.success === false) throw new Error('Settings could not be saved');
+  }
+
   async updateSetting(key, value) {
     if (key === 'themeMode') {
       value = 'light';
@@ -783,9 +778,10 @@ class GeneralSettingsManager {
     if (this.configManager) {
       try {
         await this.configManager.set(`generalSettings.${key}`, value);
-        await this.configManager.saveConfig();
+        await this.persistSettings();
       } catch (error) {
         console.error(`Failed to save setting ${key}:`, error);
+        this.showNotification(window.i18nManager?.t('settings:saveFailed') || 'Failed to save settings.', 'error');
       }
     }
   }
@@ -798,7 +794,7 @@ class GeneralSettingsManager {
       // Save to config manager
       if (this.configManager) {
         await this.configManager.set('generalSettings', this.settings);
-        await this.configManager.saveConfig();
+        await this.persistSettings();
       }
 
       // Close modal
@@ -825,7 +821,58 @@ class GeneralSettingsManager {
   /**
    * Apply all settings to the application
    */
+  syncInterface() {
+    document.body.classList.toggle('hide-genome-welcome', !this.settings.showWelcomeScreen);
+    document.body.classList.toggle('hide-chat-examples', !this.settings.enableContextualSuggestions);
+  }
+
+  syncWheelZoom() {
+    const s = this.settings;
+    window.genomeBrowser?.navigationManager?.configureWheelZoom?.({
+      enabled: s.enableWheelZoom,
+      sensitivity: s.wheelZoomSensitivity,
+      zoomToCursor: s.wheelZoomToCursor,
+      minRange: s.wheelZoomMinRange,
+      maxRange: s.wheelZoomMaxRange,
+      inverted: s.invertWheelZoom,
+      requireModifier: s.wheelZoomModifier,
+      feedback: s.wheelZoomFeedback,
+    });
+    document.querySelectorAll('#navigation-tab input:not(#enableWheelZoom)').forEach(input => {
+      input.disabled = !s.enableWheelZoom;
+    });
+  }
+
+  async configureFileCache(clear = false) {
+    const input = document.getElementById('cacheSize');
+    if (input) input.disabled = !this.settings.enableFileCache;
+    try {
+      await window.ipcRenderer?.invoke?.(
+        'configure-genome-cache',
+        this.settings.enableFileCache ? this.settings.cacheSize : 0,
+        clear
+      );
+    } catch (error) {
+      if (clear) throw error;
+      console.error('Failed to configure genome cache', error);
+    }
+  }
+
+  refreshGenome() {
+    const browser = window.genomeBrowser;
+    browser?.sequenceUtils?.syncSequenceHeaderToggleButtons?.();
+    const chr = browser?.currentChromosome;
+    if (!chr || !browser.currentSequence?.[chr]) return;
+    browser.sequenceUtils?.clearRenderCache?.();
+    browser
+      .displayGenomeView?.(chr, browser.currentSequence[chr])
+      ?.catch(error => console.error('Refresh failed', error));
+  }
+
   applySettings() {
+    this.syncInterface();
+    this.syncWheelZoom();
+    this.configureFileCache();
     this.applyFontSize(this.settings.fontSize);
     this.applyFontFamily(this.settings.fontFamily);
     this.applySequenceFont(this.settings.sequenceFont);
@@ -841,6 +888,7 @@ class GeneralSettingsManager {
     this.applyFeatureSetting('enableGlobalDragging', this.settings.enableGlobalDragging);
     this.applyFeatureSetting('dragUpdateGeneFeatures', this.settings.dragUpdateGeneFeatures);
     this.applyFeatureSetting('dragRealtimeSequenceUpdate', this.settings.dragRealtimeSequenceUpdate);
+    if (this.isInitialized) this.refreshGenome();
   }
 
   updateAppearanceControls() {
@@ -1041,24 +1089,27 @@ class GeneralSettingsManager {
         }
         break;
       case 'enableWheelZoom':
-        // Configure wheel zoom enabled/disabled
-        if (window.genomeBrowser && window.genomeBrowser.navigationManager) {
-          window.genomeBrowser.navigationManager.setWheelZoomEnabled(enabled);
-        }
-        break;
       case 'wheelZoomToCursor':
       case 'wheelZoomSensitivity':
       case 'wheelZoomMinRange':
       case 'wheelZoomMaxRange':
-        // Update wheel zoom configuration
-        if (window.genomeBrowser && window.genomeBrowser.navigationManager) {
-          const config = {};
-          if (feature === 'wheelZoomToCursor') config.zoomToCursor = enabled;
-          if (feature === 'wheelZoomSensitivity') config.sensitivity = enabled;
-          if (feature === 'wheelZoomMinRange') config.minRange = enabled;
-          if (feature === 'wheelZoomMaxRange') config.maxRange = enabled;
-          window.genomeBrowser.navigationManager.configureWheelZoom(config);
-        }
+      case 'invertWheelZoom':
+      case 'wheelZoomModifier':
+      case 'wheelZoomFeedback':
+        this.syncWheelZoom();
+        break;
+      case 'enableFileCache':
+      case 'cacheSize':
+        this.configureFileCache();
+        break;
+      case 'enableContextualSuggestions':
+        this.syncInterface();
+        break;
+      case 'enableGCContent':
+      case 'enableProteinTranslation':
+      case 'enableOperonPrediction':
+      case 'maxGenesDisplay':
+        this.refreshGenome();
         break;
     }
 
@@ -1148,6 +1199,8 @@ class GeneralSettingsManager {
    */
   async clearCache() {
     try {
+      await this.configureFileCache(true);
+      window.genomeBrowser?.sequenceUtils?.clearRenderCache?.();
       // Remove cached data from localStorage, but never the keys that hold
       // settings or user data: those live here too (style hints, saved
       // endpoint configurations, BLAST+ setup, chat history, ...).
@@ -1155,7 +1208,7 @@ class GeneralSettingsManager {
         GeneralSettingsManager.PROTECTED_STORAGE_KEYS.includes(key) ||
         GeneralSettingsManager.PROTECTED_STORAGE_PREFIXES.some(prefix => key.startsWith(prefix));
       Object.keys(localStorage)
-        .filter(key => !isProtected(key))
+        .filter(key => /cache/i.test(key) && !isProtected(key))
         .forEach(key => localStorage.removeItem(key));
 
       // Clear any cached data in ConfigManager
@@ -1293,7 +1346,7 @@ class GeneralSettingsManager {
 
       if (this.configManager) {
         await this.configManager.set('generalSettings', this.settings);
-        await this.configManager.saveConfig();
+        await this.persistSettings();
       }
 
       this.updateUIFromSettings();

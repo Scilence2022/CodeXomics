@@ -225,6 +225,19 @@ class GeneTrackRenderer {
    * Render gene elements with improved organization and unified dragging
    */
   static renderGeneElements(trackRenderer, trackContent, visibleGenes, viewport, operons, settings) {
+    const limit = globalThis.generalSettingsManager?.settings?.maxGenesDisplay;
+    trackContent.querySelector('.gene-display-limit')?.remove();
+    if (Number.isInteger(limit) && limit >= 100 && visibleGenes.length > limit) {
+      const message = document.createElement('span');
+      message.className = 'gene-display-limit';
+      const values = { count: limit, total: visibleGenes.length };
+      message.textContent =
+        window.i18nManager?.t('settings:visualization.sampled', values) ||
+        `Showing ${limit} of ${visibleGenes.length} features. Zoom in for detail.`;
+      trackContent.append(message);
+      const all = visibleGenes;
+      visibleGenes = Array.from({ length: limit }, (_, i) => all[Math.floor((i * (all.length - 1)) / (limit - 1))]);
+    }
     const geneRows = trackRenderer.arrangeGenesInRows(visibleGenes, viewport.start, viewport.end, operons, settings);
     const layout = trackRenderer.calculateGeneTrackLayout(geneRows, settings);
 

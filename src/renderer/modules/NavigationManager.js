@@ -452,6 +452,7 @@ class NavigationManager {
   handleWheelZoom(e) {
     // Check if wheel zoom is enabled
     if (!this.wheelZoomConfig.enabled) return;
+    if (this.wheelZoomConfig.requireModifier && !e.ctrlKey && !e.metaKey) return;
 
     // Only handle wheel events on genome browser areas
     const genomeBrowserElement = e.target.closest(
@@ -482,7 +483,7 @@ class NavigationManager {
     const currentRange = this.genomeBrowser.currentPosition.end - this.genomeBrowser.currentPosition.start;
 
     // Determine zoom direction and factor
-    const zoomDirection = Math.sign(e.deltaY); // Positive = zoom out, negative = zoom in
+    const zoomDirection = Math.sign(e.deltaY) * (this.wheelZoomConfig.inverted ? -1 : 1); // Positive = zoom out, negative = zoom in
 
     // Check if cursor is over genes track and if it has custom zoom sensitivity
     let sensitivity = this.wheelZoomConfig.sensitivity;
@@ -618,7 +619,7 @@ class NavigationManager {
       this.genomeBrowser.viewManager.updateCurrentViewPosition(currentChr, start + 1, end, { source: 'zoom' });
     }
 
-    // Show visual feedback
+    if (this.wheelZoomConfig.feedback === false) return;
     this.showWheelZoomFeedback(zoomDirection, Math.round(end - start), {
       chromosome: currentChr,
       start,
@@ -913,6 +914,9 @@ class NavigationManager {
         const settings = window.generalSettingsManager.settings;
         this.configureWheelZoom({
           enabled: settings.enableWheelZoom,
+          inverted: settings.invertWheelZoom,
+          requireModifier: settings.wheelZoomModifier,
+          feedback: settings.wheelZoomFeedback,
           sensitivity: settings.wheelZoomSensitivity,
           zoomToCursor: settings.wheelZoomToCursor,
           minRange: settings.wheelZoomMinRange,
@@ -1194,7 +1198,7 @@ class NavigationManager {
     console.log('  - caseSensitive:', caseSensitive);
 
     if (
-      (searchSettings.searchGeneNames || options.featureType || options.exactMatch) &&
+      (searchSettings.searchGeneNames || searchSettings.searchFeatures || options.featureType || options.exactMatch) &&
       this.genomeBrowser.currentAnnotations &&
       this.genomeBrowser.currentAnnotations[currentChr]
     ) {
@@ -1225,19 +1229,19 @@ class NavigationManager {
           ) {
             return;
           }
-          const fields = [geneName, locusTag, product, note];
-          if (options.featureType || options.exactMatch) fields.push(annotation.type);
-          const searchFields = fields.join(' ');
-          const fieldToSearch = caseSensitive ? searchFields : searchFields.toUpperCase();
+          const explicit = options.featureType || options.exactMatch;
+          const fields = [];
+          if (explicit || searchSettings.searchGeneNames) fields.push(geneName, locusTag);
+          if (explicit || searchSettings.searchFeatures) fields.push(product, note);
+          if (explicit) fields.push(annotation.type);
+          const normalized = fields.map(value => (caseSensitive ? value : value.toUpperCase()));
+          const matchedTerms = searchTerms.filter(term =>
+            normalized.some(value =>
+              !explicit && searchSettings.partialMatches === false ? value === term : value.includes(term)
+            )
+          );
 
-          // Check if any of the search terms match
-          const isMatch = searchTerms.some(term => fieldToSearch.includes(term));
-
-          if (isMatch) {
-            console.log('  - Found match:', { geneName, locusTag, product, searchFields });
-            // Find which term(s) matched for highlighting
-            const matchedTerms = searchTerms.filter(term => fieldToSearch.includes(term));
-
+          if (matchedTerms.length) {
             // CRITICAL FIX: Create streamlined annotation without verbose note field to prevent token overflow
             const streamlinedAnnotation = {
               start: annotation.start,
@@ -1310,6 +1314,21 @@ class NavigationManager {
       }
     }
 
+    if (
+      !options.featureType &&
+      !options.exactMatch &&
+      searchSettings.searchProtein &&
+      searchTerm.length >= searchSettings.minLength &&
+      /^[A-Z*]+$/i.test(searchTerm)
+    ) {
+      const proteinHits = this.genomeBrowser.advancedSearchManager?.searchByProtein(searchQuery, {
+        caseSensitive,
+        scope: 'current',
+        maxResults: searchSettings.maxResults,
+      });
+      if (proteinHits) results.push(...proteinHits);
+    }
+
     // Check for timeout
     const elapsedTime = Date.now() - startTime;
     if (elapsedTime > searchSettings.timeout * 1000) {
@@ -1322,7 +1341,8 @@ class NavigationManager {
     // Sort results by position
     results.sort((a, b) => a.position - b.position);
 
-    if (Number.isInteger(options.maxResults) && options.maxResults > 0) results.splice(options.maxResults);
+    if (Number.isInteger(searchSettings.maxResults) && searchSettings.maxResults > 0)
+      results.splice(searchSettings.maxResults);
 
     // Store results for navigation
     this.searchResults = results;
@@ -1430,6 +1450,7 @@ class NavigationManager {
       searchQuery ? `Found {{count}} ${matchLabel} for "{{query}}"` : `Found {{count}} ${matchLabel}`,
       { count: results.length, query: searchQuery }
     );
+    const context = this.genomeBrowser.configManager?.getSearchSettings?.();
     results.forEach((result, index) => {
       const item = addElement(fragment, 'button', 'search-result-item');
       item.type = 'button';
@@ -1448,6 +1469,22 @@ class NavigationManager {
       window.i18nManager?.bindMessage(position, 'Position: {{start}}-{{end}}', { start, end });
       if (result.chromosome) addElement(item, 'span', 'search-result-position', result.chromosome);
       addElement(item, 'span', 'search-result-details', result.details);
+      if (result.type === 'sequence' && context?.showContext && context.contextLength > 0) {
+        const sequence = this.genomeBrowser.currentSequence?.[result.chromosome || this.searchResultsChromosome];
+        if (sequence) {
+          const flank = context.contextLength;
+          addElement(
+            item,
+            'code',
+            'search-result-context',
+            sequence.slice(Math.max(0, result.position - flank), result.position) +
+              '[' +
+              sequence.slice(result.position, result.end) +
+              ']' +
+              sequence.slice(result.end, result.end + flank)
+          );
+        }
+      }
       item.addEventListener('click', () => this.inspectSearchResult(index));
     });
     list.replaceChildren(fragment);
@@ -2651,6 +2688,8 @@ class NavigationManager {
     return {
       caseSensitive: false,
       reverseComplement: false,
+      enableFuzzySearch: false,
+      enableAutoComplete: true,
       partialMatches: true,
       searchGeneNames: true,
       searchSequence: true,
@@ -2749,6 +2788,10 @@ class NavigationManager {
     if (caseSensitiveEl) caseSensitiveEl.checked = searchSettings.caseSensitive;
     if (reverseComplementEl) reverseComplementEl.checked = searchSettings.reverseComplement;
     if (partialMatchesEl) partialMatchesEl.checked = searchSettings.partialMatches;
+    const enableAutoComplete = document.getElementById('enableAutoComplete');
+    if (enableAutoComplete) enableAutoComplete.checked = searchSettings.enableAutoComplete ?? true;
+    const enableFuzzySearch = document.getElementById('enableFuzzySearch');
+    if (enableFuzzySearch) enableFuzzySearch.checked = searchSettings.enableFuzzySearch ?? false;
 
     // Load search scope
     const geneNamesEl = document.getElementById('searchGeneNames');
@@ -2806,6 +2849,8 @@ class NavigationManager {
     const searchSettings = {
       caseSensitive: document.getElementById('searchCaseSensitive')?.checked || false,
       reverseComplement: document.getElementById('searchReverseComplement')?.checked || false,
+      enableFuzzySearch: document.getElementById('enableFuzzySearch')?.checked ?? false,
+      enableAutoComplete: document.getElementById('enableAutoComplete')?.checked ?? true,
       partialMatches: document.getElementById('searchPartialMatches')?.checked || false,
       searchGeneNames: document.getElementById('searchGeneNames')?.checked || false,
       searchSequence: document.getElementById('searchSequence')?.checked || false,
@@ -2822,6 +2867,7 @@ class NavigationManager {
     };
 
     configManager.setSearchSettings(searchSettings);
+    window.advancedSearchManager?.updateHistoryDisplay?.();
     console.log('Search settings saved:', searchSettings);
     return true;
   }
@@ -2840,6 +2886,10 @@ class NavigationManager {
     if (caseSensitiveEl) caseSensitiveEl.checked = defaultSettings.caseSensitive;
     if (reverseComplementEl) reverseComplementEl.checked = defaultSettings.reverseComplement;
     if (partialMatchesEl) partialMatchesEl.checked = defaultSettings.partialMatches;
+    const enableAutoComplete = document.getElementById('enableAutoComplete');
+    if (enableAutoComplete) enableAutoComplete.checked = defaultSettings.enableAutoComplete ?? true;
+    const enableFuzzySearch = document.getElementById('enableFuzzySearch');
+    if (enableFuzzySearch) enableFuzzySearch.checked = defaultSettings.enableFuzzySearch ?? false;
 
     // Reset search scope
     const geneNamesEl = document.getElementById('searchGeneNames');

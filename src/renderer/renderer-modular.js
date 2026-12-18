@@ -2407,6 +2407,7 @@ class GenomeBrowser {
         break;
 
       case 'gc':
+        if (window.generalSettingsManager?.settings?.enableGCContent === false) return;
         // GC Content track
         trackElement = this.trackRenderer.createGCTrack(chromosome, sequence);
         break;

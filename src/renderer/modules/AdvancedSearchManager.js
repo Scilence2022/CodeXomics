@@ -8,7 +8,7 @@ class AdvancedSearchManager {
     this.activeTab = 'gene';
     this.searchResults = [];
     this.searchHistory = [];
-    this.maxHistoryItems = 20;
+
     this.resizableInitialized = false;
 
     // IUPAC nucleotide codes for motif search
@@ -138,7 +138,7 @@ class AdvancedSearchManager {
                     <!-- Gene Search Tab -->
                     <div class="search-tab-content active" data-tab="gene">
                         <div class="search-main-input">
-                            <input type="text" id="geneSearchInput" placeholder="Enter gene name, locus tag, or product keyword..." data-i18n-copy-attrs="placeholder">
+                            <input type="text" id="geneSearchInput" autocomplete="off" list="recentGeneQueries" placeholder="Enter gene name, locus tag, or product keyword..." data-i18n-copy-attrs="placeholder">
                             <button class="btn btn-primary btn-search" data-i18n-copy onclick="window.advancedSearchManager?.performSearch('gene')">
                                 <i class="fas fa-search"></i> Search
                             </button>
@@ -612,6 +612,13 @@ class AdvancedSearchManager {
   /**
    * Search by gene name, locus tag, or product
    */
+  static oneEditApart(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    return a.slice(i + Number(a.length >= b.length)) === b.slice(i + Number(b.length >= a.length));
+  }
+
   searchByGene(query) {
     const results = [];
     const currentChr = document.getElementById('chromosomeSelect')?.value;
@@ -620,6 +627,7 @@ class AdvancedSearchManager {
     if (!annotations) return results;
 
     const caseSensitive = document.getElementById('geneSearchCaseSensitive')?.checked || false;
+    const fuzzy = query.length >= 4 && this.genomeBrowser.configManager?.getSearchSettings?.()?.enableFuzzySearch;
     const exactMatch = document.getElementById('geneSearchExactMatch')?.checked || false;
     const searchProduct = document.getElementById('geneSearchProduct')?.checked !== false;
     const scope = document.getElementById('geneSearchScope')?.value || 'current';
@@ -646,7 +654,12 @@ class AdvancedSearchManager {
         if (exactMatch) {
           isMatch = fieldToSearch.split(/\s+/).some(word => word === searchTerm);
         } else {
-          isMatch = fieldToSearch.includes(searchTerm);
+          isMatch =
+            fieldToSearch.includes(searchTerm) ||
+            (fuzzy &&
+              [geneName, locusTag].some(value =>
+                AdvancedSearchManager.oneEditApart(searchTerm, caseSensitive ? value : value.toUpperCase())
+              ));
         }
 
         if (isMatch) {
@@ -729,7 +742,7 @@ class AdvancedSearchManager {
   /**
    * Search translated CDS protein sequences and map peptide hits to genomic coordinates
    */
-  searchByProtein(query) {
+  searchByProtein(query, options = {}) {
     const results = [];
     const currentChr = document.getElementById('chromosomeSelect')?.value;
     const sequences = this.genomeBrowser.currentSequence || {};
@@ -743,12 +756,13 @@ class AdvancedSearchManager {
       return results;
     }
 
-    const caseSensitive = document.getElementById('proteinSearchCaseSensitive')?.checked || false;
-    const scope = document.getElementById('proteinSearchScope')?.value || 'current';
+    const caseSensitive =
+      options.caseSensitive ?? document.getElementById('proteinSearchCaseSensitive')?.checked ?? false;
+    const scope = options.scope ?? document.getElementById('proteinSearchScope')?.value ?? 'current';
     const searchTerm = caseSensitive ? normalizedQuery : normalizedQuery.toUpperCase();
     const chromosomes = scope === 'all' ? Object.keys(annotations) : [currentChr];
     const processedFeatures = new Set();
-    const maxResults = 1000;
+    const maxResults = options.maxResults ?? 1000;
 
     for (const chr of chromosomes) {
       const features = annotations[chr] || [];
@@ -1204,6 +1218,9 @@ class AdvancedSearchManager {
    * Add query to search history
    */
   addToHistory(query, type) {
+    const settings = this.genomeBrowser?.configManager?.getSearchSettings?.() || {};
+    if (settings.saveHistory === false) return;
+    const limit = settings.historyLimit || 50;
     // Remove duplicates
     this.searchHistory = this.searchHistory.filter(item => !(item.query === query && item.type === type));
 
@@ -1215,8 +1232,8 @@ class AdvancedSearchManager {
     });
 
     // Limit size
-    if (this.searchHistory.length > this.maxHistoryItems) {
-      this.searchHistory = this.searchHistory.slice(0, this.maxHistoryItems);
+    if (this.searchHistory.length > limit) {
+      this.searchHistory = this.searchHistory.slice(0, limit);
     }
 
     this.saveSearchHistory();
@@ -1236,6 +1253,25 @@ class AdvancedSearchManager {
    * Update the history display in the modal
    */
   updateHistoryDisplay() {
+    const settings = this.genomeBrowser?.configManager?.getSearchSettings?.() || {};
+    const history = settings.saveHistory === false ? [] : this.searchHistory.slice(0, settings.historyLimit || 50);
+    const input = document.getElementById('geneSearchInput');
+    if (input) {
+      let list = document.getElementById('recentGeneQueries');
+      if (!list) {
+        list = document.createElement('datalist');
+        list.id = 'recentGeneQueries';
+        input.after(list);
+      }
+      list.replaceChildren();
+      if (settings.enableAutoComplete !== false) {
+        for (const item of history.filter(item => item.type === 'gene')) {
+          const option = document.createElement('option');
+          option.value = item.query;
+          list.append(option);
+        }
+      }
+    }
     const historyContainers = ['geneSearchHistory', 'sequenceSearchHistory', 'proteinSearchHistory'];
     const historyIcons = {
       gene: 'dna',
@@ -1249,7 +1285,7 @@ class AdvancedSearchManager {
       const container = document.getElementById(containerId);
       if (!container) return;
 
-      const relevantHistory = this.searchHistory.slice(0, 10);
+      const relevantHistory = history.slice(0, 10);
 
       if (relevantHistory.length === 0) {
         container.innerHTML = '<div class="search-history-empty" data-i18n-copy>No recent searches</div>';

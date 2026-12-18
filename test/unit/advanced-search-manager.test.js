@@ -72,6 +72,30 @@ describe('AdvancedSearchManager protein search', () => {
     return new AdvancedSearchManager(genomeBrowser);
   }
 
+  it('respects history storage, limits and completion independently', () => {
+    const settings = { historyLimit: 10, enableAutoComplete: true };
+    const manager = createManager({ configManager: { getSearchSettings: () => settings } });
+    for (let i = 0; i < 15; i++) manager.addToHistory('query' + i, 'gene');
+    expect(manager.searchHistory).toHaveLength(10);
+    expect(document.querySelectorAll('#recentGeneQueries option')).toHaveLength(10);
+    settings.enableAutoComplete = false;
+    manager.updateHistoryDisplay();
+    expect(document.querySelectorAll('#recentGeneQueries option')).toHaveLength(0);
+    settings.saveHistory = false;
+    manager.addToHistory('private', 'gene');
+    expect(localStorage.getItem('advancedSearchHistory')).not.toContain('private');
+  });
+
+  it('keeps fuzzy name matching opt-in and respects exact mode', () => {
+    const settings = { enableFuzzySearch: false };
+    const manager = createManager({ configManager: { getSearchSettings: () => settings } });
+    expect(manager.searchByGene('forwardGxne')).toHaveLength(0);
+    settings.enableFuzzySearch = true;
+    expect(manager.searchByGene('forwardGxne')).toHaveLength(1);
+    document.getElementById('geneSearchExactMatch').checked = true;
+    expect(manager.searchByGene('forwardGxne')).toHaveLength(0);
+  });
+
   it('adds a protein search tab to the advanced search modal', () => {
     createManager();
 
@@ -215,9 +239,7 @@ describe('AdvancedSearchManager protein search', () => {
 
       i18n.commitLanguage('en', {}, {});
       expect(modal.querySelector('.modal-header h3')?.textContent).toContain('Advanced Search');
-      expect(document.querySelector('#geneResultsPreview .search-results-preview-count')?.textContent).toBe(
-        '1 found'
-      );
+      expect(document.querySelector('#geneResultsPreview .search-results-preview-count')?.textContent).toBe('1 found');
     } finally {
       delete window.i18nManager;
     }

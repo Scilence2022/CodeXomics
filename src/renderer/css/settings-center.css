@@ -1331,3 +1331,58 @@ body.settings-center-open > :is(.notification, .success-message, .error-message)
 #toolbar-tab [data-layout='reset'] {
   margin-inline-start: auto;
 }
+
+body.hide-genome-welcome .welcome-screen,
+body.hide-chat-examples #welcomeCardsGrid {
+  display: none !important;
+}
+
+#settingsCenterModal #generalSettingsModal .form-group:has(> label > input[type='checkbox']) {
+  margin: 0;
+  padding: 10px 0;
+}
+
+#settingsCenterModal #generalSettingsModal .form-group > label:has(> input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  cursor: pointer;
+}
+
+#settingsCenterModal #generalSettingsModal .form-group > label > input[type='checkbox'] {
+  flex: 0 0 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--primary-color);
+}
+
+#settingsCenterModal #generalSettingsModal label:has(> input[type='checkbox']) + .help-text {
+  display: block;
+  margin: 4px 0 0 26px;
+}
+
+#settingsCenterModal #navigation-tab .form-group:has(input:disabled),
+#settingsCenterModal #caching-tab .form-group:has(input:disabled) {
+  opacity: 0.6;
+}
+
+.gene-display-limit {
+  position: absolute;
+  z-index: 3;
+  inset: 4px 8px auto auto;
+  padding: 3px 8px;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+  font-size: 12px;
+}
+
+.search-result-context {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  color: var(--text-secondary);
+}
