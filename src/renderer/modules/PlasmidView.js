@@ -179,6 +179,7 @@ class PlasmidView {
     this.zoom = 1;
     this.pan = { x: 0, y: 0 };
     this.hiddenFeatureTypes = new Set();
+    this.featureFiltersByView = new WeakMap();
     this.confirmedRecords = new WeakMap();
     this.activeTab = 'enzymes';
     this.featureSearch = '';
@@ -216,6 +217,10 @@ class PlasmidView {
       'plasmidModeBtn',
       'genomeViewerSection',
       'genomeViewer',
+      'tracksSection',
+      'featuresSection',
+      'trackFeatureControls',
+      'plasmidFeatureControls',
       'plasmidDisplaySection',
       'plasmidAnalysisSection',
       'plasmidView',
@@ -526,19 +531,14 @@ class PlasmidView {
       });
     }
 
-    el.plasmidMapLegend?.addEventListener('click', event => {
+    const toggleType = event => {
       const button = event.target.closest('[data-plasmid-feature-type]');
       if (!button) return;
       const type = button.dataset.plasmidFeatureType;
-      if (this.hiddenFeatureTypes.delete(type)) {
-        button.setAttribute('aria-pressed', 'true');
-      } else {
-        this.hiddenFeatureTypes.add(type);
-        button.setAttribute('aria-pressed', 'false');
-      }
-      this._hideTooltip();
-      this.renderMapLayers();
-    });
+      this.setFeatureVisibility(this.hiddenFeatureTypes.has(type), type);
+    };
+    el.plasmidMapLegend?.addEventListener('click', toggleType);
+    el.plasmidFeatureControls?.addEventListener('click', toggleType);
     el.plasmidLegendGC?.addEventListener('click', () => {
       this.applyDisplaySettings({ ...this.displaySettings, showGC: !this.showGC }, { save: true });
     });
@@ -1007,7 +1007,12 @@ class PlasmidView {
 
     el.genomeViewerSection?.classList.toggle('is-plasmid-mode', open);
     if (el.genomeViewer) el.genomeViewer.hidden = open;
-    if (el.plasmidDisplaySection) el.plasmidDisplaySection.hidden = !available;
+    // Mode availability is independent of the user's close/collapse preferences.
+    if (el.tracksSection) el.tracksSection.hidden = open;
+    if (el.plasmidDisplaySection) el.plasmidDisplaySection.hidden = !open;
+    if (el.trackFeatureControls) el.trackFeatureControls.hidden = open;
+    if (el.plasmidFeatureControls) el.plasmidFeatureControls.hidden = !open;
+    if (el.featuresSection) el.featuresSection.hidden = open && (!circular || !this.features.length);
     if (el.plasmidView) el.plasmidView.hidden = !open;
     if (el.plasmidModeBtn) {
       const button = el.plasmidModeBtn;
@@ -1047,7 +1052,14 @@ class PlasmidView {
       this.featureSearch = '';
       if (el.plasmidFeatureSearch) el.plasmidFeatureSearch.value = '';
       this.figure.useRecord(chromosome, seq);
-      this.hiddenFeatureTypes.clear();
+      const owner = viewState || sequences;
+      let filters = this.featureFiltersByView.get(owner);
+      if (!filters || filters.sequences !== sequences) {
+        filters = { sequences, records: new Map() };
+        this.featureFiltersByView.set(owner, filters);
+      }
+      if (!filters.records.has(chromosome)) filters.records.set(chromosome, new Set());
+      this.hiddenFeatureTypes = filters.records.get(chromosome);
       this.digestEnzymeNames.clear();
       this._enzymeCacheKey = null;
       this._enzymeCountsCacheKey = null;
@@ -1086,6 +1098,7 @@ class PlasmidView {
       this.annotations = annotations;
       this.annotationCount = annotations?.length;
       this.buildFeatureModel(chromosome, length);
+      if (el.featuresSection) el.featuresSection.hidden = !this.features.length;
       if (!this.features.some(entry => entry.type === this.featureTypeFilter)) this.featureTypeFilter = 'all';
       this.renderFeatureList();
       this.updateEnzymes();
@@ -2749,6 +2762,22 @@ class PlasmidView {
     this.renderQueuedActions();
   }
 
+  setFeatureVisibility(visible, type = null) {
+    const types = type === null ? new Set(this.features.map(entry => entry.type)) : [type];
+    for (const key of types) {
+      if (visible) this.hiddenFeatureTypes.delete(key);
+      else this.hiddenFeatureTypes.add(key);
+    }
+    // Keep focus on the triggering button, including during keyboard navigation.
+    for (const host of [this.elements.plasmidMapLegend, this.elements.plasmidFeatureControls]) {
+      for (const button of host?.querySelectorAll('[data-plasmid-feature-type]') || []) {
+        button.setAttribute('aria-pressed', String(!this.hiddenFeatureTypes.has(button.dataset.plasmidFeatureType)));
+      }
+    }
+    this._hideTooltip();
+    this.renderMapLayers();
+  }
+
   renderLegend() {
     const legend = this.elements.plasmidMapLegend;
     if (!legend) return;
@@ -2767,6 +2796,7 @@ class PlasmidView {
         frag.append(li);
       }
     }
+    const controls = this.root.createDocumentFragment();
     const colorsByType = new Map();
     for (const entry of this.features) {
       if (!colorsByType.has(entry.type)) colorsByType.set(entry.type, new Set());
@@ -2787,10 +2817,12 @@ class PlasmidView {
         dot.style.background = swatches.length === 1 ? swatches[0] : `linear-gradient(90deg, ${swatches.join(', ')})`;
       }
       button.append(dot, this.root.createTextNode(type));
+      controls.append(button.cloneNode(true));
       li.append(button);
       frag.append(li);
     }
     legend.replaceChildren(frag);
+    this.elements.plasmidFeatureControls?.replaceChildren(controls);
   }
 
   updateSelectionOverlay(previewRange = null) {

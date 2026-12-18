@@ -1975,12 +1975,14 @@ class GenomeViewManager {
 
       // Update feature visibility controls
       if (this.genomeBrowser.featureVisibility) {
-        Object.keys(this.genomeBrowser.featureVisibility).forEach(featureType => {
-          const checkbox = document.getElementById(`show${featureType.charAt(0).toUpperCase() + featureType.slice(1)}`);
-          if (checkbox) {
-            checkbox.checked = this.genomeBrowser.featureVisibility[featureType];
+        for (const [id, key] of Object.entries(window.WorkspaceActions?.filters || {})) {
+          const value = this.genomeBrowser.featureVisibility[key];
+          if (value === undefined) continue;
+          for (const control of [id, id.replace(/^show/, 'sidebarShow')]) {
+            const checkbox = document.getElementById(control);
+            if (checkbox) checkbox.checked = value;
           }
-        });
+        }
       }
 
       console.log('Updated track visibility controls including sidebar track controls');

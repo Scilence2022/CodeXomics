@@ -97,6 +97,8 @@ describe('Plasmid view', () => {
       markup.getElementById('plasmidModeBtn').parentElement,
       markup.getElementById('plasmidSettingsModal'),
       markup.getElementById('statisticsSection'),
+      markup.getElementById('tracksSection'),
+      markup.getElementById('featuresSection'),
       markup.getElementById('plasmidDisplaySection'),
       markup.getElementById('plasmidAnalysisSection'),
       markup.getElementById('genomeViewerSection'),
@@ -216,6 +218,37 @@ describe('Plasmid view', () => {
     expect(labels()).toHaveLength(18);
   });
 
+  it('switches display panels and keeps per-view map filters synchronized with the legend', async () => {
+    const browser = await parse(fixture);
+    const { view, activateView } = attachView(browser);
+    const chip = host => el(host).querySelector('[data-plasmid-feature-type="misc_feature"]');
+    expect(el('plasmidDisplaySection').hidden).toBe(true);
+    el('tracksSection').style.display = 'none';
+    view.setOpen(true);
+    expect(el('tracksSection').hidden).toBe(true);
+    expect(el('trackFeatureControls').hidden).toBe(true);
+    expect(el('plasmidDisplaySection').hidden).toBe(false);
+    expect(el('plasmidFeatureControls').hidden).toBe(false);
+    chip('plasmidFeatureControls').click();
+    expect(chip('plasmidMapLegend').getAttribute('aria-pressed')).toBe('false');
+    expect(el('plasmidMapFeatures').querySelector('[data-feature]')).toBeNull();
+    activateView(1);
+    expect(el('tracksSection').hidden).toBe(false);
+    expect(el('tracksSection').style.display).toBe('none');
+    expect(el('trackFeatureControls').hidden).toBe(false);
+    expect(el('sidebarShowMiscFeature').checked).toBe(true);
+    view.setOpen(true);
+    expect(chip('plasmidFeatureControls').getAttribute('aria-pressed')).toBe('true');
+    activateView(0);
+    expect(chip('plasmidFeatureControls').getAttribute('aria-pressed')).toBe('false');
+    chip('plasmidMapLegend').click();
+    expect(chip('plasmidFeatureControls').getAttribute('aria-pressed')).toBe('true');
+    view.setFeatureVisibility(false);
+    expect(chip('plasmidFeatureControls').getAttribute('aria-pressed')).toBe('false');
+    view.setFeatureVisibility(true);
+    expect(el('plasmidMapFeatures').querySelector('[data-feature]')).not.toBeNull();
+  });
+
   it('cycles through live matches, reveals hidden types and clears highlighting', async () => {
     const browser = await parse(fixture);
     browser.currentAnnotations.CIRCLE = Array.from({ length: 8 }, (_, i) => ({
@@ -241,6 +274,9 @@ describe('Plasmid view', () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true }));
     expect(view.selectedFeature).toBe(view.features[7].feature);
     expect(view.hiddenFeatureTypes.has('type_7')).toBe(false);
+    expect(
+      el('plasmidFeatureControls').querySelector('[data-plasmid-feature-type="type_7"]').getAttribute('aria-pressed')
+    ).toBe('true');
     expect(view.zoom).toBe(1.5);
     expect(el('plasmidMatches').textContent).toBe('2 / 2');
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));

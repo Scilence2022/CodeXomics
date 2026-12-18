@@ -1071,6 +1071,79 @@
             data-i18n-aria-label="common:workspace.display"
           >
             <div class="sidebar-view-title" data-i18n="common:workspace.display">Display</div>
+            <div class="sidebar-section" id="featuresSection" data-restorable="true">
+              <div class="section-header">
+                <h3 data-i18n-copy>Show Features</h3>
+                <div class="feature-actions">
+                  <button type="button" data-feature-visibility="all" data-i18n-copy>All</button>
+                  <button type="button" data-feature-visibility="none" data-i18n-copy>None</button>
+                </div>
+                <button
+                  class="close-panel-btn"
+                  aria-label="Close panel"
+                  data-i18n-copy-attrs="aria-label"
+                  data-panel="featuresSection"
+                >
+                  <i class="fas fa-times"></i>
+                </button>
+              </div>
+              <div id="plasmidFeatureControls" class="feature-controls" hidden></div>
+              <div id="trackFeatureControls" class="feature-controls">
+                <label class="feature-control-item">
+                  <input type="checkbox" id="sidebarShowGenes" />
+                  <span data-i18n="common:workspace.genes">Genes</span>
+                </label>
+                <label class="feature-control-item">
+                  <input type="checkbox" id="sidebarShowCDS" checked />
+                  <span>CDS</span>
+                </label>
+                <label class="feature-control-item">
+                  <input type="checkbox" id="sidebarShowMRNA" checked />
+                  <span>mRNA</span>
+                </label>
+                <label class="feature-control-item">
+                  <input type="checkbox" id="sidebarShowTRNA" checked />
+                  <span>tRNA</span>
+                </label>
+                <label class="feature-control-item">
+                  <input type="checkbox" id="sidebarShowRRNA" checked />
+                  <span>rRNA</span>
+                </label>
+                <label class="feature-control-item">
+                  <input type="checkbox" id="sidebarShowPromoter" checked />
+                  <span data-i18n="common:workspace.promoters">Promoters</span>
+                </label>
+                <label class="feature-control-item">
+                  <input type="checkbox" id="sidebarShowTerminator" checked />
+                  <span data-i18n="common:workspace.terminators">Terminators</span>
+                </label>
+                <label class="feature-control-item">
+                  <input type="checkbox" id="sidebarShowRegulatory" checked />
+                  <span data-i18n-copy>Regulatory Sites</span>
+                </label>
+                <label class="feature-control-item">
+                  <input type="checkbox" id="sidebarShowSource" />
+                  <span data-i18n-copy>Source Features</span>
+                </label>
+                <label class="feature-control-item">
+                  <input type="checkbox" id="sidebarShowMiscFeature" checked />
+                  <span data-i18n-copy>Misc Features</span>
+                </label>
+                <label class="feature-control-item">
+                  <input type="checkbox" id="sidebarShowRepeatRegion" checked />
+                  <span data-i18n-copy>Repeat Regions</span>
+                </label>
+                <label class="feature-control-item">
+                  <input type="checkbox" id="sidebarShowBedFeature" checked />
+                  <span data-i18n-copy>BED Features</span>
+                </label>
+                <label class="feature-control-item">
+                  <input type="checkbox" id="sidebarShowOther" checked />
+                  <span data-i18n="common:workspace.other">Other</span>
+                </label>
+              </div>
+            </div>
+
             <div class="sidebar-section" id="tracksSection" data-restorable="true">
               <div class="section-header">
                 <h3 data-i18n-copy>Track Control</h3>
@@ -1338,78 +1411,6 @@
                     </div>
                   </details>
                 </div>
-              </div>
-            </div>
-
-            <div class="sidebar-section" id="featuresSection" data-restorable="true">
-              <div class="section-header">
-                <h3 data-i18n-copy>Show Features</h3>
-                <button
-                  class="close-panel-btn"
-                  aria-label="Close panel"
-                  data-i18n-copy-attrs="aria-label"
-                  data-panel="featuresSection"
-                >
-                  <i class="fas fa-times"></i>
-                </button>
-              </div>
-              <div class="feature-controls">
-                <div class="feature-group-title" data-i18n-copy>Core</div>
-                <label class="feature-control-item">
-                  <input type="checkbox" id="sidebarShowGenes" />
-                  <span data-i18n="common:workspace.genes">Genes</span>
-                </label>
-                <label class="feature-control-item">
-                  <input type="checkbox" id="sidebarShowCDS" checked />
-                  <span>CDS</span>
-                </label>
-                <label class="feature-control-item">
-                  <input type="checkbox" id="sidebarShowMRNA" checked />
-                  <span>mRNA</span>
-                </label>
-                <div class="feature-group-title">RNA</div>
-                <label class="feature-control-item">
-                  <input type="checkbox" id="sidebarShowTRNA" checked />
-                  <span>tRNA</span>
-                </label>
-                <label class="feature-control-item">
-                  <input type="checkbox" id="sidebarShowRRNA" checked />
-                  <span>rRNA</span>
-                </label>
-                <div class="feature-group-title" data-i18n="common:workspace.regulatory">Regulatory</div>
-                <label class="feature-control-item">
-                  <input type="checkbox" id="sidebarShowPromoter" checked />
-                  <span data-i18n="common:workspace.promoters">Promoters</span>
-                </label>
-                <label class="feature-control-item">
-                  <input type="checkbox" id="sidebarShowTerminator" checked />
-                  <span data-i18n="common:workspace.terminators">Terminators</span>
-                </label>
-                <label class="feature-control-item">
-                  <input type="checkbox" id="sidebarShowRegulatory" checked />
-                  <span data-i18n-copy>Regulatory Sites</span>
-                </label>
-                <div class="feature-group-title" data-i18n="common:workspace.other">Other</div>
-                <label class="feature-control-item">
-                  <input type="checkbox" id="sidebarShowSource" />
-                  <span data-i18n-copy>Source Features</span>
-                </label>
-                <label class="feature-control-item">
-                  <input type="checkbox" id="sidebarShowMiscFeature" checked />
-                  <span data-i18n-copy>Misc Features</span>
-                </label>
-                <label class="feature-control-item">
-                  <input type="checkbox" id="sidebarShowRepeatRegion" checked />
-                  <span data-i18n-copy>Repeat Regions</span>
-                </label>
-                <label class="feature-control-item">
-                  <input type="checkbox" id="sidebarShowBedFeature" checked />
-                  <span data-i18n-copy>BED Features</span>
-                </label>
-                <label class="feature-control-item">
-                  <input type="checkbox" id="sidebarShowOther" checked />
-                  <span data-i18n="common:workspace.other">Other</span>
-                </label>
               </div>
             </div>
 

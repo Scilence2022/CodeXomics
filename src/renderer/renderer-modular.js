@@ -1413,7 +1413,9 @@ class GenomeBrowser {
     });
 
     document.getElementById('openSettingsCenterBtn')?.addEventListener('click', () => window.settingsCenter?.open());
-    document.getElementById('benchmarkBtn')?.addEventListener('click', () => this.openBenchmarkInterface({ toggle: true }));
+    document
+      .getElementById('benchmarkBtn')
+      ?.addEventListener('click', () => this.openBenchmarkInterface({ toggle: true }));
   }
 
   showMCPSettingsModal() {
@@ -1701,21 +1703,7 @@ class GenomeBrowser {
   }
 
   setFeatureFilter(filterIdOrKey, checked) {
-    const filterMap = {
-      showGenes: 'genes',
-      showCDS: 'CDS',
-      showMRNA: 'mRNA',
-      showTRNA: 'tRNA',
-      showRRNA: 'rRNA',
-      showPromoter: 'promoter',
-      showTerminator: 'terminator',
-      showRegulatory: 'regulatory',
-      showSource: 'source',
-      showMiscFeature: 'misc_feature',
-      showRepeatRegion: 'repeat_region',
-      showBedFeature: 'bed_feature',
-      showOther: 'other',
-    };
+    const filterMap = window.WorkspaceActions.filters;
     const keyToToolbarId = Object.fromEntries(Object.entries(filterMap).map(([id, key]) => [key, id]));
     const normalizedId =
       typeof filterIdOrKey === 'string' && filterIdOrKey.startsWith('sidebarShow')
@@ -1724,12 +1712,18 @@ class GenomeBrowser {
     const toolbarId = filterMap[normalizedId] ? normalizedId : keyToToolbarId[filterIdOrKey];
     if (!toolbarId) return false;
 
-    const filterKey = filterMap[toolbarId];
+    return this.applyFeatureFilters([toolbarId], checked);
+  }
+
+  applyFeatureFilters(toolbarIds, checked) {
     const value = Boolean(checked);
-    this.geneFilters[filterKey] = value;
-    this.featureVisibility[filterKey] = value; // Keep in sync
-    this.syncToolbarFeatureFilter(toolbarId, value);
-    this.syncSidebarFeatureFilter(toolbarId.replace(/^show/, 'sidebarShow'), value);
+    for (const toolbarId of toolbarIds) {
+      const key = window.WorkspaceActions.filters[toolbarId];
+      this.geneFilters[key] = value;
+      this.featureVisibility[key] = value;
+      this.syncToolbarFeatureFilter(toolbarId, value);
+      this.syncSidebarFeatureFilter(toolbarId.replace(/^show/, 'sidebarShow'), value);
+    }
     this.updateGeneDisplay();
     // Notify GenomeViewManager of filter change
     if (this.viewManager) {
@@ -1739,21 +1733,14 @@ class GenomeBrowser {
   }
 
   setupFeatureFilterListeners() {
-    const toolbarFilters = [
-      'showGenes',
-      'showCDS',
-      'showMRNA',
-      'showTRNA',
-      'showRRNA',
-      'showPromoter',
-      'showTerminator',
-      'showRegulatory',
-      'showSource',
-      'showMiscFeature',
-      'showRepeatRegion',
-      'showBedFeature',
-      'showOther',
-    ];
+    const toolbarFilters = Object.keys(window.WorkspaceActions.filters);
+    document.querySelectorAll('#featuresSection [data-feature-visibility]').forEach(button => {
+      button.addEventListener('click', () => {
+        const visible = button.dataset.featureVisibility === 'all';
+        if (this.plasmidView?.active) this.plasmidView.setFeatureVisibility(visible);
+        else this.applyFeatureFilters(toolbarFilters, visible);
+      });
+    });
 
     const sidebarFilters = toolbarFilters.map(id => id.replace(/^show/, 'sidebarShow'));
 
@@ -1810,6 +1797,8 @@ class GenomeBrowser {
 
     // Handle panel management
     ipcRenderer.on('show-panel', (event, panelId) => {
+      // The native Show Tracks Panel shortcut remains available while the map is open.
+      if (panelId === 'tracksSection' && this.plasmidView?.active) this.plasmidView.setOpen(false);
       this.uiManager.showPanel(panelId);
     });
 

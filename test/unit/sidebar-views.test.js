@@ -244,6 +244,12 @@ describe('UIManager sidebar views', () => {
     manager.closePanel('tracksSection');
     await flushObserver();
 
+    const tracks = document.getElementById('tracksSection');
+    tracks.hidden = true;
+    await flushObserver();
+    expect(document.querySelector('[data-view="display"] .sidebar-restore-chip')).toBeNull();
+    tracks.hidden = false;
+    await flushObserver();
     const chip = document.querySelector('[data-view="display"] .sidebar-restore-chip');
     expect(chip?.dataset.panel).toBe('tracksSection');
     expect(chip.textContent.trim()).toBe('Track Control');
