@@ -58,6 +58,18 @@ afterEach(() => {
 });
 
 describe('SettingsCenter structure', () => {
+  it('routes individual controls to their reorganized panels', () => {
+    center = mount();
+    for (const [query, id, paneId] of [
+      ['ChatBox model requests', 'enableLLMIntegration', 'ai.access'],
+      ['Deep Gene Research URL', 'deepGeneResearchUrl', 'tools.urls'],
+      ['Reverse wheel direction', 'invertWheelZoom', 'general.navigation'],
+      ['recent gene searches', 'enableAutoComplete', 'view.search'],
+    ]) {
+      expect(center.search(query).find(entry => entry.controlId === id)?.paneId).toBe(paneId);
+    }
+  });
+
   it('gives every panel a group and a host, and every host at least one panel', () => {
     const groups = SettingsCenter.GROUPS.map(group => group.id);
     const ids = new Set();

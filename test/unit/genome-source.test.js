@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rename, rm, symlink, utimes, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { isGenomeSource, readGenomeSource } from '../../src/main/genome-source.js';
+import { GenomeTextCache, isGenomeSource, readGenomeSource } from '../../src/main/genome-source.js';
 
 describe('genome source fingerprint', () => {
   it('recognizes nucleotide FASTA aliases and their gzip suffixes', () => {
@@ -69,4 +69,23 @@ describe('genome source fingerprint', () => {
       await rm(directory, { recursive: true, force: true });
     }
   });
+});
+
+it('reuses only unchanged text and evicts the least recently used source within budget', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'codexomics-cache-'));
+  try {
+    const textCache = new GenomeTextCache(1050);
+    const read = name => readGenomeSource(join(directory, name), { includeText: true, textCache });
+    for (const name of ['a', 'b', 'c']) await writeFile(join(directory, name), name);
+    const a = await read('a');
+    const b = await read('b');
+    expect(await read('a')).toBe(a);
+    await read('c');
+    expect(await read('b')).not.toBe(b);
+    await writeFile(join(directory, 'b'), 'changed');
+    expect((await read('b')).text).toBe('changed');
+    expect(textCache.bytes).toBeLessThanOrEqual(textCache.limit);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

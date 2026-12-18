@@ -98,17 +98,19 @@
     "appearance": "Appearance",
     "visualization": "Visualization",
     "navigation": "Navigation",
-    "features": "Features",
+    "features": "Sequence Features",
     "caching": "Caching",
     "security": "Security",
     "exportImport": "Export/Import",
     "about": "About",
-    "save": "Save Settings"
+    "save": "Save Settings",
+    "assistantAccess": "Assistant Access",
+    "toolUrls": "Service URLs"
   },
   "visualization": {
     "tracks": "Tracks",
     "maxGenes": "Maximum Genes to Display:",
-    "maxGenesHelp": "Limit gene display to improve performance",
+    "maxGenesHelp": "Dense tracks show a sample above this limit. Searches still use all features.",
     "defaultTrackHeight": "Default Track Height:",
     "compactHeight": "Compact (60px)",
     "normalHeight": "Normal (80px)",
@@ -123,7 +125,8 @@
     "moveTogetherHelp": "Every track slides with the mouse while you drag. When off, only the track you grab slides and the others jump to the new place on release.",
     "liveMovesAll": "Not used while Live-Render New Region While Dragging is on: live rendering always moves every track.",
     "dragSequence": "Update Sequence Panel While Dragging",
-    "dragSequenceHelp": "Redraw the bottom sequence panel during a drag. When off (default), it is redrawn once when you release. Works with either setting above."
+    "dragSequenceHelp": "Redraw the bottom sequence panel during a drag. When off (default), it is redrawn once when you release. Works with either setting above.",
+    "sampled": "Showing {{count}} of {{total}} features. Zoom in for detail."
   },
   "navigation": {
     "wheel": "Mouse Wheel Zoom",
@@ -142,19 +145,27 @@
     "fuzzy": "Enable Fuzzy Search",
     "fuzzyHelp": "Allow approximate matches in search",
     "autocomplete": "Enable Search Auto-complete",
-    "historySize": "Search History Size:"
+    "historySize": "Search History Size:",
+    "invertWheelZoom": "Reverse wheel direction",
+    "wheelZoomModifier": "Require Ctrl or ⌘ to zoom",
+    "wheelZoomFeedback": "Show zoom position and range",
+    "enableFuzzySearch": "Allow one typo in advanced gene names (4+ characters)",
+    "enableAutoComplete": "Suggest recent gene searches",
+    "disabled": "Model requests are disabled in Settings → Assistant Access.",
+    "invalidRange": "Use a whole number within the allowed range. Minimum cannot exceed maximum.",
+    "partialHelp": "Match part of a gene name or annotation field"
   },
   "features": {
     "sequence": "Sequence Features",
-    "gc": "Enable GC Content Analysis",
-    "translation": "Enable Protein Translation",
+    "gc": "Allow the GC content track",
+    "translation": "Allow protein rows in the sequence panel",
     "operon": "Enable Operon Prediction",
     "operonHelp": "Automatically predict and group genes into operons",
     "ai": "AI Features",
-    "llm": "Enable LLM Integration",
-    "llmHelp": "Allow AI assistance for genomic analysis",
-    "suggestions": "Enable Contextual Suggestions",
-    "suggestionsHelp": "Show relevant suggestions based on current context",
+    "llm": "Allow ChatBox model requests",
+    "llmHelp": "Applies to new ChatBox turns, including agent requests.",
+    "suggestions": "Show ChatBox welcome examples",
+    "suggestionsHelp": "Display example prompts when starting a chat.",
     "external": "External Tools",
     "dgr": "Deep Gene Research URL:",
     "dgrHelp": "URL for the Deep Gene Research web interface",
@@ -165,7 +176,7 @@
   },
   "system": {
     "cacheEnabled": "Enable File Caching",
-    "cacheHelp": "Cache processed files for faster loading",
+    "cacheHelp": "Reuse unchanged genome file text in memory in this window.",
     "cacheSize": "Cache Size Limit (MB):",
     "clearCache": "Clear Cache",
     "protection": "Runtime Protection",
@@ -275,15 +286,19 @@
       },
       "navigation": {
         "title": "Navigation",
-        "description": "Mouse wheel zoom and how the search box behaves."
+        "description": "Wheel direction, shortcuts, sensitivity and zoom limits."
       },
       "features": {
-        "title": "Features",
-        "description": "Sequence analysis, AI integration and shortcuts to external tools."
+        "title": "Sequence Features",
+        "description": "GC track, protein rows and operon prediction."
       },
       "tabs": {
         "title": "Tabs",
         "description": "Genome tab appearance, the position indicator and the tab cache."
+      },
+      "views": {
+        "title": "Views",
+        "description": "View appearance, position indicator and cache."
       }
     },
     "view": {
@@ -328,6 +343,10 @@
       "literature": {
         "title": "Literature",
         "description": "How citations from literature searches are listed."
+      },
+      "access": {
+        "title": "Assistant Access",
+        "description": "ChatBox requests and welcome suggestions."
       }
     },
     "tools": {
@@ -342,6 +361,10 @@
       "plugins": {
         "title": "Plugins",
         "description": "Installed plugins, plugin sources and plugin options."
+      },
+      "urls": {
+        "title": "Service URLs",
+        "description": "Web addresses for built-in research tools."
       }
     },
     "system": {

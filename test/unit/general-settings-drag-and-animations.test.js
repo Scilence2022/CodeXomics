@@ -137,3 +137,44 @@ describe('Enable Animations', () => {
     expect(rule).toContain(':not(.spinner)');
   });
 });
+
+describe('Live interface and wheel preferences', () => {
+  it('restores wheel preferences and disables their controls together', () => {
+    const configureWheelZoom = vi.fn();
+    window.genomeBrowser = { navigationManager: { configureWheelZoom } };
+    const manager = mountGeneralSettings({ invertWheelZoom: true, wheelZoomModifier: true, wheelZoomFeedback: false });
+    manager.applySettings();
+    expect(configureWheelZoom).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inverted: true,
+        requireModifier: true,
+        feedback: false,
+      })
+    );
+    toggle('enableWheelZoom', false);
+    expect(document.getElementById('wheelZoomSensitivity').disabled).toBe(true);
+    toggle('enableWheelZoom', true);
+    expect(document.getElementById('invertWheelZoom').checked).toBe(true);
+  });
+
+  it('rejects crossed limits and empty values without overwriting preferences', () => {
+    const manager = mountGeneralSettings({ wheelZoomMaxRange: 2000 });
+    manager.showNotification = vi.fn();
+    const input = document.getElementById('wheelZoomMinRange');
+    for (const value of ['3000', '']) {
+      input.value = value;
+      input.dispatchEvent(new Event('change'));
+      expect(input.value).toBe('100');
+    }
+    expect(manager.configManager.set).not.toHaveBeenCalled();
+  });
+
+  it('can hide the genome welcome screen independently of chat examples', () => {
+    mountGeneralSettings();
+    toggle('showWelcomeScreen', false);
+    expect(document.body.classList.contains('hide-genome-welcome')).toBe(true);
+    expect(document.body.classList.contains('hide-chat-examples')).toBe(false);
+    toggle('enableContextualSuggestions', false);
+    expect(document.body.classList.contains('hide-chat-examples')).toBe(true);
+  });
+});

@@ -24,6 +24,8 @@ describe('General Settings tab layout', () => {
       'toolbar',
       'navigation',
       'features',
+      'assistantAccess',
+      'toolUrls',
       'caching',
       'security',
       'export',
@@ -57,10 +59,14 @@ describe('General Settings tab layout', () => {
     }
   });
 
-  it('groups wheel zoom and search under Navigation, and interface motion under Appearance', () => {
-    expect(sectionsOf('navigation-tab')).toEqual(['Mouse Wheel Zoom', 'Search']);
+  it('separates navigation, search, sequence, assistant and service preferences', () => {
+    expect(sectionsOf('navigation-tab')).toEqual(['Mouse Wheel Zoom']);
     expect(tabOf('enableWheelZoom')).toBe('navigation-tab');
-    expect(tabOf('searchHistorySize')).toBe('navigation-tab');
+    expect(doc.querySelector('#searchHistorySize')).toBeNull();
+    expect(doc.querySelector('#searchSettingsModal #enableFuzzySearch')).toBeTruthy();
+    expect(tabOf('enableGCContent')).toBe('features-tab');
+    expect(tabOf('enableLLMIntegration')).toBe('assistantAccess-tab');
+    expect(tabOf('deepGeneResearchUrl')).toBe('toolUrls-tab');
     expect(tabOf('enableAnimations')).toBe('appearance-tab');
     expect(tabOf('compactMode')).toBe('appearance-tab');
   });

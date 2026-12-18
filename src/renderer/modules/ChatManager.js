@@ -3907,6 +3907,12 @@ class ChatManager {
   }
 
   async sendToLLM(message, options = {}) {
+    if (window.generalSettingsManager?.settings?.enableLLMIntegration === false) {
+      throw new Error(
+        window.i18nManager?.t('settings:navigation.disabled') ||
+          'Model requests are disabled in Settings → Assistant Access.'
+      );
+    }
     const activity = this.benchmarkAutomationActive ? null : this.app?.activityLog;
     const turn = { action: 'turn' };
     // Set up the AbortController. The loop keeps its own reference so its

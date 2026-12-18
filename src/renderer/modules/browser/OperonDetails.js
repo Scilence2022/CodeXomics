@@ -29,6 +29,8 @@ class OperonDetails {
       return browser.mappedOperons;
     }
 
+    if (globalThis.generalSettingsManager?.settings?.enableOperonPrediction === false) return [];
+
     // Fall back to simple operon detection based on gene proximity and strand
     const operons = [];
     const genes = annotations

@@ -31,7 +31,41 @@ function genomeSourceChanged() {
   );
 }
 
-async function readGenomeSource(filePath, { includeText = false, gzip = /\.gz$/i.test(filePath) } = {}) {
+// One per renderer. Only decoded text is budgeted here, never the fingerprint index.
+class GenomeTextCache {
+  constructor(limit) {
+    this.limit = limit;
+    this.bytes = 0;
+    this.entries = new Map();
+  }
+
+  get(key, version) {
+    const hit = this.entries.get(key);
+    if (hit?.source.version !== version) return;
+    this.entries.delete(key);
+    this.entries.set(key, hit);
+    return hit.source;
+  }
+
+  set(key, source) {
+    const bytes = source.text.length * 2 + 512;
+    this.remove(key);
+    if (bytes > this.limit) return;
+    while (this.bytes + bytes > this.limit) this.remove(this.entries.keys().next().value);
+    this.entries.set(key, { source, bytes });
+    this.bytes += bytes;
+  }
+
+  remove(key) {
+    this.bytes -= this.entries.get(key)?.bytes || 0;
+    this.entries.delete(key);
+  }
+}
+
+async function readGenomeSource(
+  filePath,
+  { includeText = false, textCache = null, gzip = /\.gz$/i.test(filePath) } = {}
+) {
   const canonicalPath = await fs.realpath(filePath);
   const key = JSON.stringify([canonicalPath, gzip]);
   const stats = await fs.stat(canonicalPath, { bigint: true });
@@ -39,6 +73,8 @@ async function readGenomeSource(filePath, { includeText = false, gzip = /\.gz$/i
     throw new Error('Genome source must be a regular file no larger than 500 MiB');
   }
   const version = statVersion(stats);
+  const hit = includeText && textCache?.get(key, version);
+  if (hit) return hit;
   const cached = fingerprints.get(key);
   if (!includeText && cached?.version === version) return cached;
 
@@ -79,10 +115,12 @@ async function readGenomeSource(filePath, { includeText = false, gzip = /\.gz$/i
 
     if (!decoder) return identity;
     chunks.push(decoder.decode());
-    return { ...identity, text: chunks.join('') };
+    const source = { ...identity, text: chunks.join('') };
+    textCache?.set(key, source);
+    return source;
   } finally {
     await handle.close();
   }
 }
 
-module.exports = { genomeSourceId, isGenomeSource, readGenomeSource, genomeSourceChanged };
+module.exports = { GenomeTextCache, genomeSourceId, isGenomeSource, readGenomeSource, genomeSourceChanged };
