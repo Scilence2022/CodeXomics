@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtemp, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -11,6 +11,25 @@ describe('genome source fingerprint', () => {
     expect(isGenomeSource('/data/reference.FNA.GZ')).toBe(true);
     expect(isGenomeSource('/data/reference.fna.gz.tmp')).toBe(false);
     expect(isGenomeSource('/data/reference.vcf.gz')).toBe(false);
+  });
+
+  it('identifies canonical files independently of their name and content', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'codexomics-source-'));
+    try {
+      const file = join(directory, 'fixture.fa');
+      const copy = join(directory, 'other', 'fixture.fa');
+      const alias = join(directory, 'alias.fa');
+      await mkdir(join(directory, 'other'));
+      await writeFile(file, 'fixture');
+      await writeFile(copy, 'fixture');
+      await symlink(file, alias);
+      const original = await readGenomeSource(file);
+      expect(original.genomeId).toMatch(/^source_[a-f0-9]{64}$/);
+      expect((await readGenomeSource(alias)).genomeId).toBe(original.genomeId);
+      expect((await readGenomeSource(copy)).genomeId).not.toBe(original.genomeId);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   it('shares the decoded content identity across plain and recompressed sources', async () => {
@@ -44,6 +63,7 @@ describe('genome source fingerprint', () => {
       await utimes(pending, time, time);
       await rename(pending, file);
       const changed = await readGenomeSource(file);
+      expect(changed.genomeId).toBe(original.genomeId);
       expect(changed.sha256).not.toBe(original.sha256);
     } finally {
       await rm(directory, { recursive: true, force: true });

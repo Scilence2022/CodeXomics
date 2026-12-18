@@ -40,6 +40,12 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     );
     await fs.writeFile(fixture, '>fixture\nACGT\n');
     let view = await launch();
+    await view.waitForFunction(() => window.genomeBrowser.chatManager.workspaceWindows?.some(tab => tab.genomeId));
+    const original = await view.evaluate(() => {
+      const cm = window.genomeBrowser.chatManager;
+      return cm.setWorkspaceScope({ mode: 'selected', windowIds: [cm.workspaceActiveWindowId] }).bindings[0];
+    });
+    expect(original.sourceSha256).toMatch(/^[a-f0-9]{64}$/);
     await view.evaluate(async () => {
       const cm = window.genomeBrowser.chatManager;
       document.querySelector('#contextModeToggle').click();
@@ -73,6 +79,11 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     app = null;
 
     view = await launch();
+    await view.waitForFunction(() => window.genomeBrowser.chatManager.getWorkspaceScope().unresolvedCount === 0);
+    const rebound = await view.evaluate(() => window.genomeBrowser.chatManager.getWorkspaceScope());
+    expect(rebound.windowIds).toEqual([rebound.activeWindowId]);
+    expect(rebound.activeWindowId).not.toBe(original.windowId);
+    expect(rebound.windows[0].genomeId).toBe(original.genomeId);
     const panel = view.locator('#chatMessages .thinking-process');
     await expect(panel).toHaveCount(1);
     await expect(panel.locator('.activity-round')).toHaveCount(3);
@@ -126,6 +137,7 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     expect(conversations).toHaveLength(2);
     expect(conversations.flat()).toContain('Both checks are complete.');
 
+    const originalView = app.windows().find(page => new URL(page.url()).pathname.endsWith('/renderer/index.html'));
     const otherOpened = app.waitForEvent('window', page =>
       new URL(page.url()).pathname.endsWith('/renderer/workspace-chat.html')
     );
@@ -154,6 +166,110 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});
     expect(saved.chat.history.map(message => message.message)).toEqual(['Other window']);
     const primary = await view.evaluate(async () => (await window.electronAPI.loadConfigData()).config.chat);
     expect(primary.history.at(-1).message).toBe('Second conversation');
+
+    // The sessions drawer must replace the model's history as well as the DOM.
+    await view.evaluate(() => window.workspaceChatHost.openSessionsDrawer());
+    await view
+      .locator('.workspace-session-card')
+      .filter({ hasText: 'Check the current state' })
+      .evaluate(card => card.click());
+    await expect(view.locator('#workspaceSessionsDrawer')).not.toHaveClass(/open/);
+    const restored = await view.evaluate(async () => {
+      const host = window.workspaceChatHost;
+      const cm = host.chatManager;
+      cm.buildSystemMessage = async () => 'System';
+      const messages = await cm.buildConversationHistory('Follow up on the original session');
+      return {
+        messages,
+        scope: cm.configManager.getChatHistory()[0].scope,
+        sessionId: host.currentSessionId,
+      };
+    });
+    expect(restored.sessionId).not.toBe(primary.workspaceSessionId);
+    expect(restored.scope.mode).toBe('selected');
+    expect(restored.scope.bindings).toEqual([original]);
+    expect(restored.scope.windowIds).toHaveLength(1);
+    expect(restored.messages.filter(msg => msg.role === 'tool').map(msg => msg.tool_call_id)).toEqual([
+      'call_1',
+      'call_2',
+    ]);
+    expect(JSON.stringify(restored.messages)).not.toContain('Second conversation');
+    await expect(view.locator('#chatMessages')).toContainText('Both checks are complete.');
+    await expect(view.locator('#chatMessages')).not.toContainText('Second conversation');
+    // Three rounds in the first turn and one in the follow-up.
+    await expect(view.locator('#chatMessages .activity-round')).toHaveCount(4);
+
+    // Dispatch through real IPC with another genome window open.
+    const scoped = await view.evaluate(async () => {
+      const cm = window.workspaceChatHost.chatManager;
+      const target = await cm.captureTurnWorkspaceTarget();
+      cm.activeTurnTarget = target;
+      try {
+        const result = await cm.runOnTabs({ tool: 'get_current_state' });
+        const otherId = target.windows.find(tab => tab.windowId !== target.activeWindowId).windowId;
+        const denied = await cm.runOnTabs({ tool: 'get_current_state', windowIds: [otherId] });
+        return { count: result.tabCount, succeeded: result.succeeded, denied: denied.success };
+      } finally {
+        await window.ipcRenderer.invoke('workspace-chat:end-turn', target.turnId);
+        cm.activeTurnTarget = null;
+      }
+    });
+    expect(scoped).toEqual({ count: 1, succeeded: 1, denied: false });
+
+    // A new revision at the same path invalidates both a pinned turn and the saved selection.
+    const pin = await view.evaluate(() => window.workspaceChatHost.chatManager.captureTurnWorkspaceTarget());
+    await fs.writeFile(fixture, '>fixture\nTGCA\n');
+    const reloaded = await originalView.evaluate(file => window.genomeBrowser.fileManager.loadFile(file), fixture);
+    expect(reloaded.success).toBe(true);
+    await expect(view.locator('#workspaceScopeHint')).toContainText('Selection unavailable');
+    const stale = await view.evaluate(
+      target =>
+        window.ipcRenderer.invoke('workspace-chat:execute-tool', {
+          toolName: 'get_current_state',
+          windowId: target.targetIds[0],
+          turnId: target.turnId,
+        }),
+      pin
+    );
+    expect(stale.error).toMatch(/Genome changed/);
+    await expect(
+      view.evaluate(() => window.workspaceChatHost.chatManager.captureTurnWorkspaceTarget())
+    ).rejects.toThrow(/scope unavailable/);
+
+    // Two live ChatBoxes can resume one conversation. Concurrent continuations
+    // retain both transcripts, and queued saves follow the ID of the copy.
+    const resume = (page, id) => page.evaluate(id => window.workspaceChatHost.loadSession(id), id);
+    await resume(other, restored.sessionId);
+    await expect(other.locator('#chatMessages')).toContainText('Both checks are complete.');
+    const append = (page, text) =>
+      page.evaluate(async text => {
+        const host = window.workspaceChatHost;
+        host.configManager.addChatMessage(text, 'user');
+        const first = host.flushSessionSave();
+        host.configManager.addChatMessage(text + ' reply', 'assistant');
+        await Promise.all([first, host.flushSessionSave()]);
+        await host.configManager.writeChatCheckpoint();
+        return host.currentSessionId;
+      }, text);
+    expect(await append(view, 'Primary edit')).toBe(restored.sessionId);
+    await expect(other.locator('#workspaceChatToastHost')).toContainText('Chat changed elsewhere');
+    const copyId = await append(other, 'Independent edit');
+    expect(copyId).not.toBe(restored.sessionId);
+    await resume(view, copyId);
+    await expect(view.locator('#chatMessages')).toContainText('Independent edit reply');
+    await expect(view.locator('#chatMessages')).not.toContainText('Primary edit');
+    await resume(view, restored.sessionId);
+    await expect(view.locator('#chatMessages')).toContainText('Primary edit reply');
+    await expect(view.locator('#chatMessages')).not.toContainText('Independent edit');
+    await view.evaluate(() => window.workspaceChatHost.configManager.writeChatCheckpoint());
+    await resume(other, restored.sessionId);
+    expect(await append(other, 'Remote follow-up')).toBe(restored.sessionId);
+    await app.close();
+    app = null;
+    view = await launch();
+    await expect(view.locator('#chatMessages')).toContainText('Remote follow-up reply');
+    await expect(view.locator('#chatMessages')).not.toContainText('Independent edit');
+    await expect(view.locator('#workspaceScopeHint')).toContainText('Selection unavailable');
   } finally {
     await app?.close();
     await fs.rm(profile, { recursive: true, force: true });

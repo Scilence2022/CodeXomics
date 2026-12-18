@@ -1,4 +1,4 @@
-/* global ConfigManager, I18nManager, ChatManager, ChatModelSelector */
+/* global WorkspaceProjectPicker, WorkspaceConversation, ConfigManager, I18nManager, ChatManager, ChatModelSelector */
 /**
  * WorkspaceChatHost - Bootstraps the Workspace-level docked ChatBox sidebar.
  *
@@ -17,8 +17,8 @@ class WorkspaceChatHost {
     this.chatManager = null;
     this.chatModelSelector = null;
     this.workspaceApp = null;
-    this.currentSessionId = null;
-    this.sessionMessages = [];
+    this.conversation = null;
+    this._sessionRevision = 0;
     this._saveSessionTimer = null;
     this.isDetached = false;
     this._state = {
@@ -90,6 +90,8 @@ class WorkspaceChatHost {
       await this.configManager.waitForInit();
     }
 
+    // Resolve the conversation before ChatManager renders or replays its history.
+    await WorkspaceConversation.restore(this.configManager, this.ipc).catch(error => this.reportSaveError(error));
     window.configManager = this.configManager;
 
     if (typeof I18nManager !== 'undefined' && !window.i18nManager) {
@@ -120,11 +122,15 @@ class WorkspaceChatHost {
 
     this.mountScopeBar();
     this.mountBenchmarkDisplay();
+    this.projectPicker = new WorkspaceProjectPicker(this);
     this.wireWorkspaceControls();
     this.wireEditCommandScoping();
     this.wireSessionPersistence();
     this.wireIpcListeners();
     await this.refreshWorkspaceState();
+    if (this.configManager.config.chat.pendingCheckpointId) {
+      this.saveCurrentSession().catch(error => this.reportSaveError(error));
+    }
 
     if (this.chatManager.chatSettingsReady) {
       this.chatManager.chatSettingsReady.catch(err => {
@@ -368,6 +374,7 @@ class WorkspaceChatHost {
     scopeBar.id = 'workspaceScopeBar';
     scopeBar.className = 'workspace-scope-bar';
     scopeBar.innerHTML = `
+      <div id="workspaceChatProjects" hidden></div>
       <div class="workspace-scope-header">
         <span class="workspace-scope-label">
           <i class="fas fa-dna" aria-hidden="true"></i>
@@ -383,6 +390,10 @@ class WorkspaceChatHost {
         </button>
       </div>
       <div class="workspace-scope-pills" id="workspaceScopePills"></div>
+      <div class="workspace-scope-actions">
+        <button type="button" id="loadHeadlessGenomeBtn"></button>
+        <button type="button" id="saveGenomeSummary" hidden></button>
+      </div>
       <div class="workspace-scope-hint" id="workspaceScopeHint"></div>
     `;
 
@@ -392,6 +403,7 @@ class WorkspaceChatHost {
       btn.addEventListener('click', () => {
         const mode = btn.dataset.scopeMode;
         const currentScope = this.chatManager.getWorkspaceScope();
+        if (mode === currentScope.mode) return;
         let nextWindowIds = currentScope.windowIds;
         if (mode === 'selected' && (!nextWindowIds || nextWindowIds.length === 0)) {
           // Pre-select the currently active genome (or all if 2+) for immediate clarity.
@@ -400,13 +412,124 @@ class WorkspaceChatHost {
         }
         this.chatManager.setWorkspaceScope({ mode, windowIds: nextWindowIds });
         this.renderScopeBar();
-        this.scheduleSessionSave();
+        this.configManager.saveChatCheckpoint();
       });
     });
 
+    document.getElementById('loadHeadlessGenomeBtn')?.addEventListener('click', () => this.loadHeadlessGenomes());
+    document.getElementById('saveGenomeSummary').addEventListener('click', () => this.captureGenomeSummary());
     document.getElementById('workspaceScopeRefreshBtn')?.addEventListener('click', () => {
       this.refreshWorkspaceState();
     });
+  }
+
+  async loadHeadlessGenomes() {
+    if (this._loadingHeadless || !this.ipc?.invoke) return;
+    this._loadingHeadless = true;
+    this.renderScopeBar();
+    try {
+      const response = await this.ipc.invoke('workspace-chat:load-headless-genomes');
+      if (response?.canceled) return;
+      if (response?.errors?.length) {
+        const msg = response.errors.map(e => `${e.file}: ${e.error}`).join('; ');
+        this.showToast(msg, 'warning');
+      }
+      if (response?.datasets?.length) {
+        await this.refreshWorkspaceState();
+        const scope = this.chatManager.getWorkspaceScope();
+        const addedIds = response.datasets.map(d => d.windowId);
+        if (scope.mode === 'selected') {
+          const next = new Set([...(scope.windowIds || []), ...addedIds]);
+          this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [...next] });
+          this.configManager.saveChatCheckpoint();
+        } else if (scope.mode === 'active') {
+          const baseIds = scope.activeWindowId ? [scope.activeWindowId] : [];
+          this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [...new Set([...baseIds, ...addedIds])] });
+          this.configManager.saveChatCheckpoint();
+        }
+        this.renderScopeBar();
+      } else if (!response?.success && response?.error) {
+        this.showToast(response.error, 'warning');
+      }
+    } catch (error) {
+      this.showToast(error.message, 'warning');
+    } finally {
+      this._loadingHeadless = false;
+      this.renderScopeBar();
+    }
+  }
+
+  async unloadHeadlessGenome(id) {
+    if (!this.canChangeSession() || !this.ipc?.invoke) return;
+    try {
+      const response = await this.ipc.invoke('workspace-chat:unload-headless-genome', id);
+      if (!response?.success) return;
+      const scope = this.chatManager.getWorkspaceScope();
+      if (scope.mode === 'selected' && scope.windowIds?.includes(id)) {
+        const remaining = scope.windowIds.filter(wid => wid !== id);
+        if (remaining.length > 0) {
+          this.chatManager.setWorkspaceScope({
+            mode: 'selected',
+            windowIds: remaining,
+            bindings: scope.bindings?.filter(b => b.windowId !== id),
+          });
+        } else {
+          this.chatManager.setWorkspaceScope({ mode: 'active', windowIds: [] });
+        }
+        this.configManager.saveChatCheckpoint();
+      }
+      await this.refreshWorkspaceState();
+    } catch (error) {
+      this.showToast(error.message, 'warning');
+    }
+  }
+
+  async captureGenomeSummary() {
+    if (this._capturingSummary || !this.canChangeSession()) return;
+    const scope = this.chatManager.getWorkspaceScope();
+    const active = scope.windows.find(tab => tab.windowId === scope.activeWindowId);
+    if (!active?.genomeId || scope.mode !== 'active' || this.configManager.config.chat.genomeSummaries?.length >= 8)
+      return;
+    const revision = this._sessionRevision;
+    const previousScope = this.chatManager.workspaceScope;
+    this._capturingSummary = true;
+    this.renderScopeBar();
+    try {
+      const response = await this.ipc.invoke('workspace-chat:capture-summary', active);
+      if (!response?.success) throw new Error(response?.error || 'Could not save genome summary.');
+      if (
+        this._sessionRevision !== revision ||
+        previousScope !== this.chatManager.workspaceScope ||
+        active.windowId !== this.chatManager.workspaceActiveWindowId ||
+        !this.canChangeSession()
+      )
+        return;
+      const chat = this.configManager.config.chat;
+      chat.genomeSummaries = [...(chat.genomeSummaries || []), response.summary];
+      this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [response.summary.windowId] });
+      this.configManager.saveChatCheckpoint();
+      await this.flushSessionSave();
+    } catch (error) {
+      this.showToast(error.message, 'warning');
+    } finally {
+      this._capturingSummary = false;
+      this.renderScopeBar();
+    }
+  }
+
+  removeGenomeSummary(id) {
+    if (!this.canChangeSession()) return;
+    const chat = this.configManager.config.chat;
+    chat.genomeSummaries = chat.genomeSummaries.filter(summary => summary.windowId !== id);
+    const scope = this.chatManager.getWorkspaceScope();
+    this.chatManager.setWorkspaceScope({
+      mode: 'selected',
+      windowIds: scope.windowIds,
+      bindings: scope.bindings.filter(binding => binding.windowId !== id),
+    });
+    this.configManager.saveChatCheckpoint();
+    this.flushSessionSave().catch(error => this.reportSaveError(error));
+    this.renderScopeBar();
   }
 
   renderScopeBar() {
@@ -415,9 +538,30 @@ class WorkspaceChatHost {
     const hintEl = document.getElementById('workspaceScopeHint');
     if (!scopeBar || !pillsContainer || !hintEl || !this.chatManager) return;
 
+    const badge = document.getElementById('workspaceChatProjects');
+    const names = this.projectPicker?.names(this.conversation?.projects);
+    badge.hidden = !names;
+    badge.textContent = names ? `${this.projectPicker.copy('Projects')} · ${names}` : '';
+    badge.title = badge.textContent;
     const scope = this.chatManager.getWorkspaceScope();
     const windows = Array.isArray(scope.windows) ? scope.windows : [];
     const activeWindowId = scope.activeWindowId || null;
+    const loadHeadless = document.getElementById('loadHeadlessGenomeBtn');
+    if (loadHeadless) {
+      const headlessCount = windows.filter(tab => tab.headlessGenome).length;
+      loadHeadless.disabled = Boolean(this._loadingHeadless);
+      loadHeadless.textContent =
+        this.projectPicker.copy('+ Load background genome') + (headlessCount ? ` (${headlessCount})` : '');
+      loadHeadless.title = this.projectPicker.copy(
+        'Load FASTA or GenBank files for read-only sequence and annotation queries without opening a tab.'
+      );
+    }
+    const save = document.getElementById('saveGenomeSummary');
+    const count = this.configManager.config.chat.genomeSummaries?.length || 0;
+    save.hidden = scope.mode !== 'active' || !windows.some(tab => tab.windowId === activeWindowId && tab.genomeId);
+    save.disabled = this._capturingSummary || count >= 8;
+    save.textContent = this.projectPicker.copy('Save and use read-only summary') + ` (${count}/8)`;
+    save.title = this.projectPicker.copy('Keep statistics and chromosome lengths in this chat after closing the tab.');
 
     scopeBar.querySelectorAll('.workspace-scope-mode-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.scopeMode === scope.mode);
@@ -430,7 +574,7 @@ class WorkspaceChatHost {
       empty.className = 'workspace-scope-empty';
       empty.textContent = 'No open genome tabs';
       pillsContainer.appendChild(empty);
-      hintEl.textContent = '';
+      hintEl.textContent = scope.unresolvedCount ? 'Selection unavailable. Reopen the selected files.' : '';
       return;
     }
 
@@ -465,12 +609,28 @@ class WorkspaceChatHost {
 
       const nameSpan = document.createElement('span');
       nameSpan.className = 'workspace-genome-pill-name';
-      nameSpan.textContent = displayName;
+      const duplicate = windows.some(
+        other => other !== win && !other.savedSummary && !other.headlessGenome && other.genomeName === displayName
+      );
+      nameSpan.textContent = duplicate ? `${displayName} (${win.windowId})` : displayName;
+      if (win.savedSummary) {
+        const label = `${this.projectPicker.copy('Summary')} · ${displayName} · ${new Date(win.capturedAt).toLocaleString()}`;
+        nameSpan.textContent = label;
+        pill.title = label;
+        pill.classList.add('saved-summary');
+      } else if (win.headlessGenome) {
+        const label = `${this.projectPicker.copy('Background')} · ${displayName}`;
+        nameSpan.textContent = label;
+        pill.title = `${label} (${win.format || 'genome'}, ${win.chromosomeCount || 0} chr, ${win.totalFeatures || 0} features)`;
+        pill.classList.add('headless-genome');
+      }
       pill.appendChild(nameSpan);
 
       pill.addEventListener('click', async () => {
         if (scope.mode === 'selected') {
-          const next = new Set(this.chatManager.getWorkspaceScope().windowIds);
+          // An explicit selection change discards unresolved IDs from a restored session.
+          const live = new Set(windows.map(tab => tab.windowId));
+          const next = new Set(this.chatManager.getWorkspaceScope().windowIds.filter(id => live.has(id)));
           if (next.has(win.windowId)) {
             if (next.size > 1) next.delete(win.windowId);
           } else {
@@ -478,7 +638,11 @@ class WorkspaceChatHost {
           }
           this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [...next] });
           this.renderScopeBar();
-          this.scheduleSessionSave();
+          this.configManager.saveChatCheckpoint();
+        } else if (win.headlessGenome) {
+          this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [win.windowId] });
+          this.renderScopeBar();
+          this.configManager.saveChatCheckpoint();
         } else {
           try {
             await this.ipc?.invoke?.('focus-genome-window', win.windowId);
@@ -489,7 +653,23 @@ class WorkspaceChatHost {
         }
       });
 
-      pillsContainer.appendChild(pill);
+      if (win.savedSummary || win.headlessGenome) {
+        const group = document.createElement('span');
+        group.className = win.savedSummary ? 'workspace-summary-group' : 'workspace-headless-group';
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = '×';
+        remove.title =
+          this.projectPicker.copy(win.savedSummary ? 'Remove saved summary' : 'Unload background genome') +
+          ' · ' +
+          displayName;
+        remove.setAttribute('aria-label', remove.title);
+        remove.addEventListener('click', () =>
+          win.savedSummary ? this.removeGenomeSummary(win.windowId) : this.unloadHeadlessGenome(win.windowId)
+        );
+        group.append(pill, remove);
+        pillsContainer.appendChild(group);
+      } else pillsContainer.appendChild(pill);
     }
 
     if (scope.mode === 'active') {
@@ -502,7 +682,18 @@ class WorkspaceChatHost {
     } else if (scope.mode === 'all') {
       hintEl.innerHTML = `<span><strong>${windows.length} genome(s)</strong> in scope · cross-genome fan-out active</span>`;
     } else {
+      if (scope.unresolvedCount || !inScopeCount || inScopeCount !== selectedSet.size) {
+        hintEl.textContent = scope.unresolvedCount
+          ? `Selection unavailable. ${scope.unresolvedCount} missing, changed or ambiguous. Reselect tabs to continue.`
+          : 'Selection unavailable. Choose open genome tabs to continue.';
+        return;
+      }
       hintEl.innerHTML = `<span><strong>${inScopeCount} of ${windows.length}</strong> genome(s) selected</span>`;
+      if (windows.some(tab => tab.savedSummary && selectedSet.has(tab.windowId))) {
+        hintEl.append(this.projectPicker.copy('Saved summaries are read-only. No sequence or live view.'));
+      } else if (windows.some(tab => tab.headlessGenome && selectedSet.has(tab.windowId))) {
+        hintEl.append(this.projectPicker.copy('Background genomes are read-only without a live tab.'));
+      }
     }
   }
 
@@ -658,16 +849,7 @@ class WorkspaceChatHost {
       const cloned = historyBtn.cloneNode(true);
       historyBtn.replaceWith(cloned);
       cloned.addEventListener('click', () => {
-        this.openSessionsDrawer();
-      });
-    }
-
-    // Intercept New Chat to start a fresh workspace session
-    const newChatBtn = document.getElementById('newChatBtn');
-    if (newChatBtn) {
-      newChatBtn.addEventListener('click', () => {
-        this.currentSessionId = null;
-        this.sessionMessages = [];
+        this.openSessionsDrawer().catch(error => this.reportSaveError(error));
       });
     }
 
@@ -676,62 +858,110 @@ class WorkspaceChatHost {
       this.closeSessionsDrawer();
     });
     document.getElementById('newSessionFromDrawerBtn')?.addEventListener('click', () => {
-      this.currentSessionId = null;
-      this.sessionMessages = [];
-      this.chatManager?.startNewChat?.();
-      this.closeSessionsDrawer();
+      this.projectPicker.startChat();
     });
     document.getElementById('clearAllSessionsBtn')?.addEventListener('click', async () => {
-      await this.ipc?.invoke?.('workspace-chat:sessions:clear');
-      this.currentSessionId = null;
-      await this.renderSessionsList();
+      if (this.projectPicker.projectId || !this.canChangeSession()) return;
+      try {
+        await this.flushSessionSave();
+        const revision = this._sessionRevision;
+        const result = await this.ipc.invoke('workspace-chat:sessions:clear');
+        if (result?.cleared && revision === this._sessionRevision) this.resetSession();
+        await this.renderSessionsList();
+      } catch (error) {
+        this.reportSaveError(error);
+      }
     });
+  }
+
+  get currentSessionId() {
+    return this.conversation?.id || null;
+  }
+
+  detachConversation() {
+    this.conversation = null;
+    WorkspaceConversation.detach(this.configManager.config.chat);
+    this.chatManager?.setWorkspaceScope({ mode: 'active', windowIds: [] });
+    if (this.chatManager) this.renderScopeBar();
   }
 
   wireSessionPersistence() {
-    if (!this.chatManager) return;
-    if (typeof this.chatManager.addMessageToChat === 'function') {
-      const originalAddMessageToChat = this.chatManager.addMessageToChat.bind(this.chatManager);
-      this.chatManager.addMessageToChat = (message, sender, isError = false) => {
-        const result = originalAddMessageToChat(message, sender, isError);
-        if (typeof message === 'string' && message !== '--- CONVERSATION_SEPARATOR ---') {
-          this.sessionMessages.push({
-            sender: sender || 'assistant',
-            message,
-            timestamp: new Date().toISOString(),
-            ...(isError ? { type: 'error' } : {}),
-          });
-          this.scheduleSessionSave();
-        }
-        return result;
-      };
+    const checkpoint = this.configManager.config.chat;
+    if (checkpoint.workspaceSessionId) {
+      this.conversation = new WorkspaceConversation(
+        checkpoint.workspaceSessionId,
+        checkpoint.sessionRevision,
+        checkpoint.workspaceProjects
+      );
     }
-    if (typeof this.chatManager.startNewChat === 'function') {
-      const originalStartNewChat = this.chatManager.startNewChat.bind(this.chatManager);
-      this.chatManager.startNewChat = (...args) => {
-        this.currentSessionId = null;
-        this.sessionMessages = [];
-        return originalStartNewChat(...args);
-      };
-    }
+    if (checkpoint.workspaceScope) this.chatManager.setWorkspaceScope(checkpoint.workspaceScope);
+    // Use the same records that ConversationTranscriptService replays, including
+    // tool rounds and activity added after the original user message.
+    this.configManager.onChatCheckpoint = () => this.scheduleSessionSave();
+    this.workspaceApp.onChatTurnComplete = () => {
+      this.flushSessionSave().catch(error => this.reportSaveError(error));
+    };
+    this.workspaceApp.beforeNewChat = () => {
+      if (!this.canChangeSession()) return false;
+      this.workspaceApp.onChatTurnComplete();
+      this._sessionRevision++;
+      this.detachConversation();
+      return true;
+    };
+  }
+
+  canChangeSession() {
+    if (!this.chatManager.conversationState.isProcessing && !this.chatManager.activeTurnTarget) return true;
+    this.showToast('Finish or cancel the current response before switching chats.', 'warning');
+    return false;
+  }
+
+  resetSession() {
+    this._sessionRevision++;
+    clearTimeout(this._saveSessionTimer);
+    this._saveSessionTimer = null;
+    this.detachConversation();
+    this.chatManager.resetChatDisplay();
+    this.configManager.clearChatHistory();
+    this.configManager.saveChatCheckpoint();
+  }
+
+  reportSaveError(error) {
+    console.warn('[WorkspaceChatHost] Failed to persist workspace session:', error);
+    this.showToast('Could not save this chat session.', 'warning');
   }
 
   scheduleSessionSave() {
-    if (this._saveSessionTimer) {
-      clearTimeout(this._saveSessionTimer);
-    }
+    this._sessionRevision++;
+    clearTimeout(this._saveSessionTimer);
+    this._saveSessionTimer = null;
+    if (
+      !this.chatManager.getTranscriptService().currentSessionMessages().length &&
+      !this.configManager.config.chat.genomeSummaries?.length &&
+      !this.conversation?.revision
+    )
+      return;
+    // Allocate before the first IPC call so overlapping saves cannot fork a session.
+    this.conversation ??= new WorkspaceConversation();
+    this.conversation.markDirty(this.configManager.config.chat, this.chatManager.getWorkspaceScope());
     this._saveSessionTimer = setTimeout(() => {
-      this._saveSessionTimer = null;
-      this.saveCurrentSession().catch(err => {
-        console.warn('[WorkspaceChatHost] Failed to persist workspace session:', err.message);
-      });
+      this.saveCurrentSession().catch(error => this.reportSaveError(error));
     }, 400);
   }
 
+  async flushSessionSave() {
+    if (this._saveSessionTimer) await this.saveCurrentSession();
+    else if (this.conversation?.pending) await this.conversation.pending;
+    else if (this.configManager.config.chat.pendingCheckpointId) await this.saveCurrentSession();
+  }
+
   async saveCurrentSession() {
+    clearTimeout(this._saveSessionTimer);
+    this._saveSessionTimer = null;
     if (!this.ipc?.invoke || !this.chatManager) return;
-    const messages = Array.isArray(this.sessionMessages) ? this.sessionMessages : [];
-    if (messages.length === 0) return;
+    const messages = this.chatManager.getTranscriptService().currentSessionMessages();
+    const summaries = this.configManager.config.chat.genomeSummaries || [];
+    if (!messages.length && !summaries.length && !this.conversation?.revision) return;
 
     const scope = this.chatManager.getWorkspaceScope();
     const scopedIds =
@@ -745,24 +975,30 @@ class WorkspaceChatHost {
       .map(w => w.genomeName || w.title)
       .filter(Boolean);
 
-    const response = await this.ipc.invoke('workspace-chat:sessions:save', {
-      id: this.currentSessionId || undefined,
-      scope: {
-        mode: scope.mode,
-        windowIds: scopedIds,
-        genomeNames,
-      },
+    const conversation = this.conversation;
+    if (!conversation) return;
+    const checkpointId = this.configManager.config.chat.pendingCheckpointId;
+    const snapshot = {
+      projects: conversation.projects,
+      summaries,
+      scope: { mode: scope.mode, windowIds: scopedIds, bindings: scope.bindings, genomeNames },
       messages,
-    });
-    if (response?.success && response.session?.id) {
-      this.currentSessionId = response.session.id;
-    }
+      checkpointId,
+    };
+    const copied = await conversation.save(this.ipc, snapshot);
+    if (copied) this.showToast('Chat changed elsewhere. Your changes were saved as a separate copy.', 'warning');
+    if (conversation !== this.conversation) return;
+    conversation.acknowledge(this.configManager.config.chat, checkpointId);
+    this.configManager.saveChatCheckpoint({ restoringSession: true });
   }
 
-  async openSessionsDrawer() {
+  async openSessionsDrawer(projectId = '') {
+    this.projectPicker.projectId = projectId;
+    document.getElementById('clearAllSessionsBtn').hidden = Boolean(projectId);
     const drawer = document.getElementById('workspaceSessionsDrawer');
     if (!drawer) return;
     drawer.classList.add('open');
+    await this.flushSessionSave();
     await this.renderSessionsList();
   }
 
@@ -774,11 +1010,20 @@ class WorkspaceChatHost {
     const listEl = document.getElementById('workspaceSessionsList');
     if (!listEl || !this.ipc?.invoke) return;
 
+    const request = Symbol();
+    this._sessionListRequest = request;
     const response = await this.ipc.invoke('workspace-chat:sessions:list');
-    const sessions = Array.isArray(response?.sessions) ? response.sessions : [];
+    if (this._sessionListRequest !== request) return;
+    const sessions = this.projectPicker.render(response, Array.isArray(response?.sessions) ? response.sessions : []);
+    this.renderScopeBar();
 
     if (sessions.length === 0) {
-      listEl.innerHTML = `<div class="workspace-sessions-empty">No saved workspace sessions yet.</div>`;
+      const empty = document.createElement('div');
+      empty.className = 'workspace-sessions-empty';
+      empty.textContent = this.projectPicker.copy(
+        this.projectPicker.projectId ? 'No chats linked to this project yet.' : 'No saved workspace sessions yet.'
+      );
+      listEl.replaceChildren(empty);
       return;
     }
 
@@ -792,7 +1037,7 @@ class WorkspaceChatHost {
         scope.mode === 'all'
           ? `All (${scope.genomeNames?.length || scope.windowIds?.length || 0})`
           : scope.mode === 'selected'
-            ? `Selected (${scope.genomeNames?.length || scope.windowIds?.length || 0})`
+            ? `Selected (${scope.bindings?.length || scope.genomeNames?.length || scope.windowIds?.length || 0})`
             : scope.genomeNames?.[0] || 'Active Tab';
 
       const updatedDate = session.updatedAt ? new Date(session.updatedAt).toLocaleString() : '';
@@ -805,6 +1050,7 @@ class WorkspaceChatHost {
           </button>
         </div>
         <div class="workspace-session-meta">
+          ${session.projects?.length ? `<span class="workspace-project-names">${this.escapeHtml(this.projectPicker.names(session.projects))}</span>` : ''}
           <span class="workspace-session-scope-badge">${this.escapeHtml(scopeBadgeText)}</span>
           <span>${Number(session.messageCount || 0)} msgs</span>
           <span>${this.escapeHtml(updatedDate)}</span>
@@ -813,15 +1059,21 @@ class WorkspaceChatHost {
 
       card.querySelector('.workspace-session-delete')?.addEventListener('click', async event => {
         event.stopPropagation();
-        await this.ipc.invoke('workspace-chat:sessions:delete', session.id);
-        if (this.currentSessionId === session.id) {
-          this.currentSessionId = null;
+        if (this.currentSessionId === session.id && !this.canChangeSession()) return;
+        try {
+          if (this.currentSessionId === session.id) await this.flushSessionSave();
+          const revision = this._sessionRevision;
+          const result = await this.ipc.invoke('workspace-chat:sessions:delete', session.id, session.revision);
+          if (!result?.deleted) this.showToast('Session changed. Review the updated list before deleting.', 'warning');
+          else if (this.currentSessionId === session.id && revision === this._sessionRevision) this.resetSession();
+          await this.renderSessionsList();
+        } catch (error) {
+          this.reportSaveError(error);
         }
-        await this.renderSessionsList();
       });
 
       card.addEventListener('click', async () => {
-        await this.loadSession(session.id);
+        await this.loadSession(session.id).catch(error => this.reportSaveError(error));
       });
 
       listEl.appendChild(card);
@@ -829,28 +1081,30 @@ class WorkspaceChatHost {
   }
 
   async loadSession(sessionId) {
-    if (!this.ipc?.invoke || !this.chatManager) return;
+    if (!this.ipc?.invoke || !this.chatManager || !this.canChangeSession()) return;
+    const revision = ++this._sessionRevision;
+    await this.flushSessionSave();
     const response = await this.ipc.invoke('workspace-chat:sessions:get', sessionId);
     const session = response?.session;
-    if (!session) return;
+    if (!session || revision !== this._sessionRevision || !this.canChangeSession()) return;
 
-    this.currentSessionId = session.id;
-    this.sessionMessages = Array.isArray(session.messages) ? session.messages.map(m => ({ ...m })) : [];
-    if (session.scope) {
-      this.chatManager.setWorkspaceScope(session.scope);
-      this.renderScopeBar();
-    }
-
-    // Restore messages cleanly into the ChatBox UI
-    const messagesEl = document.getElementById('chatMessages');
-    if (messagesEl) {
-      messagesEl.innerHTML = '';
-    }
-    for (const msg of this.sessionMessages) {
-      if (typeof this.chatManager.displayChatMessage === 'function') {
-        this.chatManager.displayChatMessage(msg.message, msg.sender, msg.timestamp);
-      }
-    }
+    // Older sessions stored text only. Give their messages stable IDs on the
+    // next checkpoint so a follow-up can attach native tool rounds correctly.
+    const messages = (session.messages || []).map(msg => ({ ...msg, id: msg.id || crypto.randomUUID() }));
+    this.conversation = new WorkspaceConversation(session.id, session.revision || 1, session.projects);
+    this.configManager.config.chat.workspaceProjects = this.conversation.projects;
+    this.configManager.config.chat.genomeSummaries = session.summaries || [];
+    this.configManager.config.chat.sessionRevision = this.conversation.revision;
+    delete this.configManager.config.chat.pendingCheckpointId;
+    this.chatManager.setWorkspaceScope(session.scope || { mode: 'active', windowIds: [] });
+    this.renderScopeBar();
+    this.chatManager.resetChatDisplay();
+    this.configManager.setChatHistory(messages);
+    // Opening a session should not rewrite its archived scope or update time.
+    this.configManager.config.chat.workspaceSessionId = session.id;
+    this.configManager.config.chat.workspaceScope = session.scope;
+    this.configManager.saveChatCheckpoint({ restoringSession: true });
+    this.chatManager.displayChatHistory(messages);
     this.closeSessionsDrawer();
   }
 
@@ -871,6 +1125,16 @@ class WorkspaceChatHost {
     this.ipc.on('workspace-chat:state-updated', (_event, state) => {
       if (state && typeof state.chatDetached === 'boolean') {
         this.updateDetachButton(state.chatDetached);
+      }
+    });
+
+    this.ipc.on('workspace-chat:sessions:changed', (_event, id) => {
+      if (document.getElementById('workspaceSessionsDrawer')?.classList.contains('open')) {
+        this.renderSessionsList().catch(error => this.reportSaveError(error));
+      }
+      if (this.currentSessionId && (!id || id === this.currentSessionId) && !this.conversation.stale) {
+        this.conversation.stale = true;
+        this.showToast('Chat changed elsewhere. Reopen it in Sessions or continue in a separate copy.', 'warning');
       }
     });
 
@@ -916,6 +1180,10 @@ class WorkspaceChatHost {
         }
         this.chatManager.updateWorkspaceWindowsSnapshot(state);
         this.renderScopeBar();
+        if (state.projectId) await this.openSessionsDrawer(state.projectId);
+        else if (document.getElementById('workspaceSessionsDrawer')?.classList.contains('open')) {
+          await this.renderSessionsList();
+        }
       }
     } catch (err) {
       console.warn('[WorkspaceChatHost] Failed to refresh workspace state:', err.message);

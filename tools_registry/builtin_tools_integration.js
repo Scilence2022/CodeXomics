@@ -1216,6 +1216,13 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
+    this.builtInToolsMap.set('compare_genomes', {
+      method: 'compareGenomes',
+      category: 'navigation',
+      type: 'built-in',
+      priority: 1,
+    });
+
     // System Tools
     this.builtInToolsMap.set('get_chromosome_list', {
       method: 'getChromosomeList',
@@ -1602,6 +1609,11 @@ class BuiltInToolsIntegration {
       ) ||
       /(比较|对比|跨|所有|多个|全部).*?(基因组|菌株|窗口|标签页)|(?:基因组|菌株|窗口).*?(对比|比较|差异)/i.test(query)
     ) {
+      relevantTools.push({
+        name: 'compare_genomes',
+        confidence: 0.94,
+        reason: 'Multi-genome comparative analysis keywords detected',
+      });
       relevantTools.push({
         name: 'run_on_tabs',
         confidence: 0.92,

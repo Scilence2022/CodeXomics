@@ -124,7 +124,7 @@ class ToolCapabilityPolicy {
       },
 
       multi_tab_operations: {
-        tools: ['run_on_tabs'],
+        tools: ['run_on_tabs', 'compare_genomes'],
         policy: 'parameter_based',
       },
 

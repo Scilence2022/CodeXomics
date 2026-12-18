@@ -1,0 +1,89 @@
+name: compare_genomes
+version: 1.0.0
+description: 'Compare multiple scoped genomes (live tabs, background headless genomes, and saved summaries) in one structured call: returns a normalized metrics table (length, chromosomes, weighted GC%, CDS/feature counts, cohort min/max/mean), an optional gene presence/absence matrix, and optional motif occurrence counts.'
+category: navigation
+surfaces:
+  - chatbox
+keywords:
+  - compare
+  - comparison
+  - comparative
+  - genomes
+  - strains
+  - matrix
+  - presence
+  - absence
+  - pangenome
+  - core
+  - gc
+  - statistics
+  - across
+  - multiple
+priority: 1
+execution:
+  type: client
+  timeout: 90000
+  retries: 1
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    genes:
+      type: array
+      items:
+        type: string
+      description: 'Optional list of gene names or locus tags (up to 25) to build a presence/absence matrix across all scoped genomes.'
+    motifs:
+      type: array
+      items:
+        type: string
+      description: 'Optional list of DNA/IUPAC motifs (up to 10) to count occurrences across all scoped genomes.'
+    exact_match:
+      type: boolean
+      description: 'When true, require exact gene name/locus_tag matching for the gene presence/absence matrix.'
+      default: false
+    windowIds:
+      type: array
+      items:
+        type: string
+      description: 'Optional list of specific target IDs (live tabs, headless datasets, or saved summaries). When omitted, compares all genomes currently in scope.'
+  required: []
+sample_usages:
+  - user_query: 'Compare genome size, GC content, and CDS counts across all open genomes'
+    tool_call: 'compare_genomes()'
+    thought: 'User wants a side-by-side comparative overview of all scoped genomes in one call'
+    expected_result: 'Structured comparison table with per-genome metrics, source provenance, and cohort min/max/mean'
+  - user_query: 'Compare these strains and check which ones have dnaA, recA, and lacZ'
+    tool_call: 'compare_genomes(genes=["dnaA", "recA", "lacZ"])'
+    thought: 'User wants both genome overview metrics and a gene presence/absence matrix across all scoped genomes'
+    expected_result: 'Genome overview metrics plus a geneMatrix showing presence, absence, coordinates, and core gene status'
+relationships:
+  depends_on: []
+  conflicts_with: []
+  enhances: ['run_on_tabs', 'list_genome_tabs', 'get_genome_info', 'find_gene_by_name']
+  alternatives: ['run_on_tabs']
+  prerequisites: []
+  follow_up: ['switch_genome_tab']
+metadata:
+  usage_count: 0
+  success_rate: 0
+  avg_execution_time: 0
+  last_used: null
+  tags:
+    - navigation
+    - multi-tab
+    - comparative
+    - genomes
+  complexity: moderate
+  usage_pattern: occasional
+  recommendation: 'Prefer compare_genomes for multi-genome statistical comparisons and gene presence/absence matrices'
+error_handling:
+  scope_error: 'Returns error if no targets are in scope or a requested target is outside the pinned turn scope'
+returns:
+  success: boolean - Whether comparison completed
+  summary: object - Aggregate cohort statistics (comparedCount, failedCount, length/gcPercent/totalFeatures/cdsCount min/max/mean)
+  genomes: array - Per-genome metrics and provenance (windowId, genomeName, sourceType, length, gcPercent, totalFeatures, cdsCount)
+  geneMatrix: array - Optional per-gene presence/absence matrix across targets
+  motifMatrix: array - Optional per-motif occurrence counts across targets

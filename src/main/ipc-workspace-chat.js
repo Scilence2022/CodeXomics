@@ -1,11 +1,20 @@
 'use strict';
 // @ts-check
 
+const { captureSummary, normalizeSummaries } = require('./genome-summaries');
+const { compareGenomes } = require('./comparative-genome-service');
+const { listWorkspaceProjects, getProjectGenomeEntries } = require('./workspace-projects');
+const GenomeRegistry = require('../shared/genome-registry');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const workspaceHostManager = require('./workspace-host-manager');
-const { isReadOnlyToolName } = require('../shared/tool-side-effects');
+const { isReadOnlyToolCall } = require('../shared/tool-side-effects');
 const { WorkspaceChatSessionStore } = require('./workspace-chat-session-store');
+const {
+  FILE_CAPABILITIES,
+  rememberApprovedDialogPaths,
+  assertAllowedFileAccess,
+} = require('./security-utils');
 
 const ALLOWED_SETTINGS_CHANNELS = new Set([
   'chatbox-settings',
@@ -35,9 +44,11 @@ const BENCHMARK_CONTROL_TOOLS = new Set([
 function registerWorkspaceChatIpcHandlers({
   ipcMain,
   app,
+  dialog = null,
   BrowserWindow,
   windowRegistry,
   toolGateway,
+  headlessGenomeService = null,
   getCurrentMainWindow,
   sessionStore = null,
 }) {
@@ -50,6 +61,7 @@ function registerWorkspaceChatIpcHandlers({
   /** @type {Map<string, AbortController>} */
   const activeToolControllers = new Map();
   const benchmarkDisplays = new WeakMap();
+  const pendingProjects = new WeakMap();
 
   function resolveWorkspaceForEvent(event) {
     const sender = event?.sender;
@@ -99,6 +111,8 @@ function registerWorkspaceChatIpcHandlers({
       } catch (_) {}
       windows.push({
         windowId,
+        genomeId: entry.genomeId || null,
+        sourceSha256: entry.sourceSha256 || null,
         genomeName: entry.genomeName || null,
         title: title || windowId,
         status: entry.status || 'registered',
@@ -123,6 +137,30 @@ function registerWorkspaceChatIpcHandlers({
       });
     }
 
+    if (headlessGenomeService) {
+      for (const ds of headlessGenomeService.list()) {
+        windows.push({
+          windowId: ds.windowId,
+          genomeId: ds.genomeId,
+          sourceSha256: ds.sourceSha256,
+          genomeName: ds.genomeName,
+          title: ds.genomeName,
+          status: 'headless',
+          isFocused: false,
+          isVisible: false,
+          isActiveInWorkspace: false,
+          inCurrentWorkspace: true,
+          workspaceId: null,
+          headlessGenome: true,
+          loadedAt: ds.loadedAt,
+          format: ds.format,
+          chromosomeCount: ds.chromosomeCount,
+          totalLength: ds.totalLength,
+          totalFeatures: ds.totalFeatures,
+        });
+      }
+    }
+
     return windows;
   }
 
@@ -141,8 +179,236 @@ function registerWorkspaceChatIpcHandlers({
   }
 
   ipcMain.handle('workspace-chat:get-state', async event => {
-    return buildWorkspaceState(event);
+    const state = buildWorkspaceState(event);
+    // Queue drawer requests until a newly created chat has installed its listeners.
+    const projectId = pendingProjects.get(event.sender);
+    pendingProjects.delete(event.sender);
+    return projectId ? { ...state, projectId } : state;
   });
+
+  function notifyWindowsUpdated() {
+    for (const chat of workspaceHostManager.getAllChatWebContents?.() || []) {
+      if (chat && !chat.isDestroyed?.()) {
+        try {
+          chat.send('workspace-chat:windows-updated');
+        } catch (_) {}
+      }
+    }
+  }
+
+  ipcMain.handle('workspace-chat:list-headless-genomes', () => {
+    if (!headlessGenomeService) return { success: true, datasets: [], stats: null };
+    return {
+      success: true,
+      datasets: headlessGenomeService.list(),
+      stats: headlessGenomeService.getStats(),
+    };
+  });
+
+  ipcMain.handle('workspace-chat:load-headless-genomes', async event => {
+    if (!headlessGenomeService) {
+      return { success: false, error: 'Headless genome service is not available.' };
+    }
+    if (!dialog?.showOpenDialog) {
+      return { success: false, error: 'File dialog is not available.' };
+    }
+    const workspace = resolveWorkspaceForEvent(event);
+    const parentWindow = workspace?.window && !workspace.window.isDestroyed?.() ? workspace.window : null;
+    const dialogOptions = {
+      title: 'Load Background Genomes (Read-Only)',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: 'Genome Files (FASTA / GenBank)', extensions: ['fa', 'fasta', 'fas', 'fna', 'gb', 'gbk', 'gbff', 'genbank', 'gz'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    };
+    const result = parentWindow
+      ? await dialog.showOpenDialog(parentWindow, dialogOptions)
+      : await dialog.showOpenDialog(dialogOptions);
+    if (result.canceled || !Array.isArray(result.filePaths) || result.filePaths.length === 0) {
+      return { success: true, canceled: true, datasets: [], errors: [] };
+    }
+    rememberApprovedDialogPaths(result, {
+      source: 'workspace-chat-headless-dialog',
+      capabilities: [FILE_CAPABILITIES.READ],
+      operation: 'workspace-chat:load-headless-genomes',
+    });
+
+    const datasets = [];
+    const errors = [];
+    for (const filePath of result.filePaths) {
+      try {
+        const safePath = assertAllowedFileAccess(app, filePath, {
+          operation: 'read headless genome',
+          mustExist: true,
+        });
+        datasets.push(await headlessGenomeService.loadFromFile(safePath));
+      } catch (error) {
+        errors.push({ file: path.basename(filePath), error: error.message });
+      }
+    }
+    if (datasets.length > 0) notifyWindowsUpdated();
+    return { success: datasets.length > 0 || errors.length === 0, canceled: false, datasets, errors };
+  });
+
+  ipcMain.handle('workspace-chat:load-headless-genome-path', async (_event, filePath) => {
+    if (!headlessGenomeService) {
+      return { success: false, error: 'Headless genome service is not available.' };
+    }
+    try {
+      const safePath = assertAllowedFileAccess(app, filePath, {
+        operation: 'read headless genome',
+        mustExist: true,
+      });
+      const dataset = await headlessGenomeService.loadFromFile(safePath);
+      notifyWindowsUpdated();
+      return { success: true, dataset };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('workspace-chat:unload-headless-genome', async (_event, datasetId) => {
+    if (!headlessGenomeService || typeof datasetId !== 'string') {
+      return { success: false, unloaded: false };
+    }
+    const unloaded = headlessGenomeService.unload(datasetId);
+    if (unloaded) notifyWindowsUpdated();
+    return { success: true, unloaded };
+  });
+
+  ipcMain.handle('workspace-chat:load-project-headless-genomes', async (_event, projectId) => {
+    if (!headlessGenomeService) {
+      return { success: false, error: 'Headless genome service is not available.' };
+    }
+    const project = await getProjectGenomeEntries(app.getPath('userData'), projectId);
+    if (!project) {
+      return { success: false, error: 'Project not found.' };
+    }
+    const openGenomeIds = new Set();
+    for (const entry of windowRegistry.values()) {
+      const win = entry?.window || entry;
+      if (win && typeof win.isDestroyed === 'function' && !win.isDestroyed() && entry.genomeId) {
+        openGenomeIds.add(entry.genomeId);
+      }
+    }
+    for (const ds of headlessGenomeService.list()) {
+      if (ds.genomeId) openGenomeIds.add(ds.genomeId);
+    }
+
+    const loaded = [];
+    let skippedAlreadyOpen = 0;
+    let skippedUnauthorized = 0;
+    const errors = [];
+
+    for (const { genomeId, filePath } of project.entries) {
+      if (openGenomeIds.has(genomeId)) {
+        skippedAlreadyOpen += 1;
+        continue;
+      }
+      let safePath;
+      try {
+        safePath = assertAllowedFileAccess(app, filePath, {
+          operation: 'read project headless genome',
+          mustExist: true,
+        });
+      } catch (_) {
+        skippedUnauthorized += 1;
+        continue;
+      }
+      try {
+        const dataset = await headlessGenomeService.loadFromFile(safePath);
+        loaded.push(dataset);
+        openGenomeIds.add(dataset.genomeId);
+      } catch (error) {
+        errors.push({ file: path.basename(filePath), error: error.message });
+      }
+    }
+
+    if (loaded.length > 0) notifyWindowsUpdated();
+    return {
+      success: true,
+      projectId: project.id,
+      projectName: project.name,
+      loaded,
+      skippedAlreadyOpen,
+      skippedUnauthorized,
+      errors,
+    };
+  });
+
+  ipcMain.handle('workspace-chat:capture-summary', async (event, target) => {
+    const workspace = workspaceHostManager.getWorkspaceForChatWebContents(event.sender);
+    if (!workspace || !target?.windowId || workspace.activeViewId !== target.windowId) {
+      return { success: false, error: 'Choose an active genome tab first.' };
+    }
+    try {
+      return { success: true, summary: await captureSummary(toolGateway, windowRegistry, target) };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  // Pin targets to the sending ChatBox. A focus change or a newly opened tab
+  // must not change the meaning of an already submitted question.
+  const turns = new WeakMap();
+  ipcMain.handle('workspace-chat:begin-turn', (event, scope = {}) => {
+    if (!workspaceHostManager.getWorkspaceForChatWebContents(event.sender)) {
+      return { success: false, error: 'Workspace ChatBox is unavailable.' };
+    }
+    const state = buildWorkspaceState(event);
+    const summaries = normalizeSummaries(scope?.mode === 'selected' ? scope.summaries : []);
+    for (const { info, ...summary } of summaries.values()) {
+      state.windows.push({ ...summary, savedSummary: true });
+    }
+    const live = new Set(state.windows.map(win => win.windowId));
+    let ids;
+    if (scope?.mode === 'active') ids = [state.activeWindowId];
+    else if (scope?.mode === 'all') ids = [...live];
+    else if (scope?.mode === 'selected' && Array.isArray(scope.bindings)) {
+      const resolved = new GenomeRegistry(state.windows).resolve(scope.bindings);
+      if (!resolved.unresolvedCount) ids = resolved.windowIds;
+    } else if (scope?.mode === 'selected' && Array.isArray(scope.windowIds)) ids = scope.windowIds;
+    if (!ids?.length || ids.some(id => !live.has(id))) {
+      return { success: false, error: 'Genome scope unavailable. Select open genome tabs and try again.' };
+    }
+    const loads = new Map(
+      ids.map(id => [id, windowRegistry.get(id)?.loadId || headlessGenomeService?.get(id)?.loadId || null])
+    );
+    const turn = { id: randomUUID(), targets: new Set(ids), loads, summaries };
+    turns.set(event.sender, turn);
+    return { ...state, turnId: turn.id, targetIds: [...turn.targets] };
+  });
+
+  ipcMain.handle('workspace-chat:end-turn', (event, turnId) => {
+    if (turns.get(event.sender)?.id === turnId) turns.delete(event.sender);
+  });
+
+  function validateTurn(event, turnId, ids) {
+    const turn = turns.get(event.sender);
+    // Genome renderers also use the gateway, e.g. to load a newly created tab.
+    if (!turn && !turnId) {
+      for (const entry of windowRegistry.values()) {
+        const win = entry.window || entry;
+        if (!win.isDestroyed() && win.webContents === event.sender) return null;
+      }
+    }
+    if (!turn || turn.id !== turnId) return 'Workspace Chat turn expired. Submit the request again.';
+    if (!Array.isArray(ids) || !ids.length || ids.some(id => !turn.targets.has(id))) {
+      return 'Target outside this turn’s genome scope. Change the scope and try again.';
+    }
+    if (
+      ids.some(id => {
+        if (turn.summaries.has(id)) return false;
+        const headless = headlessGenomeService?.get(id);
+        if (headless) return turn.loads.get(id) !== (headless.loadId || null);
+        return !windowRegistry.has(id) || turn.loads.get(id) !== (windowRegistry.get(id).loadId || null);
+      })
+    ) {
+      return 'Genome changed during this turn. Check the selection and submit again.';
+    }
+    return null;
+  }
 
   // Benchmark UI updates only travel from a registered genome view to its own
   // workspace ChatBox. Keep the last frame for a ChatBox that is still loading.
@@ -216,7 +482,17 @@ function registerWorkspaceChatIpcHandlers({
     }
     const visible = typeof payload === 'boolean' ? payload : Boolean(payload?.visible);
     const options = typeof payload === 'object' && payload ? payload : {};
-    return workspaceHostManager.setWorkspaceChatVisible(workspace, visible, options);
+    const result = workspaceHostManager.setWorkspaceChatVisible(workspace, visible, options);
+    if (result.success && visible && typeof options.projectId === 'string' && options.projectId) {
+      const chat = workspace.chatView.webContents;
+      pendingProjects.set(chat, options.projectId);
+      if (!chat.isLoading()) chat.send('workspace-chat:windows-updated');
+      if (!workspace.chatDetached) {
+        workspace.window.show();
+        workspace.window.focus();
+      }
+    }
+    return result;
   });
 
   ipcMain.handle('workspace-chat:set-side', (event, side) => {
@@ -270,8 +546,8 @@ function registerWorkspaceChatIpcHandlers({
       return { success: false, error: 'toolName is required' };
     }
 
-    const readOnly = isReadOnlyToolName(toolName);
-    if (!readOnly && requireExplicitTarget && !windowId) {
+    const readOnly = isReadOnlyToolCall(toolName, parameters);
+    if (!readOnly && (requireExplicitTarget || turns.get(event.sender)?.targets.size > 1) && !windowId) {
       return {
         success: false,
         error:
@@ -282,7 +558,17 @@ function registerWorkspaceChatIpcHandlers({
 
     const workspace = resolveWorkspaceForEvent(event);
     const activeWindowId = workspace?.activeViewId || null;
-    const targetWindowId = windowId || fallbackWindowId || activeWindowId || null;
+    const targetWindowId = windowId || fallbackWindowId || (turns.has(event.sender) ? null : activeWindowId);
+
+    const scopeError = validateTurn(event, request.turnId, [targetWindowId]);
+    if (scopeError) return { success: false, error: scopeError };
+
+    if (!readOnly && headlessGenomeService?.has(targetWindowId)) {
+      return {
+        success: false,
+        error: `Headless genome datasets are read-only and do not support mutating or navigation tool '${toolName}'. Open the genome file in a tab first.`,
+      };
+    }
 
     const activeBenchmark = workspace ? benchmarkDisplays.get(workspace) : null;
     if (
@@ -316,6 +602,7 @@ function registerWorkspaceChatIpcHandlers({
 
     try {
       const result = await toolGateway.execute({
+        summaries: turns.get(event.sender)?.summaries,
         toolName,
         parameters: forwardedParams,
         windowId: targetWindowId,
@@ -327,6 +614,7 @@ function registerWorkspaceChatIpcHandlers({
           mutating: !readOnly,
           workspaceId: workspace?.workspaceId || null,
           ...(executionContext && typeof executionContext === 'object' ? executionContext : {}),
+          expectedGenomeLoadId: turns.get(event.sender)?.loads.get(targetWindowId),
         },
       });
       return { success: true, requestId, result };
@@ -367,6 +655,8 @@ function registerWorkspaceChatIpcHandlers({
       executionContext = {},
     } = request || {};
 
+    const scopeError = validateTurn(event, request.turnId, windowIds);
+    if (scopeError) return { success: false, error: scopeError };
     const resolvedTool = tool || toolName;
     const boundedTimeout = Math.max(
       1000,
@@ -379,6 +669,8 @@ function registerWorkspaceChatIpcHandlers({
 
     try {
       return await toolGateway.executeOnWindows({
+        summaries: turns.get(event.sender)?.summaries,
+        expectedLoads: turns.get(event.sender)?.loads,
         toolName: resolvedTool,
         parameters,
         windowIds,
@@ -391,6 +683,63 @@ function registerWorkspaceChatIpcHandlers({
           ...(executionContext && typeof executionContext === 'object' ? executionContext : {}),
         },
       });
+    } finally {
+      activeToolControllers.delete(requestId);
+    }
+  });
+
+  ipcMain.handle('workspace-chat:compare-genomes', async (event, request = {}) => {
+    if (!toolGateway) {
+      return { success: false, error: 'ToolGateway is not available' };
+    }
+
+    const {
+      windowIds = null,
+      genes = [],
+      motifs = [],
+      exactMatch = false,
+      timeoutMs = DEFAULT_TOOL_TIMEOUT_MS,
+      requestId = `wscmp_${Date.now()}_${randomUUID().slice(0, 8)}`,
+      executionContext = {},
+    } = request || {};
+
+    const scopeError = validateTurn(event, request.turnId, windowIds);
+    if (scopeError) return { success: false, error: scopeError };
+
+    const boundedTimeout = Math.max(
+      1000,
+      Math.min(MAX_TOOL_TIMEOUT_MS, Number.isFinite(Number(timeoutMs)) ? Number(timeoutMs) : DEFAULT_TOOL_TIMEOUT_MS)
+    );
+    const workspace = resolveWorkspaceForEvent(event);
+
+    const controller = new AbortController();
+    activeToolControllers.set(requestId, controller);
+
+    try {
+      return await compareGenomes({
+        toolGateway,
+        windowIds,
+        genes,
+        motifs,
+        exactMatch,
+        summaries: turns.get(event.sender)?.summaries,
+        expectedLoads: turns.get(event.sender)?.loads,
+        timeoutMs: boundedTimeout,
+        signal: controller.signal,
+        executionContext: {
+          source: 'workspace-chat',
+          mutating: false,
+          workspaceId: workspace?.workspaceId || null,
+          ...(executionContext && typeof executionContext === 'object' ? executionContext : {}),
+        },
+      });
+    } catch (error) {
+      return {
+        success: false,
+        requestId,
+        error: error?.message || String(error),
+        aborted: controller.signal.aborted || error?.name === 'AbortError',
+      };
     } finally {
       activeToolControllers.delete(requestId);
     }
@@ -445,26 +794,47 @@ function registerWorkspaceChatIpcHandlers({
   });
 
   ipcMain.handle('workspace-chat:sessions:list', async () => {
-    return { success: true, sessions: await store.listSessions() };
+    const sessions = await store.listSessions();
+    try {
+      const projects = await listWorkspaceProjects(app.getPath('userData'));
+      return { success: true, sessions, projects };
+    } catch (error) {
+      console.warn('[WorkspaceChat] Could not read project list:', error.message);
+      return { success: true, sessions, projects: [], projectListUnavailable: true };
+    }
   });
 
-  ipcMain.handle('workspace-chat:sessions:get', async (_event, sessionId) => {
-    const session = await store.getSession(sessionId);
+  ipcMain.handle('workspace-chat:sessions:get', async (_event, sessionId, checkpointId) => {
+    const session = await store.getSession(sessionId, checkpointId);
     return { success: Boolean(session), session };
   });
 
-  ipcMain.handle('workspace-chat:sessions:save', async (_event, session) => {
+  function notifySessionChange(sender, id) {
+    for (const chat of workspaceHostManager.getAllChatWebContents()) {
+      if (chat === sender) continue;
+      try {
+        chat.send('workspace-chat:sessions:changed', id);
+      } catch (error) {
+        console.warn('[WorkspaceChat] Could not notify session change:', error.message);
+      }
+    }
+  }
+
+  ipcMain.handle('workspace-chat:sessions:save', async (event, session) => {
     const saved = await store.saveSession(session);
+    notifySessionChange(event.sender, saved.id);
     return { success: true, session: saved };
   });
 
-  ipcMain.handle('workspace-chat:sessions:delete', async (_event, sessionId) => {
-    const result = await store.deleteSession(sessionId);
+  ipcMain.handle('workspace-chat:sessions:delete', async (event, sessionId, revision) => {
+    const result = await store.deleteSession(sessionId, revision);
+    if (result.deleted) notifySessionChange(event.sender, sessionId);
     return { success: true, ...result };
   });
 
-  ipcMain.handle('workspace-chat:sessions:clear', async () => {
+  ipcMain.handle('workspace-chat:sessions:clear', async event => {
     const result = await store.clearSessions();
+    notifySessionChange(event.sender, null);
     return { success: true, ...result };
   });
 

@@ -35,6 +35,13 @@ function isReadOnlyToolName(name) {
   return READ_ONLY_TOOL_PREFIXES.some(prefix => name.startsWith(prefix));
 }
 
+// Some nominal reads can activate a view or navigate as a side effect.
+function isReadOnlyToolCall(name, parameters) {
+  if (parameters?.targetViewId !== undefined) return false;
+  if (name === 'find_gene_by_name' && parameters?.navigate_to_gene === true) return false;
+  return isReadOnlyToolName(name);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { isReadOnlyToolName, MUTATING_TOOL_PATTERN, READ_ONLY_TOOL_PREFIXES };
+  module.exports = { isReadOnlyToolName, isReadOnlyToolCall, MUTATING_TOOL_PATTERN, READ_ONLY_TOOL_PREFIXES };
 }

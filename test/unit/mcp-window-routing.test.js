@@ -4,7 +4,7 @@
  * These exercise the pure-ish resolution helpers on the class prototype with a
  * stubbed `this`, so no Express/WebSocket server is started.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
@@ -272,6 +272,19 @@ describe('genome-identity guard (Layer 2)', () => {
     ctx.genomeStudio = { currentGenomeName, chatManager: { executeToolByName } };
     return ctx;
   }
+
+  it('rejects queued calls during a load and after a reload of the same file', async () => {
+    const execute = vi.fn();
+    const ctx = makeInternalServer('fixture', execute);
+    const call = () => ctx.executeMethod('getCurrentState', {}, { expectedGenomeLoadId: 'first' });
+    ctx.genomeStudio.genomeLoadId = 'first';
+    ctx.genomeStudio.fileManager = { isLoadingGenome: true };
+    await expect(call()).rejects.toThrow(/Genome changed/);
+    ctx.genomeStudio.fileManager.isLoadingGenome = false;
+    ctx.genomeStudio.genomeLoadId = 'second';
+    await expect(call()).rejects.toThrow(/Genome changed/);
+    expect(execute).not.toHaveBeenCalled();
+  });
 
   it('throws on genome mismatch instead of answering from the wrong genome', async () => {
     const ctx = makeInternalServer('ECOLI', () => ({ ok: true }));

@@ -11,17 +11,16 @@
  * delegates to ChatManager.executeToolByName() — the same executor ChatBox uses.
  */
 
+const { querySummary } = require('./genome-summaries');
 const { randomUUID } = require('node:crypto');
-const { isReadOnlyToolName } = require('../shared/tool-side-effects');
+const { isReadOnlyToolCall } = require('../shared/tool-side-effects');
 
 const WINDOW_AGNOSTIC_TOOLS = new Set(['ping', 'list_genome_tabs', 'switch_genome_tab', 'run_on_tabs']);
 
 function isFanoutSafeTool(name, parameters = null) {
-  if (parameters?.targetViewId !== undefined) return false;
   if (!name || typeof name !== 'string') return false;
   if (WINDOW_AGNOSTIC_TOOLS.has(name) || name === 'codexomics_chat') return false;
-  if (name === 'find_gene_by_name' && parameters?.navigate_to_gene === true) return false;
-  return isReadOnlyToolName(name);
+  return isReadOnlyToolCall(name, parameters);
 }
 
 async function mapWithConcurrency(items, limit, fn) {
@@ -121,11 +120,12 @@ function attachRoutingMeta(result, windowId, genomeName) {
 class ToolGateway {
   /**
    * @param {{ getWindowRegistry: () => Map<string, any>, getFallbackWindow?: () => any,
-   *   logger?: { warn: Function, info?: Function } }} options
+   *   headlessGenomeService?: any, logger?: { warn: Function, info?: Function } }} options
    */
-  constructor({ getWindowRegistry, getFallbackWindow = () => null, logger = console }) {
+  constructor({ getWindowRegistry, getFallbackWindow = () => null, headlessGenomeService = null, logger = console }) {
     this.getWindowRegistry = getWindowRegistry;
     this.getFallbackWindow = getFallbackWindow;
+    this.headlessGenomeService = headlessGenomeService;
     this.logger = logger;
     /** @type {Map<string, any>} */
     this.pending = new Map();
@@ -178,9 +178,32 @@ class ToolGateway {
    *
    * @param {{ toolName: string, parameters?: object, windowId?: string|null, method?: string,
    *   clientId?: string|null, executionContext?: object|null, timeoutMs: number,
-   *   signal?: AbortSignal, onProgress?: (progress: object) => void, activeWindowId?: string|null }} request
+   *   summaries?: Map<string, any>, signal?: AbortSignal, onProgress?: (progress: object) => void, activeWindowId?: string|null }} request
    */
   async execute(request) {
+    const summary = request.summaries?.get(request.windowId);
+    if (summary) {
+      request.signal?.throwIfAborted();
+      return attachRoutingMeta(
+        querySummary(summary, request.toolName, request.parameters),
+        summary.windowId,
+        summary.genomeName
+      );
+    }
+    const headlessService = request.headlessGenomeService || this.headlessGenomeService;
+    const headlessDataset = request.windowId ? headlessService?.get(request.windowId) : null;
+    if (headlessDataset) {
+      request.signal?.throwIfAborted();
+      const expectedLoadId = request.executionContext?.expectedGenomeLoadId;
+      if (expectedLoadId && headlessDataset.loadId !== expectedLoadId) {
+        throw new Error('Genome changed during this turn. Check the selection and submit again.');
+      }
+      return attachRoutingMeta(
+        headlessService.query(headlessDataset.windowId, request.toolName, request.parameters),
+        headlessDataset.windowId,
+        headlessDataset.genomeName
+      );
+    }
     const target = this.resolveTarget(request.toolName, request.windowId || null, {
       activeWindowId: request.activeWindowId || null,
     });
@@ -201,7 +224,7 @@ class ToolGateway {
    *
    * @param {{ toolName: string, parameters?: object, windowIds?: string[]|null,
    *   clientId?: string|null, executionContext?: object|null, timeoutMs?: number,
-   *   signal?: AbortSignal, concurrency?: number }} request
+   *   summaries?: Map<string, any>, expectedLoads?: Map<string, string|null>, signal?: AbortSignal, concurrency?: number }} request
    */
   async executeOnWindows(request) {
     const {
@@ -243,6 +266,18 @@ class ToolGateway {
       });
     }
 
+    for (const summary of request.summaries?.values() || []) {
+      liveWindows.push({ windowId: summary.windowId, genomeName: summary.genomeName, window: null, summary });
+    }
+    const headlessService = request.headlessGenomeService || this.headlessGenomeService;
+    for (const descriptor of headlessService?.list?.() || []) {
+      liveWindows.push({
+        windowId: descriptor.windowId,
+        genomeName: descriptor.genomeName,
+        window: null,
+        headlessDataset: descriptor,
+      });
+    }
     let targets = liveWindows;
     if (Array.isArray(windowIds) && windowIds.length > 0) {
       const wanted = new Set(windowIds);
@@ -268,15 +303,29 @@ class ToolGateway {
     const results = await mapWithConcurrency(targets, concurrency, async target => {
       try {
         signal?.throwIfAborted();
-        const result = await this.sendToWindow(target.window, {
-          toolName,
-          parameters: innerParams,
-          clientId,
-          executionContext,
-          timeoutMs,
-          timeoutMessage: `Tool execution timeout for ${toolName} (window: ${target.windowId})`,
-          signal,
-        });
+        let result;
+        if (target.summary) {
+          result = querySummary(target.summary, toolName, innerParams);
+        } else if (target.headlessDataset) {
+          const expectedLoadId = request.expectedLoads?.get(target.windowId);
+          const current = headlessService?.get(target.windowId);
+          if (!current || (expectedLoadId && current.loadId !== expectedLoadId)) {
+            throw new Error('Genome changed during this turn. Check the selection and submit again.');
+          }
+          result = headlessService.query(target.windowId, toolName, innerParams);
+        } else {
+          result = await this.sendToWindow(target.window, {
+            toolName,
+            parameters: innerParams,
+            clientId,
+            executionContext: request.expectedLoads
+              ? { ...executionContext, expectedGenomeLoadId: request.expectedLoads.get(target.windowId) }
+              : executionContext,
+            timeoutMs,
+            timeoutMessage: `Tool execution timeout for ${toolName} (window: ${target.windowId})`,
+            signal,
+          });
+        }
         return {
           windowId: target.windowId,
           genomeName: target.genomeName || null,

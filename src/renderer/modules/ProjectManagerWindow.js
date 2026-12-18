@@ -5175,6 +5175,19 @@ FEATURES             Location/Qualifiers
     }
   }
 
+  async openProjectChats() {
+    if (!this.currentProject) return;
+    try {
+      const result = await window.ipcRenderer.invoke('workspace-chat:set-visible', {
+        visible: true,
+        projectId: this.currentProject.id,
+      });
+      if (!result?.success) throw new Error(result?.error || 'Workspace unavailable');
+    } catch (error) {
+      this.showNotification(`Could not open project chats: ${error.message}`, 'error');
+    }
+  }
+
   /**
    * Notify the rest of the app (main window, genomic-data downloader, ...)
    * about the currently active project.

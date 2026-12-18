@@ -1,4 +1,3 @@
-/* global ipcRenderer */
 /**
  * GenomeViewManager - Independent positions and display state within one genome tab
  * Provides view creation, switching, closing, and state isolation
@@ -1240,22 +1239,12 @@ class GenomeViewManager {
 
     console.log(`Updated all views with new genome data from: ${filename}`);
 
-    // Multi-window support: Report the loaded genome name to main process for WindowRegistry
+    // FileManager publishes the registry binding after the entire import succeeds.
     const genomeName = filename
       ? String(filename).replace(/\\/g, '/').split('/').filter(Boolean).pop()
       : Object.keys(genomeData)[0] || 'Unknown';
     // Stash on the app so late-starting/reconnecting consumers (e.g. MCPBridge) can resync
     this.genomeBrowser.currentGenomeName = genomeName;
-    if (this.genomeBrowser.windowId && typeof ipcRenderer !== 'undefined') {
-      ipcRenderer.send('update-window-genome-name', {
-        windowId: this.genomeBrowser.windowId,
-        genomeName: genomeName,
-      });
-      console.log(
-        `📋 [GenomeViewManager] Reported genome name to main process: ${genomeName} (window: ${this.genomeBrowser.windowId})`
-      );
-    }
-
     // Also notify standalone MCP Bridge if available
     if (window.mcpBridge) {
       window.mcpBridge.reportGenomeLoaded(genomeName);

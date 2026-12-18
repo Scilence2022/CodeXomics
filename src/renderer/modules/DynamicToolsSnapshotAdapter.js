@@ -1019,6 +1019,7 @@ class DynamicToolsSnapshotAdapter {
       'switch_genome_tab',
       'close_genome_tab',
       'run_on_tabs',
+      'compare_genomes',
       'list_skills',
       'get_skill',
       'list_available_tools',
@@ -1432,14 +1433,26 @@ class DynamicToolsSnapshotAdapter {
         const flags = [];
         if (w.windowId === context.activeWindowId || w.isActiveInWorkspace) flags.push('ACTIVE');
         if (scopedSet.has(w.windowId)) flags.push('IN SCOPE');
+        if (w.savedSummary) {
+          flags.push(
+            `READ-ONLY SUMMARY from ${w.capturedAt}. Only get_genome_info, get_chromosome_list and get_current_state. No live view or sequence.`
+          );
+        } else if (w.headlessGenome) {
+          flags.push(
+            `HEADLESS GENOME (${w.format || 'genome'}, read-only background dataset, no live view). Supports get_genome_info, get_chromosome_list, get_current_state, get_sequence, calc_region_gc, search_features, find_gene_by_name, search_gene_by_name, get_gene_details, get_nearby_features, search_sequence_motif.`
+          );
+        }
         const label = w.genomeName || w.title || 'No genome loaded';
         return `  - ${w.windowId}: ${label}${flags.length ? ` [${flags.join(', ')}]` : ''}`;
       });
+      const hasExtras = workspaceWindows.some(w => w.savedSummary || w.headlessGenome);
       workspaceSection =
         `\n- Workspace Chat Scope: ${scopeLabel}\n` +
-        `- Open Genome Tabs (${workspaceWindows.length}):\n${windowLines.join('\n')}\n` +
+        `- ${hasExtras ? 'Genome tabs, background genomes and saved summaries' : 'Open Genome Tabs'} (${workspaceWindows.length}):\n${windowLines.join('\n')}\n` +
         `- Multi-Genome Rules: Pass \`windowId\` (and optional \`expected_genome\`) on genome tools to target a specific genome tab, ` +
+        `or use \`compare_genomes\` for a single-call comparative summary / gene presence matrix, ` +
         `or use \`run_on_tabs\` to run any read-only tool across multiple genome tabs in parallel. ` +
+        `Only access genome data on tabs marked IN SCOPE. To include another tab, ask the user to change scope. ` +
         `When multiple genomes are in scope, never run a mutating or navigation tool without an explicit \`windowId\`.`;
     }
 
@@ -1646,7 +1659,7 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
     const multiGenomeMode = this.isMultiGenomeContext(context);
     if (multiGenomeMode) {
       const selectedNames = new Set(selectedTools.map(tool => tool.name));
-      for (const multiToolName of ['run_on_tabs', 'list_genome_tabs']) {
+      for (const multiToolName of ['compare_genomes', 'run_on_tabs', 'list_genome_tabs']) {
         if (selectedNames.has(multiToolName)) continue;
         const candidate = this.toolsByName.get(multiToolName);
         if (candidate) {

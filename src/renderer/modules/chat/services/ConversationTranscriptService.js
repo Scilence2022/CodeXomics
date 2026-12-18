@@ -205,13 +205,20 @@ class ConversationTranscriptService {
     );
   }
 
-  appendSavedHistory(history, currentMessageId) {
-    const config = this.chatManager.configManager;
-    const messages = config.getChatHistory();
-    const separator = messages.findLastIndex(
+  static sessionStart(messages) {
+    return 1 + messages.findLastIndex(
       msg => msg.sender === 'system' && msg.message === '--- CONVERSATION_SEPARATOR ---'
     );
-    const previous = messages.slice(separator + 1).filter(msg => !currentMessageId || msg.id !== currentMessageId);
+  }
+
+  currentSessionMessages() {
+    const messages = this.chatManager.configManager.getChatHistory();
+    return messages.slice(ConversationTranscriptService.sessionStart(messages));
+  }
+
+  appendSavedHistory(history, currentMessageId) {
+    const config = this.chatManager.configManager;
+    const previous = this.currentSessionMessages().filter(msg => !currentMessageId || msg.id !== currentMessageId);
     const memory = config.get('llm.conversationMemory', 10);
     for (const msg of previous.slice(-memory * 2)) {
       if (msg.sender === 'user') {

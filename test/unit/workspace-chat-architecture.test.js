@@ -8,6 +8,7 @@ import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
+const ChatManager = require('../../src/renderer/modules/ChatManager.js');
 const { ToolGateway, isFanoutSafeTool } = require('../../src/main/tool-gateway.js');
 const { WorkspaceChatSessionStore } = require('../../src/main/workspace-chat-session-store.js');
 const { registerWorkspaceChatIpcHandlers } = require('../../src/main/ipc-workspace-chat.js');
@@ -337,6 +338,68 @@ describe('WorkspaceChatSessionStore', () => {
     }
   });
 
+  it('keeps both sessions when two workspaces first save at the same time', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-parallel-chat-'));
+    tempDirs.push(dir);
+    const storageFilePath = path.join(dir, 'sessions.json');
+    const store = new WorkspaceChatSessionStore({ storageFilePath });
+    await Promise.all(['A', 'B'].map(id => store.saveSession({ id, messages: [{ sender: 'user', message: id }] })));
+    const reopened = new WorkspaceChatSessionStore({ storageFilePath });
+    expect((await reopened.listSessions()).map(session => session.id).sort()).toEqual(['A', 'B']);
+  });
+
+  it('keeps competing edits separate and rejects stale deletes across restarts', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-revisions-'));
+    tempDirs.push(dir);
+    const storageFilePath = path.join(dir, 'sessions.json');
+    const store = new WorkspaceChatSessionStore({ storageFilePath });
+    const first = await store.saveSession({ id: 'shared', messages: [{ sender: 'user', message: 'Start' }] });
+    const edit = message =>
+      store.saveSession({
+        id: first.id,
+        expectedRevision: first.revision,
+        checkpointId: 'checkpoint-' + message,
+        scope: { mode: 'selected', windowIds: [message] },
+        messages: [...first.messages, { sender: 'user', message }],
+      });
+    const [original, copy] = await Promise.all([edit('A'), edit('B')]);
+    expect(original).toMatchObject({ id: 'shared', revision: 2 });
+    expect(copy).toMatchObject({ copiedFrom: 'shared', revision: 1, title: 'Copy of Start' });
+    expect(copy.id).not.toBe(original.id);
+    expect((await store.deleteSession('shared', 1)).deleted).toBe(false);
+    const reopened = new WorkspaceChatSessionStore({ storageFilePath });
+    expect((await reopened.getSession('shared', 'checkpoint-B')).id).toBe(copy.id);
+    for (const [id, message] of [
+      ['shared', 'A'],
+      [copy.id, 'B'],
+    ]) {
+      const session = await reopened.getSession(id);
+      expect(session.scope.windowIds).toEqual([message]);
+      expect(session.messages.map(m => m.message)).toEqual(['Start', message]);
+    }
+    await store.deleteSession('shared', 2);
+    expect((await edit('C')).id).not.toBe('shared');
+    expect(await store.getSession('shared')).toBeNull();
+  });
+
+  it('migrates unversioned sessions and never publishes a failed write', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-rollback-'));
+    tempDirs.push(dir);
+    const storageFilePath = path.join(dir, 'sessions.json');
+    fs.writeFileSync(storageFilePath, JSON.stringify({ version: 1, sessions: [{ id: 'old', messages: [] }] }));
+    const store = new WorkspaceChatSessionStore({ storageFilePath });
+    expect((await store.getSession('old')).revision).toBe(1);
+    const rename = vi.spyOn(fs.promises, 'rename').mockRejectedValueOnce(new Error('write failed'));
+    try {
+      await expect(store.saveSession({ id: 'old', expectedRevision: 1 })).rejects.toThrow('write failed');
+      expect((await store.getSession('old')).revision).toBe(1);
+      expect(fs.readdirSync(dir)).toEqual(['sessions.json']);
+      expect(await store.saveSession({ id: 'old', expectedRevision: 1 })).toMatchObject({ id: 'old', revision: 2 });
+    } finally {
+      rename.mockRestore();
+    }
+  });
+
   it('persists, reloads, updates, and deletes workspace sessions with multi-genome scope metadata', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-wschat-'));
     tempDirs.push(dir);
@@ -381,6 +444,134 @@ describe('ipc-workspace-chat handlers', () => {
     }
   });
 
+  it('resolves a saved selection by file and revision without guessing or losing missing members', () => {
+    const chat = Object.assign(Object.create(ChatManager.prototype), { emit: vi.fn() });
+    const tab = (windowId, genomeId, sourceSha256 = 'v1') => ({
+      windowId,
+      genomeId,
+      sourceSha256,
+      genomeName: 'fixture.fa',
+    });
+    const update = (...windows) => chat.updateWorkspaceWindowsSnapshot({ windows });
+    update(tab('A', 'one'), tab('B', 'two'));
+    const { bindings } = chat.setWorkspaceScope({ mode: 'selected', windowIds: ['B', 'A'] });
+    update();
+    chat.setWorkspaceScope({ mode: 'selected', bindings, windowIds: [] });
+    update(tab('C', 'one'), tab('D', 'two', 'v2'));
+    expect(chat.getWorkspaceScope()).toMatchObject({ windowIds: ['C'], unresolvedCount: 1, bindings });
+    expect(chat.resolveScopedWindowIds()).toEqual([]);
+    update(tab('C', 'one'), tab('D', 'two'), tab('E', 'two'));
+    expect(chat.resolveScopedWindowIds()).toEqual([]);
+    update(tab('C', 'one'), tab('D', 'two'));
+    expect(chat.resolveScopedWindowIds()).toEqual(['D', 'C']);
+    update(tab('A', 'another'), tab('C', 'one'), tab('D', 'two'));
+    expect(chat.resolveScopedWindowIds()).toEqual([]);
+    update(tab('F', 'one'), tab('G', 'one'));
+    chat.setWorkspaceScope({ mode: 'selected', windowIds: ['F', 'G'] });
+    update(tab('G', 'one'));
+    expect(chat.resolveScopedWindowIds()).toEqual([]);
+  });
+
+  it('pins active, selected and all targets across focus changes and rejects stale or widened calls', async () => {
+    const handlers = new Map();
+    const sender = fakeWindow().webContents;
+    const workspace = { activeViewId: 'A', viewIds: ['A', 'B', 'C'] };
+    const registry = registryOf(workspace.viewIds.map(id => [id, fakeWindow()]));
+    vi.spyOn(workspaceHostManager, 'getWorkspaceForChatWebContents').mockImplementation(wc =>
+      wc === sender ? workspace : null
+    );
+    vi.spyOn(workspaceHostManager, 'getWorkspaceChatState').mockImplementation(() => ({
+      activeWindowId: workspace.activeViewId,
+    }));
+    const gateway = new ToolGateway({ getWindowRegistry: () => registry });
+    gateway.sendToWindow = vi.fn(async () => ({ success: true }));
+    registerWorkspaceChatIpcHandlers({
+      ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+      toolGateway: gateway,
+      windowRegistry: registry,
+      sessionStore: {},
+    });
+    const invoke = async (channel, data) => handlers.get(channel)({ sender }, data);
+    const chat = Object.assign(Object.create(ChatManager.prototype), {
+      app: { __isWorkspaceChat: true },
+      emit: vi.fn(),
+      workspaceScope: { mode: 'active', windowIds: [] },
+    });
+    const query = windowIds => chat.runOnTabs({ tool: 'get_genome_info', windowIds });
+    vi.stubGlobal('ipcRenderer', { invoke });
+    try {
+      chat.activeTurnTarget = await chat.captureTurnWorkspaceTarget();
+      workspace.activeViewId = 'C';
+      chat.setWorkspaceScope({ mode: 'all' });
+      expect((await query()).results.map(row => row.windowId)).toEqual(['A']);
+      const oldTurn = chat.activeTurnTarget.turnId;
+      chat.setWorkspaceScope({ mode: 'selected', windowIds: ['B', 'A'] });
+      chat.activeTurnTarget = await chat.captureTurnWorkspaceTarget();
+      const { turnId } = chat.activeTurnTarget;
+      await invoke('workspace-chat:end-turn', oldTurn);
+      expect((await query()).results.map(row => row.windowId)).toEqual(['A', 'B']);
+      expect((await query(['B'])).tabCount).toBe(1);
+      expect((await query(['B', 'C'])).success).toBe(false);
+      expect((await query([])).success).toBe(false);
+      await expect(chat.executeToolViaWorkspaceGateway('get_genome_info', { windowId: 'C' })).rejects.toThrow(/scope/);
+      await expect(chat.executeToolViaWorkspaceGateway('create_annotation')).rejects.toThrow(/explicit/);
+      await expect(chat.executeToolViaWorkspaceGateway('get_current_state', { targetViewId: 'v' })).rejects.toThrow(
+        /explicit/
+      );
+      await expect(
+        chat.executeToolViaWorkspaceGateway('find_gene_by_name', { navigate_to_gene: true })
+      ).rejects.toThrow(/explicit/);
+      expect((await chat.executeLocalTool('close_genome_tab', { windowId: 'C' })).error).toMatch(/outside/);
+      gateway.sendToWindow.mockClear();
+      for (const windowIds of [null, [], ['C']]) {
+        expect(
+          await invoke('workspace-chat:run-on-windows', { tool: 'get_genome_info', windowIds, turnId })
+        ).toMatchObject({ success: false });
+      }
+      for (const id of [oldTurn, undefined]) {
+        expect(
+          await invoke('workspace-chat:execute-tool', { toolName: 'get_genome_info', windowId: 'A', turnId: id })
+        ).toMatchObject({ success: false });
+      }
+      expect(gateway.sendToWindow).not.toHaveBeenCalled();
+      chat.setWorkspaceScope({ mode: 'all' });
+      chat.activeTurnTarget = await chat.captureTurnWorkspaceTarget();
+      registry.get('A').loadId = 'replacement';
+      expect((await query()).success).toBe(false);
+      await expect(chat.executeToolViaWorkspaceGateway('get_current_state', { windowId: 'A' })).rejects.toThrow(
+        /Genome changed/
+      );
+      chat.activeTurnTarget = await chat.captureTurnWorkspaceTarget();
+      registry.set('D', { window: fakeWindow() });
+      gateway.sendToWindow.mockClear();
+      expect((await query()).tabCount).toBe(3);
+      expect(
+        gateway.sendToWindow.mock.calls.find(([win]) => win === registry.get('A').window)[1].executionContext
+      ).toMatchObject({ expectedGenomeLoadId: 'replacement' });
+      registry.delete('B');
+      expect((await query()).success).toBe(false);
+      await invoke('workspace-chat:end-turn', chat.activeTurnTarget.turnId);
+      expect((await query()).success).toBe(false);
+      // The IPC boundary must reject stale selections even if the renderer sends only live IDs.
+      expect(
+        await invoke('workspace-chat:begin-turn', {
+          mode: 'selected',
+          windowIds: ['A'],
+          bindings: [
+            { windowId: 'A', genomeId: null, sourceSha256: null },
+            { windowId: 'B', genomeId: 'missing', sourceSha256: 'v1' },
+          ],
+        })
+      ).toMatchObject({ success: false });
+      for (const windowIds of [[], ['B'], ['A', 'B']]) {
+        chat.setWorkspaceScope({ mode: 'selected', windowIds });
+        await expect(chat.captureTurnWorkspaceTarget()).rejects.toThrow(/scope unavailable/);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('relays benchmark frames to the originating workspace only and retains the final frame', async () => {
     const handlers = new Map();
     const origin = fakeWindow().webContents;
@@ -399,12 +590,17 @@ describe('ipc-workspace-chat handlers', () => {
     registerWorkspaceChatIpcHandlers({
       ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
       sessionStore: {},
+      windowRegistry: registryOf([
+        ['bench', fakeWindow()],
+        ['other_tab', fakeWindow()],
+      ]),
       toolGateway,
     });
 
     const publish = handlers.get('workspace-chat:benchmark-display');
     const read = handlers.get('workspace-chat:get-benchmark-display');
-    const executeTool = handlers.get('workspace-chat:execute-tool');
+    const { turnId } = await handlers.get('workspace-chat:begin-turn')({ sender: chat }, { mode: 'all' });
+    const executeTool = (event, data) => handlers.get('workspace-chat:execute-tool')(event, { ...data, turnId });
     publish({ sender: unrelated }, { phase: 'start', html: '' });
     expect(chat.send).not.toHaveBeenCalled();
     publish({ sender: origin }, { phase: 'start', html: '' });
@@ -623,6 +819,16 @@ describe('workspace-chat.html end-to-end renderer boot', () => {
             ],
           };
         }
+        if (channel === 'workspace-chat:sessions:get') {
+          return {
+            success: true,
+            session: {
+              id: arg,
+              messages: [{ sender: 'user', message: 'Older text-only session' }],
+              scope: { mode: 'selected', windowIds: ['closed-tab'] },
+            },
+          };
+        }
         if (channel === 'workspace-chat:sessions:save') {
           savedSessions.push(arg);
           return { success: true, session: { id: 'ws_chat_boot_1', ...arg } };
@@ -795,6 +1001,49 @@ describe('workspace-chat.html end-to-end renderer boot', () => {
     await host.saveCurrentSession();
     expect(savedSessions).toHaveLength(1);
     expect(savedSessions[0].messages[0].message).toBe('Compare lacZ across genomes');
+
+    // Switching before the debounce fires must save the outgoing messages
+    // under their own session ID, then restore only the selected conversation.
+    const firstId = host.currentSessionId;
+    win.chatManager.addMessageToChat('Pending answer', 'assistant');
+    await host.loadSession('legacy');
+    expect(savedSessions.at(-1).id).toBe(firstId);
+    expect(savedSessions.at(-1).messages.at(-1).message).toBe('Pending answer');
+    expect(host.currentSessionId).toBe('legacy');
+    expect(host._saveSessionTimer).toBeNull();
+    expect(win.chatManager.configManager.getChatHistory()).toEqual([
+      expect.objectContaining({ message: 'Older text-only session', id: expect.any(String) }),
+    ]);
+    expect(win.document.getElementById('workspaceScopeHint').textContent).toContain('Selection unavailable');
+    win.document.querySelector('.workspace-genome-pill').click();
+    expect(win.chatManager.getWorkspaceScope().windowIds).toEqual(['win_1']);
+    await host.flushSessionSave();
+    expect(savedSessions.at(-1).id).toBe('legacy');
+    expect(savedSessions.at(-1).messages).toHaveLength(1);
+
+    // Recovery must preserve an uncommitted local edit, recognize a copy
+    // committed just before a crash, and respect a remote deletion.
+    const checkpoint = {
+      workspaceSessionId: 'original',
+      sessionRevision: 1,
+      pendingCheckpointId: 'dirty',
+    };
+    const config = {
+      config: { chat: checkpoint },
+      getChatHistory: () => [{ sender: 'user', message: 'unsaved' }],
+      setChatHistory: vi.fn(),
+      saveChatCheckpoint: vi.fn(),
+    };
+    const restore = session => win.WorkspaceConversation.restore(config, { invoke: async () => ({ session }) });
+    await restore({ id: 'original', revision: 2, messages: [] });
+    expect(config.setChatHistory).not.toHaveBeenCalled();
+    await restore({ id: 'copy', revision: 1, checkpointId: 'dirty', messages: config.getChatHistory() });
+    expect(checkpoint.workspaceSessionId).toBe('copy');
+    expect(checkpoint.pendingCheckpointId).toBeUndefined();
+    expect(config.setChatHistory).toHaveBeenCalledWith(config.getChatHistory());
+    await restore(null);
+    expect(checkpoint.workspaceSessionId).toBeUndefined();
+    expect(config.setChatHistory).toHaveBeenLastCalledWith([]);
 
     // Verify ChatModelSelector binds to #chatModelSelect and lists configured provider models.
     expect(win.chatModelSelector).toBeDefined();

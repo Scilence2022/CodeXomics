@@ -94,22 +94,24 @@ function registerWindowsIpcHandlers({
   });
 
   // Renderer calls this when a genome file is loaded to update the registry
-  ipcMain.on('update-window-genome-name', (event, { windowId, genomeName }) => {
-    const entry = windowRegistry.get(windowId);
-    if (entry) {
-      entry.genomeName = genomeName;
-      entry.lastUpdate = new Date();
-      entry.status = 'genome-loaded';
-      console.log(`[WindowRegistry] Updated genome name for ${windowId}: ${genomeName} (status: ${entry.status})`);
-      if (typeof notifyWindowGenomeNameChanged === 'function') {
-        notifyWindowGenomeNameChanged(windowId);
-      }
-      const ws = workspaceHostManager.getWorkspaceForWindowId?.(windowId);
-      if (ws) {
-        workspaceHostManager.notifyWorkspaceChatViewsChanged?.(ws);
-      }
-    } else {
-      console.warn(`[WindowRegistry] Window ${windowId} not found when updating genome name`);
+  ipcMain.on('update-window-genome-name', (event, { genomeName, genomeId, sourceSha256, loadId }) => {
+    // The sender owns its view even during startup before it learns its windowId.
+    const registration = [...windowRegistry].find(([, entry]) => (entry.window || entry).webContents === event.sender);
+    if (!registration) return;
+    const [windowId, entry] = registration;
+    entry.genomeId = genomeId || null;
+    entry.sourceSha256 = sourceSha256 || null;
+    entry.loadId = loadId;
+    entry.genomeName = genomeName;
+    entry.lastUpdate = new Date();
+    entry.status = 'genome-loaded';
+    console.log(`[WindowRegistry] Updated genome name for ${windowId}: ${genomeName} (status: ${entry.status})`);
+    if (typeof notifyWindowGenomeNameChanged === 'function') {
+      notifyWindowGenomeNameChanged(windowId);
+    }
+    const ws = workspaceHostManager.getWorkspaceForWindowId?.(windowId);
+    if (ws) {
+      workspaceHostManager.notifyWorkspaceChatViewsChanged?.(ws);
     }
   });
 

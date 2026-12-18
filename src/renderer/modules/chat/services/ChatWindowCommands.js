@@ -4,6 +4,9 @@ class ChatWindowCommands {
       return { success: false, error: 'Closing a tab requires a windowId and interactive confirmation.' };
     }
     try {
+      if (chat.activeTurnTarget?.targetIds && !chat.activeTurnTarget.targetIds.includes(windowId)) {
+        return { success: false, error: 'Cannot close a tab outside this turn’s genome scope.' };
+      }
       const state = await chat.listGenomeTabs();
       const tab = state.tabs?.find(item => item.windowId === windowId);
       if (!tab) return { success: false, error: 'Unknown genome tab. Refresh list_genome_tabs.' };
@@ -250,11 +253,11 @@ class ChatWindowCommands {
     }
 
     const signal = parameters?.__executionContext?.signal || null;
-    const explicitWindowIds =
-      Array.isArray(parameters?.windowIds) && parameters.windowIds.length > 0 ? parameters.windowIds : null;
-    const resolvedWindowIds =
-      explicitWindowIds ||
-      (typeof chat.resolveScopedWindowIds === 'function' ? chat.resolveScopedWindowIds(null) : null);
+    const scoped = chat.isWorkspaceChatMode?.() || chat.activeTurnTarget;
+    const resolvedWindowIds = scoped ? chat.resolveScopedWindowIds(parameters.windowIds) : parameters.windowIds;
+    if (scoped && !resolvedWindowIds?.length) {
+      return { success: false, error: 'No valid targets in this genome scope. Check the selected tabs.' };
+    }
 
     const requestId = `wsf_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     const onAbort = () => {
@@ -273,7 +276,57 @@ class ChatWindowCommands {
       return await ipc.invoke('workspace-chat:run-on-windows', {
         tool,
         parameters: innerParameters,
-        windowIds: resolvedWindowIds && resolvedWindowIds.length > 0 ? resolvedWindowIds : null,
+        windowIds: resolvedWindowIds,
+        turnId: chat.activeTurnTarget?.turnId,
+        requestId,
+        executionContext: {
+          source: chat.isWorkspaceChatMode?.() ? 'workspace-chat' : 'chatbox',
+        },
+      });
+    } catch (error) {
+      return { success: false, error: error.message || String(error) };
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+    }
+  }
+
+  /**
+   * Run a structured multi-genome comparison (overview metrics, optional gene
+   * presence/absence matrix, optional motif counts) via the main-process service.
+   */
+  static async compareGenomes(chat, parameters = {}) {
+    const ipc =
+      (typeof window !== 'undefined' && window.ipcRenderer) ||
+      (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
+    if (!ipc?.invoke) {
+      return { success: false, error: 'IPC bridge unavailable for comparative genome analysis.' };
+    }
+
+    const signal = parameters?.__executionContext?.signal || null;
+    const scoped = chat.isWorkspaceChatMode?.() || chat.activeTurnTarget;
+    const resolvedWindowIds = scoped ? chat.resolveScopedWindowIds(parameters.windowIds) : parameters.windowIds;
+    if (scoped && !resolvedWindowIds?.length) {
+      return { success: false, error: 'No valid targets in this genome scope. Check the selected tabs.' };
+    }
+
+    const requestId = `wscmp_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const onAbort = () => {
+      ipc.invoke('workspace-chat:cancel-tool', { requestId }).catch(() => {});
+    };
+    if (signal) {
+      if (signal.aborted) {
+        throw signal.reason || new DOMException('Aborted', 'AbortError');
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    try {
+      return await ipc.invoke('workspace-chat:compare-genomes', {
+        windowIds: resolvedWindowIds,
+        genes: parameters?.genes || [],
+        motifs: parameters?.motifs || [],
+        exactMatch: Boolean(parameters?.exact_match ?? parameters?.exactMatch ?? false),
+        turnId: chat.activeTurnTarget?.turnId,
         requestId,
         executionContext: {
           source: chat.isWorkspaceChatMode?.() ? 'workspace-chat' : 'chatbox',

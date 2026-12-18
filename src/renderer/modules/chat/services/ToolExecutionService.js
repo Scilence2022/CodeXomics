@@ -151,6 +151,7 @@ class ToolExecutionService {
       'switch_genome_tab',
       'close_genome_tab',
       'run_on_tabs',
+      'compare_genomes',
       'list_skills',
       'get_skill',
       'list_available_tools',

@@ -1390,8 +1390,9 @@ class ConfigManager {
   /**
    * Add chat message to history
    */
-  addChatMessage(message, sender, timestamp = null) {
+  addChatMessage(message, sender, timestamp = null, isError = false) {
     const chatMessage = {
+      ...(isError ? { type: 'error' } : {}),
       message,
       sender,
       timestamp: timestamp || new Date().toISOString(),
@@ -1410,7 +1411,8 @@ class ConfigManager {
   }
 
   /** Save a chat checkpoint without waiting for the general settings debounce. */
-  saveChatCheckpoint() {
+  saveChatCheckpoint({ restoringSession = false } = {}) {
+    if (!restoringSession) this.onChatCheckpoint?.();
     if (!this.config.llm.autoSave || this.chatCheckpointQueued) return;
     this.chatCheckpointQueued = true;
     queueMicrotask(async () => {
