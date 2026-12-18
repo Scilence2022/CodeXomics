@@ -832,10 +832,13 @@ class WorkspaceChatHost {
       if (!btn) return;
       const cloned = btn.cloneNode(true);
       btn.replaceWith(cloned);
-      cloned.addEventListener('click', () => {
-        this.ipc?.invoke?.('workspace-chat:open-settings', payload).catch(err => {
+      cloned.addEventListener('click', async () => {
+        try {
+          const result = await this.ipc.invoke('workspace-chat:open-settings', payload);
+          if (!result?.success) throw new Error(result?.error || 'Settings unavailable');
+        } catch (err) {
           this.showToast(`Could not open settings: ${err.message}`, 'error');
-        });
+        }
       });
     };
 
@@ -1232,6 +1235,8 @@ class WorkspaceChatHost {
     });
 
     this.ipc.on('workspace-chat:config-changed', async (_event, payload = {}) => {
+      // SkillService applies these preferences without resetting the active chat.
+      if (payload.type === 'skills-changed') return;
       try {
         if (typeof this.configManager?.loadConfig === 'function') {
           await this.configManager.loadConfig();

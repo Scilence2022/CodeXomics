@@ -169,3 +169,19 @@
   overflow-x: auto;
   margin: 0;
 }
+
+.skill-preview {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.skill-preview summary {
+  color: var(--primary-color);
+  cursor: pointer;
+}
+
+.skill-preview pre {
+  margin-top: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

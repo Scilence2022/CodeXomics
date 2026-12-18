@@ -516,6 +516,7 @@ class MultiAgentSettingsManager {
     });
 
     this.currentTab = tabName;
+    if (tabName === 'skills') window.skillsSettingsManager?.render();
   }
 
   loadSettingsToUI() {

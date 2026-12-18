@@ -38,17 +38,33 @@ class SkillsSettingsManager {
   bindEvents() {
     if (this.boundElements) return;
 
-    const tabButton = document.querySelector('.multi-agent-tabs .tab-button[data-tab="skills"]');
     const reloadBtn = document.getElementById('skillsReloadBtn');
     const openFolderBtn = document.getElementById('skillsOpenFolderBtn');
     const searchInput = document.getElementById('skillsSearchInput');
     const list = document.getElementById('skillsList');
 
-    if (!tabButton || !list) return;
+    if (!list) return;
 
-    tabButton.addEventListener('click', () => {
-      this.render();
-    });
+    list.addEventListener(
+      'toggle',
+      async event => {
+        const details = event.target;
+        if (!details.open || !details.matches('.skill-preview') || details.dataset.loaded) return;
+        const output = details.querySelector('pre');
+        details.dataset.loaded = 'true';
+        try {
+          const result = await this.skillService.getSkill({ skill_id: details.dataset.skillId });
+          if (!result.success) throw new Error(result.error);
+          output.textContent =
+            [result.guide, result.workflow && JSON.stringify(result.workflow, null, 2)].filter(Boolean).join('\n\n') ||
+            'Empty workflow.';
+        } catch (error) {
+          delete details.dataset.loaded;
+          output.textContent = `Could not load workflow: ${error.message}`;
+        }
+      },
+      true
+    );
 
     if (reloadBtn) {
       reloadBtn.addEventListener('click', async () => {
@@ -65,12 +81,11 @@ class SkillsSettingsManager {
     if (openFolderBtn) {
       openFolderBtn.addEventListener('click', async () => {
         const api = typeof window !== 'undefined' ? window.electronAPI : null;
-        if (!api || typeof api.openUserSkillsFolder !== 'function') return;
-        const result = await api.openUserSkillsFolder();
-        if (!result?.success) {
-          this.showDiagnostics([
-            { severity: 'warning', message: `Could not open skills folder: ${result?.error || 'unknown error'}` },
-          ]);
+        try {
+          const result = await api?.openUserSkillsFolder?.();
+          if (!result?.success) throw new Error(result?.error || 'Folder access unavailable');
+        } catch (error) {
+          this.showDiagnostics([{ severity: 'warning', message: `Could not open skills folder: ${error.message}` }]);
         }
       });
     }
@@ -99,6 +114,7 @@ class SkillsSettingsManager {
             { severity: 'warning', message: `Could not update skill: ${result?.error || 'unknown error'}` },
           ]);
         } else {
+          this.renderSummary();
           this.renderList();
         }
       } finally {
@@ -121,7 +137,7 @@ class SkillsSettingsManager {
     if (this.isRendering) return;
     this.isRendering = true;
     try {
-      await service.ensureSnapshot();
+      await Promise.all([service.ensureSnapshot(), service.configManager?.waitForInit?.()]);
       this.renderSummary();
       this.showDiagnostics(service.getCachedSnapshot()?.diagnostics || []);
       this.renderList();
@@ -210,6 +226,14 @@ class SkillsSettingsManager {
         <div class="skill-description">${this.escapeHTML(skill.description || 'No description provided.')}</div>
         ${triggerHtml}
         <div class="skill-meta"><code>${id}</code>${meta ? ` · ${meta}` : ''}</div>
+        ${
+          skill.enabled
+            ? `<details class="skill-preview" data-skill-id="${id}">
+          <summary>View workflow</summary>
+          <pre class="skills-help-block">Loading workflow…</pre>
+        </details>`
+            : ''
+        }
       </div>`;
   }
 

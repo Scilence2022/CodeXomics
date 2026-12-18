@@ -1669,16 +1669,12 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
     }
     const selectedTools = this.selectRelevantTools(userQuery, context, options.selectionLimit, retrieval);
     const multiGenomeMode = this.isMultiGenomeContext(context);
-    if (multiGenomeMode) {
-      const selectedNames = new Set(selectedTools.map(tool => tool.name));
-      for (const multiToolName of ['compare_genomes', 'run_on_tabs', 'list_genome_tabs']) {
-        if (selectedNames.has(multiToolName)) continue;
-        const candidate = this.toolsByName.get(multiToolName);
-        if (candidate) {
-          selectedTools.push({ ...candidate, isBuiltIn: true });
-          selectedNames.add(multiToolName);
-        }
-      }
+    const required = multiGenomeMode ? ['compare_genomes', 'run_on_tabs', 'list_genome_tabs'] : [];
+    if (options.includeSkills) required.push('list_skills', 'get_skill');
+    for (const name of required) {
+      if (selectedTools.some(tool => tool.name === name)) continue;
+      const candidate = this.toolsByName.get(name);
+      if (candidate) selectedTools.push({ ...candidate, isBuiltIn: true });
     }
     const nativeTools = selectedTools
       .map(tool => this.toNativeFunctionTool(tool, { includeWindowRoutingParams: multiGenomeMode }))

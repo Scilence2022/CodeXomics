@@ -890,7 +890,7 @@ function registerWorkspaceChatIpcHandlers({
     if (!target || target.isDestroyed?.()) {
       return { success: false, error: 'No active genome window available for settings' };
     }
-    target.webContents.send(channel, pane ? { pane } : undefined);
+    target.webContents.send(channel, typeof pane === 'string' ? pane : undefined);
     return { success: true, windowId: target.windowId || activeWindowId || null, channel };
   });
 

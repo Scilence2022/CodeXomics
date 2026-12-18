@@ -1248,9 +1248,19 @@
 }
 
 #llmChatPanel .chat-more-menu .dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  text-align: left;
   width: 100%;
   white-space: nowrap;
   color: var(--text-primary);
+}
+
+#llmChatPanel .chat-more-menu .dropdown-item:is(:hover, :focus-visible) {
+  background: var(--bg-secondary);
 }
 
 /* ==========================================================================
