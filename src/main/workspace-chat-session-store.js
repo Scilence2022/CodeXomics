@@ -1,6 +1,7 @@
 'use strict';
 // @ts-check
 
+const { normalizeSummaries } = require('./genome-summaries');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -178,7 +179,11 @@ class WorkspaceChatSessionStore {
       const existing = conflict ? null : current;
       const messages = normalizeMessages(input.messages);
       const copiedFrom = conflict ? requestedId : existing?.copiedFrom;
-      const title = deriveTitle({ title: input.title || existing?.title, messages });
+      const summaries = [...normalizeSummaries(input.summaries ?? existing?.summaries).values()];
+      const title = deriveTitle({
+        title: input.title || existing?.title || (!messages.length && summaries[0]?.genomeName),
+        messages,
+      });
       const record = {
         id: conflict ? `ws_chat_${randomUUID()}` : requestedId,
         revision: (existing?.revision || 0) + 1,
@@ -188,6 +193,7 @@ class WorkspaceChatSessionStore {
         createdAt: existing?.createdAt || input.createdAt || now,
         updatedAt: now,
         projects: normalizeProjects(input.projects ?? existing?.projects),
+        summaries,
         scope: normalizeScope(input.scope || existing?.scope),
         messages,
       };

@@ -5,15 +5,15 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, expect, _electron: electron } = require('@playwright/test');
 
-test('Project Manager opens linked conversations and project scope survives restart', async () => {
+async function withWorkspace(run) {
   const root = path.join(__dirname, '..', '..');
   const profile = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'cx-project-chat-')));
   const bootstrap = path.join(profile, 'bootstrap.cjs');
   const fixture = path.join(profile, 'fixture.fa');
   let app;
-  const launch = async () => {
+  const launch = async (loadFixture = true) => {
     app = await electron.launch({
-      args: [bootstrap, '--no-sandbox', '--disable-gpu', fixture],
+      args: [bootstrap, '--no-sandbox', '--disable-gpu', ...(loadFixture ? [fixture] : [])],
       env: { ...process.env, NODE_ENV: 'test', CODEXOMICS_E2E: '1' },
     });
     let chat;
@@ -23,7 +23,10 @@ test('Project Manager opens linked conversations and project scope survives rest
         return Boolean(chat);
       })
       .toBe(true);
-    await chat.waitForFunction(() => window.workspaceChatHost?.chatManager?.workspaceWindows?.some(w => w.genomeId));
+    await chat.waitForFunction(load => {
+      const tabs = window.workspaceChatHost?.chatManager?.workspaceWindows;
+      return load ? tabs?.some(w => w.genomeId) : tabs?.length;
+    }, loadFixture);
     return chat;
   };
   try {
@@ -36,6 +39,15 @@ app.setAppPath(${JSON.stringify(root)});
 require(${JSON.stringify(path.join(root, 'src/main.js'))});`
     );
     await fs.writeFile(fixture, '>fixture\nACGT\n');
+    await run({ launch, profile, fixture, getApp: () => app });
+  } finally {
+    await app?.close();
+    await fs.rm(profile, { recursive: true, force: true });
+  }
+}
+
+test('Project Manager opens linked conversations and project scope survives restart', async () => {
+  await withWorkspace(async ({ launch, profile, getApp }) => {
     const project = {
       name: 'Sample',
       dataFolderPath: profile,
@@ -46,6 +58,7 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
     const projects = { alpha: project, beta: { ...project, dataFolderPath: path.join(profile, 'other') } };
     await fs.writeFile(path.join(profile, 'projects.json'), JSON.stringify({ projects }));
     let chat = await launch();
+    const app = getApp();
     await app.evaluate(({ Menu, BrowserWindow }) => {
       const group = Menu.getApplicationMenu().items.find(item => item.label === 'Project');
       const item = group.submenu.items.find(entry => entry.label === 'Project Manager');
@@ -76,7 +89,7 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
     await expect(chat.locator('.workspace-session-card')).toHaveCount(1);
     await chat.evaluate(() => window.workspaceChatHost.configManager.writeChatCheckpoint());
     await app.close();
-    app = null;
+
     chat = await launch();
     await expect(chat.locator('#chatMessages')).toContainText('Project note');
     const restored = await chat.evaluate(() => {
@@ -94,8 +107,57 @@ require(${JSON.stringify(path.join(root, 'src/main.js'))});`
     ).rejects.toThrow(/scope unavailable/);
     await chat.evaluate(() => window.workspaceChatHost.openSessionsDrawer('alpha'));
     await expect(chat.locator('.workspace-session-card')).toContainText('Project note');
-  } finally {
-    await app?.close();
-    await fs.rm(profile, { recursive: true, force: true });
-  }
+  });
+});
+
+test('a saved genome summary remains queryable after the original tab and file are gone', async () => {
+  await withWorkspace(async ({ launch, getApp, fixture }) => {
+    let chat = await launch();
+    await chat.locator('#saveGenomeSummary').evaluate(button => button.click());
+    await expect(chat.locator('.saved-summary.in-scope')).toHaveCount(1);
+    await chat.evaluate(() => window.workspaceChatHost.configManager.writeChatCheckpoint());
+    await getApp().close();
+    await fs.unlink(fixture);
+    chat = await launch(false);
+    expect(await chat.evaluate(() => window.workspaceChatHost.chatManager.workspaceWindows.some(w => w.genomeId))).toBe(
+      false
+    );
+    await expect(chat.locator('.saved-summary.in-scope')).toHaveCount(1);
+    const answer = await chat.evaluate(async () => {
+      const cm = window.workspaceChatHost.chatManager;
+      cm.activeTurnTarget = await cm.captureTurnWorkspaceTarget();
+      const info = await cm.executeToolViaWorkspaceGateway('get_genome_info');
+      const state = await cm.refreshWorkspaceGenomeContext();
+      const blocked = await cm.executeToolViaWorkspaceGateway('navigate_to_position').catch(error => error.message);
+      await window.ipcRenderer.invoke('workspace-chat:end-turn', cm.activeTurnTarget.turnId);
+      cm.activeTurnTarget = null;
+      return { info, state, blocked };
+    });
+    expect(answer.info.result).toMatchObject({ savedSummary: true, genomeInfo: { length: 4 } });
+    expect(answer.state).toMatchObject({ savedSummary: true, sequenceLength: 4 });
+    expect(answer.blocked).toMatch(/Saved summaries/);
+    await getApp().close();
+    await fs.writeFile(fixture, '>replacement\nACGTACGT\n');
+    chat = await launch();
+    await expect(chat.locator('.saved-summary.in-scope')).toHaveCount(1);
+    await chat.locator('.workspace-genome-pill:not(.saved-summary)').evaluate(button => button.click());
+    const mixed = await chat.evaluate(async () => {
+      const cm = window.workspaceChatHost.chatManager;
+      cm.activeTurnTarget = await cm.captureTurnWorkspaceTarget();
+      const result = await cm.runOnTabs({ tool: 'get_genome_info' });
+      await window.ipcRenderer.invoke('workspace-chat:end-turn', cm.activeTurnTarget.turnId);
+      cm.activeTurnTarget = null;
+      return result;
+    });
+    expect(mixed.succeeded).toBe(2);
+    expect(mixed.results.map(row => row.result.result.genomeInfo.length).sort()).toEqual([4, 8]);
+    await chat.locator('.workspace-summary-group > button:last-child').evaluate(button => button.click());
+    await expect(chat.locator('.saved-summary')).toHaveCount(0);
+    const saved = await chat.evaluate(async () => {
+      const host = window.workspaceChatHost;
+      await host.flushSessionSave();
+      return window.ipcRenderer.invoke('workspace-chat:sessions:get', host.currentSessionId);
+    });
+    expect(saved.session.summaries).toEqual([]);
+  });
 });

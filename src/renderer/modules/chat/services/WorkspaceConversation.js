@@ -16,6 +16,7 @@ class WorkspaceConversation {
     delete checkpoint.pendingCheckpointId;
     delete checkpoint.workspaceScope;
     delete checkpoint.workspaceProjects;
+    delete checkpoint.genomeSummaries;
   }
 
   static async restore(config, ipc) {
@@ -43,6 +44,7 @@ class WorkspaceConversation {
       checkpoint.sessionRevision = session.revision;
       checkpoint.workspaceScope = session.scope;
       checkpoint.workspaceProjects = session.projects || [];
+      checkpoint.genomeSummaries = session.summaries || [];
       delete checkpoint.pendingCheckpointId;
     } else {
       WorkspaceConversation.detach(checkpoint);

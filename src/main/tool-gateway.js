@@ -11,6 +11,7 @@
  * delegates to ChatManager.executeToolByName() — the same executor ChatBox uses.
  */
 
+const { querySummary } = require('./genome-summaries');
 const { randomUUID } = require('node:crypto');
 const { isReadOnlyToolCall } = require('../shared/tool-side-effects');
 
@@ -176,9 +177,18 @@ class ToolGateway {
    *
    * @param {{ toolName: string, parameters?: object, windowId?: string|null, method?: string,
    *   clientId?: string|null, executionContext?: object|null, timeoutMs: number,
-   *   signal?: AbortSignal, onProgress?: (progress: object) => void, activeWindowId?: string|null }} request
+   *   summaries?: Map<string, any>, signal?: AbortSignal, onProgress?: (progress: object) => void, activeWindowId?: string|null }} request
    */
   async execute(request) {
+    const summary = request.summaries?.get(request.windowId);
+    if (summary) {
+      request.signal?.throwIfAborted();
+      return attachRoutingMeta(
+        querySummary(summary, request.toolName, request.parameters),
+        summary.windowId,
+        summary.genomeName
+      );
+    }
     const target = this.resolveTarget(request.toolName, request.windowId || null, {
       activeWindowId: request.activeWindowId || null,
     });
@@ -199,7 +209,7 @@ class ToolGateway {
    *
    * @param {{ toolName: string, parameters?: object, windowIds?: string[]|null,
    *   clientId?: string|null, executionContext?: object|null, timeoutMs?: number,
-   *   expectedLoads?: Map<string, string|null>, signal?: AbortSignal, concurrency?: number }} request
+   *   summaries?: Map<string, any>, expectedLoads?: Map<string, string|null>, signal?: AbortSignal, concurrency?: number }} request
    */
   async executeOnWindows(request) {
     const {
@@ -241,6 +251,9 @@ class ToolGateway {
       });
     }
 
+    for (const summary of request.summaries?.values() || []) {
+      liveWindows.push({ windowId: summary.windowId, genomeName: summary.genomeName, window: null, summary });
+    }
     let targets = liveWindows;
     if (Array.isArray(windowIds) && windowIds.length > 0) {
       const wanted = new Set(windowIds);
@@ -266,17 +279,19 @@ class ToolGateway {
     const results = await mapWithConcurrency(targets, concurrency, async target => {
       try {
         signal?.throwIfAborted();
-        const result = await this.sendToWindow(target.window, {
-          toolName,
-          parameters: innerParams,
-          clientId,
-          executionContext: request.expectedLoads
-            ? { ...executionContext, expectedGenomeLoadId: request.expectedLoads.get(target.windowId) }
-            : executionContext,
-          timeoutMs,
-          timeoutMessage: `Tool execution timeout for ${toolName} (window: ${target.windowId})`,
-          signal,
-        });
+        const result = target.summary
+          ? querySummary(target.summary, toolName, innerParams)
+          : await this.sendToWindow(target.window, {
+              toolName,
+              parameters: innerParams,
+              clientId,
+              executionContext: request.expectedLoads
+                ? { ...executionContext, expectedGenomeLoadId: request.expectedLoads.get(target.windowId) }
+                : executionContext,
+              timeoutMs,
+              timeoutMessage: `Tool execution timeout for ${toolName} (window: ${target.windowId})`,
+              signal,
+            });
         return {
           windowId: target.windowId,
           genomeName: target.genomeName || null,

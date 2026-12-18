@@ -100,6 +100,7 @@ const allowedInvokeChannels = [
   'list-genome-windows',
   'focus-genome-window',
   'workspace-chat:get-state',
+  'workspace-chat:capture-summary',
   'workspace-chat:begin-turn',
   'workspace-chat:end-turn',
   'workspace-chat:benchmark-display',

@@ -390,6 +390,7 @@ class WorkspaceChatHost {
         </button>
       </div>
       <div class="workspace-scope-pills" id="workspaceScopePills"></div>
+      <button type="button" id="saveGenomeSummary" hidden></button>
       <div class="workspace-scope-hint" id="workspaceScopeHint"></div>
     `;
 
@@ -412,9 +413,58 @@ class WorkspaceChatHost {
       });
     });
 
+    document.getElementById('saveGenomeSummary').addEventListener('click', () => this.captureGenomeSummary());
     document.getElementById('workspaceScopeRefreshBtn')?.addEventListener('click', () => {
       this.refreshWorkspaceState();
     });
+  }
+
+  async captureGenomeSummary() {
+    if (this._capturingSummary || !this.canChangeSession()) return;
+    const scope = this.chatManager.getWorkspaceScope();
+    const active = scope.windows.find(tab => tab.windowId === scope.activeWindowId);
+    if (!active?.genomeId || scope.mode !== 'active' || this.configManager.config.chat.genomeSummaries?.length >= 8)
+      return;
+    const revision = this._sessionRevision;
+    const previousScope = this.chatManager.workspaceScope;
+    this._capturingSummary = true;
+    this.renderScopeBar();
+    try {
+      const response = await this.ipc.invoke('workspace-chat:capture-summary', active);
+      if (!response?.success) throw new Error(response?.error || 'Could not save genome summary.');
+      if (
+        this._sessionRevision !== revision ||
+        previousScope !== this.chatManager.workspaceScope ||
+        active.windowId !== this.chatManager.workspaceActiveWindowId ||
+        !this.canChangeSession()
+      )
+        return;
+      const chat = this.configManager.config.chat;
+      chat.genomeSummaries = [...(chat.genomeSummaries || []), response.summary];
+      this.chatManager.setWorkspaceScope({ mode: 'selected', windowIds: [response.summary.windowId] });
+      this.configManager.saveChatCheckpoint();
+      await this.flushSessionSave();
+    } catch (error) {
+      this.showToast(error.message, 'warning');
+    } finally {
+      this._capturingSummary = false;
+      this.renderScopeBar();
+    }
+  }
+
+  removeGenomeSummary(id) {
+    if (!this.canChangeSession()) return;
+    const chat = this.configManager.config.chat;
+    chat.genomeSummaries = chat.genomeSummaries.filter(summary => summary.windowId !== id);
+    const scope = this.chatManager.getWorkspaceScope();
+    this.chatManager.setWorkspaceScope({
+      mode: 'selected',
+      windowIds: scope.windowIds,
+      bindings: scope.bindings.filter(binding => binding.windowId !== id),
+    });
+    this.configManager.saveChatCheckpoint();
+    this.flushSessionSave().catch(error => this.reportSaveError(error));
+    this.renderScopeBar();
   }
 
   renderScopeBar() {
@@ -431,6 +481,12 @@ class WorkspaceChatHost {
     const scope = this.chatManager.getWorkspaceScope();
     const windows = Array.isArray(scope.windows) ? scope.windows : [];
     const activeWindowId = scope.activeWindowId || null;
+    const save = document.getElementById('saveGenomeSummary');
+    const count = this.configManager.config.chat.genomeSummaries?.length || 0;
+    save.hidden = scope.mode !== 'active' || !windows.some(tab => tab.windowId === activeWindowId && tab.genomeId);
+    save.disabled = this._capturingSummary || count >= 8;
+    save.textContent = this.projectPicker.copy('Save and use read-only summary') + ` (${count}/8)`;
+    save.title = this.projectPicker.copy('Keep statistics and chromosome lengths in this chat after closing the tab.');
 
     scopeBar.querySelectorAll('.workspace-scope-mode-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.scopeMode === scope.mode);
@@ -478,8 +534,14 @@ class WorkspaceChatHost {
 
       const nameSpan = document.createElement('span');
       nameSpan.className = 'workspace-genome-pill-name';
-      const duplicate = windows.some(other => other !== win && other.genomeName === displayName);
+      const duplicate = windows.some(other => other !== win && !other.savedSummary && other.genomeName === displayName);
       nameSpan.textContent = duplicate ? `${displayName} (${win.windowId})` : displayName;
+      if (win.savedSummary) {
+        const label = `${this.projectPicker.copy('Summary')} · ${displayName} · ${new Date(win.capturedAt).toLocaleString()}`;
+        nameSpan.textContent = label;
+        pill.title = label;
+        pill.classList.add('saved-summary');
+      }
       pill.appendChild(nameSpan);
 
       pill.addEventListener('click', async () => {
@@ -505,7 +567,18 @@ class WorkspaceChatHost {
         }
       });
 
-      pillsContainer.appendChild(pill);
+      if (win.savedSummary) {
+        const group = document.createElement('span');
+        group.className = 'workspace-summary-group';
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = '×';
+        remove.title = this.projectPicker.copy('Remove saved summary') + ' · ' + displayName;
+        remove.setAttribute('aria-label', remove.title);
+        remove.addEventListener('click', () => this.removeGenomeSummary(win.windowId));
+        group.append(pill, remove);
+        pillsContainer.appendChild(group);
+      } else pillsContainer.appendChild(pill);
     }
 
     if (scope.mode === 'active') {
@@ -525,6 +598,9 @@ class WorkspaceChatHost {
         return;
       }
       hintEl.innerHTML = `<span><strong>${inScopeCount} of ${windows.length}</strong> genome(s) selected</span>`;
+      if (windows.some(tab => tab.savedSummary && selectedSet.has(tab.windowId))) {
+        hintEl.append(this.projectPicker.copy('Saved summaries are read-only. No sequence or live view.'));
+      }
     }
   }
 
@@ -766,7 +842,12 @@ class WorkspaceChatHost {
     this._sessionRevision++;
     clearTimeout(this._saveSessionTimer);
     this._saveSessionTimer = null;
-    if (!this.chatManager.getTranscriptService().currentSessionMessages().length) return;
+    if (
+      !this.chatManager.getTranscriptService().currentSessionMessages().length &&
+      !this.configManager.config.chat.genomeSummaries?.length &&
+      !this.conversation?.revision
+    )
+      return;
     // Allocate before the first IPC call so overlapping saves cannot fork a session.
     this.conversation ??= new WorkspaceConversation();
     this.conversation.markDirty(this.configManager.config.chat, this.chatManager.getWorkspaceScope());
@@ -786,7 +867,8 @@ class WorkspaceChatHost {
     this._saveSessionTimer = null;
     if (!this.ipc?.invoke || !this.chatManager) return;
     const messages = this.chatManager.getTranscriptService().currentSessionMessages();
-    if (!messages.length) return;
+    const summaries = this.configManager.config.chat.genomeSummaries || [];
+    if (!messages.length && !summaries.length && !this.conversation?.revision) return;
 
     const scope = this.chatManager.getWorkspaceScope();
     const scopedIds =
@@ -805,6 +887,7 @@ class WorkspaceChatHost {
     const checkpointId = this.configManager.config.chat.pendingCheckpointId;
     const snapshot = {
       projects: conversation.projects,
+      summaries,
       scope: { mode: scope.mode, windowIds: scopedIds, bindings: scope.bindings, genomeNames },
       messages,
       checkpointId,
@@ -917,6 +1000,7 @@ class WorkspaceChatHost {
     const messages = (session.messages || []).map(msg => ({ ...msg, id: msg.id || crypto.randomUUID() }));
     this.conversation = new WorkspaceConversation(session.id, session.revision || 1, session.projects);
     this.configManager.config.chat.workspaceProjects = this.conversation.projects;
+    this.configManager.config.chat.genomeSummaries = session.summaries || [];
     this.configManager.config.chat.sessionRevision = this.conversation.revision;
     delete this.configManager.config.chat.pendingCheckpointId;
     this.chatManager.setWorkspaceScope(session.scope || { mode: 'active', windowIds: [] });

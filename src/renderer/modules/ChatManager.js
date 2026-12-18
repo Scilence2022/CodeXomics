@@ -1420,19 +1420,31 @@ class ChatManager {
     return new URLSearchParams(window.location.search).get('workspaceView') === '1';
   }
 
+  workspaceTargets(mode) {
+    const windows = [...(this.workspaceWindows || [])];
+    if (mode === 'selected') {
+      const summaries = this.configManager?.config?.chat?.genomeSummaries || [];
+      for (const { windowId, genomeId, sourceSha256, genomeName, capturedAt } of summaries) {
+        windows.push({ windowId, genomeId, sourceSha256, genomeName, capturedAt, savedSummary: true });
+      }
+    }
+    return windows;
+  }
+
   /**
    * Return the current workspace scope and open genome window inventory.
    */
   getWorkspaceScope() {
+    const windows = this.workspaceTargets(this.workspaceScope?.mode);
     const bindings = this.workspaceScope?.bindings?.map(binding => ({ ...binding }));
     const selection = bindings
-      ? { bindings, ...new chatModules.GenomeRegistry(this.workspaceWindows).resolve(bindings) }
+      ? { bindings, ...new chatModules.GenomeRegistry(windows).resolve(bindings) }
       : { windowIds: [...(this.workspaceScope?.windowIds || [])] };
     return {
       mode: this.workspaceScope?.mode || 'active',
       ...selection,
       activeWindowId: this.workspaceActiveWindowId || this.app?.windowId || null,
-      windows: Array.isArray(this.workspaceWindows) ? [...this.workspaceWindows] : [],
+      windows,
     };
   }
 
@@ -1449,7 +1461,7 @@ class ChatManager {
     if (mode === 'selected') {
       this.workspaceScope.bindings = Array.isArray(nextScope.bindings)
         ? nextScope.bindings.map(binding => ({ ...binding }))
-        : new chatModules.GenomeRegistry(this.workspaceWindows).bind(windowIds);
+        : new chatModules.GenomeRegistry(this.workspaceTargets(mode)).bind(windowIds);
     }
     const scope = this.getWorkspaceScope();
     this.emit('workspaceScopeChanged', scope);
@@ -1461,7 +1473,7 @@ class ChatManager {
    */
   updateWorkspaceWindowsSnapshot(snapshot = {}) {
     if (Array.isArray(snapshot.windows)) {
-      this.workspaceWindows = snapshot.windows.map(w => ({ ...w }));
+      this.workspaceWindows = snapshot.windows.filter(w => !w.savedSummary).map(w => ({ ...w }));
     }
     if (snapshot.activeWindowId !== undefined) {
       this.workspaceActiveWindowId = snapshot.activeWindowId || null;
@@ -1477,7 +1489,7 @@ class ChatManager {
     const turn = this.activeTurnTarget;
     const scope = turn?.scope || this.getWorkspaceScope();
     if (scope.unresolvedCount) return [];
-    const windows = turn?.windows || this.workspaceWindows || [];
+    const windows = turn?.windows || scope.windows || this.workspaceWindows || [];
     const liveIds = windows.map(win => win.windowId);
     const allowed =
       turn?.targetIds ??
@@ -1503,7 +1515,11 @@ class ChatManager {
 
     if (this.isWorkspaceChatMode()) {
       const { mode, windowIds, bindings } = this.getWorkspaceScope();
-      const state = await ipc.invoke('workspace-chat:begin-turn', { mode, windowIds, bindings });
+      const summaries =
+        mode === 'selected'
+          ? this.configManager?.config?.chat?.genomeSummaries?.filter(item => windowIds.includes(item.windowId))
+          : undefined;
+      const state = await ipc.invoke('workspace-chat:begin-turn', { mode, windowIds, bindings, summaries });
       if (!state?.turnId || !state.targetIds?.length) {
         const error = new Error(state?.error || 'Could not pin genome scope for this turn.');
         error.name = 'GenomeScopeError';
@@ -2545,6 +2561,7 @@ class ChatManager {
         activeViewId: cached.activeViewId || null,
         ...(include_tracks && { restrictionSiteOverlays: cached.restrictionSiteOverlays || {} }),
         genomeName: cached.genomeName || null,
+        ...(cached.savedSummary && { savedSummary: true, capturedAt: cached.capturedAt }),
         currentChromosome: cached.currentChromosome || null,
         availableChromosomes: Array.isArray(cached.availableChromosomes) ? cached.availableChromosomes : [],
         availableChromosomeCount: Number(cached.availableChromosomeCount || cached.availableChromosomes?.length || 0),

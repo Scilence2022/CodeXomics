@@ -8,7 +8,7 @@ class GenomeRegistry {
     this.byGenome = new Map();
     for (const tab of windows) {
       this.byWindow.set(tab.windowId, tab);
-      if (!tab.genomeId) continue;
+      if (!tab.genomeId || tab.savedSummary) continue;
       if (!this.byGenome.has(tab.genomeId)) this.byGenome.set(tab.genomeId, []);
       this.byGenome.get(tab.genomeId).push(tab);
     }
@@ -24,14 +24,14 @@ class GenomeRegistry {
   resolve(bindings) {
     const windowIds = new Set();
     for (const binding of bindings) {
-      if (!binding?.windowId) continue;
+      if (typeof binding?.windowId !== 'string' || !binding.windowId) continue;
       const { windowId, genomeId, sourceSha256 } = binding;
       const original = this.byWindow.get(windowId);
       if (original) {
         if ((original.genomeId || null) === genomeId && (original.sourceSha256 || null) === sourceSha256) {
           windowIds.add(windowId);
         }
-      } else if (genomeId && sourceSha256) {
+      } else if (genomeId && sourceSha256 && !windowId.startsWith('summary_')) {
         const matches = this.byGenome.get(genomeId)?.filter(tab => tab.sourceSha256 === sourceSha256);
         if (matches?.length === 1) windowIds.add(matches[0].windowId);
       }

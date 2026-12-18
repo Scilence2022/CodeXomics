@@ -33,7 +33,7 @@ class WorkspaceProjectPicker {
   openTabs(project) {
     const windows = this.host.chatManager.getWorkspaceScope().windows;
     return project.genomeIds.flatMap(id => {
-      const matches = windows.filter(tab => tab.genomeId === id && tab.sourceSha256);
+      const matches = windows.filter(tab => !tab.savedSummary && tab.genomeId === id && tab.sourceSha256);
       return matches.length === 1 ? [matches[0].windowId] : [];
     });
   }

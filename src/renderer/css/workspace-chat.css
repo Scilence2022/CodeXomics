@@ -743,3 +743,33 @@ body.workspace-chat-body .tasks-dock-container.workspace-tasks-dock .tasks-list-
 .workspace-sessions-drawer button[hidden] {
   display: none;
 }
+
+#saveGenomeSummary:not([hidden]),
+.workspace-summary-group > button:last-child {
+  border: 0;
+  background: transparent;
+  color: var(--primary-color, #3b82f6);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+#saveGenomeSummary {
+  align-self: flex-start;
+  padding: 2px 0;
+}
+
+#saveGenomeSummary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.workspace-summary-group {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.workspace-genome-pill.saved-summary {
+  min-width: 0;
+  border-style: dashed;
+}

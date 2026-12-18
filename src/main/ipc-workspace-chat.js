@@ -1,6 +1,7 @@
 'use strict';
 // @ts-check
 
+const { captureSummary, normalizeSummaries } = require('./genome-summaries');
 const { listWorkspaceProjects } = require('./workspace-projects');
 const GenomeRegistry = require('../shared/genome-registry');
 const path = require('node:path');
@@ -153,6 +154,18 @@ function registerWorkspaceChatIpcHandlers({
     return projectId ? { ...state, projectId } : state;
   });
 
+  ipcMain.handle('workspace-chat:capture-summary', async (event, target) => {
+    const workspace = workspaceHostManager.getWorkspaceForChatWebContents(event.sender);
+    if (!workspace || !target?.windowId || workspace.activeViewId !== target.windowId) {
+      return { success: false, error: 'Choose an active genome tab first.' };
+    }
+    try {
+      return { success: true, summary: await captureSummary(toolGateway, windowRegistry, target) };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
   // Pin targets to the sending ChatBox. A focus change or a newly opened tab
   // must not change the meaning of an already submitted question.
   const turns = new WeakMap();
@@ -161,6 +174,10 @@ function registerWorkspaceChatIpcHandlers({
       return { success: false, error: 'Workspace ChatBox is unavailable.' };
     }
     const state = buildWorkspaceState(event);
+    const summaries = normalizeSummaries(scope?.mode === 'selected' ? scope.summaries : []);
+    for (const { info, ...summary } of summaries.values()) {
+      state.windows.push({ ...summary, savedSummary: true });
+    }
     const live = new Set(state.windows.map(win => win.windowId));
     let ids;
     if (scope?.mode === 'active') ids = [state.activeWindowId];
@@ -173,7 +190,7 @@ function registerWorkspaceChatIpcHandlers({
       return { success: false, error: 'Genome scope unavailable. Select open genome tabs and try again.' };
     }
     const loads = new Map(ids.map(id => [id, windowRegistry.get(id)?.loadId || null]));
-    const turn = { id: randomUUID(), targets: new Set(ids), loads };
+    const turn = { id: randomUUID(), targets: new Set(ids), loads, summaries };
     turns.set(event.sender, turn);
     return { ...state, turnId: turn.id, targetIds: [...turn.targets] };
   });
@@ -195,7 +212,13 @@ function registerWorkspaceChatIpcHandlers({
     if (!Array.isArray(ids) || !ids.length || ids.some(id => !turn.targets.has(id))) {
       return 'Target outside this turn’s genome scope. Change the scope and try again.';
     }
-    if (ids.some(id => !windowRegistry.has(id) || turn.loads.get(id) !== (windowRegistry.get(id).loadId || null))) {
+    if (
+      ids.some(
+        id =>
+          !turn.summaries.has(id) &&
+          (!windowRegistry.has(id) || turn.loads.get(id) !== (windowRegistry.get(id).loadId || null))
+      )
+    ) {
       return 'Genome changed during this turn. Check the selection and submit again.';
     }
     return null;
@@ -386,6 +409,7 @@ function registerWorkspaceChatIpcHandlers({
 
     try {
       const result = await toolGateway.execute({
+        summaries: turns.get(event.sender)?.summaries,
         toolName,
         parameters: forwardedParams,
         windowId: targetWindowId,
@@ -452,6 +476,7 @@ function registerWorkspaceChatIpcHandlers({
 
     try {
       return await toolGateway.executeOnWindows({
+        summaries: turns.get(event.sender)?.summaries,
         expectedLoads: turns.get(event.sender)?.loads,
         toolName: resolvedTool,
         parameters,

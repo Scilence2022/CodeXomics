@@ -1432,12 +1432,17 @@ class DynamicToolsSnapshotAdapter {
         const flags = [];
         if (w.windowId === context.activeWindowId || w.isActiveInWorkspace) flags.push('ACTIVE');
         if (scopedSet.has(w.windowId)) flags.push('IN SCOPE');
+        if (w.savedSummary) {
+          flags.push(
+            `READ-ONLY SUMMARY from ${w.capturedAt}. Only get_genome_info, get_chromosome_list and get_current_state. No live view or sequence.`
+          );
+        }
         const label = w.genomeName || w.title || 'No genome loaded';
         return `  - ${w.windowId}: ${label}${flags.length ? ` [${flags.join(', ')}]` : ''}`;
       });
       workspaceSection =
         `\n- Workspace Chat Scope: ${scopeLabel}\n` +
-        `- Open Genome Tabs (${workspaceWindows.length}):\n${windowLines.join('\n')}\n` +
+        `- ${workspaceWindows.some(w => w.savedSummary) ? 'Genome tabs and saved summaries' : 'Open Genome Tabs'} (${workspaceWindows.length}):\n${windowLines.join('\n')}\n` +
         `- Multi-Genome Rules: Pass \`windowId\` (and optional \`expected_genome\`) on genome tools to target a specific genome tab, ` +
         `or use \`run_on_tabs\` to run any read-only tool across multiple genome tabs in parallel. ` +
         `Only access genome data on tabs marked IN SCOPE. To include another tab, ask the user to change scope. ` +
