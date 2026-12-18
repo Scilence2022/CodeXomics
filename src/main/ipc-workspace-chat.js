@@ -485,6 +485,14 @@ function registerWorkspaceChatIpcHandlers({
     return workspaceHostManager.toggleWorkspaceChat(workspace, options || {});
   });
 
+  ipcMain.handle('workspace-devtools:toggle', event => {
+    const workspace = resolveWorkspaceForEvent(event);
+    if (!workspace) {
+      return { success: false, handled: false, error: 'Workspace host is not available' };
+    }
+    return workspaceHostManager.toggleDevToolsForHost(workspace.window);
+  });
+
   ipcMain.handle('workspace-chat:set-visible', async (event, payload = {}) => {
     const workspace = resolveWorkspaceForEvent(event);
     if (!workspace) {
