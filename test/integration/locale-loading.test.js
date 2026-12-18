@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
+import I18nManager from '../../src/renderer/modules/I18nManager.js';
 
 const LOCALES_PATH = path.join(process.cwd(), 'src', 'locales');
 
@@ -87,6 +88,25 @@ describe('Locale Loading Integration', () => {
         const value = keyPath.split('.').reduce((entry, segment) => entry?.[segment], catalogs.get(namespace));
         expect(typeof value === 'string' && value.trim().length > 0, `${language}: ${key}`).toBe(true);
       }
+    }
+  });
+
+  it('localizes both states of the workspace DevTools button as its label changes', async () => {
+    const html = fs.readFileSync(path.join(process.cwd(), 'src/renderer/workspace-host.html'), 'utf8');
+    const button = new DOMParser().parseFromString(html, 'text/html').getElementById('workspaceDevToolsToggleButton');
+    const i18n = new I18nManager();
+    i18n.catalog = { ui: JSON.parse(fs.readFileSync(path.join(LOCALES_PATH, 'zh-CN', 'ui.json'), 'utf8')) };
+    i18n.observeDOM(button);
+    try {
+      expect(button.ariaLabel).toBe('打开开发者工具');
+      button.ariaLabel = 'Close Developer Tools';
+      await Promise.resolve();
+      expect(button.ariaLabel).toBe('关闭开发者工具');
+      button.ariaLabel = 'Open Developer Tools';
+      await Promise.resolve();
+      expect(button.ariaLabel).toBe('打开开发者工具');
+    } finally {
+      i18n.disconnect();
     }
   });
 

@@ -17,6 +17,10 @@ class ToolExecutionLookup {
       if (normalized.include_details === false) delete normalized.include_details;
     }
 
+    if (toolName === 'create_genome_tab' && normalized.showFileDialog === false) {
+      delete normalized.showFileDialog;
+    }
+
     if (toolName === 'download_internet_file') {
       // Explicit defaults identify the same download. Preserve other paths
       // and names so a correction or a second destination can still run.

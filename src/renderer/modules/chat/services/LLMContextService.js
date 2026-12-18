@@ -706,6 +706,27 @@ class LLMContextService {
       if (['view_markdown', 'restore_chatbox', 'open_general_settings', 'zoom_to_gene'].includes(effect.capability)) {
         return successfulResults.some(result => result.result?.success === true && effect.matcher(result.tool, result));
       }
+      if (effect.capability === 'create_genome_tab') {
+        // A new tab is an observable side effect. Only the matching receipt
+        // can finish this request. A file picker still needs user input.
+        const [receipt] = successfulResults;
+        const result = receipt?.result;
+        return Boolean(
+          effect.count === 1 &&
+          toolsToExecute.length === 1 &&
+          successfulResults.length === 1 &&
+          effect.matcher(receipt.tool, receipt) &&
+          result?.success === true &&
+          result.windowId &&
+          !result.callOnly &&
+          result.executed !== false &&
+          result.action !== 'dialog_opened' &&
+          !receipt.parameters?.showFileDialog &&
+          (!receipt.parameters?.filePath || result.filePath === receipt.parameters.filePath) &&
+          !/\band\b|[.!?]\s+\S/.test(message) &&
+          this.chatManager.getSequentialRequestClauses(originalMessage).length === 1
+        );
+      }
       if (effect.capability === 'list_available_tools') {
         return successfulResults.some(
           result =>
@@ -877,7 +898,6 @@ class LLMContextService {
       'open_plasmid_analysis',
       'export_plasmid_map',
       'set_display_mode',
-      'create_genome_tab',
       'switch_to_view',
       'create_annotation',
       'export_data',
@@ -930,7 +950,6 @@ class LLMContextService {
         'open_plasmid_analysis',
         'export_plasmid_map',
         'set_display_mode',
-        'create_genome_tab',
         'switch_to_view',
         'create_annotation',
         'export_data',

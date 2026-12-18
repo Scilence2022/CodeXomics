@@ -1,20 +1,18 @@
 class TurnRequirements {
   static isInterimActionResponse(responseText) {
     if (!responseText || typeof responseText !== 'string') return false;
-    const text = responseText.toLowerCase();
-    const planningLanguage =
-      /\b(i(?:'|’)ll|i\s+will|let\s+me|i(?:'|’)m\s+going\s+to|i\s+need\s+to|i\s+can\s+start\s+by|first,?\s+i)\b/.test(
-        text
-      );
-    const actionLanguage =
-      /\b(?:us(?:e|ing)|call(?:ing)?|search(?:ing)?|find(?:ing)?|locat(?:e|ing)|select(?:ing)?|navigat(?:e|ing)|open(?:ing)?|load(?:ing)?|fetch(?:ing)?|run(?:ning)?|calculat(?:e|ing)|analy[sz](?:e|ing)|check(?:ing)?|retriev(?:e|ing)|execut(?:e|ing))\b/.test(
-        text
+    // A confirmation such as "The tab is open. Let me know if you need
+    // anything else" is not a promise to act. Look for an action *after*
+    // the planning phrase in the same sentence.
+    const englishPlanning =
+      /\b(?:i['’]ll|i\s+will|let\s+me(?!\s+know\b)|i['’]m\s+going\s+to|i\s+need\s+to|i\s+can\s+start\s+by|first,?\s+i)\b[^.!?\n]{0,100}?\b(?:us(?:e|ing)|call(?:ing)?|search(?:ing)?|find(?:ing)?|locat(?:e|ing)|select(?:ing)?|navigat(?:e|ing)|open(?:ing)?|load(?:ing)?|fetch(?:ing)?|run(?:ning)?|calculat(?:e|ing)|analy[sz](?:e|ing)|check(?:ing)?|retriev(?:e|ing)|execut(?:e|ing))\b/i.test(
+        responseText
       );
     const chinesePlanning =
       /(我会|我将|让我|接下来|首先).{0,24}(使用|调用|搜索|查找|定位|选择|导航|打开|加载|运行|计算|分析|执行)/.test(
         responseText
       );
-    return (planningLanguage && actionLanguage) || chinesePlanning;
+    return englishPlanning || chinesePlanning;
   }
 
   // The verbs the app's own tools are named after. A gap here is not cosmetic:
@@ -374,16 +372,26 @@ class TurnRequirements {
 
     const workspaceTool = ChatRequestLanguage.workspaceAction(actionText);
     if (workspaceTool === 'toggle_track' && ChatRequestLanguage.isRestrictionDisplayAction(actionText)) {
-      return requirement('restriction_site_visibility', (name, record) => {
-        const params = record?.normalizedParameters || record?.parameters || {};
-        const track = String(params.track_name ?? params.trackName ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_');
-        if (name !== 'toggle_track' || !['restriction_sites', 'enzymes', 'restriction_enzymes'].includes(track)) {
-          return false;
-        }
-        if (/\btoggle\b|切换/.test(message)) return params.action === 'toggle' && params.visible === undefined;
-        const visible = /\b(?:show|enable|turn\s+on)\b|显示|开启/.test(message);
-        return params.visible === visible || (params.visible === undefined && params.action === (visible ? 'show' : 'hide'));
-      }, 'toggle_track');
+      return requirement(
+        'restriction_site_visibility',
+        (name, record) => {
+          const params = record?.normalizedParameters || record?.parameters || {};
+          const track = String(params.track_name ?? params.trackName ?? '')
+            .trim()
+            .toLowerCase()
+            .replace(/[\s-]+/g, '_');
+          if (name !== 'toggle_track' || !['restriction_sites', 'enzymes', 'restriction_enzymes'].includes(track)) {
+            return false;
+          }
+          if (/\btoggle\b|切换/.test(message)) return params.action === 'toggle' && params.visible === undefined;
+          const visible = /\b(?:show|enable|turn\s+on)\b|显示|开启/.test(message);
+          return (
+            params.visible === visible ||
+            (params.visible === undefined && params.action === (visible ? 'show' : 'hide'))
+          );
+        },
+        'toggle_track'
+      );
     }
     if (workspaceTool === 'create_genome_tab' && ChatRequestLanguage.mentionsGenomeFile(text)) {
       return requirement(workspaceTool, (name, record) => {
@@ -1046,7 +1054,10 @@ class TurnRequirements {
     ) {
       return 2;
     }
-    const repeatNoun = toolName === 'open_new_view' ? '(?:(?:new|additional|analysis|browser)\\s+)*views?' : null;
+    const repeatNoun = {
+      open_new_view: '(?:(?:new|additional|analysis|browser)\\s+)*views?',
+      create_genome_tab: '(?:(?:new|blank|genome)\\s+)*tabs?',
+    }[toolName];
     const genericRepeatTarget = '(?:times?|rounds?|steps?)';
     const repeatTarget = repeatNoun ? `(?:${repeatNoun}|${genericRepeatTarget})` : genericRepeatTarget;
     // "zoom in 10x" is a magnification factor, not ten zoom steps, so the bare
