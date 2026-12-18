@@ -1270,15 +1270,15 @@ class PlasmidView {
     const glyphWidth = Math.max(width, entry.minGlyphWidth);
     const angle = this.engine.baseToAngle(segment.start - 1, length, rot) - (glyphWidth - width) / (2 * lane.midR);
     const glyph = shapes.glyph(feature, glyphWidth, height, { headCap: headCap && segment.span < length });
-    // The shared glyph already reverses the transcription direction. On inner
-    // lanes its stem must also start on the backbone side of the lane.
-    const inward = direction === 'reverse' && ['promoter', 'terminator'].includes(shapes.type(feature));
+    // Promoters already rotate with the strand in the shared track geometry.
+    const inward = direction === 'reverse' && shapes.type(feature) === 'terminator';
     const projection = { angle, radius: lane.midR, outerR: lane.outerR, inward, cx, cy };
 
     const group = this.root.createElementNS(PlasmidView.SVG_NS, 'g');
     group.setAttribute('class', `plasmid-feature plasmid-${direction} ${glyph.className}`);
     group.classList.toggle('is-selected', this.selectedFeature === entry.feature);
     group.dataset.feature = String(entry.index);
+    if (shapes.type(feature) === 'promoter') group.setAttribute('pointer-events', 'bounding-box');
     group.dataset.segment = String(segment.index);
     group.innerHTML = glyph.parts
       .map(part => {
