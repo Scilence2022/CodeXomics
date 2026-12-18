@@ -1,0 +1,60 @@
+name: get_analysis_run
+version: 1.0.0
+description: 'Retrieve the full saved comparative genome analysis run by runId, including per-genome metrics, gene presence/absence matrix, motif counts, input provenance (genomeId, sourceSha256), and SHA-256 integrity verification.'
+category: navigation
+surfaces:
+  - chatbox
+keywords:
+  - analysis
+  - run
+  - report
+  - provenance
+  - comparison
+  - matrix
+  - recall
+  - retrieve
+  - saved
+priority: 2
+execution:
+  type: client
+  timeout: 15000
+  retries: 1
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    runId:
+      type: string
+      description: 'Exact runId returned by compare_genomes or list_analysis_runs (e.g., run_...).'
+  required:
+    - runId
+sample_usages:
+  - user_query: 'Load the full gene matrix from comparison run run_abc123'
+    tool_call: 'get_analysis_run(runId="run_abc123")'
+    thought: 'User wants to inspect the full saved comparative report and verify its provenance'
+    expected_result: 'Complete archived AnalysisRun object with genomes, geneMatrix, motifMatrix, inputs, and integrityValid flag'
+relationships:
+  depends_on: ['list_analysis_runs']
+  conflicts_with: []
+  enhances: ['compare_genomes', 'list_analysis_runs']
+  alternatives: []
+  prerequisites: []
+  follow_up: []
+metadata:
+  usage_count: 0
+  success_rate: 0
+  avg_execution_time: 0
+  last_used: null
+  tags:
+    - navigation
+    - comparative
+    - provenance
+    - history
+  complexity: simple
+  usage_pattern: occasional
+  recommendation: 'Use to retrieve and cite full archived comparative genome analysis runs without re-running them'
+returns:
+  success: boolean - Whether retrieval succeeded
+  run: object - Full archived AnalysisRun record with integrityValid boolean

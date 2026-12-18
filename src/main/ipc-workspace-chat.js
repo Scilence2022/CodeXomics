@@ -1,8 +1,10 @@
 'use strict';
 // @ts-check
 
+const fs = require('node:fs/promises');
 const { captureSummary, normalizeSummaries } = require('./genome-summaries');
 const { compareGenomes } = require('./comparative-genome-service');
+const { AnalysisRunStore, formatRunMarkdown } = require('./analysis-run-store');
 const { listWorkspaceProjects, getProjectGenomeEntries } = require('./workspace-projects');
 const GenomeRegistry = require('../shared/genome-registry');
 const path = require('node:path');
@@ -51,12 +53,20 @@ function registerWorkspaceChatIpcHandlers({
   headlessGenomeService = null,
   getCurrentMainWindow,
   sessionStore = null,
+  analysisRunStore = null,
 }) {
   const store =
     sessionStore ||
     new WorkspaceChatSessionStore({
       storageFilePath: path.join(app.getPath('userData'), 'workspace-chat-sessions.json'),
     });
+  const runStore =
+    analysisRunStore ||
+    (app?.getPath
+      ? new AnalysisRunStore({
+          storageFilePath: path.join(app.getPath('userData'), 'workspace-analysis-runs.json'),
+        })
+      : null);
 
   /** @type {Map<string, AbortController>} */
   const activeToolControllers = new Map();
@@ -698,6 +708,8 @@ function registerWorkspaceChatIpcHandlers({
       genes = [],
       motifs = [],
       exactMatch = false,
+      conversationId = null,
+      projectIds = [],
       timeoutMs = DEFAULT_TOOL_TIMEOUT_MS,
       requestId = `wscmp_${Date.now()}_${randomUUID().slice(0, 8)}`,
       executionContext = {},
@@ -711,19 +723,38 @@ function registerWorkspaceChatIpcHandlers({
       Math.min(MAX_TOOL_TIMEOUT_MS, Number.isFinite(Number(timeoutMs)) ? Number(timeoutMs) : DEFAULT_TOOL_TIMEOUT_MS)
     );
     const workspace = resolveWorkspaceForEvent(event);
+    const turn = turns.get(event.sender);
+    const targetMetadata = new Map();
+    for (const id of windowIds || []) {
+      const summary = turn?.summaries?.get(id);
+      if (summary) {
+        targetMetadata.set(id, { genomeId: summary.genomeId || null, sourceSha256: summary.sourceSha256 || null });
+        continue;
+      }
+      const headless = headlessGenomeService?.get(id);
+      if (headless) {
+        targetMetadata.set(id, { genomeId: headless.genomeId || null, sourceSha256: headless.sourceSha256 || null });
+        continue;
+      }
+      const regEntry = windowRegistry.get(id);
+      if (regEntry) {
+        targetMetadata.set(id, { genomeId: regEntry.genomeId || null, sourceSha256: regEntry.sourceSha256 || null });
+      }
+    }
 
     const controller = new AbortController();
     activeToolControllers.set(requestId, controller);
 
     try {
-      return await compareGenomes({
+      const report = await compareGenomes({
         toolGateway,
         windowIds,
         genes,
         motifs,
         exactMatch,
-        summaries: turns.get(event.sender)?.summaries,
-        expectedLoads: turns.get(event.sender)?.loads,
+        summaries: turn?.summaries,
+        expectedLoads: turn?.loads,
+        targetMetadata,
         timeoutMs: boundedTimeout,
         signal: controller.signal,
         executionContext: {
@@ -733,6 +764,26 @@ function registerWorkspaceChatIpcHandlers({
           ...(executionContext && typeof executionContext === 'object' ? executionContext : {}),
         },
       });
+      if (report?.success && runStore) {
+        try {
+          const saved = await runStore.saveRun({
+            kind: 'compare_genomes',
+            createdAt: report.comparedAt,
+            conversationId,
+            projectIds,
+            parameters: { genes, motifs, exactMatch },
+            inputs: report.genomes,
+            summary: report.summary,
+            genomes: report.genomes,
+            geneMatrix: report.geneMatrix,
+            motifMatrix: report.motifMatrix,
+          });
+          return { ...report, runId: saved.runId, reportSha256: saved.sha256 };
+        } catch (persistError) {
+          console.warn('[WorkspaceChat] Could not persist analysis run:', persistError.message);
+        }
+      }
+      return report;
     } catch (error) {
       return {
         success: false,
@@ -742,6 +793,79 @@ function registerWorkspaceChatIpcHandlers({
       };
     } finally {
       activeToolControllers.delete(requestId);
+    }
+  });
+
+  ipcMain.handle('workspace-chat:analysis-runs:list', async (_event, filter = {}) => {
+    if (!runStore) return { success: true, runs: [] };
+    try {
+      const runs = await runStore.listRuns(filter || {});
+      return { success: true, runs };
+    } catch (error) {
+      return { success: false, error: error.message, runs: [] };
+    }
+  });
+
+  ipcMain.handle('workspace-chat:analysis-runs:get', async (_event, runId) => {
+    if (!runStore) return { success: false, error: 'Analysis run store is unavailable.' };
+    try {
+      const run = await runStore.getRun(runId);
+      if (!run) return { success: false, error: `Analysis run '${runId}' not found.` };
+      return { success: true, run };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('workspace-chat:analysis-runs:delete', async (_event, runId) => {
+    if (!runStore) return { success: false, deleted: false };
+    try {
+      const result = await runStore.deleteRun(runId);
+      return { success: true, ...result };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('workspace-chat:analysis-runs:export', async (event, { runId, format = 'markdown' } = {}) => {
+    if (!runStore) return { success: false, error: 'Analysis run store is unavailable.' };
+    try {
+      const run = await runStore.getRun(runId);
+      if (!run) return { success: false, error: `Analysis run '${runId}' not found.` };
+      if (!dialog?.showSaveDialog) return { success: false, error: 'Save dialog is not available.' };
+      const isJson = String(format).toLowerCase() === 'json';
+      const ext = isJson ? 'json' : 'md';
+      const workspace = resolveWorkspaceForEvent(event);
+      const parentWindow = workspace?.window && !workspace.window.isDestroyed?.() ? workspace.window : null;
+      const dialogOptions = {
+        title: 'Export Comparative Analysis Report',
+        defaultPath: `${run.runId}.${ext}`,
+        filters: isJson
+          ? [{ name: 'JSON Report', extensions: ['json'] }]
+          : [{ name: 'Markdown Report', extensions: ['md'] }],
+      };
+      const picked = parentWindow
+        ? await dialog.showSaveDialog(parentWindow, dialogOptions)
+        : await dialog.showSaveDialog(dialogOptions);
+      if (picked.canceled || !picked.filePath) {
+        return { success: true, canceled: true };
+      }
+      rememberApprovedDialogPaths(picked, {
+        source: 'workspace-chat-analysis-export',
+        capabilities: [FILE_CAPABILITIES.READ, FILE_CAPABILITIES.WRITE],
+        operation: 'workspace-chat:analysis-runs:export',
+      });
+      const safePath = assertAllowedFileAccess(app, picked.filePath, {
+        operation: 'write analysis report',
+        resolvePhysical: true,
+      });
+      const content = isJson ? JSON.stringify(run, null, 2) : formatRunMarkdown(run);
+      const tmpPath = `${safePath}.${randomUUID()}.tmp`;
+      await fs.writeFile(tmpPath, content, 'utf8');
+      await fs.rename(tmpPath, safePath);
+      return { success: true, canceled: false, format: isJson ? 'json' : 'markdown' };
+    } catch (error) {
+      return { success: false, error: error.message };
     }
   });
 
@@ -838,7 +962,7 @@ function registerWorkspaceChatIpcHandlers({
     return { success: true, ...result };
   });
 
-  return { store, activeToolControllers };
+  return { store, runStore, activeToolControllers };
 }
 
 module.exports = { registerWorkspaceChatIpcHandlers };

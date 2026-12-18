@@ -1,0 +1,67 @@
+name: list_analysis_runs
+version: 1.0.0
+description: 'List saved multi-genome comparative analysis runs (with runId, timestamp, genome names, summary metrics, and SHA-256 provenance digest). Optionally filter by conversationId or projectId.'
+category: navigation
+surfaces:
+  - chatbox
+keywords:
+  - analysis
+  - runs
+  - history
+  - saved
+  - comparisons
+  - comparative
+  - provenance
+  - previous
+  - past
+  - reports
+priority: 2
+execution:
+  type: client
+  timeout: 15000
+  retries: 1
+  requires_auth: false
+  requires_data: false
+  requires_network: false
+parameters:
+  type: object
+  properties:
+    conversationId:
+      type: string
+      description: 'Optional workspace conversation ID to filter saved runs.'
+    projectId:
+      type: string
+      description: 'Optional project ID to filter saved runs.'
+    limit:
+      type: integer
+      description: 'Maximum number of recent runs to return (default 20, max 100).'
+      default: 20
+  required: []
+sample_usages:
+  - user_query: 'Show my previous comparative genome analyses'
+    tool_call: 'list_analysis_runs()'
+    thought: 'User wants to browse archived comparative analysis runs'
+    expected_result: 'List of saved analysis run summaries with runId, timestamps, genome counts, and SHA-256 digests'
+relationships:
+  depends_on: []
+  conflicts_with: []
+  enhances: ['compare_genomes', 'get_analysis_run']
+  alternatives: []
+  prerequisites: []
+  follow_up: ['get_analysis_run']
+metadata:
+  usage_count: 0
+  success_rate: 0
+  avg_execution_time: 0
+  last_used: null
+  tags:
+    - navigation
+    - comparative
+    - provenance
+    - history
+  complexity: simple
+  usage_pattern: occasional
+  recommendation: 'Use to discover previously saved comparative genome analysis runs before retrieving full matrices with get_analysis_run'
+returns:
+  success: boolean - Whether listing succeeded
+  runs: array - Saved analysis run summaries
