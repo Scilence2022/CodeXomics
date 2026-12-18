@@ -291,6 +291,55 @@ class ChatWindowCommands {
   }
 
   /**
+   * Run a structured multi-genome comparison (overview metrics, optional gene
+   * presence/absence matrix, optional motif counts) via the main-process service.
+   */
+  static async compareGenomes(chat, parameters = {}) {
+    const ipc =
+      (typeof window !== 'undefined' && window.ipcRenderer) ||
+      (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
+    if (!ipc?.invoke) {
+      return { success: false, error: 'IPC bridge unavailable for comparative genome analysis.' };
+    }
+
+    const signal = parameters?.__executionContext?.signal || null;
+    const scoped = chat.isWorkspaceChatMode?.() || chat.activeTurnTarget;
+    const resolvedWindowIds = scoped ? chat.resolveScopedWindowIds(parameters.windowIds) : parameters.windowIds;
+    if (scoped && !resolvedWindowIds?.length) {
+      return { success: false, error: 'No valid targets in this genome scope. Check the selected tabs.' };
+    }
+
+    const requestId = `wscmp_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const onAbort = () => {
+      ipc.invoke('workspace-chat:cancel-tool', { requestId }).catch(() => {});
+    };
+    if (signal) {
+      if (signal.aborted) {
+        throw signal.reason || new DOMException('Aborted', 'AbortError');
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    try {
+      return await ipc.invoke('workspace-chat:compare-genomes', {
+        windowIds: resolvedWindowIds,
+        genes: parameters?.genes || [],
+        motifs: parameters?.motifs || [],
+        exactMatch: Boolean(parameters?.exact_match ?? parameters?.exactMatch ?? false),
+        turnId: chat.activeTurnTarget?.turnId,
+        requestId,
+        executionContext: {
+          source: chat.isWorkspaceChatMode?.() ? 'workspace-chat' : 'chatbox',
+        },
+      });
+    } catch (error) {
+      return { success: false, error: error.message || String(error) };
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+    }
+  }
+
+  /**
    * Switch focus to a specific genome browser window via IPC
    * Works without MCP server - directly sends focus command to main process
    */

@@ -7757,6 +7757,7 @@ TOOL AVAILABILITY:
         'list_genome_tabs',
         'switch_genome_tab',
         'run_on_tabs',
+        'compare_genomes',
       ],
       'SEQUENCE ANALYSIS': [
         'get_coding_sequence',
@@ -8170,6 +8171,7 @@ ${coreTools}
       list_genome_tabs: () => this.listGenomeTabs(parameters),
       switch_genome_tab: () => this.switchGenomeTab(parameters),
       run_on_tabs: () => this.runOnTabs(parameters),
+      compare_genomes: () => this.compareGenomes(parameters),
 
       // Task management tools
       add_task: () => this.addTask(parameters),
@@ -8292,6 +8294,10 @@ ${coreTools}
 
   runOnTabs(parameters) {
     return chatModules.ChatWindowCommands.runOnTabs(this, parameters);
+  }
+
+  compareGenomes(parameters) {
+    return chatModules.ChatWindowCommands.compareGenomes(this, parameters);
   }
 
   async manageProject(parameters = {}) {
@@ -8787,6 +8793,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       'list_genome_tabs',
       'switch_genome_tab',
       'run_on_tabs',
+      'compare_genomes',
       'list_views',
       'open_new_view',
       'close_genome_tab',

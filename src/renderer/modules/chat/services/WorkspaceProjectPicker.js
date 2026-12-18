@@ -5,9 +5,11 @@ class WorkspaceProjectPicker {
     this.host = host;
     this.filter = document.getElementById('workspaceProjectFilter');
     this.link = document.getElementById('workspaceProjectLink');
+    this.loadHeadless = document.getElementById('workspaceProjectLoadHeadless');
     this.summary = document.getElementById('workspaceProjectSummary');
     this.projects = new Map();
     this.projectId = '';
+    this._loadingProjectHeadless = false;
     window.addEventListener('app-language-changed', () => {
       if (document.getElementById('workspaceSessionsDrawer')?.classList.contains('open')) {
         host.renderSessionsList().catch(error => host.reportSaveError(error));
@@ -18,6 +20,9 @@ class WorkspaceProjectPicker {
       this.host.renderSessionsList().catch(error => this.host.reportSaveError(error));
     });
     this.link.addEventListener('click', () => this.toggleLink().catch(error => this.host.reportSaveError(error)));
+    this.loadHeadless?.addEventListener('click', () =>
+      this.loadProjectGenomesInBackground().catch(error => this.host.showToast(error.message, 'warning'))
+    );
   }
 
   copy(text, values = {}) {
@@ -67,6 +72,13 @@ class WorkspaceProjectPicker {
     const linked = refs.some(ref => ref.id === this.projectId);
     this.link.hidden = !project || !host.currentSessionId || (project.missing && !linked);
     this.link.textContent = linked ? this.copy('Unlink current chat') : this.copy('Link current chat');
+    const openCount = project && !project.missing ? this.openTabs(project).length : 0;
+    const totalCount = project && !project.missing ? project.genomeIds.length : 0;
+    if (this.loadHeadless) {
+      this.loadHeadless.hidden = !project || project.missing || totalCount <= openCount;
+      this.loadHeadless.disabled = this._loadingProjectHeadless;
+      this.loadHeadless.textContent = this.copy('Load project genomes in background');
+    }
     document.getElementById('clearAllSessionsBtn').hidden = Boolean(project);
     const create = document.getElementById('newSessionFromDrawerBtn');
     create.disabled = Boolean(project?.missing);
@@ -104,6 +116,37 @@ class WorkspaceProjectPicker {
     host.configManager.saveChatCheckpoint();
     await host.flushSessionSave();
     await host.renderSessionsList();
+  }
+
+  async loadProjectGenomesInBackground() {
+    const host = this.host;
+    const project = this.projects.get(this.projectId);
+    if (!project || project.missing || this._loadingProjectHeadless || !host.ipc?.invoke) return;
+    this._loadingProjectHeadless = true;
+    if (this.loadHeadless) this.loadHeadless.disabled = true;
+    try {
+      const result = await host.ipc.invoke('workspace-chat:load-project-headless-genomes', project.id);
+      if (!result?.success) {
+        host.showToast(result?.error || this.copy('Could not load project genomes.'), 'warning');
+        return;
+      }
+      await host.refreshWorkspaceState();
+      if (result.loaded?.length) {
+        host.showToast(
+          this.copy('Loaded {{count}} project genome(s) in background.', { count: result.loaded.length }),
+          'info'
+        );
+      } else if (result.skippedUnauthorized > 0) {
+        host.showToast(
+          this.copy('Open this project folder in Project Manager or use + Load background genome to grant file access.'),
+          'warning'
+        );
+      }
+      await host.renderSessionsList();
+    } finally {
+      this._loadingProjectHeadless = false;
+      if (this.loadHeadless) this.loadHeadless.disabled = false;
+    }
   }
 
   startChat() {

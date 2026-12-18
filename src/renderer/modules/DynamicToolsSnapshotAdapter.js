@@ -1019,6 +1019,7 @@ class DynamicToolsSnapshotAdapter {
       'switch_genome_tab',
       'close_genome_tab',
       'run_on_tabs',
+      'compare_genomes',
       'list_skills',
       'get_skill',
       'list_available_tools',
@@ -1449,6 +1450,7 @@ class DynamicToolsSnapshotAdapter {
         `\n- Workspace Chat Scope: ${scopeLabel}\n` +
         `- ${hasExtras ? 'Genome tabs, background genomes and saved summaries' : 'Open Genome Tabs'} (${workspaceWindows.length}):\n${windowLines.join('\n')}\n` +
         `- Multi-Genome Rules: Pass \`windowId\` (and optional \`expected_genome\`) on genome tools to target a specific genome tab, ` +
+        `or use \`compare_genomes\` for a single-call comparative summary / gene presence matrix, ` +
         `or use \`run_on_tabs\` to run any read-only tool across multiple genome tabs in parallel. ` +
         `Only access genome data on tabs marked IN SCOPE. To include another tab, ask the user to change scope. ` +
         `When multiple genomes are in scope, never run a mutating or navigation tool without an explicit \`windowId\`.`;
@@ -1657,7 +1659,7 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
     const multiGenomeMode = this.isMultiGenomeContext(context);
     if (multiGenomeMode) {
       const selectedNames = new Set(selectedTools.map(tool => tool.name));
-      for (const multiToolName of ['run_on_tabs', 'list_genome_tabs']) {
+      for (const multiToolName of ['compare_genomes', 'run_on_tabs', 'list_genome_tabs']) {
         if (selectedNames.has(multiToolName)) continue;
         const candidate = this.toolsByName.get(multiToolName);
         if (candidate) {

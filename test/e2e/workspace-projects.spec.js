@@ -205,6 +205,7 @@ test('headless background genomes support sequence, annotation, and mixed fan-ou
         windowId: headless.windowId,
       });
       const fanout = await cm.runOnTabs({ tool: 'get_genome_info' });
+      const comparison = await cm.compareGenomes({ genes: ['dnaA', 'missingGene'], motifs: ['GGCC'] });
       const blocked = await cm
         .executeToolViaWorkspaceGateway('navigate_to_position', {
           chromosome: 'BG_CHR',
@@ -214,7 +215,7 @@ test('headless background genomes support sequence, annotation, and mixed fan-ou
         .catch(error => error.message);
       await window.ipcRenderer.invoke('workspace-chat:end-turn', cm.activeTurnTarget.turnId);
       cm.activeTurnTarget = null;
-      return { seq, gene, fanout, blocked };
+      return { seq, gene, fanout, comparison, blocked };
     });
 
     expect(outcome.seq.result).toMatchObject({ headlessGenome: true, sequence: 'GGCCAT', length: 6 });
@@ -222,6 +223,11 @@ test('headless background genomes support sequence, annotation, and mixed fan-ou
     expect(outcome.gene.result.genes[0]).toMatchObject({ name: 'dnaA', locus_tag: 'BG_0001' });
     expect(outcome.fanout.succeeded).toBe(2);
     expect(outcome.fanout.results.map(r => r.result.result.genomeInfo.length).sort((a, b) => a - b)).toEqual([4, 24]);
+    expect(outcome.comparison.success).toBe(true);
+    expect(outcome.comparison.summary.comparedCount).toBe(2);
+    expect(outcome.comparison.summary.sourceBreakdown).toEqual({ liveTabs: 1, headless: 1, savedSummaries: 0 });
+    expect(outcome.comparison.geneMatrix.find(g => g.gene === 'dnaA').presentCount).toBe(1);
+    expect(outcome.comparison.geneMatrix.find(g => g.gene === 'missingGene').presentCount).toBe(0);
     expect(outcome.blocked).toMatch(/read-only/i);
 
     await chat.locator('.workspace-headless-group > button:last-child').evaluate(button => button.click());

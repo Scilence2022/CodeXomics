@@ -51,6 +51,30 @@ class LLMContextService {
         );
       }
 
+      case 'compare_genomes': {
+        if (!result || result.success === false) {
+          return `❌ Comparative genome analysis failed: ${result?.error || 'Unknown error'}`;
+        }
+        const genomes = Array.isArray(result.genomes) ? result.genomes : [];
+        const lines = genomes.map(g =>
+          g.success
+            ? `• ${g.genomeName} [${g.sourceType}]: ${g.length} bp, GC ${g.gcPercent ?? 'N/A'}%, ${g.totalFeatures} features (${g.cdsCount} CDS)`
+            : `• ${g.genomeName} [${g.sourceType}]: Error — ${g.error}`
+        );
+        const extras = [];
+        if (Array.isArray(result.geneMatrix) && result.geneMatrix.length) {
+          extras.push(`${result.geneMatrix.length} gene(s) checked`);
+        }
+        if (Array.isArray(result.motifMatrix) && result.motifMatrix.length) {
+          extras.push(`${result.motifMatrix.length} motif(s) counted`);
+        }
+        return (
+          `🧬 Compared ${result.summary?.comparedCount ?? genomes.length} genome(s)` +
+          (extras.length ? ` (${extras.join(', ')})` : '') +
+          `:\n${lines.join('\n')}`
+        );
+      }
+
       case 'get_current_state':
         return `📊 Current state: ${result.currentChromosome || 'No chromosome selected'}, position ${result.currentPosition?.start || 0}-${result.currentPosition?.end || 0}, ${result.annotationsCount || 0} annotations loaded`;
 

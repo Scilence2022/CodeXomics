@@ -40,6 +40,7 @@ const TOOL_NAMES = {
     SAVE_VIEW_STATE: 'save_view_state',
     RESTORE_VIEW_STATE: 'restore_view_state',
     RUN_ON_TABS: 'run_on_tabs',
+    COMPARE_GENOMES: 'compare_genomes',
   },
 
   // === Search Tools ===

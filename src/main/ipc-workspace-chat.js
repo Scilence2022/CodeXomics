@@ -2,7 +2,8 @@
 // @ts-check
 
 const { captureSummary, normalizeSummaries } = require('./genome-summaries');
-const { listWorkspaceProjects } = require('./workspace-projects');
+const { compareGenomes } = require('./comparative-genome-service');
+const { listWorkspaceProjects, getProjectGenomeEntries } = require('./workspace-projects');
 const GenomeRegistry = require('../shared/genome-registry');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -274,6 +275,66 @@ function registerWorkspaceChatIpcHandlers({
     const unloaded = headlessGenomeService.unload(datasetId);
     if (unloaded) notifyWindowsUpdated();
     return { success: true, unloaded };
+  });
+
+  ipcMain.handle('workspace-chat:load-project-headless-genomes', async (_event, projectId) => {
+    if (!headlessGenomeService) {
+      return { success: false, error: 'Headless genome service is not available.' };
+    }
+    const project = await getProjectGenomeEntries(app.getPath('userData'), projectId);
+    if (!project) {
+      return { success: false, error: 'Project not found.' };
+    }
+    const openGenomeIds = new Set();
+    for (const entry of windowRegistry.values()) {
+      const win = entry?.window || entry;
+      if (win && typeof win.isDestroyed === 'function' && !win.isDestroyed() && entry.genomeId) {
+        openGenomeIds.add(entry.genomeId);
+      }
+    }
+    for (const ds of headlessGenomeService.list()) {
+      if (ds.genomeId) openGenomeIds.add(ds.genomeId);
+    }
+
+    const loaded = [];
+    let skippedAlreadyOpen = 0;
+    let skippedUnauthorized = 0;
+    const errors = [];
+
+    for (const { genomeId, filePath } of project.entries) {
+      if (openGenomeIds.has(genomeId)) {
+        skippedAlreadyOpen += 1;
+        continue;
+      }
+      let safePath;
+      try {
+        safePath = assertAllowedFileAccess(app, filePath, {
+          operation: 'read project headless genome',
+          mustExist: true,
+        });
+      } catch (_) {
+        skippedUnauthorized += 1;
+        continue;
+      }
+      try {
+        const dataset = await headlessGenomeService.loadFromFile(safePath);
+        loaded.push(dataset);
+        openGenomeIds.add(dataset.genomeId);
+      } catch (error) {
+        errors.push({ file: path.basename(filePath), error: error.message });
+      }
+    }
+
+    if (loaded.length > 0) notifyWindowsUpdated();
+    return {
+      success: true,
+      projectId: project.id,
+      projectName: project.name,
+      loaded,
+      skippedAlreadyOpen,
+      skippedUnauthorized,
+      errors,
+    };
   });
 
   ipcMain.handle('workspace-chat:capture-summary', async (event, target) => {
@@ -622,6 +683,63 @@ function registerWorkspaceChatIpcHandlers({
           ...(executionContext && typeof executionContext === 'object' ? executionContext : {}),
         },
       });
+    } finally {
+      activeToolControllers.delete(requestId);
+    }
+  });
+
+  ipcMain.handle('workspace-chat:compare-genomes', async (event, request = {}) => {
+    if (!toolGateway) {
+      return { success: false, error: 'ToolGateway is not available' };
+    }
+
+    const {
+      windowIds = null,
+      genes = [],
+      motifs = [],
+      exactMatch = false,
+      timeoutMs = DEFAULT_TOOL_TIMEOUT_MS,
+      requestId = `wscmp_${Date.now()}_${randomUUID().slice(0, 8)}`,
+      executionContext = {},
+    } = request || {};
+
+    const scopeError = validateTurn(event, request.turnId, windowIds);
+    if (scopeError) return { success: false, error: scopeError };
+
+    const boundedTimeout = Math.max(
+      1000,
+      Math.min(MAX_TOOL_TIMEOUT_MS, Number.isFinite(Number(timeoutMs)) ? Number(timeoutMs) : DEFAULT_TOOL_TIMEOUT_MS)
+    );
+    const workspace = resolveWorkspaceForEvent(event);
+
+    const controller = new AbortController();
+    activeToolControllers.set(requestId, controller);
+
+    try {
+      return await compareGenomes({
+        toolGateway,
+        windowIds,
+        genes,
+        motifs,
+        exactMatch,
+        summaries: turns.get(event.sender)?.summaries,
+        expectedLoads: turns.get(event.sender)?.loads,
+        timeoutMs: boundedTimeout,
+        signal: controller.signal,
+        executionContext: {
+          source: 'workspace-chat',
+          mutating: false,
+          workspaceId: workspace?.workspaceId || null,
+          ...(executionContext && typeof executionContext === 'object' ? executionContext : {}),
+        },
+      });
+    } catch (error) {
+      return {
+        success: false,
+        requestId,
+        error: error?.message || String(error),
+        aborted: controller.signal.aborted || error?.name === 'AbortError',
+      };
     } finally {
       activeToolControllers.delete(requestId);
     }
