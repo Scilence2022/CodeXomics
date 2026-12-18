@@ -1210,6 +1210,10 @@ class PlasmidView {
         type: feature.type || 'misc_feature',
         direction,
         strand: primaryStrand,
+        // Leave room for the promoter elbow and for short directional tips.
+        minGlyphWidth: PlasmidView.geneShapes.type(feature) === 'promoter'
+          ? 14
+          : Math.max(PlasmidView.geneShapes.minWidth(feature), direction === 'unknown' ? 4 : 6),
         totalLength,
         wrapsOrigin,
       });
@@ -1263,10 +1267,13 @@ class PlasmidView {
     const feature = { type: entry.type, strand: segment.strand };
     const height = lane.outerR - lane.innerR;
     const width = (segment.span / length) * 2 * Math.PI * lane.midR;
-    const glyphWidth = Math.max(width, shapes.minWidth(feature), 4);
+    const glyphWidth = Math.max(width, entry.minGlyphWidth);
     const angle = this.engine.baseToAngle(segment.start - 1, length, rot) - (glyphWidth - width) / (2 * lane.midR);
     const glyph = shapes.glyph(feature, glyphWidth, height, { headCap: headCap && segment.span < length });
-    const projection = { angle, radius: lane.midR, outerR: lane.outerR, cx, cy };
+    // The shared glyph already reverses the transcription direction. On inner
+    // lanes its stem must also start on the backbone side of the lane.
+    const inward = direction === 'reverse' && ['promoter', 'terminator'].includes(shapes.type(feature));
+    const projection = { angle, radius: lane.midR, outerR: lane.outerR, inward, cx, cy };
 
     const group = this.root.createElementNS(PlasmidView.SVG_NS, 'g');
     group.setAttribute('class', `plasmid-feature plasmid-${direction} ${glyph.className}`);
