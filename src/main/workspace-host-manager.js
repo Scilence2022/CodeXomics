@@ -4,6 +4,7 @@ const { app, BrowserWindow, Menu, View, WebContentsView, webContents: electronWe
 const { EventEmitter } = require('events');
 const path = require('path');
 const { createSecureWebPreferences } = require('./security-utils');
+const { matchWorkspaceShortcut } = require(path.join(__dirname, '..', 'shared', 'workspace-shortcuts'));
 
 let isAppQuitting = false;
 if (app && typeof app.on === 'function') {
@@ -634,6 +635,8 @@ function ensureWorkspaceChatView(workspace) {
     notifyWorkspaceChatViewsChanged(workspace);
     notifyWorkspaceChatVisibilityChanged(workspace);
   });
+
+  attachWorkspaceToggleShortcuts(chatView.webContents, () => workspace);
 
   chatView.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
@@ -1310,15 +1313,40 @@ function closeDevToolsPanel(handle) {
   return true;
 }
 
-function isDevToolsToggleShortcut(input = {}) {
-  const key = String(input.key || '').toLowerCase();
-  if (key === 'f12') return true;
-  if (key !== 'i') return false;
+function focusActiveGenomeView(workspace) {
+  const handle = viewHandles.get(workspace?.activeViewId);
+  if (!handle || handle.isDestroyed() || !isUsableWindow(workspace.window)) return;
+  workspace.window.focus();
+  handle.webContents.focus();
+}
 
-  if (process.platform === 'darwin') {
-    return !!(input.meta && input.alt);
+function runWorkspaceShortcut(workspace, action) {
+  if (action === 'chat') {
+    const chatContents = workspace.chatView?.webContents;
+    const restoreFocus = Boolean(chatContents && !chatContents.isDestroyed() && chatContents.isFocused());
+    const result = toggleWorkspaceChat(workspace);
+    if (result.success && !result.chatVisible && restoreFocus) focusActiveGenomeView(workspace);
+    return result;
   }
-  return !!(input.control && input.shift);
+
+  if (action !== 'devTools') return null;
+  const activeHandle = viewHandles.get(workspace.activeViewId);
+  const devToolsContents = activeHandle?.devToolsView?.webContents;
+  const restoreFocus = Boolean(devToolsContents && !devToolsContents.isDestroyed() && devToolsContents.isFocused());
+  const result = toggleDevToolsForHost(workspace.window);
+  if (result.handled && !result.devToolsOpen && restoreFocus) focusActiveGenomeView(workspace);
+  return result;
+}
+
+function attachWorkspaceToggleShortcuts(contents, resolveWorkspace) {
+  contents.on('before-input-event', (event, input) => {
+    const action = matchWorkspaceShortcut(input);
+    if (!action) return;
+    const workspace = resolveWorkspace();
+    if (!workspace || !isUsableWindow(workspace.window)) return;
+    event.preventDefault();
+    runWorkspaceShortcut(workspace, action);
+  });
 }
 
 function attachDevToolsView(handle) {
@@ -1337,11 +1365,7 @@ function attachDevToolsView(handle) {
   }
 
   handle.devToolsView = devToolsView;
-  devToolsView.webContents.on('before-input-event', (event, input) => {
-    if (!isDevToolsToggleShortcut(input)) return;
-    event.preventDefault();
-    closeDevToolsPanel(handle);
-  });
+  attachWorkspaceToggleShortcuts(devToolsView.webContents, () => getWorkspaceForHandle(handle));
   devToolsView.webContents.once('destroyed', () => {
     if (handle.devToolsView === devToolsView) {
       handle.isDevToolsPanelOpen = false;
@@ -1365,6 +1389,7 @@ class GenomeViewHandle extends EventEmitter {
     this.isDevToolsPanelOpen = false;
     this.devToolsView = null;
     attachDevToolsView(this);
+    attachWorkspaceToggleShortcuts(this.webContents, () => getWorkspaceForHandle(this));
 
     this.webContents.once('destroyed', () => {
       this.emit('closed');
@@ -1527,6 +1552,7 @@ function createHostWindow(options = {}) {
   hostToWorkspace.set(hostWindow.id, workspaceId);
   hostWindow.__codexomicsWorkspaceId = workspaceId;
   hostWindow.__codexomicsActiveGenomeViewId = null;
+  attachWorkspaceToggleShortcuts(hostWindow.webContents, () => workspace);
   hostWindow.contentView.addChildView(workspace.devToolsSplitterLineView);
   workspace.devToolsSplitterLineView.setVisible(false);
   hostWindow.contentView.addChildView(workspace.devToolsSplitterView);
