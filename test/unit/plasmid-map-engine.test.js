@@ -425,4 +425,65 @@ describe('PlasmidMapEngine', () => {
     // Inner anchor routes through 4 points (anchor -> radial stub -> knee -> text)
     expect(byName.InnerMid.points.split(/\s+/)).toHaveLength(4);
   });
+
+  it('supports backbone, outward, inward, type, and functional feature layout modes', () => {
+    const length = 4000;
+    const entries = [
+      { type: 'CDS', segments: [{ start: 100, end: 1100 }], direction: 'forward' },
+      { type: 'gene', segments: [{ start: 100, end: 1150 }], direction: 'forward' },
+      { type: 'CDS', segments: [{ start: 1800, end: 2700 }], direction: 'reverse' },
+      { type: 'promoter', segments: [{ start: 60, end: 95 }], direction: 'forward' },
+      { type: 'rep_origin', segments: [{ start: 3000, end: 3500 }], direction: 'reverse' },
+      { type: 'misc_feature', segments: [{ start: 1400, end: 1600 }], direction: 'unknown' },
+    ];
+    const baseOpts = { backboneR: 138, bandThickness: 12, laneGap: 3.5 };
+
+    // 1. backbone (single compact ring straddling backbone)
+    const backbone = PlasmidMapEngine.assignFeatureLanes(entries, length, { ...baseOpts, layout: 'backbone' });
+    expect(backbone.trackGuides).toEqual([]);
+    for (let i = 0; i < entries.length; i++) {
+      const l = backbone.laneMap.get(i);
+      expect(l.lane).toBe(0);
+      expect(l.midR).toBeCloseTo(138, 4);
+    }
+
+    // 2. outward (all strands packed outside backbone)
+    const outward = PlasmidMapEngine.assignFeatureLanes(entries, length, { ...baseOpts, layout: 'outward' });
+    for (let i = 0; i < entries.length; i++) {
+      expect(outward.laneMap.get(i).innerR).toBeGreaterThan(138);
+    }
+    expect(outward.laneMap.get(0).lane).not.toBe(outward.laneMap.get(1).lane); // overlapping CDS & gene separate
+
+    // 3. inward (all strands packed inside backbone)
+    const inward = PlasmidMapEngine.assignFeatureLanes(entries, length, { ...baseOpts, layout: 'inward' });
+    for (let i = 0; i < entries.length; i++) {
+      expect(inward.laneMap.get(i).outerR).toBeLessThan(138);
+    }
+    expect(inward.laneMap.get(0).lane).not.toBe(inward.laneMap.get(1).lane);
+
+    // 4. type (one dedicated concentric ring per feature type in biological priority order)
+    const byType = PlasmidMapEngine.assignFeatureLanes(entries, length, { ...baseOpts, layout: 'type' });
+    expect(byType.trackGuides.map(g => g.key)).toEqual(['cds', 'gene', 'rep_origin', 'promoter', 'misc_feature']);
+    expect(byType.laneMap.get(0).lane).toBe(byType.laneMap.get(2).lane); // both CDS share ring 0
+    expect(byType.laneMap.get(1).lane).toBe(1); // gene on ring 1
+    expect(byType.laneMap.get(4).lane).toBe(2); // rep_origin on ring 2
+    expect(byType.laneMap.get(3).lane).toBe(3); // promoter on ring 3
+    expect(byType.laneMap.get(5).lane).toBe(4); // misc_feature on ring 4
+    expect(byType.laneMap.get(0).midR).toBeLessThan(byType.laneMap.get(5).midR);
+
+    // 5. functional (groups into biological tiers, omitting empty ones)
+    const functional = PlasmidMapEngine.assignFeatureLanes(entries, length, { ...baseOpts, layout: 'functional' });
+    expect(functional.trackGuides.map(g => g.key)).toEqual(['coding', 'replication', 'regulatory', 'other']);
+    expect(functional.laneMap.get(0).lane).toBe(0); // CDS -> coding
+    expect(functional.laneMap.get(1).lane).toBe(0); // gene -> coding
+    expect(functional.laneMap.get(2).lane).toBe(0); // reverse CDS -> coding
+    expect(functional.laneMap.get(4).lane).toBe(1); // rep_origin -> replication
+    expect(functional.laneMap.get(3).lane).toBe(2); // promoter -> regulatory
+    expect(functional.laneMap.get(5).lane).toBe(3); // misc_feature -> other
+
+    // 6. unknown layout falls back to strand
+    const fallback = PlasmidMapEngine.assignFeatureLanes(entries, length, { ...baseOpts, layout: 'nonexistent' });
+    expect(fallback.laneMap.get(0).innerR).toBeGreaterThan(138);
+    expect(fallback.laneMap.get(2).outerR).toBeLessThan(138);
+  });
 });
