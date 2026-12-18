@@ -3307,31 +3307,17 @@ This action cannot be undone.`;
       this.trackSettings[trackType] = { ...settings };
     }
 
-    // Always save type-level settings (the base defaults)
-    if (!fileId) {
-      if (this.genomeBrowser.configManager) {
-        this.genomeBrowser.configManager.set(`tracks.${trackType}.settings`, settings);
-        this.genomeBrowser.configManager.saveConfig();
-        console.log(`🔧 [TrackRenderer] Settings saved via ConfigManager for ${trackType}`);
-      } else {
-        localStorage.setItem(`trackSettings_${trackType}`, JSON.stringify(settings));
-        console.log(`🔧 [TrackRenderer] Settings saved via localStorage for ${trackType}`);
-      }
-    } else {
-      // For instance-level settings, save with fileId qualifier
-      if (this.genomeBrowser.configManager) {
-        this.genomeBrowser.configManager.set(`tracks.${instanceKey}.settings`, settings);
-        this.genomeBrowser.configManager.saveConfig();
-        console.log(`🔧 [TrackRenderer] Instance settings saved via ConfigManager for ${instanceKey}`);
-      } else {
-        localStorage.setItem(`trackSettings_${instanceKey}`, JSON.stringify(settings));
-        console.log(`🔧 [TrackRenderer] Instance settings saved via localStorage for ${instanceKey}`);
-      }
+    // Keep the immediate in-memory update for UI callers. Tool callers also
+    // await the persistence receipt before reporting success.
+    const key = fileId ? instanceKey : trackType;
+    const config = this.genomeBrowser.configManager;
+    if (config) {
+      return Promise.resolve(config.set(`tracks.${key}.settings`, settings))
+        .then(() => config.saveConfig())
+        .catch(error => ({ success: false, error: error.message }));
     }
-
-    // Verify the settings were saved
-    const savedSettings = this.getTrackSettings(trackType, fileId);
-    console.log(`🔧 [TrackRenderer] Verified saved settings for ${instanceKey}:`, savedSettings);
+    localStorage.setItem(`trackSettings_${key}`, JSON.stringify(settings));
+    return { success: true };
   }
 
   applySettingsToTrack(trackType, settings, fileId) {

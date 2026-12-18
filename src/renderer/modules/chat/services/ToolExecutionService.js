@@ -126,8 +126,13 @@ class ToolExecutionService {
         result = protocol.normalize(raw);
       } catch (error) {
         const cancelled = error?.name === 'AbortError' || options.signal?.aborted;
-        log?.tool(toolName, options.executionContext, cancelled ? 'cancelled' : 'failed');
+        const dialogCancelled = error?.cancelled === true && !cancelled;
+        log?.tool(toolName, options.executionContext, cancelled || dialogCancelled ? 'cancelled' : 'failed');
         if (executionId) tracker.recordExecutionFailure?.(executionId, error);
+        // Cancelling a file chooser ends this tool, not the conversation.
+        if (dialogCancelled) {
+          return { success: false, executionStatus: 'cancelled', cancelled: true, error: error.message };
+        }
         throw error;
       }
       // Many tools report failure as a result instead of throwing.

@@ -6,7 +6,12 @@ const root = path.resolve(__dirname, '../../src/renderer/modules');
 const outcome = require('../../src/shared/tool-result');
 
 function load(file) {
-  const context = { window: {}, TextEncoder, AgentBase: class {}, localStorage: { removeItem() {} } };
+  const context = {
+    window: { ToolResult: outcome },
+    TextEncoder,
+    AgentBase: class {},
+    localStorage: { removeItem() {} },
+  };
   vm.runInNewContext(fs.readFileSync(path.join(root, file + '.js'), 'utf8'), context);
   return context.window[path.basename(file)];
 }
@@ -67,9 +72,13 @@ async function audit() {
     'no document or download',
     await benchmark.exportBenchmarkResults({ _getBenchmarkManager: () => ({ framework }) })
   );
-  console.table(rows);
+  return rows;
 }
-audit().catch(error => {
-  console.error(error);
-  process.exitCode = 1;
-});
+module.exports = { audit, load };
+if (require.main === module)
+  audit()
+    .then(rows => console.table(rows))
+    .catch(error => {
+      console.error(error);
+      process.exitCode = 1;
+    });

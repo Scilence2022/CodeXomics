@@ -3,6 +3,14 @@
  * Specializes in managing plugin-system-related functions
  */
 class PluginAgent extends AgentBase {
+  // Some lifecycle methods return void on success. Plugin functions, by
+  // contrast, must supply a result.
+  lifecycleFailure(result) {
+    if (result === false) return { success: false, error: 'Plugin operation rejected' };
+    if (result == null || window.ToolResult.status(result) === 'success') return null;
+    return window.ToolResult.normalize(result);
+  }
+
   constructor(multiAgentSystem) {
     super(multiAgentSystem, 'plugin', ['plugin_management', 'plugin_execution', 'plugin_development']);
 
@@ -152,6 +160,8 @@ class PluginAgent extends AgentBase {
       }
 
       const result = await this.pluginManager.installPlugin(pluginId, source);
+      const failure = this.lifecycleFailure(result);
+      if (failure) return failure;
 
       return {
         success: true,
@@ -186,7 +196,9 @@ class PluginAgent extends AgentBase {
         throw new Error('PluginManager not available');
       }
 
-      await this.pluginManager.uninstallPlugin(pluginId);
+      const result = await this.pluginManager.uninstallPlugin(pluginId);
+      const failure = this.lifecycleFailure(result);
+      if (failure) return failure;
 
       return {
         success: true,
@@ -215,7 +227,9 @@ class PluginAgent extends AgentBase {
         throw new Error('PluginManager not available');
       }
 
-      await this.pluginManager.enablePlugin(pluginId);
+      const result = await this.pluginManager.enablePlugin(pluginId);
+      const failure = this.lifecycleFailure(result);
+      if (failure) return failure;
 
       return {
         success: true,
@@ -244,7 +258,9 @@ class PluginAgent extends AgentBase {
         throw new Error('PluginManager not available');
       }
 
-      await this.pluginManager.disablePlugin(pluginId);
+      const result = await this.pluginManager.disablePlugin(pluginId);
+      const failure = this.lifecycleFailure(result);
+      if (failure) return failure;
 
       return {
         success: true,
@@ -274,6 +290,10 @@ class PluginAgent extends AgentBase {
       }
 
       const result = await this.pluginManager.executePluginFunction(pluginId, functionName, funcParams);
+      if (window.ToolResult.status(result) !== 'success') {
+        const { executionStatus, error } = window.ToolResult.normalize(result);
+        return { success: false, executionStatus, error, result, pluginId, functionName };
+      }
 
       return {
         success: true,

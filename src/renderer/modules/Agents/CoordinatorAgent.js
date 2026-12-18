@@ -283,7 +283,9 @@ class CoordinatorAgent extends AgentBase {
     const parameters = { ...task.parameters };
     delete parameters.__executionContext;
     const result = await agent.executeFunction(task.type, parameters, { signal, executionContext });
-    if (result?.success === false) throw new Error(result.error || result.message || `${task.type} failed`);
+    if (window.ToolResult.status(result) !== 'success') {
+      throw new Error(result?.error?.message || result?.error || result?.message || `${task.type} failed`);
+    }
     return result;
   }
 
@@ -499,6 +501,7 @@ class CoordinatorAgent extends AgentBase {
     }
     return {
       success: !failed.length,
+      ...(failed.length && successful.length ? { executionStatus: 'partial' } : {}),
       ...(failed.length && { error: `${failed.length} task(s) failed` }),
       results: { successful, failed, total: tasks.length, successRate: successful.length / tasks.length },
     };

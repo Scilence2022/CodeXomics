@@ -1827,6 +1827,7 @@ class ActionManager {
               return {
                 success: false,
                 message: 'Save dialog cancelled by user',
+                cancelled: true,
                 executedActions: 0,
                 totalActions: initialTotalActions,
                 pendingActions: initialPendingActions,
