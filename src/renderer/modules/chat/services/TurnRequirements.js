@@ -24,7 +24,7 @@ class TurnRequirements {
   // also read as plain English, so requestRequiresToolExecution additionally
   // demands app or genomics context for them: "take a break" stays a chat.
   static getActionVerbPattern() {
-    return '(?:select|highlight|choose|pick|activate|set|open|close|switch|navigate|jump|zoom|pan|scroll|search|find|locate|detect|identify|load|import|export|download|save|archive|delete|create|add|remove|clear|cut|edit|update|modify|rename|replace|apply|configure|calculate|compute|analy[sz]e|assess|predict|translate|align|run|execute|start|stop|pause|resume|show|hide|toggle|expand|collapse|view|check|change|fetch|get|list|retrieve|filter|sort|extract|annotate|compare|convert|summari[sz]e|generate|perform|design|simulate|copy|paste|insert|bookmark|restore|reset|capture|snapshot|install|uninstall|enable|disable|validate|merge|rollback|reject|cancel|resolve|assign|decompose|balance|optimize|retry|take|display|render|plot|draw|visuali[sz]e|print|go|move|make)';
+    return '(?:select|highlight|choose|pick|activate|set|open|close|switch|navigate|jump|zoom|pan|scroll|search|find|locate|detect|identify|load|import|export|download|save|archive|delete|create|add|remove|clear|cut|edit|update|modify|rename|replace|apply|configure|calculate|compute|analy[sz]e|assess|predict|translate|align|run|execute|start|stop|pause|resume|show|hide|toggle|expand|collapse|view|check|inspect|read|change|fetch|get|list|retrieve|filter|sort|extract|annotate|compare|convert|summari[sz]e|generate|perform|design|simulate|copy|paste|insert|bookmark|restore|reset|capture|snapshot|install|uninstall|enable|disable|validate|merge|rollback|reject|cancel|resolve|assign|decompose|balance|optimize|retry|take|display|render|plot|draw|visuali[sz]e|print|go|move|make)';
   }
   static getRequestedGelOperation(chat, query) {
     const message = String(query || '').toLowerCase();
@@ -86,6 +86,17 @@ class TurnRequirements {
     }
     return null;
   }
+  static isClarificationResponse(responseText = '') {
+    const text = String(responseText || '');
+    return (
+      /\b(?:which|what|where|when|how many|do you mean|should i|would you like|can you provide)[^?]*\?\s*$/i.test(
+        text.trim()
+      ) ||
+      /\b(?:please|could you)\s+(?:specify|provide|choose|clarify)\b/i.test(text) ||
+      /(?:哪一个|哪个|什么|哪里|是否|请提供|请指定|请选择|需要您|需要你).*[？?]\s*$/.test(text)
+    );
+  }
+
   static requestRequiresToolExecution(chat, ChatRequestLanguage, originalMessage, responseText = '') {
     if (chat.isInstructionalRequest(originalMessage) || ChatRequestLanguage.isNegative(originalMessage)) return false;
     const source = ChatRequestLanguage.normalizeChinese(ChatRequestLanguage.maskQuoted(originalMessage)).trim();
@@ -108,11 +119,11 @@ class TurnRequirements {
       Boolean(ChatRequestLanguage.workspaceAction(originalMessage));
     const knowledgeAction = /\b(?:calculate|compute|analy[sz]e|show)\b/.test(message);
     const contextRequiredAction =
-      /\b(?:calculate|compute|analy[sz]e|assess|predict|show|find|search|locate|open|fetch|retrieve|take|display|render|plot|draw|visuali[sz]e|print|go|move|make)\b/.test(
+      /\b(?:calculate|compute|analy[sz]e|assess|predict|show|find|search|locate|open|fetch|retrieve|inspect|read|take|display|render|plot|draw|visuali[sz]e|print|go|move|make)\b/.test(
         message
       );
     const genomicsOrAppContext =
-      /\b(?:genomes?|genes?|dna|rna|sequences?|annotations?|features?|chromosomes?|tracks?|tabs?|windows?|files?|images?|primers?|proteins?|blast|tools?|codons?|gc|domains?|motifs?|regions?|positions?|views?|browsers?|states?|tasks?|actions?|bookmarks?|settings?|themes?|styles?|modes?|models?|providers?|options?|sidebars?|panels?|banners?|modals?|plugins?|workflows?|benchmarks?|databases?|uniprot|interpro|reports?|screenshots?|director(?:y|ies)|folders?|reads?|variants?|wig|operons?|fasta|genbank|bed|gff|vcf|molecular|translations?|snapshots?|plasmids?)\b/.test(
+      /\b(?:genomes?|genes?|dna|rna|sequences?|annotations?|features?|chromosomes?|tracks?|tabs?|windows?|files?|projects?|images?|primers?|proteins?|blast|tools?|codons?|gc|domains?|motifs?|regions?|positions?|views?|browsers?|states?|tasks?|actions?|bookmarks?|settings?|themes?|styles?|modes?|models?|providers?|options?|sidebars?|panels?|banners?|modals?|plugins?|workflows?|benchmarks?|databases?|uniprot|interpro|reports?|screenshots?|director(?:y|ies)|folders?|reads|variants?|wig|operons?|fasta|genbank|bed|gff|vcf|molecular|translations?|snapshots?|plasmids?)\b/.test(
         message
       ) ||
       /(?:基因组|基因|序列|注释|染色体|轨道|标签页|文件|引物|蛋白|区域|位置|视图|状态|任务|设置|数据库|截图|目录|变异|操纵子)/.test(
@@ -123,12 +134,7 @@ class TurnRequirements {
       !/\b(?:current|loaded|this\s+(?:genome|sequence|gene)|gc|codon|molecular\s+weight|domains?|motifs?|primers?|length|coordinates?|frequency|entropy|restriction|blast)\b/.test(
         message
       );
-    const clarification =
-      /\b(?:which|what|where|when|how many|do you mean|should i|would you like|can you provide)[^?]*\?\s*$/i.test(
-        responseText.trim()
-      ) ||
-      /\b(?:please|could you)\s+(?:specify|provide|choose|clarify)\b/i.test(responseText) ||
-      /(?:哪一个|哪个|什么|哪里|是否|请提供|请指定|请选择|需要您|需要你).*[？?]\s*$/.test(responseText);
+    const clarification = this.isClarificationResponse(responseText);
     if (
       !clarification &&
       (chat.getRequestedGelOperation(message) ||
@@ -171,6 +177,7 @@ class TurnRequirements {
    * leading verb can no longer disarm the rest of the workflow.
    */
   static requestRequiresToolExecutionAnywhere(chat, originalMessage, responseText = '') {
+    if (this.isClarificationResponse(responseText)) return false;
     if (chat.requestRequiresToolExecution(originalMessage, responseText)) return true;
     if (chat.isInstructionalRequest(originalMessage)) return false;
     return chat.getSequentialActionRequirements(originalMessage).actionableClauseCount > 0;
@@ -452,13 +459,13 @@ class TurnRequirements {
     if (/\b(?:save|capture|take)\b.*?\b(?:png|jpe?g|screenshots?|snapshots?)\b/.test(message)) {
       return requirement('capture_snapshot', name => name === 'capture_snapshot');
     }
-    if (/\bget\b.*?\bproject state\b/.test(message)) {
+    if (/\b(?:get|read|inspect|check)\b.*?\bproject state\b/.test(message)) {
       return requirement(
         'project_state',
         (name, record) => name === 'manage_project' && record?.parameters?.action === 'state'
       );
     }
-    if (/\b(?:find|discover|describe)\b.*?\bfile[- ]list filters?\b/.test(message)) {
+    if (/\b(?:find|discover|describe|inspect)\b.*?\bfile[- ]list filters?\b/.test(text.toLowerCase())) {
       return requirement(
         'describe_filters',
         (name, record) => name === 'manage_project' && record?.parameters?.action === 'describe_actions'
