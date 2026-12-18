@@ -24,6 +24,24 @@ globalThis.PrimerTrackSettingsPanel = require(
   path.join(process.cwd(), 'src/renderer/modules/tracks/PrimerTrackSettingsPanel.js')
 );
 
+describe('Promoter placement', () => {
+  it.each(['singleRow', 'packed', 'groupByType'])('flanks the gene rows in %s mode', layoutMode => {
+    vi.stubGlobal('GeneShapeCreators', require('../../src/renderer/modules/tracks/GeneShapeCreators.js'));
+    try {
+      const renderer = new TrackRenderer({});
+      const settings = { layoutMode, maxRows: 1 };
+      const forward = { type: 'promoter', strand: '+', start: 1, end: 5 };
+      const reverse = { ...forward, strand: '-' };
+      const gene = { type: 'CDS', start: 1, end: 50, strand: 1 };
+      const rows = renderer.arrangeGenesInRows([gene, reverse, forward], 0, 50, [], settings);
+      expect(rows).toEqual([[forward], [gene], [reverse]]);
+      expect(renderer.calculateGeneTrackLayout(rows, settings).effectiveRows).toBe(3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('TrackRenderer Structure', () => {
   let content;
 

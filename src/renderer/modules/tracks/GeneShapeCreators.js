@@ -82,6 +82,19 @@ class GeneShapeCreators {
     };
   }
 
+  static splitPromoters(features) {
+    const forward = [];
+    const reverse = [];
+    const other = [];
+    for (const feature of features) {
+      const strand = GeneShapeCreators.type(feature) === 'promoter' ? GeneShapeCreators.strand(feature.strand) : 0;
+      if (strand === 1) forward.push(feature);
+      else if (strand === -1) reverse.push(feature);
+      else other.push(feature);
+    }
+    return { forward, reverse, other };
+  }
+
   static minWidth(feature) {
     return ['promoter', 'terminator', 'regulatory', 'comment'].includes(GeneShapeCreators.type(feature)) ? 8 : 1;
   }
@@ -224,6 +237,23 @@ class GeneShapeCreators {
         const endVisible = !(reverse ? clipLeft : clipRight) && options.headCap !== false;
         const x = value => (reverse ? w - value : value);
         const y = fraction => h * (reverse ? 1 - fraction : fraction);
+        if (options.circular && endVisible) {
+          // One continuous outline avoids a round stroke cap protruding through
+          // the projected tip. The shaft follows the ring up to the vane.
+          const base = w - Math.min(w * 0.4, h * 0.58, 7);
+          const edge = h * 0.32;
+          const point = (u, v) => [x(u), reverse ? h - v : v];
+          add(polygon([
+            point(0, h * 0.96),
+            point(0, edge),
+            point(base, edge),
+            point(base, 0),
+            point(w, edge + 1),
+            point(1, edge + 1),
+            point(1, h * 0.96),
+          ]), 'promoterHead');
+          break;
+        }
         const stem = x(startVisible ? Math.min(0.5, w / 4) : 0);
         const shaft = y(0.38);
         const path = [['M', stem, startVisible ? y(0.9) : shaft]];

@@ -1128,6 +1128,8 @@ class SequenceUtils {
     const paddingRight = parseFloat(getComputedStyle(view).paddingRight) || 0;
     const availableWidth = viewRect.right - paddingRight - basesRect.left;
     const charWidth = bases.firstElementChild.getBoundingClientRect().width || 9.4;
+    const indicator = probe.querySelector('.gene-indicator-line');
+    const indicatorHeight = indicator ? this.getSequenceRowHeight(indicator) : 0;
     const proteinHeight = this.getSequenceRowHeight(proteinRow);
     const primerHeight = this.getSequenceRowHeight(primerRow);
     const baseHeight = this.getSequenceRowHeight(probe, groupRect.height) - proteinHeight - primerHeight;
@@ -1135,7 +1137,7 @@ class SequenceUtils {
     const wrapInset = Math.max(0, (availableWidth - basesPerLine * charWidth) / 2);
     probe.remove();
 
-    return { charWidth, basesPerLine, wrapInset, baseHeight, proteinHeight, primerHeight };
+    return { charWidth, basesPerLine, wrapInset, baseHeight, proteinHeight, primerHeight, indicatorHeight };
   }
 
   getSequenceRowHeight(row, height = row.getBoundingClientRect().height) {
@@ -2063,9 +2065,12 @@ class SequenceUtils {
     return Boolean(this.genomeBrowser.getQualifierValue?.(feature?.qualifiers, 'translation'));
   }
 
-  getSequenceLineOffsets(lineFeatures, { baseHeight, proteinHeight, primerHeight, restrictionHeight = 20 }) {
+  getSequenceLineOffsets(lineFeatures, { baseHeight, proteinHeight, primerHeight, restrictionHeight = 20, indicatorHeight = 0 }) {
     const offsets = new Float64Array(lineFeatures.length + 1);
-    lineFeatures.forEach(({ cds, primerLanes, restrictionSites }, index) => {
+    lineFeatures.forEach(({ cds, primerLanes, restrictionSites, indicators = [] }, index) => {
+      // The measured base row already includes one indicator strip.
+      const strips = indicatorHeight ? SequenceUtils.geneShapes.splitPromoters(indicators) : {};
+      const extraStrips = Math.max(0, Object.values(strips).filter(row => row.length).length - 1);
       // A CDS that only touches the edge may have no residue on this line.
       // Reserving one slot per overlapping CDS keeps the other rows clear.
       const primerRows = primerLanes ? primerLanes.forward.length + primerLanes.reverse.length : 0;
@@ -2073,6 +2078,7 @@ class SequenceUtils {
       offsets[index + 1] =
         offsets[index] +
         baseHeight +
+        extraStrips * indicatorHeight +
         cds.length * proteinHeight +
         primerRows * primerHeight +
         restrictionRows * restrictionHeight;
@@ -2122,7 +2128,7 @@ class SequenceUtils {
     const cacheKey = [
       this.getSequenceLineCacheKey(lineSubsequence, lineStartPos, chromosome),
       charWidth,
-      this.getAnnotationHash(lineFeatureSet?.indicators || []),
+      this.getAnnotationHash(lineFeatureSet?.indicators || annotations),
       this.getAnnotationHash(lineFeatureSet?.cds || []),
       this.getPrimerRenderKey(primers),
       lineFeatureSet?.primerLanes?.width,
@@ -2239,27 +2245,36 @@ class SequenceUtils {
 
     sequenceLine.appendChild(strandContainer);
 
-    // Gene indicator line - use pre-calculated values
-    const indicatorLine = document.createElement('div');
-    indicatorLine.className = 'gene-indicator-line';
-
-    const baseOffset = this.strandLabelWidth + horizontalOffset;
-    const correctedHeight = this.getGeneIndicatorHitHeight(sequenceSettings.indicatorHeight || 8, sequenceSettings);
-
-    // Use both inline styles and CSS variables to ensure our spacing takes effect
-    indicatorLine.style.cssText = `height: ${correctedHeight}px; margin-inline-start: calc(var(--sequence-coordinate-width) + var(--sequence-coordinate-gap) + ${baseOffset}px); margin-bottom: ${correctedMarginBottom}px; margin-top: ${verticalOffset}px;`;
-
-    indicatorLine.innerHTML = this.createGeneIndicatorBarOptimized(
-      lineSubsequence,
-      lineStartPos,
-      lineFeatureSet?.indicators || annotations,
-      operons,
-      charWidth,
-      false,
-      sequenceSettings,
-      chromosome,
-      Boolean(lineFeatureSet)
-    );
+    const showIndicators = sequenceSettings.showIndicators !== false;
+    const indicators = !showIndicators
+      ? []
+      : lineFeatureSet?.indicators ||
+        annotations
+          .filter(gene => this.shouldRenderAnnotationInSequence(gene, sequenceSettings))
+          .flatMap(gene =>
+            this.getAnnotationDisplaySegments(gene, lineStartPos, lineStartPos + lineSubsequence.length, chromosome)
+          )
+          .filter(gene => gene.start <= lineStartPos + lineSubsequence.length && gene.end > lineStartPos);
+    const { forward, reverse, other } = SequenceUtils.geneShapes.splitPromoters(indicators);
+    const appendIndicators = (features, className) => {
+      const row = document.createElement('div');
+      row.className = 'gene-indicator-line ' + className;
+      const baseOffset = this.strandLabelWidth + horizontalOffset;
+      const height = this.getGeneIndicatorHitHeight(sequenceSettings.indicatorHeight || 8, sequenceSettings);
+      row.style.cssText = `height: ${height}px; margin-inline-start: calc(var(--sequence-coordinate-width) + var(--sequence-coordinate-gap) + ${baseOffset}px); margin-bottom: ${correctedMarginBottom}px; margin-top: ${verticalOffset}px;`;
+      row.innerHTML = this.createGeneIndicatorBarOptimized(
+        lineSubsequence,
+        lineStartPos,
+        features,
+        operons,
+        charWidth,
+        false,
+        sequenceSettings,
+        chromosome,
+        true
+      );
+      lineGroup.appendChild(row);
+    };
 
     const primerLanes = primers.length
       ? lineFeatureSet?.primerLanes || this.layoutPrimerLanes(primers, lineStartPos, lineSubsequence.length, charWidth)
@@ -2270,7 +2285,9 @@ class SequenceUtils {
         this.createPrimerLaneRow(lane, chromosome, charWidth, lineSubsequence.length, primerMismatchStyle)
       );
     }
+    if (forward.length) appendIndicators(forward, 'forward-promoters');
     lineGroup.appendChild(sequenceLine);
+    if (reverse.length) appendIndicators(reverse, 'reverse-promoters');
     for (const lane of primerLanes?.reverse || []) {
       lineGroup.appendChild(
         this.createPrimerLaneRow(lane, chromosome, charWidth, lineSubsequence.length, primerMismatchStyle)
@@ -2289,7 +2306,7 @@ class SequenceUtils {
       ).forEach(row => lineGroup.appendChild(row));
     }
 
-    if (sequenceSettings.showIndicators !== false) lineGroup.appendChild(indicatorLine);
+    if (showIndicators && (other.length || !indicators.length)) appendIndicators(other, 'gene-indicators');
 
     // Cache the rendered line
     this.renderCache.set(cacheKey, lineGroup.cloneNode(true));
@@ -3887,7 +3904,7 @@ class SequenceUtils {
       ':' +
       annotations
         .slice(0, 3)
-        .map(a => `${a.start}-${a.end}-${a.type}`)
+        .map(a => `${a.start}-${a.end}-${a.type}-${a.strand}`)
         .join(',')
     );
   }
