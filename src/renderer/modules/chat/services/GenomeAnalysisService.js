@@ -82,7 +82,13 @@ class GenomeAnalysisService {
   async getSequence(params) {
     const { chromosome, start, end } = this._normalizeRegionParams(params);
     if (this.app && this.app.getSequenceForRegion) {
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start) {
+        throw new Error('Invalid sequence range');
+      }
       const sequence = await this.app.getSequenceForRegion(chromosome, start, end);
+      if (typeof sequence !== 'string' || sequence.length !== end - start + 1) {
+        throw new Error('Sequence retrieval did not cover the requested range');
+      }
       const result = { chromosome, start, end, sequence, length: sequence.length };
       if (params.strand === '-' || params.strand === 'both') {
         const reversed = window.UnifiedSequenceProcessing.reverseComplement(sequence, {

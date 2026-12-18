@@ -29,7 +29,11 @@ class ChatTrackSettings {
         const view = chat.app.plasmidView;
         view.applyDisplaySettings({ ...view.displaySettings, showEnzymes: desired }, { save: true });
       } else {
-        await this.setTrackSettings(chat, { track_type: name, settings: { showRestrictionSites: desired } });
+        const result = await this.setTrackSettings(chat, {
+          track_type: name,
+          settings: { showRestrictionSites: desired },
+        });
+        if (!result.success) return result;
       }
     }
     return {
@@ -75,6 +79,7 @@ class ChatTrackSettings {
     }
 
     const settings = chat.genomeBrowser.trackRenderer.getTrackSettings(track_type);
+    if (!settings || settings.error) return { success: false, error: settings?.error || 'Missing track settings' };
 
     return {
       success: true,
@@ -123,8 +128,14 @@ class ChatTrackSettings {
     const mergedSettings = { ...currentSettings, ...settings };
 
     // Save and apply settings
-    chat.genomeBrowser.trackRenderer.saveTrackSettings(track_type, mergedSettings);
-    chat.genomeBrowser.trackRenderer.applySettingsToTrack(track_type, mergedSettings);
+    const saved = await chat.genomeBrowser.trackRenderer.saveTrackSettings(track_type, mergedSettings);
+    if (saved === false || saved?.success === false) {
+      return { success: false, track_type, error: saved?.error || 'Failed to save track settings' };
+    }
+    const applied = await chat.genomeBrowser.trackRenderer.applySettingsToTrack(track_type, mergedSettings);
+    if (applied === false || applied?.success === false) {
+      return { success: false, track_type, error: applied?.error || 'Failed to apply track settings' };
+    }
 
     return {
       success: true,
@@ -155,14 +166,15 @@ class ChatTrackSettings {
     const trackRenderer = chat.genomeBrowser?.trackRenderer;
 
     if (!trackRenderer) {
-      // TrackRenderer not yet initialized — return a minimal summary so the LLM
-      // still receives a useful (non-error) response during benchmark / early load.
+      // Preserve placeholder metadata for UI consumers without claiming a live read.
       console.warn('[getAllTrackSettings] TrackRenderer not available — returning defaults');
       for (const trackType of trackTypes) {
         allSettings[trackType] = { _note: 'TrackRenderer not available; showing defaults only', height: undefined };
       }
       return {
-        success: true,
+        success: false,
+        error: 'Track renderer is unavailable',
+        placeholders: true,
         settings: allSettings,
         track_count: trackTypes.length,
         note: 'TrackRenderer not yet initialized. Values shown are placeholders; load a genome file first.',
@@ -172,15 +184,22 @@ class ChatTrackSettings {
 
     for (const trackType of trackTypes) {
       try {
-        allSettings[trackType] = trackRenderer.getTrackSettings(trackType);
+        allSettings[trackType] = trackRenderer.getTrackSettings(trackType) ?? { error: 'Missing settings' };
       } catch (error) {
         console.warn(`Failed to get settings for ${trackType}:`, error.message);
         allSettings[trackType] = { error: error.message };
       }
     }
 
+    const failed = trackTypes.filter(type => allSettings[type]?.error);
     return {
-      success: true,
+      success: !failed.length,
+      ...(failed.length
+        ? {
+            executionStatus: failed.length === trackTypes.length ? 'failed' : 'partial',
+            error: `Settings unavailable for ${failed.join(', ')}`,
+          }
+        : {}),
       settings: allSettings,
       track_count: trackTypes.length,
       timestamp: new Date().toISOString(),
@@ -228,7 +247,8 @@ class ChatTrackSettings {
 
           // Get fresh default settings
           const defaultSettings = chat.genomeBrowser.trackRenderer.getTrackSettings(type);
-          chat.genomeBrowser.trackRenderer.applySettingsToTrack(type, defaultSettings);
+          const applied = await chat.genomeBrowser.trackRenderer.applySettingsToTrack(type, defaultSettings);
+          if (applied === false || applied?.success === false) throw new Error(applied?.error || 'Reset failed');
 
           results[type] = { success: true };
         } catch (error) {
@@ -238,14 +258,15 @@ class ChatTrackSettings {
 
       // Save config changes
       if (chat.genomeBrowser.configManager) {
-        chat.genomeBrowser.configManager.saveConfig();
+        const saved = await chat.genomeBrowser.configManager.saveConfig();
+        if (saved === false || saved?.success === false) {
+          return { success: false, track_type, results, error: saved?.error || 'Failed to save track defaults' };
+        }
       }
 
       return {
-        success: true,
+        ...this.summarizeTrackUpdates(results),
         track_type: 'all',
-        results,
-        timestamp: new Date().toISOString(),
       };
     } else {
       // Reset specific track
@@ -274,11 +295,15 @@ class ChatTrackSettings {
 
       // Get fresh default settings
       const defaultSettings = chat.genomeBrowser.trackRenderer.getTrackSettings(track_type);
-      chat.genomeBrowser.trackRenderer.applySettingsToTrack(track_type, defaultSettings);
+      const applied = await chat.genomeBrowser.trackRenderer.applySettingsToTrack(track_type, defaultSettings);
+      if (applied === false || applied?.success === false) throw new Error(applied?.error || 'Reset failed');
 
       // Save config changes
       if (chat.genomeBrowser.configManager) {
-        chat.genomeBrowser.configManager.saveConfig();
+        const saved = await chat.genomeBrowser.configManager.saveConfig();
+        if (saved === false || saved?.success === false) {
+          return { success: false, track_type, error: saved?.error || 'Failed to save track defaults' };
+        }
       }
 
       return {
@@ -709,18 +734,43 @@ class ChatTrackSettings {
     };
   }
 
+  static summarizeTrackUpdates(results) {
+    const entries = Object.entries(results);
+    const errors = entries
+      .filter(([, result]) => result?.success !== true)
+      .map(
+        ([type, result]) =>
+          `${type}: ${result?.error?.message || result?.error || result?.message || 'Update not confirmed'}`
+      );
+    const successful = entries.length - errors.length;
+    return {
+      success: errors.length === 0,
+      executionStatus: errors.length === 0 ? 'success' : successful ? 'partial' : 'failed',
+      track_count: entries.length,
+      successful_updates: successful,
+      failed_updates: errors.length,
+      results,
+      ...(errors.length ? { errors, error: errors.join('; ') } : {}),
+      timestamp: new Date().toISOString(),
+    };
+  }
+
   /**
    * Batch set track settings for multiple tracks
    */
   static async batchSetTrackSettings(chat, parameters) {
     const { settings_map } = parameters;
 
-    if (!settings_map || typeof settings_map !== 'object') {
-      throw new Error('settings_map parameter must be an object');
+    if (
+      !settings_map ||
+      typeof settings_map !== 'object' ||
+      Array.isArray(settings_map) ||
+      !Object.keys(settings_map).length
+    ) {
+      throw new Error('settings_map parameter must be a non-empty object');
     }
 
-    const results = {};
-    const errors = [];
+    const results = Object.create(null);
 
     for (const [trackType, settings] of Object.entries(settings_map)) {
       try {
@@ -731,19 +781,10 @@ class ChatTrackSettings {
         results[trackType] = result;
       } catch (error) {
         results[trackType] = { success: false, error: error.message };
-        errors.push(`${trackType}: ${error.message}`);
       }
     }
 
-    return {
-      success: errors.length === 0,
-      track_count: Object.keys(settings_map).length,
-      successful_updates: Object.keys(settings_map).length - errors.length,
-      failed_updates: errors.length,
-      results,
-      errors: errors.length > 0 ? errors : undefined,
-      timestamp: new Date().toISOString(),
-    };
+    return this.summarizeTrackUpdates(results);
   }
 }
 

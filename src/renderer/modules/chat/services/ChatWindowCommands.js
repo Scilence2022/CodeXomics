@@ -160,26 +160,34 @@ class ChatWindowCommands {
     };
   }
 
-  /**
-   * Pan the view left
-   */
-  static async panLeft(chat, parameters = {}) {
-    if (!chat.app.navigationManager) throw new Error('NavigationManager not available');
-    const amount = parameters.amount || null; // NavigationManager handles default
-    chat.app.navigationManager.navigatePrevious(amount);
-    const state = chat.getCurrentState();
-    return { success: true, message: 'Panned left', newRange: state.viewingRegion };
+  static panLeft(chat, parameters = {}) {
+    return this.pan(chat, parameters, 'left');
   }
 
-  /**
-   * Pan the view right
-   */
-  static async panRight(chat, parameters = {}) {
-    if (!chat.app.navigationManager) throw new Error('NavigationManager not available');
-    const amount = parameters.amount || null;
-    chat.app.navigationManager.navigateNext(amount);
-    const state = chat.getCurrentState();
-    return { success: true, message: 'Panned right', newRange: state.viewingRegion };
+  static panRight(chat, parameters = {}) {
+    return this.pan(chat, parameters, 'right');
+  }
+
+  static async pan(chat, parameters, direction) {
+    const manager = chat.app.navigationManager;
+    if (!manager) throw new Error('NavigationManager not available');
+    const before = chat.app.currentPosition;
+    if (!before || (manager.getPagingContext && !manager.getPagingContext())) {
+      return { success: false, error: 'No active chromosome or sequence loaded' };
+    }
+    const { start, end } = before;
+    const method = direction === 'left' ? 'navigatePrevious' : 'navigateNext';
+    const result = await manager[method](parameters.amount || null);
+    if (result?.success === false) return result;
+    const after = chat.app.currentPosition;
+    if (!after) return { success: false, error: 'View position unavailable after navigation' };
+    const moved = after.start !== start || after.end !== end;
+    return {
+      success: true,
+      moved,
+      message: moved ? `Panned ${direction}` : `Already at the ${direction} boundary`,
+      newRange: chat.getCurrentState().viewingRegion ?? after,
+    };
   }
 
   /**

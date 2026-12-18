@@ -3120,6 +3120,7 @@ describe('AnnotationChangeSetService', () => {
     });
 
     expect(result.success).toBe(false);
+    expect(result.executionStatus).toBe('partial');
     expect(result.changeSets).toHaveLength(1);
     expect(result.unchanged).toHaveLength(1);
     expect(result.errors).toHaveLength(1);

@@ -69,7 +69,9 @@ class FileOperationService {
 
   async loadFileOrThrow(filePath, options = {}) {
     const result = await this.app.fileManager.loadFile(filePath, { ...options, reportErrors: false });
-    if (result?.success === false) throw new Error(result.error);
+    if (result?.success !== true) {
+      throw Object.assign(new Error(result?.error || 'File load was not confirmed'), { status: result?.status });
+    }
   }
 
   // 1. FILE LOADING OPERATIONS
@@ -93,7 +95,15 @@ class FileOperationService {
           signal: context?.signal,
           requestDeadline: context?.requestDeadline,
         });
-        if (result?.success === false) return { ...result, fileType: 'genome', tool: 'load_genome_file' };
+        if (result?.success !== true) {
+          return {
+            ...result,
+            success: false,
+            error: result?.error || 'File load was not confirmed',
+            fileType: 'genome',
+            tool: 'load_genome_file',
+          };
+        }
 
         return {
           success: true,
@@ -115,6 +125,7 @@ class FileOperationService {
           success: true,
           message: 'File dialog opened for genome file selection',
           action: 'dialog_opened',
+          loaded: false,
           fileType: 'genome',
           tool: 'load_genome_file',
           timestamp: new Date().toISOString(),
@@ -187,6 +198,7 @@ class FileOperationService {
           success: true,
           message: `File dialog opened for annotation file selection${mergeWithExisting !== undefined ? (mergeWithExisting ? ' (Merge mode)' : ' (New Track mode)') : ''}`,
           action: 'dialog_opened',
+          loaded: false,
           fileType: 'annotation',
           tool: 'load_annotation_file',
           timestamp: new Date().toISOString(),
@@ -197,6 +209,7 @@ class FileOperationService {
       return {
         success: false,
         error: error.message,
+        status: error.status,
         fileType: 'annotation',
         tool: 'load_annotation_file',
       };
@@ -267,7 +280,7 @@ class FileOperationService {
 
     const writeResult = await this.showExportSaveDialog(content, outputFilename, formatType, 'text/plain', context);
     if (writeResult?.canceled) {
-      throw new Error('export canceled before a destination was chosen');
+      throw Object.assign(new Error('export canceled before a destination was chosen'), { cancelled: true });
     }
     return writeResult;
   }
@@ -323,6 +336,7 @@ class FileOperationService {
         details: `Saved to ${writeResult?.filePath || outputFilename}`,
       };
     } catch (error) {
+      if (error.cancelled) throw error;
       throw new Error(`FASTA export failed: ${error.message}`);
     }
   }
@@ -396,6 +410,7 @@ class FileOperationService {
         details: `Saved to ${writeResult?.filePath || outputFilename}`,
       };
     } catch (error) {
+      if (error.cancelled) throw error;
       throw new Error(`Protein FASTA export failed: ${error.message}`);
     }
   }
@@ -455,6 +470,7 @@ class FileOperationService {
         details: `Saved to ${writeResult?.filePath || outputFilename}`,
       };
     } catch (error) {
+      if (error.cancelled) throw error;
       throw new Error(`Current view FASTA export failed: ${error.message}`);
     }
   }
@@ -498,6 +514,7 @@ class FileOperationService {
         details: `Saved to ${writeResult?.filePath || outputFilename}`,
       };
     } catch (error) {
+      if (error.cancelled) throw error;
       throw new Error(`GenBank export failed: ${error.message}`);
     }
   }
@@ -545,6 +562,7 @@ class FileOperationService {
         details: `Saved to ${writeResult?.filePath || outputFilename}`,
       };
     } catch (error) {
+      if (error.cancelled) throw error;
       throw new Error(`CDS export failed: ${error.message}`);
     }
   }
@@ -587,6 +605,7 @@ class FileOperationService {
         details: `Saved to ${writeResult?.filePath || outputFilename}`,
       };
     } catch (error) {
+      if (error.cancelled) throw error;
       throw new Error(`GFF export failed: ${error.message}`);
     }
   }
@@ -685,6 +704,7 @@ class FileOperationService {
       }
       return result;
     } catch (error) {
+      if (error.cancelled) throw error;
       throw new Error(`BED export failed: ${error.message}`);
     }
   }
@@ -711,12 +731,13 @@ class FileOperationService {
           success: true,
           message: 'File dialog opened for variant file selection',
           action: 'dialog_opened',
+          loaded: false,
           fileType: 'variant',
         };
       }
     } catch (error) {
       console.error('❌ [FileOperationService] loadVariantFile failed:', error);
-      return { success: false, error: error.message, fileType: 'variant' };
+      return { success: false, error: error.message, status: error.status, fileType: 'variant' };
     }
   }
 
@@ -737,12 +758,13 @@ class FileOperationService {
           success: true,
           message: 'File dialog opened for reads file selection',
           action: 'dialog_opened',
+          loaded: false,
           fileType: 'reads',
         };
       }
     } catch (error) {
       console.error('❌ [FileOperationService] loadReadsFile failed:', error);
-      return { success: false, error: error.message, fileType: 'reads' };
+      return { success: false, error: error.message, status: error.status, fileType: 'reads' };
     }
   }
 
@@ -768,7 +790,15 @@ class FileOperationService {
           pathsArray.length > 1
             ? await this.app.fileManager.loadMultipleWIGFiles(pathsArray, options)
             : await this.app.fileManager.loadFile(pathsArray[0], options);
-        if (result?.success === false) return { ...result, filePaths: pathsArray, fileType: 'wig' };
+        if (result?.success !== true) {
+          return {
+            ...result,
+            success: false,
+            error: result?.error || 'File load was not confirmed',
+            filePaths: pathsArray,
+            fileType: 'wig',
+          };
+        }
         return {
           success: true,
           message: `Successfully loaded ${pathsArray.length} quantitative track file(s)`,
@@ -784,6 +814,7 @@ class FileOperationService {
           success: true,
           message: 'File dialog opened for quantitative track selection',
           action: 'dialog_opened',
+          loaded: false,
           fileType: 'wig',
           multiple,
         };
@@ -825,6 +856,7 @@ class FileOperationService {
           success: true,
           message: 'File dialog opened for operon file selection',
           action: 'dialog_opened',
+          loaded: false,
           fileType: 'operon',
         };
       }

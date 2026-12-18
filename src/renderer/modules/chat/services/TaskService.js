@@ -52,6 +52,15 @@ class TaskService {
     return this.setPanelVisible(!this.isPanelVisible());
   }
 
+  validateTaskFields({ status, progress }) {
+    if (status !== undefined && !['pending', 'in_progress', 'completed', 'failed'].includes(status)) {
+      throw new Error('Invalid task status');
+    }
+    if (progress !== undefined && (!Number.isFinite(progress) || progress < 0 || progress > 100)) {
+      throw new Error('Task progress must be a number from 0 to 100');
+    }
+  }
+
   // --- Core CRUD operations ---
 
   /**
@@ -65,6 +74,7 @@ class TaskService {
         throw new Error('Missing required parameter: title');
       }
 
+      this.validateTaskFields(params);
       // Generate a unique ID
       const id = `task-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
@@ -114,6 +124,7 @@ class TaskService {
         throw new Error(`Task not found with ID: ${id}`);
       }
 
+      this.validateTaskFields(params);
       if (title !== undefined) task.title = title;
       if (status !== undefined) {
         task.status = status;

@@ -1188,15 +1188,18 @@ class AnnotationService {
       try {
         const itemParams = item && typeof item === 'object' ? { ...item } : {};
         delete itemParams.__executionContext;
-        results.push(
-          await this.createAnnotationChangeset({
-            ...itemParams,
-            annotationProposal: { updates: itemParams.updates || {}, evidence: params.evidence || [] },
-            principal: params.principal || params.agent || 'mcp-agent',
-            __executionContext: params.__executionContext,
-          })
-        );
+        const receipt = await this.createAnnotationChangeset({
+          ...itemParams,
+          annotationProposal: { updates: itemParams.updates || {}, evidence: params.evidence || [] },
+          principal: params.principal || params.agent || 'mcp-agent',
+          __executionContext: params.__executionContext,
+        });
+        if (receipt?.success !== true) {
+          throw new Error(receipt?.error?.message || receipt?.error || 'ChangeSet creation was not confirmed');
+        }
+        results.push(receipt);
       } catch (error) {
+        if (error.name === 'AbortError' || error.name === 'TimeoutError') throw error;
         const noChanges = this._describeNoOpUpdate(error, item?.identifier);
         if (noChanges) {
           unchanged.push(noChanges);
@@ -1219,6 +1222,7 @@ class AnnotationService {
 
     return {
       success: errors.length === 0,
+      ...(errors.length && (results.length || unchanged.length) ? { executionStatus: 'partial' } : {}),
       applied: false,
       totalRequested: updatesList.length,
       changeSets: results,
@@ -1406,18 +1410,16 @@ class AnnotationService {
       throw new Error('No chromosome specified');
     }
 
-    if (!this.app.currentAnnotations) {
-      this.app.currentAnnotations = {};
+    if (!Array.isArray(annotations) || !annotations.length || annotations.length > 1000) {
+      throw new Error('Expected 1 to 1000 annotations');
     }
-
-    if (!this.app.currentAnnotations[chr]) {
-      this.app.currentAnnotations[chr] = [];
-    }
-
-    const createdAnnotations = [];
-
-    annotations.forEach(annotationData => {
-      const annotation = {
+    // Validate the full batch before modifying the target.
+    const createdAnnotations = Array.from(annotations, (annotationData, index) => {
+      const { start, end } = annotationData || {};
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start) {
+        throw new Error(`Invalid annotation coordinates at index ${index}`);
+      }
+      return {
         id: Date.now() + Math.random().toString(36).substr(2, 9),
         type: annotationData.type || 'feature',
         start: annotationData.start,
@@ -1426,10 +1428,10 @@ class AnnotationService {
         qualifiers: annotationData.qualifiers || {},
         created: new Date().toISOString(),
       };
-
-      this.app.currentAnnotations[chr].push(annotation);
-      createdAnnotations.push(annotation);
     });
+    this.app.currentAnnotations ??= {};
+    this.app.currentAnnotations[chr] ??= [];
+    this.app.currentAnnotations[chr].push(...createdAnnotations);
 
     return {
       success: true,

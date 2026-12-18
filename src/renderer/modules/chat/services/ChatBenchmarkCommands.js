@@ -81,87 +81,95 @@ class ChatBenchmarkCommands {
     // Pre-configure the UI form to match programmatic options, then delegate to the
     // UI's own startMainWindowBenchmark() so it owns the running-state, timers,
     // progress bar, and results display — avoiding the postMessage DataCloneError.
-    setTimeout(() => {
-      try {
-        const setSelectValueSafely = (selectEl, rawVal, labelPrefix) => {
-          if (!selectEl) return;
-          const strVal = String(rawVal);
-          const hasOption = Array.from(selectEl.options).some(opt => opt.value === strVal);
-          if (!hasOption) {
-            const customOpt = document.createElement('option');
-            customOpt.value = strVal;
-            customOpt.textContent = `${labelPrefix} (${strVal}ms)`;
-            selectEl.appendChild(customOpt);
-          }
-          selectEl.value = strVal;
-        };
+    await new Promise(resolve => setTimeout(resolve, 250));
+    (parameters.__executionContext?.signal ?? chat.conversationState?.abortController?.signal)?.throwIfAborted();
+    if (bm.framework?.isRunning || bm.ui?.isRunning) return { success: false, error: 'Benchmark is already running' };
+    try {
+      const setSelectValueSafely = (selectEl, rawVal, labelPrefix) => {
+        if (!selectEl) return;
+        const strVal = String(rawVal);
+        const hasOption = Array.from(selectEl.options).some(opt => opt.value === strVal);
+        if (!hasOption) {
+          const customOpt = document.createElement('option');
+          customOpt.value = strVal;
+          customOpt.textContent = `${labelPrefix} (${strVal}ms)`;
+          selectEl.appendChild(customOpt);
+        }
+        selectEl.value = strVal;
+      };
 
-        // Clear any leftover per-suite manual test subset selection from prior UI sessions
-        if (bm.ui) {
-          bm.ui.selectedTests = {};
-        }
-
-        // Suite checkboxes
-        const allSuiteIds = ['automatic_simple', 'automatic_complex', 'manual_suite', 'manual_complex'];
-        for (const id of allSuiteIds) {
-          const cb = document.getElementById(`suite-${id}`);
-          if (cb) cb.checked = suites.includes(id);
-        }
-        // Timeout (-1 signals individual-test timeouts)
-        const timeoutEl = document.getElementById('testTimeout');
-        setSelectValueSafely(timeoutEl, timeout === null ? '-1' : timeout, 'Custom timeout');
-        // Delay between batches
-        const testDelayEl = document.getElementById('testDelay');
-        setSelectValueSafely(testDelayEl, testDelay, 'Custom delay');
-        // Report options
-        const reportEl = document.getElementById('generateReport');
-        if (reportEl) {
-          reportEl.checked = generateReport;
-          reportEl.dispatchEvent(new Event('change'));
-        }
-        const chartsEl = document.getElementById('includeCharts');
-        if (chartsEl) chartsEl.checked = includeCharts;
-        const rawDataEl = document.getElementById('includeRawData');
-        if (rawDataEl) rawDataEl.checked = includeRawData;
-        const includeLLMEl = document.getElementById('includeLLMInteractions');
-        if (includeLLMEl) {
-          includeLLMEl.checked = includeLLMInteractions;
-          includeLLMEl.dispatchEvent(new Event('change'));
-        }
-        const failedOnlyEl = document.getElementById('llmInteractionsFailedOnly');
-        if (failedOnlyEl) failedOnlyEl.checked = llmInteractionsFailedOnly;
-        const stopOnErrorEl = document.getElementById('stopOnError');
-        if (stopOnErrorEl) stopOnErrorEl.checked = stopOnError;
-
-        // Trigger via the UI so it handles running-state, elapsed timer, and results display
-        if (bm.ui && typeof bm.ui.startMainWindowBenchmark === 'function') {
-          bm.ui.startMainWindowBenchmark();
-        } else {
-          console.warn(
-            '[startBenchmark] BenchmarkUI.startMainWindowBenchmark not available — falling back to direct run'
-          );
-          bm.framework
-            .runAllBenchmarks({
-              suites,
-              timeout,
-              testDelay,
-              generateReport,
-              includeCharts,
-              includeRawData,
-              includeLLMInteractions,
-              llmInteractionsFailedOnly,
-              stopOnError,
-            })
-            .catch(err => console.error('[startBenchmark] Fallback run error:', err));
-        }
-      } catch (e) {
-        console.error('[startBenchmark] Failed to configure and start benchmark via UI:', e);
+      // Clear any leftover per-suite manual test subset selection from prior UI sessions
+      if (bm.ui) {
+        bm.ui.selectedTests = {};
       }
-    }, 250);
+
+      // Suite checkboxes
+      const allSuiteIds = ['automatic_simple', 'automatic_complex', 'manual_suite', 'manual_complex'];
+      for (const id of allSuiteIds) {
+        const cb = document.getElementById(`suite-${id}`);
+        if (cb) cb.checked = suites.includes(id);
+      }
+      // Timeout (-1 signals individual-test timeouts)
+      const timeoutEl = document.getElementById('testTimeout');
+      setSelectValueSafely(timeoutEl, timeout === null ? '-1' : timeout, 'Custom timeout');
+      // Delay between batches
+      const testDelayEl = document.getElementById('testDelay');
+      setSelectValueSafely(testDelayEl, testDelay, 'Custom delay');
+      // Report options
+      const reportEl = document.getElementById('generateReport');
+      if (reportEl) {
+        reportEl.checked = generateReport;
+        reportEl.dispatchEvent(new Event('change'));
+      }
+      const chartsEl = document.getElementById('includeCharts');
+      if (chartsEl) chartsEl.checked = includeCharts;
+      const rawDataEl = document.getElementById('includeRawData');
+      if (rawDataEl) rawDataEl.checked = includeRawData;
+      const includeLLMEl = document.getElementById('includeLLMInteractions');
+      if (includeLLMEl) {
+        includeLLMEl.checked = includeLLMInteractions;
+        includeLLMEl.dispatchEvent(new Event('change'));
+      }
+      const failedOnlyEl = document.getElementById('llmInteractionsFailedOnly');
+      if (failedOnlyEl) failedOnlyEl.checked = llmInteractionsFailedOnly;
+      const stopOnErrorEl = document.getElementById('stopOnError');
+      if (stopOnErrorEl) stopOnErrorEl.checked = stopOnError;
+
+      // Trigger via the UI so it handles running-state, elapsed timer, and results display
+      let run;
+      if (bm.ui && typeof bm.ui.startMainWindowBenchmark === 'function') {
+        run = bm.ui.startMainWindowBenchmark();
+      } else {
+        console.warn(
+          '[startBenchmark] BenchmarkUI.startMainWindowBenchmark not available — falling back to direct run'
+        );
+        run = bm.framework.runAllBenchmarks({
+          suites,
+          timeout,
+          testDelay,
+          generateReport,
+          includeCharts,
+          includeRawData,
+          includeLLMInteractions,
+          llmInteractionsFailedOnly,
+          stopOnError,
+        });
+      }
+      // The framework sets isRunning synchronously after validating the request.
+      // Never wait for the entire suite in the ChatBox turn that launched it.
+      if (!bm.framework?.isRunning) {
+        await run;
+        return { success: false, error: 'Benchmark did not start' };
+      }
+      Promise.resolve(run).catch(error => console.error('[startBenchmark] Run failed:', error));
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
 
     return {
       success: true,
-      message: `Benchmark starting with suites: ${suites.join(', ')} (${harnessMode})`,
+      status: 'running',
+      message: `Benchmark started with suites: ${suites.join(', ')} (${harnessMode})`,
       suites,
       harness_mode: harnessMode,
     };
@@ -178,11 +186,12 @@ class ChatBenchmarkCommands {
     if (!bm.framework.isRunning) {
       return { success: false, error: 'No benchmark is currently running' };
     }
-    if (bm.ui && typeof bm.ui.stopMainWindowBenchmark === 'function') {
-      bm.ui.stopMainWindowBenchmark();
-    } else {
-      bm.framework.stopBenchmark();
-    }
+    const result =
+      typeof bm.ui?.stopMainWindowBenchmark === 'function'
+        ? await bm.ui.stopMainWindowBenchmark()
+        : await bm.framework.stopBenchmark();
+    if (result?.success === false) return result;
+    if (bm.framework.isRunning) return { success: false, error: 'Benchmark did not stop' };
     return { success: true, message: 'Benchmark stopped' };
   }
 
@@ -197,11 +206,12 @@ class ChatBenchmarkCommands {
     if (!bm.framework.isRunning) {
       return { success: false, error: 'No benchmark is currently running' };
     }
-    if (bm.ui && typeof bm.ui.pauseMainWindowBenchmark === 'function') {
-      bm.ui.pauseMainWindowBenchmark();
-    } else {
-      bm.framework.pauseBenchmark();
-    }
+    const result =
+      typeof bm.ui?.pauseMainWindowBenchmark === 'function'
+        ? await bm.ui.pauseMainWindowBenchmark()
+        : await bm.framework.pauseBenchmark();
+    if (result?.success === false) return result;
+    if (!(bm.framework.isRunning && bm.framework.isPaused)) return { success: false, error: 'Benchmark did not pause' };
     return { success: true, message: 'Benchmark paused' };
   }
 
@@ -216,10 +226,13 @@ class ChatBenchmarkCommands {
     if (!bm.framework.isPaused) {
       return { success: false, error: 'No benchmark is paused' };
     }
-    if (bm.ui && typeof bm.ui.resumeMainWindowBenchmark === 'function') {
-      bm.ui.resumeMainWindowBenchmark();
-    } else {
-      bm.framework.resumeBenchmark();
+    const result =
+      typeof bm.ui?.resumeMainWindowBenchmark === 'function'
+        ? await bm.ui.resumeMainWindowBenchmark()
+        : await bm.framework.resumeBenchmark();
+    if (result?.success === false) return result;
+    if (!(bm.framework.isRunning && !bm.framework.isPaused)) {
+      return { success: false, error: 'Benchmark did not resume' };
     }
     return { success: true, message: 'Benchmark resumed' };
   }
@@ -347,13 +360,22 @@ class ChatBenchmarkCommands {
       const filename = `benchmark-results-${stamp}.${format}`;
 
       // Trigger download in browser/Electron renderer context
-      if (typeof document !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined') {
-        const blob = new Blob([exportedContent], { type: mimeMap[format] || 'text/plain' });
-        const url = URL.createObjectURL(blob);
+      if (
+        typeof document === 'undefined' ||
+        typeof Blob === 'undefined' ||
+        typeof globalThis.URL?.createObjectURL !== 'function'
+      ) {
+        return { success: false, error: 'Benchmark download unavailable' };
+      }
+      if (!exportedContent) return { success: false, error: 'Empty benchmark export' };
+      const blob = new Blob([exportedContent], { type: mimeMap[format] || 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      try {
         const a = document.createElement('a');
         a.href = url;
         a.download = filename;
         a.click();
+      } finally {
         URL.revokeObjectURL(url);
       }
 
@@ -362,7 +384,8 @@ class ChatBenchmarkCommands {
         format,
         filename,
         bytes: typeof exportedContent === 'string' ? new TextEncoder().encode(exportedContent).length : 0,
-        message: `Benchmark results exported as ${format} (${filename})`,
+        action: 'download_requested',
+        message: `Benchmark download requested for ${format} (${filename})`,
       };
     } catch (err) {
       return { success: false, error: `Export failed: ${err.message}` };
