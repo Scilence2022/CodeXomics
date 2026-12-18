@@ -232,7 +232,8 @@
         border: 1px solid rgba(100, 116, 139, 0.22);
       }
 
-      #workspaceChatToggleButton {
+      #workspaceChatToggleButton,
+      #workspaceDevToolsToggleButton {
         width: 24px;
         height: 24px;
         background: transparent;
@@ -241,13 +242,15 @@
         color: var(--tab-muted);
       }
 
-      #workspaceChatToggleButton:hover {
+      #workspaceChatToggleButton:hover,
+      #workspaceDevToolsToggleButton:hover {
         background: transparent;
         border: 0;
         color: var(--tab-text);
       }
 
-      #workspaceChatToggleButton.active {
+      #workspaceChatToggleButton.active,
+      #workspaceDevToolsToggleButton.active {
         background: transparent;
         border: 0;
         color: var(--accent);
@@ -277,6 +280,9 @@
         <button class="workspace-action" id="workspaceChatToggleButton" aria-label="Toggle Workspace ChatBox" data-i18n-copy-attrs="aria-label" aria-pressed="false">
           <i class="fas fa-robot"></i>
         </button>
+        <button class="workspace-action" id="workspaceDevToolsToggleButton" aria-label="Open Developer Tools" data-i18n-copy-attrs="aria-label" aria-pressed="false">
+          <i class="fas fa-bug"></i>
+        </button>
       </div>
       <span id="workspaceHint" aria-hidden="true" hidden></span>
     </div>
@@ -285,6 +291,7 @@
       (() => {
         const tabsElement = document.getElementById('workspaceTabs');
         const workspaceChatToggleButton = document.getElementById('workspaceChatToggleButton');
+        const workspaceDevToolsToggleButton = document.getElementById('workspaceDevToolsToggleButton');
         const newGenomeTabButton = document.getElementById('newGenomeTabButton');
         const attachAllButton = document.getElementById('attachAllButton');
         // The genome view covers everything below the title bar. Show hints beside the control.
@@ -397,6 +404,13 @@
           workspaceChatToggleButton.ariaLabel = isVisible ? 'Hide Workspace ChatBox' : 'Show Workspace ChatBox';
         }
 
+        function updateWorkspaceDevToolsButton(isOpen) {
+          if (!workspaceDevToolsToggleButton) return;
+          workspaceDevToolsToggleButton.classList.toggle('active', !!isOpen);
+          workspaceDevToolsToggleButton.setAttribute('aria-pressed', String(!!isOpen));
+          workspaceDevToolsToggleButton.ariaLabel = isOpen ? 'Close Developer Tools' : 'Open Developer Tools';
+        }
+
         async function handleTabDrop(event) {
           clearDropIndicators();
           const tab = getDroppedTab(event.dataTransfer);
@@ -429,6 +443,9 @@
           tabsElement.innerHTML = '';
           if (snapshot && typeof snapshot.chatVisible === 'boolean') {
             updateWorkspaceChatButton(snapshot.chatVisible);
+          }
+          if (snapshot && typeof snapshot.devToolsOpen === 'boolean') {
+            updateWorkspaceDevToolsButton(snapshot.devToolsOpen);
           }
 
           for (const tab of tabs) {
@@ -557,6 +574,21 @@
         window.electronAPI?.ipcRenderer?.on?.('workspace-chat:state-updated', (_event, state) => {
           if (state && typeof state.chatVisible === 'boolean') {
             updateWorkspaceChatButton(state.chatVisible);
+          }
+        });
+
+        if (workspaceDevToolsToggleButton) {
+          workspaceDevToolsToggleButton.addEventListener('click', async () => {
+            const result = await window.electronAPI?.ipcRenderer?.invoke?.('workspace-devtools:toggle');
+            if (result && result.handled !== false && typeof result.devToolsOpen === 'boolean') {
+              updateWorkspaceDevToolsButton(result.devToolsOpen);
+            }
+          });
+        }
+
+        window.electronAPI?.ipcRenderer?.on?.('workspace-devtools:state-updated', (_event, state) => {
+          if (state && typeof state.devToolsOpen === 'boolean') {
+            updateWorkspaceDevToolsButton(state.devToolsOpen);
           }
         });
 

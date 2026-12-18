@@ -423,6 +423,25 @@ function scheduleLayoutWorkspace(workspaceOrId, options = {}) {
   );
 }
 
+function isActiveDevToolsOpen(workspace) {
+  if (!workspace) return false;
+  const activeHandle = viewHandles.get(workspace.activeViewId);
+  if (!activeHandle || activeHandle.isDestroyed()) return false;
+  return !!(
+    activeHandle.isDevToolsPanelOpen ||
+    (!activeHandle.webContents.isDestroyed() && activeHandle.webContents.isDevToolsOpened())
+  );
+}
+
+function notifyHostDevToolsState(workspaceOrId) {
+  const workspace =
+    typeof workspaceOrId === 'string' ? workspaces.get(workspaceOrId) : workspaceOrId;
+  if (!workspace || !isUsableWindow(workspace.window)) return;
+  workspace.window.webContents.send('workspace-devtools:state-updated', {
+    devToolsOpen: isActiveDevToolsOpen(workspace),
+  });
+}
+
 function sendHostSnapshot(handle, snapshot) {
   const hostWindow = handle?.getNativeWindow();
   if (!isUsableWindow(hostWindow)) return;
@@ -439,6 +458,7 @@ function sendHostSnapshot(handle, snapshot) {
         chatVisible: !!workspace.chatVisible,
         chatDetached: !!workspace.chatDetached,
         chatWidth: workspace.chatWidth || CHAT_DEFAULT_WIDTH,
+        devToolsOpen: isActiveDevToolsOpen(workspace),
       }
     : snapshot;
   hostWindow.webContents.send('window-tabs-updated', enriched);
@@ -1242,10 +1262,16 @@ function toggleDevToolsForHost(hostWindow) {
       });
     }
     layoutWorkspace(workspace);
-    return { handled: true, windowId: activeHandle.windowId };
+    notifyHostDevToolsState(workspace);
+    return {
+      handled: true,
+      windowId: activeHandle.windowId,
+      devToolsOpen: isActiveDevToolsOpen(workspace),
+    };
   } catch (error) {
     activeHandle.isDevToolsPanelOpen = false;
     layoutWorkspace(workspace);
+    notifyHostDevToolsState(workspace);
     console.warn(`[WorkspaceHost] Failed to toggle DevTools for ${activeHandle.windowId}:`, error.message);
     return { handled: false, error: error.message };
   }
@@ -1278,6 +1304,7 @@ function closeDevToolsPanel(handle) {
   if (workspace) {
     workspace.devToolsDragState = null;
     layoutWorkspace(workspace);
+    notifyHostDevToolsState(workspace);
   }
 
   return true;
@@ -1320,6 +1347,7 @@ function attachDevToolsView(handle) {
       handle.isDevToolsPanelOpen = false;
       handle.devToolsView = null;
       layoutWorkspace(handle.workspaceId);
+      notifyHostDevToolsState(handle.workspaceId);
     }
   });
 
@@ -1344,6 +1372,7 @@ class GenomeViewHandle extends EventEmitter {
     this.webContents.on('devtools-opened', () => {
       this.isDevToolsPanelOpen = true;
       layoutWorkspace(this.workspaceId);
+      notifyHostDevToolsState(this.workspaceId);
       if (this.devToolsView && !this.devToolsView.webContents.isDestroyed()) {
         this.devToolsView.webContents.focus();
       }
@@ -1351,6 +1380,7 @@ class GenomeViewHandle extends EventEmitter {
     this.webContents.on('devtools-closed', () => {
       this.isDevToolsPanelOpen = false;
       layoutWorkspace(this.workspaceId);
+      notifyHostDevToolsState(this.workspaceId);
     });
   }
 
