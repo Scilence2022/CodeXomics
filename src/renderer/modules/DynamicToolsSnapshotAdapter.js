@@ -1006,10 +1006,20 @@ class DynamicToolsSnapshotAdapter {
     return Boolean(mode && mode !== 'active');
   }
 
+  getAdvertisedParameterSchema(tool) {
+    const schema = this.sanitizeNativeSchema(this.normalizeToolSchema(tool), true);
+    // Keep the zero-based frame alias valid for existing callers, but give models
+    // only the one-based spelling that matches user requests for reading frames.
+    if (this.getToolName(tool) === 'translate_dna' && schema.properties?.reading_frame) {
+      delete schema.properties.frame;
+    }
+    return schema;
+  }
+
   toNativeFunctionTool(tool, options = {}) {
     const name = this.getToolName(tool);
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) return null;
-    const baseParameters = this.sanitizeNativeSchema(this.normalizeToolSchema(tool), true);
+    const baseParameters = this.getAdvertisedParameterSchema(tool);
     const parameters = {
       ...baseParameters,
       properties: { ...(baseParameters.properties || {}) },
@@ -1201,7 +1211,7 @@ class DynamicToolsSnapshotAdapter {
   }
 
   formatParameterList(tool) {
-    return JSON.stringify(this.sanitizeNativeSchema(this.normalizeToolSchema(tool), true));
+    return JSON.stringify(this.getAdvertisedParameterSchema(tool));
   }
 
   splitSampleArguments(source) {
