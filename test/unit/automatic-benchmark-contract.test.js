@@ -364,6 +364,64 @@ describe('benchmark contracts against the current tool registry', () => {
     expect(accepts({ position: 100000, start: 123, end: 456 })).toBe(false);
   });
 
+  it('binds Actions topic and workspace evidence to combined or separate reads', () => {
+    const test = suites.simple.getTests().find(item => item.id === 'actions_auto_01');
+    const tool = 'list_action_topics';
+    const { query, include_workspace } = test.expectedResult.parameters;
+    const topics = [{ id: 'pcr_overview' }];
+    const workspace = { open: false };
+    const search = [{ query }, { topics }];
+    const state = [{ include_workspace }, { workspace }];
+    const passes = (...reads) =>
+      new StrictAutomaticEvaluator({
+        assessmentMode: 'execution',
+        validateToolCall: adapter.validateToolCall.bind(adapter),
+      }).evaluate(test, {
+        actualResult: {
+          nativeFunctionCalls: reads.map(([parameters], i) => ({ call_id: String(i), tool_name: tool, parameters })),
+        },
+        llmInteractionData: {
+          response: {
+            toolExecutions: reads.map(([, result], i) => ({ call_id: String(i), tool, success: true, result })),
+          },
+        },
+      }).success;
+    const combined = [
+      { query, include_workspace },
+      { topics, workspace },
+    ];
+    expect(passes(combined)).toBe(true);
+    expect(passes(combined, combined)).toBe(false);
+    expect(passes(search, state)).toBe(true);
+    expect(passes(state, search)).toBe(true);
+    expect(passes(search)).toBe(false);
+    expect(passes(search, [{ include_workspace }, {}])).toBe(false);
+    expect(passes([{ query }, { workspace }], [{ include_workspace }, { topics }])).toBe(false);
+    expect(passes(search, search)).toBe(false);
+  });
+
+  it.each(['track_auto_18', 'track_auto_19'])(
+    'sets up a real WIG transition and restores visibility for %s',
+    async id => {
+      const test = suites.simple.getTests().find(item => item.id === id);
+      const target = test.expectedResult.parameters.visible;
+      let visible = target;
+      const cleanups = [];
+      const chatManager = {
+        getTrackStatus: () => ({ visibleTracks: visible ? ['wigTracks'] : [] }),
+        toggleTrack: params => {
+          expect(params.track_name).toBe('wigTracks');
+          visible = params.visible;
+          return { success: true, visible };
+        },
+      };
+      await test.setup({ chatManager, deferCleanup: fn => cleanups.push(fn) });
+      expect(visible).toBe(!target);
+      for (const cleanup of cleanups) await cleanup();
+      expect(visible).toBe(target);
+    }
+  );
+
   it('allows one pending queue check before submitting edits for review', () => {
     const test = suites.simple.getTests().find(item => item.id === 'edit_auto_07');
     const check = { tool_name: 'get_action_list', parameters: { status: 'pending' } };

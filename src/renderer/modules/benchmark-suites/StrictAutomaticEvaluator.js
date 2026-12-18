@@ -1621,6 +1621,28 @@ class StrictAutomaticEvaluator {
         },
       };
     }
+    // Topic search and workspace state are independent reads. Bind each
+    // assertion to the call that requested it, in either order.
+    const lookups = plan?.allowSeparateWorkspaceLookup && calls.filter(call => call.tool_name === plan.tool_name);
+    if (
+      lookups?.length === 2 &&
+      lookups.some(call => call.parameters.query && !call.parameters.include_workspace) &&
+      lookups.some(call => !call.parameters.query && call.parameters.include_workspace)
+    ) {
+      const { query, include_workspace } = plan.parameters;
+      test = {
+        ...test,
+        expectedResult: {
+          ...plan,
+          tool_sequence: [plan.tool_name, plan.tool_name],
+          orderInsensitiveTools: [plan.tool_name],
+          parameters: [{ query }, { include_workspace }],
+          resultAssertions: plan.resultAssertions.map(check =>
+            check.path.startsWith('workspace.') ? { ...check, step: 1 } : check
+          ),
+        },
+      };
+    }
     // Keep the preflight in the contract so its schema, arguments and order are checked.
     const preflight = plan?.optionalPreflight;
     if (test.assertCallOnly && preflight && calls[0]?.tool_name === preflight.tool_name) {
