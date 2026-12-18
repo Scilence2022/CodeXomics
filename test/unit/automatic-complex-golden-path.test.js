@@ -541,6 +541,24 @@ describe('AutomaticComplexSuite golden paths', () => {
     expect((await run([{ ...operation, op: 'removeQualifier' }])).success).toBe(false);
   });
 
+  it('allows resolving the annotation target before proposing its note update', async () => {
+    const [create, , list] = GOLDEN_RUNS.annotation_auto_complex_01;
+    const target = { chromosome: 'U00096', identifier: 'regulatory_region_A' };
+    const resolver = ['resolve_annotation_target', target];
+    const proposal = [
+      'create_annotation_changeset',
+      {
+        ...target,
+        baseRevision: 0,
+        operations: [{ op: 'replaceQualifier', field: 'note', value: 'Highly conserved regulatory region' }],
+      },
+    ];
+    const test = tests.get('annotation_auto_complex_01');
+    expect(await evaluateRun(test, [create, resolver, proposal, list])).toMatchObject({ success: true, score: 15 });
+    expect((await evaluateRun(test, [create, resolver, list])).success).toBe(false);
+    expect((await evaluateRun(test, [create, resolver, proposal, proposal, list])).success).toBe(false);
+  });
+
   it('requires all feature types because the BED default exports only genes', async () => {
     const test = tests.get('analysis_auto_01');
     const [gc, [name, { filename, export_range }]] = GOLDEN_RUNS.analysis_auto_01;
@@ -608,6 +626,15 @@ describe('AutomaticComplexSuite golden paths', () => {
     expect((await run(sizes)).success).toBe(true);
     expect((await run(sizes.filter(size => size !== 1791))).success).toBe(false);
     expect((await run([...new Set(sizes)])).success).toBe(false);
+  });
+
+  it('matches the scoped file-filter lookup after general project discovery', async () => {
+    const [filters, state] = GOLDEN_RUNS.project_auto_complex_01;
+    const discovery = ['manage_project', { action: 'describe_actions' }];
+    const test = tests.get('project_auto_complex_01');
+    expect(await evaluateRun(test, [discovery, filters, state])).toMatchObject({ success: true, score: 10 });
+    expect((await evaluateRun(test, [discovery, state])).success).toBe(false);
+    expect((await evaluateRun(test, [discovery, state, filters])).success).toBe(false);
   });
 
   it('allows extra project discovery but rejects changing the view', async () => {
