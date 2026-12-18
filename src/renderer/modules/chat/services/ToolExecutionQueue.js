@@ -317,8 +317,13 @@ class ToolExecutionQueue {
         // moved on, which another tool's success since then is the generic evidence
         // for ("navigate, then read the position again"). Requesting a repeat by
         // name is an explicit count from the user, so it stays capped at that count.
+        // Creating another tab never refreshes the previous result, even
+        // when a list/status call has succeeded in between.
         const repeatCanObserveNewState =
-          !useToolNameBudget && alreadySucceeded > 0 && chat.hasProgressSinceLastSuccess(toolExecutionState, toolKey);
+          tool.tool_name !== 'create_genome_tab' &&
+          !useToolNameBudget &&
+          alreadySucceeded > 0 &&
+          chat.hasProgressSinceLastSuccess(toolExecutionState, toolKey);
 
         if (!repeatCanObserveNewState) {
           console.log(

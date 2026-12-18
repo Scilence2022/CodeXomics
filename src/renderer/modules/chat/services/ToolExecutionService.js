@@ -225,7 +225,19 @@ class ToolExecutionService {
         (isWorkspaceChat || isForeignWindow) &&
         typeof this.chatManager?.executeToolViaWorkspaceGateway === 'function'
       ) {
-        return await this.chatManager.executeToolViaWorkspaceGateway(toolName, parameters, options);
+        const response = await this.chatManager.executeToolViaWorkspaceGateway(toolName, parameters, options);
+        // InternalMCPServer wraps the receiving ChatManager's receipt. For
+        // creation, _meta.windowId identifies the source tab, while windowId
+        // on the receipt identifies the new tab (also used by result references).
+        if (toolName === 'create_genome_tab' && response?.executedVia === 'ChatManager' && response.result) {
+          return {
+            ...response.result,
+            success: response.success !== false && response.result.success === true,
+            executedVia: response.executedVia,
+            _meta: response._meta,
+          };
+        }
+        return response;
       }
     }
 
