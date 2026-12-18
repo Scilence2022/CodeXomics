@@ -20,6 +20,7 @@ const CIRCOS_CONTROLS = {
   showGCContentCheck: ['showGCContent', false],
   showGCSkewCheck: ['showGCSkew', false],
   showWigDataCheck: ['showWigData', false],
+  gcTrackStyleSelect: ['gcTrackStyle', 'area'],
   showLegendCheck: ['showLegend', true],
   legendPositionSelect: ['legendPosition', 'top-right'],
   renderingModeSelect: ['renderingMode', 'canvas'],
@@ -476,9 +477,16 @@ class CircosPlotter {
     this.gcRequest = 0;
     this.wigRequest = 0;
     this.zoomTransform = d3.zoomIdentity;
+    this.rotationDeg = 0;
+    this.rotationDrag = null;
+    this.suppressRotationClick = false;
     this.measureContext = document.createElement('canvas').getContext('2d');
     this.zoom = d3
       .zoom()
+      .filter(
+        event =>
+          (event.type !== 'mousedown' || !event.shiftKey) && (!event.ctrlKey || event.type === 'wheel') && !event.button
+      )
       .scaleExtent([0.5, 8])
       .on('start', () => this.hideTooltip())
       .on('zoom', event => {
@@ -755,6 +763,7 @@ class CircosPlotter {
     this.requestedGCWindow = null;
     this.renderedWigName = null;
     this.zoomTransform = d3.zoomIdentity;
+    this.rotationDeg = 0;
     this.chromosomeOrder = 'default';
     this.originalChromosomeOrder = [...data.chromosomes];
     if (source !== 'genome') this.restoreSettings(data.metadata.parameters);
@@ -1396,6 +1405,60 @@ class CircosPlotter {
     });
   }
 
+  setRotation(degrees) {
+    const rotation = ((degrees % 360) + 360) % 360;
+    if (rotation === this.rotationDeg) return;
+    this.rotationDeg = rotation;
+    this.redrawPlot();
+  }
+
+  rotationPointerAngle(event) {
+    const [x, y] = d3.pointer(event, this.view);
+    const [centerX, centerY] = this.sceneTransform(this.zoomTransform).apply([0, 0]);
+    const dx = x - centerX;
+    const dy = y - centerY;
+    return Math.hypot(dx, dy) < 1 ? null : Math.atan2(dy, dx);
+  }
+
+  startRotation(event) {
+    if (event.button !== 0 || !event.shiftKey || !this.data || this.rotationDrag) return;
+    const pointerAngle = this.rotationPointerAngle(event);
+    if (pointerAngle === null) return;
+    this.rotationDrag = {
+      pointerId: event.pointerId,
+      pointerAngle,
+      rotationDeg: this.rotationDeg,
+      moved: false,
+    };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    event.currentTarget.classList.add('is-rotating');
+    event.preventDefault();
+    this.hideTooltip();
+  }
+
+  moveRotation(event) {
+    const drag = this.rotationDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const pointerAngle = this.rotationPointerAngle(event);
+    if (pointerAngle === null) return;
+    const delta = ((pointerAngle - drag.pointerAngle) * 180) / Math.PI;
+    if (Math.abs(delta) > 0.25) drag.moved = true;
+    this.setRotation(drag.rotationDeg + delta);
+  }
+
+  finishRotation(event) {
+    const drag = this.rotationDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    this.rotationDrag = null;
+    event.currentTarget.classList.remove('is-rotating');
+    if (drag.moved) {
+      this.suppressRotationClick = true;
+      queueMicrotask(() => {
+        this.suppressRotationClick = false;
+      });
+    }
+  }
+
   redrawPlot() {
     if (this.redrawFrame) return;
     this.redrawFrame = requestAnimationFrame(() => {
@@ -1439,9 +1502,21 @@ class CircosPlotter {
         .attr('class', 'circos-view')
         .attr('aria-label', 'Circular genome plot')
         .call(this.zoom)
+        .on('pointerdown.circosRotation', event => this.startRotation(event))
+        .on('pointermove.circosRotation', event => this.moveRotation(event))
+        .on('pointerup.circosRotation pointercancel.circosRotation lostpointercapture.circosRotation', event =>
+          this.finishRotation(event)
+        )
         .on('pointermove.circos', event => this.handlePointer(event))
         .on('pointerleave.circos', () => this.hideTooltip())
-        .on('click.circos', event => this.navigate(this.hitTest(event)?.target));
+        .on('click.circos', event => {
+          if (this.suppressRotationClick) {
+            this.suppressRotationClick = false;
+            event.preventDefault();
+            return;
+          }
+          this.navigate(this.hitTest(event)?.target);
+        });
       this.view = selection.node();
     }
     d3.select(this.view).property('__zoom', this.zoomTransform);
@@ -1670,7 +1745,7 @@ class CircosPlotter {
     }
     const [x, y] = this.sceneTransform(this.zoomTransform).invert([pointerX, pointerY]);
     const radius = Math.hypot(x, y);
-    const origin = (this.startAngle * Math.PI) / 180;
+    const origin = ((this.startAngle + this.rotationDeg) * Math.PI) / 180;
     const relative = Math.atan2(y, x) - origin;
     const angle = origin + (((relative % window.CircosScene.TAU) + window.CircosScene.TAU) % window.CircosScene.TAU);
     for (const band of this.scene.hitBands) {
@@ -1866,6 +1941,7 @@ class CircosPlotter {
 
   resetPlot() {
     for (const [, [property, value]] of Object.entries(CIRCOS_CONTROLS)) this[property] = value;
+    this.rotationDeg = 0;
     this.chromosomeOrder = 'default';
     this.wigName = this.wigNames?.[0] || '';
     this.applyTheme('scientific');
@@ -1896,6 +1972,8 @@ class CircosPlotter {
     this.wigNames = [];
     this.wigName = '';
     this.zoomTransform = d3.zoomIdentity;
+    this.rotationDeg = 0;
+    this.rotationDrag = null;
     this.chromosomeOrder = 'default';
     this.originalChromosomeOrder = [];
     this.multiTrackManager.groupGenesByType([]);

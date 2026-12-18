@@ -152,6 +152,7 @@ class PlasmidView {
     showEnzymes: ['plasmidToggleEnzymes', true],
     showEdits: ['plasmidToggleEdits', true],
     showGC: ['plasmidToggleGC', false],
+    showGCSkew: ['plasmidToggleGCSkew', false],
     showPrimers: ['plasmidTogglePrimers', true],
     showScale: ['plasmidToggleScale', true],
     showCenter: ['plasmidToggleCenter', true],
@@ -282,6 +283,8 @@ class PlasmidView {
       'plasmidMapLegendControls',
       'plasmidLegendEdits',
       'plasmidProductPreview',
+      'plasmidLegendGC',
+      'plasmidLegendGCSkew',
       'plasmidLegendPrimers',
       'plasmidLegendEnzymes',
       'plasmidEnzymeFilterButton',
@@ -377,6 +380,8 @@ class PlasmidView {
     if (el.plasmidInsertionStyle) el.plasmidInsertionStyle.value = this.insertionStyle;
     if (el.plasmidMapLegendControls) el.plasmidMapLegendControls.hidden = !this.showLegend;
     if (!this.showLegend) el.plasmidEnzymeFilterPopover?.hidePopover?.();
+    el.plasmidLegendGC?.setAttribute('aria-pressed', String(this.showGC));
+    el.plasmidLegendGCSkew?.setAttribute('aria-pressed', String(this.showGCSkew));
     el.plasmidLegendEdits?.setAttribute('aria-pressed', String(this.showEdits));
     el.plasmidLegendPrimers?.setAttribute('aria-pressed', String(this.showPrimers));
     el.plasmidLegendEnzymes?.setAttribute('aria-pressed', String(this.showEnzymes));
@@ -533,6 +538,12 @@ class PlasmidView {
       }
       this._hideTooltip();
       this.renderMapLayers();
+    });
+    el.plasmidLegendGC?.addEventListener('click', () => {
+      this.applyDisplaySettings({ ...this.displaySettings, showGC: !this.showGC }, { save: true });
+    });
+    el.plasmidLegendGCSkew?.addEventListener('click', () => {
+      this.applyDisplaySettings({ ...this.displaySettings, showGCSkew: !this.showGCSkew }, { save: true });
     });
     el.plasmidLegendEdits?.addEventListener('click', () => {
       this.applyDisplaySettings({ ...this.displaySettings, showEdits: !this.showEdits }, { save: true });
@@ -2364,29 +2375,46 @@ class PlasmidView {
     this._laneLayout = laneLayout;
     this._outerContentR = cursor;
 
-    // 3. GC% ring (placed safely inside scale tick labels so they never overlap)
+    // 3. GC content and skew rings (placed safely inside scale tick labels)
     const scaleLabelR = Math.max(48, Math.min(backboneR - 16, laneLayout.minInnerR - 10));
     if (el.plasmidMapGC) {
       el.plasmidMapGC.replaceChildren();
-      if (this.showGC && length >= 12) {
+      if ((this.showGC || this.showGCSkew) && length >= 12) {
         const gcBaseR = Math.max(40, scaleLabelR - 18);
         const gcAmp = Math.min(11, Math.max(6, (gcBaseR - 42) * 0.5));
         const profile = this._getGCProfile(this.chromosome, seq);
-        const { abovePath, belowPath, meanPath } = this.engine.buildGCRingPaths(profile, cx, cy, gcBaseR, gcAmp, rot);
-        const frag = this.root.createDocumentFragment();
-        const meanEl = this.root.createElementNS(ns, 'path');
-        meanEl.setAttribute('class', 'plasmid-gc-mean');
-        meanEl.setAttribute('d', meanPath);
-        const aboveEl = this.root.createElementNS(ns, 'path');
-        aboveEl.setAttribute('class', 'plasmid-gc-above');
-        aboveEl.setAttribute('fill-rule', 'evenodd');
-        aboveEl.setAttribute('d', abovePath);
-        const belowEl = this.root.createElementNS(ns, 'path');
-        belowEl.setAttribute('class', 'plasmid-gc-below');
-        belowEl.setAttribute('fill-rule', 'evenodd');
-        belowEl.setAttribute('d', belowPath);
-        frag.append(aboveEl, belowEl, meanEl);
-        el.plasmidMapGC.append(frag);
+        const appendRing = (ringProfile, baseR, amplitude, classPrefix, track, scale) => {
+          const { abovePath, belowPath, meanPath } = this.engine.buildGCRingPaths(
+            ringProfile,
+            cx,
+            cy,
+            baseR,
+            amplitude,
+            rot,
+            scale
+          );
+          const group = this.root.createElementNS(ns, 'g');
+          group.setAttribute('data-track', track);
+          const meanEl = this.root.createElementNS(ns, 'path');
+          meanEl.setAttribute('class', 'plasmid-gc-mean');
+          meanEl.setAttribute('d', meanPath);
+          const aboveEl = this.root.createElementNS(ns, 'path');
+          aboveEl.setAttribute('class', `${classPrefix}-above`);
+          aboveEl.setAttribute('fill-rule', 'evenodd');
+          aboveEl.setAttribute('d', abovePath);
+          const belowEl = this.root.createElementNS(ns, 'path');
+          belowEl.setAttribute('class', `${classPrefix}-below`);
+          belowEl.setAttribute('fill-rule', 'evenodd');
+          belowEl.setAttribute('d', belowPath);
+          group.append(aboveEl, belowEl, meanEl);
+          el.plasmidMapGC.append(group);
+        };
+        if (this.showGC) appendRing(profile, gcBaseR, gcAmp, 'plasmid-gc', 'gc-content');
+        if (this.showGCSkew) {
+          const skewBaseR = this.showGC ? Math.max(30, gcBaseR - 20) : gcBaseR;
+          const skewAmp = Math.min(gcAmp, Math.max(3, (skewBaseR - 26) * 0.4));
+          appendRing({ bins: profile.skewBins, mean: 0 }, skewBaseR, skewAmp, 'plasmid-gc-skew', 'gc-skew', 1);
+        }
       }
     }
 

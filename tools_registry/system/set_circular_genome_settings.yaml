@@ -84,6 +84,12 @@ parameters:
     linkOpacity: { type: number, minimum: 0.1, maximum: 1, description: 'Fraction, step 0.1.' }
     showGCContent: { type: boolean }
     showGCSkew: { type: boolean }
+    gcTrackStyle:
+      {
+        type: string,
+        enum: [area, bars],
+        description: 'Continuous radial area or independent windowed bars for GC tracks.',
+      }
     gcWindowSize:
       { type: integer, minimum: 1000, maximum: 50000, description: 'Base pairs, step 1000. Browser genomes only.' }
     showWigData: { type: boolean }

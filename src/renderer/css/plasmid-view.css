@@ -783,6 +783,22 @@
   pointer-events: none;
 }
 
+.plasmid-gc-skew-above {
+  fill: #3b82f6;
+  fill-opacity: 0.24;
+  stroke: #2563eb;
+  stroke-width: 0.7;
+  pointer-events: none;
+}
+
+.plasmid-gc-skew-below {
+  fill: #ef4444;
+  fill-opacity: 0.22;
+  stroke: #dc2626;
+  stroke-width: 0.7;
+  pointer-events: none;
+}
+
 .plasmid-gc-mean {
   fill: none;
   stroke: var(--plasmid-border);
@@ -1050,7 +1066,9 @@
   border-radius: 8px;
   background: var(--plasmid-surface);
   color: var(--text-primary);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 10px 28px rgba(15, 23, 42, 0.18),
+    0 2px 6px rgba(15, 23, 42, 0.08);
   font-size: 0.8125rem;
   line-height: 1.35;
 }
@@ -1359,6 +1377,14 @@
   border-radius: 2px;
   background: var(--plasmid-forward);
   flex: 0 0 auto;
+}
+
+.plasmid-legend-dot.is-gc-content {
+  background: #10b981;
+}
+
+.plasmid-legend-dot.is-gc-skew {
+  background: #3b82f6;
 }
 
 .plasmid-legend-toggle {
@@ -1903,9 +1929,15 @@
   stroke-width: 1.2;
 }
 
-.plasmid-queued-action.is-cut .plasmid-edit-step rect { fill: #b91c1c; }
-.plasmid-queued-action.is-copy .plasmid-edit-step rect { fill: #15803d; }
-.plasmid-queued-action.is-paste .plasmid-edit-step rect { fill: #0e7490; }
+.plasmid-queued-action.is-cut .plasmid-edit-step rect {
+  fill: #b91c1c;
+}
+.plasmid-queued-action.is-copy .plasmid-edit-step rect {
+  fill: #15803d;
+}
+.plasmid-queued-action.is-paste .plasmid-edit-step rect {
+  fill: #0e7490;
+}
 
 #plasmidMap .plasmid-edit-step text {
   fill: white;

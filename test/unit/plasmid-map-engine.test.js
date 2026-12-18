@@ -8,7 +8,9 @@ const RestrictionEnzymeDatabase = require('../../src/renderer/modules/chat/servi
 describe('PlasmidMapEngine', () => {
   it('packs names across the angular seam by priority and flips lower arcs for readability', () => {
     const items = [1, 2, 3].map(priority => ({
-      angle: priority === 1 ? 0.01 : 2 * Math.PI - 0.01, widthPx: 40, priority,
+      angle: priority === 1 ? 0.01 : 2 * Math.PI - 0.01,
+      widthPx: 40,
+      priority,
     }));
     const { placed, dropped } = PlasmidMapEngine.layoutArcLabels(items);
     expect(placed.map(item => item.priority)).toEqual([3, 2]);
@@ -31,12 +33,19 @@ describe('PlasmidMapEngine', () => {
     expect(profile.bins).toHaveLength(24);
     expect(profile.max).toBeGreaterThan(0.75);
     expect(profile.min).toBeLessThan(0.25);
+    expect(profile.skewBins).toHaveLength(24);
+    expect(Math.max(...profile.skewBins)).toBe(1);
+    expect(Math.min(...profile.skewBins)).toBe(0);
 
     const rings = PlasmidMapEngine.buildGCRingPaths(profile, 310, 280, 90, 14, 0);
     expect(rings.abovePath).toContain('M ');
     expect(rings.abovePath).toContain('Z');
     expect(rings.belowPath).toContain('M ');
     expect(rings.meanPath).toContain('A 90,90');
+
+    const skewRings = PlasmidMapEngine.buildGCRingPaths({ bins: profile.skewBins, mean: 0 }, 310, 280, 70, 10, 0, 1);
+    expect(skewRings.abovePath).toContain('L ');
+    expect(skewRings.meanPath).toContain('A 70,70');
   });
 
   it('extracts cross-origin compound feature DNA, reverse-complements minus strand, and translates CDS', () => {

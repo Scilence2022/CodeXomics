@@ -249,6 +249,13 @@
           </section>
           <section>
             <h3 data-i18n-copy>Data Tracks</h3>
+            <div class="parameter-group">
+              <label for="gcTrackStyleSelect" data-i18n-copy>GC Track Style</label>
+              <select id="gcTrackStyleSelect">
+                <option value="area" data-i18n-copy>Continuous radial area</option>
+                <option value="bars" data-i18n-copy>Windowed bars</option>
+              </select>
+            </div>
             <div class="checkbox-group">
               <input type="checkbox" id="showGCContentCheck" />
               <label for="showGCContentCheck" data-i18n-copy> Show GC Content </label>
@@ -404,11 +411,12 @@
         <strong data-i18n-copy>Load Current Genome</strong>.
       </p>
       <p data-i18n-copy>
-        Import Circos-style JSON or a table with <code>chromosome,start,end</code> columns. Table coordinates are zero-based
-        and end-exclusive.
+        Import Circos-style JSON or a table with <code>chromosome,start,end</code> columns. Table coordinates are
+        zero-based and end-exclusive.
       </p>
       <p data-i18n-copy>
-        Scroll to zoom and drag to pan. Click a chromosome or feature from the browser to navigate to its source.
+        Scroll to zoom, drag to pan, and Shift+drag to rotate. Click a chromosome or feature from the browser to
+        navigate to its source.
       </p>
       <p data-i18n-copy>
         SVG and PNG exports include the full fitted plot and legend. JSON saves plot data, computed tracks, and display
@@ -416,6 +424,5 @@
       </p>
       <form method="dialog"><button class="primary" data-i18n-copy>Close</button></form>
     </dialog>
-
   </body>
 </html>

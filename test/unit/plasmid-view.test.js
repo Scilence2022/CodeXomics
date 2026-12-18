@@ -1027,10 +1027,19 @@ describe('Plasmid view', () => {
     const { view } = attachView(browser);
     el('plasmidModeBtn').click();
 
-    // GC ring toggle renders GC paths
+    // GC content and skew rings have independent settings and footer controls
     expect(el('plasmidMapGC').children).toHaveLength(0);
     el('plasmidToggleGC').click();
-    expect(el('plasmidMapGC').querySelectorAll('path')).toHaveLength(3);
+    expect(el('plasmidMapGC').querySelectorAll('[data-track="gc-content"] path')).toHaveLength(3);
+    el('plasmidLegendGCSkew').click();
+    expect(el('plasmidLegendGCSkew').getAttribute('aria-pressed')).toBe('true');
+    expect(el('plasmidMapGC').querySelectorAll('[data-track="gc-skew"] path')).toHaveLength(3);
+    expect(el('plasmidMapGC').querySelectorAll('path')).toHaveLength(6);
+    el('plasmidLegendGC').click();
+    expect(el('plasmidMapGC').querySelectorAll('[data-track="gc-content"]')).toHaveLength(0);
+    expect(el('plasmidMapGC').querySelectorAll('[data-track="gc-skew"] path')).toHaveLength(3);
+    el('plasmidLegendGCSkew').click();
+    expect(el('plasmidMapGC').children).toHaveLength(0);
 
     // Rotation and zoom update controls and SVG transform
     el('plasmidRotateCW').click();

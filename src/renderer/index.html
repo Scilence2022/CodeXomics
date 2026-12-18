@@ -2111,7 +2111,9 @@
                 </div>
                 <div class="add-feature-panel-actions">
                   <button type="submit" id="addFeatureBtn" class="btn btn-primary" data-i18n-copy>Add Feature</button>
-                  <button type="button" id="cancelAddFeatureBtn" class="btn btn-secondary" data-i18n-copy>Cancel</button>
+                  <button type="button" id="cancelAddFeatureBtn" class="btn btn-secondary" data-i18n-copy>
+                    Cancel
+                  </button>
                 </div>
               </form>
             </div>
@@ -2317,6 +2319,19 @@
                     <div id="plasmidMapLegendControls" class="plasmid-map-legend-controls">
                       <ul id="plasmidMapLegend" class="plasmid-map-legend"></ul>
                       <div class="plasmid-map-legend-layers">
+                        <button id="plasmidLegendGC" type="button" class="plasmid-legend-toggle" aria-pressed="false">
+                          <span class="plasmid-legend-dot is-gc-content" aria-hidden="true"></span>
+                          <span data-i18n-copy>GC Content</span>
+                        </button>
+                        <button
+                          id="plasmidLegendGCSkew"
+                          type="button"
+                          class="plasmid-legend-toggle"
+                          aria-pressed="false"
+                        >
+                          <span class="plasmid-legend-dot is-gc-skew" aria-hidden="true"></span>
+                          <span data-i18n-copy>GC Skew</span>
+                        </button>
                         <button id="plasmidLegendEdits" type="button" class="plasmid-legend-toggle" aria-pressed="true">
                           <i class="fas fa-pen plasmid-legend-icon" aria-hidden="true"></i>
                           <span data-i18n-copy>Sequence Edits</span>
@@ -6003,6 +6018,7 @@ Supported formats:
                 <span data-i18n-copy>Sequence Edits</span></label
               >
               <label><input id="plasmidToggleGC" type="checkbox" /> <span data-i18n-copy>GC content ring</span></label>
+              <label><input id="plasmidToggleGCSkew" type="checkbox" /> <span data-i18n-copy>GC Skew ring</span></label>
               <label
                 ><input id="plasmidTogglePrimers" type="checkbox" checked />
                 <span data-i18n-copy>Primer binding sites</span></label

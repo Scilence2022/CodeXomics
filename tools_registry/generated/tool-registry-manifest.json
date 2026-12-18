@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-18T00:55:02.318Z",
-  "registryHash": "af1dde47dacc08960ea23f717e1f9070435f5906dd2b337103652289ce4ebb6b",
+  "generatedAt": "2026-12-18T02:15:47.029Z",
+  "registryHash": "f8413920adbaf58ee8a29f00ebabe523465ede7ac413822882d7e5baa83c0285",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -27233,6 +27233,14 @@
           },
           "showGCSkew": {
             "type": "boolean"
+          },
+          "gcTrackStyle": {
+            "type": "string",
+            "enum": [
+              "area",
+              "bars"
+            ],
+            "description": "Continuous radial area or independent windowed bars for GC tracks."
           },
           "gcWindowSize": {
             "type": "integer",
@@ -56641,6 +56649,14 @@
           },
           "showGCSkew": {
             "type": "boolean"
+          },
+          "gcTrackStyle": {
+            "type": "string",
+            "enum": [
+              "area",
+              "bars"
+            ],
+            "description": "Continuous radial area or independent windowed bars for GC tracks."
           },
           "gcWindowSize": {
             "type": "integer",
