@@ -19,6 +19,9 @@ function createWorkspace() {
     loadFile() {}
     loadURL() {}
     setDevToolsWebContents() {}
+    isDevToolsOpened() {
+      return false;
+    }
     getTitle() {
       return 'CodeXomics';
     }
