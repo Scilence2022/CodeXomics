@@ -290,6 +290,15 @@ class TurnRequirements {
         if (index > 0 && /\bselect$/i.test(all[index - 1]) && /^highlight\s+(?:the\s+)?gene\b/i.test(clause)) {
           clauses[clauses.length - 1] = `${clauses.at(-1)} and ${clause}`;
         } else if (
+          index > 0 &&
+          (/^views?\s+(?:active|open|closed|unchanged|intact|as\s+is|states?|settings?|preferences?|modes?|ids?)[.!?]*$/i.test(
+            clause
+          ) ||
+            (/\btabs?$/i.test(all[index - 1]) && /^views?[.!?]*$/i.test(clause)))
+        ) {
+          // “Keep the current genome tab and view active.” coordinates two nouns, not an imperative “view”.
+          clauses[clauses.length - 1] = `${clauses.at(-1)} and ${clause}`;
+        } else if (
           ChatRequestLanguage.workspaceAction(clauses.at(-1) || '') === 'open_plasmid_analysis' &&
           /^(?:显示|选择|切换到)\s*(?:酶切分析|digest)\s*(?:[（(]digest[）)])?\s*$/i.test(
             ChatRequestLanguage.normalizeChinese(clause)
@@ -351,6 +360,21 @@ class TurnRequirements {
     }
 
     return chat.deriveClauseEffectRequirement(fullClause, fullClause, inheritedDomain);
+  }
+  /**
+   * True when `open` appears as the imperative action verb rather than an
+   * adjective describing already-open items ("list the open views", "list the
+   * open genome tabs", "close the open view", "leave it open", "列出已打开的视图").
+   */
+  static hasOpenVerb(message) {
+    const stripped = String(message || '')
+      .replace(
+        /\b(?:the|all|any|these|those|my|our|your|its|this|that|each|every|other|remaining|existing|active|currently|already|of|between|among|in|for|list|show|display|get|fetch|retrieve|inspect|check|count|enumerate|close|switch)\s+(?:currently\s+|already\s+|existing\s+|active\s+)?open\b/g,
+        ' '
+      )
+      .replace(/\b(?:keep|leave|stay|remain)\b[^,;.]*?\bopen\b/g, ' ')
+      .replace(/(?:已|当前|所有|全部)打开(?:的)?|打开的/g, ' ');
+    return /\bopen\b|打开/.test(stripped);
   }
   static deriveClauseEffectRequirement(chat, ChatRequestLanguage, actionText, fullClause, inheritedDomain = '') {
     const text = String(fullClause || '').trim();
@@ -566,12 +590,37 @@ class TurnRequirements {
       );
     }
     if (
-      /\b(?:open|view)\b/.test(message) &&
+      (/\bview\b/.test(message) || this.hasOpenVerb(message)) &&
       /\bmarkdown\s+(?:file|document|viewer)\b|\.(?:md|markdown)\b/.test(message)
     ) {
       return requirement('view_markdown', toolName => toolName === 'view_markdown_file', 'view_markdown_file');
     }
-    if (/\b(?:create|add|open)\b|(?:创建|添加|打开)/.test(message) && /\bviews?\b|视图/.test(contextMessage)) {
+    if (
+      /\b(?:list|show|display|enumerate|get)\b|(?:列出|显示|查看)/.test(message) &&
+      /\bviews?\b|视图/.test(message) &&
+      !this.hasOpenVerb(message) &&
+      !/\b(?:saved\s+views?|views?\s+states?|bookmarks?|settings?|plasmid|genome\s+view|mode|current\s+view)\b|保存|书签|设置|质粒/.test(
+        message
+      ) &&
+      !/\b(?:create|add|close|switch|save|restore|export|capture|take|zoom|pan|search|find|digest)\b|(?:创建|添加|关闭|切换|保存|恢复|导出|截图|缩放|平移|搜索|查找)/.test(
+        message
+      )
+    ) {
+      return requirement('list_views', toolName => toolName === 'list_views', 'list_views');
+    }
+    if (
+      /\b(?:list|show|display|enumerate|get)\b|(?:列出|显示|查看)/.test(message) &&
+      /\btabs?\b|标签页|页签/.test(message) &&
+      !this.hasOpenVerb(message) &&
+      !/\b(?:views?|status|state)\b|视图|状态/.test(message) &&
+      !/\b(?:create|add|close|switch|detach|reorder|move)\b|(?:创建|新建|添加|关闭|切换|分离|移动|排序)/.test(message)
+    ) {
+      return requirement('list_genome_tabs', toolName => toolName === 'list_genome_tabs', 'list_genome_tabs');
+    }
+    if (
+      (/\b(?:create|add)\b|(?:创建|添加)/.test(message) || this.hasOpenVerb(message)) &&
+      /\bviews?\b|视图/.test(contextMessage)
+    ) {
       return requirement('open_view', toolName => toolName === 'open_new_view', 'open_new_view');
     }
     const addedObject = message.match(/\badd\s+(.+?)(?=\s+(?:to|into|for)\b|$)/s)?.[1] || '';
@@ -673,7 +722,7 @@ class TurnRequirements {
     if (/\b(?:load|import)\b|(?:加载|导入)/.test(message)) {
       return requirement('load', verbTool('load', 'import'), 'load_genome_file');
     }
-    if (/\bopen\b|打开/.test(message)) {
+    if (this.hasOpenVerb(message)) {
       const isViewRequest = /\bviews?\b|视图/.test(message);
       return requirement(
         isViewRequest ? 'open_view' : 'open',
@@ -681,7 +730,7 @@ class TurnRequirements {
         isViewRequest ? 'open_new_view' : 'open_image_file'
       );
     }
-    if (/\bclose\b|关闭/.test(message)) {
+    if (/\bclose\b(?!\s+to\b)|关闭/.test(message)) {
       const isViewRequest = /\bviews?\b|视图/.test(message);
       return requirement(
         isViewRequest ? 'close_view' : 'close',
@@ -741,6 +790,9 @@ class TurnRequirements {
         directionalTool || 'navigate_to_position'
       );
     }
+    if (/\breverse[\s_-]+complement\b|反向互补/.test(message)) {
+      return requirement('reverse_complement', toolName => toolName === 'reverse_complement', 'reverse_complement');
+    }
     if (/\b(?:search|find|locate)\b|(?:搜索|查找|定位)/.test(message)) {
       if (/\bactions\s+reference\b/.test(message)) {
         return requirement('find_action_topic', toolName => toolName === 'list_action_topics');
@@ -789,9 +841,13 @@ class TurnRequirements {
     if (/\bvirtual_digest\b|\b(?:virtual(?: restriction)?|restriction) digest\b|虚拟酶切/.test(message)) {
       return requirement('virtual_digest', toolName => toolName === 'virtual_digest');
     }
+    const executionMessage = message
+      .replace(/\b(?:start|stop)\s+(?:positions?|coord(?:inate)?s?|sites?|codons?|markers?|index|base|bp|\d)/g, ' ')
+      .replace(/\b(?:from|at)\s+start\b/g, ' ')
+      .replace(/\b(?:analysis|research|benchmark|test|latest|last|previous|this|that|the)\s+run\b/g, ' ');
     if (
       /\b(?:run|execute|start|stop|pause|resume|simulate|retry)\b|(?:运行|执行|启动|停止|暂停|恢复|模拟|重试)/.test(
-        message
+        executionMessage
       )
     ) {
       return requirement(

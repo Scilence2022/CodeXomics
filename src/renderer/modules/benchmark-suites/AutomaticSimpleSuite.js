@@ -1579,7 +1579,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
             {
               step: 0,
               path: 'changeSet.operations',
-              equals: [{ op: 'addQualifier', field: 'note', value: 'Updated fakG gene annotation' }],
+              equals: [{ field: 'note', value: 'Updated fakG gene annotation' }],
             },
           ],
           parameters: {
@@ -1593,12 +1593,14 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
               identifier: 'fakG',
               ...this.anyOfParameters(
                 { annotationProposal: { updates: { note: 'Updated fakG gene annotation' } } },
-                {
-                  annotationProposal: {
-                    operations: [{ op: 'addQualifier', field: 'note', value: 'Updated fakG gene annotation' }],
+                ...['addQualifier', 'replaceQualifier'].flatMap(op => [
+                  {
+                    annotationProposal: {
+                      operations: [{ op, field: 'note', value: 'Updated fakG gene annotation' }],
+                    },
                   },
-                },
-                { operations: [{ op: 'addQualifier', field: 'note', value: 'Updated fakG gene annotation' }] }
+                  { operations: [{ op, field: 'note', value: 'Updated fakG gene annotation' }] },
+                ])
               ),
             },
           },

@@ -1454,3 +1454,79 @@ describe('ChatManager reads "highlight" as the object of a removal', () => {
     expect(manager.getOutstandingRequestSteps(state)).toEqual([]);
   });
 });
+
+describe('ChatManager distinguishes adjectival "open" and noun forms from action verbs', () => {
+  function stateFor(manager, message, tools) {
+    const state = manager.createToolExecutionState(message);
+    for (const tool of tools) state.records.push({ tool, status: 'success' });
+    return state;
+  }
+
+  it('requires list_views (not open_view) for "List the open views within the current genome tab."', () => {
+    const manager = Object.create(ChatManager.prototype);
+    const prompt = 'List the open views within the current genome tab.';
+    const { requirements } = manager.getSequentialActionRequirements(prompt);
+    expect(requirements.map(requirement => requirement.capability)).toEqual(['list_views']);
+
+    const doneState = stateFor(manager, prompt, ['list_views']);
+    expect(manager.getOutstandingRequestSteps(doneState)).toEqual([]);
+    expect(
+      manager.getModelTurnRecoveryDecision(
+        { text: 'There is 1 open view: view-1.', toolCalls: [], invalidToolCalls: [] },
+        doneState,
+        2,
+        20
+      ).action
+    ).toBe('complete');
+
+    const incompleteState = stateFor(manager, prompt, ['get_current_state']);
+    expect(manager.getOutstandingRequestSteps(incompleteState)).toMatchObject([{ capability: 'list_views' }]);
+  });
+
+  it('tracks both list_genome_tabs and list_views without splitting "tab and view active"', () => {
+    const manager = Object.create(ChatManager.prototype);
+    const prompt =
+      'List the open genome tabs, then list the browser views within the current genome tab. Keep the current genome tab and view active.';
+    const { requirements } = manager.getSequentialActionRequirements(prompt);
+    expect(requirements.map(requirement => requirement.capability)).toEqual(['list_genome_tabs', 'list_views']);
+    expect(manager.getOutstandingRequestSteps(stateFor(manager, prompt, ['list_genome_tabs', 'list_views']))).toEqual(
+      []
+    );
+    expect(manager.getOutstandingRequestSteps(stateFor(manager, prompt, ['list_genome_tabs']))).toMatchObject([
+      { capability: 'list_views' },
+    ]);
+  });
+
+  it('keeps imperative open/close/list requests distinct from adjectival uses', () => {
+    const manager = Object.create(ChatManager.prototype);
+    expect(manager.getSequentialActionRequirements('Open a new view').requirements.map(r => r.capability)).toEqual([
+      'open_view',
+    ]);
+    expect(manager.getSequentialActionRequirements('Close the open view').requirements.map(r => r.capability)).toEqual([
+      'close_view',
+    ]);
+    expect(
+      manager
+        .getSequentialActionRequirements('Find genes close to position 50000')
+        .requirements.map(r => r.capability)
+    ).toEqual(['search']);
+    expect(
+      manager
+        .getSequentialActionRequirements('List annotations from start position 150000 to end position 150500')
+        .requirements.map(r => r.capability)
+    ).toEqual(['retrieve']);
+    expect(
+      manager
+        .getSequentialActionRequirements('List all saved bookmarks and saved view states.')
+        .requirements.map(r => r.capability)
+    ).toEqual(['retrieve']);
+  });
+
+  it('satisfies reverse complement requests with reverse_complement', () => {
+    const manager = Object.create(ChatManager.prototype);
+    const prompt = 'Get the reverse complement of sequence ACGTACGT';
+    const { requirements } = manager.getSequentialActionRequirements(prompt);
+    expect(requirements.map(requirement => requirement.capability)).toEqual(['reverse_complement']);
+    expect(manager.getOutstandingRequestSteps(stateFor(manager, prompt, ['reverse_complement']))).toEqual([]);
+  });
+});
