@@ -968,21 +968,28 @@ class PlasmidMapEngine {
       backboneR = 148,
       bandThickness = 11,
       laneGap = 3.5,
-      padBases = Math.max(1, Math.round(length * 0.008)),
+      padBases = null,
       outerBaseR = backboneR + 4,
+      maxOutwardLanes = 4,
+      maxInwardLanes = 3,
     } = options;
 
-    const toLinearIntervals = segments => {
+    const regularPad = padBases ?? Math.max(1, Math.round(length * 0.003));
+    const microPad = padBases ?? Math.max(1, Math.round(length * 0.002));
+    const microThreshold = Math.max(2, length * 0.008);
+
+    const toLinearIntervals = (segments, totalSpan) => {
+      const pad = totalSpan <= microThreshold ? microPad : regularPad;
       const intervals = [];
       for (const seg of segments) {
-        const s = Math.max(0, seg.start - 1 - padBases);
-        const e = Math.min(length, seg.end + padBases);
+        const s = Math.max(0, seg.start - 1 - pad);
+        const e = Math.min(length, seg.end + pad);
         intervals.push([s, e]);
-        if (seg.start - 1 - padBases < 0) {
-          intervals.push([length + (seg.start - 1 - padBases), length]);
+        if (seg.start - 1 - pad < 0) {
+          intervals.push([length + (seg.start - 1 - pad), length]);
         }
-        if (seg.end + padBases > length) {
-          intervals.push([0, seg.end + padBases - length]);
+        if (seg.end + pad > length) {
+          intervals.push([0, seg.end + pad - length]);
         }
       }
       return intervals;
@@ -997,10 +1004,10 @@ class PlasmidMapEngine {
       return false;
     };
 
-    const packGroup = groupItems => {
+    const packGroup = (groupItems, maxLanes = Infinity, existingLanes = null) => {
       // Longer features sit closer to the backbone for visual stability (SnapGene convention)
       const sorted = [...groupItems].sort((a, b) => b.totalSpan - a.totalSpan || a.start - b.start);
-      const lanes = [];
+      const lanes = existingLanes ? existingLanes.map(lane => [...lane]) : [];
       const assignments = new Map();
       for (const item of sorted) {
         let placed = -1;
@@ -1012,12 +1019,27 @@ class PlasmidMapEngine {
           }
         }
         if (placed === -1) {
-          placed = lanes.length;
-          lanes.push([item.intervals]);
+          if (lanes.length < maxLanes) {
+            placed = lanes.length;
+            lanes.push([item.intervals]);
+          } else {
+            // Cap radial stack depth by placing overflow micro/dense features in the least-crowded outer lane
+            let bestLane = lanes.length - 1;
+            let bestCollisions = Infinity;
+            for (let l = Math.max(0, lanes.length - 2); l < lanes.length; l++) {
+              const collisions = lanes[l].reduce((n, existing) => n + (overlaps(item.intervals, existing) ? 1 : 0), 0);
+              if (collisions < bestCollisions) {
+                bestCollisions = collisions;
+                bestLane = l;
+              }
+            }
+            lanes[bestLane].push(item.intervals);
+            placed = bestLane;
+          }
         }
         assignments.set(item.index, placed);
       }
-      return { assignments, laneCount: lanes.length };
+      return { assignments, laneCount: lanes.length, lanes };
     };
 
     const forwardItems = [];
@@ -1030,20 +1052,23 @@ class PlasmidMapEngine {
         index,
         start: entry.segments[0]?.start ?? 1,
         totalSpan,
-        intervals: toLinearIntervals(entry.segments),
+        intervals: toLinearIntervals(entry.segments, totalSpan),
       };
       if (entry.direction === 'forward') forwardItems.push(item);
       else if (entry.direction === 'reverse') reverseItems.push(item);
       else unknownItems.push(item);
     });
 
-    const fwdPacked = packGroup(forwardItems);
-    const revPacked = packGroup(reverseItems);
-    const unkPacked = packGroup(unknownItems);
+    const fwdPacked = packGroup(forwardItems, maxOutwardLanes);
+    const revPacked = packGroup(reverseItems, maxInwardLanes);
+    const shareForwardLanes = fwdPacked.laneCount > 0;
+    const unkPacked = shareForwardLanes
+      ? packGroup(unknownItems, maxOutwardLanes, fwdPacked.lanes)
+      : packGroup(unknownItems, maxOutwardLanes);
 
-    // Dynamically compress thickness if plasmid is very feature-dense (>5 lanes)
-    const maxStack = Math.max(fwdPacked.laneCount + unkPacked.laneCount, revPacked.laneCount, 1);
-    const scale = maxStack > 4 ? Math.max(0.62, 4 / maxStack) : 1;
+    const outwardLaneCount = shareForwardLanes ? unkPacked.laneCount : unkPacked.laneCount;
+    const maxStack = Math.max(outwardLaneCount, revPacked.laneCount, 1);
+    const scale = maxStack > 2 ? Math.max(0.76, 2.8 / maxStack) : 1;
     const thickness = bandThickness * scale;
     const gap = laneGap * scale;
     const step = thickness + gap;
@@ -1060,13 +1085,13 @@ class PlasmidMapEngine {
       if (outerR > maxOuterR) maxOuterR = outerR;
     }
 
-    // Unknown-strand lanes sit right outside forward lanes (or directly on backbone if no forward lanes)
-    const unkBaseOffset =
-      fwdPacked.laneCount > 0
-        ? outerBaseR + fwdPacked.laneCount * step
-        : outerBaseR > backboneR + 4
-          ? outerBaseR
-          : backboneR - thickness / 2;
+    // Unknown-strand lanes share open outward lanes when forward features exist,
+    // or sit directly on the backbone when no forward lanes exist
+    const unkBaseOffset = shareForwardLanes
+      ? outerBaseR
+      : outerBaseR > backboneR + 4
+        ? outerBaseR
+        : backboneR - thickness / 2;
     for (const [index, lane] of unkPacked.assignments.entries()) {
       const innerR = unkBaseOffset + lane * step;
       const outerR = innerR + thickness;
@@ -1142,12 +1167,17 @@ class PlasmidMapEngine {
       maxY = 536,
       minGap = 15,
       maxPerSide = 22,
-      elbowLength = 14,
+      elbowLength = 10,
       leftEdge = 16,
       rightEdge = 604,
     } = options;
 
     if (!items || !items.length) return [];
+
+    // Use one consistent outer routing ring across all anchors so inner features
+    // and outer restriction sites preserve strict angular order without crossing.
+    const maxAnchorR = items.reduce((m, item) => Math.max(m, item.anchorR || 0), 0);
+    const ringR = Math.max(labelRadius, maxAnchorR + 5);
 
     const right = [];
     const left = [];
@@ -1157,11 +1187,12 @@ class PlasmidMapEngine {
       const sin = Math.sin(item.angle);
       const anchorX = cx + item.anchorR * cos;
       const anchorY = cy + item.anchorR * sin;
-      const elbowR = Math.max(labelRadius, item.anchorR + 12);
-      const targetX = cx + elbowR * cos;
-      const targetY = cy + elbowR * sin;
+      const targetX = cx + ringR * cos;
+      const targetY = cy + ringR * sin;
       const placed = {
         ...item,
+        cos,
+        sin,
         anchorX,
         anchorY,
         targetX,
@@ -1181,7 +1212,8 @@ class PlasmidMapEngine {
         active = [...sideItems].sort((a, b) => (b.priority || 0) - (a.priority || 0)).slice(0, maxPerSide);
       }
 
-      active.sort((a, b) => a.targetY - b.targetY);
+      // Strictly monotonic top-to-bottom polar order on each hemisphere prevents leader crossings
+      active.sort((a, b) => a.sin - b.sin || (isRight ? a.cos - b.cos : b.cos - a.cos));
 
       const availableHeight = maxY - minY;
       const gap = active.length > 1 ? Math.min(minGap, availableHeight / (active.length - 1)) : minGap;
@@ -1216,21 +1248,34 @@ class PlasmidMapEngine {
       }
 
       // Compute clean elbow x outside the ring at each label's final y
-      const clearR = labelRadius + 6;
+      const clearR = ringR + 3;
+      const fmt = PlasmidMapEngine.formatCoord;
       return active.map(label => {
         const dy = label.y - cy;
         const ringHalfWidth = Math.abs(dy) < clearR ? Math.sqrt(clearR * clearR - dy * dy) : 0;
         const minRingX = isRight ? cx + Math.max(ringHalfWidth, 24) : cx - Math.max(ringHalfWidth, 24);
         const kneeX = isRight
-          ? Math.min(rightEdge - 70, Math.max(label.targetX, minRingX))
-          : Math.max(leftEdge + 70, Math.min(label.targetX, minRingX));
+          ? Math.min(rightEdge - 76, Math.max(label.targetX, minRingX))
+          : Math.max(leftEdge + 76, Math.min(label.targetX, minRingX));
         const textX = isRight ? kneeX + elbowLength : kneeX - elbowLength;
+        const endX = textX - (isRight ? 3 : -3);
+
+        // Route inner anchors radially out to the common ring before bending to kneeX
+        // so feature leaders do not slash diagonally across outer enzyme leaders.
+        const needsRadialStub =
+          ringR - label.anchorR > 6 && (isRight ? label.targetX <= kneeX - 2 : label.targetX >= kneeX + 2);
+        const pts = [`${fmt(label.anchorX)},${fmt(label.anchorY)}`];
+        if (needsRadialStub) {
+          pts.push(`${fmt(label.targetX)},${fmt(label.targetY)}`);
+        }
+        pts.push(`${fmt(kneeX)},${fmt(label.y)}`, `${fmt(endX)},${fmt(label.y)}`);
+
         return {
           ...label,
           kneeX,
           textX,
           textAnchor: isRight ? 'start' : 'end',
-          points: `${PlasmidMapEngine.formatCoord(label.anchorX)},${PlasmidMapEngine.formatCoord(label.anchorY)} ${PlasmidMapEngine.formatCoord(kneeX)},${PlasmidMapEngine.formatCoord(label.y)} ${PlasmidMapEngine.formatCoord(textX - (isRight ? 3 : -3))},${PlasmidMapEngine.formatCoord(label.y)}`,
+          points: pts.join(' '),
         };
       });
     };
@@ -2173,8 +2218,12 @@ class PlasmidMapEngine {
       `.plasmid-callout-text { font-size: 10.5px; font-weight: 500; fill: ${textPrimary}; }`,
       `.plasmid-callout-text.is-enzyme { font-size: 9.5px; fill: ${enzymeColor}; }`,
       `.plasmid-callout-text.is-unique { font-size: 9.8px; font-weight: 600; fill: ${enzymeUnique}; }`,
+      `.plasmid-enzyme-stem { stroke: ${enzymeColor}; stroke-width: 0.7; stroke-dasharray: 2 2; opacity: 0.32; }`,
+      `.plasmid-enzyme-stem.is-unique { stroke: ${enzymeUnique}; opacity: 0.35; }`,
+      `.plasmid-enzyme-stem.is-unlabeled { opacity: 0.14; }`,
       `.plasmid-enzyme-tick { stroke: ${enzymeColor}; stroke-width: 1.25; }`,
       `.plasmid-enzyme-tick.is-unique { stroke: ${enzymeUnique}; stroke-width: 1.6; }`,
+      `.plasmid-enzyme-tick.is-unlabeled { opacity: 0.32; }`,
       `.plasmid-primer-arrow { stroke: none; }`,
       `.plasmid-callout-text.is-primer { font-size: 9.5px; fill: ${primerColor}; }`,
       `.plasmid-gc-above { fill: #10b981; fill-opacity: 0.28; stroke: #059669; stroke-width: 0.7; }`,
