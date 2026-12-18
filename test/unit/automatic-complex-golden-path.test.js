@@ -653,7 +653,7 @@ describe('AutomaticComplexSuite golden paths', () => {
     expect((await evaluateRun(test, [discovery, state, filters])).success).toBe(false);
   });
 
-  it('allows extra project discovery but rejects changing the view', async () => {
+  it('allows extra project discovery and read-only UI filter checks but rejects changing the view', async () => {
     const [filters, state] = GOLDEN_RUNS.project_auto_complex_01;
     const run = action =>
       evaluateRun(tests.get('project_auto_complex_01'), [
@@ -663,6 +663,13 @@ describe('AutomaticComplexSuite golden paths', () => {
       ]);
     expect((await run('describe_actions')).success).toBe(true);
     expect((await run('set_view')).success).toBe(false);
+    expect(
+      await evaluateRun(tests.get('project_auto_complex_01'), [
+        filters,
+        ['list_ui_actions', { group: 'filter' }],
+        state,
+      ])
+    ).toMatchObject({ success: true, score: 10 });
   });
 
   it('allows checking all reports only when the requested Markdown query was made', async () => {
@@ -694,6 +701,31 @@ describe('AutomaticComplexSuite golden paths', () => {
     expect((await run(4231700, 4233500)).success).toBe(true);
     expect((await run(4231900, 4233500)).success).toBe(false);
     expect((await run(1, 4500000)).success).toBe(false);
+  });
+
+  it('tolerates a follow-up viewport refinement around lysC while still rejecting bad views or extra saves', async () => {
+    const test = tests.get('primer_auto_complex_02');
+    const base = GOLDEN_RUNS.primer_auto_complex_02;
+    expect(
+      await evaluateRun(test, [...base, ['navigate_to_position', { start: 4231800, end: 4233400 }]], {
+        resolvedChromosome: 'U00096',
+      })
+    ).toMatchObject({ success: true, score: 15 });
+    expect(
+      (
+        await evaluateRun(test, [...base, ['navigate_to_position', { start: 4231800, end: 4233400 }]], {
+          resolvedChromosome: 'other',
+        })
+      ).success
+    ).toBe(false);
+    expect(
+      (
+        await evaluateRun(test, [...base, ['navigate_to_position', { start: 1, end: 4500000 }]], {
+          resolvedChromosome: 'U00096',
+        })
+      ).success
+    ).toBe(false);
+    expect((await evaluateRun(test, [...base, base[1]])).success).toBe(false);
   });
 
   it('permits listing gels for verification but fails a second close', async () => {
