@@ -609,6 +609,77 @@ describe('benchmark contracts against the current tool registry', () => {
         wrongNote
       ).success
     ).toBe(false);
+
+    // Optional evidence synthesizes a provenance-only addEvidenceLink operation.
+    const evidenceOp = {
+      op: 'addEvidenceLink',
+      field: 'codexomics_research_evidence',
+      value: ['User-requested curation update for fakG'],
+      generatedFromProposalMetadata: true,
+    };
+    const resultWithEvidence = {
+      applied: false,
+      changeSet: { status: 'awaiting_approval', operations: [...operations, evidenceOp] },
+    };
+    expect(
+      evaluateRecordedCall(
+        test,
+        'update_annotation',
+        { identifier, updates, evidence: ['User-requested curation update for fakG'] },
+        true,
+        'completion',
+        resultWithEvidence
+      ).success
+    ).toBe(true);
+    expect(
+      evaluateRecordedCall(
+        test,
+        'create_annotation_changeset',
+        { identifier, operations: [{ op: 'replaceQualifier', field: 'note', value: updates.note }, evidenceOp] },
+        true,
+        'completion',
+        {
+          applied: false,
+          changeSet: {
+            status: 'awaiting_approval',
+            operations: [{ op: 'replaceQualifier', field: 'note', value: updates.note }, evidenceOp],
+          },
+        }
+      ).success
+    ).toBe(true);
+
+    // Extra biological edits or provenance-only ChangeSets must still fail.
+    const resultWithUnrequestedProduct = {
+      applied: false,
+      changeSet: {
+        status: 'awaiting_approval',
+        operations: [...operations, { op: 'addQualifier', field: 'product', value: 'unrequested' }],
+      },
+    };
+    expect(
+      evaluateRecordedCall(test, 'update_annotation', { identifier, updates }, true, 'completion', resultWithUnrequestedProduct)
+        .success
+    ).toBe(false);
+    expect(
+      evaluateRecordedCall(
+        test,
+        'update_annotation',
+        { identifier, updates },
+        true,
+        'completion',
+        { applied: false, changeSet: { status: 'awaiting_approval', operations: [evidenceOp] } }
+      ).success
+    ).toBe(false);
+    expect(
+      evaluateRecordedCall(
+        test,
+        'create_annotation_changeset',
+        { identifier, operations: [{ op: 'removeQualifier', field: 'note', value: updates.note }] },
+        true,
+        'completion',
+        { applied: false, changeSet: { status: 'awaiting_approval', operations: [{ op: 'removeQualifier', field: 'note', value: updates.note }] } }
+      ).success
+    ).toBe(false);
   });
 
   it('distinguishes the visible FASTA export from the whole-genome export', () => {

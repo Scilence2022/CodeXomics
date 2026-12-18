@@ -444,6 +444,40 @@ class StrictAutomaticEvaluator {
     };
   }
 
+  // Proposal metadata fields (`evidence`, `summary`, `confidence`, report links)
+  // passed alongside an annotation update synthesize provenance operations tagged
+  // with `generatedFromProposalMetadata: true` (and `addEvidenceLink`). When a
+  // result assertion checks only the requested qualifier edits, ignore those
+  // provenance-only operations while still failing any unrequested qualifier edit.
+  normalizeResultForAssertion(path, actual, expected) {
+    if (path !== 'changeSet.operations' || !Array.isArray(actual) || !Array.isArray(expected)) return actual;
+    const provenanceFields = new Set([
+      'codexomics_research_evidence',
+      'codexomics_research_report',
+      'codexomics_research_details',
+      'codexomics_research_confidence',
+      'codexomics_research_updated_at',
+      'function_research_summary',
+    ]);
+    const expectsProvenance = expected.some(
+      operation =>
+        operation &&
+        typeof operation === 'object' &&
+        (operation.generatedFromProposalMetadata === true ||
+          operation.op === 'addEvidenceLink' ||
+          provenanceFields.has(operation.field))
+    );
+    if (expectsProvenance) return actual;
+    return actual.filter(
+      operation =>
+        !(
+          operation &&
+          typeof operation === 'object' &&
+          (operation.generatedFromProposalMetadata === true || operation.op === 'addEvidenceLink')
+        )
+    );
+  }
+
   // Results are typed tool outputs. Argument coercions (e.g. null -> 0,
   // "hide" -> false, case-insensitive names) are not evidence of an effect.
   resultMatches(actual, expected, resolveReference) {
@@ -658,10 +692,18 @@ class StrictAutomaticEvaluator {
       return false;
     }
     if (Array.isArray(expectedValue)) {
-      return (
+      const candidate =
+        this.completionMode &&
+        context.toolName === 'create_annotation_changeset' &&
+        context.parameterKey === 'operations' &&
         Array.isArray(actual) &&
-        actual.length === expectedValue.length &&
-        expectedValue.every((item, index) => this.valuesMatch(actual[index], item, context))
+        !expectedValue.some(item => item?.op === 'addEvidenceLink')
+          ? actual.filter(item => item?.op !== 'addEvidenceLink')
+          : actual;
+      return (
+        Array.isArray(candidate) &&
+        candidate.length === expectedValue.length &&
+        expectedValue.every((item, index) => this.valuesMatch(candidate[index], item, context))
       );
     }
     if (expectedValue && typeof expectedValue === 'object') {
@@ -1809,12 +1851,14 @@ class StrictAutomaticEvaluator {
       ({ step, path, equals, includes, excludes }) => {
         const actualIndex = argumentMatches[step]?.actualIndex;
         const actual = calls[actualIndex]?.resultEvidence?.[path];
+        const comparableEquals =
+          equals === undefined ? actual : this.normalizeResultForAssertion(path, actual, equals);
         const resolveReference = test.expectedResult.verifyResultReferences
           ? this.referenceResolver(calls, argumentMatches.slice(0, step), actualIndex)
           : undefined;
         const passed =
           actual !== undefined &&
-          (equals === undefined || this.resultMatches(actual, equals, resolveReference)) &&
+          (equals === undefined || this.resultMatches(comparableEquals, equals, resolveReference)) &&
           (includes === undefined ||
             (Array.isArray(actual) && actual.some(item => this.resultMatches(item, includes, resolveReference)))) &&
           (excludes === undefined ||

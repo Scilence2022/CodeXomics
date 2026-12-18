@@ -541,6 +541,22 @@ describe('AutomaticComplexSuite golden paths', () => {
     expect((await run([{ ...operation, op: 'removeQualifier' }])).success).toBe(false);
   });
 
+  it('accepts optional evidence metadata on update_annotation while rejecting unrequested qualifier edits', async () => {
+    const test = tests.get('annotation_auto_complex_01');
+    const [create, [, updateParams], list] = GOLDEN_RUNS.annotation_auto_complex_01;
+    const withEvidence = [
+      'update_annotation',
+      { ...updateParams, agent: 'CodeXomics Assistant', evidence: ['User-specified annotation update request'] },
+    ];
+    expect(await evaluateRun(test, [create, withEvidence, list])).toMatchObject({ success: true, score: 15 });
+
+    const withExtraProduct = [
+      'update_annotation',
+      { ...updateParams, updates: { ...updateParams.updates, product: 'Unrequested product' } },
+    ];
+    expect((await evaluateRun(test, [create, withExtraProduct, list])).success).toBe(false);
+  });
+
   it('allows resolving the annotation target before proposing its note update', async () => {
     const [create, , list] = GOLDEN_RUNS.annotation_auto_complex_01;
     const target = { chromosome: 'U00096', identifier: 'regulatory_region_A' };
