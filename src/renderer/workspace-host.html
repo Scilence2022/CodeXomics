@@ -6,6 +6,7 @@
     <script src="modules/ThemeManager.js" data-theme-window></script>
     <title data-i18n-copy>CodeXomics Workspace</title>
     <script defer src="modules/I18nManager.js" data-i18n-standalone></script>
+    <script src="../shared/workspace-shortcuts.js"></script>
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css" />
     <link rel="stylesheet" href="css/text-selection.css" />
     <style>
@@ -305,7 +306,8 @@
           const control = event.target.closest('button[aria-label]');
           if (!control || draggingTab) return;
           const rect = control.getBoundingClientRect();
-          hint.textContent = control.ariaLabel;
+          const shortcut = control.dataset.shortcut;
+          hint.textContent = shortcut ? `${control.ariaLabel} (${shortcut})` : control.ariaLabel;
           hint.hidden = false;
           const left = rect.right + 6;
           hint.style.left = left + hint.offsetWidth <= window.innerWidth
@@ -334,6 +336,13 @@
             : runtimePlatform === 'win32' || /win/i.test(runtimePlatform)
               ? 'platform-win32'
               : 'platform-other';
+
+        function applyShortcutHint(button, action) {
+          const shortcut = window.WorkspaceShortcuts?.describeWorkspaceShortcut(action, runtimePlatform);
+          if (button && shortcut) button.dataset.shortcut = shortcut;
+        }
+        applyShortcutHint(workspaceChatToggleButton, 'chat');
+        applyShortcutHint(workspaceDevToolsToggleButton, 'devTools');
 
         document.body.classList.add(platformClass);
         if (navigator.windowControlsOverlay?.visible) {
