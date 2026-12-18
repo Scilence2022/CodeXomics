@@ -33,6 +33,7 @@ class ToolCallReview {
           ? analyzed.malformedToolCalls
           : [];
       const actionRequested = chat.requestRequiresToolExecutionAnywhere(originalMessage, '');
+      const bareCommand = ChatRequestLanguage.bareWorkspaceCommand(originalMessage);
       const mixedWithProhibition = actionRequested && ChatRequestLanguage.isNegative(originalMessage);
       const permitted = mixedWithProhibition ? chat.getSequentialActionRequirements(originalMessage).requirements : [];
       const suppressedToolCalls = [];
@@ -40,6 +41,7 @@ class ToolCallReview {
         if (chat.isReadOnlyToolForInformationalRequest(toolCall.tool_name, toolCall.parameters)) return true;
         if (
           actionRequested &&
+          (!bareCommand || toolCall.tool_name === bareCommand) &&
           (!mixedWithProhibition ||
             permitted.some(requirement => requirement.matcher(toolCall.tool_name, { parameters: toolCall.parameters })))
         ) {
