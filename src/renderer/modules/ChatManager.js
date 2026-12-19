@@ -5160,10 +5160,16 @@ class ChatManager {
     // ─── General sanitization for any result ─────────────────────────────
 
     // Truncate known sequence-like string fields. Chainable sequence tools need
-    // enough context for follow-up calls such as CDS → translation → protein MW.
-    const sequenceFieldLimit = ['get_coding_sequence', 'translate_dna', 'calculate_molecular_weight'].includes(toolName)
-      ? 12000
-      : 1000;
+    // enough context for follow-up calls such as get_sequence / CDS → translation → protein MW.
+    const chainableSequenceTools = [
+      'get_sequence',
+      'get_coding_sequence',
+      'reverse_complement',
+      'translate_dna',
+      'translate_sequence',
+      'calculate_molecular_weight',
+    ];
+    const sequenceFieldLimit = chainableSequenceTools.includes(toolName) ? 12000 : 1000;
     const sequenceFields = ['sequence', 'codingSequence', 'proteinSequence', 'coding_sequence', 'protein_sequence'];
     for (const field of sequenceFields) {
       if (sanitized[field] && typeof sanitized[field] === 'string' && sanitized[field].length > sequenceFieldLimit) {
@@ -5191,9 +5197,13 @@ class ChatManager {
     }
 
     // General large-string guard: truncate any string field > 5000 chars
+    // while preserving chainable sequence fields up to sequenceFieldLimit.
     const LARGE_STRING_THRESHOLD = 5000;
     Object.keys(sanitized).forEach(key => {
-      if (typeof sanitized[key] === 'string' && sanitized[key].length > LARGE_STRING_THRESHOLD) {
+      const stringThreshold = sequenceFields.includes(key)
+        ? Math.max(LARGE_STRING_THRESHOLD, sequenceFieldLimit)
+        : LARGE_STRING_THRESHOLD;
+      if (typeof sanitized[key] === 'string' && sanitized[key].length > stringThreshold) {
         const originalLength = sanitized[key].length;
         sanitized[key] =
           sanitized[key].substring(0, 2000) +

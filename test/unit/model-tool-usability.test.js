@@ -181,6 +181,27 @@ describe('model-facing tool contracts', () => {
     expect(JSON.parse(round[1].content)).toEqual({ success: false, error: 'Missing index' });
   });
 
+  it('preserves chainable get_sequence results up to 12000 bp without truncation', () => {
+    const { chatManager } = createAgentLoopHarness();
+    const seq1001 = 'ACGT'.repeat(250) + 'A';
+    const seq6000 = 'ACGT'.repeat(1500);
+    const seq13000 = 'ACGT'.repeat(3250);
+
+    const small = chatManager.sanitizeResultForLLM({ chromosome: 'U00096', sequence: seq1001 }, 'get_sequence');
+    expect(small.sequence).toBe(seq1001);
+
+    const medium = chatManager.sanitizeResultForLLM({ chromosome: 'U00096', sequence: seq6000 }, 'get_sequence');
+    expect(medium.sequence).toBe(seq6000);
+
+    const oversized = chatManager.sanitizeResultForLLM({ chromosome: 'U00096', sequence: seq13000 }, 'get_sequence');
+    expect(oversized.sequence).toContain('...[truncated]...');
+    expect(oversized.sequenceLength).toBe(13000);
+
+    const nonChainable = chatManager.sanitizeResultForLLM({ sequence: seq1001 }, 'get_gene_details');
+    expect(nonChainable.sequence).toContain('...[truncated]...');
+    expect(nonChainable.sequenceLength).toBe(1001);
+  });
+
   it('includes text-only plugin names in the constrained response format', () => {
     const manager = new LLMConfigManager({}, { get: (_key, fallback) => fallback });
     const format = manager.buildConstrainedToolResponseFormat({
