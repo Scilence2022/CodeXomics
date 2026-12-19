@@ -100,13 +100,6 @@ class BenchmarkUI {
         existingInterface.style.setProperty('display', hide ? 'none' : 'block', 'important');
         button?.setAttribute('aria-expanded', String(!hide));
         this.updateHeaderStatus();
-        if (toggle) return;
-
-        // If collapsed, expand it
-        if (existingInterface.classList.contains('collapsed')) {
-          this.toggleBenchmarkInterface();
-        }
-
         return; // Exit early - do not create duplicate
       }
 
@@ -262,360 +255,295 @@ class BenchmarkUI {
 
                 .benchmark-container {
                     position: relative; /* REQUIRED for absolute resize handles */
-                    width: 90%;
-                    max-width: 1400px;
+                    width: 92%;
+                    max-width: 1280px;
                     margin: 0 auto;
-                    background: rgba(255, 255, 255, 0.98);
-                    border-radius: 15px;
-                    padding: 30px;
-                    box-shadow: 0 8px 30px rgba(0,0,0,0.25);
-                    backdrop-filter: blur(10px);
-                    border: 2px solid rgba(var(--primary-rgb), 0.3);
+                    background: var(--bg-primary, #ffffff);
+                    border-radius: 10px;
+                    padding: 0;
+                    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.18), 0 0 0 1px var(--border-color, rgba(0, 0, 0, 0.08));
                     pointer-events: auto;
                     z-index: inherit; /* Inherit high z-index from parent */
                     max-height: calc(100vh - var(--benchmark-top) - 20px);
                     display: flex;
                     flex-direction: column;
+                    overflow: hidden;
                 }
 
                 .benchmark-content {
                     flex: 1;
                     overflow-y: auto;
-                    margin-top: 20px;
+                    padding: 18px 22px 22px;
                 }
 
                 .benchmark-header {
-                    text-align: center;
-                    margin-bottom: 30px;
-                    padding-bottom: 20px;
-                    border-bottom: 3px solid var(--primary-color);
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 16px;
+                    padding: 14px 22px;
+                    border-bottom: 1px solid var(--border-color, #e5e7eb);
+                    background: var(--bg-secondary, #f8fafc);
                     position: relative;
-                    cursor: pointer;
-                    transition: all 0.3s ease;
+                    transition: background 0.15s ease;
                 }
 
                 .benchmark-header:hover {
-                    background: rgba(var(--primary-rgb), 0.05);
+                    background: var(--bg-tertiary, #f1f5f9);
                 }
 
                 .header-content {
-                    width: 100%;
-                    padding: 0 60px;
-                    box-sizing: border-box;
+                    min-width: 0;
+                    display: flex;
+                    align-items: baseline;
+                    gap: 12px;
+                    flex-wrap: wrap;
                 }
 
                 .header-controls {
-                    position: absolute;
-                    top: 50%;
-                    right: 20px;
-                    transform: translateY(-50%);
-                    display: flex;
-                    gap: 8px;
-                    z-index: 10;
-                }
-
-                .minimize-benchmark-btn {
-                    width: 40px;
-                    height: 40px;
-                    border: none;
-                    background: var(--primary-color);
-                    color: white;
-                    border-radius: 50%;
-                    cursor: pointer;
-                    font-size: 18px;
                     display: flex;
                     align-items: center;
-                    justify-content: center;
-                    transition: all 0.3s ease;
-                }
-
-                .minimize-benchmark-btn:hover {
-                    background: var(--primary-hover);
-                    transform: scale(1.1);
+                    gap: 6px;
+                    flex-shrink: 0;
                 }
 
                 .close-benchmark-btn {
-                    width: 40px;
-                    height: 40px;
-                    border: none;
-                    background: #e74c3c;
-                    color: white;
-                    border-radius: 50%;
+                    width: 30px;
+                    height: 30px;
+                    border: 1px solid transparent;
+                    background: transparent;
+                    color: var(--text-secondary, #64748b);
+                    border-radius: 6px;
                     cursor: pointer;
-                    font-size: 18px;
+                    font-size: 14px;
                     display: flex;
                     align-items: center;
                     justify-content: center;
-                    transition: all 0.3s ease;
+                    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
                 }
 
                 .close-benchmark-btn:hover {
-                    background: #c0392b;
-                    transform: scale(1.1);
-                }
-
-               
-
-                :scope.collapsed .benchmark-container {
-                     /* Two lines now: the title and the run digest under it. */
-                     height: 68px !important;
-                     min-height: 68px !important;
-                     max-width: 1400px !important;
-                     padding: 8px 30px !important;
-                     box-sizing: border-box !important;
-                     
-                     background: rgba(255, 255, 255, 0.98) !important; /* More opaque for visibility */
-                     z-index: 9999999 !important; /* Maintain maximum z-index */
-                     position: relative !important;
-                     border: 3px solid rgba(var(--primary-rgb), 0.8) !important; /* Stronger border for visibility */
-                     box-shadow: 0 20px 60px rgba(0,0,0,0.4) !important; /* Stronger shadow */
-                     backdrop-filter: blur(15px) !important; /* Enhanced blur effect */
-                     transform: translateZ(0) !important; /* Force hardware acceleration */
-                     display: block !important;
-                 }
-
-                /* Hide content but keep header visible */
-                :scope.collapsed .benchmark-content {
-                    display: none !important;
-                }
-
-                :scope.collapsed .benchmark-header {
-                    margin-bottom: 0;
-                    padding-bottom: 0;
-                    border-bottom: none;
-                    display: block !important; /* Ensure header stays visible */
-                }
-
-                :scope.collapsed .benchmark-title {
-                    font-size: 20px;
-                    margin-bottom: 0;
-                }
-
-                /* Collapsed, the run digest is worth more than the tagline, so
-                   it takes the subtitle's place on the one visible line. */
-                :scope.collapsed .benchmark-subtitle {
-                    display: none;
-                }
-
-                .benchmark-header-status {
-                    display: none;
-                }
-
-                :scope.collapsed .benchmark-header-status {
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    flex-wrap: nowrap;
-                    overflow: hidden;
-                    gap: 6px;
-                    margin-top: 2px;
-                    font-size: 12px;
-                    font-weight: 600;
-                    color: var(--text-secondary);
-                    white-space: nowrap;
-                }
-
-                .benchmark-header-status .status-sep {
-                    opacity: 0.4;
-                }
-
-                .benchmark-header-status .status-chip {
-                    display: inline-flex;
-                    align-items: center;
-                    gap: 5px;
-                    padding: 2px 8px;
-                    border-radius: 10px;
-                    background: rgba(var(--primary-rgb), 0.12);
-                    color: var(--primary-color);
-                    text-transform: uppercase;
-                    letter-spacing: 0.4px;
-                    font-size: 11px;
-                }
-
-                .benchmark-header-status .status-chip.is-running {
-                    background: rgba(52, 152, 219, 0.15);
-                    color: #2980b9;
-                }
-
-                .benchmark-header-status .status-chip.is-completed {
-                    background: rgba(39, 174, 96, 0.15);
-                    color: #27ae60;
-                }
-
-                .benchmark-header-status .status-chip.is-stopped {
-                    background: rgba(231, 76, 60, 0.15);
-                    color: #c0392b;
-                }
-
-                .benchmark-header-status .status-chip.is-paused {
-                    background: rgba(243, 156, 18, 0.18);
-                    color: #d68910;
-                }
-
-                .benchmark-header-status .status-pass {
-                    color: #27ae60;
-                }
-
-                .benchmark-header-status .status-fail {
-                    color: #e74c3c;
-                }
-
-                /* The test id is the one unbounded field here — let it ellipsis
-                   rather than push the tally and timer off the line. */
-                .benchmark-header-status .status-current {
-                    max-width: 260px;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                    font-weight: 500;
-                    opacity: 0.85;
-                }
-
-                .expand-indicator {
-                    display: none;
-                    position: absolute;
-                    bottom: 5px;
-                    left: 50%;
-                    transform: translateX(-50%);
-                    background: rgba(var(--primary-rgb), 0.2);
-                    color: var(--primary-color);
-                    padding: 2px 8px;
-                    border-radius: 10px;
-                    font-size: 10px;
-                    font-weight: 600;
-                }
-
-                :scope.collapsed .expand-indicator {
-                    display: block;
+                    background: rgba(231, 76, 60, 0.12);
+                    color: #dc2626;
+                    border-color: rgba(231, 76, 60, 0.25);
                 }
 
                 .benchmark-title {
-                    font-size: 30px;
-                    font-weight: 800;
-                    letter-spacing: 0.5px;
-                    margin: 0 0 6px;
+                    font-size: 17px;
+                    font-weight: 700;
+                    letter-spacing: -0.01em;
+                    margin: 0;
+                    color: var(--text-primary, #111827);
                     display: flex;
                     align-items: center;
-                    justify-content: center;
-                    gap: 12px;
+                    gap: 8px;
                 }
 
                 .benchmark-title .title-icon {
-                    font-size: 0.85em;
-                    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.15));
-                }
-
-                .benchmark-title .title-text {
-                    background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-hover) 100%);
-                    -webkit-background-clip: text;
-                    background-clip: text;
-                    -webkit-text-fill-color: transparent;
-                    color: transparent;
+                    color: var(--primary-color, #2563eb);
+                    font-size: 15px;
                 }
 
                 .benchmark-subtitle {
-                    font-size: 14px;
-                    color: var(--text-secondary);
+                    font-size: 12px;
+                    color: var(--text-secondary, #6b7280);
                     font-weight: 500;
-                    letter-spacing: 0.3px;
-                    text-transform: uppercase;
                 }
 
                 .benchmark-section {
                     background: var(--bg-primary, #ffffff);
-                    border-radius: 12px;
-                    padding: 25px;
-                    margin-bottom: 25px;
-                    box-shadow: 0 4px 20px rgba(0,0,0,0.08);
-                    border: 1px solid rgba(var(--primary-rgb), 0.15);
+                    border-radius: 8px;
+                    padding: 16px 18px;
+                    margin-bottom: 16px;
+                    border: 1px solid var(--border-color, #e5e7eb);
+                }
+
+                .benchmark-section:last-child {
+                    margin-bottom: 0;
                 }
 
                 .benchmark-section h2 {
-                    color: var(--text-primary);
-                    font-size: 20px;
-                    margin-bottom: 20px;
+                    color: var(--text-primary, #111827);
+                    font-size: 14px;
+                    font-weight: 600;
+                    letter-spacing: 0.01em;
+                    margin: 0 0 14px;
+                    padding-bottom: 8px;
+                    border-bottom: 1px solid var(--border-color, #e5e7eb);
                     display: flex;
                     align-items: center;
-                    gap: 10px;
+                    gap: 8px;
+                }
+
+                .benchmark-section h2 i {
+                    color: var(--text-secondary, #6b7280);
+                    font-size: 13px;
                 }
 
                 .config-grid {
                     display: grid;
-                    grid-template-columns: 2fr 1fr 1fr;
-                    gap: 30px;
+                    grid-template-columns: 1.7fr 1fr 1.1fr;
+                    gap: 20px;
                 }
 
                 .config-group h3 {
-                    color: var(--text-secondary);
-                    font-size: 16px;
+                    color: var(--text-secondary, #6b7280);
+                    font-size: 11px;
                     font-weight: 600;
-                    margin-bottom: 15px;
-                    display: flex;
-                    align-items: center;
-                    gap: 8px;
+                    text-transform: uppercase;
+                    letter-spacing: 0.05em;
+                    margin: 0 0 10px;
                 }
 
                 .checkbox-grid {
                     display: grid;
                     grid-template-columns: 1fr 1fr;
-                    gap: 10px;
+                    gap: 6px 10px;
+                }
+
+                .suite-row {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 4px;
+                    border: 1px solid var(--border-color, #e5e7eb);
+                    border-radius: 6px;
+                    padding: 2px 6px 2px 2px;
+                    background: var(--bg-secondary, #f9fafb);
+                    transition: border-color 0.15s ease, background 0.15s ease;
+                }
+
+                .suite-row:hover {
+                    border-color: rgba(var(--primary-rgb, 37, 99, 235), 0.45);
                 }
 
                 .checkbox-item {
                     display: flex;
                     align-items: center;
-                    gap: 10px;
+                    gap: 8px;
                     cursor: pointer;
-                    font-size: 14px;
-                    color: var(--text-secondary);
-                    padding: 8px;
-                    border-radius: 6px;
-                    transition: background 0.2s ease;
-                }
-
-                .checkbox-item:hover {
-                    background: var(--bg-secondary);
+                    font-size: 13px;
+                    color: var(--text-primary, #1f2937);
+                    padding: 6px 8px;
+                    border-radius: 5px;
+                    flex: 1;
+                    min-width: 0;
                 }
 
                 .checkbox-item input[type="checkbox"] {
-                    width: 18px;
-                    height: 18px;
-                    accent-color: var(--primary-color);
+                    width: 15px;
+                    height: 15px;
+                    accent-color: var(--primary-color, #2563eb);
+                    flex-shrink: 0;
+                }
+
+                .configure-tests-btn {
+                    background: transparent;
+                    border: none;
+                    color: var(--text-secondary, #6b7280);
+                    cursor: pointer;
+                    padding: 5px 6px;
+                    border-radius: 4px;
+                    font-size: 13px;
+                    transition: color 0.15s ease, background 0.15s ease;
+                    flex-shrink: 0;
+                }
+
+                .configure-tests-btn:hover {
+                    color: var(--primary-color, #2563eb);
+                    background: rgba(var(--primary-rgb, 37, 99, 235), 0.1);
                 }
 
                 .form-group {
                     display: flex;
                     flex-direction: column;
-                    gap: 12px;
+                    gap: 8px;
                 }
 
                 .form-item {
                     display: flex;
                     align-items: center;
-                    gap: 10px;
-                    font-size: 14px;
+                    gap: 8px;
+                    font-size: 13px;
+                    color: var(--text-primary, #1f2937);
+                    cursor: pointer;
                 }
 
-                select {
-                    padding: 10px 12px;
-                    border: 2px solid var(--border-color);
+                .form-item input[type="checkbox"] {
+                    width: 15px;
+                    height: 15px;
+                    accent-color: var(--primary-color, #2563eb);
+                    flex-shrink: 0;
+                }
+
+                .field-label {
+                    display: block;
+                    margin-bottom: 4px;
+                    color: var(--text-secondary, #4b5563);
+                    font-weight: 500;
+                    font-size: 12px;
+                }
+
+                .field-hint {
+                    color: var(--text-secondary, #6b7280);
+                    font-size: 11px;
+                    margin-top: 3px;
+                    display: block;
+                }
+
+                select,
+                .benchmark-text-input {
+                    padding: 6px 10px;
+                    border: 1px solid var(--border-color, #d1d5db);
                     border-radius: 6px;
-                    font-size: 14px;
-                    background: var(--bg-primary);
-                    color: var(--text-primary);
+                    font-size: 13px;
+                    background: var(--bg-primary, #ffffff);
+                    color: var(--text-primary, #1f2937);
                     width: 100%;
+                    box-sizing: border-box;
+                }
+
+                .directory-input-row {
+                    display: flex;
+                    gap: 6px;
+                    align-items: center;
+                }
+
+                .directory-input-row .benchmark-text-input {
+                    flex: 1;
+                }
+
+                .browse-dir-btn {
+                    padding: 6px 10px;
+                    border: 1px solid var(--border-color, #d1d5db);
+                    background: var(--bg-secondary, #f3f4f6);
+                    color: var(--text-primary, #1f2937);
+                    border-radius: 6px;
+                    cursor: pointer;
+                    font-size: 13px;
+                    transition: background 0.15s ease, border-color 0.15s ease;
+                }
+
+                .browse-dir-btn:hover {
+                    border-color: var(--primary-color, #2563eb);
+                    color: var(--primary-color, #2563eb);
                 }
 
                 .btn-group {
                     display: flex;
                     flex-wrap: wrap;
-                    justify-content: center;
-                    gap: 12px;
-                    margin-top: 25px;
+                    align-items: center;
+                    gap: 8px;
+                    margin-top: 16px;
+                    padding-top: 14px;
+                    border-top: 1px solid var(--border-color, #e5e7eb);
                 }
 
-                .btn-warning {
-                    background: linear-gradient(135deg, #f39c12 0%, #d68910 100%);
-                    color: white;
+                .btn-divider {
+                    width: 1px;
+                    height: 22px;
+                    background: var(--border-color, #e5e7eb);
+                    margin: 0 4px;
                 }
 
                 .form-item.is-disabled {
@@ -624,194 +552,213 @@ class BenchmarkUI {
                 }
 
                 .results-filter-btn {
-                    padding: 6px 12px;
+                    padding: 5px 10px;
                     border: 1px solid var(--border-color, #d1d5db);
-                    border-radius: 4px;
+                    border-radius: 5px;
                     background: var(--bg-primary, #ffffff);
                     color: var(--text-primary, #1f2937);
                     cursor: pointer;
-                    font-size: 13px;
+                    font-size: 12px;
                     font-weight: 500;
-                    transition: all 0.2s ease;
+                    transition: all 0.15s ease;
                 }
 
                 .results-filter-btn.active {
-                    background: var(--primary-color, #3498db);
+                    background: var(--primary-color, #2563eb);
                     color: #ffffff;
-                    border-color: var(--primary-color, #3498db);
+                    border-color: var(--primary-color, #2563eb);
                 }
 
                 .result-test-card {
-                    padding: 12px;
-                    margin: 8px 0;
+                    padding: 10px 12px;
+                    margin: 6px 0;
                     border-radius: 6px;
                     color: var(--text-primary, #1f2937);
                 }
 
                 .result-test-card.is-passed {
-                    background: rgba(39, 174, 96, 0.12);
-                    border-left: 4px solid #28a745;
+                    background: rgba(39, 174, 96, 0.1);
+                    border-left: 3px solid #28a745;
                 }
 
                 .result-test-card.is-failed {
-                    background: rgba(231, 76, 60, 0.12);
-                    border-left: 4px solid #dc3545;
+                    background: rgba(231, 76, 60, 0.1);
+                    border-left: 3px solid #dc3545;
                 }
 
                 .result-test-card.is-skipped {
-                    background: rgba(243, 156, 18, 0.12);
-                    border-left: 4px solid #f39c12;
+                    background: rgba(243, 156, 18, 0.1);
+                    border-left: 3px solid #f39c12;
                 }
 
                 .btn {
-                    padding: 12px 24px;
-                    border: none;
-                    border-radius: 8px;
-                    font-size: 14px;
+                    padding: 7px 13px;
+                    border: 1px solid transparent;
+                    border-radius: 6px;
+                    font-size: 12.5px;
                     font-weight: 600;
                     cursor: pointer;
-                    transition: all 0.3s ease;
-                    display: flex;
+                    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+                    display: inline-flex;
                     align-items: center;
-                    gap: 8px;
+                    gap: 6px;
+                    line-height: 1.2;
                 }
 
-                .btn:hover {
-                    transform: translateY(-2px);
-                    box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+                .btn:hover:not(:disabled) {
+                    filter: brightness(0.95);
                 }
 
                 .btn:disabled {
-                    opacity: 0.5;
+                    opacity: 0.45;
                     cursor: not-allowed;
-                    transform: none;
-                    box-shadow: none;
                 }
 
                 .btn-primary {
-                    background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-hover) 100%);
-                    color: white;
+                    background: var(--primary-color, #2563eb);
+                    color: #ffffff;
+                }
+
+                .btn-warning {
+                    background: #d97706;
+                    color: #ffffff;
                 }
 
                 .btn-danger {
-                    background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
-                    color: white;
+                    background: #dc2626;
+                    color: #ffffff;
                 }
 
                 .btn-success {
-                    background: linear-gradient(135deg, #27ae60 0%, #229954 100%);
-                    color: white;
+                    background: #16a34a;
+                    color: #ffffff;
+                }
+
+                .btn-secondary {
+                    background: var(--bg-secondary, #f3f4f6);
+                    color: var(--text-primary, #1f2937);
+                    border-color: var(--border-color, #d1d5db);
+                }
+
+                .btn-secondary:hover:not(:disabled) {
+                    background: var(--bg-tertiary, #e5e7eb);
+                    filter: none;
                 }
 
                 .progress-container {
-                    margin-bottom: 20px;
+                    margin-bottom: 4px;
                 }
 
                 .progress-bar {
                     width: 100%;
-                    height: 12px;
-                    background: var(--bg-tertiary);
-                    border-radius: 6px;
+                    height: 8px;
+                    background: var(--bg-tertiary, #e5e7eb);
+                    border-radius: 999px;
                     overflow: hidden;
-                    margin-bottom: 15px;
+                    margin-bottom: 12px;
                 }
 
                 .progress-fill {
                     height: 100%;
-                    background: linear-gradient(90deg, var(--primary-color) 0%, #27ae60 100%);
+                    background: var(--primary-color, #2563eb);
                     width: 0%;
-                    transition: width 0.3s ease;
+                    transition: width 0.25s ease;
                 }
 
                 .progress-info {
                     display: grid;
-                    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-                    gap: 15px;
+                    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+                    gap: 8px;
                 }
 
                 .progress-item {
                     display: flex;
                     justify-content: space-between;
                     align-items: center;
-                    padding: 10px 15px;
-                    background: var(--bg-secondary);
+                    gap: 8px;
+                    padding: 7px 11px;
+                    background: var(--bg-secondary, #f8fafc);
                     border-radius: 6px;
-                    border-left: 4px solid var(--primary-color);
+                    border: 1px solid var(--border-color, #e5e7eb);
+                    font-variant-numeric: tabular-nums;
                 }
 
                 .progress-label {
-                    color: var(--text-secondary);
+                    color: var(--text-secondary, #6b7280);
                     font-weight: 500;
-                    font-size: 13px;
+                    font-size: 12px;
+                    white-space: nowrap;
                 }
 
                 .progress-value {
-                    color: var(--text-primary);
-                    font-weight: 700;
-                    font-size: 14px;
+                    color: var(--text-primary, #111827);
+                    font-weight: 600;
+                    font-size: 12.5px;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
                 }
 
                 .results-summary {
                     display: grid;
-                    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-                    gap: 20px;
-                    margin-bottom: 25px;
+                    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+                    gap: 12px;
+                    margin-bottom: 16px;
                 }
 
                 .checkbox-item span small {
-                    color: var(--text-secondary);
+                    color: var(--text-secondary, #6b7280);
                     font-weight: 500;
-                    font-size: 12px;
-                    margin-left: 5px;
-                    background: rgba(var(--primary-rgb), 0.1);
-                    padding: 2px 6px;
-                    border-radius: 10px;
-                    border: 1px solid rgba(var(--primary-rgb), 0.2);
+                    font-size: 11px;
+                    margin-left: 4px;
                 }
 
                 .summary-card {
-                    background: var(--chat-user-bg);
-                    color: white;
-                    padding: 25px;
-                    border-radius: 12px;
-                    text-align: center;
-                    box-shadow: 0 6px 25px rgba(var(--primary-rgb), 0.3);
+                    background: var(--bg-secondary, #f8fafc);
+                    color: var(--text-primary, #111827);
+                    padding: 14px 16px;
+                    border-radius: 8px;
+                    text-align: left;
+                    border: 1px solid var(--border-color, #e5e7eb);
+                    border-top: 3px solid var(--primary-color, #2563eb);
+                    font-variant-numeric: tabular-nums;
                 }
 
                 .summary-card h3 {
-                    font-size: 16px;
-                    margin-bottom: 10px;
-                    opacity: 0.9;
+                    font-size: 12px;
+                    font-weight: 600;
+                    text-transform: uppercase;
+                    letter-spacing: 0.04em;
+                    color: var(--text-secondary, #6b7280);
+                    margin: 0 0 6px;
                 }
 
                 .summary-card .value {
-                    font-size: 32px;
-                    font-weight: bold;
-                    margin-bottom: 5px;
+                    font-size: 24px;
+                    font-weight: 700;
+                    color: var(--text-primary, #111827);
+                    margin-bottom: 2px;
                 }
 
                 .summary-card .unit {
-                    font-size: 14px;
-                    opacity: 0.8;
+                    font-size: 12px;
+                    color: var(--text-secondary, #6b7280);
                 }
 
                 /* Dark mode support */
                 @media (prefers-color-scheme: dark) {
                     .benchmark-container {
-                        background: rgba(31, 41, 55, 0.98);
-                        border-color: rgba(var(--primary-rgb), 0.4);
-                    }
-                    :scope.collapsed .benchmark-container {
-                        background: rgba(31, 41, 55, 0.98) !important;
+                        background: var(--bg-primary, #1f2937);
+                        border-color: var(--border-color, #374151);
                     }
                     .benchmark-section {
-                        background: var(--bg-primary);
-                        border-color: var(--border-color);
+                        background: var(--bg-primary, #1f2937);
+                        border-color: var(--border-color, #374151);
                     }
-                    select, input[type="text"] {
-                        background: var(--bg-secondary);
-                        color: var(--text-primary);
-                        border-color: var(--border-color);
+                    select, .benchmark-text-input {
+                        background: var(--bg-secondary, #111827);
+                        color: var(--text-primary, #f3f4f6);
+                        border-color: var(--border-color, #374151);
                     }
                 }
             }
@@ -821,18 +768,12 @@ class BenchmarkUI {
                 <div class="benchmark-header" id="benchmarkHeader">
                     <div class="header-content">
                         <h1 class="benchmark-title">
-                            <span class="title-icon">🧪</span>
+                            <i class="fas fa-flask title-icon" aria-hidden="true"></i>
                             <span class="title-text" data-i18n-copy>CodeXomics Benchmark</span>
-                            <span class="title-icon">🧪</span>
                         </h1>
                         <div class="benchmark-subtitle" data-i18n-copy>LLM Instruction Following Benchmark</div>
-                        <!-- Collapsed-only digest of the run; see updateHeaderStatus() -->
-                        <div class="benchmark-header-status" id="benchmarkHeaderStatus"></div>
                     </div>
                     <div class="header-controls">
-                        <button class="minimize-benchmark-btn" onclick="event.stopPropagation(); window.benchmarkUI.toggleBenchmarkInterface()" data-i18n-copy-attrs="title" title="Minimize/Expand Interface">
-                            <i class="fas fa-chevron-up" id="toggleIcon"></i>
-                        </button>
                         <button class="close-benchmark-btn" onclick="event.stopPropagation(); window.benchmarkUI.closeBenchmarkInterface()" data-i18n-copy-attrs="title" title="Close Benchmark Interface">
                             <i class="fas fa-times"></i>
                         </button>
@@ -842,79 +783,79 @@ class BenchmarkUI {
                 <div class="benchmark-content">
                     <!-- Configuration Section -->
                     <div class="benchmark-section" id="configSection">
-                        <h2 data-i18n-copy>⚙️ Configuration</h2>
+                        <h2><i class="fas fa-sliders-h" aria-hidden="true"></i><span data-i18n-copy>Configuration</span></h2>
                         <div class="config-grid">
                             <div class="config-group">
-                                <h3 data-i18n-copy>📋 Test Suites</h3>
+                                <h3 data-i18n-copy>Test Suites</h3>
                                 <div class="checkbox-grid">
-                                    <div style="display: flex; align-items: center; justify-content: space-between;">
-                                        <label class="checkbox-item" style="flex: 1;">
+                                    <div class="suite-row">
+                                        <label class="checkbox-item">
                                             <input type="checkbox" id="suite-automatic_simple" checked>
                                             <span data-i18n-copy>Automatic Simple Tests <small id="count-automatic_simple" data-i18n-copy>(... tests)</small></span>
                                         </label>
-                                        <button type="button" class="configure-tests-btn" data-suite="automatic_simple" style="background: none; border: none; cursor: pointer; padding: 5px; font-size: 16px; transition: transform 0.2s;" data-i18n-copy-attrs="title" title="Configure specific tests">⚙️</button>
+                                        <button type="button" class="configure-tests-btn" data-suite="automatic_simple" data-i18n-copy-attrs="title" title="Configure specific tests"><i class="fas fa-cog"></i></button>
                                     </div>
-                                    <div style="display: flex; align-items: center; justify-content: space-between;">
-                                        <label class="checkbox-item" style="flex: 1;">
+                                    <div class="suite-row">
+                                        <label class="checkbox-item">
                                             <input type="checkbox" id="suite-automatic_complex" checked>
                                             <span data-i18n-copy>Automatic Complex Tests <small id="count-automatic_complex" data-i18n-copy>(... tests)</small></span>
                                         </label>
-                                        <button type="button" class="configure-tests-btn" data-suite="automatic_complex" style="background: none; border: none; cursor: pointer; padding: 5px; font-size: 16px; transition: transform 0.2s;" data-i18n-copy-attrs="title" title="Configure specific tests">⚙️</button>
+                                        <button type="button" class="configure-tests-btn" data-suite="automatic_complex" data-i18n-copy-attrs="title" title="Configure specific tests"><i class="fas fa-cog"></i></button>
                                     </div>
-                                    <div style="display: flex; align-items: center; justify-content: space-between;">
-                                        <label class="checkbox-item" style="flex: 1;">
+                                    <div class="suite-row">
+                                        <label class="checkbox-item">
                                             <input type="checkbox" id="suite-manual_suite">
-                                            <span data-i18n-copy>👥 Manual Tests <small id="count-manual_suite" data-i18n-copy>(... tests)</small></span>
+                                            <span data-i18n-copy>Manual Tests <small id="count-manual_suite" data-i18n-copy>(... tests)</small></span>
                                         </label>
-                                        <button type="button" class="configure-tests-btn" data-suite="manual_suite" style="background: none; border: none; cursor: pointer; padding: 5px; font-size: 16px; transition: transform 0.2s;" data-i18n-copy-attrs="title" title="Configure specific tests">⚙️</button>
+                                        <button type="button" class="configure-tests-btn" data-suite="manual_suite" data-i18n-copy-attrs="title" title="Configure specific tests"><i class="fas fa-cog"></i></button>
                                     </div>
-                                    <div style="display: flex; align-items: center; justify-content: space-between;">
-                                        <label class="checkbox-item" style="flex: 1;">
+                                    <div class="suite-row">
+                                        <label class="checkbox-item">
                                             <input type="checkbox" id="suite-manual_complex">
-                                            <span data-i18n-copy>🧠 Manual Complex Tests <small id="count-manual_complex" data-i18n-copy>(... tests)</small></span>
+                                            <span data-i18n-copy>Manual Complex Tests <small id="count-manual_complex" data-i18n-copy>(... tests)</small></span>
                                         </label>
-                                        <button type="button" class="configure-tests-btn" data-suite="manual_complex" style="background: none; border: none; cursor: pointer; padding: 5px; font-size: 16px; transition: transform 0.2s;" data-i18n-copy-attrs="title" title="Configure specific tests">⚙️</button>
+                                        <button type="button" class="configure-tests-btn" data-suite="manual_complex" data-i18n-copy-attrs="title" title="Configure specific tests"><i class="fas fa-cog"></i></button>
                                     </div>
                                 </div>
                             </div>
                             <div class="config-group">
-                                <h3 data-i18n-copy>⚙️ Options</h3>
+                                <h3 data-i18n-copy>Options</h3>
                                 <div class="form-group">
                                     <label class="form-item">
                                         <input type="checkbox" id="generateReport" checked>
-                                        <span data-i18n-copy>📊 Generate Report</span>
+                                        <span data-i18n-copy>Generate Report</span>
                                     </label>
                                     <label class="form-item">
                                         <input type="checkbox" id="includeCharts" checked>
-                                        <span data-i18n-copy>📈 Include Charts</span>
+                                        <span data-i18n-copy>Include Charts</span>
                                     </label>
                                     <label class="form-item">
                                         <input type="checkbox" id="includeRawData">
-                                        <span data-i18n-copy>📋 Include Raw Data</span>
+                                        <span data-i18n-copy>Include Raw Data</span>
                                     </label>
                                     <label class="form-item">
                                         <input type="checkbox" id="includeLLMInteractions" checked>
-                                        <span data-i18n-copy>🤖 Include LLM Interaction Details</span>
+                                        <span data-i18n-copy>Include LLM Interaction Details</span>
                                     </label>
                                     <label class="form-item">
                                         <input type="checkbox" id="llmInteractionsFailedOnly">
-                                        <span data-i18n-copy>❌ Only Failed LLM Interactions</span>
+                                        <span data-i18n-copy>Only Failed LLM Interactions</span>
                                     </label>
                                     <label class="form-item">
                                         <input type="checkbox" id="stopOnError">
-                                        <span data-i18n-copy>🛑 Stop on Error</span>
+                                        <span data-i18n-copy>Stop on Error</span>
                                     </label>
                                     <label class="form-item">
                                         <input type="checkbox" id="verboseLogging">
-                                        <span data-i18n-copy>📝 Verbose Logging</span>
+                                        <span data-i18n-copy>Verbose Logging</span>
                                     </label>
                                 </div>
                             </div>
                             <div class="config-group">
-                                <h3 data-i18n-copy>⏱️ Settings</h3>
+                                <h3 data-i18n-copy>Settings</h3>
                                 <div class="form-group">
                                     <div>
-                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;" data-i18n-copy>Test Timeout:</label>
+                                        <label class="field-label" data-i18n-copy>Test Timeout</label>
                                         <select id="testTimeout">
                                             <option value="-1" data-i18n-copy>Use Individual Test Timeouts</option>
                                             <option value="15000" data-i18n-copy>15 seconds</option>
@@ -926,12 +867,10 @@ class BenchmarkUI {
                                             <option value="300000" selected data-i18n-copy>5 minutes</option>
                                             <option value="600000" data-i18n-copy>10 minutes</option>
                                         </select>
-                                        <small style="color: #6c757d; font-size: 12px; margin-top: 4px; display: block;" data-i18n-copy>
-                                            ⏱️ Global timeout or use individual test settings
-                                        </small>
+                                        <small class="field-hint" data-i18n-copy>Global timeout or individual test settings</small>
                                     </div>
                                     <div>
-                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;" data-i18n-copy>Batch Delay (Rate Limit):</label>
+                                        <label class="field-label" data-i18n-copy>Batch Delay (Rate Limit)</label>
                                         <select id="testDelay">
                                             <option value="0" selected data-i18n-copy>No delay</option>
                                             <option value="60000" data-i18n-copy>1 minute</option>
@@ -940,35 +879,26 @@ class BenchmarkUI {
                                             <option value="240000" data-i18n-copy>4 minutes</option>
                                             <option value="300000" data-i18n-copy>5 minutes</option>
                                         </select>
-                                        <small style="color: var(--text-secondary, #6c757d); font-size: 12px; margin-top: 4px; display: block;" data-i18n-copy>
-                                            ⏱️ Delay every 10 tests to avoid rate limits
-                                        </small>
+                                        <small class="field-hint" data-i18n-copy>Delay every 10 tests to avoid rate limits</small>
                                     </div>
                                     <div>
-                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;" data-i18n-copy>Execution Mode:</label>
+                                        <label class="field-label" data-i18n-copy>Execution Mode</label>
                                         <select id="concurrency" disabled data-i18n-copy-attrs="title" title="Tests share the active browser and ChatBox session and therefore run sequentially">
                                             <option value="1" selected data-i18n-copy>Sequential (1 test at a time)</option>
                                         </select>
-                                        <small style="color: var(--text-secondary, #6c757d); font-size: 12px; margin-top: 4px; display: block;" data-i18n-copy>
-                                            🔒 Sequential execution prevents cross-test state contamination
-                                        </small>
+                                        <small class="field-hint" data-i18n-copy>Sequential execution prevents cross-test state contamination</small>
                                     </div>
                                     <div>
-                                        <label style="display: block; margin-bottom: 8px; color: var(--text-secondary); font-weight: 500;" data-i18n-copy>📁 Default File Directory:</label>
-                                        <div style="display: flex; gap: 8px; align-items: center;">
-                                            <input type="text" id="defaultFileDirectory"
-                                                   value=""
-                                                   style="flex: 1; padding: 8px 12px; border: 2px solid var(--border-color, #e1e8ed); border-radius: 6px; font-size: 14px; background: var(--bg-primary, white); color: var(--text-primary, #1f2937);"
+                                        <label class="field-label" data-i18n-copy>Default File Directory</label>
+                                        <div class="directory-input-row">
+                                            <input type="text" id="defaultFileDirectory" class="benchmark-text-input" value=""
                                                    data-i18n-copy-attrs="placeholder" placeholder="Leave empty to use current working directory...">
-                                            <button type="button" id="browseDirectoryBtn"
-                                                    style="padding: 8px 12px; border: 2px solid var(--primary-color, #3498db); background: var(--primary-color, #3498db); color: white; border-radius: 6px; cursor: pointer; font-size: 12px;"
+                                            <button type="button" id="browseDirectoryBtn" class="browse-dir-btn"
                                                     data-i18n-copy-attrs="title" title="Browse for directory">
-                                                📁
+                                                <i class="fas fa-folder-open"></i>
                                             </button>
                                         </div>
-                                        <small style="color: var(--text-secondary, #6c757d); font-size: 12px; margin-top: 4px; display: block;" data-i18n-copy>
-                                            💡 Working directory for benchmark file operations (optional)
-                                        </small>
+                                        <small class="field-hint" data-i18n-copy>Working directory for benchmark file operations (optional)</small>
                                     </div>
                                 </div>
                             </div>
@@ -976,38 +906,39 @@ class BenchmarkUI {
                         
                         <div class="btn-group">
                             <button class="btn btn-primary" id="startBenchmark">
-                                <span>▶️</span> <span data-i18n-copy>Start Benchmark</span>
+                                <i class="fas fa-play" aria-hidden="true"></i> <span data-i18n-copy>Start Benchmark</span>
                             </button>
                             <button class="btn btn-warning" id="pauseBenchmark" disabled title="Pause before the next test" data-i18n-copy-attrs="title">
-                                <span class="pause-icon">⏸️</span> <span class="pause-label" data-i18n-copy>Pause</span>
+                                <span class="pause-icon"><i class="fas fa-pause" aria-hidden="true"></i></span> <span class="pause-label" data-i18n-copy>Pause</span>
                             </button>
                             <button class="btn btn-danger" id="stopBenchmark" disabled>
-                                <span>⏹️</span> <span data-i18n-copy>Stop</span>
+                                <i class="fas fa-stop" aria-hidden="true"></i> <span data-i18n-copy>Stop</span>
                             </button>
-                            <button class="btn btn-success" id="exportResults" disabled data-i18n-copy-attrs="title" title="Export benchmark results as JSON">
-                                <span>📊</span> <span data-i18n-copy>Export JSON</span>
+                            <span class="btn-divider" aria-hidden="true"></span>
+                            <button class="btn btn-secondary" id="exportResults" disabled data-i18n-copy-attrs="title" title="Export benchmark results as JSON">
+                                <i class="fas fa-file-code" aria-hidden="true"></i> <span data-i18n-copy>Export JSON</span>
                             </button>
-                            <button class="btn" id="exportCSVReport" disabled style="background: #16a085; color: white;" data-i18n-copy-attrs="title" title="Export per-test benchmark table as CSV">
-                                <span>📄</span> <span data-i18n-copy>Export CSV</span>
+                            <button class="btn btn-secondary" id="exportCSVReport" disabled data-i18n-copy-attrs="title" title="Export per-test benchmark table as CSV">
+                                <i class="fas fa-file-csv" aria-hidden="true"></i> <span data-i18n-copy>Export CSV</span>
                             </button>
-                            <button class="btn" id="exportHTMLReport" disabled style="background: #2980b9; color: white;" data-i18n-copy-attrs="title" title="Export standalone visual HTML report">
-                                <span>🌐</span> <span data-i18n-copy>Export HTML Report</span>
+                            <button class="btn btn-secondary" id="exportHTMLReport" disabled data-i18n-copy-attrs="title" title="Export standalone visual HTML report">
+                                <i class="fas fa-file-alt" aria-hidden="true"></i> <span data-i18n-copy>Export HTML Report</span>
                             </button>
-                            <button class="btn" id="viewDynamicToolsStats" disabled style="background: #2c7be5; color: white;">
-                                <span>🧰</span> <span data-i18n-copy>Dynamic Tools Stats</span>
+                            <button class="btn btn-secondary" id="viewDynamicToolsStats" disabled>
+                                <i class="fas fa-tools" aria-hidden="true"></i> <span data-i18n-copy>Dynamic Tools Stats</span>
                             </button>
-                            <button class="btn" id="exportLLMInteractions" disabled style="background: #9b59b6; color: white;" data-i18n-copy-attrs="title" title="Export captured LLM interaction details">
-                                <span>🤖</span> <span data-i18n-copy>Export LLM Interactions</span>
+                            <button class="btn btn-secondary" id="exportLLMInteractions" disabled data-i18n-copy-attrs="title" title="Export captured LLM interaction details">
+                                <i class="fas fa-robot" aria-hidden="true"></i> <span data-i18n-copy>Export LLM Interactions</span>
                             </button>
-                            <button class="btn" id="testManualDialog" style="background: #f39c12; color: white;" data-i18n-copy-attrs="title" title="Test Manual Dialog System">
-                                <span>🗪</span> <span data-i18n-copy>Test Manual Dialog</span>
+                            <button class="btn btn-secondary" id="testManualDialog" data-i18n-copy-attrs="title" title="Test Manual Dialog System">
+                                <i class="fas fa-comment-dots" aria-hidden="true"></i> <span data-i18n-copy>Test Manual Dialog</span>
                             </button>
                         </div>
                     </div>
 
                     <!-- Progress Section -->
                     <div class="benchmark-section" id="progressSection" style="display: none;">
-                        <h2 data-i18n-copy>📊 Progress</h2>
+                        <h2><i class="fas fa-tasks" aria-hidden="true"></i><span data-i18n-copy>Progress</span></h2>
                         <div class="progress-container">
                             <div class="progress-bar">
                                 <div class="progress-fill" id="progressFill"></div>
@@ -1059,7 +990,7 @@ class BenchmarkUI {
 
                     <!-- Results Section -->
                     <div class="benchmark-section" id="resultsSection" style="display: none;">
-                        <h2 data-i18n-copy>📈 Results</h2>
+                        <h2><i class="fas fa-chart-bar" aria-hidden="true"></i><span data-i18n-copy>Results</span></h2>
                         <div class="results-summary" id="resultsSummary"></div>
                         <div id="resultsContent"></div>
                     </div>
@@ -1112,37 +1043,6 @@ class BenchmarkUI {
         `;
 
     return benchmarkInterface;
-  }
-
-  /**
-   * Toggle benchmark interface between collapsed and expanded states
-   */
-  toggleBenchmarkInterface() {
-    const benchmarkInterface = document.getElementById('benchmarkInterface');
-    const toggleIcon = document.getElementById('toggleIcon');
-
-    if (!benchmarkInterface) return;
-
-    const isCollapsed = benchmarkInterface.classList.contains('collapsed');
-
-    if (isCollapsed) {
-      // Expand
-      benchmarkInterface.classList.remove('collapsed');
-      if (toggleIcon) {
-        toggleIcon.className = 'fas fa-chevron-up';
-      }
-      console.log('🔼 Benchmark interface expanded');
-    } else {
-      // Collapse
-      benchmarkInterface.classList.add('collapsed');
-      if (toggleIcon) {
-        toggleIcon.className = 'fas fa-chevron-down';
-      }
-      // The header is the only thing left on screen — repaint the digest so it
-      // is current the moment it becomes visible, not a tick later.
-      this.updateHeaderStatus();
-      console.log('🔽 Benchmark interface collapsed');
-    }
   }
 
   /**
@@ -4435,7 +4335,8 @@ class BenchmarkUI {
     if (failedElement) {
       const failed = this.runStats
         ? this.runStats.failed
-        : parseInt(failedElement.textContent || '0', 10) + (testResult.success || testResult.status === 'skipped' ? 0 : 1);
+        : parseInt(failedElement.textContent || '0', 10) +
+          (testResult.success || testResult.status === 'skipped' ? 0 : 1);
       failedElement.textContent = String(failed);
     }
   }
@@ -4522,65 +4423,51 @@ class BenchmarkUI {
     }
   }
 
-  /** Render the run digest into the collapsed header. */
+  /** Render the run digest into the status bar when the benchmark panel is hidden. */
   updateHeaderStatus() {
-    const statusEl = document.getElementById('benchmarkHeaderStatus');
-    if (!statusEl) return;
+    const footer = document.getElementById('benchmarkRunStatus');
+    if (!footer) return;
 
     if (!this.runStats) this.runStats = this.createEmptyRunStats();
     const stats = this.runStats;
 
-    const chips = {
-      idle: { label: 'Idle', icon: 'fa-circle' },
-      running: { label: 'Running', icon: 'fa-spinner fa-spin' },
-      paused: { label: 'Paused', icon: 'fa-pause-circle' },
-      completed: { label: 'Completed', icon: 'fa-check-circle' },
-      stopped: { label: 'Stopped', icon: 'fa-stop-circle' },
+    const labels = {
+      idle: 'Idle',
+      running: 'Running',
+      paused: 'Paused',
+      completed: 'Completed',
+      stopped: 'Stopped',
     };
-    const state = chips[stats.state] ? stats.state : 'idle';
-    const parts = [
-      `<span class="status-chip is-${state}" data-i18n-copy><i class="fas ${chips[state].icon}"></i>${chips[state].label}</span>`,
-    ];
+    const state = labels[stats.state] ? stats.state : 'idle';
 
     const total = this.getRunTestTotal() || stats.total;
     const progress = total
       ? `${stats.completed}/${total} (${Math.round((stats.completed / total) * 100)}%)`
       : String(stats.completed);
-    const loaded = state === 'idle' && stats.completed === 0 ? this.getLoadedTestTotal() : 0;
 
-    const footer = document.getElementById('benchmarkRunStatus');
-    if (footer) {
-      footer.hidden = state === 'idle' || document.getElementById('benchmarkInterface')?.style.display !== 'none';
-      if (footer.dataset.state !== state) footer.dataset.state = state;
-      if (!footer.hidden) {
-        const summary = `Benchmark · ${this.message(chips[state].label)} · ${progress} · ✓ ${stats.passed} · ✗ ${stats.failed}${stats.skipped ? ` · ↷ ${stats.skipped}` : ''}`;
-        // The header ticks every second. Only announce changes to the run.
-        if (footer.textContent !== summary) footer.textContent = summary;
+    footer.hidden = state === 'idle' || document.getElementById('benchmarkInterface')?.style.display !== 'none';
+    if (footer.dataset.state !== state) footer.dataset.state = state;
+    if (!footer.hidden) {
+      const segments = ['Benchmark', this.message(labels[state]), progress, `✓ ${stats.passed}`, `✗ ${stats.failed}`];
+      if (stats.skipped) segments.push(`↷ ${stats.skipped}`);
+      if (this.startTime) segments.push(this.formatElapsed(Date.now() - this.startTime));
+      if ((state === 'running' || state === 'paused') && stats.currentTest) {
+        segments.push(`▶ ${stats.currentTest}`);
       }
-    }
+      const summary = segments.join(' · ');
+      if (footer.textContent !== summary) footer.textContent = summary;
 
-    if (state === 'idle' && stats.completed === 0) {
-      // Nothing has run yet, so report what is loaded instead of a 0/0 tally.
-      parts.push('<span class="status-loaded"></span>');
-    } else {
-      parts.push(progress);
-      parts.push(`<span class="status-pass">✅ ${stats.passed}</span>`);
-      parts.push(`<span class="status-fail">❌ ${stats.failed}</span>`);
-      if (stats.skipped) parts.push(`<span class="status-skipped">↷ ${stats.skipped}</span>`);
-      if (this.startTime) parts.push(`⏱ ${this.formatElapsed(Date.now() - this.startTime)}`);
-      if (state === 'running' && stats.currentTest) {
-        // escapeHtml() covers the text node; the title attribute needs the
-        // quote escaped as well or a test id could close it early.
-        const label = this.escapeHtml(stats.currentTest);
-        parts.push(`<span class="status-current" title="${label.replace(/"/g, '&quot;')}">▶ ${label}</span>`);
+      const suiteName =
+        stats.currentSuite && Object.hasOwn(BenchmarkUI.SUITE_NAMES, stats.currentSuite)
+          ? this.message(BenchmarkUI.SUITE_NAMES[stats.currentSuite])
+          : stats.currentSuite;
+      const tooltipParts = [summary];
+      if ((state === 'running' || state === 'paused') && suiteName) {
+        tooltipParts.push(`${this.message('Current Suite:')} ${suiteName}`);
       }
+      const tooltip = tooltipParts.join(' | ');
+      if (footer.title !== tooltip) footer.title = tooltip;
     }
-
-    statusEl.innerHTML = parts.join('<span class="status-sep">·</span>');
-    this.setMessage(statusEl.querySelector('.status-loaded'), loaded ? '{{count}} tests loaded' : 'Not started', {
-      count: loaded,
-    });
-    window.i18nManager?.updateDOM(statusEl);
   }
 
   /**
@@ -4953,7 +4840,9 @@ class BenchmarkUI {
                                     ? 'is-skipped'
                                     : 'is-failed';
                                 const showInteraction =
-                                  test.status !== 'skipped' && includeLLMInteractions && (!failedOnlyInteractions || !test.success);
+                                  test.status !== 'skipped' &&
+                                  includeLLMInteractions &&
+                                  (!failedOnlyInteractions || !test.success);
                                 const errorsList = Array.isArray(test.errors) ? test.errors : [];
                                 const skipReason = test.status === 'skipped' ? test.warnings?.[0] : null;
                                 return `
