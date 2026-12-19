@@ -838,8 +838,19 @@ class AnalysisAgent extends AgentBase {
         const state = this.chatManager.getCurrentState();
         if (state && state.currentChromosome) {
           const padding = 5000;
-          const seqStart = Math.max(1, (state.viewingRegion?.start || 1) - padding);
-          const seqEnd = (state.viewingRegion?.end || seqStart + 10000) + padding;
+          const chromosomeLength =
+            this.app?.currentSequence?.[state.currentChromosome]?.length ||
+            this.chatManager.app?.currentSequence?.[state.currentChromosome]?.length ||
+            (typeof window !== 'undefined'
+              ? window.genomeBrowser?.currentSequence?.[state.currentChromosome]?.length
+              : null) ||
+            null;
+          let seqStart = Math.max(1, (state.viewingRegion?.start || 1) - padding);
+          let seqEnd = (state.viewingRegion?.end || seqStart + 10000) + padding;
+          if (chromosomeLength) {
+            seqStart = Math.min(seqStart, chromosomeLength);
+            seqEnd = Math.min(chromosomeLength, seqEnd);
+          }
           try {
             const seqData = await this.chatManager.getSequence({
               chromosome: state.currentChromosome,
