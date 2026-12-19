@@ -1278,7 +1278,7 @@
   flex-wrap: wrap;
 }
 
-/* Model and thinking pickers sit together on the left; the context toggle keeps the right edge. */
+/* Composer pickers wrap on narrow panels; the context toggle keeps the right edge. */
 #llmChatPanel .chat-input-options .context-mode-toggle {
   margin-left: auto;
 }
@@ -1299,6 +1299,21 @@
 
 #llmChatPanel .chat-reasoning-picker .chat-model-select {
   max-width: 132px;
+}
+
+#llmChatPanel .chat-permission-picker .chat-model-select {
+  max-width: 154px;
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+#llmChatPanel .chat-permission-picker[data-mode='full'] > i {
+  color: var(--warning-color, #b45309);
+}
+
+#llmChatPanel .chat-permission-picker select:disabled {
+  cursor: default;
+  opacity: 0.7;
 }
 
 #llmChatPanel .chat-model-picker i {

@@ -437,6 +437,10 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     const finish = () => chat.evaluate(() => window.testIntentTurn);
     const stored = () => genome.evaluate(() => window.genomeBrowser.configManager.get('viewStates', []));
     const dialog = chat.getByRole('dialog', { name: 'Approve proposed tool actions?' });
+    const permission = chat.getByRole('combobox', { name: 'Tool permissions' });
+    await expect(permission).toBeVisible();
+    await expect(permission).toBeEnabled();
+    await expect(permission).toHaveValue('risk');
 
     await start('ChatBox 到左边去。', 'set_panel_layout', { panel: 'chatbox', position: 'left' });
     await finish();
@@ -446,6 +450,7 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     await start('Save my current view as consent example.', 'save_view_state', { name: 'consent example' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('consent example');
+    await expect(permission).toBeDisabled();
     expect(await stored()).toEqual([]);
     // A synthetic click (for example from generated code) is not consent.
     await dialog.getByRole('button', { name: 'Approve once' }).evaluate(button => button.click());
@@ -475,6 +480,7 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     await settings.locator('#toolIntentMode').selectOption('keywords');
     await settings.locator('#toolPermissionMode').selectOption('ask');
     await saveSettings();
+    await expect(permission).toHaveValue('ask');
     const callsBefore = await chat.evaluate(() => window.testIntentCalls);
 
     await start('把 ChatBox 放右边。', 'set_panel_layout', { panel: 'chatbox', position: 'right' });
@@ -484,18 +490,31 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     await expect(chat.locator('body')).toHaveAttribute('data-side', 'right');
     expect(await chat.evaluate(() => window.testIntentCalls)).toBe(callsBefore);
 
+    await permission.selectOption('read_only');
+    await expect(permission).toBeEnabled();
+    await expect(permission).toHaveValue('read_only');
+    await expect
+      .poll(() =>
+        genome.evaluate(() => window.genomeBrowser.chatManager.chatBoxSettingsManager.getSetting('toolPermissionMode'))
+      )
+      .toBe('read_only');
     await showBehavior();
-    await settings.locator('#toolPermissionMode').selectOption('read_only');
-    await saveSettings();
+    await expect(settings.locator('#toolPermissionMode')).toHaveValue('read_only');
+    await settings.locator('.modal-header .modal-close').click();
+    await expect(settings).toBeHidden();
     await start('把 ChatBox 放左边。', 'set_panel_layout', { panel: 'chatbox', position: 'left' });
     await finish();
     await expect(chat.locator('#chatMessages')).toContainText('ChatBox is in Read only mode.');
     await expect(chat.locator('body')).toHaveAttribute('data-side', 'right');
     await expect(dialog).toHaveCount(0);
 
-    await showBehavior();
-    await settings.locator('#toolPermissionMode').selectOption('full');
-    await saveSettings();
+    chat.once('dialog', confirmation => confirmation.dismiss());
+    await permission.selectOption('full');
+    await expect(permission).toHaveValue('read_only');
+    chat.once('dialog', confirmation => confirmation.accept());
+    await permission.selectOption('full');
+    await expect(permission).toBeEnabled();
+    await expect(permission).toHaveValue('full');
     await start('Save my current view as full access example.', 'save_view_state', { name: 'full access example' });
     await finish();
     expect((await stored()).map(view => view.name)).toEqual(['approved example', 'full access example']);
@@ -506,5 +525,9 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     await finish();
     expect((await stored()).map(view => view.name)).not.toContain('not authorized');
     await expect(dialog).toHaveCount(0);
+
+    await app.close();
+    const reopened = await launch(false);
+    await expect(reopened.getByRole('combobox', { name: 'Tool permissions' })).toHaveValue('full');
   });
 });

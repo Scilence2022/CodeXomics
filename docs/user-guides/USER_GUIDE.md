@@ -410,7 +410,7 @@ Ask ChatBox to move the **sidebar** or **ChatBox** to the left or right, or dock
 
 In **Settings → ChatBox → Behavior**, set **Tool intent detection** to **Model (default)** or **Keywords**. Model mode uses the current ChatBox provider to verify the intent behind proposed changes; if the model check is unavailable, CodeXomics uses its local rules.
 
-**Tool permissions** is independent of intent:
+**Tool permissions** is independent of intent. Use the shield selector above the ChatBox message input to switch modes directly. It shows and saves the same choice as ChatBox Settings. Choosing Full access from the composer asks for confirmation before switching.
 
 - **Ask based on risk (default):** read-only and reversible panel/navigation operations run directly; other changes need approval.
 - **Ask before changes:** ChatBox asks before carrying out any change, including panel and navigation changes.

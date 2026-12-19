@@ -451,6 +451,7 @@ class ChatManager {
         true
       );
 
+      this.syncChatPermissionPicker();
       // Settings updated from ChatBoxSettingsManager
     }
   }
@@ -3326,6 +3327,17 @@ class ChatManager {
                             <i class="fas fa-lightbulb"></i>
                             <select id="chatReasoningSelect" class="chat-model-select" aria-label="Thinking level" data-i18n-aria-label="chat.thinkingLevel"></select>
                         </div>
+                        <div class="chat-model-picker chat-permission-picker" id="chatPermissionPicker"
+                             title="Tool permissions" data-i18n-title="chat.toolPermissionPicker">
+                            <i class="fas fa-shield-alt" aria-hidden="true"></i>
+                            <select id="chatPermissionSelect" class="chat-model-select"
+                                    aria-label="Tool permissions" data-i18n-aria-label="chat.toolPermissionPicker" disabled>
+                                <option value="risk" data-i18n="chat.toolPermissionRisk">Ask by risk</option>
+                                <option value="ask" data-i18n="chat.toolPermissionAsk">Ask before changes</option>
+                                <option value="read_only" data-i18n="chat.toolPermissionRead">Read only</option>
+                                <option value="full" data-i18n="chat.toolPermissionFull">Full access</option>
+                            </select>
+                        </div>
                         <div class="context-mode-toggle">
                             <label class="toggle-label">
                                 <input type="checkbox" id="contextModeToggle" checked />
@@ -3521,6 +3533,13 @@ class ChatManager {
 
       sendBtn.addEventListener('click', () => this.sendMessage());
     }
+
+    const permissionSelect = document.getElementById('chatPermissionSelect');
+    if (permissionSelect && !permissionSelect.dataset.bound) {
+      permissionSelect.dataset.bound = 'true';
+      permissionSelect.addEventListener('change', () => this.applyChatPermissionSelection(permissionSelect.value));
+    }
+    this.syncChatPermissionPicker();
 
     // Chat abort button
     const abortBtn = document.getElementById('abortChatBtn');
@@ -3779,6 +3798,7 @@ class ChatManager {
 
   async sendMessage() {
     await this.chatHistoryReady;
+    if (this.chatPermissionSaving) return;
     const chatInput = document.getElementById('chatInput');
     const message = chatInput.value.trim();
 
@@ -11919,10 +11939,55 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     }
   }
 
+  syncChatPermissionPicker() {
+    const picker = document.getElementById('chatPermissionPicker');
+    const select = document.getElementById('chatPermissionSelect');
+    if (!picker || !select) return;
+    const mode = this.chatBoxSettingsManager?.getSetting('toolPermissionMode', 'risk') ?? 'risk';
+    select.value = mode;
+    picker.dataset.mode = mode;
+    select.disabled =
+      !this.chatBoxSettingsManager || !!this.chatPermissionSaving || this.conversationState.isProcessing;
+  }
+
+  async applyChatPermissionSelection(mode) {
+    const settings = this.chatBoxSettingsManager;
+    if (!settings || this.chatPermissionSaving || this.conversationState.isProcessing) {
+      this.syncChatPermissionPicker();
+      return;
+    }
+    if (mode === settings.getSetting('toolPermissionMode', 'risk')) return;
+    if (
+      mode === 'full' &&
+      !window.confirm(
+        chatToolStatus(
+          'toolPermissionConfirmFull',
+          'Enable Full access? ChatBox will skip its approval prompts. Tool safeguards and system permissions still apply.'
+        )
+      )
+    ) {
+      this.syncChatPermissionPicker();
+      return;
+    }
+
+    this.chatPermissionSaving = true;
+    this.updateUIState();
+    try {
+      await settings.setToolPermissionMode(mode);
+    } catch (error) {
+      console.warn('[ChatBox] Tool permissions were not saved:', error.message);
+      this.showNotification(chatToolStatus('toolPermissionSaveFailed', 'Could not save tool permissions.'), 'error');
+    } finally {
+      this.chatPermissionSaving = false;
+      this.updateUIState();
+    }
+  }
+
   /**
    * Update the UI state
    */
   updateUIState() {
+    this.syncChatPermissionPicker();
     const sendBtn = document.getElementById('sendChatBtn');
     const abortBtn = document.getElementById('abortChatBtn');
     const chatInput = document.getElementById('chatInput');
@@ -11948,7 +12013,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
     } else {
       // Conversation ended - restore normal state
       if (sendBtn) {
-        sendBtn.disabled = false;
+        sendBtn.disabled = !!this.chatPermissionSaving;
         sendBtn.innerHTML = '<i class="fas fa-paper-plane"></i>';
         sendBtn.classList.remove('processing');
       }
