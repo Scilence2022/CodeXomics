@@ -83,7 +83,10 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
 
   it('keeps a running panel live while the toolbar hides and restores it', () => {
     const panel = document.getElementById('benchmarkInterface');
-    document.body.insertAdjacentHTML('afterbegin', '<button id="benchmarkBtn"></button><span id="benchmarkRunStatus" hidden></span>');
+    document.body.insertAdjacentHTML(
+      'afterbegin',
+      '<button id="benchmarkBtn"></button><span id="benchmarkRunStatus" hidden></span>'
+    );
     const button = document.getElementById('benchmarkBtn');
     const stop = vi.spyOn(ui, 'stopMainWindowBenchmark');
     ui.setRunState('running');
@@ -110,7 +113,7 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
     expect(document.getElementById('benchmarkInterface')).toBe(panel);
     expect(panel.style.display).toBe('block');
     expect(button.getAttribute('aria-expanded')).toBe('true');
-    expect(panel.querySelector('#benchmarkHeaderStatus').textContent).toContain('1/3');
+    expect(panel.querySelector('#completedTests').textContent).toBe('1/3');
     expect(ui.isRunning).toBe(true);
     expect(stop).not.toHaveBeenCalled();
   });
@@ -130,7 +133,7 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
     expect(element('startBenchmark').textContent).toContain('开始基准测试');
     expect(element('defaultFileDirectory').placeholder).toBe('留空以使用当前工作目录…');
     expect(element('count-automatic_simple').textContent).toBe('（2 项测试）');
-    expect(element('benchmarkHeaderStatus').textContent).toContain('已加载 3 项测试');
+    expect(element('benchmarkHeaderStatus')).toBeNull();
 
     element('testTimeout').value = '15000';
     element('defaultFileDirectory').value = '/tmp/test-data';
@@ -147,7 +150,6 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
     ui.updateMainWindowProgress(0.5, 'automatic_simple');
     ui.updateModelInfo();
     expect(element('pauseBenchmark').textContent).toContain('继续');
-    expect(element('benchmarkHeaderStatus').textContent).toContain('已暂停');
     expect(element('count-automatic_simple').textContent).toBe('（1/2 项测试）');
 
     ui.displayMainWindowResults({
@@ -172,7 +174,6 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
     expect(panel.querySelector('.title-text').textContent).toBe('CodeXomics Benchmark');
     expect(element('pauseBenchmark').textContent).toContain('Resume');
     expect(element('pauseBenchmark').title).toBe('Resume benchmark execution');
-    expect(element('benchmarkHeaderStatus').textContent).toContain('Paused');
     expect(element('currentSuite').textContent).toBe('Automatic Simple Tests');
     expect(element('currentModel').textContent).toBe('gpt-4o');
     expect(element('currentAgentMode').textContent).toBe('Disabled');
@@ -616,9 +617,7 @@ describe('BenchmarkManager startup lifecycle', () => {
       const suiteCount = manager.framework.testSuites.get('automatic_simple').getTestCount();
       expect(suiteCount).toBeGreaterThan(0);
       expect(document.getElementById('count-automatic_simple').textContent).toBe(`(${suiteCount} tests)`);
-      expect(document.getElementById('benchmarkHeaderStatus').textContent).toContain(
-        `${manager.framework.getTotalTestCount()} tests loaded`
-      );
+      expect(document.getElementById('benchmarkHeaderStatus')).toBeNull();
 
       manager.ui.closeBenchmarkInterface();
       expect(document.getElementById('benchmarkInterface')).toBeNull();

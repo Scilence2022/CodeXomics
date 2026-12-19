@@ -597,11 +597,11 @@
   display: inline-block;
   box-sizing: border-box;
   max-width: calc(100% - 16px);
-  padding: 4px 12px;
+  padding: 3px 11px;
   border-radius: 999px;
   background: var(--bg-primary);
   color: var(--text-primary);
-  font: 600 14px/20px system-ui, sans-serif;
+  font: 600 12.5px/18px system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   vertical-align: middle;
   white-space: nowrap;

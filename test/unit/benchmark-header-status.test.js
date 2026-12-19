@@ -1,17 +1,19 @@
 /**
- * Collapsing the benchmark interface hides the progress panel, which is exactly
- * when a long run gets left unattended. These tests cover the digest the header
- * shows in its place: run state, progress, pass/fail tally, elapsed time, and
- * the test currently in flight.
+ * Hiding the benchmark interface via the top banner button hides the progress
+ * panel during long runs. These tests cover the status-bar digest shown in its
+ * place: run state, progress, pass/fail/skip tally, elapsed time, current test
+ * name, and full tooltip.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import '../../src/renderer/modules/BenchmarkUI.js';
 
-describe('collapsed benchmark header status', () => {
+describe('benchmark status bar digest when panel is hidden', () => {
   let ui;
 
   beforeEach(() => {
-    document.body.innerHTML = '<div class="benchmark-header-status" id="benchmarkHeaderStatus"></div>';
+    document.body.innerHTML =
+      '<div id="benchmarkInterface" style="display: none;"></div>' +
+      '<span id="benchmarkRunStatus" role="status" hidden></span>';
 
     ui = Object.create(window.BenchmarkUI.prototype);
     ui.runStats = ui.createEmptyRunStats();
@@ -23,31 +25,35 @@ describe('collapsed benchmark header status', () => {
     vi.restoreAllMocks();
   });
 
-  const status = () => document.getElementById('benchmarkHeaderStatus');
+  const status = () => document.getElementById('benchmarkRunStatus');
+
+  it('stays hidden while idle', () => {
+    ui.updateHeaderStatus();
+    expect(status().hidden).toBe(true);
+  });
+
+  it('stays hidden while the benchmark panel is visible', () => {
+    document.getElementById('benchmarkInterface').style.display = 'block';
+    ui.setRunState('running');
+    expect(status().hidden).toBe(true);
+  });
 
   it('counts a skip as completed without increasing failures', () => {
     ui.setRunState('running');
     ui.updateIndividualTestCount({ status: 'skipped', success: false });
     ui.updateHeaderStatus();
     expect(ui.runStats).toMatchObject({ completed: 1, skipped: 1, passed: 0, failed: 0 });
+    expect(status().hidden).toBe(false);
     expect(status().textContent).toContain('↷ 1');
     const testResults = [{ status: 'skipped', success: false, metrics: {} }];
     expect(ui.extractAllLLMInteractionData({ testSuiteResults: [{ testResults }] }, { failedOnly: true })).toEqual([]);
   });
 
-  it('reports what is loaded before a run starts', () => {
-    ui.updateHeaderStatus();
-
-    expect(status().textContent).toContain('Idle');
-    expect(status().textContent).toContain('40 tests loaded');
-    // No run, no tally — a 0/0 (NaN%) line would be worse than nothing.
-    expect(status().textContent).not.toContain('%');
-  });
-
-  it('shows progress, tally, elapsed time and the test in flight while running', () => {
+  it('shows progress, tally, elapsed time, current test and suite tooltip while running', () => {
     ui.framework.totalTestCount = 24;
     ui.startTime = Date.now() - 121_000;
     ui.setRunState('running');
+    ui.runStats.currentSuite = 'automatic_simple';
     ui.runStats.currentTest = 'navigate_to_gene';
     ui.updateIndividualTestCount({ success: true });
     ui.updateIndividualTestCount({ success: true });
@@ -55,12 +61,16 @@ describe('collapsed benchmark header status', () => {
     ui.updateHeaderStatus();
 
     const text = status().textContent;
+    expect(status().hidden).toBe(false);
+    expect(status().dataset.state).toBe('running');
     expect(text).toContain('Running');
     expect(text).toContain('3/24 (13%)');
-    expect(text).toContain('✅ 2');
-    expect(text).toContain('❌ 1');
+    expect(text).toContain('✓ 2');
+    expect(text).toContain('✗ 1');
     expect(text).toContain('02:01');
-    expect(text).toContain('navigate_to_gene');
+    expect(text).toContain('▶ navigate_to_gene');
+    expect(status().title).toContain('Automatic Simple Tests');
+    expect(status().title).toContain('navigate_to_gene');
   });
 
   it('drops the in-flight test once the run is no longer running', () => {
@@ -87,10 +97,10 @@ describe('collapsed benchmark header status', () => {
 
     expect(status().textContent).toContain('Stopped');
     expect(status().textContent).toContain('1/10 (10%)');
-    expect(status().textContent).toContain('❌ 1');
+    expect(status().textContent).toContain('✗ 1');
   });
 
-  it('escapes the test id rather than injecting it as markup', () => {
+  it('renders the test id as plain text rather than injecting markup', () => {
     ui.framework.totalTestCount = 1;
     ui.setRunState('running');
     ui.runStats.currentTest = '<img src=x onerror=alert(1)>';
@@ -98,17 +108,6 @@ describe('collapsed benchmark header status', () => {
 
     expect(status().querySelector('img')).toBeNull();
     expect(status().textContent).toContain('<img src=x onerror=alert(1)>');
-  });
-
-  it('keeps a quoted test id inside its title attribute', () => {
-    ui.framework.totalTestCount = 1;
-    ui.setRunState('running');
-    ui.runStats.currentTest = 'say "hi" onmouseover=alert(1)';
-    ui.updateHeaderStatus();
-
-    const current = status().querySelector('.status-current');
-    expect(current.getAttribute('title')).toBe('say "hi" onmouseover=alert(1)');
-    expect(current.hasAttribute('onmouseover')).toBe(false);
   });
 
   it('repaints from the progress callback the framework actually drives', () => {
@@ -120,7 +119,7 @@ describe('collapsed benchmark header status', () => {
 
     const text = status().textContent;
     expect(text).toContain('1/4 (25%)');
-    expect(text).toContain('✅ 1');
+    expect(text).toContain('✓ 1');
     expect(text).toContain('load_genome');
   });
 
@@ -131,12 +130,19 @@ describe('collapsed benchmark header status', () => {
     ui.updateHeaderStatus();
 
     expect(status().textContent).toContain('Running');
-    expect(status().textContent).toContain('✅ 1');
+    expect(status().textContent).toContain('✓ 1');
   });
 
-  it('does nothing when the header is not on screen', () => {
+  it('does nothing when the status bar element is not on screen', () => {
     document.body.innerHTML = '';
 
     expect(() => ui.updateHeaderStatus()).not.toThrow();
+  });
+
+  it('omits the upward collapse button from the benchmark interface', () => {
+    const el = ui.createBenchmarkInterface();
+    expect(el.querySelector('.minimize-benchmark-btn')).toBeNull();
+    expect(el.querySelector('#benchmarkHeaderStatus')).toBeNull();
+    expect(el.querySelector('.close-benchmark-btn')).not.toBeNull();
   });
 });
