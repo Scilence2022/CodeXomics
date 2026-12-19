@@ -27,14 +27,21 @@ const REASONING_LEVEL_LABELS = {
 };
 
 class ChatModelSelector {
-  constructor(chatManager = null) {
+  constructor(chatManager = null, options = {}) {
     this.chatManager = chatManager || (typeof window !== 'undefined' ? window.chatManager : null);
+    this.selectId = options.selectId || 'chatModelSelect';
+    this.reasoningSelectId = options.reasoningSelectId === undefined ? 'chatReasoningSelect' : options.reasoningSelectId;
+    this.reasoningPickerId = options.reasoningPickerId === undefined ? 'chatReasoningPicker' : options.reasoningPickerId;
     this.select = null;
     this.reasoningSelect = null;
     this.reasoningPicker = null;
     this.bound = false;
+    this.destroyed = false;
 
     this.handleSettingsChanged = () => this.refresh();
+    this.handleSelectChange = () => this.applySelection();
+    this.handleSelectRefresh = () => this.refresh();
+    this.handleReasoningChange = () => this.applyReasoningLevel();
     this.ready = this.initialize();
   }
 
@@ -68,6 +75,7 @@ class ChatModelSelector {
         console.warn('[ChatModelSelector] Settings initialization failed:', result.reason);
       }
     }
+    if (this.destroyed) return;
     this.refresh();
 
     if (typeof window !== 'undefined') {
@@ -80,21 +88,42 @@ class ChatModelSelector {
   }
 
   bind() {
-    if (this.bound) return;
-    this.select = document.getElementById('chatModelSelect');
+    if (this.bound || this.destroyed) return;
+    this.select = document.getElementById(this.selectId);
     if (!this.select) return;
 
-    this.select.addEventListener('change', () => this.applySelection());
+    this.select.addEventListener('change', this.handleSelectChange);
     // Include any provider models discovered since the last refresh.
-    this.select.addEventListener('mousedown', () => this.refresh());
-    this.select.addEventListener('focus', () => this.refresh());
+    this.select.addEventListener('mousedown', this.handleSelectRefresh);
+    this.select.addEventListener('focus', this.handleSelectRefresh);
 
-    this.reasoningSelect = document.getElementById('chatReasoningSelect');
-    this.reasoningPicker = document.getElementById('chatReasoningPicker');
-    this.reasoningSelect?.addEventListener('change', () => this.applyReasoningLevel());
+    this.reasoningSelect = this.reasoningSelectId ? document.getElementById(this.reasoningSelectId) : null;
+    this.reasoningPicker = this.reasoningPickerId ? document.getElementById(this.reasoningPickerId) : null;
+    this.reasoningSelect?.addEventListener('change', this.handleReasoningChange);
 
     this.bound = true;
     this.select.disabled = false;
+  }
+
+  destroy() {
+    this.destroyed = true;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('chatbox-settingsChanged', this.handleSettingsChanged);
+      window.removeEventListener('llmConfigurationChanged', this.handleSettingsChanged);
+      window.removeEventListener('app-language-changed', this.handleSettingsChanged);
+    }
+    if (this.select) {
+      this.select.removeEventListener('change', this.handleSelectChange);
+      this.select.removeEventListener('mousedown', this.handleSelectRefresh);
+      this.select.removeEventListener('focus', this.handleSelectRefresh);
+    }
+    if (this.reasoningSelect) {
+      this.reasoningSelect.removeEventListener('change', this.handleReasoningChange);
+    }
+    this.select = null;
+    this.reasoningSelect = null;
+    this.reasoningPicker = null;
+    this.bound = false;
   }
 
   /** The persisted ChatBox selection, as `{ provider, model }`. */

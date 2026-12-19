@@ -227,4 +227,34 @@ describe('ChatModelSelector', () => {
 
     expect(selector.select.querySelector('option[value="google::gemini-3.5-flash"]')).not.toBeNull();
   });
+
+  it('supports binding to a custom select element and detaches cleanly on destroy()', async () => {
+    document.body.innerHTML += '<select id="benchmarkModelSelect" disabled></select>';
+    const llmConfigManager = createManager();
+    const chatBoxSettingsManager = createSettings({ chatboxLLMProvider: 'openai', chatboxLLMModel: 'gpt-5.5' });
+    const selector = new ChatModelSelector(
+      { llmConfigManager, chatBoxSettingsManager },
+      { selectId: 'benchmarkModelSelect', reasoningSelectId: null, reasoningPickerId: null }
+    );
+    await selector.ready;
+
+    const benchSelect = document.getElementById('benchmarkModelSelect');
+    expect(selector.select).toBe(benchSelect);
+    expect(benchSelect.disabled).toBe(false);
+    expect(benchSelect.value).toBe('openai::gpt-5.5');
+
+    benchSelect.value = 'anthropic::claude-haiku-4.5';
+    benchSelect.dispatchEvent(new Event('change'));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(chatBoxSettingsManager.values).toMatchObject({
+      chatboxLLMProvider: 'anthropic',
+      chatboxLLMModel: 'claude-haiku-4.5',
+    });
+
+    const refreshSpy = vi.spyOn(selector, 'refresh');
+    selector.destroy();
+    window.dispatchEvent(new CustomEvent('chatbox-settingsChanged'));
+    window.dispatchEvent(new CustomEvent('llmConfigurationChanged'));
+    expect(refreshSpy).not.toHaveBeenCalled();
+  });
 });

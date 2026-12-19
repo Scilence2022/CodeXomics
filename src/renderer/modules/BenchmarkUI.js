@@ -99,6 +99,10 @@ class BenchmarkUI {
         const hide = toggle && existingInterface.style.display !== 'none';
         existingInterface.style.setProperty('display', hide ? 'none' : 'block', 'important');
         button?.setAttribute('aria-expanded', String(!hide));
+        if (!hide) {
+          this.modelSelector?.refresh?.();
+          this.updateModelInfo();
+        }
         this.updateHeaderStatus();
         return; // Exit early - do not create duplicate
       }
@@ -855,6 +859,13 @@ class BenchmarkUI {
                                 <h3 data-i18n-copy>Settings</h3>
                                 <div class="form-group">
                                     <div>
+                                        <label class="field-label" for="benchmarkModelSelect" data-i18n-copy>LLM Model</label>
+                                        <select id="benchmarkModelSelect" disabled>
+                                            <option value="auto::auto" data-i18n-copy>Auto</option>
+                                        </select>
+                                        <small class="field-hint" data-i18n-copy>Synced with the ChatBox model selector</small>
+                                    </div>
+                                    <div>
                                         <label class="field-label" data-i18n-copy>Test Timeout</label>
                                         <select id="testTimeout">
                                             <option value="-1" data-i18n-copy>Use Individual Test Timeouts</option>
@@ -1101,6 +1112,15 @@ class BenchmarkUI {
       document.removeEventListener('keydown', this._testSelectionKeydownHandler);
       this._testSelectionKeydownHandler = null;
     }
+    if (this._modelInfoChangedHandler) {
+      window.removeEventListener('chatbox-settingsChanged', this._modelInfoChangedHandler);
+      window.removeEventListener('llmConfigurationChanged', this._modelInfoChangedHandler);
+      this._modelInfoChangedHandler = null;
+    }
+    if (this.modelSelector) {
+      this.modelSelector.destroy?.();
+      this.modelSelector = null;
+    }
   }
 
   /**
@@ -1149,6 +1169,9 @@ class BenchmarkUI {
 
     // Initialize default directory field
     this.initializeDefaultDirectory();
+
+    // Setup model selector synced with ChatBox
+    this.setupModelSelector();
 
     // Setup Test Selection modal handlers
     this.setupTestSelectionHandlers();
@@ -1219,17 +1242,57 @@ class BenchmarkUI {
   }
 
   /**
+   * Bind the Benchmark model selector to the same ChatBox settings (`chatboxLLMProvider` /
+   * `chatboxLLMModel`) so Benchmark and ChatBox stay in sync in both directions.
+   */
+  setupModelSelector() {
+    if (this.modelSelector) {
+      this.modelSelector.destroy?.();
+      this.modelSelector = null;
+    }
+    if (this._modelInfoChangedHandler) {
+      window.removeEventListener('chatbox-settingsChanged', this._modelInfoChangedHandler);
+      window.removeEventListener('llmConfigurationChanged', this._modelInfoChangedHandler);
+      this._modelInfoChangedHandler = null;
+    }
+
+    const chatManager = this.framework?.chatManager;
+    if (typeof window !== 'undefined' && typeof window.ChatModelSelector === 'function' && chatManager) {
+      this.modelSelector = new window.ChatModelSelector(chatManager, {
+        selectId: 'benchmarkModelSelect',
+        reasoningSelectId: null,
+        reasoningPickerId: null,
+      });
+      this.modelSelector.ready?.then?.(() => {
+        this.syncRunControlButtons();
+        this.updateModelInfo();
+      });
+    }
+
+    this._modelInfoChangedHandler = () => {
+      this.updateModelInfo();
+    };
+    window.addEventListener('chatbox-settingsChanged', this._modelInfoChangedHandler);
+    window.addEventListener('llmConfigurationChanged', this._modelInfoChangedHandler);
+    this.updateModelInfo();
+  }
+
+  /**
    * Sync Start / Pause / Resume / Stop button states with framework & UI state.
    */
   syncRunControlButtons() {
     const startBtn = document.getElementById('startBenchmark');
     const pauseBtn = document.getElementById('pauseBenchmark');
     const stopBtn = document.getElementById('stopBenchmark');
+    const modelSelect = document.getElementById('benchmarkModelSelect');
     const isRunning = Boolean(this.isRunning || this.framework?.isRunning);
     const isPaused = Boolean(this.framework?.isPaused);
 
     if (startBtn) startBtn.disabled = isRunning;
     if (stopBtn) stopBtn.disabled = !isRunning;
+    if (modelSelect && this.modelSelector?.bound) {
+      modelSelect.disabled = isRunning;
+    }
     if (pauseBtn) {
       pauseBtn.disabled = !isRunning;
       const icon = pauseBtn.querySelector('.pause-icon');
