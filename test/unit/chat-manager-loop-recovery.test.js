@@ -944,7 +944,21 @@ describe('ChatManager bounded model-turn recovery', () => {
         ''
       )
     ).toBe(true);
+    expect(
+      manager.isInstructionalRequest(
+        'Find the PCR and Mutagenesis Tutorial Video topic in the Actions reference and show the current Actions workspace information.'
+      )
+    ).toBe(false);
+    expect(
+      manager.requestRequiresToolExecutionAnywhere(
+        'Find the PCR and Mutagenesis Tutorial Video topic in the Actions reference and show the current Actions workspace information.',
+        ''
+      )
+    ).toBe(true);
+    expect(manager.isInstructionalRequest('Open the PCR and Mutagenesis Tutorial Video topic')).toBe(false);
     expect(manager.isInstructionalRequest('Show me a tutorial on opening reports')).toBe(true);
+    expect(manager.isInstructionalRequest('Give me a quick tutorial')).toBe(true);
+    expect(manager.isInstructionalRequest('Tutorial on primer design')).toBe(true);
   });
 
   it('reads a zoom multiplier as magnification rather than repetition', () => {
