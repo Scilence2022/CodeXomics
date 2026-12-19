@@ -429,15 +429,24 @@ class PrimerService {
     if (params.templateSequence) return;
 
     if (params.chromosome) {
+      const chromosomeLength = this._getChromosomeLength(params.chromosome);
+      let start = Math.max(1, this._getPositiveInteger(params.start, 1));
+      let end = this._getPositiveInteger(params.end, chromosomeLength || undefined);
+      if (chromosomeLength) {
+        start = Math.min(start, chromosomeLength);
+        if (end !== undefined) {
+          end = Math.min(chromosomeLength, end);
+        }
+      }
       try {
         const seqData = await this.chatManager.getSequence({
           chromosome: params.chromosome,
-          start: params.start || 1,
-          end: params.end,
+          start,
+          end,
         });
         if (seqData && seqData.sequence) {
           params.templateSequence = seqData.sequence;
-          params.sequenceOffset = params.start || 1;
+          params.sequenceOffset = start;
           return;
         }
       } catch (e) {
@@ -448,14 +457,20 @@ class PrimerService {
     const state = this.chatManager.getCurrentState();
     if (state && state.currentChromosome) {
       const padding = 5000;
-      const seqStart = Math.max(1, (state.viewingRegion?.start || 1) - padding);
-      const seqEnd = (state.viewingRegion?.end || seqStart + 10000) + padding;
+      const chromosomeLength = this._getChromosomeLength(state.currentChromosome);
+      let seqStart = Math.max(1, (state.viewingRegion?.start || 1) - padding);
+      let seqEnd = (state.viewingRegion?.end || seqStart + 10000) + padding;
+      if (chromosomeLength) {
+        seqStart = Math.min(seqStart, chromosomeLength);
+        seqEnd = Math.min(chromosomeLength, seqEnd);
+      }
       const seqData = await this.chatManager.getSequence({
         chromosome: state.currentChromosome,
         start: seqStart,
         end: seqEnd,
       });
       if (seqData && seqData.sequence) {
+        params.chromosome = state.currentChromosome;
         params.templateSequence = seqData.sequence;
         params.sequenceOffset = seqStart;
         return;

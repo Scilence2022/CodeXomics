@@ -176,3 +176,73 @@ describe('ChatBox primer listing', () => {
     });
   });
 });
+
+describe('ChatBox primer binding site search', () => {
+  function setupStrictBindingSearch() {
+    const { chromosome, geneStart, geneEnd, app } = setup();
+    const chromosomeLength = app.currentSequence[chromosome].length;
+    const chat = {
+      app,
+      getCurrentState: vi.fn(() => ({
+        currentChromosome: chromosome,
+        viewingRegion: { start: 1, end: chromosomeLength },
+      })),
+      getSequence: vi.fn(async ({ chromosome: chr, start, end }) => {
+        const sequence = app.currentSequence[chr].slice(start - 1, end);
+        if (typeof sequence !== 'string' || sequence.length !== end - start + 1) {
+          throw new Error('Sequence retrieval did not cover the requested range');
+        }
+        return { chromosome: chr, start, end, sequence, length: sequence.length };
+      }),
+    };
+    return { chromosome, chromosomeLength, geneStart, geneEnd, app, chat, service: new PrimerService(app, chat) };
+  }
+
+  it('clamps auto-padded viewport coordinates to chromosome length on small sequences', async () => {
+    const { chromosome, chromosomeLength, geneStart, app, chat, service } = setupStrictBindingSearch();
+    const primerSeq = app.currentSequence[chromosome].slice(geneStart - 1, geneStart - 1 + 20);
+
+    const result = await service.findPrimerBindingSites({
+      sequence: primerSeq,
+      maxMismatches: 0,
+    });
+
+    expect(chat.getSequence).toHaveBeenCalledWith({
+      chromosome,
+      start: 1,
+      end: chromosomeLength,
+    });
+    expect(result.sites.length).toBeGreaterThanOrEqual(1);
+    expect(result.sites[0]).toMatchObject({
+      chromosome,
+      start: geneStart,
+      end: geneStart + 19,
+      strand: '+',
+    });
+  });
+
+  it('defaults end to full chromosome length and clamps explicit end when chromosome is provided', async () => {
+    const { chromosome, chromosomeLength, geneStart, app, chat, service } = setupStrictBindingSearch();
+    const primerSeq = app.currentSequence[chromosome].slice(geneStart - 1, geneStart - 1 + 20);
+
+    await service.findPrimerBindingSites({ sequence: primerSeq, chromosome, maxMismatches: 0 });
+    expect(chat.getSequence).toHaveBeenLastCalledWith({
+      chromosome,
+      start: 1,
+      end: chromosomeLength,
+    });
+
+    await service.findPrimerBindingSites({
+      sequence: primerSeq,
+      chromosome,
+      start: 1,
+      end: chromosomeLength + 5000,
+      maxMismatches: 0,
+    });
+    expect(chat.getSequence).toHaveBeenLastCalledWith({
+      chromosome,
+      start: 1,
+      end: chromosomeLength,
+    });
+  });
+});
