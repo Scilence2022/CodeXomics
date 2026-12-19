@@ -167,13 +167,25 @@ describe('Genome workspace window transitions', () => {
     const send = host.webContents.send;
 
     expect(hosts.toggleDevToolsForHost(host)).toMatchObject({ handled: true, windowId: 'second', devToolsOpen: true });
-    expect(send).toHaveBeenLastCalledWith('workspace-devtools:state-updated', { devToolsOpen: true });
+    expect(send).toHaveBeenLastCalledWith('workspace-devtools:state-updated', {
+      devToolsOpen: true,
+      devToolsErrorCount: 0,
+    });
     first.show();
-    expect(send).toHaveBeenLastCalledWith('window-tabs-updated', expect.objectContaining({ devToolsOpen: false }));
+    expect(send).toHaveBeenLastCalledWith(
+      'window-tabs-updated',
+      expect.objectContaining({ devToolsOpen: false, devToolsErrorCount: 0 })
+    );
     second.show();
-    expect(send).toHaveBeenLastCalledWith('window-tabs-updated', expect.objectContaining({ devToolsOpen: true }));
+    expect(send).toHaveBeenLastCalledWith(
+      'window-tabs-updated',
+      expect.objectContaining({ devToolsOpen: true, devToolsErrorCount: 0 })
+    );
     expect(hosts.toggleDevToolsForHost(host)).toMatchObject({ handled: true, windowId: 'second', devToolsOpen: false });
-    expect(send).toHaveBeenLastCalledWith('workspace-devtools:state-updated', { devToolsOpen: false });
+    expect(send).toHaveBeenLastCalledWith('workspace-devtools:state-updated', {
+      devToolsOpen: false,
+      devToolsErrorCount: 0,
+    });
   });
 
   it('waits only for the new renderer and releases its readiness listener', async () => {

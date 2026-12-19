@@ -434,12 +434,20 @@ function isActiveDevToolsOpen(workspace) {
   );
 }
 
+function getActiveDevToolsErrorCount(workspace) {
+  if (!workspace) return 0;
+  const activeHandle = viewHandles.get(workspace.activeViewId);
+  if (!activeHandle || activeHandle.isDestroyed()) return 0;
+  return activeHandle.errorCount || 0;
+}
+
 function notifyHostDevToolsState(workspaceOrId) {
   const workspace =
     typeof workspaceOrId === 'string' ? workspaces.get(workspaceOrId) : workspaceOrId;
   if (!workspace || !isUsableWindow(workspace.window)) return;
   workspace.window.webContents.send('workspace-devtools:state-updated', {
     devToolsOpen: isActiveDevToolsOpen(workspace),
+    devToolsErrorCount: getActiveDevToolsErrorCount(workspace),
   });
 }
 
@@ -460,6 +468,7 @@ function sendHostSnapshot(handle, snapshot) {
         chatDetached: !!workspace.chatDetached,
         chatWidth: workspace.chatWidth || CHAT_DEFAULT_WIDTH,
         devToolsOpen: isActiveDevToolsOpen(workspace),
+        devToolsErrorCount: getActiveDevToolsErrorCount(workspace),
       }
     : snapshot;
   hostWindow.webContents.send('window-tabs-updated', enriched);
@@ -1270,6 +1279,7 @@ function toggleDevToolsForHost(hostWindow) {
       handled: true,
       windowId: activeHandle.windowId,
       devToolsOpen: isActiveDevToolsOpen(workspace),
+      devToolsErrorCount: getActiveDevToolsErrorCount(workspace),
     };
   } catch (error) {
     activeHandle.isDevToolsPanelOpen = false;
@@ -1388,11 +1398,40 @@ class GenomeViewHandle extends EventEmitter {
     this.__isGenomeViewHandle = true;
     this.isDevToolsPanelOpen = false;
     this.devToolsView = null;
+    this.errorCount = 0;
     attachDevToolsView(this);
     attachWorkspaceToggleShortcuts(this.webContents, () => getWorkspaceForHandle(this));
 
     this.webContents.once('destroyed', () => {
       this.emit('closed');
+    });
+    this.webContents.on('console-message', (eventOrDetails, legacyLevel) => {
+      const level =
+        eventOrDetails && typeof eventOrDetails === 'object' && 'level' in eventOrDetails
+          ? eventOrDetails.level
+          : legacyLevel;
+      if (level !== 'error' && level !== 3) return;
+      this.errorCount += 1;
+      const workspace = getWorkspaceForHandle(this);
+      if (workspace && workspace.activeViewId === this.windowId) {
+        notifyHostDevToolsState(workspace);
+      }
+    });
+    this.webContents.on('did-start-navigation', (eventOrDetails, _url, isInPlace, isMainFrame) => {
+      const mainFrame =
+        eventOrDetails && typeof eventOrDetails === 'object' && 'isMainFrame' in eventOrDetails
+          ? eventOrDetails.isMainFrame
+          : isMainFrame !== false;
+      const sameDocument =
+        eventOrDetails && typeof eventOrDetails === 'object' && 'isSameDocument' in eventOrDetails
+          ? eventOrDetails.isSameDocument
+          : !!isInPlace;
+      if (!mainFrame || sameDocument || this.errorCount === 0) return;
+      this.errorCount = 0;
+      const workspace = getWorkspaceForHandle(this);
+      if (workspace && workspace.activeViewId === this.windowId) {
+        notifyHostDevToolsState(workspace);
+      }
     });
     this.webContents.on('devtools-opened', () => {
       this.isDevToolsPanelOpen = true;
@@ -1776,6 +1815,7 @@ function selectReplacementView(workspace, preferredWindowId) {
     workspace.activeViewId = null;
     workspace.window.__codexomicsActiveGenomeViewId = null;
     layoutWorkspace(workspace);
+    notifyHostDevToolsState(workspace);
   }
 }
 
