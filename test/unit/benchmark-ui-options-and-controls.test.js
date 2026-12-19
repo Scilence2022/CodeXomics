@@ -598,6 +598,125 @@ describe('LLMBenchmarkFramework execution controls, manual evaluation, and expor
     const src = fs.readFileSync(path.join(process.cwd(), 'src/renderer/modules/BenchmarkManager.js'), 'utf8');
     expect(src).toContain("'ManualComplexSuite'");
   });
+
+  it('syncs the Benchmark model selector bidirectionally with ChatBox settings and locks while running', async () => {
+    document.body.innerHTML = '';
+    vi.spyOn(window, 'alert').mockImplementation(() => {});
+
+    const ChatModelSelectorSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/renderer/modules/ChatModelSelector.js'),
+      'utf8'
+    );
+    const prevChatModelSelector = window.ChatModelSelector;
+    new Function(ChatModelSelectorSrc)();
+
+    const settingsValues = {
+      chatboxModelType: 'auto',
+      chatboxLLMProvider: 'openai',
+      chatboxLLMModel: 'gpt-4o',
+    };
+    const chatBoxSettingsManager = {
+      getSetting: (key, fallback) => (key in settingsValues ? settingsValues[key] : fallback),
+      setSetting: vi.fn(async (key, value) => {
+        settingsValues[key] = value;
+        window.dispatchEvent(new CustomEvent('chatbox-settingsChanged', { detail: { ...settingsValues } }));
+      }),
+    };
+    const llmConfigManager = {
+      isConfigured: () => true,
+      providers: {
+        openai: { name: 'OpenAI', enabled: true, model: 'gpt-4o', availableModels: ['gpt-4o', 'gpt-4.1'] },
+        anthropic: {
+          name: 'Anthropic',
+          enabled: true,
+          model: 'claude-sonnet-4-6',
+          availableModels: ['claude-sonnet-4-6'],
+        },
+      },
+      getTemperature: () => 0.3,
+      getRequestModelSelection: (_type, opts = {}) => {
+        const providerKey = opts.providerOverride && opts.providerOverride !== 'auto' ? opts.providerOverride : 'openai';
+        const model =
+          opts.modelOverride && opts.modelOverride !== 'auto'
+            ? opts.modelOverride
+            : llmConfigManager.providers[providerKey].model;
+        return { providerKey, model };
+      },
+    };
+    const syncedChatManager = {
+      ...createMockChatManager(),
+      llmConfigManager,
+      chatBoxSettingsManager,
+      getChatboxModelSelection: () =>
+        llmConfigManager.getRequestModelSelection('task', {
+          modelType: chatBoxSettingsManager.getSetting('chatboxModelType', 'auto'),
+          providerOverride: chatBoxSettingsManager.getSetting('chatboxLLMProvider', 'auto'),
+          modelOverride: chatBoxSettingsManager.getSetting('chatboxLLMModel', 'auto'),
+        }),
+    };
+
+    const testFramework = new window.LLMBenchmarkFramework(syncedChatManager);
+    const testUi = new window.BenchmarkUI(testFramework);
+    try {
+      testUi.showBenchmarkInterface();
+      await testUi.modelSelector.ready;
+
+      const select = document.getElementById('benchmarkModelSelect');
+      expect(select).not.toBeNull();
+      expect(select.disabled).toBe(false);
+      expect(select.value).toBe('openai::gpt-4o');
+      expect(document.getElementById('currentProvider').textContent).toBe('OpenAI');
+      expect(document.getElementById('currentModel').textContent).toBe('gpt-4o');
+
+      // Selecting a model in Benchmark writes the shared ChatBox settings and updates model info.
+      select.value = 'anthropic::claude-sonnet-4-6';
+      select.dispatchEvent(new Event('change'));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(settingsValues.chatboxLLMProvider).toBe('anthropic');
+      expect(settingsValues.chatboxLLMModel).toBe('claude-sonnet-4-6');
+      expect(document.getElementById('currentProvider').textContent).toBe('Anthropic');
+      expect(document.getElementById('currentModel').textContent).toBe('claude-sonnet-4-6');
+
+      // External ChatBox change updates Benchmark's dropdown and progress display.
+      settingsValues.chatboxLLMProvider = 'openai';
+      settingsValues.chatboxLLMModel = 'gpt-4.1';
+      window.dispatchEvent(new CustomEvent('chatbox-settingsChanged', { detail: { ...settingsValues } }));
+      expect(select.value).toBe('openai::gpt-4.1');
+      expect(document.getElementById('currentProvider').textContent).toBe('OpenAI');
+      expect(document.getElementById('currentModel').textContent).toBe('gpt-4.1');
+
+      // Selector locks while running and unlocks after stopping.
+      testUi.isRunning = true;
+      testUi.syncRunControlButtons();
+      expect(select.disabled).toBe(true);
+      testUi.isRunning = false;
+      testUi.syncRunControlButtons();
+      expect(select.disabled).toBe(false);
+
+      // Closing destroys the model selector cleanly.
+      const destroySpy = vi.spyOn(testUi.modelSelector, 'destroy');
+      testUi.closeBenchmarkInterface();
+      expect(destroySpy).toHaveBeenCalledTimes(1);
+      expect(testUi.modelSelector).toBeNull();
+    } finally {
+      testUi.closeBenchmarkInterface();
+      if (prevChatModelSelector === undefined) {
+        delete window.ChatModelSelector;
+      } else {
+        window.ChatModelSelector = prevChatModelSelector;
+      }
+      document.body.innerHTML = '';
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('syncs workspace-chat:config-changed updates in the genome renderer window', () => {
+    const src = fs.readFileSync(path.join(process.cwd(), 'src/renderer/renderer-modular.js'), 'utf8');
+    expect(src).toContain("ipcRenderer.on('workspace-chat:config-changed'");
+    expect(src).toContain('this.configManager?.loadConfig');
+    expect(src).toContain('llmConfig?.loadConfiguration');
+    expect(src).toContain('chatBoxSettingsManager?.loadSettings');
+  });
 });
 
 describe('BenchmarkManager startup lifecycle', () => {
