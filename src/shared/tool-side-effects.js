@@ -42,6 +42,6 @@ function isReadOnlyToolCall(name, parameters) {
   return isReadOnlyToolName(name);
 }
 
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { isReadOnlyToolName, isReadOnlyToolCall, MUTATING_TOOL_PATTERN, READ_ONLY_TOOL_PREFIXES };
-}
+const toolSideEffects = { isReadOnlyToolName, isReadOnlyToolCall, MUTATING_TOOL_PATTERN, READ_ONLY_TOOL_PREFIXES };
+if (typeof window !== 'undefined') window.ToolSideEffects = toolSideEffects;
+if (typeof module !== 'undefined' && module.exports) module.exports = toolSideEffects;

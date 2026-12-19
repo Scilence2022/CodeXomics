@@ -4068,6 +4068,7 @@ class ChatManager {
       let taskCompleted = false;
       const successfulToolExecutionCounts = new Map(); // Track successful tool instances within this user request
       const toolExecutionState = this.createToolExecutionState(message);
+      const modelIntentCache = new Map();
       const toolReferenceResults = [];
       let lastSuccessfulResults = [];
       let lastSuccessfulTools = [];
@@ -4168,7 +4169,17 @@ class ChatManager {
           if (ownsStream()) this.endStreamingResponse();
         }
         this.throwIfConversationAborted(requestAbortController);
-        const responseAnalysis = this.analyzeLLMResponse(response, message);
+        const review = chatModules.ToolCallReview;
+        const analyzed = review.analyzeProviderResponse(this, response, message);
+        const modelIntent = analyzed
+          ? await review.getModelIntent(this, ChatRequestLanguage, message, analyzed, {
+              selection: modelSelection,
+              signal: requestAbortController.signal,
+              cache: modelIntentCache,
+            })
+          : null;
+        this.throwIfConversationAborted(requestAbortController);
+        const responseAnalysis = this.analyzeLLMResponse(response, message, { analyzed, modelIntent });
         const responseText = responseAnalysis.text;
 
         // Logged as a single object: the console call is a no-op unless debug
@@ -4269,6 +4280,44 @@ class ChatManager {
           toolExecutionState
         );
         const pendingToolExecutionQueue = pendingExecution.pendingTools;
+        if (pendingToolExecutionQueue.some(tool => tool.requiresIntentApproval)) {
+          let approvalTargetsResolved = true;
+          for (const tool of pendingToolExecutionQueue.filter(item => item.requiresIntentApproval)) {
+            if (!this.toolParametersContainReferences(tool.parameters)) continue;
+            try {
+              tool.parameters = this.resolveToolParameterReferences(tool.parameters, toolReferenceResults);
+              if (this.toolParametersContainReferences(tool.parameters)) approvalTargetsResolved = false;
+            } catch {
+              approvalTargetsResolved = false;
+            }
+          }
+          const approved =
+            approvalTargetsResolved &&
+            (await this.reviewChatToolApproval(pendingToolExecutionQueue, requestAbortController.signal));
+          this.throwIfConversationAborted(requestAbortController);
+          if (!approved) {
+            for (const tool of pendingToolExecutionQueue) {
+              this.updateToolExecutionStateRecord(toolExecutionState, tool.executionId, {
+                status: 'cancelled',
+                reason: approvalTargetsResolved
+                  ? 'User did not approve the proposed actions'
+                  : 'Action parameters were unresolved before approval',
+                completedRound: currentRound,
+              });
+            }
+            taskCompleted = true;
+            toolExecutionState.terminationReason = approvalTargetsResolved
+              ? 'action approval declined'
+              : 'action target unresolved before approval';
+            finalResponse = approvalTargetsResolved
+              ? chatToolStatus('toolApprovalDeclined', 'Approval was not given. These actions were not run.')
+              : chatToolStatus(
+                  'toolApprovalUnresolved',
+                  'The proposed actions depend on unfinished results, so their targets could not be shown for approval. No pending action ran. Retrieve the needed results first, then request the change.'
+                );
+            break;
+          }
+        }
         const toolsToExecute = pendingToolExecutionQueue.slice();
         const duplicateSuppressedToolCount = pendingExecution.suppressedTools.length;
         const policyBlockedToolCount = pendingExecution.policyBlockedTools.length;
@@ -4523,7 +4572,13 @@ class ChatManager {
             }
 
             // Use Smart Executor if available and enabled
-            if (this.smartExecutor && this.isSmartExecutionEnabled && !hasToolParameterReferences) {
+            if (
+              this.smartExecutor &&
+              this.isSmartExecutionEnabled &&
+              !hasToolParameterReferences &&
+              this.chatBoxSettingsManager?.getSetting('toolPermissionMode', 'risk') !== 'read_only' &&
+              !toolsToExecute.some(tool => tool.requiresIntentApproval)
+            ) {
               console.log('🚀 Using Smart Executor for optimized execution');
               const smartToolsToExecute = pendingToolExecutionQueue.splice(0, pendingToolExecutionQueue.length);
               const smartResult = await this.smartExecutor.smartExecute(message, smartToolsToExecute, {
@@ -5824,8 +5879,8 @@ class ChatManager {
     return chatModules.ToolCallReview.isInstructionalRequest(ChatRequestLanguage, message);
   }
 
-  analyzeLLMResponse(response, originalMessage) {
-    return chatModules.ToolCallReview.analyzeLLMResponse(this, ChatRequestLanguage, response, originalMessage);
+  analyzeLLMResponse(response, originalMessage, options) {
+    return chatModules.ToolCallReview.analyzeLLMResponse(this, ChatRequestLanguage, response, originalMessage, options);
   }
 
   expandAdvertisedToolsForRejectedCalls(responseAnalysis, toolExecutionState) {
@@ -5838,6 +5893,18 @@ class ChatManager {
 
   shouldRecoverBeforeToolExecution(responseAnalysis) {
     return chatModules.ToolCallReview.shouldRecoverBeforeToolExecution(responseAnalysis);
+  }
+
+  reviewChatToolApproval(tools, signal) {
+    return chatModules.ToolCallReview.reviewApproval(tools, signal);
+  }
+
+  getChatToolPermission(tool) {
+    return chatModules.ToolCallReview.getToolPermission(this, tool);
+  }
+
+  getReadOnlyToolBlockMessage() {
+    return chatToolStatus('toolPermissionReadOnly', 'ChatBox is in Read only mode. This change was not run.');
   }
 
   isReadOnlyToolForInformationalRequest(toolName, parameters) {

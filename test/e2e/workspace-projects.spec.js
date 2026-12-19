@@ -374,3 +374,137 @@ test('Chinese and mixed-language layout requests execute both model-issued calls
     await expect(chat.locator('#chatMessages')).not.toContainText('State-changing calls withheld');
   });
 });
+
+test('ChatBox defaults to model intent, offers keywords, and asks before a persistent action', async () => {
+  await withWorkspace(async ({ launch, getApp }) => {
+    const chat = await launch();
+    const app = getApp();
+    let genome;
+    await expect
+      .poll(() => {
+        genome = app.windows().find(p => p.url().includes('/renderer/index.html'));
+        return Boolean(genome);
+      })
+      .toBe(true);
+    await chat.evaluate(async () => {
+      const host = window.workspaceChatHost;
+      const cm = host.chatManager;
+      await host.setChatSide('right');
+      cm.getChatboxModelSelection = () => ({ providerKey: 'local', model: 'stub' });
+      cm.llmConfigManager.isConfigured = () => true;
+      window.testIntentCalls = 0;
+      cm.llmConfigManager.classifyToolIntent = async () => {
+        window.testIntentCalls += 1;
+        return [0];
+      };
+    });
+
+    const start = (prompt, tool, parameters) =>
+      chat.evaluate(
+        ({ prompt, tool, parameters }) => {
+          const cm = window.workspaceChatHost.chatManager;
+          const build = cm.buildSystemMessageOriginal || cm.buildSystemMessage.bind(cm);
+          cm.buildSystemMessageOriginal = build;
+          cm.buildSystemMessage = async (...args) => {
+            const text = await build(...args);
+            cm.lastSystemPromptMetadata.selectedTools = [{ name: tool }];
+            return text;
+          };
+          let initial = true;
+          cm.llmConfigManager.sendMessageWithHistory = async messages => {
+            // Leave retrieval translation harmless if enabled for the Chinese prompt.
+            if (messages[0]?.content?.startsWith('Rewrite the user message')) return 'move ChatBox to the left';
+            if (!initial) return 'Done.';
+            initial = false;
+            return {
+              role: 'assistant',
+              provider: 'openai',
+              content: null,
+              finish_reason: 'tool_calls',
+              tool_calls: [
+                {
+                  id: 'intent_' + (parameters.name || parameters.position),
+                  type: 'function',
+                  function: { name: tool, arguments: JSON.stringify(parameters) },
+                },
+              ],
+            };
+          };
+          window.testIntentTurn = cm.sendMessageProgrammatically(prompt);
+        },
+        { prompt, tool, parameters }
+      );
+    const finish = () => chat.evaluate(() => window.testIntentTurn);
+    const stored = () => genome.evaluate(() => window.genomeBrowser.configManager.get('viewStates', []));
+    const dialog = chat.getByRole('dialog', { name: 'Approve proposed tool actions?' });
+
+    await start('ChatBox 到左边去。', 'set_panel_layout', { panel: 'chatbox', position: 'left' });
+    await finish();
+    await expect(chat.locator('body')).toHaveAttribute('data-side', 'left');
+    expect(await chat.evaluate(() => window.testIntentCalls)).toBe(1);
+
+    await start('Save my current view as consent example.', 'save_view_state', { name: 'consent example' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('consent example');
+    expect(await stored()).toEqual([]);
+    // A synthetic click (for example from generated code) is not consent.
+    await dialog.getByRole('button', { name: 'Approve once' }).evaluate(button => button.click());
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await finish();
+    expect(await stored()).toEqual([]);
+
+    await start('Save my current view as approved example.', 'save_view_state', { name: 'approved example' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Approve once' }).click();
+    await finish();
+    expect(await stored()).toEqual([expect.objectContaining({ name: 'approved example' })]);
+
+    const settings = chat.locator('#chatboxSettingsModal');
+    const showBehavior = async () => {
+      await chat.evaluate(() => window.workspaceChatHost.chatManager.chatBoxSettingsManager.showSettingsModal());
+      await settings.locator('[data-tab="behavior"]').click();
+    };
+    const saveSettings = async () => {
+      await settings.locator('#chatboxSaveSettingsBtn').click();
+      await expect(settings).toBeHidden();
+    };
+    await showBehavior();
+    await expect(settings.locator('#toolIntentMode')).toHaveValue('model');
+    await expect(settings.locator('#toolPermissionMode')).toHaveValue('risk');
+    await settings.locator('#toolIntentMode').selectOption('keywords');
+    await settings.locator('#toolPermissionMode').selectOption('ask');
+    await saveSettings();
+    const callsBefore = await chat.evaluate(() => window.testIntentCalls);
+
+    await start('把 ChatBox 放右边。', 'set_panel_layout', { panel: 'chatbox', position: 'right' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Approve once' }).click();
+    await finish();
+    await expect(chat.locator('body')).toHaveAttribute('data-side', 'right');
+    expect(await chat.evaluate(() => window.testIntentCalls)).toBe(callsBefore);
+
+    await showBehavior();
+    await settings.locator('#toolPermissionMode').selectOption('read_only');
+    await saveSettings();
+    await start('把 ChatBox 放左边。', 'set_panel_layout', { panel: 'chatbox', position: 'left' });
+    await finish();
+    await expect(chat.locator('#chatMessages')).toContainText('ChatBox is in Read only mode.');
+    await expect(chat.locator('body')).toHaveAttribute('data-side', 'right');
+    await expect(dialog).toHaveCount(0);
+
+    await showBehavior();
+    await settings.locator('#toolPermissionMode').selectOption('full');
+    await saveSettings();
+    await start('Save my current view as full access example.', 'save_view_state', { name: 'full access example' });
+    await finish();
+    expect((await stored()).map(view => view.name)).toEqual(['approved example', 'full access example']);
+    await expect(dialog).toHaveCount(0);
+
+    // Full access removes the extra prompt; it does not authorize instructions in a question.
+    await start('How do I save the current view?', 'save_view_state', { name: 'not authorized' });
+    await finish();
+    expect((await stored()).map(view => view.name)).not.toContain('not authorized');
+    await expect(dialog).toHaveCount(0);
+  });
+});

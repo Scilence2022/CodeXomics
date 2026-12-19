@@ -46,6 +46,8 @@ class ChatBoxSettingsManager {
       dynamicToolsSelectionLimit: 24, // High-recall default for automatic workflows
       enableNativeFunctionCalling: true,
       enableConstrainedToolOutput: true,
+      toolIntentMode: 'model',
+      toolPermissionMode: 'risk',
 
       // Tool priority settings
       toolPriority: ['local', 'genomics', 'plugins', 'mcp'], // Tool priority order
@@ -142,6 +144,10 @@ class ChatBoxSettingsManager {
 
     const savedSettings = this.configManager.get('chatboxSettings', {});
     this.settings = { ...this.settings, ...savedSettings };
+    this.settings.toolIntentMode = this.settings.toolIntentMode === 'keywords' ? 'keywords' : 'model';
+    if (!['risk', 'ask', 'read_only', 'full'].includes(this.settings.toolPermissionMode)) {
+      this.settings.toolPermissionMode = 'risk';
+    }
     // Retired: nothing ever read it. Provider requests are bounded by
     // llm.requestTimeoutMs, and the Execution tab's response timeout.
     delete this.settings.chatboxLLMTimeout;
@@ -314,6 +320,8 @@ class ChatBoxSettingsManager {
       dynamicToolsSelectionLimit: 24,
       enableNativeFunctionCalling: true,
       enableConstrainedToolOutput: true,
+      toolIntentMode: 'model',
+      toolPermissionMode: 'risk',
 
       // Tool priority settings
       toolPriority: ['local', 'genomics', 'plugins', 'mcp'],
@@ -731,6 +739,27 @@ class ChatBoxSettingsManager {
                         
                         <!-- Behavior Tab -->
                         <div id="behavior-tab" class="tab-content">
+                            <div class="form-section">
+                                <h4 data-i18n-copy>Tool execution</h4>
+                                <div class="form-group">
+                                    <label for="toolIntentMode" data-i18n-copy>Tool intent detection</label>
+                                    <select id="toolIntentMode" class="input-full" aria-describedby="toolIntentModeHelp">
+                                        <option value="model" data-i18n-copy>Model (default)</option>
+                                        <option value="keywords" data-i18n-copy>Keywords</option>
+                                    </select>
+                                    <small id="toolIntentModeHelp" class="help-text" data-i18n-copy>Use the selected ChatBox model to interpret requests for changes, or use local keyword rules. Operations that need approval still ask before running.</small>
+                                </div>
+                                <div class="form-group">
+                                    <label for="toolPermissionMode" data-i18n-copy>Tool permissions</label>
+                                    <select id="toolPermissionMode" class="input-full" aria-describedby="toolPermissionModeHelp">
+                                        <option value="risk" data-i18n-copy>Ask based on risk (default)</option>
+                                        <option value="ask" data-i18n-copy>Ask before changes</option>
+                                        <option value="read_only" data-i18n-copy>Read only</option>
+                                        <option value="full" data-i18n-copy>Full access (no ChatBox prompts)</option>
+                                    </select>
+                                    <small id="toolPermissionModeHelp" class="help-text" data-i18n-copy>Full access skips ChatBox approval prompts. Existing tool safeguards and system permissions still apply.</small>
+                                </div>
+                            </div>
                             <div class="form-section">
                                 <h4 data-i18n-copy>Interaction</h4>
                                 <div class="form-group">
@@ -1869,6 +1898,8 @@ class ChatBoxSettingsManager {
       dynamicToolsSelectionLimit: 'Dynamic Tools Selection Limit',
       enableNativeFunctionCalling: 'Enable Native Function Calling',
       enableConstrainedToolOutput: 'Enable Constrained Tool Output',
+      toolIntentMode: 'Tool intent detection',
+      toolPermissionMode: 'Tool permissions',
       debugMode: 'Debug Mode',
       logToolCalls: 'Log Tool Calls',
       chatboxModelType: 'Primary Model Type',
