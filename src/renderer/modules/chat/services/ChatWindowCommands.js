@@ -787,6 +787,55 @@ class ChatWindowCommands {
     };
   }
 
+  /** Set a specific panel position, rather than toggling an unknown current layout. */
+  static async setPanelLayout(chat, { panel, position, __executionContext: context } = {}) {
+    if (!['sidebar', 'chatbox', 'sequence_track'].includes(panel)) {
+      return { success: false, error: 'Choose sidebar, chatbox, or sequence_track.' };
+    }
+    const positions = panel === 'sequence_track' ? ['right', 'bottom'] : ['left', 'right'];
+    if (!positions.includes(position)) {
+      return { success: false, error: `Choose ${positions.join(' or ')} for ${panel}.` };
+    }
+    try {
+      context?.signal?.throwIfAborted();
+      let actual;
+      const ui = chat.app?.uiManager || window.genomeBrowser?.uiManager;
+      if (panel === 'sidebar') {
+        actual = ui?.setSidebarSide?.(position);
+      } else if (panel === 'sequence_track') {
+        actual = await ui?.setSequencePanelDock?.(position);
+      } else if (chat.isWorkspaceChatMode?.() || chat.isEmbeddedWorkspaceGenomeView?.()) {
+        const result = await window.ipcRenderer.invoke('workspace-chat:set-side', position, { dock: true });
+        if (!result?.success) return { success: false, error: result?.error || 'Workspace ChatBox is unavailable.' };
+        if (!result.chatDetached) {
+          actual = result.chatSide;
+          if (actual === position) await chat.configManager?.set('chat.dockSide', position);
+        }
+      } else {
+        const container = document.getElementById('chatDockContainer');
+        const panelElement = document.getElementById('llmChatPanel');
+        if (container && panelElement && document.getElementById('chatDockSplitter')) {
+          if (panelElement.classList.contains('docked')) {
+            if (container.dataset.side !== position) {
+              window.ChatPanelLayout.applyDockSide(chat, container, position);
+              chat.notifyDockLayoutChanged('dock side');
+            }
+          } else {
+            const visible = panelElement.style.display !== 'none';
+            chat.dockChat(position);
+            if (!visible) chat.setChatVisibility(false);
+          }
+          if (panelElement.classList.contains('docked')) actual = container.dataset.side;
+        }
+      }
+      if (actual !== position) return { success: false, error: `${panel} did not reach position ${position}.` };
+      return { success: true, panel, position: actual, message: `Set ${panel} position to ${actual}.` };
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      return { success: false, error: error.message };
+    }
+  }
+
   /**
    * Dock, float, or toggle the ChatBox layout.
    */

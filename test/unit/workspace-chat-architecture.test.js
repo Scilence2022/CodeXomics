@@ -264,6 +264,31 @@ describe('Workspace ChatBox docking in workspace-host-manager', () => {
     expect(second.view.bounds).toMatchObject({ x: 0, width: 920 });
   });
 
+  it('redocks the same native ChatBox on the requested edge without changing hidden state', () => {
+    const { hosts } = createWorkspaceHostHarness();
+    const genome = hosts.createGenomeView({ windowId: 'win_1', activate: true });
+    const workspace = hosts.getWorkspaceForWindowId('win_1');
+    hosts.setWorkspaceChatVisible(workspace, true, { width: 420 });
+    const { chatView } = workspace;
+    expect(hosts.setWorkspaceChatDetached(workspace, true, { focus: false }).chatDetached).toBe(true);
+    expect(hosts.setWorkspaceChatSide(workspace, 'left', { dock: true })).toEqual({
+      success: true,
+      chatSide: 'left',
+      chatDetached: false,
+    });
+    expect(workspace.chatView).toBe(chatView);
+    expect(workspace.chatVisible).toBe(true);
+    expect(chatView.bounds.x).toBe(0);
+    expect(genome.view.bounds.x).toBe(420);
+    hosts.setWorkspaceChatVisible(workspace, false);
+    expect(hosts.setWorkspaceChatSide(workspace, 'right', { dock: true })).toMatchObject({
+      success: true,
+      chatSide: 'right',
+      chatDetached: false,
+    });
+    expect(workspace.chatVisible).toBe(false);
+  });
+
   it('docks a shared ChatBox sidebar beside genome views and persists it across tab switches', () => {
     const { hosts } = createWorkspaceHostHarness();
     const v1 = hosts.createGenomeView({ windowId: 'win_1', activate: true });

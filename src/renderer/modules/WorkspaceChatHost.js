@@ -1218,6 +1218,10 @@ class WorkspaceChatHost {
       if (state && typeof state.chatDetached === 'boolean') {
         this.updateDetachButton(state.chatDetached);
       }
+      if (['left', 'right'].includes(state?.chatSide)) {
+        document.body.dataset.side = state.chatSide;
+        window.ChatPanelLayout.updateSideButton(state.chatSide === 'left');
+      }
     });
 
     this.ipc.on('workspace-chat:sessions:changed', (_event, id) => {

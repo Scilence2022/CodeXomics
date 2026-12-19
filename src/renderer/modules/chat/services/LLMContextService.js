@@ -1995,6 +1995,7 @@ Circular genome plots:
 Workspace UI Actions (shared with the Command Palette):
   - list_ui_actions: Inspect trusted UI actions, live states, and availability across settings panes, toolbar layout/presets/spacing, feature filters, tracks, navigation controls, and workspace dialogs
   - run_ui_action: Execute a trusted action ID from list_ui_actions (pass boolean value when requiresValue is true)
+  - set_panel_layout: Move sidebar/chatbox left or right, or dock sequence_track right or bottom; call once per panel
 
 Track Settings:
   - get_track_settings: Get current settings for a specific track type

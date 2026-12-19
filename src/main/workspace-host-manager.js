@@ -505,6 +505,7 @@ function notifyWorkspaceChatVisibilityChanged(workspace) {
     workspaceId: workspace.workspaceId,
     chatVisible: !!workspace.chatVisible,
     chatDetached: !!workspace.chatDetached,
+    chatSide: workspace.chatSide,
     chatWidth: workspace.chatWidth || CHAT_DEFAULT_WIDTH,
   };
   try {
@@ -1005,14 +1006,20 @@ function toggleWorkspaceChat(target, options = {}) {
   return setWorkspaceChatVisible(workspace, !workspace.chatVisible, options);
 }
 
-function setWorkspaceChatSide(target, side) {
+function setWorkspaceChatSide(target, side, { dock = false } = {}) {
   const workspace = resolveWorkspaceTarget(target);
   if (!workspace || !isUsableWindow(workspace.window) || !['left', 'right'].includes(side)) {
     return { success: false, error: 'Invalid workspace or ChatBox side' };
   }
   workspace.chatSide = side;
-  layoutWorkspace(workspace);
-  return { success: true };
+  if (dock && workspace.chatDetached) {
+    // Move the same ChatBox instance back without changing visibility or stealing focus.
+    setWorkspaceChatDetached(workspace, false, { visible: workspace.chatVisible, focus: false });
+  } else {
+    layoutWorkspace(workspace);
+    notifyWorkspaceChatVisibilityChanged(workspace);
+  }
+  return { success: true, chatSide: workspace.chatSide, chatDetached: !!workspace.chatDetached };
 }
 
 function setWorkspaceChatWidth(target, width) {

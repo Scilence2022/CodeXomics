@@ -341,40 +341,47 @@ class UIManager {
     }
   }
 
-  initializeSidebarPlacement() {
+  setSidebarSide(side, { persist = true } = {}) {
+    if (!['left', 'right'].includes(side)) return null;
     const button = document.getElementById('switchSidebarSideBtn');
     const main = button?.closest('.main-content');
-    if (!main) return;
+    if (!main) return null;
 
-    const applySide = side => {
-      main.dataset.sidebarSide = side;
-      const right = side === 'right';
-      const hint = right ? 'Move sidebar to the left' : 'Move sidebar to the right';
-      const hintKey = right ? 'common:workspace.moveSidebarLeft' : 'common:workspace.moveSidebarRight';
-      button.querySelector('i').className = right ? 'fas fa-arrow-left' : 'fas fa-arrow-right';
-      button.dataset.tooltip = hint;
-      button.setAttribute('aria-label', hint);
-      button.dataset.i18nTooltip = hintKey;
-      button.dataset.i18nAriaLabel = hintKey;
-      window.i18nManager?.updateDOM(button);
-      this.updateToggleButtonStates();
-      window.dispatchEvent(new Event('resize'));
-    };
-
-    try {
-      if (localStorage.getItem('sidebarSide') === 'right') applySide('right');
-    } catch (error) {
-      console.warn('Unable to restore sidebar placement:', error);
-    }
-
-    button.addEventListener('click', () => {
-      const side = main.dataset.sidebarSide === 'right' ? 'left' : 'right';
-      applySide(side);
+    main.dataset.sidebarSide = side;
+    const right = side === 'right';
+    const hint = right ? 'Move sidebar to the left' : 'Move sidebar to the right';
+    const hintKey = right ? 'common:workspace.moveSidebarLeft' : 'common:workspace.moveSidebarRight';
+    button.querySelector('i').className = right ? 'fas fa-arrow-left' : 'fas fa-arrow-right';
+    button.dataset.tooltip = hint;
+    button.setAttribute('aria-label', hint);
+    button.dataset.i18nTooltip = hintKey;
+    button.dataset.i18nAriaLabel = hintKey;
+    window.i18nManager?.updateDOM(button);
+    this.updateToggleButtonStates();
+    window.dispatchEvent(new Event('resize'));
+    if (persist) {
       try {
         localStorage.setItem('sidebarSide', side);
       } catch (error) {
         console.warn('Unable to persist sidebar placement:', error);
       }
+    }
+    return main.dataset.sidebarSide;
+  }
+
+  initializeSidebarPlacement() {
+    const button = document.getElementById('switchSidebarSideBtn');
+    const main = button?.closest('.main-content');
+    if (!main) return;
+
+    try {
+      if (localStorage.getItem('sidebarSide') === 'right') this.setSidebarSide('right', { persist: false });
+    } catch (error) {
+      console.warn('Unable to restore sidebar placement:', error);
+    }
+
+    button.addEventListener('click', () => {
+      this.setSidebarSide(main.dataset.sidebarSide === 'right' ? 'left' : 'right');
     });
   }
 
@@ -746,6 +753,17 @@ class UIManager {
     toggle.setAttribute('aria-pressed', String(iconsOnly));
   }
 
+  async setSequencePanelDock(dock) {
+    const config = this.genomeBrowser?.configManager;
+    const viewer = document.getElementById('viewerContainer');
+    if (!['right', 'bottom'].includes(dock) || !config?.set || !viewer) return null;
+    if (!document.getElementById('sequenceDisplaySection') || !document.getElementById('splitter')) return null;
+    await config.set('ui.sequencePanelDock', dock);
+    this.updateSequencePanelLayout();
+    window.dispatchEvent(new Event('resize'));
+    return viewer.dataset.sequenceDock;
+  }
+
   updateSequencePanelLayout() {
     const viewer = document.getElementById('viewerContainer');
     const section = document.getElementById('sequenceDisplaySection');
@@ -1012,10 +1030,8 @@ class UIManager {
     });
 
     splitter.addEventListener('dblclick', () => saveSize(null));
-    document.getElementById('toggleSequenceDockBtn')?.addEventListener('click', async () => {
-      await browser.configManager.set('ui.sequencePanelDock', isRight() ? 'bottom' : 'right');
-      this.updateSequencePanelLayout();
-      window.dispatchEvent(new Event('resize'));
+    document.getElementById('toggleSequenceDockBtn')?.addEventListener('click', () => {
+      this.setSequencePanelDock(isRight() ? 'bottom' : 'right');
     });
 
     const toggle = document.getElementById('toggleSequenceToolbarDisplay');

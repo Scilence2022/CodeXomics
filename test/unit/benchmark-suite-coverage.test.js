@@ -62,6 +62,8 @@ const BUILTIN_TOOL_EXEMPTIONS = {
   get_skill: 'Agent Skill loader; skills are suppressed during benchmark runs by design.',
   list_ui_actions: 'Unified workspace UI action catalog discovery tool covered by workspace-actions unit tests.',
   run_ui_action: 'Unified workspace UI action executor covered by workspace-actions unit tests.',
+  set_panel_layout:
+    'Persistent native and renderer dock positions are covered by panel-layout unit and Electron E2E tests.',
 };
 
 function loadSuites() {

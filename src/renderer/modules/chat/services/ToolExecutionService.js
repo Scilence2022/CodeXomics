@@ -225,7 +225,8 @@ class ToolExecutionService {
     // Any non-ChatBox-local tool targeting another genome window (or originating
     // from the docked Workspace ChatBox sidebar) executes through ToolGateway on
     // the target genome window's InternalMCPServer so every genome stays isolated.
-    if (!ToolExecutionService.chatboxLocalTools.has(toolName)) {
+    const isChatBoxPlacement = toolName === 'set_panel_layout' && parameters?.panel === 'chatbox';
+    if (!isChatBoxPlacement && !ToolExecutionService.chatboxLocalTools.has(toolName)) {
       const requestedWindowId =
         typeof parameters?.windowId === 'string' && parameters.windowId.trim() ? parameters.windowId.trim() : null;
       const isWorkspaceChat = Boolean(this.chatManager?.isWorkspaceChatMode?.());
@@ -237,10 +238,13 @@ class ToolExecutionService {
         typeof this.chatManager?.executeToolViaWorkspaceGateway === 'function'
       ) {
         const response = await this.chatManager.executeToolViaWorkspaceGateway(toolName, parameters, options);
-        // InternalMCPServer wraps the receiving ChatManager's receipt. For
-        // creation, _meta.windowId identifies the source tab, while windowId
-        // on the receipt identifies the new tab (also used by result references).
-        if (toolName === 'create_genome_tab' && response?.executedVia === 'ChatManager' && response.result) {
+        // Unwrap these state receipts so the actual position or new tab ID
+        // is exposed at the same path for local and gateway-routed calls.
+        if (
+          ['create_genome_tab', 'set_panel_layout'].includes(toolName) &&
+          response?.executedVia === 'ChatManager' &&
+          response.result
+        ) {
           return {
             ...response.result,
             success: response.success !== false && response.result.success === true,
@@ -311,6 +315,7 @@ class ToolExecutionService {
           'set_circular_genome_settings',
           'list_ui_actions',
           'run_ui_action',
+          'set_panel_layout',
         ].includes(toolName)
       ) {
         return await this.chatManager.executeLocalTool(toolName, parameters);

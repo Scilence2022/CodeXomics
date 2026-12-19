@@ -402,6 +402,10 @@ The ChatBox is your interface to CodeXomics' multi-agent AI system.
 
 _The ChatBox can drive analyses such as AlphaFold structure lookup, opening an interactive 3D protein viewer for the selected gene._
 
+#### Panel layout
+
+Ask ChatBox to move the **sidebar** or **ChatBox** to the left or right, or dock the **Sequence Track** to the right or bottom. For example: “Move ChatBox to the left and dock the sequence track at the bottom.” The `set_panel_layout` tool sets one panel at a time and reports its resulting position. Moving a panel does not show or hide it, and moving a popped-out ChatBox docks the same conversation back into the workspace.
+
 #### Basic Queries
 
 **Gene Information:**

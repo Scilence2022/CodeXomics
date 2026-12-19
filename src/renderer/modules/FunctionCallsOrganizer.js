@@ -62,6 +62,7 @@ class FunctionCallsOrganizer {
           'set_circular_genome_settings',
           'toggle_chatbox',
           'set_chatbox_layout',
+          'set_panel_layout',
           'set_chatbox_minimized',
           'toggle_sidebar',
           'toggle_sidebar_panel',
