@@ -132,6 +132,7 @@ class StrictAutomaticEvaluator {
         'get_all_track_settings',
         'get_track_settings',
         'get_track_settings_schema',
+        'get_circular_genome_settings',
         'get_gene_details',
         'get_sequence',
         'get_coding_sequence',
