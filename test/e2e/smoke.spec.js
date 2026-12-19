@@ -340,18 +340,39 @@ async function verifyBenchmarkStyleIsolation(genomeView) {
     );
   const before = await buttonStyles();
 
-  await genomeView.locator('#benchmarkBtn').evaluate(button => button.click());
+  const toggle = genomeView.locator('#benchmarkBtn');
   const benchmark = genomeView.locator('#benchmarkInterface');
-  await expect(benchmark.locator('#startBenchmark')).toHaveCSS('padding-left', '24px');
+  const startButton = benchmark.locator('#startBenchmark');
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(benchmark).toBeVisible();
+  // The compact Benchmark controls are styled without changing the surrounding toolbar.
+  await expect(startButton).toHaveCSS('padding', '7px 13px');
   expect(await buttonStyles()).toEqual(before);
 
-  await genomeView.waitForFunction(() => Boolean(window.benchmarkUI));
-  await benchmark.locator('.minimize-benchmark-btn').evaluate(button => button.click());
-  await expect(benchmark.locator('.benchmark-content')).toBeHidden();
-  expect(await buttonStyles()).toEqual(before);
+  // The toolbar now hides the panel instead of minimizing it to a collapsed header.
+  const originalPanel = await benchmark.elementHandle();
+  try {
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(benchmark).toBeHidden();
+    await expect(benchmark).toHaveCount(1);
+    expect(await buttonStyles()).toEqual(before);
 
-  await benchmark.locator('.close-benchmark-btn').evaluate(button => button.click());
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(benchmark).toBeVisible();
+    expect(await benchmark.evaluate((panel, original) => panel === original, originalPanel)).toBe(true);
+    expect(await buttonStyles()).toEqual(before);
+  } finally {
+    await originalPanel.dispose();
+  }
+
+  await benchmark.locator('.close-benchmark-btn').click();
   await expect(benchmark).toHaveCount(0);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(await buttonStyles()).toEqual(before);
 }
 
 test('genome view opens compressed GenBank at launch and isolates companion data after replacement', async () => {
