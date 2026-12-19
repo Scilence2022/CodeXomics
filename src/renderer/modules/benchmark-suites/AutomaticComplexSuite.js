@@ -1514,7 +1514,6 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
             'toggle_circular_genome_plotter',
           ],
           requireToolOrder: true,
-          allowRepeatedCalls: false,
           parameters: [{ action: 'open' }, { radius: 360, showTicks: true }, {}, { action: 'close' }],
           resultAssertions: [
             { step: 0, path: 'new_state', equals: 'open' },

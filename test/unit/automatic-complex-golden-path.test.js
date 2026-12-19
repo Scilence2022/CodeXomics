@@ -736,6 +736,16 @@ describe('AutomaticComplexSuite golden paths', () => {
     expect((await run('close')).success).toBe(false);
   });
 
+  it('permits a baseline circular plot settings read but fails extra mutating plotter calls', async () => {
+    const test = tests.get('circular_auto_complex_01');
+    const [open, set, get, close] = GOLDEN_RUNS.circular_auto_complex_01;
+    expect((await evaluateRun(test, [open, get, set, get, close])).success).toBe(true);
+    expect((await evaluateRun(test, [open, set, set, get, close])).success).toBe(false);
+    expect((await evaluateRun(test, [open, set, get, close, ['toggle_circular_genome_plotter', { action: 'open' }]])).success).toBe(
+      false
+    );
+  });
+
   it('reads a scalar translation result without trusting the downstream argument', () => {
     const test = tests.get('analysis_auto_complex_03');
     expect(
