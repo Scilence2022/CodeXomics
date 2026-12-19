@@ -230,10 +230,53 @@ describe('workspace title bar shortcut handling', () => {
     expect(handle.isDevToolsPanelOpen).toBe(true);
     expect(handle.webContents.openDevTools).toHaveBeenCalledTimes(2);
   });
+
+  it('tracks console error counts per tab, updates on tab switch, and resets on main-frame reload', () => {
+    const hosts = createWorkspaceHostHarness();
+    const handle1 = hosts.createGenomeView({ windowId: 'win_1', activate: true });
+    const workspace = hosts.getWorkspaceForWindowId('win_1');
+    const handle2 = hosts.createGenomeView({ windowId: 'win_2', sourceHandle: handle1, activate: false });
+
+    const devToolsPayloads = () =>
+      workspace.window.webContents.send.mock.calls
+        .filter(([channel]) => channel === 'workspace-devtools:state-updated')
+        .map(([, payload]) => payload);
+
+    // Non-error messages are ignored
+    handle1.webContents.emit('console-message', { level: 'warning', message: 'warn' });
+    handle1.webContents.emit('console-message', { level: 'info', message: 'info' });
+    expect(handle1.errorCount).toBe(0);
+
+    // Electron 35+ details object and legacy numeric level 3 both count as errors
+    handle1.webContents.emit('console-message', { level: 'error', message: 'TypeError' });
+    handle1.webContents.emit('console-message', {}, 3, 'ReferenceError');
+    expect(handle1.errorCount).toBe(2);
+    expect(devToolsPayloads().at(-1)).toEqual({ devToolsOpen: false, devToolsErrorCount: 2 });
+
+    // Background tab error does not overwrite active tab badge until switched
+    handle2.webContents.emit('console-message', { level: 'error', message: 'Tab2Error' });
+    expect(handle2.errorCount).toBe(1);
+    expect(devToolsPayloads().at(-1)).toEqual({ devToolsOpen: false, devToolsErrorCount: 2 });
+
+    hosts.activateGenomeView('win_2');
+    hosts.sendHostSnapshot(handle2, { tabs: [] });
+    const lastSnapshot = workspace.window.webContents.send.mock.calls
+      .filter(([channel]) => channel === 'window-tabs-updated')
+      .map(([, payload]) => payload)
+      .at(-1);
+    expect(lastSnapshot).toMatchObject({ devToolsOpen: false, devToolsErrorCount: 1 });
+
+    // Same-document navigation preserves errors; main-frame reload resets count
+    handle2.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true });
+    expect(handle2.errorCount).toBe(1);
+    handle2.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+    expect(handle2.errorCount).toBe(0);
+    expect(devToolsPayloads().at(-1)).toEqual({ devToolsOpen: false, devToolsErrorCount: 0 });
+  });
 });
 
 describe('workspace title bar shortcut hints', () => {
-  it('renders platform shortcuts in the hover hints', async () => {
+  it('renders platform shortcuts in the hover hints and updates the red error count badge', async () => {
     const { JSDOM } = require('jsdom');
     const htmlPath = path.resolve(process.cwd(), 'src/renderer/workspace-host.html');
     const html = fs.readFileSync(htmlPath, 'utf8');
@@ -243,10 +286,16 @@ describe('workspace title bar shortcut hints', () => {
       runScripts: 'dangerously',
     });
     const win = dom.window;
+    const ipcListeners = new Map();
     win.electronAPI = {
       platform: () => 'darwin',
-      ipcRenderer: { invoke: vi.fn(), on: vi.fn() },
-      getWindowTabs: async () => ({ tabs: [], chatVisible: false, devToolsOpen: false }),
+      ipcRenderer: {
+        invoke: vi.fn(),
+        on: vi.fn((channel, listener) => {
+          ipcListeners.set(channel, listener);
+        }),
+      },
+      getWindowTabs: async () => ({ tabs: [], chatVisible: false, devToolsOpen: false, devToolsErrorCount: 0 }),
       onWindowTabsUpdated: vi.fn(),
     };
     win.eval(fs.readFileSync(path.resolve(process.cwd(), 'src/shared/workspace-shortcuts.js'), 'utf8'));
@@ -255,12 +304,35 @@ describe('workspace title bar shortcut hints', () => {
 
     const hover = (win, button) => button.dispatchEvent(new win.Event('pointerover', { bubbles: true }));
     const hint = win.document.getElementById('workspaceHint');
+    const devToolsButton = win.document.getElementById('workspaceDevToolsToggleButton');
+    const errorBadge = win.document.getElementById('workspaceDevToolsErrorBadge');
+
     hover(win, win.document.getElementById('workspaceChatToggleButton'));
     expect(hint.hidden).toBe(false);
     expect(hint.textContent).toBe('Show Workspace ChatBox (⌘B)');
 
-    hover(win, win.document.getElementById('workspaceDevToolsToggleButton'));
+    hover(win, devToolsButton);
     expect(hint.textContent).toBe('Open Developer Tools (F12 / ⌥⌘I)');
+    expect(errorBadge.hidden).toBe(true);
+    expect(devToolsButton.classList.contains('has-errors')).toBe(false);
+
+    const onDevToolsState = ipcListeners.get('workspace-devtools:state-updated');
+    onDevToolsState({}, { devToolsOpen: false, devToolsErrorCount: 2 });
+    expect(errorBadge.hidden).toBe(false);
+    expect(errorBadge.textContent).toBe('2');
+    expect(devToolsButton.classList.contains('has-errors')).toBe(true);
+    expect(devToolsButton.ariaLabel).toBe('Open Developer Tools (2 errors)');
+
+    onDevToolsState({}, { devToolsOpen: true, devToolsErrorCount: 120 });
+    expect(errorBadge.hidden).toBe(false);
+    expect(errorBadge.textContent).toBe('99+');
+    expect(devToolsButton.classList.contains('active')).toBe(true);
+    expect(devToolsButton.ariaLabel).toBe('Close Developer Tools (120 errors)');
+
+    onDevToolsState({}, { devToolsOpen: false, devToolsErrorCount: 0 });
+    expect(errorBadge.hidden).toBe(true);
+    expect(devToolsButton.classList.contains('has-errors')).toBe(false);
+    expect(devToolsButton.ariaLabel).toBe('Open Developer Tools');
     dom.window.close();
   });
 });

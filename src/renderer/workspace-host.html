@@ -235,6 +235,7 @@
 
       #workspaceChatToggleButton,
       #workspaceDevToolsToggleButton {
+        position: relative;
         width: 24px;
         height: 24px;
         background: transparent;
@@ -255,6 +256,36 @@
         background: transparent;
         border: 0;
         color: var(--accent);
+      }
+
+      #workspaceDevToolsToggleButton.has-errors:not(.active) {
+        color: #dc2626;
+      }
+
+      #workspaceDevToolsToggleButton.has-errors:not(.active):hover {
+        color: #b91c1c;
+      }
+
+      .workspace-devtools-error-badge {
+        position: absolute;
+        top: -2px;
+        right: -4px;
+        min-width: 14px;
+        height: 14px;
+        padding: 0 3px;
+        border-radius: 999px;
+        background: #dc2626;
+        color: #ffffff;
+        font-size: 9px;
+        font-weight: 700;
+        line-height: 14px;
+        text-align: center;
+        pointer-events: none;
+        box-shadow: 0 0 0 1.5px var(--titlebar-bg);
+      }
+
+      .workspace-devtools-error-badge[hidden] {
+        display: none;
       }
       #workspaceHint {
         position: fixed;
@@ -283,6 +314,7 @@
         </button>
         <button class="workspace-action" id="workspaceDevToolsToggleButton" aria-label="Open Developer Tools" data-i18n-copy-attrs="aria-label" aria-pressed="false">
           <i class="fas fa-bug"></i>
+          <span class="workspace-devtools-error-badge" id="workspaceDevToolsErrorBadge" hidden></span>
         </button>
       </div>
       <span id="workspaceHint" aria-hidden="true" hidden></span>
@@ -293,6 +325,7 @@
         const tabsElement = document.getElementById('workspaceTabs');
         const workspaceChatToggleButton = document.getElementById('workspaceChatToggleButton');
         const workspaceDevToolsToggleButton = document.getElementById('workspaceDevToolsToggleButton');
+        const workspaceDevToolsErrorBadge = document.getElementById('workspaceDevToolsErrorBadge');
         const newGenomeTabButton = document.getElementById('newGenomeTabButton');
         const attachAllButton = document.getElementById('attachAllButton');
         // The genome view covers everything below the title bar. Show hints beside the control.
@@ -413,11 +446,26 @@
           workspaceChatToggleButton.ariaLabel = isVisible ? 'Hide Workspace ChatBox' : 'Show Workspace ChatBox';
         }
 
-        function updateWorkspaceDevToolsButton(isOpen) {
+        const devToolsState = { isOpen: false, errorCount: 0 };
+
+        function updateWorkspaceDevToolsButton(isOpen, errorCount) {
           if (!workspaceDevToolsToggleButton) return;
-          workspaceDevToolsToggleButton.classList.toggle('active', !!isOpen);
-          workspaceDevToolsToggleButton.setAttribute('aria-pressed', String(!!isOpen));
-          workspaceDevToolsToggleButton.ariaLabel = isOpen ? 'Close Developer Tools' : 'Open Developer Tools';
+          if (typeof isOpen === 'boolean') devToolsState.isOpen = isOpen;
+          if (typeof errorCount === 'number' && Number.isFinite(errorCount)) {
+            devToolsState.errorCount = Math.max(0, Math.floor(errorCount));
+          }
+          const open = devToolsState.isOpen;
+          const count = devToolsState.errorCount;
+          workspaceDevToolsToggleButton.classList.toggle('active', open);
+          workspaceDevToolsToggleButton.classList.toggle('has-errors', count > 0);
+          workspaceDevToolsToggleButton.setAttribute('aria-pressed', String(open));
+          const baseLabel = open ? 'Close Developer Tools' : 'Open Developer Tools';
+          workspaceDevToolsToggleButton.ariaLabel =
+            count > 0 ? `${baseLabel} (${count} ${count === 1 ? 'error' : 'errors'})` : baseLabel;
+          if (workspaceDevToolsErrorBadge) {
+            workspaceDevToolsErrorBadge.hidden = count <= 0;
+            workspaceDevToolsErrorBadge.textContent = count > 99 ? '99+' : count > 0 ? String(count) : '';
+          }
         }
 
         async function handleTabDrop(event) {
@@ -453,8 +501,8 @@
           if (snapshot && typeof snapshot.chatVisible === 'boolean') {
             updateWorkspaceChatButton(snapshot.chatVisible);
           }
-          if (snapshot && typeof snapshot.devToolsOpen === 'boolean') {
-            updateWorkspaceDevToolsButton(snapshot.devToolsOpen);
+          if (snapshot && (typeof snapshot.devToolsOpen === 'boolean' || typeof snapshot.devToolsErrorCount === 'number')) {
+            updateWorkspaceDevToolsButton(snapshot.devToolsOpen, snapshot.devToolsErrorCount);
           }
 
           for (const tab of tabs) {
@@ -589,15 +637,19 @@
         if (workspaceDevToolsToggleButton) {
           workspaceDevToolsToggleButton.addEventListener('click', async () => {
             const result = await window.electronAPI?.ipcRenderer?.invoke?.('workspace-devtools:toggle');
-            if (result && result.handled !== false && typeof result.devToolsOpen === 'boolean') {
-              updateWorkspaceDevToolsButton(result.devToolsOpen);
+            if (
+              result &&
+              result.handled !== false &&
+              (typeof result.devToolsOpen === 'boolean' || typeof result.devToolsErrorCount === 'number')
+            ) {
+              updateWorkspaceDevToolsButton(result.devToolsOpen, result.devToolsErrorCount);
             }
           });
         }
 
         window.electronAPI?.ipcRenderer?.on?.('workspace-devtools:state-updated', (_event, state) => {
-          if (state && typeof state.devToolsOpen === 'boolean') {
-            updateWorkspaceDevToolsButton(state.devToolsOpen);
+          if (state && (typeof state.devToolsOpen === 'boolean' || typeof state.devToolsErrorCount === 'number')) {
+            updateWorkspaceDevToolsButton(state.devToolsOpen, state.devToolsErrorCount);
           }
         });
 

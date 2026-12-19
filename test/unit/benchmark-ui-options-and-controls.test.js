@@ -1,3 +1,4 @@
+/* eslint-disable no-new-func */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';

@@ -462,4 +462,51 @@ describe('Gene Track Restriction Enzyme Overlay', () => {
 
     utils.hideRestrictionCleavagePreview();
   });
+
+  it('refreshes Sequence Track via displayEnhancedSequence when PlasmidView changes enzyme set without refreshSequenceTrack', () => {
+    const seq = 'AAAAAGAATTCAAAAAGCGGCCGCAAAAA';
+    const store = {
+      genes: { showRestrictionSites: false, restrictionEnzymeSet: 'unique-six-plus' },
+      sequence: { showRestrictionSites: true, restrictionEnzymeSet: 'unique-six-plus' },
+    };
+    const sequenceUtils = {
+      syncSequenceHeaderToggleButtons: vi.fn(),
+      clearRenderCache: vi.fn(),
+      displayEnhancedSequence: vi.fn(),
+      displayDetailedSequence: vi.fn(),
+    };
+    const browser = {
+      currentChromosome: 'pUC19',
+      currentSequence: { pUC19: seq },
+      sequenceUtils,
+      trackRenderer: {
+        getTrackSettings: type => ({ ...store[type] }),
+        saveTrackSettings: vi.fn((type, next) => {
+          store[type] = next;
+        }),
+        applySettingsToTrack: vi.fn(),
+      },
+    };
+    const plasmidView = { browser };
+
+    GeneRestrictionOverlay.syncSharedEnzymeConfig(plasmidView, {
+      source: 'plasmid',
+      enzymeSet: 'six-plus',
+    });
+
+    expect(store.sequence.restrictionEnzymeSet).toBe('six-plus');
+    expect(sequenceUtils.syncSequenceHeaderToggleButtons).toHaveBeenCalledWith(store.sequence);
+    expect(sequenceUtils.clearRenderCache).toHaveBeenCalledOnce();
+    expect(sequenceUtils.displayEnhancedSequence).toHaveBeenCalledWith('pUC19', seq);
+    expect(sequenceUtils.displayDetailedSequence).not.toHaveBeenCalled();
+  });
+
+  it('guards performDetailedSequenceRender when fullSequence is undefined and unavailable', () => {
+    const utils = Object.create(SequenceUtils.prototype);
+    utils.genomeBrowser = { currentSequence: {} };
+    utils.performanceStats = {};
+    utils.hideRestrictionCleavagePreview = vi.fn();
+    expect(() => utils.performDetailedSequenceRender('pUC19')).not.toThrow();
+    expect(utils.hideRestrictionCleavagePreview).not.toHaveBeenCalled();
+  });
 });

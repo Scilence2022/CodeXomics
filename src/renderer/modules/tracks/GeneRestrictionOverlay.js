@@ -417,13 +417,10 @@ class GeneRestrictionOverlay {
         }
         if (changed) {
           trackRenderer.saveTrackSettings('sequence', nextSeq);
-          browser?.sequenceUtils?.updateSequenceToolbarButtons?.();
           if (nextSeq.showRestrictionSites) {
-            browser?.sequenceUtils?.clearRenderCache?.();
-            browser?.refreshSequenceTrack?.();
-            if (!browser?.refreshSequenceTrack && browser?.currentChromosome) {
-              browser?.sequenceUtils?.displayDetailedSequence?.(browser.currentChromosome);
-            }
+            GeneRestrictionOverlay._refreshSequenceTrack(browser, nextSeq);
+          } else {
+            browser?.sequenceUtils?.syncSequenceHeaderToggleButtons?.(nextSeq);
           }
         }
       }
@@ -450,6 +447,28 @@ class GeneRestrictionOverlay {
       }
     } finally {
       GeneRestrictionOverlay._isSyncing = false;
+    }
+  }
+
+  static _refreshSequenceTrack(browser, settings) {
+    const seqUtils = browser?.sequenceUtils;
+    seqUtils?.syncSequenceHeaderToggleButtons?.(settings);
+    seqUtils?.clearRenderCache?.();
+    if (browser?.refreshSequenceTrack) {
+      browser.refreshSequenceTrack();
+      return;
+    }
+    const chromosome = browser?.currentChromosome;
+    const sequence = chromosome && browser?.currentSequence?.[chromosome];
+    if (chromosome && typeof sequence === 'string') {
+      if (seqUtils?.displayEnhancedSequence) {
+        seqUtils.displayEnhancedSequence(chromosome, sequence);
+      } else if (seqUtils?.displayDetailedSequence) {
+        const range = seqUtils.getSequenceViewRange?.(chromosome) || browser?.currentPosition || {};
+        const start = Number.isFinite(range.start) ? range.start : 0;
+        const end = Number.isFinite(range.end) ? range.end : sequence.length;
+        seqUtils.displayDetailedSequence(chromosome, sequence, start, end);
+      }
     }
   }
 
@@ -583,13 +602,7 @@ class GeneRestrictionOverlay {
     trackRenderer.saveTrackSettings(targetTrack, next);
     if (targetTrack === 'sequence') {
       const browser = trackRenderer.genomeBrowser;
-      browser?.sequenceUtils?.updateSequenceToolbarButtons?.();
-      browser?.sequenceUtils?.clearRenderCache?.();
-      if (browser?.refreshSequenceTrack) {
-        browser.refreshSequenceTrack();
-      } else if (browser?.currentChromosome) {
-        browser?.sequenceUtils?.displayDetailedSequence?.(browser.currentChromosome);
-      }
+      GeneRestrictionOverlay._refreshSequenceTrack(browser, next);
     } else {
       trackRenderer.applySettingsToTrack('genes', next);
     }

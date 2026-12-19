@@ -1161,6 +1161,17 @@ class SequenceUtils {
    * Perform the actual detailed sequence render
    */
   performDetailedSequenceRender(chromosome, fullSequence, viewStart, viewEnd) {
+    if (typeof fullSequence !== 'string') {
+      const resolved = chromosome && this.genomeBrowser?.currentSequence?.[chromosome];
+      if (typeof resolved !== 'string') return;
+      fullSequence = resolved;
+    }
+    if (!Number.isFinite(viewStart) || !Number.isFinite(viewEnd)) {
+      const range = this.getSequenceViewRange(chromosome) || {};
+      if (!Number.isFinite(viewStart)) viewStart = Number.isFinite(range.start) ? range.start : 0;
+      if (!Number.isFinite(viewEnd)) viewEnd = Number.isFinite(range.end) ? range.end : fullSequence.length;
+    }
+
     // Start performance monitoring
     this.performanceStats.lastRenderStart = performance.now();
     this.performanceStats.cacheHits = 0;
