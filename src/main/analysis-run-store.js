@@ -51,6 +51,18 @@ function normalizeInputs(inputs) {
   }));
 }
 
+// Keep imported names, annotations, and errors on one line and render them
+// as text, even when used in a GitHub-flavored Markdown table.
+function markdownText(value) {
+  return String(value ?? '')
+    .replace(/[\r\n\u2028\u2029]+/g, ' ')
+    .replace(/[&<>|\\`*_~[\]!]/g, ch => `&#${ch.charCodeAt(0)};`);
+}
+
+function tableRow(values) {
+  return `| ${values.map(markdownText).join(' | ')} |`;
+}
+
 function formatRunMarkdown(run) {
   const lines = [
     `# Comparative Genome Analysis Report`,
@@ -68,18 +80,26 @@ function formatRunMarkdown(run) {
 
   for (const g of run.genomes || []) {
     if (!g.success) {
-      lines.push(`| ${g.genomeName} | ${g.sourceType} | Error: ${g.error || 'failed'} | - | - | - | - |`);
+      lines.push(tableRow([g.genomeName, g.sourceType, `Error: ${g.error || 'failed'}`, '-', '-', '-', '-']));
       continue;
     }
     lines.push(
-      `| ${g.genomeName} | ${g.sourceType} | ${g.length} | ${g.chromosomeCount} | ${g.gcPercent ?? 'N/A'} | ${g.totalFeatures} | ${g.cdsCount} |`
+      tableRow([
+        g.genomeName,
+        g.sourceType,
+        g.length,
+        g.chromosomeCount,
+        g.gcPercent ?? 'N/A',
+        g.totalFeatures,
+        g.cdsCount,
+      ])
     );
   }
 
   if (Array.isArray(run.geneMatrix) && run.geneMatrix.length > 0) {
     const headers = (run.genomes || []).map(g => g.genomeName);
     lines.push('', '## Gene Presence / Absence Matrix', '');
-    lines.push(`| Gene | Core | ${headers.join(' | ')} |`);
+    lines.push(tableRow(['Gene', 'Core', ...headers]));
     lines.push(`|---|---|${headers.map(() => '---').join('|')}|`);
     for (const row of run.geneMatrix) {
       const cells = (run.genomes || []).map(g => {
@@ -90,14 +110,14 @@ function formatRunMarkdown(run) {
         if (cell.status === 'unsupported') return 'N/A';
         return 'Error';
       });
-      lines.push(`| ${row.gene} | ${row.core ? 'Yes' : 'No'} | ${cells.join(' | ')} |`);
+      lines.push(tableRow([row.gene, row.core ? 'Yes' : 'No', ...cells]));
     }
   }
 
   if (Array.isArray(run.motifMatrix) && run.motifMatrix.length > 0) {
     const headers = (run.genomes || []).map(g => g.genomeName);
     lines.push('', '## Motif Occurrence Counts', '');
-    lines.push(`| Motif | ${headers.join(' | ')} |`);
+    lines.push(tableRow(['Motif', ...headers]));
     lines.push(`|---|${headers.map(() => '---:').join('|')}|`);
     for (const row of run.motifMatrix) {
       const cells = (run.genomes || []).map(g => {
@@ -107,7 +127,9 @@ function formatRunMarkdown(run) {
         if (cell.status === 'unsupported') return 'N/A';
         return 'Error';
       });
-      lines.push(`| \`${row.motif}\` | ${cells.join(' | ')} |`);
+      const motif = String(row.motif ?? '');
+      const label = /^[A-Za-z0-9]+$/.test(motif) ? `\`${motif}\`` : markdownText(motif);
+      lines.push(`| ${[label, ...cells.map(markdownText)].join(' | ')} |`);
     }
   }
 
@@ -115,9 +137,11 @@ function formatRunMarkdown(run) {
     lines.push('', '## Input Provenance', '');
     for (const inp of run.inputs) {
       const parts = [inp.genomeName, `type=${inp.sourceType}`];
-      if (inp.genomeId) parts.push(`genomeId=${inp.genomeId.slice(0, 19)}...`);
-      if (inp.sourceSha256) parts.push(`sha256=${inp.sourceSha256.slice(0, 12)}...`);
-      lines.push(`- ${parts.join(' · ')}`);
+      if (inp.genomeId) parts.push(`genomeId=${inp.genomeId}`);
+      if (inp.sourceSha256) parts.push(`sha256=${inp.sourceSha256}`);
+      if (inp.capturedAt) parts.push(`capturedAt=${inp.capturedAt}`);
+      if (inp.loadedAt) parts.push(`loadedAt=${inp.loadedAt}`);
+      lines.push(`- ${parts.map(markdownText).join(' · ')}`);
     }
   }
 
