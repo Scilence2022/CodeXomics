@@ -317,3 +317,51 @@ test('ChatBox tools set explicit dock positions without replacing the open conve
     ).toBe(true);
   });
 });
+
+test('a Chinese layout request executes both model-issued calls through ChatBox', async () => {
+  await withWorkspace(async ({ launch, getApp }) => {
+    const chat = await launch();
+    const app = getApp();
+    let genome;
+    await expect
+      .poll(() => {
+        genome = app.windows().find(p => p.url().includes('/renderer/index.html'));
+        return Boolean(genome);
+      })
+      .toBe(true);
+    // Start from the opposite positions so defaults cannot satisfy this test.
+    expect(await genome.evaluate(() => window.genomeBrowser.uiManager.setSequencePanelDock('right'))).toBe('right');
+    await chat.evaluate(() => window.workspaceChatHost.setChatSide('right'));
+    await expect(chat.locator('body')).toHaveAttribute('data-side', 'right');
+    await expect(genome.locator('#viewerContainer')).toHaveAttribute('data-sequence-dock', 'right');
+
+    await chat.evaluate(async () => {
+      const cm = window.workspaceChatHost.chatManager;
+      cm.llmConfigManager.isConfigured = () => true;
+      let round = 0;
+      cm.llmConfigManager.sendMessageWithHistory = async () => {
+        if (round++ > 0) return '布局已调整。';
+        const targets = [
+          { panel: 'chatbox', position: 'left' },
+          { panel: 'sequence_track', position: 'bottom' },
+        ];
+        return {
+          role: 'assistant',
+          provider: 'openai',
+          content: null,
+          finish_reason: 'tool_calls',
+          tool_calls: targets.map((parameters, i) => ({
+            id: 'layout_' + i,
+            type: 'function',
+            function: { name: 'set_panel_layout', arguments: JSON.stringify(parameters) },
+          })),
+        };
+      };
+      await cm.sendMessageProgrammatically('把 ChatBox 放左边，Sequence Track 放底部。');
+    });
+
+    await expect(chat.locator('body')).toHaveAttribute('data-side', 'left');
+    await expect(genome.locator('#viewerContainer')).toHaveAttribute('data-sequence-dock', 'bottom');
+    await expect(chat.locator('#chatMessages')).not.toContainText('State-changing calls withheld');
+  });
+});

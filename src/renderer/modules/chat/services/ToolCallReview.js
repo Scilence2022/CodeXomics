@@ -34,6 +34,7 @@ class ToolCallReview {
           : [];
       const actionRequested = chat.requestRequiresToolExecutionAnywhere(originalMessage, '');
       const bareCommand = ChatRequestLanguage.bareWorkspaceCommand(originalMessage);
+      const placements = actionRequested ? ChatRequestLanguage.panelPlacementRequests(originalMessage) : [];
       const mixedWithProhibition = actionRequested && ChatRequestLanguage.isNegative(originalMessage);
       const permitted = mixedWithProhibition ? chat.getSequentialActionRequirements(originalMessage).requirements : [];
       const suppressedToolCalls = [];
@@ -42,6 +43,12 @@ class ToolCallReview {
         if (
           actionRequested &&
           (!bareCommand || toolCall.tool_name === bareCommand) &&
+          (!placements.length ||
+            (toolCall.tool_name === 'set_panel_layout' &&
+              placements.some(
+                ({ panel, position }) =>
+                  toolCall.parameters?.panel === panel && toolCall.parameters?.position === position
+              ))) &&
           (!mixedWithProhibition ||
             permitted.some(requirement => requirement.matcher(toolCall.tool_name, { parameters: toolCall.parameters })))
         ) {
@@ -49,7 +56,9 @@ class ToolCallReview {
         }
         suppressedToolCalls.push({
           ...toolCall,
-          reason: 'State-changing tool call suppressed for an informational request',
+          reason: placements.length
+            ? 'State-changing tool call does not match the requested panel placement'
+            : 'State-changing tool call suppressed for an informational request',
         });
         return false;
       });

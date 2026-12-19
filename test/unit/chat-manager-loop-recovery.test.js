@@ -1681,3 +1681,52 @@ describe('ChatManager distinguishes adjectival "open" and noun forms from action
     expect(decision.action).toBe('complete');
   });
 });
+
+describe('explicit panel placement intent', () => {
+  const prompt = '把 ChatBox 放左边，Sequence Track 放底部。';
+  const chatbox = { tool_name: 'set_panel_layout', parameters: { panel: 'chatbox', position: 'left' } };
+  const sequence = { tool_name: 'set_panel_layout', parameters: { panel: 'sequence_track', position: 'bottom' } };
+  const unrelated = { tool_name: 'toggle_chatbox', parameters: { action: 'hide' } };
+  const wrongSide = { tool_name: 'set_panel_layout', parameters: { panel: 'chatbox', position: 'right' } };
+  const sidebar = { tool_name: 'set_panel_layout', parameters: { panel: 'sidebar', position: 'right' } };
+
+  const review = (message, calls) => {
+    const manager = Object.create(ChatManager.prototype);
+    manager.services = { intent: { analyzeResponse: () => ({ toolCalls: calls }) } };
+    return manager.analyzeLLMResponse('mock response', message);
+  };
+
+  it('authorizes both exact placements and no unrelated changes', () => {
+    const analysis = review(prompt, [chatbox, sequence, unrelated, wrongSide, sidebar]);
+    expect(analysis.toolCalls).toEqual([chatbox, sequence]);
+    expect(analysis.suppressedToolCalls).toHaveLength(3);
+  });
+
+  it('requires a successful receipt for each requested placement', () => {
+    const manager = Object.create(ChatManager.prototype);
+    const records = [chatbox, sequence].map(call => ({
+      tool: call.tool_name,
+      parameters: call.parameters,
+      status: 'success',
+    }));
+    expect(manager.requestRequiresToolExecution(prompt)).toBe(true);
+    expect(manager.hasSuccessfulExecutionForRequest({ originalMessage: prompt, records: [records[0]] })).toBe(false);
+    expect(manager.hasSuccessfulExecutionForRequest({ originalMessage: prompt, records })).toBe(true);
+  });
+
+  it.each([
+    '如何把 ChatBox 放左边，Sequence Track 放底部？',
+    '不要把 ChatBox 放左边。',
+    '别把 ChatBox 放左边。',
+    '“把 ChatBox 放左边，Sequence Track 放底部。”',
+    'ChatBox 能放左边吗？',
+    'How do I move the ChatBox to the left?',
+  ])('keeps instructional, negated or quoted text read-only: %s', message => {
+    expect(review(message, [chatbox, sequence]).toolCalls).toEqual([]);
+  });
+
+  it.each(['Dock the side panel on the right.', '请将侧边栏移到右侧。', '侧栏放右边。'])(
+    'recognizes a direct panel placement: %s',
+    message => expect(review(message, [sidebar, wrongSide]).toolCalls).toEqual([sidebar])
+  );
+});
