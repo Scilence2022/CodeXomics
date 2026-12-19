@@ -406,6 +406,18 @@ _The ChatBox can drive analyses such as AlphaFold structure lookup, opening an i
 
 Ask ChatBox to move the **sidebar** or **ChatBox** to the left or right, or dock the **Sequence Track** to the right or bottom. For example: “Move ChatBox to the left and dock the sequence track at the bottom.” The `set_panel_layout` tool sets one panel at a time and reports its resulting position. Moving a panel does not show or hide it, and moving a popped-out ChatBox docks the same conversation back into the workspace.
 
+#### Tool intent and approvals
+
+In **Settings → ChatBox → Behavior**, set **Tool intent detection** to **Model (default)** or **Keywords**. Model mode uses the current ChatBox provider to verify the intent behind proposed changes; if the model check is unavailable, CodeXomics uses its local rules.
+
+**Tool permissions** is independent of intent:
+
+- **Ask based on risk (default):** read-only and reversible panel/navigation operations run directly; other changes need approval.
+- **Ask before changes:** ChatBox asks before carrying out any change, including panel and navigation changes.
+- **Read only:** ChatBox may consult data, but cannot make changes or ask to override this mode.
+
+For actions needing approval, the dialog shows the proposed tools and parameters. Approval is for that batch only. Cancelling leaves its pending actions unexecuted. Asking how to do something does not authorize a change. Existing tool safeguards remain in effect in every mode.
+
 #### Basic Queries
 
 **Gene Information:**

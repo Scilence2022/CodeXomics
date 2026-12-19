@@ -136,6 +136,9 @@ class TurnRecovery {
       responseAnalysis.suppressedToolCalls.some(
         call => call.reason === 'State-changing tool call does not match the requested panel placement'
       );
+    const suppressedByIntentModel = responseAnalysis?.suppressedToolCalls?.some(
+      call => call.reason === 'Model did not find explicit intent for the proposed change'
+    );
     const safeSuppressedInformationalAnswer =
       hasSuppressedCalls &&
       invalidToolCalls.length === 0 &&
@@ -153,7 +156,9 @@ class TurnRecovery {
       invalidToolCalls.length > 0 ||
       (responseAnalysis?.hasToolCallIntent && !safeSuppressedInformationalAnswer)
     ) {
-      if (suppressedPlacementMismatch) {
+      if (suppressedByIntentModel) {
+        reason = 'the proposed action did not match a clear request to execute it';
+      } else if (suppressedPlacementMismatch) {
         reason = 'a tool call did not match the requested panel and position';
       } else {
         reason = hasSuppressedCalls
@@ -223,14 +228,16 @@ class TurnRecovery {
       // A suppressed call is a valid call the app withheld, not a model fault.
       // Blaming the model ("repeatedly returned ... instead of a valid tool
       // call") pointed the reader at the wrong component.
-      const finalResponse = suppressedPlacementMismatch
-        ? `I did not run the tool calls that did not match the requested panel and position.${unfinished}`
-        : suppressedNames.length > 0 && invalidToolCalls.length === 0
-          ? `The requested action was not carried out because the request was read as informational, ` +
-            `so the state-changing tool call(s) the model issued were suppressed: ${suppressedNames.join(', ')}. ` +
-            `Rephrasing it as a direct command (for example "capture ..." or "export ...") will run it.${unfinished}`
-          : `I could not complete the requested action because the model repeatedly returned ${reason} ` +
-            `instead of a valid tool call.${unfinished}`;
+      const finalResponse = suppressedByIntentModel
+        ? `I did not run the proposed changes because the request to execute them was not clear.${unfinished}`
+        : suppressedPlacementMismatch
+          ? `I did not run the tool calls that did not match the requested panel and position.${unfinished}`
+          : suppressedNames.length > 0 && invalidToolCalls.length === 0
+            ? `The requested action was not carried out because the request was read as informational, ` +
+              `so the state-changing tool call(s) the model issued were suppressed: ${suppressedNames.join(', ')}. ` +
+              `Rephrasing it as a direct command (for example "capture ..." or "export ...") will run it.${unfinished}`
+            : `I could not complete the requested action because the model repeatedly returned ${reason} ` +
+              `instead of a valid tool call.${unfinished}`;
       return {
         action: 'fail',
         reason,

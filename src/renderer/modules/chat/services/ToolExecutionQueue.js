@@ -228,7 +228,10 @@ class ToolExecutionQueue {
         });
         continue;
       }
-      const approvalReason = chat.services?.execution?.getApprovalBlockReason?.(tool.tool_name);
+      const permission = chat.getChatToolPermission?.(tool) || 'allow';
+      const approvalReason =
+        chat.services?.execution?.getApprovalBlockReason?.(tool.tool_name) ||
+        (permission === 'block' ? chat.getReadOnlyToolBlockMessage?.() || 'ChatBox is in Read only mode.' : null);
       const shouldAllow =
         !approvalReason && chat.shouldAllowToolExecution(tool, conversationHistory, currentRound, plannedToolResults);
       if (!shouldAllow) {
@@ -256,6 +259,7 @@ class ToolExecutionQueue {
       if (executionRecord) {
         queuedTool.executionId = executionRecord.id;
       }
+      if (permission === 'ask') queuedTool.requiresIntentApproval = true;
       pendingTools.push(queuedTool);
       plannedToolResults.push({
         tool: queuedTool.tool_name,

@@ -7,6 +7,35 @@ const UNADVERTISED_TOOL_REASON = 'Tool was not advertised for the current reques
 /** Bound on how many times one turn may widen its advertised tool set. */
 const MAX_TOOL_EXPANSIONS_PER_TURN = 3;
 
+// These actions only change the current interface. Absence from the list is
+// not a denial: a matching model judgment still needs a human approval.
+const REVERSIBLE_UI_TOOLS = new Set([
+  'set_panel_layout',
+  'toggle_chatbox',
+  'set_chatbox_layout',
+  'set_chatbox_minimized',
+  'toggle_sidebar',
+  'toggle_sidebar_panel',
+  'toggle_top_banner',
+  'toggle_track',
+  'set_display_mode',
+  'switch_ui_style',
+  'switch_to_view',
+  'switch_genome_tab',
+  'navigate_to_position',
+  'jump_to_gene',
+  'pan_left',
+  'pan_right',
+  'zoom_in',
+  'zoom_out',
+  'zoom_to_gene',
+  'highlight_region',
+  'select_gene',
+  'select_sequence_region',
+]);
+const PANEL_MISMATCH = 'State-changing tool call does not match the requested panel placement';
+const MODEL_MISMATCH = 'Model did not find explicit intent for the proposed change';
+
 class ToolCallReview {
   static isInstructionalRequest(ChatRequestLanguage, message) {
     const text = ChatRequestLanguage.maskQuoted(message).trim();
@@ -16,15 +45,175 @@ class ToolCallReview {
       ) || ChatRequestLanguage.isInstructional(text)
     );
   }
-  static analyzeLLMResponse(chat, ChatRequestLanguage, response, originalMessage = '') {
-    const intentService = chat.services?.intent;
-    if (intentService && typeof intentService.analyzeResponse === 'function') {
-      const analyzed =
-        intentService.analyzeResponse(response, {
-          allowTextToolCalls: !chat.isInstructionalRequest(originalMessage),
-        }) || {};
+  static async getModelIntent(chat, language, originalMessage, analyzed, { selection, signal, cache } = {}) {
+    const mode = chat.chatBoxSettingsManager?.getSetting('toolIntentMode', 'model') ?? 'model';
+    if (
+      mode === 'keywords' ||
+      chat.benchmarkAutomationActive ||
+      !selection?.providerKey ||
+      !chat.llmConfigManager?.classifyToolIntent ||
+      !signal ||
+      !cache ||
+      chat.isInstructionalRequest(originalMessage) ||
+      language.isNegative(originalMessage) ||
+      !/[\p{L}\p{N}]/u.test(language.maskQuoted(originalMessage)) ||
+      originalMessage.length > 4000
+    ) {
+      return null;
+    }
+    if (this.shouldRecoverBeforeToolExecution(analyzed)) return null;
+
+    const candidates = (analyzed.toolCalls || []).flatMap((call, index) =>
+      chat.builtInToolsMap?.has(call.tool_name) &&
+      !chat.isReadOnlyToolForInformationalRequest(call.tool_name, call.parameters) &&
+      !chat.services?.execution?.getApprovalBlockReason?.(call.tool_name)
+        ? [{ index, tool: call.tool_name, parameters: this.approvalParameters(call.parameters, 700) }]
+        : []
+    );
+    if (!candidates.length || candidates.length > 12) return null;
+    const key = JSON.stringify(candidates.map(({ tool, parameters }) => ({ tool, parameters })));
+    if (!cache.has(key)) {
+      if (cache.size >= 3) return null;
+      const check = AbortSignal.any([signal, AbortSignal.timeout(8000)]);
+      try {
+        const approved = await chat.llmConfigManager.classifyToolIntent(
+          selection,
+          originalMessage,
+          candidates.map(({ tool, parameters }) => ({ tool, parameters })),
+          check
+        );
+        check.throwIfAborted();
+        cache.set(key, approved);
+      } catch (error) {
+        signal.throwIfAborted();
+        cache.set(key, null);
+        console.debug('[ChatBox] Using local intent rules because model intent is unavailable:', error.name);
+      }
+    }
+    const approved = cache.get(key);
+    if (!Array.isArray(approved)) return null;
+    return new Map(candidates.map(({ index }, offset) => [index, approved.includes(offset)]));
+  }
+
+  static approvalParameters(parameters, limit = 1800) {
+    return (
+      JSON.stringify(parameters ?? {}, (key, value) =>
+        /password|secret|token|api[_-]?key|credential|authorization/i.test(key) ? '[redacted]' : value
+      ) || '{}'
+    )
+      .replace(/[\u202a-\u202e\u2066-\u2069]/g, '')
+      .slice(0, limit);
+  }
+
+  static getToolPermission(chat, { tool_name: name, parameters } = {}) {
+    if (chat.benchmarkAutomationActive) return 'allow';
+    const mode = chat.chatBoxSettingsManager?.getSetting('toolPermissionMode', 'risk') ?? 'risk';
+    const protocol =
+      (typeof window !== 'undefined' && window.ToolSideEffects) ||
+      (typeof require === 'function' && require('../../../../shared/tool-side-effects'));
+    const known = chat.builtInToolsMap?.has(name);
+    const readOnly =
+      known &&
+      chat.isReadOnlyToolForInformationalRequest(name, parameters) &&
+      (name === 'manage_project' || protocol?.isReadOnlyToolCall?.(name, parameters));
+    if (readOnly) return 'allow';
+    if (mode === 'read_only') return 'block';
+    if (mode !== 'ask' && REVERSIBLE_UI_TOOLS.has(name)) return 'allow';
+    return 'ask';
+  }
+
+  static reviewApproval(tools, signal) {
+    const requests = tools.filter(tool => tool.requiresIntentApproval);
+    if (!requests.length) return Promise.resolve(true);
+    if (signal?.aborted || typeof document === 'undefined') return Promise.resolve(false);
+
+    const translate = (key, fallback) => window.i18nManager?.t?.(`chat.${key}`, { defaultValue: fallback }) ?? fallback;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'chat-tool-authorization';
+    dialog.setAttribute('aria-label', translate('toolApprovalTitle', 'Approve proposed tool actions?'));
+    Object.assign(dialog.style, {
+      width: 'min(34rem, calc(100% - 2rem))',
+      maxHeight: '85vh',
+      padding: '1.25rem',
+      borderRadius: '0.65rem',
+      background: 'var(--bg-primary, #fff)',
+      color: 'var(--text-primary, #182230)',
+      border: '1px solid var(--border-color, #d0d5dd)',
+    });
+    const title = document.createElement('h2');
+    title.textContent = translate('toolApprovalTitle', 'Approve proposed tool actions?');
+    const detail = document.createElement('p');
+    detail.textContent = translate(
+      'toolApprovalDetails',
+      'Review these actions. The pending batch will not run unless you approve.'
+    );
+    const list = document.createElement('ul');
+    for (const tool of requests) {
+      const row = document.createElement('li');
+      const name = document.createElement('strong');
+      name.textContent = tool.tool_name;
+      const params = document.createElement('pre');
+      params.style.whiteSpace = 'pre-wrap';
+      params.style.overflowWrap = 'anywhere';
+      params.textContent = this.approvalParameters(tool.parameters, Infinity);
+      row.append(name, params);
+      list.append(row);
+    }
+    const actions = document.createElement('div');
+    Object.assign(actions.style, { display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' });
+    const cancel = document.createElement('button');
+    cancel.className = 'btn btn-secondary';
+    cancel.textContent = translate('toolApprovalCancel', 'Cancel');
+    cancel.autofocus = true;
+    const approve = document.createElement('button');
+    approve.className = 'btn btn-primary';
+    approve.textContent = translate('toolApprovalAllow', 'Approve once');
+    actions.append(cancel, approve);
+    dialog.append(title, detail, list, actions);
+
+    return new Promise(resolve => {
+      const finish = accepted => {
+        signal?.removeEventListener('abort', abort);
+        dialog.remove();
+        resolve(accepted);
+      };
+      const abort = () => finish(false);
+      cancel.addEventListener('click', () => finish(false), { once: true });
+      approve.addEventListener('click', event => {
+        if (event.isTrusted) finish(!signal?.aborted);
+      });
+      dialog.addEventListener(
+        'cancel',
+        event => {
+          event.preventDefault();
+          finish(false);
+        },
+        { once: true }
+      );
+      signal?.addEventListener('abort', abort, { once: true });
+      document.body.append(dialog);
+      try {
+        dialog.showModal();
+        cancel.focus();
+      } catch {
+        finish(false);
+      }
+    });
+  }
+
+  static analyzeProviderResponse(chat, response, originalMessage) {
+    return (
+      chat.services?.intent?.analyzeResponse?.(response, {
+        allowTextToolCalls: !chat.isInstructionalRequest(originalMessage),
+      }) || null
+    );
+  }
+
+  static analyzeLLMResponse(chat, ChatRequestLanguage, response, originalMessage = '', options = {}) {
+    const analyzed = options.analyzed ?? this.analyzeProviderResponse(chat, response, originalMessage);
+    if (analyzed) {
       let toolCalls = Array.isArray(analyzed.toolCalls) ? analyzed.toolCalls : [];
-      toolCalls = toolCalls.map(call =>
+      toolCalls = toolCalls.map(({ requiresIntentApproval: _untrusted, ...call }) =>
         call.tool_name === 'capture_screenshot' ? { ...call, tool_name: 'capture_snapshot' } : call
       );
       const invalidToolCalls = Array.isArray(analyzed.invalidToolCalls)
@@ -38,27 +227,29 @@ class ToolCallReview {
       const mixedWithProhibition = actionRequested && ChatRequestLanguage.isNegative(originalMessage);
       const permitted = mixedWithProhibition ? chat.getSequentialActionRequirements(originalMessage).requirements : [];
       const suppressedToolCalls = [];
-      toolCalls = toolCalls.filter(toolCall => {
-        if (chat.isReadOnlyToolForInformationalRequest(toolCall.tool_name, toolCall.parameters)) return true;
-        if (
-          actionRequested &&
-          (!bareCommand || toolCall.tool_name === bareCommand) &&
-          (!placements.length ||
-            (toolCall.tool_name === 'set_panel_layout' &&
-              placements.some(
-                ({ panel, position }) =>
-                  toolCall.parameters?.panel === panel && toolCall.parameters?.position === position
-              ))) &&
-          (!mixedWithProhibition ||
-            permitted.some(requirement => requirement.matcher(toolCall.tool_name, { parameters: toolCall.parameters })))
-        ) {
-          return true;
-        }
+      toolCalls = toolCalls.filter((toolCall, index) => {
+        const { tool_name: name, parameters } = toolCall;
+        if (chat.isReadOnlyToolForInformationalRequest(name, parameters)) return true;
+
+        const model = options.modelIntent?.get(index);
+        const placementMismatch =
+          placements.length > 0 &&
+          (name !== 'set_panel_layout' ||
+            !placements.some(
+              ({ panel, position }) => parameters?.panel === panel && parameters?.position === position
+            ));
+        const withinScope =
+          (!bareCommand || name === bareCommand) &&
+          !placementMismatch &&
+          (!mixedWithProhibition || permitted.some(requirement => requirement.matcher(name, { parameters })));
+        if (withinScope && (model ?? actionRequested)) return true;
         suppressedToolCalls.push({
           ...toolCall,
-          reason: placements.length
-            ? 'State-changing tool call does not match the requested panel placement'
-            : 'State-changing tool call suppressed for an informational request',
+          reason: placementMismatch
+            ? PANEL_MISMATCH
+            : model === false
+              ? MODEL_MISMATCH
+              : 'State-changing tool call suppressed for an informational request',
         });
         return false;
       });
@@ -263,6 +454,12 @@ class ToolCallReview {
     );
   }
   static isReadOnlyToolForInformationalRequest(chat, toolName, parameters) {
+    if (
+      parameters?.targetViewId !== undefined ||
+      (toolName === 'find_gene_by_name' && parameters?.navigate_to_gene === true)
+    ) {
+      return false;
+    }
     if (toolName === 'manage_project') {
       return new Set([
         'describe_actions',

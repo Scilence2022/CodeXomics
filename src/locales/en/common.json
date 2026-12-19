@@ -334,6 +334,13 @@
     "selectedToolsTitle": "Selected Tools",
     "noRegisteredTools": "No tools registered in the {{registry}}.",
     "toolRegistryUnavailable": "Tool registry unavailable for this request.",
+    "toolPermissionReadOnly": "ChatBox is in Read only mode. This change was not run.",
+    "toolApprovalTitle": "Approve proposed tool actions?",
+    "toolApprovalDetails": "Review these actions. The pending batch will not run unless you approve.",
+    "toolApprovalCancel": "Cancel",
+    "toolApprovalAllow": "Approve once",
+    "toolApprovalUnresolved": "The proposed actions depend on unfinished results, so their targets could not be shown for approval. No pending action ran. Retrieve the needed results first, then request the change.",
+    "toolApprovalDeclined": "Approval was not given. These actions were not run.",
     "toolCallsSuppressed": "State-changing calls withheld because the request did not authorize them: {{tools}}"
   }
 }

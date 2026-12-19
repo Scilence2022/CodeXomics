@@ -1,0 +1,136 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const ChatManager = require('../../src/renderer/modules/ChatManager.js');
+const ToolCallReview = require('../../src/renderer/modules/chat/services/ToolCallReview.js');
+const RequestLanguage = require('../../src/renderer/modules/chat/services/RequestLanguage.js');
+const LLMConfigManager = require('../../src/renderer/modules/LLMConfigManager.js');
+const ChatBoxSettingsManager = require('../../src/renderer/modules/ChatBoxSettingsManager.js');
+
+const move = { tool_name: 'set_panel_layout', parameters: { panel: 'chatbox', position: 'left' } };
+const save = { tool_name: 'save_view_state', parameters: { name: 'example view' } };
+const unknown = { tool_name: 'unregistered_tool', parameters: {} };
+const signal = () => new AbortController().signal;
+
+function harness(calls = [move], mode) {
+  const cm = Object.create(ChatManager.prototype);
+  cm.chatBoxSettingsManager = { getSetting: (_key, fallback) => mode ?? fallback };
+  cm.builtInToolsMap = new Map([
+    [move.tool_name, {}],
+    [save.tool_name, {}],
+  ]);
+  cm.services = { intent: { analyzeResponse: () => ({ toolCalls: calls }) } };
+  cm.llmConfigManager = { classifyToolIntent: vi.fn().mockResolvedValue([0]) };
+  const cache = new Map();
+  const opts = { selection: { providerKey: 'local', model: 'example' }, signal: signal(), cache };
+  return {
+    cm,
+    review: async prompt => {
+      const analyzed = ToolCallReview.analyzeProviderResponse(cm, 'stub', prompt);
+      const modelIntent = await ToolCallReview.getModelIntent(cm, RequestLanguage, prompt, analyzed, opts);
+      return cm.analyzeLLMResponse('stub', prompt, { analyzed, modelIntent });
+    },
+  };
+}
+
+describe('tool intent modes', () => {
+  it('defaults to the model and remembers an explicit keywords selection', async () => {
+    const state = {};
+    const config = {
+      get: vi.fn((key, fallback) => state[key] ?? fallback),
+      set: vi.fn(async (key, value) => {
+        state[key] = value;
+      }),
+      saveConfig: vi.fn(async () => ({})),
+    };
+    const settings = new ChatBoxSettingsManager(config);
+    await settings.loadSettings();
+    expect(settings.getSetting('toolIntentMode')).toBe('model');
+    expect(settings.getSetting('toolPermissionMode')).toBe('risk');
+    await settings.setSetting('toolIntentMode', 'keywords');
+    const reopened = new ChatBoxSettingsManager(config);
+    await reopened.loadSettings();
+    expect(reopened.getSetting('toolIntentMode')).toBe('keywords');
+  });
+
+  it('can permit only the selected reversible tool even when local rules miss the request', async () => {
+    const { review, cm } = harness([move, save, unknown]);
+    const prompt = 'ChatBox 到左边去。';
+    expect(cm.requestRequiresToolExecutionAnywhere(prompt)).toBe(false);
+    const result = await review(prompt);
+    expect(result.toolCalls).toEqual([move]);
+    expect(result.suppressedToolCalls.map(call => call.tool_name)).toEqual([save.tool_name, unknown.tool_name]);
+    expect(cm.llmConfigManager.classifyToolIntent).toHaveBeenCalledTimes(1);
+    await review(prompt);
+    expect(cm.llmConfigManager.classifyToolIntent).toHaveBeenCalledTimes(1);
+  });
+
+  it('can withhold a call denied by the model even when keywords would allow it', async () => {
+    const { review, cm } = harness();
+    cm.llmConfigManager.classifyToolIntent.mockResolvedValue([]);
+    expect((await review('把 ChatBox 放左边。')).toolCalls).toEqual([]);
+  });
+
+  it('enforces three permission modes independently of intent detection', async () => {
+    const { review, cm } = harness([save]);
+    expect((await review('Save the current view as example view.')).toolCalls).toEqual([save]);
+    expect(cm.getChatToolPermission(save)).toBe('ask');
+    expect(cm.getChatToolPermission(move)).toBe('allow');
+    const read = { tool_name: 'get_current_state', parameters: {} };
+    cm.builtInToolsMap.set(read.tool_name, {});
+    expect(cm.getChatToolPermission(read)).toBe('allow');
+
+    cm.chatBoxSettingsManager.getSetting = key => (key === 'toolPermissionMode' ? 'ask' : 'keywords');
+    expect(cm.getChatToolPermission(move)).toBe('ask');
+    expect(cm.getChatToolPermission(read)).toBe('allow');
+
+    cm.chatBoxSettingsManager.getSetting = key => (key === 'toolPermissionMode' ? 'read_only' : 'model');
+    expect(cm.getChatToolPermission(move)).toBe('block');
+    expect(cm.getChatToolPermission(save)).toBe('block');
+    expect(cm.getChatToolPermission(read)).toBe('allow');
+    expect(cm.getChatToolPermission(unknown)).toBe('block');
+    expect(cm.getChatToolPermission({ ...read, parameters: { targetViewId: 'view-2' } })).toBe('block');
+  });
+
+  it('keeps informational and negative requests safe without asking for approval', async () => {
+    const { review, cm } = harness();
+    expect((await review('How do I move the ChatBox left?')).toolCalls).toEqual([]);
+    expect((await review('不要把 ChatBox 放左边。')).toolCalls).toEqual([]);
+    expect(cm.llmConfigManager.classifyToolIntent).not.toHaveBeenCalled();
+  });
+
+  it('uses local rules without calling the model in keywords mode or when model intent is unavailable', async () => {
+    const keyword = harness([move], 'keywords');
+    expect((await keyword.review('把 ChatBox 放左边。')).toolCalls).toEqual([move]);
+    expect(keyword.cm.llmConfigManager.classifyToolIntent).not.toHaveBeenCalled();
+
+    const fallback = harness();
+    fallback.cm.llmConfigManager.classifyToolIntent.mockRejectedValue(new Error('offline'));
+    expect((await fallback.review('把 ChatBox 放左边。')).toolCalls).toEqual([move]);
+  });
+
+  it('uses the chosen provider with no tools and rejects malformed approvals', async () => {
+    const manager = Object.create(LLMConfigManager.prototype);
+    manager.sendMessageWithProvider = vi
+      .fn()
+      .mockResolvedValueOnce('{"approved":[0]}')
+      .mockResolvedValueOnce('{"approved":[1]}')
+      .mockResolvedValueOnce({ content: '{"approved":[0]}', tool_calls: [{ id: 'unexpected' }] });
+    const selection = { providerKey: 'local', model: 'chosen' };
+    const calls = [{ tool: move.tool_name, parameters: '{}' }];
+    const input = 'Move chat left';
+    const abort = signal();
+    expect(await manager.classifyToolIntent(selection, input, calls, abort)).toEqual([0]);
+    expect(manager.sendMessageWithProvider.mock.calls[0]).toMatchObject([
+      'local',
+      [expect.objectContaining({ role: 'system' }), expect.objectContaining({ role: 'user' })],
+      null,
+      null,
+      { nativeFunctionCalling: false, signal: abort, temperatureOverride: 0 },
+      'chosen',
+    ]);
+    expect(await manager.classifyToolIntent(selection, input, calls, abort)).toBeNull();
+    expect(await manager.classifyToolIntent(selection, input, calls, abort)).toBeNull();
+  });
+});

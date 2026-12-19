@@ -1,5 +1,15 @@
 {
   "messages": {
+    "Tool permissions": "工具权限",
+    "Ask based on risk (default)": "按风险询问（默认）",
+    "Ask before changes": "变更前询问",
+    "Read only": "只读",
+    "Applies to ChatBox tool calls. Existing safeguards still apply in every mode.": "适用于 ChatBox 调用的工具。已有保护措施在所有模式下均生效。",
+    "Tool execution": "工具执行",
+    "Tool intent detection": "意图判断方式",
+    "Model (default)": "模型判断（默认）",
+    "Keywords": "关键词判断",
+    "Use the selected ChatBox model to interpret requests for changes, or use local keyword rules. Operations that need approval still ask before running.": "使用当前 ChatBox 模型判断操作意图，或改用本地关键词规则。需要授权的操作仍会在执行前确认。",
     "- The organism/species information": "- 物种信息",
     "- The selected gene's name or locus tag": "- 所选基因的名称或位点标签",
     "-- Select a saved configuration --": "— 选择已保存的配置 —",
