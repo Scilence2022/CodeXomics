@@ -2584,7 +2584,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         category: 'primer_design',
         complexity: 'simple',
         evaluation: 'automatic',
-        instruction: 'Remove the pinned primer placements on chromosome U00096. Confirm the removal.',
+        instruction: 'Remove the pinned primer placements on chromosome U00096 with confirmation.',
         expectedResult: {
           tool_name: 'delete_primers',
           parameters: {

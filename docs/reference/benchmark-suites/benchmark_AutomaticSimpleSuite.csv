@@ -77,7 +77,7 @@ navigation,24,view_auto_03,List Views in Current Genome Tab,List the open views 
 primer_design,64,primer_auto_01,Calculate Primer Properties,Calculate properties for primer sequence ATGAAAGCGCTGAAAGCGCTGAAAG.
 primer_design,65,primer_auto_03,Find Primer Binding Sites,Search for binding sites for GCAATATGTCTCTGTGTGGAT in the current genome view with no mismatches.
 primer_design,66,primer_auto_04,List Primers,List primers and their binding sites for the current chromosome.
-primer_design,130,primer_auto_05,Delete Primers,Remove the pinned primer placements on chromosome U00096. Confirm the removal.
+primer_design,130,primer_auto_05,Delete Primers,Remove the pinned primer placements on chromosome U00096 with confirmation.
 protein_structure,77,protein_auto_01,Fetch PDB Protein Structure,Fetch the PDB protein structure 1TUP including ligands.
 restriction,35,seq_auto_07,List Restriction Enzymes,List commercially available Eco restriction enzymes with at least 6 bp recognition sites.
 restriction,36,seq_auto_08,List DNA Markers,List DNA markers from Takara.
