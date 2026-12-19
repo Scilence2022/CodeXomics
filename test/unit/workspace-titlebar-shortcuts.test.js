@@ -357,6 +357,29 @@ describe('workspace title bar shortcut handling', () => {
     expect(handle.errorCount).toBe(0);
     expect(devToolsPayloads().at(-1)).toEqual({ devToolsOpen: true, devToolsErrorCount: 0 });
   });
+
+  it('uses the DevTools total instead of double-counting renderer events', () => {
+    const hosts = createWorkspaceHostHarness();
+    const handle = hosts.createGenomeView({ windowId: 'win_1', activate: true });
+    handle.webContents.emit('console-message', { level: 'error', message: 'Renderer error' });
+    expect(handle.errorCount).toBe(1);
+    press(handle.webContents, { key: 'F12' });
+    const frontend = handle.devToolsView.webContents;
+    const report = count =>
+      frontend.emit('console-message', { level: 'debug', message: '__codexomics_devtools_error_count__:' + count });
+    report(7);
+    handle.webContents.emit('console-message', { level: 'error', message: 'Also in DevTools' });
+    report('invalid');
+    expect(handle.errorCount).toBe(7);
+    report(8);
+    expect(handle.errorCount).toBe(8);
+    report(0);
+    expect(handle.errorCount).toBe(0);
+    press(frontend, { key: 'F12' });
+    report(100);
+    handle.webContents.emit('console-message', { level: 'error', message: 'While closed' });
+    expect(handle.errorCount).toBe(1);
+  });
 });
 
 describe('workspace title bar shortcut hints', () => {
@@ -409,7 +432,7 @@ describe('workspace title bar shortcut hints', () => {
 
     onDevToolsState({}, { devToolsOpen: true, devToolsErrorCount: 120 });
     expect(errorBadge.hidden).toBe(false);
-    expect(errorBadge.textContent).toBe('99+');
+    expect(errorBadge.textContent).toBe('120');
     expect(devToolsButton.classList.contains('active')).toBe(true);
     expect(devToolsButton.ariaLabel).toBe('Close Developer Tools (120 errors)');
 

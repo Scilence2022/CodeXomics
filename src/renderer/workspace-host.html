@@ -464,7 +464,7 @@
             count > 0 ? `${baseLabel} (${count} ${count === 1 ? 'error' : 'errors'})` : baseLabel;
           if (workspaceDevToolsErrorBadge) {
             workspaceDevToolsErrorBadge.hidden = count <= 0;
-            workspaceDevToolsErrorBadge.textContent = count > 99 ? '99+' : count > 0 ? String(count) : '';
+            workspaceDevToolsErrorBadge.textContent = count > 0 ? String(count) : '';
           }
         }
 

@@ -1294,6 +1294,7 @@ function closeDevToolsPanel(handle) {
   if (!handle) return false;
   const workspace = getWorkspaceForHandle(handle);
   handle.isDevToolsPanelOpen = false;
+  handle.devToolsCountSynced = false;
 
   try {
     if (!handle.webContents.isDestroyed() && handle.webContents.isDevToolsOpened()) {
@@ -1360,7 +1361,35 @@ function attachWorkspaceToggleShortcuts(contents, resolveWorkspace) {
 }
 
 const DEVTOOLS_CONSOLE_CLEARED_SIGNAL = '__codexomics_devtools_console_cleared__';
-const DEVTOOLS_CONSOLE_CLEAR_HOOK_SCRIPT = `(() => {
+const DEVTOOLS_ERROR_COUNT_SIGNAL = '__codexomics_devtools_error_count__:';
+const DEVTOOLS_CONSOLE_HOOK_SCRIPT = `(() => {
+  // Use exactly the same ConsoleModel total as the DevTools toolbar. Electron's
+  // console-message feed alone omits browser diagnostics such as network errors.
+  if (window.location?.protocol === 'devtools:' && !window.__codexomicsConsoleCountHooked) {
+    window.__codexomicsConsoleCountHooked = true;
+    (async () => {
+      try {
+        const SDK = await import('./core/sdk/sdk.js');
+        const manager = SDK.TargetManager.TargetManager.instance();
+        const model = SDK.ConsoleModel.ConsoleModel;
+        const events = SDK.ConsoleModel.Events;
+        let lastCount;
+        const publish = () => {
+          const count = model.allErrors(manager);
+          if (count === lastCount) return;
+          lastCount = count;
+          console.debug(${JSON.stringify(DEVTOOLS_ERROR_COUNT_SIGNAL)} + count);
+        };
+        for (const event of [events.MessageAdded, events.MessageUpdated, events.ConsoleCleared]) {
+          manager.addModelListener(model, event, publish);
+        }
+        publish();
+      } catch (_) {
+        // DevTools internals can change. Keep the native count and clear fallback.
+        window.__codexomicsConsoleCountHooked = false;
+      }
+    })();
+  }
   if (window.__codexomicsConsoleClearHooked) return;
   const host = window.InspectorFrontendHost;
   const api = window.InspectorFrontendAPI;
@@ -1416,19 +1445,19 @@ const DEVTOOLS_CONSOLE_CLEAR_HOOK_SCRIPT = `(() => {
   }
 })();`;
 
-function resetHandleErrorCount(handle) {
-  if (!handle || handle.errorCount === 0) return;
-  handle.errorCount = 0;
+function setHandleErrorCount(handle, count) {
+  if (!handle || handle.errorCount === count) return;
+  handle.errorCount = count;
   const workspace = getWorkspaceForHandle(handle);
   if (workspace && workspace.activeViewId === handle.windowId) {
     notifyHostDevToolsState(workspace);
   }
 }
 
-function installDevToolsConsoleClearHook(devToolsContents) {
+function installDevToolsConsoleHook(devToolsContents) {
   if (!devToolsContents || devToolsContents.isDestroyed()) return;
   if (typeof devToolsContents.executeJavaScript !== 'function') return;
-  Promise.resolve(devToolsContents.executeJavaScript(DEVTOOLS_CONSOLE_CLEAR_HOOK_SCRIPT, true)).catch(() => {});
+  Promise.resolve(devToolsContents.executeJavaScript(DEVTOOLS_CONSOLE_HOOK_SCRIPT, true)).catch(() => {});
 }
 
 function attachDevToolsView(handle) {
@@ -1449,20 +1478,27 @@ function attachDevToolsView(handle) {
   handle.devToolsView = devToolsView;
   attachWorkspaceToggleShortcuts(devToolsView.webContents, () => getWorkspaceForHandle(handle));
   devToolsView.webContents.on('console-message', (eventOrDetails, _legacyLevel, legacyMessage) => {
+    if (handle.devToolsView !== devToolsView) return;
     const message =
       eventOrDetails && typeof eventOrDetails === 'object' && 'message' in eventOrDetails
         ? String(eventOrDetails.message || '')
         : String(legacyMessage || '');
-    if (message === DEVTOOLS_CONSOLE_CLEARED_SIGNAL) {
-      resetHandleErrorCount(handle);
+    if (message.startsWith(DEVTOOLS_ERROR_COUNT_SIGNAL)) {
+      const raw = message.slice(DEVTOOLS_ERROR_COUNT_SIGNAL.length);
+      if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) return;
+      handle.devToolsCountSynced = true;
+      setHandleErrorCount(handle, Number(raw));
+    } else if (message === DEVTOOLS_CONSOLE_CLEARED_SIGNAL && !handle.devToolsCountSynced) {
+      setHandleErrorCount(handle, 0);
     }
   });
   devToolsView.webContents.on('did-finish-load', () => {
-    installDevToolsConsoleClearHook(devToolsView.webContents);
+    installDevToolsConsoleHook(devToolsView.webContents);
   });
   devToolsView.webContents.once('destroyed', () => {
     if (handle.devToolsView === devToolsView) {
       handle.isDevToolsPanelOpen = false;
+      handle.devToolsCountSynced = false;
       handle.devToolsView = null;
       layoutWorkspace(handle.workspaceId);
       notifyHostDevToolsState(handle.workspaceId);
@@ -1483,6 +1519,7 @@ class GenomeViewHandle extends EventEmitter {
     this.isDevToolsPanelOpen = false;
     this.devToolsView = null;
     this.errorCount = 0;
+    this.devToolsCountSynced = false;
     attachDevToolsView(this);
     attachWorkspaceToggleShortcuts(this.webContents, () => getWorkspaceForHandle(this));
 
@@ -1494,12 +1531,8 @@ class GenomeViewHandle extends EventEmitter {
         eventOrDetails && typeof eventOrDetails === 'object' && 'level' in eventOrDetails
           ? eventOrDetails.level
           : legacyLevel;
-      if (level !== 'error' && level !== 3) return;
-      this.errorCount += 1;
-      const workspace = getWorkspaceForHandle(this);
-      if (workspace && workspace.activeViewId === this.windowId) {
-        notifyHostDevToolsState(workspace);
-      }
+      if (this.devToolsCountSynced || (level !== 'error' && level !== 3)) return;
+      setHandleErrorCount(this, this.errorCount + 1);
     });
     this.webContents.on('did-start-navigation', (eventOrDetails, _url, isInPlace, isMainFrame) => {
       const mainFrame =
@@ -1510,20 +1543,21 @@ class GenomeViewHandle extends EventEmitter {
         eventOrDetails && typeof eventOrDetails === 'object' && 'isSameDocument' in eventOrDetails
           ? eventOrDetails.isSameDocument
           : !!isInPlace;
-      if (!mainFrame || sameDocument) return;
-      resetHandleErrorCount(this);
+      if (!mainFrame || sameDocument || this.devToolsCountSynced) return;
+      setHandleErrorCount(this, 0);
     });
     this.webContents.on('devtools-opened', () => {
       this.isDevToolsPanelOpen = true;
       layoutWorkspace(this.workspaceId);
       notifyHostDevToolsState(this.workspaceId);
       if (this.devToolsView && !this.devToolsView.webContents.isDestroyed()) {
-        installDevToolsConsoleClearHook(this.devToolsView.webContents);
+        installDevToolsConsoleHook(this.devToolsView.webContents);
         this.devToolsView.webContents.focus();
       }
     });
     this.webContents.on('devtools-closed', () => {
       this.isDevToolsPanelOpen = false;
+      this.devToolsCountSynced = false;
       layoutWorkspace(this.workspaceId);
       notifyHostDevToolsState(this.workspaceId);
     });
