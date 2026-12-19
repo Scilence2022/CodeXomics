@@ -72,7 +72,7 @@ describe('tool intent modes', () => {
     expect((await review('把 ChatBox 放左边。')).toolCalls).toEqual([]);
   });
 
-  it('enforces three permission modes independently of intent detection', async () => {
+  it('enforces four permission modes independently of intent detection', async () => {
     const { review, cm } = harness([save]);
     expect((await review('Save the current view as example view.')).toolCalls).toEqual([save]);
     expect(cm.getChatToolPermission(save)).toBe('ask');
@@ -103,8 +103,11 @@ describe('tool intent modes', () => {
     };
     expect(cm.getChatToolPermission({ tool_name: 'get_genome_info' })).toBe('allow');
     expect(cm.getChatToolPermission({ tool_name: 'get_untrusted_info' })).toBe('block');
-
     expect(cm.getChatToolPermission({ ...read, parameters: { targetViewId: 'view-2' } })).toBe('block');
+
+    cm.chatBoxSettingsManager.getSetting = key => (key === 'toolPermissionMode' ? 'full' : 'model');
+    expect(cm.getChatToolPermission(save)).toBe('allow');
+    expect((await review('How do I save the current view?')).toolCalls).toEqual([]);
   });
 
   it('keeps informational and negative requests safe without asking for approval', async () => {

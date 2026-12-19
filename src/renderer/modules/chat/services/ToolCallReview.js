@@ -116,6 +116,9 @@ class ToolCallReview {
   static getToolPermission(chat, { tool_name: name, parameters } = {}) {
     if (chat.benchmarkAutomationActive) return 'allow';
     const mode = chat.chatBoxSettingsManager?.getSetting('toolPermissionMode', 'risk') ?? 'risk';
+    // This only removes the extra ChatBox prompt. The independently evaluated
+    // intent, tool execution policies and tool-specific checks still apply.
+    if (mode === 'full') return 'allow';
     const protocol =
       (typeof window !== 'undefined' && window.ToolSideEffects) ||
       (typeof require === 'function' && require('../../../../shared/tool-side-effects'));

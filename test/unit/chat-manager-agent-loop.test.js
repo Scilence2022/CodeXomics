@@ -33,6 +33,24 @@ describe('agent loop', () => {
     expect(harness.rounds).toBe(1);
   });
 
+  it('keeps the tool policy in force even in Full access mode', async () => {
+    const name = 'download_internet_file';
+    const harness = createAgentLoopHarness({
+      config: { 'chatboxSettings.toolPermissionMode': 'full' },
+      responses: [openAiToolCall(name, { url: 'https://example.com/readme.txt' })],
+      tools: { [name]: () => ({ success: true }) },
+      approveActions: () => {
+        throw new Error('A policy denial must not show an approval dialog');
+      },
+    });
+    harness.chatManager.services.execution = {
+      getApprovalBlockReason: tool =>
+        tool === name ? 'The tool is unavailable under the current workspace policy.' : null,
+    };
+    expect(await harness.send('Download the file at https://example.com/readme.txt.')).toContain('workspace policy');
+    expect(harness.toolCalls).toEqual([]);
+  });
+
   it.each([
     [
       'Download a file from the URL https://example.com/readme.txt to the working directory.',

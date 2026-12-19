@@ -145,7 +145,7 @@ class ChatBoxSettingsManager {
     const savedSettings = this.configManager.get('chatboxSettings', {});
     this.settings = { ...this.settings, ...savedSettings };
     this.settings.toolIntentMode = this.settings.toolIntentMode === 'keywords' ? 'keywords' : 'model';
-    if (!['risk', 'ask', 'read_only'].includes(this.settings.toolPermissionMode)) {
+    if (!['risk', 'ask', 'read_only', 'full'].includes(this.settings.toolPermissionMode)) {
       this.settings.toolPermissionMode = 'risk';
     }
     // Retired: nothing ever read it. Provider requests are bounded by
@@ -755,8 +755,9 @@ class ChatBoxSettingsManager {
                                         <option value="risk" data-i18n-copy>Ask based on risk (default)</option>
                                         <option value="ask" data-i18n-copy>Ask before changes</option>
                                         <option value="read_only" data-i18n-copy>Read only</option>
+                                        <option value="full" data-i18n-copy>Full access (no ChatBox prompts)</option>
                                     </select>
-                                    <small id="toolPermissionModeHelp" class="help-text" data-i18n-copy>Applies to ChatBox tool calls. Existing safeguards still apply in every mode.</small>
+                                    <small id="toolPermissionModeHelp" class="help-text" data-i18n-copy>Full access skips ChatBox approval prompts. Existing tool safeguards and system permissions still apply.</small>
                                 </div>
                             </div>
                             <div class="form-section">

@@ -415,6 +415,7 @@ In **Settings → ChatBox → Behavior**, set **Tool intent detection** to **Mod
 - **Ask based on risk (default):** read-only and reversible panel/navigation operations run directly; other changes need approval.
 - **Ask before changes:** ChatBox asks before carrying out any change, including panel and navigation changes.
 - **Read only:** ChatBox may consult data, but cannot make changes or ask to override this mode.
+- **Full access:** skip ChatBox approval dialogs. The intent check, tool-specific safeguards, and system permissions are not bypassed. Enable this only when you trust the tools and workspace.
 
 For actions needing approval, the dialog shows the proposed tools and parameters. Approval is for that batch only. Cancelling leaves its pending actions unexecuted. Asking how to do something does not authorize a change. Existing tool safeguards remain in effect in every mode.
 

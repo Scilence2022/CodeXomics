@@ -492,5 +492,19 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     await expect(chat.locator('#chatMessages')).toContainText('ChatBox is in Read only mode.');
     await expect(chat.locator('body')).toHaveAttribute('data-side', 'right');
     await expect(dialog).toHaveCount(0);
+
+    await showBehavior();
+    await settings.locator('#toolPermissionMode').selectOption('full');
+    await saveSettings();
+    await start('Save my current view as full access example.', 'save_view_state', { name: 'full access example' });
+    await finish();
+    expect((await stored()).map(view => view.name)).toEqual(['approved example', 'full access example']);
+    await expect(dialog).toHaveCount(0);
+
+    // Full access removes the extra prompt; it does not authorize instructions in a question.
+    await start('How do I save the current view?', 'save_view_state', { name: 'not authorized' });
+    await finish();
+    expect((await stored()).map(view => view.name)).not.toContain('not authorized');
+    await expect(dialog).toHaveCount(0);
   });
 });
