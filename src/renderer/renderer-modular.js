@@ -1781,27 +1781,30 @@ class GenomeBrowser {
     });
 
     // Keep genome window LLM/ChatBox settings in sync with Workspace ChatHost and other windows
-    ipcRenderer.on('workspace-chat:config-changed', async (_event, payload = {}) => {
+    this._configSyncChain = Promise.resolve();
+    ipcRenderer.on('workspace-chat:config-changed', (_event, payload = {}) => {
       // SkillService applies these preferences without resetting the active chat.
       if (payload?.type === 'skills-changed') return;
-      try {
-        if (typeof this.configManager?.loadConfig === 'function') {
-          await this.configManager.loadConfig();
-        }
-        const llmConfig = this.chatManager?.llmConfigManager || this.llmConfigManager;
-        if (typeof llmConfig?.loadConfiguration === 'function') {
-          await llmConfig.loadConfiguration();
-        }
-        if (typeof this.chatManager?.chatBoxSettingsManager?.loadSettings === 'function') {
-          await this.chatManager.chatBoxSettingsManager.loadSettings();
-          this.chatManager.updateSettingsFromManager?.();
-        }
-        window.dispatchEvent(new CustomEvent('llmConfigurationChanged', { detail: payload?.detail || {} }));
-        window.dispatchEvent(new CustomEvent('chatbox-settingsChanged', { detail: payload?.detail || {} }));
-        this.chatModelSelector?.refresh?.();
-      } catch (err) {
-        console.warn('[GenomeBrowser] Failed to sync config update:', err.message);
-      }
+      this._configSyncChain = this._configSyncChain
+        .then(async () => {
+          if (typeof this.configManager?.loadConfig === 'function') {
+            await this.configManager.loadConfig();
+          }
+          const llmConfig = this.chatManager?.llmConfigManager || this.llmConfigManager;
+          if (typeof llmConfig?.loadConfiguration === 'function') {
+            await llmConfig.loadConfiguration();
+          }
+          if (typeof this.chatManager?.chatBoxSettingsManager?.loadSettings === 'function') {
+            await this.chatManager.chatBoxSettingsManager.loadSettings();
+            this.chatManager.updateSettingsFromManager?.();
+          }
+          window.dispatchEvent(new CustomEvent('llmConfigurationChanged', { detail: payload?.detail || {} }));
+          window.dispatchEvent(new CustomEvent('chatbox-settingsChanged', { detail: payload?.detail || {} }));
+          this.chatModelSelector?.refresh?.();
+        })
+        .catch(err => {
+          console.warn('[GenomeBrowser] Failed to sync config update:', err.message);
+        });
     });
 
     // Handle file opened from main process

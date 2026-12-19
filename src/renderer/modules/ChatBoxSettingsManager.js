@@ -214,6 +214,13 @@ class ChatBoxSettingsManager {
       await this.configManager.set('llm.maxSameToolIdenticalParams', this.settings.maxSameToolIdenticalParams);
     }
 
+    // Flush to disk before broadcasting so other windows (WorkspaceChatHost /
+    // Genome windows) read the updated chatbox-settings.json instead of stale
+    // pre-debounce data.
+    if (typeof this.configManager?.saveConfig === 'function') {
+      await this.configManager.saveConfig();
+    }
+
     console.log('💾 ChatBox settings saved:', this.settings);
     console.log('🔄 Synced Function Call Settings to LLM config');
     console.log('📊 Current LLM functionCallRounds:', this.configManager.get('llm.functionCallRounds'));

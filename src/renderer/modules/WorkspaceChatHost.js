@@ -1234,26 +1234,29 @@ class WorkspaceChatHost {
       this.refreshWorkspaceState();
     });
 
-    this.ipc.on('workspace-chat:config-changed', async (_event, payload = {}) => {
+    this._configSyncChain = Promise.resolve();
+    this.ipc.on('workspace-chat:config-changed', (_event, payload = {}) => {
       // SkillService applies these preferences without resetting the active chat.
       if (payload.type === 'skills-changed') return;
-      try {
-        if (typeof this.configManager?.loadConfig === 'function') {
-          await this.configManager.loadConfig();
-        }
-        if (this.chatManager?.llmConfigManager?.loadConfiguration) {
-          await this.chatManager.llmConfigManager.loadConfiguration();
-        }
-        if (this.chatManager?.chatBoxSettingsManager?.loadSettings) {
-          await this.chatManager.chatBoxSettingsManager.loadSettings();
-          this.chatManager.updateSettingsFromManager?.();
-        }
-        window.dispatchEvent(new CustomEvent('llmConfigurationChanged', { detail: payload.detail || {} }));
-        window.dispatchEvent(new CustomEvent('chatbox-settingsChanged', { detail: payload.detail || {} }));
-        this.chatModelSelector?.refresh?.();
-      } catch (err) {
-        console.warn('[WorkspaceChatHost] Failed to sync config update:', err.message);
-      }
+      this._configSyncChain = this._configSyncChain
+        .then(async () => {
+          if (typeof this.configManager?.loadConfig === 'function') {
+            await this.configManager.loadConfig();
+          }
+          if (this.chatManager?.llmConfigManager?.loadConfiguration) {
+            await this.chatManager.llmConfigManager.loadConfiguration();
+          }
+          if (this.chatManager?.chatBoxSettingsManager?.loadSettings) {
+            await this.chatManager.chatBoxSettingsManager.loadSettings();
+            this.chatManager.updateSettingsFromManager?.();
+          }
+          window.dispatchEvent(new CustomEvent('llmConfigurationChanged', { detail: payload.detail || {} }));
+          window.dispatchEvent(new CustomEvent('chatbox-settingsChanged', { detail: payload.detail || {} }));
+          this.chatModelSelector?.refresh?.();
+        })
+        .catch(err => {
+          console.warn('[WorkspaceChatHost] Failed to sync config update:', err.message);
+        });
     });
 
     this.ipc.on('chatbox-analyze-request', (_event, request) => {

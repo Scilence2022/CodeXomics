@@ -355,13 +355,24 @@ class ChatModelSelector {
 
   async applySelection() {
     const settings = this.settingsManager;
-    if (!settings || typeof settings.setSetting !== 'function') return;
+    if (!settings || (typeof settings.updateSettings !== 'function' && typeof settings.setSetting !== 'function')) {
+      return;
+    }
 
     const [provider, model] = String(this.select.value || 'auto::auto').split('::');
+    const nextProvider = provider || 'auto';
+    const nextModel = model || 'auto';
     this.select.title = this.select.selectedOptions?.[0]?.title || '';
     try {
-      await settings.setSetting('chatboxLLMProvider', provider || 'auto');
-      await settings.setSetting('chatboxLLMModel', model || 'auto');
+      if (typeof settings.updateSettings === 'function') {
+        await settings.updateSettings({
+          chatboxLLMProvider: nextProvider,
+          chatboxLLMModel: nextModel,
+        });
+      } else {
+        await settings.setSetting('chatboxLLMProvider', nextProvider);
+        await settings.setSetting('chatboxLLMModel', nextModel);
+      }
     } catch (error) {
       console.warn('[ChatModelSelector] Failed to persist model selection:', error);
     }

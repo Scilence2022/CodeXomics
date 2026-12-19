@@ -257,4 +257,71 @@ describe('ChatModelSelector', () => {
     window.dispatchEvent(new CustomEvent('llmConfigurationChanged'));
     expect(refreshSpy).not.toHaveBeenCalled();
   });
+
+  it('uses updateSettings atomically when available so provider and model persist together', async () => {
+    const llmConfigManager = createManager();
+    const values = { chatboxLLMProvider: 'openai', chatboxLLMModel: 'gpt-5.5' };
+    const chatBoxSettingsManager = {
+      values,
+      getSetting: (key, fallback) => (key in values ? values[key] : fallback),
+      setSetting: vi.fn(),
+      updateSettings: vi.fn(async patch => {
+        Object.assign(values, patch);
+        return true;
+      }),
+    };
+    const selector = new ChatModelSelector({ llmConfigManager, chatBoxSettingsManager });
+    await selector.ready;
+
+    selector.select.value = 'anthropic::claude-haiku-4.5';
+    await selector.applySelection();
+
+    expect(chatBoxSettingsManager.updateSettings).toHaveBeenCalledTimes(1);
+    expect(chatBoxSettingsManager.updateSettings).toHaveBeenCalledWith({
+      chatboxLLMProvider: 'anthropic',
+      chatboxLLMModel: 'claude-haiku-4.5',
+    });
+    expect(chatBoxSettingsManager.setSetting).not.toHaveBeenCalled();
+  });
+
+  it('flushes configManager.saveConfig before broadcasting chatbox-settingsChanged', async () => {
+    const ChatBoxSettingsManagerSrc = read('src/renderer/modules/ChatBoxSettingsManager.js');
+    const ChatBoxSettingsManager = new Function(`${ChatBoxSettingsManagerSrc}\nreturn ChatBoxSettingsManager;`)();
+
+    const order = [];
+    const mockConfigManager = {
+      waitForInit: async () => {},
+      get: (_key, fallback) => fallback,
+      set: vi.fn(async () => {
+        order.push('set');
+      }),
+      saveConfig: vi.fn(async () => {
+        order.push('saveConfig');
+      }),
+    };
+    const prevIpc = window.ipcRenderer;
+    window.ipcRenderer = {
+      invoke: vi.fn(async channel => {
+        order.push(`ipc:${channel}`);
+        return { success: true };
+      }),
+    };
+    const onSettingsChanged = () => order.push('event:chatbox-settingsChanged');
+    window.addEventListener('chatbox-settingsChanged', onSettingsChanged);
+    try {
+      const manager = new ChatBoxSettingsManager(mockConfigManager);
+      await manager.updateSettings({ chatboxLLMProvider: 'anthropic', chatboxLLMModel: 'claude-haiku-4.5' });
+
+      expect(mockConfigManager.saveConfig).toHaveBeenCalledTimes(1);
+      const saveIdx = order.indexOf('saveConfig');
+      const eventIdx = order.indexOf('event:chatbox-settingsChanged');
+      const ipcIdx = order.indexOf('ipc:workspace-chat:broadcast-config-changed');
+      expect(saveIdx).toBeGreaterThanOrEqual(0);
+      expect(eventIdx).toBeGreaterThan(saveIdx);
+      expect(ipcIdx).toBeGreaterThan(saveIdx);
+    } finally {
+      window.removeEventListener('chatbox-settingsChanged', onSettingsChanged);
+      window.ipcRenderer = prevIpc;
+    }
+  });
 });
