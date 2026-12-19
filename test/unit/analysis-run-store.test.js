@@ -2,6 +2,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { marked } from 'marked';
+import { JSDOM } from 'jsdom';
 import { AnalysisRunStore, formatRunMarkdown } from '../../src/main/analysis-run-store';
 
 const tempDirs = [];
@@ -169,10 +171,43 @@ describe('AnalysisRunStore', () => {
     expect(md).toContain(saved.runId);
     expect(md).toContain(saved.sha256);
     expect(md).toContain('## Gene Presence / Absence Matrix');
-    expect(md).toContain('| dnaA | Yes | Present (A_0001) | Present (B_0001) |');
-    expect(md).toContain('| lacZ | No | Present (A_0002) | Absent |');
+    const doc = JSDOM.fragment(marked.parse(md));
+    const geneRows = Array.from(doc.querySelectorAll('table:nth-of-type(2) tbody tr'), row =>
+      Array.from(row.cells, cell => cell.textContent)
+    );
+    expect(geneRows).toEqual([
+      ['dnaA', 'Yes', 'Present (A_0001)', 'Present (B_0001)'],
+      ['lacZ', 'No', 'Present (A_0002)', 'Absent'],
+    ]);
     expect(md).toContain('## Motif Occurrence Counts');
     expect(md).toContain('| `GGCC` | 3 | 1 |');
     expect(md).toContain('## Input Provenance');
+    expect(doc.textContent).toContain(SAMPLE_RUN.inputs[0].genomeId);
+    expect(doc.textContent).toContain(SAMPLE_RUN.inputs[0].sourceSha256);
+  });
+
+  it('preserves table columns and renders imported labels as literal text', async () => {
+    const { store } = await makeStore();
+    const run = structuredClone(SAMPLE_RUN);
+    // Labels can contain pipes, line breaks, or characters used by Markdown.
+    run.genomes[0].genomeName = 'sample | control\r\n*duplicate* <batch>';
+    run.genomes[1] = { ...run.genomes[1], success: false, error: 'Missing | source\nTry again' };
+    run.inputs[0].genomeName = run.genomes[0].genomeName;
+    run.inputs[0].capturedAt = '2026-12-19T00:00:00.000Z';
+    run.geneMatrix[0].gene = '[label] | test';
+    run.geneMatrix[0].byGenome.win_1.locus_tag = 'A|1';
+    run.motifMatrix[0].motif = 'AC|GT';
+
+    const md = formatRunMarkdown(await store.saveRun(run));
+    const tables = marked.lexer(md).filter(token => token.type === 'table');
+    expect(tables.map(table => table.header.length)).toEqual([7, 4, 3]);
+    const doc = JSDOM.fragment(marked.parse(md));
+    const cells = Array.from(doc.querySelectorAll('td, th'), cell => cell.textContent);
+    expect(cells).toContain('sample | control *duplicate* <batch>');
+    expect(cells).toContain('Error: Missing | source Try again');
+    expect(cells).toContain('[label] | test');
+    expect(cells).toContain('Present (A|1)');
+    expect(cells).toContain('AC|GT');
+    expect(doc.textContent).toContain(run.inputs[0].capturedAt);
   });
 });
