@@ -1,12 +1,17 @@
 name: configure_export_settings
 version: 1.0.0
-description: Configure export settings and preferences for all export operations
+description: Open the export settings and preferences configuration dialog for the current workspace (use this instead of toggle_settings_modal for export settings).
 category: file_operations
 keywords:
   - configure
   - export
   - settings
   - preferences
+  - open export settings
+  - export settings
+  - export preferences
+  - export dialog
+  - export configuration
 priority: 1
 execution:
   type: client
@@ -23,7 +28,15 @@ parameters:
       description: Browser client ID for multi-window support
       default: default
   required: []
-sample_usages: []
+sample_usages:
+  - user_query: 'Open the export settings for the current workspace'
+    tool_call: 'configure_export_settings()'
+    thought: 'User wants to open the export settings dialog rather than general settings'
+    expected_result: 'Export configuration dialog opens for the current workspace'
+  - user_query: 'Configure export preferences'
+    tool_call: 'configure_export_settings()'
+    thought: 'User wants to configure export preferences'
+    expected_result: 'Export configuration dialog opens'
 relationships:
   depends_on: []
   conflicts_with: []

@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-18T02:15:47.029Z",
-  "registryHash": "f8413920adbaf58ee8a29f00ebabe523465ede7ac413822882d7e5baa83c0285",
+  "generatedAt": "2026-12-19T08:45:59.657Z",
+  "registryHash": "81fd8c0432ecbb768f3e7610663edcdbc11e5f6e2357df300e197edac2a4224a",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -12098,13 +12098,18 @@
     {
       "name": "configure_export_settings",
       "version": "1.0.0",
-      "description": "Configure export settings and preferences for all export operations",
+      "description": "Open the export settings and preferences configuration dialog for the current workspace (use this instead of toggle_settings_modal for export settings).",
       "category": "file_operations",
       "keywords": [
         "configure",
         "export",
         "settings",
-        "preferences"
+        "preferences",
+        "open export settings",
+        "export settings",
+        "export preferences",
+        "export dialog",
+        "export configuration"
       ],
       "priority": 1,
       "execution": {
@@ -12126,7 +12131,20 @@
         },
         "required": []
       },
-      "sample_usages": [],
+      "sample_usages": [
+        {
+          "user_query": "Open the export settings for the current workspace",
+          "tool_call": "configure_export_settings()",
+          "thought": "User wants to open the export settings dialog rather than general settings",
+          "expected_result": "Export configuration dialog opens for the current workspace"
+        },
+        {
+          "user_query": "Configure export preferences",
+          "tool_call": "configure_export_settings()",
+          "thought": "User wants to configure export preferences",
+          "expected_result": "Export configuration dialog opens"
+        }
+      ],
       "relationships": {
         "depends_on": [],
         "conflicts_with": [],
@@ -12167,7 +12185,7 @@
         "method": "configureExportSettings",
         "category": "file_operations",
         "type": "built-in",
-        "priority": 2,
+        "priority": 1,
         "isBuiltIn": true,
         "isExternal": false,
         "source": "builtin_tools_map"
@@ -26091,7 +26109,7 @@
     {
       "name": "list_action_topics",
       "version": "1.0.0",
-      "description": "Search the Actions reference by title, group or id. Returns ids, descriptions and capabilities (in-silico sequence simulation, read-only genome views, local video, reports).",
+      "description": "Search the Actions reference by title, group or id. Returns ids, descriptions and capabilities (in-silico sequence simulation, read-only genome views, local video, reports). Set include_workspace: true when the user also asks to show or inspect current Actions workspace information.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -28187,7 +28205,7 @@
     {
       "name": "toggle_settings_modal",
       "version": "1.0.0",
-      "description": "Open or close application settings modals/panels. Use this when users ask to open, close, show, hide, or toggle any settings interface such as LLM configuration, ChatBox settings, General settings, Track settings, MCP server settings, Multi-Agent settings, etc.",
+      "description": "Open or close application settings modals/panels. Use this when users ask to open, close, show, hide, or toggle any settings interface such as LLM configuration, ChatBox settings, General settings, Track settings, MCP server settings, Multi-Agent settings, etc. Do not use this for export settings; use configure_export_settings instead.",
       "category": "system",
       "keywords": [
         "settings",
@@ -41514,13 +41532,18 @@
     "configure_export_settings": {
       "name": "configure_export_settings",
       "version": "1.0.0",
-      "description": "Configure export settings and preferences for all export operations",
+      "description": "Open the export settings and preferences configuration dialog for the current workspace (use this instead of toggle_settings_modal for export settings).",
       "category": "file_operations",
       "keywords": [
         "configure",
         "export",
         "settings",
-        "preferences"
+        "preferences",
+        "open export settings",
+        "export settings",
+        "export preferences",
+        "export dialog",
+        "export configuration"
       ],
       "priority": 1,
       "execution": {
@@ -41542,7 +41565,20 @@
         },
         "required": []
       },
-      "sample_usages": [],
+      "sample_usages": [
+        {
+          "user_query": "Open the export settings for the current workspace",
+          "tool_call": "configure_export_settings()",
+          "thought": "User wants to open the export settings dialog rather than general settings",
+          "expected_result": "Export configuration dialog opens for the current workspace"
+        },
+        {
+          "user_query": "Configure export preferences",
+          "tool_call": "configure_export_settings()",
+          "thought": "User wants to configure export preferences",
+          "expected_result": "Export configuration dialog opens"
+        }
+      ],
       "relationships": {
         "depends_on": [],
         "conflicts_with": [],
@@ -41583,7 +41619,7 @@
         "method": "configureExportSettings",
         "category": "file_operations",
         "type": "built-in",
-        "priority": 2,
+        "priority": 1,
         "isBuiltIn": true,
         "isExternal": false,
         "source": "builtin_tools_map"
@@ -55507,7 +55543,7 @@
     "list_action_topics": {
       "name": "list_action_topics",
       "version": "1.0.0",
-      "description": "Search the Actions reference by title, group or id. Returns ids, descriptions and capabilities (in-silico sequence simulation, read-only genome views, local video, reports).",
+      "description": "Search the Actions reference by title, group or id. Returns ids, descriptions and capabilities (in-silico sequence simulation, read-only genome views, local video, reports). Set include_workspace: true when the user also asks to show or inspect current Actions workspace information.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -57603,7 +57639,7 @@
     "toggle_settings_modal": {
       "name": "toggle_settings_modal",
       "version": "1.0.0",
-      "description": "Open or close application settings modals/panels. Use this when users ask to open, close, show, hide, or toggle any settings interface such as LLM configuration, ChatBox settings, General settings, Track settings, MCP server settings, Multi-Agent settings, etc.",
+      "description": "Open or close application settings modals/panels. Use this when users ask to open, close, show, hide, or toggle any settings interface such as LLM configuration, ChatBox settings, General settings, Track settings, MCP server settings, Multi-Agent settings, etc. Do not use this for export settings; use configure_export_settings instead.",
       "category": "system",
       "keywords": [
         "settings",
@@ -60253,7 +60289,7 @@
       "method": "configureExportSettings",
       "category": "file_operations",
       "type": "built-in",
-      "priority": 2,
+      "priority": 1,
       "isBuiltIn": true,
       "isExternal": false,
       "source": "builtin_tools_map"
@@ -62326,7 +62362,7 @@
       "method": "configureExportSettings",
       "category": "file_operations",
       "type": "built-in",
-      "priority": 2,
+      "priority": 1,
       "isBuiltIn": true,
       "isExternal": false,
       "source": "builtin_tools_map"
