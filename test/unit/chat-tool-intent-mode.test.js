@@ -90,6 +90,15 @@ describe('tool intent modes', () => {
     expect(cm.getChatToolPermission(save)).toBe('block');
     expect(cm.getChatToolPermission(read)).toBe('allow');
     expect(cm.getChatToolPermission(unknown)).toBe('block');
+    cm.dynamicTools = {
+      toolsByName: new Map([
+        ['get_genome_info', { source: 'app_registry' }],
+        ['get_untrusted_info', { source: 'user_registry' }],
+      ]),
+    };
+    expect(cm.getChatToolPermission({ tool_name: 'get_genome_info' })).toBe('allow');
+    expect(cm.getChatToolPermission({ tool_name: 'get_untrusted_info' })).toBe('block');
+
     expect(cm.getChatToolPermission({ ...read, parameters: { targetViewId: 'view-2' } })).toBe('block');
   });
 

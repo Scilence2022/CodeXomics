@@ -45,6 +45,12 @@ class ToolCallReview {
       ) || ChatRequestLanguage.isInstructional(text)
     );
   }
+  static isAppTool(chat, name) {
+    // Some shipped client tools (e.g. get_genome_info) have a registry schema
+    // but are not listed in the legacy renderer's builtInToolsMap.
+    return chat.builtInToolsMap?.has(name) || chat.dynamicTools?.toolsByName?.get(name)?.source === 'app_registry';
+  }
+
   static async getModelIntent(chat, language, originalMessage, analyzed, { selection, signal, cache } = {}) {
     const mode = chat.chatBoxSettingsManager?.getSetting('toolIntentMode', 'model') ?? 'model';
     if (
@@ -64,7 +70,7 @@ class ToolCallReview {
     if (this.shouldRecoverBeforeToolExecution(analyzed)) return null;
 
     const candidates = (analyzed.toolCalls || []).flatMap((call, index) =>
-      chat.builtInToolsMap?.has(call.tool_name) &&
+      this.isAppTool(chat, call.tool_name) &&
       !chat.isReadOnlyToolForInformationalRequest(call.tool_name, call.parameters) &&
       !chat.services?.execution?.getApprovalBlockReason?.(call.tool_name)
         ? [{ index, tool: call.tool_name, parameters: this.approvalParameters(call.parameters, 700) }]
@@ -111,14 +117,14 @@ class ToolCallReview {
     const protocol =
       (typeof window !== 'undefined' && window.ToolSideEffects) ||
       (typeof require === 'function' && require('../../../../shared/tool-side-effects'));
-    const known = chat.builtInToolsMap?.has(name);
+    const known = this.isAppTool(chat, name);
     const readOnly =
       known &&
       chat.isReadOnlyToolForInformationalRequest(name, parameters) &&
       (name === 'manage_project' || protocol?.isReadOnlyToolCall?.(name, parameters));
     if (readOnly) return 'allow';
     if (mode === 'read_only') return 'block';
-    if (mode !== 'ask' && REVERSIBLE_UI_TOOLS.has(name)) return 'allow';
+    if (known && mode !== 'ask' && REVERSIBLE_UI_TOOLS.has(name)) return 'allow';
     return 'ask';
   }
 
