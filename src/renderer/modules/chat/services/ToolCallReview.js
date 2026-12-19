@@ -11,7 +11,7 @@ class ToolCallReview {
   static isInstructionalRequest(ChatRequestLanguage, message) {
     const text = ChatRequestLanguage.maskQuoted(message).trim();
     return (
-      /\b(?:how\s+(?:do|can|should|would)\s+(?:i|we)|how\s+to|show\s+me\s+how|explain\s+how|walk\s+me\s+through|tutorial|examples?\s+(?:of|for)|give\s+me\s+\w*\s*examples?|demonstrate|syntax\s+for|what\s+would[\s\S]{0,80}\bcall\s+look\s+like|what\s+does[\s\S]{0,60}\bdo)\b/i.test(
+      /\b(?:how\s+(?:do|can|should|would)\s+(?:i|we)|how\s+to|show\s+me\s+how|explain\s+how|walk\s+me\s+through|(?:give|show|write|provide|need|want)\s+(?:me\s+|us\s+)?(?:a\s+|an\s+)(?:\w+\s+)?tutorials?|^(?:a\s+)?tutorials?\b(?!\s+(?:videos?|topics?))|tutorials?\s+(?:on|for|about)|examples?\s+(?:of|for)|give\s+me\s+\w*\s*examples?|demonstrate|syntax\s+for|what\s+would[\s\S]{0,80}\bcall\s+look\s+like|what\s+does[\s\S]{0,60}\bdo)\b/i.test(
         text
       ) || ChatRequestLanguage.isInstructional(text)
     );

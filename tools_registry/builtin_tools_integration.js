@@ -837,7 +837,7 @@ class BuiltInToolsIntegration {
       method: 'configureExportSettings',
       category: 'file_operations',
       type: 'built-in',
-      priority: 2,
+      priority: 1,
     });
 
     // Annotation Tools
@@ -2528,6 +2528,21 @@ class BuiltInToolsIntegration {
       )
     ) {
       relevantTools.push({ name: 'manage_project', confidence: 0.98, reason: 'Project or project file management' });
+    }
+
+    // Check for export settings / preferences configuration
+    if (
+      /\b(open|show|display|launch|configure|edit|change|manage|set)\s+.*?\bexport\s+(settings?|preferences?|options?|config(?:uration)?)\b/i.test(
+        query
+      ) ||
+      /\bexport\s+(settings?|preferences?|config(?:uration)?)\s+(dialog|modal|panel|window)\b/i.test(query) ||
+      /(打开|显示|配置|修改|设置).*?导出(设置|偏好|选项|配置)/.test(query)
+    ) {
+      relevantTools.push({
+        name: 'configure_export_settings',
+        confidence: 0.96,
+        reason: 'Export settings configuration requested',
+      });
     }
 
     // Check for settings modal open/close/toggle patterns

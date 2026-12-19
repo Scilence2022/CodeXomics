@@ -1,6 +1,6 @@
 name: list_action_topics
 version: 1.0.0
-description: 'Search the Actions reference by title, group or id. Returns ids, descriptions and capabilities (in-silico sequence simulation, read-only genome views, local video, reports).'
+description: 'Search the Actions reference by title, group or id. Returns ids, descriptions and capabilities (in-silico sequence simulation, read-only genome views, local video, reports). Set include_workspace: true when the user also asks to show or inspect current Actions workspace information.'
 category: system
 surfaces: [chatbox]
 keywords: [actions reference, action topics, cloning, PCR, ligation, mutagenesis, assembly, 克隆, 诱变, 组装]

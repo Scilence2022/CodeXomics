@@ -122,6 +122,20 @@ describe('ChatManager benchmark tool execution fixes', () => {
     expect(result.success).toBe(true);
   });
 
+  it('matches configure_export_settings for export settings requests', () => {
+    const BuiltInToolsIntegration = require('../../tools_registry/builtin_tools_integration');
+    const integration = new BuiltInToolsIntegration();
+
+    for (const query of [
+      'Open the export settings for the current workspace.',
+      'Configure export preferences',
+      '打开导出设置',
+    ]) {
+      const names = integration.analyzeBuiltInToolRelevance(query).map(tool => tool.name);
+      expect(names, query).toContain('configure_export_settings');
+    }
+  });
+
   it('translate_sequence routes through translateDNA and accepts the dna parameter', async () => {
     const manager = Object.create(ChatManager.prototype);
     const Microbe = require('../../src/renderer/modules/MicrobeGenomicsFunctions');
