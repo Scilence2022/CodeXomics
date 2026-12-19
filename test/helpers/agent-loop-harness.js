@@ -116,6 +116,7 @@ function createRegistryAdapter(registryTools) {
  * @param {Record<string, any>} [spec.config] ConfigManager overrides
  * @param {string[]|null} [spec.advertisedTools] tool names the system prompt advertised
  * @param {Array<string|object>|null} [spec.registryTools] tools the registry knows about, whether advertised or not
+ * @param {(tools: object[]) => boolean|Promise<boolean>} [spec.approveActions] response at the approval dialog
  */
 function createAgentLoopHarness(spec = {}) {
   const {
@@ -125,6 +126,7 @@ function createAgentLoopHarness(spec = {}) {
     advertisedTools = null,
     registryTools = null,
     systemPrompt = '[System] test',
+    approveActions = () => true,
   } = spec;
 
   const cm = Object.create(ChatManager.prototype);
@@ -154,7 +156,13 @@ function createAgentLoopHarness(spec = {}) {
   cm.dynamicTools = registryTools ? createRegistryAdapter(registryTools) : null;
   cm.currentNativeTools = [];
   cm.lastSystemPromptMetadata = advertisedTools ? { selectedTools: advertisedTools.map(name => ({ name })) } : null;
-  cm.chatBoxSettingsManager = { getSetting: (_key, fallback) => fallback };
+  cm.chatBoxSettingsManager = {
+    getSetting: (key, fallback) => cm.configManager.get(`chatboxSettings.${key}`, fallback),
+  };
+
+  // Replace the dialog's user interaction, not the permission gate. Specific
+  // denial behavior is covered below and through the real Electron dialog.
+  cm.reviewChatToolApproval = async pending => approveActions(pending.filter(tool => tool.requiresIntentApproval));
 
   // --- UI seams -------------------------------------------------------------
   cm.addThinkingMessage = () => {};

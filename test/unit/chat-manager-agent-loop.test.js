@@ -13,6 +13,26 @@ const require = createRequire(import.meta.url);
 const { createAgentLoopHarness, openAiToolCall, openAiToolCalls } = require('../helpers/agent-loop-harness.js');
 
 describe('agent loop', () => {
+  it('stops without invoking the queued action when the operator declines the dialog', async () => {
+    const name = 'download_internet_file';
+    const parameters = { url: 'https://example.com/readme.txt' };
+    const presented = [];
+    const harness = createAgentLoopHarness({
+      responses: [openAiToolCall(name, parameters)],
+      tools: { [name]: () => ({ success: true }) },
+      approveActions: calls => {
+        presented.push(...calls.map(call => ({ tool_name: call.tool_name, parameters: call.parameters })));
+        return false;
+      },
+    });
+    expect(await harness.send('Download the file at https://example.com/readme.txt.')).toContain(
+      'Approval was not given'
+    );
+    expect(presented).toEqual([{ tool_name: name, parameters }]);
+    expect(harness.toolCalls).toEqual([]);
+    expect(harness.rounds).toBe(1);
+  });
+
   it.each([
     [
       'Download a file from the URL https://example.com/readme.txt to the working directory.',

@@ -19,6 +19,8 @@ const REVERSIBLE_UI_TOOLS = new Set([
   'toggle_top_banner',
   'toggle_track',
   'set_display_mode',
+  'toggle_settings_modal',
+  'open_plasmid_analysis',
   'switch_ui_style',
   'switch_to_view',
   'switch_genome_tab',
@@ -124,7 +126,10 @@ class ToolCallReview {
       (name === 'manage_project' || protocol?.isReadOnlyToolCall?.(name, parameters));
     if (readOnly) return 'allow';
     if (mode === 'read_only') return 'block';
-    if (known && mode !== 'ask' && REVERSIBLE_UI_TOOLS.has(name)) return 'allow';
+    const blankTab =
+      name === 'create_genome_tab' &&
+      Object.entries(parameters || {}).every(([key, value]) => key === 'showFileDialog' && value === false);
+    if (known && mode !== 'ask' && (blankTab || REVERSIBLE_UI_TOOLS.has(name))) return 'allow';
     return 'ask';
   }
 

@@ -77,6 +77,11 @@ describe('tool intent modes', () => {
     expect((await review('Save the current view as example view.')).toolCalls).toEqual([save]);
     expect(cm.getChatToolPermission(save)).toBe('ask');
     expect(cm.getChatToolPermission(move)).toBe('allow');
+    cm.builtInToolsMap.set('create_genome_tab', {});
+    expect(cm.getChatToolPermission({ tool_name: 'create_genome_tab' })).toBe('allow');
+    expect(
+      cm.getChatToolPermission({ tool_name: 'create_genome_tab', parameters: { filePath: '/tmp/example.fa' } })
+    ).toBe('ask');
     const read = { tool_name: 'get_current_state', parameters: {} };
     cm.builtInToolsMap.set(read.tool_name, {});
     expect(cm.getChatToolPermission(read)).toBe('allow');

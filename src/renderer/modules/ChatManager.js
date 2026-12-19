@@ -4293,7 +4293,7 @@ class ChatManager {
           }
           const approved =
             approvalTargetsResolved &&
-            (await review.reviewApproval(pendingToolExecutionQueue, requestAbortController.signal));
+            (await this.reviewChatToolApproval(pendingToolExecutionQueue, requestAbortController.signal));
           this.throwIfConversationAborted(requestAbortController);
           if (!approved) {
             for (const tool of pendingToolExecutionQueue) {
@@ -5893,6 +5893,10 @@ class ChatManager {
 
   shouldRecoverBeforeToolExecution(responseAnalysis) {
     return chatModules.ToolCallReview.shouldRecoverBeforeToolExecution(responseAnalysis);
+  }
+
+  reviewChatToolApproval(tools, signal) {
+    return chatModules.ToolCallReview.reviewApproval(tools, signal);
   }
 
   getChatToolPermission(tool) {
