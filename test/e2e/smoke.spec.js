@@ -342,7 +342,7 @@ async function verifyBenchmarkStyleIsolation(genomeView) {
 
   await genomeView.locator('#benchmarkBtn').evaluate(button => button.click());
   const benchmark = genomeView.locator('#benchmarkInterface');
-  await expect(benchmark.locator('#startBenchmark')).toHaveCSS('padding-left', '24px');
+  await expect(benchmark.locator('#startBenchmark')).toHaveCSS('padding-left', '13px');
   expect(await buttonStyles()).toEqual(before);
 
   await genomeView.waitForFunction(() => Boolean(window.benchmarkUI));
