@@ -95,6 +95,7 @@ class TurnRecovery {
     const text = String(message || '').trim();
     return (
       text.startsWith('I could not complete the requested action because the model repeatedly returned') ||
+      text.startsWith('I did not run the tool calls that did not match the requested panel and position.') ||
       text.startsWith('The requested action was not carried out because the request was read as informational') ||
       text.startsWith('The model did not provide a final answer after tool execution.') ||
       text.startsWith('The model returned an empty response for two consecutive rounds') ||
@@ -130,6 +131,11 @@ class TurnRecovery {
         ? chat.requestRequiresToolExecutionAnywhere(toolExecutionState?.originalMessage, responseText)
         : chat.requestRequiresToolExecution(toolExecutionState?.originalMessage, responseText);
     const hasSuppressedCalls = (responseAnalysis?.suppressedToolCalls || []).length > 0;
+    const suppressedPlacementMismatch =
+      hasSuppressedCalls &&
+      responseAnalysis.suppressedToolCalls.some(
+        call => call.reason === 'State-changing tool call does not match the requested panel placement'
+      );
     const safeSuppressedInformationalAnswer =
       hasSuppressedCalls &&
       invalidToolCalls.length === 0 &&
@@ -147,10 +153,13 @@ class TurnRecovery {
       invalidToolCalls.length > 0 ||
       (responseAnalysis?.hasToolCallIntent && !safeSuppressedInformationalAnswer)
     ) {
-      reason =
-        responseAnalysis?.suppressedToolCalls?.length > 0
+      if (suppressedPlacementMismatch) {
+        reason = 'a tool call did not match the requested panel and position';
+      } else {
+        reason = hasSuppressedCalls
           ? 'a state-changing tool call was not authorized for this informational request'
           : 'malformed or unsupported tool call';
+      }
     } else if (/^(?:tool_calls?|tool_use|function_call)$/.test(stopReason)) {
       reason = `provider stopped for tool execution (${stopReason}) without returning an executable tool call`;
     } else if (responseAnalysis?.isEmpty) {
@@ -214,8 +223,9 @@ class TurnRecovery {
       // A suppressed call is a valid call the app withheld, not a model fault.
       // Blaming the model ("repeatedly returned ... instead of a valid tool
       // call") pointed the reader at the wrong component.
-      const finalResponse =
-        suppressedNames.length > 0 && invalidToolCalls.length === 0
+      const finalResponse = suppressedPlacementMismatch
+        ? `I did not run the tool calls that did not match the requested panel and position.${unfinished}`
+        : suppressedNames.length > 0 && invalidToolCalls.length === 0
           ? `The requested action was not carried out because the request was read as informational, ` +
             `so the state-changing tool call(s) the model issued were suppressed: ${suppressedNames.join(', ')}. ` +
             `Rephrasing it as a direct command (for example "capture ..." or "export ...") will run it.${unfinished}`

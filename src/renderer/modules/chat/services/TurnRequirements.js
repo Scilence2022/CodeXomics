@@ -137,7 +137,8 @@ class TurnRequirements {
     const clarification = this.isClarificationResponse(responseText);
     if (
       !clarification &&
-      (chat.getRequestedGelOperation(message) ||
+      (ChatRequestLanguage.panelPlacementRequests(originalMessage).length > 0 ||
+        chat.getRequestedGelOperation(message) ||
         ChatRequestLanguage.isRestrictionDisplayAction(originalMessage) ||
         this.reviewSubmissionEffect(message))
     ) {
@@ -917,6 +918,24 @@ class TurnRequirements {
     return '';
   }
   static getSequentialActionRequirements(chat, ChatRequestLanguage, originalMessage) {
+    const placements = chat.isInstructionalRequest(originalMessage)
+      ? []
+      : ChatRequestLanguage.panelPlacementRequests(originalMessage);
+    if (placements.length > 0) {
+      return {
+        actionableClauseCount: placements.length,
+        requirements: placements.map(({ panel, position }) => ({
+          capability: 'set_panel_layout',
+          target: panel,
+          count: 1,
+          clause: `set_panel_layout(panel="${panel}", position="${position}")`,
+          matcher: (tool, record) => {
+            const parameters = record?.normalizedParameters || record?.parameters;
+            return tool === 'set_panel_layout' && parameters?.panel === panel && parameters?.position === position;
+          },
+        })),
+      };
+    }
     const clauses = chat.getSequentialRequestClauses(originalMessage);
     const wholeRequest = String(originalMessage || '').trim();
     const actionableClauses = [];

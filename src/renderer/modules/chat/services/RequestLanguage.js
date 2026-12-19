@@ -242,8 +242,49 @@ const RequestLanguage = (() => {
   // Underscores prevent the natural-language verb boundary from matching.
   // Only accept the standalone command, never a mention in prose or quotes.
   function bareWorkspaceCommand(value) {
-    const name = String(value || '').trim().toLowerCase();
+    const name = String(value || '')
+      .trim()
+      .toLowerCase();
     return name === 'export_plasmid_map' ? name : null;
+  }
+
+  // Recognize only complete placement commands. A matching tool call still has
+  // to use the exact panel and direction that appeared in the source request.
+  const panelToken =
+    '(chat\\s*box|side\\s*(?:bar|panel)|sequence\\s*(?:track|panel)|聊天(?:框|面板)|側邊欄|側欄|侧边栏|侧栏|序列(?:轨道|軌道|面板))';
+  const chinesePlacement = new RegExp(
+    `^(?:(?:把|将|將)\\s*)?${panelToken}\\s*(?:放|移(?:动|動)?|停靠|靠|调|調|设置|設定|切换|切換)\\s*(?:到|在|至|为|為)?\\s*(左(?:边|邊|侧|側|面)|右(?:边|邊|侧|側|面)|底部|下(?:方|面|边|邊))$`,
+    'i'
+  );
+  const englishPlacement = new RegExp(
+    `^(?:(?:please|kindly)\\s+)?(?:move|put|place|dock|set|switch|position)\\s+(?:the\\s+)?${panelToken}\\s+(?:(?:to|on|at)\\s+)?(?:the\\s+)?(left|right|bottom)(?:\\s+side)?$`,
+    'i'
+  );
+
+  function panelPlacementRequests(value) {
+    if (isInstructional(value) || isNegative(value)) return [];
+    const source = normalizeChinese(maskQuoted(value)).normalize('NFKC').trim();
+    const commands = splitOutsideQuotes(
+      source,
+      /[，,；;。.!！\n]+|然后|然後|并且|並且|和|以及|\b(?:and\s+then|and|then)\b/giu
+    );
+    const requests = new Map();
+    for (const command of commands) {
+      const match = command.replace(chineseLead, '').match(chinesePlacement) || command.match(englishPlacement);
+      if (!match) return [];
+      const name = match[1].toLowerCase().replace(/\s/g, '');
+      const side = match[2].toLowerCase();
+      const panel = /^(?:chatbox|聊天)/.test(name)
+        ? 'chatbox'
+        : /^(?:sequence|序列)/.test(name)
+          ? 'sequence_track'
+          : 'sidebar';
+      const position = /^(?:left|左)/.test(side) ? 'left' : /^(?:right|右)/.test(side) ? 'right' : 'bottom';
+      if (panel === 'sequence_track' ? position === 'left' : position === 'bottom') return [];
+      if (requests.has(panel) && requests.get(panel) !== position) return [];
+      requests.set(panel, position);
+    }
+    return Array.from(requests, ([panel, position]) => ({ panel, position }));
   }
 
   function workspaceAction(value) {
@@ -340,6 +381,7 @@ const RequestLanguage = (() => {
     stripChineseLead: text => text.replace(chineseLead, ''),
     splitOutsideQuotes,
     bareWorkspaceCommand,
+    panelPlacementRequests,
     workspaceAction,
     isRestrictionDisplayAction,
     mentionsGenomeFile,
