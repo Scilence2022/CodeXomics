@@ -252,12 +252,15 @@ const RequestLanguage = (() => {
   // to use the exact panel and direction that appeared in the source request.
   const panelToken =
     '(chat\\s*box|side\\s*(?:bar|panel)|sequence\\s*(?:track|panel)|聊天(?:框|面板)|側邊欄|側欄|侧边栏|侧栏|序列(?:轨道|軌道|面板))';
+  // Keep directions bilingual regardless of the verb language. The suffix is
+  // optional, including in mixed forms such as "放RIGHT边".
+  const directionToken = '(left|right|bottom|左|右|底部|下)(?:\\s*(?:边|邊|侧|側|面|方|side))?';
   const chinesePlacement = new RegExp(
-    `^(?:(?:把|将|將)\\s*)?${panelToken}\\s*(?:放|移(?:动|動)?|停靠|靠|调|調|设置|設定|切换|切換)\\s*(?:到|在|至|为|為)?\\s*(左(?:边|邊|侧|側|面)|右(?:边|邊|侧|側|面)|底部|下(?:方|面|边|邊))$`,
+    `^(?:(?:把|将|將)\\s*)?${panelToken}\\s*(?:放|移(?:动|動)?|停靠|靠|调|調|设置|設定|切换|切換)\\s*(?:到|在|至|为|為)?\\s*${directionToken}$`,
     'i'
   );
   const englishPlacement = new RegExp(
-    `^(?:(?:please|kindly)\\s+)?(?:move|put|place|dock|set|switch|position)\\s+(?:the\\s+)?${panelToken}\\s+(?:(?:to|on|at)\\s+)?(?:the\\s+)?(left|right|bottom)(?:\\s+side)?$`,
+    `^(?:(?:please|kindly)\\s+)?(?:move|put|place|dock|set|switch|position)\\s+(?:the\\s+)?${panelToken}\\s+(?:(?:to|on|at)\\s+)?(?:the\\s+)?${directionToken}$`,
     'i'
   );
 
