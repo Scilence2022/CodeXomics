@@ -322,7 +322,8 @@ class FeatureGlyphLegend {
         type: 'repeat_region',
         strand: 1,
         width: 120,
-        description: 'Three stacked red capsules spanning the repeat.',
+        description:
+          'Row of red ovals that increases with length, falling back to three stacked capsules when very short.',
       },
       {
         key: 'comment',

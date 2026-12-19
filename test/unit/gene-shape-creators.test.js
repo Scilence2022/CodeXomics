@@ -74,4 +74,66 @@ describe('Shared feature glyphs', () => {
     expect(svg).toContain(`fill="none" stroke="${paint.fill}" stroke-width="1"`);
     expect(svg).toContain(`fill="${paint.fill}" stroke="none"`);
   });
+
+  it('draws repeat regions as a horizontal row of ovals whose count grows with width', () => {
+    const h = 12;
+    const medium = GeneShapeCreators.glyph({ type: 'repeat_region' }, 40, h);
+    const wide = GeneShapeCreators.glyph({ type: 'repeat_region' }, 120, h);
+    const veryWide = GeneShapeCreators.glyph({ type: 'repeat_region' }, 240, h);
+
+    expect(medium.className).toBe('gene-repeat');
+    expect(medium.parts.length).toBeGreaterThanOrEqual(2);
+    expect(wide.parts.length).toBeGreaterThan(medium.parts.length);
+    expect(veryWide.parts.length).toBeGreaterThan(wide.parts.length);
+
+    // Every part is a closed cubic-Bezier ellipse spanning [0, w] horizontally
+    for (const part of wide.parts) {
+      expect(part.path[0][0]).toBe('M');
+      expect(part.path.filter(cmd => cmd[0] === 'C')).toHaveLength(4);
+      expect(part.path[part.path.length - 1]).toEqual(['Z']);
+    }
+
+    const xs = wide.parts.flatMap(part =>
+      part.path.filter(cmd => cmd[0] !== 'Z').map(cmd => cmd[cmd.length - 2])
+    );
+    expect(Math.min(...xs)).toBeCloseTo(0, 5);
+    expect(Math.max(...xs)).toBeCloseTo(120, 5);
+
+    // Ovals are ordered left-to-right without overlapping
+    const ranges = wide.parts.map(part => {
+      const partXs = part.path.filter(cmd => cmd[0] !== 'Z').map(cmd => cmd[cmd.length - 2]);
+      return [Math.min(...partXs), Math.max(...partXs)];
+    });
+    for (let i = 1; i < ranges.length; i++) {
+      expect(ranges[i][0]).toBeGreaterThan(ranges[i - 1][1]);
+    }
+  });
+
+  it('falls back to three stacked capsules for very short repeat regions', () => {
+    const h = 12;
+    const shortRepeat = GeneShapeCreators.glyph({ type: 'repeat_region' }, 16, h);
+    expect(shortRepeat.className).toBe('gene-repeat');
+    expect(shortRepeat.parts).toHaveLength(3);
+
+    // Stacked vertically: each capsule spans the full width and sits below the previous one
+    const yRanges = shortRepeat.parts.map(part => {
+      const ys = part.path.filter(cmd => cmd[0] !== 'Z').map(cmd => cmd[cmd.length - 1]);
+      return [Math.min(...ys), Math.max(...ys)];
+    });
+    expect(yRanges[0][1]).toBeLessThan(yRanges[1][0]);
+    expect(yRanges[1][1]).toBeLessThan(yRanges[2][0]);
+  });
+
+  it('uses jagged clipped edges at truncated ends of repeat regions', () => {
+    const clipped = GeneShapeCreators.glyph({ type: 'repeat_region' }, 120, 12, {
+      clipLeft: true,
+      clipRight: true,
+    });
+    expect(clipped.className).toBe('gene-repeat left-truncated right-truncated');
+    expect(clipped.parts.length).toBeGreaterThanOrEqual(3);
+    // Clipped outer units use jagged bands (L commands), interior units remain ellipses (C commands)
+    expect(clipped.parts[0].path.some(cmd => cmd[0] === 'L')).toBe(true);
+    expect(clipped.parts[1].path.filter(cmd => cmd[0] === 'C')).toHaveLength(4);
+    expect(clipped.parts[clipped.parts.length - 1].path.some(cmd => cmd[0] === 'L')).toBe(true);
+  });
 });

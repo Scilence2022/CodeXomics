@@ -132,22 +132,28 @@ class GeneShapeCreators {
     return [...points.map(([x, y], i) => [i === 0 ? 'M' : 'L', x, y]), ['Z']];
   }
 
-  static circle(x, y, r) {
-    const d = r * 0.55228475;
+  static ellipse(x, y, rx, ry) {
+    const dx = rx * 0.55228475;
+    const dy = ry * 0.55228475;
     return [
-      ['M', x + r, y],
-      ['C', x + r, y + d, x + d, y + r, x, y + r],
-      ['C', x - d, y + r, x - r, y + d, x - r, y],
-      ['C', x - r, y - d, x - d, y - r, x, y - r],
-      ['C', x + d, y - r, x + r, y - d, x + r, y],
+      ['M', x + rx, y],
+      ['C', x + rx, y + dy, x + dx, y + ry, x, y + ry],
+      ['C', x - dx, y + ry, x - rx, y + dy, x - rx, y],
+      ['C', x - rx, y - dy, x - dx, y - ry, x, y - ry],
+      ['C', x + dx, y - ry, x + rx, y - dy, x + rx, y],
       ['Z'],
     ];
   }
 
-  static band(w, top, h, radius, clipLeft = false, clipRight = false) {
+  static circle(x, y, r) {
+    return GeneShapeCreators.ellipse(x, y, r, r);
+  }
+
+  static band(w, top, h, radius, clipLeft = false, clipRight = false, x = 0) {
     const r = Math.min(radius, h / 2, w / 2);
-    const left = clipLeft ? 0 : r;
-    const right = clipRight ? w : w - r;
+    const left = x + (clipLeft ? 0 : r);
+    const right = x + (clipRight ? w : w - r);
+    const end = x + w;
     const bottom = top + h;
     const depth = Math.min(4, h * 0.2, w / 2);
     const path = [
@@ -155,15 +161,15 @@ class GeneShapeCreators {
       ['L', right, top],
     ];
     if (clipRight) {
-      GeneShapeCreators.jaggedEdge(path, w, top, h, -depth);
+      GeneShapeCreators.jaggedEdge(path, end, top, h, -depth);
     } else {
-      path.push(['Q', w, top, w, top + r], ['L', w, bottom - r], ['Q', w, bottom, right, bottom]);
+      path.push(['Q', end, top, end, top + r], ['L', end, bottom - r], ['Q', end, bottom, right, bottom]);
     }
     path.push(['L', left, bottom]);
     if (clipLeft) {
-      GeneShapeCreators.jaggedEdge(path, 0, bottom, -h, depth);
+      GeneShapeCreators.jaggedEdge(path, x, bottom, -h, depth);
     } else {
-      path.push(['Q', 0, bottom, 0, bottom - r], ['L', 0, top + r], ['Q', 0, top, left, top]);
+      path.push(['Q', x, bottom, x, bottom - r], ['L', x, top + r], ['Q', x, top, left, top]);
     }
     path.push(['Z']);
     return path;
@@ -226,7 +232,7 @@ class GeneShapeCreators {
     const clipped = clipLeft || clipRight;
     const parts = [];
     const add = (path, role = 'body') => parts.push({ path, role });
-    const { band, polygon, circle } = GeneShapeCreators;
+    const { band, polygon, circle, ellipse } = GeneShapeCreators;
     let shape = style?.[0];
 
     switch (shape) {
@@ -297,9 +303,29 @@ class GeneShapeCreators {
         );
         break;
       case 'repeat': {
-        const gap = h * 0.07;
-        const row = (h - 2 * gap) / 3;
-        for (let i = 0; i < 3; i++) add(band(w, i * (row + gap), row, row / 2, clipLeft, clipRight));
+        const gap = h * 0.14;
+        const unit = h * 1.25;
+        const minSpan = h * 2 + gap;
+        if (!(h > 0) || w < minSpan) {
+          const stackGap = h * 0.07;
+          const row = (h - 2 * stackGap) / 3;
+          for (let i = 0; i < 3; i++) add(band(w, i * (row + stackGap), row, row / 2, clipLeft, clipRight));
+          break;
+        }
+        const count = Math.max(2, Math.round((w + gap) / (unit + gap)));
+        const ovalW = (w - (count - 1) * gap) / count;
+        const ry = h * 0.4;
+        const top = h / 2 - ry;
+        for (let i = 0; i < count; i++) {
+          const left = i * (ovalW + gap);
+          const isLeft = i === 0 && clipLeft;
+          const isRight = i === count - 1 && clipRight;
+          if (isLeft || isRight) {
+            add(band(ovalW, top, ry * 2, ry, isLeft, isRight, left));
+          } else {
+            add(ellipse(left + ovalW / 2, h / 2, ovalW / 2, ry));
+          }
+        }
         break;
       }
       case 'trna': {
@@ -426,7 +452,9 @@ class GeneShapeCreators {
     }
     const group = document.createElementNS(SVG_NS, 'g');
     group.setAttribute('class', glyph.className);
-    if (GeneShapeCreators.type(gene) === 'promoter') group.setAttribute('pointer-events', 'bounding-box');
+    if (['promoter', 'repeat_region'].includes(GeneShapeCreators.type(gene))) {
+      group.setAttribute('pointer-events', 'bounding-box');
+    }
     group.innerHTML = GeneShapeCreators.svgPaths(glyph, paint, strokeWidth, `url(#${id})`);
     return group;
   }
