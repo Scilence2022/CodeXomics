@@ -1730,3 +1730,34 @@ describe('explicit panel placement intent', () => {
     message => expect(review(message, [sidebar, wrongSide]).toolCalls).toEqual([sidebar])
   );
 });
+
+describe('mixed-language panel directions', () => {
+  const right = panel => ({ tool_name: 'set_panel_layout', parameters: { panel, position: 'right' } });
+  const review = message => {
+    const manager = Object.create(ChatManager.prototype);
+    manager.services = {
+      intent: {
+        analyzeResponse: () => ({
+          toolCalls: [right('chatbox'), right('sequence_track'), right('sidebar')],
+        }),
+      },
+    };
+    return manager.analyzeLLMResponse('mock response', message).toolCalls;
+  };
+
+  it.each([
+    '把 ChatBox 放RIGHT边，Sequence Track 放RIGHT。',
+    '请把 ChatBox 移到 right 侧，然后把序列轨道停靠在 RIGHT。',
+    'Move the ChatBox to 右边, and dock the Sequence Track to 右侧.',
+  ])('authorizes both requested right dock calls, but not the extra sidebar call: %s', prompt => {
+    expect(review(prompt)).toEqual([right('chatbox'), right('sequence_track')]);
+  });
+
+  it.each([
+    '怎么把 ChatBox 放RIGHT边？',
+    '不要把 ChatBox 放RIGHT边。',
+    '“把 ChatBox 放RIGHT边，Sequence Track 放RIGHT。”',
+  ])('continues to suppress changes for instructional, negative and quoted requests: %s', prompt => {
+    expect(review(prompt)).toEqual([]);
+  });
+});

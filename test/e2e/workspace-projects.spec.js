@@ -318,7 +318,7 @@ test('ChatBox tools set explicit dock positions without replacing the open conve
   });
 });
 
-test('a Chinese layout request executes both model-issued calls through ChatBox', async () => {
+test('Chinese and mixed-language layout requests execute both model-issued calls through ChatBox', async () => {
   await withWorkspace(async ({ launch, getApp }) => {
     const chat = await launch();
     const app = getApp();
@@ -335,33 +335,42 @@ test('a Chinese layout request executes both model-issued calls through ChatBox'
     await expect(chat.locator('body')).toHaveAttribute('data-side', 'right');
     await expect(genome.locator('#viewerContainer')).toHaveAttribute('data-sequence-dock', 'right');
 
-    await chat.evaluate(async () => {
-      const cm = window.workspaceChatHost.chatManager;
-      cm.llmConfigManager.isConfigured = () => true;
-      let round = 0;
-      cm.llmConfigManager.sendMessageWithHistory = async () => {
-        if (round++ > 0) return '布局已调整。';
-        const targets = [
-          { panel: 'chatbox', position: 'left' },
-          { panel: 'sequence_track', position: 'bottom' },
-        ];
-        return {
-          role: 'assistant',
-          provider: 'openai',
-          content: null,
-          finish_reason: 'tool_calls',
-          tool_calls: targets.map((parameters, i) => ({
-            id: 'layout_' + i,
-            type: 'function',
-            function: { name: 'set_panel_layout', arguments: JSON.stringify(parameters) },
-          })),
-        };
-      };
-      await cm.sendMessageProgrammatically('把 ChatBox 放左边，Sequence Track 放底部。');
-    });
+    const sendLayoutRequest = (prompt, chatSide, sequenceDock) =>
+      chat.evaluate(
+        async ({ prompt, chatSide, sequenceDock }) => {
+          const cm = window.workspaceChatHost.chatManager;
+          cm.llmConfigManager.isConfigured = () => true;
+          let round = 0;
+          cm.llmConfigManager.sendMessageWithHistory = async () => {
+            if (round++ > 0) return '布局已调整。';
+            const targets = [
+              { panel: 'chatbox', position: chatSide },
+              { panel: 'sequence_track', position: sequenceDock },
+            ];
+            return {
+              role: 'assistant',
+              provider: 'openai',
+              content: null,
+              finish_reason: 'tool_calls',
+              tool_calls: targets.map(parameters => ({
+                id: `layout_${parameters.panel}_${parameters.position}`,
+                type: 'function',
+                function: { name: 'set_panel_layout', arguments: JSON.stringify(parameters) },
+              })),
+            };
+          };
+          await cm.sendMessageProgrammatically(prompt);
+        },
+        { prompt, chatSide, sequenceDock }
+      );
 
+    await sendLayoutRequest('把 ChatBox 放左边，Sequence Track 放底部。', 'left', 'bottom');
     await expect(chat.locator('body')).toHaveAttribute('data-side', 'left');
     await expect(genome.locator('#viewerContainer')).toHaveAttribute('data-sequence-dock', 'bottom');
+
+    await sendLayoutRequest('把 ChatBox 放RIGHT边，Sequence Track 放RIGHT。', 'right', 'right');
+    await expect(chat.locator('body')).toHaveAttribute('data-side', 'right');
+    await expect(genome.locator('#viewerContainer')).toHaveAttribute('data-sequence-dock', 'right');
     await expect(chat.locator('#chatMessages')).not.toContainText('State-changing calls withheld');
   });
 });
