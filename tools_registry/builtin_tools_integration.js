@@ -1323,6 +1323,13 @@ class BuiltInToolsIntegration {
       priority: 1,
     });
 
+    this.builtInToolsMap.set('set_panel_layout', {
+      method: 'setPanelLayout',
+      category: 'system',
+      type: 'built-in',
+      priority: 1,
+    });
+
     this.builtInToolsMap.set('set_chatbox_layout', {
       method: 'setChatBoxLayout',
       category: 'system',
@@ -2617,6 +2624,19 @@ class BuiltInToolsIntegration {
           reason: 'Execute a trusted workspace UI action',
         }
       );
+    }
+
+    // Match a panel plus an absolute position, not ordinary visibility or track settings.
+    const layoutPanel =
+      /\b(?:side\s*(?:bar|panel)|chat\s*box|sequence\s*(?:track|panel))\b|侧边栏|侧栏|聊天(?:框|面板)|序列(?:轨道|面板)/i;
+    const layoutDirection = /\b(?:left|right|bottom)\b|左[侧边]|右[侧边]|底部|下[方边侧]/i;
+    const layoutIntent = /\b(?:move|put|dock|place|position|switch|set)\b|放|移|靠|切换|设置|停靠/i;
+    if (layoutPanel.test(query) && layoutDirection.test(query) && layoutIntent.test(query)) {
+      relevantTools.push({
+        name: 'set_panel_layout',
+        confidence: 0.99,
+        reason: 'Specific panel dock position requested',
+      });
     }
 
     // Check for primary interface visibility and collapse/expand controls

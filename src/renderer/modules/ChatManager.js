@@ -7877,6 +7877,7 @@ TOOL AVAILABILITY:
         'toggle_settings_modal',
         'toggle_chatbox',
         'set_chatbox_layout',
+        'set_panel_layout',
         'set_chatbox_minimized',
         'toggle_sidebar',
         'toggle_sidebar_panel',
@@ -8222,6 +8223,7 @@ ${coreTools}
       toggle_settings_modal: () => this.toggleSettingsModal(parameters),
       toggle_chatbox: () => this.toggleChatBox(parameters),
       set_chatbox_layout: () => this.setChatBoxLayout(parameters),
+      set_panel_layout: () => this.setPanelLayout(parameters),
       set_chatbox_minimized: () => this.setChatBoxMinimized(parameters),
       toggle_sidebar: () => this.toggleSidebar(parameters),
       toggle_sidebar_panel: () => this.toggleSidebarPanel(parameters),
@@ -8363,6 +8365,10 @@ ${coreTools}
 
   toggleChatBox(parameters) {
     return chatModules.ChatWindowCommands.toggleChatBox(this, parameters);
+  }
+
+  setPanelLayout(parameters) {
+    return chatModules.ChatWindowCommands.setPanelLayout(this, parameters);
   }
 
   setChatBoxLayout(parameters) {
@@ -8964,6 +8970,7 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
       'toggle_settings_modal',
       'toggle_chatbox',
       'set_chatbox_layout',
+      'set_panel_layout',
       'set_chatbox_minimized',
       'toggle_sidebar',
       'toggle_sidebar_panel',

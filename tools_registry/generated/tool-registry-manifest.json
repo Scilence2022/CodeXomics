@@ -1,19 +1,19 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-19T08:45:59.657Z",
-  "registryHash": "81fd8c0432ecbb768f3e7610663edcdbc11e5f6e2357df300e197edac2a4224a",
+  "generatedAt": "2026-12-19T12:36:45.330Z",
+  "registryHash": "19b9c4dd28be67e060f01523ce6b5bdc4422bfe68b5a1fb57eac219bc8852d5b",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
   },
   "counts": {
-    "tools": 242,
-    "appTools": 242,
+    "tools": 243,
+    "appTools": 243,
     "userTools": 0,
-    "uniqueTools": 242,
+    "uniqueTools": 243,
     "categories": 18,
-    "builtInTools": 207,
+    "builtInTools": 208,
     "diagnostics": 0
   },
   "categories": {
@@ -27406,6 +27406,106 @@
       "builtin": {
         "name": "set_circular_genome_settings",
         "method": "setCircosSettings",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
+    {
+      "name": "set_panel_layout",
+      "version": "1.0.0",
+      "description": "Set an explicit dock position for a panel without changing its visibility: sidebar and ChatBox support left or right, and the Sequence Track supports right or bottom. For a popped-out workspace ChatBox, left or right docks it back to the workspace. Call once per panel. Use toggle_sidebar or toggle_track for visibility, and set_chatbox_layout for legacy floating mode.",
+      "category": "system",
+      "keywords": [
+        "panel layout",
+        "dock position",
+        "sidebar left",
+        "sidebar right",
+        "chatbox left",
+        "chatbox right",
+        "sequence track bottom",
+        "sequence track right",
+        "面板布局",
+        "侧边栏",
+        "左侧",
+        "右侧",
+        "底部",
+        "序列轨道"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 5000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "panel": {
+            "type": "string",
+            "enum": [
+              "sidebar",
+              "chatbox",
+              "sequence_track"
+            ],
+            "description": "Target panel. Sidebar and Sequence Track apply to the active genome view; ChatBox applies to its workspace."
+          },
+          "position": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right",
+              "bottom"
+            ],
+            "description": "Absolute position. Use left or right for sidebar and chatbox; use right or bottom for sequence_track."
+          }
+        },
+        "required": [
+          "panel",
+          "position"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Move the side panel to the left",
+          "tool_call": "set_panel_layout(panel='sidebar', position='left')",
+          "expected_result": "Sidebar is placed on the left."
+        },
+        {
+          "user_query": "把 ChatBox 放到右侧",
+          "tool_call": "set_panel_layout(panel='chatbox', position='right')",
+          "expected_result": "ChatBox is docked on the right."
+        },
+        {
+          "user_query": "把序列轨道移到底部",
+          "tool_call": "set_panel_layout(panel='sequence_track', position='bottom')",
+          "expected_result": "The Sequence Track is docked at the bottom."
+        }
+      ],
+      "returns": {
+        "success": "boolean - Whether the panel reached the requested position",
+        "panel": "string - Target panel",
+        "position": "string - Verified resulting dock position",
+        "message": "string - Human-readable confirmation"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/set_panel_layout.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "setPanelLayout"
+      },
+      "builtin": {
+        "name": "set_panel_layout",
+        "method": "setPanelLayout",
         "category": "system",
         "type": "built-in",
         "priority": 1,
@@ -56848,6 +56948,106 @@
         "source": "builtin_tools_map"
       }
     },
+    "set_panel_layout": {
+      "name": "set_panel_layout",
+      "version": "1.0.0",
+      "description": "Set an explicit dock position for a panel without changing its visibility: sidebar and ChatBox support left or right, and the Sequence Track supports right or bottom. For a popped-out workspace ChatBox, left or right docks it back to the workspace. Call once per panel. Use toggle_sidebar or toggle_track for visibility, and set_chatbox_layout for legacy floating mode.",
+      "category": "system",
+      "keywords": [
+        "panel layout",
+        "dock position",
+        "sidebar left",
+        "sidebar right",
+        "chatbox left",
+        "chatbox right",
+        "sequence track bottom",
+        "sequence track right",
+        "面板布局",
+        "侧边栏",
+        "左侧",
+        "右侧",
+        "底部",
+        "序列轨道"
+      ],
+      "priority": 1,
+      "execution": {
+        "type": "client",
+        "timeout": 5000,
+        "retries": 0,
+        "requires_auth": false,
+        "requires_data": false,
+        "requires_network": false
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "panel": {
+            "type": "string",
+            "enum": [
+              "sidebar",
+              "chatbox",
+              "sequence_track"
+            ],
+            "description": "Target panel. Sidebar and Sequence Track apply to the active genome view; ChatBox applies to its workspace."
+          },
+          "position": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right",
+              "bottom"
+            ],
+            "description": "Absolute position. Use left or right for sidebar and chatbox; use right or bottom for sequence_track."
+          }
+        },
+        "required": [
+          "panel",
+          "position"
+        ]
+      },
+      "sample_usages": [
+        {
+          "user_query": "Move the side panel to the left",
+          "tool_call": "set_panel_layout(panel='sidebar', position='left')",
+          "expected_result": "Sidebar is placed on the left."
+        },
+        {
+          "user_query": "把 ChatBox 放到右侧",
+          "tool_call": "set_panel_layout(panel='chatbox', position='right')",
+          "expected_result": "ChatBox is docked on the right."
+        },
+        {
+          "user_query": "把序列轨道移到底部",
+          "tool_call": "set_panel_layout(panel='sequence_track', position='bottom')",
+          "expected_result": "The Sequence Track is docked at the bottom."
+        }
+      ],
+      "returns": {
+        "success": "boolean - Whether the panel reached the requested position",
+        "panel": "string - Target panel",
+        "position": "string - Verified resulting dock position",
+        "message": "string - Human-readable confirmation"
+      },
+      "source": "app_registry",
+      "sourceFile": "system/set_panel_layout.yaml",
+      "isBuiltIn": true,
+      "isExternal": false,
+      "execution_type": "built-in",
+      "implementation": {
+        "type": "built-in",
+        "method": "setPanelLayout"
+      },
+      "builtin": {
+        "name": "set_panel_layout",
+        "method": "setPanelLayout",
+        "category": "system",
+        "type": "built-in",
+        "priority": 1,
+        "isBuiltIn": true,
+        "isExternal": false,
+        "source": "builtin_tools_map"
+      }
+    },
     "set_working_directory": {
       "name": "set_working_directory",
       "description": "Set the current working directory for the application. All file operations (load, export, save) will use this directory as the base path. Use this when the user specifies a directory path for data files.",
@@ -61075,6 +61275,16 @@
       "source": "builtin_tools_map"
     },
     {
+      "name": "set_panel_layout",
+      "method": "setPanelLayout",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    {
       "name": "set_chatbox_layout",
       "method": "setChatBoxLayout",
       "category": "system",
@@ -63140,6 +63350,16 @@
     "toggle_chatbox": {
       "name": "toggle_chatbox",
       "method": "toggleChatBox",
+      "category": "system",
+      "type": "built-in",
+      "priority": 1,
+      "isBuiltIn": true,
+      "isExternal": false,
+      "source": "builtin_tools_map"
+    },
+    "set_panel_layout": {
+      "name": "set_panel_layout",
+      "method": "setPanelLayout",
       "category": "system",
       "type": "built-in",
       "priority": 1,

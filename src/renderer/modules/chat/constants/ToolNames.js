@@ -264,6 +264,7 @@ const TOOL_NAMES = {
     TOGGLE_CIRCULAR_GENOME_PLOTTER: 'toggle_circular_genome_plotter',
     TOGGLE_CHATBOX: 'toggle_chatbox',
     SET_CHATBOX_LAYOUT: 'set_chatbox_layout',
+    SET_PANEL_LAYOUT: 'set_panel_layout',
     SET_CHATBOX_MINIMIZED: 'set_chatbox_minimized',
     TOGGLE_SIDEBAR: 'toggle_sidebar',
     TOGGLE_SIDEBAR_PANEL: 'toggle_sidebar_panel',

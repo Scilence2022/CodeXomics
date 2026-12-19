@@ -259,3 +259,61 @@ test('headless background genomes support sequence, annotation, and mixed fan-ou
     await expect(restartedChat.locator('.workspace-analysis-run-card')).toHaveCount(0);
   });
 });
+
+test('ChatBox tools set explicit dock positions without replacing the open conversation', async () => {
+  await withWorkspace(async ({ launch, getApp }) => {
+    const chat = await launch();
+    const app = getApp();
+    let genome;
+    await expect
+      .poll(() => {
+        genome = app.windows().find(p => p.url().includes('/renderer/index.html'));
+        return Boolean(genome);
+      })
+      .toBe(true);
+    const set = (panel, position) =>
+      chat.evaluate(
+        async params => {
+          const cm = window.workspaceChatHost.chatManager;
+          cm.activeTurnTarget = await cm.captureTurnWorkspaceTarget();
+          try {
+            return await cm.executeToolByName('set_panel_layout', params);
+          } finally {
+            await window.ipcRenderer.invoke('workspace-chat:end-turn', cm.activeTurnTarget.turnId);
+            cm.activeTurnTarget = null;
+          }
+        },
+        { panel, position }
+      );
+
+    await chat.evaluate(() => window.workspaceChatHost.configManager.addChatMessage('Keep this conversation', 'user'));
+    await chat.evaluate(() => window.workspaceChatHost.setChatDetached(true));
+    await expect(chat.locator('body')).toHaveAttribute('data-detached', 'true');
+
+    for (const [panel, position] of [
+      ['chatbox', 'left'],
+      ['sidebar', 'right'],
+      ['sequence_track', 'right'],
+    ]) {
+      for (let i = 0; i < 2; i++) {
+        expect(await set(panel, position)).toMatchObject({ success: true, position });
+      }
+    }
+
+    await expect(chat.locator('body')).toHaveAttribute('data-detached', 'false');
+    await expect(chat.locator('body')).toHaveAttribute('data-side', 'left');
+    await expect(genome.locator('.main-content')).toHaveAttribute('data-sidebar-side', 'right');
+    await expect(genome.locator('#viewerContainer')).toHaveAttribute('data-sequence-dock', 'right');
+    await expect(genome.locator('#splitter')).toHaveAttribute('aria-orientation', 'vertical');
+    expect(await set('sequence_track', 'left')).toMatchObject({ success: false });
+    expect(await set('sequence_track', 'bottom')).toMatchObject({ success: true, position: 'bottom' });
+    await expect(genome.locator('#splitter')).toHaveAttribute('aria-orientation', 'horizontal');
+    expect(
+      await chat.evaluate(() =>
+        window.workspaceChatHost.configManager
+          .getChatHistory()
+          .some(message => message.message === 'Keep this conversation')
+      )
+    ).toBe(true);
+  });
+});

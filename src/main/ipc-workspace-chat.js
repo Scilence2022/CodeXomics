@@ -513,8 +513,10 @@ function registerWorkspaceChatIpcHandlers({
     return result;
   });
 
-  ipcMain.handle('workspace-chat:set-side', (event, side) => {
-    return workspaceHostManager.setWorkspaceChatSide(resolveWorkspaceForEvent(event), side);
+  ipcMain.handle('workspace-chat:set-side', (event, side, options) => {
+    return workspaceHostManager.setWorkspaceChatSide(resolveWorkspaceForEvent(event), side, {
+      dock: options?.dock === true,
+    });
   });
 
   ipcMain.handle('workspace-chat:set-detached', (event, payload = {}) => {
