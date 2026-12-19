@@ -19,6 +19,7 @@ function createWorkspaceHostHarness() {
     loadFile = vi.fn();
     loadURL = vi.fn();
     setDevToolsWebContents = vi.fn();
+    executeJavaScript = vi.fn(() => Promise.resolve());
     devToolsOpen = false;
     isDestroyed() {
       return !!this.destroyed;
@@ -272,6 +273,89 @@ describe('workspace title bar shortcut handling', () => {
     handle2.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
     expect(handle2.errorCount).toBe(0);
     expect(devToolsPayloads().at(-1)).toEqual({ devToolsOpen: false, devToolsErrorCount: 0 });
+  });
+
+  it('resets the error count to 0 when DevTools console messages are cleared', () => {
+    const hosts = createWorkspaceHostHarness();
+    const handle = hosts.createGenomeView({ windowId: 'win_1', activate: true });
+    const workspace = hosts.getWorkspaceForWindowId('win_1');
+
+    const devToolsPayloads = () =>
+      workspace.window.webContents.send.mock.calls
+        .filter(([channel]) => channel === 'workspace-devtools:state-updated')
+        .map(([, payload]) => payload);
+
+    const runHookInMockDevTools = devToolsContents => {
+      const injectedScript = devToolsContents.executeJavaScript.mock.calls.at(-1)?.[0];
+      expect(typeof injectedScript).toBe('string');
+      const backendSend = vi.fn();
+      const frontendDispatch = vi.fn();
+      const devToolsWindow = {
+        InspectorFrontendHost: { sendMessageToBackend: backendSend },
+        InspectorFrontendAPI: { dispatchMessage: frontendDispatch },
+      };
+      runInNewContext(injectedScript, {
+        window: devToolsWindow,
+        console: {
+          debug: message => {
+            devToolsContents.emit('console-message', { level: 'verbose', message });
+          },
+        },
+      });
+      return { devToolsWindow, backendSend, frontendDispatch };
+    };
+
+    // Accumulate errors and open DevTools
+    handle.webContents.emit('console-message', { level: 'error', message: 'Boom 1' });
+    handle.webContents.emit('console-message', { level: 'error', message: 'Boom 2' });
+    expect(handle.errorCount).toBe(2);
+
+    press(handle.webContents, { key: 'F12' });
+    handle.devToolsView.webContents.emit('did-finish-load');
+    const { devToolsWindow, backendSend, frontendDispatch } = runHookInMockDevTools(handle.devToolsView.webContents);
+
+    // Unrelated CDP traffic does not clear the badge
+    devToolsWindow.InspectorFrontendHost.sendMessageToBackend(JSON.stringify({ id: 1, method: 'Log.enable' }));
+    devToolsWindow.InspectorFrontendAPI.dispatchMessage({
+      method: 'Runtime.consoleAPICalled',
+      params: { type: 'log' },
+    });
+    expect(backendSend).toHaveBeenCalledTimes(1);
+    expect(frontendDispatch).toHaveBeenCalledTimes(1);
+    expect(handle.errorCount).toBe(2);
+
+    // Clicking DevTools "Clear console" (Log.clear + Runtime.discardConsoleEntries) resets count to 0 once
+    const countBeforeClear = devToolsPayloads().length;
+    devToolsWindow.InspectorFrontendHost.sendMessageToBackend(JSON.stringify({ id: 2, method: 'Log.clear' }));
+    devToolsWindow.InspectorFrontendHost.sendMessageToBackend(
+      JSON.stringify({ id: 3, method: 'Runtime.discardConsoleEntries' })
+    );
+    expect(handle.errorCount).toBe(0);
+    expect(devToolsPayloads().at(-1)).toEqual({ devToolsOpen: true, devToolsErrorCount: 0 });
+    expect(devToolsPayloads().length).toBe(countBeforeClear + 1);
+
+    // Calling console.clear() from page/console while DevTools is open also resets count to 0
+    handle.webContents.emit('console-message', { level: 'error', message: 'Boom 3' });
+    expect(handle.errorCount).toBe(1);
+    devToolsWindow.InspectorFrontendAPI.dispatchMessage({
+      method: 'Runtime.consoleAPICalled',
+      params: { type: 'clear' },
+    });
+    expect(handle.errorCount).toBe(0);
+    expect(devToolsPayloads().at(-1)).toEqual({ devToolsOpen: true, devToolsErrorCount: 0 });
+
+    // Closing and reopening DevTools re-attaches the clear hook on the new WebContentsView
+    press(handle.devToolsView.webContents, { key: 'F12' });
+    handle.webContents.emit('console-message', { level: 'error', message: 'Boom 4' });
+    expect(handle.errorCount).toBe(1);
+    press(handle.webContents, { key: 'F12' });
+    handle.devToolsView.webContents.emit('did-finish-load');
+    const reopened = runHookInMockDevTools(handle.devToolsView.webContents);
+    reopened.devToolsWindow.InspectorFrontendHost.sendMessageToBackend(
+      JSON.stringify({ id: 4, method: 'Runtime.discardConsoleEntries' })
+    );
+    expect(handle.errorCount).toBe(0);
+    expect(devToolsPayloads().at(-1)).toEqual({ devToolsOpen: true, devToolsErrorCount: 0 });
   });
 });
 

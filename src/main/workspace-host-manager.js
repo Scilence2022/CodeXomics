@@ -1359,6 +1359,78 @@ function attachWorkspaceToggleShortcuts(contents, resolveWorkspace) {
   });
 }
 
+const DEVTOOLS_CONSOLE_CLEARED_SIGNAL = '__codexomics_devtools_console_cleared__';
+const DEVTOOLS_CONSOLE_CLEAR_HOOK_SCRIPT = `(() => {
+  if (window.__codexomicsConsoleClearHooked) return;
+  const host = window.InspectorFrontendHost;
+  const api = window.InspectorFrontendAPI;
+  const canHookHost = !!(host && typeof host.sendMessageToBackend === 'function');
+  const canHookApi = !!(api && typeof api.dispatchMessage === 'function');
+  if (!canHookHost && !canHookApi) return;
+  window.__codexomicsConsoleClearHooked = true;
+  const notifyCleared = () => {
+    try {
+      console.debug(${JSON.stringify(DEVTOOLS_CONSOLE_CLEARED_SIGNAL)});
+    } catch (_) {}
+  };
+  if (canHookHost) {
+    const originalSend = host.sendMessageToBackend.bind(host);
+    host.sendMessageToBackend = function (message) {
+      try {
+        if (
+          typeof message === 'string' &&
+          (message.includes('Runtime.discardConsoleEntries') ||
+            message.includes('Log.clear') ||
+            message.includes('Console.clearMessages'))
+        ) {
+          const parsed = JSON.parse(message);
+          if (
+            parsed &&
+            (parsed.method === 'Runtime.discardConsoleEntries' ||
+              parsed.method === 'Log.clear' ||
+              parsed.method === 'Console.clearMessages')
+          ) {
+            notifyCleared();
+          }
+        }
+      } catch (_) {}
+      return originalSend(message);
+    };
+  }
+  if (canHookApi) {
+    const originalDispatch = api.dispatchMessage.bind(api);
+    api.dispatchMessage = function (messageObject) {
+      try {
+        const message =
+          typeof messageObject === 'string'
+            ? messageObject.includes('Runtime.consoleAPICalled')
+              ? JSON.parse(messageObject)
+              : null
+            : messageObject;
+        if (message && message.method === 'Runtime.consoleAPICalled' && message.params?.type === 'clear') {
+          notifyCleared();
+        }
+      } catch (_) {}
+      return originalDispatch(messageObject);
+    };
+  }
+})();`;
+
+function resetHandleErrorCount(handle) {
+  if (!handle || handle.errorCount === 0) return;
+  handle.errorCount = 0;
+  const workspace = getWorkspaceForHandle(handle);
+  if (workspace && workspace.activeViewId === handle.windowId) {
+    notifyHostDevToolsState(workspace);
+  }
+}
+
+function installDevToolsConsoleClearHook(devToolsContents) {
+  if (!devToolsContents || devToolsContents.isDestroyed()) return;
+  if (typeof devToolsContents.executeJavaScript !== 'function') return;
+  Promise.resolve(devToolsContents.executeJavaScript(DEVTOOLS_CONSOLE_CLEAR_HOOK_SCRIPT, true)).catch(() => {});
+}
+
 function attachDevToolsView(handle) {
   if (!handle || handle.webContents.isDestroyed()) return false;
   if (handle.devToolsView && !handle.devToolsView.webContents.isDestroyed()) return true;
@@ -1376,6 +1448,18 @@ function attachDevToolsView(handle) {
 
   handle.devToolsView = devToolsView;
   attachWorkspaceToggleShortcuts(devToolsView.webContents, () => getWorkspaceForHandle(handle));
+  devToolsView.webContents.on('console-message', (eventOrDetails, _legacyLevel, legacyMessage) => {
+    const message =
+      eventOrDetails && typeof eventOrDetails === 'object' && 'message' in eventOrDetails
+        ? String(eventOrDetails.message || '')
+        : String(legacyMessage || '');
+    if (message === DEVTOOLS_CONSOLE_CLEARED_SIGNAL) {
+      resetHandleErrorCount(handle);
+    }
+  });
+  devToolsView.webContents.on('did-finish-load', () => {
+    installDevToolsConsoleClearHook(devToolsView.webContents);
+  });
   devToolsView.webContents.once('destroyed', () => {
     if (handle.devToolsView === devToolsView) {
       handle.isDevToolsPanelOpen = false;
@@ -1426,18 +1510,15 @@ class GenomeViewHandle extends EventEmitter {
         eventOrDetails && typeof eventOrDetails === 'object' && 'isSameDocument' in eventOrDetails
           ? eventOrDetails.isSameDocument
           : !!isInPlace;
-      if (!mainFrame || sameDocument || this.errorCount === 0) return;
-      this.errorCount = 0;
-      const workspace = getWorkspaceForHandle(this);
-      if (workspace && workspace.activeViewId === this.windowId) {
-        notifyHostDevToolsState(workspace);
-      }
+      if (!mainFrame || sameDocument) return;
+      resetHandleErrorCount(this);
     });
     this.webContents.on('devtools-opened', () => {
       this.isDevToolsPanelOpen = true;
       layoutWorkspace(this.workspaceId);
       notifyHostDevToolsState(this.workspaceId);
       if (this.devToolsView && !this.devToolsView.webContents.isDestroyed()) {
+        installDevToolsConsoleClearHook(this.devToolsView.webContents);
         this.devToolsView.webContents.focus();
       }
     });
