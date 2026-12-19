@@ -1626,4 +1626,44 @@ describe('ChatManager distinguishes adjectival "open" and noun forms from action
     expect(decisionWithoutCalls.action).toBe('retry');
     expect(decisionWithoutCalls.reason).toContain('tool_calls');
   });
+
+  it('treats read-only manage_project actions as satisfying retrieve requirements without accepting mutations', () => {
+    const manager = Object.create(ChatManager.prototype);
+    const prompt =
+      'In Project Manager, report the active project, current folder, file selection, and view preferences. Leave the selection as it is.';
+
+    const mutationOnlyState = manager.createToolExecutionState(prompt);
+    mutationOnlyState.records.push({
+      tool: 'manage_project',
+      parameters: { action: 'set_view', view: 'grid' },
+      status: 'success',
+    });
+    expect(manager.hasSuccessfulExecutionForRequest(mutationOnlyState)).toBe(false);
+    expect(manager.getOutstandingRequestSteps(mutationOnlyState)).toMatchObject([{ capability: 'retrieve' }]);
+
+    const readOnlyState = manager.createToolExecutionState(prompt);
+    readOnlyState.records.push({
+      tool: 'manage_project',
+      parameters: { action: 'state' },
+      status: 'success',
+    });
+    expect(manager.hasSuccessfulExecutionForRequest(readOnlyState)).toBe(true);
+    expect(manager.getOutstandingRequestSteps(readOnlyState)).toEqual([]);
+
+    const decision = manager.getModelTurnRecoveryDecision(
+      {
+        text: 'Active project: none. Current folder: /. Selection: empty. View: grid.',
+        toolCalls: [],
+        invalidToolCalls: [],
+        suppressedToolCalls: [],
+        hasToolCallIntent: false,
+        stopReason: 'stop',
+        isEmpty: false,
+      },
+      readOnlyState,
+      2,
+      10
+    );
+    expect(decision.action).toBe('complete');
+  });
 });

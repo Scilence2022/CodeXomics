@@ -876,10 +876,17 @@ class TurnRequirements {
     // ordinary closing steps of a workflow. Leaving them unmapped used to make
     // the whole request permanently unsatisfiable, so the model was asked to
     // repair a request it had already carried out and then hard-failed.
+    // Read-only manage_project actions (e.g. state, list_projects) also satisfy
+    // retrieve even though the tool name starts with "manage_".
     if (/\b(?:fetch|retrieve|list|get|view|inspect|review)\b|(?:获取|列出|查看)/.test(message)) {
+      const retrieveVerbTool = verbTool('fetch', 'retrieve', 'get', 'list', 'search', 'describe', 'read');
       return requirement(
         'retrieve',
-        verbTool('fetch', 'retrieve', 'get', 'list', 'search', 'describe', 'read'),
+        (name, record) =>
+          retrieveVerbTool(name) ||
+          (name === 'manage_project' &&
+            typeof chat.isReadOnlyToolForInformationalRequest === 'function' &&
+            chat.isReadOnlyToolForInformationalRequest(name, record?.normalizedParameters || record?.parameters)),
         'list_annotations'
       );
     }
