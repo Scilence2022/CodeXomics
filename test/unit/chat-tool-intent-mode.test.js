@@ -54,6 +54,28 @@ describe('tool intent modes', () => {
     expect(reopened.getSetting('toolIntentMode')).toBe('keywords');
   });
 
+  it('commits just the permission setting and keeps the previous mode if saving fails', async () => {
+    const config = {
+      get: (_path, fallback) => fallback,
+      set: vi.fn(async () => {}),
+      saveConfig: vi.fn().mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ success: false }),
+    };
+    const settings = new ChatBoxSettingsManager(config);
+    await settings._initPromise;
+    const events = vi.spyOn(settings, 'emit').mockImplementation(() => {});
+    await settings.setToolPermissionMode('ask');
+    expect(settings.getSetting('toolPermissionMode')).toBe('ask');
+    expect(config.set.mock.calls).toEqual([['chatboxSettings.toolPermissionMode', 'ask']]);
+    expect(events).toHaveBeenCalledTimes(1);
+
+    await expect(settings.setToolPermissionMode('full')).rejects.toThrow('Could not persist');
+    expect(settings.getSetting('toolPermissionMode')).toBe('ask');
+    expect(config.set).toHaveBeenLastCalledWith('chatboxSettings.toolPermissionMode', 'ask');
+    expect(events).toHaveBeenCalledTimes(1);
+    await expect(settings.setToolPermissionMode('unknown')).rejects.toThrow('Unknown tool permission mode');
+    expect(config.saveConfig).toHaveBeenCalledTimes(2);
+  });
+
   it('can permit only the selected reversible tool even when local rules miss the request', async () => {
     const { review, cm } = harness([move, save, unknown]);
     const prompt = 'ChatBox 到左边去。';

@@ -3,6 +3,9 @@
  * Handles all ChatBox-related configuration and settings
  */
 class ChatBoxSettingsManager {
+  static isToolPermissionMode(value) {
+    return ['risk', 'ask', 'read_only', 'full'].includes(value);
+  }
   constructor(configManager) {
     this.configManager = configManager;
     this.settings = {
@@ -145,7 +148,7 @@ class ChatBoxSettingsManager {
     const savedSettings = this.configManager.get('chatboxSettings', {});
     this.settings = { ...this.settings, ...savedSettings };
     this.settings.toolIntentMode = this.settings.toolIntentMode === 'keywords' ? 'keywords' : 'model';
-    if (!['risk', 'ask', 'read_only', 'full'].includes(this.settings.toolPermissionMode)) {
+    if (!ChatBoxSettingsManager.isToolPermissionMode(this.settings.toolPermissionMode)) {
       this.settings.toolPermissionMode = 'risk';
     }
     // Retired: nothing ever read it. Provider requests are bounded by
@@ -253,6 +256,24 @@ class ChatBoxSettingsManager {
     }
     console.warn('⚠️ Unknown ChatBox setting:', key);
     return false;
+  }
+
+  /** Commit only the permission key; don't overwrite parallel model or display settings. */
+  async setToolPermissionMode(mode) {
+    if (!ChatBoxSettingsManager.isToolPermissionMode(mode)) throw new Error('Unknown tool permission mode');
+    const key = 'chatboxSettings.toolPermissionMode';
+    const previous = this.settings.toolPermissionMode;
+    if (previous === mode) return;
+    try {
+      await this.configManager.set(key, mode);
+      const result = await this.configManager.saveConfig();
+      if (result?.success !== true) throw new Error('Could not persist the tool permission mode');
+    } catch (error) {
+      await this.configManager.set(key, previous);
+      throw error;
+    }
+    this.settings.toolPermissionMode = mode;
+    this.emit('settingsChanged', this.settings);
   }
 
   /**
