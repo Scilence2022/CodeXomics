@@ -1301,6 +1301,10 @@
   max-width: 132px;
 }
 
+#llmChatPanel .chat-temperature-picker .chat-model-select {
+  max-width: 138px;
+}
+
 #llmChatPanel .chat-permission-picker .chat-model-select {
   max-width: 154px;
   border-color: var(--border-color);

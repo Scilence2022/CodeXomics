@@ -170,6 +170,7 @@ class StrictAutomaticEvaluator {
         'search_features',
         'search_annotations',
         'search_uniprot_database',
+        'search_interpro_entry',
         'search_pdb_structures',
         'search_alphafold_structures',
         'search_sequence_motif',

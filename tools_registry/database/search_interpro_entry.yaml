@@ -1,6 +1,6 @@
 name: search_interpro_entry
 version: 1.2.0
-description: 'Search InterPro database for domain families, functional sites, and protein signatures using keywords, names, or descriptions. Enhanced with advanced filtering and batch processing capabilities.'
+description: 'Search InterPro database for domain families, functional sites, and protein signatures using keywords, names, or descriptions. A single call covers all entry types by default (entry_type="all") or filters to a specific type (such as "domain") without needing separate calls per entry type.'
 category: database
 keywords: ['search', 'interpro', 'entry', 'database', 'domains', 'families', 'signatures', 'annotation']
 priority: 2
@@ -45,7 +45,7 @@ parameters:
           'active_site',
           'all',
         ]
-      description: 'Filter by InterPro entry type'
+      description: 'Filter by InterPro entry type. Use "domain" when asked specifically for domains, or leave as default "all" to cover domains, families, and sites in a single call instead of issuing multiple calls.'
       default: 'all'
     database_source:
       type: array

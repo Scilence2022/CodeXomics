@@ -3327,6 +3327,10 @@ class ChatManager {
                             <i class="fas fa-lightbulb"></i>
                             <select id="chatReasoningSelect" class="chat-model-select" aria-label="Thinking level" data-i18n-aria-label="chat.thinkingLevel"></select>
                         </div>
+                        <div class="chat-model-picker chat-temperature-picker" id="chatTemperaturePicker" hidden>
+                            <i class="fas fa-thermometer-half" aria-hidden="true"></i>
+                            <select id="chatTemperatureSelect" class="chat-model-select" aria-label="Temperature" data-i18n-aria-label="chat.temperature"></select>
+                        </div>
                         <div class="chat-model-picker chat-permission-picker" id="chatPermissionPicker"
                              title="Tool permissions" data-i18n-title="chat.toolPermissionPicker">
                             <i class="fas fa-shield-alt" aria-hidden="true"></i>

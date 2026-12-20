@@ -1009,6 +1009,43 @@ describe('StrictAutomaticEvaluator', () => {
       expect(evaluation.success).toBe(true);
     });
 
+    it('tolerates an extra successful read-only search_interpro_entry call in completion mode', () => {
+      const evaluator = new StrictAutomaticEvaluator({
+        assessmentMode: 'completion',
+        requireExecutionForCompletion: true,
+        validateToolCall: schemaValidator,
+      });
+      const test = {
+        id: 'db_auto_02',
+        complexity: 'simple',
+        maxScore: 5,
+        expectedResult: { tool_name: 'search_interpro_entry', parameters: { search_term: 'beta-galactosidase' } },
+      };
+      const calls = [
+        {
+          tool_name: 'search_interpro_entry',
+          parameters: { search_term: 'beta-galactosidase', entry_type: 'domain' },
+          executed: true,
+          executionSuccess: true,
+        },
+        {
+          tool_name: 'search_interpro_entry',
+          parameters: { search_term: 'beta-galactosidase', entry_type: 'family' },
+          executed: true,
+          executionSuccess: true,
+        },
+      ];
+
+      expect(evaluator.evaluate(test, { actualResult: { nativeFunctionCalls: calls } })).toMatchObject({
+        success: true,
+        score: 5,
+        errors: [],
+      });
+      // Strict execution tier still flags the extra call.
+      const strictEval = new StrictAutomaticEvaluator({ assessmentMode: 'execution', validateToolCall: schemaValidator });
+      expect(strictEval.evaluate(test, { actualResult: { nativeFunctionCalls: calls } }).success).toBe(false);
+    });
+
     describe('removing a highlight named by coordinates', () => {
       const coordinates = { start: 110000, end: 112000 };
       const test = { expectedResult: { tool_name: 'remove_highlight', parameters: coordinates } };
