@@ -1,4 +1,4 @@
-# CodeXomics Project Memory - v0.723.0
+# CodeXomics Project Memory - v0.800.0
 
 This document preserves project context, architectural decisions, implementation constraints, and discovered knowledge for agents working on CodeXomics.
 
@@ -8,10 +8,10 @@ CodeXomics is an AI-native genome browser (a bioinformatics desktop application)
 
 Current version sources:
 
-- `package.json`: `0.723.0`
-- `src/version.js`: major `0`, minor `723`, patch `0`, prerelease `` (none)
-- Display version: `v0.723`
-- Documentation release label: `v0.723.0`
+- `package.json`: `0.800.0`
+- `src/version.js`: major `0`, minor `800`, patch `0`, prerelease `` (none)
+- Display version: `v0.800`
+- Documentation release label: `v0.800.0`
 - Runtime baseline: Electron `43.8.7`, Node.js 22.12+ and npm 10+ for installs and builds. Standalone tests run on Node.js 20 and 22.
 
 Core entry points:
@@ -293,7 +293,7 @@ Validation and deployment:
 
 ## 13. Recent Engineering Memory
 
-See the [changelog](CHANGELOG.md#unreleased) for changes since the `0.723.0` tag.
+See the [changelog](CHANGELOG.md#unreleased) for changes since the `0.800.0` tag.
 
 Release engineering memory:
 

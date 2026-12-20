@@ -39,8 +39,8 @@ codexomics status
 
 ```text
 Connected     local app (/Users/you/.codexomics/cli.sock)
-App version   0.723.0
-CLI version   0.723.0
+App version   0.800.0
+CLI version   0.800.0
 Windows       1 open, focused: ECOLI.gbk
 Tools         162
 MCP server    stopped
@@ -137,7 +137,7 @@ With `--json`, stdout carries exactly one envelope, on success or failure. Warni
   },
   "error": null,
   "meta": {
-    "cliVersion": "0.723.0",
+    "cliVersion": "0.800.0",
     "transport": "local",
     "endpoint": "/Users/you/.codexomics/cli.sock",
     "durationMs": 62
@@ -161,7 +161,7 @@ On failure, `ok` is `false`, `data` is `null`, and `error` carries `code`, `mess
     "hint": "Did you mean \"compute_gc\"?"
   },
   "meta": {
-    "cliVersion": "0.723.0",
+    "cliVersion": "0.800.0",
     "transport": "local",
     "endpoint": "/Users/you/.codexomics/cli.sock",
     "durationMs": 15

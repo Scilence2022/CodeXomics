@@ -81,8 +81,8 @@ markdown_extensions:
 extra:
   version:
     method: mike
-    name: v0.723.0
-    default: v0.723.0
+    name: v0.800.0
+    default: v0.800.0
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/Scilence2022/CodeXomics
@@ -128,6 +128,7 @@ nav:
       - Workspace Commands: reference/WORKSPACE_QUICKSTART.md
       - Workspace Migration: reference/WORKSPACE_MIGRATION_GUIDE.md
   - Release Notes:
+      - v0.800.0: release-notes/RELEASE_NOTES_v0.800.md
       - v0.723.0: release-notes/RELEASE_NOTES_v0.723.md
       - Release Guide: release-notes/RELEASE_GUIDE.md
       - v0.722.0: release-notes/RELEASE_NOTES_v0.722.md

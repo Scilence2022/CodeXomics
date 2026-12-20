@@ -8,7 +8,7 @@ CodeXomics is an AI-native genome browser that provides comprehensive tools for 
 
 ### What's new in the current source?
 
-The `0.723.0` release tag includes the application updater and its signed packaging workflow. Subsequent source changes cover GenBank editing and export, alignment browsing, ChatBox model controls, and benchmark execution. [Release notes](../release-notes/RELEASE_NOTES_v0.723.md) · [Unreleased changelog](https://github.com/Scilence2022/CodeXomics/blob/main/CHANGELOG.md#unreleased)
+The `0.800.0` release introduces the `codexomics` CLI and Command Line window, a unified Settings window, streaming and thinking-level controls across LLM providers, Agent Skills, configurable tool approvals, a redesigned sidebar and ruler experience, 20 NCBI genetic code translation tables, and Electron `43.8.7`. [Release notes](../release-notes/RELEASE_NOTES_v0.800.md) · [Unreleased changelog](https://github.com/Scilence2022/CodeXomics/blob/main/CHANGELOG.md#unreleased)
 
 ### What operating systems are supported?
 

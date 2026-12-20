@@ -7,8 +7,8 @@ released version only.
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 0.723.x | :white_check_mark: |
-| < 0.723 | :x:                |
+| 0.800.x | :white_check_mark: |
+| < 0.800 | :x:                |
 
 ## Reporting a Vulnerability
 

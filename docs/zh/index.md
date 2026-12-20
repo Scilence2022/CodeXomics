@@ -8,7 +8,7 @@
 
 CodeXomics 是一个跨平台 Electron 基因组工作台。你可以加载基因组数据，用 ChatBox 直接提问，让 AI 代理驱动视图、调用真实生物信息学工具并返回可复核的结果。
 
-当前源码版本为 `0.723.0`，应用内显示为 `v0.723`。源码中尚未随安装包发布的改动见[变更记录](https://github.com/Scilence2022/CodeXomics/blob/main/CHANGELOG.md#unreleased)。
+当前源码版本为 `0.800.0`，应用内显示为 `v0.800`。源码中尚未随安装包发布的改动见[变更记录](https://github.com/Scilence2022/CodeXomics/blob/main/CHANGELOG.md#unreleased)。
 
 - [下载最新版本](https://github.com/Scilence2022/CodeXomics/releases)
 - [查看 GitHub 源码](https://github.com/Scilence2022/CodeXomics)
@@ -112,4 +112,4 @@ Agent 模式提供 `codexomics_chat`、`list_genome_tabs` 和 `switch_genome_tab
 - [BLAST Guide](../reference/BLAST_GUIDE.md)
 - [Developer Guide](../developer-guides/DEVELOPER_GUIDE.md)
 - [Benchmark Testing](../user-guides/USER_GUIDE.md#benchmark-testing)
-- [Release Notes v0.723.0](../release-notes/RELEASE_NOTES_v0.723.md)
+- [Release Notes v0.800.0](../release-notes/RELEASE_NOTES_v0.800.md)
