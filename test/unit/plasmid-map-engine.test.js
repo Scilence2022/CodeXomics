@@ -486,4 +486,127 @@ describe('PlasmidMapEngine', () => {
     expect(fallback.laneMap.get(0).innerR).toBeGreaterThan(138);
     expect(fallback.laneMap.get(2).outerR).toBeLessThan(138);
   });
+
+  it('packs dense restriction enzyme and feature clusters with zero leader crossings and zero ring penetrations across rotations', () => {
+    const length = 4361;
+    const cx = 320;
+    const cy = 230;
+    const enzymeAnchorR = 206;
+
+    const orient = (ax, ay, bx, by, cx0, cy0) => (bx - ax) * (cy0 - ay) - (by - ay) * (cx0 - ax);
+    const segmentsCross = (a, b, c, d) => {
+      if (
+        Math.hypot(a[0] - c[0], a[1] - c[1]) < 0.5 ||
+        Math.hypot(a[0] - d[0], a[1] - d[1]) < 0.5 ||
+        Math.hypot(b[0] - c[0], b[1] - c[1]) < 0.5 ||
+        Math.hypot(b[0] - d[0], b[1] - d[1]) < 0.5
+      ) {
+        return false;
+      }
+      const o1 = orient(a[0], a[1], b[0], b[1], c[0], c[1]);
+      const o2 = orient(a[0], a[1], b[0], b[1], d[0], d[1]);
+      const o3 = orient(c[0], c[1], d[0], d[1], a[0], a[1]);
+      const o4 = orient(c[0], c[1], d[0], d[1], b[0], b[1]);
+      return o1 * o2 < -1e-4 && o3 * o4 < -1e-4;
+    };
+
+    const buildItems = rot => {
+      const ang = pos => PlasmidMapEngine.baseToAngle(pos - 1, length, rot);
+      const enzymes = [
+        ['EcoRV (187)', 187],
+        ['NheI (229)', 229],
+        ['BmtI (233)', 233],
+        ['BamHI (375)', 375],
+        ['SgrAI (410)', 410],
+        ['SphI (566)', 566],
+        ['BstENI (626)', 626],
+        ['SalI (651)', 651],
+        ['BoxI (716)', 716],
+        ['EagI (939)', 939],
+        ['NruI (974)', 974],
+        ['Acc36I (1,054)', 1054],
+        ['BsmI (1,359)', 1359],
+        ['BssT1I (1,369)', 1369],
+        ['BspEI (1,664)', 1664],
+        ['PvuII (2,066)', 2066],
+        ['NdeI (2,296)', 2296],
+        ['PstI (3,611)', 3611],
+        ['PvuI (3,736)', 3736],
+        ['ScaI (3,846)', 3846],
+        ['AatII (4,288)', 4288],
+        ['EcoRI (4,359)', 4359],
+        ['ClaI (24)', 24],
+        ['HindIII (29)', 29],
+      ].map(([text, pos]) => ({ kind: 'enzyme', text, angle: ang(pos), anchorR: enzymeAnchorR, priority: 300 }));
+
+      const features = [
+        ['tet', 680, 154],
+        ['ROP protein', 2000, 172],
+        ['misc_feature', 2380, 178],
+        ['misc_binding', 2520, 168],
+        ['rep_origin', 2600, 162],
+        ['repeat_region', 3220, 200],
+        ['bla', 3720, 154],
+        ['mobile_element', 3900, 198],
+        ['promoter', 4180, 188],
+        ['promoter2', 4355, 188],
+        ['promoter3', 10, 188],
+      ].map(([text, pos, anchorR]) => ({ kind: 'feature', text, angle: ang(pos), anchorR, priority: 400 }));
+
+      return [...enzymes, ...features];
+    };
+
+    for (const rot of [354, 0, 45, 90, 180, 270]) {
+      const placed = PlasmidMapEngine.computeRadialLabels(buildItems(rot), {
+        cx,
+        cy,
+        labelRadius: 210,
+        minY: 16,
+        maxY: 444,
+        minGap: 13,
+        maxPerSide: 24,
+        elbowLength: 8,
+        leftEdge: 8,
+        rightEdge: 632,
+      });
+
+      const polys = placed.map(p => p.points.split(/\s+/).map(pair => pair.split(',').map(Number)));
+      for (let i = 0; i < polys.length; i++) {
+        const pts = polys[i];
+        // Every non-radial connector segment stays outside the enzyme anchor ring
+        for (let s = 1; s < pts.length - 1; s++) {
+          const minDist = PlasmidMapEngine._segmentMinOriginDist(
+            pts[s][0] - cx,
+            pts[s][1] - cy,
+            pts[s + 1][0] - cx,
+            pts[s + 1][1] - cy
+          );
+          expect(minDist).toBeGreaterThanOrEqual(enzymeAnchorR - 0.5);
+        }
+        // No two leader polylines intersect anywhere
+        for (let j = i + 1; j < polys.length; j++) {
+          for (let sa = 0; sa < pts.length - 1; sa++) {
+            for (let sb = 0; sb < polys[j].length - 1; sb++) {
+              expect(segmentsCross(pts[sa], pts[sa + 1], polys[j][sb], polys[j][sb + 1])).toBe(false);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it('uses isotonic minimum-displacement vertical packing to expand clusters symmetrically into available headroom', () => {
+    const ys = PlasmidMapEngine._packVerticalPositions([200, 202, 204], 16, 444, 14);
+    expect(ys).toHaveLength(3);
+    // Centered around mean target 202 instead of anchoring at 200 and pushing purely downward
+    expect(ys[0]).toBeCloseTo(188, 4);
+    expect(ys[1]).toBeCloseTo(202, 4);
+    expect(ys[2]).toBeCloseTo(216, 4);
+
+    // Near top boundary: uses headroom between minY=16 and first target=22
+    const topYs = PlasmidMapEngine._packVerticalPositions([22, 23, 24], 16, 444, 14);
+    expect(topYs[0]).toBeCloseTo(16, 4);
+    expect(topYs[1]).toBeCloseTo(30, 4);
+    expect(topYs[2]).toBeCloseTo(44, 4);
+  });
 });
