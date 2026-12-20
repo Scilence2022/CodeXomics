@@ -528,7 +528,7 @@
 
         function getTabButtonsForDrop(draggedWindowId) {
           return Array.from(tabsElement.querySelectorAll('.workspace-tab')).filter(button => {
-            return !button.dataset.documentId && (!draggedWindowId || button.dataset.windowId !== draggedWindowId);
+            return button.dataset.windowId !== draggedWindowId;
           });
         }
 
@@ -601,14 +601,15 @@
           event.preventDefault();
           event.stopPropagation();
 
-          if (tab.windowId.startsWith('document-')) {
-            event.dataTransfer.dropEffect = 'move';
-            await window.electronAPI.documentTabAction('drop', Number(tab.windowId.slice(9)), tab.dragId);
-            return;
-          }
           const targetIndex = getDropIndex(event, tab.windowId);
           event.dataTransfer.dropEffect = 'move';
           try {
+            if (tab.windowId.startsWith('document-')) {
+              await window.electronAPI.documentTabAction('drop', Number(tab.windowId.slice(9)), {
+                dragId: tab.dragId, index: targetIndex,
+              });
+              return;
+            }
             const result = await window.electronAPI.attachWindowTabToCurrent(tab.windowId, targetIndex, tab.dragId);
             if (result?.success === false) console.error('[WorkspaceHost] Tab drop failed:', result.error);
           } catch (error) {
@@ -631,10 +632,10 @@
           document.body.classList.toggle('hide-document-menu', reading && !selected.hasMenu);
           document.body.classList.toggle('viewing-document', reading);
           document.body.classList.toggle('document-only', !genomes.length && !!documentTabs.length);
-          const tabs = [
-            ...genomes.map(tab => ({ ...tab, isActive: !reading && tab.isActive })),
-            ...documentTabs.map(tab => ({ ...tab, isDocument: true, windowId: 'document-' + tab.id })),
-          ];
+          const tabs = genomes.map(tab => ({ ...tab, isActive: !reading && tab.isActive }));
+          for (const tab of [...documentTabs].sort((a, b) => a.index - b.index)) {
+            tabs.splice(tab.index ?? tabs.length, 0, { ...tab, isDocument: true, windowId: 'document-' + tab.id });
+          }
           // Replacing the dragged button can prevent Chromium from delivering dragend to it.
           if (draggingTab) {
             if (!tabs.some(tab => tab.windowId === draggingTab.windowId)) {

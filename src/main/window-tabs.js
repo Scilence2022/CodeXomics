@@ -788,7 +788,9 @@ function mergeHoveredTab(sender, targetIndex) {
 
   const floating = drag.host;
   floating?.setIgnoreMouseEvents(false);
-  const result = attachWindowTabToWindow(drag.id, anchor, targetIndex);
+  const result = workspaceHostManager.moveGenomeInStrip(anchor, drag.id, targetIndex, index =>
+    attachWindowTabToWindow(drag.id, anchor, index)
+  );
   if (!result.success) {
     if (floating && !floating.isDestroyed()) floating.setIgnoreMouseEvents(true);
     return false;
@@ -810,10 +812,11 @@ function dropWindowTab(targetWindowId, anchorWindowId, targetIndex, dragId) {
 
   if (liveDrag?.key === dragKey) liveDrag.cleanup();
   const groupId = windowToGroup.get(anchorWindowId);
-  const result =
+  const result = workspaceHostManager.moveGenomeInStrip(anchorWindowId, targetWindowId, targetIndex, index =>
     groupId && groupId === windowToGroup.get(targetWindowId)
-      ? reorderWindowTab(targetWindowId, targetIndex, anchorWindowId)
-      : attachWindowTabToWindow(targetWindowId, anchorWindowId, targetIndex);
+      ? reorderWindowTab(targetWindowId, index, anchorWindowId)
+      : attachWindowTabToWindow(targetWindowId, anchorWindowId, index)
+  );
   // A rejected drop must not turn into an unrelated tear-off on dragend.
   handledTabDrops.set(dragKey, result.success ? { success: true, windowId: targetWindowId } : result);
   setTimeout(() => handledTabDrops.delete(dragKey), DRAG_DROP_RETENTION_MS).unref?.();

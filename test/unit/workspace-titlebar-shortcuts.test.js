@@ -439,6 +439,41 @@ describe('workspace title bar shortcut hints', () => {
     dom.window.close();
   });
 
+  it.each(['project', 'circos', 'research', 'gel', 'markers', 'enzymes', 'protein', 'database', 'citation'])(
+    'drags a %s tab past another document and renders the updated mixed order',
+    async kind => {
+      const { win } = await loadTitlebar();
+      const api = win.electronAPI;
+      const documents = api.onDocumentTabsUpdated.mock.calls[0][0];
+      api.onWindowTabsUpdated.mock.calls[0][0]({}, { tabs: [{ windowId: 'a' }, { windowId: 'b' }] });
+      const tool = { id: 42, kind, title: kind, index: 0 };
+      const paper = { id: 43, kind: 'citation', title: 'Paper', index: 2 };
+      documents([tool, paper]);
+      const buttons = () => [...win.document.querySelectorAll('.workspace-tab')];
+      const [source, , target] = buttons();
+      buttons().forEach((button, i) => {
+        button.getBoundingClientRect = () => ({ left: i * 100, width: 100 });
+      });
+      const data = new Map();
+      const dataTransfer = { setData: (key, value) => data.set(key, value), getData: key => data.get(key) };
+      const fire = (element, type) => {
+        const event = new win.MouseEvent(type, { bubbles: true, cancelable: true, clientX: 280 });
+        event.dataTransfer = dataTransfer;
+        element.dispatchEvent(event);
+      };
+      fire(source, 'dragstart');
+      fire(target, 'dragover');
+      expect(buttons()[3].classList.contains('drop-before')).toBe(true);
+      fire(target, 'drop');
+      const dragId = api.documentTabAction.mock.calls[0][2];
+      expect(api.documentTabAction).toHaveBeenCalledWith('drop', 42, { dragId, index: 2 });
+      documents([{ ...tool, index: 2 }, { ...paper, index: 1 }]);
+      fire(source, 'dragend');
+      expect(buttons().map(button => button.dataset.windowId)).toEqual(['a', 'document-43', 'document-42', 'b']);
+      win.close();
+    }
+  );
+
   it('places collect immediately before ChatBox and avoids tearing off cancelled drags', async () => {
     const { win } = await loadTitlebar();
     const collect = win.document.getElementById('attachAllButton');
