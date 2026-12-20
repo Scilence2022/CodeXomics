@@ -1836,34 +1836,49 @@ function addHandleToWorkspace(handle, workspace, { activate = true, replacementW
     return;
   }
 
-  if (currentWorkspace && currentWorkspace !== workspace) {
-    currentWorkspace.window.contentView.removeChildView(handle.view);
-    if (handle.devToolsView && !handle.devToolsView.webContents.isDestroyed()) {
-      currentWorkspace.window.contentView.removeChildView(handle.devToolsView);
+  // New handles already carry the destination id before their first native attachment.
+  const source = currentWorkspace === workspace ? null : currentWorkspace;
+  // Commit membership only after both native views have moved successfully.
+  const views = [handle.view];
+  if (handle.devToolsView && !handle.devToolsView.webContents.isDestroyed()) views.push(handle.devToolsView);
+  const removed = [];
+  const added = [];
+  try {
+    for (const view of views) {
+      if (source) {
+        source.window.contentView.removeChildView(view);
+        removed.push(view);
+      }
+      view.setVisible(false);
+      workspace.window.contentView.addChildView(view);
+      added.push(view);
     }
-    currentWorkspace.viewIds = currentWorkspace.viewIds.filter(id => id !== handle.windowId);
-    if (currentWorkspace.activeViewId === handle.windowId) {
-      selectReplacementView(currentWorkspace, replacementWindowId);
-    }
-    notifyWorkspaceChatViewsChanged(currentWorkspace);
+  } catch (error) {
+    if (!source) throw error;
+    for (const view of added) workspace.window.contentView.removeChildView(view);
+    for (const view of removed) source.window.contentView.addChildView(view);
+    layoutWorkspace(source);
+    return { success: false, error: error.message };
   }
 
-  handle.view.setVisible(false);
+  if (source) {
+    source.viewIds = source.viewIds.filter(id => id !== handle.windowId);
+    if (source.activeViewId === handle.windowId) {
+      selectReplacementView(source, replacementWindowId);
+    }
+    notifyWorkspaceChatViewsChanged(source);
+  }
+
   workspace.viewIds.push(handle.windowId);
   handle.workspaceId = workspace.workspaceId;
-  workspace.window.contentView.addChildView(handle.view);
-  if (handle.devToolsView && !handle.devToolsView.webContents.isDestroyed()) {
-    workspace.window.contentView.addChildView(handle.devToolsView);
-    handle.devToolsView.setVisible(false);
-  }
   if (activate) {
     activateGenomeView(handle.windowId);
   } else {
     handle.view.setBounds(getContentBounds(workspace.window));
   }
 
-  if (currentWorkspace && !currentWorkspace.viewIds.length && isUsableWindow(currentWorkspace.window)) {
-    currentWorkspace.window.close();
+  if (source && !source.viewIds.length && isUsableWindow(source.window)) {
+    source.window.close();
   }
 }
 
@@ -1977,7 +1992,8 @@ function moveGenomeViewToWorkspace(windowId, targetWorkspaceId, options = {}) {
     return { success: false, error: 'Target workspace is not available' };
   }
 
-  addHandleToWorkspace(handle, targetWorkspace, options);
+  const result = addHandleToWorkspace(handle, targetWorkspace, options);
+  if (result?.success === false) return result;
   return { success: true, windowId, workspaceId: targetWorkspace.workspaceId };
 }
 
@@ -1995,7 +2011,11 @@ function detachGenomeViewToNewHost(windowId, bounds = null, options = {}) {
     newWorkspace.window.setBounds(bounds, false);
   }
 
-  addHandleToWorkspace(handle, newWorkspace, options);
+  const result = addHandleToWorkspace(handle, newWorkspace, options);
+  if (result?.success === false) {
+    newWorkspace.window.close();
+    return result;
+  }
   return { success: true, windowId, workspaceId: newWorkspace.workspaceId };
 }
 

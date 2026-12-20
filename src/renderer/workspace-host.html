@@ -130,11 +130,11 @@
       }
 
       .workspace-tab.drop-before::before {
-        left: -2px;
+        left: 0;
       }
 
       .workspace-tab.drop-after::after {
-        right: -2px;
+        right: 0;
       }
 
       .workspace-tab.active {
@@ -253,6 +253,7 @@
         color: var(--tab-text);
       }
 
+      #attachAllButton,
       #workspaceChatToggleButton,
       #workspaceDevToolsToggleButton {
         position: relative;
@@ -264,6 +265,7 @@
         color: var(--tab-muted);
       }
 
+      #attachAllButton:hover,
       #workspaceChatToggleButton:hover,
       #workspaceDevToolsToggleButton:hover {
         background: transparent;
@@ -330,10 +332,12 @@
       </div>
       <div class="workspace-tabs" id="workspaceTabs"></div>
       <div class="workspace-actions">
-        <button class="workspace-action" id="attachAllButton" aria-label="Group all genome windows" data-i18n-copy-attrs="aria-label">[]</button>
         <button class="workspace-action" id="newGenomeTabButton" aria-label="New genome tab" data-i18n-copy-attrs="aria-label">+</button>
       </div>
       <div class="workspace-actions" style="margin-left: auto">
+        <button class="workspace-action" id="attachAllButton" aria-label="Group all genome windows" data-i18n-copy-attrs="aria-label">
+          <i class="fas fa-window-restore" aria-hidden="true"></i>
+        </button>
         <button class="workspace-action" id="workspaceChatToggleButton" aria-label="Toggle Workspace ChatBox" data-i18n-copy-attrs="aria-label" aria-pressed="false">
           <i class="fas fa-robot"></i>
         </button>
@@ -610,6 +614,7 @@
           draggingTab = null;
           pendingSnapshot = undefined;
           document.body.classList.remove('dragging-tab');
+          const previousScroll = tabsElement.scrollLeft;
           tabsElement.innerHTML = '';
           if (snapshot && typeof snapshot.chatVisible === 'boolean') {
             updateWorkspaceChatButton(snapshot.chatVisible);
@@ -679,7 +684,7 @@
 
             const controls = document.createElement('span');
             controls.className = 'workspace-tab-controls';
-            controls.appendChild(detach);
+            if (tabs.length > 1) controls.appendChild(detach);
             controls.appendChild(closeButton);
 
             tabButton.appendChild(icon);
@@ -710,7 +715,12 @@
               document.body.classList.remove('dragging-tab');
               clearDropIndicators();
 
-              if (event.dataTransfer.dropEffect === 'none') {
+              // Chromium also reports 'none' on cancellation and over native titlebar regions.
+              const bar = titlebar.getBoundingClientRect();
+              const outsideBar = event.clientX < bar.left - 8 || event.clientX > bar.right + 8 ||
+                event.clientY < bar.top - 8 || event.clientY > bar.bottom + 8;
+              if (tabs.length > 1 && outsideBar && !endedTab.cancelled &&
+                  event.dataTransfer.dropEffect === 'none' && (event.screenX || event.screenY)) {
                 window.electronAPI
                   ?.detachWindowTabAt(tab.windowId, { x: event.screenX, y: event.screenY }, endedTab.dragId)
                   .catch(error => console.error('[WorkspaceHost] Tab detach failed:', error));
@@ -724,6 +734,8 @@
 
             tabsElement.appendChild(tabButton);
           }
+          tabsElement.scrollLeft = previousScroll;
+          tabsElement.querySelector('.active')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
         }
 
         async function refresh() {
@@ -786,16 +798,28 @@
         attachAllButton.addEventListener('click', () => {
           window.electronAPI && window.electronAPI.attachAllGenomeWindows();
         });
-        tabsElement.addEventListener('dragover', event => {
+        window.addEventListener('keydown', event => {
+          if (draggingTab && event.key === 'Escape') draggingTab.cancelled = true;
+        });
+        titlebar.addEventListener('dragover', event => {
           if (!isTabDragEvent(event)) return;
+          if (event.target.closest('.workspace-actions') && !newGenomeTabButton.contains(event.target)) {
+            clearDropIndicators();
+            return;
+          }
           const draggedWindowId = draggingTab?.windowId;
           event.preventDefault();
           event.dataTransfer.dropEffect = 'move';
+          const strip = tabsElement.getBoundingClientRect();
+          if (tabsElement.scrollWidth > tabsElement.clientWidth) {
+            if (event.clientX < strip.left + 28) tabsElement.scrollLeft -= 36;
+            else if (event.clientX > strip.right - 28) tabsElement.scrollLeft += 36;
+          }
           updateDropIndicator(event, draggedWindowId);
         });
-        tabsElement.addEventListener('drop', handleTabDrop);
-        tabsElement.addEventListener('dragleave', event => {
-          if (!tabsElement.contains(event.relatedTarget)) {
+        titlebar.addEventListener('drop', handleTabDrop);
+        titlebar.addEventListener('dragleave', event => {
+          if (!titlebar.contains(event.relatedTarget)) {
             clearDropIndicators();
           }
         });
