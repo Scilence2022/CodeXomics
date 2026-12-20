@@ -3423,6 +3423,7 @@
     "Width of the border around read elements. Set to 0 for no border.": "读段边框的宽度。设为 0 可隐藏边框。",
     "Width of the vertical start marker lines.": "起点标记竖线的宽度。",
     "Width scaling for gene indicators (100% = normal, 120% = 1.2x width, 80% = 0.8x width).": "基因指示器的宽度比例（100% 为原宽、120% 为 1.2 倍、80% 为 0.8 倍）。",
+    "WIG": "WIG",
     "WIG track": "WIG 轨道",
     "WIG Track Management": "WIG 轨道管理",
     "WIG Tracks": "WIG 轨道",
