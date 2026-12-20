@@ -428,6 +428,8 @@ describe('workspace title bar shortcut hints', () => {
     bar.getBoundingClientRect = () => ({ left: 0, right: 1000, top: 0, bottom: 38 });
     const detach = vi.fn().mockResolvedValue({});
     win.electronAPI.detachWindowTabAt = detach;
+    win.electronAPI.beginWindowTabDrag = vi.fn().mockResolvedValue(true);
+    win.electronAPI.endWindowTabDrag = vi.fn().mockResolvedValue(undefined);
     const drag = (type, y) => {
       const event = new win.MouseEvent(type, { bubbles: true, clientX: 500, clientY: y, screenX: 500, screenY: y });
       event.dataTransfer = { setData: vi.fn(), dropEffect: 'none' };
@@ -442,6 +444,15 @@ describe('workspace title bar shortcut hints', () => {
     drag('dragstart', 20);
     drag('dragend', 300);
     expect(detach).toHaveBeenCalledWith('a', { x: 500, y: 300 }, expect.any(String));
+
+    drag('dragstart', 20);
+    const [, dragId] = win.electronAPI.beginWindowTabDrag.mock.calls.at(-1);
+    render({}, { tabs: [{ windowId: 'b', isActive: true }], group: { activeWindowId: 'b' } });
+    expect(tab.isConnected).toBe(true);
+    drag('dragend', 300);
+    expect(win.electronAPI.endWindowTabDrag).toHaveBeenLastCalledWith(dragId, false);
+    expect(detach).toHaveBeenCalledTimes(1);
+    expect(tab.isConnected).toBe(false);
     win.close();
   });
 

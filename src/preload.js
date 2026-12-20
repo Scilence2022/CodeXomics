@@ -550,6 +550,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getWindowTabs: () => ipcRenderer.invoke('window-tabs:list'),
   switchWindowTab: windowId => ipcRenderer.invoke('window-tabs:switch', windowId),
   detachWindowTab: windowId => ipcRenderer.invoke('window-tabs:detach', windowId),
+  beginWindowTabDrag: (windowId, dragId, offset) => ipcRenderer.invoke('window-tabs:drag-start', windowId, dragId, offset),
+  endWindowTabDrag: (dragId, cancelled) => ipcRenderer.invoke('window-tabs:drag-end', dragId, cancelled),
   detachWindowTabAt: (windowId, screenPoint, dragId) =>
     ipcRenderer.invoke('window-tabs:detach-at', windowId, screenPoint, dragId),
   reorderWindowTab: (windowId, targetIndex) => ipcRenderer.invoke('window-tabs:reorder', windowId, targetIndex),

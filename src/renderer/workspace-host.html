@@ -606,12 +606,22 @@
         function render(snapshot) {
           const tabs = Array.isArray(snapshot && snapshot.tabs) ? snapshot.tabs : [];
           // Replacing the dragged button can prevent Chromium from delivering dragend to it.
-          if (draggingTab && tabs.some(tab => tab.windowId === draggingTab.windowId)) {
+          if (draggingTab) {
+            if (!tabs.some(tab => tab.windowId === draggingTab.windowId)) {
+              const source = tabsElement.querySelector('.dragging');
+              if (source) {
+                source.style.position = 'absolute';
+                source.style.opacity = '0';
+                source.style.pointerEvents = 'none';
+              }
+              draggingTab.transferred = true;
+              for (const button of getTabButtonsForDrop(draggingTab.windowId)) {
+                button.classList.toggle('active', button.dataset.windowId === snapshot.group?.activeWindowId);
+              }
+            }
             pendingSnapshot = snapshot;
             return;
           }
-          // A drop in another window can finish the move before the source sees dragend.
-          draggingTab = null;
           pendingSnapshot = undefined;
           document.body.classList.remove('dragging-tab');
           const previousScroll = tabsElement.scrollLeft;
@@ -699,6 +709,13 @@
               draggingTab = { windowId: tab.windowId, dragId: crypto.randomUUID() };
               tabButton.classList.add('dragging');
               document.body.classList.add('dragging-tab');
+              if (tabs.length > 1 && window.electronAPI?.beginWindowTabDrag) {
+                const rect = tabButton.getBoundingClientRect();
+                window.electronAPI.beginWindowTabDrag(tab.windowId, draggingTab.dragId, {
+                  x: event.clientX - rect.left + tabsElement.getBoundingClientRect().left,
+                  y: event.clientY,
+                }).catch(error => console.error('[WorkspaceHost] Unable to start tab drag:', error));
+              }
               event.dataTransfer.effectAllowed = 'move';
               const payload = JSON.stringify(draggingTab);
               event.dataTransfer.setData(TAB_DRAG_TYPE, payload);
@@ -715,11 +732,14 @@
               document.body.classList.remove('dragging-tab');
               clearDropIndicators();
 
+              window.electronAPI?.endWindowTabDrag?.(endedTab.dragId, !!endedTab.cancelled)
+                .catch(error => console.error('[WorkspaceHost] Unable to finish tab drag:', error));
+              // Keep a fallback for a flick released before the first cursor sample.
               // Chromium also reports 'none' on cancellation and over native titlebar regions.
               const bar = titlebar.getBoundingClientRect();
-              const outsideBar = event.clientX < bar.left - 8 || event.clientX > bar.right + 8 ||
-                event.clientY < bar.top - 8 || event.clientY > bar.bottom + 8;
-              if (tabs.length > 1 && outsideBar && !endedTab.cancelled &&
+              const outsideBar = event.clientX < bar.left - 16 || event.clientX > bar.right + 16 ||
+                event.clientY < bar.top - 16 || event.clientY > bar.bottom + 16;
+              if (tabs.length > 1 && outsideBar && !endedTab.cancelled && !endedTab.transferred &&
                   event.dataTransfer.dropEffect === 'none' && (event.screenX || event.screenY)) {
                 window.electronAPI
                   ?.detachWindowTabAt(tab.windowId, { x: event.screenX, y: event.screenY }, endedTab.dragId)
