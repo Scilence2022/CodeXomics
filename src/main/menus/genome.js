@@ -385,6 +385,14 @@ function buildGenomeMenuTemplate(customItems, deps, commands) {
     {
       label: 'View',
       submenu: [
+        {
+          label: 'Command Palette…',
+          accelerator: 'CmdOrCtrl+K',
+          click: () => {
+            deps.sendToCurrentMainWindow('toggle-command-palette');
+          },
+        },
+        { type: 'separator' },
         { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: () => executeGenomeViewCommand('reload') },
         {
           label: 'Force Reload',

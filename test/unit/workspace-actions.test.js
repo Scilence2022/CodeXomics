@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'module';
+import fs from 'fs';
+import path from 'path';
 
 const require = createRequire(import.meta.url);
 const WorkspaceActions = require('../../src/renderer/modules/WorkspaceActions.js');
@@ -20,7 +22,6 @@ function buildWorkspaceDom() {
       <button id="advancedSearchBtn" title="Advanced Search"></button>
       <button id="annotationReviewHeaderBtn" title="Open Annotation Review"></button>
       <button id="benchmarkBtn" title="Open LLM Benchmark"></button>
-      <button id="openWorkspaceActions" type="button">Actions</button>
     </header>
     <button id="newViewButton" title="New View"></button>
     <aside id="sidebar"></aside>
@@ -388,11 +389,10 @@ describe('WorkspaceActions unified UI & LLM action catalog', () => {
     actions.bindDialog();
 
     const dialog = document.getElementById('workspaceActions');
-    const trigger = document.getElementById('openWorkspaceActions');
     const search = dialog.querySelector('input');
 
-    // Opens via header button
-    trigger.click();
+    // Opens via toggleDialog (used by View -> Command Palette… menu IPC)
+    actions.toggleDialog();
     expect(dialog.open).toBe(true);
     expect(dialog.querySelectorAll('.workspace-action-item').length).toBeGreaterThan(10);
 
@@ -424,6 +424,13 @@ describe('WorkspaceActions unified UI & LLM action catalog', () => {
     expect(dialog.open).toBe(true);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }));
     expect(dialog.open).toBe(false);
+
+    // Header toolbar no longer renders the Actions button; native View menu exposes Command Palette…
+    const indexHtml = fs.readFileSync(path.resolve('src/renderer/index.html'), 'utf8');
+    const genomeMenu = fs.readFileSync(path.resolve('src/main/menus/genome.js'), 'utf8');
+    expect(indexHtml).not.toContain('id="openWorkspaceActions"');
+    expect(genomeMenu).toContain("label: 'Command Palette…'");
+    expect(genomeMenu).toContain("sendToCurrentMainWindow('toggle-command-palette')");
   });
 
   it('routes ChatWindowCommands, registers across built-in/MCP/policy/CLI surfaces, and detects EN/ZH queries', async () => {

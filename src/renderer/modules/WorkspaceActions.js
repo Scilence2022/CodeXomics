@@ -427,7 +427,6 @@ class WorkspaceActions {
     const list = dialog.querySelector('.workspace-action-list');
     const status = dialog.querySelector('[role="status"]');
     const closeBtn = dialog.querySelector('.workspace-actions-close');
-    const triggerBtn = document.getElementById('openWorkspaceActions');
 
     const groupLabel = group => {
       const fallbacks = {
@@ -538,7 +537,13 @@ class WorkspaceActions {
       search?.focus();
     };
 
+    const toggleDialog = () => {
+      if (dialog.open) dialog.close();
+      else openDialog();
+    };
+
     this.openDialog = openDialog;
+    this.toggleDialog = toggleDialog;
 
     if (search) {
       search.oninput = render;
@@ -584,15 +589,10 @@ class WorkspaceActions {
       if (event.target === dialog) dialog.close();
     });
 
-    if (triggerBtn) {
-      triggerBtn.onclick = openDialog;
-    }
-
     document.addEventListener('keydown', event => {
       if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        if (dialog.open) dialog.close();
-        else openDialog();
+        toggleDialog();
       }
     });
 

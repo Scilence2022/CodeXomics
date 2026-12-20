@@ -1829,6 +1829,10 @@ class GenomeBrowser {
       this.uiManager.showPanel(panelId);
     });
 
+    ipcRenderer.on('toggle-command-palette', () => {
+      this.workspaceActions?.toggleDialog?.();
+    });
+
     ipcRenderer.on('toggle-plasmid-view', () => {
       this.plasmidView.toggle();
     });
