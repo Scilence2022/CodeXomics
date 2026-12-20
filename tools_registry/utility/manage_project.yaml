@@ -115,11 +115,21 @@ parameters:
         - draft_feedback
         - draft_issue
     operation:
-      { type: string, description: 'For describe_actions, name one action to get its field descriptions. Omit to list actions.' }
+      {
+        type: string,
+        description: 'For describe_actions, name one action to get its field descriptions. Omit to list actions.',
+      }
     scope:
-      { type: string, enum: [all, visible, selected], description: 'Only for list_files or find_files. Never pass scope to state. Visible applies the current folder, hidden-file and search filters. Selected includes selected records across folders. Default all.' }
+      {
+        type: string,
+        enum: [all, visible, selected],
+        description: 'Only for list_files or find_files. Never pass scope to state. Visible applies the current folder, hidden-file and search filters. Selected includes selected records across folders. Default all.',
+      }
     includeText:
-      { type: boolean, description: 'preview_file only. Ask the user in the app before returning up to 4096 bytes of UTF-8 text to the caller. Default false.' }
+      {
+        type: boolean,
+        description: 'preview_file only. Ask the user in the app before returning up to 4096 bytes of UTF-8 text to the caller. Default false.',
+      }
     projectId:
       {
         type: string,
@@ -147,7 +157,10 @@ parameters:
         description: 'Absolute path for open_project or restore. New output path for save_as (.GAI or .xml), export (.xml or .json), backup or archive (.json).',
       }
     newWindow:
-      { type: boolean, description: 'open_project in a separate app instance or open_file in a new genome tab. Returns the launch request status.' }
+      {
+        type: boolean,
+        description: 'open_project in a separate app instance or open_file in a new genome tab. Returns the launch request status.',
+      }
     filePaths: { type: array, items: { type: string }, description: 'Absolute source paths for add_files.' }
     handling:
       {
@@ -174,8 +187,19 @@ parameters:
     replacement:
       { type: string, description: 'Literal replacement for replace_names across the entire active project.' }
     pattern: { type: string, description: 'batch_rename template using {name} and {n}.' }
-    offset: { type: integer, minimum: 0, description: 'Start of a page of records.' }
-    limit: { type: integer, minimum: 1, maximum: 100, description: 'Page size, default 50.' }
+    offset:
+      {
+        type: integer,
+        minimum: 0,
+        description: 'Start of a page of records (also paginates selection.items for action="state").',
+      }
+    limit:
+      {
+        type: integer,
+        minimum: 1,
+        maximum: 100,
+        description: 'Page size, default 50. For action="state", limits the number of selected file IDs returned in selection.items (pagination, not a file-list filter).',
+      }
     view: { type: string, enum: [grid, list, details], description: 'set_view file display.' }
     sortBy: { type: string, enum: [name, modified, size, type], description: 'set_view file sorting.' }
     showHiddenFiles: { type: boolean, description: 'set_view visibility of dotfiles.' }

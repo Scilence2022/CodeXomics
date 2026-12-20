@@ -98,6 +98,110 @@ describe('ChatBox primer design and saving', () => {
     );
     expect(persistence.set).not.toHaveBeenCalled();
   });
+
+  it.each(['+', '-'])(
+    'designs an internal amplicon when maxProductSize is smaller than a long %s strand gene',
+    async strand => {
+      const chromosome = 'chr-long';
+      const geneStart = 401;
+      // 3072bp deterministic template (comparable to E. coli lacZ)
+      const codingSequence = Array.from({ length: 12 }, (_, idx) =>
+        Array.from(createHash('sha512').update(`long-gene-chunk-${idx}`).digest(), byte =>
+          [6, 4, 2, 0].map(shift => 'ACGT'[(byte >> shift) & 3]).join('')
+        ).join('')
+      ).join('');
+      const geneEnd = geneStart + codingSequence.length - 1;
+      const genomicSequence = strand === '-' ? PrimerDesigner.reverseComplement(codingSequence) : codingSequence;
+      const app = {
+        currentChromosome: chromosome,
+        currentSequence: { [chromosome]: 'A'.repeat(geneStart - 1) + genomicSequence + 'A'.repeat(200) },
+        visibleTracks: new Set(),
+      };
+      const chat = {
+        MicrobeFns: {
+          getCodingSequence: vi.fn(() => ({ chromosome, start: geneStart, end: geneEnd, strand, codingSequence })),
+        },
+        getSequence: vi.fn(async ({ chromosome: chr, start, end }) => ({
+          chromosome: chr,
+          start,
+          end,
+          sequence: app.currentSequence[chr].slice(start - 1, end),
+        })),
+      };
+      const service = new PrimerService(app, chat);
+
+      const pair = await service.designPrimers({
+        geneName: 'lacZ',
+        targetTm: 60,
+        tmTolerance: 2,
+        minPrimerLength: 18,
+        maxPrimerLength: 25,
+        minProductSize: 100,
+        maxProductSize: 500,
+      });
+
+      expect(pair.error).toBeUndefined();
+      expect(pair.productSize).toBeGreaterThanOrEqual(100);
+      expect(pair.productSize).toBeLessThanOrEqual(500);
+      expect(pair.forward.genomicStart).toBeGreaterThanOrEqual(geneStart);
+      expect(pair.forward.genomicEnd).toBeLessThanOrEqual(geneEnd);
+      expect(pair.reverse.genomicStart).toBeGreaterThanOrEqual(geneStart);
+      expect(pair.reverse.genomicEnd).toBeLessThanOrEqual(geneEnd);
+
+      const forwardSlice = app.currentSequence[chromosome].slice(
+        pair.forward.genomicStart - 1,
+        pair.forward.genomicEnd
+      );
+      const reverseSlice = app.currentSequence[chromosome].slice(
+        pair.reverse.genomicStart - 1,
+        pair.reverse.genomicEnd
+      );
+      expect(strand === '+' ? forwardSlice : PrimerDesigner.reverseComplement(forwardSlice)).toBe(
+        pair.forward.sequence
+      );
+      expect(strand === '+' ? PrimerDesigner.reverseComplement(reverseSlice) : reverseSlice).toBe(
+        pair.reverse.sequence
+      );
+    }
+  );
+
+  it('throws an actionable error when maxProductSize conflicts with a required flanking amplicon span', async () => {
+    const chromosome = 'chr-long';
+    const geneStart = 401;
+    const codingSequence = Array.from({ length: 12 }, (_, idx) =>
+      Array.from(createHash('sha512').update(`long-gene-flank-${idx}`).digest(), byte =>
+        [6, 4, 2, 0].map(shift => 'ACGT'[(byte >> shift) & 3]).join('')
+      ).join('')
+    ).join('');
+    const geneEnd = geneStart + codingSequence.length - 1;
+    const app = {
+      currentChromosome: chromosome,
+      currentSequence: { [chromosome]: 'A'.repeat(geneStart - 1) + codingSequence + 'A'.repeat(200) },
+      visibleTracks: new Set(),
+    };
+    const chat = {
+      MicrobeFns: {
+        getCodingSequence: vi.fn(() => ({ chromosome, start: geneStart, end: geneEnd, strand: '+', codingSequence })),
+      },
+      getSequence: vi.fn(async ({ chromosome: chr, start, end }) => ({
+        chromosome: chr,
+        start,
+        end,
+        sequence: app.currentSequence[chr].slice(start - 1, end),
+      })),
+    };
+    const service = new PrimerService(app, chat);
+
+    await expect(
+      service.designPrimers({
+        geneName: 'lacZ',
+        upstreamBp: 50,
+        downstreamBp: 50,
+        minProductSize: 100,
+        maxProductSize: 500,
+      })
+    ).rejects.toThrow(/maxProductSize \(500bp\) is smaller than the required amplicon span/);
+  });
 });
 
 describe('ChatBox primer listing', () => {

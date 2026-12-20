@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-20T12:26:58.621Z",
-  "registryHash": "a148e20fae8640b7ab0922bd21428dece83f879ef666b75207c1900b604a523f",
+  "generatedAt": "2026-12-20T13:37:52.757Z",
+  "registryHash": "1e7941991a19a5a180c28b9ee96d861a8bc87da387d3330019d74ec4aa0aa301",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -20966,7 +20966,7 @@
           },
           "maxProductSize": {
             "type": "number",
-            "description": "Maximum PCR product size (default: full target sequence length).",
+            "description": "Maximum PCR product size (default: full target sequence length). Omit for full-gene amplification; set only when you specifically want a shorter internal amplicon or an explicit upper bound.",
             "minimum": 1
           },
           "minGcContent": {
@@ -29542,13 +29542,13 @@
           "offset": {
             "type": "integer",
             "minimum": 0,
-            "description": "Start of a page of records."
+            "description": "Start of a page of records (also paginates selection.items for action=\"state\")."
           },
           "limit": {
             "type": "integer",
             "minimum": 1,
             "maximum": 100,
-            "description": "Page size, default 50."
+            "description": "Page size, default 50. For action=\"state\", limits the number of selected file IDs returned in selection.items (pagination, not a file-list filter)."
           },
           "view": {
             "type": "string",
@@ -50500,7 +50500,7 @@
           },
           "maxProductSize": {
             "type": "number",
-            "description": "Maximum PCR product size (default: full target sequence length).",
+            "description": "Maximum PCR product size (default: full target sequence length). Omit for full-gene amplification; set only when you specifically want a shorter internal amplicon or an explicit upper bound.",
             "minimum": 1
           },
           "minGcContent": {
@@ -59076,13 +59076,13 @@
           "offset": {
             "type": "integer",
             "minimum": 0,
-            "description": "Start of a page of records."
+            "description": "Start of a page of records (also paginates selection.items for action=\"state\")."
           },
           "limit": {
             "type": "integer",
             "minimum": 1,
             "maximum": 100,
-            "description": "Page size, default 50."
+            "description": "Page size, default 50. For action=\"state\", limits the number of selected file IDs returned in selection.items (pagination, not a file-list filter)."
           },
           "view": {
             "type": "string",

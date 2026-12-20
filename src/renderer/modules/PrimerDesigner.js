@@ -261,6 +261,14 @@ class PrimerDesigner {
     if (minPropSize < 1 || maxPropSize < minPropSize) {
       throw new Error(`Invalid product size range: minProductSize=${minPropSize}, maxProductSize=${maxPropSize}`);
     }
+    if (requiredAmpliconStart !== null && requiredAmpliconEnd !== null) {
+      const requiredSpan = requiredAmpliconEnd - requiredAmpliconStart;
+      if (maxPropSize < requiredSpan) {
+        throw new Error(
+          `maxProductSize (${maxPropSize}bp) is smaller than the required amplicon span (${requiredSpan}bp). Omit maxProductSize or increase it to at least ${requiredSpan}bp.`
+        );
+      }
+    }
     if (minGcContent < 0 || maxGcContent > 100 || maxGcContent < minGcContent) {
       throw new Error(`Invalid GC range: minGcContent=${minGcContent}, maxGcContent=${maxGcContent}`);
     }
@@ -360,8 +368,13 @@ class PrimerDesigner {
       conditions
     );
 
-    const reverseRegionStart = Math.max(0, seq.length - searchRegionSize);
-    const reverseRegion = seq.substring(reverseRegionStart);
+    const defaultReverseStart = Math.max(0, seq.length - searchRegionSize);
+    const useInternalReverseWindow = !hasRequiredStart && !hasRequiredEnd && maxPropSize < defaultReverseStart + minLen;
+    const reverseRegionStart = useInternalReverseWindow ? Math.max(0, minPropSize - maxLen) : defaultReverseStart;
+    const reverseRegionEnd = useInternalReverseWindow
+      ? Math.min(seq.length, searchRegionSize + maxPropSize)
+      : seq.length;
+    const reverseRegion = seq.substring(reverseRegionStart, reverseRegionEnd);
 
     const reverseCandidatesRaw = this._findCandidatePrimersEfficient(
       reverseRegion,
@@ -881,9 +894,7 @@ class PrimerDesigner {
    */
   static _summarizeAlignment(alignedPrimer, alignedTemplate, meta = {}) {
     const len = alignedPrimer.length;
-    const pLen = Number.isFinite(meta.primerLength)
-      ? meta.primerLength
-      : alignedPrimer.replace(/-/g, '').length;
+    const pLen = Number.isFinite(meta.primerLength) ? meta.primerLength : alignedPrimer.replace(/-/g, '').length;
 
     const mismatchDetails = [];
     const mismatchPositions = [];
@@ -1064,8 +1075,7 @@ class PrimerDesigner {
     // Consecutive disruption penalty (bulges + consecutive mismatches).
     const maxRun = this._maxConsecutiveRun(mismatchPositions);
     const maxIndelLen = indelDetails.reduce((max, ind) => Math.max(max, ind.length), 0);
-    const consecutivePenalty =
-      maxRun >= 3 || maxIndelLen >= 3 ? 1.0 : maxRun >= 2 || maxIndelLen >= 2 ? 0.65 : 0.35;
+    const consecutivePenalty = maxRun >= 3 || maxIndelLen >= 3 ? 1.0 : maxRun >= 2 || maxIndelLen >= 2 ? 0.65 : 0.35;
 
     // Type / bulge penalty (indels penalize more heavily than transversions).
     let typePenaltySum = 0;
@@ -1462,11 +1472,7 @@ class PrimerDesigner {
           visitedStarts.add(approxStart);
 
           // Fast exact-match check before invoking DP.
-          if (
-            approxStart >= 0 &&
-            approxStart + pLen <= tLen &&
-            tSeq.startsWith(query, approxStart)
-          ) {
+          if (approxStart >= 0 && approxStart + pLen <= tLen && tSeq.startsWith(query, approxStart)) {
             if (0 <= max3PrimeMM) {
               const site = this._buildExactSite(pSeq, query, label, approxStart, {
                 minBindingTm,
