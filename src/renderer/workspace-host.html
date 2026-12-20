@@ -76,7 +76,12 @@
       }
 
       body.platform-titlebar-overlay .workspace-titlebar {
-        padding-right: 178px;
+        padding-left: var(--titlebar-overlay-left, 8px);
+        padding-right: var(--titlebar-overlay-right, 146px);
+      }
+
+      body.platform-darwin .workspace-menu-actions {
+        display: none;
       }
 
       .workspace-tabs {
@@ -233,6 +238,21 @@
         border: 1px solid rgba(100, 116, 139, 0.22);
       }
 
+      #workspaceMenuButton {
+        width: 26px;
+        height: 26px;
+        background: transparent;
+        border: 0;
+        font-size: 13px;
+        color: var(--tab-muted);
+      }
+
+      #workspaceMenuButton:hover {
+        background: rgba(15, 23, 42, 0.08);
+        border: 0;
+        color: var(--tab-text);
+      }
+
       #workspaceChatToggleButton,
       #workspaceDevToolsToggleButton {
         position: relative;
@@ -303,6 +323,11 @@
 </head>
   <body>
     <div class="workspace-titlebar">
+      <div class="workspace-actions workspace-menu-actions" id="workspaceMenuActions">
+        <button class="workspace-action" id="workspaceMenuButton" aria-label="Application Menu" data-i18n-copy-attrs="aria-label">
+          <i class="fas fa-bars"></i>
+        </button>
+      </div>
       <div class="workspace-tabs" id="workspaceTabs"></div>
       <div class="workspace-actions">
         <button class="workspace-action" id="attachAllButton" aria-label="Group all genome windows" data-i18n-copy-attrs="aria-label">[]</button>
@@ -323,6 +348,7 @@
     <script>
       (() => {
         const tabsElement = document.getElementById('workspaceTabs');
+        const workspaceMenuButton = document.getElementById('workspaceMenuButton');
         const workspaceChatToggleButton = document.getElementById('workspaceChatToggleButton');
         const workspaceDevToolsToggleButton = document.getElementById('workspaceDevToolsToggleButton');
         const workspaceDevToolsErrorBadge = document.getElementById('workspaceDevToolsErrorBadge');
@@ -378,8 +404,95 @@
         applyShortcutHint(workspaceDevToolsToggleButton, 'devTools');
 
         document.body.classList.add(platformClass);
-        if (navigator.windowControlsOverlay?.visible) {
-          document.body.classList.add('platform-titlebar-overlay');
+
+        function syncWindowControlsOverlay() {
+          if (platformClass === 'platform-darwin') return;
+          const overlay = navigator.windowControlsOverlay;
+          const visible = Boolean(overlay?.visible);
+          document.body.classList.toggle('platform-titlebar-overlay', visible);
+          if (!visible || typeof overlay.getTitlebarAreaRect !== 'function') {
+            document.documentElement.style.removeProperty('--titlebar-overlay-left');
+            document.documentElement.style.removeProperty('--titlebar-overlay-right');
+            return;
+          }
+          const rect = overlay.getTitlebarAreaRect();
+          if (!rect || !Number.isFinite(rect.width) || rect.width <= 0) return;
+          const leftInset = Math.max(8, Math.round(rect.x) + 8);
+          const rightInset = Math.max(8, Math.round(window.innerWidth - (rect.x + rect.width)) + 8);
+          document.documentElement.style.setProperty('--titlebar-overlay-left', `${leftInset}px`);
+          document.documentElement.style.setProperty('--titlebar-overlay-right', `${rightInset}px`);
+        }
+
+        function resolveCssColorToHex(cssColor) {
+          if (!cssColor || typeof cssColor !== 'string') return null;
+          if (/^#[0-9a-fA-F]{6}$/.test(cssColor.trim())) return cssColor.trim();
+          const rgbMatch = cssColor.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+          if (rgbMatch) {
+            return (
+              '#' +
+              rgbMatch
+                .slice(1, 4)
+                .map(n => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0'))
+                .join('')
+            );
+          }
+          const srgbMatch = cssColor.match(/^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
+          if (srgbMatch) {
+            return (
+              '#' +
+              srgbMatch
+                .slice(1, 4)
+                .map(n => Math.max(0, Math.min(255, Math.round(Number(n) * 255))).toString(16).padStart(2, '0'))
+                .join('')
+            );
+          }
+          try {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1;
+            canvas.height = 1;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return null;
+            ctx.fillStyle = cssColor;
+            ctx.fillRect(0, 0, 1, 1);
+            const data = ctx.getImageData(0, 0, 1, 1).data;
+            return (
+              '#' +
+              [data[0], data[1], data[2]]
+                .map(n => n.toString(16).padStart(2, '0'))
+                .join('')
+            );
+          } catch {
+            return null;
+          }
+        }
+
+        function syncTitleBarOverlayColors() {
+          if (platformClass === 'platform-darwin') return;
+          if (typeof window.electronAPI?.setTitleBarOverlay !== 'function') return;
+          const computed = window.getComputedStyle(titlebar);
+          const color = resolveCssColorToHex(computed.backgroundColor);
+          const symbolColor = resolveCssColorToHex(computed.color);
+          const height = Math.round(titlebar.getBoundingClientRect().height) || 38;
+          if (!color && !symbolColor) return;
+          window.electronAPI.setTitleBarOverlay({
+            ...(color ? { color } : {}),
+            ...(symbolColor ? { symbolColor } : {}),
+            height,
+          }).catch(() => {});
+        }
+
+        syncWindowControlsOverlay();
+        syncTitleBarOverlayColors();
+        if (platformClass !== 'platform-darwin') {
+          navigator.windowControlsOverlay?.addEventListener?.('geometrychange', syncWindowControlsOverlay);
+          window.addEventListener('resize', syncWindowControlsOverlay);
+          window.addEventListener('uiStyleChanged', syncTitleBarOverlayColors);
+          if (typeof MutationObserver === 'function') {
+            new MutationObserver(syncTitleBarOverlayColors).observe(document.documentElement, {
+              attributes: true,
+              attributeFilter: ['style', 'data-ui-style', 'data-theme'],
+            });
+          }
         }
         function getDroppedTab(dataTransfer) {
           const typedData = dataTransfer.getData(TAB_DRAG_TYPE);
@@ -617,6 +730,19 @@
           if (!window.electronAPI || !window.electronAPI.getWindowTabs) return;
           const snapshot = await window.electronAPI.getWindowTabs();
           render(snapshot);
+        }
+
+        if (workspaceMenuButton) {
+          workspaceMenuButton.addEventListener('click', () => {
+            const buttonRect = workspaceMenuButton.getBoundingClientRect();
+            const barRect = titlebar.getBoundingClientRect();
+            window.electronAPI
+              ?.popupApplicationMenu?.({
+                x: Math.round(buttonRect.left),
+                y: Math.round(barRect.bottom),
+              })
+              ?.catch(error => console.error('[WorkspaceHost] Application menu popup failed:', error));
+          });
         }
 
         if (workspaceChatToggleButton) {

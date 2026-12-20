@@ -1,21 +1,27 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
+import { JSDOM } from 'jsdom';
 
 const WORKSPACE_HOST_MANAGER_PATH = path.join(process.cwd(), 'src/main/workspace-host-manager.js');
 const MENU_BUILDER_PATH = path.join(process.cwd(), 'src/main/menus/genome.js');
 const WORKSPACE_HOST_PATH = path.join(process.cwd(), 'src/renderer/workspace-host.html');
 const WINDOW_TAB_MANAGER_PATH = path.join(process.cwd(), 'src/renderer/modules/GenomeTabManager.js');
 const TABS_CSS_PATH = path.join(process.cwd(), 'src/renderer/css/tabs.css');
+const IPC_WINDOWS_PATH = path.join(process.cwd(), 'src/main/ipc-windows.js');
+const PRELOAD_PATH = path.join(process.cwd(), 'src/preload.js');
 
-describe('Windows window chrome', () => {
-  it('uses native Windows/Linux title and menu chrome for genome host windows', () => {
+describe('Windows and Linux window chrome', () => {
+  it('uses hiddenInset on macOS and hidden titleBarOverlay with autoHideMenuBar on Windows/Linux', () => {
     const content = fs.readFileSync(WORKSPACE_HOST_MANAGER_PATH, 'utf8');
 
     expect(content).toContain("titleBarStyle: 'hiddenInset'");
-    expect(content).toContain('autoHideMenuBar: false');
-    expect(content).not.toContain('titleBarOverlay');
-    expect(content).not.toContain("titleBarStyle: 'hidden',");
+    expect(content).toContain("titleBarStyle: 'hidden',");
+    expect(content).toContain('titleBarOverlay:');
+    expect(content).toContain('height: HOST_BAR_HEIGHT');
+    expect(content).toContain('autoHideMenuBar: true');
+    expect(content).toContain('setMenuBarVisibility(false)');
+    expect(content).toContain('function getDetachedChatTitleBarOptions()');
   });
 
   it('retries genome view layout after Linux maximize state changes', () => {
@@ -38,7 +44,19 @@ describe('Windows window chrome', () => {
     expect(createMenuBody).toContain("process.platform !== 'darwin'");
   });
 
-  it('separates Windows tab-bar layout from titlebar-overlay safe area layout', () => {
+  it('wires native popup menu and titlebar overlay sync through preload and ipc-windows', () => {
+    const ipcWindows = fs.readFileSync(IPC_WINDOWS_PATH, 'utf8');
+    const preload = fs.readFileSync(PRELOAD_PATH, 'utf8');
+
+    expect(ipcWindows).toContain("ipcMain.handle('window-chrome:popup-menu'");
+    expect(ipcWindows).toContain("ipcMain.handle('window-chrome:set-titlebar-overlay'");
+    expect(preload).toContain("'window-chrome:popup-menu'");
+    expect(preload).toContain("'window-chrome:set-titlebar-overlay'");
+    expect(preload).toContain('popupApplicationMenu:');
+    expect(preload).toContain('setTitleBarOverlay:');
+  });
+
+  it('separates platform tab-bar layout and hides the hamburger menu button on macOS', () => {
     const workspaceHost = fs.readFileSync(WORKSPACE_HOST_PATH, 'utf8');
     const genomeTabManager = fs.readFileSync(WINDOW_TAB_MANAGER_PATH, 'utf8');
     const tabsCss = fs.readFileSync(TABS_CSS_PATH, 'utf8');
@@ -46,7 +64,10 @@ describe('Windows window chrome', () => {
     expect(workspaceHost).toContain('padding: 4px 8px 0 8px;');
     expect(workspaceHost).toContain('platform-win32');
     expect(workspaceHost).toContain('platform-titlebar-overlay');
-    expect(workspaceHost).toContain('padding-right: 178px;');
+    expect(workspaceHost).toContain('body.platform-darwin .workspace-menu-actions');
+    expect(workspaceHost).toContain('id="workspaceMenuButton"');
+    expect(workspaceHost).toContain('--titlebar-overlay-left');
+    expect(workspaceHost).toContain('--titlebar-overlay-right');
 
     expect(genomeTabManager).toContain('window-tabs-platform-win32');
     expect(genomeTabManager).toContain('window-tabs-titlebar-overlay');
@@ -54,5 +75,63 @@ describe('Windows window chrome', () => {
     expect(tabsCss).toContain('.window-tabs-platform-win32 .window-tab-bar');
     expect(tabsCss).toContain('.window-tabs-titlebar-overlay .window-tab-bar');
     expect(tabsCss).toContain('padding-right: 178px;');
+  });
+
+  it('computes dynamic titlebar overlay insets and triggers native popup menu on Windows/Linux', async () => {
+    const html = fs.readFileSync(WORKSPACE_HOST_PATH, 'utf8');
+    const popupApplicationMenu = vi.fn(() => Promise.resolve({ success: true }));
+    const setTitleBarOverlay = vi.fn(() => Promise.resolve({ success: true }));
+    const listeners = {};
+    let currentRect = { x: 0, y: 0, width: 1262, height: 38 };
+
+    const dom = new JSDOM(html, {
+      url: 'http://localhost/src/renderer/workspace-host.html',
+      runScripts: 'dangerously',
+      beforeParse(win) {
+        Object.defineProperty(win, 'innerWidth', { value: 1400, configurable: true });
+        Object.defineProperty(win.navigator, 'windowControlsOverlay', {
+          configurable: true,
+          value: {
+            visible: true,
+            getTitlebarAreaRect: () => currentRect,
+            addEventListener: (name, fn) => {
+              listeners[name] = fn;
+            },
+          },
+        });
+        win.electronAPI = {
+          platform: 'win32',
+          getWindowTabs: () => Promise.resolve({ tabs: [] }),
+          onWindowTabsUpdated: () => {},
+          popupApplicationMenu,
+          setTitleBarOverlay,
+        };
+      },
+    });
+
+    try {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      const { document } = dom.window;
+      expect(document.body.classList.contains('platform-win32')).toBe(true);
+      expect(document.body.classList.contains('platform-titlebar-overlay')).toBe(true);
+      expect(document.documentElement.style.getPropertyValue('--titlebar-overlay-left')).toBe('8px');
+      expect(document.documentElement.style.getPropertyValue('--titlebar-overlay-right')).toBe('146px');
+
+      // Simulate Linux desktop with left-aligned window controls
+      currentRect = { x: 96, y: 0, width: 1304, height: 38 };
+      listeners.geometrychange?.();
+      expect(document.documentElement.style.getPropertyValue('--titlebar-overlay-left')).toBe('104px');
+      expect(document.documentElement.style.getPropertyValue('--titlebar-overlay-right')).toBe('8px');
+
+      const menuButton = document.getElementById('workspaceMenuButton');
+      menuButton.getBoundingClientRect = () => ({ left: 104, bottom: 32, right: 130, top: 6, width: 26, height: 26 });
+      const titlebar = document.querySelector('.workspace-titlebar');
+      titlebar.getBoundingClientRect = () => ({ left: 0, bottom: 38, right: 1400, top: 0, width: 1400, height: 38 });
+      menuButton.click();
+
+      expect(popupApplicationMenu).toHaveBeenCalledWith({ x: 104, y: 38 });
+    } finally {
+      dom.window.close();
+    }
   });
 });

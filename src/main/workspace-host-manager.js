@@ -73,7 +73,26 @@ function getGenomeWindowTitleBarOptions() {
   }
 
   return {
-    autoHideMenuBar: false,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: {
+      color: '#f0f5fc',
+      symbolColor: '#1f2937',
+      height: HOST_BAR_HEIGHT,
+    },
+    autoHideMenuBar: true,
+  };
+}
+
+function getDetachedChatTitleBarOptions() {
+  if (process.platform === 'darwin') {
+    return {
+      titleBarStyle: 'hiddenInset',
+      trafficLightPosition: { x: 12, y: 11 },
+    };
+  }
+
+  return {
+    autoHideMenuBar: true,
   };
 }
 
@@ -731,7 +750,7 @@ function createWorkspaceChatWindow(workspace) {
     minWidth: CHAT_MIN_WIDTH,
     minHeight: CHAT_DETACHED_MIN_HEIGHT,
     title: 'CodeXomics Workspace AI',
-    ...getGenomeWindowTitleBarOptions(),
+    ...getDetachedChatTitleBarOptions(),
     icon: path.join(__dirname, '../assets/icon.png'),
     webPreferences: createSecureWebPreferences(),
     show: false,
@@ -746,6 +765,9 @@ function createWorkspaceChatWindow(workspace) {
   }
 
   const chatWindow = new BrowserWindow(windowOptions);
+  if (process.platform !== 'darwin' && typeof chatWindow.setMenuBarVisibility === 'function') {
+    chatWindow.setMenuBarVisibility(false);
+  }
   const updateBounds = () => {
     if (!isUsableWindow(chatWindow)) return;
     workspace.chatWindowBounds = chatWindow.getBounds();
@@ -1684,6 +1706,9 @@ function createHostWindow(options = {}) {
     icon: path.join(__dirname, '../assets/icon.png'),
     show: false,
   });
+  if (process.platform !== 'darwin' && typeof hostWindow.setMenuBarVisibility === 'function') {
+    hostWindow.setMenuBarVisibility(false);
+  }
 
   const workspace = {
     workspaceId,
