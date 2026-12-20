@@ -404,6 +404,9 @@ describe('workspace title bar shortcut hints', () => {
       },
       getWindowTabs: async () => ({ tabs: [], chatVisible: false, devToolsOpen: false, devToolsErrorCount: 0 }),
       onWindowTabsUpdated: vi.fn(),
+      onCitationTabsUpdated: vi.fn(),
+      citationTabAction: vi.fn(),
+      switchWindowTab: vi.fn(),
     };
     win.eval(fs.readFileSync(path.resolve(process.cwd(), 'src/shared/workspace-shortcuts.js'), 'utf8'));
     win.eval(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
@@ -411,6 +414,28 @@ describe('workspace title bar shortcut hints', () => {
 
     return { win, ipcListeners, dom };
   }
+
+  it('keeps the active paper selected across genome updates and routes its close separately', async () => {
+    const { win, dom } = await loadTitlebar();
+    const api = win.electronAPI;
+    const update = api.onWindowTabsUpdated.mock.calls[0][0];
+    const readers = api.onCitationTabsUpdated.mock.calls[0][0];
+    readers([{ id: 42, title: 'Journal article', isActive: true }]);
+    update({}, { tabs: [{ windowId: 'a', isActive: true }] });
+    expect(win.document.body.classList.contains('reading-citation')).toBe(true);
+    const [genome, paper] = win.document.querySelectorAll('.workspace-tab');
+    expect(genome.classList.contains('active')).toBe(false);
+    expect(paper.classList.contains('active')).toBe(true);
+    expect(paper.draggable).toBe(false);
+    genome.click();
+    expect(api.switchWindowTab).toHaveBeenCalledWith('a');
+    paper.querySelector('.workspace-tab-close').click();
+    expect(api.citationTabAction).toHaveBeenCalledWith('close', 42);
+    readers([]);
+    expect(win.document.body.classList.contains('reading-citation')).toBe(false);
+    expect(win.document.querySelector('.workspace-tab.active').dataset.windowId).toBe('a');
+    dom.window.close();
+  });
 
   it('places collect immediately before ChatBox and avoids tearing off cancelled drags', async () => {
     const { win } = await loadTitlebar();

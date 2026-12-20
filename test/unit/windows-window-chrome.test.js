@@ -12,6 +12,23 @@ const IPC_WINDOWS_PATH = path.join(process.cwd(), 'src/main/ipc-windows.js');
 const PRELOAD_PATH = path.join(process.cwd(), 'src/preload.js');
 
 describe('Windows and Linux window chrome', () => {
+  it.each(['win32', 'linux', 'darwin'])('uses the standalone title bar on supported platforms (%s)', platform => {
+    const dom = new JSDOM('<title>Tool</title><body></body>', { runScripts: 'outside-only' });
+    const win = dom.window;
+    win.nodeAPI = { platform };
+    win.electronAPI = { popupApplicationMenu: vi.fn().mockResolvedValue({}) };
+    win.HTMLCanvasElement.prototype.getContext = () => null;
+    win.eval(fs.readFileSync('src/renderer/modules/ToolTitleBar.js', 'utf8'));
+    const button = win.document.querySelector('.tool-titlebar button');
+    if (platform === 'darwin') expect(button).toBeNull();
+    else {
+      expect(win.document.querySelector('.tool-titlebar span').textContent).toBe('Tool');
+      button.click();
+      expect(win.electronAPI.popupApplicationMenu).toHaveBeenCalledOnce();
+    }
+    win.close();
+  });
+
   it('uses hiddenInset on macOS and hidden titleBarOverlay with autoHideMenuBar on Windows/Linux', () => {
     const content = fs.readFileSync(WORKSPACE_HOST_MANAGER_PATH, 'utf8');
 

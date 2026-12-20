@@ -80,6 +80,8 @@
         padding-right: var(--titlebar-overlay-right, 146px);
       }
 
+      body.reading-citation .workspace-menu-actions,
+      body.reading-citation .workspace-actions:last-child,
       body.platform-darwin .workspace-menu-actions {
         display: none;
       }
@@ -525,7 +527,7 @@
 
         function getTabButtonsForDrop(draggedWindowId) {
           return Array.from(tabsElement.querySelectorAll('.workspace-tab')).filter(button => {
-            return !draggedWindowId || button.dataset.windowId !== draggedWindowId;
+            return button.draggable && (!draggedWindowId || button.dataset.windowId !== draggedWindowId);
           });
         }
 
@@ -608,8 +610,22 @@
           }
         }
 
+        let citationTabs = [];
+        let genomeSnapshot;
+        window.electronAPI?.onCitationTabsUpdated?.(readers => {
+          citationTabs = readers;
+          render(genomeSnapshot);
+        });
+
         function render(snapshot) {
-          const tabs = Array.isArray(snapshot && snapshot.tabs) ? snapshot.tabs : [];
+          genomeSnapshot = snapshot;
+          const genomes = Array.isArray(snapshot && snapshot.tabs) ? snapshot.tabs : [];
+          const reading = citationTabs.some(tab => tab.isActive);
+          document.body.classList.toggle('reading-citation', reading);
+          const tabs = [
+            ...genomes.map(tab => ({ ...tab, isActive: !reading && tab.isActive })),
+            ...citationTabs.map(tab => ({ ...tab, citation: true, windowId: 'citation-' + tab.id })),
+          ];
           // Replacing the dragged button can prevent Chromium from delivering dragend to it.
           if (draggingTab) {
             if (!tabs.some(tab => tab.windowId === draggingTab.windowId)) {
@@ -655,10 +671,10 @@
             if (isNewTab) tabButton.setAttribute('data-i18n-copy-attrs', 'title');
             tabButton.title = tab.title || tab.windowId;
             tabButton.dataset.windowId = tab.windowId;
-            tabButton.draggable = true;
+            tabButton.draggable = !tab.citation;
 
             const icon = document.createElement('i');
-            icon.className = 'workspace-tab-icon fas fa-dna';
+            icon.className = tab.citation ? 'workspace-tab-icon fas fa-book-open' : 'workspace-tab-icon fas fa-dna';
             icon.setAttribute('aria-hidden', 'true');
 
             const title = document.createElement('span');
@@ -703,12 +719,13 @@
             });
             closeButton.addEventListener('click', event => {
               event.stopPropagation();
-              window.electronAPI && window.electronAPI.closeWindowTab(tab.windowId);
+              if (tab.citation) window.electronAPI.citationTabAction('close', tab.id);
+              else window.electronAPI && window.electronAPI.closeWindowTab(tab.windowId);
             });
 
             const controls = document.createElement('span');
             controls.className = 'workspace-tab-controls';
-            if (tabs.length > 1) controls.appendChild(detach);
+            if (!tab.citation && genomes.length > 1) controls.appendChild(detach);
             controls.appendChild(closeButton);
 
             tabButton.appendChild(icon);
@@ -716,7 +733,8 @@
             tabButton.appendChild(controls);
             tabButton.addEventListener('click', () => {
               if (!tab.isActive && window.electronAPI) {
-                window.electronAPI.switchWindowTab(tab.windowId);
+                if (tab.citation) window.electronAPI.citationTabAction('select', tab.id);
+                else window.electronAPI.switchWindowTab(tab.windowId);
               }
             });
             tabButton.addEventListener('dragstart', event => {
@@ -753,7 +771,7 @@
               const bar = titlebar.getBoundingClientRect();
               const outsideBar = event.clientX < bar.left - 16 || event.clientX > bar.right + 16 ||
                 event.clientY < bar.top - 16 || event.clientY > bar.bottom + 16;
-              if (tabs.length > 1 && outsideBar && !endedTab.cancelled && !endedTab.transferred &&
+              if (genomes.length > 1 && outsideBar && !endedTab.cancelled && !endedTab.transferred &&
                   event.dataTransfer.dropEffect === 'none' && (event.screenX || event.screenY)) {
                 window.electronAPI
                   ?.detachWindowTabAt(tab.windowId, { x: event.screenX, y: event.screenY }, endedTab.dragId)
