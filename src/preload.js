@@ -212,6 +212,7 @@ const allowedListenChannels = [
   'show-search',
   'show-goto',
   'show-panel',
+  'toggle-command-palette',
   'toggle-plasmid-view',
   'show-plasmid-analysis',
   'show-all-panels',
