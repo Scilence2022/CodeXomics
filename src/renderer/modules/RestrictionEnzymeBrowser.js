@@ -180,6 +180,7 @@ class RestrictionEnzymeBrowser {
 
   open(database) {
     if (this.dialog.open) {
+      if (window.openWorkspacePanel?.(this.dialog, 'enzymes')) return;
       window.modalDragManager?.raiseFloatingWindow(this.dialog);
       this.fields.search.focus();
       return;
@@ -216,6 +217,7 @@ class RestrictionEnzymeBrowser {
     this.renderResults();
     this.dialog.classList.add('show');
     this.dialog.show();
+    if (window.openWorkspacePanel?.(this.dialog, 'enzymes')) return;
     if (!this.resizableInitialized && window.resizableModalManager) {
       this.resizableInitialized = true;
       window.resizableModalManager.makeResizable('#enzymeBrowserModal');

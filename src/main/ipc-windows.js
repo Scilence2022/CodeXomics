@@ -193,14 +193,22 @@ function registerWindowsIpcHandlers({
     return next;
   });
 
-  ipcMain.handle('citation-tabs:action', (event, action, id) => {
+  ipcMain.handle('document-tabs:action', (event, action, id, payload) => {
+    if (action === 'focus-panel') {
+      for (const workspace of workspaceHostManager.workspaces.values()) {
+        for (const doc of workspace.documents.values()) {
+          if (doc.panelName && doc.panelName === id && doc.source.webContents === event.sender) {
+            doc.focus();
+            return true;
+          }
+        }
+      }
+      return false;
+    }
     const host = BrowserWindow.fromWebContents(event.sender);
     const workspace = workspaceHostManager.getWorkspaceForHost(host);
-    if (!workspace || host.webContents !== event.sender || !workspace.citations.has(id)) return false;
-    if (action === 'select') workspaceHostManager.selectCitation(workspace, id);
-    else if (action === 'close') workspaceHostManager.closeCitation(workspace, id);
-    else return false;
-    return true;
+    if (!workspace || host.webContents !== event.sender) return false;
+    return workspaceHostManager.documentAction(workspace, action, id, payload);
   });
 
   ipcMain.handle('window-chrome:popup-menu', (event, position = {}) => {

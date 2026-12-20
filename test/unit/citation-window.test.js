@@ -55,7 +55,7 @@ describe('genome citation links', () => {
       });
       expect(webPreferences.preload).toBeUndefined();
       expect(reader.webContents.setWindowOpenHandler.mock.calls[0][0]()).toEqual({ action: 'deny' });
-      expect(openCitation).toHaveBeenCalledExactlyOnceWith(view, reader, new URL(url).hostname);
+      expect(openCitation).toHaveBeenCalledExactlyOnceWith(view, reader, new URL(url).hostname, undefined);
       expect(reader.webContents.loadURL).toHaveBeenCalledExactlyOnceWith(url);
     }
   );

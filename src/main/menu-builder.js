@@ -86,7 +86,7 @@ function createWindowMenu(window, template, { native = false, popup = false } = 
   };
   windowMenus.set(window, () => {
     const menu = build();
-    if (native) window.setMenu(menu);
+    if (native || window.kind) window.setMenu(menu);
     Menu.setApplicationMenu(menu);
     return menu;
   });
@@ -95,7 +95,7 @@ function createWindowMenu(window, template, { native = false, popup = false } = 
 
 function refreshActiveMenu() {
   const focused = BrowserWindow.getFocusedWindow();
-  const refresh = focused && windowMenus.get(focused);
+  const refresh = focused && windowMenus.get(focused.__activeDocument || focused);
   if (refresh) refresh();
   else createMenu();
 }
@@ -128,6 +128,7 @@ function buildRecentProjectsSubmenu() {
       label: project.name.replace(/&/g, '&&'),
       accelerator: index < 9 ? `CmdOrCtrl+Alt+${index + 1}` : undefined,
       click: (_, win) => {
+        win = win?.__activeDocument || win;
         if (win?.__codexomicsProjectManager && project.id) {
           win.webContents.send('project-manager-action', { action: 'selectProject', projectId: project.id });
         } else {
@@ -139,6 +140,7 @@ function buildRecentProjectsSubmenu() {
     {
       label: menuDependencies.i18n?.t('menu:project.clearRecent') || 'Clear Recent Projects',
       click: (_, win) => {
+        win = win?.__activeDocument || win;
         if (win?.__codexomicsProjectManager) {
           win.webContents.send('project-manager-action', { action: 'clearRecentProjects' });
         } else {
@@ -436,12 +438,13 @@ async function openGenomeFileFromMenu(inNewWindow = false) {
 function createCircosPlotterMenu(circosWindow) {
   const template = buildCircosPlotterMenuTemplate(circosWindow);
   const menu = createWindowMenu(circosWindow, template, { popup: true });
-  Menu.setApplicationMenu(menu);
+  if (!circosWindow.kind) Menu.setApplicationMenu(menu);
   return menu;
 }
 
 function createToolWindowMenu(toolWindow, toolName) {
   const template = buildToolWindowMenuTemplate(toolWindow, toolName, menuDependencies);
+  if (toolWindow.kind) return toolWindow.setMenu(createWindowMenu(toolWindow, template));
   // Store the menu template for the tool window
   toolMenuTemplates.set(toolWindow.id, { template, toolName });
 
@@ -517,6 +520,7 @@ function createMenu() {
 // Create specialized menu for Deep Gene Research window
 function createDeepGeneResearchMenu(deepGeneResearchWindow) {
   const template = buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, menuDependencies);
+  if (deepGeneResearchWindow.kind) return deepGeneResearchWindow.setMenu(createWindowMenu(deepGeneResearchWindow, template));
   // Store menu template
   toolMenuTemplates.set(deepGeneResearchWindow.id, { template, toolName: 'Deep Gene Research' });
 

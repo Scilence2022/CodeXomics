@@ -1,4 +1,5 @@
 (() => {
+  if (new URLSearchParams(location.search).has('workspaceDocument')) return;
   const api = window.electronAPI;
   const platform = window.nodeAPI?.platform;
   if (!['win32', 'linux'].includes(platform)) return;

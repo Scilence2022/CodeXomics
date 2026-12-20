@@ -183,13 +183,39 @@ describe('Genome workspace window transitions', () => {
     expect(host.setTitle).toHaveBeenLastCalledWith('Paper');
     genome.show();
     expect(reader.visible).toBe(false);
-    hosts.selectCitation(workspace, 42);
+    hosts.selectDocument(workspace, 42);
     expect(reader.webContents.isFocused()).toBe(true);
-    hosts.closeCitation(workspace, 42);
+    hosts.closeDocument(workspace, 42);
     expect(reader.webContents.isDestroyed()).toBe(true);
     expect(genome.view.visible).toBe(true);
     expect(genome.webContents.isFocused()).toBe(true);
-    expect(workspace.citations.size).toBe(0);
+    expect(workspace.documents.size).toBe(0);
+  });
+
+  it('moves the live reader only for its own drag and returns to its original workspace', () => {
+    const { add, hosts, WebContentsView } = createWorkspace();
+    const source = add('source');
+    const other = add('other');
+    const original = hosts.getWorkspaceForWindowId('source');
+    const destination = hosts.getWorkspaceForWindowId('other');
+    const reader = new WebContentsView();
+    Object.assign(reader.webContents, { id: 51, setIgnoreMenuShortcuts: vi.fn() });
+    hosts.openCitation(source, reader, 'Paper');
+    const doc = original.documents.get(51);
+    hosts.documentAction(original, 'drag', 51, 'drag-1');
+    expect(hosts.documentAction(destination, 'drop', 51, 'stale')).toBe(false);
+    expect(hosts.documentAction(destination, 'drop', 51, 'drag-1')).toBe(true);
+    expect(destination.documents.get(51)).toBe(doc);
+    expect(source.view.visible).toBe(true);
+    expect(other.view.visible).toBe(false);
+    expect(hosts.documentAction(original, 'drop', 51, 'drag-1')).toBe(false);
+    hosts.documentAction(destination, 'detach', 51);
+    const detached = doc.workspace;
+    expect(detached.viewIds).toEqual([]);
+    hosts.documentAction(detached, 'return', 51);
+    expect(detached.window.isDestroyed()).toBe(true);
+    expect(original.documents.get(51).webContents).toBe(reader.webContents);
+    expect(reader.webContents.isDestroyed()).toBe(false);
   });
 
   it('reports the active tab’s DevTools state when toggling and switching tabs', () => {

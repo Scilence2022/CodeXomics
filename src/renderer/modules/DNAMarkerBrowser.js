@@ -142,6 +142,7 @@ class DNAMarkerBrowser {
 
   open(database) {
     if (this.dialog.open) {
+      if (window.openWorkspacePanel?.(this.dialog, 'markers')) return;
       this.fields.search.focus();
       return;
     }
@@ -161,6 +162,7 @@ class DNAMarkerBrowser {
     this.renderResults();
     this.dialog.classList.add('show');
     this.dialog.show();
+    if (window.openWorkspacePanel?.(this.dialog, 'markers')) return;
     if (!this.resizableInitialized && window.resizableModalManager) {
       this.resizableInitialized = true;
       window.resizableModalManager.makeResizable('#dnaMarkerBrowserModal');

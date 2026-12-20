@@ -67,7 +67,7 @@ test('Project Manager opens linked conversations and project scope survives rest
     let manager;
     await expect
       .poll(() => {
-        manager = app.windows().find(p => p.url().endsWith('/project-manager.html'));
+        manager = app.windows().find(p => new URL(p.url()).pathname.endsWith('/project-manager.html'));
         return Boolean(manager);
       })
       .toBe(true);

@@ -404,8 +404,8 @@ describe('workspace title bar shortcut hints', () => {
       },
       getWindowTabs: async () => ({ tabs: [], chatVisible: false, devToolsOpen: false, devToolsErrorCount: 0 }),
       onWindowTabsUpdated: vi.fn(),
-      onCitationTabsUpdated: vi.fn(),
-      citationTabAction: vi.fn(),
+      onDocumentTabsUpdated: vi.fn(),
+      documentTabAction: vi.fn(),
       switchWindowTab: vi.fn(),
     };
     win.eval(fs.readFileSync(path.resolve(process.cwd(), 'src/shared/workspace-shortcuts.js'), 'utf8'));
@@ -419,20 +419,22 @@ describe('workspace title bar shortcut hints', () => {
     const { win, dom } = await loadTitlebar();
     const api = win.electronAPI;
     const update = api.onWindowTabsUpdated.mock.calls[0][0];
-    const readers = api.onCitationTabsUpdated.mock.calls[0][0];
+    const readers = api.onDocumentTabsUpdated.mock.calls[0][0];
     readers([{ id: 42, title: 'Journal article', isActive: true }]);
     update({}, { tabs: [{ windowId: 'a', isActive: true }] });
-    expect(win.document.body.classList.contains('reading-citation')).toBe(true);
+    expect(win.document.body.classList.contains('hide-document-menu')).toBe(true);
     const [genome, paper] = win.document.querySelectorAll('.workspace-tab');
     expect(genome.classList.contains('active')).toBe(false);
     expect(paper.classList.contains('active')).toBe(true);
-    expect(paper.draggable).toBe(false);
+    expect(paper.draggable).toBe(true);
+    paper.querySelector('.workspace-tab-detach').click();
+    expect(api.documentTabAction).toHaveBeenCalledWith('detach', 42);
     genome.click();
     expect(api.switchWindowTab).toHaveBeenCalledWith('a');
     paper.querySelector('.workspace-tab-close').click();
-    expect(api.citationTabAction).toHaveBeenCalledWith('close', 42);
+    expect(api.documentTabAction).toHaveBeenCalledWith('close', 42);
     readers([]);
-    expect(win.document.body.classList.contains('reading-citation')).toBe(false);
+    expect(win.document.body.classList.contains('hide-document-menu')).toBe(false);
     expect(win.document.querySelector('.workspace-tab.active').dataset.windowId).toBe('a');
     dom.window.close();
   });

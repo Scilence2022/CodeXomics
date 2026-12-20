@@ -56,12 +56,14 @@ class UIService {
       return { success: false, error: 'Expected open, close, or toggle.' };
     }
     const isOpen = modal => (modal?.localName === 'dialog' ? modal.open : modal?.classList.contains('show') === true);
-    let modal = document.getElementById(id);
+    const findPanel = () => document.getElementById(id) ||
+      (id === 'dnaMarkerBrowserModal' ? this.app.dnaMarkerBrowser : this.app.restrictionEnzymeBrowser)?.dialog;
+    let modal = findPanel();
     const open = action === 'open' || (action === 'toggle' && !isOpen(modal));
     try {
       if (open) {
-        if (!isOpen(modal)) show();
-        modal = document.getElementById(id);
+        if (!isOpen(modal) || modal.ownerDocument !== document) show();
+        modal = findPanel();
         if (!isOpen(modal)) return { success: false, error: 'The requested window could not be opened.' };
       } else if (isOpen(modal)) {
         if (modal.localName === 'dialog') modal.close();

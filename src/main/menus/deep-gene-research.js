@@ -3,6 +3,34 @@
 const { app } = require('electron');
 
 function buildDeepGeneResearchMenuTemplate(deepGeneResearchWindow, deps) {
+  // The remote site has no preload or IPC listener. Drive its WebContents directly.
+  if (deepGeneResearchWindow.kind === 'research') {
+    const page = deepGeneResearchWindow.webContents;
+    const zoom = delta => page.setZoomLevel(Math.max(-5, Math.min(5, page.getZoomLevel() + delta)));
+    return [
+      ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
+      {
+        label: 'Deep Gene Research',
+        submenu: [
+          { label: 'Refresh Page', accelerator: 'CmdOrCtrl+R', click: () => page.reload() },
+          { label: 'Back to Main Window', click: () => {
+            const source = deepGeneResearchWindow.source;
+            if (!source.isDestroyed()) source.focus();
+          } },
+          { label: 'Close', accelerator: 'CmdOrCtrl+W', click: () => deepGeneResearchWindow.close() },
+        ],
+      },
+      { role: 'editMenu' },
+      {
+        label: 'View',
+        submenu: [
+          { label: 'Zoom In', accelerator: 'CmdOrCtrl+Plus', click: () => zoom(1) },
+          { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: () => zoom(-1) },
+          { label: 'Reset Zoom', accelerator: 'CmdOrCtrl+0', click: () => page.setZoomLevel(0) },
+        ],
+      },
+    ];
+  }
   const template = [
     // macOS app menu
     ...(process.platform === 'darwin'
