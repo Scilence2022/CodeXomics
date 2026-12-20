@@ -651,9 +651,19 @@ function finishLiveDrag(drag, action) {
   drag.sender.removeListener('destroyed', drag.cleanup);
   drag.sender.removeListener('render-process-gone', drag.cleanup);
   const host = drag.host;
-  if (!host || host.isDestroyed()) return;
+  if (!host) {
+    if (action === 'cancel' && drag.merged && isValidGenomeWindow(drag.anchor)) {
+      attachWindowTabToWindow(drag.id, drag.anchor, drag.index);
+    }
+    return;
+  }
+  if (host.isDestroyed()) return;
   host.setIgnoreMouseEvents(false);
   if (action === 'drop' || host !== getNativeWindowForWindowId(drag.id)) return;
+  if (host === drag.originalHost && !drag.anchor) {
+    if (action === 'cancel') host.setBounds(drag.originalBounds, false);
+    return;
+  }
   if (
     action === 'cancel' &&
     isValidGenomeWindow(drag.anchor) &&
@@ -679,8 +689,12 @@ function followTabDrag(drag) {
         point.y < bar.y - TEAR_OFF_MARGIN ||
         point.y > bar.y + workspaceHostManager.HOST_BAR_HEIGHT + TEAR_OFF_MARGIN
       ) {
-        const result = detachWindowTab(drag.id, null, { screenPoint: point, dragging: true, offset: drag.offset });
-        if (!result.detached) return drag.cleanup();
+        if (tabGroups.get(drag.groupId)?.windowIds.length > 1) {
+          const result = detachWindowTab(drag.id, null, { screenPoint: point, dragging: true, offset: drag.offset });
+          if (!result.detached) return drag.cleanup();
+        } else if (drag.source.isFullScreen() || drag.source.isMaximized?.()) {
+          return drag.cleanup();
+        }
         drag.host = getNativeWindowForWindowId(drag.id);
         drag.host.setIgnoreMouseEvents(true);
       }
@@ -716,7 +730,7 @@ function beginLiveDrag(sender, id, dragId, offset) {
   if (
     !key ||
     !group ||
-    group.windowIds.length < 2 ||
+    !group.windowIds.includes(id) ||
     source?.webContents !== sender ||
     !Number.isFinite(offset?.x) ||
     !Number.isFinite(offset?.y)
@@ -729,6 +743,8 @@ function beginLiveDrag(sender, id, dragId, offset) {
     key,
     sender,
     source,
+    originalHost: source,
+    originalBounds: source.getBounds(),
     groupId,
     index: group.windowIds.indexOf(id),
     anchor: group.windowIds.find(other => other !== id),
@@ -740,6 +756,50 @@ function beginLiveDrag(sender, id, dragId, offset) {
   sender.once('render-process-gone', drag.cleanup);
   drag.deadline = setTimeout(drag.cleanup, 120000);
   followTabDrag(drag);
+  return true;
+}
+
+// Only the title bar receiving Chromium's dragover knows which visible strip is under
+// the pointer. The drag payload itself is protected until drop, so use the active session.
+function mergeHoveredTab(sender, targetIndex) {
+  const drag = liveDrag;
+  if (!drag || !Number.isInteger(targetIndex)) return false;
+  const anchor = getWindowIdFromWebContents(sender);
+  const target = getNativeWindowForWindowId(anchor);
+  if (
+    !target ||
+    target.webContents !== sender ||
+    target === getNativeWindowForWindowId(drag.id) ||
+    !target.isVisible() ||
+    target.isMinimized()
+  ) {
+    return false;
+  }
+  const point = screen.getCursorScreenPoint();
+  const bar = target.getContentBounds();
+  if (
+    point.x < bar.x ||
+    point.x >= bar.x + bar.width ||
+    point.y < bar.y ||
+    point.y >= bar.y + workspaceHostManager.HOST_BAR_HEIGHT
+  ) {
+    return false;
+  }
+
+  const floating = drag.host;
+  floating?.setIgnoreMouseEvents(false);
+  const result = attachWindowTabToWindow(drag.id, anchor, targetIndex);
+  if (!result.success) {
+    if (floating && !floating.isDestroyed()) floating.setIgnoreMouseEvents(true);
+    return false;
+  }
+  // Moving the only tab closes its old host. Otherwise the original renderer
+  // continues to own dragend, even after another tear-off in the same gesture.
+  drag.merged = true;
+  drag.host = null;
+  drag.source = target;
+  drag.groupId = result.groupId;
+  drag.x = drag.y = undefined;
   return true;
 }
 
@@ -895,6 +955,7 @@ function registerWindowTabIpcHandlers() {
   ipcMain.handle('window-tabs:drag-start', (event, id, dragId, offset) =>
     beginLiveDrag(event.sender, id, dragId, offset)
   );
+  ipcMain.handle('window-tabs:drag-over', (event, targetIndex) => mergeHoveredTab(event.sender, targetIndex));
   ipcMain.handle('window-tabs:drag-end', (event, dragId, cancelled) => {
     const drag = liveDrag;
     if (drag?.sender !== event.sender || drag.key !== getTabDragKey(drag.id, dragId)) return;

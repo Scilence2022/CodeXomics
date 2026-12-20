@@ -383,6 +383,11 @@
 
         const TAB_DRAG_TYPE = 'application/x-codexomics-window-tab';
         const TAB_DRAG_TEXT_PREFIX = 'codexomics-window-tab:';
+        // A native drag image persists for the entire gesture, including after tear-off.
+        const dragImage = document.createElement('canvas');
+        dragImage.width = dragImage.height = 1;
+        dragImage.style.cssText = 'position: fixed; top: 0; left: 0; pointer-events: none';
+        document.body.appendChild(dragImage);
         let draggingTab = null;
         let pendingSnapshot;
 
@@ -615,8 +620,17 @@
                 source.style.pointerEvents = 'none';
               }
               draggingTab.transferred = true;
-              for (const button of getTabButtonsForDrop(draggingTab.windowId)) {
-                button.classList.toggle('active', button.dataset.windowId === snapshot.group?.activeWindowId);
+            }
+            if (draggingTab.transferred) {
+              // Keep the drag source connected so Chromium can still dispatch dragend.
+              for (const button of getTabButtonsForDrop()) {
+                const index = tabs.findIndex(tab => tab.windowId === button.dataset.windowId);
+                if (index < 0) continue;
+                button.style.position = '';
+                button.style.opacity = '';
+                button.style.pointerEvents = '';
+                button.style.order = index;
+                button.classList.toggle('active', tabs[index].isActive);
               }
             }
             pendingSnapshot = snapshot;
@@ -709,7 +723,7 @@
               draggingTab = { windowId: tab.windowId, dragId: crypto.randomUUID() };
               tabButton.classList.add('dragging');
               document.body.classList.add('dragging-tab');
-              if (tabs.length > 1 && window.electronAPI?.beginWindowTabDrag) {
+              if (window.electronAPI?.beginWindowTabDrag) {
                 const rect = tabButton.getBoundingClientRect();
                 window.electronAPI.beginWindowTabDrag(tab.windowId, draggingTab.dragId, {
                   x: event.clientX - rect.left + tabsElement.getBoundingClientRect().left,
@@ -721,7 +735,7 @@
               event.dataTransfer.setData(TAB_DRAG_TYPE, payload);
               event.dataTransfer.setData('text/plain', TAB_DRAG_TEXT_PREFIX + payload);
               if (typeof event.dataTransfer.setDragImage === 'function') {
-                event.dataTransfer.setDragImage(tabButton, 18, 14);
+                event.dataTransfer.setDragImage(dragImage, 0, 0);
               }
             });
             tabButton.addEventListener('dragend', event => {
@@ -836,6 +850,10 @@
             else if (event.clientX > strip.right - 28) tabsElement.scrollLeft += 36;
           }
           updateDropIndicator(event, draggedWindowId);
+          if (!draggingTab || draggingTab.transferred) {
+            window.electronAPI?.hoverWindowTabDrag?.(getDropIndex(event, draggedWindowId))
+              .catch(error => console.error('[WorkspaceHost] Tab merge failed:', error));
+          }
         });
         titlebar.addEventListener('drop', handleTabDrop);
         titlebar.addEventListener('dragleave', event => {

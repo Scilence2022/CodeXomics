@@ -456,6 +456,25 @@ describe('workspace title bar shortcut hints', () => {
     win.close();
   });
 
+  it('offers the hovered insertion slot before drop and excludes titlebar controls', async () => {
+    const { win } = await loadTitlebar();
+    const hover = vi.fn().mockResolvedValue(true);
+    win.electronAPI.hoverWindowTabDrag = hover;
+    win.electronAPI.onWindowTabsUpdated.mock.calls[0][0]({}, { tabs: [{ windowId: 'target' }] });
+    const tab = win.document.querySelector('.workspace-tab');
+    tab.getBoundingClientRect = () => ({ left: 80, width: 200 });
+    const move = (element, clientX) => {
+      const event = new win.MouseEvent('dragover', { bubbles: true, cancelable: true, clientX });
+      event.dataTransfer = { types: ['application/x-codexomics-window-tab'] };
+      element.dispatchEvent(event);
+    };
+    move(tab, 120);
+    move(tab, 220);
+    move(win.document.getElementById('workspaceChatToggleButton'), 950);
+    expect(hover.mock.calls).toEqual([[0], [1]]);
+    win.close();
+  });
+
   it('renders platform shortcuts in the hover hints and updates the red error count badge', async () => {
     const { win, ipcListeners, dom } = await loadTitlebar();
     const hover = (win, button) => button.dispatchEvent(new win.Event('pointerover', { bubbles: true }));

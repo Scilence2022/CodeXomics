@@ -314,6 +314,44 @@ describe('Genome workspace window transitions', () => {
     expect(floating.setPosition).toHaveBeenCalledTimes(2);
   });
 
+  it.each([true, false])('merges on hover before release (started grouped: %s)', async grouped => {
+    vi.useFakeTimers();
+    const point = { x: 280, y: 18 };
+    const { add, invoke, tabs } = createWorkspace({
+      getCursorScreenPoint: () => point,
+      getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 2400, height: 1600 } }),
+    });
+    const first = grouped ? add('first') : undefined;
+    const dragged = add('dragged', first);
+    const source = dragged.getNativeWindow();
+    const target = add('target').getNativeWindow();
+    target.bounds.y = 300;
+    const id = randomUUID();
+    await invoke(source, 'drag-start', 'dragged', id, { x: 120, y: 18 });
+    point.y = 150;
+    await vi.advanceTimersByTimeAsync(32);
+    const floating = dragged.getNativeWindow();
+    expect(await invoke(target, 'drag-over', 0)).toBe(false);
+    expect(dragged.getNativeWindow()).toBe(floating);
+    point.y = 320;
+    expect(await invoke(target, 'drag-over', 0)).toBe(true);
+    expect(dragged.getNativeWindow()).toBe(target);
+    expect(floating.isDestroyed()).toBe(true);
+    expect(tabs.getSnapshotForWindow('target').tabs.map(tab => tab.windowId)).toEqual(['dragged', 'target']);
+    expect(await invoke(target, 'drag-over', 1)).toBe(false);
+    if (grouped) {
+      point.y = 400;
+      await vi.advanceTimersByTimeAsync(32);
+      expect(dragged.getNativeWindow()).not.toBe(target);
+      point.y = 20;
+      expect(await invoke(source, 'drag-over', 1)).toBe(true);
+      expect(dragged.getNativeWindow()).toBe(source);
+      await invoke(source, 'drag-end', id, false);
+    }
+    await vi.advanceTimersByTimeAsync(64);
+    expect(target.setPosition).not.toHaveBeenCalled();
+  });
+
   it('resolves dragend before a cross-window drop and allows a second drag of the same tab right away', async () => {
     vi.useFakeTimers();
     const { tabs, add, invoke } = createWorkspace();
