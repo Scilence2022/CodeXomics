@@ -78,8 +78,12 @@ function localizeMenu(template, customItems = []) {
   return visit(template);
 }
 
-function createWindowMenu(window, template, { native = false } = {}) {
-  const build = () => Menu.buildFromTemplate(localizeMenu(template));
+function createWindowMenu(window, template, { native = false, popup = false } = {}) {
+  const build = () => {
+    const menu = Menu.buildFromTemplate(localizeMenu(template));
+    if (popup) window.__codexomicsPopupMenu = menu;
+    return menu;
+  };
   windowMenus.set(window, () => {
     const menu = build();
     if (native) window.setMenu(menu);
@@ -431,7 +435,7 @@ async function openGenomeFileFromMenu(inNewWindow = false) {
 // Create a dedicated menu system for the Circular Genome Plotter
 function createCircosPlotterMenu(circosWindow) {
   const template = buildCircosPlotterMenuTemplate(circosWindow);
-  const menu = createWindowMenu(circosWindow, template);
+  const menu = createWindowMenu(circosWindow, template, { popup: true });
   Menu.setApplicationMenu(menu);
   return menu;
 }
@@ -539,7 +543,7 @@ function createDeepGeneResearchMenu(deepGeneResearchWindow) {
 // Create Project Manager specific menu system
 function createProjectManagerMenu(projectManagerWindow) {
   const template = buildProjectManagerMenuTemplate(projectManagerWindow, menuDependencies, buildRecentProjectsSubmenu);
-  return createWindowMenu(projectManagerWindow, template, { native: true });
+  return createWindowMenu(projectManagerWindow, template, { native: true, popup: true });
 }
 
 // Create specialized menu for MCP Server Manager window

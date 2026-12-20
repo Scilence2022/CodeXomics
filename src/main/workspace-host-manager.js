@@ -331,11 +331,82 @@ function shouldShowDevToolsForHandle(handle) {
   );
 }
 
+// Readers belong to the host only. They must never become genome targets for
+// ChatBox, CLI, MCP, or the window registry.
+function publishCitations(workspace) {
+  if (!isUsableWindow(workspace.window)) return;
+  workspace.window.webContents.send('citation-tabs-updated', [...workspace.citations].map(([id, reader]) => ({
+    id,
+    title: reader.title,
+    isActive: workspace.activeCitation === id,
+  })));
+}
+
+function selectCitation(workspace, id) {
+  const reader = workspace.citations.get(id);
+  workspace.activeCitation = reader ? id : null;
+  const genome = viewHandles.get(workspace.activeViewId);
+  workspace.window.setTitle(reader?.title || genome?.getTitle() || 'CodeXomics');
+  layoutWorkspace(workspace);
+  publishCitations(workspace);
+  (reader?.view.webContents || genome?.webContents)?.focus();
+}
+
+function closeCitation(workspace, id) {
+  const reader = workspace.citations.get(id);
+  if (!reader) return;
+  workspace.citations.delete(id);
+  workspace.window.contentView.removeChildView(reader.view);
+  if (!reader.view.webContents.isDestroyed()) reader.view.webContents.close({ waitForBeforeUnload: false });
+  if (workspace.activeCitation === id) selectCitation(workspace, null);
+  else publishCitations(workspace);
+}
+
+function openCitation(handle, view, title) {
+  const workspace = getWorkspaceForHandle(handle);
+  const contents = view.webContents;
+  const id = contents.id;
+  contents.setIgnoreMenuShortcuts(true);
+  workspace.citations.set(id, { view, title });
+  workspace.window.contentView.addChildView(view);
+  contents.on('page-title-updated', (_event, next) => {
+    const reader = workspace.citations.get(id);
+    if (!reader || !next) return;
+    reader.title = next;
+    if (workspace.activeCitation === id) workspace.window.setTitle(next);
+    publishCitations(workspace);
+  });
+  contents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !(process.platform === 'darwin' ? input.meta : input.control)) return;
+    if (input.key.toLowerCase() === 'w' && !input.shift) {
+      event.preventDefault();
+      closeCitation(workspace, id);
+    }
+  });
+  contents.once('destroyed', () => {
+    if (isUsableWindow(workspace.window)) closeCitation(workspace, id);
+  });
+  selectCitation(workspace, id);
+  return () => closeCitation(workspace, id);
+}
+
 function layoutWorkspace(workspaceOrId) {
   const workspace = typeof workspaceOrId === 'string' ? workspaces.get(workspaceOrId) : workspaceOrId;
   if (!workspace || !isUsableWindow(workspace.window)) return;
 
   const contentBounds = getContentBounds(workspace.window);
+  for (const [id, reader] of workspace.citations || []) {
+    const active = id === workspace.activeCitation;
+    reader.view.setVisible(active);
+    if (active) reader.view.setBounds(contentBounds);
+  }
+  if (workspace.activeCitation) {
+    const genome = viewHandles.get(workspace.activeViewId);
+    genome?.view.setVisible(false);
+    const reader = workspace.citations.get(workspace.activeCitation);
+    workspace.window.contentView.addChildView(reader.view);
+    return;
+  }
 
   // Lay out DevTools on the far right (or bottom on narrow windows) first,
   // then split the remaining app area between Genome View and Workspace ChatBox.
@@ -1608,6 +1679,7 @@ class GenomeViewHandle extends EventEmitter {
       workspace &&
       isUsableWindow(workspace.window) &&
       workspace.window.isVisible() &&
+      !workspace.activeCitation &&
       workspace.activeViewId === this.windowId
     );
   }
@@ -1713,6 +1785,7 @@ function createHostWindow(options = {}) {
   const workspace = {
     workspaceId,
     window: hostWindow,
+    citations: new Map(),
     viewIds: [],
     activeViewId: null,
     currentDevToolsSplit: null,
@@ -1765,7 +1838,12 @@ function createHostWindow(options = {}) {
     finishChatSplitterDrag(workspace);
     setChatSplitterActive(workspace, false);
   });
+  hostWindow.webContents.on('did-finish-load', () => publishCitations(workspace));
   hostWindow.on('focus', () => {
+    if (workspace.activeCitation) {
+      workspace.citations.get(workspace.activeCitation).view.webContents.focus();
+      return;
+    }
     const focused = electronWebContents?.getFocusedWebContents?.();
     if (
       workspace.chatView &&
@@ -1781,6 +1859,10 @@ function createHostWindow(options = {}) {
   });
   hostWindow.on('closed', () => {
     workspace._closingHostWindow = true;
+    for (const { view } of workspace.citations.values()) {
+      if (!view.webContents.isDestroyed()) view.webContents.close({ waitForBeforeUnload: false });
+    }
+    workspace.citations.clear();
     clearScheduledLayout(workspace);
     for (const windowId of [...workspace.viewIds]) {
       removeGenomeView(windowId, { destroyWebContents: true });
@@ -1912,7 +1994,11 @@ function createGenomeView({ windowId, sourceHandle = null, activate = true, file
 
   view.webContents.on('page-title-updated', () => {
     const activeWorkspace = getWorkspaceForHandle(handle);
-    if (activeWorkspace?.activeViewId === windowId && isUsableWindow(activeWorkspace.window)) {
+    if (
+      !activeWorkspace?.activeCitation &&
+      activeWorkspace?.activeViewId === windowId &&
+      isUsableWindow(activeWorkspace.window)
+    ) {
       activeWorkspace.window.setTitle(handle.getTitle());
     }
   });
@@ -1942,7 +2028,11 @@ function activateGenomeView(windowId, options = {}) {
   const workspace = getWorkspaceForHandle(handle);
   if (!workspace || !isUsableWindow(workspace.window)) return null;
 
-  const changed = workspace.activeViewId !== windowId;
+  const changed = workspace.activeViewId !== windowId || !!workspace.activeCitation;
+  if (workspace.activeCitation) {
+    workspace.activeCitation = null;
+    publishCitations(workspace);
+  }
   workspace.activeViewId = windowId;
   workspace.window.__codexomicsActiveGenomeViewId = windowId;
   if (changed) {
@@ -2060,6 +2150,10 @@ function closeGenomeView(windowId) {
 }
 
 module.exports = {
+  getGenomeWindowTitleBarOptions,
+  openCitation,
+  selectCitation,
+  closeCitation,
   HOST_BAR_HEIGHT,
   CHAT_DEFAULT_WIDTH,
   CHAT_MIN_WIDTH,

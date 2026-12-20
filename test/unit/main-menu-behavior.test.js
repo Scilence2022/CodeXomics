@@ -225,6 +225,17 @@ for (const platform of ['darwin', 'win32', 'linux']) {
       expect(h.shell.openExternal).toHaveBeenCalledWith(expect.stringContaining('/user-guides/GETTING_STARTED/'));
     });
 
+    it('keeps separate popup menus for project and plot windows', () => {
+      const h = harness(platform);
+      const project = { webContents: h.contents };
+      const plot = { webContents: h.contents };
+      const projectMenu = h.builder.createProjectManagerMenu(project);
+      const plotMenu = h.builder.createCircosPlotterMenu(plot);
+      expect(project.__codexomicsPopupMenu).toBe(projectMenu);
+      expect(plot.__codexomicsPopupMenu).toBe(plotMenu);
+      expect(projectMenu).not.toBe(plotMenu);
+    });
+
     it('updates recent projects in the standalone manager and selects by id', () => {
       const h = harness(platform);
       const win = { __codexomicsProjectManager: true, webContents: h.contents };

@@ -162,11 +162,35 @@ function createWorkspace(screen) {
     return handlers.get(`window-tabs:${action}`)({ sender: host.webContents }, ...args);
   }
 
-  return { tabs, hosts, add, invoke, windowRegistry, ipcMain: electron.ipcMain };
+  return { tabs, hosts, add, invoke, windowRegistry, WebContentsView, ipcMain: electron.ipcMain };
 }
 
 describe('Genome workspace window transitions', () => {
   afterEach(() => vi.useRealTimers());
+
+  it('keeps readers outside the genome registry and restores the genome after closing', () => {
+    const { add, hosts, WebContentsView, windowRegistry } = createWorkspace();
+    const genome = add('first');
+    const host = genome.getNativeWindow();
+    const workspace = hosts.getWorkspaceForHost(host);
+    const reader = new WebContentsView();
+    Object.assign(reader.webContents, { id: 42, setIgnoreMenuShortcuts: vi.fn() });
+    hosts.openCitation(genome, reader, 'doi.org');
+    expect([...windowRegistry.keys()]).toEqual(['first']);
+    expect(reader.visible).toBe(true);
+    expect(genome.view.visible).toBe(false);
+    reader.webContents.emit('page-title-updated', {}, 'Paper');
+    expect(host.setTitle).toHaveBeenLastCalledWith('Paper');
+    genome.show();
+    expect(reader.visible).toBe(false);
+    hosts.selectCitation(workspace, 42);
+    expect(reader.webContents.isFocused()).toBe(true);
+    hosts.closeCitation(workspace, 42);
+    expect(reader.webContents.isDestroyed()).toBe(true);
+    expect(genome.view.visible).toBe(true);
+    expect(genome.webContents.isFocused()).toBe(true);
+    expect(workspace.citations.size).toBe(0);
+  });
 
   it('reports the active tab’s DevTools state when toggling and switching tabs', () => {
     const { hosts, add } = createWorkspace();

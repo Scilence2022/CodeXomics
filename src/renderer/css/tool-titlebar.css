@@ -1,0 +1,46 @@
+body.has-tool-titlebar {
+  box-sizing: border-box;
+  padding-top: 38px;
+}
+
+.tool-titlebar {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: calc(env(titlebar-area-x, 0px) + 8px);
+  padding-right: max(8px, calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100% - 138px)) + 8px));
+  background: color-mix(in srgb, var(--primary-color, #216bc9) 8%, var(--bg-secondary, #f4f6f9));
+  color: var(--text-primary, #19263b);
+  border-bottom: 1px solid color-mix(in srgb, var(--primary-color, #216bc9) 20%, var(--border-color, #dfe5ed));
+  font: 500 13px system-ui, sans-serif;
+  user-select: none;
+  -webkit-app-region: drag;
+}
+
+.tool-titlebar span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-titlebar button {
+  -webkit-app-region: no-drag;
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  min-height: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tool-titlebar button:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}

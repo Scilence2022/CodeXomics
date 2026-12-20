@@ -562,6 +562,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   toggleWindowTabFullScreen: () => ipcRenderer.invoke('window-tabs:toggle-fullscreen'),
   attachAllGenomeWindows: () => ipcRenderer.invoke('window-tabs:attach-all'),
   createWindowLevelTab: () => ipcRenderer.invoke('window-tabs:new-tab'),
+  citationTabAction: (action, id) => ipcRenderer.invoke('citation-tabs:action', action, id),
+  onCitationTabsUpdated: listener => ipcRenderer.on('citation-tabs-updated', (_event, tabs) => listener(tabs)),
   popupApplicationMenu: position => ipcRenderer.invoke('window-chrome:popup-menu', position),
   setTitleBarOverlay: options => ipcRenderer.invoke('window-chrome:set-titlebar-overlay', options),
   onWindowTabsUpdated: listener => {

@@ -1,6 +1,6 @@
 'use strict';
 
-const { BrowserWindow, ipcMain, Menu, shell } = require('electron');
+const { BrowserWindow, WebContentsView, ipcMain, Menu, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const dialog = require('electron').dialog;
@@ -72,16 +72,16 @@ const citationHosts = new Set([
   'www.worldcat.org',
 ]);
 
-function handleGenomePopup({ url }) {
+function handleGenomePopup(handle, { url }) {
   const target = parseExternalToolURL(url);
   if (!target || !citationHosts.has(target.hostname)) return { action: 'allow' };
 
-  const reader = new BrowserWindow({
-    width: 1200,
-    height: 850,
-    webPreferences: createExternalToolWebPreferences(),
-  });
-  loadExternalToolPage(reader, target.href).catch(error => {
+  const reader = new WebContentsView({ webPreferences: createExternalToolWebPreferences() });
+  restrictExternalToolContents(reader.webContents);
+  const close = workspaceHostManager.openCitation(handle, reader, target.hostname);
+  reader.webContents.loadURL(target.href).catch(error => {
+    if (reader.webContents.isDestroyed() || error.code === 'ERR_ABORTED') return;
+    close();
     console.error('Failed to open citation:', error);
     showSettingsWarning('Unable to open citation', error.message);
   });
@@ -106,7 +106,7 @@ function createWindow(options = {}) {
     sourceHandle,
     activate: false,
   });
-  newWindow.webContents.setWindowOpenHandler(handleGenomePopup);
+  newWindow.webContents.setWindowOpenHandler(details => handleGenomePopup(newWindow, details));
   const initialHost = newWindow.getNativeWindow();
 
   // Update the module-level mainWindow to point to the newest genome view.
@@ -358,6 +358,7 @@ async function accessCircosSettings(source, action, parameters = {}, deadline) {
 
 function createCircosPlotter(source) {
   const circosWindow = new BrowserWindow({
+    ...(process.platform === 'darwin' ? {} : workspaceHostManager.getGenomeWindowTitleBarOptions()),
     width: 1400,
     height: 900,
     minWidth: 1000,
@@ -376,6 +377,7 @@ function createCircosPlotter(source) {
     if (currentActiveWindow !== circosWindow) {
       currentActiveWindow = circosWindow;
       createCircosPlotterMenu(circosWindow);
+      if (process.platform !== 'darwin') circosWindow.setMenuBarVisibility(false);
     }
   });
   circosWindow.once('closed', () => {
@@ -1381,6 +1383,7 @@ function createProjectManagerWindow() {
     }
 
     const projectManagerWindow = new BrowserWindow({
+      ...(process.platform === 'darwin' ? {} : workspaceHostManager.getGenomeWindowTitleBarOptions()),
       width: 1200,
       height: 800,
       minHeight: 600,
@@ -1399,6 +1402,7 @@ function createProjectManagerWindow() {
       const menu = createProjectManagerMenu(projectManagerWindow);
       projectManagerWindow.setMenu(menu);
       if (activate) Menu.setApplicationMenu(menu);
+      if (process.platform !== 'darwin') projectManagerWindow.setMenuBarVisibility(false);
     };
     refreshProjectMenu();
     projectManagerWindow.on('focus', () => refreshProjectMenu(true));

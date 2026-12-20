@@ -193,12 +193,22 @@ function registerWindowsIpcHandlers({
     return next;
   });
 
+  ipcMain.handle('citation-tabs:action', (event, action, id) => {
+    const host = BrowserWindow.fromWebContents(event.sender);
+    const workspace = workspaceHostManager.getWorkspaceForHost(host);
+    if (!workspace || host.webContents !== event.sender || !workspace.citations.has(id)) return false;
+    if (action === 'select') workspaceHostManager.selectCitation(workspace, id);
+    else if (action === 'close') workspaceHostManager.closeCitation(workspace, id);
+    else return false;
+    return true;
+  });
+
   ipcMain.handle('window-chrome:popup-menu', (event, position = {}) => {
     const senderWindow = BrowserWindow.fromWebContents(event.sender);
     if (!senderWindow || senderWindow.isDestroyed()) {
       return { success: false, error: 'Window unavailable' };
     }
-    const appMenu = Menu.getApplicationMenu();
+    const appMenu = senderWindow.__codexomicsPopupMenu || Menu.getApplicationMenu();
     if (!appMenu) {
       return { success: false, error: 'Application menu unavailable' };
     }
