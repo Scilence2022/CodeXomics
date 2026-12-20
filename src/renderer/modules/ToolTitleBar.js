@@ -17,7 +17,9 @@
   });
   const title = document.createElement('span');
   title.textContent = document.title;
-  new MutationObserver(() => { title.textContent = document.title; })
+  new MutationObserver(() => {
+    title.textContent = document.title;
+  })
     .observe(document.querySelector('title'), { childList: true, subtree: true, characterData: true });
   bar.append(menu, title);
   document.body.prepend(bar);
