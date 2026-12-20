@@ -26,15 +26,37 @@ const REASONING_LEVEL_LABELS = {
   high: 'Thinking: high',
 };
 
+const DEFAULT_TEMPERATURE = 0.3;
+const TEMPERATURE_PRESETS = [0, 0.2, 0.3, 0.5, 0.7, 1.0, 1.5, 2.0];
+
+function normalizeTemperatureValue(raw) {
+  const num = Number.parseFloat(raw);
+  if (!Number.isFinite(num)) return DEFAULT_TEMPERATURE;
+  const clamped = Math.min(2, Math.max(0, num));
+  return Math.round(clamped * 100) / 100;
+}
+
+function formatTemperatureValue(value) {
+  const normalized = normalizeTemperatureValue(value);
+  return Number.isInteger(normalized * 10) ? normalized.toFixed(1) : String(normalized);
+}
+
 class ChatModelSelector {
   constructor(chatManager = null, options = {}) {
     this.chatManager = chatManager || (typeof window !== 'undefined' ? window.chatManager : null);
     this.selectId = options.selectId || 'chatModelSelect';
     this.reasoningSelectId = options.reasoningSelectId === undefined ? 'chatReasoningSelect' : options.reasoningSelectId;
     this.reasoningPickerId = options.reasoningPickerId === undefined ? 'chatReasoningPicker' : options.reasoningPickerId;
+    this.temperatureSelectId =
+      options.temperatureSelectId === undefined ? 'chatTemperatureSelect' : options.temperatureSelectId;
+    this.temperaturePickerId =
+      options.temperaturePickerId === undefined ? 'chatTemperaturePicker' : options.temperaturePickerId;
+    this.compactTemperatureLabels = options.compactTemperatureLabels !== false;
     this.select = null;
     this.reasoningSelect = null;
     this.reasoningPicker = null;
+    this.temperatureSelect = null;
+    this.temperaturePicker = null;
     this.bound = false;
     this.destroyed = false;
 
@@ -42,6 +64,7 @@ class ChatModelSelector {
     this.handleSelectChange = () => this.applySelection();
     this.handleSelectRefresh = () => this.refresh();
     this.handleReasoningChange = () => this.applyReasoningLevel();
+    this.handleTemperatureChange = () => this.applyTemperature();
     this.ready = this.initialize();
   }
 
@@ -101,8 +124,13 @@ class ChatModelSelector {
     this.reasoningPicker = this.reasoningPickerId ? document.getElementById(this.reasoningPickerId) : null;
     this.reasoningSelect?.addEventListener('change', this.handleReasoningChange);
 
+    this.temperatureSelect = this.temperatureSelectId ? document.getElementById(this.temperatureSelectId) : null;
+    this.temperaturePicker = this.temperaturePickerId ? document.getElementById(this.temperaturePickerId) : null;
+    this.temperatureSelect?.addEventListener('change', this.handleTemperatureChange);
+
     this.bound = true;
     this.select.disabled = false;
+    if (this.temperatureSelect) this.temperatureSelect.disabled = false;
   }
 
   destroy() {
@@ -120,9 +148,14 @@ class ChatModelSelector {
     if (this.reasoningSelect) {
       this.reasoningSelect.removeEventListener('change', this.handleReasoningChange);
     }
+    if (this.temperatureSelect) {
+      this.temperatureSelect.removeEventListener('change', this.handleTemperatureChange);
+    }
     this.select = null;
     this.reasoningSelect = null;
     this.reasoningPicker = null;
+    this.temperatureSelect = null;
+    this.temperaturePicker = null;
     this.bound = false;
   }
 
@@ -242,6 +275,7 @@ class ChatModelSelector {
     this.select.value = hasDesired ? desired : 'auto::auto';
     this.select.title = this.select.selectedOptions?.[0]?.title || '';
     this.refreshReasoning();
+    this.refreshTemperature();
   }
 
   /**
@@ -319,6 +353,62 @@ class ChatModelSelector {
       await settings.setSetting('chatboxReasoningEffort', this.reasoningSelect.value || 'default');
     } catch (error) {
       console.warn('[ChatModelSelector] Failed to persist thinking level:', error);
+    }
+  }
+
+  getStoredTemperature() {
+    const raw = this.settingsManager?.getSetting('chatboxLLMTemperature', DEFAULT_TEMPERATURE);
+    return normalizeTemperatureValue(raw === undefined ? DEFAULT_TEMPERATURE : raw);
+  }
+
+  formatTemperatureLabel(value) {
+    const i18n = window.i18nManager;
+    const formatted = formatTemperatureValue(value);
+    if (this.compactTemperatureLabels) {
+      if (value === DEFAULT_TEMPERATURE) {
+        return i18n?.copy('Temp: {{value}} (default)', { value: formatted }) ?? `Temp: ${formatted} (default)`;
+      }
+      return i18n?.copy('Temp: {{value}}', { value: formatted }) ?? `Temp: ${formatted}`;
+    }
+    if (value === 0) return i18n?.copy('{{value}} (Deterministic)', { value: formatted }) ?? `${formatted} (Deterministic)`;
+    if (value === DEFAULT_TEMPERATURE) {
+      return i18n?.copy('{{value}} (Default)', { value: formatted }) ?? `${formatted} (Default)`;
+    }
+    if (value === 2) return i18n?.copy('{{value}} (Creative)', { value: formatted }) ?? `${formatted} (Creative)`;
+    return formatted;
+  }
+
+  refreshTemperature() {
+    const select = this.temperatureSelect;
+    if (!select) return;
+
+    const effective = this.getEffectiveSelection();
+    if (this.temperaturePicker) this.temperaturePicker.hidden = !effective;
+
+    const stored = this.getStoredTemperature();
+    const values = Array.from(new Set([...TEMPERATURE_PRESETS, stored])).sort((a, b) => a - b);
+
+    select.innerHTML = '';
+    for (const value of values) {
+      select.appendChild(this.createOption(formatTemperatureValue(value), this.formatTemperatureLabel(value)));
+    }
+    select.value = formatTemperatureValue(stored);
+
+    const i18n = window.i18nManager;
+    const hint =
+      'Sampling temperature (0 = deterministic, 0.3 = default for tool calling, 2 = creative). Synced with Agent Settings → Generation.';
+    select.title = i18n?.copy(hint) ?? hint;
+    if (this.temperaturePicker) this.temperaturePicker.title = select.title;
+  }
+
+  async applyTemperature() {
+    const settings = this.settingsManager;
+    if (!settings || typeof settings.setSetting !== 'function' || !this.temperatureSelect) return;
+    const nextValue = normalizeTemperatureValue(this.temperatureSelect.value);
+    try {
+      await settings.setSetting('chatboxLLMTemperature', nextValue);
+    } catch (error) {
+      console.warn('[ChatModelSelector] Failed to persist temperature:', error);
     }
   }
 

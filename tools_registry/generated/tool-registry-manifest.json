@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-19T12:36:45.330Z",
-  "registryHash": "19b9c4dd28be67e060f01523ce6b5bdc4422bfe68b5a1fb57eac219bc8852d5b",
+  "generatedAt": "2026-12-20T12:26:58.621Z",
+  "registryHash": "a148e20fae8640b7ab0922bd21428dece83f879ef666b75207c1900b604a523f",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -8235,7 +8235,7 @@
     {
       "name": "search_interpro_entry",
       "version": "1.2.0",
-      "description": "Search InterPro database for domain families, functional sites, and protein signatures using keywords, names, or descriptions. Enhanced with advanced filtering and batch processing capabilities.",
+      "description": "Search InterPro database for domain families, functional sites, and protein signatures using keywords, names, or descriptions. A single call covers all entry types by default (entry_type=\"all\") or filters to a specific type (such as \"domain\") without needing separate calls per entry type.",
       "category": "database",
       "keywords": [
         "search",
@@ -8317,7 +8317,7 @@
               "active_site",
               "all"
             ],
-            "description": "Filter by InterPro entry type",
+            "description": "Filter by InterPro entry type. Use \"domain\" when asked specifically for domains, or leave as default \"all\" to cover domains, families, and sites in a single call instead of issuing multiple calls.",
             "default": "all"
           },
           "database_source": {
@@ -37769,7 +37769,7 @@
     "search_interpro_entry": {
       "name": "search_interpro_entry",
       "version": "1.2.0",
-      "description": "Search InterPro database for domain families, functional sites, and protein signatures using keywords, names, or descriptions. Enhanced with advanced filtering and batch processing capabilities.",
+      "description": "Search InterPro database for domain families, functional sites, and protein signatures using keywords, names, or descriptions. A single call covers all entry types by default (entry_type=\"all\") or filters to a specific type (such as \"domain\") without needing separate calls per entry type.",
       "category": "database",
       "keywords": [
         "search",
@@ -37851,7 +37851,7 @@
               "active_site",
               "all"
             ],
-            "description": "Filter by InterPro entry type",
+            "description": "Filter by InterPro entry type. Use \"domain\" when asked specifically for domains, or leave as default \"all\" to cover domains, families, and sites in a single call instead of issuing multiple calls.",
             "default": "all"
           },
           "database_source": {

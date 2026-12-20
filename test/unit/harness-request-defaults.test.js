@@ -100,4 +100,12 @@ describe('sampling temperature', () => {
   it('lets the benchmark pin temperature 0 per request', () => {
     expect(managerWith(null).getRequestTemperature({ temperatureOverride: 0 })).toBe(0);
   });
+
+  it('keeps the Agent Settings slider markup default in sync with DEFAULT_LLM_TEMPERATURE (0.3)', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const html = fs.readFileSync(path.join(process.cwd(), 'src/renderer/index.html'), 'utf8');
+    expect(html).toMatch(/id="chatboxLLMTemperature"[\s\S]*?value="0\.3"/);
+    expect(html).toContain('id="chatboxLLMTemperatureValue">0.3<');
+  });
 });

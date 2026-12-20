@@ -866,6 +866,13 @@ class BenchmarkUI {
                                         <small class="field-hint" data-i18n-copy>Synced with the ChatBox model selector</small>
                                     </div>
                                     <div>
+                                        <label class="field-label" for="benchmarkTemperatureSelect" data-i18n-copy>LLM Temperature</label>
+                                        <select id="benchmarkTemperatureSelect" disabled>
+                                            <option value="0.3" data-i18n-copy>0.3 (Default)</option>
+                                        </select>
+                                        <small class="field-hint" data-i18n-copy>Synced with ChatBox and Agent Settings → Generation</small>
+                                    </div>
+                                    <div>
                                         <label class="field-label" data-i18n-copy>Test Timeout</label>
                                         <select id="testTimeout">
                                             <option value="-1" data-i18n-copy>Use Individual Test Timeouts</option>
@@ -1262,6 +1269,9 @@ class BenchmarkUI {
         selectId: 'benchmarkModelSelect',
         reasoningSelectId: null,
         reasoningPickerId: null,
+        temperatureSelectId: 'benchmarkTemperatureSelect',
+        temperaturePickerId: null,
+        compactTemperatureLabels: false,
       });
       this.modelSelector.ready?.then?.(() => {
         this.syncRunControlButtons();
@@ -1285,6 +1295,7 @@ class BenchmarkUI {
     const pauseBtn = document.getElementById('pauseBenchmark');
     const stopBtn = document.getElementById('stopBenchmark');
     const modelSelect = document.getElementById('benchmarkModelSelect');
+    const temperatureSelect = document.getElementById('benchmarkTemperatureSelect');
     const isRunning = Boolean(this.isRunning || this.framework?.isRunning);
     const isPaused = Boolean(this.framework?.isPaused);
 
@@ -1292,6 +1303,9 @@ class BenchmarkUI {
     if (stopBtn) stopBtn.disabled = !isRunning;
     if (modelSelect && this.modelSelector?.bound) {
       modelSelect.disabled = isRunning;
+    }
+    if (temperatureSelect && this.modelSelector?.bound) {
+      temperatureSelect.disabled = isRunning;
     }
     if (pauseBtn) {
       pauseBtn.disabled = !isRunning;

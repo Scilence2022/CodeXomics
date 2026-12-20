@@ -233,7 +233,7 @@ class DatabaseTools {
       search_interpro_entry: {
         name: 'search_interpro_entry',
         description:
-          'Search InterPro database for domain families, functional sites, and protein signatures. Enhanced with batch processing and advanced filtering.',
+          'Search InterPro database for domain families, functional sites, and protein signatures. A single call covers all entry types by default (entry_type="all") or filters to a specific type (such as "domain") without needing separate calls per entry type.',
         parameters: {
           type: 'object',
           properties: {
@@ -262,7 +262,8 @@ class DatabaseTools {
                 'active_site',
                 'all',
               ],
-              description: 'Filter by InterPro entry type',
+              description:
+                'Filter by InterPro entry type. Use "domain" when asked specifically for domains, or leave as default "all" to cover domains, families, and sites in a single call instead of issuing multiple calls.',
               default: 'all',
             },
             database_source: {

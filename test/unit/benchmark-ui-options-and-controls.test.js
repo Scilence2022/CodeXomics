@@ -663,9 +663,13 @@ describe('LLMBenchmarkFramework execution controls, manual evaluation, and expor
       await testUi.modelSelector.ready;
 
       const select = document.getElementById('benchmarkModelSelect');
+      const tempSelect = document.getElementById('benchmarkTemperatureSelect');
       expect(select).not.toBeNull();
       expect(select.disabled).toBe(false);
       expect(select.value).toBe('openai::gpt-4o');
+      expect(tempSelect).not.toBeNull();
+      expect(tempSelect.disabled).toBe(false);
+      expect(tempSelect.value).toBe('0.3');
       expect(document.getElementById('currentProvider').textContent).toBe('OpenAI');
       expect(document.getElementById('currentModel').textContent).toBe('gpt-4o');
 
@@ -677,6 +681,16 @@ describe('LLMBenchmarkFramework execution controls, manual evaluation, and expor
       expect(settingsValues.chatboxLLMModel).toBe('claude-sonnet-4-6');
       expect(document.getElementById('currentProvider').textContent).toBe('Anthropic');
       expect(document.getElementById('currentModel').textContent).toBe('claude-sonnet-4-6');
+
+      // Selecting temperature in Benchmark writes chatboxLLMTemperature and syncs back on external updates.
+      tempSelect.value = '0.0';
+      tempSelect.dispatchEvent(new Event('change'));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(settingsValues.chatboxLLMTemperature).toBe(0);
+
+      settingsValues.chatboxLLMTemperature = 0.6;
+      window.dispatchEvent(new CustomEvent('chatbox-settingsChanged', { detail: { ...settingsValues } }));
+      expect(tempSelect.value).toBe('0.6');
 
       // External ChatBox change updates Benchmark's dropdown and progress display.
       settingsValues.chatboxLLMProvider = 'openai';
@@ -690,9 +704,11 @@ describe('LLMBenchmarkFramework execution controls, manual evaluation, and expor
       testUi.isRunning = true;
       testUi.syncRunControlButtons();
       expect(select.disabled).toBe(true);
+      expect(tempSelect.disabled).toBe(true);
       testUi.isRunning = false;
       testUi.syncRunControlButtons();
       expect(select.disabled).toBe(false);
+      expect(tempSelect.disabled).toBe(false);
 
       // Closing destroys the model selector cleanly.
       const destroySpy = vi.spyOn(testUi.modelSelector, 'destroy');
