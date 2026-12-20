@@ -228,11 +228,48 @@
               <input type="range" id="geneHeightSlider" min="3" max="20" value="8" step="1" />
               <output for="geneHeightSlider" id="geneHeightValue"></output>
             </div>
-            <span id="track-color-label" hidden data-i18n-copy>Color</span>
-            <div id="controls"></div>
             <div class="parameter-group">
               <label for="cds-density-tracks" data-i18n-copy>Lanes for dense protein-coding tracks</label>
               <input type="number" id="cds-density-tracks" min="1" max="5" value="3" />
+            </div>
+          </section>
+          <section>
+            <h3 data-i18n-copy>Track order (inner to outer)</h3>
+            <span id="track-color-label" hidden data-i18n-copy>Color</span>
+            <div id="controls">
+              <div class="checkbox-group gene-track-control" data-track="gc_content">
+                <input type="checkbox" id="showGCContentCheck" />
+                <label for="showGCContentCheck" data-i18n-copy>GC Content</label>
+                <input
+                  type="color"
+                  id="gcContentColorPicker"
+                  title="Change GC Content color"
+                  data-i18n-copy-attrs="title"
+                  value="#27ae60"
+                />
+              </div>
+              <div class="checkbox-group gene-track-control" data-track="gc_skew">
+                <input type="checkbox" id="showGCSkewCheck" />
+                <label for="showGCSkewCheck" data-i18n-copy>GC Skew</label>
+                <input
+                  type="color"
+                  id="gcSkewColorPicker"
+                  title="Change GC Skew color"
+                  data-i18n-copy-attrs="title"
+                  value="#e74c3c"
+                />
+              </div>
+              <div class="checkbox-group gene-track-control" data-track="wig">
+                <input type="checkbox" id="showWigDataCheck" />
+                <label for="showWigDataCheck" data-i18n-copy>WIG</label>
+                <input
+                  type="color"
+                  id="wigDataColorPicker"
+                  title="Change WIG Data color"
+                  data-i18n-copy-attrs="title"
+                  value="#9b59b6"
+                />
+              </div>
             </div>
           </section>
           <section>
@@ -256,44 +293,11 @@
                 <option value="bars" data-i18n-copy>Windowed bars</option>
               </select>
             </div>
-            <div class="checkbox-group">
-              <input type="checkbox" id="showGCContentCheck" />
-              <label for="showGCContentCheck" data-i18n-copy> Show GC Content </label>
-              <input
-                type="color"
-                id="gcContentColorPicker"
-                title="Change GC Content color"
-                data-i18n-copy-attrs="title"
-                value="#27ae60"
-              />
-            </div>
-            <div class="checkbox-group">
-              <input type="checkbox" id="showGCSkewCheck" />
-              <label for="showGCSkewCheck" data-i18n-copy> Show GC Skew </label>
-              <input
-                type="color"
-                id="gcSkewColorPicker"
-                title="Change GC Skew color"
-                data-i18n-copy-attrs="title"
-                value="#e74c3c"
-              />
-            </div>
             <div class="parameter-group">
               <label for="gcWindowSlider" data-i18n-copy>GC Window Size</label>
               <input type="range" id="gcWindowSlider" min="1000" max="50000" value="10000" step="1000" />
               <output for="gcWindowSlider" id="gcWindowValue"></output>
               <p class="parameter-description" id="gcWindowHint"></p>
-            </div>
-            <div class="checkbox-group">
-              <input type="checkbox" id="showWigDataCheck" />
-              <label for="showWigDataCheck" data-i18n-copy> Show WIG Data </label>
-              <input
-                type="color"
-                id="wigDataColorPicker"
-                title="Change WIG Data color"
-                data-i18n-copy-attrs="title"
-                value="#9b59b6"
-              />
             </div>
             <div class="parameter-group" hidden>
               <label for="wigTrackSelect" data-i18n-copy>WIG track</label>

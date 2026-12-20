@@ -1875,6 +1875,7 @@ class CircosPlotter {
       exportResolution: Number(document.getElementById('exportResolutionSelect').value),
       theme: this.currentTheme,
       trackColors: { ...this.trackColors },
+      trackOrder: [...this.multiTrackManager.trackOrder],
       geneTracks: structuredClone(this.multiTrackManager.geneTracks),
       cdsDensityTracks: this.multiTrackManager.cdsDensityTracks,
     };
@@ -1897,6 +1898,7 @@ class CircosPlotter {
 
   restoreSettings(parameters) {
     if (!parameters || typeof parameters !== 'object') return;
+    if ('trackOrder' in parameters) this.multiTrackManager.setTrackOrder(parameters.trackOrder);
     const { theme, trackColors, geneTracks, cdsDensityTracks, exportResolution } = parameters;
     if ([1, 2, 3, 4].includes(exportResolution)) {
       document.getElementById('exportResolutionSelect').value = exportResolution;
@@ -1950,6 +1952,7 @@ class CircosPlotter {
       config.enabled = type !== 'other';
       document.getElementById(`track-${type}`).checked = config.enabled;
     }
+    this.multiTrackManager.setTrackOrder();
     this.multiTrackManager.cdsDensityTracks = 3;
     document.getElementById('cds-density-tracks').value = 3;
     document.getElementById('exportResolutionSelect').value = 1;

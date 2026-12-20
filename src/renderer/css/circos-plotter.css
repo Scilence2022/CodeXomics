@@ -499,7 +499,7 @@ input[type='range']::-webkit-slider-thumb {
   flex: 1;
 }
 
-.checkbox-group:has(:disabled),
+.checkbox-group:has(input:disabled),
 .parameter-group:has(:disabled) label {
   color: var(--text-secondary);
 }
@@ -535,6 +535,18 @@ input[type='range']::-webkit-slider-thumb {
 #controls {
   display: grid;
   gap: 8px;
+}
+
+.gene-track-control {
+  gap: 6px;
+}
+
+.gene-track-control button {
+  padding: 0;
+  width: 24px;
+  min-height: 24px;
+  border: none;
+  background: transparent;
 }
 
 .gene-track-control input[type='checkbox'] {

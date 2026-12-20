@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import * as d3 from 'd3';
 import { loadScript } from '../helpers/load-script';
@@ -10,7 +12,11 @@ function plotter(gcTrackStyle) {
       links: [],
       metadata: { totalLength: 100 },
     },
-    multiTrackManager: { groupGenesByType: () => new Map(), geneTracks: {} },
+    multiTrackManager: {
+      trackOrder: ['gc_content', 'gc_skew', 'wig'],
+      groupGenesByType: () => new Map(),
+      geneTracks: {},
+    },
     trackData: {
       gc_content: [
         { chromosome: 'chr1', start: 0, end: 25, value: 40 },
@@ -84,5 +90,46 @@ describe('Circos GC scene geometry', () => {
     const rotated = sandbox.window.CircosScene.layout(plot).paths[0].d;
     expect(rotated).not.toBe(initial);
     expect(plot.startAngle).toBe(-90);
+  });
+});
+
+describe('Circos track order', () => {
+  it('moves controls, legend and hit bands together and restores saved order', () => {
+    const doc = new DOMParser().parseFromString(fs.readFileSync('src/circos-plotter.html', 'utf8'), 'text/html');
+    const { sandbox } = loadScript('src/circos-plotter-multi-track.js', { document: doc, d3, structuredClone });
+    for (const file of ['circos-scene', 'circos-plotter']) {
+      vm.runInContext(fs.readFileSync(`src/${file}.js`, 'utf8'), sandbox);
+    }
+    const plot = Object.assign(vm.runInContext('Object.create(CircosPlotter.prototype)', sandbox), plotter('area'));
+    plot.getCurrentTheme = () => ({ genes: { default: '#123456' }, tracks: {}, chromosomes: ['blue'] });
+    plot.trackColors = {};
+    plot.showGenes = plot.showGCSkew = true;
+    plot.data.genes = [
+      { chromosome: 'chr1', start: 0, end: 5, type: 'CDS', track: 'protein_coding', name: 'A', segments: [] },
+    ];
+    plot.trackData.gc_skew = [{ chromosome: 'chr1', start: 0, end: 100, value: 0.1 }];
+    const manager = (plot.multiTrackManager = new sandbox.window.MultiTrackGeneManager(plot));
+    let scene;
+    plot.redrawPlot = () => {
+      scene = sandbox.window.CircosScene.layout(plot);
+    };
+    const bands = () =>
+      scene.hitBands
+        .slice(1)
+        .sort((a, b) => a.lower - b.lower)
+        .map(band => band.regions[0].tooltip[0]);
+    plot.redrawPlot();
+    expect(bands()).toEqual(['GC content', 'GC skew', 'A']);
+    expect(doc.getElementById('track-gc_content-up').disabled).toBe(true);
+    doc.getElementById('track-protein_coding-up').click();
+    expect(bands()).toEqual(['GC content', 'A', 'GC skew']);
+    expect(scene.legend[1].label).toBe('Protein coding');
+    const saved = JSON.parse(JSON.stringify(plot.plotParameters()));
+    manager.setTrackOrder();
+    expect(manager.trackOrder[1]).toBe('gc_skew');
+    plot.restoreSettings(saved);
+    expect(doc.querySelector('#controls').children[1].dataset.track).toBe('protein_coding');
+    manager.setTrackOrder(saved.trackOrder.map(() => 'wig'));
+    expect(manager.trackOrder).toEqual(manager.defaultOrder);
   });
 });

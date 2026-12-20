@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-20T13:37:52.757Z",
-  "registryHash": "1e7941991a19a5a180c28b9ee96d861a8bc87da387d3330019d74ec4aa0aa301",
+  "generatedAt": "2026-12-20T14:48:26.178Z",
+  "registryHash": "536903832eff8c09dfd91c36bd766af2d4aa8e17df19c3525a3f43843796b9f7",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -27203,6 +27203,28 @@
             "minimum": 1,
             "maximum": 5,
             "description": "Lanes for dense protein-coding tracks."
+          },
+          "trackOrder": {
+            "type": "array",
+            "description": "All tracks from inner to outer, including hidden tracks. Use each name exactly once.",
+            "minItems": 10,
+            "maxItems": 10,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "gc_content",
+                "gc_skew",
+                "protein_coding",
+                "non_coding",
+                "tRNA",
+                "rRNA",
+                "regulatory",
+                "pseudogene",
+                "other",
+                "wig"
+              ]
+            }
           },
           "geneTracks": {
             "type": "array",
@@ -56737,6 +56759,28 @@
             "minimum": 1,
             "maximum": 5,
             "description": "Lanes for dense protein-coding tracks."
+          },
+          "trackOrder": {
+            "type": "array",
+            "description": "All tracks from inner to outer, including hidden tracks. Use each name exactly once.",
+            "minItems": 10,
+            "maxItems": 10,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "gc_content",
+                "gc_skew",
+                "protein_coding",
+                "non_coding",
+                "tRNA",
+                "rRNA",
+                "regulatory",
+                "pseudogene",
+                "other",
+                "wig"
+              ]
+            }
           },
           "geneTracks": {
             "type": "array",
