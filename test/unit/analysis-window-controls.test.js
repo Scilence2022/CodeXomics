@@ -90,7 +90,7 @@ it('reuses the Circos window for its source and closes only the addressed window
       if (name === 'electron') return { BrowserWindow, ipcMain: { on: vi.fn() } };
       if (name === './security-utils') return { createSecureWebPreferences: () => ({}) };
       if (name === './circos-ipc') return { bindCircosSource: vi.fn() };
-      if (name === './workspace-host-manager') return {};
+      if (name === './workspace-host-manager') return { getGenomeWindowTitleBarOptions: () => ({}) };
       return require(name);
     },
   });
