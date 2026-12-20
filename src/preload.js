@@ -143,6 +143,8 @@ const allowedInvokeChannels = [
   'window-tabs:toggle-fullscreen',
   'window-tabs:attach-all',
   'window-tabs:new-tab',
+  'window-chrome:popup-menu',
+  'window-chrome:set-titlebar-overlay',
 ];
 
 const allowedListenChannels = [
@@ -557,6 +559,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   toggleWindowTabFullScreen: () => ipcRenderer.invoke('window-tabs:toggle-fullscreen'),
   attachAllGenomeWindows: () => ipcRenderer.invoke('window-tabs:attach-all'),
   createWindowLevelTab: () => ipcRenderer.invoke('window-tabs:new-tab'),
+  popupApplicationMenu: position => ipcRenderer.invoke('window-chrome:popup-menu', position),
+  setTitleBarOverlay: options => ipcRenderer.invoke('window-chrome:set-titlebar-overlay', options),
   onWindowTabsUpdated: listener => {
     ipcRenderer.on('window-tabs-updated', listener);
   },

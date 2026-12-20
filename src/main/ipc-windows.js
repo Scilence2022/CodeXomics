@@ -1,6 +1,7 @@
 // @ts-check
 const path = require('path');
 const fs = require('fs');
+const { Menu } = require('electron');
 const workspaceHostManager = require('./workspace-host-manager');
 const { createSecureWebPreferences, isMainFrameAtFile } = require('./security-utils');
 const ThemeManager = require('../renderer/modules/ThemeManager');
@@ -190,6 +191,51 @@ function registerWindowsIpcHandlers({
     getConfigStore().persistAppearance(next);
     publishTheme(next);
     return next;
+  });
+
+  ipcMain.handle('window-chrome:popup-menu', (event, position = {}) => {
+    const senderWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!senderWindow || senderWindow.isDestroyed()) {
+      return { success: false, error: 'Window unavailable' };
+    }
+    const appMenu = Menu.getApplicationMenu();
+    if (!appMenu) {
+      return { success: false, error: 'Application menu unavailable' };
+    }
+    const popupOptions = { window: senderWindow };
+    if (Number.isFinite(position?.x)) popupOptions.x = Math.round(position.x);
+    if (Number.isFinite(position?.y)) popupOptions.y = Math.round(position.y);
+    appMenu.popup(popupOptions);
+    return { success: true };
+  });
+
+  ipcMain.handle('window-chrome:set-titlebar-overlay', (event, options = {}) => {
+    if (process.platform === 'darwin') {
+      return { success: false, supported: false };
+    }
+    const senderWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!senderWindow || senderWindow.isDestroyed() || typeof senderWindow.setTitleBarOverlay !== 'function') {
+      return { success: false, supported: false };
+    }
+    const next = {};
+    if (typeof options?.color === 'string' && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(options.color)) {
+      next.color = options.color;
+    }
+    if (typeof options?.symbolColor === 'string' && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(options.symbolColor)) {
+      next.symbolColor = options.symbolColor;
+    }
+    if (Number.isFinite(options?.height) && options.height > 0) {
+      next.height = Math.round(options.height);
+    }
+    if (Object.keys(next).length === 0) {
+      return { success: false, supported: true };
+    }
+    try {
+      senderWindow.setTitleBarOverlay(next);
+      return { success: true, supported: true };
+    } catch (error) {
+      return { success: false, supported: false, error: error.message };
+    }
   });
 
   // Handle opening debug tools
