@@ -266,6 +266,7 @@ function buildModuleDeps() {
     onLanguageChange: language => {
       const windows = [
         ...BrowserWindow.getAllWindows(),
+        ...workspaceHostManager.getToolDocuments(),
         ...Array.from(wr.windowRegistry.values(), entry => entry.window || entry),
       ];
       const contents = new Set([
@@ -314,6 +315,7 @@ function buildModuleDeps() {
     getCurrentActiveWindow: wm.getCurrentActiveWindow,
     setCurrentActiveWindow: wm.setCurrentActiveWindow,
     sendToCurrentMainWindow: wm.sendToCurrentMainWindow,
+    getProjectManagerWindow: wm.getProjectManagerWindow,
     createProjectManagerWindow: wm.createProjectManagerWindow,
     createCircosWindow: wm.createCircosWindow,
     setCircosWindowVisibility: wm.setCircosWindowVisibility,

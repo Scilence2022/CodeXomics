@@ -72,13 +72,44 @@ const citationHosts = new Set([
   'www.worldcat.org',
 ]);
 
-function handleGenomePopup(handle, { url }) {
+function createToolSurface(kind, options, source = getCurrentMainWindow()) {
+  if (!source?.__isGenomeViewHandle) return new BrowserWindow(options);
+  const view = new WebContentsView({ webPreferences: options.webPreferences });
+  const doc = workspaceHostManager.createDocument(source, view, options.title, kind, createMenu);
+  if (kind === 'database') {
+    view.webContents.once('did-fail-load', (_event, code, message, _url, main) => {
+      if (!main || code === -3 || doc.isDestroyed()) return;
+      showSettingsWarning(options.title, message);
+      doc.destroy();
+    });
+  }
+  return doc;
+}
+
+function handleGenomePopup(handle, { url, frameName }) {
+  const kind = /^(protein|gel|markers|enzymes)-/.exec(frameName || '')?.[1];
+  if (kind && url === 'about:blank') {
+    return {
+      action: 'allow',
+      createWindow(options) {
+        // Electron supplies the same-origin child used by the opener's DOM code.
+        const view = new WebContentsView(options);
+        const doc = workspaceHostManager.createDocument(handle, view, kind, kind, createMenu);
+        doc.panelName = frameName;
+        const close = () => doc.destroy();
+        handle.webContents.once('destroyed', close);
+        doc.once('closed', () => handle.webContents.removeListener('destroyed', close));
+        doc.focus();
+        return view.webContents;
+      },
+    };
+  }
   const target = parseExternalToolURL(url);
   if (!target || !citationHosts.has(target.hostname)) return { action: 'allow' };
 
   const reader = new WebContentsView({ webPreferences: createExternalToolWebPreferences() });
   restrictExternalToolContents(reader.webContents);
-  const close = workspaceHostManager.openCitation(handle, reader, target.hostname);
+  const close = workspaceHostManager.openCitation(handle, reader, target.hostname, createMenu);
   reader.webContents.loadURL(target.href).catch(error => {
     if (reader.webContents.isDestroyed() || error.code === 'ERR_ABORTED') return;
     close();
@@ -108,6 +139,8 @@ function createWindow(options = {}) {
   });
   newWindow.webContents.setWindowOpenHandler(details => handleGenomePopup(newWindow, details));
   const initialHost = newWindow.getNativeWindow();
+  const workspace = workspaceHostManager.getWorkspaceForHost?.(initialHost);
+  if (workspace) workspace.restoreMenu = createMenu;
 
   // Update the module-level mainWindow to point to the newest genome view.
   mainWindow = newWindow;
@@ -120,6 +153,8 @@ function createWindow(options = {}) {
   console.log(`📋 [createMainWindow] Genome view ${windowId} registered in registry`);
 
   const activateWhenReady = () => {
+    // An initial project can open while the first genome is still loading.
+    const pendingDocument = initialHost?.__activeDocument;
     if (typeof registerWindowTab === 'function') {
       registerWindowTab(newWindow, {
         groupId: workspaceTabGroupId,
@@ -129,6 +164,8 @@ function createWindow(options = {}) {
     } else {
       newWindow.show();
     }
+
+    if (pendingDocument?.source === newWindow && !pendingDocument.isDestroyed()) pendingDocument.focus();
 
     // Initialize RPC interface after window is ready
     codeXomicsRPC.setMainWindow(newWindow);
@@ -186,6 +223,9 @@ function createWindow(options = {}) {
 // Helper function to get the current active main window
 
 function getCurrentMainWindow() {
+  const host = BrowserWindow.getFocusedWindow?.();
+  const active = workspaceHostManager.getWorkspaceForHost?.(host);
+  if (active?.activeViewId) return workspaceHostManager.getViewHandle(active.activeViewId);
   // First try to use the tracked current active window if it's genuinely a main window
   if (
     currentActiveWindow &&
@@ -357,7 +397,7 @@ async function accessCircosSettings(source, action, parameters = {}, deadline) {
 }
 
 function createCircosPlotter(source) {
-  const circosWindow = new BrowserWindow({
+  const circosWindow = createToolSurface('circos', {
     ...(process.platform === 'darwin' ? {} : workspaceHostManager.getGenomeWindowTitleBarOptions()),
     width: 1400,
     height: 900,
@@ -367,19 +407,23 @@ function createCircosPlotter(source) {
     title: 'Circular Genome Plotter - CodeXomics',
     icon: path.join(__dirname, '..', 'assets', 'icon.png'),
     show: false,
-  });
+  }, source);
   const contents = source.webContents;
   const closeWithSource = () => circosWindow.destroy();
   bindCircosSource(circosWindow, source);
   contents.once('destroyed', closeWithSource);
 
-  circosWindow.on('focus', () => {
-    if (currentActiveWindow !== circosWindow) {
-      currentActiveWindow = circosWindow;
-      createCircosPlotterMenu(circosWindow);
-      if (process.platform !== 'darwin') circosWindow.setMenuBarVisibility(false);
-    }
-  });
+  if (circosWindow.kind) {
+    circosWindow.setMenu(createCircosPlotterMenu(circosWindow));
+  } else {
+    circosWindow.on('focus', () => {
+      if (currentActiveWindow !== circosWindow) {
+        currentActiveWindow = circosWindow;
+        createCircosPlotterMenu(circosWindow);
+        if (process.platform !== 'darwin') circosWindow.setMenuBarVisibility(false);
+      }
+    });
+  }
   circosWindow.once('closed', () => {
     contents.removeListener('destroyed', closeWithSource);
     circosWindows.delete(contents);
@@ -405,7 +449,7 @@ function createCircosPlotter(source) {
 
 function createKEGGWindow() {
   try {
-    const keggWindow = new BrowserWindow({
+    const keggWindow = createToolSurface('database', {
       width: 1600,
       height: 1000,
       minWidth: 1200,
@@ -438,7 +482,7 @@ function createKEGGWindow() {
 
 function createGOWindow() {
   try {
-    const goWindow = new BrowserWindow({
+    const goWindow = createToolSurface('database', {
       width: 1400,
       height: 900,
       minWidth: 1000,
@@ -471,7 +515,7 @@ function createGOWindow() {
 
 function createUniProtWindow() {
   try {
-    const uniprotWindow = new BrowserWindow({
+    const uniprotWindow = createToolSurface('database', {
       width: 1400,
       height: 900,
       minWidth: 1000,
@@ -504,7 +548,7 @@ function createUniProtWindow() {
 
 function createInterProWindow() {
   try {
-    const interproWindow = new BrowserWindow({
+    const interproWindow = createToolSurface('database', {
       width: 1400,
       height: 900,
       minWidth: 1000,
@@ -537,7 +581,7 @@ function createInterProWindow() {
 
 function createNCBIWindow() {
   try {
-    const ncbiWindow = new BrowserWindow({
+    const ncbiWindow = createToolSurface('database', {
       width: 1400,
       height: 900,
       minWidth: 1000,
@@ -572,7 +616,7 @@ function createNCBIWindow() {
 
 function createSTRINGWindow() {
   try {
-    const stringWindow = new BrowserWindow({
+    const stringWindow = createToolSurface('database', {
       width: 1600,
       height: 1000,
       minWidth: 1200,
@@ -605,7 +649,7 @@ function createSTRINGWindow() {
 
 function createDAVIDWindow() {
   try {
-    const davidWindow = new BrowserWindow({
+    const davidWindow = createToolSurface('database', {
       width: 1400,
       height: 900,
       minWidth: 1000,
@@ -638,7 +682,7 @@ function createDAVIDWindow() {
 
 function createReactomeWindow() {
   try {
-    const reactomeWindow = new BrowserWindow({
+    const reactomeWindow = createToolSurface('database', {
       width: 1600,
       height: 1000,
       minWidth: 1200,
@@ -671,7 +715,7 @@ function createReactomeWindow() {
 
 function createPDBWindow() {
   try {
-    const pdbWindow = new BrowserWindow({
+    const pdbWindow = createToolSurface('database', {
       width: 1600,
       height: 1000,
       minWidth: 1200,
@@ -704,7 +748,7 @@ function createPDBWindow() {
 
 function createGeneAnnotationRefineWindow() {
   try {
-    const geneAnnotationRefineWindow = new BrowserWindow({
+    const geneAnnotationRefineWindow = createToolSurface('database', {
       width: 1600,
       height: 1000,
       minWidth: 1200,
@@ -1021,7 +1065,7 @@ async function createDeepGeneResearchWindow(params = {}) {
 
     console.log('🔧 Creating Deep Gene Research window with URL:', deepGeneResearchUrl);
 
-    const deepGeneResearchWindow = new BrowserWindow({
+    const deepGeneResearchWindow = createToolSurface('research', {
       width: 1600,
       height: 1000,
       minWidth: 1200,
@@ -1043,62 +1087,9 @@ async function createDeepGeneResearchWindow(params = {}) {
     await loadExternalToolPage(deepGeneResearchWindow, deepGeneResearchUrl);
     console.log('✅ Deep Gene Research URL loaded successfully');
 
-    // Show the window when ready
-    deepGeneResearchWindow.once('ready-to-show', () => {
-      console.log('🎉 Deep Gene Research window ready to show');
-      deepGeneResearchWindow.show();
-      deepGeneResearchWindow.focus();
-      console.log('✅ Deep Gene Research window opened successfully');
-
-      // Enable keyboard shortcuts for copy/paste
-      deepGeneResearchWindow.webContents.executeJavaScript(`
-        // Enable clipboard access
-        if (navigator.clipboard) {
-          console.log('Clipboard API available');
-        }
-        
-        // Add keyboard event listeners for copy/paste
-        document.addEventListener('keydown', function(e) {
-          // Ctrl+C or Cmd+C
-          if ((e.ctrlKey || e.metaKey) && e.key === 'c') {
-            console.log('Copy shortcut detected');
-            document.execCommand('copy');
-          }
-          // Ctrl+V or Cmd+V
-          if ((e.ctrlKey || e.metaKey) && e.key === 'v') {
-            console.log('Paste shortcut detected');
-            document.execCommand('paste');
-          }
-          // Ctrl+A or Cmd+A
-          if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
-            console.log('Select All shortcut detected');
-            document.execCommand('selectAll');
-          }
-          // Ctrl+X or Cmd+X
-          if ((e.ctrlKey || e.metaKey) && e.key === 'x') {
-            console.log('Cut shortcut detected');
-            document.execCommand('cut');
-          }
-        });
-        
-        console.log('Deep Gene Research window keyboard shortcuts enabled');
-      `);
-    });
-
-    // Also try to show immediately after load
-    console.log('🚀 Attempting immediate show...');
     createDeepGeneResearchMenu(deepGeneResearchWindow);
     deepGeneResearchWindow.show();
     deepGeneResearchWindow.focus();
-
-    // Fallback: Show window after a timeout if ready-to-show doesn't fire
-    setTimeout(() => {
-      if (!deepGeneResearchWindow.isDestroyed() && !deepGeneResearchWindow.isVisible()) {
-        console.log('⚠️ Deep Gene Research window ready-to-show timeout, forcing show');
-        deepGeneResearchWindow.show();
-        deepGeneResearchWindow.focus();
-      }
-    }, 3000);
 
     // Handle window closed
     deepGeneResearchWindow.on('closed', () => {
@@ -1369,12 +1360,15 @@ async function createCustomExternalToolWindow(toolData) {
   }
 }
 
+function getProjectManagerWindow() {
+  return workspaceHostManager.getToolDocuments?.().find(doc => doc.kind === 'project') ||
+    BrowserWindow.getAllWindows().find(win => win.__codexomicsProjectManager || isWindowAtFile(win, 'project-manager.html'));
+}
+
 function createProjectManagerWindow() {
   try {
     // Check if Project Manager window already exists in this process
-    const existingPMWindow = BrowserWindow.getAllWindows().find(
-      win => win.__codexomicsProjectManager || isWindowAtFile(win, 'project-manager.html')
-    );
+    const existingPMWindow = getProjectManagerWindow();
 
     if (existingPMWindow) {
       console.log('ℹ️ Project Manager window already exists in this process, focusing existing window...');
@@ -1382,7 +1376,7 @@ function createProjectManagerWindow() {
       return existingPMWindow;
     }
 
-    const projectManagerWindow = new BrowserWindow({
+    const projectManagerWindow = createToolSurface('project', {
       ...(process.platform === 'darwin' ? {} : workspaceHostManager.getGenomeWindowTitleBarOptions()),
       width: 1200,
       height: 800,
@@ -1397,6 +1391,16 @@ function createProjectManagerWindow() {
     });
 
     projectManagerWindow.__codexomicsProjectManager = true;
+
+    if (projectManagerWindow.kind) {
+      projectManagerWindow.setMenu(createProjectManagerMenu(projectManagerWindow));
+      projectManagerWindow.loadFile(path.join(__dirname, '..', 'project-manager.html')).catch(error => {
+        console.error('Project Manager load failed', error);
+        if (!projectManagerWindow.isDestroyed()) projectManagerWindow.destroy();
+      });
+      projectManagerWindow.show();
+      return projectManagerWindow;
+    }
 
     const refreshProjectMenu = (activate = false) => {
       const menu = createProjectManagerMenu(projectManagerWindow);
@@ -1474,14 +1478,8 @@ function getDisplayWorkArea() {
  */
 
 function getMainWindows() {
-  const allWindows = BrowserWindow.getAllWindows();
-
   const mainWindow = getCurrentMainWindow() || workspaceHostManager.getAllViewHandles()[0] || null;
-
-  const projectManagerWindow = allWindows.find(
-    win => win.__codexomicsProjectManager || isWindowAtFile(win, 'project-manager.html')
-  );
-
+  const projectManagerWindow = getProjectManagerWindow();
   return { mainWindow, projectManagerWindow };
 }
 
@@ -1890,9 +1888,7 @@ function createGenomicDownloadWindow(downloadType) {
       cancelProjectRequest();
       downloadContents.send('set-download-type', downloadType);
 
-      const projectManager = BrowserWindow.getAllWindows().find(window =>
-        isWindowAtFile(window, 'project-manager.html')
-      );
+      const projectManager = getProjectManagerWindow();
       if (!projectManager) {
         downloadContents.send('set-active-project', getCurrentProjectInfo());
         return;
@@ -1971,6 +1967,7 @@ module.exports = {
   createDeepGeneResearchWindow,
   createChopchopWindow,
   createCustomExternalToolWindow,
+  getProjectManagerWindow,
   createProjectManagerWindow,
   getDisplayWorkArea,
   getMainWindows,

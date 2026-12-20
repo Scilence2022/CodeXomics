@@ -331,80 +331,198 @@ function shouldShowDevToolsForHandle(handle) {
   );
 }
 
-// Readers belong to the host only. They must never become genome targets for
-// ChatBox, CLI, MCP, or the window registry.
-function publishCitations(workspace) {
+// Workspace documents never enter the genome registry. A move changes only
+// the native parent, keeping the renderer and its source bindings alive.
+function publishDocuments(workspace) {
   if (!isUsableWindow(workspace.window)) return;
-  workspace.window.webContents.send('citation-tabs-updated', [...workspace.citations].map(([id, reader]) => ({
-    id,
-    title: reader.title,
-    isActive: workspace.activeCitation === id,
+  workspace.window.webContents.send('document-tabs-updated', [...workspace.documents].map(([id, doc]) => ({
+    id, title: doc.title, kind: doc.kind, isActive: workspace.activeDocumentId === id,
+    detached: !workspace.viewIds.length, hasMenu: !!doc.menu,
   })));
 }
 
-function selectCitation(workspace, id) {
-  const reader = workspace.citations.get(id);
-  workspace.activeCitation = reader ? id : null;
+function updateDocumentMenu(workspace) {
+  const doc = workspace.documents.get(workspace.activeDocumentId);
+  const host = workspace.window;
+  host.__activeDocument = doc || null;
+  host.__codexomicsPopupMenu = doc?.menu || null;
+  if (!host.isFocused()) return;
+  if (!doc) {
+    workspace.restoreMenu?.();
+  } else if (Menu) {
+    const minimal = process.platform === 'darwin' ? [{ role: 'appMenu' }] : [];
+    Menu.setApplicationMenu(doc.menu || Menu.buildFromTemplate(minimal));
+  }
+}
+
+function selectDocument(workspace, id) {
+  const doc = workspace.documents.get(id);
+  const previous = workspace.documents.get(workspace.activeDocumentId);
+  if (previous && previous !== doc) previous.emit('blur');
+  workspace.activeDocumentId = doc ? id : null;
   const genome = viewHandles.get(workspace.activeViewId);
-  workspace.window.setTitle(reader?.title || genome?.getTitle() || 'CodeXomics');
+  workspace.window.setTitle(doc?.title || genome?.getTitle() || 'CodeXomics');
   layoutWorkspace(workspace);
-  publishCitations(workspace);
-  (reader?.view.webContents || genome?.webContents)?.focus();
+  publishDocuments(workspace);
+  updateDocumentMenu(workspace);
+  (doc?.webContents || genome?.webContents)?.focus();
+  doc?.emit('focus');
 }
 
-function closeCitation(workspace, id) {
-  const reader = workspace.citations.get(id);
-  if (!reader) return;
-  workspace.citations.delete(id);
-  workspace.window.contentView.removeChildView(reader.view);
-  if (!reader.view.webContents.isDestroyed()) reader.view.webContents.close({ waitForBeforeUnload: false });
-  if (workspace.activeCitation === id) selectCitation(workspace, null);
-  else publishCitations(workspace);
+function removeDocument(doc) {
+  const { workspace, id } = doc;
+  if (!workspace.documents.delete(id) || !isUsableWindow(workspace.window)) return;
+  workspace.window.contentView.removeChildView(doc.view);
+  if (!workspace.viewIds.length && !workspace.documents.size) {
+    workspace.window.close();
+  } else if (workspace.activeDocumentId === id) {
+    selectDocument(workspace, workspace.viewIds.length ? null : workspace.documents.keys().next().value);
+  } else publishDocuments(workspace);
 }
 
-function openCitation(handle, view, title) {
-  const workspace = getWorkspaceForHandle(handle);
+function closeDocument(workspace, id) {
+  workspace.documents.get(id)?.close();
+}
+
+function moveDocument(doc, target, point) {
+  const source = doc.workspace;
+  if (source === target) return doc.focus();
+  const dest = target || createHostWindow();
+  dest.restoreMenu ??= source.restoreMenu;
+  if (!target && Number.isFinite(point?.x) && Number.isFinite(point?.y)) {
+    dest.window.setPosition(Math.round(point.x - 100), Math.round(point.y - 15));
+  }
+  removeDocument(doc);
+  doc.workspace = dest;
+  dest.documents.set(doc.id, doc);
+  dest.window.contentView.addChildView(doc.view);
+  doc.focus();
+}
+
+function documentAction(workspace, action, id, payload) {
+  if (action === 'drop') {
+    for (const source of workspaces.values()) {
+      const doc = source.documents.get(id);
+      if (doc && doc.dragId && doc.dragId === payload) {
+        doc.dragId = null;
+        moveDocument(doc, workspace);
+        return true;
+      }
+    }
+    return false;
+  }
+  const doc = workspace.documents.get(id);
+  if (!doc) return false;
+  if (action === 'select') doc.focus();
+  else if (action === 'close') doc.close();
+  else if (action === 'drag') doc.dragId = payload;
+  else if (action === 'detach') doc.detach(payload);
+  else if (action === 'return') {
+    const original = getWorkspaceForHandle(doc.source);
+    const home = original?.viewIds.length ? original : [...workspaces.values()].find(item => item.viewIds.length);
+    if (!home) return false;
+    moveDocument(doc, home);
+  } else return false;
+  return true;
+}
+
+function createDocument(source, view, title, kind, restoreMenu) {
+  const workspace = getWorkspaceForHandle(source);
   const contents = view.webContents;
   const id = contents.id;
-  contents.setIgnoreMenuShortcuts(true);
-  workspace.citations.set(id, { view, title });
+  workspace.restoreMenu ??= restoreMenu;
+  const doc = Object.assign(new EventEmitter(), {
+    id, source, view, title, kind, workspace, webContents: contents,
+    getNativeWindow: () => doc.workspace.window,
+    isDestroyed: () => contents.isDestroyed(),
+    isVisible: () => doc.workspace.activeDocumentId === id && doc.workspace.window.isVisible(),
+    isFocused: () => doc.isVisible() && doc.workspace.window.isFocused(),
+    focus() {
+      if (contents.isDestroyed()) return;
+      const host = doc.workspace.window;
+      if (host.isMinimized()) host.restore();
+      if (!host.isVisible()) host.show();
+      if (!host.isFocused()) host.focus();
+      selectDocument(doc.workspace, id);
+    },
+    show: () => doc.focus(),
+    hide() {
+      if (!doc.workspace.viewIds.length) doc.workspace.window.hide();
+      else if (doc.isVisible()) selectDocument(doc.workspace, null);
+    },
+    detach(point) {
+      if (doc.workspace.viewIds.length || doc.workspace.documents.size > 1) moveDocument(doc, null, point);
+    },
+    setBounds(bounds) {
+      doc.detach();
+      doc.workspace.window.setBounds(bounds);
+    },
+    close: () => contents.close({ waitForBeforeUnload: true }),
+    destroy: () => contents.close({ waitForBeforeUnload: false }),
+    reload: () => contents.reload(),
+    loadFile: file => contents.loadFile(file, { query: { workspaceDocument: '1' } }),
+    loadURL: url => contents.loadURL(url),
+    setMenu(menu) {
+      doc.menu = menu;
+      if (doc.isVisible()) updateDocumentMenu(doc.workspace);
+      publishDocuments(doc.workspace);
+    },
+  });
+  for (const method of ['center', 'minimize', 'restore', 'isMinimized', 'isFullScreen', 'setFullScreen']) {
+    doc[method] = (...args) => doc.workspace.window[method](...args);
+  }
+  workspace.documents.set(id, doc);
+  view.setVisible(false);
   workspace.window.contentView.addChildView(view);
+  contents.setIgnoreMenuShortcuts(kind === 'citation');
   contents.on('page-title-updated', (_event, next) => {
-    const reader = workspace.citations.get(id);
-    if (!reader || !next) return;
-    reader.title = next;
-    if (workspace.activeCitation === id) workspace.window.setTitle(next);
-    publishCitations(workspace);
+    if (!next || next === 'about:blank') return;
+    doc.title = next;
+    if (doc.isVisible()) doc.workspace.window.setTitle(next);
+    publishDocuments(doc.workspace);
   });
   contents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || !(process.platform === 'darwin' ? input.meta : input.control)) return;
     if (input.key.toLowerCase() === 'w' && !input.shift) {
       event.preventDefault();
-      closeCitation(workspace, id);
+      doc.close();
     }
   });
+  contents.once('did-finish-load', () => doc.emit('ready-to-show'));
   contents.once('destroyed', () => {
-    if (isUsableWindow(workspace.window)) closeCitation(workspace, id);
+    removeDocument(doc);
+    doc.emit('closed');
   });
-  selectCitation(workspace, id);
-  return () => closeCitation(workspace, id);
+  return doc;
 }
+
+function openCitation(handle, view, title, restoreMenu) {
+  const doc = createDocument(handle, view, title, 'citation', restoreMenu);
+  doc.focus();
+  return doc.destroy;
+}
+
+function getToolDocuments() {
+  return [...workspaces.values()].flatMap(workspace => [...workspace.documents.values()])
+    .filter(doc => !doc.isDestroyed() && ['project', 'circos', 'database'].includes(doc.kind));
+}
+
 
 function layoutWorkspace(workspaceOrId) {
   const workspace = typeof workspaceOrId === 'string' ? workspaces.get(workspaceOrId) : workspaceOrId;
   if (!workspace || !isUsableWindow(workspace.window)) return;
 
   const contentBounds = getContentBounds(workspace.window);
-  for (const [id, reader] of workspace.citations || []) {
-    const active = id === workspace.activeCitation;
+  for (const [id, reader] of workspace.documents || []) {
+    const active = id === workspace.activeDocumentId;
     reader.view.setVisible(active);
     if (active) reader.view.setBounds(contentBounds);
   }
-  if (workspace.activeCitation) {
+  if (workspace.activeDocumentId) {
     const genome = viewHandles.get(workspace.activeViewId);
     genome?.view.setVisible(false);
-    const reader = workspace.citations.get(workspace.activeCitation);
-    workspace.window.contentView.addChildView(reader.view);
+    const doc = workspace.documents.get(workspace.activeDocumentId);
+    workspace.window.contentView.addChildView(doc.view);
     return;
   }
 
@@ -1679,7 +1797,7 @@ class GenomeViewHandle extends EventEmitter {
       workspace &&
       isUsableWindow(workspace.window) &&
       workspace.window.isVisible() &&
-      !workspace.activeCitation &&
+      !workspace.activeDocumentId &&
       workspace.activeViewId === this.windowId
     );
   }
@@ -1785,7 +1903,7 @@ function createHostWindow(options = {}) {
   const workspace = {
     workspaceId,
     window: hostWindow,
-    citations: new Map(),
+    documents: new Map(),
     viewIds: [],
     activeViewId: null,
     currentDevToolsSplit: null,
@@ -1838,10 +1956,11 @@ function createHostWindow(options = {}) {
     finishChatSplitterDrag(workspace);
     setChatSplitterActive(workspace, false);
   });
-  hostWindow.webContents.on('did-finish-load', () => publishCitations(workspace));
+  hostWindow.webContents.on('did-finish-load', () => publishDocuments(workspace));
   hostWindow.on('focus', () => {
-    if (workspace.activeCitation) {
-      workspace.citations.get(workspace.activeCitation).view.webContents.focus();
+    updateDocumentMenu(workspace);
+    if (workspace.activeDocumentId) {
+      workspace.documents.get(workspace.activeDocumentId).view.webContents.focus();
       return;
     }
     const focused = electronWebContents?.getFocusedWebContents?.();
@@ -1859,10 +1978,10 @@ function createHostWindow(options = {}) {
   });
   hostWindow.on('closed', () => {
     workspace._closingHostWindow = true;
-    for (const { view } of workspace.citations.values()) {
+    for (const { view } of workspace.documents.values()) {
       if (!view.webContents.isDestroyed()) view.webContents.close({ waitForBeforeUnload: false });
     }
-    workspace.citations.clear();
+    workspace.documents.clear();
     clearScheduledLayout(workspace);
     for (const windowId of [...workspace.viewIds]) {
       removeGenomeView(windowId, { destroyWebContents: true });
@@ -1959,7 +2078,7 @@ function addHandleToWorkspace(handle, workspace, { activate = true, replacementW
     handle.view.setBounds(getContentBounds(workspace.window));
   }
 
-  if (source && !source.viewIds.length && isUsableWindow(source.window)) {
+  if (source && !source.viewIds.length && !source.documents.size && isUsableWindow(source.window)) {
     source.window.close();
   }
 }
@@ -1995,7 +2114,7 @@ function createGenomeView({ windowId, sourceHandle = null, activate = true, file
   view.webContents.on('page-title-updated', () => {
     const activeWorkspace = getWorkspaceForHandle(handle);
     if (
-      !activeWorkspace?.activeCitation &&
+      !activeWorkspace?.activeDocumentId &&
       activeWorkspace?.activeViewId === windowId &&
       isUsableWindow(activeWorkspace.window)
     ) {
@@ -2028,10 +2147,12 @@ function activateGenomeView(windowId, options = {}) {
   const workspace = getWorkspaceForHandle(handle);
   if (!workspace || !isUsableWindow(workspace.window)) return null;
 
-  const changed = workspace.activeViewId !== windowId || !!workspace.activeCitation;
-  if (workspace.activeCitation) {
-    workspace.activeCitation = null;
-    publishCitations(workspace);
+  const changed = workspace.activeViewId !== windowId || !!workspace.activeDocumentId;
+  if (workspace.activeDocumentId) {
+    workspace.documents.get(workspace.activeDocumentId).emit('blur');
+    workspace.activeDocumentId = null;
+    updateDocumentMenu(workspace);
+    publishDocuments(workspace);
   }
   workspace.activeViewId = windowId;
   workspace.window.__codexomicsActiveGenomeViewId = windowId;
@@ -2065,6 +2186,10 @@ function selectReplacementView(workspace, preferredWindowId) {
     activateGenomeView(replacementId, { focusHost: false });
   } else {
     workspace.activeViewId = null;
+    if (workspace.documents.size && !workspace._closingHostWindow && isUsableWindow(workspace.window)) {
+      workspace.window.webContents.send('window-tabs-updated', { tabs: [] });
+      selectDocument(workspace, workspace.activeDocumentId || workspace.documents.keys().next().value);
+    }
     workspace.window.__codexomicsActiveGenomeViewId = null;
     layoutWorkspace(workspace);
     notifyHostDevToolsState(workspace);
@@ -2130,7 +2255,7 @@ function removeGenomeView(windowId, options = {}) {
       selectReplacementView(workspace);
     }
 
-    if (!workspace.viewIds.length && !workspace.window.isDestroyed()) {
+    if (!workspace.viewIds.length && !workspace.documents.size && !workspace.window.isDestroyed()) {
       workspace.window.close();
     } else {
       notifyWorkspaceChatViewsChanged(workspace);
@@ -2152,8 +2277,11 @@ function closeGenomeView(windowId) {
 module.exports = {
   getGenomeWindowTitleBarOptions,
   openCitation,
-  selectCitation,
-  closeCitation,
+  createDocument,
+  documentAction,
+  getToolDocuments,
+  selectDocument,
+  closeDocument,
   HOST_BAR_HEIGHT,
   CHAT_DEFAULT_WIDTH,
   CHAT_MIN_WIDTH,

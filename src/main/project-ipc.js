@@ -710,7 +710,7 @@ function registerProjectIpcHandlers(deps) {
         if (!isMainFrameAtFile(event, path.join(__dirname, '..', 'renderer', 'index.html'))) {
           throw new Error('Only a genome window can request Project Manager tools');
         }
-        const existing = BrowserWindow.getAllWindows().find(win => isWindowAtFile(win, 'project-manager.html'));
+        const existing = deps.getProjectManagerWindow?.() || BrowserWindow.getAllWindows().find(win => isWindowAtFile(win, 'project-manager.html'));
         return await dispatchProjectTool(deps, existing, options.parameters, options.deadline);
       }
       if (options.action === 'loadProjectFromFile') {
@@ -1848,7 +1848,7 @@ function registerProjectIpcHandlers(deps) {
                   if (projectInfo && projectInfo.dataFolderPath) {
                     // Send file addition notification to project manager
                     const allWindows = BrowserWindow.getAllWindows();
-                    const projectManagerWindow = allWindows.find(win => isWindowAtFile(win, 'project-manager.html'));
+                    const projectManagerWindow = deps.getProjectManagerWindow?.() || allWindows.find(win => isWindowAtFile(win, 'project-manager.html'));
 
                     if (projectManagerWindow) {
                       const relativePath = path.relative(projectInfo.dataFolderPath, finalOutputPath);
@@ -1913,7 +1913,7 @@ function registerProjectIpcHandlers(deps) {
               if (projectInfo && projectInfo.dataFolderPath) {
                 // Send file addition notification to project manager
                 const allWindows = BrowserWindow.getAllWindows();
-                const projectManagerWindow = allWindows.find(win => isWindowAtFile(win, 'project-manager.html'));
+                const projectManagerWindow = deps.getProjectManagerWindow?.() || allWindows.find(win => isWindowAtFile(win, 'project-manager.html'));
 
                 if (projectManagerWindow) {
                   const relativePath = path.relative(projectInfo.dataFolderPath, finalOutputPath);

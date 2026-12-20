@@ -93,7 +93,10 @@ function registerWorkspaceChatIpcHandlers({
     const hostWindow = BrowserWindow?.fromWebContents?.(sender);
     if (hostWindow) {
       const byHost = workspaceHostManager.getWorkspaceForHost?.(hostWindow);
-      if (byHost) return byHost;
+      if (byHost?.activeViewId) return byHost;
+      const source = hostWindow.__activeDocument?.source;
+      if (source && !source.isDestroyed()) return workspaceHostManager.getWorkspaceForWindowId(source.windowId);
+      if (byHost?.viewIds?.length) return byHost;
     }
 
     const fallbackWin = typeof getCurrentMainWindow === 'function' ? getCurrentMainWindow() : null;
@@ -500,6 +503,9 @@ function registerWorkspaceChatIpcHandlers({
     }
     const visible = typeof payload === 'boolean' ? payload : Boolean(payload?.visible);
     const options = typeof payload === 'object' && payload ? payload : {};
+    if (visible && options.projectId && workspace.activeDocumentId && workspace.activeViewId) {
+      workspaceHostManager.activateGenomeView(workspace.activeViewId);
+    }
     const result = workspaceHostManager.setWorkspaceChatVisible(workspace, visible, options);
     if (result.success && visible && typeof options.projectId === 'string' && options.projectId) {
       const chat = workspace.chatView.webContents;

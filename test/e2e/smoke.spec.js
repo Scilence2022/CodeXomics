@@ -17,15 +17,29 @@ async function verifyAnalysisWindowControls(app, genomeView) {
       ([name, parameters]) => window.genomeBrowser.chatManager.executeToolByName(name, parameters),
       [tool, { action: state, ...(gelWindowId ? { gelWindowId } : {}) }]
     );
-  const gel = genomeView.locator('#gelElectrophoresisModal');
+  async function panel(selector) {
+    let page;
+    await expect.poll(async () => {
+      for (const candidate of app.windows()) {
+        if (candidate.url() !== 'about:blank') continue;
+        if (await candidate.locator(selector).count().catch(() => 0)) {
+          page = candidate;
+          return true;
+        }
+      }
+      return false;
+    }).toBe(true);
+    return page.locator(selector);
+  }
   await app.evaluate(({ BrowserWindow, Menu }) => {
     const tools = Menu.getApplicationMenu().items.find(item => item.label === 'Tools').submenu;
     const item = tools.items.find(entry => entry.label === 'Gel Electrophoresis');
     item.click(item, BrowserWindow.getFocusedWindow(), {});
   });
+  const gel = await panel('#gelElectrophoresisModal');
   await expect(gel.locator('#gelResultsEmpty')).toBeVisible();
   expect(await action('toggle_gel_electrophoresis', 'close')).toMatchObject({ new_state: 'closed' });
-  await expect(gel).toBeHidden();
+  await expect.poll(() => gel.page().isClosed()).toBe(true);
 
   const simulate = parameters =>
     genomeView.evaluate(
@@ -34,13 +48,11 @@ async function verifyAnalysisWindowControls(app, genomeView) {
     );
   const first = await simulate({ fragments: [500, 800, 1100], laneLabel: 'First gel' });
   const second = await simulate({ fragments: [500, 800, 1100], laneLabel: 'Second gel' });
-  const firstGel = genomeView.locator(`[data-gel-window-id="${first.gelWindowId}"]`);
-  const secondGel = genomeView.locator(`[data-gel-window-id="${second.gelWindowId}"]`);
+  const firstGel = await panel(`[data-gel-window-id="${first.gelWindowId}"]`);
+  let secondGel = await panel(`[data-gel-window-id="${second.gelWindowId}"]`);
   await expect(firstGel.getByText('First gel', { exact: true })).toBeVisible();
   await expect(secondGel.getByText('Second gel', { exact: true })).toBeVisible();
-  const firstBox = await firstGel.locator('.modal-content').boundingBox();
-  const secondBox = await secondGel.locator('.modal-content').boundingBox();
-  expect(secondBox.y).toBeGreaterThan(firstBox.y);
+  expect(firstGel.page()).not.toBe(secondGel.page());
 
   await expect(simulate({ gelWindowId: first.gelWindowId, gelPercentage: 2 })).resolves.toMatchObject({
     gelWindowId: first.gelWindowId,
@@ -49,7 +61,7 @@ async function verifyAnalysisWindowControls(app, genomeView) {
   await expect(firstGel.getByText('2%', { exact: true })).toBeVisible();
   await expect(secondGel.getByText('1%', { exact: true })).toBeVisible();
   await action('toggle_gel_electrophoresis', 'close', first.gelWindowId);
-  await expect(firstGel).toBeHidden();
+  await expect.poll(() => firstGel.page().isClosed()).toBe(true);
   await expect(secondGel).toBeVisible();
 
   const followUp = await genomeView.evaluate(async ({ gelWindowId }) => {
@@ -75,7 +87,9 @@ async function verifyAnalysisWindowControls(app, genomeView) {
   expect(followUp.validation.valid).toBe(true);
 
   await action('toggle_gel_electrophoresis', 'close');
+  await expect.poll(() => secondGel.page().isClosed()).toBe(true);
   expect(await action('toggle_gel_electrophoresis', 'open')).toMatchObject({ new_state: 'open' });
+  secondGel = await panel(`[data-gel-window-id="${second.gelWindowId}"]`);
   await expect(secondGel.getByText('Second gel', { exact: true })).toBeVisible();
   await action('toggle_gel_electrophoresis', 'close');
 
@@ -84,10 +98,10 @@ async function verifyAnalysisWindowControls(app, genomeView) {
     ['toggle_restriction_enzyme_browser', '#enzymeBrowserModal'],
   ]) {
     expect(await action(tool, 'open')).toMatchObject({ new_state: 'open' });
-    await expect(genomeView.locator(dialog)).toBeVisible();
-    await expect(genomeView.locator(`${dialog}.floating-tool-window:not(:modal)`)).toBeVisible();
+    const browser = await panel(dialog);
+    await expect(browser).toBeVisible();
+    await expect(browser.page().locator(`${dialog}.floating-tool-window:not(:modal)`)).toBeVisible();
     if (tool === 'toggle_restriction_enzyme_browser') {
-      const browser = genomeView.locator(dialog);
       const search = browser.getByRole('searchbox');
       const set = browser.getByRole('combobox', { name: 'Enzyme set' });
       const rows = browser.getByRole('radio');
@@ -112,10 +126,10 @@ async function verifyAnalysisWindowControls(app, genomeView) {
       await expect(browser.locator('[data-field="source"]')).toContainText('REBASE ID');
     }
     expect(await action(tool, 'close')).toMatchObject({ new_state: 'closed' });
-    await expect(genomeView.locator(dialog)).toBeHidden();
+    await expect.poll(() => browser.page().isClosed()).toBe(true);
   }
 
-  const plotterCount = () => app.windows().filter(page => page.url().endsWith('/circos-plotter.html')).length;
+  const plotterCount = () => app.windows().filter(page => new URL(page.url()).pathname.endsWith('/circos-plotter.html')).length;
   const plotSettings = (name, input = {}) =>
     genomeView.evaluate(
       ([tool, params]) => window.genomeBrowser.chatManager.executeToolByName(tool, params),
@@ -161,8 +175,17 @@ async function verifyAnalysisWindowControls(app, genomeView) {
   const changed = await plotSettings('set_circular_genome_settings', { ...patch, geneTracks: [gene] });
   expect(changed).toMatchObject({ success: true, source: 'genome', computedWindowSize: 2000, settings: patch });
   expect(changed.settings.geneTracks).toContainEqual(gene);
-  const plot = app.windows().find(page => page.url().endsWith('/circos-plotter.html'));
+  const plot = app.windows().find(page => new URL(page.url()).pathname.endsWith('/circos-plotter.html'));
   await expect(plot.locator('svg.circos-view')).toBeVisible();
+  const host = app.windows().find(page => page.url().endsWith('/workspace-host.html'));
+  const plotTab = host.locator('.workspace-tab:has(.fa-circle-notch)');
+  await expect(plotTab).toHaveClass(/active/);
+  await plotTab.locator('.workspace-tab-detach').click();
+  await expect.poll(() => app.windows().filter(page => page.url().endsWith('/workspace-host.html')).length).toBe(2);
+  const detached = app.windows().find(page => page !== host && page.url().endsWith('/workspace-host.html'));
+  await detached.locator('.workspace-tab-detach').click();
+  await expect(plotTab).toHaveClass(/active/);
+  await expect.poll(() => detached.isClosed()).toBe(true);
   await expect(plot.locator('#radiusSlider')).toHaveValue('310');
   await expect(plot.locator('#track-tRNA')).not.toBeChecked();
   await expect(plot.locator('#trackColorPicker-tRNA')).toHaveValue(gene.color);

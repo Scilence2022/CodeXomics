@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, dialog, BrowserWindow } = require('electron');
+const { app, dialog } = require('electron');
 const { rememberApprovedDialogPaths } = require('../security-utils');
 
 function buildProjectManagerMenuTemplate(projectManagerWindow, deps, buildRecentProjectsSubmenu) {
@@ -20,7 +20,7 @@ function buildProjectManagerMenuTemplate(projectManagerWindow, deps, buildRecent
           label: 'Open Project...',
           accelerator: 'CmdOrCtrl+O',
           click: async () => {
-            const result = await dialog.showOpenDialog(projectManagerWindow, {
+            const result = await dialog.showOpenDialog(projectManagerWindow.getNativeWindow?.() || projectManagerWindow, {
               properties: ['openFile'],
               filters: [
                 { name: 'CodeXomics Project Files', extensions: ['GAI', 'prj.GAI'] },
@@ -79,7 +79,7 @@ function buildProjectManagerMenuTemplate(projectManagerWindow, deps, buildRecent
           label: 'Import Files...',
           accelerator: 'CmdOrCtrl+I',
           click: async () => {
-            const result = await dialog.showOpenDialog(projectManagerWindow, {
+            const result = await dialog.showOpenDialog(projectManagerWindow.getNativeWindow?.() || projectManagerWindow, {
               properties: ['openFile', 'multiSelections'],
               filters: [
                 {
@@ -119,7 +119,7 @@ function buildProjectManagerMenuTemplate(projectManagerWindow, deps, buildRecent
         {
           label: 'Import Project...',
           click: async () => {
-            const result = await dialog.showOpenDialog(projectManagerWindow, {
+            const result = await dialog.showOpenDialog(projectManagerWindow.getNativeWindow?.() || projectManagerWindow, {
               properties: ['openFile'],
               filters: [
                 { name: 'Project Files', extensions: ['prj.GAI', 'xml', 'json', 'genomeproj'] },
@@ -577,7 +577,7 @@ function buildProjectManagerMenuTemplate(projectManagerWindow, deps, buildRecent
           label: 'Close',
           accelerator: 'CmdOrCtrl+W',
           click: () => {
-            const focusedWindow = BrowserWindow.getFocusedWindow();
+            const focusedWindow = projectManagerWindow;
             if (focusedWindow) {
               focusedWindow.close();
             }

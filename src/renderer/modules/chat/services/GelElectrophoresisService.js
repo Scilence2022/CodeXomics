@@ -400,11 +400,13 @@ class GelElectrophoresisService {
     this._setGelModalCollapsed(modal, false);
     modal.classList.add('show');
     this._ensureDraggableResizable(modal);
+    if (window.openWorkspacePanel?.(modal, 'gel')) return;
     window.modalDragManager?.raiseFloatingWindow(modal);
     this._fitGelWindow(modal);
   }
 
   _hideGelModal(modal) {
+    window.closeWorkspacePanel?.(modal);
     modal.classList.remove('show', 'is-front');
   }
 
@@ -429,6 +431,7 @@ class GelElectrophoresisService {
     this._openGelModal(modal);
 
     // Offset newly opened windows so the preceding window's title stays reachable.
+    if (modal.ownerDocument !== document) return;
     if (isNew && [...this.gelWindows.values()].some(({ modal: other }) => other.classList.contains('show'))) {
       const content = modal.querySelector('.modal-content');
       const { left, top } = content.getBoundingClientRect();

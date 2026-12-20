@@ -19,7 +19,7 @@ function buildCircosPlotterMenuTemplate(circosWindow) {
         action('Export SVG…', 'export-svg'),
         action('Export PNG…', 'export-png'),
         { type: 'separator' },
-        { role: 'close' },
+        { label: 'Close', accelerator: 'CmdOrCtrl+W', click: () => circosWindow.close() },
       ],
     },
     {

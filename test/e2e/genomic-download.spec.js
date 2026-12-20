@@ -47,7 +47,7 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
       let page;
       await expect
         .poll(() => {
-          page = app.windows().find(candidate => candidate.url().endsWith(`/${filename}`));
+          page = app.windows().find(candidate => new URL(candidate.url()).pathname.endsWith(`/${filename}`));
           return Boolean(page);
         })
         .toBe(true);
@@ -62,10 +62,12 @@ require(${JSON.stringify(path.join(APP_ROOT, 'src/main.js'))});
     const manager = await findWindow('project-manager.html');
     await manager.waitForLoadState('domcontentloaded');
 
+    const host = await findWindow('workspace-host.html');
+    await host.locator('.workspace-tab:has(.fa-folder-open)').click();
     await app.evaluate(({ BrowserWindow }) => {
       const managerWindow = BrowserWindow.getAllWindows().find(window =>
-        window.webContents.getURL().endsWith('/project-manager.html')
-      );
+        window.__activeDocument?.kind === 'project'
+      ).__activeDocument;
       const menu = globalThis.projectMenuForSmoke(managerWindow);
       const group = menu.items.find(item => item.label.includes('Download'));
       const item = group.submenu.items.find(entry => entry.label === 'NCBI Databases');
