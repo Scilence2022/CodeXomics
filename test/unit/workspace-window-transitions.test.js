@@ -67,6 +67,14 @@ function createWorkspace(screen) {
     contentView = { addChildView: vi.fn(), removeChildView: vi.fn() };
     setBounds = vi.fn();
     setTitle = vi.fn();
+    setPosition = vi.fn();
+    setIgnoreMouseEvents = vi.fn();
+    getContentBounds() {
+      return this.bounds;
+    }
+    showInactive() {
+      this.visible = true;
+    }
     bounds = { x: 0, y: 0, width: 1400, height: 900 };
 
     constructor() {
@@ -269,6 +277,41 @@ describe('Genome workspace window transitions', () => {
       expect(tabs.detachWindowTab(next.windowId)).toMatchObject({ detached: true });
       expect(next.getNativeWindow()).not.toBe(host);
     }
+  });
+
+  it.each(['release', 'merge', 'cancel', 'destroy'])('tears off while held and stops following on %s', async action => {
+    vi.useFakeTimers();
+    const point = { x: 250, y: 20 };
+    const { add, invoke } = createWorkspace({
+      getCursorScreenPoint: () => point,
+      getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 2000, height: 1400 } }),
+    });
+    const first = add('first');
+    const dragged = add('dragged', first);
+    const source = first.getNativeWindow();
+    const id = randomUUID();
+    await invoke(source, 'drag-start', 'dragged', id, { x: 100, y: 20 });
+    point.y = 54;
+    await vi.advanceTimersByTimeAsync(32);
+    expect(dragged.getNativeWindow()).toBe(source);
+    point.y = 55;
+    await vi.advanceTimersByTimeAsync(16);
+    const floating = dragged.getNativeWindow();
+    expect(floating).not.toBe(source);
+    expect(floating.isVisible()).toBe(true);
+    expect(floating.setIgnoreMouseEvents).toHaveBeenCalledWith(true);
+    point.x = 510;
+    point.y = 240;
+    await vi.advanceTimersByTimeAsync(16);
+    expect(floating.setPosition).toHaveBeenLastCalledWith(410, 220, false);
+    if (action === 'merge') await invoke(source, 'attach-to-window', 'dragged', 0, id);
+    if (action === 'destroy') source.webContents.close();
+    else await invoke(source, 'drag-end', id, action === 'cancel');
+    expect(floating.setIgnoreMouseEvents).toHaveBeenLastCalledWith(false);
+    expect(dragged.getNativeWindow()).toBe(['merge', 'cancel'].includes(action) ? source : floating);
+    point.x += 100;
+    await vi.advanceTimersByTimeAsync(64);
+    expect(floating.setPosition).toHaveBeenCalledTimes(2);
   });
 
   it('resolves dragend before a cross-window drop and allows a second drag of the same tab right away', async () => {
