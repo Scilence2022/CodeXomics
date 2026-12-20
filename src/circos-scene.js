@@ -231,11 +231,18 @@ window.CircosScene = (() => {
 
     const groups = multiTrackManager.groupGenesByType(data.genes);
     let radius = outer + 5;
-    if (plotter.showGenes) {
-      for (const [type, config] of Object.entries(multiTrackManager.geneTracks)) {
-        const genes = groups.get(type) || [];
+    const signals = {
+      gc_content: ['GC content', plotter.showGCContent],
+      gc_skew: ['GC skew', plotter.showGCSkew],
+      wig: [plotter.wigName || data.metadata.wigName || 'WIG', plotter.showWigData],
+    };
+    for (const key of multiTrackManager.trackOrder) {
+      const config = multiTrackManager.geneTracks[key];
+      if (config) {
+        if (!plotter.showGenes) continue;
+        const genes = groups.get(key) || [];
         if (!config.enabled || !genes.length) continue;
-        const lanes = type === 'protein_coding' && genes.length > 2000 ? multiTrackManager.cdsDensityTracks : 1;
+        const lanes = key === 'protein_coding' && genes.length > 2000 ? multiTrackManager.cdsDensityTracks : 1;
         const laneEnds = new Map();
         for (const gene of genes) {
           const chr = chromosomes.get(gene.chromosome);
@@ -273,14 +280,10 @@ window.CircosScene = (() => {
         legend.push({ label: config.name, color: config.color });
         radius += lanes * (plotter.geneHeight + 2) + 3;
         extent = Math.max(extent, radius);
+        continue;
       }
-    }
 
-    for (const [key, label, visible] of [
-      ['gc_content', 'GC content', plotter.showGCContent],
-      ['gc_skew', 'GC skew', plotter.showGCSkew],
-      ['wig', plotter.wigName || data.metadata.wigName || 'WIG', plotter.showWigData],
-    ]) {
+      const [label, visible] = signals[key];
       if (!visible) continue;
       const points =
         key === 'wig' && plotter.source === 'genome' && plotter.wigName !== plotter.renderedWigName

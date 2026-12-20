@@ -124,7 +124,11 @@ describe('Circos shared layout', () => {
     const data = CircosData.normalize({ chromosomes, tracks });
     return scope.CircosScene.layout({
       data,
-      multiTrackManager: { groupGenesByType: () => new Map() },
+      multiTrackManager: {
+        trackOrder: ['gc_content', 'gc_skew'],
+        geneTracks: {},
+        groupGenesByType: () => new Map(),
+      },
       trackData: data.tracks,
       getCurrentTheme: () => ({ chromosomes: ['blue'], ticks: 'gray', tracks: { baseline: 'silver' } }),
       getTrackColor: key => key,
@@ -182,6 +186,7 @@ describe('Circos shared layout', () => {
     const plotter = {
       data,
       multiTrackManager: {
+        trackOrder: ['protein_coding'],
         geneTracks: { protein_coding: { enabled: true, name: 'Protein coding', color: '#008800' } },
         groupGenesByType: genes => new Map([['protein_coding', genes]]),
       },

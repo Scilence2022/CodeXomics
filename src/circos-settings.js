@@ -117,7 +117,7 @@ window.CircosSettings = class CircosSettings {
 
   validate(params) {
     const p = this.plot;
-    const extra = ['reset', 'zoom', 'wigName', 'geneTracks', 'trackColors', 'chromosomeColors'];
+    const extra = ['reset', 'zoom', 'wigName', 'trackOrder', 'geneTracks', 'trackColors', 'chromosomeColors'];
     this.checkKeys(params, [...this.inputs.keys(), ...extra], 'plot');
     if (!params.reset && !Object.keys(params).some(key => key !== 'reset')) {
       throw new Error('Provide a setting or reset: true.');
@@ -135,6 +135,9 @@ window.CircosSettings = class CircosSettings {
     }
     if ('wigName' in params && !p.wigNames?.includes(params.wigName)) {
       throw new Error('Unknown WIG track. Check available.wigNames.');
+    }
+    if ('trackOrder' in params && !p.multiTrackManager.isValidOrder(params.trackOrder)) {
+      throw new Error('trackOrder must contain each track exactly once, from inner to outer.');
     }
     if ('trackColors' in params) {
       this.checkKeys(params.trackColors, Object.keys(p.trackColors), 'trackColors');

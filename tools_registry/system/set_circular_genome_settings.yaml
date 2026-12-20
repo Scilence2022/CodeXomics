@@ -68,6 +68,13 @@ parameters:
     showGenes: { type: boolean }
     geneHeight: { type: integer, minimum: 3, maximum: 20, description: 'Gene track height in px.' }
     cdsDensityTracks: { type: integer, minimum: 1, maximum: 5, description: 'Lanes for dense protein-coding tracks.' }
+    trackOrder:
+      type: array
+      description: 'All tracks from inner to outer, including hidden tracks. Use each name exactly once.'
+      minItems: 10
+      maxItems: 10
+      uniqueItems: true
+      items: { type: string, enum: [gc_content, gc_skew, protein_coding, non_coding, tRNA, rRNA, regulatory, pseudogene, other, wig] }
     geneTracks:
       type: array
       description: 'Per-track changes. Set enabled, color or both. showGenes controls the whole group.'
