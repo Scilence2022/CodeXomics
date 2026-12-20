@@ -130,7 +130,8 @@ const PRIMER_TOOL_SCHEMAS = {
         },
         maxProductSize: {
           type: 'number',
-          description: 'Maximum PCR product size (default: full target sequence length).',
+          description:
+            'Maximum PCR product size (default: full target sequence length). Omit for full-gene amplification; set only when you specifically want a shorter internal amplicon or an explicit upper bound.',
           minimum: 1,
         },
         minGcContent: {
