@@ -1,4 +1,4 @@
-# CodeXomics AI Agent Rules - v0.723.0
+# CodeXomics AI Agent Rules - v0.800.0
 
 This file is the operational contract for AI coding assistants working in the CodeXomics repository. For architectural background and project memory, read `Memory.md`.
 
@@ -15,9 +15,9 @@ This file is the operational contract for AI coding assistants working in the Co
 
 Versioned documentation must agree on all of the following:
 
-- Semantic application version: `0.723.0` in `package.json`, `src/version.js`, `CHANGELOG.md`, and current release notes.
-- Display version: `v0.723` where the compact in-app label is being described.
-- Documentation release label: `v0.723.0` in `mkdocs.yml` and the public documentation release selector.
+- Semantic application version: `0.800.0` in `package.json`, `src/version.js`, `CHANGELOG.md`, and current release notes.
+- Display version: `v0.800` where the compact in-app label is being described.
+- Documentation release label: `v0.800.0` in `mkdocs.yml` and the public documentation release selector.
 - Public version markers in `docs/index.md`, `docs/zh/index.md`, and both pages under `docs/landing/`.
 - Runtime baseline: Electron `43.8.7`, Node.js 22.12+ and npm 10+ for installs and builds, with Node.js 20 and 22 exercised by the standalone tests.
 

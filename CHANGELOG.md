@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.800.0] - 2026-12-20
+
 ### Added
 
 - Add the `codexomics` command line, a third way to run CodeXomics tools next to ChatBox and the MCP server. It works whenever the app is open, with no MCP server or key: the app listens on a local socket in `~/.codexomics` that only your account can use. Commands: `status`, `windows`, `tools list`, `tools describe`, `call <tool>` and `chat <prompt>` (with progress). `--json` prints one envelope with stable error codes and exit statuses, `--param key=value` is coerced and checked against the tool's schema before anything runs, and a timeout or Ctrl-C stops the work in the app. While a ChatBox turn runs, the CLI may read a genome but not change it (`BUSY`, exit 7). `--url` sends the same commands to an MCP server instead. See [Command-Line Interface](docs/user-guides/CLI.md).

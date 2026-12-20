@@ -4,7 +4,7 @@
 
 _Talk to your genome — AI agents drive the view and run the analysis._
 
-[![Version](https://img.shields.io/badge/version-0.723.0-blue.svg)](https://github.com/Scilence2022/CodeXomics/releases)
+[![Version](https://img.shields.io/badge/version-0.800.0-blue.svg)](https://github.com/Scilence2022/CodeXomics/releases)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/Scilence2022/CodeXomics/blob/main/LICENSE)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey.svg)](https://github.com/Scilence2022/CodeXomics/releases)
 
@@ -12,7 +12,7 @@ _Talk to your genome — AI agents drive the view and run the analysis._
 
 CodeXomics is an AI-native genome browser — a cross-platform Electron workspace where conversational AI agents drive the visualization and run real biological analyses, with plugin development, benchmark testing, and Model Context Protocol (MCP) integration.
 
-This site documents the current source, version `0.723.0` (`v0.723` display). See [GitHub Releases](https://github.com/Scilence2022/CodeXomics/releases) for available installers and the [changelog](https://github.com/Scilence2022/CodeXomics/blob/main/CHANGELOG.md#unreleased) for changes since the release tag.
+This site documents the current source, version `0.800.0` (`v0.800` display). See [GitHub Releases](https://github.com/Scilence2022/CodeXomics/releases) for available installers and the [changelog](https://github.com/Scilence2022/CodeXomics/blob/main/CHANGELOG.md#unreleased) for changes since the release tag.
 
 <div class="grid cards" markdown>
 
@@ -142,7 +142,7 @@ Designed primers rendered directly on the sequence view.
 | Architecture         | [Multi-Agent System](architecture/CodeXomics_Multi_Agent_System_Technical_Specification.md) |
 | BLAST                | [BLAST Guide](reference/BLAST_GUIDE.md)                                                     |
 | Benchmarks           | [Benchmark Methods](reference/BENCHMARK_METHODS.md)                                         |
-| Current release      | [v0.723.0 Release Notes](release-notes/RELEASE_NOTES_v0.723.md)                             |
+| Current release      | [v0.800.0 Release Notes](release-notes/RELEASE_NOTES_v0.800.md)                             |
 
 ## Repository Links
 

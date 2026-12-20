@@ -66,7 +66,7 @@ The macOS build path uses the DMG background generation scripts before packaging
 Create release notes under `docs/release-notes/` with a filename that includes the version, for example:
 
 ```text
-RELEASE_NOTES_v0.723.md
+RELEASE_NOTES_v0.800.md
 ```
 
 Recommended sections:
@@ -84,8 +84,8 @@ Recommended sections:
 Tag the merged release commit with the full semantic version prefixed by `v`.
 
 ```bash
-git tag -a v0.723.0 -m "Release v0.723.0"
-git push origin v0.723.0
+git tag -a v0.800.0 -m "Release v0.800.0"
+git push origin v0.800.0
 ```
 
 ## GitHub Release
