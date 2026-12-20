@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
 
-function createWorkspace() {
+function createWorkspace(screen) {
   const windows = new Set();
   const handlers = new Map();
   let focusedWindow;
@@ -115,6 +115,7 @@ function createWorkspace() {
   }
 
   const electron = {
+    screen,
     BrowserWindow,
     View,
     WebContentsView,
@@ -320,6 +321,50 @@ describe('Genome workspace window transitions', () => {
     expect(second.getNativeWindow()).toBe(host);
     expect(second.view.visible).toBe(true);
     expect(tabs.getSnapshotForWindow('first').group.activeWindowId).toBe('second');
+  });
+
+  it('collects interleaved windows in strip order and appends unindexed merges', () => {
+    const { tabs, add } = createWorkspace();
+    add('anchor');
+    const source = add('a');
+    add('other');
+    add('b', source);
+    tabs.reorderWindowTab('b', 0);
+    expect(tabs.attachAllWindowsToGroup('anchor').tabs.map(tab => tab.windowId)).toEqual(['anchor', 'b', 'a', 'other']);
+    add('last');
+    expect(tabs.attachWindowTabToWindow('last', 'anchor').tabs.at(-1).windowId).toBe('last');
+  });
+
+  it('fits a detached window to a smaller display left of the primary monitor', () => {
+    const workArea = { x: -1024, y: 24, width: 1024, height: 720 };
+    const { tabs, add } = createWorkspace({ getDisplayNearestPoint: () => ({ workArea }) });
+    const view = add('second', add('first'));
+    tabs.detachWindowTab('second', null, { screenPoint: { x: -10, y: 700 } });
+    expect(view.getNativeWindow().setBounds).toHaveBeenCalledWith(workArea, false);
+  });
+
+  it.each([0, 1])('rolls back a failed native drop at view %i and suppresses dragend tear-off', async index => {
+    const { tabs, add, invoke } = createWorkspace();
+    const dragged = add('dragged', add('first'));
+    const source = dragged.getNativeWindow();
+    const target = add('target').getNativeWindow();
+    const id = randomUUID();
+    expect(source.contentView.removeChildView).not.toHaveBeenCalled();
+    if (index) target.contentView.addChildView.mockImplementationOnce(() => {});
+    target.contentView.addChildView.mockImplementationOnce(() => {
+      throw new Error('Cannot add view');
+    });
+    expect(await invoke(target, 'attach-to-window', 'dragged', 0, id)).toEqual({
+      success: false,
+      error: 'Cannot add view',
+    });
+    expect(await invoke(source, 'detach-at', 'dragged', { x: 300, y: 300 }, id)).toMatchObject({ detached: false });
+    if (index) expect(target.contentView.removeChildView).toHaveBeenCalledWith(dragged.view);
+    expect(source.contentView.addChildView.mock.calls.slice(-1 - index)[0][0]).toBe(dragged.view);
+    expect(dragged.view.visible).toBe(true);
+    expect(dragged.getNativeWindow()).toBe(source);
+    expect(tabs.getSnapshotForWindow('target').tabs).toHaveLength(1);
+    expect(tabs.getSnapshotForWindow('first').group.activeWindowId).toBe('dragged');
   });
 
   it('keeps tab membership intact when moving a view fails', () => {

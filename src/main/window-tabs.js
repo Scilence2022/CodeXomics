@@ -1,6 +1,6 @@
 'use strict';
 
-const { BrowserWindow, ipcMain } = require('electron');
+const { BrowserWindow, ipcMain, screen } = require('electron');
 const workspaceHostManager = require('./workspace-host-manager');
 
 let windowRegistry;
@@ -12,7 +12,7 @@ let setCurrentActiveWindow;
 
 const tabGroups = new Map(); // groupId -> { groupId, windowIds: string[], activeWindowId: string }
 const windowToGroup = new Map(); // windowId -> groupId
-const acceptedTabDrops = new Set();
+const handledTabDrops = new Map();
 const DRAG_DROP_SETTLE_MS = 120;
 const DRAG_DROP_RETENTION_MS = 10000;
 let groupCounter = 0;
@@ -264,6 +264,7 @@ function moveWindowToFront(win) {
 }
 
 function normalizeTargetIndex(targetIndex, length) {
+  if (targetIndex == null) return length;
   const parsedIndex = Number(targetIndex);
   if (!Number.isFinite(parsedIndex)) return length;
   return Math.max(0, Math.min(length, Math.trunc(parsedIndex)));
@@ -522,19 +523,31 @@ function getDetachedBounds(baseBounds, options = {}) {
     return options.bounds;
   }
 
-  const point = options.screenPoint || null;
-  if (point && Number.isFinite(point.x) && Number.isFinite(point.y)) {
-    const width = baseBounds?.width || 1400;
-    const height = baseBounds?.height || 900;
-    return {
-      x: Math.round(point.x - Math.min(180, width * 0.25)),
-      y: Math.round(point.y - 18),
-      width,
-      height,
-    };
-  }
+  const point = options.screenPoint;
+  const atCursor = Number.isFinite(point?.x) && Number.isFinite(point?.y);
+  const bounds = atCursor
+    ? {
+        x: Math.round(point.x - Math.min(180, (baseBounds?.width || 1400) * 0.25)),
+        y: Math.round(point.y - 18),
+        width: baseBounds?.width || 1400,
+        height: baseBounds?.height || 900,
+      }
+    : offsetBounds(baseBounds);
+  if (!bounds || !screen) return bounds;
 
-  return offsetBounds(baseBounds);
+  // Use the destination display's work area, including negative monitor origins.
+  const display = atCursor
+    ? screen.getDisplayNearestPoint({ x: Math.round(point.x), y: Math.round(point.y) })
+    : screen.getDisplayMatching(baseBounds);
+  const area = display.workArea;
+  const width = Math.min(bounds.width, area.width);
+  const height = Math.min(bounds.height, area.height);
+  return {
+    x: Math.max(area.x, Math.min(bounds.x, area.x + area.width - width)),
+    y: Math.max(area.y, Math.min(bounds.y, area.y + area.height - height)),
+    width,
+    height,
+  };
 }
 
 function detachWindowTab(targetWindowId, senderWindowId = null, options = {}) {
@@ -623,17 +636,16 @@ function attachWindowTabToWindow(targetWindowId, anchorWindowId, targetIndex = n
 function dropWindowTab(targetWindowId, anchorWindowId, targetIndex, dragId) {
   const dragKey = getTabDragKey(targetWindowId, dragId);
   if (!dragKey || !anchorWindowId) return { success: false, error: 'Invalid window tab drop' };
-  if (acceptedTabDrops.has(dragKey)) return { success: true, windowId: targetWindowId };
+  if (handledTabDrops.has(dragKey)) return handledTabDrops.get(dragKey);
 
   const groupId = windowToGroup.get(anchorWindowId);
   const result =
     groupId && groupId === windowToGroup.get(targetWindowId)
       ? reorderWindowTab(targetWindowId, targetIndex, anchorWindowId)
       : attachWindowTabToWindow(targetWindowId, anchorWindowId, targetIndex);
-  if (result.success) {
-    acceptedTabDrops.add(dragKey);
-    setTimeout(() => acceptedTabDrops.delete(dragKey), DRAG_DROP_RETENTION_MS).unref?.();
-  }
+  // A rejected drop must not turn into an unrelated tear-off on dragend.
+  handledTabDrops.set(dragKey, result.success ? { success: true, windowId: targetWindowId } : result);
+  setTimeout(() => handledTabDrops.delete(dragKey), DRAG_DROP_RETENTION_MS).unref?.();
   return result;
 }
 
@@ -692,9 +704,16 @@ function attachAllWindowsToGroup(anchorWindowId) {
 
   const anchorGroup = getOrCreateGroupForWindow(anchorWindowId);
   const anchorWindow = getBrowserWindow(anchorWindowId);
-  const otherWindowIds = Array.from(windowRegistry.keys()).filter(
-    windowId => !anchorGroup.windowIds.includes(windowId) && isValidGenomeWindow(windowId)
-  );
+  // Preserve each source strip's order even when registry creation order interleaves hosts.
+  const otherWindowIds = [];
+  const visited = new Set([anchorGroup.groupId]);
+  for (const id of windowRegistry.keys()) {
+    if (visited.has(windowToGroup.get(id))) continue;
+    const source = getOrCreateGroupForWindow(id);
+    if (!source) continue;
+    visited.add(source.groupId);
+    otherWindowIds.push(...source.windowIds);
+  }
 
   if (!otherWindowIds.length && anchorGroup.activeWindowId === anchorWindowId && anchorWindow.isFocused()) {
     return {
@@ -774,10 +793,10 @@ function registerWindowTabIpcHandlers() {
     if (dragKey) {
       // Source dragend and destination drop travel through separate renderers.
       // Give a cross-window drop time to arrive before treating "none" as a tear-off.
-      if (!acceptedTabDrops.has(dragKey)) {
+      if (!handledTabDrops.has(dragKey)) {
         await new Promise(resolve => setTimeout(resolve, DRAG_DROP_SETTLE_MS));
       }
-      if (acceptedTabDrops.has(dragKey) || windowToGroup.get(windowId) !== groupId) {
+      if (handledTabDrops.has(dragKey) || windowToGroup.get(windowId) !== groupId) {
         return { success: true, windowId, detached: false };
       }
     }

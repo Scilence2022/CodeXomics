@@ -383,7 +383,7 @@ describe('workspace title bar shortcut handling', () => {
 });
 
 describe('workspace title bar shortcut hints', () => {
-  it('renders platform shortcuts in the hover hints and updates the red error count badge', async () => {
+  async function loadTitlebar() {
     const { JSDOM } = require('jsdom');
     const htmlPath = path.resolve(process.cwd(), 'src/renderer/workspace-host.html');
     const html = fs.readFileSync(htmlPath, 'utf8');
@@ -409,6 +409,44 @@ describe('workspace title bar shortcut hints', () => {
     win.eval(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
     await new Promise(resolve => setTimeout(resolve, 0));
 
+    return { win, ipcListeners, dom };
+  }
+
+  it('places collect immediately before ChatBox and avoids tearing off cancelled drags', async () => {
+    const { win } = await loadTitlebar();
+    const collect = win.document.getElementById('attachAllButton');
+    expect(collect.nextElementSibling.id).toBe('workspaceChatToggleButton');
+    expect(collect.querySelector('.fas.fa-window-restore')).toBeTruthy();
+    win.electronAPI.attachAllGenomeWindows = vi.fn();
+    collect.click();
+    expect(win.electronAPI.attachAllGenomeWindows).toHaveBeenCalledOnce();
+
+    const render = win.electronAPI.onWindowTabsUpdated.mock.calls[0][0];
+    render({}, { tabs: [{ windowId: 'a', isActive: true }, { windowId: 'b' }] });
+    const tab = win.document.querySelector('.workspace-tab');
+    const bar = win.document.querySelector('.workspace-titlebar');
+    bar.getBoundingClientRect = () => ({ left: 0, right: 1000, top: 0, bottom: 38 });
+    const detach = vi.fn().mockResolvedValue({});
+    win.electronAPI.detachWindowTabAt = detach;
+    const drag = (type, y) => {
+      const event = new win.MouseEvent(type, { bubbles: true, clientX: 500, clientY: y, screenX: 500, screenY: y });
+      event.dataTransfer = { setData: vi.fn(), dropEffect: 'none' };
+      tab.dispatchEvent(event);
+    };
+    drag('dragstart', 20);
+    drag('dragend', 40);
+    drag('dragstart', 20);
+    win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape' }));
+    drag('dragend', 300);
+    expect(detach).not.toHaveBeenCalled();
+    drag('dragstart', 20);
+    drag('dragend', 300);
+    expect(detach).toHaveBeenCalledWith('a', { x: 500, y: 300 }, expect.any(String));
+    win.close();
+  });
+
+  it('renders platform shortcuts in the hover hints and updates the red error count badge', async () => {
+    const { win, ipcListeners, dom } = await loadTitlebar();
     const hover = (win, button) => button.dispatchEvent(new win.Event('pointerover', { bubbles: true }));
     const hint = win.document.getElementById('workspaceHint');
     const devToolsButton = win.document.getElementById('workspaceDevToolsToggleButton');
