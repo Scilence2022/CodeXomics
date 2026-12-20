@@ -192,6 +192,36 @@ describe('Genome workspace window transitions', () => {
     expect(workspace.documents.size).toBe(0);
   });
 
+  it('preserves mixed tab positions when moving in either direction and closing a genome', async () => {
+    const { add, hosts, WebContentsView, invoke, tabs } = createWorkspace();
+    const first = add('first');
+    const second = add('second', first);
+    const host = first.getNativeWindow();
+    const workspace = hosts.getWorkspaceForHost(host);
+    for (const [id, kind] of [[51, 'project'], [52, 'citation']]) {
+      const view = new WebContentsView();
+      Object.assign(view.webContents, { id, setIgnoreMenuShortcuts: vi.fn() });
+      hosts.createDocument(first, view, kind, kind).focus();
+    }
+    const positions = () => host.webContents.send.mock.calls
+      .filter(([channel]) => channel === 'document-tabs-updated').at(-1)[1].map(tab => tab.index);
+    const drop = (id, index) => {
+      const dragId = randomUUID();
+      hosts.documentAction(workspace, 'drag', id, dragId);
+      expect(hosts.documentAction(workspace, 'drop', id, { dragId, index })).toBe(true);
+    };
+    drop(51, 0);
+    drop(52, 2);
+    expect(positions()).toEqual([0, 2]);
+    await invoke(host, 'attach-to-window', 'second', 1, randomUUID());
+    expect(tabs.getSnapshotForWindow('first').tabs.map(tab => tab.windowId)).toEqual(['second', 'first']);
+    expect(positions()).toEqual([0, 3]);
+    drop(51, 3);
+    expect(positions()).toEqual([3, 2]);
+    second.close();
+    expect(positions()).toEqual([2, 1]);
+  });
+
   it('moves the live reader only for its own drag and returns to its original workspace', () => {
     const { add, hosts, WebContentsView } = createWorkspace();
     const source = add('source');
@@ -204,8 +234,9 @@ describe('Genome workspace window transitions', () => {
     const doc = original.documents.get(51);
     hosts.documentAction(original, 'drag', 51, 'drag-1');
     expect(hosts.documentAction(destination, 'drop', 51, 'stale')).toBe(false);
-    expect(hosts.documentAction(destination, 'drop', 51, 'drag-1')).toBe(true);
+    expect(hosts.documentAction(destination, 'drop', 51, { dragId: 'drag-1', index: 0 })).toBe(true);
     expect(destination.documents.get(51)).toBe(doc);
+    expect(destination.stripOrder).toEqual([51, 'other']);
     expect(source.view.visible).toBe(true);
     expect(other.view.visible).toBe(false);
     expect(hosts.documentAction(original, 'drop', 51, 'drag-1')).toBe(false);

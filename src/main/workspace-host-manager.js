@@ -333,9 +333,42 @@ function shouldShowDevToolsForHandle(handle) {
 
 // Workspace documents never enter the genome registry. A move changes only
 // the native parent, keeping the renderer and its source bindings alive.
+// Genome ids are strings and document webContents ids are numbers. Keep their
+// visual order separate from the genome-only registry and Workspace Chat.
+function getStripOrder(workspace) {
+  const remaining = new Set([...workspace.viewIds, ...workspace.documents.keys()]);
+  const order = workspace.stripOrder.filter(id => remaining.delete(id));
+  // Genome-only operations can reorder the registry between document updates.
+  let genome = 0;
+  return order.concat([...remaining]).map(id => typeof id === 'string' ? workspace.viewIds[genome++] : id);
+}
+
+function placeTab(workspace, id, index) {
+  const order = getStripOrder(workspace).filter(item => item !== id);
+  order.splice(Math.max(0, index), 0, id);
+  workspace.stripOrder = order;
+}
+
+function moveGenomeInStrip(anchor, id, index, move) {
+  const workspace = getWorkspaceForWindowId(anchor);
+  if (!workspace?.documents.size || !Number.isInteger(index)) return move(index);
+  const others = getStripOrder(workspace).filter(item => item !== id);
+  const genomeIndex = others.slice(0, Math.max(0, index)).filter(item => typeof item === 'string').length;
+  const result = move(genomeIndex);
+  if (result.success) {
+    // Use the positions from before move() changed the genome registry.
+    others.splice(Math.max(0, index), 0, id);
+    workspace.stripOrder = others;
+    publishDocuments(workspace);
+  }
+  return result;
+}
+
 function publishDocuments(workspace) {
   if (!isUsableWindow(workspace.window)) return;
+  workspace.stripOrder = getStripOrder(workspace);
   workspace.window.webContents.send('document-tabs-updated', [...workspace.documents].map(([id, doc]) => ({
+    index: workspace.stripOrder.indexOf(id),
     id, title: doc.title, kind: doc.kind, isActive: workspace.activeDocumentId === id,
     detached: !workspace.viewIds.length, hasMenu: !!doc.menu,
   })));
@@ -384,9 +417,12 @@ function closeDocument(workspace, id) {
   workspace.documents.get(id)?.close();
 }
 
-function moveDocument(doc, target, point) {
+function moveDocument(doc, target, point, index) {
   const source = doc.workspace;
-  if (source === target) return doc.focus();
+  if (source === target) {
+    if (Number.isInteger(index)) placeTab(source, doc.id, index);
+    return doc.focus();
+  }
   const dest = target || createHostWindow();
   dest.restoreMenu ??= source.restoreMenu;
   if (!target && Number.isFinite(point?.x) && Number.isFinite(point?.y)) {
@@ -395,17 +431,19 @@ function moveDocument(doc, target, point) {
   removeDocument(doc);
   doc.workspace = dest;
   dest.documents.set(doc.id, doc);
+  if (Number.isInteger(index)) placeTab(dest, doc.id, index);
   dest.window.contentView.addChildView(doc.view);
   doc.focus();
 }
 
 function documentAction(workspace, action, id, payload) {
   if (action === 'drop') {
+    const dragId = typeof payload === 'string' ? payload : payload?.dragId;
     for (const source of workspaces.values()) {
       const doc = source.documents.get(id);
-      if (doc && doc.dragId && doc.dragId === payload) {
+      if (doc && doc.dragId && doc.dragId === dragId) {
         doc.dragId = null;
-        moveDocument(doc, workspace);
+        moveDocument(doc, workspace, null, payload?.index);
         return true;
       }
     }
@@ -1904,6 +1942,7 @@ function createHostWindow(options = {}) {
     workspaceId,
     window: hostWindow,
     documents: new Map(),
+    stripOrder: [],
     viewIds: [],
     activeViewId: null,
     currentDevToolsSplit: null,
@@ -2064,6 +2103,7 @@ function addHandleToWorkspace(handle, workspace, { activate = true, replacementW
 
   if (source) {
     source.viewIds = source.viewIds.filter(id => id !== handle.windowId);
+    if (source.documents.size) publishDocuments(source);
     if (source.activeViewId === handle.windowId) {
       selectReplacementView(source, replacementWindowId);
     }
@@ -2251,6 +2291,7 @@ function removeGenomeView(windowId, options = {}) {
       console.warn(`[WorkspaceHost] Failed to remove genome view ${windowId}:`, error.message);
     }
     workspace.viewIds = workspace.viewIds.filter(id => id !== windowId);
+    if (workspace.documents.size) publishDocuments(workspace);
     if (workspace.activeViewId === windowId) {
       selectReplacementView(workspace);
     }
@@ -2279,6 +2320,7 @@ module.exports = {
   openCitation,
   createDocument,
   documentAction,
+  moveGenomeInStrip,
   getToolDocuments,
   selectDocument,
   closeDocument,
