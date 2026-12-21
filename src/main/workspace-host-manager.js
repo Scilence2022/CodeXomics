@@ -1,6 +1,7 @@
 'use strict';
 
 const { app, BrowserWindow, Menu, View, WebContentsView, webContents: electronWebContents } = require('electron');
+const { randomUUID } = require('crypto');
 const { EventEmitter } = require('events');
 const path = require('path');
 const { createSecureWebPreferences } = require('./security-utils');
@@ -367,6 +368,7 @@ function moveGenomeInStrip(anchor, id, index, move) {
 function publishDocuments(workspace) {
   if (!isUsableWindow(workspace.window)) return;
   workspace.stripOrder = getStripOrder(workspace);
+  notifyWorkspaceChatViewsChanged(workspace);
   workspace.window.webContents.send('document-tabs-updated', [...workspace.documents].map(([id, doc]) => ({
     index: workspace.stripOrder.indexOf(id),
     id, title: doc.title, kind: doc.kind, isActive: workspace.activeDocumentId === id,
@@ -499,6 +501,7 @@ function createDocument(source, view, title, kind, restoreMenu) {
   workspace.restoreMenu ??= restoreMenu;
   const doc = Object.assign(new EventEmitter(), {
     id, source, view, title, kind, workspace, webContents: contents,
+    contextId: 'document-' + randomUUID(),
     getNativeWindow: () => doc.workspace.window,
     isDestroyed: () => contents.isDestroyed(),
     isVisible: () => doc.workspace.activeDocumentId === id && doc.workspace.window.isVisible(),
@@ -596,7 +599,7 @@ function layoutWorkspace(workspaceOrId) {
   const splitterBounds = split?.splitterBounds || null;
   workspace.currentDevToolsSplit = split;
 
-  const chatSplit = workspace.viewIds.length ? getWorkspaceChatSplitBounds(appAreaBounds, workspace) : null;
+  const chatSplit = getWorkspaceChatSplitBounds(appAreaBounds, workspace);
   const genomeBounds = chatSplit?.genomeBounds || appAreaBounds;
   workspace.currentChatSplit = chatSplit;
 
@@ -1281,21 +1284,6 @@ function toggleWorkspaceChat(target, options = {}) {
   const workspace = resolveWorkspaceTarget(target);
   if (!workspace || !isUsableWindow(workspace.window)) {
     return { success: false, error: 'Workspace host is not available' };
-  }
-  // A detached tool has no genome context. Reveal its original conversation
-  // without toggling an already visible chat off or targeting another workspace.
-  if (!workspace.viewIds.length) {
-    const doc = workspace.documents.get(workspace.activeDocumentId);
-    const source = getWorkspaceForHandle(doc?.source);
-    if (!source?.viewIds.includes(doc.source.windowId)) {
-      return { success: false, error: 'The source workspace is no longer available' };
-    }
-    if (!source.chatDetached) {
-      if (source.window.isMinimized()) source.window.restore();
-      source.window.show();
-      source.window.focus();
-    }
-    return setWorkspaceChatVisible(source, true, options);
   }
   return setWorkspaceChatVisible(workspace, !workspace.chatVisible, options);
 }
@@ -2098,6 +2086,7 @@ function createHostWindow(options = {}) {
     }
     hostToWorkspace.delete(hostWindow.id);
     workspaces.delete(workspaceId);
+    for (const other of workspaces.values()) notifyChatInventory(other);
   });
 
   return workspace;
@@ -2376,6 +2365,7 @@ module.exports = {
   documentAction,
   moveGenomeInStrip,
   prepareDocumentCollection,
+  getStripOrder,
   getToolDocuments,
   selectDocument,
   closeDocument,

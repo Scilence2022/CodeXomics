@@ -531,3 +531,59 @@ test('ChatBox defaults to model intent, offers keywords, and asks before a persi
     await expect(reopened.getByRole('combobox', { name: 'Tool permissions' })).toHaveValue('full');
   });
 });
+
+test('detached Project Manager has a peer agent and rejoins the shared ChatBox on collection', async () => {
+  await withWorkspace(async ({ launch, getApp }) => {
+    const first = await launch();
+    const app = getApp();
+    await app.evaluate(({ Menu, BrowserWindow }) => {
+      const group = Menu.getApplicationMenu().items.find(item => item.label === 'Project');
+      const item = group.submenu.items.find(entry => entry.label === 'Project Manager');
+      item.click(item, BrowserWindow.getFocusedWindow(), {});
+    });
+    const host = app.windows().find(page => page.url().includes('/workspace-host.html'));
+    const tool = host.locator('[data-document-id]').first();
+    await expect(tool).toBeVisible();
+    await tool.locator('.workspace-tab-detach').evaluate(button => button.click());
+    const findOther = (file, original) => app.windows().find(p => p !== original && p.url().includes(file));
+    await expect.poll(() => !!findOther('/workspace-host.html', host)).toBe(true);
+    const detached = findOther('/workspace-host.html', host);
+    await detached.locator('#workspaceChatToggleButton').evaluate(button => button.click());
+    await expect.poll(() => !!findOther('/workspace-chat.html', first)).toBe(true);
+    const second = findOther('/workspace-chat.html', first);
+    await expect(second.locator('.workspace-genome-pill.is-active')).toContainText('project');
+    await expect(first.locator('#workspacePeer option')).toHaveCount(1);
+    const context = await first.evaluate(async () => {
+      const chat = window.chatManager;
+      const project = chat.workspaceWindows.find(tab => tab.documentKind === 'project');
+      chat.setWorkspaceScope({ mode: 'selected', windowIds: [project.windowId] });
+      const turn = await chat.captureTurnWorkspaceTarget();
+      try {
+        chat.activeTurnTarget = turn;
+        return {
+          text: turn.documentContext[0].text,
+          prompt: chat.getTranscriptService().createTurnStartMessage('Describe this tab').content,
+          targets: chat.resolveScopedWindowIds(),
+        };
+      } finally {
+        chat.activeTurnTarget = null;
+        await window.ipcRenderer.invoke('workspace-chat:end-turn', turn.turnId);
+        chat.setWorkspaceScope({ mode: 'active' });
+      }
+    });
+    expect(context.text.trim().length).toBeGreaterThan(0);
+    expect(context.prompt).toContain(JSON.stringify(context.text));
+    expect(context.targets).toEqual([]);
+    await second.evaluate(() => {
+      window.chatManager.sendToLLM = async message => 'Peer received ' + message;
+    });
+    await first.locator('#chatInput').fill('Check this project');
+    await first.locator('#askWorkspaceAgent').click();
+    await expect(first.locator('body')).toContainText('Peer received');
+    await expect(second.locator('body')).toContainText('Check this project');
+    await host.locator('#attachAllButton').evaluate(button => button.click());
+    await expect(tool).toBeVisible();
+    await expect(first.locator('#workspacePeer option')).toHaveCount(0);
+    await expect.poll(() => second.isClosed()).toBe(true);
+  });
+});

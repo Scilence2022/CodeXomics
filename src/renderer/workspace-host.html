@@ -571,12 +571,6 @@
 
         function updateWorkspaceChatButton(isVisible) {
           if (!workspaceChatToggleButton) return;
-          if (document.body.classList.contains('document-only')) {
-            workspaceChatToggleButton.classList.remove('active');
-            workspaceChatToggleButton.removeAttribute('aria-pressed');
-            workspaceChatToggleButton.ariaLabel = 'Open ChatBox in source workspace';
-            return;
-          }
           workspaceChatToggleButton.classList.toggle('active', !!isVisible);
           workspaceChatToggleButton.setAttribute('aria-pressed', String(!!isVisible));
           workspaceChatToggleButton.ariaLabel = isVisible ? 'Hide Workspace ChatBox' : 'Show Workspace ChatBox';
@@ -647,7 +641,7 @@
           attachAllButton.ariaLabel = detached ? 'Collect all tabs in source workspace' : 'Collect all workspace tabs';
           const unavailable = detached && selected?.sourceAvailable === false;
           attachAllButton.disabled = unavailable;
-          workspaceChatToggleButton.disabled = unavailable;
+
           updateWorkspaceChatButton(snapshot?.chatVisible ?? workspaceChatToggleButton.classList.contains('active'));
           const tabs = genomes.map(tab => ({ ...tab, isActive: !reading && tab.isActive }));
           for (const tab of [...documentTabs].sort((a, b) => a.index - b.index)) {

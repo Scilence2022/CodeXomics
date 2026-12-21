@@ -1500,8 +1500,9 @@ class ChatManager {
           ? scope.windowIds
           : [turn?.activeWindowId || this.workspaceActiveWindowId || this.app?.windowId].filter(Boolean));
     if (!allowed?.length || allowed.some(id => !liveIds.includes(id))) return [];
-    if (explicitWindowIds == null) return [...allowed];
-    if (!Array.isArray(explicitWindowIds) || explicitWindowIds.some(id => !allowed.includes(id))) return [];
+    const genomes = allowed.filter(id => !windows.some(tab => tab.windowId === id && tab.documentKind));
+    if (explicitWindowIds == null) return genomes;
+    if (!Array.isArray(explicitWindowIds) || explicitWindowIds.some(id => !genomes.includes(id))) return [];
     return [...new Set(explicitWindowIds)];
   }
 
@@ -1534,6 +1535,7 @@ class ChatManager {
         windows: state.windows,
         turnId: state.turnId,
         targetIds: state.targetIds,
+        documentContext: state.documentContext || [],
       };
     }
 
@@ -1591,6 +1593,9 @@ class ChatManager {
       if (!selected.includes(primaryWindowId)) primaryWindowId = selected[0];
     }
     this.app._cachedGenomeState = null;
+    if (target.windows?.some(tab => tab.windowId === primaryWindowId && tab.documentKind)) {
+      primaryWindowId = this.resolveScopedWindowIds()[0];
+    }
     if (!primaryWindowId) return null;
 
     try {
@@ -1661,13 +1666,10 @@ class ChatManager {
       windows: this.workspaceWindows,
     };
 
-    const scopedWindowIds =
-      turn.targetIds ??
-      (turn.mode === 'all'
-        ? (turn.windows || []).map(w => w.windowId)
-        : turn.mode === 'selected'
-          ? turn.scope?.windowIds || []
-          : [turn.activeWindowId].filter(Boolean));
+    const scopedWindowIds = this.resolveScopedWindowIds();
+    if (!scopedWindowIds.length && turn.windows?.some(tab => tab.documentKind)) {
+      throw new Error('This scope has no genome target. Select a genome tab to use genome tools.');
+    }
 
     const multiGenomeScope = scopedWindowIds.length >= 2;
     let resolvedWindowId = explicitWindowId;
@@ -1675,7 +1677,7 @@ class ChatManager {
       if (turn.mode === 'selected' && scopedWindowIds.length === 1) {
         resolvedWindowId = scopedWindowIds[0];
       } else if (!multiGenomeScope) {
-        resolvedWindowId = turn.activeWindowId || scopedWindowIds[0] || null;
+        resolvedWindowId = scopedWindowIds[0] || null;
       } else {
         // Multi-genome scope without explicit windowId: allow read-only fallback
         // to the turn-locked active window (main-process guard blocks mutating tools).
@@ -3885,6 +3887,7 @@ class ChatManager {
       const response = await this.sendToLLM(trimmedMessage);
       this.removeTypingIndicator();
       this.addMessageToChat(response, 'assistant');
+      return response;
     } catch (error) {
       this.removeTypingIndicator();
       if (error.name === 'AbortError') {
@@ -3998,7 +4001,10 @@ class ChatManager {
             windowIds: turnTarget.targetIds,
             bindings: new chatModules.GenomeRegistry(turnTarget.windows).bind(turnTarget.targetIds),
             genomeNames: turnTarget.targetIds.map(
-              id => turnTarget.windows.find(w => w.windowId === id)?.genomeName || id
+              id => {
+                const tab = turnTarget.windows.find(w => w.windowId === id);
+                return tab?.genomeName || tab?.title || id;
+              }
             ),
           };
         }

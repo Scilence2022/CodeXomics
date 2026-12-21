@@ -498,6 +498,62 @@ describe('ipc-workspace-chat handlers', () => {
     expect(chat.resolveScopedWindowIds()).toEqual([]);
   });
 
+  it('shares selected document excerpts across agents without making them genome targets', async () => {
+    const handlers = new Map();
+    const makeHost = number => ({
+      workspaceId: 'workspace_host_' + number + '_1', window: fakeWindow(), viewIds: [],
+      documents: new Map(), stripOrder: [], chatView: fakeWindow(),
+    });
+    const a = makeHost(1);
+    const b = makeHost(2);
+    const doc = {
+      contextId: 'document-paper', title: 'Paper', kind: 'citation', isDestroyed: () => false,
+      webContents: { executeJavaScript: vi.fn().mockResolvedValue('Selected paper text') },
+    };
+    b.documents.set(42, doc);
+    b.activeDocumentId = 42;
+    a.activeViewId = 'A';
+    a.viewIds.push('A');
+    const registry = registryOf([['A', fakeWindow()]]);
+    const gateway = { sendToWindow: vi.fn() };
+    registerWorkspaceChatIpcHandlers({
+      ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+      toolGateway: gateway, windowRegistry: registry, sessionStore: {},
+    });
+    const invoke = (host, channel, data) =>
+      handlers.get('workspace-chat:' + channel)({ sender: host.chatView.webContents }, data);
+    for (const host of [a, b]) workspaceHostManager.workspaces.set(host.workspaceId, host);
+    try {
+      const active = await invoke(b, 'begin-turn', { mode: 'active' });
+      expect(active.targetIds).toEqual([doc.contextId]);
+      expect(active.documentContext[0].text).toBe('Selected paper text');
+      const mixed = await invoke(a, 'begin-turn', { mode: 'all' });
+      expect(mixed.targetIds).toEqual(['A', doc.contextId]);
+      const chat = Object.assign(Object.create(ChatManager.prototype), { activeTurnTarget: {
+        ...mixed, scope: { mode: 'all' },
+      } });
+      expect(chat.resolveScopedWindowIds()).toEqual(['A']);
+      expect(await invoke(a, 'execute-tool', {
+        turnId: mixed.turnId, windowId: doc.contextId, toolName: 'get_current_state',
+      })).toMatchObject({ success: false });
+      expect(gateway.sendToWindow).not.toHaveBeenCalled();
+      const selected = await invoke(a, 'begin-turn', { mode: 'selected', windowIds: [doc.contextId] });
+      expect(selected.documentContext[0].title).toBe('Paper');
+      await invoke(b, 'agent-ready');
+      expect((await invoke(a, 'get-state')).agents[0].id).toBe(b.workspaceId);
+      const reply = invoke(a, 'ask-agent', { id: b.workspaceId, question: 'Summarize the paper' });
+      const [channel, request] = b.chatView.webContents.send.mock.calls.at(-1);
+      expect(channel).toBe('workspace-chat:agent-question');
+      const payload = { requestId: request.requestId, answer: 'Summary' };
+      expect(await invoke(a, 'agent-reply', payload)).toBe(false);
+      expect(await invoke(b, 'agent-reply', payload)).toBe(true);
+      expect(await reply).toEqual({ answer: 'Summary' });
+      expect(await invoke(b, 'agent-reply', payload)).toBe(false);
+    } finally {
+      for (const host of [a, b]) workspaceHostManager.workspaces.delete(host.workspaceId);
+    }
+  });
+
   it('pins active, selected and all targets across focus changes and rejects stale or widened calls', async () => {
     const handlers = new Map();
     const sender = fakeWindow().webContents;
