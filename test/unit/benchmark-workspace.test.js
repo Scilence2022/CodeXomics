@@ -126,6 +126,57 @@ describe('workspace benchmark isolation', () => {
     expect(invoke).toHaveBeenCalledWith('window-tabs:switch', 'user');
   });
 
+  it('closes Project Manager on cleanup if it was opened during the test and restores the genome tab', async () => {
+    const { chat, suite, invoke, window } = harness();
+    const cleanups = [];
+    const projectManagerAction = vi.fn(async () => ({ success: true }));
+    window.electronAPI = { projectManagerAction };
+    chat.isEmbeddedWorkspaceGenomeView = () => true;
+    chat.updateWorkspaceWindowsSnapshot = vi.fn();
+    invoke
+      .mockResolvedValueOnce({ activeWindowId: 'user', windows: [{ windowId: 'user', genomeName: 'ECOLI.gbk' }] })
+      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValueOnce({ activeWindowId: 'user', windows: [{ windowId: 'user', genomeName: 'ECOLI.gbk' }] });
+
+    await suite.prepareUiState({ chatManager: chat, deferCleanup: fn => cleanups.push(fn) },
+      { modal: 'project_manager' });
+    for (const fn of cleanups.reverse()) await fn();
+
+    expect(projectManagerAction).toHaveBeenCalledWith({
+      action: 'manage_project',
+      parameters: { action: 'window', windowAction: 'close' },
+    });
+    expect(invoke).toHaveBeenCalledWith('window-tabs:switch', 'user');
+    expect(chat.updateWorkspaceWindowsSnapshot).toHaveBeenCalledWith({
+      windows: [{ windowId: 'user', genomeName: 'ECOLI.gbk' }],
+      activeWindowId: 'user',
+    });
+  });
+
+  it('keeps Project Manager open on cleanup if it was already open before the test', async () => {
+    const { chat, suite, invoke, window } = harness();
+    const cleanups = [];
+    const projectManagerAction = vi.fn(async () => ({ success: true }));
+    window.electronAPI = { projectManagerAction };
+    chat.isEmbeddedWorkspaceGenomeView = () => true;
+    chat.updateWorkspaceWindowsSnapshot = vi.fn();
+    const windows = [
+      { windowId: 'user', genomeName: 'ECOLI.gbk' },
+      { windowId: 'document-pm', documentKind: 'project', title: 'Project Manager - CodeXomics' },
+    ];
+    invoke
+      .mockResolvedValueOnce({ activeWindowId: 'user', windows })
+      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValueOnce({ activeWindowId: 'user', windows });
+
+    await suite.prepareUiState({ chatManager: chat, deferCleanup: fn => cleanups.push(fn) },
+      { modal: 'project_manager' });
+    for (const fn of cleanups.reverse()) await fn();
+
+    expect(projectManagerAction).not.toHaveBeenCalled();
+    expect(invoke).toHaveBeenCalledWith('window-tabs:switch', 'user');
+  });
+
   it('loads the bundled small circular record with the application parser', async () => {
     const app = {
       populateChromosomeSelect() {},

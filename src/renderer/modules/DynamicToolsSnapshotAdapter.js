@@ -999,30 +999,22 @@ class DynamicToolsSnapshotAdapter {
     return sanitized;
   }
 
-  isMultiGenomeContext(context = {}) {
+  getGenomeWindows(context = {}) {
     const windows = Array.isArray(context?.workspaceWindows) ? context.workspaceWindows : [];
-    if (windows.length >= 2) return true;
+    return windows.filter(w => w && !w.documentKind);
+  }
+
+  isMultiGenomeContext(context = {}) {
+    const genomeWindows = this.getGenomeWindows(context);
+    if (genomeWindows.length >= 2) return true;
     const mode = context?.workspaceScope?.mode;
     return Boolean(mode && mode !== 'active');
   }
 
-  getAdvertisedParameterSchema(tool) {
-    const schema = this.sanitizeNativeSchema(this.normalizeToolSchema(tool), true);
-    // Keep the zero-based frame alias valid for existing callers, but give models
-    // only the one-based spelling that matches user requests for reading frames.
-    if (this.getToolName(tool) === 'translate_dna' && schema.properties?.reading_frame) {
-      delete schema.properties.frame;
-    }
-    return schema;
-  }
-
-  toNativeFunctionTool(tool, options = {}) {
-    const name = this.getToolName(tool);
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) return null;
-    const baseParameters = this.getAdvertisedParameterSchema(tool);
+  applyWindowRoutingParams(name, baseParameters, includeWindowRoutingParams = false) {
     const parameters = {
       ...baseParameters,
-      properties: { ...(baseParameters.properties || {}) },
+      properties: { ...(baseParameters?.properties || {}) },
     };
     const WINDOW_ROUTING_EXCLUDED = new Set([
       'list_genome_tabs',
@@ -1042,7 +1034,7 @@ class DynamicToolsSnapshotAdapter {
       'clear_tasks',
       'clear_completed_tasks',
     ]);
-    if (options.includeWindowRoutingParams && !WINDOW_ROUTING_EXCLUDED.has(name)) {
+    if (includeWindowRoutingParams && !WINDOW_ROUTING_EXCLUDED.has(name)) {
       if (!parameters.properties.windowId) {
         parameters.properties.windowId = {
           type: 'string',
@@ -1058,6 +1050,24 @@ class DynamicToolsSnapshotAdapter {
         };
       }
     }
+    return parameters;
+  }
+
+  getAdvertisedParameterSchema(tool) {
+    const schema = this.sanitizeNativeSchema(this.normalizeToolSchema(tool), true);
+    // Keep the zero-based frame alias valid for existing callers, but give models
+    // only the one-based spelling that matches user requests for reading frames.
+    if (this.getToolName(tool) === 'translate_dna' && schema.properties?.reading_frame) {
+      delete schema.properties.frame;
+    }
+    return schema;
+  }
+
+  toNativeFunctionTool(tool, options = {}) {
+    const name = this.getToolName(tool);
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) return null;
+    const baseParameters = this.getAdvertisedParameterSchema(tool);
+    const parameters = this.applyWindowRoutingParams(name, baseParameters, Boolean(options.includeWindowRoutingParams));
     const propertyNames = Object.keys(parameters.properties || {});
     const requiredNames = new Set(parameters.required || []);
     const strictCompatible =
@@ -1168,13 +1178,18 @@ class DynamicToolsSnapshotAdapter {
     );
   }
 
-  validateToolCall(toolName, parameters) {
+  validateToolCall(toolName, parameters, options = {}) {
     const tool = this.getToolDefinition(toolName);
     if (!tool) return { valid: false, errors: [`Unknown tool: ${toolName}`] };
     if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) {
       return { valid: false, errors: ['Tool parameters must be a JSON object'] };
     }
-    const schema = this.sanitizeNativeSchema(this.normalizeToolSchema(tool), true);
+    const baseSchema = this.sanitizeNativeSchema(this.normalizeToolSchema(tool), true);
+    const schema = this.applyWindowRoutingParams(
+      this.getToolName(tool),
+      baseSchema,
+      Boolean(options.includeWindowRoutingParams)
+    );
     const errors = this.validateSchemaValue(parameters, schema);
     return { valid: errors.length === 0, errors, schema };
   }
@@ -1422,26 +1437,27 @@ class DynamicToolsSnapshotAdapter {
       `${mcpTools.length} MCP)`,
     ].join(' ');
 
-    const workspaceWindows = Array.isArray(context.workspaceWindows) ? context.workspaceWindows : [];
+    const genomeWindows = this.getGenomeWindows(context);
     let workspaceSection = '';
-    if (workspaceWindows.length >= 2 || (context.isWorkspaceChat && workspaceWindows.length >= 1)) {
+    if (genomeWindows.length >= 2 || (context.isWorkspaceChat && genomeWindows.length >= 1)) {
       const scope = context.workspaceScope || { mode: 'active', windowIds: [] };
+      const genomeIds = new Set(genomeWindows.map(w => w.windowId));
       const scopedSet = new Set(
         scope.mode === 'all'
-          ? workspaceWindows.map(w => w.windowId)
+          ? genomeWindows.map(w => w.windowId)
           : scope.mode === 'selected'
-            ? scope.windowIds || []
+            ? (scope.windowIds || []).filter(id => genomeIds.has(id))
             : [
-                context.activeWindowId || workspaceWindows.find(w => w.isActiveInWorkspace || w.isFocused)?.windowId,
-              ].filter(Boolean)
+                context.activeWindowId || genomeWindows.find(w => w.isActiveInWorkspace || w.isFocused)?.windowId,
+              ].filter(id => genomeIds.has(id))
       );
       const scopeLabel =
         scope.mode === 'all'
-          ? `All Open Genomes (${workspaceWindows.length})`
+          ? `All Open Genomes (${genomeWindows.length})`
           : scope.mode === 'selected'
-            ? `Selected Genomes (${scopedSet.size} of ${workspaceWindows.length})`
-            : `Active Tab (${context.activeWindowId || workspaceWindows[0]?.windowId || 'none'})`;
-      const windowLines = workspaceWindows.map(w => {
+            ? `Selected Genomes (${scopedSet.size} of ${genomeWindows.length})`
+            : `Active Tab (${context.activeWindowId || genomeWindows[0]?.windowId || 'none'})`;
+      const windowLines = genomeWindows.map(w => {
         const flags = [];
         if (w.windowId === context.activeWindowId || w.isActiveInWorkspace) flags.push('ACTIVE');
         if (scopedSet.has(w.windowId)) flags.push('IN SCOPE');
@@ -1457,10 +1473,10 @@ class DynamicToolsSnapshotAdapter {
         const label = w.genomeName || w.title || 'No genome loaded';
         return `  - ${w.windowId}: ${label}${flags.length ? ` [${flags.join(', ')}]` : ''}`;
       });
-      const hasExtras = workspaceWindows.some(w => w.savedSummary || w.headlessGenome);
+      const hasExtras = genomeWindows.some(w => w.savedSummary || w.headlessGenome);
       workspaceSection =
         `\n- Workspace Chat Scope: ${scopeLabel}\n` +
-        `- ${hasExtras ? 'Genome tabs, background genomes and saved summaries' : 'Open Genome Tabs'} (${workspaceWindows.length}):\n${windowLines.join('\n')}\n` +
+        `- ${hasExtras ? 'Genome tabs, background genomes and saved summaries' : 'Open Genome Tabs'} (${genomeWindows.length}):\n${windowLines.join('\n')}\n` +
         `- Multi-Genome Rules: To operate on a single genome tab (read-only or mutating), call the target tool directly ` +
         `with \`windowId\` (and optional \`expected_genome\`). ` +
         `Use \`compare_genomes\` for a single-call comparative summary / gene presence matrix, ` +

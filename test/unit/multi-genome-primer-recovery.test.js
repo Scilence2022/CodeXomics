@@ -179,3 +179,91 @@ describe('5. ChatManager.getCurrentState sequenceLength fallback', () => {
     expect(state.sequenceLength).toBe(4361);
   });
 });
+
+describe('6. Document tabs do not trigger multi-genome mode and routing params validate consistently', () => {
+  it('excludes documentKind tabs from multi-genome detection, prompt section, and forced tab tools', async () => {
+    const adapter = new DynamicToolsSnapshotAdapter(snapshot, {});
+    const context = {
+      hasData: true,
+      hasNetwork: true,
+      activeWindowId: 'document-pm-1',
+      workspaceScope: { mode: 'active', windowIds: [] },
+      workspaceWindows: [
+        { windowId: 'win_1', genomeName: 'ECOLI.gbk', isActiveInWorkspace: false },
+        {
+          windowId: 'document-pm-1',
+          title: 'Project Manager - CodeXomics',
+          documentKind: 'project',
+          isActiveInWorkspace: true,
+        },
+      ],
+      genomeBrowser: { currentChromosome: 'U00096', availableChromosomes: ['U00096'] },
+    };
+
+    expect(adapter.isMultiGenomeContext(context)).toBe(false);
+
+    const promptData = await adapter.generateDynamicSystemPrompt(
+      'Remove the temporary benchmark annotation named "fakG".',
+      context
+    );
+    expect(promptData.systemPrompt).not.toContain('Open Genome Tabs');
+    expect(promptData.systemPrompt).not.toContain('Multi-Genome Rules');
+    expect(promptData.systemPrompt).not.toContain('Project Manager - CodeXomics');
+    expect(promptData.toolsUsed).not.toContain('list_genome_tabs');
+    expect(promptData.toolsUsed).not.toContain('compare_genomes');
+    expect(promptData.toolsUsed).not.toContain('run_on_tabs');
+  });
+
+  it('validates windowId and expected_genome when includeWindowRoutingParams is enabled', () => {
+    const adapter = new DynamicToolsSnapshotAdapter(snapshot, {});
+
+    expect(
+      adapter.validateToolCall('delete_annotation', { identifier: 'fakG', windowId: 'win_1' }).valid
+    ).toBe(false);
+    expect(
+      adapter.validateToolCall(
+        'delete_annotation',
+        { identifier: 'fakG', windowId: 'win_1', expected_genome: 'ECOLI.gbk' },
+        { includeWindowRoutingParams: true }
+      ).valid
+    ).toBe(true);
+    expect(
+      adapter.validateToolCall(
+        'list_genome_tabs',
+        { windowId: 'win_1' },
+        { includeWindowRoutingParams: true }
+      ).valid
+    ).toBe(false);
+  });
+
+  it('accepts windowId on delete_annotation in ToolCallReview during multi-genome turns', async () => {
+    const adapter = new DynamicToolsSnapshotAdapter(snapshot, {});
+    const harness = createAgentLoopHarness({ advertisedTools: ['delete_annotation'] });
+    const chat = harness.chatManager;
+    chat.dynamicTools = adapter;
+    chat.workspaceWindows = [
+      { windowId: 'win_1', genomeName: 'ECOLI.gbk' },
+      { windowId: 'win_2', genomeName: 'PBR322.gb' },
+    ];
+    chat.workspaceScope = { mode: 'selected', windowIds: ['win_1', 'win_2'] };
+    chat.lastSystemPromptMetadata = { selectedTools: [{ name: 'delete_annotation' }] };
+
+    const review = await chat.analyzeLLMResponse(
+      {
+        text: '',
+        toolCalls: [
+          {
+            tool_name: 'delete_annotation',
+            parameters: { identifier: 'fakG', windowId: 'win_1' },
+            id: 'call_1',
+          },
+        ],
+      },
+      'Remove the temporary benchmark annotation named "fakG".'
+    );
+
+    expect(review.invalidToolCalls).toEqual([]);
+    expect(review.toolCalls).toHaveLength(1);
+    expect(review.toolCalls[0].tool_name).toBe('delete_annotation');
+  });
+});

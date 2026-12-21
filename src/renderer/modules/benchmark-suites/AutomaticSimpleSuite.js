@@ -3354,6 +3354,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'In Project Manager, report the active project, current folder, file selection, and view preferences. Leave the selection as it is.',
+        setup: context => this.prepareUiState(context, { modal: 'project_manager' }),
         expectedResult: {
           tool_name: 'manage_project',
           parameters: { action: 'state' },

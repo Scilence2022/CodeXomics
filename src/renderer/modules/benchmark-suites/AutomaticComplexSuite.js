@@ -1564,6 +1564,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         evaluation: 'automatic',
         instruction:
           'In Project Manager, inspect the list_files operation to find the available file-list filters first, then read the project state without applying any file-list filters. Limit the selection in the state response to five file IDs. Report the active project, current folder and selection from that state, including an empty state. Leave the selection unchanged.',
+        setup: context => this.prepareUiState(context, { modal: 'project_manager' }),
         expectedResult: {
           tool_sequence: ['manage_project', 'manage_project'],
           requireToolOrder: true,
