@@ -2247,13 +2247,14 @@ class LLMBenchmarkFramework {
       interactionData.analysis = this.analyzeResponseQuality(instruction, response || 'No response received');
 
       const providerFailure = this.getProviderFailure(interactionData);
-      if (providerFailure || (response && this.isLLMErrorResponse(response))) {
-        console.log('❌ LLM error response detected');
-        const errorMessage = providerFailure || `LLM Error Response: ${response}`;
+      const appNotice = interactionData.analysis.errorType === 'app_generated_notice';
+      if (providerFailure || appNotice || (response && this.isLLMErrorResponse(response))) {
+        const errorMessage = providerFailure || (appNotice ? response : `LLM Error Response: ${response}`);
 
         // Update interaction data with error info
         interactionData.analysis.isError = true;
-        interactionData.analysis.errorType = providerFailure ? 'provider_request_failed' : 'llm_error_response';
+        if (providerFailure) interactionData.analysis.errorType = 'provider_request_failed';
+        else if (!appNotice) interactionData.analysis.errorType = 'llm_error_response';
         interactionData.analysis.errorMessage = errorMessage;
 
         this.displayTestError(new Error(errorMessage), options);
@@ -4037,7 +4038,6 @@ class LLMBenchmarkFramework {
       'connection failed',
       'api error',
       'http error',
-      'timeout',
       'error sending message',
       'failed to load resource',
       'server responded with a status of',
@@ -4059,7 +4059,11 @@ class LLMBenchmarkFramework {
       'service unavailable',
     ];
 
-    const hasErrorPattern = errorPatterns.some(pattern => lowerResponse.includes(pattern));
+    // A bare status can be legitimate evidence returned by a tool. Provider
+    // telemetry handles actual request timeouts, including localized messages.
+    const hasErrorPattern = errorPatterns.some(pattern => lowerResponse.includes(pattern)) ||
+      /\b(?:network|connection|provider|request|api|gateway)\s+(?:timeout|timed out)\b/i.test(response) ||
+      /^\s*(?:❌\s*)?(?:\*\*)?tool execution failed\b/i.test(response);
 
     // Also check for specific error message patterns (but be more precise)
     const isErrorMessage =

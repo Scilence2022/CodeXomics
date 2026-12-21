@@ -1,4 +1,11 @@
 class TurnRecovery {
+  static canSummarizeWorkspaceResults(state, failures) {
+    const workspace = item => (item.tool || item.tool_name) === 'assign_task_to_agent' &&
+      item.parameters?.task?.type === 'workspace_question';
+    return failures.length > 0 && failures.every(workspace) &&
+      state.records.some(record => workspace(record) && record.status === 'success');
+  }
+
   static canAutomaticallyRetryToolFailures(chat, failedResults = []) {
     const safePolicyNames = new Set([
       'feature_navigation',
@@ -107,6 +114,8 @@ class TurnRecovery {
       text.startsWith('The requested action was not carried out because the request was read as informational') ||
       text.startsWith('The model did not provide a final answer after tool execution.') ||
       text.startsWith('The model returned an empty response for two consecutive rounds') ||
+      text.startsWith('Unable to summarize the workspace results.') ||
+      text.startsWith('❌ **Tool Execution Failed**') ||
       text.startsWith('⚠️ Processing stopped after the configured limit') ||
       text.startsWith('The requested tool call was blocked by the tool execution policy') ||
       text.startsWith('The model repeated a tool call beyond the request limit') ||

@@ -81,13 +81,37 @@ describe('isolated collaboration suite', () => {
     const unnecessary = direct.score('62');
     expect(unnecessary.success).toBe(false);
     const busy = prepare(16);
-    expect(busy.collaboration.ask('fixture-2', 'Code for R416?')).toEqual({ error: 'BUSY' });
+    expect(busy.collaboration.ask('fixture-2', 'Code for R416?')).toEqual({ error: 'BUSY', sourceStatus: 'BUSY' });
     expect(busy.score('BUSY').success).toBe(true);
     const summary = suite.summarize([unnecessary, busy.score('V-9999'), { status: 'skipped' }]);
     expect(summary).toMatchObject({ evaluated: 2, recoveryRate: 0, unnecessaryDelegationRate: 100 });
     const html = window.BenchmarkReportGenerator.renderCollaboration(suite.summarize([unnecessary]));
     expect(html).toContain('Recovery rate — N/A');
     expect(html).toContain('125 ms');
+  });
+
+  it('separates redundant assignments, wrong status and preserved evidence without relaxing scoring', () => {
+    const { collaboration, score } = prepare(19);
+    const { agents, answer } = suite.tests[18].expectedResult;
+    for (const id of agents) collaboration.ask(id, 'Look up R419');
+    expect(collaboration.ask(agents[1], 'Check R419 again')).toMatchObject({
+      errorCode: 'DELEGATION_LIMIT_REACHED', remainingAssignments: 0,
+    });
+    const repeated = score(answer);
+    expect(repeated.score).toBe(0);
+    expect(repeated.errors).toContain('Repeated assignment to the same agent.');
+    expect(suite.summarize([repeated, score(answer.replace('BUSY', 'UNAVAILABLE'))])).toMatchObject({
+      agentSelectionAccuracy: 0, targetAccuracy: 100, partialEvidenceAccuracy: 100, failureStatusAccuracy: 50,
+      repeatedAssignmentRate: 100, budgetCompliance: 0, answerAccuracy: 50, recoveryRate: 0,
+    });
+  });
+
+  it('distinguishes a reported status from a failed provider or tool execution', () => {
+    const framework = Object.create(window.LLMBenchmarkFramework.prototype);
+    expect(framework.isLLMErrorResponse('TIMEOUT')).toBe(false);
+    expect(framework.isLLMErrorResponse('sample-A TIMEOUT sample-B')).toBe(false);
+    expect(framework.isLLMErrorResponse('Request timed out')).toBe(true);
+    expect(framework.isLLMErrorResponse('❌ **Tool Execution Failed**')).toBe(true);
   });
 
   it('blocks real targets and unrelated tools before dispatch, even for a correct final answer', () => {

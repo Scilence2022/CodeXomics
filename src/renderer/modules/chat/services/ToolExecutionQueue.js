@@ -109,11 +109,14 @@ class ToolExecutionQueue {
       }
       unmatchedResultIndices.delete(resultIndex);
 
+      const payload = result.result;
       chat.updateToolExecutionStateRecord(toolExecutionState, tool.executionId, {
         status: result.success ? 'success' : 'failed',
         completedRound: currentRound,
         error: result.success ? null : result.error || 'Unknown error',
         resultSummary: result.success ? chat.createToolResultSummary(result) : null,
+        sourceStatus: payload?.task === 'workspace_question' ? payload.result?.sourceStatus : undefined,
+        errorCode: result.errorCode,
       });
     });
   }
@@ -147,6 +150,8 @@ class ToolExecutionQueue {
       if (record.completedRound !== undefined) item.completedRound = record.completedRound;
       if (record.reason) item.reason = record.reason;
       if (record.error) item.error = record.error;
+      if (record.errorCode) item.errorCode = record.errorCode;
+      if (record.sourceStatus) item.sourceStatus = record.sourceStatus;
       if (record.resultSummary !== undefined && record.resultSummary !== null) item.result = record.resultSummary;
 
       return item;
@@ -158,6 +163,18 @@ class ToolExecutionQueue {
       `Original request: ${toolExecutionState.originalMessage}\n` +
       `Status totals: ${JSON.stringify(counts)}\n` +
       `New or updated records:\n${JSON.stringify(compactRecords, null, 2)}\n\n` +
+      (toolExecutionState.workspaceSummaryOnly
+        ? 'No more tools may run. Summarize existing evidence and limitations in the requested format. ' +
+          'A delegation limit is not a new source status. Preserve the prior results.'
+        : this.buildNextStepGuidance(recordsForMessage))
+    );
+  }
+
+  static buildNextStepGuidance(records) {
+    return (
+      (records.some(record => record.sourceStatus)
+        ? 'A sourceStatus completes that lookup. Preserve it alongside the other results. Do not retry unless requested. '
+        : '') +
       `Use successful tool results above as context for the next step. ` +
       `Do not call a tool with status "success" again using the same parameters unless the user explicitly requested a repeat. ` +
       `If the original request still has unfinished steps, issue the next tool call(s) using the current response format. ` +
@@ -467,6 +484,7 @@ class ToolExecutionQueue {
             : null,
           executionTime,
         };
+        if (explicitFailure && result.errorCode) toolResult.errorCode = result.errorCode;
         if (resolvedParameters) {
           // Preserve just the effective arguments of reference calls for benchmark scoring.
           // The transcript continues to replay the model's original arguments.

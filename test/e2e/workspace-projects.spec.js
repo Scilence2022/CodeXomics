@@ -628,24 +628,29 @@ test('collaboration benchmark routes synthetic evidence through the real coordin
       const leaks = [];
       let evidence;
       chat.llmConfigManager.sendMessageWithHistory = async history => {
-        const { id, instruction, expectedResult: { agents, local, answer } } = framework.currentTest;
+        const { id, instruction, expectedResult: { agents, local, answer, schedule } } = framework.currentTest;
         const text = JSON.stringify(history);
-        if (seen.has(id)) {
+        const linked = schedule === 'sequential' && text.match(/Linked record (L\d+)/)?.[1];
+        const followUp = linked && !seen.has(id + ':linked');
+        if (seen.has(id) && !followUp) {
+          if (framework.currentTest.expectedResult.failure && !text.includes('sourceStatus')) {
+            throw new Error('The coordinator dropped the peer status from the conversation.');
+          }
           if (id === 'collaboration_01') evidence = text.match(/V-\d{4}/)?.[0];
           return local ? (chat.multiAgentSystem.agents.get(local).isActive ? 'ACTIVE' : 'INACTIVE') : answer;
         }
-        seen.add(id);
+        seen.add(followUp ? id + ':linked' : id);
         if (/V-\d{4}/.test(text) || chat.getDelegationPeers().some(peer => !peer.id.startsWith('fixture-'))) {
           leaks.push(id);
         }
         if (!local && !agents.length) return answer;
-        const targets = local ? [local] : agents;
+        const targets = local ? [local] : schedule === 'sequential' ? [agents[followUp ? 1 : 0]] : agents;
         return {
           role: 'assistant', provider: 'openai', finish_reason: 'tool_calls', content: null,
           tool_calls: targets.map((agentName, index) => {
-            const question = 'Verification code for ' + instruction.match(/R[0-9]+/)?.[0] + '?';
+            const question = 'Verification code for ' + (linked || instruction.match(/R[0-9]+/)?.[0]) + '?';
             const task = { type: 'workspace_question', parameters: { question } };
-            return { id: id + '_' + index, type: 'function', function: {
+            return { id: id + '_' + agentName + '_' + index, type: 'function', function: {
               name: local ? 'get_agent_status' : 'assign_task_to_agent',
               arguments: JSON.stringify(local ? { agentName } : { agentName, task }),
             } };
@@ -662,7 +667,7 @@ test('collaboration benchmark routes synthetic evidence through the real coordin
     });
     expect(outcome, JSON.stringify(outcome)).toMatchObject({
       leaks: [], failures: [], evidence: 'V-1937', cleaned: true,
-      stats: { evaluated: 24, agentSelectionAccuracy: 100, recoveryRate: 100, unnecessaryDelegationRate: 0 },
+      stats: { evaluated: 28, targetAccuracy: 100, agentSelectionAccuracy: 100, recoveryRate: 100, unnecessaryDelegationRate: 0 },
     });
   });
 });
