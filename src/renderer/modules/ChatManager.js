@@ -1541,8 +1541,16 @@ class ChatManager {
       (typeof window !== 'undefined' && window.ipcRenderer) ||
       (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
 
+    const batchWindows = this.benchmarkAutomationActive && this.benchmarkWorkspace?.windows;
+    const batchScope = batchWindows && { mode: 'selected', windowIds: batchWindows.map(tab => tab.windowId) };
+    if (batchScope && !this.isWorkspaceChatMode()) {
+      return {
+        mode: batchScope.mode, scope: batchScope, targetIds: batchScope.windowIds,
+        activeWindowId: batchScope.windowIds[0], windows: batchWindows,
+      };
+    }
     if (this.isWorkspaceChatMode()) {
-      const { mode, windowIds, bindings } = this.getWorkspaceScope();
+      const { mode, windowIds, bindings } = batchScope || this.getWorkspaceScope();
       const summaries =
         mode === 'selected'
           ? this.configManager?.config?.chat?.genomeSummaries?.filter(item => windowIds.includes(item.windowId))
@@ -4157,6 +4165,7 @@ class ChatManager {
 
         currentRound++;
         executionData.rounds = currentRound;
+        if (this.benchmarkCollaboration) this.benchmarkCollaboration.round = currentRound;
         console.log(`=== FUNCTION CALL ROUND ${currentRound}/${maxRounds} ===`);
 
         // Update the thinking process - add more detailed information

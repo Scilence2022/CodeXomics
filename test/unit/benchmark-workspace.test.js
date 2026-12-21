@@ -37,12 +37,12 @@ function harness() {
   const service = new ToolExecutionService({}, chat);
   framework.chatManager = chat;
   framework.getDefaultWorkingDirectory = () => '/fixtures';
-  const run = (start, manual = false) =>
+  const run = start =>
     framework.executeTest({
       id: 'workspace',
       instruction: 'Temporary tab {fixtureId}',
       expectedResult: { tool_name: 'close_genome_tab' },
-      evaluation: manual ? 'manual' : 'automatic',
+      evaluation: 'automatic',
       setup: context => suite.prepareWorkspace(context, { start }),
     });
   return { chat, states, framework, invoke, service, run, window, suite };
@@ -127,26 +127,36 @@ describe('workspace benchmark isolation', () => {
     expect(invoke).toHaveBeenCalledWith('window-tabs:close', 'owned');
   });
 
+  it('pins fan-out to owned tabs and rejects writes, foreign targets and partial replies', async () => {
+    const { chat, states, framework, service, run, invoke } = harness();
+    chat.createGenomeTab.mockImplementationOnce(async () => {
+      states.set('first', { currentChromosome: 'BENCHCIRCLE', displayMode: 'genome' });
+      return { success: true, windowId: 'first' };
+    });
+    const results = ['first', 'owned'].map(windowId => ({ windowId, success: true }));
+    chat.runOnTabs = vi.fn().mockResolvedValueOnce({ success: true, results })
+      .mockResolvedValueOnce({ success: true, results: results.slice(0, 1) });
+    framework.sendTestInstruction = async () => {
+      const ChatManager = require('../../src/renderer/modules/ChatManager');
+      chat.isWorkspaceChatMode = () => false;
+      chat.activeTurnTarget = await ChatManager.prototype.captureTurnWorkspaceTarget.call(chat);
+      expect(ChatManager.prototype.resolveScopedWindowIds.call(chat)).toEqual(['first', 'owned']);
+      expect(ChatManager.prototype.resolveScopedWindowIds.call(chat, ['user'])).toEqual([]);
+      const batch = params => service.execute('run_on_tabs', { tool: 'get_genome_info', ...params });
+      await expect(batch({ tool: 'close_genome_tab' })).rejects.toThrow('temporary');
+      await expect(batch({ windowIds: ['user', 'owned'] })).rejects.toThrow('temporary');
+      await batch({});
+      expect(chat.runOnTabs).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ windowIds: ['first', 'owned'] }));
+      return batch({});
+    };
+    await expect(run('pair')).rejects.toThrow('Both temporary');
+    expect(invoke.mock.calls.map(call => call[1])).toEqual(['first', 'owned', 'user']);
+  });
+
   it('closes a partially initialized tab on setup failure', async () => {
     const { chat, invoke, run } = harness();
     chat.createGenomeTab.mockResolvedValue({ success: false, windowId: 'owned', error: 'Missing file' });
     await expect(run('circle')).rejects.toThrow('Missing file');
     expect(invoke).toHaveBeenCalledWith('window-tabs:close', 'owned');
-  });
-
-  it('keeps the manual fixture until grading, then restores the original tab', async () => {
-    const { framework, chat, invoke, run } = harness();
-    framework.executeManualTest = async test => {
-      expect(test.instruction).toBe('Temporary tab owned');
-      expect(chat.benchmarkWorkspace.canClose('user')).toBe(false);
-      expect(chat.benchmarkWorkspace.canClose('owned')).toBe(true);
-      expect(invoke).not.toHaveBeenCalled();
-      return { graded: true };
-    };
-    await expect(run('blank', true)).resolves.toEqual({ graded: true });
-    expect(invoke.mock.calls).toEqual([
-      ['window-tabs:close', 'owned'],
-      ['window-tabs:switch', 'user'],
-    ]);
   });
 });

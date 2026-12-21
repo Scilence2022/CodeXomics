@@ -10,13 +10,15 @@ The in-app harness captures tool calls and results across the current request's 
 
 ## Test Suite Design
 
-The current source defines 157 Automatic Simple cases and 36 Automatic Complex cases. The simple suite covers operations such as gene search, sequence retrieval, and navigation. The complex suite covers multi-step workflows. Manual cases use a separate human-scored workflow. [Running tests](../user-guides/USER_GUIDE.md#benchmark-testing)
+The current source defines 162 Automatic Simple cases and 37 Automatic Complex cases. The simple suite covers operations such as gene search, sequence retrieval, and navigation. The complex suite covers multi-step workflows. Run the 28 Multi-Agent Collaboration cases separately. [Running tests](../user-guides/USER_GUIDE.md#benchmark-testing)
 
 ### Workspace and display management
 
-The six automatic cases in `workspace_display_management` cover Chinese and English display requests, returning to genome tracks, opening the analysis panel, loading a GenBank file in a new tab, and moving that tab. The scorer checks the returned tab ID against both the move argument and the first position in the resulting tab order. The in-app harness reads the display state and checks that the original genome is unchanged before cleanup. Offline runners simulate these operations and report their own harness mode.
+The eight automatic cases in `workspace_display_management` cover Chinese and English display requests, returning to genome tracks, opening the analysis panel, loading a GenBank file in a new tab, and moving that tab. The scorer checks the returned tab ID against both the move argument and the first position in the resulting tab order. The in-app harness reads the display state and checks that the original genome is unchanged before cleanup. Offline runners simulate these operations and report their own harness mode.
 
-Nine manual cases cover unavailable displays, invalid tab IDs, closing and detaching a temporary tab, cancelling close or save dialogs, checking SVG and PNG output, and opening a new genome through to exporting its map. The operator verifies the output files and removes the test copies. The harness closes its temporary tabs after grading.
+Suite version 2 limits read-only batch queries to two disposable tabs and checks the moved tab against a fresh listing. Compare scores only within the same suite version and harness mode. The [interactive QA checklist](benchmark-suites/interactive-qa.md) preserves the former human checks outside model scoring.
+
+Collaboration uses isolated simulated peers. Same-round accuracy measures whether independent requests were issued together, without measuring wall-clock concurrency. Sequential cases require a later round to use the linked record returned by the first peer.
 
 ## Test Execution Protocol
 
@@ -26,7 +28,7 @@ For each case, the system opens a real ChatBox conversation (`startConversation(
 
 The **in-app** harness (`LLMBenchmarkFramework`) always runs in `production-parity` mode. It uses the ChatBox temperature, thinking level, streaming, tool-selection limit, Smart Executor and agent routing settings. The conversation ends naturally, so scoring includes any extra calls. Each run records the mode in `results.harness` and in every interaction record.
 
-CSV exports include the run ID, harness mode, provider, and model. The HTML report displays the harness mode. Historical results without a recorded mode are labeled unknown. In-app JSON interaction records include per-attempt provider evidence
+CSV exports include the suite version, run ID, harness mode, provider, and model. The HTML report displays the harness mode. Historical results without a recorded mode are labeled unknown. In-app JSON interaction records include per-attempt provider evidence
 with the resolved model, stream outcome, request duration, temperature, output token limit, serialized byte count, and tool names.
 The evidence entries contain counts and request settings, with prompts and credentials excluded.
 

@@ -454,6 +454,7 @@ class BenchmarkReportGenerator {
       'Function Calls',
       'Errors',
       'Warnings',
+      'Suite Version',
     ]);
 
     // Data rows
@@ -483,6 +484,7 @@ class BenchmarkReportGenerator {
           testResult.metrics?.functionCallsCount || '',
           Array.isArray(testResult.errors) ? testResult.errors.length : 0,
           Array.isArray(testResult.warnings) ? testResult.warnings.length : 0,
+          benchmarkResults.harness?.suite_version ?? 'legacy',
         ]);
       }
     }
@@ -515,6 +517,7 @@ class BenchmarkReportGenerator {
     <div class="report-container">
         <header class="report-header">
             <h1>${this.escapeHtml(report.metadata.reportTitle)}</h1>
+            <p>Suite version: <strong>${this.escapeHtml(String(report.metadata.harness?.suite_version ?? 'legacy'))}</strong></p>
             <p>Harness mode: <strong>${this.escapeHtml(harnessMode)}</strong></p>
             <div class="report-meta">
                 <p>Generated: ${this.escapeHtml(new Date(report.metadata.generatedAt).toLocaleString())}</p>
@@ -1288,6 +1291,8 @@ class BenchmarkReportGenerator {
       integrationAccuracy: 'Evidence integration accuracy',
       unnecessaryDelegationRate: 'Unnecessary delegation rate',
       recoveryRate: 'Recovery rate',
+      parallelRoundAccuracy: 'Same-round assignment accuracy',
+      handoffAccuracy: 'Sequential handoff accuracy',
     };
     const items = Object.entries(labels).map(([key, label]) =>
       `<li>${label} — ${metrics[key] == null ? 'N/A' : Number(metrics[key]).toFixed(1) + '%'}</li>`

@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-21T00:54:21.279Z",
-  "registryHash": "79ff505023eb8b81049b4fba6e6181a5dc435ee5f8c60bafed89d704dba1edda",
+  "generatedAt": "2026-12-21T05:35:23.611Z",
+  "registryHash": "fb4474af6e7a6049d1299346f5c19b7678715165b1e762d60710893a71b94942",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -3949,11 +3949,10 @@
               "enum": [
                 "automatic_simple",
                 "automatic_complex",
-                "manual_suite",
-                "manual_complex"
+                "collaboration"
               ]
             },
-            "description": "List of test suites to run. Options: automatic_simple (15 basic tests), automatic_complex (12 multi-step tests), manual_suite (8 manual tests), manual_complex (complex manual tests). Defaults to [automatic_simple].",
+            "description": "List of test suites to run. Run collaboration alone with Multi-Agent and CoordinatorAgent enabled. Defaults to [automatic_simple].",
             "default": [
               "automatic_simple"
             ],
@@ -33509,11 +33508,10 @@
               "enum": [
                 "automatic_simple",
                 "automatic_complex",
-                "manual_suite",
-                "manual_complex"
+                "collaboration"
               ]
             },
-            "description": "List of test suites to run. Options: automatic_simple (15 basic tests), automatic_complex (12 multi-step tests), manual_suite (8 manual tests), manual_complex (complex manual tests). Defaults to [automatic_simple].",
+            "description": "List of test suites to run. Run collaboration alone with Multi-Agent and CoordinatorAgent enabled. Defaults to [automatic_simple].",
             "default": [
               "automatic_simple"
             ],

@@ -11,8 +11,6 @@ const path = require('path');
 const suiteFiles = [
   'src/renderer/modules/benchmark-suites/AutomaticSimpleSuite.js',
   'src/renderer/modules/benchmark-suites/AutomaticComplexSuite.js',
-  'src/renderer/modules/benchmark-suites/ManualSuite.js',
-  'src/renderer/modules/benchmark-suites/ManualComplexSuite.js',
 ];
 
 const baseDir = path.resolve(__dirname, '..');

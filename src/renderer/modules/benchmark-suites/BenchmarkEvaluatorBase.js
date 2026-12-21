@@ -49,7 +49,6 @@ class BenchmarkEvaluatorBase {
   // Disposable real tabs keep the benchmark away from the user's genome. Only
   // IDs returned by our own creates are eligible for mutation or cleanup.
   async prepareWorkspace({ chatManager: chat, framework, deferCleanup, signal, test }, { start, filePath }) {
-    const manual = test.evaluation === 'manual';
     const directory =
       framework.getDefaultWorkingDirectory() || window.benchmarkUI?.getDefaultDirectory?.() || './test_data';
     filePath ||=
@@ -94,10 +93,26 @@ class BenchmarkEvaluatorBase {
     };
     if (chat.benchmarkWorkspace) throw new Error('A workspace benchmark is already running.');
     const fixture = {
-      canClose: id => manual && owned.has(id) && test.expectedResult.tool_name === 'close_genome_tab',
       async execute(name, params) {
         signal?.throwIfAborted();
         const id = params.windowId ?? target;
+        if (name === 'run_on_tabs' && start === 'pair') {
+          const ids = [...owned];
+          if (params.tool !== 'get_genome_info' || ids.length !== 2 ||
+              (params.windowIds != null && (!Array.isArray(params.windowIds) ||
+                params.windowIds.length !== 2 || !ids.every(key => params.windowIds.includes(key))))) {
+            throw new Error('Only genome information from both temporary tabs is allowed.');
+          }
+          // Pin both targets even if the model omits IDs. Never inherit the user's workspace scope.
+          const batch = await chat.runOnTabs({
+            tool: params.tool, windowIds: ids, __executionContext: { signal },
+          });
+          if (!batch?.success || batch.results?.length !== 2 ||
+              !ids.every(key => batch.results.some(row => row.windowId === key && row.success))) {
+            throw new Error(batch?.error || 'Both temporary genome tabs must return results.');
+          }
+          return batch;
+        }
         if (name === 'list_genome_tabs') return chat.listGenomeTabs();
         if (name === 'create_genome_tab') {
           if (start !== 'original' || pending || params.filePath !== filePath || params.showFileDialog) {
@@ -107,11 +122,6 @@ class BenchmarkEvaluatorBase {
           return pending;
         }
         if (!owned.has(id) || id !== target) throw new Error('Target is not a temporary benchmark tab.');
-        if (name === 'close_genome_tab' && fixture.canClose(id)) {
-          const result = await chat.closeGenomeTab(params);
-          if (result.closed) owned.delete(id);
-          return result;
-        }
         const allowed = [
           'set_display_mode',
           'open_plasmid_analysis',
@@ -119,7 +129,6 @@ class BenchmarkEvaluatorBase {
           'get_genome_info',
           'reorder_genome_tabs',
         ];
-        if (manual) allowed.push('detach_genome_tab', 'export_plasmid_map');
         if (!allowed.includes(name)) throw new Error('Unsupported operation in the disposable workspace.');
         const result = await gateway(name, { ...params, windowId: id });
         if (result?.success && ['set_display_mode', 'open_plasmid_analysis'].includes(name)) {
@@ -164,12 +173,16 @@ class BenchmarkEvaluatorBase {
       await create(null);
       target = undefined;
     }
+    if (start === 'pair') await create(filePath);
     if (start !== 'original') await create(start === 'blank' ? null : filePath);
     if (start === 'map') {
       const result = await gateway('set_display_mode', { windowId: target, mode: 'plasmid' });
       if (!result.success) throw new Error(result.error || 'Could not open fixture map.');
     }
     signal?.throwIfAborted();
+    if (start === 'pair') {
+      fixture.windows = [...owned].map(windowId => ({ windowId, genomeName: 'benchmark-circle.gbk' }));
+    }
     chat.benchmarkWorkspace = fixture;
     return {
       fixture,
@@ -1177,8 +1190,7 @@ class BenchmarkEvaluatorBase {
   /**
    * Unified basic function call evaluation.
    *
-   * This merges the divergent logic from AutomaticSimpleSuite, AutomaticComplexSuite,
-   * ManualSuite, and ManualComplexSuite into one consistent implementation.
+   * Shared by the automatic suites.
    *
    * @param {Object}  actualResult   - The actual result from LLM execution
    * @param {Object}  expectedResult - The expected result (must have tool_name)

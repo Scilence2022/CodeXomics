@@ -1,6 +1,6 @@
 class ChatWindowCommands {
   static async closeGenomeTab(chat, { windowId, __executionContext: context } = {}) {
-    if (!windowId || (chat.benchmarkAutomationActive && !chat.benchmarkWorkspace?.canClose(windowId))) {
+    if (!windowId || chat.benchmarkAutomationActive) {
       return { success: false, error: 'Closing a tab requires a windowId and interactive confirmation.' };
     }
     try {

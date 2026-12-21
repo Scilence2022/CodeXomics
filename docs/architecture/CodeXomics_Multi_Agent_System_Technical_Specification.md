@@ -1079,16 +1079,16 @@ async initializeBenchmark() {
         // Load the test suites
         this.automaticSimpleSuite = new AutomaticSimpleSuite();
         this.automaticComplexSuite = new AutomaticComplexSuite();
-        this.manualSuite = new ManualSuite();
+        this.collaborationSuite = new CollaborationSuite();
 
         // Create the framework and UI
         this.framework = new LLMBenchmarkFramework();
         this.benchmarkUI = new BenchmarkUI();
 
         // Register the suites
-        this.framework.registerSuite('automaticSimple', this.automaticSimpleSuite);
-        this.framework.registerSuite('automaticComplex', this.automaticComplexSuite);
-        this.framework.registerSuite('manual', this.manualSuite);
+        this.framework.registerTestSuite('automatic_simple', this.automaticSimpleSuite);
+        this.framework.registerTestSuite('automatic_complex', this.automaticComplexSuite);
+        this.framework.registerTestSuite('collaboration', this.collaborationSuite);
 
         return true;
     } catch (error) {

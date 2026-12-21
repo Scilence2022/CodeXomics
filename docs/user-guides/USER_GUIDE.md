@@ -682,16 +682,16 @@ Click **Benchmark** in the header to open the LLM Benchmark window.
 
 ### Test Suites
 
-**Automatic Simple** covers 157 cases, including navigation, file import, Project Manager, Actions, and annotation review. **Automatic Complex** covers 36 cases, including reusing primer-design results, updating a specific gel window, configuring the Circular Genome Plotter, and capturing tracks while a tool window is open. Manual suites provide instructions and a verification checklist for human scoring.
+**Automatic Simple** covers 162 cases, including navigation, file import, Project Manager, Actions, and annotation review. **Automatic Complex** covers 37 cases, including reusing primer-design results, updating a specific gel window, configuring the Circular Genome Plotter, and capturing tracks while a tool window is open. Run the 28 Multi-Agent Collaboration cases separately with Multi-Agent and CoordinatorAgent enabled.
 
-For **Workspace and Display Management**, choose the directory containing the bundled `test_data/benchmark-circle.gbk` fixture. The app opens temporary tabs and returns to the original tab after each case. In manual cases named **Cancel**, dismiss the native prompt before grading. Save exports under fresh filenames and delete the test copies after verification.
+For **Workspace and Display Management**, choose the directory containing the bundled `test_data/benchmark-circle.gbk` fixture. The app opens temporary tabs and returns to the original tab after each case. See the [interactive QA checklist](../reference/benchmark-suites/interactive-qa.md) for dialog and export checks.
 
 ### Running Tests
 
 1. Configure the ChatBox provider and model, then select the suites or cases to run.
 2. For file-based cases, set **Default File Directory** to the folder containing the named fixtures. The BAM, BED, VCF, operon TSV, and Markdown inputs must be supplied separately. Some individual cases also require the E. coli benchmark genome to be loaded.
-3. Choose **Production parity** to use the current ChatBox settings, or **Oracle-assisted** for the controlled run that stops when the expected calls have executed.
-4. Select **Start Benchmark**. For manual cases, follow the checklist and submit your evaluation.
+3. Review your ChatBox settings. The app always runs in **Production parity** mode. Oracle assistance is available only in offline CLI runs.
+4. Select **Start Benchmark**.
 
 ### Viewing Results
 
@@ -715,7 +715,7 @@ For **Workspace and Display Management**, choose the directory containing the bu
 - HTML reports
 - LLM conversation logs
 
-Automatic tests award partial credit per step. A passing case requires schema-valid calls with the intended arguments, plus successful execution and the checked outcomes when the case runs real tools. Workflows can require the exact sequence, identifier, or fragment sizes returned by an earlier step. Call-only cases score the submitted calls. Compare reports from the same harness mode and scoring version. [Benchmark Methods](../reference/BENCHMARK_METHODS.md)
+Automatic tests award partial credit per step. A passing case requires schema-valid calls with the intended arguments, plus successful execution and the checked outcomes when the case runs real tools. Workflows can require the exact sequence, identifier, or fragment sizes returned by an earlier step. Call-only cases score the submitted calls. Compare reports from the same harness mode, suite version and scoring version. [Benchmark Methods](../reference/BENCHMARK_METHODS.md)
 
 ---
 

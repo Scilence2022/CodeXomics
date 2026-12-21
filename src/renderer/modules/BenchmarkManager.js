@@ -59,7 +59,7 @@ class BenchmarkManager {
    * Load all test suites on demand
    */
   async loadTestSuites() {
-    const suites = ['AutomaticSimpleSuite', 'AutomaticComplexSuite', 'ManualSuite', 'ManualComplexSuite', 'CollaborationSuite'];
+    const suites = ['AutomaticSimpleSuite', 'AutomaticComplexSuite', 'CollaborationSuite'];
 
     console.log('📦 Loading test suites...');
     let loadedCount = 0;
@@ -267,8 +267,6 @@ class BenchmarkManager {
     const suiteCountMap = {
       automatic_simple: 'dialog-count-automatic_simple',
       automatic_complex: 'dialog-count-automatic_complex',
-      manual_suite: 'dialog-count-manual_suite',
-      manual_complex: 'dialog-count-manual_complex',
       collaboration: 'dialog-count-collaboration',
     };
 
@@ -372,8 +370,6 @@ class BenchmarkManager {
                             <div class="suite-checkboxes">
                                 <label><input type="checkbox" value="automatic_simple" checked> ⚙️ Automatic Simple Tests <span id="dialog-count-automatic_simple">(... tests)</span></label>
                                 <label><input type="checkbox" value="automatic_complex" checked> 🔧 Automatic Complex Tests <span id="dialog-count-automatic_complex">(... tests)</span></label>
-                                <label><input type="checkbox" value="manual_suite"> 👥 Manual Tests <span id="dialog-count-manual_suite">(... tests)</span></label>
-                                <label><input type="checkbox" value="manual_complex"> 🧠 Manual Complex Tests <span id="dialog-count-manual_complex">(... tests)</span></label>
                                 <label><input type="checkbox" value="collaboration"> 🤝 Multi-Agent Collaboration <span id="dialog-count-collaboration">(... tests)</span></label>
                             </div>
                         </div>

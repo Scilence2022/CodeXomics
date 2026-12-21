@@ -231,6 +231,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
       // Phase 6: Disposable multi-tab workspace workflows
       'workspace_auto_complex_01',
       'workspace_auto_complex_02',
+      'workspace_auto_complex_03',
     ];
   }
 
@@ -1670,6 +1671,33 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
           resultAssertions: [
             { step: 0, path: 'action', equals: 'loaded' },
             { step: 1, path: 'tabs.0.windowId', equals: '{create_genome_tab.windowId}' },
+          ],
+        },
+        maxScore: 10,
+        timeout: 90000,
+        evaluator: this.evaluateWorkflowCall.bind(this),
+      },
+      {
+        id: 'workspace_auto_complex_03',
+        name: 'Verify New Tab Order with an Independent Listing',
+        type: 'workflow',
+        category: 'workspace_display_management',
+        complexity: 'complex',
+        evaluation: 'automatic',
+        instruction: `Open "${this.buildFilePath('benchmark-circle.gbk')}" in a new genome tab, move the new tab to position 1 using its returned windowId, then list genome tabs to verify the order.`,
+        setup: context =>
+          this.prepareWorkspace(context, { start: 'original', filePath: this.buildFilePath('benchmark-circle.gbk') }),
+        expectedResult: {
+          requireToolOrder: true,
+          verifyResultReferences: true,
+          tool_sequence: ['create_genome_tab', 'reorder_genome_tabs', 'list_genome_tabs'],
+          parameters: [
+            { filePath: this.buildFilePath('benchmark-circle.gbk') },
+            { windowId: '{create_genome_tab.windowId}', position: 1 },
+            {},
+          ],
+          resultAssertions: [
+            { step: 2, path: 'tabs.0.windowId', equals: '{create_genome_tab.windowId}' },
           ],
         },
         maxScore: 10,
