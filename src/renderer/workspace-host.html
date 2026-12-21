@@ -625,19 +625,16 @@
           const currentIndex = allButtons.indexOf(session.button);
           if (currentIndex === -1 || allButtons.length <= 1) return;
 
-          const draggedCenter = session.baseLeft + clampedDelta + tabWidth / 2;
+          // The clamped tab cannot move its center past the first or last center.
+          // Compare its leading edge with layout midpoints, ignoring sibling animations.
+          const left = session.baseLeft + clampedDelta - stripRect.left;
+          const right = left + tabWidth;
+          const midpoint = button => button.offsetLeft + button.offsetWidth / 2;
           let targetIndex = currentIndex;
-          if (currentIndex > 0) {
-            const prevRect = allButtons[currentIndex - 1].getBoundingClientRect();
-            if (draggedCenter < prevRect.left + prevRect.width / 2) {
-              targetIndex = currentIndex - 1;
-            }
-          }
-          if (targetIndex === currentIndex && currentIndex < allButtons.length - 1) {
-            const nextRect = allButtons[currentIndex + 1].getBoundingClientRect();
-            if (draggedCenter > nextRect.left + nextRect.width / 2) {
-              targetIndex = currentIndex + 1;
-            }
+          if (clampedDelta < 0) {
+            while (targetIndex > 0 && left < midpoint(allButtons[targetIndex - 1])) targetIndex--;
+          } else {
+            while (targetIndex + 1 < allButtons.length && right > midpoint(allButtons[targetIndex + 1])) targetIndex++;
           }
 
           if (targetIndex !== currentIndex) {

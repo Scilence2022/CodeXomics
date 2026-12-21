@@ -479,6 +479,33 @@ describe('workspace title bar shortcut hints', () => {
     dom.window.close();
   });
 
+  it.each([[0, 3], [2, 3], [0, 5], [4, 5]])('moves the middle tab to index %i in a %i-tab strip', async (target, count) => {
+    const { win } = await loadTitlebar();
+    const api = win.electronAPI;
+    const tabs = Array.from({ length: count }, (_, i) => ({ windowId: String(i) }));
+    const middle = Math.floor(count / 2);
+    api.onWindowTabsUpdated.mock.calls[0][0]({}, { tabs });
+    const strip = win.document.getElementById('workspaceTabs');
+    strip.getBoundingClientRect = () => ({ left: 80, right: 80 + count * 102 - 2 });
+    const buttons = () => [...strip.querySelectorAll('.workspace-tab')];
+    for (const button of buttons()) {
+      Object.defineProperty(button, 'offsetLeft', { get: () => buttons().indexOf(button) * 102 });
+      Object.defineProperty(button, 'offsetWidth', { value: 100 });
+      button.getBoundingClientRect = () => ({ left: 80 + button.offsetLeft, width: 100 });
+    }
+    const pointer = (type, clientX) => new (win.PointerEvent || win.MouseEvent)(type, { clientX, clientY: 20 });
+    const start = 130 + middle * 102;
+    buttons()[middle].dispatchEvent(pointer('pointerdown', start));
+    win.dispatchEvent(pointer('pointermove', start + Math.sign(target - middle) * 30));
+    expect(api.reorderWindowTab).not.toHaveBeenCalled();
+    const center = 130 + target * 102;
+    win.dispatchEvent(pointer('pointermove', center));
+    win.dispatchEvent(pointer('pointerup', center));
+    expect(api.reorderWindowTab).toHaveBeenCalledWith(String(middle), target);
+    expect(buttons()[target].dataset.windowId).toBe(String(middle));
+    win.close();
+  });
+
   it.each(['project', 'circos', 'research', 'gel', 'markers', 'enzymes', 'protein', 'database', 'citation'])(
     'drags a %s tab past another document and renders the updated mixed order',
     async kind => {
@@ -494,6 +521,7 @@ describe('workspace title bar shortcut hints', () => {
       strip.getBoundingClientRect = () => ({ left: 0, right: 400, top: 0, bottom: 38, width: 400, height: 38 });
       const syncRects = () => {
         buttons().forEach((button, i) => {
+          Object.defineProperty(button, 'offsetLeft', { value: i * 100, configurable: true });
           Object.defineProperty(button, 'offsetWidth', { value: 100, configurable: true });
           button.getBoundingClientRect = () => ({ left: i * 100, right: (i + 1) * 100, top: 7, bottom: 38, width: 100, height: 31 });
         });
