@@ -143,21 +143,21 @@ class GenomeTabManager {
       title.className = 'window-level-tab-title';
       title.textContent = tab.title || tab.windowId;
 
-      const detachButton = document.createElement('span');
-      detachButton.className = 'window-level-tab-detach';
-      detachButton.title = 'Detach tab to its own window';
-      detachButton.innerHTML = '<i class="fas fa-external-link-alt"></i>';
-      detachButton.addEventListener('click', event => {
-        event.stopPropagation();
-        this.detachGenomeTab(tab.windowId);
-      });
-
       tabButton.appendChild(icon);
       tabButton.appendChild(title);
-      tabButton.appendChild(detachButton);
 
       tabButton.addEventListener('click', () => {
         if (!tab.isActive) this.switchToGenomeTab(tab.windowId);
+      });
+      tabButton.addEventListener('contextmenu', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        window.electronAPI?.showWindowTabContextMenu?.({
+          tabId: tab.windowId,
+          isDocument: false,
+          x: Math.round(event.clientX),
+          y: Math.round(event.clientY),
+        });
       });
 
       this.tabsContainer.appendChild(tabButton);

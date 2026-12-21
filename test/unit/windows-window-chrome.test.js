@@ -151,4 +151,86 @@ describe('Windows and Linux window chrome', () => {
       dom.window.close();
     }
   });
+
+  it('omits tab detach buttons, opens tab context menus on right-click, and starts pointer-captured drag', async () => {
+    const html = fs.readFileSync(WORKSPACE_HOST_PATH, 'utf8');
+    const showWindowTabContextMenu = vi.fn(() => Promise.resolve({ success: true }));
+    const beginWindowTabDrag = vi.fn(() => Promise.resolve(true));
+    const endWindowTabDrag = vi.fn(() => Promise.resolve());
+    const switchWindowTab = vi.fn(() => Promise.resolve({ success: true }));
+    let docTabsListener = null;
+
+    const dom = new JSDOM(html, {
+      url: 'http://localhost/src/renderer/workspace-host.html',
+      runScripts: 'dangerously',
+      beforeParse(win) {
+        win.electronAPI = {
+          platform: 'darwin',
+          getWindowTabs: () =>
+            Promise.resolve({
+              tabs: [
+                { windowId: 'win_1', title: 'ECOLI.gbk', genomeName: 'ECOLI.gbk', isActive: true },
+                { windowId: 'win_2', title: 'New Tab', genomeName: null, isActive: false },
+              ],
+            }),
+          onWindowTabsUpdated: () => {},
+          onDocumentTabsUpdated: cb => {
+            docTabsListener = cb;
+          },
+          onWindowTabDragState: () => () => {},
+          showWindowTabContextMenu,
+          beginWindowTabDrag,
+          endWindowTabDrag,
+          switchWindowTab,
+        };
+      },
+    });
+
+    try {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      docTabsListener?.([{ id: 42, index: 2, title: 'Project Manager', kind: 'project', isActive: false }]);
+      const { document } = dom.window;
+
+      expect(document.querySelectorAll('.workspace-tab')).toHaveLength(3);
+      expect(document.querySelectorAll('.workspace-tab-detach')).toHaveLength(0);
+
+      // Right-click genome tab
+      const genomeTab = document.querySelector('.workspace-tab[data-window-id="win_1"]');
+      genomeTab.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, clientX: 140, clientY: 20 }));
+      expect(showWindowTabContextMenu).toHaveBeenCalledWith({
+        tabId: 'win_1',
+        isDocument: false,
+        documentId: undefined,
+        x: 140,
+        y: 20,
+      });
+
+      // Right-click document tab
+      const docTab = document.querySelector('.workspace-tab[data-window-id="document-42"]');
+      docTab.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, clientX: 380, clientY: 22 }));
+      expect(showWindowTabContextMenu).toHaveBeenCalledWith({
+        tabId: 'document-42',
+        isDocument: true,
+        documentId: 42,
+        x: 380,
+        y: 22,
+      });
+
+      // Pointer drag starts pointer-captured session after moving >= 5px
+      const PointerEventCtor = dom.window.PointerEvent || dom.window.MouseEvent;
+      genomeTab.getBoundingClientRect = () => ({ left: 82, right: 282, top: 7, bottom: 38, width: 200, height: 31 });
+      const tabsEl = document.getElementById('workspaceTabs');
+      tabsEl.getBoundingClientRect = () => ({ left: 82, right: 700, top: 0, bottom: 38, width: 618, height: 38 });
+      genomeTab.dispatchEvent(new PointerEventCtor('pointerdown', { bubbles: true, button: 0, clientX: 120, clientY: 20 }));
+      dom.window.dispatchEvent(new PointerEventCtor('pointermove', { bubbles: true, clientX: 140, clientY: 20 }));
+      expect(beginWindowTabDrag).toHaveBeenCalledTimes(1);
+      expect(beginWindowTabDrag.mock.calls[0][0]).toBe('win_1');
+      expect(beginWindowTabDrag.mock.calls[0][2]).toMatchObject({ pointerCapture: true });
+
+      dom.window.dispatchEvent(new PointerEventCtor('pointerup', { bubbles: true, clientX: 140, clientY: 20 }));
+      expect(endWindowTabDrag).toHaveBeenCalledTimes(1);
+    } finally {
+      dom.window.close();
+    }
+  });
 });

@@ -114,30 +114,13 @@
         color: var(--tab-text);
         -webkit-app-region: no-drag;
         cursor: default;
+        touch-action: none;
       }
 
       .workspace-tab.dragging {
-        opacity: 0.55;
-      }
-
-      .workspace-tab.drop-before::before,
-      .workspace-tab.drop-after::after {
-        content: '';
-        position: absolute;
-        top: 6px;
-        bottom: 6px;
-        width: 2px;
-        border-radius: 999px;
-        background: var(--accent);
-        z-index: 3;
-      }
-
-      .workspace-tab.drop-before::before {
-        left: 0;
-      }
-
-      .workspace-tab.drop-after::after {
-        right: 0;
+        z-index: 10;
+        will-change: transform;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
       }
 
       .workspace-tab.active {
@@ -145,6 +128,10 @@
         border-color: var(--titlebar-border);
         border-bottom: 1px solid var(--tab-active-bg);
         z-index: 2;
+      }
+
+      .workspace-tab.active.dragging {
+        z-index: 10;
       }
 
       .workspace-tab-icon {
@@ -187,7 +174,6 @@
         margin-left: 0;
       }
 
-      .workspace-tab-detach,
       .workspace-tab-close,
       .workspace-action {
         width: 22px;
@@ -211,7 +197,6 @@
         font-size: 19px;
       }
 
-      .workspace-tab-detach:hover,
       .workspace-tab-close:hover,
       .workspace-action:hover {
         background: rgba(15, 23, 42, 0.1);
@@ -375,7 +360,7 @@
 
         titlebar.addEventListener('pointerover', event => {
           const control = event.target.closest('button[aria-label]');
-          if (!control || draggingTab) return;
+          if (!control || dragSession?.active) return;
           const rect = control.getBoundingClientRect();
           const shortcut = control.dataset.shortcut;
           hint.textContent = shortcut ? `${control.ariaLabel} (${shortcut})` : control.ariaLabel;
@@ -389,14 +374,8 @@
         titlebar.addEventListener('pointerdown', hideHint);
         window.addEventListener('blur', hideHint);
 
-        const TAB_DRAG_TYPE = 'application/x-codexomics-window-tab';
-        const TAB_DRAG_TEXT_PREFIX = 'codexomics-window-tab:';
-        // A native drag image persists for the entire gesture, including after tear-off.
-        const dragImage = document.createElement('canvas');
-        dragImage.width = dragImage.height = 1;
-        dragImage.style.cssText = 'position: fixed; top: 0; left: 0; pointer-events: none';
-        document.body.appendChild(dragImage);
-        let draggingTab = null;
+        const DRAG_THRESHOLD_PX = 5;
+        let dragSession = null;
         let pendingSnapshot;
 
         const runtimePlatform =
@@ -511,63 +490,185 @@
             });
           }
         }
-        function getDroppedTab(dataTransfer) {
-          const typedData = dataTransfer.getData(TAB_DRAG_TYPE);
-          const plainText = dataTransfer.getData('text/plain');
-          const payload =
-            typedData ||
-            (plainText.startsWith(TAB_DRAG_TEXT_PREFIX) ? plainText.slice(TAB_DRAG_TEXT_PREFIX.length) : null);
-          if (!payload) return null;
-          try {
-            const { windowId, dragId } = JSON.parse(payload);
-            return typeof windowId === 'string' && typeof dragId === 'string' ? { windowId, dragId } : null;
-          } catch {
-            return null;
+        function getStripButtons(excludeButton = null) {
+          return Array.from(tabsElement.querySelectorAll('.workspace-tab')).filter(btn => btn !== excludeButton);
+        }
+
+        function animateSiblingShift(siblings, beforeLefts) {
+          for (const sibling of siblings) {
+            const oldLeft = beforeLefts.get(sibling);
+            if (oldLeft === undefined) continue;
+            const newLeft = sibling.getBoundingClientRect().left;
+            const dx = oldLeft - newLeft;
+            if (Math.abs(dx) < 0.5) continue;
+            sibling.style.transition = 'none';
+            sibling.style.transform = `translateX(${dx}px)`;
+            void sibling.offsetWidth;
+            sibling.style.transition = 'transform 150ms cubic-bezier(0.2, 0, 0, 1)';
+            sibling.style.transform = '';
           }
         }
 
-        function isTabDragEvent(event) {
-          const types = Array.from(event.dataTransfer && event.dataTransfer.types ? event.dataTransfer.types : []);
-          return !!draggingTab || types.includes(TAB_DRAG_TYPE) || types.includes('text/plain');
+        function syncDragVisualAfterExternalState(tabs) {
+          if (!dragSession?.active) return;
+          const button = dragSession.button;
+          if (dragSession.state === 'floating' || dragSession.state === 'docked-other') {
+            button.style.position = 'absolute';
+            button.style.opacity = '0';
+            button.style.pointerEvents = 'none';
+            button.style.transform = '';
+            for (const other of getStripButtons(button)) {
+              const index = tabs.findIndex(t => t.windowId === other.dataset.windowId);
+              if (index >= 0) other.classList.toggle('active', tabs[index].isActive);
+            }
+            return;
+          }
+          if (dragSession.state === 'docked-origin') {
+            button.style.position = '';
+            button.style.opacity = '';
+            button.style.pointerEvents = '';
+            const targetIndex = tabs.findIndex(t => t.windowId === dragSession.tabId);
+            const currentOrder = Array.from(tabsElement.querySelectorAll('.workspace-tab'));
+            const currentIndex = currentOrder.indexOf(button);
+            if (targetIndex >= 0 && currentIndex !== -1 && targetIndex !== currentIndex) {
+              const siblings = getStripButtons(button);
+              const beforeLefts = new Map(siblings.map(el => [el, el.getBoundingClientRect().left]));
+              const refNode = siblings[targetIndex] || null;
+              tabsElement.insertBefore(button, refNode);
+              animateSiblingShift(siblings, beforeLefts);
+            }
+            button.style.transform = '';
+            dragSession.baseLeft = button.getBoundingClientRect().left;
+          }
         }
 
-        function getTabButtonsForDrop(draggedWindowId) {
-          return Array.from(tabsElement.querySelectorAll('.workspace-tab')).filter(button => {
-            return button.dataset.windowId !== draggedWindowId;
-          });
+        function endPointerDrag(cancelled = false) {
+          const session = dragSession;
+          if (!session) return;
+          dragSession = null;
+          window.removeEventListener('pointermove', onPointerMove);
+          window.removeEventListener('pointerup', onPointerUp);
+          window.removeEventListener('pointercancel', onPointerCancel);
+          try {
+            if (session.button?.hasPointerCapture?.(session.pointerId)) {
+              session.button.releasePointerCapture(session.pointerId);
+            }
+          } catch (_) {}
+          session.button.classList.remove('dragging');
+          session.button.style.transform = '';
+          session.button.style.position = '';
+          session.button.style.opacity = '';
+          session.button.style.pointerEvents = '';
+          document.body.classList.remove('dragging-tab');
+
+          if (session.active) {
+            window.electronAPI?.endWindowTabDrag?.(session.dragId, !!(cancelled || session.cancelled))
+              ?.catch(error => console.error('[WorkspaceHost] Unable to finish tab drag:', error));
+          }
+          if (pendingSnapshot !== undefined) {
+            const snapshot = pendingSnapshot;
+            pendingSnapshot = undefined;
+            render(snapshot);
+          }
         }
 
-        function getDropIndex(event, draggedWindowId) {
-          const buttons = getTabButtonsForDrop(draggedWindowId);
-          for (let index = 0; index < buttons.length; index += 1) {
-            const rect = buttons[index].getBoundingClientRect();
-            if (event.clientX < rect.left + rect.width / 2) {
-              return index;
+        function onPointerMove(event) {
+          const session = dragSession;
+          if (!session || event.pointerId !== session.pointerId) return;
+
+          if (!session.active) {
+            const dist = Math.hypot(event.clientX - session.startClientX, event.clientY - session.startClientY);
+            if (dist < DRAG_THRESHOLD_PX) return;
+            session.active = true;
+            session.button.classList.add('dragging');
+            document.body.classList.add('dragging-tab');
+            hideHint();
+            window.electronAPI?.beginWindowTabDrag?.(session.tabId, session.dragId, {
+              x: session.windowOffsetX,
+              y: session.windowOffsetY,
+              pointerCapture: true,
+            })?.catch(error => console.error('[WorkspaceHost] Unable to start tab drag:', error));
+          }
+
+          if (session.state !== 'docked-origin') return;
+
+          const stripRect = tabsElement.getBoundingClientRect();
+          const tabWidth = session.button.offsetWidth;
+          const rawDelta = event.clientX - session.grabOffsetX - session.baseLeft;
+          const minDelta = stripRect.left - session.baseLeft;
+          const maxDelta = Math.max(minDelta, stripRect.right - tabWidth - session.baseLeft);
+          const clampedDelta = Math.max(minDelta, Math.min(maxDelta, rawDelta));
+          session.button.style.transform = `translateX(${clampedDelta}px)`;
+
+          const allButtons = Array.from(tabsElement.querySelectorAll('.workspace-tab'));
+          const currentIndex = allButtons.indexOf(session.button);
+          if (currentIndex === -1 || allButtons.length <= 1) return;
+
+          const draggedCenter = session.baseLeft + clampedDelta + tabWidth / 2;
+          let targetIndex = currentIndex;
+          if (currentIndex > 0) {
+            const prevRect = allButtons[currentIndex - 1].getBoundingClientRect();
+            if (draggedCenter < prevRect.left + prevRect.width / 2) {
+              targetIndex = currentIndex - 1;
             }
           }
-          return buttons.length;
-        }
+          if (targetIndex === currentIndex && currentIndex < allButtons.length - 1) {
+            const nextRect = allButtons[currentIndex + 1].getBoundingClientRect();
+            if (draggedCenter > nextRect.left + nextRect.width / 2) {
+              targetIndex = currentIndex + 1;
+            }
+          }
 
-        function clearDropIndicators() {
-          tabsElement.classList.remove('drop-active');
-          for (const button of tabsElement.querySelectorAll('.workspace-tab')) {
-            button.classList.remove('drop-before', 'drop-after');
+          if (targetIndex !== currentIndex) {
+            const siblings = allButtons.filter(el => el !== session.button);
+            const beforeLefts = new Map(siblings.map(el => [el, el.getBoundingClientRect().left]));
+            if (targetIndex < currentIndex) {
+              tabsElement.insertBefore(session.button, allButtons[targetIndex]);
+            } else {
+              tabsElement.insertBefore(session.button, allButtons[targetIndex].nextSibling);
+            }
+            session.button.style.transform = '';
+            session.baseLeft = session.button.getBoundingClientRect().left;
+            const nextRawDelta = event.clientX - session.grabOffsetX - session.baseLeft;
+            const nextMinDelta = stripRect.left - session.baseLeft;
+            const nextMaxDelta = Math.max(nextMinDelta, stripRect.right - tabWidth - session.baseLeft);
+            const nextClamped = Math.max(nextMinDelta, Math.min(nextMaxDelta, nextRawDelta));
+            session.button.style.transform = `translateX(${nextClamped}px)`;
+            animateSiblingShift(siblings, beforeLefts);
+
+            if (session.isDocument) {
+              window.electronAPI?.documentTabAction?.('reorder', session.documentId, targetIndex);
+            } else {
+              window.electronAPI?.reorderWindowTab?.(session.tabId, targetIndex);
+            }
           }
         }
 
-        function updateDropIndicator(event, draggedWindowId) {
-          clearDropIndicators();
-          tabsElement.classList.add('drop-active');
-          const buttons = getTabButtonsForDrop(draggedWindowId);
-          const dropIndex = getDropIndex(event, draggedWindowId);
-
-          if (!buttons.length) return;
-          if (dropIndex >= buttons.length) {
-            buttons[buttons.length - 1].classList.add('drop-after');
-          } else {
-            buttons[dropIndex].classList.add('drop-before');
-          }
+        function onPointerUp(event) {
+          if (!dragSession || event.pointerId !== dragSession.pointerId) return;
+          endPointerDrag(false);
         }
+
+        function onPointerCancel(event) {
+          if (!dragSession || event.pointerId !== dragSession.pointerId) return;
+          endPointerDrag(true);
+        }
+
+        window.electronAPI?.onWindowTabDragState?.(state => {
+          if (!dragSession || !state || state.dragId !== dragSession.dragId) return;
+          if (state.state === 'ended') {
+            endPointerDrag(false);
+            return;
+          }
+          dragSession.state = state.state;
+          const genomes = Array.isArray(genomeSnapshot?.tabs) ? genomeSnapshot.tabs : [];
+          const reading = documentTabs.some(tab => tab.isActive);
+          const tabs = genomes.map(tab => ({ ...tab, isActive: !reading && tab.isActive }));
+          for (const tab of [...documentTabs].sort((a, b) => a.index - b.index)) {
+            tabs.splice(tab.index ?? tabs.length, 0, { ...tab, isDocument: true, windowId: 'document-' + tab.id });
+          }
+          syncDragVisualAfterExternalState(tabs);
+        });
 
         function updateWorkspaceChatButton(isVisible) {
           if (!workspaceChatToggleButton) return;
@@ -598,30 +699,6 @@
           }
         }
 
-        async function handleTabDrop(event) {
-          clearDropIndicators();
-          const tab = getDroppedTab(event.dataTransfer);
-          if (!tab || !window.electronAPI) return;
-
-          event.preventDefault();
-          event.stopPropagation();
-
-          const targetIndex = getDropIndex(event, tab.windowId);
-          event.dataTransfer.dropEffect = 'move';
-          try {
-            if (tab.windowId.startsWith('document-')) {
-              await window.electronAPI.documentTabAction('drop', Number(tab.windowId.slice(9)), {
-                dragId: tab.dragId, index: targetIndex,
-              });
-              return;
-            }
-            const result = await window.electronAPI.attachWindowTabToCurrent(tab.windowId, targetIndex, tab.dragId);
-            if (result?.success === false) console.error('[WorkspaceHost] Tab drop failed:', result.error);
-          } catch (error) {
-            console.error('[WorkspaceHost] Tab drop failed:', error);
-          }
-        }
-
         let documentTabs = [];
         let genomeSnapshot;
         window.electronAPI?.onDocumentTabsUpdated?.(readers => {
@@ -647,28 +724,17 @@
           for (const tab of [...documentTabs].sort((a, b) => a.index - b.index)) {
             tabs.splice(tab.index ?? tabs.length, 0, { ...tab, isDocument: true, windowId: 'document-' + tab.id });
           }
-          // Replacing the dragged button can prevent Chromium from delivering dragend to it.
-          if (draggingTab) {
-            if (!tabs.some(tab => tab.windowId === draggingTab.windowId)) {
-              const source = tabsElement.querySelector('.dragging');
-              if (source) {
-                source.style.position = 'absolute';
-                source.style.opacity = '0';
-                source.style.pointerEvents = 'none';
-              }
-              draggingTab.transferred = true;
+          // Keep the pointer-capturing tab button connected until the gesture finishes.
+          if (dragSession) {
+            for (const button of tabsElement.querySelectorAll('.workspace-tab')) {
+              const matched = tabs.find(tab => tab.windowId === button.dataset.windowId);
+              if (matched) button.classList.toggle('active', !!matched.isActive);
             }
-            if (draggingTab.transferred) {
-              // Keep the drag source connected so Chromium can still dispatch dragend.
-              for (const button of getTabButtonsForDrop()) {
-                const index = tabs.findIndex(tab => tab.windowId === button.dataset.windowId);
-                if (index < 0) continue;
-                button.style.position = '';
-                button.style.opacity = '';
-                button.style.pointerEvents = '';
-                button.style.order = index;
-                button.classList.toggle('active', tabs[index].isActive);
+            if (dragSession.active) {
+              if (!tabs.some(tab => tab.windowId === dragSession.tabId) && dragSession.state === 'docked-origin') {
+                dragSession.state = 'floating';
               }
+              syncDragVisualAfterExternalState(tabs);
             }
             pendingSnapshot = snapshot;
             return;
@@ -689,7 +755,6 @@
             if (isNewTab) tabButton.setAttribute('data-i18n-copy-attrs', 'title');
             tabButton.title = tab.title || tab.windowId;
             tabButton.dataset.windowId = tab.windowId;
-            tabButton.draggable = true;
             if (tab.isDocument) tabButton.dataset.documentId = tab.id;
 
             const icon = document.createElement('i');
@@ -703,28 +768,6 @@
             if (isNewTab) title.setAttribute('data-i18n-copy', '');
             title.textContent = tab.title || tab.windowId;
 
-            const detach = document.createElement('button');
-            detach.type = 'button';
-            detach.className = 'workspace-tab-detach';
-            detach.setAttribute('data-i18n-copy-attrs', 'aria-label');
-            detach.title = ''; // Suppress the parent tab's native tooltip.
-            detach.ariaLabel = 'Detach tab to its own window';
-            detach.textContent = tab.detached ? '↙' : '↗';
-            if (tab.detached) detach.ariaLabel = 'Return to workspace';
-            detach.draggable = false;
-            detach.addEventListener('mousedown', event => {
-              event.stopPropagation();
-            });
-            detach.addEventListener('dragstart', event => {
-              event.preventDefault();
-              event.stopPropagation();
-            });
-            detach.addEventListener('click', event => {
-              event.stopPropagation();
-              if (tab.isDocument) window.electronAPI.documentTabAction(tab.detached ? 'return' : 'detach', tab.id);
-              else window.electronAPI && window.electronAPI.detachWindowTab(tab.windowId);
-            });
-
             const closeButton = document.createElement('button');
             closeButton.type = 'button';
             closeButton.className = 'workspace-tab-close';
@@ -732,12 +775,7 @@
             closeButton.title = ''; // Suppress the parent tab's native tooltip.
             closeButton.ariaLabel = 'Close tab';
             closeButton.textContent = '×';
-            closeButton.draggable = false;
-            closeButton.addEventListener('mousedown', event => {
-              event.stopPropagation();
-            });
-            closeButton.addEventListener('dragstart', event => {
-              event.preventDefault();
+            closeButton.addEventListener('pointerdown', event => {
               event.stopPropagation();
             });
             closeButton.addEventListener('click', event => {
@@ -748,67 +786,64 @@
 
             const controls = document.createElement('span');
             controls.className = 'workspace-tab-controls';
-            if (tab.isDocument || genomes.length > 1) controls.appendChild(detach);
             controls.appendChild(closeButton);
 
             tabButton.appendChild(icon);
             tabButton.appendChild(title);
             tabButton.appendChild(controls);
+
             tabButton.addEventListener('click', () => {
-              if (!tab.isActive && window.electronAPI) {
+              if (!tab.isActive && !dragSession?.active && window.electronAPI) {
                 if (tab.isDocument) window.electronAPI.documentTabAction('select', tab.id);
                 else window.electronAPI.switchWindowTab(tab.windowId);
               }
             });
-            tabButton.addEventListener('dragstart', event => {
-              draggingTab = { windowId: tab.windowId, dragId: crypto.randomUUID() };
-              tabButton.classList.add('dragging');
-              document.body.classList.add('dragging-tab');
-              if (tab.isDocument) window.electronAPI.documentTabAction('drag', tab.id, draggingTab.dragId);
-              else if (window.electronAPI?.beginWindowTabDrag) {
-                const rect = tabButton.getBoundingClientRect();
-                window.electronAPI.beginWindowTabDrag(tab.windowId, draggingTab.dragId, {
-                  x: event.clientX - rect.left + tabsElement.getBoundingClientRect().left,
-                  y: event.clientY,
-                }).catch(error => console.error('[WorkspaceHost] Unable to start tab drag:', error));
-              }
-              event.dataTransfer.effectAllowed = 'move';
-              const payload = JSON.stringify(draggingTab);
-              event.dataTransfer.setData(TAB_DRAG_TYPE, payload);
-              event.dataTransfer.setData('text/plain', TAB_DRAG_TEXT_PREFIX + payload);
-              if (typeof event.dataTransfer.setDragImage === 'function') {
-                event.dataTransfer.setDragImage(dragImage, 0, 0);
-              }
-            });
-            tabButton.addEventListener('dragend', event => {
-              const endedTab = draggingTab;
-              if (endedTab?.windowId !== tab.windowId) return;
-              draggingTab = null;
-              tabButton.classList.remove('dragging');
-              document.body.classList.remove('dragging-tab');
-              clearDropIndicators();
 
-              if (!tab.isDocument) window.electronAPI?.endWindowTabDrag?.(endedTab.dragId, !!endedTab.cancelled)
-                .catch(error => console.error('[WorkspaceHost] Unable to finish tab drag:', error));
-              // Keep a fallback for a flick released before the first cursor sample.
-              // Chromium also reports 'none' on cancellation and over native titlebar regions.
-              const bar = titlebar.getBoundingClientRect();
-              const outsideBar = event.clientX < bar.left - 16 || event.clientX > bar.right + 16 ||
-                event.clientY < bar.top - 16 || event.clientY > bar.bottom + 16;
-              if (tab.isDocument && outsideBar && !endedTab.cancelled && !endedTab.transferred &&
-                  event.dataTransfer.dropEffect === 'none' && (event.screenX || event.screenY)) {
-                window.electronAPI.documentTabAction('detach', tab.id, { x: event.screenX, y: event.screenY });
-              } else if (!tab.isDocument && genomes.length > 1 && outsideBar && !endedTab.cancelled && !endedTab.transferred &&
-                  event.dataTransfer.dropEffect === 'none' && (event.screenX || event.screenY)) {
-                window.electronAPI
-                  ?.detachWindowTabAt(tab.windowId, { x: event.screenX, y: event.screenY }, endedTab.dragId)
-                  .catch(error => console.error('[WorkspaceHost] Tab detach failed:', error));
+            tabButton.addEventListener('contextmenu', event => {
+              event.preventDefault();
+              event.stopPropagation();
+              hideHint();
+              window.electronAPI?.showWindowTabContextMenu?.({
+                tabId: tab.windowId,
+                isDocument: !!tab.isDocument,
+                documentId: tab.isDocument ? tab.id : undefined,
+                x: Math.round(event.clientX),
+                y: Math.round(event.clientY),
+              })?.catch(error => console.error('[WorkspaceHost] Tab context menu failed:', error));
+            });
+
+            tabButton.addEventListener('pointerdown', event => {
+              if (event.button !== 0 || event.target.closest('.workspace-tab-close')) return;
+              event.preventDefault();
+              if (!tab.isActive && window.electronAPI) {
+                if (tab.isDocument) window.electronAPI.documentTabAction('select', tab.id);
+                else window.electronAPI.switchWindowTab(tab.windowId);
               }
-              if (pendingSnapshot !== undefined) {
-                const snapshot = pendingSnapshot;
-                pendingSnapshot = undefined;
-                render(snapshot);
-              }
+              const rect = tabButton.getBoundingClientRect();
+              const stripRect = tabsElement.getBoundingClientRect();
+              dragSession = {
+                tabId: tab.windowId,
+                isDocument: !!tab.isDocument,
+                documentId: tab.isDocument ? tab.id : null,
+                dragId: crypto.randomUUID(),
+                pointerId: event.pointerId,
+                button: tabButton,
+                startClientX: event.clientX,
+                startClientY: event.clientY,
+                grabOffsetX: event.clientX - rect.left,
+                windowOffsetX: event.clientX - rect.left + stripRect.left,
+                windowOffsetY: event.clientY,
+                baseLeft: rect.left,
+                active: false,
+                state: 'docked-origin',
+                cancelled: false,
+              };
+              try {
+                tabButton.setPointerCapture(event.pointerId);
+              } catch (_) {}
+              window.addEventListener('pointermove', onPointerMove);
+              window.addEventListener('pointerup', onPointerUp);
+              window.addEventListener('pointercancel', onPointerCancel);
             });
 
             tabsElement.appendChild(tabButton);
@@ -879,33 +914,13 @@
           window.electronAPI && window.electronAPI.attachAllGenomeWindows();
         });
         window.addEventListener('keydown', event => {
-          if (draggingTab && event.key === 'Escape') draggingTab.cancelled = true;
-        });
-        titlebar.addEventListener('dragover', event => {
-          if (!isTabDragEvent(event)) return;
-          if (event.target.closest('.workspace-actions') && !newGenomeTabButton.contains(event.target)) {
-            clearDropIndicators();
-            return;
-          }
-          const draggedWindowId = draggingTab?.windowId;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = 'move';
-          const strip = tabsElement.getBoundingClientRect();
-          if (tabsElement.scrollWidth > tabsElement.clientWidth) {
-            if (event.clientX < strip.left + 28) tabsElement.scrollLeft -= 36;
-            else if (event.clientX > strip.right - 28) tabsElement.scrollLeft += 36;
-          }
-          updateDropIndicator(event, draggedWindowId);
-          if (!draggingTab || draggingTab.transferred) {
-            window.electronAPI?.hoverWindowTabDrag?.(getDropIndex(event, draggedWindowId))
-              .catch(error => console.error('[WorkspaceHost] Tab merge failed:', error));
+          if (dragSession && event.key === 'Escape') {
+            dragSession.cancelled = true;
+            endPointerDrag(true);
           }
         });
-        titlebar.addEventListener('drop', handleTabDrop);
-        titlebar.addEventListener('dragleave', event => {
-          if (!titlebar.contains(event.relatedTarget)) {
-            clearDropIndicators();
-          }
+        window.addEventListener('blur', () => {
+          if (dragSession && !dragSession.active) endPointerDrag(false);
         });
 
         if (window.electronAPI && window.electronAPI.onWindowTabsUpdated) {

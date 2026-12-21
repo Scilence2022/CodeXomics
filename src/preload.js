@@ -147,6 +147,7 @@ const allowedInvokeChannels = [
   'window-tabs:toggle-fullscreen',
   'window-tabs:attach-all',
   'window-tabs:new-tab',
+  'window-tabs:context-menu',
   'window-chrome:popup-menu',
   'window-chrome:set-titlebar-overlay',
 ];
@@ -302,6 +303,7 @@ const allowedListenChannels = [
   'tool-registry-updated',
   'skill-registry-updated',
   'window-tabs-updated',
+  'window-tabs:drag-state',
   'workspace-chat:splitter-active',
   'workspace-chat:benchmark-display',
   'workspace-chat:state-updated',
@@ -568,6 +570,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   toggleWindowTabFullScreen: () => ipcRenderer.invoke('window-tabs:toggle-fullscreen'),
   attachAllGenomeWindows: () => ipcRenderer.invoke('window-tabs:attach-all'),
   createWindowLevelTab: () => ipcRenderer.invoke('window-tabs:new-tab'),
+  showWindowTabContextMenu: options => ipcRenderer.invoke('window-tabs:context-menu', options),
+  onWindowTabDragState: listener => {
+    const wrapped = (_event, state) => listener(state);
+    ipcRenderer.on('window-tabs:drag-state', wrapped);
+    return () => ipcRenderer.removeListener('window-tabs:drag-state', wrapped);
+  },
   documentTabAction: (action, id, payload) => ipcRenderer.invoke('document-tabs:action', action, id, payload),
   onDocumentTabsUpdated: listener => ipcRenderer.on('document-tabs-updated', (_event, tabs) => listener(tabs)),
   popupApplicationMenu: position => ipcRenderer.invoke('window-chrome:popup-menu', position),

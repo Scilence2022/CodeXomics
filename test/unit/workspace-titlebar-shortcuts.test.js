@@ -434,6 +434,11 @@ describe('workspace title bar shortcut hints', () => {
       getWindowTabs: async () => ({ tabs: [], chatVisible: false, devToolsOpen: false, devToolsErrorCount: 0 }),
       onWindowTabsUpdated: vi.fn(),
       onDocumentTabsUpdated: vi.fn(),
+      onWindowTabDragState: vi.fn(() => () => {}),
+      showWindowTabContextMenu: vi.fn().mockResolvedValue({ success: true }),
+      beginWindowTabDrag: vi.fn().mockResolvedValue(true),
+      endWindowTabDrag: vi.fn().mockResolvedValue(undefined),
+      reorderWindowTab: vi.fn().mockResolvedValue({ success: true }),
       documentTabAction: vi.fn(),
       switchWindowTab: vi.fn(),
     };
@@ -455,9 +460,15 @@ describe('workspace title bar shortcut hints', () => {
     const [genome, paper] = win.document.querySelectorAll('.workspace-tab');
     expect(genome.classList.contains('active')).toBe(false);
     expect(paper.classList.contains('active')).toBe(true);
-    expect(paper.draggable).toBe(true);
-    paper.querySelector('.workspace-tab-detach').click();
-    expect(api.documentTabAction).toHaveBeenCalledWith('detach', 42);
+    expect(paper.querySelector('.workspace-tab-detach')).toBeNull();
+    paper.dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, clientX: 200, clientY: 20 }));
+    expect(api.showWindowTabContextMenu).toHaveBeenCalledWith({
+      tabId: 'document-42',
+      isDocument: true,
+      documentId: 42,
+      x: 200,
+      y: 20,
+    });
     genome.click();
     expect(api.switchWindowTab).toHaveBeenCalledWith('a');
     paper.querySelector('.workspace-tab-close').click();
@@ -479,25 +490,30 @@ describe('workspace title bar shortcut hints', () => {
       const paper = { id: 43, kind: 'citation', title: 'Paper', index: 2 };
       documents([tool, paper]);
       const buttons = () => [...win.document.querySelectorAll('.workspace-tab')];
-      const [source, , target] = buttons();
-      buttons().forEach((button, i) => {
-        button.getBoundingClientRect = () => ({ left: i * 100, width: 100 });
-      });
-      const data = new Map();
-      const dataTransfer = { setData: (key, value) => data.set(key, value), getData: key => data.get(key) };
-      const fire = (element, type) => {
-        const event = new win.MouseEvent(type, { bubbles: true, cancelable: true, clientX: 280 });
-        event.dataTransfer = dataTransfer;
-        element.dispatchEvent(event);
+      const strip = win.document.getElementById('workspaceTabs');
+      strip.getBoundingClientRect = () => ({ left: 0, right: 400, top: 0, bottom: 38, width: 400, height: 38 });
+      const syncRects = () => {
+        buttons().forEach((button, i) => {
+          Object.defineProperty(button, 'offsetWidth', { value: 100, configurable: true });
+          button.getBoundingClientRect = () => ({ left: i * 100, right: (i + 1) * 100, top: 7, bottom: 38, width: 100, height: 31 });
+        });
       };
-      fire(source, 'dragstart');
-      fire(target, 'dragover');
-      expect(buttons()[3].classList.contains('drop-before')).toBe(true);
-      fire(target, 'drop');
-      const dragId = api.documentTabAction.mock.calls[0][2];
-      expect(api.documentTabAction).toHaveBeenCalledWith('drop', 42, { dragId, index: 2 });
+      syncRects();
+      const [source] = buttons();
+      const PointerEventCtor = win.PointerEvent || win.MouseEvent;
+      source.dispatchEvent(new PointerEventCtor('pointerdown', { bubbles: true, button: 0, clientX: 50, clientY: 20 }));
+      win.dispatchEvent(new PointerEventCtor('pointermove', { bubbles: true, clientX: 160, clientY: 20 }));
+      syncRects();
+      win.dispatchEvent(new PointerEventCtor('pointermove', { bubbles: true, clientX: 260, clientY: 20 }));
+      expect(api.beginWindowTabDrag).toHaveBeenCalledWith(
+        'document-42',
+        expect.any(String),
+        expect.objectContaining({ pointerCapture: true })
+      );
+      expect(api.documentTabAction).toHaveBeenCalledWith('reorder', 42, 1);
+      expect(api.documentTabAction).toHaveBeenCalledWith('reorder', 42, 2);
       documents([{ ...tool, index: 2 }, { ...paper, index: 1 }]);
-      fire(source, 'dragend');
+      win.dispatchEvent(new PointerEventCtor('pointerup', { bubbles: true, clientX: 260, clientY: 20 }));
       expect(buttons().map(button => button.dataset.windowId)).toEqual(['a', 'document-43', 'document-42', 'b']);
       win.close();
     }
@@ -531,54 +547,47 @@ describe('workspace title bar shortcut hints', () => {
     const render = win.electronAPI.onWindowTabsUpdated.mock.calls[0][0];
     render({}, { tabs: [{ windowId: 'a', isActive: true }, { windowId: 'b' }] });
     const tab = win.document.querySelector('.workspace-tab');
-    const bar = win.document.querySelector('.workspace-titlebar');
-    bar.getBoundingClientRect = () => ({ left: 0, right: 1000, top: 0, bottom: 38 });
-    const detach = vi.fn().mockResolvedValue({});
-    win.electronAPI.detachWindowTabAt = detach;
-    win.electronAPI.beginWindowTabDrag = vi.fn().mockResolvedValue(true);
-    win.electronAPI.endWindowTabDrag = vi.fn().mockResolvedValue(undefined);
-    const drag = (type, y) => {
-      const event = new win.MouseEvent(type, { bubbles: true, clientX: 500, clientY: y, screenX: 500, screenY: y });
-      event.dataTransfer = { setData: vi.fn(), dropEffect: 'none' };
-      tab.dispatchEvent(event);
-    };
-    drag('dragstart', 20);
-    drag('dragend', 40);
-    drag('dragstart', 20);
-    win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape' }));
-    drag('dragend', 300);
-    expect(detach).not.toHaveBeenCalled();
-    drag('dragstart', 20);
-    drag('dragend', 300);
-    expect(detach).toHaveBeenCalledWith('a', { x: 500, y: 300 }, expect.any(String));
+    const strip = win.document.getElementById('workspaceTabs');
+    strip.getBoundingClientRect = () => ({ left: 82, right: 600, top: 0, bottom: 38, width: 518, height: 38 });
+    tab.getBoundingClientRect = () => ({ left: 82, right: 282, top: 7, bottom: 38, width: 200, height: 31 });
+    const PointerEventCtor = win.PointerEvent || win.MouseEvent;
 
-    drag('dragstart', 20);
+    // Escape cancels an active pointer drag
+    tab.dispatchEvent(new PointerEventCtor('pointerdown', { bubbles: true, button: 0, clientX: 120, clientY: 20 }));
+    win.dispatchEvent(new PointerEventCtor('pointermove', { bubbles: true, clientX: 140, clientY: 20 }));
+    const [, cancelledId] = win.electronAPI.beginWindowTabDrag.mock.calls.at(-1);
+    win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(win.electronAPI.endWindowTabDrag).toHaveBeenLastCalledWith(cancelledId, true);
+
+    // Tab stays connected while dragged even when snapshot updates arrive, then updates on release
+    tab.dispatchEvent(new PointerEventCtor('pointerdown', { bubbles: true, button: 0, clientX: 120, clientY: 20 }));
+    win.dispatchEvent(new PointerEventCtor('pointermove', { bubbles: true, clientX: 140, clientY: 20 }));
     const [, dragId] = win.electronAPI.beginWindowTabDrag.mock.calls.at(-1);
     render({}, { tabs: [{ windowId: 'b', isActive: true }], group: { activeWindowId: 'b' } });
     expect(tab.isConnected).toBe(true);
-    drag('dragend', 300);
+    win.dispatchEvent(new PointerEventCtor('pointerup', { bubbles: true, clientX: 140, clientY: 300 }));
     expect(win.electronAPI.endWindowTabDrag).toHaveBeenLastCalledWith(dragId, false);
-    expect(detach).toHaveBeenCalledTimes(1);
     expect(tab.isConnected).toBe(false);
     win.close();
   });
 
-  it('offers the hovered insertion slot before drop and excludes titlebar controls', async () => {
+  it('activates a tab immediately on pointerdown and ignores close button pointerdown for drag', async () => {
     const { win } = await loadTitlebar();
-    const hover = vi.fn().mockResolvedValue(true);
-    win.electronAPI.hoverWindowTabDrag = hover;
-    win.electronAPI.onWindowTabsUpdated.mock.calls[0][0]({}, { tabs: [{ windowId: 'target' }] });
-    const tab = win.document.querySelector('.workspace-tab');
-    tab.getBoundingClientRect = () => ({ left: 80, width: 200 });
-    const move = (element, clientX) => {
-      const event = new win.MouseEvent('dragover', { bubbles: true, cancelable: true, clientX });
-      event.dataTransfer = { types: ['application/x-codexomics-window-tab'] };
-      element.dispatchEvent(event);
-    };
-    move(tab, 120);
-    move(tab, 220);
-    move(win.document.getElementById('workspaceChatToggleButton'), 950);
-    expect(hover.mock.calls).toEqual([[0], [1]]);
+    win.electronAPI.onWindowTabsUpdated.mock.calls[0][0]({}, {
+      tabs: [{ windowId: 'a', isActive: true }, { windowId: 'b', isActive: false }],
+    });
+    const [, secondTab] = win.document.querySelectorAll('.workspace-tab');
+    const closeBtn = secondTab.querySelector('.workspace-tab-close');
+    const PointerEventCtor = win.PointerEvent || win.MouseEvent;
+
+    closeBtn.dispatchEvent(new PointerEventCtor('pointerdown', { bubbles: true, button: 0, clientX: 250, clientY: 20 }));
+    win.dispatchEvent(new PointerEventCtor('pointermove', { bubbles: true, clientX: 300, clientY: 20 }));
+    expect(win.electronAPI.beginWindowTabDrag).not.toHaveBeenCalled();
+
+    secondTab.dispatchEvent(new PointerEventCtor('pointerdown', { bubbles: true, button: 0, clientX: 200, clientY: 20 }));
+    expect(win.electronAPI.switchWindowTab).toHaveBeenCalledWith('b');
+    win.dispatchEvent(new PointerEventCtor('pointerup', { bubbles: true, clientX: 200, clientY: 20 }));
+    expect(win.electronAPI.beginWindowTabDrag).not.toHaveBeenCalled();
     win.close();
   });
 
