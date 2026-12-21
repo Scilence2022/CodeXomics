@@ -103,7 +103,9 @@ describe('ProteinStructureViewer Theme Propagation', () => {
     vi.spyOn(viewer, 'loadViewerLibrary').mockImplementation(() => new Promise(() => {}));
 
     // Call openStructureViewer
-    viewer.openStructureViewer('PDB_DATA_HERE', '6CYZ', '6CYZ');
+    const onViewerOpened = vi.fn();
+    viewer.openStructureViewer('PDB_DATA_HERE', '6CYZ', '6CYZ', { onViewerOpened });
+    expect(onViewerOpened).toHaveBeenCalledWith(mockOpenWindow);
 
     expect(mockDoc.write).toHaveBeenCalled();
     expect(mockDoc.close).toHaveBeenCalled();

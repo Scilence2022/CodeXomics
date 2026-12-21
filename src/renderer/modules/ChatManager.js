@@ -10785,7 +10785,11 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
         };
       }
 
+      const viewers = this.benchmarkProteinViewers;
       const resolved = await this.services.protein.resolveStructureViewerInput(params);
+      if (viewers && viewers !== this.benchmarkProteinViewers) {
+        return { success: false, error: 'The protein viewer benchmark has ended.' };
+      }
       if (!resolved.success) return resolved;
 
       // Open the 3D viewer
@@ -10793,7 +10797,9 @@ For complete tool documentation with all ${toolCount} available tools, ask me to
         resolved.pdbData,
         resolved.proteinName,
         resolved.structureId,
-        resolved.viewerOptions
+        viewers
+          ? { ...resolved.viewerOptions, onViewerOpened: viewer => viewers.add(viewer) }
+          : resolved.viewerOptions
       );
       if (opened === false) return { success: false, error: 'Could not open the 3D viewer window.' };
 

@@ -392,6 +392,7 @@ class ProteinStructureViewer {
       return false;
     }
 
+    options.onViewerOpened?.(viewerWindow);
     const doc = viewerWindow.document;
     doc.write(this.getViewerHTML());
     doc.close();

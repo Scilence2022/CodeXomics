@@ -2297,7 +2297,7 @@ class BenchmarkUI {
       results.testSuiteResults.forEach(suite => {
         if (suite.testResults) {
           suite.testResults.forEach(test => {
-            if (test.status === 'skipped') return;
+            if (test.status === 'skipped' || test.errorPhase === 'setup') return;
             let interaction = null;
 
             // Primary source: dedicated llmInteractionData field
@@ -4050,6 +4050,7 @@ class BenchmarkUI {
                                     ? 'is-skipped'
                                     : 'is-failed';
                                 const showInteraction =
+                                  test.errorPhase !== 'setup' &&
                                   test.status !== 'skipped' &&
                                   includeLLMInteractions &&
                                   (!failedOnlyInteractions || !test.success);
@@ -4645,7 +4646,7 @@ class BenchmarkUI {
                     results.testSuiteResults.forEach(suite => {
                         if (suite.testResults) {
                             suite.testResults.forEach(test => {
-                                if (test.status === 'skipped') return;
+                                if (test.status === 'skipped' || test.errorPhase === 'setup') return;
                                 let interaction = null;
 
                                 // Primary source: dedicated llmInteractionData field

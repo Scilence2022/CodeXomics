@@ -40,6 +40,8 @@ class BenchmarkStatistics {
       passedTests: allTestResults.filter(t => t.success).length,
       failedTests: allTestResults.filter(t => !t.success && t.status !== 'error').length,
       errorTests: allTestResults.filter(t => t.status === 'error').length,
+      setupErrors: allTestResults.filter(t => t.errorPhase === 'setup').length,
+      executionErrors: allTestResults.filter(t => t.status === 'error' && t.errorPhase !== 'setup').length,
       skippedTests,
 
       // Success rates
@@ -98,6 +100,8 @@ class BenchmarkStatistics {
       passedTests: testResults.filter(t => t.success).length,
       failedTests: testResults.filter(t => !t.success && t.status !== 'error').length,
       errorTests: testResults.filter(t => t.status === 'error').length,
+      setupErrors: testResults.filter(t => t.errorPhase === 'setup').length,
+      executionErrors: testResults.filter(t => t.status === 'error' && t.errorPhase !== 'setup').length,
       skippedTests,
 
       successRate: this.calculateSuccessRate(testResults),
@@ -875,6 +879,8 @@ class BenchmarkStatistics {
       passedTests: 0,
       failedTests: 0,
       errorTests: 0,
+      setupErrors: 0,
+      executionErrors: 0,
       skippedTests: 0,
       successRate: 0,
       scoreStats: { raw: {}, percentage: {}, percentiles: {} },

@@ -1732,6 +1732,29 @@ class StrictAutomaticEvaluator {
         },
       };
     }
+    // Preserve both execution checks and bind readback to the later get call.
+    if (assessmentMode === 'completion' && plan?.allowSplitCircularSettings) {
+      const setter = 'set_circular_genome_settings';
+      const index = calls.findIndex(call => call.tool_name === setter);
+      if (index >= 0 && calls[index + 1]?.tool_name === setter) {
+        const keys = calls.slice(index, index + 2).map(call => Object.keys(call.parameters || {}));
+        const [open, settings, ...rest] = plan.parameters;
+        if (keys.every(group => group.length === 1 && Object.hasOwn(settings, group[0])) &&
+            keys[0][0] !== keys[1][0]) {
+          test = {
+            ...test,
+            expectedResult: {
+              ...plan,
+              tool_sequence: [plan.tool_sequence[0], setter, ...plan.tool_sequence.slice(1)],
+              parameters: [open, ...keys.map(([key]) => ({ [key]: settings[key] })), ...rest],
+              resultAssertions: plan.resultAssertions.map(check =>
+                check.step > 1 ? { ...check, step: check.step + 1 } : check
+              ),
+            },
+          };
+        }
+      }
+    }
     // Topic search and workspace state are independent reads. Bind each
     // assertion to the call that requested it, in either order.
     const lookups = plan?.allowSeparateWorkspaceLookup && calls.filter(call => call.tool_name === plan.tool_name);
