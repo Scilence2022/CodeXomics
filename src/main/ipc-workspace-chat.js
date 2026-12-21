@@ -481,7 +481,8 @@ function registerWorkspaceChatIpcHandlers({
   });
 
   ipcMain.handle('workspace-chat:toggle', async (event, options = {}) => {
-    const workspace = resolveWorkspaceForEvent(event);
+    const host = BrowserWindow?.fromWebContents?.(event.sender);
+    const workspace = workspaceHostManager.getWorkspaceForHost?.(host) || resolveWorkspaceForEvent(event);
     if (!workspace) {
       return { success: false, error: 'Workspace host is not available' };
     }

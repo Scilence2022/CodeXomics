@@ -371,6 +371,7 @@ function publishDocuments(workspace) {
     index: workspace.stripOrder.indexOf(id),
     id, title: doc.title, kind: doc.kind, isActive: workspace.activeDocumentId === id,
     detached: !workspace.viewIds.length, hasMenu: !!doc.menu,
+    sourceAvailable: viewHandles.get(doc.source.windowId) === doc.source,
   })));
 }
 
@@ -417,7 +418,34 @@ function closeDocument(workspace, id) {
   workspace.documents.get(id)?.close();
 }
 
-function moveDocument(doc, target, point, index) {
+// Capture mixed strips before moving genomes changes the source workspaces.
+function prepareDocumentCollection(anchor, genomeIds) {
+  const target = getWorkspaceForWindowId(anchor);
+  if (!target) return null;
+  const sources = new Set(genomeIds.map(getWorkspaceForWindowId).filter(Boolean));
+  for (const workspace of workspaces.values()) {
+    if (!workspace.viewIds.length && workspace.documents.size) sources.add(workspace);
+  }
+  sources.delete(target);
+  const docs = [...sources].flatMap(source => [...source.documents.values()]);
+  if (!docs.length && !target.activeDocumentId) return null;
+  const order = [target, ...sources].flatMap(getStripOrder);
+  const active = target.documents.get(target.activeDocumentId);
+  return () => {
+    for (const doc of docs) {
+      doc.dragId = null;
+      moveDocument(doc, target, null, null, false);
+    }
+    target.stripOrder = order;
+    if (active) active.focus();
+    else {
+      layoutWorkspace(target);
+      publishDocuments(target);
+    }
+  };
+}
+
+function moveDocument(doc, target, point, index, focus = true) {
   const source = doc.workspace;
   if (source === target) {
     if (Number.isInteger(index)) placeTab(source, doc.id, index);
@@ -433,7 +461,7 @@ function moveDocument(doc, target, point, index) {
   dest.documents.set(doc.id, doc);
   if (Number.isInteger(index)) placeTab(dest, doc.id, index);
   dest.window.contentView.addChildView(doc.view);
-  doc.focus();
+  if (focus) doc.focus();
 }
 
 function documentAction(workspace, action, id, payload) {
@@ -520,6 +548,11 @@ function createDocument(source, view, title, kind, restoreMenu) {
     publishDocuments(doc.workspace);
   });
   contents.on('before-input-event', (event, input) => {
+    if (matchWorkspaceShortcut(input) === 'chat') {
+      event.preventDefault();
+      runWorkspaceShortcut(doc.workspace, 'chat');
+      return;
+    }
     if (input.type !== 'keyDown' || !(process.platform === 'darwin' ? input.meta : input.control)) return;
     if (input.key.toLowerCase() === 'w' && !input.shift) {
       event.preventDefault();
@@ -551,37 +584,34 @@ function layoutWorkspace(workspaceOrId) {
   if (!workspace || !isUsableWindow(workspace.window)) return;
 
   const contentBounds = getContentBounds(workspace.window);
-  for (const [id, reader] of workspace.documents || []) {
-    const active = id === workspace.activeDocumentId;
-    reader.view.setVisible(active);
-    if (active) reader.view.setBounds(contentBounds);
-  }
-  if (workspace.activeDocumentId) {
-    const genome = viewHandles.get(workspace.activeViewId);
-    genome?.view.setVisible(false);
-    const doc = workspace.documents.get(workspace.activeDocumentId);
-    workspace.window.contentView.addChildView(doc.view);
-    return;
-  }
+  const activeDocument = workspace.documents.get(workspace.activeDocumentId);
 
   // Lay out DevTools on the far right (or bottom on narrow windows) first,
-  // then split the remaining app area between Genome View and Workspace ChatBox.
+  // then split the remaining area between the selected tab and Workspace ChatBox.
   const activeHandle = viewHandles.get(workspace.activeViewId);
-  const showActiveDevTools = shouldShowDevToolsForHandle(activeHandle);
+  const showActiveDevTools = !activeDocument && shouldShowDevToolsForHandle(activeHandle);
   const split = showActiveDevTools ? getDevToolsSplitBounds(contentBounds, activeHandle) : null;
   const appAreaBounds = split?.appBounds || contentBounds;
   const devToolsBounds = split?.devToolsBounds || null;
   const splitterBounds = split?.splitterBounds || null;
   workspace.currentDevToolsSplit = split;
 
-  const chatSplit = getWorkspaceChatSplitBounds(appAreaBounds, workspace);
+  const chatSplit = workspace.viewIds.length ? getWorkspaceChatSplitBounds(appAreaBounds, workspace) : null;
   const genomeBounds = chatSplit?.genomeBounds || appAreaBounds;
   workspace.currentChatSplit = chatSplit;
+
+  for (const doc of workspace.documents.values()) {
+    doc.view.setVisible(doc === activeDocument);
+  }
+  if (activeDocument) {
+    activeDocument.view.setBounds(genomeBounds);
+    workspace.window.contentView.addChildView(activeDocument.view);
+  }
 
   for (const windowId of workspace.viewIds) {
     const handle = viewHandles.get(windowId);
     if (!handle || handle.isDestroyed()) continue;
-    const isActive = windowId === workspace.activeViewId;
+    const isActive = !activeDocument && windowId === workspace.activeViewId;
     handle.view.setBounds(isActive ? genomeBounds : appAreaBounds);
     handle.view.setVisible(isActive);
 
@@ -1252,6 +1282,21 @@ function toggleWorkspaceChat(target, options = {}) {
   if (!workspace || !isUsableWindow(workspace.window)) {
     return { success: false, error: 'Workspace host is not available' };
   }
+  // A detached tool has no genome context. Reveal its original conversation
+  // without toggling an already visible chat off or targeting another workspace.
+  if (!workspace.viewIds.length) {
+    const doc = workspace.documents.get(workspace.activeDocumentId);
+    const source = getWorkspaceForHandle(doc?.source);
+    if (!source?.viewIds.includes(doc.source.windowId)) {
+      return { success: false, error: 'The source workspace is no longer available' };
+    }
+    if (!source.chatDetached) {
+      if (source.window.isMinimized()) source.window.restore();
+      source.window.show();
+      source.window.focus();
+    }
+    return setWorkspaceChatVisible(source, true, options);
+  }
   return setWorkspaceChatVisible(workspace, !workspace.chatVisible, options);
 }
 
@@ -1592,7 +1637,11 @@ function runWorkspaceShortcut(workspace, action) {
     const chatContents = workspace.chatView?.webContents;
     const restoreFocus = Boolean(chatContents && !chatContents.isDestroyed() && chatContents.isFocused());
     const result = toggleWorkspaceChat(workspace);
-    if (result.success && !result.chatVisible && restoreFocus) focusActiveGenomeView(workspace);
+    if (result.success && !result.chatVisible && restoreFocus) {
+      const doc = workspace.documents.get(workspace.activeDocumentId);
+      if (doc) doc.webContents.focus();
+      else focusActiveGenomeView(workspace);
+    }
     return result;
   }
 
@@ -2281,6 +2330,11 @@ function removeGenomeView(windowId, options = {}) {
   const workspace = getWorkspaceForHandle(handle);
   viewHandles.delete(windowId);
   handle.workspaceId = null;
+  for (const host of workspaces.values()) {
+    if (!host.viewIds.length && [...host.documents.values()].some(doc => doc.source === handle)) {
+      publishDocuments(host);
+    }
+  }
   if (workspace && isUsableWindow(workspace.window)) {
     try {
       workspace.window.contentView.removeChildView(handle.view);
@@ -2321,6 +2375,7 @@ module.exports = {
   createDocument,
   documentAction,
   moveGenomeInStrip,
+  prepareDocumentCollection,
   getToolDocuments,
   selectDocument,
   closeDocument,

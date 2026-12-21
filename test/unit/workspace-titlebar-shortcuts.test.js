@@ -191,6 +191,35 @@ describe('workspace title bar shortcut definitions', () => {
 });
 
 describe('workspace title bar shortcut handling', () => {
+  it('splits the active tool with chat and reveals the same chat from the detached tool', () => {
+    const hosts = createWorkspaceHostHarness();
+    const handle = hosts.createGenomeView({ windowId: 'genome' });
+    const workspace = hosts.getWorkspaceForWindowId('genome');
+    const view = new handle.view.constructor();
+    Object.assign(view.webContents, { id: 51, setIgnoreMenuShortcuts: vi.fn() });
+    const tool = hosts.createDocument(handle, view, 'Project Manager', 'project');
+    tool.focus();
+    const fullWidth = view.bounds.width;
+    const shortcut = { key: 'b', ...primaryModifier() };
+    press(view.webContents, shortcut);
+    const chat = workspace.chatView;
+    expect(chat.visible).toBe(true);
+    expect(view.bounds.width).toBeLessThan(fullWidth);
+    expect(handle.view.visible).toBe(false);
+    press(chat.webContents, shortcut);
+    expect(view.bounds.width).toBe(fullWidth);
+    expect(view.webContents.isFocused()).toBe(true);
+    tool.detach();
+    press(view.webContents, shortcut);
+    expect(workspace.chatVisible).toBe(true);
+    expect(hosts.toggleWorkspaceChat(tool.workspace)).toMatchObject({ success: true, chatVisible: true });
+    expect(workspace.chatView).toBe(chat);
+    expect(chat.webContents.isFocused()).toBe(true);
+    expect(tool.workspace.chatView).toBeFalsy();
+    handle.close();
+    expect(hosts.toggleWorkspaceChat(tool.workspace)).toMatchObject({ success: false });
+  });
+
   it('toggles ChatBox from the title bar, genome view, and ChatBox, restoring genome focus on hide', () => {
     const hosts = createWorkspaceHostHarness();
     const handle = hosts.createGenomeView({ windowId: 'win_1', activate: true });
@@ -473,6 +502,22 @@ describe('workspace title bar shortcut hints', () => {
       win.close();
     }
   );
+
+  it('describes detached chat as an open action and disables it when its source closes', async () => {
+    const { win } = await loadTitlebar();
+    const documents = win.electronAPI.onDocumentTabsUpdated.mock.calls[0][0];
+    const tool = { id: 42, kind: 'project', isActive: true, sourceAvailable: true };
+    documents([tool]);
+    const chat = win.document.getElementById('workspaceChatToggleButton');
+    const collect = win.document.getElementById('attachAllButton');
+    expect(chat.ariaLabel).toBe('Open ChatBox in source workspace');
+    expect(chat.hasAttribute('aria-pressed')).toBe(false);
+    expect(collect.ariaLabel).toBe('Collect all tabs in source workspace');
+    documents([{ ...tool, sourceAvailable: false }]);
+    expect(chat.disabled).toBe(true);
+    expect(collect.disabled).toBe(true);
+    win.close();
+  });
 
   it('places collect immediately before ChatBox and avoids tearing off cancelled drags', async () => {
     const { win } = await loadTitlebar();

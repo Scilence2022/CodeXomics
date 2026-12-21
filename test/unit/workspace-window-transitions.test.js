@@ -332,6 +332,43 @@ describe('Genome workspace window transitions', () => {
     expect(host.webContents.send).toHaveBeenCalledTimes(1);
   });
 
+  it('collects detached and mixed tool strips without replacing views or changing the active tool', async () => {
+    const { add, hosts, WebContentsView, invoke } = createWorkspace();
+    const anchor = add('anchor');
+    const other = add('other');
+    const destination = hosts.getWorkspaceForWindowId('anchor');
+    const source = hosts.getWorkspaceForWindowId('other');
+    const create = (handle, id, kind) => {
+      const view = new WebContentsView();
+      Object.assign(view.webContents, { id, setIgnoreMenuShortcuts: vi.fn() });
+      const doc = hosts.createDocument(handle, view, kind, kind);
+      doc.focus();
+      return doc;
+    };
+    const project = create(anchor, 51, 'project');
+    const paper = create(other, 52, 'citation');
+    hosts.documentAction(source, 'drag', 52, 'drag');
+    hosts.documentAction(source, 'drop', 52, { dragId: 'drag', index: 0 });
+    const tool = create(other, 53, 'circos');
+    tool.detach();
+    const detached = tool.workspace.window;
+    expect(await invoke(destination.window, 'attach-all')).toMatchObject({ success: true });
+    expect(destination.stripOrder).toEqual(['anchor', 51, 52, 'other', 53]);
+    expect(destination.activeDocumentId).toBe(project.id);
+    expect(project.view.visible).toBe(true);
+    expect(paper.view.visible).toBe(false);
+    expect(source.window.isDestroyed()).toBe(true);
+    expect(detached.isDestroyed()).toBe(true);
+    expect(destination.documents.get(53)).toBe(tool);
+    expect(tool.isDestroyed()).toBe(false);
+
+    // No other genomes remain. Collect from the independent tool itself.
+    tool.detach();
+    expect(await invoke(tool.workspace.window, 'attach-all')).toMatchObject({ success: true });
+    expect(tool.workspace).toBe(destination);
+    expect(destination.documents.size).toBe(3);
+  });
+
   it('collects from alternating hosts without resizing the destination or publishing intermediate snapshots', async () => {
     const { tabs, hosts, add, invoke } = createWorkspace();
     const views = [add('first'), add('second'), add('third')];
