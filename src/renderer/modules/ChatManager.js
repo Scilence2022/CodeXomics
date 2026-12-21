@@ -427,8 +427,8 @@ class ChatManager {
       if (agentSystemEnabled !== this.agentSystemEnabled) {
         this.agentSystemEnabled = agentSystemEnabled;
         this.agentSystemSettings.enabled = agentSystemEnabled;
-        this.updateMultiAgentToggleButton();
       }
+      this.updateMultiAgentToggleButton();
 
       this.agentSystemSettings.autoOptimize = this.chatBoxSettingsManager.getSetting('agentAutoOptimize', true);
       this.agentSystemSettings.showAgentInfo = this.chatBoxSettingsManager.getSetting('agentShowInfo', true);
@@ -668,6 +668,7 @@ class ChatManager {
 
         // Legacy Multi-Agent System initialized successfully
         this.agentSystemEnabled = this.agentSystemSettings.enabled;
+        this.updateMultiAgentToggleButton();
 
         // Emit initialization event
         this.emit('agent-system-initialized', {
@@ -709,6 +710,7 @@ class ChatManager {
 
       // Sync agentSystemEnabled from loaded settings
       this.agentSystemEnabled = this.agentSystemSettings.enabled;
+      this.updateMultiAgentToggleButton();
     } catch (error) {
       // Failed to load agent system settings
     }
