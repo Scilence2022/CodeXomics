@@ -21,6 +21,12 @@ const llmModules =
  * prose. Override per install with `chatboxSettings.chatboxLLMTemperature`.
  */
 const DEFAULT_LLM_TEMPERATURE = 0.3;
+const MAX_LLM_TEMPERATURE = 2;
+const PROVIDER_MAX_TEMPERATURE = {
+  anthropic: 1,
+  minimax: 1,
+  minimax_cn: 1,
+};
 
 /**
  * Providers that speak the OpenAI /chat/completions dialect, and the few ways
@@ -1750,8 +1756,18 @@ class LLMConfigManager {
     return llmModules.ProviderResponses.normalizeGoogleResponse(this, data);
   }
 
-  getRequestTemperature(options = {}) {
-    return Number.isFinite(options.temperatureOverride) ? options.temperatureOverride : this.getTemperature();
+  clampTemperatureForProvider(temperature, providerKey = null) {
+    const value = Number.isFinite(temperature) ? temperature : DEFAULT_LLM_TEMPERATURE;
+    const max =
+      providerKey && Object.prototype.hasOwnProperty.call(PROVIDER_MAX_TEMPERATURE, providerKey)
+        ? PROVIDER_MAX_TEMPERATURE[providerKey]
+        : MAX_LLM_TEMPERATURE;
+    return Math.min(max, Math.max(0, value));
+  }
+
+  getRequestTemperature(options = {}, providerKey = null) {
+    const raw = Number.isFinite(options.temperatureOverride) ? options.temperatureOverride : this.getTemperature();
+    return this.clampTemperatureForProvider(raw, providerKey);
   }
 
   getNativeFunctionTools(options = {}) {
@@ -1810,7 +1826,7 @@ class LLMConfigManager {
       model: provider.model,
       messages: this.toOpenAICompatibleMessages(providerKey, conversationHistory, options),
       max_tokens: this.getMaxTokens(provider, options),
-      temperature: this.getRequestTemperature(options),
+      temperature: this.getRequestTemperature(options, providerKey),
       ...extra,
     };
     const nativeTools = this.getNativeFunctionTools(options);
@@ -2193,7 +2209,7 @@ class LLMConfigManager {
       // A ChatBox override or custom entry can still carry a dotted id.
       model: LLMConfigManager.normalizeAnthropicModelId(provider.model),
       max_tokens: this.getMaxTokens(provider, options),
-      temperature: this.getRequestTemperature(options),
+      temperature: this.getRequestTemperature(options, 'anthropic'),
       messages: this.toAnthropicMessages(conversationHistory, options),
       ...extra,
     };
@@ -2215,7 +2231,7 @@ class LLMConfigManager {
       contents: this.toGoogleContents(conversationHistory, { ...options, model: provider.model }),
       generationConfig: {
         maxOutputTokens: this.getMaxTokens(provider, options),
-        temperature: this.getRequestTemperature(options),
+        temperature: this.getRequestTemperature(options, 'google'),
       },
     };
     // systemInstruction carries the system prompt and tool guidance; Gemini has
@@ -2277,7 +2293,7 @@ class LLMConfigManager {
       model: provider.model,
       messages: conversationHistory,
       max_tokens: this.getMaxTokens(provider, options),
-      temperature: this.getRequestTemperature(options),
+      temperature: this.getRequestTemperature(options, providerKey),
       nativeTools: this.getNativeFunctionTools(options).length,
     });
 
@@ -2367,10 +2383,11 @@ class LLMConfigManager {
 
   async sendAnthropicMessage(provider, message, context, memoryContext = null) {
     const messages = this.buildMessages(message, context, 'anthropic', memoryContext);
+    const anthropicTemp = this.getRequestTemperature({}, 'anthropic');
     console.log('Sending to Anthropic - Request Payload:', {
       model: provider.model,
       max_tokens: this.getMaxTokens(provider),
-      temperature: this.getTemperature(),
+      temperature: anthropicTemp,
       messages: messages,
     });
 
@@ -2385,7 +2402,7 @@ class LLMConfigManager {
       body: JSON.stringify({
         model: provider.model,
         max_tokens: this.getMaxTokens(provider),
-        temperature: this.getTemperature(),
+        temperature: anthropicTemp,
         messages: messages,
       }),
     });

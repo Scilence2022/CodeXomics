@@ -27,12 +27,13 @@ const REASONING_LEVEL_LABELS = {
 };
 
 const DEFAULT_TEMPERATURE = 0.3;
-const TEMPERATURE_PRESETS = [0, 0.2, 0.3, 0.5, 0.7, 1.0, 1.5, 2.0];
+const MAX_TEMPERATURE = 1.0;
+const TEMPERATURE_PRESETS = [0, 0.2, 0.3, 0.5, 0.7, 1.0];
 
 function normalizeTemperatureValue(raw) {
   const num = Number.parseFloat(raw);
   if (!Number.isFinite(num)) return DEFAULT_TEMPERATURE;
-  const clamped = Math.min(2, Math.max(0, num));
+  const clamped = Math.min(MAX_TEMPERATURE, Math.max(0, num));
   return Math.round(clamped * 100) / 100;
 }
 
@@ -374,7 +375,9 @@ class ChatModelSelector {
     if (value === DEFAULT_TEMPERATURE) {
       return i18n?.copy('{{value}} (Default)', { value: formatted }) ?? `${formatted} (Default)`;
     }
-    if (value === 2) return i18n?.copy('{{value}} (Creative)', { value: formatted }) ?? `${formatted} (Creative)`;
+    if (value === MAX_TEMPERATURE) {
+      return i18n?.copy('{{value}} (Creative)', { value: formatted }) ?? `${formatted} (Creative)`;
+    }
     return formatted;
   }
 
@@ -396,7 +399,7 @@ class ChatModelSelector {
 
     const i18n = window.i18nManager;
     const hint =
-      'Sampling temperature (0 = deterministic, 0.3 = default for tool calling, 2 = creative). Synced with Agent Settings → Generation.';
+      'Sampling temperature (0 = deterministic, 0.3 = default for tool calling, 1 = creative). Synced with Agent Settings → Generation.';
     select.title = i18n?.copy(hint) ?? hint;
     if (this.temperaturePicker) this.temperaturePicker.title = select.title;
   }
