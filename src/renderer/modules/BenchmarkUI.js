@@ -8,6 +8,7 @@ class BenchmarkUI {
     automatic_complex: 'Automatic Complex Tests',
     manual_suite: 'Manual Tests',
     manual_complex: 'Manual Complex Tests',
+    collaboration: 'Multi-Agent Collaboration',
   };
 
   constructor(benchmarkFramework) {
@@ -820,6 +821,13 @@ class BenchmarkUI {
                                         </label>
                                         <button type="button" class="configure-tests-btn" data-suite="manual_complex" data-i18n-copy-attrs="title" title="Configure specific tests"><i class="fas fa-cog"></i></button>
                                     </div>
+                                    <div class="suite-row">
+                                        <label class="checkbox-item">
+                                            <input type="checkbox" id="suite-collaboration">
+                                            <span data-i18n-copy>Multi-Agent Collaboration <small id="count-collaboration" data-i18n-copy>(... tests)</small></span>
+                                        </label>
+                                        <button type="button" class="configure-tests-btn" data-suite="collaboration" data-i18n-copy-attrs="title" title="Configure specific tests"><i class="fas fa-cog"></i></button>
+                                    </div>
                                 </div>
                             </div>
                             <div class="config-group">
@@ -1324,6 +1332,14 @@ class BenchmarkUI {
     const modal = document.getElementById('testSelectionModal');
     const searchInput = document.getElementById('testSelectionSearch');
 
+    const suites = document.querySelectorAll('input[id^="suite-"]');
+    suites.forEach(input => input.addEventListener('change', () => {
+      if (!input.checked) return;
+      for (const other of suites) {
+        if ((input.id === 'suite-collaboration') !== (other.id === 'suite-collaboration')) other.checked = false;
+      }
+    }));
+
     // Add click event for configure buttons
     document.querySelectorAll('.configure-tests-btn').forEach(btn => {
       btn.addEventListener('click', e => {
@@ -1396,6 +1412,7 @@ class BenchmarkUI {
         const suiteCheckbox = document.getElementById(`suite-${suiteId}`);
         if (suiteCheckbox) {
           suiteCheckbox.checked = checkedIds.length > 0;
+          suiteCheckbox.dispatchEvent(new Event('change'));
         }
 
         // Update count text
@@ -4909,6 +4926,7 @@ class BenchmarkUI {
                             </div>
                         </div>
                         <div style="padding: 16px 20px; display: none;">
+                            ${BenchmarkReportGenerator.renderCollaboration(suite.stats?.collaboration)}
                             ${filteredTests
                               .map(test => {
                                 const cardClass = test.success
@@ -5141,6 +5159,9 @@ class BenchmarkUI {
                             <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px;">
                                 <input type="checkbox" id="suite-manual_complex"> 🧠 Manual Complex Tests <small id="count-manual_complex">(... tests)</small>
                             </label>
+                            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px;">
+                                <input type="checkbox" id="suite-collaboration"> 🤝 Multi-Agent Collaboration <small id="count-collaboration">(... tests)</small>
+                            </label>
                         </div>
                     </div>
                     <div>
@@ -5325,6 +5346,13 @@ class BenchmarkUI {
                 }
 
             setupEventListeners() {
+                const suites = document.querySelectorAll('input[id^="suite-"]');
+                suites.forEach(input => input.addEventListener('change', () => {
+                    if (!input.checked) return;
+                    for (const other of suites) {
+                        if ((input.id === 'suite-collaboration') !== (other.id === 'suite-collaboration')) other.checked = false;
+                    }
+                }));
                 // Menu handling
                 document.querySelectorAll('.menu-item').forEach(item => {
                     item.addEventListener('click', (e) => {
@@ -5940,7 +5968,7 @@ class BenchmarkUI {
             }
 
             selectAllTests() {
-                document.querySelectorAll('input[id^="suite-"]').forEach(cb => cb.checked = true);
+                document.querySelectorAll('input[id^="suite-"]').forEach(cb => cb.checked = cb.id !== 'suite-collaboration');
                 this.updateStatus('ready', 'All tests selected');
                 setTimeout(() => this.updateStatus('ready', 'System Ready'), 2000);
             }
@@ -6478,6 +6506,7 @@ class BenchmarkUI {
                         'automatic_complex': 'Automatic Complex Tests',
                         'manual_suite': 'Manual Tests',
                         'manual_complex': 'Manual Complex Tests',
+                        'collaboration': 'Multi-Agent Collaboration',
                     };
                     
                     for (var id in suiteNames) {
@@ -6590,6 +6619,7 @@ class BenchmarkUI {
       automatic_complex: { id: 'count-automatic_complex' },
       manual_suite: { id: 'count-manual_suite' },
       manual_complex: { id: 'count-manual_complex' },
+      collaboration: { id: 'count-collaboration' },
     };
 
     let updatedCount = 0;

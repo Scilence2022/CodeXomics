@@ -218,6 +218,7 @@ class BenchmarkReportGenerator {
       analysis.testSuiteBreakdown.push({
         suiteName: suiteResult.suiteName,
         suiteId: suiteResult.suiteId,
+        collaboration: suiteStats.collaboration,
         summary: {
           totalTests: suiteStats.totalTests,
           successRate: suiteStats.successRate,
@@ -1279,6 +1280,25 @@ class BenchmarkReportGenerator {
     return counts;
   }
 
+  static renderCollaboration(metrics) {
+    if (!metrics) return '';
+    const labels = {
+      delegationAccuracy: 'Delegation decision accuracy',
+      agentSelectionAccuracy: 'Agent selection accuracy',
+      integrationAccuracy: 'Evidence integration accuracy',
+      unnecessaryDelegationRate: 'Unnecessary delegation rate',
+      recoveryRate: 'Recovery rate',
+    };
+    const items = Object.entries(labels).map(([key, label]) =>
+      `<li>${label} — ${metrics[key] == null ? 'N/A' : Number(metrics[key]).toFixed(1) + '%'}</li>`
+    );
+    if (metrics.averageLatencyMs != null) items.push(`<li>Mean response time — ${Math.round(metrics.averageLatencyMs)} ms</li>`);
+    const tokens = metrics.reportedTokens == null ? 'N/A'
+      : `${Number(metrics.reportedTokens)} across ${Number(metrics.tokenSamples)} responses${metrics.estimated ? ' (includes estimates)' : ''}`;
+    items.push(`<li>Lead model tokens — ${tokens}</li>`);
+    return `<p>Simulated workspace agents · ${Number(metrics.evaluated)} evaluated responses</p><ul>${items.join('')}</ul>`;
+  }
+
   renderDetailedAnalysis(analysis) {
     const suites = analysis?.testSuiteBreakdown || [];
     if (suites.length === 0) {
@@ -1311,6 +1331,7 @@ class BenchmarkReportGenerator {
             </thead>
             <tbody>${rows}</tbody>
         </table>
+        ${suites.map(s => BenchmarkReportGenerator.renderCollaboration(s.collaboration)).join('')}
     `;
   }
 

@@ -1,5 +1,5 @@
 // @ts-check
-/* global StrictAutomaticEvaluator */
+/* global StrictAutomaticEvaluator, CollaborationSuite */
 /**
  * LLM Benchmark Framework - Comprehensive system for testing LLM instruction following capabilities
  */
@@ -101,18 +101,18 @@ class LLMBenchmarkFramework {
    */
   initializeTestSuites() {
     // Check if all required test suite classes are available
-    const requiredClasses = ['AutomaticSimpleSuite', 'AutomaticComplexSuite', 'ManualSuite', 'ManualComplexSuite'];
+    const requiredClasses = ['AutomaticSimpleSuite', 'AutomaticComplexSuite', 'ManualSuite', 'ManualComplexSuite', 'CollaborationSuite'];
     const missingClasses = requiredClasses.filter(className => !window[className]);
 
     if (missingClasses.length > 0) {
       throw new Error(`Benchmark test suites failed to load: ${missingClasses.join(', ')}`);
     }
 
-    // Specialized Genomic Analysis Test Suites (4 suites organized by evaluation method and complexity)
     this.registerTestSuite('automatic_simple', new AutomaticSimpleSuite());
     this.registerTestSuite('automatic_complex', new AutomaticComplexSuite());
     this.registerTestSuite('manual_suite', new ManualSuite());
     this.registerTestSuite('manual_complex', new ManualComplexSuite());
+    this.registerTestSuite('collaboration', new CollaborationSuite());
 
     // Update suite names with actual test counts
     this.updateSuiteNamesWithCounts();
@@ -198,6 +198,12 @@ class LLMBenchmarkFramework {
   async runAllBenchmarks(options = {}) {
     if (this.isRunning) {
       throw new Error('Benchmark is already running');
+    }
+
+    if (options.suites?.includes('collaboration')) {
+      if (options.suites.length !== 1) throw new Error('Run Multi-Agent Collaboration separately.');
+      const reason = CollaborationSuite.unavailable(this.chatManager);
+      if (reason) throw new Error(reason);
     }
 
     // Reject legacy requests before starting a run or assigning report metadata.
@@ -289,6 +295,7 @@ class LLMBenchmarkFramework {
       const suitesToRun = [];
 
       for (const [suiteId, testSuite] of this.testSuites.entries()) {
+        if (suiteId === 'collaboration' && !options.suites) continue;
         if (options.suites && !options.suites.includes(suiteId)) {
           continue; // Skip if specific suites requested and this isn't one
         }
@@ -984,6 +991,8 @@ class LLMBenchmarkFramework {
     results.duration = results.endTime - results.startTime;
     results.delayTime = suiteDelayTime; // Track delay time for this suite
     results.stats = this.statisticsEngine.calculateSuiteStatistics(results.testResults);
+
+    if (suiteId === 'collaboration') results.stats.collaboration = testSuite.summarize(results.testResults);
 
     // Display test suite completion
     this.displayTestSuiteComplete(testSuite, results);
@@ -1696,6 +1705,7 @@ class LLMBenchmarkFramework {
       // Send the test instruction to the LLM with test information
       const instructionOptions = {
         ...test.options,
+        collaboration: workspace?.collaboration,
         execution,
         timeout: timeoutMs, // Pass the actual timeout being used
         testInfo: {
@@ -1703,7 +1713,7 @@ class LLMBenchmarkFramework {
           number: test.number || null,
           name: test.name,
           type: test.type,
-          expectedResult: test.expectedResult,
+          expectedResult: workspace?.collaboration ? undefined : test.expectedResult,
           assertCallOnly: test.assertCallOnly === true,
           maxScore: test.maxScore,
         },
@@ -1725,7 +1735,9 @@ class LLMBenchmarkFramework {
       }
 
       // Parse and analyze the response
-      const actualResult = await this.parseTestResponse(llmResponse, test);
+      const actualResult = workspace?.collaboration
+        ? { trace: workspace.collaboration.trace }
+        : await this.parseTestResponse(llmResponse, test);
       await workspace?.fixture?.verify();
 
       // Collect enhanced metrics including interaction data
@@ -2061,6 +2073,7 @@ class LLMBenchmarkFramework {
       signal.throwIfAborted();
       benchmarkConversation = this.beginBenchmarkConversation(options.testInfo?.id);
       execution.conversation = benchmarkConversation;
+      if (options.collaboration) this.chatManager.benchmarkCollaboration = options.collaboration;
       execution.interactionData = interactionData;
       chatSignal = this.chatManager.conversationState?.abortController?.signal;
       chatSignal?.addEventListener('abort', cancelExecution, { once: true });
@@ -5093,6 +5106,12 @@ class LLMBenchmarkFramework {
       evaluation.errors.push(providerFailure);
       this.displayEvaluationResult(test, evaluation, testResult);
       return evaluation;
+    }
+
+    if (test.type === 'collaboration') {
+      const scored = CollaborationSuite.evaluate(test, testResult);
+      this.displayEvaluationResult(test, scored, testResult);
+      return scored;
     }
 
     // CRITICAL: Log detected tools for scoring verification (Song's request)

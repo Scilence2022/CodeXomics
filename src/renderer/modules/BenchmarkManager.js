@@ -59,7 +59,7 @@ class BenchmarkManager {
    * Load all test suites on demand
    */
   async loadTestSuites() {
-    const suites = ['AutomaticSimpleSuite', 'AutomaticComplexSuite', 'ManualSuite', 'ManualComplexSuite'];
+    const suites = ['AutomaticSimpleSuite', 'AutomaticComplexSuite', 'ManualSuite', 'ManualComplexSuite', 'CollaborationSuite'];
 
     console.log('📦 Loading test suites...');
     let loadedCount = 0;
@@ -269,6 +269,7 @@ class BenchmarkManager {
       automatic_complex: 'dialog-count-automatic_complex',
       manual_suite: 'dialog-count-manual_suite',
       manual_complex: 'dialog-count-manual_complex',
+      collaboration: 'dialog-count-collaboration',
     };
 
     for (const [suiteId, elementId] of Object.entries(suiteCountMap)) {
@@ -373,6 +374,7 @@ class BenchmarkManager {
                                 <label><input type="checkbox" value="automatic_complex" checked> 🔧 Automatic Complex Tests <span id="dialog-count-automatic_complex">(... tests)</span></label>
                                 <label><input type="checkbox" value="manual_suite"> 👥 Manual Tests <span id="dialog-count-manual_suite">(... tests)</span></label>
                                 <label><input type="checkbox" value="manual_complex"> 🧠 Manual Complex Tests <span id="dialog-count-manual_complex">(... tests)</span></label>
+                                <label><input type="checkbox" value="collaboration"> 🤝 Multi-Agent Collaboration <span id="dialog-count-collaboration">(... tests)</span></label>
                             </div>
                         </div>
                         <div class="config-section">
@@ -517,6 +519,12 @@ class BenchmarkManager {
         `;
       document.head.appendChild(style);
     }
+    dialog.querySelector('.suite-checkboxes')?.addEventListener('change', ({ target }) => {
+      if (!target.checked) return;
+      for (const other of dialog.querySelectorAll('.suite-checkboxes input')) {
+        if ((target.value === 'collaboration') !== (other.value === 'collaboration')) other.checked = false;
+      }
+    });
     document.body.appendChild(dialog);
 
     return dialog;

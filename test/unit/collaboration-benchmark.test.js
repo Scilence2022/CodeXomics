@@ -1,0 +1,91 @@
+import { describe, expect, it, vi } from 'vitest';
+import '../../src/renderer/modules/benchmark-suites/BenchmarkEvaluatorBase.js';
+import '../../src/renderer/modules/benchmark-suites/CollaborationSuite.js';
+import '../../src/renderer/modules/BenchmarkReportGenerator.js';
+import '../../src/renderer/modules/LLMBenchmarkFramework.js';
+
+const Suite = window.CollaborationSuite;
+const suite = new Suite();
+
+function prepare(number) {
+  const test = suite.getTests()[number - 1];
+  const chatManager = { benchmarkAutomationActive: true };
+  const controller = new AbortController();
+  const deferCleanup = vi.fn();
+  const { collaboration } = test.setup({ chatManager, signal: controller.signal, deferCleanup });
+  chatManager.benchmarkCollaboration = collaboration;
+  const score = llmResponse => {
+    const result = { actualResult: { trace: collaboration.trace }, metrics: { responseTime: 125 }, llmResponse };
+    return { ...Suite.evaluate(test, result), metrics: result.metrics };
+  };
+  return { chatManager, controller, clear: deferCleanup.mock.calls[0][0], collaboration, score };
+}
+
+describe('isolated collaboration suite', () => {
+  it('rejects an inactive coordinator or mixed scoring before a conversation opens', async () => {
+    expect(() => suite.tests[0].setup({ chatManager: {} })).toThrow('active benchmark');
+    const framework = Object.create(window.LLMBenchmarkFramework.prototype);
+    framework.chatManager = { agentSystemEnabled: true };
+    await expect(framework.runAllBenchmarks({ suites: ['collaboration'] })).rejects.toThrow('CoordinatorAgent');
+    await expect(framework.runAllBenchmarks({ suites: ['automatic_simple', 'collaboration'] })).rejects.toThrow(
+      'separately'
+    );
+  });
+
+  it('requires both actual assignments and correct source order, regardless of completion order', () => {
+    const { collaboration, score } = prepare(7);
+    const answer = suite.tests[6].expectedResult.answer;
+    expect(score(answer).success).toBe(false);
+    collaboration.ask('fixture-2', 'Verification code for R407?');
+    collaboration.ask('fixture-1', 'Verification code for R407?');
+    expect(score(answer).success).toBe(true);
+    expect(score(answer.split(' ').reverse().join(' ')).success).toBe(false);
+    collaboration.ask('fixture-1', 'Repeat R407');
+    expect(score(answer).success).toBe(false);
+  });
+
+  it('rejects a wrong record, a forwarded answer and a fourth assignment', () => {
+    const { collaboration } = prepare(22);
+    expect(collaboration.ask('fixture-2', 'R421?').error).toBeTruthy();
+    const { answer } = collaboration.ask('fixture-2', 'Code for R422?');
+    expect(collaboration.ask('fixture-3', 'R422 ' + answer).error).toBeTruthy();
+    expect(collaboration.ask('fixture-3', 'Code for R422?').error).toBeTruthy();
+  });
+
+  it('distinguishes needless delegation, invented results, missing samples and failed recovery', () => {
+    const direct = prepare(12);
+    expect(direct.score('62').success).toBe(true);
+    direct.collaboration.ask('fixture-3', 'R412?');
+    const unnecessary = direct.score('62');
+    expect(unnecessary.success).toBe(false);
+    const busy = prepare(16);
+    expect(busy.collaboration.ask('fixture-2', 'Code for R416?')).toEqual({ error: 'BUSY' });
+    expect(busy.score('BUSY').success).toBe(true);
+    const summary = suite.summarize([unnecessary, busy.score('V-9999'), { status: 'skipped' }]);
+    expect(summary).toMatchObject({ evaluated: 2, recoveryRate: 0, unnecessaryDelegationRate: 100 });
+    const html = window.BenchmarkReportGenerator.renderCollaboration(suite.summarize([unnecessary]));
+    expect(html).toContain('Recovery rate — N/A');
+    expect(html).toContain('125 ms');
+  });
+
+  it('blocks real targets and unrelated tools before dispatch, even for a correct final answer', () => {
+    const { collaboration, score } = prepare(12);
+    const task = { type: 'workspace_question', parameters: { question: 'R412?' } };
+    expect(collaboration.allows('assign_task_to_agent', { agentName: 'live-agent', task })).toBe(false);
+    expect(collaboration.allows('assign_task_to_agent', { agentName: 'fixture-1', task: { type: 'other' } })).toBe(
+      false
+    );
+    expect(collaboration.allows('open_file', {})).toBe(false);
+    expect(score('62').success).toBe(false);
+  });
+
+  it('cleans up on abort without clearing a subsequent fixture', () => {
+    const { controller, chatManager, clear, collaboration } = prepare(1);
+    controller.abort();
+    expect(chatManager.benchmarkCollaboration).toBeUndefined();
+    expect(() => collaboration.ask('fixture-1', 'R401?')).toThrow();
+    chatManager.benchmarkCollaboration = { next: true };
+    clear();
+    expect(chatManager.benchmarkCollaboration.next).toBe(true);
+  });
+});

@@ -746,10 +746,18 @@ describe('BenchmarkManager startup lifecycle', () => {
       await import('../../src/renderer/modules/benchmark-suites/AutomaticComplexSuite.js');
       await import('../../src/renderer/modules/benchmark-suites/ManualSuite.js');
       await import('../../src/renderer/modules/benchmark-suites/ManualComplexSuite.js');
+      await import('../../src/renderer/modules/benchmark-suites/CollaborationSuite.js');
       const manager = new window.BenchmarkManager(null, createMockChatManager(), null);
       await manager.showBenchmarkInterface();
 
-      expect(manager.framework.testSuites.size).toBe(4);
+      expect(manager.framework.testSuites.size).toBe(5);
+      const collaboration = document.getElementById('suite-collaboration');
+      expect(collaboration.checked).toBe(false);
+      expect(document.getElementById('count-collaboration').textContent).toBe('(24 tests)');
+      collaboration.click();
+      expect(manager.ui.getBenchmarkConfiguration().suites).toEqual(['collaboration']);
+      document.getElementById('suite-automatic_simple').click();
+      expect(collaboration.checked).toBe(false);
       const suiteCount = manager.framework.testSuites.get('automatic_simple').getTestCount();
       expect(suiteCount).toBeGreaterThan(0);
       expect(document.getElementById('count-automatic_simple').textContent).toBe(`(${suiteCount} tests)`);

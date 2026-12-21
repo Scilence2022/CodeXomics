@@ -104,7 +104,7 @@ class ChatBenchmarkCommands {
       }
 
       // Suite checkboxes
-      const allSuiteIds = ['automatic_simple', 'automatic_complex', 'manual_suite', 'manual_complex'];
+      const allSuiteIds = ['automatic_simple', 'automatic_complex', 'manual_suite', 'manual_complex', 'collaboration'];
       for (const id of allSuiteIds) {
         const cb = document.getElementById(`suite-${id}`);
         if (cb) cb.checked = suites.includes(id);

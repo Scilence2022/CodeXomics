@@ -638,6 +638,9 @@ describe('ChatManager bounded model-turn recovery', () => {
   it('retries read-like failures but not potentially duplicating mutations', () => {
     const manager = Object.create(ChatManager.prototype);
 
+    const assignment = type => [{ tool: 'assign_task_to_agent', parameters: { task: { type } } }];
+    expect(manager.canAutomaticallyRetryToolFailures(assignment('workspace_question'))).toBe(true);
+    expect(manager.canAutomaticallyRetryToolFailures(assignment('delete_sequence'))).toBe(false);
     const discovery = [{ tool: 'list_available_tools' }, { tool: 'list_genome_tabs' }];
     expect(manager.canAutomaticallyRetryToolFailures(discovery)).toBe(true);
     expect(manager.canAutomaticallyRetryToolFailures([...discovery, { tool: 'delete_sequence' }])).toBe(false);

@@ -292,16 +292,19 @@ class CoordinatorAgent extends AgentBase {
   async delegateWorkspaceQuestion(agentName, question, signal) {
     const chat = this.chatManager;
     const peer = chat.getDelegationPeers?.().find(agent => agent.id === agentName);
+    const fixture = chat.activeTurnTarget?.collaboration;
     const turnId = chat.activeTurnTarget?.turnId;
-    if (!peer || !turnId || !chat.isWorkspaceChatMode() || typeof question !== 'string' || !question.trim()) {
+    if (!peer || (!fixture && (!turnId || !chat.isWorkspaceChatMode())) || typeof question !== 'string' || !question.trim()) {
       throw new Error('Choose an available workspace agent and provide a question.');
     }
     const ipc = window.ipcRenderer;
     const cancel = () => ipc.invoke('workspace-chat:cancel-delegations', turnId).catch(console.warn);
     signal?.throwIfAborted();
-    signal?.addEventListener('abort', cancel, { once: true });
+    if (!fixture) signal?.addEventListener('abort', cancel, { once: true });
     try {
-      const reply = await ipc.invoke('workspace-chat:ask-agent', { id: agentName, question, turnId });
+      const reply = fixture
+        ? fixture.ask(agentName, question)
+        : await ipc.invoke('workspace-chat:ask-agent', { id: agentName, question, turnId });
       signal?.throwIfAborted();
       if (!reply.answer) return { success: false, agent: agentName, error: reply.error };
       return { success: true, agent: agentName, task: 'workspace_question', result: reply.answer };

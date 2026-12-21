@@ -1512,6 +1512,12 @@ class ChatManager {
    * switches never silently redirect tool execution to a different genome.
    */
   async captureTurnWorkspaceTarget() {
+    if (this.benchmarkAutomationActive && this.benchmarkCollaboration) {
+      return {
+        mode: 'selected', scope: { mode: 'selected', windowIds: [] }, targetIds: [], windows: [],
+        collaboration: this.benchmarkCollaboration, peers: this.benchmarkCollaboration.peers,
+      };
+    }
     const ipc =
       (typeof window !== 'undefined' && window.ipcRenderer) ||
       (typeof ipcRenderer !== 'undefined' ? ipcRenderer : null);
@@ -3997,7 +4003,7 @@ class ChatManager {
       turnTarget = await this.captureTurnWorkspaceTarget();
       this.throwIfConversationAborted(requestAbortController);
       this.activeTurnTarget = turnTarget;
-      if (this.isWorkspaceChatMode()) {
+      if (!turnTarget?.collaboration && this.isWorkspaceChatMode()) {
         const messageRecord = this.getActiveHistoryMessage();
         if (messageRecord) {
           messageRecord.scope = {
@@ -5455,7 +5461,9 @@ class ChatManager {
   getDelegationPeers() {
     const coordinator = this.multiAgentSystem?.agents?.get('CoordinatorAgent');
     if (!this.agentSystemEnabled || !coordinator?.isActive || coordinator._enabledBySettings === false ||
-        this.peerRequest || !this.activeTurnTarget?.peers?.length || this.isBenchmarkMode()) return [];
+        this.peerRequest || !this.activeTurnTarget?.peers?.length) return [];
+    if (this.isBenchmarkMode() && (!this.benchmarkCollaboration ||
+        this.activeTurnTarget.collaboration !== this.benchmarkCollaboration)) return [];
     return this.activeTurnTarget.peers;
   }
 
