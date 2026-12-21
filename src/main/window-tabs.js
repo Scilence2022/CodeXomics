@@ -889,7 +889,8 @@ function attachAllWindowsToGroup(anchorWindowId) {
     otherWindowIds.push(...source.windowIds);
   }
 
-  if (!otherWindowIds.length && anchorGroup.activeWindowId === anchorWindowId && anchorWindow.isFocused()) {
+  const collectDocuments = workspaceHostManager.prepareDocumentCollection(anchorWindowId, otherWindowIds);
+  if (!collectDocuments && !otherWindowIds.length && anchorGroup.activeWindowId === anchorWindowId && anchorWindow.isFocused()) {
     return {
       success: true,
       windowId: anchorWindowId,
@@ -907,7 +908,9 @@ function attachAllWindowsToGroup(anchorWindowId) {
     }
   }
 
-  return activateWindowInGroup(anchorWindowId, { bounds: anchorWindow.getBounds() });
+  const result = activateWindowInGroup(anchorWindowId, { bounds: anchorWindow.getBounds() });
+  if (result.success) collectDocuments?.();
+  return result;
 }
 
 function createWindowLevelTab(senderWindowId) {
@@ -989,7 +992,12 @@ function registerWindowTabIpcHandlers() {
   });
 
   ipcMain.handle('window-tabs:attach-all', async event => {
-    return attachAllWindowsToGroup(getWindowIdFromWebContents(event.sender));
+    const anchor = getWindowIdFromWebContents(event.sender);
+    if (anchor) return attachAllWindowsToGroup(anchor);
+    const host = BrowserWindow.fromWebContents(event.sender);
+    const source = host?.__activeDocument?.source;
+    const workspace = source && workspaceHostManager.getWorkspaceForWindowId(source.windowId);
+    return attachAllWindowsToGroup(workspace?.activeViewId);
   });
 
   ipcMain.handle('window-tabs:reorder', async (event, targetWindowId, targetIndex) => {

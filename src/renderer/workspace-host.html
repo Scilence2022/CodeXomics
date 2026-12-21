@@ -81,7 +81,7 @@
       }
 
       body.hide-document-menu .workspace-menu-actions,
-      body.viewing-document .workspace-actions:last-child,
+      body.viewing-document #workspaceDevToolsToggleButton,
       body.document-only #newGenomeTabButton,
       body.platform-darwin .workspace-menu-actions {
         display: none;
@@ -241,6 +241,11 @@
         border: 1px solid rgba(100, 116, 139, 0.22);
       }
 
+      .workspace-action:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
       #workspaceMenuButton {
         width: 26px;
         height: 26px;
@@ -338,7 +343,7 @@
         <button class="workspace-action" id="newGenomeTabButton" aria-label="New genome tab" data-i18n-copy-attrs="aria-label">+</button>
       </div>
       <div class="workspace-actions" style="margin-left: auto">
-        <button class="workspace-action" id="attachAllButton" aria-label="Group all genome windows" data-i18n-copy-attrs="aria-label">
+        <button class="workspace-action" id="attachAllButton" aria-label="Collect all workspace tabs" data-i18n-copy-attrs="aria-label">
           <i class="fas fa-window-restore" aria-hidden="true"></i>
         </button>
         <button class="workspace-action" id="workspaceChatToggleButton" aria-label="Toggle Workspace ChatBox" data-i18n-copy-attrs="aria-label" aria-pressed="false">
@@ -566,6 +571,12 @@
 
         function updateWorkspaceChatButton(isVisible) {
           if (!workspaceChatToggleButton) return;
+          if (document.body.classList.contains('document-only')) {
+            workspaceChatToggleButton.classList.remove('active');
+            workspaceChatToggleButton.removeAttribute('aria-pressed');
+            workspaceChatToggleButton.ariaLabel = 'Open ChatBox in source workspace';
+            return;
+          }
           workspaceChatToggleButton.classList.toggle('active', !!isVisible);
           workspaceChatToggleButton.setAttribute('aria-pressed', String(!!isVisible));
           workspaceChatToggleButton.ariaLabel = isVisible ? 'Hide Workspace ChatBox' : 'Show Workspace ChatBox';
@@ -631,7 +642,13 @@
           const selected = documentTabs.find(tab => tab.isActive);
           document.body.classList.toggle('hide-document-menu', reading && !selected.hasMenu);
           document.body.classList.toggle('viewing-document', reading);
-          document.body.classList.toggle('document-only', !genomes.length && !!documentTabs.length);
+          const detached = !genomes.length && !!documentTabs.length;
+          document.body.classList.toggle('document-only', detached);
+          attachAllButton.ariaLabel = detached ? 'Collect all tabs in source workspace' : 'Collect all workspace tabs';
+          const unavailable = detached && selected?.sourceAvailable === false;
+          attachAllButton.disabled = unavailable;
+          workspaceChatToggleButton.disabled = unavailable;
+          updateWorkspaceChatButton(snapshot?.chatVisible ?? workspaceChatToggleButton.classList.contains('active'));
           const tabs = genomes.map(tab => ({ ...tab, isActive: !reading && tab.isActive }));
           for (const tab of [...documentTabs].sort((a, b) => a.index - b.index)) {
             tabs.splice(tab.index ?? tabs.length, 0, { ...tab, isDocument: true, windowId: 'document-' + tab.id });
@@ -666,9 +683,6 @@
           document.body.classList.remove('dragging-tab');
           const previousScroll = tabsElement.scrollLeft;
           tabsElement.innerHTML = '';
-          if (snapshot && typeof snapshot.chatVisible === 'boolean') {
-            updateWorkspaceChatButton(snapshot.chatVisible);
-          }
           if (snapshot && (typeof snapshot.devToolsOpen === 'boolean' || typeof snapshot.devToolsErrorCount === 'number')) {
             updateWorkspaceDevToolsButton(snapshot.devToolsOpen, snapshot.devToolsErrorCount);
           }
@@ -839,6 +853,7 @@
 
         window.electronAPI?.ipcRenderer?.on?.('workspace-chat:state-updated', (_event, state) => {
           if (state && typeof state.chatVisible === 'boolean') {
+            if (genomeSnapshot) genomeSnapshot.chatVisible = state.chatVisible;
             updateWorkspaceChatButton(state.chatVisible);
           }
         });
