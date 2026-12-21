@@ -1260,7 +1260,7 @@ class WorkspaceChatHost {
     this.ipc.on('workspace-chat:agent-question', async (_event, { requestId, from, question, delegated }) => {
       const chat = this.chatManager;
       if (chat.conversationState.isProcessing || chat.peerRequest || this._benchmarkRunning) {
-        await this.ipc.invoke('workspace-chat:agent-reply', { requestId, error: 'Agent is busy.' });
+        await this.ipc.invoke('workspace-chat:agent-reply', { requestId, error: 'Agent is busy.', sourceStatus: 'BUSY' });
         return;
       }
       const request = { requestId, delegated };
@@ -1272,6 +1272,7 @@ class WorkspaceChatHost {
         result = { requestId, answer };
       } catch (error) {
         result = { requestId, error: error.message };
+        if (error.isTimeout || error.name === 'TimeoutError') result.sourceStatus = 'TIMEOUT';
       } finally {
         chat.peerRequest = null;
       }

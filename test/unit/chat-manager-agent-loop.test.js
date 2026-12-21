@@ -478,3 +478,48 @@ describe('agent loop', () => {
     });
   });
 });
+
+describe('workspace evidence recovery', () => {
+  const name = 'assign_task_to_agent';
+  function workspaceHarness(options) {
+    const harness = createAgentLoopHarness(options);
+    harness.chatManager.getDelegationPeers = () =>
+      ['one', 'two', 'three', 'four', 'five', 'reviews'].map(id => ({ id, name: id }));
+    return harness;
+  }
+  const ask = agentName => openAiToolCall(name, {
+    agentName, task: { type: 'workspace_question', parameters: { question: 'Report the review status.' } },
+  }, { id: 'call_' + agentName });
+
+  it('treats a terminal source outcome as evidence even when no peer has an answer', async () => {
+    const harness = workspaceHarness({
+      responses: [ask('reviews'), 'BUSY'],
+      tools: { [name]: () => ({
+        success: true, task: 'workspace_question', agent: 'reviews',
+        result: { sourceStatus: 'BUSY', answer: null, terminal: true },
+      }) },
+    });
+    expect(await harness.send('Ask the reviews agent for its status.')).toBe('BUSY');
+    expect(harness.toolCalls).toHaveLength(1);
+    expect(harness.requests[1].at(-1).content).toContain('Do not retry unless requested');
+  });
+
+  it.each([
+    [3, false], [3, true], [5, false], [5, true],
+  ])('allows one bounded summary at policy cap %i (new call %s)', async (cap, retry) => {
+    const harness = workspaceHarness({
+      advertisedTools: [name],
+      // Cover both the normal policy cap and a higher local cap where IPC refuses the fourth request.
+      config: { 'llm.maxSameToolDifferentParams': cap },
+      responses: [ask('one'), ask('two'), ask('three'), ask('four'), retry ? ask('five') : 'Three reviews complete.'],
+      tools: { [name]: ({ agentName }) => agentName === 'four'
+        ? { success: false, errorCode: 'DELEGATION_LIMIT_REACHED', error: 'No further delegations.' }
+        : { success: true, task: 'workspace_question', agent: agentName, result: 'Reviewed.' } },
+    });
+    const answer = await harness.send('Ask the workspace agents to report their review status.');
+    expect(harness.toolCalls).toHaveLength(Math.min(cap, 4));
+    expect(harness.requests[4].at(-1).content).toContain('Preserve the prior results');
+    expect(harness.lastOptions.tools).toEqual([]);
+    expect(answer).toContain(retry ? 'No further tools ran' : 'Three reviews complete.');
+  });
+});

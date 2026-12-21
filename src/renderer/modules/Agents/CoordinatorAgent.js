@@ -306,7 +306,23 @@ class CoordinatorAgent extends AgentBase {
         ? fixture.ask(agentName, question)
         : await ipc.invoke('workspace-chat:ask-agent', { id: agentName, question, turnId });
       signal?.throwIfAborted();
-      if (!reply.answer) return { success: false, agent: agentName, error: reply.error };
+      // The lookup completed even when its source had no answer. Only typed
+      // peer outcomes are evidence. Never infer them from arbitrary error text.
+      if (!reply.answer && reply.sourceStatus) {
+        return {
+          success: true, agent: agentName, task: 'workspace_question',
+          result: { sourceStatus: reply.sourceStatus, answer: null, terminal: true },
+        };
+      }
+      if (!reply.answer) {
+        return {
+          success: false,
+          agent: agentName,
+          error: reply.error,
+          errorCode: reply.errorCode,
+          remainingAssignments: reply.remainingAssignments,
+        };
+      }
       return { success: true, agent: agentName, task: 'workspace_question', result: reply.answer };
     } finally {
       signal?.removeEventListener('abort', cancel);

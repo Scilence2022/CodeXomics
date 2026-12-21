@@ -542,7 +542,7 @@ describe('ipc-workspace-chat handlers', () => {
       await invoke(b, 'agent-ready');
       expect((await invoke(a, 'get-state')).agents[0].id).toBe(b.workspaceId);
       const question = { id: b.workspaceId, question: 'Summarize the paper' };
-      expect(await invoke(a, 'ask-agent', question)).toMatchObject({ error: 'Agent is busy.' });
+      expect(await invoke(a, 'ask-agent', question)).toMatchObject({ error: 'Agent is busy.', sourceStatus: 'BUSY' });
       await invoke(b, 'end-turn', active.turnId);
       const reply = invoke(a, 'ask-agent', question);
       const [channel, request] = b.chatView.webContents.send.mock.calls.at(-1);
@@ -574,7 +574,25 @@ describe('ipc-workspace-chat handlers', () => {
         await invoke(b, 'agent-reply', { requestId: task.requestId, answer: 'Done' });
         expect(await next).toEqual({ answer: 'Done' });
       }
-      expect((await ask()).error).toMatch(/limit/);
+      expect(await ask()).toMatchObject({ errorCode: 'DELEGATION_LIMIT_REACHED', remainingAssignments: 0 });
+      await invoke(a, 'end-turn', turnId);
+      const fresh = await invoke(a, 'begin-turn', { mode: 'active' });
+      const query = () => invoke(a, 'ask-agent', { ...question, turnId: fresh.turnId });
+      b.agentReady = false;
+      expect(await query()).toMatchObject({ sourceStatus: 'UNAVAILABLE' });
+      b.agentReady = true;
+      const peerTurn = await invoke(b, 'begin-turn', { mode: 'active' });
+      expect(await query()).toMatchObject({ sourceStatus: 'BUSY' });
+      await invoke(b, 'end-turn', peerTurn.turnId);
+      vi.useFakeTimers();
+      try {
+        const timedOut = query();
+        await vi.advanceTimersByTimeAsync(55000);
+        expect(await timedOut).toMatchObject({ sourceStatus: 'TIMEOUT' });
+        expect(await query()).toMatchObject({ errorCode: 'DELEGATION_LIMIT_REACHED' });
+      } finally {
+        vi.useRealTimers();
+      }
     } finally {
       for (const host of [a, b]) workspaceHostManager.workspaces.delete(host.workspaceId);
     }
@@ -1347,7 +1365,12 @@ describe('workspace-chat.html end-to-end renderer boot', () => {
 it('lists embedded genome windows in current tab order after a reorder', async () => {
   const { registerWindowsIpcHandlers } = require('../../src/main/ipc-windows.js');
   const handlers = {};
-  const ipcMain = { handle: (key, handler) => { handlers[key] = handler; }, on: vi.fn() };
+  const ipcMain = {
+    handle: (key, handler) => {
+      handlers[key] = handler;
+    },
+    on: vi.fn(),
+  };
   const windowRegistry = new Map(['other', 'old', 'new'].map(id => [id, { window: fakeWindow() }]));
   const workspace = { viewIds: ['old', 'new'] };
   const lookup = vi.spyOn(workspaceHostManager, 'getWorkspaceForWindowId').mockImplementation(id =>

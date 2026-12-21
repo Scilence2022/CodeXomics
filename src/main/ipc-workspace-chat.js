@@ -152,21 +152,31 @@ function registerWorkspaceChatIpcHandlers({
   ipcMain.handle('workspace-chat:ask-agent', (event, { id, question, turnId } = {}) => {
     const from = workspaceHostManager.getWorkspaceForChatWebContents(event.sender);
     const to = workspaceHostManager.workspaces.get(id);
-    if (!from || !to?.agentReady || from === to || to.chatView.webContents.isDestroyed() ||
+    if (!from || from === to ||
         typeof question !== 'string' || !question.trim() || question.length > 8000) {
       return { error: 'Choose another available agent and enter a question of up to 8000 characters.' };
     }
     const sender = event.sender;
-    const recipient = to.chatView.webContents;
     const delegated = turnId != null;
     if (incoming.has(sender)) return { error: 'A peer request cannot be forwarded.' };
-    if (incoming.has(recipient) || turns.has(recipient)) return { error: 'Agent is busy.' };
     if (delegated) {
       const turn = turns.get(sender);
       if (!turn || turn.id !== turnId || !turn.peers.has(id)) return { error: 'Invalid delegation target or turn.' };
-      if (turn.delegations >= 3) return { error: 'Delegation limit reached for this turn.' };
+      if (turn.delegations >= 3) {
+        return {
+          error: 'Delegation limit reached for this turn.',
+          errorCode: 'DELEGATION_LIMIT_REACHED',
+          remainingAssignments: 0,
+        };
+      }
+      // A busy or disappeared peer still consumes a lookup from the pinned turn.
       turn.delegations++;
     }
+    if (!to?.agentReady || to.chatView.webContents.isDestroyed()) {
+      return { error: 'Agent unavailable.', sourceStatus: 'UNAVAILABLE' };
+    }
+    const recipient = to.chatView.webContents;
+    if (incoming.has(recipient) || turns.has(recipient)) return { error: 'Agent is busy.', sourceStatus: 'BUSY' };
     const requestId = randomUUID();
     return new Promise(resolve => {
       const finish = result => {
@@ -177,16 +187,17 @@ function registerWorkspaceChatIpcHandlers({
         sender.removeListener('destroyed', closed);
         resolve(result);
       };
-      const cancel = error => {
-        finish({ error });
+      /** @param {string} error @param {string} [sourceStatus] */
+      const cancel = (error, sourceStatus = undefined) => {
+        finish(sourceStatus ? { error, sourceStatus } : { error });
         try {
           if (!recipient.isDestroyed()) recipient.send('workspace-chat:agent-cancel', requestId);
         } catch {
           // The receiving window may already have closed during collection.
         }
       };
-      const closed = () => cancel('ChatBox closed during the request.');
-      const timer = setTimeout(() => cancel('Agent response timed out.'), delegated ? 55000 : 180000);
+      const closed = () => cancel('ChatBox closed during the request.', 'UNAVAILABLE');
+      const timer = setTimeout(() => cancel('Agent response timed out.', 'TIMEOUT'), delegated ? 55000 : 180000);
       incoming.set(recipient, requestId);
       pendingQuestions.set(requestId, { sender, recipient, turnId, finish, cancel });
       recipient.once('destroyed', closed);
@@ -199,11 +210,13 @@ function registerWorkspaceChatIpcHandlers({
     });
   });
 
-  ipcMain.handle('workspace-chat:agent-reply', (event, { requestId, answer, error } = {}) => {
+  ipcMain.handle('workspace-chat:agent-reply', (event, { requestId, answer, error, sourceStatus } = {}) => {
     const pending = pendingQuestions.get(requestId);
     if (!pending || pending.recipient !== event.sender) return false;
     pending.finish(typeof answer === 'string' && answer.trim()
-      ? { answer: answer.slice(0, 32000) } : { error: String(error || 'No agent response.') });
+      ? { answer: answer.slice(0, 32000) }
+      : { error: String(error || 'No agent response.'),
+          ...(['BUSY', 'TIMEOUT', 'UNAVAILABLE'].includes(sourceStatus) ? { sourceStatus } : {}) });
     return true;
   });
 

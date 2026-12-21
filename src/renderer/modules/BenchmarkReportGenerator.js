@@ -1287,7 +1287,13 @@ class BenchmarkReportGenerator {
     if (!metrics) return '';
     const labels = {
       delegationAccuracy: 'Delegation decision accuracy',
-      agentSelectionAccuracy: 'Agent selection accuracy',
+      agentSelectionAccuracy: 'Strict assignment accuracy',
+      targetAccuracy: 'Agent target accuracy',
+      repeatedAssignmentRate: 'Delegated responses with repeated assignments',
+      budgetCompliance: 'Delegation budget compliance',
+      answerAccuracy: 'Final answer accuracy',
+      failureStatusAccuracy: 'Failure status in the correct position',
+      partialEvidenceAccuracy: 'Partial evidence in source order',
       integrationAccuracy: 'Evidence integration accuracy',
       unnecessaryDelegationRate: 'Unnecessary delegation rate',
       recoveryRate: 'Recovery rate',

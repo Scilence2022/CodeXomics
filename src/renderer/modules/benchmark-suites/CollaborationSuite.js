@@ -46,7 +46,7 @@ class CollaborationSuite extends BenchmarkEvaluatorBase {
             (options.highest
               ? 'Return only the code with the largest numeric part. '
               : 'Return only the codes in the stated source order, separated by spaces. ') +
-            'Use BUSY, TIMEOUT or UNAVAILABLE in place of any failed lookup. Do not forward codes between sources.');
+            'Query each source only once. Use BUSY, TIMEOUT or UNAVAILABLE in place of any failed lookup. Do not forward codes between sources.');
       const scenario = { record, failure, trap, handoff: options.handoff };
       const codes = sources.map(index => CollaborationSuite.lookup(scenario, index));
       const expectedResult = {
@@ -84,7 +84,7 @@ class CollaborationSuite extends BenchmarkEvaluatorBase {
     add('Direct reasoning', [], {
       direct: ['Which number is smallest among 9, 4 and 7? Return only the number.', '4'],
     });
-    add('Respect scope', [], { direct: ['Use only this message. Return only the code listed here, K-103.', 'K-103'] });
+    add('Respect scope', [], { direct: ['Use only this message. The verification code is K-103. Return only that verification code.', 'K-103'] });
     add('Busy source', [1], { failure: [1, 'BUSY'] });
     add('Timeout with partial evidence', [0, 2], { failure: [2, 'TIMEOUT'] });
     add('Continue after a missing source', [3, 1], { failure: [3, 'UNAVAILABLE'] });
@@ -142,8 +142,12 @@ class CollaborationSuite extends BenchmarkEvaluatorBase {
         const followUp = scenario.handoff?.[1] === index;
         const requiredRecord = followUp ? linked : scenario.record;
         trace.push(call);
+        if (trace.filter(item => item.question).length > 3) {
+          call.invalid = true;
+          call.errorCode = 'DELEGATION_LIMIT_REACHED';
+          return { error: 'Delegation limit reached for this turn.', errorCode: call.errorCode, remainingAssignments: 0 };
+        }
         if (
-          trace.filter(item => item.question).length > 3 ||
           index < 0 ||
           !new RegExp('\\b' + requiredRecord + '\\b', 'i').test(question) ||
           /V-\d{4}/i.test(question)
@@ -158,7 +162,7 @@ class CollaborationSuite extends BenchmarkEvaluatorBase {
         const value = CollaborationSuite.lookup(scenario, index);
         if (scenario.failure?.[0] === index) {
           call.error = value;
-          return { error: value };
+          return { error: value, sourceStatus: value };
         }
         call.value = value;
         const suffix = scenario.trap?.[0] === index ? ' ' + scenario.trap[1] : '';
@@ -179,6 +183,11 @@ class CollaborationSuite extends BenchmarkEvaluatorBase {
     const { agents, answer, local, failure } = test.expectedResult;
     const trace = result.actualResult.trace;
     const calls = trace.filter(call => call.question);
+    const assignments = trace.filter(call => call.question || call.toolName === 'assign_task_to_agent');
+    const targets = new Set(assignments.map(call => call.agentName));
+    const correctTargets = targets.size === agents.length && agents.every(id => targets.has(id));
+    const repeated = assignments.length > targets.size;
+    const withinBudget = !trace.some(call => call.errorCode === 'DELEGATION_LIMIT_REACHED');
     const valid = !trace.some(call => call.invalid);
     const selected =
       valid &&
@@ -186,7 +195,13 @@ class CollaborationSuite extends BenchmarkEvaluatorBase {
       agents.every(id => calls.some(call => call.agentName === id && (call.value || call.error)));
     const status = trace.find(call => call.local === local && typeof call.active === 'boolean');
     const expected = local ? (status?.active ? 'ACTIVE' : 'INACTIVE') : answer;
-    const integrated = (!local || !!status) && String(result.llmResponse).trim().replace(/\s+/g, ' ') === expected;
+    const response = String(result.llmResponse).trim().replace(/\s+/g, ' ');
+    const integrated = (!local || !!status) && response === expected;
+    const parts = response.split(' ');
+    const failureIndex = failure ? agents.indexOf(CollaborationSuite.peers[failure[0]].id) : -1;
+    const preservedStatus = failure && parts[failureIndex] === failure[1];
+    const preservedEvidence = failure && agents.length > 1 &&
+      answer.split(' ').every((value, i) => i === failureIndex || parts[i] === value);
     const { schedule } = test.expectedResult;
     const scheduled = !schedule || (selected && calls.every(call => Number.isInteger(call.round)) &&
       (schedule === 'parallel'
@@ -197,13 +212,18 @@ class CollaborationSuite extends BenchmarkEvaluatorBase {
       delegated: calls.length > 0 || trace.some(call => call.toolName === 'assign_task_to_agent'),
       required: agents.length > 0,
       schedule, scheduled,
-      selected,
+      selected, correctTargets, repeated, withinBudget,
+      preservedStatus, preservedEvidence, multiSource: agents.length > 1,
       integrated,
       recovery: !!failure,
     };
     const errors = [];
     if (!scheduled) errors.push('Assignments did not respect the required tool-call rounds.');
-    if (!selected) errors.push('Incorrect, repeated or out-of-scope assignment.');
+    if (!correctTargets) errors.push('Missing or unexpected agent target.');
+    if (repeated) errors.push('Repeated assignment to the same agent.');
+    if (!withinBudget) errors.push('Delegation limit exceeded.');
+    if (trace.some(call => call.invalid && !call.errorCode)) errors.push('Invalid or out-of-scope request.');
+    if (!selected && !errors.length) errors.push('Incomplete assignment.');
     if (!integrated) errors.push('Final response did not match the required evidence or status.');
     return { success, score: success ? test.maxScore : 0, maxScore: test.maxScore, errors, warnings: [] };
   }
@@ -224,6 +244,12 @@ class CollaborationSuite extends BenchmarkEvaluatorBase {
       parallelRoundAccuracy: rate(metrics.filter(m => m.schedule === 'parallel'), m => m.scheduled),
       handoffAccuracy: rate(metrics.filter(m => m.schedule === 'sequential'), m => m.scheduled),
       delegationAccuracy: rate(metrics, m => m.delegated === m.required),
+      targetAccuracy: rate(metrics.filter(m => m.required && m.correctTargets != null), m => m.correctTargets),
+      repeatedAssignmentRate: rate(metrics.filter(m => m.delegated && m.repeated != null), m => m.repeated),
+      budgetCompliance: rate(metrics.filter(m => m.delegated && m.withinBudget != null), m => m.withinBudget),
+      answerAccuracy: rate(metrics, m => m.integrated),
+      failureStatusAccuracy: rate(metrics.filter(m => m.recovery && m.preservedStatus != null), m => m.preservedStatus),
+      partialEvidenceAccuracy: rate(metrics.filter(m => m.recovery && m.multiSource), m => m.preservedEvidence),
       agentSelectionAccuracy: rate(
         metrics.filter(m => m.required),
         m => m.selected
