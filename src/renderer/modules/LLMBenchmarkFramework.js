@@ -1353,7 +1353,7 @@ class LLMBenchmarkFramework {
       // genome) must not fail the test it already satisfied. The normal
       // evaluation path never runs on timeout, so honour the flag here.
       const isUserStopAbort = !this.isRunning && error?.name === 'AbortError';
-      const submitted = isUserStopAbort ? null : this.findEarlyReturnSubmission(test, error);
+      const submitted = isUserStopAbort || execution.inSetup ? null : this.findEarlyReturnSubmission(test, error);
       if (isUserStopAbort) {
         result.status = 'cancelled';
         result.success = false;
@@ -1372,7 +1372,8 @@ class LLMBenchmarkFramework {
         result.status = 'error';
         result.success = false;
         result.score = 0;
-        result.errors.push(error.message);
+        result.errorPhase = execution.inSetup ? 'setup' : 'execution';
+        result.errors.push(execution.inSetup ? `Benchmark setup failed: ${error.message}` : error.message);
         console.error(`Test ${test.id} failed with error:`, error);
       }
 
@@ -1657,7 +1658,9 @@ class LLMBenchmarkFramework {
     let restoreCallOnly;
 
     try {
+      if (execution) execution.inSetup = Boolean(test.setup);
       const workspace = await test.setup?.({ ...context, test });
+      if (execution) execution.inSetup = false;
       context.signal?.throwIfAborted();
       if (workspace?.fixture && workspace.filePath && test.expectedResult?.parameters?.[0]?.filePath) {
         const [first, ...rest] = test.expectedResult.parameters;

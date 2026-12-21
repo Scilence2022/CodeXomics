@@ -58,8 +58,26 @@ class BenchmarkEvaluatorBase {
       filePath = await window.ipcRenderer.invoke('benchmark:circle-path');
     }
     const before = await chat.listGenomeTabs();
-    const original = before.activeWindowId || before.currentWindowId;
-    if (!before.success || !original) throw new Error('An active genome tab is required.');
+    // Embedded renderers list genome windows only. Their currentWindowId can
+    // differ from the host's active tab (for example a structure document).
+    const embedded = chat.isEmbeddedWorkspaceGenomeView?.();
+    const host = embedded ? await window.ipcRenderer.invoke('workspace-chat:get-state') : null;
+    const active = host?.activeWindowId || before.activeWindowId || before.currentWindowId;
+    const windows = host?.windows || before.tabs;
+    const genomes = windows?.filter(tab =>
+      tab.windowId && !tab.documentKind && !tab.headlessGenome && !tab.savedSummary && tab.inCurrentWorkspace !== false
+    ) || [];
+    const original = genomes.find(tab => tab.windowId === (before.currentWindowId || active))?.windowId ||
+      genomes.find(tab => tab.windowId === chat.app?.windowId)?.windowId || genomes[0]?.windowId;
+    if (!before.success || !original) throw new Error('A genome tab in this workspace is required.');
+    if (original !== active) {
+      const switched = await window.ipcRenderer.invoke('window-tabs:switch', original);
+      if (!switched?.success) throw new Error(switched?.error || 'Could not activate the benchmark genome.');
+    }
+    // The workspace change event can arrive after the first gateway read.
+    if (embedded || chat.isWorkspaceChatMode?.()) {
+      chat.updateWorkspaceWindowsSnapshot({ windows, activeWindowId: original });
+    }
     const existing = new Set(before.tabs.map(tab => tab.windowId));
     const owned = new Set();
     const invoke = (channel, id) => window.ipcRenderer.invoke(channel, id);
@@ -167,7 +185,7 @@ class BenchmarkEvaluatorBase {
     });
     if (
       test.expectedResult.tool_sequence?.includes('reorder_genome_tabs') &&
-      before.tabs.filter(tab => tab.inCurrentWorkspace !== false).length === 1
+      genomes.length === 1
     ) {
       // Exercise moving the third tab to first in a fresh workspace.
       await create(null);
@@ -435,13 +453,19 @@ class BenchmarkEvaluatorBase {
       });
     }
     if (options.modal === 'protein_viewer') {
-      const modal = doc?.getElementById('proteinViewerModal');
-      const wasOpen = Boolean(modal && modal.style.display !== 'none');
-      deferCleanup(() => {
-        if (!wasOpen) {
-          chatManager?.app?.proteinViewer?.close?.();
-          const current = doc?.getElementById('proteinViewerModal');
-          if (current) current.style.display = 'none';
+      // Track the exact popup opened by this tool, never unrelated user windows.
+      const viewers = new Set();
+      const previous = chatManager.benchmarkProteinViewers;
+      const before = await chatManager.listGenomeTabs?.();
+      const original = before?.activeWindowId || before?.currentWindowId;
+      chatManager.benchmarkProteinViewers = viewers;
+      deferCleanup(async () => {
+        chatManager.benchmarkProteinViewers = previous;
+        for (const viewer of viewers) {
+          if (!viewer.closed) viewer.close();
+        }
+        if (viewers.size && original && before.tabs?.some(tab => tab.windowId === original && !tab.documentKind)) {
+          await win.ipcRenderer.invoke('window-tabs:switch', original);
         }
       });
     }

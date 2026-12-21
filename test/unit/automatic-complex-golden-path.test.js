@@ -741,6 +741,22 @@ describe('AutomaticComplexSuite golden paths', () => {
     expect((await run('close')).success).toBe(false);
   });
 
+  it('accepts only complementary consecutive circular settings with a successful readback', async () => {
+    const test = tests.get('circular_auto_complex_01');
+    const [open, [setter], get, close] = GOLDEN_RUNS.circular_auto_complex_01;
+    const radius = [setter, { radius: 360 }];
+    const ticks = [setter, { showTicks: true }];
+    for (const pair of [[radius, ticks], [ticks, radius]]) {
+      const result = await evaluateRun(test, [open, ...pair, get, close]);
+      expect(result.errors).toEqual([]);
+      expect(result.score).toBe(15);
+    }
+    for (const steps of [[radius, radius, get], [radius, get, ticks, get], [radius, ticks],
+      [radius, [setter, { showTicks: false }], get], [radius, ticks, ticks, get]]) {
+      expect((await evaluateRun(test, [open, ...steps, close])).success).toBe(false);
+    }
+  });
+
   it('permits a baseline circular plot settings read but fails extra mutating plotter calls', async () => {
     const test = tests.get('circular_auto_complex_01');
     const [open, set, get, close] = GOLDEN_RUNS.circular_auto_complex_01;

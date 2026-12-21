@@ -1508,6 +1508,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
           });
         },
         expectedResult: {
+          allowSplitCircularSettings: true,
           tool_sequence: [
             'toggle_circular_genome_plotter',
             'set_circular_genome_settings',

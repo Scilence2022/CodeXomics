@@ -12,7 +12,7 @@ function harness() {
   const window = { ipcRenderer: { invoke } };
   const dir = 'src/renderer/modules/';
   loadScript(dir + 'benchmark-suites/BenchmarkEvaluatorBase.js', { window });
-  loadScript(dir + 'LLMBenchmarkFramework.js', { window });
+  loadScript(dir + 'LLMBenchmarkFramework.js', { window, AbortController, setTimeout, clearTimeout, setInterval, clearInterval });
   const suite = new window.BenchmarkEvaluatorBase();
   const framework = Object.create(window.LLMBenchmarkFramework.prototype);
   const states = new Map([['user', { currentChromosome: 'original', displayMode: 'genome' }]]);
@@ -49,6 +49,79 @@ function harness() {
 }
 
 describe('workspace benchmark isolation', () => {
+  it('switches away from a document and refreshes the gateway scope before the first read', async () => {
+    const { chat, framework, run, invoke } = harness();
+    const tabs = [{ windowId: 'protein', documentKind: 'structure' },
+      { windowId: 'other', inCurrentWorkspace: false }, { windowId: 'user' }];
+    chat.listGenomeTabs = async () => ({ success: true, activeWindowId: 'protein', tabs });
+    chat.isWorkspaceChatMode = () => true;
+    chat.updateWorkspaceWindowsSnapshot = vi.fn();
+    framework.sendTestInstruction = vi.fn(async () => { throw new Error('reached provider'); });
+    await expect(run('original')).rejects.toThrow('reached provider');
+    expect(invoke.mock.calls[0]).toEqual(['window-tabs:switch', 'user']);
+    expect(chat.updateWorkspaceWindowsSnapshot).toHaveBeenCalledWith({ windows: tabs, activeWindowId: 'user' });
+    expect(chat.updateWorkspaceWindowsSnapshot.mock.invocationCallOrder[0])
+      .toBeLessThan(chat.executeToolViaWorkspaceGateway.mock.invocationCallOrder[0]);
+    expect(chat.executeToolViaWorkspaceGateway.mock.calls[0][1].windowId).toBe('user');
+  });
+
+  it('uses the host active document even when the embedded tab list reports only genomes', async () => {
+    const { chat, framework, run, invoke } = harness();
+    const windows = [{ windowId: 'protein', documentKind: 'structure' }, { windowId: 'user' }];
+    chat.isEmbeddedWorkspaceGenomeView = () => true;
+    chat.listGenomeTabs = async () => ({ success: true, currentWindowId: 'user', tabs: [windows[1]] });
+    chat.updateWorkspaceWindowsSnapshot = vi.fn();
+    invoke.mockResolvedValueOnce({ activeWindowId: 'protein', windows });
+    framework.sendTestInstruction = async () => { throw new Error('reached provider'); };
+    await expect(run('original')).rejects.toThrow('reached provider');
+    expect(invoke.mock.calls.slice(0, 2)).toEqual([
+      ['workspace-chat:get-state'], ['window-tabs:switch', 'user'],
+    ]);
+    expect(chat.updateWorkspaceWindowsSnapshot).toHaveBeenCalledWith({ windows, activeWindowId: 'user' });
+  });
+
+  it('reports a document-only workspace as setup failure without invoking the model', async () => {
+    const { chat, framework, suite } = harness();
+    chat.listGenomeTabs = async () => ({ success: true, activeWindowId: 'doc',
+      tabs: [{ windowId: 'doc', documentKind: 'structure' }] });
+    framework.isRunning = true;
+    framework.testTimeout = 1000;
+    framework.attemptToRecoverLLMInteractionData = vi.fn();
+    framework.displayTestError = vi.fn();
+    framework.sendTestInstruction = vi.fn();
+    const result = await framework.runSingleTest({
+      id: 'workspace', setup: context => suite.prepareWorkspace(context, { start: 'original' }),
+    }, 'automatic_complex');
+    expect(result).toMatchObject({ status: 'error', errorPhase: 'setup' });
+    expect(result.errors[0]).toMatch(/setup failed.*genome tab/);
+    const renderer = {};
+    loadScript('src/renderer/modules/BenchmarkStatistics.js', { window: renderer });
+    const stats = new renderer.BenchmarkStatistics();
+    const testResults = [result, { ...result, errorPhase: 'execution' }];
+    const counts = { setupErrors: 1, executionErrors: 1, errorTests: 2 };
+    const suiteStats = stats.calculateSuiteStatistics(testResults);
+    expect(suiteStats).toMatchObject(counts);
+    expect(stats.calculateOverallStatistics([{ testResults, stats: suiteStats }])).toMatchObject(counts);
+    expect(framework.sendTestInstruction).not.toHaveBeenCalled();
+    expect(chat.executeToolViaWorkspaceGateway).not.toHaveBeenCalled();
+  });
+
+  it('closes only the registered structure viewer and restores the genome', async () => {
+    const { chat, suite, invoke, window } = harness();
+    const cleanups = [];
+    const owned = { close: vi.fn() };
+    const unrelated = { close: vi.fn() };
+    window.proteinStructureViewer = { structureWindows: new Map([['existing', unrelated]]) };
+    await suite.prepareUiState({ chatManager: chat, deferCleanup: fn => cleanups.push(fn) },
+      { modal: 'protein_viewer' });
+    chat.benchmarkProteinViewers.add(owned);
+    for (const fn of cleanups.reverse()) await fn();
+    expect(owned.close).toHaveBeenCalledOnce();
+    expect(unrelated.close).not.toHaveBeenCalled();
+    expect(chat.benchmarkProteinViewers).toBeUndefined();
+    expect(invoke).toHaveBeenCalledWith('window-tabs:switch', 'user');
+  });
+
   it('loads the bundled small circular record with the application parser', async () => {
     const app = {
       populateChromosomeSelect() {},
