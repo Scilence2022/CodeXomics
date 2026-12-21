@@ -5598,7 +5598,7 @@ class BenchmarkUI {
                                             <div style="padding: 8px; margin: 5px 0; border-radius: 4px; background: \${test.status === 'skipped' ? '#eee' : test.success ? '#d4edda' : '#f8d7da'}; border-left: 4px solid \${test.status === 'skipped' ? '#888' : test.success ? '#28a745' : '#dc3545'};">
                                                 <strong>\${this.formatTestLabel(test, test.testName)}</strong><br>
                                                 <small>\${test.testId} | \${test.status} | Score: \${test.score}/\${test.maxScore} | Duration: \${test.duration}ms</small>
-                                                \${test.errors.length > 0 ? \`<br><small style="color: #dc3545;">Errors: \${test.errors.join(', ')}</small>\` : ''}
+                                                \${test.errors.length > 0 ? \`<br><small style="color: #dc3545;">Errors: \${test.errors.join(', ').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}</small>\` : ''}
                                             </div>
                                         \`).join('')}
                                     </div>

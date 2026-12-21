@@ -2,7 +2,7 @@
 name: 'find_gene_by_name'
 aliases: ['find_gene']
 version: '1.1.0'
-description: "Find the best matching gene name or locus tag across loaded chromosomes. Returns coordinates and strand. Set navigate_to_gene to move the viewport."
+description: "Find the best matching gene name or locus tag across loaded chromosomes. Returns coordinates and strand. Only set navigate_to_gene when the user requests navigation."
 category: 'navigation'
 keywords: ['find', 'gene', 'name', 'locus', 'tag', 'search', 'locate', 'gene search', 'fallback', 'partial match']
 priority: 2 # Lower priority than jump_to_gene
@@ -36,7 +36,7 @@ parameters:
       description: Match letter case.
     navigate_to_gene:
       type: boolean
-      description: Move the viewport to the best match when true.
+      description: Set true only for requested navigation. Omit for lookups and annotation review to preserve the viewport.
     include_annotations:
       type: boolean
       description: Include the feature qualifiers in the best match.

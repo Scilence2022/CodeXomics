@@ -290,6 +290,17 @@ describe('StrictAutomaticEvaluator', () => {
     expect(extraCall.details.executionExact).toBe(true);
     expect(extraCall.details.unexpectedCalls).toEqual(['compute_gc']);
     expect(extraCall.errors).toEqual(["Tool sequence mismatch: unexpected observed call 3 'compute_gc'"]);
+
+    const navigation = evaluator.evaluate(test, {
+      actualResult: {
+        executedFunctionCalls: [
+          ...calls,
+          { tool_name: 'find_gene_by_name', parameters: { navigate_to_gene: true }, success: true, executed: true },
+        ],
+      },
+    });
+    expect(navigation.success).toBe(false);
+    expect(navigation.errors.join(' ')).toContain('navigate_to_gene=true changes the viewport');
   });
 
   it('reports schema-invalid calls independently from tool, argument, and execution matching', () => {

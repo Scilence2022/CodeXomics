@@ -1,6 +1,6 @@
 name: blast_create_quick_db_for_current_genome
 version: 1.0.0
-description: Quickly create BLAST databases (both nucleotide and protein) for the entire currently loaded genome. Use this as the default/quick way to index the genome when no specific chromosome name is specified. Automatically associates databases with the genome for smart database selection.
+description: Create BLAST databases for the entire loaded genome. Both database types are created by default. Explicitly disable each unrequested type to avoid creating extra databases. Use this as the default/quick way to index the genome when no specific chromosome name is specified. Automatically associates databases with the genome for smart database selection.
 category: database
 keywords:
   - blast
@@ -23,11 +23,11 @@ parameters:
   properties:
     createNucleotide:
       type: boolean
-      description: Whether to create nucleotide database
+      description: Defaults to true. Set false for protein-only requests to avoid an extra database.
       default: true
     createProtein:
       type: boolean
-      description: Whether to create protein database (includes 6-frame translation)
+      description: Defaults to true. Set false for nucleotide-only requests to avoid an extra database.
       default: true
     genomeName:
       type: string

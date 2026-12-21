@@ -426,8 +426,8 @@ class LLMBenchmarkFramework {
           const suiteResult = await this.runTestSuite(suiteId, options);
           results.testSuiteResults.push(suiteResult);
 
-          // Update completed test count
-          this.completedTestCount += suiteResult.stats.totalTests;
+          // Progress counts every processed case, including skips excluded from scoring.
+          this.completedTestCount += suiteResult.testResults.length;
 
           // Update progress with granular test-based calculation
           if (options.onProgress) {

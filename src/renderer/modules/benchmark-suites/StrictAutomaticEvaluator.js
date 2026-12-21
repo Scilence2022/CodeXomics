@@ -800,11 +800,20 @@ class StrictAutomaticEvaluator {
       alternative.start === '{design_primers.target.regionStart}' &&
       alternative.end === '{design_primers.target.regionEnd}'
     ) {
-      // "Around" permits flanking context, but the viewport must contain
-      // the entire target on the right chromosome and stay local to it.
+      // A local view may omit design padding if it covers both complete saved intervals.
+      // Use the returned coordinates regardless of strand or save order.
       const start = resolveReference(this.parseResultReference(alternative.start));
       const end = resolveReference(this.parseResultReference(alternative.end));
       const span = end - start + 1;
+      const bounds = ['forward', 'reverse'].flatMap(side =>
+        ['genomicStart', 'genomicEnd'].map(field =>
+          resolveReference(this.parseResultReference(`{design_primers.${side}.${field}}`))
+        )
+      );
+      const coversBoth =
+        bounds.every(value => Number.isSafeInteger(value) && value >= start && value <= end) &&
+        actual.start <= Math.min(...bounds) &&
+        actual.end >= Math.max(...bounds);
       if (
         Number.isSafeInteger(start) &&
         Number.isSafeInteger(end) &&
@@ -812,8 +821,7 @@ class StrictAutomaticEvaluator {
         Number.isSafeInteger(actual.start) &&
         Number.isSafeInteger(actual.end) &&
         actual.start > 0 &&
-        actual.start <= start &&
-        actual.end >= end &&
+        ((actual.start <= start && actual.end >= end) || coversBoth) &&
         start - actual.start <= span &&
         actual.end - end <= span
       ) {
@@ -985,6 +993,18 @@ class StrictAutomaticEvaluator {
         mismatches.push({
           parameter: 'benchmarkAnyOf',
           reason: 'no_alternative_matched',
+          details: alternatives.map(option => {
+            const differences = this.compareParameters(actual, option, toolName, resolveReference).mismatches;
+            return (
+              differences
+                .map(diff => {
+                  const ref = resolveReference && this.parseResultReference(diff.expected);
+                  const value = ref ? (resolveReference(ref) ?? diff.expected) : diff.expected;
+                  return `${diff.parameter} expected ${this.describeValue(value)}, received ${this.describeValue(diff.actual)}`;
+                })
+                .join(', ') || 'required arguments absent'
+            );
+          }),
           expected: alternatives,
           actual,
         });
@@ -1660,7 +1680,7 @@ class StrictAutomaticEvaluator {
         } else if (mismatch.reason === 'no_alternative_matched') {
           errors.push(
             `Argument mismatch for expected call ${expectedPosition} '${tool}' (observed call ${actualPosition}): ` +
-              'none of the permitted parameter alternatives matched'
+              `none of the permitted parameter alternatives matched (${mismatch.details.join(' OR ')})`
           );
         } else {
           errors.push(
@@ -2036,7 +2056,13 @@ class StrictAutomaticEvaluator {
       }
     }
     for (const index of unexpectedIndexes) {
-      errors.push(`Tool sequence mismatch: unexpected observed call ${index + 1} '${calls[index].tool_name}'`);
+      const call = calls[index];
+      const reason =
+        this.normalizeToolName(call.tool_name) === 'find_gene_by_name' &&
+        this.normalizeParameters(call.parameters).navigateToGene === true
+          ? ' (navigate_to_gene=true changes the viewport during lookup)'
+          : '';
+      errors.push(`Tool sequence mismatch: unexpected observed call ${index + 1} '${call.tool_name}'${reason}`);
     }
     errors.push(...this.formatArgumentErrors(argumentMatches, calls));
     if (!viewVerified) {
