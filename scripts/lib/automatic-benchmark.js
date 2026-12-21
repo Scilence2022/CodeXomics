@@ -6,9 +6,15 @@ const { createHash } = require('node:crypto');
 const path = require('node:path');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
-const AUTOMATIC_COUNTS = Object.freeze({ automatic_simple: 162, automatic_complex: 37 });
+const AUTOMATIC_COUNTS = Object.freeze({ automatic_simple: 161, automatic_complex: 37 });
 const BENCHMARK_SCOPE = Object.freeze({ ...AUTOMATIC_COUNTS, manual_tests_included: 0 });
 const RETIRED_AUTOMATIC_TESTS = Object.freeze([
+  {
+    suiteId: 'automatic_simple',
+    id: 'ui_control_auto_02',
+    instruction: 'Set the ChatBox layout to floating mode.',
+    expectedResult: { tool_name: 'set_chatbox_layout', parameters: { mode: 'floating' } },
+  },
   {
     suiteId: 'automatic_complex',
     id: 'protein_auto_complex_02',
@@ -31,6 +37,7 @@ function isRetiredAutomaticTest(suiteId, id) {
 
 function isCompatibleDatasetScope(scope) {
   if (scope?.manual_tests_included !== 0) return false;
+  if (scope.automatic_simple === 162 && scope.automatic_complex === 37) return true;
   if (scope.automatic_simple === 156 && scope.automatic_complex === 36) return true;
   if (scope.automatic_simple === 153 && scope.automatic_complex === 34) return true;
   if (scope.automatic_simple === 144 && [28, 29].includes(scope.automatic_complex)) return true;

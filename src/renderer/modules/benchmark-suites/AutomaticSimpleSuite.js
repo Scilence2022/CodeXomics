@@ -294,7 +294,6 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
       'settings_auto_05',
       'settings_auto_06',
       'ui_control_auto_01',
-      'ui_control_auto_02',
       'ui_control_auto_03',
       'ui_control_auto_04',
       'ui_control_auto_05',
@@ -2219,31 +2218,6 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
           parameters: {
             action: 'show',
           },
-        },
-        maxScore: 5,
-        bonusScore: 0,
-        timeout: 30000,
-        evaluator: this.evaluateBasicFunctionCall.bind(this),
-      },
-      {
-        id: 'ui_control_auto_02',
-        name: 'Set ChatBox Floating Layout',
-        type: 'function_call',
-        category: 'system',
-        complexity: 'simple',
-        evaluation: 'automatic',
-        instruction: 'Set the ChatBox layout to floating mode.',
-        skipReason: chat =>
-          chat?.isEmbeddedWorkspaceGenomeView?.() || chat?.isWorkspaceChatMode?.()
-            ? 'Floating ChatBox layout is available in standalone genome windows.'
-            : null,
-        setup: context => this.prepareUiState(context, { chatbox: 'layout' }),
-        expectedResult: {
-          tool_name: 'set_chatbox_layout',
-          parameters: {
-            mode: 'floating',
-          },
-          resultAssertions: [{ step: 0, path: 'new_state', equals: 'floating' }],
         },
         maxScore: 5,
         bonusScore: 0,
