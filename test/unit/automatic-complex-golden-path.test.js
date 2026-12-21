@@ -677,6 +677,30 @@ describe('AutomaticComplexSuite golden paths', () => {
     ).toMatchObject({ success: true, score: 10 });
   });
 
+  it('accepts listing Markdown reports before opening the Reports pane after topic discovery', async () => {
+    const test = tests.get('actions_auto_complex_01');
+    const [find, open, list] = GOLDEN_RUNS.actions_auto_complex_01;
+    expect(await evaluateRun(test, [find, list, open])).toMatchObject({ success: true, score: 10 });
+  });
+
+  it('requires topic discovery before either report operation', async () => {
+    const test = tests.get('actions_auto_complex_01');
+    const [find, open, list] = GOLDEN_RUNS.actions_auto_complex_01;
+    expect((await evaluateRun(test, [list, find, open])).success).toBe(false);
+    expect((await evaluateRun(test, [open, find, list])).success).toBe(false);
+  });
+
+  it('checks both topic ids, format and pane when reports are listed first', async () => {
+    const test = tests.get('actions_auto_complex_01');
+    const [find, open, list] = GOLDEN_RUNS.actions_auto_complex_01;
+    const run = (reportParams, paneParams) =>
+      evaluateRun(test, [find, [list[0], { ...list[1], ...reportParams }], [open[0], { ...open[1], ...paneParams }]]);
+    expect((await run({ id: 'other' }, {})).success).toBe(false);
+    expect((await run({}, { id: 'other' })).success).toBe(false);
+    expect((await run({ format: 'txt' }, {})).success).toBe(false);
+    expect((await run({}, { pane: 'overview' })).success).toBe(false);
+  });
+
   it('allows checking all reports only when the requested Markdown query was made', async () => {
     const test = tests.get('actions_auto_complex_01');
     const calls = GOLDEN_RUNS.actions_auto_complex_01;
