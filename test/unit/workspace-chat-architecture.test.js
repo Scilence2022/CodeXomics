@@ -768,6 +768,149 @@ describe('ipc-workspace-chat handlers', () => {
     expect(mutateAfterFinish.success).toBe(true);
   });
 
+  it('routes benchmark tools when active scope is a document tab or another genome tab', async () => {
+    const handlers = new Map();
+    const benchWin = fakeWindow({ title: 'ECOLI' });
+    const otherWin = fakeWindow({ title: 'PUC19' });
+    const chatWin = fakeWindow();
+    const detachedChatWin = fakeWindow();
+    const doc = {
+      id: 7,
+      contextId: 'document-report',
+      title: 'Benchmark Report',
+      kind: 'tool',
+      isDestroyed: () => false,
+      source: { windowId: 'bench', isDestroyed: () => false },
+      webContents: { executeJavaScript: vi.fn().mockResolvedValue('Report text') },
+    };
+    const host = {
+      workspaceId: 'workspace_host_1_bench',
+      window: fakeWindow(),
+      viewIds: ['bench', 'other'],
+      activeViewId: 'other',
+      activeDocumentId: 7,
+      documents: new Map([[7, doc]]),
+      stripOrder: ['bench', 'other', 7],
+      chatView: chatWin,
+    };
+    const detachedHost = {
+      workspaceId: 'workspace_host_2_detached',
+      window: fakeWindow(),
+      viewIds: [],
+      activeViewId: null,
+      activeDocumentId: 7,
+      documents: new Map([[7, doc]]),
+      stripOrder: [7],
+      chatView: detachedChatWin,
+    };
+    vi.spyOn(workspaceHostManager, 'getAllViewHandles').mockReturnValue([
+      { windowId: 'bench', webContents: benchWin.webContents, genomeName: 'ECOLI.gbk' },
+    ]);
+    vi.spyOn(workspaceHostManager, 'getWorkspaceForWindowId').mockImplementation(id =>
+      id === 'bench' || id === 'other' ? host : null
+    );
+    vi.spyOn(workspaceHostManager, 'getWorkspaceForChatWebContents').mockImplementation(sender => {
+      if (sender === chatWin.webContents) return host;
+      if (sender === detachedChatWin.webContents) return detachedHost;
+      return null;
+    });
+    vi.spyOn(workspaceHostManager, 'setWorkspaceChatVisible').mockImplementation(() => {});
+
+    const toolGateway = { execute: vi.fn().mockResolvedValue({ success: true, totalRuns: 1 }) };
+    const registry = registryOf([
+      ['bench', benchWin, 'ECOLI.gbk'],
+      ['other', otherWin, 'PUC19.gbk'],
+    ]);
+    registerWorkspaceChatIpcHandlers({
+      ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+      sessionStore: {},
+      windowRegistry: registry,
+      toolGateway,
+    });
+    workspaceHostManager.workspaces.set(host.workspaceId, host);
+    workspaceHostManager.workspaces.set(detachedHost.workspaceId, detachedHost);
+
+    const prevIpc = globalThis.window?.ipcRenderer;
+    try {
+      // Record a finished benchmark on 'bench' in host.
+      const publish = handlers.get('workspace-chat:benchmark-display');
+      publish({ sender: benchWin.webContents }, { phase: 'start', html: '' });
+      publish({ sender: benchWin.webContents }, { phase: 'finish', html: '<div>Done</div>' });
+
+      // Active tab is the document tab ('document-report'): scope has no genome targets.
+      const docTurn = await handlers.get('workspace-chat:begin-turn')(
+        { sender: chatWin.webContents },
+        { mode: 'active' }
+      );
+      expect(docTurn.targetIds).toEqual(['document-report']);
+
+      globalThis.window = globalThis.window || {};
+      globalThis.window.ipcRenderer = {
+        invoke: (channel, data) => handlers.get(channel)({ sender: chatWin.webContents }, data),
+      };
+      const chat = Object.assign(Object.create(ChatManager.prototype), {
+        activeTurnTarget: { ...docTurn, scope: { mode: 'active', windowIds: docTurn.targetIds } },
+        isWorkspaceChatMode: () => true,
+      });
+
+      // Genome tools still reject a document-only scope.
+      await expect(chat.executeToolViaWorkspaceGateway('get_genome_info', {})).rejects.toThrow(
+        /no genome target/i
+      );
+
+      // Benchmark results succeed from the document-only scope and route to 'bench'.
+      const results = await chat.executeToolViaWorkspaceGateway('get_benchmark_results', {});
+      expect(results).toEqual({ success: true, totalRuns: 1 });
+      expect(toolGateway.execute).toHaveBeenLastCalledWith(
+        expect.objectContaining({ toolName: 'get_benchmark_results', windowId: 'bench' })
+      );
+
+      // When scoped to 'other' genome tab, get_benchmark_results still routes to 'bench',
+      // while start_benchmark after a finished run targets the scoped 'other' tab.
+      host.activeDocumentId = null;
+      const otherTurn = await handlers.get('workspace-chat:begin-turn')(
+        { sender: chatWin.webContents },
+        { mode: 'active' }
+      );
+      chat.activeTurnTarget = { ...otherTurn, scope: { mode: 'active', windowIds: otherTurn.targetIds } };
+      await chat.executeToolViaWorkspaceGateway('get_benchmark_results', {});
+      expect(toolGateway.execute).toHaveBeenLastCalledWith(
+        expect.objectContaining({ toolName: 'get_benchmark_results', windowId: 'bench' })
+      );
+      await chat.executeToolViaWorkspaceGateway('start_benchmark', {});
+      expect(toolGateway.execute).toHaveBeenLastCalledWith(
+        expect.objectContaining({ toolName: 'start_benchmark', windowId: 'other' })
+      );
+
+      // A detached document host without viewIds resolves via doc.source.windowId.
+      const detachedTurn = await handlers.get('workspace-chat:begin-turn')(
+        { sender: detachedChatWin.webContents },
+        { mode: 'active' }
+      );
+      const detachedRes = await handlers.get('workspace-chat:execute-tool')(
+        { sender: detachedChatWin.webContents },
+        { toolName: 'get_benchmark_results', parameters: {}, turnId: detachedTurn.turnId }
+      );
+      expect(detachedRes.success).toBe(true);
+      expect(toolGateway.execute).toHaveBeenLastCalledWith(
+        expect.objectContaining({ toolName: 'get_benchmark_results', windowId: 'bench' })
+      );
+
+      // When no live genome window exists for the detached host, return a clear error.
+      doc.source = { windowId: 'closed_win', isDestroyed: () => true };
+      const missingRes = await handlers.get('workspace-chat:execute-tool')(
+        { sender: detachedChatWin.webContents },
+        { toolName: 'get_benchmark_results', parameters: {}, turnId: detachedTurn.turnId }
+      );
+      expect(missingRes.success).toBe(false);
+      expect(missingRes.error).toMatch(/No open genome window/i);
+    } finally {
+      if (globalThis.window) globalThis.window.ipcRenderer = prevIpc;
+      workspaceHostManager.workspaces.delete(host.workspaceId);
+      workspaceHostManager.workspaces.delete(detachedHost.workspaceId);
+    }
+  });
+
   it('enforces cross-genome mutation safety while allowing read-only tools and fan-out', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cx-wsipc-'));
     tempDirs.push(dir);

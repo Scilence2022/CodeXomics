@@ -520,7 +520,7 @@ function registerWorkspaceChatIpcHandlers({
     if (turns.get(event.sender)?.id === turnId) turns.delete(event.sender);
   });
 
-  function validateTurn(event, turnId, ids) {
+  function validateTurn(event, turnId, ids, { allowWorkspaceBenchmark = false } = {}) {
     const turn = turns.get(event.sender);
     // Genome renderers also use the gateway, e.g. to load a newly created tab.
     if (!turn && !turnId) {
@@ -530,6 +530,12 @@ function registerWorkspaceChatIpcHandlers({
       }
     }
     if (!turn || turn.id !== turnId) return 'Workspace Chat turn expired. Submit the request again.';
+    if (allowWorkspaceBenchmark) {
+      if (!Array.isArray(ids) || !ids.length || ids.some(id => !id || !windowRegistry.has(id))) {
+        return 'No open genome window is available to run benchmark tools.';
+      }
+      return null;
+    }
     if (!Array.isArray(ids) || !ids.length || ids.some(id => !turn.targets.has(id))) {
       return 'Target outside this turn’s genome scope. Change the scope and try again.';
     }
@@ -696,11 +702,12 @@ function registerWorkspaceChatIpcHandlers({
       return { success: false, error: 'toolName is required' };
     }
 
+    const isBenchmarkTool = BENCHMARK_CONTROL_TOOLS.has(toolName);
     const readOnly = isReadOnlyToolCall(toolName, parameters);
     if (!readOnly && turns.get(event.sender)?.delegated) {
       return { success: false, error: 'Delegated workspace tasks are read-only.' };
     }
-    if (!readOnly && (requireExplicitTarget || turns.get(event.sender)?.targets.size > 1) && !windowId) {
+    if (!readOnly && !isBenchmarkTool && (requireExplicitTarget || turns.get(event.sender)?.targets.size > 1) && !windowId) {
       return {
         success: false,
         error:
@@ -711,9 +718,35 @@ function registerWorkspaceChatIpcHandlers({
 
     const workspace = resolveWorkspaceForEvent(event);
     const activeWindowId = workspace?.activeViewId || null;
-    const targetWindowId = windowId || fallbackWindowId || (turns.has(event.sender) ? null : activeWindowId);
+    let targetWindowId;
+    if (isBenchmarkTool) {
+      const isLive = id => Boolean(id && windowRegistry?.has(id));
+      if (windowId) {
+        targetWindowId = isLive(windowId) ? windowId : null;
+      } else {
+        const benchmarkFrame = workspace ? benchmarkDisplays.get(workspace)?.frame : null;
+        const benchmarkWindowId = isLive(benchmarkFrame?.windowId) ? benchmarkFrame.windowId : null;
+        const activeDoc = workspace?.documents?.get?.(workspace.activeDocumentId);
+        const docSourceId =
+          activeDoc?.source && !activeDoc.source.isDestroyed?.() && isLive(activeDoc.source.windowId)
+            ? activeDoc.source.windowId
+            : null;
+        const firstWorkspaceViewId = (workspace?.viewIds || []).find(isLive) || null;
+        const liveActiveViewId = isLive(activeWindowId) ? activeWindowId : null;
+        const isLaunchTool = toolName === 'open_benchmark' || toolName === 'start_benchmark';
+        const candidates =
+          isLaunchTool && !benchmarkFrame?.active
+            ? [fallbackWindowId, liveActiveViewId, docSourceId, firstWorkspaceViewId, benchmarkWindowId]
+            : [benchmarkWindowId, fallbackWindowId, liveActiveViewId, docSourceId, firstWorkspaceViewId];
+        targetWindowId = candidates.find(isLive) || null;
+      }
+    } else {
+      targetWindowId = windowId || fallbackWindowId || (turns.has(event.sender) ? null : activeWindowId);
+    }
 
-    const scopeError = validateTurn(event, request.turnId, [targetWindowId]);
+    const scopeError = validateTurn(event, request.turnId, [targetWindowId], {
+      allowWorkspaceBenchmark: isBenchmarkTool,
+    });
     if (scopeError) return { success: false, error: scopeError };
 
     if (!readOnly && headlessGenomeService?.has(targetWindowId)) {
@@ -767,7 +800,7 @@ function registerWorkspaceChatIpcHandlers({
           mutating: !readOnly,
           workspaceId: workspace?.workspaceId || null,
           ...(executionContext && typeof executionContext === 'object' ? executionContext : {}),
-          expectedGenomeLoadId: turns.get(event.sender)?.loads.get(targetWindowId),
+          expectedGenomeLoadId: isBenchmarkTool ? undefined : turns.get(event.sender)?.loads.get(targetWindowId),
         },
       });
       return { success: true, requestId, result };
