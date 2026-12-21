@@ -1064,6 +1064,7 @@ class GenomeBrowser {
       'modules/benchmark-suites/AutomaticSimpleSuite.js',
       'modules/benchmark-suites/ManualComplexSuite.js',
       'modules/benchmark-suites/ManualSuite.js',
+      'modules/benchmark-suites/CollaborationSuite.js',
       'modules/LLMBenchmarkFramework.js',
       'modules/BenchmarkUI.js',
       'modules/BenchmarkManager.js',

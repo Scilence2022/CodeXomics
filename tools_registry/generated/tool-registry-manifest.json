@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-20T14:48:26.178Z",
-  "registryHash": "536903832eff8c09dfd91c36bd766af2d4aa8e17df19c3525a3f43843796b9f7",
+  "generatedAt": "2026-12-21T00:54:21.279Z",
+  "registryHash": "79ff505023eb8b81049b4fba6e6181a5dc435ee5f8c60bafed89d704dba1edda",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -4215,13 +4215,17 @@
     {
       "name": "assign_task_to_agent",
       "version": "1.1.0",
-      "description": "Dispatch a validated tool subtask to a specific enabled specialist agent",
+      "description": "Assign a concrete tool to a local specialist or a read-only question to a listed workspace agent",
       "category": "coordination",
       "keywords": [
         "assign",
         "task",
         "agent",
-        "subtask"
+        "subtask",
+        "delegate",
+        "collaborate",
+        "委派",
+        "协作"
       ],
       "priority": 2,
       "execution": {
@@ -4242,7 +4246,7 @@
           },
           "agentName": {
             "type": "string",
-            "description": "Target specialist agent name (e.g. NavigationAgent, AnalysisAgent, DataAgent, ExternalAgent, PluginAgent, DeepResearchAgent)"
+            "description": "Listed workspace agent id or target specialist agent name (e.g. NavigationAgent, AnalysisAgent, DataAgent, ExternalAgent, PluginAgent, DeepResearchAgent)"
           },
           "task": {
             "type": "object",
@@ -4250,11 +4254,11 @@
             "properties": {
               "type": {
                 "type": "string",
-                "description": "Tool name to execute"
+                "description": "Local tool name or workspace_question for a workspace agent"
               },
               "parameters": {
                 "type": "object",
-                "description": "Arguments passed to the tool",
+                "description": "Local tool arguments or an object with a question string for workspace_question",
                 "default": {}
               }
             },
@@ -33771,13 +33775,17 @@
     "assign_task_to_agent": {
       "name": "assign_task_to_agent",
       "version": "1.1.0",
-      "description": "Dispatch a validated tool subtask to a specific enabled specialist agent",
+      "description": "Assign a concrete tool to a local specialist or a read-only question to a listed workspace agent",
       "category": "coordination",
       "keywords": [
         "assign",
         "task",
         "agent",
-        "subtask"
+        "subtask",
+        "delegate",
+        "collaborate",
+        "委派",
+        "协作"
       ],
       "priority": 2,
       "execution": {
@@ -33798,7 +33806,7 @@
           },
           "agentName": {
             "type": "string",
-            "description": "Target specialist agent name (e.g. NavigationAgent, AnalysisAgent, DataAgent, ExternalAgent, PluginAgent, DeepResearchAgent)"
+            "description": "Listed workspace agent id or target specialist agent name (e.g. NavigationAgent, AnalysisAgent, DataAgent, ExternalAgent, PluginAgent, DeepResearchAgent)"
           },
           "task": {
             "type": "object",
@@ -33806,11 +33814,11 @@
             "properties": {
               "type": {
                 "type": "string",
-                "description": "Tool name to execute"
+                "description": "Local tool name or workspace_question for a workspace agent"
               },
               "parameters": {
                 "type": "object",
-                "description": "Arguments passed to the tool",
+                "description": "Local tool arguments or an object with a question string for workspace_question",
                 "default": {}
               }
             },

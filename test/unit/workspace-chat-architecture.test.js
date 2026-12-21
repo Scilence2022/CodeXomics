@@ -541,7 +541,10 @@ describe('ipc-workspace-chat handlers', () => {
       expect(selected.documentContext[0].title).toBe('Paper');
       await invoke(b, 'agent-ready');
       expect((await invoke(a, 'get-state')).agents[0].id).toBe(b.workspaceId);
-      const reply = invoke(a, 'ask-agent', { id: b.workspaceId, question: 'Summarize the paper' });
+      const question = { id: b.workspaceId, question: 'Summarize the paper' };
+      expect(await invoke(a, 'ask-agent', question)).toMatchObject({ error: 'Agent is busy.' });
+      await invoke(b, 'end-turn', active.turnId);
+      const reply = invoke(a, 'ask-agent', question);
       const [channel, request] = b.chatView.webContents.send.mock.calls.at(-1);
       expect(channel).toBe('workspace-chat:agent-question');
       const payload = { requestId: request.requestId, answer: 'Summary' };
@@ -549,6 +552,29 @@ describe('ipc-workspace-chat handlers', () => {
       expect(await invoke(b, 'agent-reply', payload)).toBe(true);
       expect(await reply).toEqual({ answer: 'Summary' });
       expect(await invoke(b, 'agent-reply', payload)).toBe(false);
+      await invoke(a, 'agent-ready');
+      const { turnId } = await invoke(a, 'begin-turn', { mode: 'active' });
+      const ask = () => invoke(a, 'ask-agent', { ...question, turnId });
+      expect((await invoke(a, 'ask-agent', { ...question, turnId: 'expired' })).error).toMatch(/Invalid/);
+      const pending = ask();
+      const [, assigned] = b.chatView.webContents.send.mock.calls.at(-1);
+      expect(assigned.delegated).toBe(true);
+      expect((await invoke(b, 'ask-agent', { ...question, id: a.workspaceId })).error).toMatch(/forwarded/);
+      const worker = await invoke(b, 'begin-turn', { mode: 'all' });
+      expect((await invoke(b, 'execute-tool', {
+        turnId: worker.turnId, windowId: 'A', toolName: 'delete_sequence',
+      })).error).toMatch(/read-only/);
+      await invoke(a, 'cancel-delegations', turnId);
+      expect(await pending).toMatchObject({ error: 'Delegation cancelled.' });
+      expect(b.chatView.webContents.send).toHaveBeenCalledWith('workspace-chat:agent-cancel', assigned.requestId);
+      await invoke(b, 'end-turn', worker.turnId);
+      for (let i = 0; i < 2; i++) {
+        const next = ask();
+        const [, task] = b.chatView.webContents.send.mock.calls.at(-1);
+        await invoke(b, 'agent-reply', { requestId: task.requestId, answer: 'Done' });
+        expect(await next).toEqual({ answer: 'Done' });
+      }
+      expect((await ask()).error).toMatch(/limit/);
     } finally {
       for (const host of [a, b]) workspaceHostManager.workspaces.delete(host.workspaceId);
     }

@@ -289,11 +289,38 @@ class CoordinatorAgent extends AgentBase {
     return result;
   }
 
+  async delegateWorkspaceQuestion(agentName, question, signal) {
+    const chat = this.chatManager;
+    const peer = chat.getDelegationPeers?.().find(agent => agent.id === agentName);
+    const fixture = chat.activeTurnTarget?.collaboration;
+    const turnId = chat.activeTurnTarget?.turnId;
+    if (!peer || (!fixture && (!turnId || !chat.isWorkspaceChatMode())) || typeof question !== 'string' || !question.trim()) {
+      throw new Error('Choose an available workspace agent and provide a question.');
+    }
+    const ipc = window.ipcRenderer;
+    const cancel = () => ipc.invoke('workspace-chat:cancel-delegations', turnId).catch(console.warn);
+    signal?.throwIfAborted();
+    if (!fixture) signal?.addEventListener('abort', cancel, { once: true });
+    try {
+      const reply = fixture
+        ? fixture.ask(agentName, question)
+        : await ipc.invoke('workspace-chat:ask-agent', { id: agentName, question, turnId });
+      signal?.throwIfAborted();
+      if (!reply.answer) return { success: false, agent: agentName, error: reply.error };
+      return { success: true, agent: agentName, task: 'workspace_question', result: reply.answer };
+    } finally {
+      signal?.removeEventListener('abort', cancel);
+    }
+  }
+
   async assignTaskToAgent({ task, agentName } = {}, strategy) {
     try {
       if (!agentName) throw new Error('Agent name is required');
       if (!task || typeof task !== 'object' || Array.isArray(task)) {
         throw new Error('Task object with tool type is required');
+      }
+      if (task.type === 'workspace_question') {
+        return await this.delegateWorkspaceQuestion(agentName, task.parameters?.question, strategy?.context?.signal);
       }
       const result = await this.executeTask({ ...task, agent: agentName }, strategy?.context);
       return { success: true, result, agent: agentName, task: task.type };
@@ -309,6 +336,9 @@ class CoordinatorAgent extends AgentBase {
   async getAgentStatus(parameters = {}, strategy) {
     try {
       const { agentName } = parameters;
+      const peers = this.chatManager?.getDelegationPeers?.() || [];
+      const peer = peers.find(item => item.id === agentName);
+      if (peer) return { success: true, agent: peer, type: 'workspace' };
 
       if (!agentName || agentName === 'all') {
         const agents = {};
@@ -321,6 +351,7 @@ class CoordinatorAgent extends AgentBase {
         return {
           success: true,
           agents,
+          workspaceAgents: peers,
         };
       }
 

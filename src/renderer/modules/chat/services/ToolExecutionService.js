@@ -211,14 +211,37 @@ class ToolExecutionService {
   }
 
   async _dispatch(toolName, parameters, options = {}) {
+    const fixture = !options.executionContext && this.chatManager.activeTurnTarget?.collaboration;
+    if (fixture && !fixture.allows(toolName, parameters)) {
+      return { success: false, error: 'Only workspace questions and agent status are available in this fixture.' };
+    }
     const reason = this.getApprovalBlockReason(toolName, options);
     if (reason) throw new Error(reason);
     if (
       this.chatManager?.benchmarkAutomationActive === true &&
-      this.chatManager.benchmarkWorkspace &&
+      !fixture && this.chatManager.benchmarkWorkspace &&
       !options.executionContext
     ) {
       return this.chatManager.benchmarkWorkspace.execute(toolName, parameters);
+    }
+
+    const chat = this.chatManager;
+    if (chat.peerRequest?.delegated && !chat.canRunDelegatedTool(toolName, parameters)) {
+      return { success: false, error: 'Delegated workspace tasks can only retrieve information.' };
+    }
+    // Peer routing belongs to this ChatBox's CoordinatorAgent even on document-only hosts.
+    const assignment = toolName === 'assign_task_to_agent' && parameters.task?.type === 'workspace_question';
+    if (assignment || (toolName === 'get_agent_status' && (fixture || chat.isWorkspaceChatMode?.()))) {
+      if (!chat.agentSystemEnabled || !chat.multiAgentSystem || options.executionContext ||
+          (assignment && !chat.getDelegationPeers?.().length)) {
+        return { success: false, error: 'Workspace coordination is unavailable.' };
+      }
+      const response = await chat.multiAgentSystem.executeTool(toolName, parameters, {
+        signal: options.signal,
+        dispatch: local => local(),
+      });
+      if (fixture && toolName === 'get_agent_status') fixture.recordStatus(response.result || {});
+      return response.handled ? response.result : { success: false, error: 'Coordinator agent is disabled.' };
     }
 
     // Workspace Chat Mode & explicit cross-window targeting:

@@ -1671,6 +1671,9 @@ ${responseFormat.join(' ')} Once the requested work is complete, answer the user
     const multiGenomeMode = this.isMultiGenomeContext(context);
     const required = multiGenomeMode ? ['compare_genomes', 'run_on_tabs', 'list_genome_tabs'] : [];
     if (options.includeSkills) required.push('list_skills', 'get_skill');
+    if (context.agentSystemEnabled && context.hasWorkspacePeers) {
+      required.push('assign_task_to_agent', 'get_agent_status');
+    }
     for (const name of required) {
       if (selectedTools.some(tool => tool.name === name)) continue;
       const candidate = this.toolsByName.get(name);

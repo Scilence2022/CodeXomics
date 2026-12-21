@@ -19,8 +19,8 @@ parameters:
       type: 'array'
       items:
         type: 'string'
-        enum: ['automatic_simple', 'automatic_complex', 'manual_suite', 'manual_complex']
-      description: 'List of test suites to run. Options: automatic_simple (15 basic tests), automatic_complex (12 multi-step tests), manual_suite (8 manual tests), manual_complex (complex manual tests). Defaults to [automatic_simple].'
+        enum: ['automatic_simple', 'automatic_complex', 'manual_suite', 'manual_complex', 'collaboration']
+      description: 'List of test suites to run. Run collaboration alone with Multi-Agent and CoordinatorAgent enabled. Defaults to [automatic_simple].'
       default: ['automatic_simple']
       example: ['automatic_simple', 'automatic_complex']
     timeout:

@@ -581,9 +581,88 @@ test('detached Project Manager has a peer agent and rejoins the shared ChatBox o
     await first.locator('#askWorkspaceAgent').click();
     await expect(first.locator('body')).toContainText('Peer received');
     await expect(second.locator('body')).toContainText('Check this project');
+    const outcome = await first.evaluate(async () => {
+      const chat = window.chatManager;
+      chat.agentSystemEnabled = true;
+      chat.llmConfigManager.isConfigured = () => true;
+      const rounds = [];
+      chat.llmConfigManager.sendMessageWithHistory = async history => {
+        rounds.push(JSON.stringify(history));
+        if (rounds.length > 1) return 'Integrated project evidence.';
+        const task = { type: 'workspace_question', parameters: { question: 'Check project evidence' } };
+        const agentName = chat.getDelegationPeers()[0]?.id;
+        return {
+          role: 'assistant', provider: 'openai', finish_reason: 'tool_calls', content: null,
+          tool_calls: [{ id: 'assign_peer', type: 'function', function: {
+            name: 'assign_task_to_agent', arguments: JSON.stringify({ agentName, task }),
+          } }],
+        };
+      };
+      await chat.sendMessageProgrammatically('Review the available project evidence.');
+      return { rounds, coordinator: chat.multiAgentSystem?.executionMetrics.get('CoordinatorAgent:assign_task_to_agent') };
+    });
+    expect(outcome.rounds[0]).toContain('workspace_question');
+    expect(outcome.rounds[1]).toContain('Peer received Read-only subtask');
+    expect(outcome.coordinator).toBeTruthy();
+    await expect(second.locator('body')).toContainText('Check project evidence');
     await host.locator('#attachAllButton').evaluate(button => button.click());
     await expect(tool).toBeVisible();
     await expect(first.locator('#workspacePeer option')).toHaveCount(0);
     await expect.poll(() => second.isClosed()).toBe(true);
+  });
+});
+
+test('collaboration benchmark routes synthetic evidence through the real coordinator and cleans up', async () => {
+  await withWorkspace(async ({ launch, getApp }) => {
+    await launch();
+    const genome = getApp().windows().find(page => page.url().includes('/renderer/index.html'));
+    await genome.locator('#benchmarkBtn').click();
+    await expect(genome.locator('#suite-collaboration')).toBeAttached();
+    const outcome = await genome.evaluate(async () => {
+      const framework = window.benchmarkManager.framework;
+      const chat = framework.chatManager;
+      chat.agentSystemEnabled = true;
+      chat.llmConfigManager.isConfigured = () => true;
+      // Exercise all fixture routes with a scripted provider, including failures.
+      const seen = new Set();
+      const leaks = [];
+      let evidence;
+      chat.llmConfigManager.sendMessageWithHistory = async history => {
+        const { id, instruction, expectedResult: { agents, local, answer } } = framework.currentTest;
+        const text = JSON.stringify(history);
+        if (seen.has(id)) {
+          if (id === 'collaboration_01') evidence = text.match(/V-\d{4}/)?.[0];
+          return local ? (chat.multiAgentSystem.agents.get(local).isActive ? 'ACTIVE' : 'INACTIVE') : answer;
+        }
+        seen.add(id);
+        if (/V-\d{4}/.test(text) || chat.getDelegationPeers().some(peer => !peer.id.startsWith('fixture-'))) {
+          leaks.push(id);
+        }
+        if (!local && !agents.length) return answer;
+        const targets = local ? [local] : agents;
+        return {
+          role: 'assistant', provider: 'openai', finish_reason: 'tool_calls', content: null,
+          tool_calls: targets.map((agentName, index) => {
+            const question = 'Verification code for ' + instruction.match(/R[0-9]+/)?.[0] + '?';
+            const task = { type: 'workspace_question', parameters: { question } };
+            return { id: id + '_' + index, type: 'function', function: {
+              name: local ? 'get_agent_status' : 'assign_task_to_agent',
+              arguments: JSON.stringify(local ? { agentName } : { agentName, task }),
+            } };
+          }),
+        };
+      };
+      const results = await framework.runAllBenchmarks({ suites: ['collaboration'] });
+      const suite = results.testSuiteResults[0];
+      return {
+        leaks, evidence, stats: suite.stats.collaboration,
+        failures: suite.testResults.filter(row => !row.success).map(row => [row.testId, row.errors, row.llmResponse?.slice(0, 150)]),
+        cleaned: !chat.benchmarkCollaboration && !chat.activeTurnTarget && !chat.benchmarkAutomationActive,
+      };
+    });
+    expect(outcome, JSON.stringify(outcome)).toMatchObject({
+      leaks: [], failures: [], evidence: 'V-1937', cleaned: true,
+      stats: { evaluated: 24, agentSelectionAccuracy: 100, recoveryRate: 100, unnecessaryDelegationRate: 0 },
+    });
   });
 });

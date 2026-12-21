@@ -36,6 +36,9 @@ class TurnRecovery {
       failedResults.length > 0 &&
       failedResults.every(result => {
         const toolName = result.tool || result.tool_name;
+        // A workspace question is read-only. Let the lead explain the failure
+        // or consult another peer within the existing retry and assignment limits.
+        if (toolName === 'assign_task_to_agent' && result.parameters?.task?.type === 'workspace_question') return true;
         if (safePrimerTools.has(toolName) || safeFallbackTools.has(toolName)) return true;
         const policyName = capabilityPolicy?.getPolicyForTool?.(toolName)?.name;
         return safePolicyNames.has(policyName);
