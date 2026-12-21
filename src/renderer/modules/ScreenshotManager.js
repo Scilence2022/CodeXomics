@@ -7,6 +7,7 @@ class ScreenshotManager {
     '.modal.show',
     '.chat-panel.resizable-movable:not(.docked)',
     '#benchmarkInterface',
+    '#genomeNavigation',
     '.notification-container .notification-toast',
   ].join(', ');
 
@@ -1068,6 +1069,7 @@ class ScreenshotManager {
     }
     await this.embedFontFaces(this.inlineComputedStyles(element, clone), clone);
     this.applyScrollOffsets(scrolledNodes);
+    clone.querySelector('#genomeNavigation')?.remove();
     clone.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
     clone.style.width = `${width}px`;
     clone.style.height = `${height}px`;

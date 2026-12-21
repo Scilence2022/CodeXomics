@@ -22,6 +22,23 @@ describe('ScreenshotManager', () => {
     element.getBoundingClientRect = () => rect;
   }
 
+  it('excludes the pan controls from native and full track snapshots without removing live buttons', async () => {
+    const manager = createManager();
+    document.body.innerHTML = `<div id="tracks"><div id="genomeNavigation">
+      <button id="prevBtnGenome"></button><button id="nextBtnGenome"></button></div>Genes</div>`;
+    expect(manager.hasVisibleCaptureOverlay()).toBe(true);
+    manager.inlineComputedStyles = () => new Set();
+    manager.loadSvgImage = vi.fn().mockRejectedValue(new Error('stop after serialization'));
+    await expect(manager.renderElementToDataUrl(document.querySelector('#tracks'), {
+      mode: 'full', background: '#fff',
+    })).rejects.toThrow('stop after serialization');
+    const svg = manager.loadSvgImage.mock.calls[0][0];
+    expect(svg).toContain('Genes');
+    expect(svg).not.toMatch(/prevBtnGenome|nextBtnGenome/);
+    expect(document.querySelectorAll('#genomeNavigation button')).toHaveLength(2);
+    document.body.innerHTML = '';
+  });
+
   it.each(['visible_tracks', 'track', 'plasmid_view'])(
     'excludes floating tool windows during a native %s capture and restores them before saving',
     async target => {
