@@ -51,10 +51,10 @@ class ActionWorkspace {
       `
       <section data-panel="library" hidden>
         <div class="aw-controls"><strong data-i18n-copy>Local projects</strong><button class="aw-blank" data-i18n-copy>New session</button></div>
-        <p data-i18n-copy>Save a local copy of notes, reports, history and tabs on this device. Videos stay in memory only.</p>
+        <p data-i18n-copy>Save a local copy of notes, reports, history and tabs on this device.</p>
         <div class="aw-controls"><input class="aw-new" maxlength="80" placeholder="Project name" aria-label="Project name" data-i18n-copy-attrs="placeholder aria-label"><button class="aw-create" data-i18n-copy>Save as project</button></div>
         <div class="aw-controls"><select class="aw-projects" aria-label="Local projects" data-i18n-copy-attrs="aria-label"></select><button class="aw-open" data-i18n-copy>Open</button><button class="aw-remove" data-i18n-copy>Delete project</button></div>
-        <small data-i18n-copy>Archives include private notes, versions, tabs, favorites and text reports (20 MB total). They exclude videos, trash and history.</small>
+        <small data-i18n-copy>Archives include private notes, versions, tabs, favorites and text reports (20 MB total). They exclude trash and history.</small>
         <div class="aw-controls"><button class="aw-export" data-i18n-copy>Export archive</button><button class="aw-import" data-i18n-copy>Import archive</button><button class="aw-summary" data-i18n-copy>Export index</button><input hidden type="file" accept=".json" class="aw-archive"></div>
         <h4 data-i18n-copy>Project reports</h4>
         <input type="search" class="aw-find" placeholder="Filter by topic, file or format" aria-label="Filter by topic, file or format" data-i18n-copy-attrs="placeholder aria-label">
@@ -375,13 +375,12 @@ class ActionWorkspace {
   }
 
   async snapshot() {
-    const persistent = map => new Map([...map].filter(([, item]) => item.format !== 'video'));
     const sources = new Map([...this.reports, ...this.trash]);
     const data = structuredClone({
       id: this.id,
       notes: this.notes,
-      reports: persistent(this.reports),
-      trash: persistent(this.trash),
+      reports: this.reports,
+      trash: this.trash,
       tabs: this.tabs,
       pins: this.pins,
       history: this.history,
@@ -437,7 +436,7 @@ class ActionWorkspace {
     if (mode === 'delete' && !window.confirm(this.t('Delete local project?') + ' ' + name)) return;
     if (
       ['open', 'import'].includes(mode) &&
-      !window.confirm(this.t('Replace this workspace? Unsaved changes and session videos will be lost.'))
+      !window.confirm(this.t('Replace this workspace? Unsaved changes will be lost.'))
     ) {
       return;
     }
@@ -464,6 +463,7 @@ class ActionWorkspace {
         if (this.failed) return this.status('Not saved. Save as a new project.');
         const data = archive || (await this.store.read(name));
         if (!data) throw new Error();
+        if (!archive) ActionWorkspace.migrateTutorial(data);
         this.name = archive ? '' : name;
         this.revision = data.revision || 0;
         for (const key of ['tabs', 'pins', 'history', 'versions', 'panes']) this[key] = data[key];
@@ -496,10 +496,7 @@ class ActionWorkspace {
   }
 
   async exportArchive() {
-    if (
-      [...this.reports.values()].reduce((sum, item) => sum + (item.format === 'video' ? 0 : item.file.size), 0) >
-      20000000
-    ) {
+    if ([...this.reports.values()].reduce((sum, item) => sum + item.file.size, 0) > 20000000) {
       return this.status('Reports exceed the 20 MB archive limit');
     }
     const data = await this.snapshot();
@@ -525,8 +522,32 @@ class ActionWorkspace {
     this.download(new Blob([JSON.stringify(archive)], { type: 'application/json' }), 'actions.json');
   }
 
+  // Older projects and schema-1 archives stored the tutorial as a separate topic.
+  static migrateTutorial(data) {
+    const legacy = 'pcr_overview';
+    const current = id => (id === legacy ? 'pcr' : id);
+    data.id = current(data.id);
+    for (const key of ['tabs', 'pins']) data[key] = [...new Set(data[key].map(current))];
+    for (const item of [...data.history, ...data.versions, ...data.reports.values(), ...data.trash.values()]) {
+      if (item.id === legacy) item.id = 'pcr';
+    }
+    if (data.panes.has(legacy) && !data.panes.has('pcr')) data.panes.set('pcr', data.panes.get(legacy));
+    data.panes.delete(legacy);
+    const text = data.notes.get(legacy);
+    if (text && text !== data.notes.get('pcr')) {
+      if (data.notes.get('pcr')) {
+        data.versions.unshift({ id: 'pcr', text, time: Date.now() });
+        data.versions.length = Math.min(50, data.versions.length);
+      } else {
+        data.notes.set('pcr', text);
+      }
+    }
+    data.notes.delete(legacy);
+    return data;
+  }
+
   decode(data) {
-    const valid = id => this.topics.some(topic => topic.id === id);
+    const valid = id => id === 'pcr_overview' || this.topics.some(topic => topic.id === id);
     const note = text => typeof text === 'string' && text.length <= 8000;
     if (
       data.schema !== 1 ||
@@ -572,18 +593,18 @@ class ActionWorkspace {
       reports.set(key, { id, format, file });
       serial = Math.max(serial, Number(key.slice(1)));
     }
-    return {
+    return ActionWorkspace.migrateTutorial({
       id: data.id,
       tabs: data.tabs,
       pins: data.pins,
-      versions: data.versions,
+      versions: data.versions.map(version => ({ ...version })),
       notes,
       reports,
       serial,
       trash: new Map(),
       panes: new Map(),
       history: [],
-    };
+    });
   }
 
   comparison(key, text) {
@@ -596,7 +617,7 @@ class ActionWorkspace {
     q('.aw-report-chat').onclick = () => this.share(text);
     select.replaceChildren(new Option(this.t('Compare with'), ''));
     for (const [id, item] of this.reports) {
-      if (id !== key && item.format !== 'video') select.add(new Option(id + ' · ' + item.file.name, id));
+      if (id !== key) select.add(new Option(id + ' · ' + item.file.name, id));
     }
     select.disabled = select.length === 1;
     select.onchange = async () => {

@@ -1597,7 +1597,7 @@ class BuiltInToolsIntegration {
       relevantTools.push({ name: 'open_action_topic', confidence: 0.9, reason: 'Show an Actions workspace pane' });
     }
     if (
-      /\b(actions?|imported|local|pcr|cloning|assembly|mutagenesis)\b.*?\b(reports?|videos?)\b|导入.*?报告|本地视频|实验报告|报告列表|查看.*?报告|打开.*?报告/i.test(
+      /\b(actions?|imported|local|pcr|cloning|assembly|mutagenesis)\b.*?\breports?\b|导入.*?报告|实验报告|报告列表|查看.*?报告|打开.*?报告/i.test(
         query
       )
     ) {

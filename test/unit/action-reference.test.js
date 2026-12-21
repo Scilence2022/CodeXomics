@@ -152,15 +152,15 @@ describe('Actions reference', () => {
     const sendToCurrentMainWindow = vi.fn();
     const menu = buildMenu([], { sendToCurrentMainWindow }, { buildRecentProjectsSubmenu: () => [] });
     const items = menu.find(item => item.label === 'Molecular Actions').submenu.filter(item => item.click);
-    expect(items).toHaveLength(17);
-    expect(new Set(topics.map(topic => topic.id)).size).toBe(17);
+    expect(items).toHaveLength(16);
+    expect(new Set(topics.map(topic => topic.id)).size).toBe(16);
     items.forEach(item => item.click());
     expect(sendToCurrentMainWindow.mock.calls).toEqual(topics.map(topic => ['open-action-reference', topic.id]));
   });
 
   it('supports bilingual discovery and rejects invalid ids', () => {
     const reference = window.actionReference;
-    expect(reference.list({ query: '诱变' }).count).toBe(2);
+    expect(reference.list({ query: '诱变' }).count).toBe(1);
     expect(reference.list({ query: 'Gibson assembly' }).topics[0].id).toBe('gibson');
     expect(reference.open({ id: 'unknown' }).success).toBe(false);
     const matches = new Integration().analyzeBuiltInToolRelevance('打开克隆概览');
@@ -199,7 +199,7 @@ describe('Actions local report viewer', () => {
       expect(document.querySelector('.report-preview img')).toBeNull();
       expect(document.querySelector('.report-preview').textContent).toBe('<img>');
     }
-    expect(ref.listReports().count).toBe(17);
+    expect(ref.listReports().count).toBe(16);
     const key = ref.listReports({ id: 'pcr' }).reports[0].key;
     expect(ref.open({ id: 'protein', report_key: key }).success).toBe(false);
     expect(ref.open({ id: 'pcr', report_key: key }).success).toBe(true);
@@ -209,30 +209,15 @@ describe('Actions local report viewer', () => {
     expect(ref.listReports({ id: 'invalid' }).success).toBe(false);
   });
 
-  it('rejects videos outside the tutorial and releases local video URLs on topic changes', async () => {
+  it('rejects video imports', async () => {
     const ref = window.actionReference;
+    const before = ref.listReports().count;
     ref.open({ id: 'rna' });
     const input = document.querySelector('.action-reference input[type=file]');
     Object.defineProperty(input, 'files', { value: [new File(['local'], 'demo.mp4')], configurable: true });
     await input.onchange();
     expect(document.querySelector('.report-status').textContent).toContain('Unsupported');
-    const revokeObjectURL = vi.fn();
-    vi.stubGlobal('URL', { createObjectURL: () => 'blob:local', revokeObjectURL });
-    try {
-      ref.open({ id: 'pcr_overview' });
-      await input.onchange();
-      const player = document.querySelector('.report-preview video');
-      expect(player.controls).toBe(true);
-      player.pause = vi.fn();
-      ref.open({ id: 'rna' });
-      expect(player.pause).toHaveBeenCalled();
-      expect(revokeObjectURL).toHaveBeenCalledWith('blob:local');
-      ref.open({ id: 'pcr_overview' });
-      document.querySelector('.report-preview video').pause = vi.fn();
-      document.querySelector('.remove-report').click();
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    expect(ref.listReports().count).toBe(before);
   });
 
   it('advertises inventory and viewing tools for report requests', () => {
@@ -263,15 +248,12 @@ describe('Actions discovery and navigation', () => {
         ).toHaveLength(1);
       }
       const { capabilities } = ref.open({ id: topic.id }).topic;
-      const nonSimIds = new Set(['pcr_overview', 'linearize', 'single_stranded', 'rna', 'protein']);
+      const nonSimIds = new Set(['linearize', 'single_stranded', 'rna', 'protein']);
       expect(capabilities.sequenceExecution).toBe(!nonSimIds.has(topic.id));
       expect(document.querySelector('.action-simulation').hidden).toBe(nonSimIds.has(topic.id));
-      expect(capabilities.localVideo).toBe(topic.id === 'pcr_overview');
-      expect(document.querySelector('.video-hint').hidden).toBe(!capabilities.localVideo);
     }
-    for (const query of ['PCR and Mutagenesis · Local Video', '本地视频', 'tutorial video']) {
-      expect(ref.list({ query }).topics.map(t => t.id)).toEqual(['pcr_overview']);
-    }
+    expect(ref.list({ query: 'tutorial video' }).topics).toEqual([]);
+    expect(ref.open({ id: 'pcr_overview' }).success).toBe(false);
   });
 
   it('remembers the selected report per topic and falls back after removal', async () => {
@@ -371,7 +353,7 @@ describe('Actions in-silico cloning simulations UI', () => {
     const ref = window.actionReference;
     const simIds = topics.filter(t => t.capabilities.sequenceExecution).map(t => t.id);
     expect(simIds).toHaveLength(12);
-    expect(ref.runSimulation({ id: 'pcr_overview', inputs: {} }).success).toBe(false);
+    expect(ref.runSimulation({ id: 'linearize', inputs: {} }).success).toBe(false);
     const ligated = ref.runSimulation({
       id: 'linear_ligation',
       inputs: { fragments: '>a\nACGTACGTACGT\n>b\nTGCATGCATGCA', topology: 'linear' },
@@ -637,7 +619,7 @@ describe('Actions workspace', () => {
     expect(dialog.querySelector('.action-topic').value).toBe('protein');
     window.actionReference.open({ id: 'rna' });
     expect(search.value).toBe('');
-    expect(dialog.querySelectorAll('[data-topic]:not([hidden])')).toHaveLength(17);
+    expect(dialog.querySelectorAll('[data-topic]:not([hidden])')).toHaveLength(16);
   });
 
   it('navigates every topic by keyboard and skips filtered entries', () => {

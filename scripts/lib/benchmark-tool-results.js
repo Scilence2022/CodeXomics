@@ -270,7 +270,7 @@ async function executeBenchmarkFixture(toolName, parameters, state) {
     case 'list_action_topics':
       return {
         success: true,
-        topics: [{ id: 'pcr_overview', title: 'PCR and Mutagenesis Tutorial Video' }],
+        topics: [{ id: 'overlap_pcr', title: 'Overlap Extension PCR' }],
         ...(parameters.include_workspace && { workspace: { open: false, tabs: [] } }),
       };
     case 'open_action_topic':

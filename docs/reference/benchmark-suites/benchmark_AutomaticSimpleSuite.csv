@@ -121,7 +121,7 @@ system,149,ui_control_auto_03,Restore ChatBox Window,Restore the ChatBox to its 
 system,150,ui_control_auto_04,Expand Sidebar,Expand the main genome browser Sidebar.
 system,151,ui_control_auto_05,Show Tracks Sidebar Panel,Show the tracks panel in the Sidebar.
 system,152,ui_control_auto_06,Expand Top Banner,Expand the top banner area.
-system,59,actions_auto_01,Search Actions Reference,Find the PCR and Mutagenesis Tutorial Video topic in the Actions reference and show the current Actions workspace information.
+system,59,actions_auto_01,Search Actions Reference,Find the Overlap Extension PCR topic in the Actions reference and show the current Actions workspace information.
 system,60,actions_auto_02,List Actions Reports by Format,List only imported CSV reports in the Actions workspace.
 system,61,actions_auto_03,List Recent Actions Simulation Audits,Show the three most recent Actions safety simulation audit entries for this window.
 system_setup,1,sys_auto_01,Set Working Directory,Set working directory to: “${this.getDefaultDirectory()}”

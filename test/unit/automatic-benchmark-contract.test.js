@@ -368,7 +368,7 @@ describe('benchmark contracts against the current tool registry', () => {
     const test = suites.simple.getTests().find(item => item.id === 'actions_auto_01');
     const tool = 'list_action_topics';
     const { query, include_workspace } = test.expectedResult.parameters;
-    const topics = [{ id: 'pcr_overview' }];
+    const topics = [{ id: 'overlap_pcr' }];
     const workspace = { open: false };
     const search = [{ query }, { topics }];
     const state = [{ include_workspace }, { workspace }];

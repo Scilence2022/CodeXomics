@@ -378,7 +378,6 @@ class ToolsRegistryManager {
         'action reports',
         'imported reports',
         '报告列表',
-        '本地视频',
         'action topics',
         'actions reference',
         'cloning',

@@ -263,9 +263,9 @@ const GOLDEN_RUNS = {
     ['toggle_circular_genome_plotter', { action: 'close' }],
   ],
   actions_auto_complex_01: [
-    ['list_action_topics', { query: 'PCR and Mutagenesis Tutorial Video' }],
-    ['open_action_topic', { id: 'pcr_overview', pane: 'reports' }],
-    ['list_action_reports', { id: 'pcr_overview', format: 'md' }],
+    ['list_action_topics', { query: 'Overlap Extension PCR' }],
+    ['open_action_topic', { id: 'overlap_pcr', pane: 'reports' }],
+    ['list_action_reports', { id: 'overlap_pcr', format: 'md' }],
   ],
   project_auto_complex_01: [
     ['manage_project', { action: 'describe_actions', operation: 'list_files' }],
@@ -704,7 +704,7 @@ describe('AutomaticComplexSuite golden paths', () => {
   it('allows checking all reports only when the requested Markdown query was made', async () => {
     const test = tests.get('actions_auto_complex_01');
     const calls = GOLDEN_RUNS.actions_auto_complex_01;
-    const check = ['list_action_reports', { id: 'pcr_overview' }];
+    const check = ['list_action_reports', { id: 'overlap_pcr' }];
     expect((await evaluateRun(test, [...calls, check])).success).toBe(true);
     expect((await evaluateRun(test, [...calls.slice(0, 2), check])).success).toBe(false);
   });

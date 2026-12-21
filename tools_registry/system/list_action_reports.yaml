@@ -1,9 +1,9 @@
 name: list_action_reports
 version: 1.0.0
-description: 'List imported Actions reports and videos in this window. Only returns opaque keys, topic ids, formats and byte sizes.'
+description: 'List imported Actions reports in this window. Only returns opaque keys, topic ids, formats and byte sizes.'
 category: system
 surfaces: [chatbox]
-keywords: [action reports, local video, 查看报告, 本地视频, actions reference, action topics, cloning, PCR, ligation, mutagenesis, assembly, 克隆, 诱变, 组装]
+keywords: [action reports, 查看报告, actions reference, action topics, cloning, PCR, ligation, mutagenesis, assembly, 克隆, 诱变, 组装]
 priority: 1
 execution:
   type: client
@@ -17,7 +17,7 @@ parameters:
   properties:
     format:
       type: string
-      enum: [txt, csv, tsv, md, json, video]
+      enum: [txt, csv, tsv, md, json]
       description: 'Optional report format filter in the current workspace'
     id:
       type: string
