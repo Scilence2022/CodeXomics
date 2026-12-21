@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-21T08:44:18.522Z",
-  "registryHash": "f8be49a9d72939d8ec6bd78b75113b45bc2690ccdb4a2a97e06fa0fc35c3f716",
+  "generatedAt": "2026-12-21T12:26:14.857Z",
+  "registryHash": "ec6d6a6bb083f6d9983f54c866e5e8ef24ce7f2802f3f1235adc4184623d51c7",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -25960,16 +25960,14 @@
     {
       "name": "list_action_reports",
       "version": "1.0.0",
-      "description": "List imported Actions reports and videos in this window. Only returns opaque keys, topic ids, formats and byte sizes.",
+      "description": "List imported Actions reports in this window. Only returns opaque keys, topic ids, formats and byte sizes.",
       "category": "system",
       "surfaces": [
         "chatbox"
       ],
       "keywords": [
         "action reports",
-        "local video",
         "查看报告",
-        "本地视频",
         "actions reference",
         "action topics",
         "cloning",
@@ -26000,8 +25998,7 @@
               "csv",
               "tsv",
               "md",
-              "json",
-              "video"
+              "json"
             ],
             "description": "Optional report format filter in the current workspace"
           },
@@ -26112,7 +26109,7 @@
     {
       "name": "list_action_topics",
       "version": "1.0.0",
-      "description": "Search the Actions reference by title, group or id. Returns ids, descriptions and capabilities (in-silico sequence simulation, read-only genome views, local video, reports). Set include_workspace: true when the user also asks to show or inspect current Actions workspace information.",
+      "description": "Search the Actions reference by title, group or id. Returns ids, descriptions and capabilities (in-silico sequence simulation, read-only genome views, reports). Set include_workspace: true when the user also asks to show or inspect current Actions workspace information.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -26620,9 +26617,7 @@
       ],
       "keywords": [
         "action reports",
-        "local video",
         "查看报告",
-        "本地视频",
         "actions reference",
         "action topics",
         "cloning",
@@ -55519,16 +55514,14 @@
     "list_action_reports": {
       "name": "list_action_reports",
       "version": "1.0.0",
-      "description": "List imported Actions reports and videos in this window. Only returns opaque keys, topic ids, formats and byte sizes.",
+      "description": "List imported Actions reports in this window. Only returns opaque keys, topic ids, formats and byte sizes.",
       "category": "system",
       "surfaces": [
         "chatbox"
       ],
       "keywords": [
         "action reports",
-        "local video",
         "查看报告",
-        "本地视频",
         "actions reference",
         "action topics",
         "cloning",
@@ -55559,8 +55552,7 @@
               "csv",
               "tsv",
               "md",
-              "json",
-              "video"
+              "json"
             ],
             "description": "Optional report format filter in the current workspace"
           },
@@ -55671,7 +55663,7 @@
     "list_action_topics": {
       "name": "list_action_topics",
       "version": "1.0.0",
-      "description": "Search the Actions reference by title, group or id. Returns ids, descriptions and capabilities (in-silico sequence simulation, read-only genome views, local video, reports). Set include_workspace: true when the user also asks to show or inspect current Actions workspace information.",
+      "description": "Search the Actions reference by title, group or id. Returns ids, descriptions and capabilities (in-silico sequence simulation, read-only genome views, reports). Set include_workspace: true when the user also asks to show or inspect current Actions workspace information.",
       "category": "system",
       "surfaces": [
         "chatbox"
@@ -56179,9 +56171,7 @@
       ],
       "keywords": [
         "action reports",
-        "local video",
         "查看报告",
-        "本地视频",
         "actions reference",
         "action topics",
         "cloning",

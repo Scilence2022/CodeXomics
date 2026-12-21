@@ -1537,7 +1537,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         complexity: 'complex',
         evaluation: 'automatic',
         instruction:
-          'Find "PCR and Mutagenesis Tutorial Video" in the Actions reference, open its Reports pane, and list only the Markdown reports for that topic.',
+          'Find "Overlap Extension PCR" in the Actions reference, open its Reports pane, and list only the Markdown reports for that topic.',
         setup: context => this.prepareUiState(context, { modal: 'action_reference' }),
         expectedResult: {
           tool_sequence: ['list_action_topics', 'open_action_topic', 'list_action_reports'],
@@ -1546,7 +1546,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
           orderInsensitiveTools: ['open_action_topic', 'list_action_reports'],
           verifyResultReferences: true,
           parameters: [
-            { query: 'PCR and Mutagenesis Tutorial Video' },
+            { query: 'Overlap Extension PCR' },
             { id: '{list_action_topics.topics.0.id}', pane: 'reports' },
             { id: '{list_action_topics.topics.0.id}', format: 'md' },
           ],

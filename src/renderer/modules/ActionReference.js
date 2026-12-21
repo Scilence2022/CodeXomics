@@ -497,14 +497,6 @@ const actionReferenceTopics = [
     '诱变是引入遗传变化的统称。',
   ],
   [
-    'pcr_overview',
-    'PCR and Mutagenesis Tutorial Video',
-    'PCR 与诱变教程视频',
-    'Amplification describes a change in copy number. Mutation describes a change in sequence. These are distinct properties of a record.',
-    'PCR and variation',
-    '扩增描述拷贝数变化，突变描述序列变化。记录时应区分这两个概念。',
-  ],
-  [
     'gateway',
     'Gateway® Cloning',
     'Gateway 克隆',
@@ -604,7 +596,6 @@ const actionReferenceTopics = [
     localReports: true,
     notes: true,
     virtualTests: true,
-    localVideo: id === 'pcr_overview',
     localView: actionLocalViews.get(id)?.label ?? null,
     sequenceExecution: actionSimulations.has(id),
   },
@@ -771,7 +762,6 @@ function createActionReference() {
   let serial = 0;
   let activeId;
   let previewVersion = 0;
-  let videoUrl;
 
   const topicButtons = new Map();
   let currentPane = 'overview';
@@ -783,7 +773,6 @@ function createActionReference() {
       button.setAttribute('aria-pressed', String(button.dataset.pane === name));
     }
     for (const panel of dialog.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== name;
-    if (name !== 'reports') dialog.querySelector('video')?.pause();
     dialog.querySelector('.action-body').scrollTop = 0;
   }
 
@@ -1563,10 +1552,7 @@ function createActionReference() {
   function clearPreview() {
     previewVersion++;
     workspace.comparison();
-    dialog.querySelector('video')?.pause();
     dialog.querySelector('.report-preview').replaceChildren();
-    if (videoUrl) URL.revokeObjectURL(videoUrl);
-    videoUrl = null;
   }
 
   function selectedReport() {
@@ -1583,18 +1569,6 @@ function createActionReference() {
     const { file, format } = report;
     dialog.querySelector('.report-meta').textContent = format.toUpperCase() + ' · ' + file.size.toLocaleString() + ' B';
     try {
-      if (format === 'video') {
-        const player = document.createElement('video');
-        player.controls = true;
-        player.preload = 'metadata';
-        player.onerror = () => {
-          if (version === previewVersion) host.textContent = translateCopy('Unable to play this video format.');
-        };
-        videoUrl = URL.createObjectURL(file);
-        player.src = videoUrl;
-        host.append(player);
-        return;
-      }
       const text = await file.text();
       if (version !== previewVersion) return;
       workspace.viewer.render(host, text, format);
@@ -1661,25 +1635,23 @@ function createActionReference() {
 
     function importReports(files) {
       if (!files.length) return;
-      const allowVideo = actionReferenceTopics.find(topic => topic.id === activeId).capabilities.localVideo;
       const errors = [];
       let newest;
       for (const file of files) {
-        const video = allowVideo && /\.(mp4|webm)$/i.test(file.name);
         if (reports.size >= 100) {
           errors.push(translateCopy('File limit reached. This window holds up to 100 files.'));
           break;
         }
-        if (!video && !/\.(txt|csv|tsv|json|md)$/i.test(file.name)) {
+        if (!/\.(txt|csv|tsv|json|md)$/i.test(file.name)) {
           errors.push(file.name + ' · ' + translateCopy('Unsupported file type.'));
           continue;
         }
-        if (!file.size || (!video && file.size > 2 * 1024 * 1024)) {
+        if (!file.size || file.size > 2 * 1024 * 1024) {
           errors.push(file.name + ' · ' + translateCopy('Choose a nonempty file. Text limit is 2 MiB.'));
           continue;
         }
         newest = 'R' + ++serial;
-        reports.set(newest, { id: activeId, file, format: video ? 'video' : file.name.split('.').pop().toLowerCase() });
+        reports.set(newest, { id: activeId, file, format: file.name.split('.').pop().toLowerCase() });
       }
       if (newest) workspace.changed('Imported reports');
       const pending = newest && refreshReports(newest);
@@ -1737,8 +1709,7 @@ function createActionReference() {
       if (typeof query !== 'string') return { success: false, error: 'Expected a text query.' };
       const words = actionSearchText(query).split(' ');
       const topics = actionReferenceTopics.filter(({ id, title, zh, group }) => {
-        const aliases = id === 'pcr_overview' ? 'Local Video 本地视频' : '';
-        const labels = [id, title, zh, group, translateCopy(group), aliases].map(actionSearchText);
+        const labels = [id, title, zh, group, translateCopy(group)].map(actionSearchText);
         return words.every(word => labels.some(label => label.replaceAll(' ', '').includes(word)));
       });
       const result = { success: true, count: topics.length, topics };
@@ -1860,9 +1831,8 @@ function createActionReference() {
                   </section>
                   <section data-panel="reports" hidden>
                     <button type="button" class="btn btn-secondary browse-project-reports" data-i18n-copy>Browse project reports</button>
-                    <div class="video-hint" data-i18n-copy>Import your own MP4 or WebM. No tutorial video is bundled.</div>
                     <p id="reportFormats" data-i18n-copy>Import local reports (TXT, MD, CSV, TSV or JSON, up to 2 MiB each)</p>
-                    <input type="file" multiple hidden>
+                    <input type="file" accept=".txt,.md,.csv,.tsv,.json" multiple hidden>
                     <button type="button" class="report-picker" aria-describedby="reportFormats" data-i18n-copy>Choose files or drop them here</button>
                     <small data-i18n-copy>ChatBox can list report IDs, formats and sizes. Save a local project to keep text reports.</small>
                     <div role="status" class="report-status"></div>
@@ -1966,9 +1936,7 @@ function createActionReference() {
       workspace.activate(id);
       const pane = target || (fromNavigation ? currentPane : 'overview');
       if (draft) workspace.suggest(draft);
-      showPane(
-        draft ? 'notes' : key || (topic.capabilities.localVideo && pane === 'overview' && !target) ? 'reports' : pane
-      );
+      showPane(draft ? 'notes' : key ? 'reports' : pane);
       if (!dialog.open) {
         window.modalDragManager?.makeDraggable('#actionReferenceModal');
         window.modalDragManager?.resetPosition('#actionReferenceModal');
@@ -1988,7 +1956,6 @@ function createActionReference() {
   function renderTopic(topic, key) {
     const id = topic.id;
     activeId = id;
-    const tutorial = topic.capabilities.localVideo;
     const localView = actionLocalViews.get(id);
     const simSpec = actionSimulations.get(id);
     clearLocalView();
@@ -2004,12 +1971,8 @@ function createActionReference() {
     dialog.querySelector('.action-capability-summary').textContent = translateCopy(
       simSpec
         ? 'In-silico sequence simulation with GenBank/FASTA export, local reports and notes'
-        : localView
-          ? 'Read-only genome view with local reports and notes'
-          : 'Local video, reports, notes and virtual tests'
+        : 'Read-only genome view with local reports and notes'
     );
-    dialog.querySelector('.video-hint').hidden = !tutorial;
-    dialog.querySelector('input[type=file]').accept = '.txt,.md,.csv,.tsv,.json' + (tutorial ? ',.mp4,.webm' : '');
     refreshReports(key);
     dialog.querySelector('.action-topic').value = id;
     dialog.querySelector('.action-summary').textContent = translateCopy(topic.summary);

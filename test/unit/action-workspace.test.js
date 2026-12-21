@@ -115,6 +115,21 @@ describe('Local action projects', () => {
       files: [{ id: 'rna', key: 'R4', format: 'txt', name: 'test.txt', content: 'YWJj' }],
     };
     expect(decode(archive).serial).toBe(4);
+    const legacy = decode({
+      ...archive,
+      id: 'pcr_overview',
+      tabs: ['pcr', 'pcr_overview'],
+      pins: ['pcr_overview'],
+      notes: [
+        ['pcr', 'current'],
+        ['pcr_overview', 'previous'],
+      ],
+      files: [{ ...archive.files[0], id: 'pcr_overview' }],
+    });
+    expect(legacy).toMatchObject({ id: 'pcr', tabs: ['pcr'], pins: ['pcr'] });
+    expect(legacy.notes).toEqual(new Map([['pcr', 'current']]));
+    expect(legacy.versions[0]).toMatchObject({ id: 'pcr', text: 'previous' });
+    expect(legacy.reports.get('R4').id).toBe('pcr');
     for (const override of [
       { id: 'invalid' },
       { tabs: [] },

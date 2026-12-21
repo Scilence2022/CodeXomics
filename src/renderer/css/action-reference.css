@@ -254,10 +254,6 @@
   font-size: 13px;
   user-select: text;
 }
-.action-reference video {
-  width: 100%;
-  max-height: 35vh;
-}
 .action-reference .report-status {
   color: var(--danger-color, #bb3838);
 }

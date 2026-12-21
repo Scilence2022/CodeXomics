@@ -19,14 +19,20 @@ describe('Actions safety simulator', () => {
     vi.restoreAllMocks();
   });
 
-  it('verifies every outcome and state for all 17 topics, reproducibly', async () => {
+  it('verifies every outcome and state for all topics, reproducibly', async () => {
     const run = async () => {
       const job = simulator.run({ id: 'all' });
       await vi.runAllTimersAsync();
       return job;
     };
     const result = await run();
-    expect(result).toMatchObject({ success: true, simulated: true, status: 'passed', total: 102, passed: 102 });
+    expect(result).toMatchObject({
+      success: true,
+      simulated: true,
+      status: 'passed',
+      total: topics.length * 6,
+      passed: topics.length * 6,
+    });
     for (const topic of topics) {
       const checks = result.checks.filter(check => check.id === topic.id);
       expect(checks.map(c => c.actual)).toEqual([

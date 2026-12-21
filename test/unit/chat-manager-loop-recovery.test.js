@@ -772,7 +772,7 @@ describe('ChatManager bounded model-turn recovery', () => {
   it('counts a topic lookup as the search in an Actions reference workflow', () => {
     const manager = Object.create(ChatManager.prototype);
     const message =
-      'Find "PCR and Mutagenesis Tutorial Video" in the Actions reference, open its Reports pane, and list only the Markdown reports for that topic.';
+      'Find "Overlap Extension PCR" in the Actions reference, open its Reports pane, and list only the Markdown reports for that topic.';
     const followUps = ['open_action_topic', 'list_action_reports'];
     expect(manager.hasSuccessfulExecutionForRequest(stateFor(manager, message, followUps))).toBe(false);
     expect(
@@ -968,16 +968,16 @@ describe('ChatManager bounded model-turn recovery', () => {
     ).toBe(true);
     expect(
       manager.isInstructionalRequest(
-        'Find the PCR and Mutagenesis Tutorial Video topic in the Actions reference and show the current Actions workspace information.'
+        'Find the Overlap Extension PCR topic in the Actions reference and show the current Actions workspace information.'
       )
     ).toBe(false);
     expect(
       manager.requestRequiresToolExecutionAnywhere(
-        'Find the PCR and Mutagenesis Tutorial Video topic in the Actions reference and show the current Actions workspace information.',
+        'Find the Overlap Extension PCR topic in the Actions reference and show the current Actions workspace information.',
         ''
       )
     ).toBe(true);
-    expect(manager.isInstructionalRequest('Open the PCR and Mutagenesis Tutorial Video topic')).toBe(false);
+    expect(manager.isInstructionalRequest('Open the Overlap Extension PCR topic')).toBe(false);
     expect(manager.isInstructionalRequest('Show me a tutorial on opening reports')).toBe(true);
     expect(manager.isInstructionalRequest('Give me a quick tutorial')).toBe(true);
     expect(manager.isInstructionalRequest('Tutorial on primer design')).toBe(true);

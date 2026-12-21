@@ -3396,13 +3396,13 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         complexity: 'simple',
         evaluation: 'automatic',
         instruction:
-          'Find the PCR and Mutagenesis Tutorial Video topic in the Actions reference and show the current Actions workspace information.',
+          'Find the Overlap Extension PCR topic in the Actions reference and show the current Actions workspace information.',
         expectedResult: {
           tool_name: 'list_action_topics',
-          parameters: { query: 'PCR and Mutagenesis Tutorial Video', include_workspace: true },
+          parameters: { query: 'Overlap Extension PCR', include_workspace: true },
           allowSeparateWorkspaceLookup: true,
           resultAssertions: [
-            { step: 0, path: 'topics.0.id', equals: 'pcr_overview' },
+            { step: 0, path: 'topics.0.id', equals: 'overlap_pcr' },
             { step: 0, path: 'workspace.open' },
           ],
         },

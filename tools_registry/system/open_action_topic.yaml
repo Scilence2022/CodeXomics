@@ -3,7 +3,7 @@ version: 1.0.0
 description: 'Display a topic or an imported report in the local Actions dialog. Use list_action_reports for the topic id and report_key. Returns the topic description and capabilities. In-silico cloning/PCR/assembly simulations and read-only genome views are operated from the Actions dialog.'
 category: system
 surfaces: [chatbox]
-keywords: [action reports, local video, 查看报告, 本地视频, actions reference, action topics, cloning, PCR, ligation, mutagenesis, assembly, 克隆, 诱变, 组装]
+keywords: [action reports, 查看报告, actions reference, action topics, cloning, PCR, ligation, mutagenesis, assembly, 克隆, 诱变, 组装]
 priority: 1
 execution:
   type: client
