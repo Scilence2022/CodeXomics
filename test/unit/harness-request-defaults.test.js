@@ -101,11 +101,70 @@ describe('sampling temperature', () => {
     expect(managerWith(null).getRequestTemperature({ temperatureOverride: 0 })).toBe(0);
   });
 
-  it('keeps the Agent Settings slider markup default in sync with DEFAULT_LLM_TEMPERATURE (0.3)', () => {
+  it('clamps request temperature to provider-specific bounds', () => {
+    const high = managerWith({ chatboxLLMTemperature: 1.8 });
+    expect(high.getRequestTemperature({}, 'anthropic')).toBe(1);
+    expect(high.getRequestTemperature({}, 'minimax')).toBe(1);
+    expect(high.getRequestTemperature({}, 'minimax_cn')).toBe(1);
+    expect(high.getRequestTemperature({}, 'openai')).toBe(1.8);
+    expect(high.getRequestTemperature({}, 'google')).toBe(1.8);
+    expect(high.getRequestTemperature({ temperatureOverride: 2.5 }, 'openai')).toBe(2);
+    expect(high.getRequestTemperature({ temperatureOverride: -0.5 }, 'openai')).toBe(0);
+
+    const anthropicPayload = high.buildAnthropicPayload(
+      { model: 'claude-sonnet-4-6' },
+      [{ role: 'user', content: 'hi' }]
+    );
+    expect(anthropicPayload.temperature).toBe(1);
+
+    const minimaxPayload = high.buildOpenAICompatiblePayload(
+      { model: 'MiniMax-M2.5' },
+      [{ role: 'user', content: 'hi' }],
+      {},
+      {},
+      'minimax'
+    );
+    expect(minimaxPayload.temperature).toBe(1);
+  });
+
+  it('keeps the Agent Settings slider markup default in sync with DEFAULT_LLM_TEMPERATURE (0.3) and caps at 1', () => {
     const fs = require('fs');
     const path = require('path');
     const html = fs.readFileSync(path.join(process.cwd(), 'src/renderer/index.html'), 'utf8');
-    expect(html).toMatch(/id="chatboxLLMTemperature"[\s\S]*?value="0\.3"/);
+    expect(html).toMatch(/id="chatboxLLMTemperature"[\s\S]*?max="1"[\s\S]*?value="0\.3"/);
     expect(html).toContain('id="chatboxLLMTemperatureValue">0.3<');
+    expect(html).toContain('>1 (Creative)<');
+  });
+
+  it('caps ChatModelSelector temperature presets and stored values at 1.0', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const vm = require('vm');
+    const src = fs.readFileSync(path.join(process.cwd(), 'src/renderer/modules/ChatModelSelector.js'), 'utf8');
+    const sandboxWindow = { i18nManager: null };
+    vm.runInNewContext(src, { window: sandboxWindow });
+    const ChatModelSelector = sandboxWindow.ChatModelSelector;
+
+    const select = {
+      innerHTML: '',
+      value: '',
+      title: '',
+      options: [],
+      appendChild(opt) {
+        this.options.push(opt);
+      },
+    };
+    const selector = Object.create(ChatModelSelector.prototype);
+    selector.temperatureSelect = select;
+    selector.temperaturePicker = null;
+    selector.compactTemperatureLabels = true;
+    selector.chatManager = { chatBoxSettingsManager: { getSetting: () => 2.0 } };
+    selector.getEffectiveSelection = () => ({ provider: 'openai', model: 'gpt-5.5' });
+    selector.createOption = (value, textContent) => ({ value, textContent });
+
+    selector.refreshTemperature();
+
+    expect(select.options.map(o => o.value)).toEqual(['0.0', '0.2', '0.3', '0.5', '0.7', '1.0']);
+    expect(select.value).toBe('1.0');
   });
 });
