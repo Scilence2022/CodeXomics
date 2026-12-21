@@ -1,12 +1,16 @@
 name: assign_task_to_agent
 version: 1.1.0
-description: Dispatch a validated tool subtask to a specific enabled specialist agent
+description: Assign a concrete tool to a local specialist or a read-only question to a listed workspace agent
 category: coordination
 keywords:
   - assign
   - task
   - agent
   - subtask
+  - delegate
+  - collaborate
+  - 委派
+  - 协作
 priority: 2
 execution:
   type: client
@@ -24,17 +28,17 @@ parameters:
       default: default
     agentName:
       type: string
-      description: Target specialist agent name (e.g. NavigationAgent, AnalysisAgent, DataAgent, ExternalAgent, PluginAgent, DeepResearchAgent)
+      description: Listed workspace agent id or target specialist agent name (e.g. NavigationAgent, AnalysisAgent, DataAgent, ExternalAgent, PluginAgent, DeepResearchAgent)
     task:
       type: object
       description: Concrete tool invocation to run on the target agent
       properties:
         type:
           type: string
-          description: Tool name to execute
+          description: Local tool name or workspace_question for a workspace agent
         parameters:
           type: object
-          description: Arguments passed to the tool
+          description: Local tool arguments or an object with a question string for workspace_question
           default: {}
       required:
         - type

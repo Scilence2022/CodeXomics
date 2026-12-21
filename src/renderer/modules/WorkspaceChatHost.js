@@ -1250,17 +1250,32 @@ class WorkspaceChatHost {
       }
     });
 
-    this.ipc.on('workspace-chat:agent-question', async (_event, { requestId, from, question }) => {
-      let answer;
-      try {
-        if (this.chatManager.conversationState.isProcessing || this._benchmarkRunning) {
-          throw new Error('Agent is busy. Try again later.');
-        }
-        answer = await this.chatManager.sendMessageProgrammatically('Question from ' + from + '\n' + question);
-        await this.ipc.invoke('workspace-chat:agent-reply', { requestId, answer });
-      } catch (error) {
-        await this.ipc.invoke('workspace-chat:agent-reply', { requestId, error: error.message });
+    this.ipc.on('workspace-chat:agent-cancel', (_event, requestId) => {
+      const chat = this.chatManager;
+      if (chat.peerRequest?.requestId !== requestId) return;
+      chat.peerRequest.cancelled = true;
+      if (chat.peerRequest.localId === chat.conversationState.currentRequestId) chat.abortCurrentConversation();
+    });
+
+    this.ipc.on('workspace-chat:agent-question', async (_event, { requestId, from, question, delegated }) => {
+      const chat = this.chatManager;
+      if (chat.conversationState.isProcessing || chat.peerRequest || this._benchmarkRunning) {
+        await this.ipc.invoke('workspace-chat:agent-reply', { requestId, error: 'Agent is busy.' });
+        return;
       }
+      const request = { requestId, delegated };
+      chat.peerRequest = request;
+      let result;
+      try {
+        const prefix = delegated ? 'Read-only subtask from ' : 'Question from ';
+        const answer = await chat.sendMessageProgrammatically(prefix + from + '\n' + question, request);
+        result = { requestId, answer };
+      } catch (error) {
+        result = { requestId, error: error.message };
+      } finally {
+        chat.peerRequest = null;
+      }
+      await this.ipc.invoke('workspace-chat:agent-reply', result);
     });
 
     this.ipc.on('workspace-chat:windows-updated', () => {

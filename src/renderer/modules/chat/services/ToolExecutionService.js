@@ -221,6 +221,24 @@ class ToolExecutionService {
       return this.chatManager.benchmarkWorkspace.execute(toolName, parameters);
     }
 
+    const chat = this.chatManager;
+    if (chat.peerRequest?.delegated && !chat.canRunDelegatedTool(toolName, parameters)) {
+      return { success: false, error: 'Delegated workspace tasks can only retrieve information.' };
+    }
+    // Peer routing belongs to this ChatBox's CoordinatorAgent even on document-only hosts.
+    const assignment = toolName === 'assign_task_to_agent' && parameters.task?.type === 'workspace_question';
+    if (assignment || (toolName === 'get_agent_status' && chat.isWorkspaceChatMode?.())) {
+      if (!chat.agentSystemEnabled || !chat.multiAgentSystem || options.executionContext ||
+          (assignment && !chat.getDelegationPeers?.().length)) {
+        return { success: false, error: 'Workspace coordination is unavailable.' };
+      }
+      const response = await chat.multiAgentSystem.executeTool(toolName, parameters, {
+        signal: options.signal,
+        dispatch: local => local(),
+      });
+      return response.handled ? response.result : { success: false, error: 'Coordinator agent is disabled.' };
+    }
+
     // Workspace Chat Mode & explicit cross-window targeting:
     // Any non-ChatBox-local tool targeting another genome window (or originating
     // from the docked Workspace ChatBox sidebar) executes through ToolGateway on

@@ -142,30 +142,57 @@ function registerWorkspaceChatIpcHandlers({
   });
 
   const pendingQuestions = new Map();
-  ipcMain.handle('workspace-chat:ask-agent', (event, { id, question } = {}) => {
+  const incoming = new Map();
+  function cancelDelegations(sender, turnId) {
+    for (const pending of pendingQuestions.values()) {
+      if (pending.sender === sender && pending.turnId === turnId && turnId) pending.cancel('Delegation cancelled.');
+    }
+  }
+  ipcMain.handle('workspace-chat:cancel-delegations', (event, turnId) => cancelDelegations(event.sender, turnId));
+  ipcMain.handle('workspace-chat:ask-agent', (event, { id, question, turnId } = {}) => {
     const from = workspaceHostManager.getWorkspaceForChatWebContents(event.sender);
     const to = workspaceHostManager.workspaces.get(id);
     if (!from || !to?.agentReady || from === to || to.chatView.webContents.isDestroyed() ||
         typeof question !== 'string' || !question.trim() || question.length > 8000) {
       return { error: 'Choose another available agent and enter a question of up to 8000 characters.' };
     }
+    const sender = event.sender;
     const recipient = to.chatView.webContents;
+    const delegated = turnId != null;
+    if (incoming.has(sender)) return { error: 'A peer request cannot be forwarded.' };
+    if (incoming.has(recipient) || turns.has(recipient)) return { error: 'Agent is busy.' };
+    if (delegated) {
+      const turn = turns.get(sender);
+      if (!turn || turn.id !== turnId || !turn.peers.has(id)) return { error: 'Invalid delegation target or turn.' };
+      if (turn.delegations >= 3) return { error: 'Delegation limit reached for this turn.' };
+      turn.delegations++;
+    }
     const requestId = randomUUID();
     return new Promise(resolve => {
       const finish = result => {
         clearTimeout(timer);
         pendingQuestions.delete(requestId);
+        incoming.delete(recipient);
         recipient.removeListener('destroyed', closed);
-        event.sender.removeListener('destroyed', closed);
+        sender.removeListener('destroyed', closed);
         resolve(result);
       };
-      const closed = () => finish({ error: 'ChatBox closed during the request.' });
-      const timer = setTimeout(() => finish({ error: 'Agent response timed out.' }), 180000);
-      pendingQuestions.set(requestId, { recipient, finish });
+      const cancel = error => {
+        finish({ error });
+        try {
+          if (!recipient.isDestroyed()) recipient.send('workspace-chat:agent-cancel', requestId);
+        } catch {
+          // The receiving window may already have closed during collection.
+        }
+      };
+      const closed = () => cancel('ChatBox closed during the request.');
+      const timer = setTimeout(() => cancel('Agent response timed out.'), delegated ? 55000 : 180000);
+      incoming.set(recipient, requestId);
+      pendingQuestions.set(requestId, { sender, recipient, turnId, finish, cancel });
       recipient.once('destroyed', closed);
       event.sender.once('destroyed', closed);
       try {
-        recipient.send('workspace-chat:agent-question', { requestId, from: agentName(from).split(' · ')[0], question });
+        recipient.send('workspace-chat:agent-question', { requestId, delegated, from: agentName(from).split(' · ')[0], question });
       } catch {
         closed();
       }
@@ -480,12 +507,16 @@ function registerWorkspaceChatIpcHandlers({
       ids.map(id => [id, windowRegistry.get(id)?.loadId || headlessGenomeService?.get(id)?.loadId || null])
     );
     const turn = { id: randomUUID(), targets: new Set(genomeIds), loads, summaries };
+    turn.peers = new Set(state.agents.map(agent => agent.id));
+    turn.delegations = 0;
+    turn.delegated = Boolean(pendingQuestions.get(incoming.get(event.sender))?.turnId);
     turns.set(event.sender, turn);
     const documentContext = await Promise.all(docs.map(doc => readDocument(doc, Math.floor(16000 / docs.length))));
     return { ...state, turnId: turn.id, targetIds: ids, documentContext };
   });
 
   ipcMain.handle('workspace-chat:end-turn', (event, turnId) => {
+    cancelDelegations(event.sender, turnId);
     if (turns.get(event.sender)?.id === turnId) turns.delete(event.sender);
   });
 
@@ -666,6 +697,9 @@ function registerWorkspaceChatIpcHandlers({
     }
 
     const readOnly = isReadOnlyToolCall(toolName, parameters);
+    if (!readOnly && turns.get(event.sender)?.delegated) {
+      return { success: false, error: 'Delegated workspace tasks are read-only.' };
+    }
     if (!readOnly && (requireExplicitTarget || turns.get(event.sender)?.targets.size > 1) && !windowId) {
       return {
         success: false,

@@ -114,11 +114,13 @@ class ToolCallReview {
   }
 
   static getToolPermission(chat, { tool_name: name, parameters } = {}) {
+    if (chat.peerRequest?.delegated && !chat.canRunDelegatedTool(name, parameters)) return 'block';
     if (chat.benchmarkAutomationActive) return 'allow';
     const mode = chat.chatBoxSettingsManager?.getSetting('toolPermissionMode', 'risk') ?? 'risk';
     // This only removes the extra ChatBox prompt. The independently evaluated
     // intent, tool execution policies and tool-specific checks still apply.
     if (mode === 'full') return 'allow';
+    if (mode !== 'ask' && this.isWorkspaceQuestion(chat, name, parameters)) return 'allow';
     const protocol =
       (typeof window !== 'undefined' && window.ToolSideEffects) ||
       (typeof require === 'function' && require('../../../../shared/tool-side-effects'));
@@ -467,7 +469,13 @@ class ToolCallReview {
       (responseAnalysis?.invalidToolCalls || []).length > 0
     );
   }
+  static isWorkspaceQuestion(chat, name, parameters) {
+    return name === 'assign_task_to_agent' && parameters?.task?.type === 'workspace_question' &&
+      chat.getDelegationPeers?.().some(peer => peer.id === parameters.agentName);
+  }
+
   static isReadOnlyToolForInformationalRequest(chat, toolName, parameters) {
+    if (this.isWorkspaceQuestion(chat, toolName, parameters)) return true;
     if (
       parameters?.targetViewId !== undefined ||
       (toolName === 'find_gene_by_name' && parameters?.navigate_to_gene === true)

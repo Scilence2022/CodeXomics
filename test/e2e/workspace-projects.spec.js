@@ -581,6 +581,30 @@ test('detached Project Manager has a peer agent and rejoins the shared ChatBox o
     await first.locator('#askWorkspaceAgent').click();
     await expect(first.locator('body')).toContainText('Peer received');
     await expect(second.locator('body')).toContainText('Check this project');
+    const outcome = await first.evaluate(async () => {
+      const chat = window.chatManager;
+      chat.agentSystemEnabled = true;
+      chat.llmConfigManager.isConfigured = () => true;
+      const rounds = [];
+      chat.llmConfigManager.sendMessageWithHistory = async history => {
+        rounds.push(JSON.stringify(history));
+        if (rounds.length > 1) return 'Integrated project evidence.';
+        const task = { type: 'workspace_question', parameters: { question: 'Check project evidence' } };
+        const agentName = chat.getDelegationPeers()[0]?.id;
+        return {
+          role: 'assistant', provider: 'openai', finish_reason: 'tool_calls', content: null,
+          tool_calls: [{ id: 'assign_peer', type: 'function', function: {
+            name: 'assign_task_to_agent', arguments: JSON.stringify({ agentName, task }),
+          } }],
+        };
+      };
+      await chat.sendMessageProgrammatically('Review the available project evidence.');
+      return { rounds, coordinator: chat.multiAgentSystem?.executionMetrics.get('CoordinatorAgent:assign_task_to_agent') };
+    });
+    expect(outcome.rounds[0]).toContain('workspace_question');
+    expect(outcome.rounds[1]).toContain('Peer received Read-only subtask');
+    expect(outcome.coordinator).toBeTruthy();
+    await expect(second.locator('body')).toContainText('Check project evidence');
     await host.locator('#attachAllButton').evaluate(button => button.click());
     await expect(tool).toBeVisible();
     await expect(first.locator('#workspacePeer option')).toHaveCount(0);
