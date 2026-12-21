@@ -69,6 +69,7 @@ function createWorkspace(screen) {
     setTitle = vi.fn();
     setPosition = vi.fn();
     setIgnoreMouseEvents = vi.fn();
+    setOpacity = vi.fn();
     getContentBounds() {
       return this.bounds;
     }
@@ -122,9 +123,15 @@ function createWorkspace(screen) {
     }
   }
 
+  const popupSpy = vi.fn();
+  const Menu = {
+    buildFromTemplate: vi.fn(template => ({ template, popup: popupSpy })),
+    setApplicationMenu: vi.fn(),
+  };
   const electron = {
     screen,
     BrowserWindow,
+    Menu,
     View,
     WebContentsView,
     ipcMain: Object.assign(new EventEmitter(), { handle: (channel, handler) => handlers.set(channel, handler) }),
@@ -162,7 +169,7 @@ function createWorkspace(screen) {
     return handlers.get(`window-tabs:${action}`)({ sender: host.webContents }, ...args);
   }
 
-  return { tabs, hosts, add, invoke, windowRegistry, WebContentsView, ipcMain: electron.ipcMain };
+  return { tabs, hosts, add, invoke, windowRegistry, WebContentsView, ipcMain: electron.ipcMain, Menu, popupSpy };
 }
 
 describe('Genome workspace window transitions', () => {
@@ -583,5 +590,154 @@ describe('Genome workspace window transitions', () => {
     expect(dragged.getNativeWindow()).toBe(sourceHost);
     expect(tabs.getSnapshotForWindow('first').tabs).toHaveLength(2);
     expect(tabs.getSnapshotForWindow(second.windowId).tabs).toHaveLength(1);
+  });
+
+  it('builds and executes tab context menu actions for genome and document tabs', async () => {
+    const { tabs, hosts, add, invoke, WebContentsView, Menu, popupSpy } = createWorkspace();
+    const first = add('first');
+    const second = add('second', first);
+    const third = add('third', first);
+    const host = first.getNativeWindow();
+
+    const reader = new WebContentsView();
+    Object.assign(reader.webContents, { id: 77, setIgnoreMenuShortcuts: vi.fn(), reload: vi.fn() });
+    const doc = hosts.createDocument(first, reader, 'Project Manager', 'project');
+    doc.focus();
+
+    const result = await invoke(host, 'context-menu', { tabId: 'second', isDocument: false, x: 180, y: 20 });
+    expect(result).toEqual({ success: true });
+    expect(popupSpy).toHaveBeenCalledWith({ window: host, x: 180, y: 20 });
+
+    const template = Menu.buildFromTemplate.mock.calls.at(-1)[0];
+    const byId = id => template.find(item => item.id === id);
+    expect(byId('new-tab')).toBeTruthy();
+    expect(byId('detach-tab')?.enabled).toBe(true);
+    expect(byId('reload-tab')).toBeTruthy();
+    expect(byId('close-tab')).toBeTruthy();
+    expect(byId('close-other-tabs')?.enabled).toBe(true);
+    expect(byId('close-tabs-to-right')?.enabled).toBe(true);
+
+    // Detach via context menu
+    byId('detach-tab').click();
+    expect(second.getNativeWindow()).not.toBe(host);
+
+    // Close tabs to the right of 'first' (should close 'third' and document 77)
+    const afterDetach = tabs.buildTabContextMenuTemplate(host, { tabId: 'first', isDocument: false });
+    const closeRight = afterDetach.find(item => item.id === 'close-tabs-to-right');
+    expect(closeRight.enabled).toBe(true);
+    closeRight.click();
+    expect(third.isDestroyed()).toBe(true);
+    expect(doc.isDestroyed()).toBe(true);
+    expect(tabs.getSnapshotForWindow('first').tabs.map(t => t.windowId)).toEqual(['first']);
+
+    // Single tab disables detach, close-other-tabs, and close-tabs-to-right
+    const singleTemplate = tabs.buildTabContextMenuTemplate(host, { tabId: 'first', isDocument: false });
+    expect(singleTemplate.find(item => item.id === 'detach-tab').enabled).toBe(false);
+    expect(singleTemplate.find(item => item.id === 'close-other-tabs').enabled).toBe(false);
+    expect(singleTemplate.find(item => item.id === 'close-tabs-to-right').enabled).toBe(false);
+    expect(singleTemplate.find(item => item.id === 'collect-all-tabs').enabled).toBe(true);
+  });
+
+  it('offers detach and return-to-workspace in document tab context menus', () => {
+    const { tabs, hosts, add, WebContentsView } = createWorkspace();
+    const first = add('first');
+    const host = first.getNativeWindow();
+    const view = new WebContentsView();
+    Object.assign(view.webContents, { id: 88, setIgnoreMenuShortcuts: vi.fn(), reload: vi.fn() });
+    const doc = hosts.createDocument(first, view, 'TP53 Structure', 'protein');
+    doc.focus();
+
+    const grouped = tabs.buildTabContextMenuTemplate(host, { tabId: 'document-88', isDocument: true, documentId: 88 });
+    expect(grouped.find(item => item.id === 'detach-tab').enabled).toBe(true);
+    expect(grouped.find(item => item.id === 'return-to-workspace')).toBeUndefined();
+
+    grouped.find(item => item.id === 'detach-tab').click();
+    const detachedHost = doc.workspace.window;
+    expect(detachedHost).not.toBe(host);
+
+    const detachedMenu = tabs.buildTabContextMenuTemplate(detachedHost, {
+      tabId: 'document-88',
+      isDocument: true,
+      documentId: 88,
+    });
+    const returnItem = detachedMenu.find(item => item.id === 'return-to-workspace');
+    expect(returnItem?.enabled).toBe(true);
+    returnItem.click();
+    expect(doc.workspace.window).toBe(host);
+    expect(detachedHost.isDestroyed()).toBe(true);
+  });
+
+  it('supports pointer-captured live tear-off, auto-merge, and live reorder for document tabs', async () => {
+    vi.useFakeTimers();
+    const point = { x: 250, y: 20 };
+    const { add, hosts, invoke, WebContentsView } = createWorkspace({
+      getCursorScreenPoint: () => point,
+      getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 2400, height: 1600 } }),
+    });
+    const first = add('first');
+    const target = add('target');
+    const sourceHost = first.getNativeWindow();
+    const targetHost = target.getNativeWindow();
+    targetHost.bounds = { x: 0, y: 300, width: 1400, height: 900 };
+    targetHost.visible = true;
+
+    const view = new WebContentsView();
+    Object.assign(view.webContents, { id: 91, setIgnoreMenuShortcuts: vi.fn() });
+    const doc = hosts.createDocument(first, view, 'Project Manager', 'project');
+    doc.focus();
+
+    const dragId = randomUUID();
+    expect(await invoke(sourceHost, 'drag-start', 'document-91', dragId, { x: 100, y: 18, pointerCapture: true })).toBe(
+      true
+    );
+
+    // Tear off vertically
+    point.y = 120;
+    await vi.advanceTimersByTimeAsync(16);
+    const floatingHost = doc.workspace.window;
+    expect(floatingHost).not.toBe(sourceHost);
+    expect(floatingHost.setIgnoreMouseEvents).toHaveBeenCalledWith(true);
+
+    // Drag over target window's titlebar -> auto-merges into target window
+    point.x = 120;
+    point.y = 318;
+    await vi.advanceTimersByTimeAsync(16);
+    expect(doc.workspace.window).toBe(targetHost);
+    expect(floatingHost.isDestroyed()).toBe(true);
+
+    await invoke(sourceHost, 'drag-end', dragId, false);
+    expect(doc.workspace.window).toBe(targetHost);
+  });
+
+  it('keeps a single-tab source host alive during pointer-captured merge and closes it on drag-end', async () => {
+    vi.useFakeTimers();
+    const point = { x: 150, y: 20 };
+    const { add, invoke, tabs } = createWorkspace({
+      getCursorScreenPoint: () => point,
+      getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 2400, height: 1600 } }),
+    });
+    const solo = add('solo');
+    const target = add('target');
+    const soloHost = solo.getNativeWindow();
+    const targetHost = target.getNativeWindow();
+    targetHost.bounds = { x: 0, y: 300, width: 1400, height: 900 };
+    targetHost.visible = true;
+
+    const dragId = randomUUID();
+    expect(await invoke(soloHost, 'drag-start', 'solo', dragId, { x: 100, y: 18, pointerCapture: true })).toBe(true);
+    expect(soloHost.setIgnoreMouseEvents).toHaveBeenCalledWith(true);
+
+    // Drag into target titlebar -> merges, source host hidden (not yet closed) so pointer capture survives
+    point.x = 120;
+    point.y = 318;
+    await vi.advanceTimersByTimeAsync(16);
+    expect(solo.getNativeWindow()).toBe(targetHost);
+    expect(soloHost.isDestroyed()).toBe(false);
+    expect(soloHost.setOpacity).toHaveBeenCalledWith(0);
+    expect(tabs.getSnapshotForWindow('target').tabs.map(t => t.windowId)).toEqual(['solo', 'target']);
+
+    // Release -> deferred empty source host closes cleanly
+    await invoke(soloHost, 'drag-end', dragId, false);
+    expect(soloHost.isDestroyed()).toBe(true);
   });
 });

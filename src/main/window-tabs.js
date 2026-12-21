@@ -1,6 +1,6 @@
 'use strict';
 
-const { BrowserWindow, ipcMain, screen } = require('electron');
+const { BrowserWindow, Menu, ipcMain, screen } = require('electron');
 const workspaceHostManager = require('./workspace-host-manager');
 
 let windowRegistry;
@@ -9,6 +9,7 @@ let createMenu;
 let getCurrentActiveWindow;
 let getCurrentMainWindow;
 let setCurrentActiveWindow;
+let i18n;
 
 const tabGroups = new Map(); // groupId -> { groupId, windowIds: string[], activeWindowId: string }
 const windowToGroup = new Map(); // windowId -> groupId
@@ -25,6 +26,12 @@ function setWindowTabsDependencies(deps = {}) {
   if (deps.getCurrentActiveWindow !== undefined) getCurrentActiveWindow = deps.getCurrentActiveWindow;
   if (deps.getCurrentMainWindow !== undefined) getCurrentMainWindow = deps.getCurrentMainWindow;
   if (deps.setCurrentActiveWindow !== undefined) setCurrentActiveWindow = deps.setCurrentActiveWindow;
+  if (deps.i18n !== undefined) i18n = deps.i18n;
+}
+
+function translateLabel(label) {
+  if (!label || !i18n?.isReady?.()) return label;
+  return typeof i18n.interfaceCopy === 'function' ? i18n.interfaceCopy(label) : label;
 }
 
 function generateGroupId() {
@@ -639,9 +646,110 @@ function attachWindowTabToWindow(targetWindowId, anchorWindowId, targetIndex = n
   };
 }
 
-// Native HTML drags suppress pointermove. Sample Electron's DIP coordinates until dragend.
+// Native HTML drags suppress pointermove; pointer-captured drags also poll DIP coordinates
+// so floating windows follow smoothly across displays and dock/undock without flicker.
 const TEAR_OFF_MARGIN = 16;
 let liveDrag = null;
+
+function notifyDragState(drag, state) {
+  if (!drag?.pointerCapture || !drag.sender || drag.sender.isDestroyed()) return;
+  try {
+    drag.sender.send('window-tabs:drag-state', {
+      dragId: drag.dragId,
+      tabId: drag.id,
+      state,
+    });
+  } catch (_) {}
+}
+
+function getTargetStripIndex(workspace, bar, pointX, isReorder = false) {
+  const tabsLeft = process.platform === 'darwin' ? 82 : 8;
+  const tabWidth = Math.max(120, Math.min(230, Math.round(bar.width * 0.19)));
+  const step = tabWidth + 2;
+  const count = workspaceHostManager.getStripOrder(workspace).length;
+  if (isReorder) {
+    if (count <= 1) return 0;
+    const raw = Math.floor((pointX - bar.x - tabsLeft) / step);
+    return Math.max(0, Math.min(count - 1, raw));
+  }
+  const raw = Math.floor((pointX - bar.x - tabsLeft + step * 0.5) / step);
+  return Math.max(0, Math.min(count, raw));
+}
+
+function findHoveredWorkspace(drag, point) {
+  let matched = null;
+  for (const workspace of workspaceHostManager.workspaces.values()) {
+    const win = workspace.window;
+    if (!win || win.isDestroyed() || win === drag.host || !win.isVisible() || win.isMinimized?.()) continue;
+    if (!workspace.viewIds.length && !workspace.documents.size) continue;
+    if (!drag.isDocument && !workspace.viewIds.length) continue;
+    const bar = win.getContentBounds();
+    if (
+      point.x >= bar.x &&
+      point.x < bar.x + bar.width &&
+      point.y >= bar.y &&
+      point.y < bar.y + workspaceHostManager.HOST_BAR_HEIGHT
+    ) {
+      matched = { workspace, bar };
+      if (win.isFocused?.()) return matched;
+    }
+  }
+  return matched;
+}
+
+function mergeDragIntoWorkspace(drag, targetWorkspace, targetIndex) {
+  const target = targetWorkspace.window;
+  if (!target || target.isDestroyed()) return false;
+  const floating = drag.host;
+  floating?.setIgnoreMouseEvents(false);
+
+  if (drag.isDocument) {
+    if (!drag.doc || drag.doc.isDestroyed()) return false;
+    workspaceHostManager.moveDocument(drag.doc, targetWorkspace, null, targetIndex, true);
+    drag.merged = true;
+    drag.host = null;
+    drag.source = target;
+    drag.x = drag.y = undefined;
+    notifyDragState(drag, target === drag.originalHost ? 'docked-origin' : 'docked-other');
+    return true;
+  }
+
+  const anchor = targetWorkspace.activeViewId || targetWorkspace.viewIds[0];
+  if (!anchor) {
+    if (floating && !floating.isDestroyed()) floating.setIgnoreMouseEvents(true);
+    return false;
+  }
+  const result = workspaceHostManager.moveGenomeInStrip(anchor, drag.id, targetIndex, index =>
+    attachWindowTabToWindow(drag.id, anchor, index)
+  );
+  if (!result.success) {
+    if (floating && !floating.isDestroyed()) floating.setIgnoreMouseEvents(true);
+    return false;
+  }
+  // Moving the only tab closes its old host (or hides it when pointer-captured).
+  // Otherwise the original renderer continues to own dragend, even after another tear-off.
+  drag.merged = true;
+  drag.host = null;
+  drag.source = target;
+  drag.groupId = result.groupId;
+  drag.x = drag.y = undefined;
+  notifyDragState(drag, target === drag.originalHost ? 'docked-origin' : 'docked-other');
+  return true;
+}
+
+function closeDeferredOriginIfEmpty(drag) {
+  const origin = drag.originalWorkspace;
+  if (!origin) return;
+  origin.deferEmptyClose = false;
+  const win = origin.window;
+  if (!win || win.isDestroyed()) return;
+  if (!origin.viewIds.length && !origin.documents.size) {
+    win.close();
+  } else {
+    win.setOpacity?.(1);
+    win.setIgnoreMouseEvents?.(false);
+  }
+}
 
 function finishLiveDrag(drag, action) {
   if (liveDrag !== drag) return;
@@ -651,17 +759,59 @@ function finishLiveDrag(drag, action) {
   drag.sender.removeListener('destroyed', drag.cleanup);
   drag.sender.removeListener('render-process-gone', drag.cleanup);
   const host = drag.host;
-  if (!host) {
-    if (action === 'cancel' && drag.merged && isValidGenomeWindow(drag.anchor)) {
-      attachWindowTabToWindow(drag.id, drag.anchor, drag.index);
+
+  if (drag.isDocument) {
+    if (host && !host.isDestroyed()) host.setIgnoreMouseEvents(false);
+    if (action === 'cancel' && drag.doc && !drag.doc.isDestroyed()) {
+      const origin = drag.originalWorkspace;
+      if (origin && !origin.window.isDestroyed()) {
+        origin.window.setOpacity?.(1);
+        origin.window.setIgnoreMouseEvents?.(false);
+        if (drag.doc.workspace === origin && drag.originalStripCount === 1) {
+          origin.window.setBounds(drag.originalBounds, false);
+        } else {
+          workspaceHostManager.moveDocument(drag.doc, origin, null, drag.originalStripIndex, true);
+        }
+      }
+    } else if (host && !host.isDestroyed() && action !== 'drop' && drag.doc && !drag.doc.isDestroyed() && drag.doc.workspace.window === host) {
+      if (host !== drag.originalHost || drag.originalStripCount > 1) {
+        const bounds = host.getBounds();
+        host.setBounds(getDetachedBounds(bounds, { screenPoint: screen.getCursorScreenPoint(), offset: drag.offset }), false);
+      }
+      drag.doc.focus();
     }
+    closeDeferredOriginIfEmpty(drag);
+    notifyDragState(drag, 'ended');
     return;
   }
-  if (host.isDestroyed()) return;
+
+  if (!host) {
+    if (action === 'cancel' && drag.merged) {
+      if (isValidGenomeWindow(drag.anchor)) {
+        attachWindowTabToWindow(drag.id, drag.anchor, drag.index);
+      } else if (drag.originalBounds) {
+        detachWindowTab(drag.id, null, { bounds: drag.originalBounds });
+      }
+    }
+    closeDeferredOriginIfEmpty(drag);
+    notifyDragState(drag, 'ended');
+    return;
+  }
+  if (host.isDestroyed()) {
+    closeDeferredOriginIfEmpty(drag);
+    notifyDragState(drag, 'ended');
+    return;
+  }
   host.setIgnoreMouseEvents(false);
-  if (action === 'drop' || host !== getNativeWindowForWindowId(drag.id)) return;
+  if (action === 'drop' || host !== getNativeWindowForWindowId(drag.id)) {
+    closeDeferredOriginIfEmpty(drag);
+    notifyDragState(drag, 'ended');
+    return;
+  }
   if (host === drag.originalHost && !drag.anchor) {
     if (action === 'cancel') host.setBounds(drag.originalBounds, false);
+    closeDeferredOriginIfEmpty(drag);
+    notifyDragState(drag, 'ended');
     return;
   }
   if (
@@ -669,11 +819,60 @@ function finishLiveDrag(drag, action) {
     isValidGenomeWindow(drag.anchor) &&
     attachWindowTabToWindow(drag.id, drag.anchor, drag.index).success
   ) {
+    closeDeferredOriginIfEmpty(drag);
+    notifyDragState(drag, 'ended');
     return;
   }
   const bounds = host.getBounds();
   host.setBounds(getDetachedBounds(bounds, { screenPoint: screen.getCursorScreenPoint(), offset: drag.offset }), false);
   activateWindowInGroup(drag.id);
+  closeDeferredOriginIfEmpty(drag);
+  notifyDragState(drag, 'ended');
+}
+
+function getDragCurrentHost(drag) {
+  if (drag.isDocument) {
+    return drag.doc && !drag.doc.isDestroyed() ? drag.doc.workspace?.window || null : null;
+  }
+  return getNativeWindowForWindowId(drag.id);
+}
+
+function getDragWorkspaceTabCount(drag) {
+  if (drag.isDocument) {
+    const ws = drag.doc?.workspace;
+    return ws ? ws.viewIds.length + ws.documents.size : 0;
+  }
+  return tabGroups.get(windowToGroup.get(drag.id))?.windowIds.length || 0;
+}
+
+function tearOffLiveDrag(drag, point) {
+  if (drag.isDocument) {
+    const ws = drag.doc?.workspace;
+    if (!ws || drag.doc.isDestroyed()) return false;
+    const totalTabs = ws.viewIds.length + ws.documents.size;
+    if (totalTabs > 1) {
+      const baseBounds = drag.source.getBounds();
+      const detachedBounds = getDetachedBounds(baseBounds, { screenPoint: point, offset: drag.offset });
+      workspaceHostManager.moveDocument(drag.doc, null, point, 0, false, { bounds: detachedBounds, dragging: true });
+    } else if (drag.source.isFullScreen() || drag.source.isMaximized?.()) {
+      return false;
+    }
+    drag.host = drag.doc.workspace.window;
+    drag.host.setIgnoreMouseEvents(true);
+    notifyDragState(drag, 'floating');
+    return true;
+  }
+
+  if (tabGroups.get(drag.groupId)?.windowIds.length > 1) {
+    const result = detachWindowTab(drag.id, null, { screenPoint: point, dragging: true, offset: drag.offset });
+    if (!result.detached) return false;
+  } else if (drag.source.isFullScreen() || drag.source.isMaximized?.()) {
+    return false;
+  }
+  drag.host = getNativeWindowForWindowId(drag.id);
+  drag.host.setIgnoreMouseEvents(true);
+  notifyDragState(drag, 'floating');
+  return true;
 }
 
 function followTabDrag(drag) {
@@ -681,29 +880,48 @@ function followTabDrag(drag) {
   try {
     const point = screen.getCursorScreenPoint();
     if (!drag.host) {
-      if (windowToGroup.get(drag.id) !== drag.groupId || drag.source.isDestroyed()) return drag.cleanup();
+      if (drag.source.isDestroyed()) return drag.cleanup();
+      if (drag.isDocument) {
+        if (!drag.doc || drag.doc.isDestroyed() || drag.doc.workspace.window !== drag.source) return drag.cleanup();
+      } else if (windowToGroup.get(drag.id) !== drag.groupId) {
+        return drag.cleanup();
+      }
+
       const bar = drag.source.getContentBounds();
-      if (
+      const outsideBar =
         point.x < bar.x - TEAR_OFF_MARGIN ||
         point.x > bar.x + bar.width + TEAR_OFF_MARGIN ||
         point.y < bar.y - TEAR_OFF_MARGIN ||
-        point.y > bar.y + workspaceHostManager.HOST_BAR_HEIGHT + TEAR_OFF_MARGIN
-      ) {
-        if (tabGroups.get(drag.groupId)?.windowIds.length > 1) {
-          const result = detachWindowTab(drag.id, null, { screenPoint: point, dragging: true, offset: drag.offset });
-          if (!result.detached) return drag.cleanup();
-        } else if (drag.source.isFullScreen() || drag.source.isMaximized?.()) {
-          return drag.cleanup();
+        point.y > bar.y + workspaceHostManager.HOST_BAR_HEIGHT + TEAR_OFF_MARGIN;
+
+      if (outsideBar) {
+        if (!tearOffLiveDrag(drag, point)) return drag.cleanup();
+      } else if (drag.pointerCapture && drag.source !== drag.originalHost) {
+        // Live horizontal reorder when docked in a different window during the same drag.
+        const ws = workspaceHostManager.getWorkspaceForHost(drag.source);
+        if (ws) {
+          const targetIndex = getTargetStripIndex(ws, bar, point.x, true);
+          const strip = workspaceHostManager.getStripOrder(ws);
+          const currentIndex = strip.indexOf(drag.isDocument ? drag.doc.id : drag.id);
+          if (currentIndex !== -1 && targetIndex !== currentIndex) {
+            if (drag.isDocument) {
+              workspaceHostManager.placeTab(ws, drag.doc.id, targetIndex);
+              workspaceHostManager.publishDocuments(ws);
+            } else {
+              const anchor = ws.activeViewId || ws.viewIds[0];
+              workspaceHostManager.moveGenomeInStrip(anchor, drag.id, targetIndex, index =>
+                reorderWindowTab(drag.id, index, anchor)
+              );
+            }
+          }
         }
-        drag.host = getNativeWindowForWindowId(drag.id);
-        drag.host.setIgnoreMouseEvents(true);
       }
     }
     if (drag.host) {
       if (
         drag.host.isDestroyed() ||
-        drag.host !== getNativeWindowForWindowId(drag.id) ||
-        tabGroups.get(windowToGroup.get(drag.id))?.windowIds.length !== 1
+        drag.host !== getDragCurrentHost(drag) ||
+        getDragWorkspaceTabCount(drag) !== 1
       ) {
         return drag.cleanup();
       }
@@ -714,6 +932,13 @@ function followTabDrag(drag) {
         drag.x = x;
         drag.y = y;
       }
+      if (drag.pointerCapture) {
+        const hovered = findHoveredWorkspace(drag, point);
+        if (hovered) {
+          const targetIndex = getTargetStripIndex(hovered.workspace, hovered.bar, point.x, false);
+          mergeDragIntoWorkspace(drag, hovered.workspace, targetIndex);
+        }
+      }
     }
     drag.timer = setTimeout(() => followTabDrag(drag), 16);
   } catch (error) {
@@ -723,38 +948,91 @@ function followTabDrag(drag) {
 }
 
 function beginLiveDrag(sender, id, dragId, offset) {
+  const key = getTabDragKey(id, dragId);
+  if (!key || !Number.isFinite(offset?.x) || !Number.isFinite(offset?.y)) {
+    return false;
+  }
+  const pointerCapture = !!offset.pointerCapture;
+  const clampedOffset = {
+    x: Math.max(0, Math.min(320, Math.round(offset.x))),
+    y: Math.max(0, Math.min(38, Math.round(offset.y))),
+  };
+
+  if (typeof id === 'string' && id.startsWith('document-')) {
+    const docId = Number(id.slice(9));
+    const source = BrowserWindow.fromWebContents(sender);
+    const workspace = workspaceHostManager.getWorkspaceForHost(source);
+    const doc = workspace?.documents.get(docId);
+    if (!source || source.webContents !== sender || !doc || doc.isDestroyed()) return false;
+    liveDrag?.cleanup();
+    const strip = workspaceHostManager.getStripOrder(workspace);
+    const drag = {
+      id,
+      dragId,
+      key,
+      isDocument: true,
+      doc,
+      sender,
+      source,
+      originalHost: source,
+      originalWorkspace: workspace,
+      originalBounds: source.getBounds(),
+      originalStripIndex: strip.indexOf(docId),
+      originalStripCount: strip.length,
+      pointerCapture,
+      offset: clampedOffset,
+      cleanup: () => finishLiveDrag(drag, 'drop'),
+    };
+    if (pointerCapture) workspace.deferEmptyClose = true;
+    liveDrag = drag;
+    sender.once('destroyed', drag.cleanup);
+    sender.once('render-process-gone', drag.cleanup);
+    drag.deadline = setTimeout(drag.cleanup, 120000);
+    if (pointerCapture && strip.length === 1 && !source.isFullScreen() && !source.isMaximized?.()) {
+      drag.host = source;
+      drag.host.setIgnoreMouseEvents(true);
+      notifyDragState(drag, 'floating');
+    }
+    followTabDrag(drag);
+    return true;
+  }
+
   const groupId = windowToGroup.get(id);
   const group = pruneGroup(tabGroups.get(groupId));
   const source = getNativeWindowForWindowId(id);
-  const key = getTabDragKey(id, dragId);
-  if (
-    !key ||
-    !group ||
-    !group.windowIds.includes(id) ||
-    source?.webContents !== sender ||
-    !Number.isFinite(offset?.x) ||
-    !Number.isFinite(offset?.y)
-  ) {
+  if (!group || !group.windowIds.includes(id) || source?.webContents !== sender) {
     return false;
   }
   liveDrag?.cleanup();
+  const originalWorkspace = workspaceHostManager.getWorkspaceForHost(source);
+  const stripCount = originalWorkspace ? workspaceHostManager.getStripOrder(originalWorkspace).length : group.windowIds.length;
   const drag = {
     id,
+    dragId,
     key,
+    isDocument: false,
     sender,
     source,
     originalHost: source,
+    originalWorkspace,
     originalBounds: source.getBounds(),
     groupId,
     index: group.windowIds.indexOf(id),
     anchor: group.windowIds.find(other => other !== id),
-    offset: { x: Math.max(0, Math.min(320, Math.round(offset.x))), y: Math.max(0, Math.min(38, Math.round(offset.y))) },
+    pointerCapture,
+    offset: clampedOffset,
     cleanup: () => finishLiveDrag(drag, 'drop'),
   };
+  if (pointerCapture && originalWorkspace) originalWorkspace.deferEmptyClose = true;
   liveDrag = drag;
   sender.once('destroyed', drag.cleanup);
   sender.once('render-process-gone', drag.cleanup);
   drag.deadline = setTimeout(drag.cleanup, 120000);
+  if (pointerCapture && stripCount === 1 && !source.isFullScreen() && !source.isMaximized?.()) {
+    drag.host = source;
+    drag.host.setIgnoreMouseEvents(true);
+    notifyDragState(drag, 'floating');
+  }
   followTabDrag(drag);
   return true;
 }
@@ -764,12 +1042,13 @@ function beginLiveDrag(sender, id, dragId, offset) {
 function mergeHoveredTab(sender, targetIndex) {
   const drag = liveDrag;
   if (!drag || !Number.isInteger(targetIndex)) return false;
-  const anchor = getWindowIdFromWebContents(sender);
-  const target = getNativeWindowForWindowId(anchor);
+  const target = BrowserWindow.fromWebContents(sender);
+  const targetWorkspace = workspaceHostManager.getWorkspaceForHost(target);
   if (
     !target ||
+    !targetWorkspace ||
     target.webContents !== sender ||
-    target === getNativeWindowForWindowId(drag.id) ||
+    target === getDragCurrentHost(drag) ||
     !target.isVisible() ||
     target.isMinimized()
   ) {
@@ -785,24 +1064,7 @@ function mergeHoveredTab(sender, targetIndex) {
   ) {
     return false;
   }
-
-  const floating = drag.host;
-  floating?.setIgnoreMouseEvents(false);
-  const result = workspaceHostManager.moveGenomeInStrip(anchor, drag.id, targetIndex, index =>
-    attachWindowTabToWindow(drag.id, anchor, index)
-  );
-  if (!result.success) {
-    if (floating && !floating.isDestroyed()) floating.setIgnoreMouseEvents(true);
-    return false;
-  }
-  // Moving the only tab closes its old host. Otherwise the original renderer
-  // continues to own dragend, even after another tear-off in the same gesture.
-  drag.merged = true;
-  drag.host = null;
-  drag.source = target;
-  drag.groupId = result.groupId;
-  drag.x = drag.y = undefined;
-  return true;
+  return mergeDragIntoWorkspace(drag, targetWorkspace, targetIndex);
 }
 
 function dropWindowTab(targetWindowId, anchorWindowId, targetIndex, dragId) {
@@ -932,6 +1194,151 @@ function createWindowLevelTab(senderWindowId) {
   };
 }
 
+function closeStripItem(workspace, item) {
+  if (typeof item === 'number') {
+    workspaceHostManager.closeDocument(workspace, item);
+  } else if (typeof item === 'string') {
+    closeWindowTab(item);
+  }
+}
+
+function buildTabContextMenuTemplate(hostWindow, options = {}) {
+  const workspace = workspaceHostManager.getWorkspaceForHost(hostWindow);
+  if (!workspace) return [];
+
+  const isDocument = !!options.isDocument || (typeof options.tabId === 'string' && options.tabId.startsWith('document-'));
+  const docId = isDocument
+    ? Number.isFinite(options.documentId)
+      ? options.documentId
+      : Number(String(options.tabId || '').slice(9))
+    : null;
+  const doc = isDocument ? workspace.documents.get(docId) : null;
+  const windowId = !isDocument ? options.tabId : null;
+  if (isDocument && (!doc || doc.isDestroyed())) return [];
+  if (!isDocument && (!windowId || !isValidGenomeWindow(windowId))) return [];
+
+  const strip = workspaceHostManager.getStripOrder(workspace);
+  const stripKey = isDocument ? doc.id : windowId;
+  const clickedIndex = strip.indexOf(stripKey);
+  const hasGenomes = workspace.viewIds.length > 0;
+  const group = !isDocument ? pruneGroup(tabGroups.get(windowToGroup.get(windowId))) : null;
+  const canDetach = isDocument
+    ? workspace.viewIds.length > 0 || workspace.documents.size > 1
+    : !!(group && group.windowIds.length > 1);
+  const isDetachedDocument = isDocument && !hasGenomes;
+  const sourceAvailable = isDocument && workspaceHostManager.getViewHandle(doc.source?.windowId) === doc.source;
+
+  const otherWorkspacesCount = [...workspaceHostManager.workspaces.values()].filter(
+    ws => ws !== workspace && ws.window && !ws.window.isDestroyed() && (ws.viewIds.length > 0 || ws.documents.size > 0)
+  ).length;
+  const canCollectAll = otherWorkspacesCount > 0 && (!isDetachedDocument || sourceAvailable);
+
+  const otherTabs = strip.filter(item => item !== stripKey);
+  const rightTabs = clickedIndex >= 0 ? strip.slice(clickedIndex + 1) : [];
+
+  const template = [];
+
+  if (hasGenomes) {
+    template.push(
+      {
+        id: 'new-tab',
+        label: translateLabel('New Tab'),
+        click: () => createWindowLevelTab(workspace.activeViewId || workspace.viewIds[0]),
+      },
+      { type: 'separator' }
+    );
+  }
+
+  if (isDetachedDocument) {
+    template.push({
+      id: 'return-to-workspace',
+      label: translateLabel('Return to workspace'),
+      enabled: sourceAvailable,
+      click: () => workspaceHostManager.documentAction(workspace, 'return', doc.id),
+    });
+  }
+
+  template.push(
+    {
+      id: 'detach-tab',
+      label: translateLabel('Detach Tab to New Window'),
+      enabled: canDetach,
+      click: () => {
+        if (isDocument) {
+          doc.detach();
+        } else {
+          detachWindowTab(windowId, workspace.activeViewId || windowId);
+        }
+      },
+    },
+    {
+      id: 'collect-all-tabs',
+      label: translateLabel(isDetachedDocument ? 'Collect all tabs in source workspace' : 'Collect All Tabs Here'),
+      enabled: canCollectAll,
+      click: () => {
+        if (hasGenomes) {
+          attachAllWindowsToGroup(workspace.activeViewId || workspace.viewIds[0]);
+        } else {
+          const sourceWs = doc.source && workspaceHostManager.getWorkspaceForWindowId(doc.source.windowId);
+          if (sourceWs?.activeViewId) attachAllWindowsToGroup(sourceWs.activeViewId);
+        }
+      },
+    },
+    { type: 'separator' },
+    {
+      id: 'reload-tab',
+      label: translateLabel('Reload Tab'),
+      click: () => {
+        if (isDocument) {
+          doc.reload();
+        } else {
+          const win = getBrowserWindow(windowId);
+          if (win && !win.isDestroyed()) win.webContents?.reload?.();
+        }
+      },
+    },
+    { type: 'separator' },
+    {
+      id: 'close-tab',
+      label: translateLabel('Close Tab'),
+      click: () => closeStripItem(workspace, stripKey),
+    },
+    {
+      id: 'close-other-tabs',
+      label: translateLabel('Close Other Tabs'),
+      enabled: otherTabs.length > 0,
+      click: () => {
+        for (const item of otherTabs) closeStripItem(workspace, item);
+      },
+    },
+    {
+      id: 'close-tabs-to-right',
+      label: translateLabel('Close Tabs to the Right'),
+      enabled: rightTabs.length > 0,
+      click: () => {
+        for (const item of rightTabs) closeStripItem(workspace, item);
+      },
+    }
+  );
+
+  return template;
+}
+
+function showWindowTabContextMenu(sender, options = {}) {
+  if (typeof Menu?.buildFromTemplate !== 'function') return { success: false, error: 'Menu unavailable' };
+  const hostWindow = BrowserWindow.fromWebContents(sender);
+  if (!hostWindow || hostWindow.isDestroyed() || hostWindow.webContents !== sender) {
+    return { success: false, error: 'Window unavailable' };
+  }
+  const template = buildTabContextMenuTemplate(hostWindow, options);
+  if (!template.length) return { success: false, error: 'Tab unavailable' };
+  const popupOptions = { window: hostWindow };
+  if (Number.isFinite(options?.x)) popupOptions.x = Math.round(options.x);
+  if (Number.isFinite(options?.y)) popupOptions.y = Math.round(options.y);
+  Menu.buildFromTemplate(template).popup(popupOptions);
+  return { success: true };
+}
+
 function notifyWindowGenomeNameChanged(windowId) {
   const groupId = windowToGroup.get(windowId);
   if (groupId) {
@@ -1001,7 +1408,14 @@ function registerWindowTabIpcHandlers() {
   });
 
   ipcMain.handle('window-tabs:reorder', async (event, targetWindowId, targetIndex) => {
-    return reorderWindowTab(targetWindowId, targetIndex, getWindowIdFromWebContents(event.sender));
+    const senderWindowId = getWindowIdFromWebContents(event.sender);
+    return workspaceHostManager.moveGenomeInStrip(senderWindowId, targetWindowId, targetIndex, index =>
+      reorderWindowTab(targetWindowId, index, senderWindowId)
+    );
+  });
+
+  ipcMain.handle('window-tabs:context-menu', (event, options) => {
+    return showWindowTabContextMenu(event.sender, options);
   });
 
   ipcMain.handle('window-tabs:attach-to-window', async (event, targetWindowId, targetIndex, dragId) => {
@@ -1059,6 +1473,8 @@ module.exports = {
   toggleFullScreenForWindowTab,
   attachAllWindowsToGroup,
   createWindowLevelTab,
+  buildTabContextMenuTemplate,
+  showWindowTabContextMenu,
   getSnapshotForWindow,
   broadcastAllWindowTabs,
   notifyWindowGenomeNameChanged,

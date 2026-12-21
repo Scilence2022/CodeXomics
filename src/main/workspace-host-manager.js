@@ -410,7 +410,12 @@ function removeDocument(doc) {
   if (!workspace.documents.delete(id) || !isUsableWindow(workspace.window)) return;
   workspace.window.contentView.removeChildView(doc.view);
   if (!workspace.viewIds.length && !workspace.documents.size) {
-    workspace.window.close();
+    if (workspace.deferEmptyClose) {
+      workspace.window.setOpacity?.(0);
+      workspace.window.setIgnoreMouseEvents?.(true);
+    } else {
+      workspace.window.close();
+    }
   } else if (workspace.activeDocumentId === id) {
     selectDocument(workspace, workspace.viewIds.length ? null : workspace.documents.keys().next().value);
   } else publishDocuments(workspace);
@@ -447,23 +452,43 @@ function prepareDocumentCollection(anchor, genomeIds) {
   };
 }
 
-function moveDocument(doc, target, point, index, focus = true) {
+function moveDocument(doc, target, point, index, focus = true, options = {}) {
   const source = doc.workspace;
   if (source === target) {
-    if (Number.isInteger(index)) placeTab(source, doc.id, index);
-    return doc.focus();
+    if (Number.isInteger(index)) {
+      placeTab(source, doc.id, index);
+      if (!focus) {
+        publishDocuments(source);
+        return;
+      }
+    }
+    return focus ? doc.focus() : undefined;
   }
-  const dest = target || createHostWindow();
+  const bounds = options.bounds;
+  const dest = target || createHostWindow(bounds ? { width: bounds.width, height: bounds.height } : undefined);
   dest.restoreMenu ??= source.restoreMenu;
-  if (!target && Number.isFinite(point?.x) && Number.isFinite(point?.y)) {
-    dest.window.setPosition(Math.round(point.x - 100), Math.round(point.y - 15));
+  if (!target) {
+    if (bounds && isUsableWindow(dest.window)) {
+      dest.window.setBounds(bounds, false);
+    } else if (Number.isFinite(point?.x) && Number.isFinite(point?.y)) {
+      dest.window.setPosition(Math.round(point.x - 100), Math.round(point.y - 15));
+    }
   }
   removeDocument(doc);
   doc.workspace = dest;
   dest.documents.set(doc.id, doc);
   if (Number.isInteger(index)) placeTab(dest, doc.id, index);
   dest.window.contentView.addChildView(doc.view);
-  if (focus) doc.focus();
+  if (options.dragging) {
+    dest.activeDocumentId = doc.id;
+    dest.window.setTitle(doc.title || 'CodeXomics');
+    layoutWorkspace(dest);
+    publishDocuments(dest);
+    updateDocumentMenu(dest);
+    dest.window.showInactive?.();
+  } else if (focus) {
+    doc.focus();
+  }
 }
 
 function documentAction(workspace, action, id, payload) {
@@ -484,7 +509,10 @@ function documentAction(workspace, action, id, payload) {
   if (action === 'select') doc.focus();
   else if (action === 'close') doc.close();
   else if (action === 'drag') doc.dragId = payload;
-  else if (action === 'detach') doc.detach(payload);
+  else if (action === 'reorder' && Number.isInteger(payload)) {
+    placeTab(workspace, doc.id, payload);
+    publishDocuments(workspace);
+  } else if (action === 'detach') doc.detach(payload);
   else if (action === 'return') {
     const original = getWorkspaceForHandle(doc.source);
     const home = original?.viewIds.length ? original : [...workspaces.values()].find(item => item.viewIds.length);
@@ -2157,7 +2185,12 @@ function addHandleToWorkspace(handle, workspace, { activate = true, replacementW
   }
 
   if (source && !source.viewIds.length && !source.documents.size && isUsableWindow(source.window)) {
-    source.window.close();
+    if (source.deferEmptyClose) {
+      source.window.setOpacity?.(0);
+      source.window.setIgnoreMouseEvents?.(true);
+    } else {
+      source.window.close();
+    }
   }
 }
 
@@ -2363,6 +2396,9 @@ module.exports = {
   openCitation,
   createDocument,
   documentAction,
+  moveDocument,
+  placeTab,
+  publishDocuments,
   moveGenomeInStrip,
   prepareDocumentCollection,
   getStripOrder,
