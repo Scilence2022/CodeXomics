@@ -1256,7 +1256,24 @@ class ChatManager {
     if (!this.services?.skill) {
       return { success: false, error: 'Skill service is not available' };
     }
-    return this.services.skill.getSkill(parameters);
+    const result = await this.services.skill.getSkill(parameters);
+    if (result?.success) {
+      const skillTools = [
+        ...(Array.isArray(result.tools_used) ? result.tools_used : []),
+        ...(Array.isArray(result.workflow?.steps)
+          ? result.workflow.steps.map(step => step?.tool).filter(Boolean)
+          : []),
+      ];
+      if (skillTools.length > 0 && chatModules.ToolCallReview?.appendAdvertisedTools) {
+        const expansion = chatModules.ToolCallReview.appendAdvertisedTools(this, skillTools);
+        if (expansion.expanded) {
+          console.log(
+            `[Skill Tool Expansion] Advertised ${expansion.addedTools.length} tool(s) from skill '${result.skill_id}': ${expansion.addedTools.join(', ')}`
+          );
+        }
+      }
+    }
+    return result;
   }
 
   listAvailableTools(parameters, selectedTools) {
@@ -2644,7 +2661,11 @@ class ChatManager {
         restrictionSiteOverlays: this.getRestrictionSiteOverlays(),
       }),
       ...(include_data_summary && { loadedFiles: this.app.loadedFiles || [] }),
-      sequenceLength: this.app.sequenceLength || 0,
+      sequenceLength:
+        this.app.sequenceLength ||
+        this.app.currentSequence?.[this.app.currentChromosome]?.length ||
+        this.app.plasmidView?.sequenceLength ||
+        0,
       annotationsCount,
       userDefinedFeaturesCount: Object.keys(this.app.userDefinedFeatures || {}).length,
 

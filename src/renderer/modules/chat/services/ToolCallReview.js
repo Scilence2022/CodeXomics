@@ -369,27 +369,26 @@ class ToolCallReview {
    *
    * @returns {{expanded: boolean, addedTools: string[], unknownTools: string[]}}
    */
-  static expandAdvertisedToolsForRejectedCalls(chat, responseAnalysis, toolExecutionState = null) {
+  /**
+   * Append registered tools to the turn's advertised tool list without
+   * reordering or removing existing entries. Preserves multi-genome routing
+   * parameters (`windowId`, `expected_genome`) when multiple genomes are in scope.
+   *
+   * @returns {{expanded: boolean, addedTools: string[], unknownTools: string[]}}
+   */
+  static appendAdvertisedTools(chat, toolNames = []) {
     const unavailable = { expanded: false, addedTools: [], unknownTools: [] };
-
-    const rejectedNames = [
-      ...new Set(
-        (responseAnalysis?.invalidToolCalls || [])
-          .filter(call => String(call?.reason || '').startsWith(UNADVERTISED_TOOL_REASON))
-          .map(call => call?.tool_name)
-          .filter(Boolean)
-      ),
-    ];
-    if (rejectedNames.length === 0) return unavailable;
-
-    const state = toolExecutionState || {};
-    if ((state.toolExpansionAttempts || 0) >= MAX_TOOL_EXPANSIONS_PER_TURN) {
-      console.log('[Tool Expansion] Budget exhausted for this request; leaving the advertised set unchanged.');
-      return unavailable;
-    }
+    const uniqueNames = [...new Set((toolNames || []).filter(name => typeof name === 'string' && name.trim()))];
+    if (uniqueNames.length === 0) return unavailable;
 
     const advertised = chat.lastSystemPromptMetadata?.selectedTools;
     if (!chat.dynamicTools || !Array.isArray(advertised)) return unavailable;
+
+    const multiGenomeContext = {
+      workspaceWindows: chat.activeTurnTarget?.windows || chat.workspaceWindows || [],
+      workspaceScope: chat.activeTurnTarget?.scope || chat.workspaceScope || null,
+    };
+    const multiGenomeMode = Boolean(chat.dynamicTools.isMultiGenomeContext?.(multiGenomeContext));
 
     const advertisedNames = new Set(advertised.map(tool => tool.name).filter(Boolean));
     const addedTools = [];
@@ -397,7 +396,7 @@ class ToolCallReview {
     const addedSelections = [];
     const addedNativeTools = [];
 
-    for (const name of rejectedNames) {
+    for (const name of uniqueNames) {
       if (advertisedNames.has(name)) continue;
       const tool = chat.dynamicTools.getToolDefinition?.(name) || chat.dynamicTools.toolsByName?.get?.(name);
       if (!tool || (tool.category === 'coordination' && !chat.agentSystemEnabled)) {
@@ -407,7 +406,9 @@ class ToolCallReview {
         unknownTools.push(name);
         continue;
       }
-      const nativeTool = chat.dynamicTools.toNativeFunctionTool?.(tool);
+      const nativeTool = chat.dynamicTools.toNativeFunctionTool?.(tool, {
+        includeWindowRoutingParams: multiGenomeMode,
+      });
       if (nativeTool) addedNativeTools.push(nativeTool);
       addedSelections.push({
         name: tool.name,
@@ -428,13 +429,39 @@ class ToolCallReview {
     if (Number.isFinite(chat.lastSystemPromptMetadata.selectedToolCount)) {
       chat.lastSystemPromptMetadata.selectedToolCount += addedTools.length;
     }
+
+    return { expanded: true, addedTools, unknownTools };
+  }
+
+  static expandAdvertisedToolsForRejectedCalls(chat, responseAnalysis, toolExecutionState = null) {
+    const unavailable = { expanded: false, addedTools: [], unknownTools: [] };
+
+    const rejectedNames = [
+      ...new Set(
+        (responseAnalysis?.invalidToolCalls || [])
+          .filter(call => String(call?.reason || '').startsWith(UNADVERTISED_TOOL_REASON))
+          .map(call => call?.tool_name)
+          .filter(Boolean)
+      ),
+    ];
+    if (rejectedNames.length === 0) return unavailable;
+
+    const state = toolExecutionState || {};
+    if ((state.toolExpansionAttempts || 0) >= MAX_TOOL_EXPANSIONS_PER_TURN) {
+      console.log('[Tool Expansion] Budget exhausted for this request; leaving the advertised set unchanged.');
+      return unavailable;
+    }
+
+    const result = this.appendAdvertisedTools(chat, rejectedNames);
+    if (!result.expanded) return result;
+
     state.toolExpansionAttempts = (state.toolExpansionAttempts || 0) + 1;
 
     console.log(
-      `[Tool Expansion] Advertised ${addedTools.length} additional tool(s) mid-request: ${addedTools.join(', ')} ` +
+      `[Tool Expansion] Advertised ${result.addedTools.length} additional tool(s) mid-request: ${result.addedTools.join(', ')} ` +
         `(attempt ${state.toolExpansionAttempts}/${MAX_TOOL_EXPANSIONS_PER_TURN})`
     );
-    return { expanded: true, addedTools, unknownTools };
+    return result;
   }
 
   /** Protocol message telling the model that a previously missing tool is now callable. */

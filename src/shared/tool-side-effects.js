@@ -29,8 +29,12 @@ const READ_ONLY_TOOL_PREFIXES = Object.freeze([
   'describe_',
 ]);
 
+// Pure computational tools whose verb prefix would otherwise match MUTATING_TOOL_PATTERN.
+const READ_ONLY_TOOL_NAMES = Object.freeze(new Set(['design_primers']));
+
 function isReadOnlyToolName(name) {
   if (typeof name !== 'string' || !name) return false;
+  if (READ_ONLY_TOOL_NAMES.has(name)) return true;
   if (MUTATING_TOOL_PATTERN.test(name)) return false;
   return READ_ONLY_TOOL_PREFIXES.some(prefix => name.startsWith(prefix));
 }
@@ -42,6 +46,12 @@ function isReadOnlyToolCall(name, parameters) {
   return isReadOnlyToolName(name);
 }
 
-const toolSideEffects = { isReadOnlyToolName, isReadOnlyToolCall, MUTATING_TOOL_PATTERN, READ_ONLY_TOOL_PREFIXES };
+const toolSideEffects = {
+  isReadOnlyToolName,
+  isReadOnlyToolCall,
+  MUTATING_TOOL_PATTERN,
+  READ_ONLY_TOOL_PREFIXES,
+  READ_ONLY_TOOL_NAMES,
+};
 if (typeof window !== 'undefined') window.ToolSideEffects = toolSideEffects;
 if (typeof module !== 'undefined' && module.exports) module.exports = toolSideEffects;

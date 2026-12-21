@@ -11,6 +11,7 @@ class TurnRecovery {
       'external_api',
       'screenshot_operations',
       'display_operations',
+      'multi_tab_operations',
     ]);
     const safePrimerTools = new Set([
       'design_primers',
@@ -29,6 +30,8 @@ class TurnRecovery {
       'get_file_info',
       'list_available_tools',
       'list_genome_tabs',
+      'run_on_tabs',
+      'compare_genomes',
       'get_benchmark_results',
       'get_benchmark_status',
     ]);

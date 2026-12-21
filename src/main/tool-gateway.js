@@ -251,7 +251,8 @@ class ToolGateway {
         error:
           `Tool '${toolName}' cannot be fanned out across windows. Only read-only tools ` +
           `(get_/list_/search_/compute_/analyze_/...) are allowed; mutating, navigation, and export tools ` +
-          `are rejected to avoid changing multiple genomes at once.`,
+          `are rejected to avoid changing multiple genomes at once. ` +
+          `To target a single genome tab, call '${toolName}' directly with its windowId.`,
       };
     }
 
