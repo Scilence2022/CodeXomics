@@ -1,6 +1,6 @@
 name: 'toggle_sidebar_panel'
 version: '1.0.0'
-description: 'Show, hide, or toggle an individual panel in the genome browser Sidebar.'
+description: 'Show, hide, or toggle an individual panel in the genome browser Sidebar. Show also reveals the panel and expands the Sidebar without a separate toggle_sidebar call.'
 category: 'system'
 keywords:
   - 'sidebar panel'

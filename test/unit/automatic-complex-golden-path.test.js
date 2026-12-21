@@ -733,6 +733,19 @@ describe('AutomaticComplexSuite golden paths', () => {
     expect((await evaluateRun(test, [...base, base[1]])).success).toBe(false);
   });
 
+  it('accepts complementary updates only on the original gel before closing it', async () => {
+    const test = tests.get('gel_auto_complex_05');
+    const [a, b, [tool, { gelWindowId }], close] = GOLDEN_RUNS.gel_auto_complex_05;
+    const percentage = [tool, { gelWindowId, gelPercentage: 1.5 }];
+    const ladder = [tool, { gelWindowId, showLadder: false }];
+    const run = (first, second) => evaluateRun(test, [a, b, first, second, close]);
+    expect((await run(percentage, ladder)).success).toBe(true);
+    expect((await run(ladder, percentage)).success).toBe(true);
+    expect((await run(percentage, percentage)).success).toBe(false);
+    expect((await run(percentage, [tool, { gelWindowId: 'gel-fixture-2', showLadder: false }])).success).toBe(false);
+    expect((await run(percentage, [tool, { gelWindowId, showLadder: true }])).success).toBe(false);
+  });
+
   it('permits listing gels for verification but fails a second close', async () => {
     const test = tests.get('gel_auto_complex_05');
     const run = action =>

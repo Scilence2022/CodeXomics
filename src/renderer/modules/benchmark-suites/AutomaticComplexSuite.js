@@ -1466,6 +1466,7 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
           ],
           requireToolOrder: true,
           allowRepeatedCalls: false,
+          allowSplitGelUpdate: true,
           verifyResultReferences: true,
           parameters: [
             { fragments: [1500, 600], laneLabel: 'Benchmark A', gelPercentage: this.schemaDefault(1) },

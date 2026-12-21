@@ -502,7 +502,7 @@ class BenchmarkEvaluatorBase {
       const state = await chatManager?.setChatBoxMinimized?.({ action: 'minimize' });
       if (state && !state.success) throw new Error(state.error || 'Could not minimize ChatBox.');
     }
-    if (options.sidebar) {
+    if (options.sidebar || options.sidebarPanel) {
       const sidebar = doc?.getElementById('sidebar');
       const wasCollapsed = Boolean(sidebar?.classList?.contains('collapsed'));
       deferCleanup(async () => {
@@ -510,9 +510,14 @@ class BenchmarkEvaluatorBase {
       });
     }
     if (options.sidebarPanel) {
-      const panel = doc?.querySelector?.(`[data-panel="${options.sidebarPanel}"]`);
+      const panel = doc?.getElementById?.(`${options.sidebarPanel}Section`);
+      const ui = chatManager?.app?.uiManager;
+      const activeView = ui?.getActiveSidebarView?.();
+      const collapsed = panel?.classList?.contains('section-collapsed');
       const wasHidden = Boolean(panel && panel.style.display === 'none');
       deferCleanup(async () => {
+        if (activeView) ui.setActiveSidebarView?.(activeView);
+        if (collapsed && !panel.classList.contains('section-collapsed')) ui?.toggleSidebarSectionCollapsed?.(panel.id);
         if (wasHidden) {
           await chatManager?.toggleSidebarPanel?.({ panel_name: options.sidebarPanel, action: 'hide' });
         }

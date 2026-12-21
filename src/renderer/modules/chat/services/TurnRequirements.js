@@ -881,10 +881,14 @@ class TurnRequirements {
     // retrieve even though the tool name starts with "manage_".
     if (/\b(?:fetch|retrieve|list|get|view|inspect|review)\b|(?:获取|列出|查看)/.test(message)) {
       const retrieveVerbTool = verbTool('fetch', 'retrieve', 'get', 'list', 'search', 'describe', 'read');
+      const batchRead = /\bgenome\s+info(?:rmation)?\b|基因组信息/.test(message)
+        ? name => name === 'get_genome_info'
+        : retrieveVerbTool;
       return requirement(
         'retrieve',
         (name, record) =>
           retrieveVerbTool(name) ||
+          (name === 'run_on_tabs' && this.matchesCompletedBatch(record, batchRead)) ||
           (name === 'manage_project' &&
             typeof chat.isReadOnlyToolForInformationalRequest === 'function' &&
             chat.isReadOnlyToolForInformationalRequest(name, record?.normalizedParameters || record?.parameters)),
@@ -917,6 +921,14 @@ class TurnRequirements {
     if (/\bgenes?\b|基因/.test(message)) return 'gene';
     return '';
   }
+  static matchesCompletedBatch(record, matcher) {
+    const inner = (record?.normalizedParameters || record?.parameters)?.tool;
+    const batch = record?.resultSummary;
+    return record?.status === 'success' && typeof inner === 'string' && matcher(inner) &&
+      batch?.tool === inner && batch.success === true && batch.failed === 0 &&
+      Number.isInteger(batch.tabCount) && batch.tabCount > 0 && batch.succeeded === batch.tabCount;
+  }
+
   static getSequentialActionRequirements(chat, ChatRequestLanguage, originalMessage) {
     const placements = chat.isInstructionalRequest(originalMessage)
       ? []

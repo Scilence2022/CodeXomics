@@ -18,7 +18,7 @@ function registerWindowsIpcHandlers({
   getConfigStore,
 }) {
   // Multi-window genome support: IPC handlers for window registry
-  ipcMain.handle('list-genome-windows', async () => {
+  ipcMain.handle('list-genome-windows', async event => {
     // Filter out destroyed windows and map to result format
     const result = Array.from(windowRegistry.entries())
       .filter(([id, info]) => info.window && !info.window.isDestroyed())
@@ -32,6 +32,15 @@ function registerWindowsIpcHandlers({
         createdAt: info.createdAt ? info.createdAt.toISOString() : null,
         lastUpdate: info.lastUpdate ? info.lastUpdate.toISOString() : null,
       }));
+
+    // Genome-only order follows the sender's tab strip. Keep other windows
+    // discoverable in their original registry order.
+    const sender = result.find(tab => windowRegistry.get(tab.windowId)?.window?.webContents === event?.sender);
+    const workspace = sender && workspaceHostManager.getWorkspaceForWindowId(sender.windowId);
+    if (workspace?.viewIds?.length) {
+      const order = new Map(workspace.viewIds.map((id, index) => [id, index]));
+      result.sort((a, b) => (order.get(a.windowId) ?? order.size) - (order.get(b.windowId) ?? order.size));
+    }
 
     // Only log in debug mode or when windows count changes significantly
     if (process.env.DEBUG_MCP || result.length !== windowRegistry.size) {

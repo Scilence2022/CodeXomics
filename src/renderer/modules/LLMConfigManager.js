@@ -2053,9 +2053,23 @@ class LLMConfigManager {
     }
     const startedAt = performance.now();
     let outcome = 'completed';
+    let tokenUsage;
     let failure;
     try {
       const result = await this.fetchWithGuards(url, { method: 'POST', headers, body }, options, consumeResponse);
+      if (collectEvidence) {
+        const usage = result?.usage ?? result?.usageMetadata;
+        const promptTokens = usage?.prompt_tokens ?? usage?.input_tokens ?? usage?.promptTokenCount;
+        const completionTokens = usage?.completion_tokens ?? usage?.output_tokens ?? usage?.candidatesTokenCount;
+        if (Number.isFinite(promptTokens) && Number.isFinite(completionTokens)) {
+          const input = promptTokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
+          tokenUsage = {
+            promptTokens: input,
+            completionTokens,
+            totalTokens: usage.total_tokens ?? usage.totalTokenCount ?? input + completionTokens,
+          };
+        }
+      }
       if (streaming && result === null) outcome = 'stream-unavailable';
       if (result?.retryWithFallback) outcome = 'model-unavailable';
       return result;
@@ -2087,6 +2101,7 @@ class LLMConfigManager {
             outputTokens,
             inputBytes,
             estimatedInputTokens,
+            ...(tokenUsage && { tokenUsage }),
             toolNames: tools.filter(Boolean),
             durationMs: Math.round(performance.now() - startedAt),
             outcome,

@@ -2241,7 +2241,7 @@ class LLMBenchmarkFramework {
       }
 
       // Capture token usage if available
-      interactionData.response.tokenUsage = this.captureTokenUsage();
+      interactionData.response.tokenUsage = this.captureTokenUsage(interactionData.request.providerRequests);
 
       // Analyze response quality (response is now in scope)
       interactionData.analysis = this.analyzeResponseQuality(instruction, response || 'No response received');
@@ -4239,66 +4239,25 @@ class LLMBenchmarkFramework {
   /**
    * Capture token usage information with enhanced tracking
    */
-  captureTokenUsage() {
-    try {
-      // Get token usage from ChatManager if available
-      if (this.chatManager && this.chatManager.lastExecutionData) {
-        const executionData = this.chatManager.lastExecutionData;
-        if (executionData.tokenUsage) {
-          return executionData.tokenUsage;
-        }
-      }
-
-      // Get token usage from LLM config manager if available
-      if (this.chatManager && this.chatManager.llmConfigManager) {
-        const llmManager = this.chatManager.llmConfigManager;
-        if (llmManager.lastTokenUsage) {
-          return llmManager.lastTokenUsage;
-        }
-      }
-
-      // Fallback to estimation based on conversation history size
-      let estimatedTokens = 0;
-      if (this.chatManager && this.chatManager.configManager) {
-        const chatHistory = this.chatManager.configManager.getChatHistory();
-        if (chatHistory && chatHistory.length > 0) {
-          const totalTextLength = chatHistory.reduce((sum, msg) => {
-            return sum + (msg.message ? msg.message.length : 0);
-          }, 0);
-          estimatedTokens = Math.ceil(totalTextLength / 4); // Rough estimation: 4 chars per token
-
-          console.log(
-            `📊 [Benchmark] Estimated tokens from chat history: ${estimatedTokens} (${totalTextLength} chars)`
-          );
-
-          return {
-            promptTokens: Math.ceil(estimatedTokens * 0.7), // Estimate 70% for prompts
-            completionTokens: Math.ceil(estimatedTokens * 0.3), // Estimate 30% for completions
-            totalTokens: estimatedTokens,
-            estimated: true,
-            note: 'Token usage estimated from conversation history',
-          };
-        }
-      }
-
-      // Default fallback structure
+  captureTokenUsage(requests = []) {
+    // Only this test's requests count. A stream may omit usage entirely.
+    const completed = requests.filter(request => request.outcome === 'completed');
+    if (!completed.length) return null;
+    const sum = read => completed.reduce((total, request) => total + read(request), 0);
+    if (completed.every(request => request.tokenUsage)) {
       return {
-        promptTokens: 0,
-        completionTokens: 0,
-        totalTokens: 0,
+        promptTokens: sum(request => request.tokenUsage.promptTokens),
+        completionTokens: sum(request => request.tokenUsage.completionTokens),
+        totalTokens: sum(request => request.tokenUsage.totalTokens),
         estimated: false,
-        note: 'Token usage tracking not available for this provider',
-      };
-    } catch (error) {
-      console.warn('Failed to capture token usage:', error);
-      return {
-        promptTokens: 0,
-        completionTokens: 0,
-        totalTokens: 0,
-        error: error.message,
-        note: 'Token usage capture failed',
       };
     }
+    if (!completed.every(request => Number.isFinite(request.estimatedInputTokens))) return null;
+    return {
+      promptTokens: sum(request => request.estimatedInputTokens),
+      estimated: true,
+      note: 'Input estimated from request bytes. Provider did not report complete usage.',
+    };
   }
 
   /**
@@ -4316,8 +4275,12 @@ class LLMBenchmarkFramework {
         contextRelevance: this.calculateContextRelevance(instruction, response),
       };
 
-      // Check for error patterns
-      if (this.isLLMErrorResponse(response)) {
+      if (this.chatManager?.isAppGeneratedNotice?.(response)) {
+        analysis.isError = true;
+        analysis.errorType = 'app_generated_notice';
+        analysis.errorMessage = response;
+        analysis.confidence = null;
+      } else if (this.isLLMErrorResponse(response)) {
         analysis.isError = true;
         analysis.errorType = 'llm_error_response';
         analysis.errorMessage = 'Response contains error patterns';

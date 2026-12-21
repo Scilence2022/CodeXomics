@@ -2301,6 +2301,7 @@ class AutomaticSimpleSuite extends BenchmarkEvaluatorBase {
         setup: context => this.prepareUiState(context, { sidebarPanel: 'tracks' }),
         expectedResult: {
           tool_name: 'toggle_sidebar_panel',
+          optionalFollowup: { tool_name: 'toggle_sidebar', parameters: { action: 'expand' } },
           parameters: {
             panel_name: 'tracks',
             action: 'show',

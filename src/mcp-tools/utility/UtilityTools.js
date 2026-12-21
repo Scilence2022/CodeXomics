@@ -202,7 +202,7 @@ class UtilityTools {
 
       toggle_sidebar_panel: {
         name: 'toggle_sidebar_panel',
-        description: 'Show, hide, or toggle an individual panel in the genome browser Sidebar.',
+        description: 'Show, hide, or toggle an individual panel in the genome browser Sidebar. Show also reveals the panel and expands the Sidebar without a separate toggle_sidebar call.',
         parameters: {
           type: 'object',
           properties: {
