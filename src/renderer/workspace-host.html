@@ -266,6 +266,22 @@
         color: var(--tab-text);
       }
 
+      /* Window with tabs converging inward: kept distinct from the save (floppy disk) glyph. */
+      .workspace-collect-icon {
+        width: 16px;
+        height: 16px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      .workspace-collect-icon .workspace-collect-icon-fill {
+        fill: currentColor;
+        stroke: none;
+      }
+
       #workspaceChatToggleButton.active,
       #workspaceDevToolsToggleButton.active {
         background: transparent;
@@ -329,7 +345,12 @@
       </div>
       <div class="workspace-actions" style="margin-left: auto">
         <button class="workspace-action" id="attachAllButton" aria-label="Collect all workspace tabs" data-i18n-copy-attrs="aria-label">
-          <i class="fas fa-window-restore" aria-hidden="true"></i>
+          <svg class="workspace-collect-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <rect x="1.75" y="3.25" width="12.5" height="10" rx="1.6" />
+            <path class="workspace-collect-icon-fill" d="M3.35 2.45h3.3l.9 2.3H1.75v-.7a1.6 1.6 0 0 1 1.6-1.6z" />
+            <path d="M1.75 4.75h12.5M8 7.4v3.4" />
+            <path class="workspace-collect-icon-fill" d="M3.9 7.3 6.5 9.1 3.9 10.9zM12.1 7.3 9.5 9.1l2.6 1.8z" />
+          </svg>
         </button>
         <button class="workspace-action" id="workspaceChatToggleButton" aria-label="Toggle Workspace ChatBox" data-i18n-copy-attrs="aria-label" aria-pressed="false">
           <i class="fas fa-robot"></i>

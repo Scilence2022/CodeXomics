@@ -539,7 +539,9 @@ describe('workspace title bar shortcut hints', () => {
     const { win } = await loadTitlebar();
     const collect = win.document.getElementById('attachAllButton');
     expect(collect.nextElementSibling.id).toBe('workspaceChatToggleButton');
-    expect(collect.querySelector('.fas.fa-window-restore')).toBeTruthy();
+    // Collect must not reuse a stacked-window glyph that reads as the save (floppy disk) icon.
+    expect(collect.querySelector('svg.workspace-collect-icon')).toBeTruthy();
+    expect(collect.querySelector('.fa-window-restore, .fa-floppy-disk, .fa-save')).toBeNull();
     win.electronAPI.attachAllGenomeWindows = vi.fn();
     collect.click();
     expect(win.electronAPI.attachAllGenomeWindows).toHaveBeenCalledOnce();
