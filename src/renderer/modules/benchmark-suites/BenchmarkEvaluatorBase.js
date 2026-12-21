@@ -469,6 +469,50 @@ class BenchmarkEvaluatorBase {
         }
       });
     }
+    if (options.modal === 'project_manager') {
+      const embedded = chatManager?.isEmbeddedWorkspaceGenomeView?.();
+      const host = embedded
+        ? await win?.ipcRenderer?.invoke?.('workspace-chat:get-state').catch(() => null)
+        : null;
+      const before = await chatManager?.listGenomeTabs?.().catch(() => null);
+      const windows = host?.windows || before?.tabs || [];
+      const wasOpen = windows.some(tab => tab?.documentKind === 'project');
+      const liveGenomes = windows.filter(
+        tab => tab?.windowId && !tab.documentKind && !tab.headlessGenome && !tab.savedSummary
+      );
+      const preferredActive = host?.activeWindowId || before?.activeWindowId || before?.currentWindowId;
+      const original =
+        liveGenomes.find(tab => tab.windowId === preferredActive)?.windowId ||
+        liveGenomes.find(tab => tab.windowId === chatManager?.app?.windowId)?.windowId ||
+        liveGenomes[0]?.windowId ||
+        null;
+      deferCleanup(async () => {
+        if (!wasOpen) {
+          try {
+            await win?.electronAPI?.projectManagerAction?.({
+              action: 'manage_project',
+              parameters: { action: 'window', windowAction: 'close' },
+            });
+          } catch (_) {
+            // Project Manager may already be closed or unavailable in non-Electron harnesses.
+          }
+        }
+        if (original) {
+          try {
+            await win?.ipcRenderer?.invoke?.('window-tabs:switch', original);
+          } catch (_) {}
+          if (embedded || chatManager?.isWorkspaceChatMode?.()) {
+            const refreshed = await win?.ipcRenderer?.invoke?.('workspace-chat:get-state').catch(() => null);
+            if (refreshed?.windows) {
+              chatManager.updateWorkspaceWindowsSnapshot?.({
+                windows: refreshed.windows,
+                activeWindowId: original,
+              });
+            }
+          }
+        }
+      });
+    }
     if (options.theme) {
       const previousStyle = win?.themeManager?.getCurrentStyle?.() || null;
       deferCleanup(async () => {

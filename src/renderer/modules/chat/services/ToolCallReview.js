@@ -296,7 +296,10 @@ class ToolCallReview {
         if (chat.dynamicTools && typeof chat.dynamicTools.validateToolCall === 'function') {
           // Execution keys deliberately discard presentation and other fields.
           // Validate and execute the arguments the caller actually supplied.
-          const validation = chat.dynamicTools.validateToolCall(toolCall.tool_name, toolCall.parameters);
+          const includeWindowRoutingParams = ToolCallReview.isMultiGenomeTurn(chat);
+          const validation = chat.dynamicTools.validateToolCall(toolCall.tool_name, toolCall.parameters, {
+            includeWindowRoutingParams,
+          });
           if (!validation.valid) {
             invalidToolCalls.push({
               ...toolCall,
@@ -376,6 +379,16 @@ class ToolCallReview {
    *
    * @returns {{expanded: boolean, addedTools: string[], unknownTools: string[]}}
    */
+  static isMultiGenomeTurn(chat) {
+    if (!chat?.dynamicTools?.isMultiGenomeContext) return false;
+    return Boolean(
+      chat.dynamicTools.isMultiGenomeContext({
+        workspaceWindows: chat.activeTurnTarget?.windows || chat.workspaceWindows || [],
+        workspaceScope: chat.activeTurnTarget?.scope || chat.workspaceScope || null,
+      })
+    );
+  }
+
   static appendAdvertisedTools(chat, toolNames = []) {
     const unavailable = { expanded: false, addedTools: [], unknownTools: [] };
     const uniqueNames = [...new Set((toolNames || []).filter(name => typeof name === 'string' && name.trim()))];
@@ -384,11 +397,7 @@ class ToolCallReview {
     const advertised = chat.lastSystemPromptMetadata?.selectedTools;
     if (!chat.dynamicTools || !Array.isArray(advertised)) return unavailable;
 
-    const multiGenomeContext = {
-      workspaceWindows: chat.activeTurnTarget?.windows || chat.workspaceWindows || [],
-      workspaceScope: chat.activeTurnTarget?.scope || chat.workspaceScope || null,
-    };
-    const multiGenomeMode = Boolean(chat.dynamicTools.isMultiGenomeContext?.(multiGenomeContext));
+    const multiGenomeMode = ToolCallReview.isMultiGenomeTurn(chat);
 
     const advertisedNames = new Set(advertised.map(tool => tool.name).filter(Boolean));
     const addedTools = [];

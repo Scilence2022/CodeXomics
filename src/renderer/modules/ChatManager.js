@@ -1413,7 +1413,7 @@ class ChatManager {
       activeTracks: genomeState.visibleTracks || [],
       currentPosition: externalCurrentPosition,
       ...(Boolean(typeof this.isWorkspaceChatMode === 'function' && this.isWorkspaceChatMode()) ||
-      (Array.isArray(this.workspaceWindows) && this.workspaceWindows.length >= 2)
+      (Array.isArray(this.workspaceWindows) && this.workspaceWindows.filter(w => w && !w.documentKind).length >= 2)
         ? {
             isWorkspaceChat: Boolean(typeof this.isWorkspaceChatMode === 'function' && this.isWorkspaceChatMode()),
             activeWindowId:
