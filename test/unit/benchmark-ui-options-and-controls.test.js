@@ -704,3 +704,31 @@ describe('BenchmarkManager startup lifecycle', () => {
     }
   });
 });
+
+it('reports only current provider usage and marks incomplete streaming evidence as an estimate', async () => {
+  const { default: Config } = await import('../../src/renderer/modules/LLMConfigManager.js');
+  const config = Object.create(Config.prototype);
+  const requests = [];
+  for (const usage of [{ prompt_tokens: 10, completion_tokens: 3 }, { input_tokens: 5, output_tokens: 2 }]) {
+    config.fetchWithGuards = async () => ({ usage });
+    await config.requestHistoryPayload('', {}, 'test', 'model', {}, {
+      onProviderRequest: request => requests.push(request),
+    }, false);
+  }
+  const framework = Object.create(window.LLMBenchmarkFramework.prototype);
+  expect(framework.captureTokenUsage(requests)).toEqual({
+    promptTokens: 15, completionTokens: 5, totalTokens: 20, estimated: false,
+  });
+  expect(framework.captureTokenUsage([])).toBeNull();
+  framework.chatManager = { isAppGeneratedNotice: () => true };
+  expect(framework.analyzeResponseQuality('Get information', 'Recovery exhausted')).toMatchObject({
+    isError: true, errorType: 'app_generated_notice', confidence: null,
+  });
+  const tokenUsage = framework.captureTokenUsage([{ outcome: 'completed', estimatedInputTokens: 78 }]);
+  const ui = Object.create(window.BenchmarkUI.prototype);
+  const html = ui._renderSummaryInteractionDisplay({ llmInteractionDataSummary: { tokenUsage, analysisConfidence: 2.5 } });
+  expect(html).toContain('Token Usage (estimated)');
+  expect(html).toContain('Prompt: 78, Completion: N/A, Total: N/A');
+  expect(html).toContain('Response heuristic');
+  expect(html).not.toContain('✅ OK');
+});

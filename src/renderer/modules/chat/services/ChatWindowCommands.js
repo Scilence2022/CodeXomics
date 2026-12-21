@@ -1052,15 +1052,14 @@ class ChatWindowCommands {
     const isVisible = !panel.hidden && panel.style.display !== 'none' && computedDisplay !== 'none';
     const shouldShow = effectiveAction === 'toggle' ? !isVisible : effectiveAction === 'show';
 
-    if (shouldShow !== isVisible) {
-      if (shouldShow) {
-        if (entry.id === 'bookmarksSection') {
-          chat.app?.bookmarkPanelUI?.refresh?.();
-        }
-        uiManager.showPanel(entry.id);
-      } else {
-        uiManager.closePanel(entry.id);
+    // A displayed section may still be in a collapsed sidebar or inactive view.
+    if (shouldShow) {
+      if (entry.id === 'bookmarksSection') {
+        chat.app?.bookmarkPanelUI?.refresh?.();
       }
+      uiManager.showPanel(entry.id);
+    } else if (isVisible) {
+      uiManager.closePanel(entry.id);
     }
 
     const canonicalName = entry.normalized || panelKey;

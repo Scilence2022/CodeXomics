@@ -1713,6 +1713,39 @@ class StrictAutomaticEvaluator {
     // A pending task can enter progress in a separate update. Score both
     // operations, bind the id and shift all subsequent result assertions.
     const plan = test.expectedResult;
+    const followup = plan?.optionalFollowup;
+    if (assessmentMode !== 'contract' && followup && calls.length === 2 && calls[1].tool_name === followup.tool_name) {
+      test = {
+        ...test,
+        expectedResult: {
+          ...plan,
+          tool_sequence: [plan.tool_name, followup.tool_name],
+          parameters: [plan.parameters, followup.parameters],
+          requireToolOrder: true,
+        },
+      };
+    }
+    // Bind both updates to the original window and check the combined state
+    // after the second update. Never merge away an execution or schema check.
+    if (assessmentMode !== 'contract' && plan?.allowSplitGelUpdate && calls[3]?.tool_name === plan.tool_sequence[2]) {
+      const [first, second, update, close] = plan.parameters;
+      const fields = calls.slice(2, 4).map(call => Object.keys(call.parameters || {}).filter(key => key !== 'gelWindowId'));
+      if (fields.every(keys => keys.length === 1 && ['gelPercentage', 'showLadder'].includes(keys[0])) &&
+          fields[0][0] !== fields[1][0]) {
+        const updates = fields.map(([key]) => ({ gelWindowId: update.gelWindowId, [key]: update[key] }));
+        test = {
+          ...test,
+          expectedResult: {
+            ...plan,
+            tool_sequence: [...plan.tool_sequence.slice(0, 3), ...plan.tool_sequence.slice(2)],
+            parameters: [first, second, ...updates, close],
+            resultAssertions: plan.resultAssertions.map(check =>
+              check.step >= 2 ? { ...check, step: check.step + 1 } : check
+            ),
+          },
+        };
+      }
+    }
     if (
       assessmentMode === 'completion' &&
       plan?.allowSeparateTaskStart &&

@@ -2845,10 +2845,7 @@ class BenchmarkUI {
                                 <strong>Function Calls:</strong> ${responseData.functionCalls ? responseData.functionCalls.length : 0}
                             </div>
                             <div style="margin-bottom: 8px;">
-                                <strong>Token Usage:</strong> 
-                                Prompt: ${responseData.tokenUsage?.promptTokens || 0}, 
-                                Completion: ${responseData.tokenUsage?.completionTokens || 0}, 
-                                Total: ${responseData.tokenUsage?.totalTokens || 0}
+                                ${this.formatTokenUsage(responseData.tokenUsage)}
                             </div>
                             <details style="margin-top: 10px;">
                                 <summary style="cursor: pointer; font-weight: bold; color: #27ae60;">🗨️ Raw Response (Click to expand)</summary>
@@ -2882,7 +2879,7 @@ class BenchmarkUI {
                                     <div style="font-size: 16px; font-weight: bold; color: ${BenchmarkUI.getConfidenceColor(analysisData.confidence)};">
                                         ${analysisData.confidence !== null && analysisData.confidence !== undefined ? analysisData.confidence.toFixed(1) : 'N/A'}
                                     </div>
-                                    <div style="font-size: 11px; color: #7f8c8d;">Confidence</div>
+                                    <div style="font-size: 11px; color: #7f8c8d;">Response heuristic (out of 5)</div>
                                 </div>
                                 <div style="text-align: center; padding: 8px; background: #ecf0f1; border-radius: 4px;">
                                     <div style="font-size: 16px; font-weight: bold; color: ${BenchmarkUI.getComplexityColor(analysisData.complexity)};">
@@ -2938,6 +2935,13 @@ class BenchmarkUI {
     return 'N/A';
   }
 
+  formatTokenUsage(usage) {
+    const count = value => Number.isFinite(value) ? value : 'N/A';
+    const label = usage?.estimated ? 'Token Usage (estimated)' : 'Token Usage';
+    if (!usage || (usage.note && !usage.estimated && !usage.totalTokens)) return 'Token Usage: N/A';
+    return `<strong>${label}:</strong> Prompt: ${count(usage.promptTokens)}, Completion: ${count(usage.completionTokens)}, Total: ${count(usage.totalTokens)}`;
+  }
+
   _renderSummaryInteractionDisplay(testResult) {
     const s = testResult.llmInteractionDataSummary;
     const responseTimeLabel = this.formatSummaryResponseTime(s);
@@ -2978,8 +2982,8 @@ class BenchmarkUI {
                             <div style="font-size: 11px; color: #7f8c8d;">Execution Rounds</div>
                         </div>
                         <div style="text-align: center; padding: 8px; background: white; border-radius: 4px; border-left: 3px solid ${s.analysisIsError ? '#e74c3c' : '#27ae60'};">
-                            <div style="font-size: 14px; font-weight: bold;">${s.analysisIsError ? '❌ Error' : '✅ OK'}</div>
-                            <div style="font-size: 11px; color: #7f8c8d;">Status</div>
+                            <div style="font-size: 14px; font-weight: bold;">${s.analysisIsError ? 'Error detected' : 'No error detected'}</div>
+                            <div style="font-size: 11px; color: #7f8c8d;">Response analysis</div>
                         </div>
                     </div>
 
@@ -2988,7 +2992,7 @@ class BenchmarkUI {
                       s.tokenUsage
                         ? `
                     <div style="background: white; padding: 8px; border-radius: 4px; margin-bottom: 10px; font-size: 12px;">
-                        <strong>Token Usage:</strong> Prompt: ${s.tokenUsage.promptTokens || 0}, Completion: ${s.tokenUsage.completionTokens || 0}, Total: ${s.tokenUsage.totalTokens || 0}
+                        ${this.formatTokenUsage(s.tokenUsage)}
                     </div>`
                         : ''
                     }
@@ -3009,7 +3013,7 @@ class BenchmarkUI {
                       s.analysisConfidence != null
                         ? `
                     <div style="background: var(--bg-primary, white); color: var(--text-primary, #1f2937); padding: 8px; border-radius: 4px; margin-top: 10px; font-size: 12px;">
-                        <strong>Confidence:</strong> <span style="color: ${BenchmarkUI.getConfidenceColor(s.analysisConfidence)}; font-weight: bold;">${s.analysisConfidence.toFixed(1)}</span>
+                        <strong>Response heuristic (out of 5):</strong> <span style="color: ${BenchmarkUI.getConfidenceColor(s.analysisConfidence)}; font-weight: bold;">${s.analysisConfidence.toFixed(1)}</span>
                     </div>`
                         : ''
                     }

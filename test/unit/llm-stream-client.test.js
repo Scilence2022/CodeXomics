@@ -97,6 +97,7 @@ describe('LLMStreamClient', () => {
         sse({ choices: [{ delta: { role: 'assistant', content: 'Hello' } }] }),
         sse({ choices: [{ delta: { content: ' world' } }] }),
         sse({ choices: [{ delta: {}, finish_reason: 'stop' }] }),
+        sse({ choices: [], usage: { prompt_tokens: 17, completion_tokens: 2 } }),
         'data: [DONE]\n\n',
       ]);
 
@@ -104,6 +105,7 @@ describe('LLMStreamClient', () => {
       const data = await LLMStreamClient.streamOpenAICompatible(response, { onToken: t => tokens.push(t) });
 
       expect(tokens).toEqual(['Hello', ' world']);
+      expect(data.usage).toEqual({ prompt_tokens: 17, completion_tokens: 2 });
       expect(data.choices[0].message.content).toBe('Hello world');
       expect(data.choices[0].message.role).toBe('assistant');
       expect(data.choices[0].finish_reason).toBe('stop');

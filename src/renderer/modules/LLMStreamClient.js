@@ -156,6 +156,7 @@ class LLMStreamClient {
   static async streamOpenAICompatible(response, { onToken = null, onReasoningToken = null, signal = null } = {}) {
     let content = '';
     let reasoning = '';
+    let usage;
     let role = 'assistant';
     let finishReason = null;
     let sawAnyChunk = false;
@@ -175,6 +176,8 @@ class LLMStreamClient {
           throw new Error(`Provider stream error: ${parsed.error.message || JSON.stringify(parsed.error)}`);
         }
 
+        // A final usage-only chunk has an empty choices array.
+        if (parsed.usage) usage = parsed.usage;
         const choice = parsed.choices?.[0];
         if (!choice) return;
         sawAnyChunk = true;
@@ -225,7 +228,7 @@ class LLMStreamClient {
       message.tool_calls = [...toolCalls.entries()].sort((a, b) => a[0] - b[0]).map(([, call]) => call);
     }
 
-    return { choices: [{ message, finish_reason: finishReason }] };
+    return { choices: [{ message, finish_reason: finishReason }], ...(usage && { usage }) };
   }
 
   /**

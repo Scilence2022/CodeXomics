@@ -1343,3 +1343,23 @@ describe('workspace-chat.html end-to-end renderer boot', () => {
     dom.window.close();
   });
 });
+
+it('lists embedded genome windows in current tab order after a reorder', async () => {
+  const { registerWindowsIpcHandlers } = require('../../src/main/ipc-windows.js');
+  const handlers = {};
+  const ipcMain = { handle: (key, handler) => { handlers[key] = handler; }, on: vi.fn() };
+  const windowRegistry = new Map(['other', 'old', 'new'].map(id => [id, { window: fakeWindow() }]));
+  const workspace = { viewIds: ['old', 'new'] };
+  const lookup = vi.spyOn(workspaceHostManager, 'getWorkspaceForWindowId').mockImplementation(id =>
+    id === 'old' ? workspace : null
+  );
+  try {
+    registerWindowsIpcHandlers({ ipcMain, windowRegistry });
+    const list = () => handlers['list-genome-windows']({ sender: windowRegistry.get('old').window.webContents });
+    expect((await list()).map(tab => tab.windowId)).toEqual(['old', 'new', 'other']);
+    workspace.viewIds.reverse();
+    expect((await list()).map(tab => tab.windowId)).toEqual(['new', 'old', 'other']);
+  } finally {
+    lookup.mockRestore();
+  }
+});

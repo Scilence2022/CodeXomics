@@ -926,6 +926,25 @@ describe('ChatManager bounded model-turn recovery', () => {
     expect(manager.verbToolMatcher('export')('exported_helper')).toBe(false);
   });
 
+  it('credits a complete batch read once and rejects partial or unrelated batches', () => {
+    const manager = Object.create(ChatManager.prototype);
+    const message = 'Across all genome tabs in scope, get genome information in parallel using one read-only batch call.';
+    const check = (tool, overrides = {}) => {
+      const state = manager.createToolExecutionState(message);
+      const call = { tool_name: 'run_on_tabs', parameters: { tool } };
+      call.executionId = manager.recordToolExecutionState(state, call, 'queued').id;
+      const result = { success: true, tool, tabCount: 2, succeeded: 2, failed: 0, ...overrides };
+      manager.markToolExecutionResults(state, [call], [{ tool: 'run_on_tabs', parameters: call.parameters, success: true, result }], 1);
+      return manager.hasSuccessfulExecutionForRequest(state);
+    };
+    expect(check('get_genome_info')).toBe(true);
+    expect(check('get_genome_info', { failed: 1, succeeded: 1 })).toBe(false);
+    expect(check('get_genome_info', { tabCount: 0, succeeded: 0 })).toBe(false);
+    expect(check('get_genome_info', { tool: 'list_views' })).toBe(false);
+    expect(check('compute_gc')).toBe(false);
+    expect(check('list_views')).toBe(false);
+  });
+
   it('recognizes two named views and a complete capture with a floating window', () => {
     const manager = Object.create(ChatManager.prototype);
     expect(

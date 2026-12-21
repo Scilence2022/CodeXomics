@@ -1,4 +1,6 @@
 /* eslint-disable no-new-func */
+import StrictAutomaticEvaluator from '../../src/renderer/modules/benchmark-suites/StrictAutomaticEvaluator.js';
+import ChatWindowCommands from '../../src/renderer/modules/chat/services/ChatWindowCommands.js';
 import ToolResult from '../../src/shared/tool-result.js';
 import { describe, it, expect, beforeAll, vi } from 'vitest';
 import fs from 'fs';
@@ -44,6 +46,60 @@ describe('AutomaticSimpleSuite', () => {
   beforeAll(() => {
     AutomaticSimpleSuiteClass = loadAutomaticSimpleSuite();
     suite = new AutomaticSimpleSuiteClass();
+  });
+
+  it('reveals an already displayed section and accepts only an explicit expand followup', async () => {
+    const uiManager = { showPanel: vi.fn(), closePanel: vi.fn() };
+    const panel = document.createElement('section');
+    panel.id = 'tracksSection';
+    document.body.append(panel);
+    const test = suite.getTests().find(item => item.id === 'ui_control_auto_05');
+    const parameters = test.expectedResult.parameters;
+    try {
+      await ChatWindowCommands.toggleSidebarPanel({ app: { uiManager } }, parameters);
+      expect(uiManager.showPanel).toHaveBeenCalledWith(panel.id);
+    } finally {
+      panel.remove();
+    }
+    const evaluator = new StrictAutomaticEvaluator({ assessmentMode: 'execution', validateToolCall: () => ({ valid: true }) });
+    const run = action => {
+      const calls = [{ tool_name: 'toggle_sidebar_panel', parameters, call_id: 'one' }];
+      if (action) calls.push({ tool_name: 'toggle_sidebar', parameters: { action }, call_id: 'two' });
+      return evaluator.evaluate(test, {
+        actualResult: { nativeFunctionCalls: calls },
+        llmInteractionData: { response: { toolExecutions: calls.map(call => ({ ...call, success: true })) } },
+      });
+    };
+    expect(run().success).toBe(true);
+    expect(run('expand').success).toBe(true);
+    expect(run('collapse').success).toBe(false);
+  });
+
+  it('restores the original sidebar and section after the tracks benchmark', async () => {
+    const sidebar = document.createElement('aside');
+    sidebar.id = 'sidebar';
+    sidebar.className = 'collapsed';
+    sidebar.innerHTML = '<section id="tracksSection" class="section-collapsed" style="display:none"></section>';
+    document.body.append(sidebar);
+    const uiManager = {
+      getActiveSidebarView: () => 'inspect',
+      setActiveSidebarView: vi.fn(),
+      toggleSidebarSectionCollapsed: vi.fn(),
+    };
+    const chatManager = { app: { uiManager }, toggleSidebar: vi.fn(), toggleSidebarPanel: vi.fn() };
+    const cleanup = [];
+    try {
+      const test = suite.getTests().find(item => item.id === 'ui_control_auto_05');
+      await test.setup({ chatManager, deferCleanup: fn => cleanup.push(fn) });
+      sidebar.firstChild.classList.remove('section-collapsed');
+      for (const restore of cleanup.reverse()) await restore();
+      expect(chatManager.toggleSidebarPanel).toHaveBeenCalledWith({ panel_name: 'tracks', action: 'hide' });
+      expect(chatManager.toggleSidebar).toHaveBeenCalledWith({ action: 'collapse' });
+      expect(uiManager.setActiveSidebarView).toHaveBeenCalledWith('inspect');
+      expect(uiManager.toggleSidebarSectionCollapsed).toHaveBeenCalledWith('tracksSection');
+    } finally {
+      sidebar.remove();
+    }
   });
 
   it('prepares an isolated edit queue for individual runs and restores it after setup failure', async () => {

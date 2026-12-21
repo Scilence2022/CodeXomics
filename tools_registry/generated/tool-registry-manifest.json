@@ -1,8 +1,8 @@
 {
   "success": true,
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-21T05:35:23.611Z",
-  "registryHash": "fb4474af6e7a6049d1299346f5c19b7678715165b1e762d60710893a71b94942",
+  "generatedAt": "2026-12-21T08:44:18.522Z",
+  "registryHash": "f8be49a9d72939d8ec6bd78b75113b45bc2690ccdb4a2a97e06fa0fc35c3f716",
   "roots": {
     "appRegistry": "app://tools_registry",
     "userRegistry": null
@@ -28585,7 +28585,7 @@
     {
       "name": "toggle_sidebar_panel",
       "version": "1.0.0",
-      "description": "Show, hide, or toggle an individual panel in the genome browser Sidebar.",
+      "description": "Show, hide, or toggle an individual panel in the genome browser Sidebar. Show also reveals the panel and expands the Sidebar without a separate toggle_sidebar call.",
       "category": "system",
       "keywords": [
         "sidebar panel",
@@ -58144,7 +58144,7 @@
     "toggle_sidebar_panel": {
       "name": "toggle_sidebar_panel",
       "version": "1.0.0",
-      "description": "Show, hide, or toggle an individual panel in the genome browser Sidebar.",
+      "description": "Show, hide, or toggle an individual panel in the genome browser Sidebar. Show also reveals the panel and expands the Sidebar without a separate toggle_sidebar call.",
       "category": "system",
       "keywords": [
         "sidebar panel",
