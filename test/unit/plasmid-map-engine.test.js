@@ -487,7 +487,25 @@ describe('PlasmidMapEngine', () => {
     expect(fallback.laneMap.get(2).outerR).toBeLessThan(138);
   });
 
-  it('packs dense restriction enzyme and feature clusters with zero leader crossings and zero ring penetrations across rotations', () => {
+  it('follows an arc by default and aligns enzyme labels on each side in vertical mode', () => {
+    const items = [-1, 0, 0.65, 2, 3, 4].map(angle => ({ kind: 'enzyme', angle, anchorR: 185 }));
+    const arc = PlasmidMapEngine.computeRadialLabels(items);
+    const columns = PlasmidMapEngine.computeRadialLabels(items, { enzymeLabelLayout: 'vertical' });
+    expect(columns.map(p => p.y)).toEqual(arc.map(p => p.y));
+    for (const side of ['left', 'right']) {
+      const curved = arc.filter(p => p.side === side);
+      const aligned = columns.filter(p => p.side === side);
+      expect(new Set(curved.map(p => p.textX)).size).toBe(3);
+      expect(new Set(aligned.map(p => p.textX)).size).toBe(1);
+      for (const label of [...curved, ...aligned]) {
+        const [x, y] = label.points.split(' ').at(-1).split(',').map(Number);
+        expect(x).toBeCloseTo(label.textX + (side === 'left' ? 3 : -3), 1);
+        expect(y).toBeCloseTo(label.y, 1);
+      }
+    }
+  });
+
+  it.each(['arc', 'vertical'])('keeps dense %s leaders clear across rotations', enzymeLabelLayout => {
     const length = 4361;
     const cx = 320;
     const cy = 230;
@@ -558,6 +576,7 @@ describe('PlasmidMapEngine', () => {
 
     for (const rot of [354, 0, 45, 90, 180, 270]) {
       const placed = PlasmidMapEngine.computeRadialLabels(buildItems(rot), {
+        enzymeLabelLayout,
         cx,
         cy,
         labelRadius: 210,
