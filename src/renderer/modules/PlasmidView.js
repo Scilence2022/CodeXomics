@@ -1501,20 +1501,7 @@ class PlasmidView {
     this.renderEnzymeCutChoices();
     if (save) {
       this.browser.configManager?.set('plasmidEnzymePrefs', next);
-      this._syncSharedEnzymeConfig({
-        source: 'plasmid-prefs',
-        minRecognitionLength: next.minRecognitionLength,
-        hideDegenerate: next.hideDegenerate,
-        preferredSuppliers: next.preferredSuppliers,
-      });
     }
-  }
-
-  _syncSharedEnzymeConfig(patch) {
-    const Overlay =
-      (typeof window !== 'undefined' && window.GeneRestrictionOverlay) ||
-      (typeof require === 'function' ? require('./tracks/GeneRestrictionOverlay') : null);
-    Overlay?.syncSharedEnzymeConfig?.(this, patch);
   }
 
   _supplierCodeToSetId(code) {
@@ -1789,7 +1776,7 @@ class PlasmidView {
     container.replaceChildren(frag);
   }
 
-  setEnzymeSet(setId, { reveal = false, cutFilter = null, markUserSelection = true, skipSharedSync = false } = {}) {
+  setEnzymeSet(setId, { reveal = false, cutFilter = null, markUserSelection = true } = {}) {
     const isDynamicSupplier = typeof setId === 'string' && setId.startsWith('supplier:');
     const item = this._getEnzymeMenuGroups()
       .flat()
@@ -1821,13 +1808,6 @@ class PlasmidView {
       this.renderMapLayers();
     }
     this.renderEnzymeCutChoices();
-    if (markUserSelection && !skipSharedSync) {
-      this._syncSharedEnzymeConfig({
-        source: 'plasmid',
-        enzymeSet: setId,
-        ...(setId === 'custom' ? { customEnzymes: Array.from(this.customEnzymeNames) } : {}),
-      });
-    }
   }
 
   setEnzymeCutFilter(value, { reveal = false } = {}) {
@@ -2227,6 +2207,60 @@ class PlasmidView {
     label.append(content);
     group.append(path, label);
     return group;
+  }
+
+  _selectMapEnzymes(maxMapEnzymes) {
+    const pinned = [];
+    const rest = [];
+    for (const entry of this.enzymes) {
+      if (this.digestEnzymeNames.has(entry.name) || this.selectedEnzymeName === entry.name) {
+        pinned.push(entry);
+      } else {
+        rest.push(entry);
+      }
+    }
+    pinned.sort((a, b) => {
+      const aDigest = this.digestEnzymeNames.has(a.name) ? 1 : 0;
+      const bDigest = this.digestEnzymeNames.has(b.name) ? 1 : 0;
+      if (aDigest !== bDigest) return bDigest - aDigest;
+      const aSel = this.selectedEnzymeName === a.name ? 1 : 0;
+      const bSel = this.selectedEnzymeName === b.name ? 1 : 0;
+      if (aSel !== bSel) return bSel - aSel;
+      return a.cuts - b.cuts;
+    });
+
+    if (!(maxMapEnzymes > 0) || this.enzymes.length <= maxMapEnzymes) {
+      return [...pinned, ...rest];
+    }
+
+    const remainingSlots = Math.max(0, maxMapEnzymes - pinned.length);
+    if (remainingSlots === 0) return pinned.slice(0, maxMapEnzymes);
+
+    const uniques = [];
+    const multiCutters = [];
+    for (const entry of rest) {
+      if (entry.cuts === 1) uniques.push(entry);
+      else multiCutters.push(entry);
+    }
+
+    // When the active enzyme set includes both unique and multi-cutters (e.g. Unique & Dual,
+    // All Commercial, 6+ Cutters), reserve slots for multi-cutters so unique cutters do not
+    // monopolize the map cap and hide the effect of switching enzyme sets.
+    if (uniques.length > 0 && multiCutters.length > 0) {
+      const multiQuota = Math.min(multiCutters.length, Math.max(1, Math.floor(remainingSlots * 0.4)));
+      const uniqueQuota = Math.min(uniques.length, remainingSlots - multiQuota);
+      const extraMulti = Math.min(
+        multiCutters.length - multiQuota,
+        remainingSlots - uniqueQuota - multiQuota
+      );
+      return [
+        ...pinned,
+        ...uniques.slice(0, uniqueQuota),
+        ...multiCutters.slice(0, multiQuota + extraMulti),
+      ];
+    }
+
+    return [...pinned, ...rest.slice(0, remainingSlots)];
   }
 
   renderMapLayers() {
@@ -2782,6 +2816,7 @@ class PlasmidView {
 
     // 7. Restriction enzyme cut ticks & callout candidates
     const enzymeTickNodes = new Map();
+    let shownMapEnzymeCount = 0;
     if (el.plasmidMapEnzymes) {
       el.plasmidMapEnzymes.replaceChildren();
       if (this.showEnzymes && this.enzymes.length) {
@@ -2790,18 +2825,9 @@ class PlasmidView {
         const tickInnerR = enzymeBand.innerR;
         const tickOuterR = enzymeBand.outerR;
         const drawStems = tickInnerR > backboneR + 4;
-        // Prioritize enzymes selected for digest + unique cutters + top visible enzymes
         const maxMapEnzymes = this.enzymePrefs?.maxMapEnzymes ?? 24;
-        const sortedEnzymes = [...this.enzymes].sort((a, b) => {
-          const aDigest = this.digestEnzymeNames.has(a.name) ? 1 : 0;
-          const bDigest = this.digestEnzymeNames.has(b.name) ? 1 : 0;
-          if (aDigest !== bDigest) return bDigest - aDigest;
-          const aSel = this.selectedEnzymeName === a.name ? 1 : 0;
-          const bSel = this.selectedEnzymeName === b.name ? 1 : 0;
-          if (aSel !== bSel) return bSel - aSel;
-          return a.cuts - b.cuts;
-        });
-        const mapEnzymes = maxMapEnzymes > 0 ? sortedEnzymes.slice(0, maxMapEnzymes) : sortedEnzymes;
+        const mapEnzymes = this._selectMapEnzymes(maxMapEnzymes);
+        shownMapEnzymeCount = mapEnzymes.length;
 
         for (const entry of mapEnzymes) {
           const isDigest = this.digestEnzymeNames.has(entry.name);
@@ -2908,13 +2934,31 @@ class PlasmidView {
             }
           }
         }
+        const enzymesTruncated =
+          this.showEnzymes && shownMapEnzymeCount > 0 && shownMapEnzymeCount < this.enzymes.length;
         if (el.plasmidLabelCount && (placed.length < effectiveCandidates.length || namesLayout.dropped.length)) {
           el.plasmidLabelCount.hidden = false;
+          el.plasmidLabelCount.textContent = enzymesTruncated
+            ? this._t(
+                'Showing {{shown}} of {{total}} labels ({{shownEnzymes}} of {{totalEnzymes}} enzymes on map).',
+                {
+                  shown: placed.length + namesLayout.placed.length,
+                  total: effectiveCandidates.length + nameCandidates.length,
+                  shownEnzymes: shownMapEnzymeCount,
+                  totalEnzymes: this.enzymes.length,
+                }
+              )
+            : this._t('Showing {{shown}} of {{total}} labels. Search to prioritize matches.', {
+                shown: placed.length + namesLayout.placed.length,
+                total: effectiveCandidates.length + nameCandidates.length,
+              });
+        } else if (el.plasmidLabelCount && enzymesTruncated) {
+          el.plasmidLabelCount.hidden = false;
           el.plasmidLabelCount.textContent = this._t(
-            'Showing {{shown}} of {{total}} labels. Search to prioritize matches.',
+            'Showing {{shown}} of {{total}} enzymes on map (change limit in Enzymes Preferences).',
             {
-              shown: placed.length + namesLayout.placed.length,
-              total: effectiveCandidates.length + nameCandidates.length,
+              shown: shownMapEnzymeCount,
+              total: this.enzymes.length,
             }
           );
         }
@@ -3025,6 +3069,20 @@ class PlasmidView {
           labelFrag.append(g);
         }
         el.plasmidMapLabels.append(labelFrag);
+      } else if (
+        el.plasmidLabelCount &&
+        this.showEnzymes &&
+        shownMapEnzymeCount > 0 &&
+        shownMapEnzymeCount < this.enzymes.length
+      ) {
+        el.plasmidLabelCount.hidden = false;
+        el.plasmidLabelCount.textContent = this._t(
+          'Showing {{shown}} of {{total}} enzymes on map (change limit in Enzymes Preferences).',
+          {
+            shown: shownMapEnzymeCount,
+            total: this.enzymes.length,
+          }
+        );
       }
     }
 
@@ -3747,7 +3805,14 @@ class PlasmidView {
 
     this._syncEnzymeSelectionUI();
     if (status) {
-      status.textContent = this._t('{{count}} enzymes match', { count: this.enzymes.length });
+      const maxMapEnzymes = this.enzymePrefs?.maxMapEnzymes ?? 24;
+      status.textContent =
+        maxMapEnzymes > 0 && this.enzymes.length > maxMapEnzymes
+          ? this._t('{{count}} enzymes match ({{shown}} shown on map)', {
+              count: this.enzymes.length,
+              shown: maxMapEnzymes,
+            })
+          : this._t('{{count}} enzymes match', { count: this.enzymes.length });
     }
     if (!list) return;
 

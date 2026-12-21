@@ -207,21 +207,6 @@ class TrackSettingsDialog {
 
     trackRenderer.saveTrackSettings(trackType, settings, fileId);
 
-    if ((trackType === 'genes' || trackType === 'sequence') && !fileId) {
-      const Overlay =
-        (typeof window !== 'undefined' && window.GeneRestrictionOverlay) ||
-        (typeof require === 'function' ? require('./GeneRestrictionOverlay') : null);
-      Overlay?.syncSharedEnzymeConfig?.(trackRenderer, {
-        source: trackType,
-        ...(settings.restrictionEnzymeSet !== undefined ? { enzymeSet: settings.restrictionEnzymeSet } : {}),
-        ...(settings.restrictionMinLength !== undefined ? { minRecognitionLength: settings.restrictionMinLength } : {}),
-        ...(settings.restrictionHideDegenerate !== undefined
-          ? { hideDegenerate: settings.restrictionHideDegenerate }
-          : {}),
-        ...(settings.restrictionMaxWindowBp !== undefined ? { maxWindowBp: settings.restrictionMaxWindowBp } : {}),
-      });
-    }
-
     // Apply settings immediately
     trackRenderer.applySettingsToTrack(trackType, settings, fileId);
 
