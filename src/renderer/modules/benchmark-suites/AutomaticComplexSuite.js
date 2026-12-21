@@ -1542,6 +1542,8 @@ class AutomaticComplexSuite extends BenchmarkEvaluatorBase {
         expectedResult: {
           tool_sequence: ['list_action_topics', 'open_action_topic', 'list_action_reports'],
           requireToolOrder: true,
+          // Both operations need the discovered topic id, but listing reports does not require an open pane.
+          orderInsensitiveTools: ['open_action_topic', 'list_action_reports'],
           verifyResultReferences: true,
           parameters: [
             { query: 'PCR and Mutagenesis Tutorial Video' },
