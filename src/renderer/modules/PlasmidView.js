@@ -381,7 +381,7 @@ class PlasmidView {
     el.plasmidSelectionOverlay?.setAttribute('data-selection-style', this.selectionStyle);
     display.labelStyle = ['track', 'callout'].includes(settings?.labelStyle) ? settings.labelStyle : 'inline';
     this.labelStyle = display.labelStyle;
-    display.enzymeLabelLayout = settings?.enzymeLabelLayout === 'vertical' ? 'vertical' : 'arc';
+    display.enzymeLabelLayout = this.engine.normalizeEnzymeLabelLayout(settings?.enzymeLabelLayout);
     if (el.plasmidEnzymeLabelLayout) el.plasmidEnzymeLabelLayout.value = display.enzymeLabelLayout;
     display.featureLayout = this.engine.normalizeFeatureLayout(settings?.featureLayout);
     this.featureLayout = display.featureLayout;
@@ -2849,6 +2849,7 @@ class PlasmidView {
                 kind: 'enzyme',
                 enzymeName: entry.name,
                 siteIndex,
+                cutPos: site.cutPos,
                 isUnique: entry.isUnique,
                 isDigest,
                 selected: isSelected,
@@ -2870,8 +2871,12 @@ class PlasmidView {
       el.plasmidMapLabels.replaceChildren();
       if (el.plasmidLabelCount) el.plasmidLabelCount.hidden = true;
       if (labelCandidates.length || namesLayout.dropped.length) {
+        const isRadialLayout = this.displaySettings.enzymeLabelLayout === 'radial';
+        const effectiveCandidates = isRadialLayout
+          ? this.engine.groupColocatedEnzymeCandidates(labelCandidates)
+          : labelCandidates;
         const labelRadius = Math.max(cursor + 4, 170);
-        const placed = this.engine.computeRadialLabels(labelCandidates, {
+        const placed = this.engine.computeRadialLabels(effectiveCandidates, {
           cx,
           cy,
           labelRadius,
@@ -2885,9 +2890,17 @@ class PlasmidView {
           rightEdge: 632,
         });
         if (this.showEnzymeLabels && enzymeTickNodes.size) {
-          const labeledEnzymes = new Set(
-            placed.filter(item => item.kind === 'enzyme').map(item => `${item.enzymeName}:${item.siteIndex}`)
-          );
+          const labeledEnzymes = new Set();
+          for (const item of placed) {
+            if (item.kind !== 'enzyme') continue;
+            if (Array.isArray(item.members) && item.members.length) {
+              for (const member of item.members) {
+                labeledEnzymes.add(`${member.enzymeName}:${member.siteIndex}`);
+              }
+            } else {
+              labeledEnzymes.add(`${item.enzymeName}:${item.siteIndex}`);
+            }
+          }
           for (const [key, nodes] of enzymeTickNodes.entries()) {
             if (!labeledEnzymes.has(key)) {
               nodes.tick.classList.add('is-unlabeled');
@@ -2895,13 +2908,13 @@ class PlasmidView {
             }
           }
         }
-        if (el.plasmidLabelCount && (placed.length < labelCandidates.length || namesLayout.dropped.length)) {
+        if (el.plasmidLabelCount && (placed.length < effectiveCandidates.length || namesLayout.dropped.length)) {
           el.plasmidLabelCount.hidden = false;
           el.plasmidLabelCount.textContent = this._t(
             'Showing {{shown}} of {{total}} labels. Search to prioritize matches.',
             {
               shown: placed.length + namesLayout.placed.length,
-              total: labelCandidates.length + nameCandidates.length,
+              total: effectiveCandidates.length + nameCandidates.length,
             }
           );
         }
@@ -2916,6 +2929,41 @@ class PlasmidView {
           }
           return rawText.slice(0, Math.max(3, lo)) + '…';
         };
+        const appendRadialEnzymeSpans = (textEl, item, maxPx, fontSize) => {
+          const isRight = item.textAnchor === 'start';
+          const posStr = item.posText || '';
+          const fullFits = this.engine.estimateTextWidth(item.text, fontSize) <= maxPx;
+          if (!fullFits) {
+            textEl.textContent = fitLabelText(item.text, maxPx, fontSize);
+            return;
+          }
+          const makeSpan = (cls, content) => {
+            const span = this.root.createElementNS(ns, 'tspan');
+            span.setAttribute('class', cls);
+            span.textContent = content;
+            return span;
+          };
+          const appendMembers = () => {
+            item.members.forEach((member, idx) => {
+              if (idx > 0) textEl.append(makeSpan('plasmid-callout-sep', ' - '));
+              const cls = ['plasmid-callout-enzyme-name'];
+              if (member.isUnique) cls.push('is-unique');
+              if (member.isDigest) cls.push('is-digest');
+              if (member.selected) cls.push('is-selected');
+              const span = makeSpan(cls.join(' '), member.enzymeName);
+              span.dataset.enzyme = member.enzymeName;
+              span.dataset.siteIndex = String(member.siteIndex);
+              textEl.append(span);
+            });
+          };
+          if (isRight) {
+            appendMembers();
+            if (posStr) textEl.append(makeSpan('plasmid-callout-pos', ` ${posStr}`));
+          } else {
+            if (posStr) textEl.append(makeSpan('plasmid-callout-pos', `${posStr} `));
+            appendMembers();
+          }
+        };
         const labelFrag = this.root.createDocumentFragment();
         for (const item of placed) {
           const g = this.root.createElementNS(ns, 'g');
@@ -2925,6 +2973,7 @@ class PlasmidView {
           if (item.isUnique) classes.push('is-unique');
           if (item.isDigest) classes.push('is-digest');
           if (item.selected) classes.push('is-selected');
+          if (isRadialLayout) classes.push('is-radial');
           g.setAttribute('class', classes.join(' '));
           if (item.kind === 'feature') {
             this.figure.position(item, this.features[item.featureIndex]);
@@ -2942,6 +2991,7 @@ class PlasmidView {
           if (item.kind === 'enzyme') lineClasses.push('is-enzyme');
           if (item.isUnique) lineClasses.push('is-unique');
           if (item.selected) lineClasses.push('is-selected');
+          if (isRadialLayout) lineClasses.push('is-radial');
           poly.setAttribute('class', lineClasses.join(' '));
           poly.setAttribute('points', item.points);
           if (item.color) {
@@ -2955,6 +3005,7 @@ class PlasmidView {
           if (item.isUnique) textClasses.push('is-unique');
           if (item.isDigest) textClasses.push('is-digest');
           if (item.selected) textClasses.push('is-selected');
+          if (isRadialLayout) textClasses.push('is-radial');
           text.setAttribute('class', textClasses.join(' '));
           text.setAttribute('x', this.engine.formatCoord(item.textX));
           text.setAttribute('y', this.engine.formatCoord(item.y));
@@ -2963,7 +3014,11 @@ class PlasmidView {
           text.style.fontSize = Font + 'px';
           text.style.fontFamily = this.figure.family;
           const space = item.textAnchor === 'start' ? 634 - item.textX : item.textX - 6;
-          text.textContent = fitLabelText(item.text, Math.max(24, space), Number(Font));
+          if (isRadialLayout && item.kind === 'enzyme' && Array.isArray(item.members) && item.members.length) {
+            appendRadialEnzymeSpans(text, item, Math.max(24, space), Number(Font));
+          } else {
+            text.textContent = fitLabelText(item.text, Math.max(24, space), Number(Font));
+          }
           g.setAttribute('aria-label', item.fullText || item.text);
 
           g.append(poly, text);

@@ -966,6 +966,11 @@
   opacity: 0.65;
 }
 
+.plasmid-leader-line.is-radial {
+  stroke-width: 0.85;
+  opacity: 0.6;
+}
+
 .plasmid-callout:hover .plasmid-leader-line,
 .plasmid-callout.is-selected .plasmid-leader-line {
   stroke-width: 1.6;
@@ -981,6 +986,28 @@
 .plasmid-callout-text.is-enzyme {
   font-size: 9.2px;
   fill: var(--plasmid-enzyme);
+}
+
+.plasmid-callout-enzyme-name {
+  font-weight: 700;
+}
+
+.plasmid-callout-enzyme-name.is-unique {
+  fill: var(--plasmid-enzyme-unique);
+}
+
+.plasmid-callout-enzyme-name.is-digest {
+  fill: var(--plasmid-digest);
+}
+
+.plasmid-callout-pos {
+  font-weight: 400;
+  opacity: 0.78;
+}
+
+.plasmid-callout-sep {
+  font-weight: 400;
+  opacity: 0.65;
 }
 
 .plasmid-callout-text.is-primer {
