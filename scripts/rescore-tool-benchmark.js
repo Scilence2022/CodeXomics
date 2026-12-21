@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const {
   failEvaluation,
+  getReportSuiteVersion,
   getReportHarnessMode,
   verifyPromptHash,
   loadAutomaticTests,
@@ -108,6 +109,7 @@ function main() {
     validateToolCall: (name, parameters) => adapter.validateToolCall(name, parameters),
   });
 
+  const suiteVersion = getReportSuiteVersion(source.records, source.summary?.suite_version);
   const harnessMode = getReportHarnessMode(source.records, source.summary?.harness_mode);
   const retired = source.records.filter(record => isRetiredAutomaticTest(record.suite_id, record.test_id));
   const records = source.records
@@ -130,6 +132,7 @@ function main() {
       }
       return {
         test_id: record.test_id,
+        suite_version: suiteVersion,
         harness_mode: harnessMode,
         api_error: record.api_error,
         truncated_turns: record.truncated_turns,
@@ -157,6 +160,7 @@ function main() {
     summary: {
       schema_version: '2.0',
       scorer: StrictAutomaticEvaluator.scoringMode,
+      suite_version: suiteVersion,
       harness_mode: harnessMode,
       assessment_tier: 'native-function-contract',
       source_report: path.relative(REPO_ROOT, options.input),
@@ -167,7 +171,7 @@ function main() {
       model: source.summary?.model || null,
       source_started_at: source.summary?.started_at || null,
       rescored_at: new Date().toISOString(),
-      benchmark_scope: BENCHMARK_SCOPE,
+      benchmark_scope: source.summary?.benchmark_scope ?? (suiteVersion === 2 ? BENCHMARK_SCOPE : null),
       source_record_count: records.length,
       retired_tests: retired.map(record => `${record.suite_id}/${record.test_id}`),
       missing_tests: missingTests,

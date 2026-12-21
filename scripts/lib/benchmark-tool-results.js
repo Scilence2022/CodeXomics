@@ -16,7 +16,8 @@ function createBenchmarkFixtureState(test = {}) {
     workspace: test.category === 'workspace_display_management',
     tabs: [
       { windowId: 'original', genomeName: test.complexity === 'simple' ? 'benchmark-circle.gbk' : 'ECOLI.gbk' },
-      ...(test.id === 'workspace_auto_complex_02' ? [{ windowId: 'reference', genomeName: null }] : []),
+      ...(test.id === 'workspace_auto_05' ? [{ windowId: 'second', genomeName: 'benchmark-circle.gbk' }] : []),
+      ...(test.expectedResult?.tool_sequence?.includes('reorder_genome_tabs') ? [{ windowId: 'reference', genomeName: null }] : []),
     ],
     displayMode: test.id === 'workspace_auto_03' ? 'plasmid' : 'genome',
     views: closeView ? ['original', 'temporary'] : ['original'],
@@ -113,6 +114,17 @@ async function executeBenchmarkFixture(toolName, parameters, state) {
         const windowId = 'temporary-' + state.tabs.length;
         state.tabs.push({ windowId, genomeName: 'benchmark-circle.gbk' });
         return { success: true, action: 'loaded', windowId, filePath: parameters.filePath };
+      }
+      case 'run_on_tabs': {
+        const ids = parameters.windowIds ?? state.tabs.map(item => item.windowId);
+        if (parameters.tool !== 'get_genome_info' || !Array.isArray(ids) || ids.length !== 2 ||
+            state.tabs.length !== 2 || !state.tabs.every(item => ids.includes(item.windowId))) {
+          return { success: false, error: 'Expected a genome information query on both temporary tabs' };
+        }
+        const results = state.tabs.map(item => ({
+          ...item, success: true, result: { success: true, genomeName: item.genomeName },
+        }));
+        return { success: true, tool: parameters.tool, tabCount: results.length, succeeded: results.length, failed: 0, results };
       }
       case 'list_genome_tabs':
         return { success: true, tabCount: state.tabs.length, tabs: [...state.tabs] };

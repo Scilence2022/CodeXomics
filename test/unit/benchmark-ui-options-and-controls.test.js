@@ -280,46 +280,6 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
     expect(fallbackSpy).not.toHaveBeenCalled();
   });
 
-  it('supports every auto-computed manual score without NaN and handles Fail/Skip/Cancel cleanly', async () => {
-    const testData = {
-      testId: 'manual_01',
-      testName: 'Verify <script>alert(1)</script>',
-      category: 'ui',
-      complexity: 'simple',
-      instruction: 'Check <b>bold</b> tag escaping',
-      maxScore: 5,
-      manualVerification: '1) Item one 2) Item two 3) Item three 4) Item four',
-    };
-
-    const pending = ui.handleManualTest(testData);
-
-    // Check 3 out of 4 items => score 3, plus 4 items => score 5 (and 4 is selectable too)
-    const checkboxes = document.querySelectorAll('#manual-test-manual_01 input[type="checkbox"]');
-    expect(checkboxes).toHaveLength(4);
-    expect(document.querySelector('#manual-test-manual_01 script')).toBeNull();
-
-    // Simulate checklist auto-score of 4 (which used to fail against [5,3,2,1,0] select options)
-    ui.updateAutomaticScore('manual_01', 1, 1, 5);
-    checkboxes[0].checked = true;
-    checkboxes[1].checked = true;
-    checkboxes[2].checked = true;
-    ui.updateAutomaticScore('manual_01', 1, 1, 5);
-    expect(document.getElementById('manual-score-manual_01').value).toBe('3');
-
-    ui.completeManualTest('manual_01', 'skip');
-    const result = await pending;
-    expect(result.result).toBe('skip');
-    expect(result.manualScore).toBe(0);
-    expect(ui.manualTestLock).toBe(false);
-
-    // Verify cancelActiveManualTest unblocks a waiting dialog on Stop
-    const pending2 = ui.handleManualTest({ ...testData, testId: 'manual_02' });
-    expect(ui.manualTestLock).toBe(true);
-    ui.cancelActiveManualTest();
-    const cancelled = await pending2;
-    expect(cancelled.result).toBe('cancelled');
-    expect(ui.manualTestLock).toBe(false);
-  });
 
   it('resets progress counters on a second run and renders safe disk-load attributes', async () => {
     document.getElementById('completedTests').textContent = '9';
@@ -396,7 +356,7 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
   });
 });
 
-describe('LLMBenchmarkFramework execution controls, manual evaluation, and exports', () => {
+describe('LLMBenchmarkFramework execution controls, and exports', () => {
   it('enforces stopOnError across tests and suites and computes multi-suite overall progress', async () => {
     const framework = new window.LLMBenchmarkFramework(createMockChatManager());
     framework.testSuites.clear();
@@ -506,34 +466,6 @@ describe('LLMBenchmarkFramework execution controls, manual evaluation, and expor
     expect(Date.now() - start).toBeLessThan(1000);
   });
 
-  it('preserves manual_score and respects Pass/Fail/Skip in manual test evaluation', async () => {
-    const framework = new window.LLMBenchmarkFramework(createMockChatManager());
-    framework.displayEvaluationStart = vi.fn();
-    framework.displayEvaluationResult = vi.fn();
-
-    const manualTest = { id: 'm1', name: 'Manual 1', evaluation: 'manual', maxScore: 5 };
-
-    const passEval = await framework.evaluateTestResult(manualTest, {
-      actualResult: { tool_name: 'navigate', manual_result: 'pass', manual_score: 4, verification_completion: 0.8 },
-    });
-    expect(passEval.success).toBe(true);
-    expect(passEval.status).toBe('passed');
-    expect(passEval.score).toBe(4);
-
-    const failEval = await framework.evaluateTestResult(manualTest, {
-      actualResult: { tool_name: 'navigate', manual_result: 'fail', manual_score: 0, verification_completion: 0 },
-    });
-    expect(failEval.success).toBe(false);
-    expect(failEval.status).toBe('failed');
-    expect(failEval.score).toBe(0);
-
-    const skipEval = await framework.evaluateTestResult(manualTest, {
-      actualResult: { tool_name: 'navigate', manual_result: 'skip', manual_score: 0, verification_completion: 0 },
-    });
-    expect(skipEval.success).toBe(false);
-    expect(skipEval.status).toBe('skipped');
-  });
-
   it('exports JSON, CSV, and offline HTML reports without circular references or NaN', async () => {
     const framework = new window.LLMBenchmarkFramework(createMockChatManager());
     framework.testSuites.clear();
@@ -595,9 +527,9 @@ describe('LLMBenchmarkFramework execution controls, manual evaluation, and expor
     expect(htmlNoCharts).not.toContain('Suite Success Rate (%)');
   });
 
-  it('includes ManualComplexSuite in BenchmarkManager.loadTestSuites', () => {
+  it('excludes ManualComplexSuite in BenchmarkManager.loadTestSuites', () => {
     const src = fs.readFileSync(path.join(process.cwd(), 'src/renderer/modules/BenchmarkManager.js'), 'utf8');
-    expect(src).toContain("'ManualComplexSuite'");
+    expect(src).not.toContain("'ManualComplexSuite'");
   });
 
   it('syncs the Benchmark model selector bidirectionally with ChatBox settings and locks while running', async () => {
@@ -744,16 +676,15 @@ describe('BenchmarkManager startup lifecycle', () => {
     try {
       await import('../../src/renderer/modules/benchmark-suites/AutomaticSimpleSuite.js');
       await import('../../src/renderer/modules/benchmark-suites/AutomaticComplexSuite.js');
-      await import('../../src/renderer/modules/benchmark-suites/ManualSuite.js');
-      await import('../../src/renderer/modules/benchmark-suites/ManualComplexSuite.js');
       await import('../../src/renderer/modules/benchmark-suites/CollaborationSuite.js');
       const manager = new window.BenchmarkManager(null, createMockChatManager(), null);
       await manager.showBenchmarkInterface();
 
-      expect(manager.framework.testSuites.size).toBe(5);
+      expect([...manager.framework.testSuites.keys()]).toEqual(['automatic_simple', 'automatic_complex', 'collaboration']);
+      expect(document.querySelector('[id^="suite-manual"]')).toBeNull();
       const collaboration = document.getElementById('suite-collaboration');
       expect(collaboration.checked).toBe(false);
-      expect(document.getElementById('count-collaboration').textContent).toBe('(24 tests)');
+      expect(document.getElementById('count-collaboration').textContent).toBe('(28 tests)');
       collaboration.click();
       expect(manager.ui.getBenchmarkConfiguration().suites).toEqual(['collaboration']);
       document.getElementById('suite-automatic_simple').click();

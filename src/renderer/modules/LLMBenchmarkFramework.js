@@ -101,7 +101,7 @@ class LLMBenchmarkFramework {
    */
   initializeTestSuites() {
     // Check if all required test suite classes are available
-    const requiredClasses = ['AutomaticSimpleSuite', 'AutomaticComplexSuite', 'ManualSuite', 'ManualComplexSuite', 'CollaborationSuite'];
+    const requiredClasses = ['AutomaticSimpleSuite', 'AutomaticComplexSuite', 'CollaborationSuite'];
     const missingClasses = requiredClasses.filter(className => !window[className]);
 
     if (missingClasses.length > 0) {
@@ -110,8 +110,6 @@ class LLMBenchmarkFramework {
 
     this.registerTestSuite('automatic_simple', new AutomaticSimpleSuite());
     this.registerTestSuite('automatic_complex', new AutomaticComplexSuite());
-    this.registerTestSuite('manual_suite', new ManualSuite());
-    this.registerTestSuite('manual_complex', new ManualComplexSuite());
     this.registerTestSuite('collaboration', new CollaborationSuite());
 
     // Update suite names with actual test counts
@@ -176,6 +174,7 @@ class LLMBenchmarkFramework {
     }
     return {
       harness_mode: 'production-parity',
+      suite_version: 2,
       harness_assistance: {
         oracle_early_stop: false,
         expected_steps_disclosed: false,
@@ -200,6 +199,9 @@ class LLMBenchmarkFramework {
       throw new Error('Benchmark is already running');
     }
 
+    if (options.suites?.some(id => ['manual_suite', 'manual_complex'].includes(id))) {
+      throw new Error('Manual benchmark suites have been retired. Select automatic suites or collaboration.');
+    }
     if (options.suites?.includes('collaboration')) {
       if (options.suites.length !== 1) throw new Error('Run Multi-Agent Collaboration separately.');
       const reason = CollaborationSuite.unavailable(this.chatManager);
@@ -1274,13 +1276,8 @@ class LLMBenchmarkFramework {
         }
       };
 
-      // Execute the test with timeout (except for manual tests)
       let testResult;
-      if (test.evaluation === 'manual') {
-        console.log(`📋 Manual test detected, removing timeout limit: ${test.id}`);
-        // Manual tests don't have timeout - wait indefinitely for user input
-        testResult = await executeTestWithProgress();
-      } else {
+      {
         // Automated tests have timeout and honour user stop abort
         // A suspended renderer can resume with time still left on its
         // monotonic timer. Recheck wall time on wake and before scoring.
@@ -1662,14 +1659,6 @@ class LLMBenchmarkFramework {
     try {
       const workspace = await test.setup?.({ ...context, test });
       context.signal?.throwIfAborted();
-      if (test.evaluation === 'manual') {
-        const result = await this.executeManualTest(
-          workspace?.fixture ? { ...test, instruction: workspace.instruction } : test,
-          execution
-        );
-        await workspace?.fixture?.verify();
-        return result;
-      }
       if (workspace?.fixture && workspace.filePath && test.expectedResult?.parameters?.[0]?.filePath) {
         const [first, ...rest] = test.expectedResult.parameters;
         test = {
@@ -1698,7 +1687,7 @@ class LLMBenchmarkFramework {
       // Check for showFileDialog parameter and warn if found
       if (test.expectedResult && test.expectedResult.parameters && test.expectedResult.parameters.showFileDialog) {
         console.warn(
-          `⚠️ Test ${test.id} uses showFileDialog which requires user activation. Consider marking as manual test.`
+          `⚠️ Test ${test.id} uses showFileDialog which requires user activation. Use a fixture path for unattended execution.`
         );
       }
 
@@ -1800,200 +1789,6 @@ class LLMBenchmarkFramework {
     }
   }
 
-  /**
-   * Execute a manual test that requires user interaction
-   * CRITICAL FIX: First send instruction to LLM, then show manual dialog with actual LLM response
-   */
-  async executeManualTest(test, execution = null) {
-    console.log(`📋 Executing manual test: ${test.name}`);
-    console.log(`🚀 STEP 1: Sending instruction to LLM first...`);
-
-    const startTime = Date.now();
-    let llmResponse = null;
-    let llmInteractionData = null;
-
-    try {
-      // STEP 1: Send instruction to LLM first (like automatic tests)
-      const effectiveTimeout = this.useIndividualTimeouts ? test.timeout || this.testTimeout : this.testTimeout;
-      const instructionOptions = {
-        execution,
-        timeout: effectiveTimeout,
-        testInfo: {
-          id: test.id,
-          number: test.number || null,
-          name: test.name,
-          type: test.type,
-          expectedResult: test.expectedResult,
-          maxScore: test.maxScore,
-        },
-      };
-
-      console.log(`📤 Sending instruction to LLM: "${test.instruction}"`);
-      const llmInteractionResult = await this.sendTestInstruction(test.instruction, instructionOptions);
-
-      // Handle both old format (string) and new format (object with interactionData)
-      if (typeof llmInteractionResult === 'string') {
-        llmResponse = llmInteractionResult;
-      } else {
-        llmResponse = llmInteractionResult.response;
-        llmInteractionData = llmInteractionResult.interactionData;
-      }
-
-      console.log(`📥 LLM Response received:`, llmResponse);
-      console.log(`🚀 STEP 2: Showing manual dialog with LLM response for user evaluation...`);
-
-      // STEP 2: Prepare test data for manual dialog INCLUDING LLM response
-      const testData = {
-        testId: test.id,
-        testNumber: test.number || null,
-        testName: test.name,
-        category: test.category || 'manual',
-        complexity: test.complexity || 'simple',
-        instruction: test.instruction,
-        expectedResult: test.expectedResult,
-        maxScore: test.maxScore || 100,
-        manualVerification: test.manualVerification,
-        timeout: test.timeout || this.testTimeout,
-        // CRITICAL: Include actual LLM response for user evaluation
-        llmResponse: llmResponse,
-        llmInteractionData: llmInteractionData,
-      };
-
-      // Check if BenchmarkUI is available
-      if (!window.benchmarkUI || !window.benchmarkUI.handleManualTest) {
-        throw new Error('BenchmarkUI not available for manual test handling');
-      }
-
-      console.log(`📡 Requesting manual verification dialog with LLM response...`);
-
-      // STEP 3: Call BenchmarkUI's handleManualTest method and wait for user result
-      const manualResult = await window.benchmarkUI.handleManualTest(testData);
-
-      console.log(`✅ Manual test completed with LLM interaction:`, manualResult);
-
-      // Parse the actual LLM response to extract tool calls
-      let actualResult = null;
-      try {
-        actualResult = await this.parseTestResponse(llmResponse, test);
-      } catch (parseError) {
-        console.warn(`Failed to parse LLM response for manual test ${test.id}:`, parseError);
-        actualResult = {
-          tool_name: 'manual_test_response',
-          parameters: {},
-          rawResponse: llmResponse,
-        };
-      }
-
-      // STEP 4: Create comprehensive test result with both LLM and manual data.
-      // Always merge manual evaluation fields onto actualResult so parseTestResponse()
-      // output never shadows manual_score / manual_result during evaluation.
-      const baseActualResult =
-        actualResult && typeof actualResult === 'object'
-          ? actualResult
-          : {
-              tool_name: test.expectedResult?.tool_name || 'manual_verification',
-              parameters: test.expectedResult?.parameters || {},
-            };
-      const mergedActualResult = {
-        ...baseActualResult,
-        manual_result: manualResult.result,
-        manual_score: manualResult.manualScore,
-        verification_completion: manualResult.verificationCompletion,
-      };
-
-      const testResult = {
-        llmResponse: llmResponse,
-        actualResult: mergedActualResult,
-        metrics: {
-          responseTime: Date.now() - startTime,
-          manualScore: manualResult.manualScore,
-          verificationCompletion: manualResult.verificationCompletion,
-          completedVerifications: manualResult.completedVerifications,
-          totalVerifications: manualResult.totalVerifications,
-          // Include LLM metrics
-          llmResponseTime: llmInteractionData?.response?.responseTime || 0,
-          tokenUsage: llmInteractionData?.response?.tokenUsage || {},
-          confidence: llmInteractionData?.analysis?.confidence || null,
-          ambiguity: llmInteractionData?.analysis?.ambiguity || null,
-          contextRelevance: llmInteractionData?.analysis?.contextRelevance || null,
-        },
-        details: {
-          instruction: test.instruction,
-          manualResult: manualResult,
-          llmResponse: llmResponse,
-        },
-        // CRITICAL ENHANCEMENT: Include complete LLM interaction data for manual tests
-        llmInteractionData: llmInteractionData || {
-          request: {
-            instruction: test.instruction,
-            timestamp: new Date().toISOString(),
-            requestId: `manual_${test.id}_${Date.now()}`,
-            testContext: testData,
-          },
-          response: {
-            content: llmResponse,
-            responseTime: Date.now() - startTime,
-            timestamp: new Date().toISOString(),
-            manualInput: true,
-          },
-          analysis: {
-            isManual: true,
-            manualResult: manualResult.result,
-            manualScore: manualResult.manualScore,
-            verificationCompletion: manualResult.verificationCompletion,
-          },
-        },
-      };
-
-      return testResult;
-    } catch (error) {
-      console.error(`❌ Manual test failed for ${test.name}:`, error);
-
-      // Return error result
-      return {
-        llmResponse: llmResponse || `Manual test failed: ${error.message}`,
-        actualResult: {
-          tool_name: 'manual_test_error',
-          parameters: {},
-          error: error.message,
-        },
-        metrics: {
-          responseTime: Date.now() - startTime,
-          manualScore: 0,
-          verificationCompletion: 0,
-        },
-        details: {
-          instruction: test.instruction,
-          error: error.message,
-          llmResponse: llmResponse,
-        },
-        llmInteractionData: llmInteractionData || {
-          request: {
-            instruction: test.instruction,
-            timestamp: new Date().toISOString(),
-            requestId: `manual_error_${test.id}_${Date.now()}`,
-            testContext: {
-              testId: test.id,
-              testName: test.name,
-              instruction: test.instruction,
-            },
-          },
-          response: {
-            content: llmResponse || `Manual test error: ${error.message}`,
-            responseTime: Date.now() - startTime,
-            timestamp: new Date().toISOString(),
-            manualInput: false,
-            error: true,
-          },
-          analysis: {
-            isManual: true,
-            isError: true,
-            errorMessage: error.message,
-          },
-        },
-      };
-    }
-  }
 
   /**
    * Send test instruction to LLM using ChatManager's configuration and function tools
@@ -5170,55 +4965,10 @@ class LLMBenchmarkFramework {
       return evaluation;
     }
 
-    // CRITICAL FIX: For manual tests, honour the explicit Pass/Fail/Skip decision and score
-    if (test.evaluation === 'manual' && testResult.actualResult.manual_score !== undefined) {
-      const manualDecision = testResult.actualResult.manual_result;
-      const numericScore = Number(testResult.actualResult.manual_score);
-      const safeScore = Number.isFinite(numericScore) ? numericScore : 0;
-
-      console.log('📋 [Test Evaluation] Processing manual test:', {
-        decision: manualDecision,
-        score: safeScore,
-      });
-
-      evaluation.maxScore = test.maxScore || 5; // Ensure correct maxScore for manual tests
-      if (manualDecision === 'cancelled') {
-        evaluation.status = 'cancelled';
-        evaluation.score = 0;
-        evaluation.success = false;
-        evaluation.errors.push('Manual test cancelled by user');
-      } else if (manualDecision === 'skip') {
-        evaluation.status = 'skipped';
-        evaluation.score = 0;
-        evaluation.success = false;
-        evaluation.warnings.push('Manual test skipped by user');
-      } else if (manualDecision === 'fail') {
-        evaluation.status = 'failed';
-        evaluation.score = Math.min(Math.max(0, safeScore), evaluation.maxScore);
-        evaluation.success = false;
-      } else if (manualDecision === 'pass') {
-        evaluation.status = 'passed';
-        evaluation.score = Math.min(Math.max(0, safeScore), evaluation.maxScore);
-        evaluation.success = true;
-      } else {
-        evaluation.score = Math.min(Math.max(0, safeScore), evaluation.maxScore);
-        evaluation.success = evaluation.score >= Math.ceil(evaluation.maxScore * 0.6); // 60% threshold
-      }
-
-      // Add manual test specific information
-      if (testResult.actualResult.verification_completion !== undefined) {
-        const completionPercentage = (testResult.actualResult.verification_completion * 100).toFixed(1);
-        evaluation.warnings.push(`Manual verification completion: ${completionPercentage}%`);
-        console.log('📊 [Test Evaluation] Manual verification completion:', completionPercentage + '%');
-      }
-
-      this.displayEvaluationResult(test, evaluation, testResult);
-      return evaluation;
-    }
 
     // Automatic suites are scored only from calls captured during this test.
     // Prose mentions, debug logs, and tracker records from other tests are not
-    // admissible evidence. Manual suites retain their existing evaluators.
+    // admissible evidence.
     if (
       test.evaluation === 'automatic' &&
       ['simple', 'complex'].includes(test.complexity) &&
@@ -6218,14 +5968,6 @@ class LLMBenchmarkFramework {
       }
     }
 
-    // Cancel any open manual verification dialog so the runner does not deadlock
-    try {
-      if (typeof window !== 'undefined' && typeof window.benchmarkUI?.cancelActiveManualTest === 'function') {
-        window.benchmarkUI.cancelActiveManualTest();
-      }
-    } catch (_error) {
-      // ignore
-    }
 
     // Display stop message in ChatBox
     if (this.chatManager && typeof this.chatManager.updateThinkingMessage === 'function') {

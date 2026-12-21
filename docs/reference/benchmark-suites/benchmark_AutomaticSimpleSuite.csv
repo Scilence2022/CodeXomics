@@ -23,6 +23,11 @@ blast,127,blast_auto_03,Create BLAST Database Quick,Create both nucleotide and p
 blast,128,blast_auto_04,Online BLAST Search,Run a BLAST nucleotide search for sequence ATGAAAGCGCTGAAAGCGCTG against the nt database with max 5 targets.
 blast,129,blast_auto_05,BLAST Current Region,Run BLAST for the current genomic region from 100000 to 100400 against the nt database.
 blast,69,blast_auto_06,Detect the BLAST Query Type,"Before selecting a BLAST program, determine whether MKTAYIAKQRQISFVKSHF is a nucleotide or protein query."
+context,158,context_auto_01,Gene details,Get gene details for lacZ including coordinates and product.
+context,159,context_auto_02,Intergenic regions,Find intergenic regions at least 150 bp long.
+context,160,context_auto_03,Codon frequencies,Analyze codon usage for the sequence ATGGCTGCTTAA and include statistics.
+context,161,context_auto_04,Gene track settings,Get track settings for the genes track.
+context,162,context_auto_05,Current state in Chinese,请获取当前浏览器状态，包括当前位置。
 data_loading,3,load_auto_01,Load Genome File Path,Load genome file ${this.buildFilePath('ECOLI.gbk')}
 data_loading,4,load_auto_02,Load BED Annotation File,Load BED annotation file ${this.buildFilePath('CHOPCHOP-Design.bed')}
 data_loading,5,load_auto_03,Load Aligned Reads File,Load aligned reads file ${this.buildFilePath('1655_C10.sorted.bam')}
@@ -155,3 +160,4 @@ workspace_display_management,153,workspace_auto_01,Switch to Plasmid View in Chi
 workspace_display_management,154,workspace_auto_02,Switch to Plasmid View,Switch to the plasmid view
 workspace_display_management,155,workspace_auto_03,Restore Genome Tracks,Switch back to genome view
 workspace_display_management,156,workspace_auto_04,Open Plasmid Analysis,打开质粒分析面板，显示酶切分析（digest）
+workspace_display_management,157,workspace_auto_05,Read Genome Information Across Temporary Tabs,"Across all genome tabs in scope, get genome information in parallel using one read-only batch call."

@@ -43,6 +43,11 @@ const GOLDEN_RUNS = {
     ['create_genome_tab', { filePath: DIR + 'benchmark-circle.gbk' }],
     ['list_genome_tabs', {}],
   ],
+  workspace_auto_complex_03: [
+    ['create_genome_tab', { filePath: DIR + 'benchmark-circle.gbk' }],
+    ['reorder_genome_tabs', { windowId: 'temporary-2', position: 1 }],
+    ['list_genome_tabs', {}],
+  ],
   workspace_auto_complex_02: [
     ['create_genome_tab', { filePath: DIR + 'benchmark-circle.gbk' }],
     ['reorder_genome_tabs', { windowId: 'temporary-2', position: 1 }],

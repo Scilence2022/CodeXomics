@@ -60,6 +60,10 @@ class ChatBenchmarkCommands {
     await bm.waitForInitialization();
 
     const suites = parameters.suites || ['automatic_simple', 'automatic_complex'];
+    const allSuiteIds = ['automatic_simple', 'automatic_complex', 'collaboration'];
+    if (!Array.isArray(suites) || !suites.length || suites.some(id => !allSuiteIds.includes(id))) {
+      return { success: false, error: 'Select automatic_simple, automatic_complex or collaboration.' };
+    }
     const timeout = parameters.timeout !== undefined ? parameters.timeout : 120000;
     const testDelay = parameters.test_delay !== undefined ? parameters.test_delay : 0;
     const generateReport = parameters.generate_report !== undefined ? parameters.generate_report : true;
@@ -98,13 +102,12 @@ class ChatBenchmarkCommands {
         selectEl.value = strVal;
       };
 
-      // Clear any leftover per-suite manual test subset selection from prior UI sessions
+      // Clear any leftover per-suite test subset selection from prior UI sessions
       if (bm.ui) {
         bm.ui.selectedTests = {};
       }
 
       // Suite checkboxes
-      const allSuiteIds = ['automatic_simple', 'automatic_complex', 'manual_suite', 'manual_complex', 'collaboration'];
       for (const id of allSuiteIds) {
         const cb = document.getElementById(`suite-${id}`);
         if (cb) cb.checked = suites.includes(id);

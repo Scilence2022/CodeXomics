@@ -40,10 +40,10 @@ const manifest = JSON.parse(
 const adapter = new DynamicToolsSnapshotAdapter(manifest, { agentSystemEnabled: false });
 
 describe('tool-calling dataset release pipeline', () => {
-  it('protects 192 active cases and the retired case from training leakage', () => {
+  it('protects 199 active cases and the retired case from training leakage', () => {
     const benchmarks = loadAutomaticBenchmarks();
-    expect(benchmarks).toHaveLength(193);
-    expect(loadAutomaticBenchmarks({ includeRetired: false })).toHaveLength(192);
+    expect(benchmarks).toHaveLength(200);
+    expect(loadAutomaticBenchmarks({ includeRetired: false })).toHaveLength(199);
     const retired = benchmarks.find(test => test.id === 'protein_auto_complex_02');
     expect(checkLeakage({ user_query: retired.normalizedPrompt, calls: [] }, benchmarks).passed).toBe(false);
   });

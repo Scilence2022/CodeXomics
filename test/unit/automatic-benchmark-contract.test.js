@@ -47,16 +47,12 @@ function loadBenchmarkSuites() {
     'BenchmarkEvaluatorBase.js',
     'AutomaticSimpleSuite.js',
     'AutomaticComplexSuite.js',
-    'ManualSuite.js',
-    'ManualComplexSuite.js',
   ]) {
     vm.runInContext(fs.readFileSync(path.join(SUITE_DIR, file), 'utf-8'), sandbox, { filename: file });
   }
   return {
     simple: new sandbox.window.AutomaticSimpleSuite(),
     complex: new sandbox.window.AutomaticComplexSuite(),
-    manual: new sandbox.window.ManualSuite(),
-    manualComplex: new sandbox.window.ManualComplexSuite(),
   };
 }
 
@@ -188,7 +184,11 @@ describe('benchmark contracts against the current tool registry', () => {
   });
 
   it('preserves harness provenance and fails closed on incompatible rescoring inputs', () => {
-    const { getReportHarnessMode, failEvaluation, verifyPromptHash } = require('../../scripts/lib/automatic-benchmark');
+    const { getReportSuiteVersion, getReportHarnessMode, failEvaluation, verifyPromptHash } = require('../../scripts/lib/automatic-benchmark');
+    expect(getReportSuiteVersion([{}])).toBe(1);
+    expect(getReportSuiteVersion([{}], 2)).toBe(2);
+    expect(() => getReportSuiteVersion([{ suite_version: 2 }, {}])).toThrow('suite versions');
+    expect(() => getReportSuiteVersion([{ suite_version: 2 }], 1)).toThrow('suite versions');
     const production = { harness_mode: 'production-parity' };
     const oracle = { harness_mode: 'oracle-assisted' };
     expect(getReportHarnessMode([production])).toBe('production-parity');
@@ -202,9 +202,9 @@ describe('benchmark contracts against the current tool registry', () => {
     expect(evaluation).toMatchObject({ success: false, score: 4, errors: ['Truncated'] });
   });
 
-  it('loads exactly the 156 simple and 36 complex automatic tests', () => {
-    expect(suites.simple.getTests()).toHaveLength(156);
-    expect(suites.complex.getTests()).toHaveLength(36);
+  it('loads exactly the 162 simple and 37 complex automatic tests', () => {
+    expect(suites.simple.getTests()).toHaveLength(162);
+    expect(suites.complex.getTests()).toHaveLength(37);
   });
 
   it('gives every expected tool alternative a schema-valid parameter contract', () => {

@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto');
 const path = require('node:path');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
-const AUTOMATIC_COUNTS = Object.freeze({ automatic_simple: 156, automatic_complex: 36 });
+const AUTOMATIC_COUNTS = Object.freeze({ automatic_simple: 162, automatic_complex: 37 });
 const BENCHMARK_SCOPE = Object.freeze({ ...AUTOMATIC_COUNTS, manual_tests_included: 0 });
 const RETIRED_AUTOMATIC_TESTS = Object.freeze([
   {
@@ -31,6 +31,7 @@ function isRetiredAutomaticTest(suiteId, id) {
 
 function isCompatibleDatasetScope(scope) {
   if (scope?.manual_tests_included !== 0) return false;
+  if (scope.automatic_simple === 156 && scope.automatic_complex === 36) return true;
   if (scope.automatic_simple === 153 && scope.automatic_complex === 34) return true;
   if (scope.automatic_simple === 144 && [28, 29].includes(scope.automatic_complex)) return true;
   return (
@@ -67,6 +68,13 @@ function loadAutomaticTests(defaultDirectory = './test_data/') {
   return tests;
 }
 
+function getReportSuiteVersion(records, summaryVersion) {
+  const versions = new Set(records.map(row => row.suite_version ?? summaryVersion ?? 1));
+  if (summaryVersion != null) versions.add(summaryVersion);
+  if (versions.size > 1) throw new Error('Cannot combine different benchmark suite versions');
+  return versions.values().next().value ?? 1;
+}
+
 function getReportHarnessMode(records, summaryMode) {
   const modes = new Set(records.map(record => record.harness_mode || summaryMode || 'unknown'));
   if (summaryMode) modes.add(summaryMode);
@@ -91,6 +99,7 @@ function failEvaluation(evaluation, message) {
 }
 
 module.exports = {
+  getReportSuiteVersion,
   getReportHarnessMode,
   verifyPromptHash,
   failEvaluation,

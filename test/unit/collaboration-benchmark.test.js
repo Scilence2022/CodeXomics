@@ -22,6 +22,28 @@ function prepare(number) {
 }
 
 describe('isolated collaboration suite', () => {
+  it('distinguishes same-round dispatch from serial calls even with the correct answer', () => {
+    for (const split of [false, true]) {
+      const { collaboration, score } = prepare(25);
+      for (const [index, peer] of suite.tests[24].expectedResult.agents.entries()) {
+        collaboration.round = split ? index + 1 : 1;
+        collaboration.ask(peer, 'Lookup R425');
+      }
+      expect(score(suite.tests[24].expectedResult.answer).success).toBe(!split);
+    }
+  });
+
+  it('requires the reference returned by the first peer in a later round', () => {
+    for (const [round, correct] of [[2, true], [1, true], [2, false]]) {
+      const { collaboration, score } = prepare(27);
+      collaboration.round = 1;
+      const { answer } = collaboration.ask('fixture-1', 'Lookup R427');
+      collaboration.round = round;
+      collaboration.ask('fixture-2', correct ? answer : 'Lookup R427');
+      expect(score(suite.tests[26].expectedResult.answer).success).toBe(round === 2 && correct);
+    }
+  });
+
   it('rejects an inactive coordinator or mixed scoring before a conversation opens', async () => {
     expect(() => suite.tests[0].setup({ chatManager: {} })).toThrow('active benchmark');
     const framework = Object.create(window.LLMBenchmarkFramework.prototype);

@@ -10,12 +10,19 @@ const SUITE_FILES = [
   'BenchmarkEvaluatorBase.js',
   'AutomaticSimpleSuite.js',
   'AutomaticComplexSuite.js',
-  'ManualSuite.js',
-  'ManualComplexSuite.js',
 ];
-const SUITE_CLASSES = ['AutomaticSimpleSuite', 'AutomaticComplexSuite', 'ManualSuite', 'ManualComplexSuite'];
+const SUITE_CLASSES = ['AutomaticSimpleSuite', 'AutomaticComplexSuite'];
 
 const BUILTIN_TOOL_EXEMPTIONS = {
+  search_uniprot_database: 'Live remote database results vary. See interactive QA.',
+  analyze_interpro_domains: 'Requires a remote job. See interactive QA.',
+  edit_annotation: 'Structural authorization rejection is checked outside unattended runs.',
+  batch_create_annotations: 'Structural authorization rejection is checked outside unattended runs.',
+  merge_gene_research_report: 'Requires an archived, bound research proposal.',
+  reset_track_settings: 'Resets persistent preferences. See interactive QA.',
+  close_genome_tab: 'Requires user confirmation. See interactive QA.',
+  detach_genome_tab: 'Native window lifecycle is checked in interactive QA.',
+  export_plasmid_map: 'Native save and cancel dialogs are checked in interactive QA.',
   evo2_generate:
     'Credentialed NVIDIA generation incurs remote inference; covered by evo2-service and evo2-integration tests.',
   evo2_get_result:
@@ -31,15 +38,13 @@ const BUILTIN_TOOL_EXEMPTIONS = {
   // Legacy aliases whose canonical counterparts are covered elsewhere.
   find_gene: 'Legacy alias of find_gene_by_name; canonical coverage lives in search_auto_01.',
   get_blast_databases: 'Legacy alias of blast_list_databases; canonical coverage lives in blast_auto_02.',
-  advanced_blast_search: 'Legacy alias of blast_search_online; canonical coverage lives in ManualSuite.',
+  advanced_blast_search: 'Legacy alias of blast_search_online; canonical coverage is tracked in QA.',
   batch_blast_search: 'Legacy alias of blast_search_batch; both share the blastSearchBatch method.',
   blast_search_batch:
     'Batch BLAST network orchestration; single-call BLAST behavior is covered by blast_search (blast_auto_03). Dropped from the automatic simple suite to avoid slow, network-dependent duplicate runs.',
   // MCP agent-mode window management tools dropped from the automatic simple suite.
   switch_genome_tab:
     'MCP agent-mode window-management tool; the removed test relied on a placeholder windowId and was not evaluable in the standard automatic benchmark flow.',
-  run_on_tabs:
-    'Multi-window read-only fan-out tool; requires multiple open genome windows and is covered by ToolGateway and workspace-chat unit tests.',
   compare_genomes:
     'Multi-genome comparative analysis tool; requires multiple scoped genomes (tabs/headless/summaries) and is covered by comparative-genome-service unit and Electron E2E tests.',
   list_analysis_runs:
@@ -184,25 +189,6 @@ describe('benchmark suite coverage', () => {
     }
   });
 
-  it('keeps privileged structural annotation coverage manual and non-mutating', () => {
-    const manualSuite = loadSuites().find(suite => suite.constructor.name === 'ManualSuite');
-    const testsById = new Map(manualSuite.getTests().map(test => [test.id, test]));
-    const expectedCases = {
-      annot_manual_04: 'edit_annotation',
-      annot_manual_05: 'batch_create_annotations',
-    };
-
-    for (const [testId, toolName] of Object.entries(expectedCases)) {
-      const test = testsById.get(testId);
-      expect(test, `missing structural authorization case ${testId}`).toBeTruthy();
-      expect(test.complexity).toBe('simple');
-      expect(test.evaluation).toBe('manual');
-      expect(test.expectedResult.tool_name).toBe(toolName);
-      expect(test.instruction).toContain('annotation:structural');
-      expect(test.instruction).toMatch(/reject the call without (changing|creating)/);
-      expect(test.manualVerification).toContain('annotation:structural');
-    }
-  });
 
   it('numbers every test by its position in the suite', () => {
     const suites = loadSuites();
@@ -216,7 +202,7 @@ describe('benchmark suite coverage', () => {
   });
 
   it('keeps test numbers stable when only a subset of tests is selected', () => {
-    const suite = loadSuites().find(candidate => candidate.constructor.name === 'ManualSuite');
+    const suite = loadSuites().find(candidate => candidate.constructor.name === 'AutomaticSimpleSuite');
     const tests = suite.getTests();
     const selectedIds = [tests[2].id, tests[5].id];
     const selected = tests.filter(test => selectedIds.includes(test.id));
@@ -230,8 +216,6 @@ describe('benchmark suite coverage', () => {
     const exportedSuites = [
       ['AutomaticSimpleSuite', 'benchmark_AutomaticSimpleSuite.csv'],
       ['AutomaticComplexSuite', 'benchmark_AutomaticComplexSuite.csv'],
-      ['ManualSuite', 'benchmark_ManualSuite.csv'],
-      ['ManualComplexSuite', 'benchmark_ManualComplexSuite.csv'],
     ];
 
     for (const [className, csvFile] of exportedSuites) {

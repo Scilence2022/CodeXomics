@@ -130,6 +130,7 @@ function buildSummary(model, records, startedAt, completedAt, runOptions = {}) {
     // Oracle-assisted runs give the model information the shipped app cannot:
     // the expected step count and a round budget derived from it. Numbers from
     // the two modes are not comparable and must not be merged.
+    suite_version: 2,
     harness_mode: runOptions.productionParity ? 'production-parity' : 'oracle-assisted',
     harness_assistance: runOptions.productionParity
       ? {
@@ -355,6 +356,7 @@ async function evaluateTest(test, model, adapter, evaluators, runOptions = {}) {
     calls,
     api_error: apiError,
     truncated_turns: truncatedTurns,
+    suite_version: 2,
     harness_mode: productionParity ? 'production-parity' : 'oracle-assisted',
     evaluation,
     completion_evaluation: completionEvaluation,
