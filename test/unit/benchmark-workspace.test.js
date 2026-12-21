@@ -56,7 +56,9 @@ describe('workspace benchmark isolation', () => {
     chat.listGenomeTabs = async () => ({ success: true, activeWindowId: 'protein', tabs });
     chat.isWorkspaceChatMode = () => true;
     chat.updateWorkspaceWindowsSnapshot = vi.fn();
-    framework.sendTestInstruction = vi.fn(async () => { throw new Error('reached provider'); });
+    framework.sendTestInstruction = vi.fn(async () => {
+      throw new Error('reached provider');
+    });
     await expect(run('original')).rejects.toThrow('reached provider');
     expect(invoke.mock.calls[0]).toEqual(['window-tabs:switch', 'user']);
     expect(chat.updateWorkspaceWindowsSnapshot).toHaveBeenCalledWith({ windows: tabs, activeWindowId: 'user' });
@@ -72,7 +74,9 @@ describe('workspace benchmark isolation', () => {
     chat.listGenomeTabs = async () => ({ success: true, currentWindowId: 'user', tabs: [windows[1]] });
     chat.updateWorkspaceWindowsSnapshot = vi.fn();
     invoke.mockResolvedValueOnce({ activeWindowId: 'protein', windows });
-    framework.sendTestInstruction = async () => { throw new Error('reached provider'); };
+    framework.sendTestInstruction = async () => {
+      throw new Error('reached provider');
+    };
     await expect(run('original')).rejects.toThrow('reached provider');
     expect(invoke.mock.calls.slice(0, 2)).toEqual([
       ['workspace-chat:get-state'], ['window-tabs:switch', 'user'],
