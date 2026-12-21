@@ -61,15 +61,56 @@ function setWindowMgmtDependencies(deps) {
   if (deps.processFileQueue !== undefined) processFileQueue = deps.processFileQueue;
 }
 
-// Keep citation pages out of the default session, which replaces the site's
+// Keep reference pages out of the default session, which replaces the site's
 // CSP with the bundled renderer policy and blocks resources such as NCBI's CDN.
-const citationHosts = new Set([
+const referenceHosts = new Set([
   'pubmed.ncbi.nlm.nih.gov',
   'pmc.ncbi.nlm.nih.gov',
   'doi.org',
   'arxiv.org',
   'www.biorxiv.org',
   'www.worldcat.org',
+  // Database links emitted by GeneLinks.enhanceGeneAttributeWithLinks().
+  'amigo.geneontology.org',
+  'biocyc.org',
+  'ecocyc.org',
+  'eggnog5.embl.de',
+  'enzyme.expasy.org',
+  'flybase.org',
+  'genome.jgi.doe.gov',
+  'go.drugbank.com',
+  'hamap.expasy.org',
+  'omim.org',
+  'orcid.org',
+  'pfam.xfam.org',
+  'phytozome.jgi.doe.gov',
+  'pir.georgetown.edu',
+  'prosite.expasy.org',
+  'pubchem.ncbi.nlm.nih.gov',
+  'reactome.org',
+  'rgd.mcw.edu',
+  'smart.embl-heidelberg.de',
+  'string-db.org',
+  'supfam.org',
+  'wormbase.org',
+  'www.arabidopsis.org',
+  'www.bioinf.manchester.ac.uk',
+  'www.brenda-enzymes.org',
+  'www.ebi.ac.uk',
+  'www.ensembl.org',
+  'www.genome.jp',
+  'www.gramene.org',
+  'www.informatics.jax.org',
+  'www.jcvi.org',
+  'www.maizegdb.org',
+  'www.ncbi.nlm.nih.gov',
+  'www.orthodb.org',
+  'www.pantherdb.org',
+  'www.plantgdb.org',
+  'www.rcsb.org',
+  'www.uniprot.org',
+  'www.yeastgenome.org',
+  'zfin.org',
 ]);
 
 function createToolSurface(kind, options, source = getCurrentMainWindow()) {
@@ -105,7 +146,7 @@ function handleGenomePopup(handle, { url, frameName }) {
     };
   }
   const target = parseExternalToolURL(url);
-  if (!target || !citationHosts.has(target.hostname)) return { action: 'allow' };
+  if (!target || !referenceHosts.has(target.hostname)) return { action: 'allow' };
 
   const reader = new WebContentsView({ webPreferences: createExternalToolWebPreferences() });
   restrictExternalToolContents(reader.webContents);
@@ -113,8 +154,8 @@ function handleGenomePopup(handle, { url, frameName }) {
   reader.webContents.loadURL(target.href).catch(error => {
     if (reader.webContents.isDestroyed() || error.code === 'ERR_ABORTED') return;
     close();
-    console.error('Failed to open citation:', error);
-    showSettingsWarning('Unable to open citation', error.message);
+    console.error('Failed to open reference:', error);
+    showSettingsWarning('Unable to open reference', error.message);
   });
   return { action: 'deny' };
 }
