@@ -1007,12 +1007,12 @@ describe('Plasmid view', () => {
     const uniques = Array.from({ length: 6 }, (_, i) => makeUnique(`Uni${i + 1}`, i * 2));
     const duals = Array.from({ length: 4 }, (_, i) => makeDual(`Dual${i + 1}`, i * 2 + 1, i * 2 + 12));
 
-    const mockFind = vi.spyOn(PlasmidMapEngine, 'findCircularRestrictionSites').mockImplementation((_, opts = {}) => {
+    const { view } = attachView(browser);
+    const mockFind = vi.spyOn(view.engine, 'findCircularRestrictionSites').mockImplementation((_, opts = {}) => {
       if (opts.maxCuts === 1) return uniques;
       return [...uniques, ...duals];
     });
     try {
-      const { view } = attachView(browser);
       el('plasmidModeBtn').click();
       view.applyEnzymePreferences({ ...view.enzymePrefs, maxMapEnzymes: 4 }, { save: false });
 
