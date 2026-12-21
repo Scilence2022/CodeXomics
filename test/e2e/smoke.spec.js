@@ -353,6 +353,12 @@ async function verifyDownloadPublication(genomeView, fixtureDirectory) {
 async function verifyBenchmarkStyleIsolation(genomeView) {
   await genomeView.evaluate(() => document.fonts.ready.then(() => undefined));
   const toolbar = genomeView.locator('.header-right .btn');
+  // Finish any layout transitions before comparing styles.
+  await toolbar.evaluateAll(buttons => {
+    for (const button of buttons) {
+      for (const animation of button.getAnimations()) animation.finish();
+    }
+  });
   const buttonStyles = () =>
     toolbar.evaluateAll(buttons =>
       buttons.map(button => {
