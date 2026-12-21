@@ -2840,15 +2840,18 @@ class BuiltInToolsIntegration {
     }
 
     // Check for primer design patterns
-    if (/\b(primers?|pcr|amplif\w*)\b/i.test(query)) {
-      if (/\b(design|create|generate|find)\b/i.test(query)) {
+    if (/\b(primers?|pcr|amplif\w*)\b/i.test(query) || /引物|扩增/.test(query)) {
+      if (/\b(design|create|generate|find)\b/i.test(query) || /设计|生成|扩增/.test(query)) {
         relevantTools.push({
           name: 'design_primers',
           confidence: 0.9,
           reason: 'Primer design keywords detected',
         });
       }
-      if (/\b(propert(y|ies)|tm|melting|gc|length|weight|stability|structure)\b/i.test(query)) {
+      if (
+        /\b(propert(y|ies)|tm|melting|gc|length|weight|stability|structure)\b/i.test(query) ||
+        /属性|退火温度|熔解温度|二聚体|发夹/.test(query)
+      ) {
         relevantTools.push({
           name: 'calculate_primer_properties',
           confidence: 0.9,
@@ -2858,7 +2861,8 @@ class BuiltInToolsIntegration {
       if (
         /\b(binding\s+sites?|anneal\w*|specificity|target|match|mismatch|off.?target|non.?specific|cross.?react|thermodynamic|binding\s+.*?strength)\b/i.test(
           query
-        )
+        ) ||
+        /结合位点|特异性|脱靶/.test(query)
       ) {
         relevantTools.push({
           name: 'find_primer_binding_sites',

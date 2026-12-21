@@ -1461,9 +1461,10 @@ class DynamicToolsSnapshotAdapter {
       workspaceSection =
         `\n- Workspace Chat Scope: ${scopeLabel}\n` +
         `- ${hasExtras ? 'Genome tabs, background genomes and saved summaries' : 'Open Genome Tabs'} (${workspaceWindows.length}):\n${windowLines.join('\n')}\n` +
-        `- Multi-Genome Rules: Pass \`windowId\` (and optional \`expected_genome\`) on genome tools to target a specific genome tab, ` +
-        `or use \`compare_genomes\` for a single-call comparative summary / gene presence matrix, ` +
-        `or use \`run_on_tabs\` to run any read-only tool across multiple genome tabs in parallel. ` +
+        `- Multi-Genome Rules: To operate on a single genome tab (read-only or mutating), call the target tool directly ` +
+        `with \`windowId\` (and optional \`expected_genome\`). ` +
+        `Use \`compare_genomes\` for a single-call comparative summary / gene presence matrix, ` +
+        `and use \`run_on_tabs\` only when running a read-only tool across multiple genome tabs in parallel (not for single-tab calls). ` +
         `Only access genome data on tabs marked IN SCOPE. To include another tab, ask the user to change scope. ` +
         `When multiple genomes are in scope, never run a mutating or navigation tool without an explicit \`windowId\`.`;
     }
