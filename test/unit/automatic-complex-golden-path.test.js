@@ -718,6 +718,30 @@ describe('AutomaticComplexSuite golden paths', () => {
     expect((await run('other')).success).toBe(false);
   });
 
+  it('accepts the recorded tight viewport only with both intervals on the resolved chromosome', async () => {
+    const run = (start, end, resolvedChromosome = 'U00096') =>
+      evaluateRun(
+        tests.get('primer_auto_complex_02'),
+        GOLDEN_RUNS.primer_auto_complex_02.map((call, index) =>
+          index === 3 ? ['navigate_to_position', { start, end }] : call
+        ),
+        { resolvedChromosome }
+      );
+    expect(await run(4231845, 4233356)).toMatchObject({ success: true, score: 15 });
+    expect((await run(4231846, 4233356)).success).toBe(false);
+    expect((await run(4231845, 4233355)).success).toBe(false);
+    expect((await run(4231845, 4233356, 'other')).success).toBe(false);
+  });
+
+  it('reports the missing opt-out when a quick creation call would create an extra database', async () => {
+    const result = await evaluateRun(tests.get('blast_auto_complex_01'), [
+      ['blast_create_quick_db_for_current_genome', { genomeName: 'ecoli_nucl', createNucleotide: true }],
+      ...GOLDEN_RUNS.blast_auto_complex_01.slice(1),
+    ]);
+    expect(result.success).toBe(false);
+    expect(result.errors.join(' ')).toContain('createProtein expected false, received <missing>');
+  });
+
   it('accepts local flanks but rejects an incomplete or genome-wide viewport', async () => {
     const test = tests.get('primer_auto_complex_02');
     const run = (start, end) =>

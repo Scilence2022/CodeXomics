@@ -380,7 +380,11 @@ class NavigationTools {
           properties: {
             exact_match: { type: 'boolean', description: 'Require an exact gene name or locus tag.' },
             case_sensitive: { type: 'boolean', description: 'Match letter case.' },
-            navigate_to_gene: { type: 'boolean', description: 'Move the viewport to the best match when true.' },
+            navigate_to_gene: {
+              type: 'boolean',
+              description:
+                'Set true only for requested navigation. Omit for lookups and annotation review to preserve the viewport.',
+            },
             include_annotations: {
               type: 'boolean',
               description: 'Include the feature qualifiers in the best match.',

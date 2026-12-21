@@ -357,6 +357,33 @@ describe('BenchmarkUI options, controls, modals, and cleanup', () => {
 });
 
 describe('LLMBenchmarkFramework execution controls, and exports', () => {
+  it('counts skipped cases toward progress across suites while excluding them from scores', async () => {
+    const framework = new window.LLMBenchmarkFramework(createMockChatManager());
+    framework.testSuites.clear();
+    const suites = ['suite_a', 'suite_b'];
+    for (const id of suites) {
+      framework.registerTestSuite(id, createMockSuite(id, id, [{ id, name: id, maxScore: 5 }]));
+    }
+    vi.spyOn(framework, 'runSingleTest').mockImplementation(async (test, suiteId) => ({
+      testId: test.id,
+      testName: test.name,
+      suiteId,
+      duration: 0,
+      status: suiteId === 'suite_a' ? 'skipped' : 'passed',
+      success: suiteId === 'suite_b',
+      score: suiteId === 'suite_a' ? 0 : 5,
+      maxScore: 5,
+      errors: [],
+      warnings: [],
+      metrics: {},
+    }));
+    const progress = [];
+    const results = await framework.runAllBenchmarks({ suites, onTestProgress: p => progress.push(p) });
+    expect(progress).toEqual([0, 0.5, 0.5, 1]);
+    expect(results.testSuiteResults[0].stats).toMatchObject({ totalTests: 0, skippedTests: 1 });
+    expect(framework.completedTestCount).toBe(2);
+  });
+
   it('enforces stopOnError across tests and suites and computes multi-suite overall progress', async () => {
     const framework = new window.LLMBenchmarkFramework(createMockChatManager());
     framework.testSuites.clear();
