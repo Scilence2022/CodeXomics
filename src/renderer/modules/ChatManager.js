@@ -1676,8 +1676,19 @@ class ChatManager {
       windows: this.workspaceWindows,
     };
 
+    const isBenchmarkTool = new Set([
+      'open_benchmark',
+      'start_benchmark',
+      'stop_benchmark',
+      'pause_benchmark',
+      'resume_benchmark',
+      'get_benchmark_results',
+      'get_benchmark_status',
+      'export_benchmark_results',
+    ]).has(toolName);
+
     const scopedWindowIds = this.resolveScopedWindowIds();
-    if (!scopedWindowIds.length && turn.windows?.some(tab => tab.documentKind)) {
+    if (!isBenchmarkTool && !scopedWindowIds.length && turn.windows?.some(tab => tab.documentKind)) {
       throw new Error('This scope has no genome target. Select a genome tab to use genome tools.');
     }
 
@@ -1711,10 +1722,10 @@ class ChatManager {
         toolName,
         parameters: paramsCopy,
         turnId: turn.turnId,
-        windowId: multiGenomeScope && !explicitWindowId ? null : resolvedWindowId,
+        windowId: isBenchmarkTool ? explicitWindowId : multiGenomeScope && !explicitWindowId ? null : resolvedWindowId,
         fallbackWindowId: resolvedWindowId,
         expectedGenome,
-        requireExplicitTarget: multiGenomeScope && !explicitWindowId,
+        requireExplicitTarget: isBenchmarkTool ? false : multiGenomeScope && !explicitWindowId,
         requestId,
         executionContext: {
           source: this.isWorkspaceChatMode() ? 'workspace-chat' : 'chatbox',

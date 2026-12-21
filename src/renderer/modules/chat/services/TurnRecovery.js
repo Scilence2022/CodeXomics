@@ -29,6 +29,8 @@ class TurnRecovery {
       'get_file_info',
       'list_available_tools',
       'list_genome_tabs',
+      'get_benchmark_results',
+      'get_benchmark_status',
     ]);
     const capabilityPolicy = chat.services?.context?.getToolExecutionPolicy?.()?.capabilityPolicy;
 

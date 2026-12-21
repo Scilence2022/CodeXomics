@@ -1764,3 +1764,13 @@ describe('mixed-language panel directions', () => {
     expect(review(prompt)).toEqual([]);
   });
 });
+
+describe('read-only benchmark tools retry eligibility', () => {
+  it('treats get_benchmark_results and get_benchmark_status as retry-safe without claiming side effects', () => {
+    const manager = Object.create(ChatManager.prototype);
+    expect(manager.canAutomaticallyRetryToolFailures([{ tool: 'get_benchmark_results' }])).toBe(true);
+    expect(manager.canAutomaticallyRetryToolFailures([{ tool: 'get_benchmark_status' }])).toBe(true);
+    expect(manager.canAutomaticallyRetryToolFailures([{ tool: 'start_benchmark' }])).toBe(false);
+    expect(manager.canAutomaticallyRetryToolFailures([{ tool: 'stop_benchmark' }])).toBe(false);
+  });
+});
