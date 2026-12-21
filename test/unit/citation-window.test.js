@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
+import GeneLinks from '../../src/renderer/modules/browser/GeneLinks.js';
 import { loadScript } from '../helpers/load-script';
 
 const require = createRequire(import.meta.url);
@@ -60,9 +61,32 @@ describe('genome citation links', () => {
     }
   );
 
+  it('opens each annotation database link in its own workspace tab', () => {
+    const html = GeneLinks.enhanceGeneAttributeWithLinks('4.2.3.1. PDB:1VB3. EC:4.2.99.2 GO:0000001');
+    const urls = Array.from(html.matchAll(/href="([^"]+)" target="_blank"/g), match => match[1]);
+    expect(urls).toEqual([
+      'https://enzyme.expasy.org/EC/4.2.3.1',
+      'https://www.rcsb.org/structure/1VB3',
+      'https://enzyme.expasy.org/EC/4.2.99.2',
+      'https://amigo.geneontology.org/amigo/term/GO:0000001',
+    ]);
+    const { open, reader, openCitation, view } = setupGenomeView();
+    urls.forEach((url, index) => {
+      expect(open({ url })).toEqual({ action: 'deny' });
+      expect(openCitation).toHaveBeenNthCalledWith(index + 1, view, reader, new URL(url).hostname, undefined);
+      expect(reader.webContents.loadURL).toHaveBeenNthCalledWith(index + 1, url);
+    });
+    expect(openCitation).toHaveBeenCalledTimes(urls.length);
+  });
+
   it('leaves local and unrelated popups on their existing path', () => {
     const { open, captureOptions } = setupGenomeView();
-    for (const url of ['about:blank', 'file:///report.html', 'https://pubmed.ncbi.nlm.nih.gov.example.com/']) {
+    for (const url of [
+      'about:blank',
+      'file:///report.html',
+      'https://pubmed.ncbi.nlm.nih.gov.example.com/',
+      'https://www.rcsb.org.example.com/',
+    ]) {
       expect(open({ url })).toEqual({ action: 'allow' });
     }
     expect(captureOptions).not.toHaveBeenCalled();
