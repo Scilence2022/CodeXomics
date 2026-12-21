@@ -202,7 +202,7 @@ class NavigationManager {
     const newRange = Math.max(100, Math.floor(currentRange / safeFactor));
     const center = Math.floor((this.genomeBrowser.currentPosition.start + this.genomeBrowser.currentPosition.end) / 2);
     const newStart = Math.max(0, center - Math.floor(newRange / 2));
-    const newEnd = newStart + newRange;
+    const newEnd = Math.min(sequence.length, newStart + newRange);
 
     this.genomeBrowser.currentPosition = { start: newStart, end: newEnd };
     this.genomeBrowser.updateStatistics(currentChr, sequence);
@@ -456,7 +456,7 @@ class NavigationManager {
 
     // Only handle wheel events on genome browser areas
     const genomeBrowserElement = e.target.closest(
-      '.genome-browser, .sequence-track, .gene-track, .gc-track, .reads-track, .tracks-container'
+      '.genome-browser, .sequence-track, .sequence-line-track, .gene-track, .gc-track, .reads-track, .tracks-container'
     );
     if (!genomeBrowserElement) return;
 
@@ -675,9 +675,23 @@ class NavigationManager {
     };
 
     try {
-      // Update sequence track
-      const sequenceTrack = document.querySelector('.sequence-track .track-content');
+      // Update coordinate ruler bar
+      const coordinateRulerBar = document.querySelector('.coordinate-ruler-bar');
+      if (coordinateRulerBar && typeof this.genomeBrowser.trackRenderer?.createCoordinateRulerBar === 'function') {
+        const nextRulerBar = this.genomeBrowser.trackRenderer.createCoordinateRulerBar(currentChr);
+        if (nextRulerBar) {
+          coordinateRulerBar.replaceWith(nextRulerBar);
+        }
+      }
+
+      // Update single-line sequence track
+      const sequenceTrack = document.querySelector(
+        '.sequence-line-track .track-content, .sequence-track .track-content'
+      );
       if (sequenceTrack) {
+        sequenceTrack.querySelectorAll('[data-track-id]').forEach(el => {
+          this.genomeBrowser.trackRenderer?.cleanupCanvasRenderer?.(el.getAttribute('data-track-id'));
+        });
         const sequenceElement = this.genomeBrowser.trackRenderer.createSequenceLineTrack(currentChr, sequence);
         if (sequenceElement) {
           // Extract only the track content, not the entire track with header
@@ -780,6 +794,13 @@ class NavigationManager {
       });
 
       console.log('🔍 [WHEEL-ZOOM] Updated non-reads tracks immediately');
+
+      this.genomeBrowser.lastRenderedPosition = { start: viewport.start, end: viewport.end };
+
+      // Update the docked sequence panel (bottom/right) for the new zoom
+      // viewport. This partial redraw path bypasses displayGenomeView, so
+      // without this call the sequence panel would stay at the pre-zoom range.
+      this.genomeBrowser.handleBottomSequencePanel?.(currentChr, sequence);
 
       // Reposition persistent highlights for the new viewport. This partial
       // redraw path (used on wheel/trackpad zoom when a reads track is present)
