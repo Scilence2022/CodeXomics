@@ -192,6 +192,75 @@ describe('Plasmid view', () => {
     expect(layout.value).toBe('arc');
     view.applyDisplaySettings(saved);
     expect(layout.value).toBe('vertical');
+    layout.value = 'radial';
+    layout.dispatchEvent(new Event('change'));
+    const savedRadial = browser.configManager.set.mock.calls.at(-1)[1];
+    expect(savedRadial.enzymeLabelLayout).toBe('radial');
+    el('plasmidResetDisplaySettings').click();
+    expect(layout.value).toBe('arc');
+    view.applyDisplaySettings(savedRadial);
+    expect(layout.value).toBe('radial');
+  });
+
+  it('groups co-located enzymes with interactive tspans and mirrored text in radial enzyme layout', async () => {
+    const browser = await parse(fixture);
+    const { view } = attachView(browser);
+    el('plasmidModeBtn').click();
+    // Inject two co-located enzymes on the right hemisphere and two on the left hemisphere
+    view.enzymes = [
+      {
+        name: 'ClaI',
+        pattern: 'AT^CGAT',
+        overhangType: "5'_overhang",
+        cuts: 1,
+        isUnique: true,
+        sites: [{ cutPos: 4, topCut0: 3 }],
+      },
+      {
+        name: 'BspDI',
+        pattern: 'AT^CGAT',
+        overhangType: "5'_overhang",
+        cuts: 1,
+        isUnique: true,
+        sites: [{ cutPos: 4, topCut0: 3 }],
+      },
+      {
+        name: 'EcoRI',
+        pattern: 'G^AATTC',
+        overhangType: "5'_overhang",
+        cuts: 1,
+        isUnique: true,
+        sites: [{ cutPos: 20, topCut0: 19 }],
+      },
+      {
+        name: 'ApoI',
+        pattern: 'R^AATTY',
+        overhangType: "5'_overhang",
+        cuts: 1,
+        isUnique: true,
+        sites: [{ cutPos: 20, topCut0: 19 }],
+      },
+    ];
+    view.applyDisplaySettings({ ...view.displaySettings, enzymeLabelLayout: 'radial', showEnzymes: true, showEnzymeLabels: true });
+
+    const callouts = [...el('plasmidMapLabels').querySelectorAll('.plasmid-callout.is-enzyme')];
+    expect(callouts).toHaveLength(2);
+    const texts = callouts.map(g => g.querySelector('text').textContent);
+    expect(texts).toContain('BspDI - ClaI (4)');
+    expect(texts).toContain('(20) ApoI - EcoRI');
+
+    // Individual enzymes within a grouped label remain selectable via their tspan data-enzyme attributes
+    const nameSpans = [...el('plasmidMapLabels').querySelectorAll('tspan.plasmid-callout-enzyme-name')];
+    expect(nameSpans.map(s => s.dataset.enzyme).sort()).toEqual(['ApoI', 'BspDI', 'ClaI', 'EcoRI']);
+
+    // None of the grouped enzyme ticks are falsely dimmed as unlabeled
+    const unlabeledTicks = el('plasmidMapEnzymes').querySelectorAll('.plasmid-enzyme-tick.is-unlabeled');
+    expect(unlabeledTicks).toHaveLength(0);
+
+    // Switching back to arc layout preserves individual ungrouped enzyme labels
+    view.applyDisplaySettings({ ...view.displaySettings, enzymeLabelLayout: 'arc', showEnzymes: true, showEnzymeLabels: true });
+    const arcCallouts = [...el('plasmidMapLabels').querySelectorAll('.plasmid-callout.is-enzyme')];
+    expect(arcCallouts).toHaveLength(4);
   });
 
   it('labels the joined origin feature only once and can move its name to a separate track', async () => {
